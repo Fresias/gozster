@@ -433,11 +433,9 @@ for (const tema of ["light", "dark"] as const) {
       if (await omitir.isVisible().catch(() => false)) await omitir.click();
 
       await page.getByTestId("volver-a-rutina-btn").click();
-      const anilloGrupo = page.getByTestId("superserie-grupo-1").getByRole("progressbar", {
-        name: "Superserie 4 de 4 vueltas",
-      });
-      await expect(anilloGrupo).toBeVisible();
-      await expect(anilloGrupo).toHaveAttribute("aria-valuenow", "100");
+      // GOZS-938 (PR #737): el encabezado de superserie ya no renderiza anillo; el progreso global sigue visible.
+      await expect(page.getByTestId("superserie-grupo-1").getByRole("progressbar")).toHaveCount(0);
+      await expect(page.getByTestId("rutina-progress-card")).toBeVisible();
       await sinDesborde(page);
     });
 
