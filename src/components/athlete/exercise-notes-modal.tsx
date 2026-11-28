@@ -12,7 +12,7 @@ export interface ExerciseNotesModalProps {
   onClose: () => void;
 }
 
-function IndicacionesBloque({ texto }: { texto: string }) {
+export function IndicacionesBloque({ texto }: { texto: string }) {
   const p = parseIndicaciones(texto);
   if (!tieneIndicaciones(p)) return null;
 

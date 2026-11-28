@@ -150,7 +150,8 @@ for (const tema of ["light", "dark"] as const) {
       const popover = grupo.getByRole("tooltip");
       await expect(popover).toBeVisible();
       await expect(popover).toContainText("Superserie");
-      await expect(grupo.getByRole("progressbar", { name: /Superserie 0 de 3 vueltas/ })).toBeVisible();
+      // GOZS-938: la vista general del día ya no muestra anillo en el encabezado de la superserie.
+      await expect(grupo.getByRole("progressbar")).toHaveCount(0);
       await pill.click();
       await expect(pill).toHaveAttribute("aria-expanded", "false");
       await sinDesborde(page);
@@ -182,9 +183,8 @@ for (const tema of ["light", "dark"] as const) {
         "aria-valuenow",
         String(pct(2, SERIES_DIA_1)),
       );
-      await expect(
-        page.getByTestId("superserie-grupo-1").getByRole("progressbar", { name: /Superserie 1 de 3 vueltas/ }),
-      ).toBeVisible();
+      // GOZS-938: el avance se refleja en el anillo general; la superserie no tiene anillo propio.
+      await expect(page.getByTestId("superserie-grupo-1").getByRole("progressbar")).toHaveCount(0);
       await sinDesborde(page);
     });
 

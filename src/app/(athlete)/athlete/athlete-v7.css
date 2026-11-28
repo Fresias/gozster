@@ -1678,7 +1678,9 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 /* GOZS-873: la línea se dibuja por fila en segmentos centrados en el círculo .a-num:
-   arranca en el centro del 1 y termina en el centro del último, sin importar la altura de cada fila. */
+   arranca en el centro del 1 y termina en el centro del último, sin importar la altura de cada fila.
+   GOZS-938: .a-num queda arriba (flex-start) a la altura del título; su centro real es
+   padding-top 10px + 15px (mitad del círculo de 30px) = 25px desde el borde de la fila. */
 .theme-athlete[data-v7] .a-ss-timeline > .a-row::before,
 .theme-athlete[data-v7] .a-ss-timeline > .a-row::after {
   content: "";
@@ -1692,11 +1694,11 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-ss-timeline > .a-row::before {
   top: 0;
-  bottom: 50%;
+  height: 25px;
 }
 
 .theme-athlete[data-v7] .a-ss-timeline > .a-row::after {
-  top: 50%;
+  top: 25px;
   bottom: -2px;
 }
 
@@ -1707,6 +1709,7 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-ss .a-row {
   position: relative;
+  align-items: flex-start;
   border-radius: var(--md-sys-shape-corner-medium);
   background: transparent;
   border: 0;
@@ -2051,6 +2054,43 @@ body:has(.theme-athlete[data-v7]) {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+
+/* GOZS-938: acceso al video junto a "Serie X de Y" y por ejercicio en la superserie. */
+.theme-athlete[data-v7] .a-sc-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-vid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--a-surface-2);
+  border: 1px solid var(--a-line);
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-ss-ex-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* GOZS-938: la fila de ejercicio admite long-press (preview) sin menú/selección nativa. */
+.theme-athlete[data-v7] .a-row[data-longpress] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
 }
 
 .theme-athlete[data-v7] .a-pill {

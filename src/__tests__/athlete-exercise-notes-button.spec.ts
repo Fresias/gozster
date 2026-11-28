@@ -29,17 +29,20 @@ describe("GOZS-280: Botón de notas del ejercicio junto a técnica y reporte", (
       expect(ejercicioActivoContent).toContain('import { ExerciseNotesModal } from "@/components/athlete/exercise-notes-modal"');
     });
 
-    it("el botón de indicaciones se ubica en la barra de herramientas junto a video y el reporte de molestia en el ejercicio (02-pantallas.md §3)", () => {
+    it("el botón de indicaciones se ubica en la barra de herramientas junto al reporte de molestia; el video vive junto a Serie X de Y (02-pantallas.md §3, GOZS-938)", () => {
       expect(ejercicioActivoContent).toContain("exercise-notes-btn-${ej.id}");
       expect(ejercicioActivoContent).toContain('aria-label="Indicaciones del ejercicio"');
 
       const notesButtonIdx = ejercicioActivoContent.indexOf("exercise-notes-btn-${ej.id}");
-      const videoButtonIdx = ejercicioActivoContent.indexOf("demo-technique-btn-${ej.id}");
       const painReportIdx = ejercicioActivoContent.indexOf("exercise-pain-report-btn-${ej.id}");
+      const videoButtonIdx = ejercicioActivoContent.indexOf("demo-technique-btn-${ej.id}");
+      const serieLabelIdx = ejercicioActivoContent.indexOf("Serie {serie.numero_serie} de {ej.series.length}");
 
       expect(notesButtonIdx).toBeGreaterThan(0);
-      expect(videoButtonIdx).toBeGreaterThan(notesButtonIdx);
-      expect(painReportIdx).toBeGreaterThan(videoButtonIdx);
+      expect(painReportIdx).toBeGreaterThan(notesButtonIdx);
+      // GOZS-938: el video salió de la barra superior y queda justo después de "Serie X de Y".
+      expect(serieLabelIdx).toBeGreaterThan(painReportIdx);
+      expect(videoButtonIdx).toBeGreaterThan(serieLabelIdx);
     });
 
     it("el botón de notas solo se renderiza con condición booleana si existen notas o comentario", () => {

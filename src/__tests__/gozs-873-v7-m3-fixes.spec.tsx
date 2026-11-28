@@ -216,8 +216,9 @@ describe("GOZS-873 · fixes visuales y funcionales v7 + M3", () => {
 
     it("la línea de Rutina ya no usa top/bottom fijos y se dibuja por fila desde/hasta el centro del círculo", () => {
       expect(css).not.toMatch(/\.a-ss-timeline::before\s*\{/);
-      expect(css).toMatch(/\.a-ss-timeline > \.a-row::before\s*\{\s*top: 0;\s*bottom: 50%;/);
-      expect(css).toMatch(/\.a-ss-timeline > \.a-row::after\s*\{\s*top: 50%;\s*bottom: -2px;/);
+      // GOZS-938: .a-num alineado arriba; centro real = padding-top 10px + 15px = 25px.
+      expect(css).toMatch(/\.a-ss-timeline > \.a-row::before\s*\{\s*top: 0;\s*height: 25px;/);
+      expect(css).toMatch(/\.a-ss-timeline > \.a-row::after\s*\{\s*top: 25px;\s*bottom: -2px;/);
       expect(css).toMatch(/\.a-ss-timeline > \.a-row:first-child::before,\s*\.theme-athlete\[data-v7\] \.a-ss-timeline > \.a-row:last-child::after\s*\{\s*content: none;/);
     });
 

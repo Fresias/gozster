@@ -14,7 +14,8 @@ import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { CuestionarioInicial } from "@/components/athlete/cuestionario-inicial";
-import { calcularProgresoVueltasSuperserie } from "@/lib/superserie-vueltas";
+import { ExercisePreviewCard } from "@/components/athlete/exercise-preview-card";
+import { crearControladorLongPress } from "@/lib/athlete/long-press";
 import {
   ArrowRight,
   Check,
@@ -129,6 +130,10 @@ export function RutinaDelDia() {
 
   const [confirmingFinish, setConfirmingFinish] = React.useState(false);
   const [ssTooltipGrupo, setSsTooltipGrupo] = React.useState<number | null>(null);
+  // GOZS-938: pulsación larga en una fila abre el preview (video + indicaciones).
+  const [previewExercise, setPreviewExercise] = React.useState<LiveWorkoutExercise | null>(null);
+  const [longPress] = React.useState(crearControladorLongPress);
+  React.useEffect(() => () => longPress.cancel(), [longPress]);
   const settingsBtnRef = React.useRef<HTMLButtonElement>(null);
   const settingsTitleRef = React.useRef<HTMLHeadingElement>(null);
   const settingsSheetRef = React.useRef<HTMLDivElement>(null);
@@ -324,7 +329,29 @@ export function RutinaDelDia() {
       <button
         key={ej.id}
         type="button"
-        onClick={() => openExercise(ej.id)}
+        onClick={() => {
+          if (longPress.debeSuprimirClick()) return;
+          openExercise(ej.id);
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          longPress.down(e.clientX, e.clientY, () => {
+            navigator.vibrate?.(15);
+            setPreviewExercise(ej);
+          });
+        }}
+        onPointerMove={(e) => longPress.move(e.clientX, e.clientY)}
+        onPointerUp={() => longPress.cancel()}
+        onPointerCancel={() => longPress.cancel()}
+        onPointerLeave={() => longPress.cancel()}
+        onTouchEnd={(e) => {
+          // iOS sintetiza el click donde se soltó el dedo (p. ej. sobre el fondo del preview).
+          if (longPress.debeSuprimirClick()) e.preventDefault();
+        }}
+        onContextMenu={(e) => {
+          if (longPress.activo()) e.preventDefault();
+        }}
+        data-longpress=""
         data-testid={`exercise-select-btn-${ej.id}`}
         className={rowClass}
       >
@@ -348,18 +375,10 @@ export function RutinaDelDia() {
             </span>
           )}
         </span>
-        {hasMolestia ? (
+        {hasMolestia && (
           <span className="a-chip a-bad a-t-label" data-testid={`molestia-chip-${ej.id}`}>
             <TriangleAlert width={12} height={12} className="a-i" /> Molestia
           </span>
-        ) : (
-          <AnilloProgreso
-            completadas={completedCount}
-            total={ej.series.length}
-            size={26}
-            strokeWidth={2.8}
-            ariaLabel={`${completedCount} de ${ej.series.length} series`}
-          />
         )}
       </button>
     );
@@ -375,7 +394,6 @@ export function RutinaDelDia() {
         const groupExercises = currentSession.ejercicios.filter(
           (x) => x.es_superserie && (x.grupo_superserie || 1) === grupo,
         );
-        const { hechas: roundsDone, total: totalRounds } = calcularProgresoVueltasSuperserie(groupExercises);
         const label = etiquetaGrupoSuperserie(currentSession.ejercicios, ej);
         const tipOpen = ssTooltipGrupo === grupo;
 
@@ -405,13 +423,6 @@ export function RutinaDelDia() {
                   Hacés estos {groupExercises.length} ejercicios seguidos sin pausa y descansás recién al terminar la vuelta completa.
                 </div>
               </div>
-              <AnilloProgreso
-                completadas={roundsDone}
-                total={totalRounds}
-                size={24}
-                strokeWidth={2.8}
-                ariaLabel={`Superserie ${roundsDone} de ${totalRounds} vueltas`}
-              />
             </div>
             <div className="a-ss-timeline">
               {groupExercises.map((x) => renderExerciseRow(x, true))}
@@ -700,6 +711,8 @@ export function RutinaDelDia() {
           </div>
         </div>
       )}
+
+      <ExercisePreviewCard exercise={previewExercise} onClose={() => setPreviewExercise(null)} />
 
       {painModalData && (
         <PainReportModal

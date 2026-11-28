@@ -383,17 +383,6 @@ export function EjercicioActivo() {
               <ClipboardList width={20} height={20} className="a-i" />
             </button>
           )}
-          {Boolean(ej.url_video?.trim()) && (
-            <button
-              type="button"
-              className="a-tool"
-              onClick={() => setVideoExercise(ej)}
-              aria-label="Video del ejercicio"
-              data-testid={`demo-technique-btn-${ej.id}`}
-            >
-              <Video width={20} height={20} className="a-i" />
-            </button>
-          )}
           <button
             type="button"
             className="a-tool a-wide"
@@ -700,13 +689,26 @@ export function EjercicioActivo() {
                     {itemDone ? <Check width={14} height={14} className="a-i" /> : itemIdx}
                   </span>
                   <div className="a-ss-ex-body">
-                    <div className="a-ss-ex-copy">
-                      <b className="a-t-bs">{item.nombre}</b>
-                      <small className="a-t-sec a-muted">
-                        {item.repeticiones_objetivo}
-                        {itemUni ? " por lado" : ""}
-                        {itemRef ? ` · Última: ${formatearCarga(itemRef)}` : ""}
-                      </small>
+                    <div className="a-ss-ex-head">
+                      <div className="a-ss-ex-copy">
+                        <b className="a-t-bs">{item.nombre}</b>
+                        <small className="a-t-sec a-muted">
+                          {item.repeticiones_objetivo}
+                          {itemUni ? " por lado" : ""}
+                          {itemRef ? ` · Última: ${formatearCarga(itemRef)}` : ""}
+                        </small>
+                      </div>
+                      {Boolean(item.url_video?.trim()) && (
+                        <button
+                          type="button"
+                          className="a-vid-btn"
+                          onClick={() => setVideoExercise(item)}
+                          aria-label={`Video de ${item.nombre}`}
+                          data-testid={`demo-technique-btn-${item.id}`}
+                        >
+                          <Video width={18} height={18} className="a-i" />
+                        </button>
+                      )}
                     </div>
 
                     {!itemSet && itemDone && (
@@ -1005,8 +1007,21 @@ export function EjercicioActivo() {
           data-testid={`single-set-card-${ej.id}-${serie.numero_serie}`}
         >
           <div className="a-sc-top">
-            <span className="a-pill a-t-label">
-              Serie {serie.numero_serie} de {ej.series.length}
+            <span className="a-sc-pills">
+              <span className="a-pill a-t-label">
+                Serie {serie.numero_serie} de {ej.series.length}
+              </span>
+              {Boolean(ej.url_video?.trim()) && (
+                <button
+                  type="button"
+                  className="a-vid-btn"
+                  onClick={() => setVideoExercise(ej)}
+                  aria-label="Video del ejercicio"
+                  data-testid={`demo-technique-btn-${ej.id}`}
+                >
+                  <Video width={18} height={18} className="a-i" />
+                </button>
+              )}
             </span>
             {meta && <span className="a-t-label a-muted">{meta}</span>}
           </div>
