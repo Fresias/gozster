@@ -719,6 +719,13 @@ body:has(.theme-athlete[data-v7]) {
   color: var(--a-fg);
 }
 
+/* GOZS-939: el long-press en la fila no debe abrir el menú/selección nativos (iOS/Android). */
+.theme-athlete[data-v7] button.a-row {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .theme-athlete[data-v7] .a-row.a-next {
   border: 2px solid var(--a-sel-line);
   padding: 11px 13px;
@@ -1690,13 +1697,15 @@ body:has(.theme-athlete[data-v7]) {
   pointer-events: none;
 }
 
+/* GOZS-939: el (N) se alinea con la 1ª línea del título; la línea sale/llega a su centro real
+   (--a-ss-num-c = padding-top 10px - 4px de ajuste + 15px de radio), no al 50% de la fila. */
 .theme-athlete[data-v7] .a-ss-timeline > .a-row::before {
   top: 0;
-  bottom: 50%;
+  height: var(--a-ss-num-c);
 }
 
 .theme-athlete[data-v7] .a-ss-timeline > .a-row::after {
-  top: 50%;
+  top: var(--a-ss-num-c);
   bottom: -2px;
 }
 
@@ -1706,6 +1715,8 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 .theme-athlete[data-v7] .a-ss .a-row {
+  --a-ss-num-c: 21px;
+  align-items: flex-start;
   position: relative;
   border-radius: var(--md-sys-shape-corner-medium);
   background: transparent;
@@ -1716,6 +1727,8 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 .theme-athlete[data-v7] .a-ss .a-row .a-num {
+  /* Centro del círculo (15px) = centro de la 1ª línea del título (.a-t-bs: 22px de alto). */
+  margin-top: -4px;
   position: relative;
   z-index: 1;
   background: var(--a-surface);
@@ -1836,6 +1849,14 @@ body:has(.theme-athlete[data-v7]) {
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+/* GOZS-939: botón de video propio de cada ejercicio de la superserie. */
+.theme-athlete[data-v7] .a-ss-ex-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .theme-athlete[data-v7] .a-ss-ex-ctrl {
@@ -2051,6 +2072,30 @@ body:has(.theme-athlete[data-v7]) {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+
+/* GOZS-939: "Serie X de Y" + acceso directo al video del ejercicio. */
+.theme-athlete[data-v7] .a-sc-top-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-vid-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-vid-btn:hover {
+  background: var(--a-surface-2);
 }
 
 .theme-athlete[data-v7] .a-pill {
