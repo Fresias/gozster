@@ -42,6 +42,19 @@ describe("GOZS-280: Botón de notas del ejercicio junto a técnica y reporte", (
       expect(painReportIdx).toBeGreaterThan(videoButtonIdx);
     });
 
+    it("GOZS-938: el video de la barra superior se oculta con serie abierta y vive junto a 'Serie X de Y'; en SS no hay video en la barra", () => {
+      expect(ejercicioActivoContent).toContain("!esCicloSS && !(abierta && serie)");
+
+      const pillIdx = ejercicioActivoContent.indexOf("Serie {serie.numero_serie} de {ej.series.length}");
+      expect(pillIdx).toBeGreaterThan(0);
+      const tras = ejercicioActivoContent.slice(pillIdx, pillIdx + 600);
+      expect(tras).toContain("demo-technique-btn-${ej.id}");
+      expect(tras).toContain('aria-label="Video del ejercicio"');
+
+      // En ciclo SS el video es por ejercicio (item), no en la barra superior.
+      expect(ejercicioActivoContent).toContain("demo-technique-btn-${item.id}");
+    });
+
     it("el botón de notas solo se renderiza con condición booleana si existen notas o comentario", () => {
       // GIVEN un ejercicio con notas THEN aparece el botón; sin notas no aparece
       expect(ejercicioActivoContent).toContain(
