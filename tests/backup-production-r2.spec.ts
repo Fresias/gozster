@@ -511,9 +511,15 @@ describe("GOZS-794 (O-1 / G10): Backup diario cifrado (pg_dump -> Cloudflare R2)
       writeFileSync(plainIn, "SELECT 1; -- esto no es un stream gzip\n", "utf8");
 
       execFileSync(
-        "openssl",
-        ["enc", "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-salt", "-in", plainIn, "-out", encOut, "-pass", "env:BACKUP_ENCRYPTION_PASSPHRASE"],
-        { env: { ...process.env, BACKUP_ENCRYPTION_PASSPHRASE: passphrase }, stdio: "pipe" }
+        resolveBash(),
+        [
+          "-c",
+          'openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$1" -out "$2" -pass env:BACKUP_ENCRYPTION_PASSPHRASE',
+          "--",
+          toPosix(plainIn),
+          toPosix(encOut),
+        ],
+        { env: buildBashEnv({ BACKUP_ENCRYPTION_PASSPHRASE: passphrase }), stdio: "pipe" }
       );
       const hash = createHash("sha256").update(readFileSync(encOut)).digest("hex");
       writeFileSync(`${encOut}.sha256`, `${hash}  ${path.basename(encOut)}\n`, "utf8");
