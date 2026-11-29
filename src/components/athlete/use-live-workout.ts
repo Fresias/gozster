@@ -890,7 +890,12 @@ export function useLiveWorkout() {
     const esAtipica = Boolean(confirmarAtipica);
     const nuevosUniLogs: Record<string, { D: UniEntry; I: UniEntry }> = {};
     let huboRecord = false;
-    let primerRecordEx = "";
+    let primerRecord: {
+      resultado: ResultadoRecord;
+      exerciseName: string;
+      peso_kg: number;
+      reps_hechas: number;
+    } | null = null;
 
     for (const ex of pendientes) {
       const st = ex.series.find((s) => s.numero_serie === roundNumber);
@@ -920,7 +925,14 @@ export function useLiveWorkout() {
 
       if (resultado.esRecord && !esAtipica) {
         huboRecord = true;
-        if (!primerRecordEx) primerRecordEx = ex.nombre;
+        if (!primerRecord) {
+          primerRecord = {
+            resultado,
+            exerciseName: ex.nombre,
+            peso_kg: peso,
+            reps_hechas: reps,
+          };
+        }
         registrarRecordSesion(`${ex.id}-${roundNumber}`, {
           exerciseName: ex.nombre,
           peso_kg: peso,
@@ -931,6 +943,17 @@ export function useLiveWorkout() {
           numero_serie: roundNumber,
         });
       }
+    }
+
+    if (primerRecord) {
+      setOptimisticBanner({
+        setNumber: roundNumber,
+        pesoKg: primerRecord.peso_kg,
+        reps: primerRecord.reps_hechas,
+        record: primerRecord,
+      });
+    } else {
+      setOptimisticBanner(null);
     }
 
     if (Object.keys(nuevosUniLogs).length > 0) {
@@ -948,8 +971,8 @@ export function useLiveWorkout() {
       return;
     }
 
-    if (huboRecord) {
-      setToastSesion({ mensaje: `Nuevo récord en ${primerRecordEx}`, tipo: "rec" });
+    if (huboRecord && primerRecord) {
+      setToastSesion({ mensaje: `Nuevo récord en ${primerRecord.exerciseName}`, tipo: "rec" });
     } else if (mostrarTimerDescanso === false) {
       setToastSesion({ mensaje: `Vuelta ${roundNumber} guardada.`, tipo: "ok" });
     }

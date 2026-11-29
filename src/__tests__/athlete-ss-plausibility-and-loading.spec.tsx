@@ -267,6 +267,54 @@ describe("GOZS-864 · Plausibilidad en Ciclo Superserie / Unilateral D-I y /athl
       expect(postConfirm.currentSession.ejercicios[1]?.series[1]?.atipica).toBe(true);
       expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(2);
     });
+
+    it("publica optimisticBanner.record cuando una vuelta de superserie supera un récord (GOZS-962)", () => {
+      useAthleteStore.setState({
+        marcas: {
+          "cat-1": {
+            ejercicio_id: "cat-1",
+            frontera: [{ peso_kg: 12.5, reps_hechas: 25, fecha: "2026-11-20" }],
+            max_peso_kg: 12.5,
+            max_epley_kg: 0,
+          },
+          "cat-2": {
+            ejercicio_id: "cat-2",
+            frontera: [{ peso_kg: 12, reps_hechas: 10, fecha: "2026-11-20" }],
+            max_peso_kg: 12,
+            max_epley_kg: 16,
+          },
+        },
+        seriesRecordIds: [],
+        sessionPRs: [],
+      });
+
+      const { api, setCalls } = mountLiveWorkoutWithStateCapture();
+      const ssGroup = useAthleteStore.getState().currentSession.ejercicios.slice(0, 2);
+
+      // ej-ss-2 (cat-2) sube a 14 kg × 10 reps (supera max_peso_kg=12) -> dispara récord y optimisticBanner.record
+      api.handleRegistrarVueltaSuperserie(
+        ssGroup,
+        1,
+        {
+          "ej-ss-1": { pesoKg: 12.5, reps: 20 },
+          "ej-ss-2": { pesoKg: 14, reps: 10 },
+        },
+        false,
+      );
+
+      const bannerCall = setCalls.find(
+        (v): v is { setNumber: number; pesoKg: number; reps: number; record?: { exerciseName: string; resultado: { esRecord: boolean } } } =>
+          typeof v === "object" && v !== null && "record" in v && Boolean((v as { record?: unknown }).record),
+      );
+      expect(bannerCall).toBeDefined();
+      expect(bannerCall?.setNumber).toBe(1);
+      expect(bannerCall?.pesoKg).toBe(14);
+      expect(bannerCall?.reps).toBe(10);
+      expect(bannerCall?.record?.exerciseName).toBe("Curl Concentrado");
+      expect(bannerCall?.record?.resultado.esRecord).toBe(true);
+      expect(useAthleteStore.getState().seriesRecordIds).toContain("ej-ss-2-1");
+      expect(useAthleteStore.getState().toastSesion?.mensaje).toBe("Nuevo récord en Curl Concentrado");
+    });
   });
 
   describe("handleRegistrarParUnilateral · Separar D/I evalúa ambos lados (Math.max)", () => {
