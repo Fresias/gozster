@@ -195,8 +195,8 @@ describe("GOZS-952 · long-press sin selección ni doble acción", () => {
     const clases = new Set<string>();
     const removeAllRanges = vi.fn();
     const entorno: EntornoGesto = {
-      addEventListener: (t, fn, c) => target.addEventListener(t, fn, c),
-      removeEventListener: (t, fn, c) => target.removeEventListener(t, fn, c),
+      addEventListener: (t, fn, c) => target.addEventListener(t, fn, { capture: c }),
+      removeEventListener: (t, fn, c) => target.removeEventListener(t, fn, { capture: c }),
       getSelection: () => ({ removeAllRanges }),
       requestAnimationFrame: (fn) => {
         fn();
