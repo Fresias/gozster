@@ -14,6 +14,7 @@ import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { CuestionarioInicial } from "@/components/athlete/cuestionario-inicial";
+import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
 import {
   ExercisePreviewCard,
   crearControlLongPress,
@@ -25,8 +26,8 @@ import {
   ChevronRight,
   ClipboardList,
   MessageSquare,
+  Pencil,
   Settings,
-  Smartphone,
   Timer,
   TriangleAlert,
   Trophy,
@@ -116,7 +117,6 @@ export function RutinaDelDia() {
     setPainModalData,
     syncError,
     clearSyncError,
-    pendingEvents,
     totalSets,
     completedSetsCount,
     totalExercises,
@@ -124,6 +124,10 @@ export function RutinaDelDia() {
     effectiveVolumeKg,
     latestUnreadStaffMessage,
     setAthleteChatOpen,
+    editingSet,
+    setEditingSet,
+    validarEdicionSerie,
+    handleSaveEdit,
     handleTerminarEntrenamiento,
     stopTimer,
     cleanDiaTitle,
@@ -227,22 +231,6 @@ export function RutinaDelDia() {
   );
 
   const remainingSets = Math.max(0, totalSets - completedSetsCount);
-
-  const isSetPendingOffline = React.useCallback(
-    (exerciseId: string, setNumber: number) =>
-      pendingEvents.some((ev) => {
-        if (ev.action !== "WORKOUT_SET_COMPLETED" && ev.action !== "WORKOUT_SET_UPDATED") {
-          return false;
-        }
-        const payload = ev.payload as
-          | { exerciseId?: string; setNumber?: number; sessionId?: string }
-          | undefined;
-        if (!payload) return false;
-        if (payload.exerciseId !== exerciseId || payload.setNumber !== setNumber) return false;
-        return !payload.sessionId || payload.sessionId === currentSession.id;
-      }),
-    [pendingEvents, currentSession.id],
-  );
 
   const openExercise = (exerciseId: string) => {
     setConfirmingFinish(false);
@@ -653,7 +641,6 @@ export function RutinaDelDia() {
                   </p>
                   <ol className="a-logged">
                     {completedSets.map((s) => {
-                      const pending = isSetPendingOffline(ej.id, s.numero_serie);
                       const isPr = seriesRecord.has(`${ej.id}-${s.numero_serie}`);
                       return (
                         <li
@@ -671,17 +658,25 @@ export function RutinaDelDia() {
                               <Trophy width={11} height={11} className="a-i" /> PR
                             </span>
                           )}
-                          <span className="a-stt a-t-sec">
-                            {pending ? (
-                              <>
-                                <Smartphone width={13} height={13} className="a-i" /> En el teléfono
-                              </>
-                            ) : (
-                              <>
-                                <Check width={13} height={13} className="a-i" /> Guardada
-                              </>
-                            )}
-                          </span>
+                          <button
+                            type="button"
+                            className="a-ed"
+                            onClick={() =>
+                              setEditingSet({
+                                exerciseId: ej.id,
+                                exerciseName: ej.nombre,
+                                setNumber: s.numero_serie,
+                                pesoKg: s.peso_kg,
+                                reps: s.reps_hechas,
+                                initialPesoKg: s.peso_kg,
+                                initialReps: s.reps_hechas,
+                              })
+                            }
+                            aria-label={`Corregir serie ${s.numero_serie} de ${ej.nombre}`}
+                            data-testid={`btn-editar-serie-sesion-${ej.id}-${s.numero_serie}`}
+                          >
+                            <Pencil width={15} height={15} aria-hidden="true" />
+                          </button>
                         </li>
                       );
                     })}
@@ -708,6 +703,26 @@ export function RutinaDelDia() {
             </button>
           </div>
         </div>
+      )}
+
+      {editingSet && (
+        <CorregirSerieSheet
+          key={`${editingSet.exerciseId}-${editingSet.setNumber}`}
+          serie={{
+            id: `${editingSet.exerciseId}-${editingSet.setNumber}`,
+            ejercicioNombre: editingSet.exerciseName,
+            numeroSerie: editingSet.setNumber,
+            peso: editingSet.pesoKg,
+            reps: editingSet.reps,
+            porTiempo: currentSession.ejercicios.find((e) => e.id === editingSet.exerciseId)?.tipo_medicion === "TIEMPO",
+          }}
+          onClose={() => setEditingSet(null)}
+          validar={validarEdicionSerie}
+          onGuardar={handleSaveEdit}
+          ambito="sesion"
+          tituloId="registro-fix-titulo"
+          aviso="El cambio se guarda en tu sesión y se sincroniza con tu coach."
+        />
       )}
 
       <ExercisePreviewCard exercise={previewExercise} onClose={() => setPreviewExercise(null)} />

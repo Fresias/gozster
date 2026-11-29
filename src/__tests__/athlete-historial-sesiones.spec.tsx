@@ -75,7 +75,8 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
       const html = ui.container.innerHTML;
       expect(html).toContain("series");
       expect(html).toContain("kg");
-      expect(html).toContain("reps");
+      // GOZS-957: "reps" aparecía solo por el diálogo atípico siempre montado; se valida el "kg × N" real de la fila.
+      expect(html).toMatch(/\d kg × \d+/);
       expect(html).toContain("btn-editar-serie-");
     });
   });

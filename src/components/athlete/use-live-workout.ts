@@ -19,6 +19,7 @@ import { sugerirCarga } from "@/lib/sugerencia-carga";
 import { esNuevoRecord, type ResultadoRecord } from "@/lib/record-ejercicio";
 import { serieDeReferencia } from "@/lib/historial-ejercicio";
 import { evaluarPlausibilidadSerie } from "@/lib/plausibilidad-series";
+import type { ValidacionCorreccion } from "@/components/athlete/corregir-serie-sheet";
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
 import { parseRepRange, parseTargetRpe } from "@/lib/routine-helpers";
 import { isWarmup } from "@/lib/serie-tipo";
@@ -348,7 +349,6 @@ export function useLiveWorkout() {
     mensaje: string;
     peso: number;
     reps: number;
-    isEditing?: boolean;
     isSuperserie?: boolean;
     exerciseName?: string;
   } | null>(null);
@@ -649,7 +649,6 @@ export function useLiveWorkout() {
         mensaje: evalRes.mensaje,
         peso: evalRes.peso,
         reps: evalRes.reps,
-        isEditing: false,
         isSuperserie: opts?.isSuperserie,
         exerciseName: opts?.isSuperserie ? exercise.nombre : undefined,
       });
@@ -991,51 +990,40 @@ export function useLiveWorkout() {
     updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", Math.min(maxLimit, Math.max(0, val)));
   };
 
-  const handleSaveEdit = (confirmarAtipica = false) => {
-    if (!editingSet) return;
-    setPlausibilityError(null);
-
+  // Corrección de una serie ya registrada desde la hoja compartida "Corregir serie" (GOZS-957).
+  const validarEdicionSerie = (peso: number, reps: number): ValidacionCorreccion => {
+    if (!editingSet) return { estado: "valido" };
     const ej = currentSession.ejercicios.find((e) => e.id === editingSet.exerciseId);
-    const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
-
-    if (!confirmarAtipica) {
-      const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
-      const evalRes = evaluarPlausibilidadSerie({
-        peso: editingSet.pesoKg,
-        reps: editingSet.reps,
-        historialPesos: prevPesos,
-        musculos: ej?.musculos_principales,
-        nombreEjercicio: ej?.nombre,
-      });
-
-      if (evalRes.estado === "bloqueado") {
-        setPlausibilityError(evalRes.error);
-        return;
-      }
-
-      if (evalRes.estado === "requiere_confirmacion") {
-        setAtypicalPrompt({
-          mensaje: evalRes.mensaje,
-          peso: evalRes.peso,
-          reps: evalRes.reps,
-          isEditing: true,
-        });
-        return;
-      }
+    if (ej?.tipo_medicion === "TIEMPO") {
+      return Number.isInteger(reps) && reps > 0 && reps <= 3600
+        ? { estado: "valido" }
+        : { estado: "bloqueado", error: "Los segundos deben ser un número entero entre 1 y 3600" };
     }
-
-    editCompletedSet(
-      editingSet.exerciseId,
-      editingSet.setNumber,
-      editingSet.pesoKg,
-      editingSet.reps,
-      Boolean(confirmarAtipica),
-    );
-    setOptimisticBanner({
-      setNumber: editingSet.setNumber,
-      pesoKg: editingSet.pesoKg,
-      reps: editingSet.reps,
+    const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
+    const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
+    const evalRes = evaluarPlausibilidadSerie({
+      peso,
+      reps,
+      historialPesos: prevPesos,
+      musculos: ej?.musculos_principales,
+      nombreEjercicio: ej?.nombre,
     });
+    return evalRes.estado === "valido" ? { estado: "valido" } : evalRes;
+  };
+
+  const handleSaveEdit = (pesoKg: number, reps: number, confirmarAtipica = false) => {
+    if (!editingSet) return;
+    const { exerciseId, setNumber } = editingSet;
+    editCompletedSet(exerciseId, setNumber, pesoKg, reps, Boolean(confirmarAtipica));
+    // Unilateral: el par D/I mostrado queda reemplazado por el valor corregido (único en el modelo).
+    setUniLogs((prev) => {
+      const key = `${exerciseId}-${setNumber}`;
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setOptimisticBanner({ setNumber, pesoKg, reps });
     setEditingSet(null);
   };
 
@@ -1221,6 +1209,7 @@ export function useLiveWorkout() {
     handleAdjustReps,
     handleDirectUpdatePeso,
     handleDirectUpdateReps,
+    validarEdicionSerie,
     handleSaveEdit,
     handleTerminarEntrenamiento,
     cleanDiaTitle,
