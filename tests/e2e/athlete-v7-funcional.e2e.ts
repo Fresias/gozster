@@ -198,6 +198,17 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     expect(seriesNuevas[0]!.completada).toBe(true);
   });
 
+  // GOZS-634 retiró el saludo "Hola, X" de la cabecera de Inicio (cabecera limpia). El nombre resuelto
+  // (nombre_preferido o, si falta, el primer nombre del nombre completo) se ve en Configuración > "Cómo te llamamos".
+  async function expectNombreMostrado(page: Page, nombre: string) {
+    await page.getByTestId("empezar-dia-btn").click();
+    await page.getByTestId("athlete-settings-btn").click();
+    await expect(page.getByTestId("config-nombre-input")).toHaveValue(nombre);
+    await page.getByTestId("config-cerrar-btn").click();
+    await page.getByTestId("volver-a-mis-dias-btn").click();
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible();
+  }
+
   test("F-01: paso 2 del onboarding guarda nombre preferido y persiste al recargar", async ({
     page,
     request,
@@ -220,7 +231,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
 
     const inicio = page.getByTestId("inicio-mis-dias-container");
     await expect(inicio).toBeVisible({ timeout: 15_000 });
-    await expect(inicio.getByText("Hola, Lu", { exact: true })).toBeVisible();
+    await expectNombreMostrado(page, "Lu");
 
     const llamadas = await getLlamadas(request);
     const rpc = llamadas.find((c) => c.path.includes("actualizar_nombre_preferido"));
@@ -228,7 +239,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
 
     await page.reload();
     await expect(inicio).toBeVisible({ timeout: 25_000 });
-    await expect(inicio.getByText("Hola, Lu", { exact: true })).toBeVisible();
+    await expectNombreMostrado(page, "Lu");
   });
 
   test("F-02: paso 2 vacío muestra primer nombre del nombre completo y deja nombre_preferido NULL", async ({
@@ -252,7 +263,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await dlg.getByRole("button", { name: "Listo, ver mis días" }).click();
 
     await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Hola, Lucía")).toBeVisible();
+    await expectNombreMostrado(page, "Lucía");
 
     const perfilRes = await request.get(`${STUB_URL}/rest/v1/perfiles?id=eq.${LUCIA_ID}`);
     const perfiles = (await perfilRes.json()) as Array<{ nombre_preferido: string | null }>;
@@ -278,7 +289,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await expect(page.getByTestId("config-nombre-toast")).toContainText("Listo, te llamamos Luli");
     await page.getByTestId("config-cerrar-btn").click();
     await page.getByTestId("volver-a-mis-dias-btn").click();
-    await expect(page.getByText("Hola, Luli")).toBeVisible();
+    await expectNombreMostrado(page, "Luli");
 
     // Sin señal: actualiza saludo localmente y envía la RPC al volver la conexión
     await page.getByTestId("empezar-dia-btn").click();
@@ -291,7 +302,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await expect(page.getByTestId("config-nombre-toast")).toContainText("Listo, te llamamos Lulita");
     await page.getByTestId("config-cerrar-btn").click();
     await page.getByTestId("volver-a-mis-dias-btn").click();
-    await expect(page.getByText("Hola, Lulita")).toBeVisible();
+    await expectNombreMostrado(page, "Lulita");
 
     await request.delete(`${STUB_URL}/__llamadas`);
     await page.context().setOffline(false);
@@ -873,10 +884,15 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await prepararEntorno(page, { tema: "dark" });
     await entrarARutinaDia1(page);
 
+    // Press banca integra superserie con Remo (fixture): desde GOZS-853 abre el Ciclo SS unificado,
+    // con la "Última" por ejercicio y steppers en lugar de la tarjeta de serie individual.
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
-    await expect(page.getByTestId("ultima-vez")).toBeVisible({ timeout: 10_000 });
-    await page.getByLabel("Peso en kilogramos").fill("47.5");
-    await page.getByLabel("Cantidad de repeticiones").fill("8");
+    const itemBp = page.getByTestId(`ss-cycle-item-${EJ_BP}`);
+    await expect(itemBp).toContainText("Última: 45 kg × 9", { timeout: 10_000 });
+    await itemBp.getByRole("button", { name: "Sumar 2,5 kg en Press banca plano" }).click();
+    await itemBp.getByRole("button", { name: "Restar 1 rep en Press banca plano" }).click();
+    await expect(itemBp).toContainText("47,5 kg");
+    await expect(itemBp).toContainText("8 reps");
     await page.getByTestId("registrar-serie-btn").click();
 
     const aviso = page.getByTestId("nuevo-record-banner");
@@ -973,7 +989,7 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await expect(dlg.getByTestId("onboarding-paso-nombre")).toBeVisible();
     await expect(page.getByTestId("fondo-generativo")).toHaveCount(0);
 
-    // Completar onboarding -> Inicio muestra malla con data:image/svg+xml
+    // Completar onboarding -> Inicio muestra la malla (SVG inline desde GOZS-840, ya no background-image)
     await dlg.getByRole("button", { name: "Continuar" }).click();
     await dlg.getByRole("button", { name: /Continuar con/i }).click();
     await dlg.getByRole("button", { name: "Listo, ver mis días" }).click();
@@ -981,8 +997,10 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
 
     const fondo = page.getByTestId("fondo-generativo");
     await expect(fondo).toHaveCount(1);
-    const bgImg = await fondo.evaluate((el) => window.getComputedStyle(el).backgroundImage);
-    expect(bgImg).toContain("data:image/svg+xml");
+    const mallaSvg = fondo.locator("svg");
+    await expect(mallaSvg).toHaveCount(1);
+    await expect(mallaSvg).toBeVisible();
+    expect(await mallaSvg.locator("path, line, polyline, polygon").count()).toBeGreaterThan(0);
 
     // 2) Ejercicio abierto -> lienzo liso
     await page.getByTestId("empezar-dia-btn").click();
