@@ -333,8 +333,8 @@ export function RutinaDelDia() {
         }}
         onPointerMove={(e) => longPress.move(e.clientX, e.clientY)}
         onPointerUp={() => longPress.up()}
-        onPointerCancel={() => longPress.up()}
-        onPointerLeave={() => longPress.up()}
+        onPointerCancel={() => longPress.leave()}
+        onPointerLeave={() => longPress.leave()}
         onContextMenu={(e) => {
           if (longPress.bloquearMenu()) e.preventDefault();
         }}
