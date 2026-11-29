@@ -12,7 +12,7 @@ import type {
   SesionHistoricaDetalle,
   SerieHistoricaDetalle,
 } from "@/lib/historial-sesiones";
-import { CloudOff, History, Info, Pencil, Trophy, TriangleAlert, X } from "@/components/athlete/icons";
+import { ChevronDown, CloudOff, History, Info, Pencil, Trophy, TriangleAlert, X } from "@/components/athlete/icons";
 import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
 import { evaluarPlausibilidadSerie } from "@/lib/plausibilidad-series";
 import { HistorialClases, useAsistenciasClases } from "@/components/athlete/historial-clases";
@@ -82,6 +82,59 @@ interface SerieEnEdicion {
   fechaLegible: string;
   peso: number;
   reps: number;
+}
+
+// GOZS-964: acordeón con despliegue/pliegue fluido (CSS grid 0fr↔1fr). Cerrado no monta el
+// detalle (GOZS-848); al abrir monta en el acto y activa `data-open` un frame después; al cerrar
+// anima y desmonta al terminar la transición (fallback por timer donde no hay transiciones).
+const PLIEGUE_MS = 360;
+
+function DetalleSesionAcordeon({ id, open, children }: { id: string; open: boolean; children: React.ReactNode }) {
+  const [montado, setMontado] = React.useState(open);
+  const [visible, setVisible] = React.useState(open);
+  const estuvoAbiertoRef = React.useRef(open);
+
+  React.useEffect(() => {
+    const reducir = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (open) {
+      estuvoAbiertoRef.current = true;
+      setMontado(true);
+      if (reducir) {
+        setVisible(true);
+        return;
+      }
+      let cancelado = false;
+      const raf = globalThis.requestAnimationFrame ?? ((cb: () => void) => setTimeout(cb, 16));
+      // Doble frame: garantiza que el estado inicial (0fr) se pinte antes de transicionar.
+      raf(() => raf(() => !cancelado && setVisible(true)));
+      return () => {
+        cancelado = true;
+      };
+    }
+    setVisible(false);
+    if (!estuvoAbiertoRef.current) return;
+    estuvoAbiertoRef.current = false;
+    if (reducir) {
+      setMontado(false);
+      return;
+    }
+    const t = setTimeout(() => setMontado(false), PLIEGUE_MS);
+    return () => clearTimeout(t);
+  }, [open]);
+
+  if (!open && !montado) return null;
+  return (
+    <div
+      className="a-hdet-wrap"
+      id={id}
+      data-open={open && visible ? "true" : "false"}
+      onTransitionEnd={(e) => {
+        if (!open && e.target === e.currentTarget && e.propertyName === "grid-template-rows") setMontado(false);
+      }}
+    >
+      <div className="a-hdet-inner">{children}</div>
+    </div>
+  );
 }
 
 export function HistorialSesiones({ offline, initialTab = "sesiones" }: HistorialSesionesProps = {}) {
@@ -382,89 +435,92 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
             const isExpanded = !!expandedIds[sesion.id];
             const { dia, mes } = diaYMes(sesion.fecha);
             const prs = recordsPorSesion[sesion.id] ?? 0;
+            const panelId = `panel-sesion-${sesion.id}`;
             return (
               <article className="a-hcard" key={sesion.id} data-testid={`sesion-card-${sesion.id}`}>
-                <div className={`a-date${i === 0 ? " a-cur" : ""}`}>
-                  <span className="a-t-mm" style={{ fontSize: "1.5rem" }}>
-                    {dia}
+                <button
+                  type="button"
+                  className="a-hhead"
+                  onClick={() => toggleExpand(sesion.id)}
+                  aria-expanded={isExpanded}
+                  aria-controls={panelId}
+                  aria-label={`${sesion.diaNombre}, ${dia} ${mes}, ${sesion.totalEjercicios} ejercicios, ${sesion.totalSeries} series. ${isExpanded ? "Ocultar series" : "Ver series y corregir"}`}
+                  data-testid={`btn-expand-sesion-${sesion.id}`}
+                >
+                  <span className={`a-date${i === 0 ? " a-cur" : ""}`}>
+                    <span className="a-t-mm" style={{ fontSize: "1.5rem" }}>
+                      {dia}
+                    </span>
+                    <small className="a-t-label">{mes}</small>
                   </span>
-                  <small className="a-t-label">{mes}</small>
-                </div>
-                <div className="a-hbody">
-                  <div className="a-ht">
-                    <b className="a-t-bs">{sesion.diaNombre}</b>
-                    {prs > 0 && (
-                      <span className="a-chip a-pr a-t-label" data-testid="chip-pr">
-                        <Trophy width={12} height={12} aria-hidden="true" /> {prs} PR
-                      </span>
-                    )}
-                    {sesion.motivoCambioDia && (
-                      <span className="a-chip a-line a-t-label" data-testid="badge-cambio-dia">
-                        Cambio de día
-                      </span>
+                  <span className="a-hsum">
+                    <span className="a-ht">
+                      <b className="a-t-bs">{sesion.diaNombre}</b>
+                      {prs > 0 && (
+                        <span className="a-chip a-pr a-t-label" data-testid="chip-pr">
+                          <Trophy width={12} height={12} aria-hidden="true" /> {prs} PR
+                        </span>
+                      )}
+                      {sesion.motivoCambioDia && (
+                        <span className="a-chip a-line a-t-label" data-testid="badge-cambio-dia">
+                          Cambio de día
+                        </span>
+                      )}
+                    </span>
+                    <small className="a-t-sec a-muted">
+                      {sesion.totalEjercicios} ejercicios · {sesion.totalSeries} series
+                    </small>
+                  </span>
+                  <span className="a-hchev" aria-hidden="true">
+                    <ChevronDown width={18} height={18} className="a-i" />
+                  </span>
+                </button>
+
+                <DetalleSesionAcordeon id={panelId} open={isExpanded}>
+                  <div className="a-hdet" data-testid={`detalle-sesion-${sesion.id}`}>
+                    {sesion.ejercicios.length === 0 ? (
+                      <p className="a-t-sec a-muted">Sin series registradas en esta sesión.</p>
+                    ) : (
+                      sesion.ejercicios.map((ej) => (
+                        <React.Fragment key={ej.ejercicioId}>
+                          <p className="a-exn">
+                            <b className="a-t-bs">{ej.ejercicioNombre}</b>
+                            <span className="a-t-label a-muted">Máx {numero.format(ej.maxPesoKg)} kg</span>
+                          </p>
+                          <div style={{ display: "grid", gap: 6 }}>
+                            {ej.series.map((s) => {
+                              const tipo = tipoDeSerie(s.setType);
+                              return (
+                                <div className="a-srow a-t-sec" key={s.id} data-testid={`serie-item-${s.id}`}>
+                                  <span className="a-sn">{s.numeroSerie}</span>
+                                  <b>
+                                    {numero.format(s.pesoKg)} kg × {s.repsHechas}
+                                  </b>
+                                  {esTecnica && s.rpeReal ? (
+                                    <span className="a-muted">RPE {numero.format(s.rpeReal)}</span>
+                                  ) : null}
+                                  {tipo && <span className="a-chip a-t-label">{tipo}</span>}
+                                  {corregidas.has(s.id) && (
+                                    <span className="a-chip a-line a-t-label">Corregida</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="a-ed"
+                                    onClick={() => handleStartEdit(sesion, ej.ejercicioNombre, s)}
+                                    aria-label={`Corregir serie ${s.numeroSerie} de ${ej.ejercicioNombre}`}
+                                    data-testid={`btn-editar-serie-${s.id}`}
+                                  >
+                                    <Pencil width={16} height={16} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </React.Fragment>
+                      ))
                     )}
                   </div>
-                  <small className="a-t-sec a-muted">
-                    {sesion.totalEjercicios} ejercicios · {sesion.totalSeries} series
-                  </small>
-
-                  {isExpanded && (
-                    <div data-testid={`detalle-sesion-${sesion.id}`}>
-                      {sesion.ejercicios.length === 0 ? (
-                        <p className="a-t-sec a-muted">Sin series registradas en esta sesión.</p>
-                      ) : (
-                        sesion.ejercicios.map((ej) => (
-                          <React.Fragment key={ej.ejercicioId}>
-                            <p className="a-exn">
-                              <b className="a-t-bs">{ej.ejercicioNombre}</b>
-                              <span className="a-t-label a-muted">Máx {numero.format(ej.maxPesoKg)} kg</span>
-                            </p>
-                            <div style={{ display: "grid", gap: 6 }}>
-                              {ej.series.map((s) => {
-                                const tipo = tipoDeSerie(s.setType);
-                                return (
-                                  <div className="a-srow a-t-sec" key={s.id} data-testid={`serie-item-${s.id}`}>
-                                    <span className="a-sn">{s.numeroSerie}</span>
-                                    <b>
-                                      {numero.format(s.pesoKg)} kg × {s.repsHechas}
-                                    </b>
-                                    {esTecnica && s.rpeReal ? (
-                                      <span className="a-muted">RPE {numero.format(s.rpeReal)}</span>
-                                    ) : null}
-                                    {tipo && <span className="a-chip a-t-label">{tipo}</span>}
-                                    {corregidas.has(s.id) && (
-                                      <span className="a-chip a-line a-t-label">Corregida</span>
-                                    )}
-                                    <button
-                                      type="button"
-                                      className="a-ed"
-                                      onClick={() => handleStartEdit(sesion, ej.ejercicioNombre, s)}
-                                      aria-label={`Corregir serie ${s.numeroSerie} de ${ej.ejercicioNombre}`}
-                                      data-testid={`btn-editar-serie-${s.id}`}
-                                    >
-                                      <Pencil width={15} height={15} aria-hidden="true" />
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </React.Fragment>
-                        ))
-                      )}
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    className="a-link"
-                    style={{ justifySelf: "start", paddingLeft: 0 }}
-                    onClick={() => toggleExpand(sesion.id)}
-                    aria-expanded={isExpanded}
-                    data-testid={`btn-expand-sesion-${sesion.id}`}
-                  >
-                    {isExpanded ? "Ver menos" : "Ver series y corregir"}
-                  </button>
-                </div>
+                </DetalleSesionAcordeon>
               </article>
             );
           })

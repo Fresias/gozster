@@ -57,7 +57,9 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
       expect(html).toContain("Sesiones</small>");
       expect(html).toContain("Series</small>");
       expect(html).toContain("a-hcard");
-      expect(html).toContain("Ver series y corregir");
+      // GOZS-964: sin link de texto; la cabecera completa es el disparador (el texto queda solo en aria-label).
+      expect(html).not.toContain(">Ver series y corregir<");
+      expect(html).not.toContain("Ver menos");
       expect(html).not.toContain("Volumen Total");
     });
 
@@ -77,6 +79,109 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
       expect(html).toContain("kg");
       expect(html).toContain("reps");
       expect(html).toContain("btn-editar-serie-");
+    });
+  });
+
+  describe("GOZS-964: cabecera tocable con chevron y acordeón fluido", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const primeraCabecera = (ui: ReturnType<typeof render>) =>
+      Array.from(ui.container.querySelectorAll<HTMLElement>("button")).find((b) =>
+        b.getAttribute("data-testid")?.startsWith("btn-expand-sesion-"),
+      )!;
+
+    it("cada tarjeta muestra la cabecera botón (a-hhead) con fecha, resumen y ChevronDown, sin texto de link", () => {
+      const ui = render(<HistorialSesiones />);
+      const btn = primeraCabecera(ui);
+      const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+      expect(btn.className).toContain("a-hhead");
+      expect(btn.getAttribute("type")).toBe("button");
+      expect(btn.getAttribute("aria-expanded")).toBe("false");
+      expect(btn.getAttribute("aria-controls")).toBe(`panel-sesion-${sesionId}`);
+      expect(btn.getAttribute("aria-label")).toMatch(/ejercicios, \d+ series\. Ver series y corregir$/);
+      expect(btn.querySelector(".a-date")).not.toBeNull();
+      expect(btn.querySelector(".a-hsum .a-ht")).not.toBeNull();
+      const chev = btn.querySelector(".a-hchev");
+      expect(chev).not.toBeNull();
+      expect(chev!.getAttribute("aria-hidden")).toBe("true");
+      expect(chev!.querySelector("svg")).not.toBeNull();
+      expect(btn.textContent).not.toContain("Ver series y corregir");
+      expect(btn.querySelector("button")).toBeNull();
+    });
+
+    it("tocar la cabecera despliega el panel hermano (montado al instante) y el lápiz no pliega la tarjeta", () => {
+      const ui = render(<HistorialSesiones />);
+      const btn = primeraCabecera(ui);
+      const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+      fireEvent.click(btn);
+
+      const cabecera = ui.getByTestId(`btn-expand-sesion-${sesionId}`);
+      expect(cabecera.getAttribute("aria-expanded")).toBe("true");
+      expect(cabecera.getAttribute("aria-label")).toMatch(/Ocultar series$/);
+      const panel = ui.container.querySelector<HTMLElement>(`#panel-sesion-${sesionId}`);
+      expect(panel).not.toBeNull();
+      expect(panel!.className).toContain("a-hdet-wrap");
+      expect(ui.getByTestId(`detalle-sesion-${sesionId}`).className).toContain("a-hdet");
+      // El panel es hermano de la cabecera, no hijo: tocar una serie jamás dispara el toggle.
+      expect(cabecera.querySelector(".a-hdet-wrap")).toBeNull();
+
+      const lapiz = Array.from(panel!.querySelectorAll<HTMLElement>("button")).find((b) =>
+        b.getAttribute("data-testid")?.startsWith("btn-editar-serie-"),
+      )!;
+      fireEvent.click(lapiz);
+      expect(ui.getByRole("dialog").className).toContain("a-sheet");
+      expect(ui.getByTestId(`btn-expand-sesion-${sesionId}`).getAttribute("aria-expanded")).toBe("true");
+      expect(ui.queryByTestId(`detalle-sesion-${sesionId}`)).not.toBeNull();
+    });
+
+    it("al plegar anima (data-open=false) y desmonta el detalle tras la transición", () => {
+      vi.useFakeTimers();
+      const ui = render(<HistorialSesiones />);
+      const btn = primeraCabecera(ui);
+      const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+      fireEvent.click(btn);
+      vi.advanceTimersByTime(100);
+      expect(ui.container.querySelector(`#panel-sesion-${sesionId}`)!.getAttribute("data-open")).toBe("true");
+
+      fireEvent.click(ui.getByTestId(`btn-expand-sesion-${sesionId}`));
+      expect(ui.getByTestId(`btn-expand-sesion-${sesionId}`).getAttribute("aria-expanded")).toBe("false");
+      // Durante el pliegue el contenido sigue montado para animar 1fr → 0fr.
+      const plegando = ui.container.querySelector(`#panel-sesion-${sesionId}`);
+      expect(plegando).not.toBeNull();
+      expect(plegando!.getAttribute("data-open")).toBe("false");
+
+      vi.advanceTimersByTime(400);
+      expect(ui.queryByTestId(`detalle-sesion-${sesionId}`)).toBeNull();
+      expect(ui.container.innerHTML).not.toContain("btn-editar-serie-");
+    });
+
+    it("bajo prefers-reduced-motion: reduce abre y cierra de inmediato sin esperar timers", () => {
+      const prevMatchMedia = globalThis.matchMedia;
+      globalThis.matchMedia = ((query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof globalThis.matchMedia;
+      try {
+        const ui = render(<HistorialSesiones />);
+        const btn = primeraCabecera(ui);
+        const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+        fireEvent.click(btn);
+        expect(ui.container.querySelector(`#panel-sesion-${sesionId}`)!.getAttribute("data-open")).toBe("true");
+
+        fireEvent.click(ui.getByTestId(`btn-expand-sesion-${sesionId}`));
+        expect(ui.queryByTestId(`detalle-sesion-${sesionId}`)).toBeNull();
+        expect(ui.container.innerHTML).not.toContain("btn-editar-serie-");
+      } finally {
+        globalThis.matchMedia = prevMatchMedia;
+      }
     });
   });
 

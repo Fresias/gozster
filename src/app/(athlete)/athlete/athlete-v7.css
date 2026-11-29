@@ -2736,6 +2736,94 @@ html.a-lp-activo * {
   overflow: hidden;
 }
 
+/* GOZS-964: cabecera tocable con chevron + acordeón fluido (0fr ↔ 1fr). */
+.theme-athlete[data-v7] .a-hhead {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-athlete[data-v7] .a-hhead:active:not([disabled]) {
+  transform: none;
+  background-color: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-hhead:focus-visible {
+  outline: 2px solid var(--a-fg);
+  outline-offset: -2px;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.theme-athlete[data-v7] .a-hsum {
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-hchev {
+  display: grid;
+  place-items: center;
+  padding: 0 14px 0 4px;
+  color: var(--a-fg-2);
+  transition: color var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-hchev svg {
+  transition: transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-hhead[aria-expanded="true"] .a-hchev {
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-hhead[aria-expanded="true"] .a-hchev svg {
+  transform: rotate(180deg);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--md-sys-motion-spatial-default),
+    opacity var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.theme-athlete[data-v7] .a-hdet-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.theme-athlete[data-v7] .a-hdet {
+  border-top: 1px solid var(--a-line);
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  transform: translateY(-4px);
+  transition: transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap[data-open="true"] .a-hdet {
+  transform: translateY(0);
+}
+
 .theme-athlete[data-v7] .a-date {
   display: flex;
   flex-direction: column;
@@ -2799,6 +2887,17 @@ html.a-lp-activo * {
   place-items: center;
   padding: 0;
   color: var(--a-fg);
+}
+
+/* GOZS-964: área táctil 44×44 sin cambiar el tamaño visual del lápiz ni la altura de .a-srow. */
+.theme-athlete[data-v7] .a-srow .a-ed {
+  position: relative;
+}
+
+.theme-athlete[data-v7] .a-srow .a-ed::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .theme-athlete[data-v7] .a-exn {
