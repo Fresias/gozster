@@ -1735,6 +1735,7 @@ export function CoachStudioView({
                               (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
                             }}
                             data-testid={op.testId}
+                            aria-label={`Filtrar por actividad: ${op.label}`}
                             aria-pressed={filtroActividad === op.id}
                             className={cn(
                               "h-8 rounded-md px-2 text-left text-[13px] cursor-pointer",
@@ -1778,6 +1779,7 @@ export function CoachStudioView({
                           onClick={() => setLocalIsBuilderOpen(true)}
                           className="h-8 justify-start gap-2 text-[13px] font-normal"
                           data-testid="open-routine-builder-btn"
+                          aria-label="Nueva rutina en el constructor"
                         >
                           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           Nueva rutina en el constructor
@@ -1814,6 +1816,7 @@ export function CoachStudioView({
                             }}
                             className="h-8 gap-1 text-[13px]"
                             data-testid="preview-athlete-btn"
+                            aria-label="Ver vista previa del alumno"
                           >
                             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             Ver
