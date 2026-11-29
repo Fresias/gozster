@@ -719,11 +719,25 @@ body:has(.theme-athlete[data-v7]) {
   color: var(--a-fg);
 }
 
-/* GOZS-939: el long-press en la fila no debe abrir el menú/selección nativos (iOS/Android). */
-.theme-athlete[data-v7] button.a-row {
+/* GOZS-939/952: el long-press en la fila no debe abrir el menú/selección nativos (iOS/Android),
+   tampoco sobre sus nodos internos (<b>, <small>, <span>) ni entre filas de una superserie.
+   Sin touch-action: el scroll vertical táctil queda intacto. */
+.theme-athlete[data-v7] button.a-row,
+.theme-athlete[data-v7] button.a-row *,
+.theme-athlete[data-v7] .a-ss-timeline {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* GOZS-952: mientras el dedo sigue apoyado tras abrirse la vista previa, nada es seleccionable
+   (la card se monta bajo el dedo y el long-press nativo del SO llega a los ~500 ms). */
+html.a-lp-activo,
+html.a-lp-activo * {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
 }
 
 .theme-athlete[data-v7] .a-row.a-next {

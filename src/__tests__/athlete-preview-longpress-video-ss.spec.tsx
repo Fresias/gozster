@@ -47,9 +47,12 @@ vi.mock("@/store/use-chat-store", async (importOriginal) => {
 import { EjercicioActivo } from "@/components/athlete/ejercicio-activo";
 import { RutinaDelDia } from "@/components/athlete/rutina-del-dia";
 import {
+  CLASE_GESTO_ACTIVO,
   ExercisePreviewCard,
   LONG_PRESS_MS,
+  LONG_PRESS_RELEASE_MS,
   crearControlLongPress,
+  type EntornoGesto,
 } from "@/components/athlete/exercise-preview-card";
 import {
   useAthleteStore,
@@ -180,6 +183,108 @@ describe("GOZS-939 · 1) long-press en la fila de la rutina", () => {
     }
     expect(rutinaSrc).toContain("React.useEffect(() => () => longPress.cancel(), [longPress]);");
     expect(rutinaSrc).toContain("<ExercisePreviewCard");
+  });
+});
+
+describe("GOZS-952 · long-press sin selección ni doble acción", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function entornoFalso() {
+    const target = new EventTarget();
+    const clases = new Set<string>();
+    const removeAllRanges = vi.fn();
+    const entorno: EntornoGesto = {
+      addEventListener: (t, fn, c) => target.addEventListener(t, fn, { capture: c }),
+      removeEventListener: (t, fn, c) => target.removeEventListener(t, fn, { capture: c }),
+      getSelection: () => ({ removeAllRanges }),
+      requestAnimationFrame: (fn) => {
+        fn();
+        return 1;
+      },
+      document: { documentElement: { classList: { add: (c) => clases.add(c), remove: (c) => clases.delete(c) } } },
+    };
+    const lanzar = (tipo: string, extra: Record<string, unknown> = {}) => {
+      const e = Object.assign(new Event(tipo, { cancelable: true }), extra);
+      target.dispatchEvent(e);
+      return e;
+    };
+    return { entorno, clases, removeAllRanges, lanzar };
+  }
+
+  it("GIVEN long-press disparado WHEN el dedo sigue apoyado THEN bloquea selectstart/contextmenu y limpia la selección", () => {
+    const f = entornoFalso();
+    const lp = crearControlLongPress(() => {}, LONG_PRESS_MS, 10, f.entorno);
+    lp.down(0, 0);
+    expect(f.lanzar("selectstart").defaultPrevented).toBe(false);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(f.removeAllRanges).toHaveBeenCalled();
+    expect(f.clases.has(CLASE_GESTO_ACTIVO)).toBe(true);
+    // el puntero sale de la fila (la card se montó bajo el dedo) y pasa más de 1 s
+    lp.leave();
+    vi.advanceTimersByTime(1200);
+    expect(f.lanzar("selectstart").defaultPrevented).toBe(true);
+    expect(f.lanzar("contextmenu").defaultPrevented).toBe(true);
+    expect(lp.bloquearMenu()).toBe(true);
+  });
+
+  it("GIVEN hold prolongado (1.2 s) WHEN suelta el dedo THEN traga el click sintético (ni abre el ejercicio ni cierra la card por el backdrop)", () => {
+    const f = entornoFalso();
+    const lp = crearControlLongPress(() => {}, LONG_PRESS_MS, 10, f.entorno);
+    lp.down(0, 0);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    lp.leave();
+    vi.advanceTimersByTime(800);
+    // pointercancel táctil con el dedo apoyado no cuenta como release
+    f.lanzar("pointercancel", { pointerType: "touch" });
+    expect(f.clases.has(CLASE_GESTO_ACTIVO)).toBe(true);
+    f.lanzar("touchend");
+    f.removeAllRanges.mockClear();
+    const click = f.lanzar("click");
+    expect(click.defaultPrevented).toBe(true);
+    expect(f.lanzar("click").defaultPrevented).toBe(false); // solo el primero
+    expect(f.clases.has(CLASE_GESTO_ACTIVO)).toBe(false);
+  });
+
+  it("GIVEN release sin click posterior THEN la guarda y la supresión se liberan solas", () => {
+    const f = entornoFalso();
+    const lp = crearControlLongPress(() => {}, LONG_PRESS_MS, 10, f.entorno);
+    lp.down(0, 0);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    f.lanzar("pointerup");
+    expect(f.removeAllRanges).toHaveBeenCalledTimes(3); // disparo + rAF + release
+    vi.advanceTimersByTime(LONG_PRESS_RELEASE_MS);
+    expect(f.lanzar("selectstart").defaultPrevented).toBe(false);
+    expect(f.lanzar("click").defaultPrevented).toBe(false);
+    expect(lp.consumirClick()).toBe(false);
+  });
+
+  it("GIVEN tap corto o scroll THEN nunca instala la guarda; cancel() la retira", () => {
+    const f = entornoFalso();
+    const lp = crearControlLongPress(() => {}, LONG_PRESS_MS, 10, f.entorno);
+    lp.down(0, 0);
+    lp.leave();
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    expect(f.lanzar("click").defaultPrevented).toBe(false);
+    lp.down(0, 0);
+    lp.move(0, 30);
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    expect(f.clases.has(CLASE_GESTO_ACTIVO)).toBe(false);
+    lp.down(0, 0);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    lp.cancel();
+    expect(f.lanzar("selectstart").defaultPrevented).toBe(false);
+    expect(f.clases.has(CLASE_GESTO_ACTIVO)).toBe(false);
+  });
+
+  it("la fila usa leave() en pointerleave/pointercancel y el CSS blinda descendientes y el gesto activo", () => {
+    expect(rutinaSrc).toContain("onPointerLeave={() => longPress.leave()}");
+    expect(rutinaSrc).toContain("onPointerCancel={() => longPress.leave()}");
+    expect(rutinaSrc).not.toContain("onPointerLeave={() => longPress.up()}");
+    expect(css).toContain(".theme-athlete[data-v7] button.a-row *");
+    expect(css).toContain("-webkit-tap-highlight-color: transparent;");
+    expect(css).toContain(`html.${CLASE_GESTO_ACTIVO} *`);
+    expect(css).not.toMatch(/button\.a-row[^{]*\{[^}]*touch-action:\s*none/);
   });
 });
 

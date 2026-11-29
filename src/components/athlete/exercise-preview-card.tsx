@@ -13,7 +13,14 @@ export const LONG_PRESS_TOLERANCIA_PX = 10;
 export interface ControlLongPress {
   down: (x: number, y: number) => void;
   move: (x: number, y: number) => void;
+  /** Soltar el dedo sobre la fila: cancela el timer o, si ya se disparó, inicia el release. */
   up: () => void;
+  /**
+   * El puntero salió de la fila (o el navegador canceló el puntero): solo cancela el timer
+   * pendiente. Si el long-press ya se disparó, la card se montó bajo el dedo todavía apoyado
+   * y el release real lo detectan los listeners de `window` (GOZS-952).
+   */
+  leave: () => void;
   cancel: () => void;
   /** `true` si el click que llega tras soltar debe ignorarse (ya se disparó el long-press). */
   consumirClick: () => boolean;
@@ -21,23 +28,113 @@ export interface ControlLongPress {
   bloquearMenu: () => boolean;
 }
 
+/** Subconjunto de `window` que usa el gesto (inyectable en tests SSR/node). */
+export interface EntornoGesto {
+  addEventListener: (tipo: string, fn: (e: Event) => void, captura: boolean) => void;
+  removeEventListener: (tipo: string, fn: (e: Event) => void, captura: boolean) => void;
+  getSelection?: () => { removeAllRanges: () => void } | null;
+  requestAnimationFrame?: (fn: () => void) => number;
+  document?: { documentElement: { classList: { add: (c: string) => void; remove: (c: string) => void } } };
+}
+
+/** Clase en `<html>` mientras el dedo sigue apoyado tras el long-press: nada es seleccionable. */
+export const CLASE_GESTO_ACTIVO = "a-lp-activo";
+/** Margen tras soltar en el que se sigue bloqueando selección/menú y se traga el click sintético. */
+export const LONG_PRESS_RELEASE_MS = 350;
+
+const BLOQUEAR = ["selectstart", "contextmenu"] as const;
+const RELEASE = ["pointerup", "pointercancel", "touchend", "touchcancel"] as const;
+
 /**
  * Gesto de pulsación larga sin dependencias (GOZS-939): dispara `onLongPress`
  * a los `delayMs` si el puntero no se movió más de `toleranciaPx` (scroll).
+ *
+ * GOZS-952: al dispararse, la card se monta bajo el dedo todavía apoyado y a los ~500 ms
+ * el SO lanza su long-press nativo (selección / menú). Por eso, desde el disparo y hasta
+ * el release real del dedo (+`LONG_PRESS_RELEASE_MS`), se bloquean `selectstart` y
+ * `contextmenu` en `window` (fase capture), se limpia la selección y se traga el click
+ * sintético del soltar (que abriría el ejercicio o cerraría la card por el backdrop).
  */
 export function crearControlLongPress(
   onLongPress: () => void,
   delayMs = LONG_PRESS_MS,
   toleranciaPx = LONG_PRESS_TOLERANCIA_PX,
+  entorno: EntornoGesto | undefined = typeof window === "undefined" ? undefined : window,
 ): ControlLongPress {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inicio: { x: number; y: number } | null = null;
   let suprimir = false;
+  let disparado = false;
+  let guardiaActiva = false;
+  let finGuardia: ReturnType<typeof setTimeout> | null = null;
+  let finSuprimir: ReturnType<typeof setTimeout> | null = null;
 
-  const cancel = () => {
+  const limpiarSeleccion = () => {
+    entorno?.getSelection?.()?.removeAllRanges();
+  };
+  const bloquear = (e: Event) => e.preventDefault();
+  const tragarClick = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    suprimir = false;
+    quitarGuardia();
+  };
+  const onRelease = (e: Event) => {
+    // En touch, Chrome puede lanzar `pointercancel` con el dedo aún apoyado: esperar al `touchend`.
+    if (e.type === "pointercancel" && (e as PointerEvent).pointerType === "touch") return;
+    soltar();
+  };
+
+  function ponerGuardia() {
+    if (!entorno || guardiaActiva) return;
+    guardiaActiva = true;
+    for (const t of BLOQUEAR) entorno.addEventListener(t, bloquear, true);
+    for (const t of RELEASE) entorno.addEventListener(t, onRelease, true);
+    entorno.addEventListener("click", tragarClick, true);
+    entorno.document?.documentElement.classList.add(CLASE_GESTO_ACTIVO);
+  }
+
+  function quitarGuardia() {
+    if (finGuardia) clearTimeout(finGuardia);
+    finGuardia = null;
+    if (!entorno || !guardiaActiva) return;
+    guardiaActiva = false;
+    for (const t of BLOQUEAR) entorno.removeEventListener(t, bloquear, true);
+    for (const t of RELEASE) entorno.removeEventListener(t, onRelease, true);
+    entorno.removeEventListener("click", tragarClick, true);
+    entorno.document?.documentElement.classList.remove(CLASE_GESTO_ACTIVO);
+  }
+
+  /** Release real del dedo tras un long-press disparado (idempotente). */
+  function soltar() {
+    if (!disparado) return;
+    disparado = false;
+    limpiarSeleccion();
+    if (guardiaActiva && entorno) {
+      for (const t of RELEASE) entorno.removeEventListener(t, onRelease, true);
+      finGuardia = setTimeout(quitarGuardia, LONG_PRESS_RELEASE_MS);
+    }
+    // Si el click nunca llega (se soltó fuera de la fila), liberar la supresión
+    // para que el próximo Enter/tap no quede tragado.
+    if (finSuprimir) clearTimeout(finSuprimir);
+    finSuprimir = setTimeout(() => {
+      finSuprimir = null;
+      suprimir = false;
+    }, 300);
+  }
+
+  const cancelTimer = () => {
     if (timer) clearTimeout(timer);
     timer = null;
     inicio = null;
+  };
+
+  const cancel = () => {
+    cancelTimer();
+    disparado = false;
+    quitarGuardia();
+    if (finSuprimir) clearTimeout(finSuprimir);
+    finSuprimir = null;
   };
 
   return {
@@ -49,18 +146,23 @@ export function crearControlLongPress(
         timer = null;
         inicio = null;
         suprimir = true;
+        disparado = true;
+        ponerGuardia();
+        limpiarSeleccion();
+        entorno?.requestAnimationFrame?.(limpiarSeleccion);
         onLongPress();
       }, delayMs);
     },
     move(x, y) {
       if (!inicio) return;
-      if (Math.hypot(x - inicio.x, y - inicio.y) > toleranciaPx) cancel();
+      if (Math.hypot(x - inicio.x, y - inicio.y) > toleranciaPx) cancelTimer();
     },
     up() {
-      cancel();
-      // Si el dedo se soltó fuera de la fila, el click nunca llega: liberar la supresión
-      // para que el próximo Enter/tap no quede tragado.
-      if (suprimir) setTimeout(() => (suprimir = false), 300);
+      cancelTimer();
+      soltar();
+    },
+    leave() {
+      cancelTimer();
     },
     cancel,
     consumirClick() {
