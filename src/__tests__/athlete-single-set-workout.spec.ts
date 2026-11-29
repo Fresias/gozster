@@ -67,10 +67,12 @@ describe("Athlete App: Ejercicio de a una serie + Registro del día editable (GO
       expect(ejercicioActivoCode).not.toContain("last_session_weight_kg || serie.peso_kg");
     });
 
-    it("la lista de registradas muestra Guardada / En el teléfono según D3-A", () => {
+    it("GOZS-957: la lista de registradas no muestra estado por fila y ofrece el lápiz de corrección compartido", () => {
       expect(ejercicioActivoCode).toContain('data-testid="registradas"');
-      expect(ejercicioActivoCode).toContain("En el teléfono");
-      expect(ejercicioActivoCode).toContain("Guardada");
+      expect(ejercicioActivoCode).not.toContain("serie-en-telefono");
+      expect(ejercicioActivoCode).not.toContain("serie-guardada");
+      expect(ejercicioActivoCode).toContain("btn-editar-serie-registrada-");
+      expect(ejercicioActivoCode).toContain("<CorregirSerieSheet");
     });
   });
 
@@ -142,11 +144,13 @@ describe("Athlete App: Ejercicio de a una serie + Registro del día editable (GO
       });
     });
 
-    it("expone filas de registro (log-row), estado D3-A y Terminar sesión en rutina-del-dia.tsx y handleSaveEdit en use-live-workout.ts", () => {
+    it("expone filas de registro (log-row), lápiz de corrección (GOZS-957) y Terminar sesión en rutina-del-dia.tsx y handleSaveEdit en use-live-workout.ts", () => {
       const hookCode = fs.readFileSync(path.resolve(__dirname, "../components/athlete/use-live-workout.ts"), "utf-8");
       expect(rutinaDelDiaCode).toContain('data-testid={`log-row-${ej.id}-${s.numero_serie}`}');
-      expect(rutinaDelDiaCode).toContain("Guardada");
-      expect(rutinaDelDiaCode).toContain("En el teléfono");
+      expect(rutinaDelDiaCode).not.toContain("En el teléfono");
+      expect(rutinaDelDiaCode).toContain("btn-editar-serie-sesion-");
+      expect(rutinaDelDiaCode).toContain("<CorregirSerieSheet");
+      expect(hookCode).toContain("handleSaveEdit");
       expect(rutinaDelDiaCode).toContain("Terminar sesión");
       expect(rutinaDelDiaCode).toContain('data-testid="terminar-entrenamiento-btn"');
       expect(hookCode).toContain("editCompletedSet(");

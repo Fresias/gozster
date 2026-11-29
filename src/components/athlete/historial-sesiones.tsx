@@ -12,9 +12,10 @@ import type {
   SesionHistoricaDetalle,
   SerieHistoricaDetalle,
 } from "@/lib/historial-sesiones";
-import { CloudOff, History, Info, Pencil, Trophy, TriangleAlert, X } from "@/components/athlete/icons";
+import { CloudOff, History, Info, Pencil, Trophy } from "@/components/athlete/icons";
 import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
 import { evaluarPlausibilidadSerie } from "@/lib/plausibilidad-series";
+import { CorregirSerieSheet, type ValidacionCorreccion } from "@/components/athlete/corregir-serie-sheet";
 import { HistorialClases, useAsistenciasClases } from "@/components/athlete/historial-clases";
 
 export interface HistorialSesionesProps {
@@ -25,19 +26,6 @@ export interface HistorialSesionesProps {
 const ZONA = "America/Argentina/Buenos_Aires";
 const numero = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 const esAproximacion = (t: string) => t === "WARMUP" || t === "W";
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
-
-/** Devuelve los elementos tabulables dentro de la hoja en orden DOM. */
-function obtenerEnfocables(raiz: HTMLElement): HTMLElement[] {
-  return Array.from(raiz.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) =>
-      el.getAttribute("tabindex") !== "-1" &&
-      !el.hasAttribute("disabled") &&
-      el.getAttribute("aria-hidden") !== "true",
-  );
-}
-
 function tipoDeSerie(setType: string): string | null {
   if (esAproximacion(setType)) return "Aproximación";
   if (setType === "FAILURE" || setType === "F") return "Fallo";
@@ -127,44 +115,13 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
     setExpandedIds((prev) => ({ ...prev, [sesionId]: !prev[sesionId] }));
   };
 
-  // Hoja "Corregir serie"
+  // Hoja "Corregir serie" (componente compartido, GOZS-957)
   const [editingSerie, setEditingSerie] = React.useState<SerieEnEdicion | null>(null);
-  // Texto crudo del peso mientras se edita: acepta coma decimal ("147,5").
-  const [pesoDraft, setPesoDraft] = React.useState<string | null>(null);
   // Series corregidas en esta sesión de la app. Deuda (02 §5): no hay columna para el valor original en registro_series.
   const [corregidas, setCorregidas] = React.useState<Set<string>>(() => new Set());
   const [guardadoExitoso, setGuardadoExitoso] = React.useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-  const [atypicalPrompt, setAtypicalPrompt] = React.useState<{
-    mensaje: string;
-    peso: number;
-    reps: number;
-  } | null>(null);
-  const atypicalDialogRef = React.useRef<HTMLDialogElement>(null);
-  const hojaRef = React.useRef<HTMLDivElement>(null);
-  const tituloHojaRef = React.useRef<HTMLHeadingElement>(null);
-  const disparadorRef = React.useRef<HTMLElement | null>(null);
-
-  React.useEffect(() => {
-    if (atypicalPrompt) {
-      if (!atypicalDialogRef.current?.open) atypicalDialogRef.current?.showModal();
-    } else {
-      if (atypicalDialogRef.current?.open) atypicalDialogRef.current?.close();
-    }
-  }, [atypicalPrompt]);
-
-  const hojaAbierta = editingSerie !== null;
-  const pesoTexto = pesoDraft ?? (editingSerie ? numero.format(editingSerie.peso) : "");
-  const atypicalAbierto = atypicalPrompt !== null;
-
-  React.useEffect(() => {
-    if (hojaAbierta) tituloHojaRef.current?.focus();
-  }, [hojaAbierta]);
 
   const handleStartEdit = (sesion: SesionHistoricaDetalle, ejercicioNombre: string, s: SerieHistoricaDetalle) => {
-    setErrorMessage(null);
-    setPesoDraft(null);
-    disparadorRef.current = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     setEditingSerie({
       sesionId: sesion.id,
       serieId: s.id,
@@ -176,100 +133,37 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
     });
   };
 
-  const cerrarHoja = React.useCallback(() => {
-    setEditingSerie(null);
-    setErrorMessage(null);
-    disparadorRef.current?.focus();
-  }, []);
+  const cerrarHoja = React.useCallback(() => setEditingSerie(null), []);
 
-  const manejarTeclaHoja = React.useCallback(
-    (e: Pick<KeyboardEvent, "key" | "shiftKey" | "defaultPrevented" | "preventDefault">) => {
-      if (e.defaultPrevented) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        cerrarHoja();
-        return;
-      }
-      if (e.key !== "Tab" || !hojaRef.current) return;
+  const validarEdicion = (peso: number, reps: number): ValidacionCorreccion => {
+    if (!editingSerie) return { estado: "valido" };
+    const { sesionId, serieId } = editingSerie;
+    const entradaActual = historialSesiones.find((h) => h.sesion.id === sesionId);
+    const serieActual = entradaActual?.series.find((s) => s.id === serieId);
+    const ejId = serieActual?.ejercicio_id;
 
-      const focos = obtenerEnfocables(hojaRef.current);
-      if (focos.length === 0) {
-        e.preventDefault();
-        return;
-      }
-
-      const primero = focos[0]!;
-      const ultimo = focos[focos.length - 1]!;
-      const activo = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-
-      if (e.shiftKey) {
-        if (!activo || activo === primero || !focos.includes(activo)) {
-          e.preventDefault();
-          ultimo.focus();
-        }
-        return;
-      }
-
-      if (!activo || activo === ultimo || !focos.includes(activo)) {
-        e.preventDefault();
-        primero.focus();
-      }
-    },
-    [cerrarHoja],
-  );
-
-  React.useEffect(() => {
-    if (!hojaAbierta || atypicalAbierto || typeof window === "undefined") return;
-    const onKeyDown = (e: KeyboardEvent) => manejarTeclaHoja(e);
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hojaAbierta, atypicalAbierto, manejarTeclaHoja]);
-
-  const ajustar = (campo: "peso" | "reps", delta: number) => {
-    setEditingSerie((prev) =>
-      prev ? { ...prev, [campo]: Math.max(0, Number((prev[campo] + delta).toFixed(2))) } : null,
-    );
-  };
-
-  const handleSaveEdit = async (confirmarAtipica = false) => {
-    if (!editingSerie) return;
-    setErrorMessage(null);
-    const { sesionId, serieId, peso, reps } = editingSerie;
-
-    if (!confirmarAtipica) {
-      const entradaActual = historialSesiones.find((h) => h.sesion.id === sesionId);
-      const serieActual = entradaActual?.series.find((s) => s.id === serieId);
-      const ejId = serieActual?.ejercicio_id;
-
-      const historialPesos: number[] = [];
-      if (ejId) {
-        for (const entry of historialSesiones) {
-          for (const s of entry.series) {
-            if (s.ejercicio_id === ejId && s.id !== serieId) {
-              historialPesos.push(s.peso_kg);
-            }
+    const historialPesos: number[] = [];
+    if (ejId) {
+      for (const entry of historialSesiones) {
+        for (const s of entry.series) {
+          if (s.ejercicio_id === ejId && s.id !== serieId) {
+            historialPesos.push(s.peso_kg);
           }
         }
       }
-
-      const evalRes = evaluarPlausibilidadSerie({ peso, reps, historialPesos });
-
-      if (evalRes.estado === "bloqueado") {
-        setErrorMessage(evalRes.error);
-        return;
-      }
-      if (evalRes.estado === "requiere_confirmacion") {
-        setAtypicalPrompt({ mensaje: evalRes.mensaje, peso: evalRes.peso, reps: evalRes.reps });
-        return;
-      }
     }
 
-    await actualizarSerieHistorial(sesionId, serieId, peso, reps, Boolean(confirmarAtipica));
+    const evalRes = evaluarPlausibilidadSerie({ peso, reps, historialPesos });
+    if (evalRes.estado === "valido") return { estado: "valido" };
+    return evalRes;
+  };
+
+  const handleSaveEdit = async (peso: number, reps: number, confirmarAtipica: boolean) => {
+    if (!editingSerie) return;
+    const { sesionId, serieId } = editingSerie;
+    await actualizarSerieHistorial(sesionId, serieId, peso, reps, confirmarAtipica);
     setCorregidas((prev) => new Set(prev).add(serieId));
     setGuardadoExitoso(`Serie guardada (${peso} kg × ${reps} reps)`);
-    setEditingSerie(null);
-    setAtypicalPrompt(null);
-    disparadorRef.current?.focus();
     setTimeout(() => setGuardadoExitoso(null), 3000);
   };
 
@@ -546,166 +440,23 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
         </div>
       )}
 
-      {/* Hoja "Corregir serie" */}
+      {/* Hoja "Corregir serie" compartida (GOZS-957) */}
       {editingSerie && (
-        <div
-          className="a-sheet-wrap"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) cerrarHoja();
+        <CorregirSerieSheet
+          key={editingSerie.serieId}
+          serie={{
+            id: editingSerie.serieId,
+            ejercicioNombre: editingSerie.ejercicioNombre,
+            numeroSerie: editingSerie.numeroSerie,
+            contexto: editingSerie.fechaLegible,
+            peso: editingSerie.peso,
+            reps: editingSerie.reps,
           }}
-          onKeyDown={(e) => {
-            if (!atypicalPrompt) manejarTeclaHoja(e);
-          }}
-        >
-          <div
-            ref={hojaRef}
-            className="a-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="hist-fix-titulo"
-            data-testid={`form-editar-serie-${editingSerie.serieId}`}
-          >
-            <div className="a-sh-h">
-              <div>
-                <h2 id="hist-fix-titulo" ref={tituloHojaRef} className="a-t-h" tabIndex={-1}>
-                  Corregir serie
-                </h2>
-                <span className="a-t-sec a-muted">
-                  {editingSerie.ejercicioNombre} · serie {editingSerie.numeroSerie} · {editingSerie.fechaLegible}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="a-icon-btn"
-                onClick={cerrarHoja}
-                aria-label="Cerrar"
-                data-testid={`btn-cancelar-serie-${editingSerie.serieId}`}
-              >
-                <X width={18} height={18} aria-hidden="true" />
-              </button>
-            </div>
-
-            <span className="a-t-label a-muted">Peso</span>
-            <div className="a-stepper">
-              <button type="button" onClick={() => ajustar("peso", -2.5)} aria-label="Restar 2,5 kg">
-                −2,5
-              </button>
-              <div className="a-val">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  className={`a-t-mi${pesoTexto.length >= 5 ? " a-long" : ""}`}
-                  style={{ ["--n" as string]: String(Math.max(1, pesoTexto.length)) }}
-                  value={pesoTexto}
-                  onFocus={() => setPesoDraft(numero.format(editingSerie.peso))}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setPesoDraft(next);
-                    const v = parseFloat(next.trim().replace(",", "."));
-                    setEditingSerie((prev) =>
-                      prev ? { ...prev, peso: Number.isFinite(v) && v >= 0 ? v : 0 } : null,
-                    );
-                  }}
-                  onBlur={() => setPesoDraft(null)}
-                  aria-label="Peso en kilogramos"
-                  data-testid={`input-peso-${editingSerie.serieId}`}
-                />
-                <span className="a-t-sec">kg</span>
-              </div>
-              <button type="button" onClick={() => ajustar("peso", 2.5)} aria-label="Sumar 2,5 kg">
-                +2,5
-              </button>
-            </div>
-
-            <span className="a-t-label a-muted">Repeticiones</span>
-            <div className="a-stepper a-sm">
-              <button type="button" onClick={() => ajustar("reps", -1)} aria-label="Restar una repetición">
-                −1
-              </button>
-              <div className="a-val">
-                <input
-                  type="number"
-                  step="1"
-                  min="0"
-                  max="100"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  className="a-t-mi"
-                  style={{ ["--n" as string]: String(editingSerie.reps).length }}
-                  value={editingSerie.reps}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    setEditingSerie((prev) => (prev ? { ...prev, reps: Number.isNaN(val) ? 0 : val } : null));
-                  }}
-                  aria-label="Repeticiones realizadas"
-                  data-testid={`input-reps-${editingSerie.serieId}`}
-                />
-                <span className="a-t-sec">reps</span>
-              </div>
-              <button type="button" onClick={() => ajustar("reps", 1)} aria-label="Sumar una repetición">
-                +1
-              </button>
-            </div>
-
-            {errorMessage && (
-              <p role="alert" className="a-info a-t-sec" data-testid="historial-edit-error">
-                <TriangleAlert width={18} height={18} aria-hidden="true" />
-                <span>{errorMessage}</span>
-              </p>
-            )}
-            <p className="a-info a-t-sec">
-              <Info width={18} height={18} aria-hidden="true" />
-              <span>La serie queda marcada como corregida y tu coach ve el valor original.</span>
-            </p>
-            <button
-              type="button"
-              className="a-btn a-gym"
-              onClick={() => handleSaveEdit(false)}
-              data-testid={`btn-guardar-serie-${editingSerie.serieId}`}
-            >
-              Guardar corrección
-            </button>
-          </div>
-        </div>
+          onClose={cerrarHoja}
+          validar={validarEdicion}
+          onGuardar={handleSaveEdit}
+        />
       )}
-
-      {/* Diálogo HTML5 nativo para confirmación de serie atípica (GOZS-200) */}
-      <dialog
-        ref={atypicalDialogRef}
-        className="fixed inset-0 m-auto z-50 rounded-2xl bg-card p-6 text-card-foreground shadow-2xl backdrop:bg-black/60 max-w-sm w-[90%] border border-border space-y-4"
-        data-testid="historial-atypical-dialog"
-        onClose={() => setAtypicalPrompt(null)}
-      >
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 font-bold text-base">
-            <TriangleAlert className="h-5 w-5" />
-            <span>Carga atípica</span>
-          </div>
-          <p className="text-sm font-semibold text-foreground">{atypicalPrompt?.mensaje}</p>
-          <p className="text-xs text-muted-foreground">
-            Ingresaste {atypicalPrompt?.peso} kg ({atypicalPrompt?.reps} reps). ¿Querés confirmarlo como serie atípica o corregir el valor?
-          </p>
-        </div>
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => setAtypicalPrompt(null)}
-            className="min-h-[44px] px-4 py-2 text-xs font-bold rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-all touch-manipulation cursor-pointer"
-            data-testid="historial-atypical-corregir-btn"
-          >
-            Corregir
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSaveEdit(true)}
-            className="min-h-[44px] px-4 py-2 text-xs font-bold rounded-xl bg-primary text-primary-foreground hover:brightness-105 active:scale-95 transition-all touch-manipulation cursor-pointer"
-            data-testid="historial-atypical-confirmar-btn"
-          >
-            Confirmar
-          </button>
-        </div>
-      </dialog>
     </div>
   );
 }

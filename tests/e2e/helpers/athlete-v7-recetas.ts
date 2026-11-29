@@ -571,7 +571,10 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     await page.getByTestId("volver-a-rutina-btn").click();
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
     await expect(page.getByTestId(`single-exercise-container-${EJ_BP}`)).toBeVisible();
-    await expect(page.getByTestId("serie-en-telefono")).toBeVisible();
+    // GOZS-957: sin "En el teléfono" por fila; la serie offline queda registrada con su lápiz de corrección.
+    await expect(page.getByTestId("registradas")).toBeVisible();
+    await expect(page.getByTestId("serie-en-telefono")).toHaveCount(0);
+    await expect(page.getByTestId(`btn-editar-serie-registrada-${EJ_BP}-1`)).toBeVisible();
   },
   "toast-sinsenal": async (page, tema) => {
     await entrarADia1(page, tema);

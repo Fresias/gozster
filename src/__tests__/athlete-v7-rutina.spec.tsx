@@ -213,13 +213,14 @@ describe("Athlete v7 · FE-04 Rutina del día como pantalla propia", () => {
     expect(htmlEjercicio).toContain('data-testid="volver-a-rutina-btn"');
   });
 
-  it("CP3: Registro de la sesión deriva Guardada vs En el teléfono de pendingEvents (D3-A) y formatea en es-AR", () => {
+  it("CP3 (GOZS-957): Registro de la sesión sin estado por fila, con lápiz de corrección, y formatea en es-AR", () => {
     const source = fs.readFileSync(
       path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx"),
       "utf8",
     );
-    expect(source).toContain("Guardada");
-    expect(source).toContain("En el teléfono");
+    expect(source).not.toContain("En el teléfono");
+    expect(source).not.toContain("isSetPendingOffline");
+    expect(source).toContain('className="a-ed"');
     expect(source).toContain("Todavía no guardaste ninguna serie hoy");
     expect(source).toContain("Te ");
     expect(source).toContain("Lo que registraste se guarda igual.");

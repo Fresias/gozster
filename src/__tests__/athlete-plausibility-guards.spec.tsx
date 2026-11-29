@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LiveWorkout } from "@/components/athlete/live-workout";
-import { HistorialSesiones } from "@/components/athlete/historial-sesiones";
+import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
@@ -60,7 +60,21 @@ describe("Guardas de plausibilidad y UI táctil en la app móvil (GOZS-200)", ()
     });
 
     it("HistorialSesiones renderiza el diálogo de confirmación atípica para edición", () => {
-      const html = renderToStaticMarkup(<HistorialSesiones />);
+      // GOZS-957: el diálogo vive en la hoja compartida "Corregir serie" que Historial monta al editar
+      // (con sus defaults de ámbito "historial"); el flujo completo desde Historial está en athlete-historial-sesiones.spec.
+      const historialCode = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/historial-sesiones.tsx"),
+        "utf-8",
+      );
+      expect(historialCode).toContain("<CorregirSerieSheet");
+      const html = renderToStaticMarkup(
+        <CorregirSerieSheet
+          serie={{ id: "s-1", ejercicioNombre: "Sentadilla", numeroSerie: 1, peso: 60, reps: 8 }}
+          onClose={() => {}}
+          validar={() => ({ estado: "valido" })}
+          onGuardar={() => {}}
+        />,
+      );
       expect(html).toContain('data-testid="historial-atypical-dialog"');
       expect(html).toContain('data-testid="historial-atypical-confirmar-btn"');
       expect(html).toContain('data-testid="historial-atypical-corregir-btn"');
