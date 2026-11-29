@@ -52,6 +52,7 @@ const SESION_BASE: LiveWorkoutSession = {
       ejercicio_id: "cat-sq",
       nombre: "Sentadilla con barra",
       musculos_principales: ["Piernas"],
+      usa_barra: true,
       descanso_segundos: 150,
       rpe_objetivo: 8,
       repeticiones_objetivo: "6-8",
@@ -122,17 +123,21 @@ describe("Athlete v7 · FE-05 Pantalla del ejercicio", () => {
     expect(discosPorLado(70, 20)).toEqual({ perSide: 25, discos: [25], resto: 0 });
   });
 
-  it("CP4: ejercicio unilateral muestra segmentado Derecha | Izquierda y botón 'Registrar derecha'", () => {
+  it("CP4: ejercicio unilateral muestra selector compacto = D/I | D/I y botón 'Registrar serie 1'", () => {
     useAthleteStore.setState({ ejercicioAbiertoId: "ej-zb" });
     const html = renderToStaticMarkup(<EjercicioActivo />);
 
     expect(html).toContain('data-testid="badge-unilateral"');
     expect(html).toContain("Por lado");
     expect(html).toContain('data-testid="unilateral-indicator"');
-    expect(html).toContain('data-testid="uni-side-D"');
-    expect(html).toContain('data-testid="uni-side-I"');
+    expect(html).toContain('data-testid="uni-mode-same"');
+    expect(html).toContain('data-testid="uni-mode-split"');
+    expect(html).toMatch(/aria-label="Mismo peso en Derecha e Izquierda"[^>]*>= D\/I</);
+    expect(html).toMatch(/aria-label="Separar Derecha e Izquierda"[^>]*>D\/I</);
+    expect(html).not.toContain("Igual D/I");
+    expect(html).not.toContain("Separar D/I");
     expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain("Registrar derecha");
+    expect(html).toContain("Registrar serie 1");
   });
 
   it("CP2: ingreso manual decimal acepta punto y coma ('62,5' y '62.5' -> 62.5, nunca 625) y actualiza el store", () => {
@@ -229,7 +234,7 @@ describe("Athlete v7 · FE-05 Pantalla del ejercicio", () => {
     expect(html).toContain("D 14,5×10 · I 14,5×10");
   });
 
-  it("CP6: Registradas muestra 'En el teléfono' o 'Guardada' según pendingEvents (D3-A) y barra de error", () => {
+  it("CP6 (GOZS-957): Registradas no muestra 'En el teléfono' aun con pendingEvents, ofrece el lápiz y mantiene la barra de error", () => {
     useAthleteStore.getState().completeSet("ej-sq", 1);
     useOfflineQueueStore.setState({
       syncError: "Error de red",
@@ -245,8 +250,11 @@ describe("Athlete v7 · FE-05 Pantalla del ejercicio", () => {
     const html = renderToStaticMarkup(<EjercicioActivo />);
     expect(html).toContain('data-testid="sync-error-notice"');
     expect(html).toContain('data-testid="registradas"');
-    expect(html).toContain('data-testid="serie-en-telefono"');
-    expect(html).toContain("En el teléfono");
+    expect(html).not.toContain('data-testid="serie-en-telefono"');
+    expect(html).not.toContain("En el teléfono");
+    expect(html).not.toContain('data-testid="serie-guardada"');
+    expect(html).toContain('data-testid="btn-editar-serie-registrada-ej-sq-1"');
+    expect(html).toContain('aria-label="Corregir serie 1 de Sentadilla con barra"');
   });
 
   it("CP7: RestTimer muestra tiempo transcurrido en .a-restbar y tickTimer al terminar dispara sonido, vibración y toast", () => {

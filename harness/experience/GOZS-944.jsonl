@@ -1,0 +1,1 @@
+{"id":"exp-gozs-944-1","timestamp":"2026-11-28T20:16:28.062Z","task":"GOZS-944","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"Tras cambios de UI (anillo SS removido en #737), sincronizar aserciones E2E/unit con el contrato vigente en el mismo PR.","verified":true,"tags":["db","studio","ui","athlete","qa","harness"]}

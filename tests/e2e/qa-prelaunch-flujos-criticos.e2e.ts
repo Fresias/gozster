@@ -14,7 +14,13 @@ const USER = FIXTURE_BASE.user;
 const EJ_SQ = FIXTURE_BASE.ejercicios_en_rutina[0].id as string;
 const EJ_SQ_CATALOG_ID = FIXTURE_BASE.ejercicios_en_rutina[0].ejercicio_id as string;
 const EJ_BP = FIXTURE_BASE.ejercicios_en_rutina[1].id as string;
+const EJ_BP_CATALOG_ID = FIXTURE_BASE.ejercicios_en_rutina[1].ejercicio_id as string;
 const EJ_RM = FIXTURE_BASE.ejercicios_en_rutina[2].id as string;
+const EJ_RM_CATALOG_ID = FIXTURE_BASE.ejercicios_en_rutina[2].ejercicio_id as string;
+const DIA_1_ID = FIXTURE_BASE.dias_rutina[0].id as string;
+const SERIES_DIA_1 = (FIXTURE_BASE.ejercicios_en_rutina as Array<{ dia_id: string; series: number }>)
+  .filter((e) => e.dia_id === DIA_1_ID)
+  .reduce((acc, e) => acc + e.series, 0);
 const SESION_FIJA_ID = "aaaaaaaa-1111-4111-8111-111111111101";
 const STORE_KEY = `gozster-athlete-store:${USER.id}`;
 
@@ -82,14 +88,13 @@ async function abrirEjercicio(page: Page, ejId: string) {
   await expect(page.getByTestId("registrar-serie-btn")).toBeVisible({ timeout: 15_000 });
 }
 
-async function omitirDescansoSiVisible(page: Page) {
-  const omitir = page.getByRole("button", { name: "Omitir" });
-  if (await omitir.isVisible().catch(() => false)) await omitir.click();
-}
-
 async function seriesEnStub(page: Page, sesionId: string) {
   const res = await page.request.get(`${STUB_URL}/rest/v1/registro_series?sesion_id=eq.${sesionId}`);
-  return (await res.json()) as Array<{ ejercicio_id: string; numero_serie: number }>;
+  return (await res.json()) as Array<{
+    ejercicio_id: string;
+    numero_serie: number;
+    rpe_real?: number | null;
+  }>;
 }
 
 async function sesionIdActual(page: Page): Promise<string> {
@@ -117,7 +122,10 @@ test.describe("@mobile QA pre-lanzamiento · flujos críticos (GOZS-806)", () =>
 
     await page.getByTestId("peso-increment-btn").click();
     await page.getByTestId("reps-increment-btn").click();
-    const rpe8 = page.getByRole("group", { name: "Tu RPE" }).getByRole("button", { name: "8", exact: true });
+    await page.getByTestId("vista-tecnica-resumen").click();
+    const grupoRpe = page.getByRole("group", { name: "Tu RPE" });
+    await expect(grupoRpe).toBeVisible();
+    const rpe8 = grupoRpe.getByRole("button", { name: "8", exact: true });
     await rpe8.click();
     await expect(rpe8).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("registrar-serie-btn").click();
@@ -143,6 +151,7 @@ test.describe("@mobile QA pre-lanzamiento · flujos críticos (GOZS-806)", () =>
     expect(finales).toHaveLength(1);
     expect(finales[0]!.ejercicio_id).toBe(EJ_SQ_CATALOG_ID);
     expect(finales[0]!.numero_serie).toBe(1);
+    expect(finales[0]!.rpe_real).toBe(8);
   });
 
   test("P-02: cronómetro de descanso corre, ajusta y se cierra sin bloquear la serie siguiente", async ({ page }) => {
@@ -179,36 +188,62 @@ test.describe("@mobile QA pre-lanzamiento · flujos críticos (GOZS-806)", () =>
   test("P-03: superserie se muestra agrupada y registra series de cada ejercicio por separado", async ({ page }) => {
     await prepararEntorno(page);
     await entrarARutina(page);
+    const sesionId = await sesionIdActual(page);
 
     const grupo = page.getByTestId("superserie-grupo-1");
     await expect(grupo).toBeVisible();
-    await expect(grupo).toContainText("sin descanso entre ejercicios");
+    const pill = page.getByTestId("ss-pill-1");
+    await expect(pill).toBeVisible();
+    await expect(pill).toHaveText("SS");
+    await expect(grupo).toContainText("2 ejercicios");
+    await pill.click();
+    const tooltip = grupo.getByRole("tooltip");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText("seguidos sin pausa");
+    await pill.click();
+    await expect(pill).toHaveAttribute("aria-expanded", "false");
     await expect(grupo.getByTestId(`exercise-select-btn-${EJ_BP}`)).toBeVisible();
     await expect(grupo.getByTestId(`exercise-select-btn-${EJ_RM}`)).toBeVisible();
     await expect(grupo.getByTestId(`exercise-select-btn-${EJ_SQ}`)).toHaveCount(0);
     await expect(page.getByTestId(`exercise-select-btn-${EJ_SQ}`)).toBeVisible();
-    await expect(grupo).toContainText("0/3");
+    await expect(page.getByTestId("rutina-progress-card")).toHaveAttribute("aria-valuenow", "0");
 
     await abrirEjercicio(page, EJ_BP);
-    await expect(page.getByTestId("superserie-circuit-banner")).toBeVisible();
-    await page.getByTestId("registrar-serie-btn").click();
+    await expect(page.getByTestId("ss-cycle-card-1-1")).toBeVisible();
+    await expect(page.getByTestId(`ss-cycle-item-${EJ_BP}`)).toBeVisible();
+    await expect(page.getByTestId(`ss-cycle-item-${EJ_RM}`)).toBeVisible();
+    const registrarBtn = page.getByTestId("registrar-serie-btn");
+    await expect(registrarBtn).toContainText("Registrar vuelta 1");
 
-    // El circuito pasa solo al siguiente ejercicio del grupo, sin descanso entre ejercicios.
-    await expect(page.getByTestId(`single-exercise-container-${EJ_RM}`)).toBeVisible();
-    await expect(page.getByTestId("rest-timer-banner")).toHaveCount(0);
-    await expect(page.getByTestId(`log-row-${EJ_RM}-1`)).toHaveCount(0);
-
-    await page.getByTestId("registrar-serie-btn").click();
-    // Cierra la ronda 1: vuelve al primer ejercicio del grupo, ahora en su serie 2.
-    await expect(page.getByTestId(`single-exercise-container-${EJ_BP}`)).toBeVisible();
-    await expect(page.getByTestId("registrar-serie-btn")).toContainText("Registrar serie 2");
+    // Registrar vuelta 1: avanza a vuelta 2 y dispara un único cronómetro de descanso.
+    await registrarBtn.click();
+    await expect(page.getByTestId("ss-cycle-card-1-2")).toBeVisible();
+    await expect(registrarBtn).toContainText("Registrar vuelta 2");
+    await expect(page.getByTestId("rest-timer-banner")).toHaveCount(1);
+    await expect(page.getByTestId("rest-timer-banner")).toBeVisible();
     await expect(page.getByTestId(`log-row-${EJ_BP}-1`)).toBeVisible();
-    await omitirDescansoSiVisible(page);
 
-    // Ronda completa: el grupo avanza a 1/3 y cada ejercicio conserva su propia serie 1.
+    await page.getByRole("button", { name: "Omitir" }).click();
+    await expect(page.getByTestId("rest-timer-banner")).toHaveCount(0);
+
+    // Persistencia en servidor: disparar flush silencioso de la cola y verificar serie 1 de ambos ejercicios por separado.
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect.poll(async () => (await seriesEnStub(page, sesionId)).length, { timeout: 15_000 }).toBe(2);
+    const registradas = await seriesEnStub(page, sesionId);
+    expect(registradas).toHaveLength(2);
+    expect(registradas).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ejercicio_id: EJ_BP_CATALOG_ID, numero_serie: 1 }),
+        expect.objectContaining({ ejercicio_id: EJ_RM_CATALOG_ID, numero_serie: 1 }),
+      ]),
+    );
+
+    // Vuelta completa: el progreso general avanza en 2 series y cada ejercicio conserva su propia serie 1.
     await page.getByTestId("volver-a-rutina-btn").click();
-    await expect(page.getByTestId("superserie-grupo-1")).toContainText("1/3");
+    const esperadoPct = String(Math.round((2 / SERIES_DIA_1) * 100));
+    await expect(page.getByTestId("rutina-progress-card")).toHaveAttribute("aria-valuenow", esperadoPct);
     await abrirEjercicio(page, EJ_RM);
+    await expect(page.getByTestId("ss-cycle-card-1-2")).toBeVisible();
     await expect(page.getByTestId(`log-row-${EJ_RM}-1`)).toBeVisible();
   });
 

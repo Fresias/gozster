@@ -139,6 +139,10 @@ interface CoachStudioState {
 
   isLoading: boolean;
   isLiveDatabase: boolean;
+  /** Fallo al cargar alumnos (perfiles) o de conexión en la última carga en vivo; null si cargó bien. */
+  datasetError: string | null;
+  /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
+  planesError: string | null;
   loadLiveSupabaseData: () => Promise<void>;
   resetDemoDataset: () => void;
 
@@ -281,6 +285,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     isLoading: false,
     isLiveDatabase: false,
+    datasetError: null,
+    planesError: null,
 
     resetDemoDataset: () => {
       set({
@@ -320,6 +326,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         currentPage: 1,
         isLoading: false,
         isLiveDatabase: false,
+        datasetError: null,
+        planesError: null,
       });
     },
 
@@ -341,6 +349,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           isLiveDatabase: true,
           isLoading: false,
           selectedAlumnoId: null,
+          datasetError: dataset.datasetError ?? null,
+          planesError: dataset.planesError ?? null,
         });
         useCobrosStore.getState().hydrateFromLiveDataset(dataset);
       } else {
@@ -863,8 +873,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         },
       });
 
+      const nivelEventId = `update-view-mode-${Date.now()}`;
       useOfflineQueueStore.getState().enqueueEvent({
-        id: `update-view-mode-${Date.now()}`,
+        id: nivelEventId,
         action: "UPDATE_ALUMNO_NIVEL_VISTA",
         payload: { alumnoId, nivel },
       });
@@ -875,6 +886,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             .from("perfiles")
             .update({ nivel_vista_alumno: nivel })
             .eq("id", alumnoId);
+          // Confirmado por el servidor: no se reenvía en el próximo flushQueue().
+          if (!error) useOfflineQueueStore.getState().removeEvent(nivelEventId);
           if (error) {
             console.warn("Aviso actualizando nivel_vista_alumno en Supabase:", error.message);
             if (!error.message?.includes("schema cache")) {

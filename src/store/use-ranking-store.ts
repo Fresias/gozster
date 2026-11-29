@@ -4,7 +4,9 @@ import { userScopedStorage } from "@/lib/user-storage";
 import { supabase } from "@/lib/supabase/client";
 import { esUuid } from "@/lib/athlete/uuid";
 import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
+import type { RankingFuncionalFila } from "@/lib/mi-progreso";
 import type { Perfil, PrView, RankingPR, Reserva } from "@/types/database.types";
+import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
 export interface RankingCalculadoItem {
   alumno_id: string;
@@ -26,19 +28,92 @@ export interface ResultadoRanking {
   sinClasificar: RankingCalculadoItem[];
 }
 
+// Marca que no llegó al servidor (sin red o error): se reintenta al reconectar.
+export interface MarcaPendiente {
+  alumno_id: string;
+  ejercicio_id: string;
+  peso_kg: number;
+  reps: number;
+  fecha: string;
+  clase_id?: string;
+  peso_corporal_kg?: number;
+  sexo?: "M" | "F";
+}
+
+const hayRed = () => typeof navigator === "undefined" || navigator.onLine !== false;
+
+// Persiste una marca con registrar_marca_funcional (GOZS-824).
+async function enviarMarca(m: MarcaPendiente): Promise<{ ok: boolean; error?: string }> {
+  if (typeof supabase?.rpc !== "function") return { ok: false, error: "Cliente no disponible" };
+  try {
+    const { error } = await supabase.rpc("registrar_marca_funcional", {
+      p_alumno_id: m.alumno_id,
+      p_ejercicio_id: m.ejercicio_id,
+      p_peso_kg: m.peso_kg,
+      p_reps: m.reps,
+      p_fecha: m.fecha,
+      p_clase_id: m.clase_id && esUuid(m.clase_id) ? m.clase_id : undefined,
+      p_peso_corporal_kg: m.peso_corporal_kg,
+      p_sexo: m.sexo,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error de red" };
+  }
+}
+
+export type EstadoSincronizacionRanking =
+  | { tipo: "sin-conexion"; ultimaSincronizacionAt: string | null }
+  | { tipo: "sincronizando" }
+  | { tipo: "error"; mensaje: string }
+  | { tipo: "al-dia"; ultimaSincronizacionAt: string | null };
+
+export const RANKING_SYNC_ERROR_MSG = "No se pudo actualizar el ranking";
+export const RANKING_ALUMNO_ERROR_MSG = "No se pudo cargar tu ranking de Funcional";
+
+/**
+ * Señal de frescura del ranking (GOZS-885). Pura: la reutilizan Coach Studio y
+ * la vista de ranking del alumno. Prioridad: sin señal > error > sincronizando.
+ */
+export function resolverEstadoSincronizacionRanking(p: {
+  isOnline: boolean;
+  isFlushing: boolean;
+  hasPendingSeries: boolean;
+  syncingSessionId: string | null;
+  syncError: string | null;
+  ultimaSincronizacionAt: string | null;
+}): EstadoSincronizacionRanking {
+  if (!p.isOnline) return { tipo: "sin-conexion", ultimaSincronizacionAt: p.ultimaSincronizacionAt };
+  if (p.syncError) return { tipo: "error", mensaje: p.syncError };
+  if (p.isFlushing || p.hasPendingSeries || p.syncingSessionId) return { tipo: "sincronizando" };
+  return { tipo: "al-dia", ultimaSincronizacionAt: p.ultimaSincronizacionAt };
+}
+
 export interface RankingState {
   claseIdSeleccionada: string | null;
   ejercicioIdSeleccionado: string | null;
   prs: RankingPR[];
   perfilesActualizados: Record<string, { peso_corporal_kg?: number; sexo?: "M" | "F" }>;
+  pendientesMarcas: MarcaPendiente[];
+  rankingAlumno: RankingFuncionalFila[];
+  rankingAlumnoFecha: string | null;
+  /** Efímero: la última descarga online del ranking del alumno falló. */
+  rankingAlumnoError: string | null;
+  cargandoRankingAlumno: boolean;
   cargando: boolean;
   guardandoPrId: string | null;
   error: string | null;
   aviso: string | null;
+  /** Última carga online exitosa de `cargarPrsClase` (persistido). */
+  ultimaSincronizacionAt: string | null;
+  /** Efímero: la última carga online falló. */
+  syncError: string | null;
 
   setClaseId: (id: string | null) => void;
   setEjercicioId: (id: string | null) => void;
   cargarPrsClase: (claseId: string, ejercicioId?: string) => Promise<void>;
+  cargarRankingAlumno: () => Promise<void>;
+  sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
     clase_id: string;
     alumno_id: string;
@@ -229,15 +304,35 @@ export function calcularRankingRelativo(params: {
 
 export const useRankingStore = create<RankingState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      // Envía la marca; sin red o con error la deja en cola y devuelve el aviso a mostrar.
+      // Ids que no son UUID (datos locales) no se persisten en el servidor.
+      const persistirMarca = async (m: MarcaPendiente): Promise<Partial<RankingState> | null> => {
+        if (!esUuid(m.alumno_id) || !esUuid(m.ejercicio_id) || m.peso_kg <= 0) return null;
+        const conRed = hayRed();
+        const r = conRed ? await enviarMarca(m) : { ok: false, error: "Sin conexión" };
+        if (r.ok) return null;
+        set((state) => ({ pendientesMarcas: [...state.pendientesMarcas, m] }));
+        return conRed
+          ? { error: `No se pudo guardar en el servidor: ${r.error ?? "error"}. Se reintenta al reconectar.` }
+          : { aviso: "Sin conexión: la marca se sincroniza al reconectar." };
+      };
+      return {
       claseIdSeleccionada: null,
       ejercicioIdSeleccionado: null,
       prs: [],
       perfilesActualizados: {},
+      pendientesMarcas: [],
+      rankingAlumno: [],
+      rankingAlumnoFecha: null,
+      rankingAlumnoError: null,
+      cargandoRankingAlumno: false,
       cargando: false,
       guardandoPrId: null,
       error: null,
       aviso: null,
+      ultimaSincronizacionAt: null,
+      syncError: null,
 
       setClaseId: (id) => set({ claseIdSeleccionada: id }),
       setEjercicioId: (id) => set({ ejercicioIdSeleccionado: id }),
@@ -254,12 +349,14 @@ export const useRankingStore = create<RankingState>()(
           aviso: null,
         }),
 
-      limpiarAviso: () => set({ aviso: null, error: null }),
+      limpiarAviso: () => set({ aviso: null, error: null, rankingAlumnoError: null }),
 
       cargarPrsClase: async (claseId) => {
         if (!claseId || !esUuid(claseId) || typeof supabase?.from !== "function") {
           return;
         }
+        // Sin señal se conservan los datos previos y no se gasta red.
+        if (!useOfflineQueueStore.getState().isOnline) return;
         try {
           const authRes = await supabase.auth.getUser();
           if (!authRes.data?.user) return;
@@ -286,13 +383,63 @@ export const useRankingStore = create<RankingState>()(
                 ...reales,
               ],
               cargando: false,
+              ultimaSincronizacionAt: new Date().toISOString(),
+              syncError: null,
             }));
           } else {
-            set({ cargando: false });
+            set({ cargando: false, syncError: `${RANKING_SYNC_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.` });
           }
-        } catch {
-          set({ cargando: false });
+        } catch (e) {
+          set({
+            cargando: false,
+            syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.`,
+          });
         }
+      },
+
+      cargarRankingAlumno: async () => {
+        if (typeof supabase?.rpc !== "function" || !hayRed()) return;
+        set({ cargandoRankingAlumno: true, rankingAlumnoError: null });
+        try {
+          const { data, error } = await supabase.rpc("obtener_ranking_funcional_alumno", {});
+          if (!error && Array.isArray(data)) {
+            set({
+              rankingAlumno: (data as RankingFuncionalFila[]).map((f) => ({
+                ...f,
+                peso_kg: Number(f.peso_kg),
+                ratio: f.ratio === null ? null : Number(f.ratio),
+                posicion: f.posicion === null ? null : Number(f.posicion),
+              })),
+              rankingAlumnoFecha: new Date().toISOString(),
+              rankingAlumnoError: null,
+              cargandoRankingAlumno: false,
+            });
+          } else {
+            set({
+              cargandoRankingAlumno: false,
+              rankingAlumnoError: `${RANKING_ALUMNO_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.`,
+            });
+          }
+        } catch (e) {
+          set({
+            cargandoRankingAlumno: false,
+            rankingAlumnoError: `${RANKING_ALUMNO_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.`,
+          });
+        }
+      },
+
+      sincronizarMarcasPendientes: async () => {
+        const cola = get().pendientesMarcas;
+        if (cola.length === 0 || !hayRed()) return;
+        const fallidas: MarcaPendiente[] = [];
+        for (const m of cola) {
+          if (!(await enviarMarca(m)).ok) fallidas.push(m);
+        }
+        // Se conserva lo que se agregó mientras se sincronizaba.
+        set((state) => ({
+          pendientesMarcas: [...fallidas, ...state.pendientesMarcas.filter((p) => !cola.includes(p))],
+          aviso: fallidas.length < cola.length ? "Marcas sincronizadas." : state.aviso,
+        }));
       },
 
       registrarPr: async (datos) => {
@@ -329,6 +476,15 @@ export const useRankingStore = create<RankingState>()(
           guardandoPrId: null,
           aviso: "PR guardado con éxito.",
         });
+        const resultado = await persistirMarca({
+          alumno_id: datos.alumno_id,
+          ejercicio_id: datos.ejercicio_id,
+          peso_kg: datos.peso_kg,
+          reps,
+          fecha,
+          clase_id: datos.clase_id,
+        });
+        if (resultado) set(resultado);
         return { ok: true, pr: nuevoPr };
       },
 
@@ -394,6 +550,18 @@ export const useRankingStore = create<RankingState>()(
           guardandoPrId: null,
           aviso: "Registro guardado con éxito.",
         });
+
+        const resultado = await persistirMarca({
+          alumno_id: datos.alumno_id,
+          ejercicio_id: datos.ejercicio_id,
+          peso_kg: datos.peso_kg,
+          reps,
+          fecha,
+          clase_id: datos.clase_id,
+          peso_corporal_kg: datos.peso_corporal_kg,
+          sexo: datos.sexo,
+        });
+        if (resultado) set(resultado);
 
         return { ok: true, pr: nuevoPr };
       },
@@ -463,16 +631,9 @@ export const useRankingStore = create<RankingState>()(
         for (const p of get().prs) {
           if (!mapaExistentes.has(p.alumno_id)) {
             const override = perfiles[p.alumno_id];
-            let nombre = "Alumno Desconocido";
-            if (p.alumno_id === "demo-alumno-01-lucas") nombre = "Lucas Giménez";
-            else if (p.alumno_id === "demo-alumno-ext-mie-5") nombre = "Emilia Castro";
-            else if (p.alumno_id === "demo-alumno-08-camila") nombre = "Camila Navarro";
-            else if (p.alumno_id === "demo-alumno-05-mateo") nombre = "Mateo Rossi";
-            else if (p.alumno_id === "demo-alumno-ext-mie-4") nombre = "Renata Quiroga";
-
             alumnosCombinados.push({
               id: p.alumno_id,
-              nombre_completo: nombre,
+              nombre_completo: "Alumno",
               email: `${p.alumno_id}@gozster.test`,
               rol: "ALUMNO",
               estado_membresia: "ACTIVA",
@@ -497,7 +658,8 @@ export const useRankingStore = create<RankingState>()(
           reservas: params.reservas,
         });
       },
-    }),
+      };
+    },
     {
       name: "gozster-ranking-store",
       version: 2,
@@ -522,6 +684,10 @@ export const useRankingStore = create<RankingState>()(
         ejercicioIdSeleccionado: state.ejercicioIdSeleccionado,
         prs: state.prs,
         perfilesActualizados: state.perfilesActualizados,
+        pendientesMarcas: state.pendientesMarcas,
+        rankingAlumno: state.rankingAlumno,
+        rankingAlumnoFecha: state.rankingAlumnoFecha,
+        ultimaSincronizacionAt: state.ultimaSincronizacionAt,
       }),
     },
   ),

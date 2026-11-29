@@ -42,6 +42,33 @@ describe("GOZS-280: Botón de notas del ejercicio junto a técnica y reporte", (
       expect(painReportIdx).toBeGreaterThan(videoButtonIdx);
     });
 
+    it("GOZS-949: el video vive en .a-tools justo antes de reportar molestia, solo si existe y fuera de SS; sin duplicado junto a 'Serie X de Y'", () => {
+      expect(ejercicioActivoContent).toContain("Boolean(ej.url_video?.trim()) && !esCicloSS && (");
+      expect(ejercicioActivoContent).not.toContain("!(abierta && serie)");
+
+      // Un único botón de video por ejercicio individual, dentro de .a-tools.
+      const ocurrencias = ejercicioActivoContent.split("demo-technique-btn-${ej.id}").length - 1;
+      expect(ocurrencias).toBe(1);
+      const toolsIdx = ejercicioActivoContent.indexOf('className="a-tools"');
+      const videoIdx = ejercicioActivoContent.indexOf("demo-technique-btn-${ej.id}");
+      const painIdx = ejercicioActivoContent.indexOf("exercise-pain-report-btn-${ej.id}");
+      expect(toolsIdx).toBeGreaterThan(0);
+      expect(videoIdx).toBeGreaterThan(toolsIdx);
+      expect(painIdx).toBeGreaterThan(videoIdx);
+      // Entre el video y el reporte de molestia no queda ningún otro botón (p. ej. el chip de descanso).
+      const entre = ejercicioActivoContent.slice(videoIdx, painIdx);
+      expect(entre.match(/<button/g)?.length ?? 0).toBe(1);
+
+      const pillIdx = ejercicioActivoContent.indexOf("Serie {serie.numero_serie} de {ej.series.length}");
+      expect(pillIdx).toBeGreaterThan(0);
+      const tras = ejercicioActivoContent.slice(pillIdx, pillIdx + 600);
+      expect(tras).not.toContain("demo-technique-btn");
+      expect(tras).not.toContain('aria-label="Video del ejercicio"');
+
+      // En ciclo SS el video es por ejercicio (item), no en la barra superior.
+      expect(ejercicioActivoContent).toContain("demo-technique-btn-${item.id}");
+    });
+
     it("el botón de notas solo se renderiza con condición booleana si existen notas o comentario", () => {
       // GIVEN un ejercicio con notas THEN aparece el botón; sin notas no aparece
       expect(ejercicioActivoContent).toContain(

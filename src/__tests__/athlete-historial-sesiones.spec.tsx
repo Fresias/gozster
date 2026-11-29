@@ -30,6 +30,14 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
 
   const renderComponent = () => renderToStaticMarkup(<HistorialSesiones />);
 
+  // GOZS-848: las sesiones arrancan colapsadas; se despliegan con un toque.
+  const expandirPrimeraSesion = (ui: ReturnType<typeof render>) => {
+    const btn = Array.from(ui.container.querySelectorAll<HTMLElement>("button")).find((b) =>
+      b.getAttribute("data-testid")?.startsWith("btn-expand-sesion-"),
+    )!;
+    fireEvent.click(btn);
+  };
+
   describe("1. Criterio de Aceptación: Visualización de Sesiones Cronológicas", () => {
     it("GIVEN un atleta con entrenamientos completados WHEN ingresa a la sección THEN visualiza el contenedor y el título de Historial", () => {
       const html = renderComponent();
@@ -49,18 +57,132 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
       expect(html).toContain("Sesiones</small>");
       expect(html).toContain("Series</small>");
       expect(html).toContain("a-hcard");
-      expect(html).toContain("Ver series y corregir");
+      // GOZS-964: sin link de texto; la cabecera completa es el disparador (el texto queda solo en aria-label).
+      expect(html).not.toContain(">Ver series y corregir<");
+      expect(html).not.toContain("Ver menos");
       expect(html).not.toContain("Volumen Total");
     });
 
-    it("AND al expandir una sesión se visualiza el detalle con ejercicios y series (kg × reps y tipo)", () => {
+    it("GOZS-848: todas las sesiones arrancan colapsadas (sin detalle ni botones de edición)", () => {
       const html = renderComponent();
-      // La primera sesión viene expandida por defecto
+      expect(html).toContain('aria-expanded="false"');
+      expect(html).not.toContain('aria-expanded="true"');
+      expect(html).not.toContain("detalle-sesion-");
+      expect(html).not.toContain("btn-editar-serie-");
+    });
+
+    it("AND al expandir una sesión (1 toque) se visualiza el detalle con ejercicios y series (kg × reps y tipo)", () => {
+      const ui = render(<HistorialSesiones />);
+      expandirPrimeraSesion(ui);
+      const html = ui.container.innerHTML;
       expect(html).toContain("series");
       expect(html).toContain("kg");
-      expect(html).toContain("reps");
-      // Contiene botón de edición por serie
+      // GOZS-957: "reps" aparecía solo por el diálogo atípico siempre montado; se valida el "kg × N" real de la fila.
+      expect(html).toMatch(/\d kg × \d+/);
       expect(html).toContain("btn-editar-serie-");
+    });
+  });
+
+  describe("GOZS-964: cabecera tocable con chevron y acordeón fluido", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const primeraCabecera = (ui: ReturnType<typeof render>) =>
+      Array.from(ui.container.querySelectorAll<HTMLElement>("button")).find((b) =>
+        b.getAttribute("data-testid")?.startsWith("btn-expand-sesion-"),
+      )!;
+
+    it("cada tarjeta muestra la cabecera botón (a-hhead) con fecha, resumen y ChevronDown, sin texto de link", () => {
+      const ui = render(<HistorialSesiones />);
+      const btn = primeraCabecera(ui);
+      const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+      expect(btn.className).toContain("a-hhead");
+      expect(btn.getAttribute("type")).toBe("button");
+      expect(btn.getAttribute("aria-expanded")).toBe("false");
+      expect(btn.getAttribute("aria-controls")).toBe(`panel-sesion-${sesionId}`);
+      expect(btn.getAttribute("aria-label")).toMatch(/ejercicios, \d+ series\. Ver series y corregir$/);
+      expect(btn.querySelector(".a-date")).not.toBeNull();
+      expect(btn.querySelector(".a-hsum .a-ht")).not.toBeNull();
+      const chev = btn.querySelector(".a-hchev");
+      expect(chev).not.toBeNull();
+      expect(chev!.getAttribute("aria-hidden")).toBe("true");
+      expect(chev!.querySelector("svg")).not.toBeNull();
+      expect(btn.textContent).not.toContain("Ver series y corregir");
+      expect(btn.querySelector("button")).toBeNull();
+    });
+
+    it("tocar la cabecera despliega el panel hermano (montado al instante) y el lápiz no pliega la tarjeta", () => {
+      const ui = render(<HistorialSesiones />);
+      const btn = primeraCabecera(ui);
+      const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+      fireEvent.click(btn);
+
+      const cabecera = ui.getByTestId(`btn-expand-sesion-${sesionId}`);
+      expect(cabecera.getAttribute("aria-expanded")).toBe("true");
+      expect(cabecera.getAttribute("aria-label")).toMatch(/Ocultar series$/);
+      const panel = ui.container.querySelector<HTMLElement>(`#panel-sesion-${sesionId}`);
+      expect(panel).not.toBeNull();
+      expect(panel!.className).toContain("a-hdet-wrap");
+      expect(ui.getByTestId(`detalle-sesion-${sesionId}`).className).toContain("a-hdet");
+      // El panel es hermano de la cabecera, no hijo: tocar una serie jamás dispara el toggle.
+      expect(cabecera.querySelector(".a-hdet-wrap")).toBeNull();
+
+      const lapiz = Array.from(panel!.querySelectorAll<HTMLElement>("button")).find((b) =>
+        b.getAttribute("data-testid")?.startsWith("btn-editar-serie-"),
+      )!;
+      fireEvent.click(lapiz);
+      expect(ui.getByRole("dialog").className).toContain("a-sheet");
+      expect(ui.getByTestId(`btn-expand-sesion-${sesionId}`).getAttribute("aria-expanded")).toBe("true");
+      expect(ui.queryByTestId(`detalle-sesion-${sesionId}`)).not.toBeNull();
+    });
+
+    it("al plegar anima (data-open=false) y desmonta el detalle tras la transición", () => {
+      vi.useFakeTimers();
+      const ui = render(<HistorialSesiones />);
+      const btn = primeraCabecera(ui);
+      const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+      fireEvent.click(btn);
+      vi.advanceTimersByTime(100);
+      expect(ui.container.querySelector(`#panel-sesion-${sesionId}`)!.getAttribute("data-open")).toBe("true");
+
+      fireEvent.click(ui.getByTestId(`btn-expand-sesion-${sesionId}`));
+      expect(ui.getByTestId(`btn-expand-sesion-${sesionId}`).getAttribute("aria-expanded")).toBe("false");
+      // Durante el pliegue el contenido sigue montado para animar 1fr → 0fr.
+      const plegando = ui.container.querySelector(`#panel-sesion-${sesionId}`);
+      expect(plegando).not.toBeNull();
+      expect(plegando!.getAttribute("data-open")).toBe("false");
+
+      vi.advanceTimersByTime(400);
+      expect(ui.queryByTestId(`detalle-sesion-${sesionId}`)).toBeNull();
+      expect(ui.container.innerHTML).not.toContain("btn-editar-serie-");
+    });
+
+    it("bajo prefers-reduced-motion: reduce abre y cierra de inmediato sin esperar timers", () => {
+      const prevMatchMedia = globalThis.matchMedia;
+      globalThis.matchMedia = ((query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof globalThis.matchMedia;
+      try {
+        const ui = render(<HistorialSesiones />);
+        const btn = primeraCabecera(ui);
+        const sesionId = btn.getAttribute("data-testid")!.replace("btn-expand-sesion-", "");
+        fireEvent.click(btn);
+        expect(ui.container.querySelector(`#panel-sesion-${sesionId}`)!.getAttribute("data-open")).toBe("true");
+
+        fireEvent.click(ui.getByTestId(`btn-expand-sesion-${sesionId}`));
+        expect(ui.queryByTestId(`detalle-sesion-${sesionId}`)).toBeNull();
+        expect(ui.container.innerHTML).not.toContain("btn-editar-serie-");
+      } finally {
+        globalThis.matchMedia = prevMatchMedia;
+      }
     });
   });
 
@@ -120,6 +242,98 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
     });
   });
 
+  describe("GOZS-884 · Ola B: merge seguro con sesiones que todavía suben", () => {
+    const ALUMNO = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const SES_SUBIENDO = "11111111-1111-4111-8111-111111111111";
+    const SES_REMOTA = "22222222-2222-4222-8222-222222222222";
+    const local = (id: string, nSeries: number) =>
+      ({
+        sesion: { id, alumno_id: ALUMNO, fecha: "2026-11-26T18:00:00.000Z", duracion_minutos: 47 },
+        series: Array.from({ length: nSeries }, (_, i) => ({ id: `ser-${id}-${i}`, sesion_id: id, numero_serie: i + 1 })),
+      }) as any;
+
+    const mockSupabaseHistorial = async () => {
+      const { supabase } = await import("@/lib/supabase/client");
+      const respuestas: Record<string, unknown[]> = {
+        // Lectura parcial: la cabecera ya llegó pero solo 1 de sus 5 series.
+        registro_sesiones: [
+          { id: SES_SUBIENDO, alumno_id: ALUMNO, fecha: "2026-11-26T18:00:00.000Z", duracion_minutos: null },
+          { id: SES_REMOTA, alumno_id: ALUMNO, fecha: "2026-11-20T18:00:00.000Z", duracion_minutos: 30 },
+        ],
+        registro_series: [{ id: "r1", sesion_id: SES_SUBIENDO, numero_serie: 1, ejercicios: { nombre: "Sentadilla" } }],
+      };
+      return vi.spyOn(supabase, "from").mockImplementation(((table: string) => {
+        const chain: any = {
+          select: () => chain,
+          eq: () => chain,
+          in: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          then: (resolve: (v: unknown) => unknown) => resolve({ data: respuestas[table] ?? [], error: null }),
+        };
+        return chain;
+      }) as any);
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it("GIVEN la sesión recién finalizada sigue en la cola WHEN cargarHistorialSesiones recibe datos parciales THEN conserva la entrada local completa", async () => {
+      await mockSupabaseHistorial();
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: ALUMNO },
+        historialSesiones: [local(SES_SUBIENDO, 5)],
+        syncingSessionId: null,
+      }));
+      useOfflineQueueStore.setState({
+        pendingEvents: [
+          { id: "e1", action: "WORKOUT_SESSION_COMPLETED", payload: { sessionId: SES_SUBIENDO }, createdAt: "" },
+        ],
+      });
+
+      await useAthleteStore.getState().cargarHistorialSesiones();
+
+      const hist = useAthleteStore.getState().historialSesiones;
+      const subiendo = hist.find((h) => h.sesion.id === SES_SUBIENDO)!;
+      expect(subiendo.series).toHaveLength(5);
+      expect(subiendo.sesion.duracion_minutos).toBe(47);
+      // Las demás sesiones remotas sí se incorporan.
+      expect(hist.some((h) => h.sesion.id === SES_REMOTA)).toBe(true);
+    });
+
+    it("también protege la sesión en vuelo (syncingSessionId) aunque la cola ya esté vacía", async () => {
+      await mockSupabaseHistorial();
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: ALUMNO },
+        historialSesiones: [local(SES_SUBIENDO, 5)],
+        syncingSessionId: SES_SUBIENDO,
+      }));
+      useOfflineQueueStore.setState({ pendingEvents: [] });
+
+      await useAthleteStore.getState().cargarHistorialSesiones();
+
+      expect(
+        useAthleteStore.getState().historialSesiones.find((h) => h.sesion.id === SES_SUBIENDO)!.series,
+      ).toHaveLength(5);
+      useAthleteStore.setState({ syncingSessionId: null });
+    });
+
+    it("sin eventos pendientes ni subida en curso, la versión remota reemplaza a la local", async () => {
+      await mockSupabaseHistorial();
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: ALUMNO },
+        historialSesiones: [local(SES_SUBIENDO, 5)],
+        syncingSessionId: null,
+      }));
+      useOfflineQueueStore.setState({ pendingEvents: [] });
+
+      await useAthleteStore.getState().cargarHistorialSesiones();
+
+      expect(
+        useAthleteStore.getState().historialSesiones.find((h) => h.sesion.id === SES_SUBIENDO)!.series,
+      ).toHaveLength(1);
+    });
+  });
+
   describe("3. Criterio de Aceptación: Base Estructurada para Mini-Dashboard", () => {
     it("los registros alimentan el mini-dashboard de progresión por ejercicio", () => {
       const store = useAthleteStore.getState();
@@ -141,7 +355,9 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
     });
 
     it("usa los controles v7 con botón de corrección de 36 px y etiqueta accesible (a-ed)", () => {
-      const html = renderComponent();
+      const ui = render(<HistorialSesiones />);
+      expandirPrimeraSesion(ui);
+      const html = ui.container.innerHTML;
       expect(html).toContain('class="a-ed"');
       expect(html).toMatch(/aria-label="Corregir serie \d+ de /);
     });
@@ -207,6 +423,7 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
     it("atrapa Tab y Shift+Tab dentro de .a-sheet y cierra con Escape en window devolviendo el foco", () => {
       const { mockDoc, mockWin } = instalarDomTeclado();
       const ui = render(<HistorialSesiones />);
+      expandirPrimeraSesion(ui);
 
       const disparador =
         Array.from(ui.container.querySelectorAll<HTMLElement>(".a-ed")).find((b) =>
@@ -256,6 +473,7 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
     it("no cierra la hoja con Escape en window mientras el diálogo de carga atípica está abierto", () => {
       const { mockWin } = instalarDomTeclado();
       const ui = render(<HistorialSesiones />);
+      expandirPrimeraSesion(ui);
 
       const disparador = Array.from(ui.container.querySelectorAll<HTMLElement>(".a-ed")).find((b) =>
         b.getAttribute("data-testid")?.startsWith("btn-editar-serie-"),

@@ -6,19 +6,23 @@ import {
   useAthleteStore,
   type LiveWorkoutExercise,
   type LiveWorkoutSession,
+  type LiveWorkoutSet,
 } from "@/store/use-athlete-store";
 import { getStorageUser } from "@/lib/user-storage";
 import { calculateEffectiveVolume } from "@/lib/strength-metrics";
 import { avisoMolestiaPara, ejercicioBloqueado } from "@/lib/athlete/molestias";
 import type { RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
-import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { haySenal, useOfflineQueueStore } from "@/store/use-offline-queue";
+import { esperarConTope, SOFT_TIMEOUT_CIERRE_MS } from "@/lib/athlete/soft-timeout";
 import { useChatStore } from "@/store/use-chat-store";
 import { sugerirCarga } from "@/lib/sugerencia-carga";
 import { esNuevoRecord, type ResultadoRecord } from "@/lib/record-ejercicio";
 import { serieDeReferencia } from "@/lib/historial-ejercicio";
 import { evaluarPlausibilidadSerie } from "@/lib/plausibilidad-series";
+import type { ValidacionCorreccion } from "@/components/athlete/corregir-serie-sheet";
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
 import { parseRepRange, parseTargetRpe } from "@/lib/routine-helpers";
+import { isWarmup } from "@/lib/serie-tipo";
 
 /** "Biserie A1" (2 ejercicios) o "Circuito A1 · 3 ejercicios" (3 o más). */
 export function etiquetaGrupoSuperserie(
@@ -170,6 +174,26 @@ export function findNextExerciseInWorkout(
   return { nextExerciseId: null, shouldTransition: false };
 }
 
+/**
+ * Precarga de peso/reps para la serie visible (GOZS-873). Al completar la serie N, la N+1 hereda su
+ * peso y reps; sin serie efectiva previa hoy, usa la última vez del ejercicio. Las series de
+ * aproximación (W) nunca se precargan (conservan su peso de calentamiento) ni sirven de referencia.
+ */
+export function resolverPrecargaSerie(
+  series: ReadonlyArray<LiveWorkoutSet>,
+  serie: LiveWorkoutSet,
+  refUltimaActual: { peso_kg: number; reps_hechas: number } | null | undefined,
+): { peso_kg: number; reps_hechas: number } | null {
+  if (serie.completada || isWarmup(serie.set_type)) return null;
+  const serieAnteriorHoy = [...series]
+    .reverse()
+    .find((s) => s.completada && !isWarmup(s.set_type) && s.numero_serie < serie.numero_serie);
+  const pesoPrecarga = serieAnteriorHoy?.peso_kg ?? refUltimaActual?.peso_kg;
+  const repsPrecarga = serieAnteriorHoy?.reps_hechas ?? refUltimaActual?.reps_hechas;
+  if (pesoPrecarga === undefined || repsPrecarga === undefined) return null;
+  return { peso_kg: pesoPrecarga, reps_hechas: repsPrecarga };
+}
+
 export function useLiveWorkout() {
   const {
     currentSession,
@@ -316,6 +340,7 @@ export function useLiveWorkout() {
 
   // Estado para terminar entrenamiento
   const [isFinishing, setIsFinishing] = React.useState(false);
+  const finishingRef = React.useRef(false);
   const [workoutFinished, setWorkoutFinished] = React.useState(false);
 
   // Guardas de plausibilidad (GOZS-200)
@@ -324,7 +349,8 @@ export function useLiveWorkout() {
     mensaje: string;
     peso: number;
     reps: number;
-    isEditing?: boolean;
+    isSuperserie?: boolean;
+    exerciseName?: string;
   } | null>(null);
   const atypicalDialogRef = React.useRef<HTMLDialogElement>(null);
 
@@ -491,14 +517,10 @@ export function useLiveWorkout() {
     : null;
   const refUltimaActual =
     ultimaVezActual && serie ? serieDeReferencia(ultimaVezActual, serie.numero_serie) : null;
-  // Al completar la serie N, la N+1 hereda su peso y reps (copia automática); sin serie previa hoy,
-  // usa la última vez del ejercicio.
-  const serieAnteriorHoy =
-    currentExercise && serie
-      ? [...currentExercise.series].reverse().find((s) => s.completada && s.numero_serie < serie.numero_serie)
-      : undefined;
-  const pesoPrecarga = serieAnteriorHoy?.peso_kg ?? refUltimaActual?.peso_kg;
-  const repsPrecarga = serieAnteriorHoy?.reps_hechas ?? refUltimaActual?.reps_hechas;
+  const precarga =
+    currentExercise && serie ? resolverPrecargaSerie(currentExercise.series, serie, refUltimaActual) : null;
+  const pesoPrecarga = precarga?.peso_kg;
+  const repsPrecarga = precarga?.reps_hechas;
   React.useEffect(() => {
     if (!claveSerie || !currentExercise || !serie || serie.completada) return;
     if (pesoPrecarga === undefined || repsPrecarga === undefined) return;
@@ -565,10 +587,17 @@ export function useLiveWorkout() {
     return () => clearInterval(interval);
   }, [timerTiempoActivo, timerTiempoPausado, tiempoCountdown]);
 
-  const checkPlausibilityBeforeRegister = (peso: number, reps: number, confirmarAtipica: boolean): boolean => {
-    if (!currentExercise || !currentSet || confirmarAtipica) return true;
-    const num = currentSet.numero_serie;
-    const ejId = currentExercise.ejercicio_id ?? currentExercise.id;
+  const checkPlausibilityForExercise = (
+    exercise: LiveWorkoutExercise,
+    setObj: LiveWorkoutExercise["series"][number],
+    peso: number,
+    reps: number,
+    confirmarAtipica: boolean,
+    opts?: { isSuperserie?: boolean },
+  ): boolean => {
+    if (confirmarAtipica) return true;
+    const num = setObj.numero_serie;
+    const ejId = exercise.ejercicio_id ?? exercise.id;
 
     const prevPesos: number[] = [];
     if (ultimaVez[ejId]?.series) {
@@ -576,7 +605,7 @@ export function useLiveWorkout() {
         if (typeof s.peso_kg === "number") prevPesos.push(s.peso_kg);
       }
     }
-    for (const s of currentExercise.series) {
+    for (const s of exercise.series) {
       if (s.completada && typeof s.peso_kg === "number" && s.numero_serie !== num) {
         prevPesos.push(s.peso_kg);
       }
@@ -588,7 +617,7 @@ export function useLiveWorkout() {
     }
 
     let ultPeso: number | null = null;
-    const prevCompletadasHoy = currentExercise.series.filter(
+    const prevCompletadasHoy = exercise.series.filter(
       (s) => s.completada && s.numero_serie < num,
     );
     if (prevCompletadasHoy.length > 0) {
@@ -596,18 +625,18 @@ export function useLiveWorkout() {
     } else if (ultimaVez[ejId]?.series?.length) {
       const ref = serieDeReferencia(ultimaVez[ejId]!, num);
       ultPeso = ref ? ref.peso_kg : ultimaVez[ejId]!.series[ultimaVez[ejId]!.series.length - 1]!.peso_kg;
-    } else if (typeof currentSet.last_session_weight_kg === "number" && currentSet.last_session_weight_kg > 0) {
-      ultPeso = currentSet.last_session_weight_kg;
+    } else if (typeof setObj.last_session_weight_kg === "number" && setObj.last_session_weight_kg > 0) {
+      ultPeso = setObj.last_session_weight_kg;
     }
 
     const evalRes = evaluarPlausibilidadSerie({
       peso,
       reps,
-      rpe: currentSet.rpe_real,
+      rpe: setObj.rpe_real,
       historialPesos: prevPesos,
       ultimoPeso: ultPeso,
-      musculos: currentExercise.musculos_principales,
-      nombreEjercicio: currentExercise.nombre,
+      musculos: exercise.musculos_principales,
+      nombreEjercicio: exercise.nombre,
     });
 
     if (evalRes.estado === "bloqueado") {
@@ -620,12 +649,18 @@ export function useLiveWorkout() {
         mensaje: evalRes.mensaje,
         peso: evalRes.peso,
         reps: evalRes.reps,
-        isEditing: false,
+        isSuperserie: opts?.isSuperserie,
+        exerciseName: opts?.isSuperserie ? exercise.nombre : undefined,
       });
       return false;
     }
 
     return true;
+  };
+
+  const checkPlausibilityBeforeRegister = (peso: number, reps: number, confirmarAtipica: boolean): boolean => {
+    if (!currentExercise || !currentSet || confirmarAtipica) return true;
+    return checkPlausibilityForExercise(currentExercise, currentSet, peso, reps, confirmarAtipica);
   };
 
   // Registrar serie actual (con override opcional para payload unilateral)
@@ -765,6 +800,184 @@ export function useLiveWorkout() {
     handleRegistrarSerie(confirmarAtipica, res.payload);
   };
 
+  // Registro unilateral en un paso (mismo peso ambos lados o D/I separados en la misma serie)
+  const handleRegistrarParUnilateral = (
+    par: { D: UniEntry; I: UniEntry },
+    confirmarAtipica = false,
+  ) => {
+    if (!currentExercise || !currentSet || ejercicioEstaBloqueado) return;
+    setPlausibilityError(null);
+
+    const pesoRefMax = Math.max(par.D.kg, par.I.kg);
+    const repsRef = Math.max(par.D.reps, par.I.reps);
+    const pesoParaValidar =
+      Math.min(par.D.kg, par.I.kg) < 0 ? Math.min(par.D.kg, par.I.kg) : pesoRefMax;
+    const repsParaValidar =
+      Math.min(par.D.reps, par.I.reps) < 0
+        ? Math.min(par.D.reps, par.I.reps)
+        : !Number.isInteger(par.I.reps)
+          ? par.I.reps
+          : !Number.isInteger(par.D.reps)
+            ? par.D.reps
+            : repsRef;
+    if (!checkPlausibilityBeforeRegister(pesoParaValidar, repsParaValidar, confirmarAtipica)) {
+      return;
+    }
+
+    const num = currentSet.numero_serie;
+    setUniLogs((prev) => ({
+      ...prev,
+      [`${currentExercise.id}-${num}`]: par,
+    }));
+    setUniPend({ D: null, I: null });
+    setUniSide("D");
+    handleRegistrarSerie(confirmarAtipica, { pesoKg: pesoRefMax, reps: repsRef });
+  };
+
+  // Registro unificado de una vuelta completa de Superserie (dispara un único descanso al final del ciclo)
+  const handleRegistrarVueltaSuperserie = (
+    grupoEjercicios: LiveWorkoutExercise[],
+    roundNumber: number,
+    entradas: Record<
+      string,
+      {
+        pesoKg: number;
+        reps: number;
+        parUni?: { D: UniEntry; I: UniEntry };
+      }
+    >,
+    confirmarAtipica = false,
+  ) => {
+    setPlausibilityError(null);
+    const pendientes = grupoEjercicios.filter((ex) => {
+      if (ejercicioBloqueado(ex.id, currentSession.molestias ?? [])) return false;
+      const st = ex.series.find((s) => s.numero_serie === roundNumber);
+      return Boolean(st && !st.completada);
+    });
+    if (pendientes.length === 0) return;
+
+    // Validar plausibilidad de toda la vuelta antes de mutar ninguna serie (atómico)
+    for (const ex of pendientes) {
+      const st = ex.series.find((s) => s.numero_serie === roundNumber);
+      if (!st) continue;
+      const ent = entradas[ex.id];
+      const pesoBase = ent ? ent.pesoKg : st.peso_kg;
+      const repsBase = ent ? ent.reps : st.reps_hechas;
+      const pesoParaValidar = ent?.parUni
+        ? Math.min(ent.parUni.D.kg, ent.parUni.I.kg) < 0
+          ? Math.min(ent.parUni.D.kg, ent.parUni.I.kg)
+          : Math.max(pesoBase, ent.parUni.D.kg, ent.parUni.I.kg)
+        : pesoBase;
+      const repsParaValidar = ent?.parUni
+        ? Math.min(ent.parUni.D.reps, ent.parUni.I.reps) < 0
+          ? Math.min(ent.parUni.D.reps, ent.parUni.I.reps)
+          : !Number.isInteger(ent.parUni.I.reps)
+            ? ent.parUni.I.reps
+            : !Number.isInteger(ent.parUni.D.reps)
+              ? ent.parUni.D.reps
+              : Math.max(repsBase, ent.parUni.D.reps, ent.parUni.I.reps)
+        : repsBase;
+      if (
+        !checkPlausibilityForExercise(ex, st, pesoParaValidar, repsParaValidar, confirmarAtipica, {
+          isSuperserie: true,
+        })
+      ) {
+        return;
+      }
+    }
+
+    setAtypicalPrompt(null);
+    const esAtipica = Boolean(confirmarAtipica);
+    const nuevosUniLogs: Record<string, { D: UniEntry; I: UniEntry }> = {};
+    let huboRecord = false;
+    let primerRecord: {
+      resultado: ResultadoRecord;
+      exerciseName: string;
+      peso_kg: number;
+      reps_hechas: number;
+    } | null = null;
+
+    for (const ex of pendientes) {
+      const st = ex.series.find((s) => s.numero_serie === roundNumber);
+      if (!st) continue;
+      const ent = entradas[ex.id];
+      const peso = ent ? ent.pesoKg : st.peso_kg;
+      const reps = ent?.parUni
+        ? Math.max(ent.reps, ent.parUni.D.reps, ent.parUni.I.reps)
+        : ent
+          ? ent.reps
+          : st.reps_hechas;
+      updateSetField(ex.id, roundNumber, "peso_kg", peso);
+      updateSetField(ex.id, roundNumber, "reps_hechas", reps);
+
+      if (ent?.parUni) {
+        nuevosUniLogs[`${ex.id}-${roundNumber}`] = ent.parUni;
+      }
+
+      const ejId = ex.ejercicio_id ?? ex.id;
+      const serieCandidata = { peso_kg: peso, reps_hechas: reps, set_type: st.set_type, atipica: esAtipica };
+      const resultado = esNuevoRecord(serieCandidata, marcas[ejId] ?? null);
+
+      completeSet(ex.id, roundNumber, esAtipica);
+      if (!esAtipica) {
+        registrarSerieEnMarcas(ejId, serieCandidata);
+      }
+
+      if (resultado.esRecord && !esAtipica) {
+        huboRecord = true;
+        if (!primerRecord) {
+          primerRecord = {
+            resultado,
+            exerciseName: ex.nombre,
+            peso_kg: peso,
+            reps_hechas: reps,
+          };
+        }
+        registrarRecordSesion(`${ex.id}-${roundNumber}`, {
+          exerciseName: ex.nombre,
+          peso_kg: peso,
+          reps_hechas: reps,
+          tipo: resultado.tipo,
+          epley_kg: resultado.epley_kg,
+          delta_epley_kg: resultado.delta_epley_kg,
+          numero_serie: roundNumber,
+        });
+      }
+    }
+
+    if (primerRecord) {
+      setOptimisticBanner({
+        setNumber: roundNumber,
+        pesoKg: primerRecord.peso_kg,
+        reps: primerRecord.reps_hechas,
+        record: primerRecord,
+      });
+    } else {
+      setOptimisticBanner(null);
+    }
+
+    if (Object.keys(nuevosUniLogs).length > 0) {
+      setUniLogs((prev) => ({ ...prev, ...nuevosUniLogs }));
+    }
+
+    triggerHapticVibration(huboRecord ? [60, 40, 60] : 30);
+
+    const quedaAlgoEnSesion = useAthleteStore
+      .getState()
+      .currentSession.ejercicios.some((e) => e.series.some((s) => !s.completada));
+
+    if (!quedaAlgoEnSesion) {
+      void handleTerminarEntrenamiento();
+      return;
+    }
+
+    if (huboRecord && primerRecord) {
+      setToastSesion({ mensaje: `Nuevo récord en ${primerRecord.exerciseName}`, tipo: "rec" });
+    } else if (mostrarTimerDescanso === false) {
+      setToastSesion({ mensaje: `Vuelta ${roundNumber} guardada.`, tipo: "ok" });
+    }
+  };
+
   const handleAdjustPeso = (delta: number) => {
     if (!currentExercise || !currentSet) return;
     seriesTocadas.current.add(`${currentExercise.id}-${currentSet.numero_serie}`);
@@ -800,63 +1013,69 @@ export function useLiveWorkout() {
     updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", Math.min(maxLimit, Math.max(0, val)));
   };
 
-  const handleSaveEdit = (confirmarAtipica = false) => {
-    if (!editingSet) return;
-    setPlausibilityError(null);
-
+  // Corrección de una serie ya registrada desde la hoja compartida "Corregir serie" (GOZS-957).
+  const validarEdicionSerie = (peso: number, reps: number): ValidacionCorreccion => {
+    if (!editingSet) return { estado: "valido" };
     const ej = currentSession.ejercicios.find((e) => e.id === editingSet.exerciseId);
-    const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
-
-    if (!confirmarAtipica) {
-      const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
-      const evalRes = evaluarPlausibilidadSerie({
-        peso: editingSet.pesoKg,
-        reps: editingSet.reps,
-        historialPesos: prevPesos,
-        musculos: ej?.musculos_principales,
-        nombreEjercicio: ej?.nombre,
-      });
-
-      if (evalRes.estado === "bloqueado") {
-        setPlausibilityError(evalRes.error);
-        return;
-      }
-
-      if (evalRes.estado === "requiere_confirmacion") {
-        setAtypicalPrompt({
-          mensaje: evalRes.mensaje,
-          peso: evalRes.peso,
-          reps: evalRes.reps,
-          isEditing: true,
-        });
-        return;
-      }
+    if (ej?.tipo_medicion === "TIEMPO") {
+      return Number.isInteger(reps) && reps > 0 && reps <= 3600
+        ? { estado: "valido" }
+        : { estado: "bloqueado", error: "Los segundos deben ser un número entero entre 1 y 3600" };
     }
-
-    editCompletedSet(
-      editingSet.exerciseId,
-      editingSet.setNumber,
-      editingSet.pesoKg,
-      editingSet.reps,
-      Boolean(confirmarAtipica),
-    );
-    setOptimisticBanner({
-      setNumber: editingSet.setNumber,
-      pesoKg: editingSet.pesoKg,
-      reps: editingSet.reps,
+    const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
+    const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
+    const evalRes = evaluarPlausibilidadSerie({
+      peso,
+      reps,
+      historialPesos: prevPesos,
+      musculos: ej?.musculos_principales,
+      nombreEjercicio: ej?.nombre,
     });
+    return evalRes.estado === "valido" ? { estado: "valido" } : evalRes;
+  };
+
+  const handleSaveEdit = (pesoKg: number, reps: number, confirmarAtipica = false) => {
+    if (!editingSet) return;
+    const { exerciseId, setNumber } = editingSet;
+    editCompletedSet(exerciseId, setNumber, pesoKg, reps, Boolean(confirmarAtipica));
+    // Unilateral: el par D/I mostrado queda reemplazado por el valor corregido (único en el modelo).
+    setUniLogs((prev) => {
+      const key = `${exerciseId}-${setNumber}`;
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setOptimisticBanner({ setNumber, pesoKg, reps });
     setEditingSet(null);
   };
 
   const handleTerminarEntrenamiento = async () => {
+    // Guard síncrono: un doble toque o la auto-finalización no abren otra corrida.
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     setIsFinishing(true);
-    await syncSessionToSupabase();
-    if (diaActivoId) {
-      marcarDiaCompletado(diaActivoId);
+    try {
+      const conSenal = haySenal();
+      // Primero se guarda local (y se encola la cabecera duradera). Con señal no se
+      // recarga miProgreso acá: lo hace syncSessionToSupabase al confirmar el guardado.
+      if (diaActivoId) {
+        marcarDiaCompletado(diaActivoId, { omitirRecargaProgreso: conSenal });
+      }
+      const syncPromise = syncSessionToSupabase().then(
+        (res) => {
+          // Fallo de red/timeout con señal: la cola reintenta con backoff en segundo plano.
+          if (!res.success && haySenal()) void useOfflineQueueStore.getState().flushQueue();
+        },
+        () => undefined,
+      );
+      // Sin señal el cierre se abre al instante (0 ms). Con señal se espera como máximo
+      // 1.200 ms (1,2 s); si la red tarda más, el guardado sigue en segundo plano.
+      if (conSenal) await esperarConTope(syncPromise, SOFT_TIMEOUT_CIERRE_MS);
+    } finally {
+      finishingRef.current = false;
+      setIsFinishing(false);
     }
-    // Invalidar/recargar miProgreso inmediatamente tras finalizar
-    void cargarMiProgreso();
-    setIsFinishing(false);
     setWorkoutFinished(true);
     setShowCelebrationModal(true);
   };
@@ -1007,10 +1226,13 @@ export function useLiveWorkout() {
     ejecutarTransicionVisual,
     handleRegistrarSerie,
     handleRegistrarUnilateral,
+    handleRegistrarParUnilateral,
+    handleRegistrarVueltaSuperserie,
     handleAdjustPeso,
     handleAdjustReps,
     handleDirectUpdatePeso,
     handleDirectUpdateReps,
+    validarEdicionSerie,
     handleSaveEdit,
     handleTerminarEntrenamiento,
     cleanDiaTitle,

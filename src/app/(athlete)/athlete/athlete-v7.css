@@ -14,6 +14,22 @@ body:has(.theme-athlete[data-v7]) {
    hasta que FE-02 lo migre. */
 .theme-athlete[data-v7],
 .theme-athlete[data-v7] .theme-athlete {
+  /* M3 Expressive: Shape 20/32, Spacing Compact 390, Motion Spatial vs Effects */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 6px;
+  --md-sys-shape-corner-small: 10px;
+  --md-sys-shape-corner-medium: 16px;
+  --md-sys-shape-corner-large: 20px;
+  --md-sys-shape-corner-extra-large: 32px;
+  --md-sys-shape-corner-full: 9999px;
+  --md-sys-measurement-space150: 12px;
+  --md-sys-measurement-space200: 16px;
+  --md-sys-motion-spatial-fast: 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  --md-sys-motion-spatial-default: 320ms cubic-bezier(0.22, 1.28, 0.36, 1);
+  --md-sys-motion-spatial-slow: 460ms cubic-bezier(0.2, 1.18, 0.32, 1);
+  --md-sys-motion-effects-fast: 100ms cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-effects-default: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-effects-slow: 380ms cubic-bezier(0.2, 0, 0, 1);
   /* Variables HSL shadcn */
   --background: 0 0% 98%;
   --foreground: 240 10% 3.9%;
@@ -26,7 +42,7 @@ body:has(.theme-athlete[data-v7]) {
   --secondary: 240 4.8% 95.9%;
   --secondary-foreground: 240 10% 3.9%;
   --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 5.2% 33.9%;
+  --muted-foreground: 240 3.8% 26.1%;
   --subtle-foreground: 240 3.8% 46.1%;
   --accent: 240 4.8% 95.9%;
   --accent-foreground: 240 10% 3.9%;
@@ -49,17 +65,17 @@ body:has(.theme-athlete[data-v7]) {
   --danger-soft-foreground: 0 73.7% 41.8%;
   --danger-soft-border: 0 72.2% 50.6%;
 
-  /* Tokens --a-* neutros y acción */
+  /* Tokens --a-* neutros y acción (Tonal + Shadow en escala zinc) */
   --a-bg: #FAFAFA;
   --a-surface: #FFFFFF;
-  --a-surface-l2: #FFFFFF;
-  --a-surface-l3: #FFFFFF;
+  --a-surface-l2: #F9F9FB;
+  --a-surface-l3: #F7F7F8;
   --a-surface-2: #F4F4F5;
   --a-fg: #09090B;
-  --a-fg-2: #52525B;
+  --a-fg-2: #3F3F46;
   --a-fg-3: #71717A;
-  --a-line: #E4E4E7;
-  --a-line-strong: #71717A;
+  --a-line: #A1A1AA;
+  --a-line-strong: #52525B;
   --a-primary: #09090B;
   --a-on-primary: #FAFAFA;
   --a-sel: #09090B;
@@ -175,10 +191,10 @@ body:has(.theme-athlete[data-v7]) {
   --a-surface-l3: #232327;
   --a-surface-2: #27272A;
   --a-fg: #FAFAFA;
-  --a-fg-2: #A1A1AA;
-  --a-fg-3: #A1A1AA;
-  --a-line: #27272A;
-  --a-line-strong: #71717A;
+  --a-fg-2: #D4D4D8;
+  --a-fg-3: #D4D4D8;
+  --a-line: #52525B;
+  --a-line-strong: #A1A1AA;
   --a-primary: #FAFAFA;
   --a-on-primary: #09090B;
   --a-sel: #FAFAFA;
@@ -378,7 +394,10 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 .theme-athlete[data-v7] button {
-  transition: transform 0.1s ease;
+  transition: transform var(--md-sys-motion-spatial-fast),
+    background-color var(--md-sys-motion-effects-fast),
+    color var(--md-sys-motion-effects-fast),
+    box-shadow var(--md-sys-motion-effects-default);
 }
 
 .theme-athlete[data-v7] button:active:not([disabled]) {
@@ -394,14 +413,14 @@ body:has(.theme-athlete[data-v7]) {
   width: 100%;
   max-width: 28rem;
   margin-inline: auto;
-  padding: 24px 16px 112px;
+  padding: 24px var(--md-sys-measurement-space150) 112px;
   scroll-padding-bottom: 140px;
 }
 
 .theme-athlete[data-v7] .a-view {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--md-sys-measurement-space150);
   min-height: 100%;
 }
 
@@ -411,7 +430,7 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 .theme-athlete[data-v7] .a-view.a-anim {
-  animation: a-vin 0.2s ease-out;
+  animation: a-vin var(--md-sys-motion-spatial-default);
 }
 
 @keyframes a-vin {
@@ -631,6 +650,9 @@ body:has(.theme-athlete[data-v7]) {
   border-radius: 999px;
   display: grid;
   place-items: center;
+  transition: background-color var(--md-sys-motion-effects-default),
+    color var(--md-sys-motion-effects-default),
+    transform var(--md-sys-motion-spatial-default);
 }
 
 .theme-athlete[data-v7] .a-bnav [aria-current] {
@@ -682,7 +704,7 @@ body:has(.theme-athlete[data-v7]) {
 .theme-athlete[data-v7] .a-card {
   background: var(--a-surface);
   border: 1px solid var(--a-line);
-  border-radius: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
   box-shadow: var(--a-elev-1);
 }
 
@@ -697,6 +719,27 @@ body:has(.theme-athlete[data-v7]) {
   color: var(--a-fg);
 }
 
+/* GOZS-939/952: el long-press en la fila no debe abrir el menú/selección nativos (iOS/Android),
+   tampoco sobre sus nodos internos (<b>, <small>, <span>) ni entre filas de una superserie.
+   Sin touch-action: el scroll vertical táctil queda intacto. */
+.theme-athlete[data-v7] button.a-row,
+.theme-athlete[data-v7] button.a-row *,
+.theme-athlete[data-v7] .a-ss-timeline {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* GOZS-952: mientras el dedo sigue apoyado tras abrirse la vista previa, nada es seleccionable
+   (la card se monta bajo el dedo y el long-press nativo del SO llega a los ~500 ms). */
+html.a-lp-activo,
+html.a-lp-activo * {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
 .theme-athlete[data-v7] .a-row.a-next {
   border: 2px solid var(--a-sel-line);
   padding: 11px 13px;
@@ -707,14 +750,20 @@ body:has(.theme-athlete[data-v7]) {
 .theme-athlete[data-v7] .a-num {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--md-sys-shape-corner-full);
   background: var(--a-surface-2);
+  color: var(--a-fg);
   display: grid;
   place-items: center;
   font: 700 13px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
   flex: none;
+  z-index: 1;
+  transition: background-color var(--md-sys-motion-effects-default),
+    color var(--md-sys-motion-effects-default);
 }
 
+.theme-athlete[data-v7] .a-num.a-active,
+.theme-athlete[data-v7] .a-num.a-done,
 .theme-athlete[data-v7] .a-row.a-next .a-num {
   background: var(--a-sel);
   color: var(--a-on-sel);
@@ -737,7 +786,7 @@ body:has(.theme-athlete[data-v7]) {
   align-items: center;
   gap: 5px;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: var(--md-sys-shape-corner-medium);
   background: var(--a-surface-2);
   color: var(--a-fg);
   white-space: nowrap;
@@ -799,7 +848,7 @@ body:has(.theme-athlete[data-v7]) {
   gap: 8px;
   width: 100%;
   min-height: 52px;
-  border-radius: 999px;
+  border-radius: var(--md-sys-shape-corner-small);
   border: 0;
   background: var(--a-primary);
   color: var(--a-on-primary);
@@ -809,6 +858,10 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-btn.a-gym {
   min-height: 56px;
+}
+
+.theme-athlete[data-v7] .a-btn.a-pill {
+  border-radius: var(--md-sys-shape-corner-full);
 }
 
 .theme-athlete[data-v7] .a-btn[disabled] {
@@ -860,7 +913,7 @@ body:has(.theme-athlete[data-v7]) {
   align-items: flex-start;
   background: var(--a-surface);
   border: 1px solid var(--a-line);
-  border-radius: 14px;
+  border-radius: var(--md-sys-shape-corner-medium);
   padding: 12px;
   margin: 0;
   color: var(--a-fg);
@@ -890,6 +943,9 @@ body:has(.theme-athlete[data-v7]) {
   color: var(--a-fg-2);
   text-align: center;
   padding: 0 6px;
+  transition: background-color var(--md-sys-motion-effects-default),
+    color var(--md-sys-motion-effects-default),
+    transform var(--md-sys-motion-spatial-fast);
 }
 
 .theme-athlete[data-v7] .a-seg.a-stack {
@@ -1120,7 +1176,7 @@ body:has(.theme-athlete[data-v7]) {
   background: var(--a-racha-bg);
   color: var(--a-racha-fg);
   border: 1.5px solid var(--a-racha-bd);
-  border-radius: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
   padding: 13px 14px;
   box-shadow: var(--a-elev-1);
 }
@@ -1240,13 +1296,13 @@ body:has(.theme-athlete[data-v7]) {
 .theme-athlete[data-v7] .a-hero {
   background: var(--a-hero);
   color: var(--a-on-hero);
-  border-radius: 24px;
-  padding: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
+  padding: var(--md-sys-measurement-space200);
   position: relative;
   overflow: hidden;
   border: 1px solid var(--a-hero-line);
   display: grid;
-  gap: 12px;
+  gap: 8px;
   box-shadow: var(--a-elev-2);
 }
 
@@ -1302,16 +1358,28 @@ body:has(.theme-athlete[data-v7]) {
   color: var(--a-hero-2);
 }
 
+.theme-athlete[data-v7] .a-hero .a-btn.a-gym {
+  min-height: 56px;
+}
+
+.theme-athlete[data-v7] .a-hero .a-hero-ghost {
+  min-height: 44px;
+}
+
 .theme-athlete[data-v7] .a-days {
   display: grid;
 }
 
+/* "Tus días" compacto (targets >= 44px, filas separadas por divisor) */
 .theme-athlete[data-v7] .a-days .a-row {
   border-radius: 0;
   border: 0;
   border-top: 1px solid var(--a-line);
   background: transparent;
   box-shadow: none;
+  min-height: 52px;
+  padding: 6px 12px;
+  gap: 10px;
 }
 
 .theme-athlete[data-v7] .a-days .a-row:first-child {
@@ -1342,7 +1410,7 @@ body:has(.theme-athlete[data-v7]) {
   border: 1.5px solid var(--a-warn-line);
   background: var(--a-warn-bg);
   color: var(--a-warn-fg);
-  border-radius: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
 }
 
 .theme-athlete[data-v7] .a-banner b {
@@ -1439,9 +1507,71 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-wk-title {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+}
+
+.theme-athlete[data-v7] .a-wk-title-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-wk-subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Anillo de progreso monocromático ultra-suave (Opción 4 Final · M3 + v7) */
+.theme-athlete[data-v7] .a-ring {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-ring svg {
+  transform: rotate(-90deg);
+  display: block;
+}
+
+.theme-athlete[data-v7] .a-ring-track {
+  fill: none;
+  stroke: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-ring-fill {
+  fill: none;
+  stroke: var(--a-fg);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1250ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.theme-athlete[data-v7] .a-subtags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-subtag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.theme-athlete[data-v7] .a-subtag.a-warm {
+  color: var(--a-rec-fg);
+}
+
+.theme-athlete[data-v7] .a-dot-sep {
+  opacity: 0.45;
 }
 
 .theme-athlete[data-v7] .a-pcard {
@@ -1488,34 +1618,371 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-ss {
   background: var(--a-surface);
-  border: 1.5px solid var(--a-fg);
-  border-radius: 20px;
-  padding: 8px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--md-sys-shape-corner-large);
+  padding: 14px 12px 10px;
   display: grid;
   gap: 6px;
   position: relative;
-  box-shadow: var(--a-elev-2);
+  box-shadow: var(--a-elev-1);
 }
 
 .theme-athlete[data-v7] .a-ss-h {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 6px 6px 2px 8px;
+  padding: 0 2px 6px;
   color: var(--a-fg-2);
 }
 
-.theme-athlete[data-v7] .a-ss .a-row {
-  border-radius: 14px;
-  background: var(--a-surface-2);
+.theme-athlete[data-v7] .a-ss-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-ss-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 12px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-primary);
+  color: var(--a-on-primary);
+  font: 800 0.72rem/1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  letter-spacing: 0.06em;
   border: 0;
-  min-height: 60px;
+}
+
+.theme-athlete[data-v7] .a-ss-cap {
+  color: var(--a-fg-2);
+  font-weight: 600;
+}
+
+.theme-athlete[data-v7] .a-ss-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  width: min(260px, 76vw);
+  background: var(--a-tip);
+  color: var(--a-tip-fg);
+  border-radius: var(--md-sys-shape-corner-medium);
+  padding: 10px 12px;
+  font: 500 0.78rem/1.4 var(--a-f-sans), "Geist", system-ui, sans-serif;
+  box-shadow: var(--a-elev-3);
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity var(--md-sys-motion-effects-fast),
+    transform var(--md-sys-motion-spatial-fast);
+}
+
+.theme-athlete[data-v7] .a-ss-popover b {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.theme-athlete[data-v7] .a-ss-pill-wrap:hover .a-ss-popover,
+.theme-athlete[data-v7] .a-ss-pill-wrap.a-open .a-ss-popover {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.theme-athlete[data-v7] .a-ss-timeline {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+/* GOZS-873: la línea se dibuja por fila en segmentos centrados en el círculo .a-num:
+   arranca en el centro del 1 y termina en el centro del último, sin importar la altura de cada fila. */
+.theme-athlete[data-v7] .a-ss-timeline > .a-row::before,
+.theme-athlete[data-v7] .a-ss-timeline > .a-row::after {
+  content: "";
+  position: absolute;
+  left: calc(6px + 15px - 1.25px);
+  width: 2.5px;
+  background: var(--a-fg);
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* GOZS-939: el (N) se alinea con la 1ª línea del título; la línea sale/llega a su centro real
+   (--a-ss-num-c = padding-top 10px - 4px de ajuste + 15px de radio), no al 50% de la fila. */
+.theme-athlete[data-v7] .a-ss-timeline > .a-row::before {
+  top: 0;
+  height: var(--a-ss-num-c);
+}
+
+.theme-athlete[data-v7] .a-ss-timeline > .a-row::after {
+  top: var(--a-ss-num-c);
+  bottom: -2px;
+}
+
+.theme-athlete[data-v7] .a-ss-timeline > .a-row:first-child::before,
+.theme-athlete[data-v7] .a-ss-timeline > .a-row:last-child::after {
+  content: none;
+}
+
+.theme-athlete[data-v7] .a-ss .a-row {
+  --a-ss-num-c: 21px;
+  align-items: flex-start;
+  position: relative;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: transparent;
+  border: 0;
+  min-height: 56px;
+  padding: 10px 8px 10px 6px;
   box-shadow: none;
 }
 
+.theme-athlete[data-v7] .a-ss .a-row .a-num {
+  /* Centro del círculo (15px) = centro de la 1ª línea del título (.a-t-bs: 22px de alto). */
+  margin-top: -4px;
+  position: relative;
+  z-index: 1;
+  background: var(--a-surface);
+  border: 2px solid var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-ss .a-row .a-num.a-active,
+.theme-athlete[data-v7] .a-ss .a-row .a-num.a-done,
+.theme-athlete[data-v7] .a-ss .a-row.a-next .a-num {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+  border-color: var(--a-sel);
+}
+
 .theme-athlete[data-v7] .a-ss .a-row.a-next {
-  background: var(--a-sel-soft);
-  border: 2px solid var(--a-sel-line);
+  background: var(--a-surface-2);
+  border: 0;
+  box-shadow: none;
+}
+
+.theme-athlete[data-v7] .a-ex-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.theme-athlete[data-v7] .a-ex-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-ex-head-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-tool.a-tool-pain {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--md-sys-shape-corner-full);
+  color: var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-tool.a-tool-pain:hover {
+  background: var(--a-bad-soft);
+  color: var(--a-bad-fg);
+  border-color: var(--a-bad);
+}
+
+/* Ciclo Unificado SS + Steppers ordenados Uni / Bi (M3 + v7) */
+.theme-athlete[data-v7] .a-ss-cycle {
+  border: 1px solid var(--a-line);
+  gap: 14px;
+}
+
+.theme-athlete[data-v7] .a-ss-inline-list {
+  position: relative;
+  display: grid;
+  gap: 16px;
+}
+
+/* GOZS-873: carril de 30px para badge + línea; los controles viven en la 2ª columna, sin línea encima.
+   La línea va del centro del círculo 1 al centro del último (16px = gap de .a-ss-inline-list). */
+.theme-athlete[data-v7] .a-ss-ex-block {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-block > .a-num {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-block::before,
+.theme-athlete[data-v7] .a-ss-ex-block::after {
+  content: "";
+  position: absolute;
+  left: calc(15px - 1.25px);
+  width: 2.5px;
+  background: var(--a-fg);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-block::before {
+  top: -16px;
+  height: calc(16px + 15px);
+}
+
+.theme-athlete[data-v7] .a-ss-ex-block::after {
+  top: 15px;
+  bottom: 0;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-block:first-child::before,
+.theme-athlete[data-v7] .a-ss-ex-block:last-child::after {
+  content: none;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-done {
+  display: block;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* GOZS-939: botón de video propio de cada ejercicio de la superserie. */
+.theme-athlete[data-v7] .a-ss-ex-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-ss-ex-ctrl {
+  display: grid;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-seg.a-seg-compact {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.theme-athlete[data-v7] .a-seg.a-seg-compact button {
+  min-height: 36px;
+  min-width: 52px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+}
+
+.theme-athlete[data-v7] .a-uni-split {
+  display: grid;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-uni-side-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+}
+
+.theme-athlete[data-v7] .a-uni-side-pill {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 10px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-primary);
+  color: var(--a-on-primary);
+  font: 800 0.68rem/1.3 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  letter-spacing: 0.05em;
+}
+
+.theme-athlete[data-v7] .a-uni-side-pill.a-alt {
+  background: var(--a-surface-2);
+  color: var(--a-fg);
+  border: 1.5px solid var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-uni-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-mini-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: var(--a-surface-2);
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 3px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-mini-step button {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-surface);
+  color: var(--a-fg);
+  font: 700 0.9rem/1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--a-elev-1);
+}
+
+.theme-athlete[data-v7] .a-mini-val {
+  flex: 1;
+  text-align: center;
+  font: 700 0.85rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-mini-val small,
+.theme-athlete[data-v7] .a-mini-unit {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--a-fg-3);
+}
+
+.theme-athlete[data-v7] .a-mini-input {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  border: 0;
+  background: transparent;
+  color: var(--a-fg);
+  font: 700 0.85rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+
+.theme-athlete[data-v7] .a-mini-input:focus {
+  outline: none;
 }
 
 .theme-athlete[data-v7] .a-ex-head {
@@ -1555,14 +2022,6 @@ body:has(.theme-athlete[data-v7]) {
   position: relative;
 }
 
-.theme-athlete[data-v7] .a-tool.a-wide {
-  width: auto;
-  padding: 0 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .theme-athlete[data-v7] .a-tool .a-k {
   position: absolute;
   bottom: -6px;
@@ -1598,7 +2057,7 @@ body:has(.theme-athlete[data-v7]) {
 .theme-athlete[data-v7] .a-setcard {
   background: var(--a-surface-l2);
   border: 2px solid var(--a-fg);
-  border-radius: 24px;
+  border-radius: var(--md-sys-shape-corner-large);
   padding: 16px;
   display: grid;
   gap: 12px;
@@ -1619,6 +2078,23 @@ body:has(.theme-athlete[data-v7]) {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-vid-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-vid-btn:hover {
+  background: var(--a-surface-2);
 }
 
 .theme-athlete[data-v7] .a-pill {
@@ -1838,7 +2314,7 @@ body:has(.theme-athlete[data-v7]) {
   display: grid;
   gap: 10px;
   background: var(--a-surface-2);
-  border-radius: 16px;
+  border-radius: var(--md-sys-shape-corner-medium);
   padding: 12px;
 }
 
@@ -2160,7 +2636,7 @@ body:has(.theme-athlete[data-v7]) {
   z-index: 6;
   background: var(--a-surface-l3);
   border-top: 1px solid var(--a-line);
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
   padding: 12px 16px 30px;
   display: grid;
   gap: 10px;
@@ -2215,8 +2691,8 @@ body:has(.theme-athlete[data-v7]) {
 .theme-athlete[data-v7] .a-hhero {
   background: var(--a-hero);
   color: var(--a-on-hero);
-  border-radius: 24px;
-  padding: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
+  padding: var(--md-sys-measurement-space200);
   position: relative;
   overflow: hidden;
   border: 1px solid var(--a-hero-line);
@@ -2256,8 +2732,96 @@ body:has(.theme-athlete[data-v7]) {
   grid-template-columns: 62px minmax(0, 1fr);
   background: var(--a-surface);
   border: 1px solid var(--a-line);
-  border-radius: 18px;
+  border-radius: var(--md-sys-shape-corner-large);
   overflow: hidden;
+}
+
+/* GOZS-964: cabecera tocable con chevron + acordeón fluido (0fr ↔ 1fr). */
+.theme-athlete[data-v7] .a-hhead {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-athlete[data-v7] .a-hhead:active:not([disabled]) {
+  transform: none;
+  background-color: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-hhead:focus-visible {
+  outline: 2px solid var(--a-fg);
+  outline-offset: -2px;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.theme-athlete[data-v7] .a-hsum {
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-hchev {
+  display: grid;
+  place-items: center;
+  padding: 0 14px 0 4px;
+  color: var(--a-fg-2);
+  transition: color var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-hchev svg {
+  transition: transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-hhead[aria-expanded="true"] .a-hchev {
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-hhead[aria-expanded="true"] .a-hchev svg {
+  transform: rotate(180deg);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--md-sys-motion-spatial-default),
+    opacity var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.theme-athlete[data-v7] .a-hdet-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.theme-athlete[data-v7] .a-hdet {
+  border-top: 1px solid var(--a-line);
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  transform: translateY(-4px);
+  transition: transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap[data-open="true"] .a-hdet {
+  transform: translateY(0);
 }
 
 .theme-athlete[data-v7] .a-date {
@@ -2312,8 +2876,11 @@ body:has(.theme-athlete[data-v7]) {
   font: 700 11px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
 }
 
-.theme-athlete[data-v7] .a-srow .a-ed {
+/* Lápiz "Corregir serie" compartido: Historial (.a-srow), Registro de sesión y Registradas (.a-logged) — GOZS-957 */
+.theme-athlete[data-v7] .a-srow .a-ed,
+.theme-athlete[data-v7] .a-logged .a-ed {
   margin-left: auto;
+  flex: none;
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -2322,7 +2889,51 @@ body:has(.theme-athlete[data-v7]) {
   display: grid;
   place-items: center;
   padding: 0;
+  color: var(--a-fg-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* En .a-logged la fila ya es var(--a-surface): botón tonal transparente y a la altura del chip de Video. */
+.theme-athlete[data-v7] .a-logged .a-ed {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: transparent;
+}
+
+.theme-athlete[data-v7] .a-logged .a-vbtn + .a-ed {
+  margin-left: 0;
+}
+
+.theme-athlete[data-v7] .a-srow .a-ed:focus-visible,
+.theme-athlete[data-v7] .a-logged .a-ed:focus-visible,
+.theme-athlete[data-v7] .a-srow .a-ed:active,
+.theme-athlete[data-v7] .a-logged .a-ed:active {
   color: var(--a-fg);
+  border-color: var(--a-line-strong);
+  background: var(--a-surface-2);
+}
+
+@media (hover: hover) {
+  .theme-athlete[data-v7] .a-srow .a-ed:hover,
+  .theme-athlete[data-v7] .a-logged .a-ed:hover {
+    color: var(--a-fg);
+    border-color: var(--a-line-strong);
+    background: var(--a-surface-2);
+  }
+}
+
+/* GOZS-964: área táctil 44×44 sin cambiar el tamaño visual del lápiz ni la altura de .a-srow. */
+.theme-athlete[data-v7] .a-srow .a-ed {
+  position: relative;
+}
+
+.theme-athlete[data-v7] .a-srow .a-ed::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .theme-athlete[data-v7] .a-exn {
@@ -2350,7 +2961,7 @@ body:has(.theme-athlete[data-v7]) {
   color: var(--a-ok-fg);
   border: 1px solid var(--a-ok-line);
   padding: 3px 7px;
-  border-radius: 7px;
+  border-radius: var(--md-sys-shape-corner-medium);
 }
 
 .theme-athlete[data-v7] .a-offnote {
@@ -2683,6 +3294,9 @@ body:has(.theme-athlete[data-v7]) {
   border-radius: 16px;
   padding: 14px 16px;
   color: var(--a-fg);
+  transition: background-color var(--md-sys-motion-effects-default),
+    border-color var(--md-sys-motion-effects-default),
+    transform var(--md-sys-motion-spatial-fast);
 }
 
 .theme-athlete[data-v7] .a-opt[aria-pressed="true"] {
@@ -2939,8 +3553,11 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 .theme-athlete[data-v7] .a-dk.a-dk-cierre .a-dk-in .a-t-dxl {
-  font-size: calc(2.125rem * var(--a-ds));
-  overflow-wrap: anywhere;
+  font-size: clamp(1.5rem, 8vw, 2rem);
+  overflow-wrap: break-word;
+  hyphens: none;
+  word-break: normal;
+  max-width: 100%;
 }
 
 .theme-athlete[data-v7] .a-dk .a-muted {
@@ -3069,7 +3686,7 @@ body:has(.theme-athlete[data-v7]) {
   background: rgba(9, 9, 11, 0.55);
   display: flex;
   align-items: flex-end;
-  animation: a-fade 0.18s ease-out;
+  animation: a-fade var(--md-sys-motion-effects-slow);
 }
 
 .theme-athlete[data-v7] .a-sheet-wrap.a-center {
@@ -3083,14 +3700,14 @@ body:has(.theme-athlete[data-v7]) {
   margin-inline: auto;
   background: var(--a-surface-l3);
   color: var(--a-fg);
-  border-radius: 28px 28px 0 0;
+  border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
   padding: 10px 16px 34px;
   max-height: calc(100% - 40px);
   overflow: auto;
   overscroll-behavior: contain;
   display: grid;
   gap: 12px;
-  animation: a-up 0.22s ease-out;
+  animation: a-up var(--md-sys-motion-spatial-slow);
   box-shadow: var(--a-elev-3);
 }
 
@@ -3475,4 +4092,52 @@ body:has(.theme-athlete[data-v7]) {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ===== GOZS-826 F2a: RachaFlama mayor y pliegues técnicos ===== */
+.theme-athlete[data-v7] .a-racha-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.theme-athlete[data-v7] .a-racha-btn .a-i {
+  width: 26px;
+  height: 26px;
+}
+
+.theme-athlete[data-v7] .a-fold {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.theme-athlete[data-v7] .a-fold > .a-fold-sum {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+
+.theme-athlete[data-v7] .a-fold > .a-fold-sum::-webkit-details-marker {
+  display: none;
+}
+
+.theme-athlete[data-v7] .a-fold > .a-fold-sum::after {
+  content: "+";
+  font-weight: 800;
+}
+
+.theme-athlete[data-v7] .a-fold[open] > .a-fold-sum::after {
+  content: "−";
+}
+
+.theme-athlete[data-v7] .a-fold:not([open]) {
+  padding-block: 4px;
+}
+
+.theme-athlete[data-v7] .a-fold-sub {
+  display: grid;
+  gap: 10px;
 }

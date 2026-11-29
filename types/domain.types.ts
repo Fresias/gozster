@@ -86,6 +86,7 @@ type RawTables = GeneratedDatabase["public"]["Tables"];
 type RefinedTables = Omit<
   RawTables,
   | "perfiles"
+  | "ejercicios"
   | "planes_entrenamiento"
   | "ejercicios_en_rutina"
   | "registro_sesiones"
@@ -122,6 +123,12 @@ type RefinedTables = Omit<
       apoyo_acceso_financiero?: boolean;
     }
   >;
+  ejercicios: RefineTable<
+    RawTables["ejercicios"],
+    {
+      usa_barra?: boolean;
+    }
+  >;
   planes_entrenamiento: RefineTable<
     RawTables["planes_entrenamiento"],
     {
@@ -151,6 +158,8 @@ type RefinedTables = Omit<
       motivo_cambio_dia?: MotivoCambioDia | null;
       dia_sugerido_id?: string | null;
       clase_id?: string | null;
+      estado?: "EN_CURSO" | "COMPLETADA";
+      finalizada_at?: string | null;
     }
   >;
   registro_series: RefineTable<

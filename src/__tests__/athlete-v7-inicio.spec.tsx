@@ -1,4 +1,6 @@
 import * as React from "react";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -185,6 +187,61 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     expect(htmlDia1).not.toContain("Con biserie");
     expect(htmlDia1).not.toContain('data-testid="hero-superserie-badge"');
     expect(htmlDia1).toContain("Empezar Día 1");
+  });
+
+  it("GOZS-908: tras entrenar Día 1 hoy muestra 'Próximo entrenamiento' Día 2; al día siguiente AR vuelve 'Te toca hoy'; semana completa no dice 'Te toca hoy'", () => {
+    const dia1Hoy = { id: "s-1", dia_id: "d1", fecha: "2026-11-26T15:00:00-03:00" };
+    useAthleteStore.setState({ planAlumno: PLAN_BASE, sesionesCompletadas: [] });
+    useClasesStore.setState({ testAhora: "2026-11-26T20:00:00-03:00" });
+
+    // (a) Sin sesiones hoy → "Te toca hoy" Día 1
+    const htmlInicio = renderToStaticMarkup(<InicioMisDias />);
+    expect(htmlInicio).toContain('aria-label="Te toca hoy"');
+    expect(htmlInicio).toContain("Empezar Día 1");
+
+    // (b) Día 1 completado hoy (22:30 AR también es "hoy", cubierto en unit) → Próximo entrenamiento
+    useAthleteStore.setState({ sesionesCompletadas: [dia1Hoy] });
+    const htmlHoy = renderToStaticMarkup(<InicioMisDias />);
+    expect(htmlHoy).toContain('data-testid="heroe-te-toca-hoy"');
+    expect(htmlHoy).toContain('aria-label="Próximo entrenamiento"');
+    expect(htmlHoy).toContain('data-testid="tag-entrenaste-hoy"');
+    expect(htmlHoy).toContain("Entrenaste hoy");
+    expect(htmlHoy).toContain("Empezar Día 2");
+    expect(htmlHoy).toContain('data-testid="hacer-otro-dia-btn"');
+    expect(htmlHoy).toContain("Hecho hoy");
+    expect(htmlHoy).toContain("Próximo día");
+    expect(htmlHoy).not.toContain("Te toca hoy");
+    expect(htmlHoy).not.toContain(">Hecho<");
+    expect(htmlHoy).toContain('aria-label="Día 1, hecho"');
+
+    // (c) Día calendario siguiente (00:05 AR) → Día 2 "Te toca hoy"
+    useClasesStore.setState({ testAhora: "2026-11-27T00:05:00-03:00" });
+    const htmlManana = renderToStaticMarkup(<InicioMisDias />);
+    expect(htmlManana).toContain('aria-label="Te toca hoy"');
+    expect(htmlManana).toContain("Empezar Día 2");
+    expect(htmlManana).not.toContain("Próximo entrenamiento");
+    expect(htmlManana).not.toContain("Hecho hoy");
+
+    // (d) Cambio manual de un día anterior expira: vuelve el día natural
+    useAthleteStore.setState({ diaElegidoHoyId: "d3", diaElegidoFecha: "2026-11-26" });
+    const htmlCambioVencido = renderToStaticMarkup(<InicioMisDias />);
+    expect(htmlCambioVencido).not.toContain('data-testid="tag-cambiaste-dia"');
+    expect(htmlCambioVencido).toContain("Empezar Día 2");
+    useAthleteStore.setState({ diaElegidoHoyId: null, diaElegidoFecha: null });
+
+    // (e) Semana completa → Próximo entrenamiento Día 1 + Semana completa, sin "Te toca hoy"
+    useAthleteStore.setState({
+      sesionesCompletadas: [
+        { id: "s-1", dia_id: "d1", fecha: "2026-11-23T10:00:00-03:00" },
+        { id: "s-2", dia_id: "d2", fecha: "2026-11-24T10:00:00-03:00" },
+        { id: "s-3", dia_id: "d3", fecha: "2026-11-25T10:00:00-03:00" },
+      ],
+    });
+    const htmlSemana = renderToStaticMarkup(<InicioMisDias />);
+    expect(htmlSemana).toContain('aria-label="Próximo entrenamiento"');
+    expect(htmlSemana).toContain('data-testid="tag-semana-completa"');
+    expect(htmlSemana).toContain("Empezar Día 1");
+    expect(htmlSemana).not.toContain("Te toca hoy");
   });
 
   it("no muestra 'Todavía no tenés un plan' mientras planAlumno es null (carga < 1s) y renderiza estado de error", () => {
@@ -635,6 +692,74 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
       fetchPlanSpy.mockRestore();
       fromSpy.mockRestore();
     }
+  });
+
+  describe("GOZS-884 · Ola B: cooldown de 30.000 ms (30 s) al volver a InicioMisDias", () => {
+    const mockFromVacio = () =>
+      vi.spyOn(supabase, "from").mockImplementation(
+        () =>
+          ({
+            select: () => ({
+              eq: () => ({
+                order: () => ({ limit: async () => ({ data: [], error: null }) }),
+              }),
+            }),
+          }) as any,
+      );
+
+    it("GIVEN un plan recién cargado WHEN se remonta InicioMisDias dentro de 30 s THEN no repite las consultas del plan, pero 'Reintentar' sí recarga", async () => {
+      const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
+      const fromSpy = mockFromVacio();
+      let ahora = 1_800_000_000_000;
+      const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => ahora);
+      try {
+        await useAthleteStore.getState().cargarPlanAlumno();
+        expect(fetchPlanSpy).toHaveBeenCalledTimes(1);
+
+        ahora += 29_000;
+        await useAthleteStore.getState().cargarPlanAlumno({ cooldownMs: 30_000 });
+        expect(fetchPlanSpy).toHaveBeenCalledTimes(1);
+
+        // "Reintentar" (sin opciones) siempre recarga.
+        await useAthleteStore.getState().cargarPlanAlumno();
+        expect(fetchPlanSpy).toHaveBeenCalledTimes(2);
+
+        ahora += 30_001;
+        await useAthleteStore.getState().cargarPlanAlumno({ cooldownMs: 30_000 });
+        expect(fetchPlanSpy).toHaveBeenCalledTimes(3);
+      } finally {
+        nowSpy.mockRestore();
+        fetchPlanSpy.mockRestore();
+        fromSpy.mockRestore();
+      }
+    });
+
+    it("sin plan en memoria el cooldown no aplica y dos cargas simultáneas comparten una sola corrida", async () => {
+      const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
+      const fromSpy = mockFromVacio();
+      try {
+        await useAthleteStore.getState().cargarPlanAlumno();
+        useAthleteStore.setState({ planAlumno: null });
+        fetchPlanSpy.mockClear();
+        await Promise.all([
+          useAthleteStore.getState().cargarPlanAlumno({ cooldownMs: 30_000 }),
+          useAthleteStore.getState().cargarPlanAlumno({ cooldownMs: 30_000 }),
+        ]);
+        expect(fetchPlanSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        fetchPlanSpy.mockRestore();
+        fromSpy.mockRestore();
+      }
+    });
+
+    it("InicioMisDias aplica el cooldown solo en el montaje; el botón 'Reintentar' llama sin opciones", () => {
+      const src = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/inicio-mis-dias.tsx"),
+        "utf8",
+      );
+      expect(src).toContain("void cargarPlanAlumno({ cooldownMs: PLAN_REVALIDATE_COOLDOWN_MS });");
+      expect(src).toContain("onClick={() => void cargarPlanAlumno()}");
+    });
   });
 
   it("tocar una fila de día DONE inicia ese día para repetirlo (mantiene ChevronRight)", () => {

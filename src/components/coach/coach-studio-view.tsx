@@ -67,7 +67,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
-import { User, MessageSquare, Plus, ChevronDown, MoreHorizontal, Search } from "@/components/ui/icons";
+import { User, MessageSquare, Plus, ChevronDown, MoreHorizontal, Search, AlertTriangle } from "@/components/ui/icons";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
@@ -136,6 +136,11 @@ export function CoachStudioView({
     : isLiveInicio
     ? store.alumnos
     : DEMO_GIMNASIO.alumnos;
+
+  // Fallo real de carga (perfiles o conexión): distingue error de base vacía, sin datos demo (G5/G12).
+  const datasetError = hasInitialData
+    ? (useHydratedStore ? store.datasetError : initialDataset!.datasetError ?? null)
+    : store.datasetError;
 
   // Mapa de alumnos estancados (+30 días sin PR) (GOZS-351)
   const estancadosMap = React.useMemo(() => {
@@ -248,6 +253,8 @@ export function CoachStudioView({
           historialCargas: {},
           sustituciones: [],
           isLiveDatabase: true,
+          datasetError: initialDataset.datasetError ?? null,
+          planesError: initialDataset.planesError ?? null,
         });
         useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
         setHydratedDataset(initialDataset);
@@ -1451,6 +1458,29 @@ export function CoachStudioView({
         </div>
       )}
 
+      {datasetError && alumnos.length === 0 && !isLoading && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200"
+          data-testid="studio-dataset-load-error"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+            <span>
+              <strong>{datasetError}</strong> Revisá tu conexión e intentá de nuevo.
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void loadLiveSupabaseData()}
+            data-testid="btn-reintentar-carga-studio"
+          >
+            Reintentar
+          </Button>
+        </div>
+      )}
+
       {/* Main view switcher */}
       {!selectedAlumno ? (
         <div className="w-full max-w-[1280px] mx-auto space-y-6">
@@ -1705,6 +1735,7 @@ export function CoachStudioView({
                               (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
                             }}
                             data-testid={op.testId}
+                            aria-label={`Filtrar por actividad: ${op.label}`}
                             aria-pressed={filtroActividad === op.id}
                             className={cn(
                               "h-8 rounded-md px-2 text-left text-[13px] cursor-pointer",
@@ -1748,6 +1779,7 @@ export function CoachStudioView({
                           onClick={() => setLocalIsBuilderOpen(true)}
                           className="h-8 justify-start gap-2 text-[13px] font-normal"
                           data-testid="open-routine-builder-btn"
+                          aria-label="Nueva rutina en el constructor"
                         >
                           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           Nueva rutina en el constructor
@@ -1784,6 +1816,7 @@ export function CoachStudioView({
                             }}
                             className="h-8 gap-1 text-[13px]"
                             data-testid="preview-athlete-btn"
+                            aria-label="Ver vista previa del alumno"
                           >
                             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             Ver

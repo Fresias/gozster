@@ -5,7 +5,16 @@ import { calculateEpley1RM, calculateEffectiveVolume } from "@/lib/strength-metr
 import { isWarmup, isDropset, isWorkingSet, normalizeSerieTipo } from "@/lib/serie-tipo";
 import { parseDefaultReps, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
-import { useOfflineQueueStore } from "./use-offline-queue";
+import {
+  CAMBIO_DIA_ACTION,
+  enviarEdicionSerieHistorial,
+  haySenal,
+  sesionesConPendientes,
+  SESSION_COMPLETED_ACTION,
+  SET_ACTIONS,
+  useOfflineQueueStore,
+} from "./use-offline-queue";
+import { normalizarRpeReal, toRegistroSerieRow, type RegistroSerieRow } from "@/lib/athlete/registro-series-mapper";
 import { supabase } from "@/lib/supabase/client";
 import { crearBackoff } from "@/lib/sync-backoff";
 import {
@@ -15,6 +24,7 @@ import {
   type SesionFechaResumen,
 } from "@/services/alumnos-service";
 import { esFechaEnSemanaActual } from "@/lib/athlete-dias";
+import { claveDia } from "@/lib/clases";
 import type {
   NivelVistaAlumno,
   AlumnoCuestionarioInicial,
@@ -118,6 +128,7 @@ export interface LiveWorkoutExercise {
   tipo_medicion?: "REPS" | "TIEMPO";
   tiempo_objetivo_segundos?: number | null;
   es_unilateral?: boolean;
+  usa_barra?: boolean; // GOZS-873: public.ejercicios.usa_barra (barra libre cargable con discos)
 }
 
 export interface LiveWorkoutSession {
@@ -174,6 +185,8 @@ interface AthleteStoreState {
     irAHistorial?: boolean;
   } | null;
   diaElegidoHoyId: string | null;
+  /** Día calendario AR ("YYYY-MM-DD") en que se eligió `diaElegidoHoyId`; expira al día siguiente. */
+  diaElegidoFecha: string | null;
   diaSugeridoId: string | null;
   motivoCambioDia: MotivoCambioDia | null;
   sesionesCompletadas: Array<{
@@ -201,10 +214,16 @@ interface AthleteStoreState {
   miProgreso: MiProgresoData | null;
   miProgresoFecha: string | null; // ISO de la última descarga
   cargandoMiProgreso: boolean;
+  /** Efímero (no se persiste): fallo online al descargar «Mi progreso» (G12). */
+  miProgresoError: string | null;
   pasoIncrementoPeso: number;
   colapsarRutina: boolean;
   historialSesiones: HistoricalLoadEntry[];
   cargandoHistorial: boolean;
+  /** Efímero (no se persiste): fallo online al descargar el historial (G12). */
+  historialError: string | null;
+  /** Efímero (no se persiste): sesión que se está subiendo al finalizar entrenamiento. */
+  syncingSessionId: string | null;
   // Nombre preferido (BE-01 / D-53). nombrePreferidoPendiente === undefined => sin pendiente.
   nombrePreferido: string | null;
   nombrePreferidoPendiente: string | null | undefined;
@@ -216,7 +235,7 @@ interface AthleteStoreState {
   sincronizarNombrePreferidoPendiente: () => Promise<boolean>;
   cargarUltimaVez: () => Promise<void>;
   // Descarga y agrega "Mi progreso" del alumno (§4.3); offline mantiene lo persistido.
-  cargarMiProgreso: () => Promise<void>;
+  cargarMiProgreso: (opts?: { forceRefresh?: boolean }) => Promise<void>;
   cargarHistorialSesiones: () => Promise<void>;
   actualizarSerieHistorial: (
     sesionId: string,
@@ -243,7 +262,7 @@ interface AthleteStoreState {
     diaSugeridoId?: string | null,
   ) => void;
   deshacerCambioDia: () => void;
-  marcarDiaCompletado: (diaId: string) => void;
+  marcarDiaCompletado: (diaId: string, opts?: { omitirRecargaProgreso?: boolean }) => void;
   setMembershipStatus: (status: AthleteMembershipStatus) => void;
   setPasoIncrementoPeso: (paso: number) => void;
   setColapsarRutina: (colapsar: boolean) => void;
@@ -328,7 +347,7 @@ interface AthleteStoreState {
   planAlumno: LiveSupabaseDataset | null;
   cargandoPlan: boolean;
   errorPlan: boolean;
-  cargarPlanAlumno: () => Promise<void>;
+  cargarPlanAlumno: (opts?: { cooldownMs?: number }) => Promise<void>;
   setSession: (session: LiveWorkoutSession) => void;
   loadStudentSession: (
     studentId?: string,
@@ -359,6 +378,7 @@ const defaultSession: LiveWorkoutSession = {
       ejercicio_id: "ej-sentadilla-con-barra",
       nombre: "Sentadilla Trasera con Barra",
       musculos_principales: ["Cuádriceps", "Glúteos", "Core"],
+      usa_barra: true,
       descanso_segundos: 90,
       rpe_objetivo: 8,
       repeticiones_objetivo: "4 a 6 (descendente)",
@@ -377,6 +397,7 @@ const defaultSession: LiveWorkoutSession = {
       ejercicio_id: "ej-press-plano-con-barra",
       nombre: "Press de Banca Plano",
       musculos_principales: ["Pectorales", "Tríceps", "Deltoides Frontal"],
+      usa_barra: true,
       descanso_segundos: 120,
       rpe_objetivo: 8,
       repeticiones_objetivo: "4 a 6 (descendente)",
@@ -621,6 +642,81 @@ async function enviarMolestiaRpc(
 }
 
 let activeSyncSessionPromise: Promise<{ success: boolean; error?: string }> | null = null;
+// Mensajes de error de carga (G12): en español, sin SQL ni códigos internos.
+export const MSG_ERROR_PROGRESO = "No pudimos cargar tu progreso. Revisá tu conexión e intentá de nuevo.";
+export const MSG_ERROR_HISTORIAL = "No pudimos cargar tu historial. Revisá tu conexión e intentá de nuevo.";
+
+// Una sola corrida de cargarMiProgreso a la vez (+ 1 refresco secuencial si se pidió forceRefresh).
+let activeMiProgresoPromise: Promise<void> | null = null;
+let miProgresoPendienteRefetch = false;
+
+const SYNC_SESION_TIMEOUT_MS = 6_000;
+// Eventos de la sesión que el upsert de finalizar entrenamiento deja confirmados.
+const SNAPSHOT_SESION_ACTIONS = [...SET_ACTIONS, SESSION_COMPLETED_ACTION, CAMBIO_DIA_ACTION];
+// Sesiones persistidas en localStorage (en RAM se conservan hasta 100).
+export const MAX_HISTORIAL_PERSISTIDO = 20;
+// Revalidación del plan al volver a InicioMisDias: 30.000 ms (30 s), opt-in vía cargarPlanAlumno({ cooldownMs }).
+export const PLAN_REVALIDATE_COOLDOWN_MS = 30_000;
+let activeLoadPlanPromise: Promise<void> | null = null;
+let lastPlanLoaded: { at: number; user: string | null } | null = null;
+
+/**
+ * Sesiones que todavía suben (eventos en cola o en vuelo). Guard defensivo: puede
+ * correr durante la rehidratación, antes de que la cola esté inicializada.
+ */
+function sesionesProtegidas(syncingSessionId: string | null | undefined): Set<string> {
+  const ids = sesionesConPendientes(useOfflineQueueStore?.getState?.()?.pendingEvents ?? []);
+  if (syncingSessionId) ids.add(syncingSessionId);
+  return ids;
+}
+
+/** Acota el historial persistido conservando siempre las sesiones protegidas. */
+export function acotarHistorialPersistido(
+  historial: HistoricalLoadEntry[],
+  protegidas: Set<string>,
+): HistoricalLoadEntry[] {
+  if (historial.length <= MAX_HISTORIAL_PERSISTIDO) return historial;
+  let cupo = Math.max(
+    0,
+    MAX_HISTORIAL_PERSISTIDO - historial.filter((h) => protegidas.has(h.sesion.id)).length,
+  );
+  return historial.filter((h) => protegidas.has(h.sesion.id) || cupo-- > 0);
+}
+
+/** Encola (o reemplaza) el evento persistente de entrenamiento finalizado. */
+function encolarSesionCompletada(payload: {
+  sessionId: string;
+  alumnoId: string;
+  diaId: string;
+  diaSugeridoId: string | null;
+  motivoCambioDia: string | null;
+  duracionMinutos: number | null | undefined;
+  estado: "COMPLETADA";
+  finalizadaAt: string;
+}): void {
+  const id = "session-completed-" + payload.sessionId;
+  const cola = useOfflineQueueStore.getState();
+  if (cola.pendingEvents.some((ev) => ev.id === id)) cola.removeEvent(id);
+  cola.enqueueEvent({ id, action: SESSION_COMPLETED_ACTION, payload });
+}
+const SYNC_SIN_CONEXION_MSG = "Sin conexión; entrenamiento guardado en el dispositivo.";
+const SYNC_TIMEOUT_MSG =
+  "La conexión tardó demasiado; el entrenamiento quedó guardado en el dispositivo.";
+
+/**
+ * Espera una consulta de Supabase con el timeout compartido. Si el builder soporta
+ * `.abortSignal()` se le pasa la señal para cancelar la petición HTTP; los mocks que
+ * devuelven una `Promise` plana siguen funcionando igual.
+ */
+function esperarConAbort<T>(
+  query: PromiseLike<T> & { abortSignal?: (signal: AbortSignal) => PromiseLike<T> },
+  controller: AbortController,
+  vencido: Promise<never>,
+): Promise<T> {
+  const conSenal =
+    typeof query?.abortSignal === "function" ? query.abortSignal(controller.signal) : query;
+  return Promise.race([conSenal, vencido]);
+}
 let activeFlushMolestiasPromise: Promise<void> | null = null;
 // GOZS-695: una molestia que falla de forma transitoria se reintenta con backoff;
 // al agotar los intentos el alumno ve el aviso y la molestia sigue guardada.
@@ -760,13 +856,6 @@ function reencolarSerieCompletadaConVideo(
 
 const SIN_ALUMNO_ID_MSG =
   "No pudimos identificar tu perfil de alumno para guardar los datos. Volvé a iniciar sesión.";
-
-function normalizarRpeReal(rpe: number | null | undefined): number | null {
-  if (typeof rpe !== "number" || !Number.isFinite(rpe) || rpe < 1 || rpe > 10) {
-    return null;
-  }
-  return rpe;
-}
 
 function resolverAlumnoIdParaEscritura(
   state: AthleteStoreState,
@@ -917,6 +1006,20 @@ function fusionarSesionesSemanaDesdeServidor(
   return resultado;
 }
 
+// GOZS-878: al retomar una sesión en curso se conserva el progreso y solo se refresca
+// `usa_barra` desde el catálogo vigente (match por id de rutina, luego por ejercicio_id).
+function sincronizarUsaBarra(
+  enCurso: LiveWorkoutExercise[],
+  frescos: LiveWorkoutExercise[],
+): LiveWorkoutExercise[] {
+  return enCurso.map((ej) => {
+    const fresco =
+      frescos.find((f) => f.id === ej.id) ??
+      frescos.find((f) => f.ejercicio_id === ej.ejercicio_id);
+    return fresco ? { ...ej, usa_barra: fresco.usa_barra } : ej;
+  });
+}
+
 export const useAthleteStore = create<AthleteStoreState>()(
   persist(
     (set, get) => ({
@@ -936,6 +1039,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
       cuestionarioAbierto: false,
       toastSesion: null,
       diaElegidoHoyId: null,
+      diaElegidoFecha: null,
       diaSugeridoId: null,
       motivoCambioDia: null,
       sesionesCompletadas: [],
@@ -953,8 +1057,11 @@ export const useAthleteStore = create<AthleteStoreState>()(
       miProgreso: null,
       miProgresoFecha: null,
       cargandoMiProgreso: false,
+      miProgresoError: null,
       historialSesiones: [],
       cargandoHistorial: false,
+      historialError: null,
+      syncingSessionId: null,
       pasoIncrementoPeso: 2.5,
       colapsarRutina: false,
       nombrePreferido: null,
@@ -1050,9 +1157,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
         // Si hubo cambio de día (dia sugerido distinto o motivo asignado), encolar evento offline
         if (diaSugeridoId && diaSugeridoId !== diaId) {
+          const cambioEventId = `cambio-dia-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
           useOfflineQueueStore.getState().enqueueEvent({
-            id: `cambio-dia-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            action: "CAMBIO_DIA_REGISTRADO",
+            id: cambioEventId,
+            action: CAMBIO_DIA_ACTION,
             payload: {
               sessionId: get().currentSession.id,
               alumnoId: studentId,
@@ -1081,7 +1189,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
                 ({ error }) => {
                   if (error) {
                     console.warn("Aviso guardando motivo de cambio en Supabase:", error.message);
+                    return;
                   }
+                  // Confirmado por el servidor: el evento ya no hace falta en la cola.
+                  useOfflineQueueStore.getState().removeEvent(cambioEventId);
                 },
                 () => {
                   // Silencioso en modo offline
@@ -1122,16 +1233,18 @@ export const useAthleteStore = create<AthleteStoreState>()(
       elegirOtroDia: (diaId, motivo = null, diaSugeridoId = null) =>
         set({
           diaElegidoHoyId: diaId,
+          diaElegidoFecha: claveDia(new Date()),
           motivoCambioDia: motivo ?? null,
           diaSugeridoId: diaSugeridoId ?? null,
         }),
       deshacerCambioDia: () =>
         set({
           diaElegidoHoyId: null,
+          diaElegidoFecha: null,
           motivoCambioDia: null,
           diaSugeridoId: null,
         }),
-      marcarDiaCompletado: (diaId) => {
+      marcarDiaCompletado: (diaId, opts) => {
         const currentState = get();
         const studentId = resolverAlumnoIdParaEscritura(currentState, currentState.currentSession);
         if (!studentId) {
@@ -1139,10 +1252,33 @@ export const useAthleteStore = create<AthleteStoreState>()(
           set({ toastSesion: { mensaje: SIN_ALUMNO_ID_MSG, tipo: "neutral" } });
           return;
         }
-        const duracionMinutos = calcularDuracionMinutos(
-          currentState.sessionStartedAt,
-          currentState.currentSession,
-        );
+        const sesionActual = currentState.currentSession;
+        const existingHist = sesionActual?.id
+          ? currentState.historialSesiones.find((h) => h.sesion.id === sesionActual.id)
+          : undefined;
+        if (existingHist) {
+          // Idempotencia (auto-finalización): 2ª llamada sin cambios = no-op.
+          const completadas = (sesionActual.ejercicios || []).flatMap((e) =>
+            e.series.filter((s) => s.completada),
+          );
+          const volActual = completadas.reduce((acc, s) => acc + s.peso_kg * s.reps_hechas, 0);
+          if (
+            existingHist.sesion.dia_id === diaId &&
+            existingHist.series.length === completadas.length &&
+            existingHist.sesion.volumen_total_kg === volActual &&
+            currentState.sesionesCompletadas.some(
+              (s) => s.id === sesionActual.id && s.dia_id === diaId,
+            ) &&
+            (sesionActual.molestias?.length ?? 0) === 0
+          ) {
+            return;
+          }
+        }
+        // Sin hora de inicio (ya se finalizó antes) se conserva la duración registrada.
+        const duracionMinutos =
+          currentState.sessionStartedAt === null && existingHist?.sesion.duracion_minutos != null
+            ? existingHist.sesion.duracion_minutos
+            : calcularDuracionMinutos(currentState.sessionStartedAt, sesionActual);
 
         set((state) => {
           const session = state.currentSession;
@@ -1219,14 +1355,30 @@ export const useAthleteStore = create<AthleteStoreState>()(
               molestias: [],
             },
             diaElegidoHoyId: state.diaElegidoHoyId === diaId ? null : state.diaElegidoHoyId,
+            diaElegidoFecha: state.diaElegidoHoyId === diaId ? null : state.diaElegidoFecha,
             motivoCambioDia: state.diaElegidoHoyId === diaId ? null : state.motivoCambioDia,
             diaSugeridoId: state.diaElegidoHoyId === diaId ? null : state.diaSugeridoId,
             sessionStartedAt: null,
           };
-          // Invalidar y recargar automáticamente miProgreso tras finalizar o marcar día
-          setTimeout(() => {
-            void get().cargarMiProgreso();
-          }, 0);
+          // Durabilidad: si la PWA se cierra antes de subir, la cabecera completa
+          // (duración, cambio de día, 0 series) sigue en la cola. Idempotente por sesión.
+          encolarSesionCompletada({
+            sessionId,
+            alumnoId: studentId,
+            diaId,
+            diaSugeridoId: nuevaEntradaHistorial.sesion.dia_sugerido_id ?? null,
+            motivoCambioDia: nuevaEntradaHistorial.sesion.motivo_cambio_dia ?? null,
+            duracionMinutos,
+            estado: "COMPLETADA",
+            finalizadaAt: fechaIso,
+          });
+          // Con señal, syncSessionToSupabase recarga miProgreso al confirmar el guardado:
+          // recargar acá leería la base antes de que termine de escribir.
+          if (!opts?.omitirRecargaProgreso) {
+            setTimeout(() => {
+              void get().cargarMiProgreso();
+            }, 0);
+          }
           return res;
         });
       },
@@ -1324,14 +1476,16 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
         set({ cuestionarioInicial: fullRecord });
 
+        const cuestEventId = `cuest-${Date.now()}`;
         useOfflineQueueStore.getState().enqueueEvent({
-          id: `cuest-${Date.now()}`,
+          id: cuestEventId,
           action: "UPSERT_CUESTIONARIO_INICIAL",
           payload: fullRecord,
         });
 
         try {
-          if (supabase) {
+          // Sin señal no se llama a la red: el evento queda en cola para flushQueue().
+          if (supabase && useOfflineQueueStore.getState().isOnline) {
             const { error } = await supabase
               .from("alumno_cuestionario_inicial")
               .upsert(
@@ -1350,6 +1504,9 @@ export const useAthleteStore = create<AthleteStoreState>()(
               );
             if (error) {
               console.warn("Aviso guardando cuestionario inicial en Supabase:", error.message);
+            } else {
+              // Confirmado por el servidor: no se reenvía en el próximo flushQueue().
+              useOfflineQueueStore.getState().removeEvent(cuestEventId);
             }
           }
         } catch (err: any) {
@@ -2144,10 +2301,12 @@ export const useAthleteStore = create<AthleteStoreState>()(
           get().stopTimer();
           // Auto-finalización y sincronización automática al completar la última serie de la sesión
           const currentStore = get();
-          void currentStore.syncSessionToSupabase();
           if (currentStore.diaActivoId) {
-            currentStore.marcarDiaCompletado(currentStore.diaActivoId);
+            currentStore.marcarDiaCompletado(currentStore.diaActivoId, {
+              omitirRecargaProgreso: haySenal(),
+            });
           }
+          void get().syncSessionToSupabase();
         }
       },
 
@@ -2263,89 +2422,119 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
       // §0.3 y §4.3: descarga el historial del alumno y lo agrega con las funciones puras
       // (mismo patrón que cargarUltimaVez). Sin red no consulta: queda lo persistido.
-      cargarMiProgreso: async () => {
-        if (!useOfflineQueueStore.getState().isOnline) return;
+      cargarMiProgreso: (opts) => {
+        const cargarMiProgresoUnaVez = async () => {
+          if (!useOfflineQueueStore.getState().isOnline) return;
 
-        let alumnoId: string | null = null;
+          let alumnoId: string | null = null;
 
-        // 1. Intentar resolver usuario autenticado de la sesión Supabase
-        try {
-          const { data: authData } = await supabase.auth.getUser();
-          if (authData?.user?.id && esUuid(authData.user.id)) {
-            alumnoId = authData.user.id;
-          }
-        } catch (err) {
-          console.warn("Aviso al obtener usuario autenticado para MiProgreso:", err);
-        }
-
-        // 2. Si no hay auth, resolver desde el perfil de plan persistido
-        if (!alumnoId) {
-          const planStudentId = get().planAlumno?.alumnos?.[0]?.id;
-          if (planStudentId && esUuid(planStudentId)) {
-            alumnoId = planStudentId;
-          }
-        }
-
-        // 3. Si no, resolver desde la sesión actual o cerrada si tiene studentId válido
-        if (!alumnoId) {
-          const session = get().currentSession;
-          if (session?.studentId && esUuid(session.studentId)) {
-            alumnoId = session.studentId;
-          }
-        }
-
-        // 4. Fallback al atleta por defecto para entornos demo y testing
-        if (!alumnoId && DEFAULT_ATHLETE_ID && esUuid(DEFAULT_ATHLETE_ID)) {
-          alumnoId = DEFAULT_ATHLETE_ID;
-        }
-
-        if (!alumnoId) return;
-
-        set({ cargandoMiProgreso: true });
-        try {
-          const [{ data: filasSeries }, { data: filasSesiones }] = await Promise.all([
-            supabase
-              .from("registro_series")
-              .select(
-                "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id)",
-              )
-              .eq("completada", true)
-              .gte("reps_hechas", 1)
-              .or("set_type.is.null,set_type.neq.WARMUP")
-              .eq("registro_sesiones.alumno_id", alumnoId)
-              .order("registro_sesiones(fecha)", { ascending: false })
-              .limit(1000),
-            supabase
-              .from("registro_sesiones")
-              .select("id, fecha, effective_volume_kg")
-              .eq("alumno_id", alumnoId)
-              .order("fecha", { ascending: false })
-              .limit(400),
-          ]);
-
-          const series: SerieHistorica[] = (filasSeries ?? []).map(({ registro_sesiones, ...s }) => ({
-            ...s,
-            fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
-          }));
-          const sesiones: SesionHistorica[] = (filasSesiones ?? []) as unknown as SesionHistorica[];
-
-          // Nombres del catálogo para los ejercicios presentes (ADR-005: sin datos reales en código).
-          const ids = [...new Set(series.map((s) => s.ejercicio_id))];
-          let nombres: Record<string, string> = {};
-          if (ids.length > 0) {
-            const { data: cat } = await supabase.from("ejercicios").select("id, nombre").in("id", ids);
-            nombres = Object.fromEntries((cat ?? []).map((e) => [e.id as string, e.nombre as string]));
+          // 1. Intentar resolver usuario autenticado de la sesión Supabase
+          try {
+            const { data: authData } = await supabase.auth.getUser();
+            if (authData?.user?.id && esUuid(authData.user.id)) {
+              alumnoId = authData.user.id;
+            }
+          } catch (err) {
+            console.warn("Aviso al obtener usuario autenticado para MiProgreso:", err);
           }
 
-          set({
-            miProgreso: agregarMiProgreso(series, sesiones, nombres),
-            miProgresoFecha: new Date().toISOString(),
-          });
-        } catch (e) {
-          console.warn("No se pudo descargar «Mi progreso»:", e);
-        } finally {
-          set({ cargandoMiProgreso: false });
+          // 2. Si no hay auth, resolver desde el perfil de plan persistido
+          if (!alumnoId) {
+            const planStudentId = get().planAlumno?.alumnos?.[0]?.id;
+            if (planStudentId && esUuid(planStudentId)) {
+              alumnoId = planStudentId;
+            }
+          }
+
+          // 3. Si no, resolver desde la sesión actual o cerrada si tiene studentId válido
+          if (!alumnoId) {
+            const session = get().currentSession;
+            if (session?.studentId && esUuid(session.studentId)) {
+              alumnoId = session.studentId;
+            }
+          }
+
+          // 4. Fallback al atleta por defecto para entornos demo y testing
+          if (!alumnoId && DEFAULT_ATHLETE_ID && esUuid(DEFAULT_ATHLETE_ID)) {
+            alumnoId = DEFAULT_ATHLETE_ID;
+          }
+
+          if (!alumnoId) return;
+
+          set({ cargandoMiProgreso: true });
+          try {
+            const [
+              { data: filasSeries, error: seriesErr },
+              { data: filasSesiones, error: sesionesErr },
+            ] = await Promise.all([
+              supabase
+                .from("registro_series")
+                .select(
+                  "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id)",
+                )
+                .eq("completada", true)
+                .gte("reps_hechas", 1)
+                .or("set_type.is.null,set_type.neq.WARMUP")
+                .eq("registro_sesiones.alumno_id", alumnoId)
+                .order("registro_sesiones(fecha)", { ascending: false })
+                .limit(1000),
+              supabase
+                .from("registro_sesiones")
+                .select("id, fecha, effective_volume_kg")
+                .eq("alumno_id", alumnoId)
+                .order("fecha", { ascending: false })
+                .limit(400),
+            ]);
+            // PostgREST no lanza ante HTTP 500/RLS: sin este chequeo pisaríamos la caché con vacío.
+            if (seriesErr || sesionesErr) throw seriesErr ?? sesionesErr;
+
+            const series: SerieHistorica[] = (filasSeries ?? []).map(({ registro_sesiones, ...s }) => ({
+              ...s,
+              fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
+            }));
+            const sesiones: SesionHistorica[] = (filasSesiones ?? []) as unknown as SesionHistorica[];
+
+            // Nombres del catálogo para los ejercicios presentes (ADR-005: sin datos reales en código).
+            const ids = [...new Set(series.map((s) => s.ejercicio_id))];
+            let nombres: Record<string, string> = {};
+            if (ids.length > 0) {
+              const { data: cat, error: catErr } = await supabase
+                .from("ejercicios")
+                .select("id, nombre")
+                .in("id", ids);
+              if (catErr) throw catErr;
+              nombres = Object.fromEntries((cat ?? []).map((e) => [e.id as string, e.nombre as string]));
+            }
+
+            set({
+              miProgreso: agregarMiProgreso(series, sesiones, nombres),
+              miProgresoFecha: new Date().toISOString(),
+              miProgresoError: null,
+            });
+          } catch (e) {
+            console.warn("No se pudo descargar «Mi progreso»:", e);
+            // Se conserva el miProgreso cacheado; el aviso no expone detalles internos.
+            set({ miProgresoError: MSG_ERROR_PROGRESO });
+          } finally {
+            set({ cargandoMiProgreso: false });
+          }
+        };
+        // Una sola corrida a la vez; un forceRefresh en vuelo agenda 1 refresco secuencial.
+        if (activeMiProgresoPromise) {
+          if (opts?.forceRefresh) miProgresoPendienteRefetch = true;
+          return activeMiProgresoPromise;
         }
+        activeMiProgresoPromise = (async () => {
+          try {
+            do {
+              miProgresoPendienteRefetch = false;
+              await cargarMiProgresoUnaVez();
+            } while (miProgresoPendienteRefetch);
+          } finally {
+            activeMiProgresoPromise = null;
+          }
+        })();
+        return activeMiProgresoPromise;
       },
 
       // §3.3: tras registrar una serie, se suma a la frontera en memoria (fecha de la sesión de hoy).
@@ -2377,16 +2566,20 @@ export const useAthleteStore = create<AthleteStoreState>()(
             .order("fecha", { ascending: false })
             .limit(100);
 
-          if (sesErr || !sesionesData || sesionesData.length === 0) {
+          // PostgREST no lanza ante HTTP 500/RLS: se conserva el historial cacheado.
+          if (sesErr) throw sesErr;
+          if (!sesionesData || sesionesData.length === 0) {
+            set({ historialError: null });
             return;
           }
 
           const sesionIds = sesionesData.map((s) => s.id);
-          const { data: seriesData } = await supabase
+          const { data: seriesData, error: seriesErr } = await supabase
             .from("registro_series")
             .select("*, ejercicios(id, nombre)")
             .in("sesion_id", sesionIds)
             .order("numero_serie", { ascending: true });
+          if (seriesErr) throw seriesErr;
 
           const seriesPorSesion: Record<string, (RegistroSerie & { ejercicioNombre: string })[]> = {};
           (seriesData || []).forEach((item: any) => {
@@ -2419,16 +2612,25 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
           set((state) => {
             const existentes = state.historialSesiones;
-            const idsRemotos = new Set(remotas.map((r) => r.sesion.id));
+            // Una sesión que todavía sube (cola o en vuelo) conserva la versión local
+            // completa: la lectura remota puede traerla a medias.
+            const protegidas = sesionesProtegidas(state.syncingSessionId);
+            const idsLocalesProtegidos = new Set(
+              existentes.filter((e) => protegidas.has(e.sesion.id)).map((e) => e.sesion.id),
+            );
+            const remotasVigentes = remotas.filter((r) => !idsLocalesProtegidos.has(r.sesion.id));
+            const idsRemotos = new Set(remotasVigentes.map((r) => r.sesion.id));
             const localesSinRemoto = existentes.filter((e) => !idsRemotos.has(e.sesion.id));
             return {
-              historialSesiones: [...localesSinRemoto, ...remotas].sort(
+              historialSesiones: [...localesSinRemoto, ...remotasVigentes].sort(
                 (a, b) => new Date(b.sesion.fecha).getTime() - new Date(a.sesion.fecha).getTime()
               ),
+              historialError: null,
             };
           });
         } catch (e) {
           console.warn("No se pudo descargar el historial de sesiones:", e);
+          set({ historialError: MSG_ERROR_HISTORIAL });
         } finally {
           set({ cargandoHistorial: false });
         }
@@ -2470,31 +2672,26 @@ export const useAthleteStore = create<AthleteStoreState>()(
         });
 
         // 2. Acumular evento en cola offline silenciosa
+        const editEventId = "edit-serie-" + serieId + "-" + Date.now();
+        const payload = {
+          sesionId,
+          serieId,
+          pesoKg: pesoValido,
+          repsHechas: repsValidas,
+          updatedAt: new Date().toISOString(),
+          ...(atipica !== undefined ? { atipica } : {}),
+        };
         useOfflineQueueStore.getState().enqueueEvent({
-          id: "edit-serie-" + serieId + "-" + Date.now(),
+          id: editEventId,
           action: "HISTORIAL_SERIE_UPDATED",
-          payload: {
-            sesionId,
-            serieId,
-            pesoKg: pesoValido,
-            repsHechas: repsValidas,
-            updatedAt: new Date().toISOString(),
-            ...(atipica !== undefined ? { atipica } : {}),
-          },
+          payload,
         });
 
-        // 3. Sincronizar en Supabase si estamos online
+        // 3. Sincronizar en Supabase si estamos online (UUID o id sintético `ser-...`)
         if (useOfflineQueueStore.getState().isOnline) {
           try {
-            if (esUuid(serieId)) {
-              await supabase
-                .from("registro_series")
-                .update({
-                  peso_kg: pesoValido,
-                  reps_hechas: repsValidas,
-                  updated_at: new Date().toISOString(),
-                })
-                .eq("id", serieId);
+            if ((await enviarEdicionSerieHistorial(payload)) === "ok") {
+              useOfflineQueueStore.getState().removeEvent(editEventId);
             }
           } catch (err) {
             console.warn("Aviso al sincronizar edición de serie con Supabase:", err);
@@ -2507,21 +2704,47 @@ export const useAthleteStore = create<AthleteStoreState>()(
           return activeSyncSessionPromise;
         }
 
-        activeSyncSessionPromise = (async () => {
-          const state = get();
-          const session = state.currentSession;
-          const studentId = resolverAlumnoIdParaEscritura(state, session);
-          if (!studentId) {
-            useOfflineQueueStore.getState().setSyncError(SIN_ALUMNO_ID_MSG);
-            set({ toastSesion: { mensaje: SIN_ALUMNO_ID_MSG, tipo: "neutral" } });
-            activeSyncSessionPromise = null;
-            return { success: false, error: SIN_ALUMNO_ID_MSG };
-          }
+        // Guardas síncronas fuera de la promesa compartida: así un rechazo temprano no
+        // queda cacheado en activeSyncSessionPromise para las llamadas siguientes.
+        const state = get();
+        const session = state.currentSession;
+        const studentId = resolverAlumnoIdParaEscritura(state, session);
+        if (!studentId) {
+          useOfflineQueueStore.getState().setSyncError(SIN_ALUMNO_ID_MSG);
+          set({ toastSesion: { mensaje: SIN_ALUMNO_ID_MSG, tipo: "neutral" } });
+          return { success: false, error: SIN_ALUMNO_ID_MSG };
+        }
 
-          const duracionMinutos =
-            calcularDuracionMinutos(state.sessionStartedAt, session) ??
+        // Sin señal no se gasta red: la sesión queda en el dispositivo y la cola intacta.
+        if (!haySenal()) {
+          return { success: false, error: SYNC_SIN_CONEXION_MSG };
+        }
+
+        activeSyncSessionPromise = (async () => {
+
+          // Snapshot pre-flight por id exacto de evento (nunca por fecha): solo se podan los
+          // eventos de esta sesión que existían antes de enviar; los que entren en vuelo
+          // (p. ej. un video) se conservan.
+          const eventosSesion = useOfflineQueueStore
+            .getState()
+            .pendingEvents.filter(
+              (ev) =>
+                SNAPSHOT_SESION_ACTIONS.includes(ev.action) &&
+                (ev.payload as { sessionId?: string } | undefined)?.sessionId === session.id,
+            );
+          const snapshotSetEventIds = eventosSesion.map((ev) => ev.id);
+          const finalizadaAt =
+            (eventosSesion.find((ev) => ev.action === SESSION_COMPLETED_ACTION)?.payload
+              .finalizadaAt as string | undefined) ?? new Date().toISOString();
+          set({ syncingSessionId: session.id });
+
+          const duracionPrevia =
             state.historialSesiones.find((h) => h.sesion.id === session.id)?.sesion.duracion_minutos ??
             null;
+          const duracionMinutos =
+            state.sessionStartedAt === null && duracionPrevia !== null
+              ? duracionPrevia
+              : (calcularDuracionMinutos(state.sessionStartedAt, session) ?? duracionPrevia);
 
           // Aplanar todas las series respetando el tipo_serie del plan si la serie no lo trae
           const allSets = session.ejercicios.flatMap((e) =>
@@ -2532,9 +2755,20 @@ export const useAthleteStore = create<AthleteStoreState>()(
             }))
           );
 
+          // Timeout compartido para toda la escritura: una red colgada no bloquea el final.
+          const controller = new AbortController();
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const vencido = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              controller.abort();
+              reject(new Error(SYNC_TIMEOUT_MSG));
+            }, SYNC_SESION_TIMEOUT_MS);
+          });
+          vencido.catch(() => undefined);
+
           try {
             // Guardar registro_sesiones en Supabase
-            const { error: sesErr } = await supabase.from("registro_sesiones").upsert(
+            const { error: sesErr } = await esperarConAbort(supabase.from("registro_sesiones").upsert(
               {
                 id: session.id,
                 alumno_id: studentId,
@@ -2542,77 +2776,75 @@ export const useAthleteStore = create<AthleteStoreState>()(
                 dia_sugerido_id: session.dia_sugerido_id || null,
                 motivo_cambio_dia: session.motivo_cambio_dia || null,
                 duracion_minutos: duracionMinutos,
+                estado: "COMPLETADA",
+                finalizada_at: finalizadaAt,
                 // volumen_total_kg / effective_volume_kg los calcula la base desde registro_series (GOZS-701).
               },
               { onConflict: "id" }
-            );
+            ), controller, vencido);
 
             if (sesErr) {
               console.warn("Aviso guardando sesion en Supabase:", sesErr.message);
+              return { success: false, error: sesErr.message };
             }
 
             // Guardar todas las series completadas en un solo upsert en lote (deduplicadas por clave)
-            const seriesPorClave = new Map<
-              string,
-              {
-                sesion_id: string;
-                ejercicio_id: string;
-                numero_serie: number;
-                peso_kg: number;
-                reps_hechas: number;
-                rpe_real: number | null;
-                completada: boolean;
-                set_type: "NORMAL" | "WARMUP" | "DROPSET" | "FAILURE";
-                pain_reported: boolean;
-                pain_notes: string | null;
-                video_url: string | null;
-              }
-            >();
+            const seriesPorClave = new Map<string, RegistroSerieRow>();
             for (const s of allSets) {
               if (!s.completada) continue;
-              const mappedType = normalizeSerieTipo(s.set_type);
               // Resolver ejercicio_id válido para FK de Supabase
               const resolvedEjId = s.exerciseId.length === 36 ? s.exerciseId : "55ddab2b-3449-41af-a04d-1f5ce33ad7d6";
               const clave = `${session.id}:${resolvedEjId}:${s.numero_serie}`;
-              seriesPorClave.set(clave, {
-                sesion_id: session.id,
-                ejercicio_id: resolvedEjId,
-                numero_serie: s.numero_serie,
-                peso_kg: s.peso_kg,
-                reps_hechas: s.reps_hechas,
-                rpe_real: normalizarRpeReal(s.rpe_real),
-                completada: true,
-                set_type: mappedType,
-                pain_reported: s.pain_reported || false,
-                pain_notes: s.pain_notes || null,
-                video_url: s.video_url || null,
-              });
+              seriesPorClave.set(
+                clave,
+                toRegistroSerieRow({
+                  sesionId: session.id,
+                  ejercicioId: resolvedEjId,
+                  numeroSerie: s.numero_serie,
+                  pesoKg: s.peso_kg,
+                  reps: s.reps_hechas,
+                  rpe: s.rpe_real,
+                  setType: s.set_type,
+                  painReported: s.pain_reported,
+                  painNotes: s.pain_notes,
+                  videoUrl: s.video_url,
+                }),
+              );
             }
 
             const seriesRows = Array.from(seriesPorClave.values());
             if (seriesRows.length > 0) {
-              const { error: serErr } = await supabase
-                .from("registro_series")
-                .upsert(seriesRows, { onConflict: "sesion_id, ejercicio_id, numero_serie" });
+              const { error: serErr } = await esperarConAbort(
+                supabase
+                  .from("registro_series")
+                  .upsert(seriesRows, { onConflict: "sesion_id,ejercicio_id,numero_serie" }),
+                controller,
+                vencido,
+              );
               if (serErr) {
                 console.warn("Aviso guardando series en Supabase:", serErr.message);
+                return { success: false, error: serErr.message };
               }
             }
 
-            // Vaciar la cola offline confirmada por el servidor si hay conexión
-            if (useOfflineQueueStore.getState().isOnline) {
-              await useOfflineQueueStore.getState().flushQueue();
+            // Confirmado por el servidor: se podan solo los eventos del snapshot (1 set()).
+            useOfflineQueueStore.getState().removeEvents(snapshotSetEventIds);
+            // El resto de la cola (chat, eventos en vuelo) se envía en segundo plano.
+            if (useOfflineQueueStore.getState().pendingEvents.length > 0 && haySenal()) {
+              void useOfflineQueueStore.getState().flushQueue();
             }
 
-            // Invalidar y recargar automáticamente miProgreso tras guardar sesión
-            void get().cargarMiProgreso();
+            // Invalidar y recargar miProgreso tras guardar sesión (deduplicado)
+            void get().cargarMiProgreso({ forceRefresh: true });
 
             return { success: true };
           } catch (e: any) {
             console.error("Error sincronizando sesion con Supabase:", e);
             return { success: false, error: e?.message || "Error al sincronizar con Supabase" };
           } finally {
+            clearTimeout(timer);
             activeSyncSessionPromise = null;
+            set({ syncingSessionId: null });
           }
         })();
 
@@ -2639,6 +2871,27 @@ export const useAthleteStore = create<AthleteStoreState>()(
             }),
           },
         }));
+        // Anti-zombi: una serie desmarcada no debe subirse luego desde la cola.
+        const ses = get().currentSession;
+        const catalogEjercicioId =
+          ses.ejercicios.find((e) => e.id === exerciseId)?.ejercicio_id ?? exerciseId;
+        const cola = useOfflineQueueStore.getState();
+        cola.removeEvents(
+          cola.pendingEvents
+            .filter((ev) => {
+              if (!SET_ACTIONS.includes(ev.action)) return false;
+              const p = ev.payload as {
+                sessionId?: string;
+                setNumber?: number;
+                exerciseId?: string;
+                ejercicioId?: string;
+              };
+              if (p.sessionId !== ses.id || p.setNumber !== setNumber) return false;
+              if (p.exerciseId != null) return p.exerciseId === exerciseId;
+              return p.ejercicioId === catalogEjercicioId || p.ejercicioId === exerciseId;
+            })
+            .map((ev) => ev.id),
+        );
       },
 
       startRestTimer: (seconds, exerciseName, setNumber) => {
@@ -2826,108 +3079,125 @@ export const useAthleteStore = create<AthleteStoreState>()(
         }
       },
 
-      cargarPlanAlumno: async () => {
-        set({ cargandoPlan: true, errorPlan: false });
-        try {
-          const plan = await fetchPlanAlumno();
-          if (!plan) {
+      cargarPlanAlumno: (opts) => {
+        const cooldownMs = opts?.cooldownMs ?? 0;
+        if (
+          cooldownMs > 0 &&
+          get().planAlumno &&
+          lastPlanLoaded &&
+          lastPlanLoaded.user === getStorageUser() &&
+          Date.now() - lastPlanLoaded.at < cooldownMs
+        ) {
+          return Promise.resolve();
+        }
+        if (activeLoadPlanPromise) return activeLoadPlanPromise;
+        activeLoadPlanPromise = (async () => {
+          set({ cargandoPlan: true, errorPlan: false });
+          try {
+            const plan = await fetchPlanAlumno();
+            if (!plan) {
+              if (!get().planAlumno) {
+                set({ errorPlan: true });
+              }
+              return;
+            }
+            const pendiente = get().nombrePreferidoPendiente;
+            const onboardingPendiente = get().onboardingCompletadoPendiente;
+            const perfilAlumno = plan.alumnos[0] as PerfilConNombrePreferido | undefined;
+            const planNormalizado = actualizarPrimerAlumnoEnPlan(plan, {
+              ...(pendiente !== undefined ? { nombre_preferido: pendiente } : {}),
+              ...(onboardingPendiente ? { onboarding_completado: true } : {}),
+            });
+
+            lastPlanLoaded = { at: Date.now(), user: getStorageUser() };
+            const onboardingServidor = perfilAlumno?.onboarding_completado;
+            set({
+              planAlumno: planNormalizado,
+              ...(pendiente === undefined
+                ? { nombrePreferido: perfilAlumno?.nombre_preferido ?? null }
+                : {}),
+              ...(onboardingPendiente
+                ? { onboardingCompletado: true }
+                : typeof onboardingServidor === "boolean"
+                  ? { onboardingCompletado: onboardingServidor }
+                  : {}),
+            });
+
+            const prev = get().currentSession;
+            const studentId = plan.alumnos[0]?.id;
+            const diaEnCurso =
+              studentId &&
+              prev.studentId === studentId &&
+              esUuid(prev.id) &&
+              !get().sesionesCompletadas.some((s) => s.id === prev.id) &&
+              plan.dias.some((d) => d.id === prev.dia_id)
+                ? prev.dia_id
+                : undefined;
+            const cargaOk = get().loadStudentSession(studentId, diaEnCurso);
+            if (!cargaOk && plan.alumnos[0]) {
+              const alumnoReal = plan.alumnos[0];
+              const coachRecomendada =
+                (alumnoReal.nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
+              const eleccionAlumno = get().vistaElegidaPorAlumno;
+              set((state) => ({
+                vistaRecomendadaCoach: coachRecomendada,
+                nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
+                ...(state.currentSession.studentId !== alumnoReal.id ||
+                state.currentSession.id === defaultSession.id
+                  ? {
+                      currentSession: {
+                        id: nuevoUuid(),
+                        nombre_rutina: "",
+                        fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
+                        ejercicios: [],
+                        studentName: alumnoReal.nombre_completo || "",
+                        studentId: alumnoReal.id,
+                        dia_id: "",
+                        molestias: [],
+                      },
+                      diaActivoId: null,
+                    }
+                  : {}),
+              }));
+            }
+            void get().cargarMolestiasDeSesion(get().currentSession.id);
+            if (pendiente !== undefined) {
+              void get().sincronizarNombrePreferidoPendiente();
+            }
+            if (onboardingPendiente) {
+              void get().sincronizarOnboardingPendiente();
+            }
+            if (
+              studentId &&
+              useOfflineQueueStore.getState().isOnline &&
+              typeof fetchSesionesRecientesAlumno === "function"
+            ) {
+              const sesionesRemotas = await fetchSesionesRecientesAlumno(studentId);
+              if (sesionesRemotas !== null) {
+                set((state) => ({
+                  fechasSesionesServidor: sesionesRemotas.map((s) => s.fecha),
+                  sesionesCompletadas: fusionarSesionesSemanaDesdeServidor(
+                    state.sesionesCompletadas,
+                    sesionesRemotas,
+                  ),
+                }));
+              }
+            }
+            if (studentId && useOfflineQueueStore.getState().isOnline) {
+              void get().cargarLogrosRacha(studentId);
+            }
+          } catch (err) {
+            console.warn("No se pudo cargar el plan del alumno (se conserva el cacheado):", err);
             if (!get().planAlumno) {
               set({ errorPlan: true });
             }
-            return;
+          } finally {
+            set({ cargandoPlan: false });
           }
-          const pendiente = get().nombrePreferidoPendiente;
-          const onboardingPendiente = get().onboardingCompletadoPendiente;
-          const perfilAlumno = plan.alumnos[0] as PerfilConNombrePreferido | undefined;
-          const planNormalizado = actualizarPrimerAlumnoEnPlan(plan, {
-            ...(pendiente !== undefined ? { nombre_preferido: pendiente } : {}),
-            ...(onboardingPendiente ? { onboarding_completado: true } : {}),
-          });
-
-          const onboardingServidor = perfilAlumno?.onboarding_completado;
-          set({
-            planAlumno: planNormalizado,
-            ...(pendiente === undefined
-              ? { nombrePreferido: perfilAlumno?.nombre_preferido ?? null }
-              : {}),
-            ...(onboardingPendiente
-              ? { onboardingCompletado: true }
-              : typeof onboardingServidor === "boolean"
-                ? { onboardingCompletado: onboardingServidor }
-                : {}),
-          });
-
-          const prev = get().currentSession;
-          const studentId = plan.alumnos[0]?.id;
-          const diaEnCurso =
-            studentId &&
-            prev.studentId === studentId &&
-            esUuid(prev.id) &&
-            !get().sesionesCompletadas.some((s) => s.id === prev.id) &&
-            plan.dias.some((d) => d.id === prev.dia_id)
-              ? prev.dia_id
-              : undefined;
-          const cargaOk = get().loadStudentSession(studentId, diaEnCurso);
-          if (!cargaOk && plan.alumnos[0]) {
-            const alumnoReal = plan.alumnos[0];
-            const coachRecomendada =
-              (alumnoReal.nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
-            const eleccionAlumno = get().vistaElegidaPorAlumno;
-            set((state) => ({
-              vistaRecomendadaCoach: coachRecomendada,
-              nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
-              ...(state.currentSession.studentId !== alumnoReal.id ||
-              state.currentSession.id === defaultSession.id
-                ? {
-                    currentSession: {
-                      id: nuevoUuid(),
-                      nombre_rutina: "",
-                      fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
-                      ejercicios: [],
-                      studentName: alumnoReal.nombre_completo || "",
-                      studentId: alumnoReal.id,
-                      dia_id: "",
-                      molestias: [],
-                    },
-                    diaActivoId: null,
-                  }
-                : {}),
-            }));
-          }
-          void get().cargarMolestiasDeSesion(get().currentSession.id);
-          if (pendiente !== undefined) {
-            void get().sincronizarNombrePreferidoPendiente();
-          }
-          if (onboardingPendiente) {
-            void get().sincronizarOnboardingPendiente();
-          }
-          if (
-            studentId &&
-            useOfflineQueueStore.getState().isOnline &&
-            typeof fetchSesionesRecientesAlumno === "function"
-          ) {
-            const sesionesRemotas = await fetchSesionesRecientesAlumno(studentId);
-            if (sesionesRemotas !== null) {
-              set((state) => ({
-                fechasSesionesServidor: sesionesRemotas.map((s) => s.fecha),
-                sesionesCompletadas: fusionarSesionesSemanaDesdeServidor(
-                  state.sesionesCompletadas,
-                  sesionesRemotas,
-                ),
-              }));
-            }
-          }
-          if (studentId && useOfflineQueueStore.getState().isOnline) {
-            void get().cargarLogrosRacha(studentId);
-          }
-        } catch (err) {
-          console.warn("No se pudo cargar el plan del alumno (se conserva el cacheado):", err);
-          if (!get().planAlumno) {
-            set({ errorPlan: true });
-          }
-        } finally {
-          set({ cargandoPlan: false });
-        }
+        })().finally(() => {
+          activeLoadPlanPromise = null;
+        });
+        return activeLoadPlanPromise;
       },
 
       loadStudentSession: (_studentId, diaId, motivo = null, diaSugeridoId = null) => {
@@ -2998,6 +3268,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             tipo_medicion: tipoMedicion,
             tiempo_objetivo_segundos: tiempoObjetivo,
             es_unilateral: esUnilateral,
+            usa_barra: Boolean(ejMaestro?.usa_barra),
           };
         });
 
@@ -3019,7 +3290,9 @@ export const useAthleteStore = create<AthleteStoreState>()(
           id: esMismaSesionEnCurso ? prev.id : nuevoUuid(),
           nombre_rutina: `${student.nombre_completo}: ${selectedDia.nombre}`,
           fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
-          ejercicios: hasCompletedSets ? prev.ejercicios : sortedExercises,
+          ejercicios: hasCompletedSets
+            ? sincronizarUsaBarra(prev.ejercicios, sortedExercises)
+            : sortedExercises,
           studentName: student.nombre_completo,
           studentId: student.id,
           dia_id: selectedDia.id,
@@ -3047,6 +3320,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           diaActivoId: prev.diaActivoId ? selectedDia.id : null,
           sessionStartedAt: esMismaSesionEnCurso ? prev.sessionStartedAt : null,
           diaElegidoHoyId: null,
+          diaElegidoFecha: null,
           vistaRecomendadaCoach: coachRecomendada,
           nivelVistaAlumno: vistaEfectiva,
           seriesRecordIds: esMismaSesionEnCurso ? prev.seriesRecordIds : [],
@@ -3065,6 +3339,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
       },
 
       resetSessionToDefaults: () => {
+        miProgresoPendienteRefetch = false;
         const eleccionAlumno = get().vistaElegidaPorAlumno;
         set((prev) => ({
           molestiasPendientesFueraDeSesion: fusionarPendientesFueraDeSesion(
@@ -3081,6 +3356,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           sessionStartedAt: null,
           ejercicioAbiertoId: null,
           diaElegidoHoyId: null,
+          diaElegidoFecha: null,
           diaSugeridoId: null,
           motivoCambioDia: null,
           seriesRecordIds: [],
@@ -3115,6 +3391,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             currentSession: defaultSession,
             diaActivoId: null,
             diaElegidoHoyId: null,
+            diaElegidoFecha: null,
           };
         }
         return state;
@@ -3145,9 +3422,13 @@ export const useAthleteStore = create<AthleteStoreState>()(
         miProgreso: state.miProgreso,
         miProgresoFecha: state.miProgresoFecha,
         diaElegidoHoyId: state.diaElegidoHoyId,
+        diaElegidoFecha: state.diaElegidoFecha,
         diaSugeridoId: state.diaSugeridoId,
         motivoCambioDia: state.motivoCambioDia,
-        historialSesiones: state.historialSesiones,
+        historialSesiones: acotarHistorialPersistido(
+          state.historialSesiones,
+          sesionesProtegidas(state.syncingSessionId),
+        ),
         molestiasPendientesFueraDeSesion: state.molestiasPendientesFueraDeSesion,
         nombrePreferido: state.nombrePreferido,
         nombrePreferidoPendiente: state.nombrePreferidoPendiente,
@@ -3159,6 +3440,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
 /**
  * Repara al iniciar la app los ids de sesión heredados que no son UUID (`session-<alumno>-<día>`):
  * asigna un UUID nuevo por cada id viejo distinto preservando agrupación y orden en `WORKOUT_SET_*`,
+ * `WORKOUT_SESSION_COMPLETED` y `CAMBIO_DIA_REGISTRADO`,
  * corrige `currentSession.id` y `sesionesCompletadas[].id`, y dispara `flushQueue()` si reparó eventos.
  */
 export function repararSesionesNoUuid(): void {
@@ -3174,7 +3456,7 @@ export function repararSesionesNoUuid(): void {
   const queueState = useOfflineQueueStore.getState();
   let repararonEventos = false;
   const eventosActualizados = queueState.pendingEvents.map((ev) => {
-    if (!ev.action.startsWith("WORKOUT_SET_")) return ev;
+    if (!SNAPSHOT_SESION_ACTIONS.includes(ev.action)) return ev;
     const sid = ev.payload?.sessionId;
     if (typeof sid !== "string" || sid.length === 0 || esUuid(sid)) return ev;
     repararonEventos = true;
