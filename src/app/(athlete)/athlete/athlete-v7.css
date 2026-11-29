@@ -2008,14 +2008,6 @@ body:has(.theme-athlete[data-v7]) {
   position: relative;
 }
 
-.theme-athlete[data-v7] .a-tool.a-wide {
-  width: auto;
-  padding: 0 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .theme-athlete[data-v7] .a-tool .a-k {
   position: absolute;
   bottom: -6px;
@@ -2070,13 +2062,6 @@ body:has(.theme-athlete[data-v7]) {
 .theme-athlete[data-v7] .a-sc-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-/* GOZS-939: "Serie X de Y" + acceso directo al video del ejercicio. */
-.theme-athlete[data-v7] .a-sc-top-l {
-  display: inline-flex;
   align-items: center;
   gap: 8px;
 }

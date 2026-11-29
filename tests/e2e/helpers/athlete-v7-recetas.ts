@@ -114,7 +114,10 @@ export async function prepararEntorno(page: Page, opts: PrepararOpciones) {
 
 export type RecetaRunner = (page: Page, tema: TemaContraste) => Promise<void>;
 
-export const SIN_RECETA: Record<string, string> = {};
+export const SIN_RECETA: Record<string, string> = {
+  "ex-descanso-info":
+    "GOZS-949: se quitó el chip de descanso y su ayuda de la barra del ejercicio; el lugar lo ocupa el video del ejercicio.",
+};
 
 export const RECETAS_ACCESO_ENTRENAR: Record<string, RecetaRunner> = {
   onb1: async (page, tema) => {
@@ -506,12 +509,6 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     await RECETAS_EJERCICIO["ex-rest"]!(page, tema);
     await page.getByRole("button", { name: "Pausar descanso" }).click();
     await expect(page.getByRole("button", { name: "Reanudar descanso" })).toBeVisible();
-  },
-  "ex-descanso-info": async (page, tema) => {
-    await entrarADia1(page, tema);
-    await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
-    await page.getByTestId(`descanso-chip-${EJ_BP}`).click();
-    await expect(page.getByTestId("descanso-popover-content")).toBeVisible();
   },
   "ex-record": async (page, tema) => {
     await entrarADia1(page, tema);

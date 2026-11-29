@@ -74,14 +74,16 @@ describe("Athlete App: Ejercicio de a una serie + Registro del día editable (GO
     });
   });
 
-  describe("2. Chip de descanso con ayuda explicativa en línea (02-pantallas.md §3)", () => {
-    it("el chip de descanso despliega la explicación del coach", () => {
-      expect(ejercicioActivoCode).toContain('data-testid={`descanso-chip-${ej.id}`}');
-      expect(ejercicioActivoCode).toContain('data-testid="descanso-popover-content"');
-      expect(ejercicioActivoCode).toContain("Descanso: {ej.descanso_segundos} s.");
-      expect(ejercicioActivoCode).toContain(
+  describe("2. Sin chip ni ayuda de descanso en la barra de herramientas (GOZS-949)", () => {
+    it("ejercicio-activo ya no renderiza el chip de descanso ni su explicación", () => {
+      expect(ejercicioActivoCode).not.toContain("descanso-chip");
+      expect(ejercicioActivoCode).not.toContain("descanso-popover-content");
+      expect(ejercicioActivoCode).not.toContain("descansoInfo");
+      expect(ejercicioActivoCode).not.toContain(
         "Es lo que tu coach recomienda entre una serie y la siguiente."
       );
+      // El cronómetro de descanso entre series sigue usando ej.descanso_segundos.
+      expect(ejercicioActivoCode).toContain("ej.descanso_segundos");
     });
 
     it("los componentes primitivos Tabs y Popover existen y son ligeros sin dependencias pesadas", () => {

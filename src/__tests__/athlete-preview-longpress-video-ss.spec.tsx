@@ -231,28 +231,46 @@ describe("GOZS-939 · 1) card de preview", () => {
   });
 });
 
-describe("GOZS-939 · 2) video junto a 'Serie X de Y' y por ejercicio en SS", () => {
-  it("ejercicio individual con video: botón junto a la píldora de serie, sin duplicado en la barra", () => {
+// GOZS-949: el video del ejercicio individual vive en .a-tools justo antes de "reportar molestia".
+const VIDEO_ANTES_DE_MOLESTIA =
+  /<div class="a-tools">(?:(?!<\/div>)[\s\S])*<button[^>]*aria-label="Video del ejercicio"[^>]*data-testid="demo-technique-btn-ej-a"[^>]*>(?:(?!<\/button>)[\s\S])*<\/button><button[^>]*data-testid="exercise-pain-report-btn-ej-a"/;
+
+function sinAyudaDescanso(html: string) {
+  expect(html).not.toContain("descanso-chip");
+  expect(html).not.toContain("descanso-popover-content");
+  expect(html).not.toContain("Es lo que tu coach recomienda");
+}
+
+describe("GOZS-949 · 2) video junto a 'reportar molestia' y por ejercicio en SS", () => {
+  it("ejercicio individual con video y serie abierta: un único botón en .a-tools antes de molestia, nada junto a 'Serie 1 de 2'", () => {
     const html = render(<EjercicioActivo />, [ejercicio({ id: "ej-a", url_video: "https://youtu.be/dQw4w9WgXcQ" })], "ej-a");
     expect(html.match(/data-testid="demo-technique-btn-ej-a"/g)?.length).toBe(1);
-    expect(html).toMatch(
-      /<span class="a-sc-top-l"><span class="a-pill a-t-label">Serie 1 de 2<\/span><button[^>]*aria-label="Video del ejercicio"[^>]*data-testid="demo-technique-btn-ej-a"/,
-    );
+    expect(html).toMatch(VIDEO_ANTES_DE_MOLESTIA);
+    expect(html).toContain("Serie 1 de 2");
+    expect(html).not.toMatch(/Serie 1 de 2<\/span><button/);
+    expect(html).not.toContain("a-sc-top-l");
+    sinAyudaDescanso(html);
   });
 
-  it("ejercicio individual sin video: no renderiza el botón", () => {
-    const html = render(<EjercicioActivo />, [ejercicio({ id: "ej-a", url_video: null })], "ej-a");
-    expect(html).not.toContain('data-testid="demo-technique-btn-ej-a"');
+  it("ejercicio individual sin video (null, undefined o espacios): no renderiza el botón", () => {
+    for (const url_video of [null, undefined, "   "]) {
+      const html = render(<EjercicioActivo />, [ejercicio({ id: "ej-a", url_video })], "ej-a");
+      expect(html).not.toContain('data-testid="demo-technique-btn-ej-a"');
+      expect(html).toContain('data-testid="exercise-pain-report-btn-ej-a"');
+      sinAyudaDescanso(html);
+    }
   });
 
-  it("ejercicio completo (sin serie abierta): el video sigue accesible en la barra superior", () => {
+  it("ejercicio completo (sin serie abierta): el video sigue en .a-tools antes de molestia", () => {
     const html = render(
       <EjercicioActivo />,
       [ejercicio({ id: "ej-a", url_video: "https://youtu.be/dQw4w9WgXcQ", series: [set(1, true), set(2, true)] })],
       "ej-a",
     );
     expect(html.match(/data-testid="demo-technique-btn-ej-a"/g)?.length).toBe(1);
+    expect(html).toMatch(VIDEO_ANTES_DE_MOLESTIA);
     expect(html).not.toContain("a-sc-top-l");
+    sinAyudaDescanso(html);
   });
 
   it("superserie de 3 con videos: cada ejercicio tiene su botón propio y no hay uno compartido arriba", () => {
@@ -268,6 +286,7 @@ describe("GOZS-939 · 2) video junto a 'Serie X de Y' y por ejercicio en SS", ()
       );
     }
     expect(html).not.toContain('aria-label="Video del ejercicio"');
+    sinAyudaDescanso(html);
   });
 
   it("superserie: solo los ejercicios con video muestran botón", () => {
