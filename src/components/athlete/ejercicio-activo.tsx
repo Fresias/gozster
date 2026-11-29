@@ -189,7 +189,6 @@ export function EjercicioActivo() {
   const quitarVideoDeSerie = useAthleteStore((s) => s.quitarVideoDeSerie);
   const reintentarVideoDeSerie = useAthleteStore((s) => s.reintentarVideoDeSerie);
 
-  const [descansoInfo, setDescansoInfo] = React.useState(false);
   const [ssTooltipOpen, setSsTooltipOpen] = React.useState(false);
   const [rpeAyuda, setRpeAyuda] = React.useState(false);
   const [aproxSaltada, setAproxSaltada] = React.useState<Record<string, boolean>>({});
@@ -383,8 +382,8 @@ export function EjercicioActivo() {
               <ClipboardList width={20} height={20} className="a-i" />
             </button>
           )}
-          {/* GOZS-939: con la serie abierta el video vive junto a "Serie X de Y"; en SS, uno por ejercicio. */}
-          {Boolean(ej.url_video?.trim()) && !esCicloSS && !(abierta && serie) && (
+          {/* GOZS-949: video junto a "reportar molestia" solo si existe; en SS, uno por ejercicio. */}
+          {Boolean(ej.url_video?.trim()) && !esCicloSS && (
             <button
               type="button"
               className="a-tool"
@@ -395,17 +394,6 @@ export function EjercicioActivo() {
               <Video width={20} height={20} className="a-i" />
             </button>
           )}
-          <button
-            type="button"
-            className="a-tool a-wide"
-            onClick={() => setDescansoInfo((v) => !v)}
-            aria-label={`Descanso recomendado: ${ej.descanso_segundos} segundos`}
-            aria-expanded={descansoInfo}
-            data-testid={`descanso-chip-${ej.id}`}
-          >
-            <Timer width={18} height={18} className="a-i" />
-            <span className="a-t-label">{ej.descanso_segundos} s</span>
-          </button>
           {!ejercicioEstaBloqueado && (
             <button
               type="button"
@@ -535,12 +523,6 @@ export function EjercicioActivo() {
           </div>
         )}
       </div>
-
-      {descansoInfo && (
-        <div className="a-tip a-t-sec" role="note" data-testid="descanso-popover-content">
-          <b>Descanso: {ej.descanso_segundos} s.</b> Es lo que tu coach recomienda entre una serie y la siguiente.
-        </div>
-      )}
 
       {syncError && (
         <div className="a-errbar" role="alert" data-testid="sync-error-notice">
@@ -1019,21 +1001,8 @@ export function EjercicioActivo() {
           data-testid={`single-set-card-${ej.id}-${serie.numero_serie}`}
         >
           <div className="a-sc-top">
-            <span className="a-sc-top-l">
-              <span className="a-pill a-t-label">
-                Serie {serie.numero_serie} de {ej.series.length}
-              </span>
-              {Boolean(ej.url_video?.trim()) && (
-                <button
-                  type="button"
-                  className="a-vid-btn"
-                  onClick={() => setVideoExercise(ej)}
-                  aria-label="Video del ejercicio"
-                  data-testid={`demo-technique-btn-${ej.id}`}
-                >
-                  <Video width={18} height={18} className="a-i" />
-                </button>
-              )}
+            <span className="a-pill a-t-label">
+              Serie {serie.numero_serie} de {ej.series.length}
             </span>
             {meta && <span className="a-t-label a-muted">{meta}</span>}
           </div>
