@@ -27,7 +27,9 @@ import {
   Info,
   Smartphone,
   ArrowUp,
+  Pencil,
 } from "@/components/athlete/icons";
+import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
 import { isWarmup, isDropset } from "@/lib/serie-tipo";
 import { calcularSeriesAproximacion, esEjercicioAislamiento } from "@/lib/aproximacion-pr";
 import { formatearCarga, formatearFechaCorta, serieDeReferencia } from "@/lib/historial-ejercicio";
@@ -132,7 +134,6 @@ export function EjercicioActivo() {
     sessionStartedAt,
     syncError,
     clearSyncError,
-    pendingEvents,
     atypicalPrompt,
     setAtypicalPrompt,
     plausibilityError,
@@ -174,6 +175,9 @@ export function EjercicioActivo() {
     handleAdjustReps,
     handleDirectUpdatePeso,
     handleDirectUpdateReps,
+    editingSet,
+    setEditingSet,
+    validarEdicionSerie,
     handleSaveEdit,
     handleTerminarEntrenamiento,
     isFinishing,
@@ -260,17 +264,6 @@ export function EjercicioActivo() {
   }, [sessionStartedAt]);
 
   const ej = currentExercise;
-
-  const isSetPendingOffline = React.useCallback(
-    (exerciseId: string, setNumber: number) =>
-      pendingEvents.some((ev) => {
-        if (ev.action !== "WORKOUT_SET_COMPLETED" && ev.action !== "WORKOUT_SET_UPDATED") return false;
-        const p = ev.payload as { exerciseId?: string; setNumber?: number; sessionId?: string } | undefined;
-        if (!p || p.exerciseId !== exerciseId || p.setNumber !== setNumber) return false;
-        return !p.sessionId || p.sessionId === currentSession.id;
-      }),
-    [pendingEvents, currentSession.id],
-  );
 
   const volver = () => setEjercicioAbiertoId(null);
 
@@ -1361,10 +1354,8 @@ export function EjercicioActivo() {
                       className="a-mini"
                       data-testid="atypical-confirmar-btn"
                       onClick={() => {
-                        const editando = atypicalPrompt.isEditing;
                         setAtypicalPrompt(null);
-                        if (editando) handleSaveEdit(true);
-                        else if (esUni) {
+                        if (esUni) {
                           const par = uniSplit
                             ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }
                             : { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: serie.peso_kg, reps: serie.reps_hechas } };
@@ -1619,7 +1610,6 @@ export function EjercicioActivo() {
           <p className="a-eb a-t-label">Registradas</p>
           <ol className="a-logged" data-testid="registradas">
             {hechas.map((s) => {
-              const pendiente = isSetPendingOffline(ej.id, s.numero_serie);
               const uniPar = esUni ? uniLogs[`${ej.id}-${s.numero_serie}`] : undefined;
               return (
                 <li key={s.numero_serie} data-testid={`log-row-${ej.id}-${s.numero_serie}`}>
@@ -1712,22 +1702,50 @@ export function EjercicioActivo() {
                       </button>
                     );
                   })()}
-                  <span className="a-stt a-t-sec" data-testid={pendiente ? "serie-en-telefono" : "serie-guardada"}>
-                    {pendiente ? (
-                      <>
-                        <Smartphone width={13} height={13} className="a-i" /> En el teléfono
-                      </>
-                    ) : (
-                      <>
-                        <Check width={13} height={13} className="a-i" /> Guardada
-                      </>
-                    )}
-                  </span>
+                  <button
+                    type="button"
+                    className="a-ed"
+                    onClick={() =>
+                      setEditingSet({
+                        exerciseId: ej.id,
+                        exerciseName: ej.nombre,
+                        setNumber: s.numero_serie,
+                        pesoKg: s.peso_kg,
+                        reps: s.reps_hechas,
+                        initialPesoKg: s.peso_kg,
+                        initialReps: s.reps_hechas,
+                      })
+                    }
+                    aria-label={`Corregir serie ${s.numero_serie} de ${ej.nombre}`}
+                    data-testid={`btn-editar-serie-registrada-${ej.id}-${s.numero_serie}`}
+                  >
+                    <Pencil width={15} height={15} aria-hidden="true" />
+                  </button>
                 </li>
               );
             })}
           </ol>
         </>
+      )}
+
+      {editingSet && (
+        <CorregirSerieSheet
+          key={`${editingSet.exerciseId}-${editingSet.setNumber}`}
+          serie={{
+            id: `${editingSet.exerciseId}-${editingSet.setNumber}`,
+            ejercicioNombre: editingSet.exerciseName,
+            numeroSerie: editingSet.setNumber,
+            peso: editingSet.pesoKg,
+            reps: editingSet.reps,
+            porTiempo: currentSession.ejercicios.find((e) => e.id === editingSet.exerciseId)?.tipo_medicion === "TIEMPO",
+          }}
+          onClose={() => setEditingSet(null)}
+          validar={validarEdicionSerie}
+          onGuardar={handleSaveEdit}
+          ambito="sesion"
+          tituloId="registradas-fix-titulo"
+          aviso="El cambio se guarda en tu sesión y se sincroniza con tu coach."
+        />
       )}
 
       {videoExercise && (

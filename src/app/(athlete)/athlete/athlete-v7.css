@@ -2876,8 +2876,11 @@ html.a-lp-activo * {
   font: 700 11px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
 }
 
-.theme-athlete[data-v7] .a-srow .a-ed {
+/* Lápiz "Corregir serie" compartido: Historial (.a-srow), Registro de sesión y Registradas (.a-logged) — GOZS-957 */
+.theme-athlete[data-v7] .a-srow .a-ed,
+.theme-athlete[data-v7] .a-logged .a-ed {
   margin-left: auto;
+  flex: none;
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -2886,7 +2889,40 @@ html.a-lp-activo * {
   display: grid;
   place-items: center;
   padding: 0;
+  color: var(--a-fg-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* En .a-logged la fila ya es var(--a-surface): botón tonal transparente y a la altura del chip de Video. */
+.theme-athlete[data-v7] .a-logged .a-ed {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: transparent;
+}
+
+.theme-athlete[data-v7] .a-logged .a-vbtn + .a-ed {
+  margin-left: 0;
+}
+
+.theme-athlete[data-v7] .a-srow .a-ed:focus-visible,
+.theme-athlete[data-v7] .a-logged .a-ed:focus-visible,
+.theme-athlete[data-v7] .a-srow .a-ed:active,
+.theme-athlete[data-v7] .a-logged .a-ed:active {
   color: var(--a-fg);
+  border-color: var(--a-line-strong);
+  background: var(--a-surface-2);
+}
+
+@media (hover: hover) {
+  .theme-athlete[data-v7] .a-srow .a-ed:hover,
+  .theme-athlete[data-v7] .a-logged .a-ed:hover {
+    color: var(--a-fg);
+    border-color: var(--a-line-strong);
+    background: var(--a-surface-2);
+  }
 }
 
 /* GOZS-964: área táctil 44×44 sin cambiar el tamaño visual del lápiz ni la altura de .a-srow. */

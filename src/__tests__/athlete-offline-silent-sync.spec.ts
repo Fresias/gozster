@@ -61,8 +61,9 @@ describe("GOZS-144 PR1 · Modelo offline silencioso del alumno", () => {
       expect(ejercicioActivo).not.toContain("Sincronizar en Supabase");
       expect(ejercicioActivo).not.toContain("Simular Cuota");
       expect(ejercicioActivo).not.toContain("Esperando Conexión");
-      // D3-A (00-PM.md §4): pendingEvents se usa únicamente para derivar Guardada / En el teléfono por fila.
-      expect(ejercicioActivo).toContain("isSetPendingOffline");
+      // GOZS-957: sin estado de sincronización por fila (ni "En el teléfono" ni "Guardada"); el estado offline vive en el header.
+      expect(ejercicioActivo).not.toContain("isSetPendingOffline");
+      expect(ejercicioActivo).not.toContain("serie-en-telefono");
       expect(ejercicioActivo).not.toContain("sync-supabase-btn");
       expect(ejercicioActivo).not.toContain("simulate-paywall-btn");
     });
