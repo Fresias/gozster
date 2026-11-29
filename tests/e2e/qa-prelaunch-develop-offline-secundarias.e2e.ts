@@ -164,6 +164,7 @@ async function irAHistorial(page: Page) {
   await expect(page.getByTestId("empezar-dia-btn")).toBeVisible({ timeout: 45_000 });
   await page.getByRole("link", { name: "Historial", exact: true }).click();
   await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByTestId(`btn-expand-sesion-${SESION_ID}`)).toBeVisible({ timeout: 45_000 });
 }
 
 async function sinSenal(page: Page, offline: boolean) {
