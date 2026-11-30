@@ -211,7 +211,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     }
   });
 
-  it("AGENTS.md documenta los 7 comandos obligatorios de package.json", () => {
+  it("AGENTS.md documenta los 6 comandos obligatorios de package.json", () => {
     const agentsPath = path.join(repoRoot, "AGENTS.md");
     const content = readFileSync(agentsPath, "utf8");
 
@@ -222,7 +222,6 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
       "npm run typecheck",
       "npm test",
       "npx vitest run",
-      "npm run seed:mynter",
     ];
 
     for (const cmd of requiredCommands) {

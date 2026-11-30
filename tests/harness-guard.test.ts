@@ -61,7 +61,6 @@ describe("AGENTS.md", () => {
     };
     expect(pkg.scripts).toHaveProperty("typecheck");
     expect(pkg.scripts).toHaveProperty("test");
-    expect(pkg.scripts).toHaveProperty("seed:mynter");
 
     for (const cmd of [
       "npm ci",
@@ -70,7 +69,6 @@ describe("AGENTS.md", () => {
       "npm run typecheck",
       "npm test",
       "npx vitest run",
-      "npm run seed:mynter",
     ]) {
       expect(agents, `AGENTS.md should document "${cmd}"`).toContain(cmd);
     }
