@@ -1,0 +1,20 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mx34lmvk",
+  "probe_cmd": "npm test && npm run typecheck && npm run lint && npm run build",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 137668,
+  "tests": {},
+  "target_components": [],
+  "timestamp": "2026-11-30T10:31:32.391Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  db  src/__tests__/rls-ataques-seguridad.spec.ts (94 tests) 2226ms\n ✓  harness  harness-kit/tests/guard-core.spec.ts (168 tests) 4132ms\n   ✓ GOZS-791 A3: pr.requires-seal y pr.merge-check solo cuentan gh pr create/merge en posición de comando > bloquea gh pr create en posición de comando, dentro de $(...), backticks, bash -c, sh -c y pwsh -Command sin sello  1753ms\n   ✓ GOZS-791 A3: pr.requires-seal y pr.merge-check solo cuentan gh pr create/merge en posición de comando > bloquea gh pr merge en posición de comando, dentro de $(...), backticks, bash -c y pwsh -Command  578ms\n ✓  unit  src/__tests__/qa-auth-rbac-verification.spec.ts (49 tests) 53ms\n ✓  harness  harness-kit/tests/harness-telemetry.spec.ts (65 tests) 5429ms\n   ✓ GOZS-516: ruta de telemetría > dos worktrees del mismo clon escriben en el mismo events.jsonl bajo el git common dir, que sobrevive al borrado del worktree  368ms\n   ✓ GOZS-538 H-02: sin contaminación de canarios ni corridas sintéticas > G",
+  "stderr_preview": "npm notice run gozster@0.1.0 test\nnpm notice run vitest run\nwarning: in the working copy of 'harness/experience/PROJ-77.jsonl', LF will be replaced by CRLF the next time Git touches it\nstderr | src/__tests__/qa-auth-rbac-verification.spec.ts > QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GOZS-31) > 2. Aislamiento Multi-Coach y Seguridad SSR > debe proveer un fallback seguro sin crashear si Supabase retorna error en SSR\nAviso cargando alumnos de Supabase (sin datos de respaldo): Network timeout\n\nwarning: in the working copy of 'harness/experience/PROJ-70.jsonl', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/guardrails.local.md', LF will be replaced by CRLF the next time Git touches it\nSwitched to a new branch 'chore/70-harness-reuse'\nwarning: in the working copy of 'harness/experience/PROJ-70.jsonl', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/guardrails.local.m",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
