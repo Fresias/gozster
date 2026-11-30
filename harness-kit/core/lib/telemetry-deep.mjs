@@ -781,6 +781,40 @@ function isV2Event(e) {
  *   ledgerPath?: string | null,
  * }} [options]
  */
+/**
+ * One hit per observed rule per event: `decision: "observe"` events (rule + `observed`) and events
+ * where another rule acted but `observed` lists rules seen in `observe` mode.
+ */
+export function observeHits(events) {
+  const hits = [];
+  for (const e of Array.isArray(events) ? events : []) {
+    const ids = new Set(Array.isArray(e?.observed) ? e.observed.filter(Boolean) : []);
+    if (e?.decision === "observe" && e.rule) ids.add(e.rule);
+    for (const rule of ids) {
+      hits.push({
+        ts: e.ts || null,
+        session: e.session || "unknown",
+        runtime: e.runtime || "unknown",
+        phase: e.phase || "",
+        kind: e.kind || "",
+        decision: e.decision || "",
+        rule,
+        cmd: String(e.cmd || ""),
+      });
+    }
+  }
+  return hits;
+}
+
+/** Deterministic QA sample of `min(n, hits.length)` hits, evenly spaced over the window. */
+export function observeSample(hits, n = 100) {
+  const list = Array.isArray(hits) ? hits : [];
+  if (list.length <= n) return list.slice();
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(list[Math.floor((i * list.length) / n)]);
+  return out;
+}
+
 export function analyzeDeep(rawEvents, options = {}) {
   const raw = Array.isArray(rawEvents) ? rawEvents : [];
   const since = options.since ?? null;
@@ -2567,6 +2601,43 @@ export function analyzeDeep(rawEvents, options = {}) {
     J.adoption = adoption;
   });
 
+  // 15. Reglas en modo observe (solo lectura: no altera bloqueos ni otras métricas)
+  section("observe", () => {
+    const hits = observeHits(events);
+    J.observe = { total: hits.length, byRule: {}, byRuntime: {}, bySession: {}, sample: [] };
+    if (!hits.length) return;
+    H(`15. Reglas en modo \`observe\` (${hits.length} hits)`);
+    const byRule = new Map();
+    const byRuntime = new Map();
+    const bySession = new Map();
+    for (const h of hits) {
+      let r = byRule.get(h.rule);
+      if (!r) {
+        r = { hits: 0, sessions: new Set(), runtimes: new Map(), shadowed: 0 };
+        byRule.set(h.rule, r);
+      }
+      r.hits++;
+      r.sessions.add(h.session);
+      inc(r.runtimes, h.runtime);
+      if (h.decision !== "observe") r.shadowed++;
+      inc(byRuntime, h.runtime);
+      inc(bySession, h.session);
+    }
+    T(
+      ["regla", "hits", "sesiones", "por runtime", "con otra regla que actuó"],
+      [...byRule]
+        .sort((a, b) => b[1].hits - a[1].hits)
+        .map(([k, r]) => [k, r.hits, r.sessions.size, top(r.runtimes, 6).map(([t, v]) => `${t} ×${v}`).join(", "), r.shadowed]),
+    );
+    P("", `Sesiones con hits: ${bySession.size} · muestra QA exportada: ${Math.min(100, hits.length)} hits (\`observe-sample.jsonl\`).`);
+    J.observe.byRule = Object.fromEntries(
+      [...byRule].map(([k, r]) => [k, { hits: r.hits, sessions: r.sessions.size, byRuntime: Object.fromEntries(r.runtimes), shadowed: r.shadowed }]),
+    );
+    J.observe.byRuntime = Object.fromEntries(byRuntime);
+    J.observe.bySession = Object.fromEntries(top(bySession, JSON_TOP));
+    J.observe.sample = observeSample(hits, 100).map((h) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
+  });
+
   return {
     markdown: `${md.join("\n")}\n`,
     json: J,
@@ -2829,6 +2900,9 @@ export function runDeepDive(options = {}) {
   const jsonPath = path.join(outDir, "deep-dive.json");
   writeFileSync(mdPath, result.markdown, "utf8");
   writeFileSync(jsonPath, `${JSON.stringify(result.json, null, 2)}\n`, "utf8");
+  const samplePath = path.join(outDir, "observe-sample.jsonl");
+  const sample = result.json.observe?.sample || [];
+  writeFileSync(samplePath, sample.map((h) => JSON.stringify(h)).join("\n") + (sample.length ? "\n" : ""), "utf8");
 
   return {
     ...result,

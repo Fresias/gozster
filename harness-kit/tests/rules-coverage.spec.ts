@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { evaluateRules } from "../core/guard/guard-core.mjs";
+import { evaluateRules, isObserveAllowed, loadRules, mergeRulesById, observeViolations, ruleMode } from "../core/guard/guard-core.mjs";
 
 // H-11 Parte A — Cobertura por `ruleId` del guard.
 // Criterio de aceptación (Gherkin):
@@ -189,6 +189,66 @@ describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {
     it(`THEN el guard emite ruleId "${id}" al ejercitarlo`, () => {
       const res = evaluateRules(call, { repoRoot: repoRootFor[id] ?? repoRoot });
       expect(res.ruleId).toBe(id);
+    });
+  }
+});
+
+// GOZS-986 (L-003 #1): allowlist cerrada `OBSERVE_ALLOWED_RULES` — solo las reglas permitidas corren en `observe`; el resto queda en `enforce` (fail-closed).
+describe("GOZS-986: cobertura `observe` por `ruleId` (allowlist cerrada)", () => {
+  const canonical = collectCanonicalRuleIds();
+
+  it("GIVEN todos los ruleId que emite el guard con mode: observe en rules.local.json THEN todo lo fuera de OBSERVE_ALLOWED_RULES queda en enforce", () => {
+    const allObserveDir = tempDir("harness-all-observe-");
+    mkdirSync(path.join(allObserveDir, "harness"));
+    const localRules = [...canonical].map((id) => ({ id, mode: "observe" }));
+    writeFileSync(path.join(allObserveDir, "harness", "rules.local.json"), JSON.stringify(localRules));
+    const repoLock = path.join(repoRoot, "harness", "harness.lock");
+    if (existsSync(repoLock)) {
+      writeFileSync(path.join(allObserveDir, "harness", "harness.lock"), readFileSync(repoLock, "utf8"));
+    }
+
+    const loaded = loadRules({ repoRoot: allObserveDir });
+    const violations = new Set(observeViolations(localRules));
+    const disallowed = [...canonical].filter((id) => !isObserveAllowed(id)).sort();
+    expect(disallowed.length).toBeGreaterThan(0);
+
+    for (const id of disallowed) {
+      expect(ruleMode(id, loaded), `ruleMode("${id}") debe quedar en enforce`).toBe("enforce");
+      expect(violations.has(id), `observeViolations debe rechazar "${id}"`).toBe(true);
+
+      const call = coverage[id];
+      const enforced = evaluateRules(call, { repoRoot: repoRootFor[id] ?? repoRoot });
+      const res = evaluateRules(call, { repoRoot: allObserveDir });
+      expect(res.ruleId, `"${id}" debe seguir emitiéndose en enforce`).toBe(id);
+      expect(res.allowed, `"${id}" no debe relajarse con rules.local.json observe`).toBe(enforced.allowed);
+      expect(res.observe, `"${id}" nunca debe correr en observe`).toBeUndefined();
+    }
+  });
+
+  for (const [id, call] of Object.entries(coverage)) {
+    const allowed = isObserveAllowed(id);
+    it(`GIVEN "${id}" en mode observe THEN ${allowed ? "observe: true sin actuar" : "sigue en enforce (fuera de allowlist)"}`, () => {
+      const root = repoRootFor[id] ?? repoRoot;
+      // Sesión nueva por evaluación: remediate.native-read actúa una sola vez por sesión en enforce.
+      const withSession = (suffix: string) =>
+        call.raw ? { ...call, raw: { session_id: `observe-${id}-${suffix}-${process.pid}-${Date.now()}` } } : call;
+      const enforced = evaluateRules(withSession("enforce"), { repoRoot: root });
+      if (enforced.allowed !== false && enforced.inject !== true) return; // shell.wait: solo telemetría, no actúa
+      const rules = mergeRulesById(loadRules({ repoRoot: root }), [{ id, mode: "observe" }]);
+      const res = evaluateRules(withSession("observe"), { repoRoot: root, rules });
+      if (!allowed) {
+        expect(res).toMatchObject({ ruleId: id, allowed: enforced.allowed });
+        expect(res.observe).toBeUndefined();
+      } else if (res.observe) {
+        expect(res).toMatchObject({ ruleId: id, allowed: true, inject: false, observe: true });
+        expect(res.observed).toContain(id);
+      } else {
+        // Sin shadowing: al observar `id`, otra regla enforce posterior actúa sobre la misma llamada
+        // (cat package-lock.json → shell.oversize-cat).
+        expect(res.ruleId).not.toBe(id);
+        expect(res.allowed === false || res.inject === true).toBe(true);
+        expect(res.observed).toContain(id);
+      }
     });
   }
 });

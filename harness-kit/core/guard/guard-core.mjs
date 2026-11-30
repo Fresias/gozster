@@ -38,21 +38,88 @@ export function findRepoRoot(startDir = process.cwd()) {
 }
 
 /**
- * Load all rule definitions from core, adapters, and local overlay.
+ * Closed allowlist of rules that may run in `mode: "observe"`.
+ * Fail-closed: any rule outside this list (present or future) stays `enforce`,
+ * and `harness-render.mjs --check` rejects `mode: "observe"` on it.
+ * Entries ending in `.*` match the whole family.
+ */
+export const OBSERVE_ALLOWED_RULES = Object.freeze([
+  "remediate.*",
+  "multica.comment-bounded",
+  "multica.issue-bounded",
+  "multica.search-bounded",
+  "read.oversize",
+  "shell.oversize-cat",
+  "shell.cat-lockfile",
+  "shell.polling",
+  "db.migration-test-reminder",
+  "post.outside-scope",
+  "multica.prefer-helper",
+  "multica.agent-list",
+  "multica.prefer-ctx",
+  "shell.native-read",
+  "gh.prefer-pr-status",
+  "shell.redundant-cd",
+  "guard.circuit-breaker",
+]);
+
+/** True when `ruleId` belongs to the closed observe allowlist (`OBSERVE_ALLOWED_RULES`). */
+export function isObserveAllowed(ruleId) {
+  const id = String(ruleId || "");
+  if (!id) return false;
+  return OBSERVE_ALLOWED_RULES.some((p) => (p.endsWith(".*") ? id.startsWith(p.slice(0, -1)) : id === p));
+}
+
+/** Rules that declare `mode: "observe"` outside `OBSERVE_ALLOWED_RULES` (ignored by the guard; fail-closed to `enforce`). */
+export function observeViolations(rules) {
+  return (Array.isArray(rules) ? rules : [])
+    .filter((r) => r && r.mode === "observe" && !isObserveAllowed(r.id))
+    .map((r) => r.id || "(sin id)");
+}
+
+/** Effective mode of a rule id: `observe` only when declared AND in `OBSERVE_ALLOWED_RULES`; `enforce` otherwise. */
+export function ruleMode(ruleId, rules) {
+  if (!ruleId || !isObserveAllowed(ruleId)) return "enforce";
+  const rule = (Array.isArray(rules) ? rules : []).find((r) => r && r.id === ruleId);
+  return rule?.mode === "observe" ? "observe" : "enforce";
+}
+
+/** Merge rule lists by `id` (later layers win, shallow merge keeps unspecified fields); id-less rules are appended. */
+export function mergeRulesById(...layers) {
+  const byId = new Map();
+  const anonymous = [];
+  for (const layer of layers) {
+    for (const rule of Array.isArray(layer) ? layer : []) {
+      if (!rule || typeof rule !== "object") continue;
+      if (typeof rule.id !== "string" || !rule.id) {
+        anonymous.push(rule);
+        continue;
+      }
+      byId.set(rule.id, byId.has(rule.id) ? { ...byId.get(rule.id), ...rule } : rule);
+    }
+  }
+  return [...byId.values(), ...anonymous];
+}
+
+/**
+ * Load all rule definitions from core, adapters, and local overlay, merged by `id`
+ * with precedence `local > adapter > core`.
  */
 export function loadRules(options = {}) {
   const repoRoot = options.repoRoot || findRepoRoot();
   if (options.rules) return options.rules;
   if (rulesCache.has(repoRoot)) return rulesCache.get(repoRoot);
 
-  const rules = [];
+  const coreRules = [];
+  const adapterRules = [];
+  const localRules = [];
 
   // 1. Core rules
   const coreRulesPath = path.join(here, "rules.json");
   if (existsSync(coreRulesPath)) {
     try {
       const data = JSON.parse(readFileSync(coreRulesPath, "utf8"));
-      if (Array.isArray(data)) rules.push(...data);
+      if (Array.isArray(data)) coreRules.push(...data);
     } catch {}
   }
 
@@ -62,10 +129,10 @@ export function loadRules(options = {}) {
     try {
       for (const entry of readdirSync(adaptersDir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
-          const adapterRules = path.join(adaptersDir, entry.name, "rules.json");
-          if (existsSync(adapterRules)) {
-            const data = JSON.parse(readFileSync(adapterRules, "utf8"));
-            if (Array.isArray(data)) rules.push(...data);
+          const adapterPath = path.join(adaptersDir, entry.name, "rules.json");
+          if (existsSync(adapterPath)) {
+            const data = JSON.parse(readFileSync(adapterPath, "utf8"));
+            if (Array.isArray(data)) adapterRules.push(...data);
           }
         }
       }
@@ -77,12 +144,21 @@ export function loadRules(options = {}) {
   if (existsSync(localRulesPath)) {
     try {
       const data = JSON.parse(readFileSync(localRulesPath, "utf8"));
-      if (Array.isArray(data)) rules.push(...data);
+      if (Array.isArray(data)) localRules.push(...data);
     } catch {}
   }
 
-  rulesCache.set(repoRoot, rules);
-  return rules;
+  const merged = mergeRulesById(coreRules, adapterRules, localRules);
+  rulesCache.set(repoRoot, merged);
+  return merged;
+}
+
+/** Rule ids skipped while re-evaluating past an `observe` hit (set only inside evaluateRules). */
+let observeSkip = new Set();
+
+/** True when `ruleId` is being observed in this evaluation, so its check must fall through. */
+function skipped(ruleId) {
+  return observeSkip.has(ruleId);
 }
 
 /** Optional `forbidden_reads` list from harness/project.json (dirs end with "/"). */
@@ -209,7 +285,7 @@ function evaluateRead(call, options, repoRoot) {
 
     if (existsSync(resolved)) {
       const lines = countLines(resolved);
-      if (lines > 300 && !call.isBounded) {
+      if (lines > 300 && !call.isBounded && !skipped("read.oversize")) {
         const rel = path.relative(repoRoot, resolved).replace(/\\/g, "/");
         const displayPath =
           rel && rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel)
@@ -1690,7 +1766,7 @@ export function evaluateShellPolling(cmd) {
 
   if (!hasWait) return null;
 
-  if (hasStatusPoll || hasLoop || (totalWaitSeconds > 5 && !hasLocalCheck)) {
+  if ((hasStatusPoll || hasLoop || (totalWaitSeconds > 5 && !hasLocalCheck)) && !skipped("shell.polling")) {
     return {
       allowed: false,
       ruleId: "shell.polling",
@@ -2221,8 +2297,8 @@ function evaluateShell(call, repoRoot, depth = 0) {
   if (/multica\s+issue\s+comment\s+list/i.test(cmd)) {
     if (/--output[\s=]+json/i.test(cmd)) {
       if (
-        !/--compact/i.test(cmd) ||
-        !/--roots-only|--summary|--thread|--since/i.test(cmd)
+        (!/--compact/i.test(cmd) || !/--roots-only|--summary|--thread|--since/i.test(cmd)) &&
+        !skipped("multica.comment-bounded")
       ) {
         return {
           allowed: false,
@@ -2234,7 +2310,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
     }
   } else if (/multica\s+issue\s+list/i.test(cmd)) {
     if (/--output[\s=]+json/i.test(cmd)) {
-      if (!/--limit[\s=]+[0-9]+/i.test(cmd)) {
+      if (!/--limit[\s=]+[0-9]+/i.test(cmd) && !skipped("multica.issue-bounded")) {
         return {
           allowed: false,
           ruleId: "multica.issue-bounded",
@@ -2244,7 +2320,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
       }
     }
   } else if (/multica\s+issue\s+search/i.test(cmd)) {
-    if (!/--project[\s=]+[^\s"']+/i.test(cmd)) {
+    if (!/--project[\s=]+[^\s"']+/i.test(cmd) && !skipped("multica.search-bounded")) {
       return {
         allowed: false,
         ruleId: "multica.search-bounded",
@@ -2283,7 +2359,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
   }
 
   // Mass cat package-lock
-  if (/(^|[^a-zA-Z0-9_])cat(\s+.*)?package-lock\.json/i.test(cmd)) {
+  if (/(^|[^a-zA-Z0-9_])cat(\s+.*)?package-lock\.json/i.test(cmd) && !skipped("shell.cat-lockfile")) {
     return {
       allowed: false,
       ruleId: "shell.cat-lockfile",
@@ -2446,7 +2522,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
 
   // Unbounded cat/head/tail of a >300-line file
   const shown = oversizeCatLines(cmd, repoRoot);
-  if (shown) {
+  if (shown && !skipped("shell.oversize-cat")) {
     return {
       allowed: false,
       ruleId: "shell.oversize-cat",
@@ -2721,7 +2797,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
 
     // cwd lost: only real cd/Set-Location errors on their own output line, and only where post injection exists.
     const cwdLost = output.split(/\r?\n/).some((line) => CWD_LOST_LINE.some((re) => re.test(line.trim())));
-    if (normalizedCall.runtime === "claude-code" && cwdLost) {
+    if (normalizedCall.runtime === "claude-code" && cwdLost && !skipped("remediate.cwd-lost")) {
       const rule = rules.find((r) => r.id === "remediate.cwd-lost");
       if (rule) return { allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description };
     }
@@ -2730,7 +2806,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
   // 2. Write migration check (reminder to run tests/db/)
   if (normalizedCall.kind === "write") {
     const target = normalizedCall.targetPath || normalizedCall.filePath || "";
-    if (/(^|[\\/])supabase[\\/]migrations[\\/][^/\\]+\.sql$/i.test(target)) {
+    if (/(^|[\\/])supabase[\\/]migrations[\\/][^/\\]+\.sql$/i.test(target) && !skipped("db.migration-test-reminder")) {
       return {
         allowed: true,
         inject: true,
@@ -2751,7 +2827,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
         const prefix = String(s).replace(/\\/g, "/").replace(/\/+$/, "");
         return rel === prefix || rel.startsWith(prefix + "/");
       });
-      if (scope.length && !inScope) {
+      if (scope.length && !inScope && !skipped("post.outside-scope")) {
         return {
           allowed: true,
           inject: true,
@@ -2767,7 +2843,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     if (rule.phase !== "post" && rule.phase !== "result") continue;
     if (rule.target && rule.target !== normalizedCall.kind && rule.target !== "all") continue;
     // Evaluated in code above (git push + output only); its declarative pattern would match any mention.
-    if (rule.id === "git.gh007-noreply") continue;
+    if (rule.id === "git.gh007-noreply" || skipped(rule.id)) continue;
 
     if (rule.minOutputLength && String(normalizedCall.output || "").length > rule.minOutputLength) {
       return {
@@ -2804,7 +2880,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
   }
 
   // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
-  const nativeRead = evaluateNativeRead(normalizedCall, repoRoot);
+  const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
   if (nativeRead) return nativeRead;
 
   return { allowed: true, inject: false };
@@ -2933,11 +3009,14 @@ function claimSessionMarker(name, normalizedCall, repoRoot) {
   }
 }
 
-/** remediate.native-read: Claude Code only (post injection), at most once per session. */
-function evaluateNativeRead(normalizedCall, repoRoot) {
+/** remediate.native-read: Claude Code only (post injection), at most once per session (unless in observe). */
+function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code") return null;
   const kind = classifyNativeRead(normalizedCall.command, repoRoot, normalizedCall.cwd);
-  if (!kind || !claimSessionMarker("native-read", normalizedCall, repoRoot)) return null;
+  if (!kind || skipped("remediate.native-read")) return null;
+  if (ruleMode("remediate.native-read", rules) !== "observe" && !claimSessionMarker("native-read", normalizedCall, repoRoot)) {
+    return null;
+  }
   return {
     allowed: true,
     inject: true,
@@ -2946,15 +3025,52 @@ function evaluateNativeRead(normalizedCall, repoRoot) {
   };
 }
 
+/** True when a result acts on the call (blocks it, or injects post context). */
+function acts(result) {
+  return result?.allowed === false || result?.inject === true;
+}
+
 /**
  * Main evaluation entry point.
+ * Rules in `mode: "observe"` never act: their hit is recorded and the call is re-evaluated skipping
+ * them, so an `observe` rule never shadows a later `enforce` rule on the same call (e.g. `cat .env`).
  * @param {object} normalizedCall Output of normalize(payload)
  * @param {object} [options]
- * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string }}
+ * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string, observe?: boolean, observed?: string[] }}
  */
 export function evaluateRules(normalizedCall, options = {}) {
   const repoRoot = options.repoRoot || findRepoRoot();
+  const rules = loadRules({ repoRoot, rules: options.rules });
+  const previous = observeSkip;
+  observeSkip = new Set();
+  try {
+    let first = null;
+    for (;;) {
+      const result = evaluateOnce(normalizedCall, options, repoRoot);
+      const id = result?.ruleId;
+      if (!acts(result) || ruleMode(id, rules) !== "observe" || observeSkip.has(id)) {
+        if (!first) return result;
+        const observed = [...observeSkip];
+        if (acts(result)) return { ...result, observed };
+        return {
+          allowed: true,
+          inject: false,
+          observe: true,
+          ruleId: first.ruleId,
+          reason: first.reason || first.context,
+          observed,
+        };
+      }
+      first ??= result;
+      observeSkip.add(id);
+    }
+  } finally {
+    observeSkip = previous;
+  }
+}
 
+/** One evaluation pass (honours the current `observeSkip` set). */
+function evaluateOnce(normalizedCall, options, repoRoot) {
   if (normalizedCall.phase === "post" || normalizedCall.phase === "result") {
     return evaluatePost(normalizedCall, options, repoRoot);
   }
