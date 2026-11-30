@@ -137,6 +137,48 @@
     "message": "Merge blocked: run node harness-kit/core/scripts/harness-merge-check.mjs <pr> and fix every reported item."
   },
   {
+    "id": "pr.graphql-mutation",
+    "target": "shell",
+    "mode": "observe",
+    "description": "gh api graphql with createPullRequest or mergePullRequest bypasses PR seal and merge-check gates",
+    "message": "gh api graphql con createPullRequest/mergePullRequest saltea el sello y merge-check. Usá harness-ship.mjs o harness-merge-check.mjs."
+  },
+  {
+    "id": "pr.api-full-url",
+    "target": "shell",
+    "mode": "observe",
+    "description": "gh api targeting full https://api.github.com/.../pulls URL for create/merge bypasses PR gates",
+    "message": "gh api contra URL completa .../pulls (creación/merge) saltea el sello/merge-check. Usá harness-ship.mjs o harness-merge-check.mjs."
+  },
+  {
+    "id": "shell.pwsh-indirect-invoke",
+    "target": "shell",
+    "mode": "observe",
+    "description": "PowerShell indirect invocation via & (Get-Command ...) running a guarded command",
+    "message": "Invocación indirecta en PowerShell (& (Get-Command ...)) sobre un comando protegido por el guard."
+  },
+  {
+    "id": "shell.interpreter-evasion",
+    "target": "shell",
+    "mode": "observe",
+    "description": "Dangerous import aliases (import subprocess as sp, __import__, import('child_process')) or os.exec* in inline/stdin interpreter code",
+    "message": "Evasión detectada en intérprete inline/stdin (alias de import peligroso, __import__, import('child_process') u os.exec*)."
+  },
+  {
+    "id": "shell.runtime-rmtree",
+    "target": "shell",
+    "mode": "observe",
+    "description": "Recursive directory deletion via inline/stdin runtime (shutil.rmtree, fs.rmSync/rm with recursive: true)",
+    "message": "Borrado recursivo desde intérprete inline/stdin (shutil.rmtree / fs.rmSync recursive: true) prohibido."
+  },
+  {
+    "id": "shell.pwsh-herestring-eval",
+    "target": "shell",
+    "mode": "observe",
+    "description": "PowerShell here-string bound to variable and piped/passed to interpreter, or $(...) subexpression inside expandable @\"...\"@",
+    "message": "Here-string de PowerShell evaluado vía variable o subexpresión $(...) dentro de @\"...\"@ ejecutando comando protegido."
+  },
+  {
     "id": "repo.protection-locked",
     "target": "shell",
     "description": "Agents never change branch protection or rulesets via gh api (PUT/PATCH/POST/DELETE)",

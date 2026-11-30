@@ -597,8 +597,9 @@ export function parseHeredocs(cmd, opts = {}) {
   const compactedLines = [];
 
   const pending = []; // { delim, kind, isInterpreter, bodyLines }
-  let psHere = null; // { quote, bodyLines }
+  let psHere = null; // { quote, bodyLines, argKind, assignVar }
   let carryQuote = null; // comilla abierta que continua en la linea siguiente
+  const pendingNeutralizedQuotes = new Set(); // comillas de @'/@" neutralizadas junto a heredoc pendiente
 
   for (const line of lines) {
     if (psHere !== null) {
@@ -617,7 +618,9 @@ export function parseHeredocs(cmd, opts = {}) {
         const isInterpreter = kind !== null;
         const body = psHere.bodyLines.join("\n");
         const lineCount = psHere.bodyLines.length;
-        records.push({ kind, isInterpreter, delim: `${psHere.quote}@`, body, lineCount, closed: true, isPsHereString: true });
+        const rec = { kind, isInterpreter, delim: `${psHere.quote}@`, body, lineCount, closed: true, isPsHereString: true };
+        if (psHere.assignVar) rec.assignVar = psHere.assignVar;
+        records.push(rec);
         if (isInterpreter) {
           compactedLines.push(...psHere.bodyLines, line);
         } else {
@@ -657,42 +660,53 @@ export function parseHeredocs(cmd, opts = {}) {
       continue;
     }
 
+    // Si una línea previa combinó un heredoc pendiente con `@'`/`@"` neutralizado, un `'@`/`"@`
+    // solitario al inicio de una línea posterior no puede dejar una comilla abierta en strippedAll.
+    let effectiveLine = line;
+    if (pendingNeutralizedQuotes.size > 0) {
+      const lead = effectiveLine.match(/^(['"])@(.*)$/);
+      if (lead && pendingNeutralizedQuotes.has(lead[1])) {
+        pendingNeutralizedQuotes.delete(lead[1]);
+        effectiveLine = `''${lead[2]}`;
+      }
+    }
+
     // Scan header line outside quotes for `<<[-]?['"]?WORD['"]?` (not `<<<`) or trailing `@'` / `@"`
     // El estado de comillas sobrevive entre lineas: un `<<` dentro de un string
     // multilinea abierto antes no es un heredoc (GOZS-804).
     let quote = opts.noCarry ? null : carryQuote;
     let lineIndex = null;
     let psOpen = null;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
+    for (let i = 0; i < effectiveLine.length; i++) {
+      const ch = effectiveLine[i];
       if (quote === "'") {
         if (ch === "'") quote = null;
         continue;
       }
       if (quote === "$'") {
         // ANSI-C: \' es un escape y no cierra el string.
-        if (ch === "\\" && i + 1 < line.length) i++;
+        if (ch === "\\" && i + 1 < effectiveLine.length) i++;
         else if (ch === "'") quote = null;
         continue;
       }
       if (quote === '"') {
-        if (ch === "\\" && i + 1 < line.length) {
+        if (ch === "\\" && i + 1 < effectiveLine.length) {
           i++;
           continue;
         }
         if (ch === '"') quote = null;
         continue;
       }
-      if (ch === "\\" && i + 1 < line.length) {
+      if (ch === "\\" && i + 1 < effectiveLine.length) {
         i++;
         continue;
       }
       // PowerShell here-string opener `@'` / `@"` at the end of the line (B2/R3)
-      if (ch === "@" && (line[i + 1] === "'" || line[i + 1] === '"') && /^[ \t]*$/.test(line.slice(i + 2))) {
-        psOpen = { quote: line[i + 1], at: i };
+      if (ch === "@" && (effectiveLine[i + 1] === "'" || effectiveLine[i + 1] === '"') && /^[ \t]*$/.test(effectiveLine.slice(i + 2))) {
+        psOpen = { quote: effectiveLine[i + 1], at: i };
         break;
       }
-      if (ch === "$" && line[i + 1] === "'") {
+      if (ch === "$" && effectiveLine[i + 1] === "'") {
         quote = "$'";
         i++;
         continue;
@@ -701,23 +715,23 @@ export function parseHeredocs(cmd, opts = {}) {
         quote = ch;
         continue;
       }
-      if (isCommentStart(line, i)) break;
+      if (isCommentStart(effectiveLine, i)) break;
 
       // R2: `<<` inside `$((…))` / `((…))` is a shift operator, not a heredoc.
       if (ch === "$" || ch === "(") {
-        const end = skipArithmetic(line, i);
+        const end = skipArithmetic(effectiveLine, i);
         if (end >= 0) {
           i = end - 1;
           continue;
         }
       }
 
-      if (ch === "<" && line[i + 1] === "<" && line[i + 2] !== "<") {
+      if (ch === "<" && effectiveLine[i + 1] === "<" && effectiveLine[i + 2] !== "<") {
         HEREDOC_OPEN_RE.lastIndex = i;
-        const m = HEREDOC_OPEN_RE.exec(line);
+        const m = HEREDOC_OPEN_RE.exec(effectiveLine);
         if (m) {
           const delim = m[2] || m[3];
-          if (!lineIndex) lineIndex = buildHeaderLineIndex(line);
+          if (!lineIndex) lineIndex = buildHeaderLineIndex(effectiveLine);
           const kind = classifyHeredocConsumer(lineIndex, i);
           pending.push({ delim, kind, isInterpreter: kind !== null, bodyLines: [] });
           i += m[0].length - 1;
@@ -727,12 +741,21 @@ export function parseHeredocs(cmd, opts = {}) {
 
     carryQuote = psOpen ? null : quote;
     if (psOpen && pending.length === 0) {
-      psHere = { quote: psOpen.quote, bodyLines: [], argKind: classifyHereStringArgConsumer(line.slice(0, psOpen.at)) };
+      const prefix = effectiveLine.slice(0, psOpen.at);
+      const assignMatch = prefix.match(/(?:^|[;&|(\s])(\$[A-Za-z_]\w*)\s*=\s*$/);
+      psHere = {
+        quote: psOpen.quote,
+        bodyLines: [],
+        argKind: classifyHereStringArgConsumer(prefix),
+        assignVar: assignMatch ? assignMatch[1].toLowerCase() : null,
+      };
+    } else if (psOpen && pending.length > 0) {
+      pendingNeutralizedQuotes.add(psOpen.quote);
     }
 
     // El opener `@'` / `@"` se reemplaza por un literal vacio balanceado: la comilla no puede
-    // quedar abierta para el splitter del guard (GOZS-809). compactedData conserva la linea.
-    strippedAllLines.push(psHere !== null && psOpen ? line.slice(0, psOpen.at) + "''" : line);
+    // quedar abierta para el splitter del guard (GOZS-809 / L-003 #8 también cuando hay heredoc pendiente).
+    strippedAllLines.push(psOpen ? effectiveLine.slice(0, psOpen.at) + "''" : effectiveLine);
     compactedLines.push(line);
   }
 
@@ -857,6 +880,180 @@ export function extractStdinInterpreterInvocations(cmd) {
   }
 
   return invocations;
+}
+
+/** Normalize a PowerShell variable token (`$s` or `${s}`) to lowercase `$s`, or null. */
+function normalizePsVar(tok) {
+  const m = String(tok || "").trim().match(/^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))$/);
+  return m ? `$${(m[1] || m[2]).toLowerCase()}` : null;
+}
+
+/**
+ * Extract interpreter invocations that consume a PowerShell here-string previously assigned
+ * to a variable (`$s = @'...'@; $s | node -`, `Write-Output $s | python3 -`, `iex $s`,
+ * `pwsh -Command $s`, `node -e $s`, etc.).
+ * @returns {Array<{ kind: string, code: string, varName: string }>}
+ */
+export function extractPsVarHereStringInvocations(cmd) {
+  const parsed = parseHeredocs(cmd);
+  const varBodies = new Map();
+  for (const r of parsed.records) {
+    if (r.isPsHereString && r.closed && r.assignVar && r.body.trim()) {
+      varBodies.set(r.assignVar, r.body);
+    }
+  }
+  if (varBodies.size === 0) return [];
+
+  const invocations = [];
+  for (const rawLine of joinQuotedLines(parsed.strippedAll)) {
+    for (const clause of splitClausesOnLine(rawLine)) {
+      const pipeParts = splitPipesInClause(clause);
+      for (let i = 0; i < pipeParts.length; i++) {
+        const part = pipeParts[i];
+        const tokens = tokenizeSegment(part);
+
+        // Pipe: `$s | node -` or `Write-Output $s | python3 -`
+        if (i + 1 < pipeParts.length) {
+          const nextKind = classifyStdinInterpreter(pipeParts[i + 1]);
+          if (nextKind) {
+            if (tokens.length === 1) {
+              const vn = normalizePsVar(tokens[0]);
+              if (vn && varBodies.has(vn)) {
+                invocations.push({ kind: nextKind, code: varBodies.get(vn), varName: vn });
+                continue;
+              }
+            }
+            const pIdx = skipCommandWrappers(tokens);
+            const pBin = (tokens[pIdx] || "").split(/[/\\]/).pop().replace(/\.exe$/i, "").toLowerCase();
+            if (pBin === "echo" || pBin === "printf" || pBin === "write-output") {
+              for (let j = pIdx + 1; j < tokens.length; j++) {
+                const vn = normalizePsVar(tokens[j]);
+                if (vn && varBodies.has(vn)) {
+                  invocations.push({ kind: nextKind, code: varBodies.get(vn), varName: vn });
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        // Direct argument: `iex $s`, `Invoke-Expression $s`, `pwsh -Command $s`, `node -e $s`, `python -c $s`, `bash -c $s`
+        const idx = skipCommandWrappers(tokens);
+        if (idx >= tokens.length) continue;
+        const bin = tokens[idx].split(/[/\\]/).pop().replace(/\.exe$/i, "").toLowerCase();
+        if (bin === "iex" || bin === "invoke-expression" || bin === "eval") {
+          let j = idx + 1;
+          if (tokens[j] && (/^-(?:c|command)$/i.test(tokens[j]) || tokens[j] === "--")) j++;
+          const vn = normalizePsVar(tokens[j]);
+          if (vn && varBodies.has(vn)) {
+            invocations.push({ kind: bin === "eval" ? "shell" : "pwsh", code: varBodies.get(vn), varName: vn });
+          }
+          continue;
+        }
+        let kind = null;
+        if (bin === "pwsh" || bin === "powershell") kind = "pwsh";
+        else if (/^(node(js)?|bun)$/.test(bin)) kind = "node";
+        else if (/^python(\d+(\.\d+)*)?$/.test(bin) || bin === "py") kind = "python";
+        else if (/^(ba|z|da)?sh$/.test(bin)) kind = "shell";
+        if (!kind) continue;
+
+        for (let j = idx + 1; j < tokens.length; j++) {
+          const t = tokens[j];
+          if (t === "--") break;
+          const isCodeFlag =
+            (kind === "pwsh" && /^-(?:c|command)$/i.test(t)) ||
+            (kind === "node" && (t === "-e" || t === "--eval" || t === "-p" || t === "--print")) ||
+            ((kind === "python" || kind === "shell") && /^-[a-zA-Z]*c$/.test(t));
+          if (isCodeFlag) {
+            const vn = normalizePsVar(tokens[j + 1]);
+            if (vn && varBodies.has(vn)) {
+              invocations.push({ kind, code: varBodies.get(vn), varName: vn });
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
+  return invocations;
+}
+
+/**
+ * Extract unescaped `$(...)` subexpressions inside expandable PowerShell double-quoted
+ * here-strings (`@"..."@`). Single-quoted `@'...'@` never expands `$(...)`.
+ * @returns {string[]}
+ */
+export function extractPsHereStringSubstitutions(cmd) {
+  const parsed = parseHeredocs(cmd);
+  const subs = [];
+  for (const r of parsed.records) {
+    if (!r.isPsHereString || r.delim !== '"@' || !r.body.includes("$(")) continue;
+    const body = r.body;
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] === "`" && i + 1 < body.length) {
+        i++;
+        continue;
+      }
+      if (body[i] === "$" && body[i + 1] === "(") {
+        let j = i + 2;
+        let depth = 1;
+        let quote = null;
+        let inner = "";
+        while (j < body.length && depth > 0) {
+          const ch = body[j];
+          if (quote === "'") {
+            if (ch === "'") quote = null;
+            inner += ch;
+            j++;
+            continue;
+          }
+          if (quote === '"') {
+            if (ch === "`" && j + 1 < body.length) {
+              inner += ch + body[j + 1];
+              j += 2;
+              continue;
+            }
+            if (ch === '"') quote = null;
+            inner += ch;
+            j++;
+            continue;
+          }
+          if (ch === "`" && j + 1 < body.length) {
+            inner += ch + body[j + 1];
+            j += 2;
+            continue;
+          }
+          if (ch === "'" || ch === '"') {
+            quote = ch;
+            inner += ch;
+            j++;
+            continue;
+          }
+          if (ch === "(") {
+            depth++;
+            inner += ch;
+            j++;
+            continue;
+          }
+          if (ch === ")") {
+            depth--;
+            if (depth === 0) {
+              j++;
+              break;
+            }
+            inner += ch;
+            j++;
+            continue;
+          }
+          inner += ch;
+          j++;
+        }
+        if (inner.trim()) subs.push(inner.trim());
+        i = j - 1;
+      }
+    }
+  }
+  return subs;
 }
 
 /** `#` inicia un comentario de bash al comienzo, tras espacio o tras `; & | ( )`. */
