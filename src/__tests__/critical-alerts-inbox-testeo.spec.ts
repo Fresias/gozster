@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { getDemoCriticalAlerts } from "@/components/coach/critical-alerts-data";
+import { DEMO_CRITICAL_ALERTS } from "@/__tests__/fixtures/coach-demo-dataset";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
@@ -28,7 +28,7 @@ describe("GOZS-133: bandeja de alertas de una línea", () => {
   it("bandeja y ficha comparten el store: Atendido en la ficha saca la alerta de pendientes", () => {
     expect(inbox).toContain("useDemoAlertEstados");
     expect(pain).toContain("setEstado(alertId, nuevoEstado)");
-    const demo = getDemoCriticalAlerts();
+    const demo = DEMO_CRITICAL_ALERTS;
     const target = demo[0]!;
     useDemoAlertEstados.getState().setEstado(target.id, "ATENDIDO");
     const view = applyDemoEstados(demo, useDemoAlertEstados.getState().estados);

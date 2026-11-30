@@ -1,6 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
 import { actualizarEstadoDolor, type EstadoDolor } from "@/lib/dolor";
-import { DEMO_CRITICAL_ALERTS } from "@/services/coach-demo-dataset";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useAthleteStore } from "@/store/use-athlete-store";
 
@@ -425,71 +424,12 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
     return alerts;
   }
 
-  // 5. Fallback demo inicial enriquecido con estados y severidad
-  return [
-    {
-      id: "alert-demo-dolor-1",
-      type: "DOLOR",
-      alumnoId: "f973b719-6aac-4cbf-a3fa-b5e4d1f8f3e7",
-      alumnoNombre: "Cecilia Godoy",
-      ejercicioNombre: "Sentadilla Trasera con Barra",
-      ejercicioId: "e1111111-1111-4111-8111-111111111101",
-      setNumber: 3,
-      detalle: "[Dolor: AGUDO] Rodilla - Pinchazo súbito e inestabilidad articular al subir",
-      fecha: "Hoy, 10:45",
-      resolved: false,
-      zona: "Rodilla",
-      severidad: "CRITICA",
-      estado: "PENDIENTE",
-      esSintomaAlarma: true,
-      sintomasAlarma: ["Dolor punzante/súbito", "Inestabilidad articular"],
-      momentoAparicion: "EN_SERIE",
-    },
-    {
-      id: "alert-demo-dolor-2",
-      type: "DOLOR",
-      alumnoId: "a1111111-1111-4111-8111-111111111101",
-      alumnoNombre: "Lucas Giménez",
-      ejercicioNombre: "Press de Banca Plano",
-      ejercicioId: "e2222222-2222-4222-8222-222222222202",
-      setNumber: 2,
-      detalle: "[Dolor: MODERADO] Hombro - Molestia anterior al descender la barra",
-      fecha: "Hoy, 12:15",
-      resolved: false,
-      zona: "Hombro",
-      severidad: "MEDIA",
-      estado: "PENDIENTE",
-      esSintomaAlarma: false,
-      sintomasAlarma: [],
-      momentoAparicion: "EN_SERIE",
-    },
-  ];
+  return [];
 }
 
-/** Alertas de dolor del dataset demo, con estados y severidad normalizados y unión con reactivas. */
+/** Alertas de dolor reactivas en memoria (sin datos demo estáticos). */
 export function getDemoCriticalAlerts(): CriticalAlert[] {
-  const reactive = getReactiveCriticalAlerts();
-  const mappedDemo: CriticalAlert[] = DEMO_CRITICAL_ALERTS.map((d, idx) => ({
-    ...d,
-    severidad: idx === 0 || idx === 4 ? "CRITICA" : "ALTA",
-    estado: (d.estado as AlertaEstado) || "PENDIENTE",
-    esSintomaAlarma: idx === 0 || idx === 4 || Boolean(d.esSintomaAlarma),
-    sintomasAlarma:
-      d.sintomasAlarma ||
-      (idx === 0
-        ? ["Dolor punzante/súbito", "Inestabilidad articular"]
-        : idx === 4
-        ? ["Irradiación/adormecimiento"]
-        : []),
-    zona: d.zona || (/rodilla/i.test(d.detalle) ? "Rodilla" : "Hombro"),
-  }));
-
-  if (reactive.length > 0) {
-    const ids = new Set(reactive.map((r) => r.id));
-    return [...reactive, ...mappedDemo.filter((d) => !ids.has(d.id))];
-  }
-
-  return mappedDemo;
+  return getReactiveCriticalAlerts();
 }
 
 /** Persiste el estado del reporte únicamente a través de actualizarEstadoDolor (RPC actualizar_estado_dolor). */

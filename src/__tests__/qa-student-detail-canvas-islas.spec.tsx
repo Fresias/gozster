@@ -13,7 +13,7 @@ import {
   IslaAdministrativa,
   IslaCardShell,
 } from "@/components/coach/student-detail/islas";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 import type { Perfil } from "@/types/database.types";
 
 describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con Islas Arrastrables y Colapsables", () => {
@@ -303,7 +303,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
 
   describe("Criterio 8: Datos de Lucas Giménez (2 Meses Reales, 21 Sesiones y Cuestionario)", () => {
     it("MOCK_HISTORIAL_CARGAS contiene 21 sesiones reales espaciadas en 2 meses con progresión de sobrecarga", async () => {
-      const { MOCK_HISTORIAL_CARGAS, LUCAS_2_MONTHS_HISTORIAL } = await import("@/services/coach-mock-data");
+      const { MOCK_HISTORIAL_CARGAS, LUCAS_2_MONTHS_HISTORIAL } = await import("@/__tests__/fixtures/coach-mock-data");
       const lucasLoads = LUCAS_2_MONTHS_HISTORIAL || MOCK_HISTORIAL_CARGAS["demo-alumno-01-lucas"];
 
       expect(lucasLoads).toBeDefined();

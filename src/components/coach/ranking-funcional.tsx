@@ -15,7 +15,6 @@ import {
 import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import type { Clase, Ejercicio, Perfil, RankingPR } from "@/types/database.types";
-import { DEMO_ALUMNOS, DEMO_ALUMNOS_CLASES, generarDemoReservasIniciales } from "@/services/coach-demo-dataset";
 import type { ReservaAgenda } from "@/store/use-clases-store";
 
 /**
@@ -61,42 +60,6 @@ interface RankingFuncionalProps {
 
 type SortCol = "posicion" | "atleta" | "carga" | "peso_corporal" | "ratio";
 type SortDir = "asc" | "desc";
-
-const DEMO_PREFILL_DATA: Record<
-  string,
-  { peso_kg: string; reps: string; peso_corporal_kg: string; sexo: "M" | "F" }
-> = {
-  "demo-alumno-08-camila": {
-    peso_kg: "10",
-    reps: "3",
-    peso_corporal_kg: "62",
-    sexo: "F",
-  },
-  "demo-alumno-01-lucas": {
-    peso_kg: "20",
-    reps: "3",
-    peso_corporal_kg: "78",
-    sexo: "M",
-  },
-  "demo-alumno-05-mateo": {
-    peso_kg: "15",
-    reps: "4",
-    peso_corporal_kg: "84",
-    sexo: "M",
-  },
-  "demo-alumno-ext-mie-4": {
-    peso_kg: "5",
-    reps: "5",
-    peso_corporal_kg: "58",
-    sexo: "F",
-  },
-  "demo-alumno-ext-mie-5": {
-    peso_kg: "12.5",
-    reps: "3",
-    peso_corporal_kg: "65",
-    sexo: "F",
-  },
-};
 
 export function RankingFuncional({
   initialClaseId,
@@ -148,16 +111,13 @@ export function RankingFuncional({
     ultimaSincronizacionAt,
   });
 
-  // Alumnos y ejercicios combinados (props o fallback demo/real)
+  // Alumnos disponibles recibidos por props (sin fallback sintético)
   const todosAlumnos: Perfil[] = React.useMemo(() => {
     if (alumnosDisponibles && alumnosDisponibles.length > 0) {
       return alumnosDisponibles;
     }
-    if (isLiveMode) {
-      return [];
-    }
-    return [...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES];
-  }, [alumnosDisponibles, isLiveMode]);
+    return [];
+  }, [alumnosDisponibles]);
 
   const listaEjercicios: Ejercicio[] = React.useMemo(() => {
     if (ejerciciosDisponibles && ejerciciosDisponibles.length > 0) {
@@ -182,24 +142,8 @@ export function RankingFuncional({
     if (clases && clases.length > 0) {
       return clases;
     }
-    if (isLiveMode) {
-      return [];
-    }
-    return [
-      {
-        id: "demo-clase-func-miercoles",
-        horario_id: "demo-horario-miercoles",
-        actividad: "FUNCIONAL" as const,
-        inicio: new Date().toISOString(),
-        duracion_minutos: 60,
-        capacidad: 8,
-        estado: "PROGRAMADA" as const,
-        motivo_cancelacion: null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      },
-    ];
-  }, [clasesDisponibles, clases, isLiveMode]);
+    return [];
+  }, [clasesDisponibles, clases]);
 
   // Selección de IDs activos (con fallback para SSR y primer render)
   const activeClaseId =
@@ -258,11 +202,8 @@ export function RankingFuncional({
     if (agendaReservas && agendaReservas.length > 0) {
       return agendaReservas;
     }
-    if (isLiveMode) {
-      return [];
-    }
-    return generarDemoReservasIniciales();
-  }, [reservasDisponibles, agendaReservas, isLiveMode]);
+    return [];
+  }, [reservasDisponibles, agendaReservas]);
 
   // Participantes anotados en la clase seleccionada
   const participantes = React.useMemo(() => {
@@ -309,7 +250,6 @@ export function RankingFuncional({
           p.ejercicio_id === activeEjercicioId,
       );
 
-      const prefill = isLiveMode ? undefined : DEMO_PREFILL_DATA[part.alumno_id];
       const alumno = todosAlumnos.find((a) => a.id === part.alumno_id);
       const perfilStore = perfilesActualizados[part.alumno_id];
 
@@ -319,22 +259,16 @@ export function RankingFuncional({
           peso_kg: String(prExistente.peso_kg),
           reps: String(prExistente.reps),
         };
-      } else if (prefill) {
-        nuevoMapPr[part.alumno_id] = {
-          peso_kg: prefill.peso_kg,
-          reps: prefill.reps,
-        };
       }
 
       // Perfil input
       const pesoCorp =
         perfilStore?.peso_corporal_kg ??
         alumno?.peso_corporal_kg ??
-        (prefill ? parseFloat(prefill.peso_corporal_kg) : undefined);
+        undefined;
       const sexoVal =
         perfilStore?.sexo ??
         alumno?.sexo ??
-        prefill?.sexo ??
         "M";
 
       nuevoMapPerfil[part.alumno_id] = {

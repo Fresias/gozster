@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as fs from "node:fs";
@@ -542,7 +543,7 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
     const FECHA_REF = new Date("2026-11-20T12:00:00-03:00");
 
     beforeEach(() => {
-      useClasesStore.getState().resetDemoDataset(FECHA_REF);
+      seedClasesStore(FECHA_REF);
     });
 
     it("diálogo de cancelación con inscriptos incluye checkbox 'Pushear aviso al inicio de la app' tildado por defecto", () => {

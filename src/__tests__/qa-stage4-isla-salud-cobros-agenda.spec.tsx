@@ -1,3 +1,4 @@
+import { seedClasesStore, seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -48,8 +49,8 @@ import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "@
 describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useCobrosStore.getState().resetDemoDataset();
-    useClasesStore.getState().resetDemoDataset(new Date("2026-11-05T12:00:00-03:00"));
+    seedCobrosStore();
+    seedClasesStore(new Date("2026-11-05T12:00:00-03:00"));
   });
 
   // =========================================================================

@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { aplicarMigracion, crearDbMigrada, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./helpers/pglite-migrada";
 import { SINT_ALUMNOS } from "@/__tests__/helpers/datos-sinteticos";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 import { calcularRankingRelativo } from "@/store/use-ranking-store";
 import { crearHandler, type AltaAlumnoDeps } from "../../supabase/functions/alta-alumno-directa/handler";
 

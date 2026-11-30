@@ -1,13 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { computeAnchoredRenewalDate, derivarEstadoContratacion } from "@/lib/contrataciones";
-import {
-  DEMO_ALUMNOS,
-  DEMO_ALUMNOS_CLASES,
-  DEMO_CONTRATACIONES_CLASES,
-  DEMO_GIMNASIO,
-  DEMO_PLANES_MEMBRESIA,
-} from "@/services/coach-demo-dataset";
 import { safeStorage } from "@/store/use-offline-queue";
 import { claveDia } from "@/lib/clases";
 import type { Cobro, Contratacion, MedioPago, Pago, Perfil, PlanMembresia } from "@/types/database.types";
@@ -328,7 +321,6 @@ interface CobrosState {
   obtenerPagosAnuales: () => PagoMensualInput[];
   kpiIngresosAnual: (anio?: number, actividad?: ActividadKpi) => KpiAnualResultado;
   metricas: () => CobrosMetricas;
-  resetDemoDataset: () => void;
 
   crearPlan: (params: {
     nombre: string;
@@ -375,278 +367,6 @@ interface CobrosState {
     notas?: string | null;
     planId?: string;
   }) => void;
-}
-
-
-export function generarDemoPlanesIniciales(): PlanMembresiaConVigencia[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: "demo-plan-funcional-2x",
-      nombre: "Funcional 2x semana",
-      limite_semanal: 2,
-      cantidad_actividades: 1,
-      duracion_meses: 1,
-      precio: 25000,
-      activo: true,
-      actividad_tipo: "FUNCIONAL",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: "demo-plan-pase-libre",
-      nombre: "Pase libre Funcional + Boxeo",
-      limite_semanal: null,
-      cantidad_actividades: 2,
-      duracion_meses: 1,
-      precio: 40000,
-      activo: true,
-      actividad_tipo: "FUNCIONAL_BOXEO",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: "demo-plan-boxeo-3x",
-      nombre: "Boxeo 3x semana",
-      limite_semanal: 3,
-      cantidad_actividades: 1,
-      duracion_meses: 1,
-      precio: 30000,
-      activo: true,
-      actividad_tipo: "BOXEO",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: "demo-plan-rutinas-online",
-      nombre: "Rutinas Online (Asesoría)",
-      limite_semanal: null,
-      cantidad_actividades: 1,
-      duracion_meses: 1,
-      precio: 28000,
-      activo: true,
-      actividad_tipo: "RUTINAS",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: "demo-plan-funcional-trimestral",
-      nombre: "Funcional Trimestral (3x)",
-      limite_semanal: 3,
-      cantidad_actividades: 1,
-      duracion_meses: 3,
-      precio: 75000,
-      activo: true,
-      actividad_tipo: "FUNCIONAL",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: "demo-plan-boxeo-semestral",
-      nombre: "Boxeo Semestral Pase Libre",
-      limite_semanal: null,
-      cantidad_actividades: 1,
-      duracion_meses: 6,
-      precio: 160000,
-      activo: true,
-      actividad_tipo: "BOXEO",
-      created_at: now,
-      updated_at: now,
-    },
-    {
-      id: "demo-plan-rutinas-anual",
-      nombre: "Rutinas Online Anual",
-      limite_semanal: null,
-      cantidad_actividades: 1,
-      duracion_meses: 12,
-      precio: 280000,
-      activo: true,
-      actividad_tipo: "RUTINAS",
-      created_at: now,
-      updated_at: now,
-    },
-  ];
-}
-
-function generarDemoCobrosIniciales(): CobroItem[] {
-  const hoyStr = new Date().toISOString().slice(0, 10);
-  const items: CobroItem[] = [];
-
-  // 1. Alumnos de Clases presenciales (Valentina, Sofía, Joaquín, Tomás)
-  const alumnosClases = DEMO_ALUMNOS_CLASES;
-  for (const c of DEMO_CONTRATACIONES_CLASES) {
-    const alumno = alumnosClases.find((a) => a.id === c.alumno_id);
-    const plan = DEMO_PLANES_MEMBRESIA.find((p) => p.id === c.plan_membresia_id);
-    const monto = plan?.precio ?? 25000;
-    const servicioNombre = plan?.nombre ?? (c.actividad ? `Presencial ${c.actividad}` : "Presencial General");
-
-    let estado: EstadoCobro = "PENDIENTE";
-    let ultimoPago: CobroItem["ultimoPago"] | undefined = undefined;
-    let montoCobrado = monto;
-    let montoLista = monto;
-    let descuento: number | undefined = undefined;
-    let notaDescuento: string | undefined = undefined;
-
-    if (c.estado === "VENCIDA" || (c.fecha_fin && c.fecha_fin < hoyStr)) {
-      estado = "VENCIDO";
-    } else if (c.alumno_id === "demo-alumno-valentina") {
-      // Valentina tiene pago registrado este mes
-      estado = "PAGADO";
-      ultimoPago = {
-        id: `pago-demo-val-${c.id}`,
-        monto,
-        montoLista: monto,
-        medioPago: "TRANSFERENCIA",
-        fechaPago: new Date(Date.now() - 5 * 86_400_000).toISOString(),
-        confirmadoPor: "Lucía Ferraro",
-        notas: "Transferencia Banco Galicia",
-      };
-    } else if (c.alumno_id === "demo-alumno-sofia") {
-      // GOZS-253: El pago de Sofía (40k lista, 32k cobrado) cuenta 32k y muestra 'N' con la nota
-      estado = "PAGADO";
-      montoCobrado = 32000;
-      montoLista = 40000;
-      descuento = 8000;
-      notaDescuento = "Descuento 20% acordado con el coach";
-      ultimoPago = {
-        id: `pago-demo-sofia-${c.id}`,
-        monto: 32000,
-        montoLista: 40000,
-        descuento: 8000,
-        medioPago: "TRANSFERENCIA",
-        fechaPago: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-        confirmadoPor: "Lucía Ferraro",
-        notas: "Descuento 20% acordado con el coach",
-      };
-    }
-
-    items.push({
-      id: `cobro-${c.id}`,
-      alumnoId: c.alumno_id,
-      alumnoNombre: alumno?.nombre_completo ?? "Alumno Presencial",
-      alumnoEmail: alumno?.email ?? "alumno@gozster.test",
-      alumnoTelefono: alumno?.telefono ?? null,
-      contratacionId: c.id,
-      planId: c.plan_membresia_id ?? plan?.id,
-      servicioNombre,
-      actividad: c.actividad,
-      monto: montoCobrado,
-      montoLista,
-      descuento,
-      notaDescuento,
-      diaVencimiento: c.dia_vencimiento,
-      fechaVencimiento: c.fecha_fin ?? hoyStr,
-      estado,
-      ultimoPago,
-    });
-  }
-
-  // 2. Alumnos de DEMO_GIMNASIO (con historia y cuotas del mes)
-  const gimnasio = DEMO_GIMNASIO;
-  const idsYaAgregados = new Set(items.map((i) => i.alumnoId));
-
-  for (let i = 0; i < gimnasio.contrataciones.length; i++) {
-    const c = gimnasio.contrataciones[i]!;
-    if (idsYaAgregados.has(c.alumno_id)) continue;
-    idsYaAgregados.add(c.alumno_id);
-
-    const alumno = gimnasio.alumnos.find((a) => a.id === c.alumno_id);
-    if (!alumno || alumno.rol !== "ALUMNO" || alumno.estado_membresia === "INACTIVA") continue;
-
-    // Distribuir entre presencial (funcional + boxeo) y online (rutinas)
-    const esOnline = i % 3 === 0;
-    const plan = esOnline ? null : DEMO_PLANES_MEMBRESIA.find((p) => p.id === c.plan_membresia_id);
-    const monto = esOnline ? 20000 : (plan?.precio ?? 28000);
-    const servicioNombre = esOnline ? "Rutina online" : (plan?.nombre ?? "Funcional 2x semana");
-    const actividad = esOnline ? null : c.actividad;
-
-    // Buscar si hay pago confirmado en los últimos 30 días
-    const pagoReciente = gimnasio.pagos.find(
-      (p) => p.contratacion_id === c.id && p.estado === "CONFIRMADO",
-    );
-
-    let estado: EstadoCobro = "PENDIENTE";
-    let ultimoPago: CobroItem["ultimoPago"] | undefined = undefined;
-
-    if (pagoReciente) {
-      estado = "PAGADO";
-      ultimoPago = {
-        id: pagoReciente.id,
-        monto: pagoReciente.monto,
-        montoLista: monto,
-        medioPago: pagoReciente.medio_pago === "EFECTIVO" ? "EFECTIVO" : "TRANSFERENCIA",
-        fechaPago: pagoReciente.confirmado_at ?? pagoReciente.created_at,
-        confirmadoPor: "Lucía Ferraro",
-      };
-    } else if (c.estado === "VENCIDA" || (c.fecha_fin && c.fecha_fin < hoyStr)) {
-      estado = "VENCIDO";
-    }
-
-    items.push({
-      id: `cobro-${c.id}`,
-      alumnoId: c.alumno_id,
-      alumnoNombre: alumno.nombre_completo,
-      alumnoEmail: alumno.email ?? "",
-      alumnoTelefono: alumno.telefono ?? null,
-      contratacionId: c.id,
-      planId: c.plan_membresia_id ?? plan?.id,
-      servicioNombre,
-      actividad,
-      monto,
-      montoLista: monto,
-      diaVencimiento: c.dia_vencimiento,
-      fechaVencimiento: c.fecha_fin ?? hoyStr,
-      estado,
-      ultimoPago,
-    });
-  }
-
-  return items;
-}
-
-function generarDemoPagosHistorial(): PagoMensualInput[] {
-  const anio = 2026;
-  const meses = [
-    { mes: "01", func: 25000, box: 30000, rut: 18000 },
-    { mes: "02", func: 25000, box: 30000, rut: 18000 },
-    { mes: "03", func: 25000, box: 32000, rut: 18000 },
-    { mes: "04", func: 28000, box: 32000, rut: 20000 },
-    { mes: "05", func: 28000, box: 35000, rut: 20000 },
-    { mes: "06", func: 28000, box: 35000, rut: 20000 },
-    { mes: "07", func: 30000, box: 35000, rut: 22000 },
-    { mes: "08", func: 30000, box: 38000, rut: 22000 },
-    { mes: "09", func: 30000, box: 38000, rut: 22000 },
-    { mes: "10", func: 32000, box: 38000, rut: 22000 },
-  ];
-
-  const pagos: PagoMensualInput[] = [];
-  for (const m of meses) {
-    pagos.push({
-      id: `demo-pago-func-${m.mes}`,
-      monto: m.func,
-      montoCobrado: m.func,
-      fechaPago: `${anio}-${m.mes}-10T10:00:00Z`,
-      actividad: "FUNCIONAL",
-      servicioNombre: "Funcional 2x semana",
-    });
-    pagos.push({
-      id: `demo-pago-box-${m.mes}`,
-      monto: m.box,
-      montoCobrado: m.box,
-      fechaPago: `${anio}-${m.mes}-15T12:00:00Z`,
-      actividad: "BOXEO",
-      servicioNombre: "Boxeo recreativo",
-    });
-    pagos.push({
-      id: `demo-pago-rut-${m.mes}`,
-      monto: m.rut,
-      montoCobrado: m.rut,
-      fechaPago: `${anio}-${m.mes}-05T14:00:00Z`,
-      actividad: "RUTINAS",
-      servicioNombre: "Rutina online personalizada",
-    });
-  }
-  return pagos;
 }
 
 export const useCobrosStore = create<CobrosState>()(
@@ -714,25 +434,6 @@ export const useCobrosStore = create<CobrosState>()(
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
           pagosHistorial: [],
         }));
-      },
-
-      resetDemoDataset: () => {
-        const demo = generarDemoCobrosIniciales();
-        const demoPlanes = generarDemoPlanesIniciales();
-        const demoPagos = generarDemoPagosHistorial();
-        set({
-          cobros: demo,
-          planes: demoPlanes,
-          pagosHistorial: demoPagos,
-          isLiveMode: false,
-          filtroEstado: "TODOS",
-          filtroActividadKpiAnual: "TODAS",
-          kpiAnualAbierto: false,
-          busqueda: "",
-          error: null,
-          aviso: null,
-          comprobanteActivo: null,
-        });
       },
 
       cargarCobros: async () => {
@@ -1276,20 +977,6 @@ export const useCobrosStore = create<CobrosState>()(
           return (coincideId || coincideNombre) && c.estado !== "VENCIDO";
         });
         if (enCobros) return true;
-
-        if (!get().isLiveMode) {
-          // 4. Fallback sobre DEMO_CONTRATACIONES_CLASES (solo modo demo)
-          const enDemoClases = DEMO_CONTRATACIONES_CLASES.some(
-            (c) => c.plan_membresia_id === planId && c.estado === "VIGENTE"
-          );
-          if (enDemoClases) return true;
-
-          // 5. Fallback sobre DEMO_GIMNASIO (solo modo demo)
-          const enDemoGimnasio = DEMO_GIMNASIO.contrataciones.some(
-            (c) => c.plan_membresia_id === planId && c.estado === "VIGENTE"
-          );
-          if (enDemoGimnasio) return true;
-        }
 
         return false;
       },

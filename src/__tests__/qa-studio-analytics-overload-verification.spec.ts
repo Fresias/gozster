@@ -12,7 +12,7 @@ import {
   MOCK_HISTORIAL_CARGAS,
   MOCK_PLANES,
   MOCK_PROFESOR_ID,
-} from "@/services/coach-mock-data";
+} from "@/__tests__/fixtures/coach-mock-data";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 
 describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (GOZS-12 / PR #23)", () => {

@@ -2,7 +2,7 @@
  * Fixtures 100% sintéticos para tests (sin datos de personas reales).
  * Reemplaza al antiguo dataset de respaldo del Studio.
  */
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type {
   DiaRutina,
   Ejercicio,

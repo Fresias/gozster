@@ -13,12 +13,9 @@ describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA 
   const alertsData = read("../components/coach/critical-alerts-data.ts");
   const islaSalud = read("../components/coach/student-detail/islas/isla-salud-anamnesis.tsx");
 
-  it("hay al menos un alumno demo con alertas, con detalle completo", () => {
+  it("sin reportes reactivos activos getDemoCriticalAlerts devuelve lista vacía (cero alertas demo estáticas)", () => {
     const alerts = getDemoCriticalAlerts();
-    const cecilia = alerts.filter((a) => a.alumnoId === "demo-alumno-02-cecilia");
-    expect(cecilia.length).toBeGreaterThan(0);
-    expect(cecilia[0]?.zona).toBeTruthy();
-    expect(cecilia[0]?.detalle).toBeTruthy();
+    expect(alerts).toEqual([]);
   });
 
   it("la sección solo se renderiza si el alumno tiene alertas", () => {

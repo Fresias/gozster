@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_GIMNASIO } from "@/services/coach-demo-dataset";
+import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 /**
  * GOZS-391: QA Suite E2E de Auditoría del Stage 4

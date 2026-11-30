@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { generarDemoClasesSemana, generarDemoReservasIniciales } from "@/services/coach-demo-dataset";
+import { generarDemoClasesSemana, generarDemoReservasIniciales } from "@/__tests__/fixtures/coach-demo-dataset";
 
 // GOZS-196: QA del seed de clases (GOZS-194). Lunes 2026-10-26 como semana de referencia.
 const REF = new Date("2026-10-28T12:00:00-03:00");

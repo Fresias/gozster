@@ -3,8 +3,8 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import {
   DEMO_GIMNASIO,
   DEMO_KPIS_NEGOCIO,
-} from "@/services/coach-demo-dataset";
-import { generarDemoPlanesIniciales } from "@/store/use-cobros-store";
+} from "@/__tests__/fixtures/coach-demo-dataset";
+import { generarDemoPlanesIniciales } from "@/__tests__/fixtures/store-seeders";
 
 /**
  * GOZS-388 (QA-02): Auditoría de Regresión E2E y Capturas Visuales Multi-Viewport (1440, 1366, 768, 390)

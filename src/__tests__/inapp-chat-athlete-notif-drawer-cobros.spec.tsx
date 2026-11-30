@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,7 +64,7 @@ import {
 } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en Atleta y Drawer Historial en Cobros", () => {
   const coachStudioViewPath = path.resolve(
@@ -81,7 +82,7 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
       isChatOpen: false,
       isWhatsAppEnabled: false,
     });
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("1. En /studio, el botón de la fila del alumno abre ChatFab in-app (Criterio Gherkin 1)", () => {

@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +16,7 @@ import {
   DEMO_KPIS_NEGOCIO,
   DEMO_ALUMNO_ACTIVIDADES,
   DEMO_CONTRATACIONES_CLASES,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 import { alumnoTieneActividad, obtenerActividadesAlumno } from "@/lib/alumno-actividades";
 
 const viewSource = fs.readFileSync(
@@ -26,7 +27,7 @@ const viewSource = fs.readFileSync(
 describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros de Actividad en Lista de Alumnos", () => {
   beforeEach(() => {
     useCoachStudioStore.setState({ filtroActividad: "TODAS", currentPage: 1 });
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("Criterio 1: Tarjeta de Ingresos limpia y clara con llamada al flujo Sankey", () => {

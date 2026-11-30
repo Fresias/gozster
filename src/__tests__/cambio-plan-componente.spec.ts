@@ -5,7 +5,7 @@ import {
   HistoricalLoadsDrawer,
   type HistoricalLoadsDrawerProps,
 } from "@/components/coach/historical-loads-drawer";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { Perfil } from "@/types/database.types";
 
 const html = (props: HistoricalLoadsDrawerProps) =>

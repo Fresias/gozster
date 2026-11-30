@@ -4,7 +4,7 @@ import path from "node:path";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
+import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 
 const pageSource = fs.readFileSync(
@@ -25,7 +25,7 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos - Diagrama de Sankey Reactiv
     });
 
     it("GIVEN la vista /studio/ingresos THEN el monto total Facturado equivale exactamente a Cobrado + Por cobrar + Vencido reportado en KpisNegocio", () => {
-      const html = renderToString(React.createElement(StudioSankeyView, {}));
+      const html = renderToString(React.createElement(StudioSankeyView, { kpis: DEMO_KPIS_NEGOCIO }));
       const clean = html.replace(/<!-- -->/g, "").replace(/[\u00a0\s]+/g, " ");
 
       const cobrado = DEMO_KPIS_NEGOCIO.cobrado ?? 0;

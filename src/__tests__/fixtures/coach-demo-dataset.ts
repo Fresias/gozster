@@ -1,9 +1,10 @@
 import type { ActividadClase, AlumnoActividad, Clase, Contratacion, EstadoReserva, Perfil, PlanEntrenamiento, PlanMembresia, Reserva } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { CriticalAlert } from "@/components/coach/critical-alerts-inbox";
 import { getReactiveAlertsForStudent } from "@/components/coach/critical-alerts-store";
 import { diasDeLaSemana } from "@/lib/clases";
-import { derivarKpisNegocio, generarDemoGimnasio, type KpisNegocio } from "@/services/coach-demo-generator";
+import { derivarKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
+import { generarDemoGimnasio } from "./coach-demo-generator";
 
 export const DEMO_PROFESOR_ID = "00000000-0000-4000-a000-000000000001";
 

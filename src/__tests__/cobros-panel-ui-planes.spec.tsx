@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,7 @@ import { getMananaFechaString } from "@/lib/planes";
 
 describe("UI Coach Studio / Cobros: Botones y diálogos para crear/modificar planes (GOZS-255)", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   it("GIVEN el coach en /studio/cobros THEN renderiza botones para gestionar y crear planes", () => {

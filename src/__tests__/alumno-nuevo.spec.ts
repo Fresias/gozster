@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DIAS_ALUMNO_NUEVO, esAlumnoNuevo } from "@/lib/alumno-nuevo";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 const DIA = 86_400_000;
 const ahora = Date.parse("2026-10-22T12:00:00Z");

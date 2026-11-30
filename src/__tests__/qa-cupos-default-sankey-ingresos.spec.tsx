@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,7 @@ import { CANONICAL_SANKEY_DATA } from "@/components/coach/studio-sankey-modal";
 import {
   generarDemoClasesSemana,
   generarDemoReservasIniciales,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 import { useClasesStore } from "@/store/use-clases-store";
 
 const coachStudioViewCode = fs.readFileSync(
@@ -26,7 +27,7 @@ const classAgendaCode = fs.readFileSync(
 
 describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista Dedicada Sankey reui.io", () => {
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset();
+    seedClasesStore();
   });
 
   describe("A. Verificación de Clases sin Cupo por Defecto (GOZS-354)", () => {

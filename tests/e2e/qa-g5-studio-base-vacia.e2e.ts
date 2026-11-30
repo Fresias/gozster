@@ -4,7 +4,7 @@ import {
   DEMO_ALUMNOS_CLASES,
   DEMO_COACH_LUCIA,
   DEMO_GIMNASIO,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 import { FORBIDDEN_DEMO_LITERALS } from "@/test-utils/no-demo-literals";
 
 /**

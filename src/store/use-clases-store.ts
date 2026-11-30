@@ -19,15 +19,7 @@ import {
 import { safeStorage, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import {
-  DEMO_ALUMNOS,
-  DEMO_ALUMNOS_CLASES,
-  DEMO_COACH_LUCIA,
-  DEMO_CONTRATACIONES_CLASES,
-  DEMO_PLANES_MEMBRESIA,
-  generarDemoClasesSemana,
-  generarDemoReservasIniciales,
-} from "@/services/coach-demo-dataset";
+import { useCobrosStore } from "@/store/use-cobros-store";
 import type {
   ActividadClase,
   AlumnoActividad,
@@ -140,12 +132,6 @@ function resolverNombreAlumno(alumnoId: string, perfilJoin?: unknown): string {
     .getState()
     .alumnos.find((a) => a.id === alumnoId)?.nombre_completo;
   if (deStudio) return deStudio;
-  if (!UUID_RE.test(alumnoId)) {
-    const deDemo = [...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES].find(
-      (a) => a.id === alumnoId,
-    )?.nombre_completo;
-    if (deDemo) return deDemo;
-  }
   return "Alumno";
 }
 
@@ -213,13 +199,11 @@ interface ClasesState {
   feedbacksPorReserva: Record<string, SensacionClase>;
   actualizadoAt: string | null;
 
-  // Dataset demo (GH #122)
+  // Referencia de alumno/fecha para tests locales
   demoAlumnoId: string;
   testAhora: string | null;
   setDemoAlumnoId: (id: string) => void;
   setTestAhora: (fechaIso: string | null) => void;
-  resetDemoDataset: (fechaRef?: Date) => void;
-  resetDemo: (fechaRef?: Date) => void;
 
   cargando: boolean;
   accionEnCurso: string | null;
@@ -310,13 +294,14 @@ export const useClasesStore = create<ClasesState>()(
       feedbacksPorReserva: {},
       actualizadoAt: null,
 
-      demoAlumnoId: "demo-alumno-valentina",
+      demoAlumnoId: "",
       testAhora: null,
       setDemoAlumnoId: (id: string) => {
         set({ demoAlumnoId: id, error: null, aviso: null });
-        const contratacion = DEMO_CONTRATACIONES_CLASES.find((c) => c.alumno_id === id) ?? null;
+        const contratacion =
+          useCoachStudioStore.getState().contrataciones.find((c) => c.alumno_id === id) ?? null;
         const plan = contratacion?.plan_membresia_id
-          ? DEMO_PLANES_MEMBRESIA.find((p) => p.id === contratacion.plan_membresia_id) ?? null
+          ? useCobrosStore.getState().planes.find((p) => p.id === contratacion.plan_membresia_id) ?? null
           : null;
         const misReservas = get().agendaReservas.filter((r) => r.alumno_id === id);
         const refDate = get().testAhora ? new Date(get().testAhora!) : new Date();
@@ -338,58 +323,6 @@ export const useClasesStore = create<ClasesState>()(
       setTestAhora: (fechaIso: string | null) => {
         set({ testAhora: fechaIso });
       },
-      resetDemoDataset: (fechaRef = new Date()) => {
-        const { inicio } = semanaEnCurso(fechaRef);
-        // Lunes 12:00 ART como instante de referencia para que clases queden futuras y reservables
-        const lunesMediodia = new Date(inicio.getTime() + 12 * 3600 * 1000).toISOString();
-        const demoClases = generarDemoClasesSemana(fechaRef);
-        const demoReservas = generarDemoReservasIniciales();
-        const demoId = get().demoAlumnoId || "demo-alumno-valentina";
-        const contratacion = DEMO_CONTRATACIONES_CLASES.find((c) => c.alumno_id === demoId) ?? null;
-        const plan = contratacion?.plan_membresia_id
-          ? DEMO_PLANES_MEMBRESIA.find((p) => p.id === contratacion.plan_membresia_id) ?? null
-          : null;
-        const misReservas = demoReservas.filter((r) => r.alumno_id === demoId);
-        const sinCupo = calcularSinCupo(demoClases, demoReservas);
-        const actividadesHabilitadas = resolverActividadesHabilitadas({
-          contrataciones: contratacion ? [contratacion] : [],
-          membresia: contratacion,
-          plan,
-          ahora: fechaRef,
-        });
-
-        const profesoresDemo: Record<string, ProfesorClaseInfo[]> = {};
-        for (const c of demoClases) {
-          profesoresDemo[c.id] = [
-            { id: DEMO_COACH_LUCIA.id, nombre_completo: DEMO_COACH_LUCIA.nombre_completo },
-          ];
-        }
-
-        set({
-          semanaInicio: inicio.toISOString(),
-          testAhora: lunesMediodia,
-          clases: demoClases,
-          profesoresPorClase: profesoresDemo,
-          agendaReservas: demoReservas,
-          misReservas,
-          clasesFijas: [
-            { id: "demo-fija-valentina-1", alumno_id: "demo-alumno-valentina", horario_id: "demo-horario-func-lunes" },
-            { id: "demo-fija-valentina-2", alumno_id: "demo-alumno-valentina", horario_id: "demo-horario-func-miercoles" },
-          ],
-          membresia: contratacion,
-          plan,
-          contratacionesAlumno: contratacion ? [contratacion] : [],
-          actividadesAlumno: [],
-          actividadesHabilitadas,
-          sinCupo,
-          resumenClases: null,
-          feedbacksPorReserva: {},
-          actualizadoAt: new Date().toISOString(),
-          error: null,
-          aviso: null,
-        });
-      },
-      resetDemo: (fechaRef?: Date) => get().resetDemoDataset(fechaRef),
 
       cargando: false,
       accionEnCurso: null,
@@ -911,8 +844,8 @@ export const useClasesStore = create<ClasesState>()(
         const ahoraMs = get().testAhora ? new Date(get().testAhora!).getTime() : Date.now();
         const hoyStr = new Date(ahoraMs).toISOString().split("T")[0]!;
 
-        const alumnoId = get().demoAlumnoId || "demo-alumno-valentina";
-        const alumno = DEMO_ALUMNOS_CLASES.find((a) => a.id === alumnoId);
+        const alumnoId = get().demoAlumnoId;
+        const alumno = useCoachStudioStore.getState().alumnos.find((a) => a.id === alumnoId);
         const clase = get().clases.find((c) => c.id === claseId);
 
         if (!clase) {
@@ -1761,9 +1694,8 @@ export const useClasesStore = create<ClasesState>()(
           };
         }
 
-        // Fallback controlado para entorno de test/demo
-        const todosAlumnos = [...studioAlumnos, ...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES];
-        const alumno = todosAlumnos.find((a) => a.id === alumnoId) ?? {
+        // Fallback local para entorno de test sin sesión Supabase real
+        const alumno = studioAlumnos.find((a) => a.id === alumnoId) ?? {
           id: alumnoId,
           nombre_completo: nombreAlumno,
           email: "",
@@ -1780,10 +1712,9 @@ export const useClasesStore = create<ClasesState>()(
 
         const contratacion =
           useCoachStudioStore.getState().contrataciones.find((c) => c.alumno_id === alumnoId) ??
-          DEMO_CONTRATACIONES_CLASES.find((c) => c.alumno_id === alumnoId) ??
           null;
         const plan = contratacion?.plan_membresia_id
-          ? DEMO_PLANES_MEMBRESIA.find((p) => p.id === contratacion.plan_membresia_id) ?? null
+          ? useCobrosStore.getState().planes.find((p) => p.id === contratacion.plan_membresia_id) ?? null
           : null;
 
         const anotadosClaseActual = get().agendaReservas.filter(

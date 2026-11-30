@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 import type { Perfil } from "@/types/database.types";
 
 describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Primaria y Menú ⋯)", () => {

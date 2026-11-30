@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +26,7 @@ describe("FE Studio/cobros: KPI ingresos de enero a diciembre y desagregado por 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(FECHA_FIJA_COBROS);
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   afterEach(() => {

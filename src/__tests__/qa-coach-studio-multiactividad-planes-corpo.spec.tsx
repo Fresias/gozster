@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +15,16 @@ vi.mock("@/store/use-cobros-store", async (importOriginal) => {
   return { ...mod, useCobrosStore: hook };
 });
 
+vi.mock("@/store/use-coach-studio", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/store/use-coach-studio")>();
+  const hook = Object.assign(
+    (sel?: (s: any) => unknown) =>
+      typeof sel === "function" ? sel(mod.useCoachStudioStore.getState()) : mod.useCoachStudioStore.getState(),
+    mod.useCoachStudioStore,
+  );
+  return { ...mod, useCoachStudioStore: hook };
+});
+
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { StudentDetail } from "@/components/coach/student-detail";
@@ -21,11 +32,11 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { derivarBadgePlan, formatearNombreCortoPlan, getMananaFechaString } from "@/lib/planes";
 import type { Perfil } from "@/types/database.types";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multiactividad y Badges Apilables", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       alumnos: DEMO_ALUMNOS,
       contrataciones: [],
@@ -185,7 +196,8 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
       const contrataciones = useCoachStudioStore.getState().getContratacionesAlumno(alumnoTest.id);
       expect(contrataciones.length).toBe(2);
 
-      // Renderizar CoachStudioView con la tabla expandida
+      // Renderizar CoachStudioView con la tabla expandida y el alumno cargado en store
+      useCoachStudioStore.setState({ alumnos: DEMO_ALUMNOS });
       const html = renderToStaticMarkup(<CoachStudioView initialAlumnosExpanded={true} />);
 
       expect(html).toContain('data-testid="columna-cuota-actividad"');

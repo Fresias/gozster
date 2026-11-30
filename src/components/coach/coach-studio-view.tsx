@@ -6,17 +6,16 @@ import { useRouter } from "next/navigation";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
-import { DEMO_KPIS_NEGOCIO, DEMO_PLANES_MEMBRESIA } from "@/services/coach-demo-dataset";
 import { Segmented } from "@/components/ui/segmented";
 import {
   rangoPeriodo,
   obtenerKpisNegocio,
   puedeVerMontos,
   mapearRpcAKpis,
+  crearKpisNegocioVacios,
   type TipoRangoPeriodo,
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
-import { derivarKpisNegocio } from "@/services/coach-demo-generator";
 import { createClient } from "@/lib/supabase/browser";
 import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
 import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
@@ -46,12 +45,6 @@ import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { getDemoCriticalAlerts, type CriticalAlert } from "@/components/coach/critical-alerts-data";
 import {
-  DEMO_GIMNASIO,
-  DEMO_ALUMNO_ACTIVIDADES,
-  DEMO_CONTRATACIONES_CLASES,
-  getDemoAlumnoAlerts,
-} from "@/services/coach-demo-dataset";
-import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   ETIQUETAS_ACTIVIDAD,
   alumnoTieneActividad,
@@ -74,8 +67,7 @@ import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-ap
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
-import { MOCK_HISTORIAL_CARGAS, LUCAS_2_MONTHS_HISTORIAL } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 // Contract strings for studio-layout-testeo:
 // grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]
@@ -122,8 +114,7 @@ export function CoachStudioView({
     }
   }, []);
 
-  // Coherencia relacional: si initialDataset proviene del servidor (incluso con 0 alumnos),
-  // estamos en modo en vivo y nunca se cae al dataset DEMO_GIMNASIO.
+  // Coherencia relacional: el estado proviene siempre del servidor o del store real (sin datasets sintéticos).
   const hasInitialData = Boolean(initialDataset);
   const isLiveInicio = store.isLiveDatabase || hasInitialData;
   const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
@@ -133,9 +124,7 @@ export function CoachStudioView({
 
   const alumnos = hasInitialData
     ? (useHydratedStore ? store.alumnos : initialDataset!.alumnos)
-    : isLiveInicio
-    ? store.alumnos
-    : DEMO_GIMNASIO.alumnos;
+    : store.alumnos;
 
   // Fallo real de carga (perfiles o conexión): distingue error de base vacía, sin datos demo (G5/G12).
   const datasetError = hasInitialData
@@ -148,50 +137,28 @@ export function CoachStudioView({
     for (const e of estancados) {
       map.set(e.alumnoId, e);
     }
-    if (!isLiveInicio && estancados.length === 0) {
-      const demoEstancado = alumnos.find(
-        (a) =>
-          a.nombre_completo.toLowerCase().includes("sofia") ||
-          a.nombre_completo.toLowerCase().includes("albarracín"),
-      );
-      if (demoEstancado) {
-        map.set(demoEstancado.id, { alumnoId: demoEstancado.id, diasSinPR: 42 });
-      }
-    }
     return map;
-  }, [estancados, alumnos, isLiveInicio]);
+  }, [estancados]);
 
   const planes = hasInitialData
     ? (useHydratedStore ? store.planes : initialDataset!.planes)
-    : isLiveInicio
-    ? store.planes
-    : DEMO_GIMNASIO.planes;
+    : store.planes;
 
   const dias = hasInitialData
     ? (useHydratedStore ? store.dias : initialDataset!.dias)
-    : isLiveInicio
-    ? store.dias
-    : (DEMO_GIMNASIO.dias && DEMO_GIMNASIO.dias.length > 0 ? DEMO_GIMNASIO.dias : store.dias);
+    : store.dias;
 
   const ejerciciosEnRutina = hasInitialData
     ? (useHydratedStore
         ? store.ejerciciosEnRutina
         : initialDataset!.ejerciciosEnRutina)
-    : isLiveInicio
-    ? store.ejerciciosEnRutina
-    : (DEMO_GIMNASIO.ejerciciosEnRutina && DEMO_GIMNASIO.ejerciciosEnRutina.length > 0
-        ? DEMO_GIMNASIO.ejerciciosEnRutina
-        : store.ejerciciosEnRutina);
+    : store.ejerciciosEnRutina;
 
   const ejercicios = hasInitialData
     ? (useHydratedStore
         ? store.ejercicios
         : initialDataset!.ejercicios)
-    : isLiveInicio
-    ? store.ejercicios
-    : (DEMO_GIMNASIO.ejercicios && DEMO_GIMNASIO.ejercicios.length > 0
-        ? DEMO_GIMNASIO.ejercicios
-        : store.ejercicios);
+    : store.ejercicios;
 
   const {
     selectedAlumnoId,
@@ -229,13 +196,7 @@ export function CoachStudioView({
   } = store;
 
   const getHistorialCargas = (alumnoId: string): HistoricalLoadEntry[] => {
-    if (isLiveInicio) {
-      return store.historialCargas[alumnoId] ?? [];
-    }
-    if (alumnoId === "demo-alumno-01-lucas") {
-      return LUCAS_2_MONTHS_HISTORIAL;
-    }
-    return DEMO_GIMNASIO.historial[alumnoId] ?? MOCK_HISTORIAL_CARGAS[alumnoId] ?? [];
+    return store.historialCargas[alumnoId] ?? [];
   };
 
   React.useEffect(() => {
@@ -478,21 +439,14 @@ export function CoachStudioView({
     if (isLiveInicioKpis) {
       return mapearRpcAKpis({ alumnos_activos: initialDataset?.alumnos?.length ?? 0 }, "oct.", userRole ?? "ENTRENADOR");
     }
-    const rango = rangoPeriodo("mes");
-    const base = derivarKpisNegocio(DEMO_GIMNASIO, DEMO_PLANES_MEMBRESIA, new Date(), rango);
-    if (!puedeVerMontos(userRole ?? "ENTRENADOR")) {
-      return mapearRpcAKpis({ ...base, ingresos: null }, "oct.", userRole ?? "ENTRENADOR");
-    }
-    return base;
+    return crearKpisNegocioVacios(userRole ?? "ENTRENADOR");
   });
   const alumnosSinEntrenarInicio = React.useMemo(() => {
-    const ids = isLiveInicioKpis
-      ? (kpis.sin_entrenar_7d_ids ?? [])
-      : (kpis.sin_entrenar_7d_ids?.length ? kpis.sin_entrenar_7d_ids : DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids);
+    const ids = kpis.sin_entrenar_7d_ids ?? [];
     return alumnos
       .filter((a) => ids.includes(a.id))
       .map((a) => ({ id: a.id, nombreCompleto: a.nombre_completo || "Alumno" }));
-  }, [kpis.sin_entrenar_7d_ids, alumnos, isLiveInicioKpis]);
+  }, [kpis.sin_entrenar_7d_ids, alumnos]);
   const [kpisError, setKpisError] = React.useState(false);
   const [isKpisLoading, setIsKpisLoading] = React.useState(false);
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>([]);
@@ -553,24 +507,14 @@ export function CoachStudioView({
           return;
         }
       } catch {
-        // FIX-08: En modo live NUNCA hacer fallback a DEMO_KPIS_NEGOCIO
+        // FIX-08: En modo live NUNCA hacer fallback a datos sintéticos
         setKpisError(true);
         setIsKpisLoading(false);
         return;
       }
     }
-    try {
-      const base = derivarKpisNegocio(DEMO_GIMNASIO, DEMO_PLANES_MEMBRESIA, new Date(), rango);
-      if (!puedeVerMontos(activeRole)) {
-        setKpis(mapearRpcAKpis({ ...base, ingresos: null }, "oct.", activeRole));
-      } else {
-        setKpis(base);
-      }
-    } catch {
-      setKpisError(true);
-    } finally {
-      setIsKpisLoading(false);
-    }
+    setKpis(crearKpisNegocioVacios(activeRole));
+    setIsKpisLoading(false);
   }, [tipoPeriodo, activeRole, store.isLiveDatabase, hasInitialData]);
 
   React.useEffect(() => {
@@ -684,24 +628,18 @@ export function CoachStudioView({
       matchPayment = esAlumnoNuevo(a.created_at);
     }
 
-    const matchSinEntrenar = isLiveInicio
-      ? !sinEntrenarFilter || (kpis.sin_entrenar_7d_ids ?? []).includes(a.id)
-      : !sinEntrenarFilter || DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids.includes(a.id);
+    const matchSinEntrenar = !sinEntrenarFilter || (kpis.sin_entrenar_7d_ids ?? []).includes(a.id);
 
     const alumnoActividadesEfectivas = hasInitialData
       ? (store.isLiveDatabase && store.alumnoActividades.length > 0
           ? store.alumnoActividades
           : (initialDataset?.alumnoActividades ?? []))
-      : store.isLiveDatabase
-      ? store.alumnoActividades
-      : (store.alumnoActividades.length > 0 ? store.alumnoActividades : DEMO_ALUMNO_ACTIVIDADES);
+      : store.alumnoActividades;
     const contratacionesEfectivas = hasInitialData
       ? (store.isLiveDatabase && store.contrataciones.length > 0
           ? store.contrataciones
           : (initialDataset?.contrataciones ?? []))
-      : store.isLiveDatabase
-      ? store.contrataciones
-      : (store.contrataciones.length > 0 ? store.contrataciones : DEMO_CONTRATACIONES_CLASES);
+      : store.contrataciones;
 
     const matchActividad =
       filtroActividad === "TODAS" ||
@@ -861,16 +799,12 @@ export function CoachStudioView({
           ? (store.isLiveDatabase && store.alumnoActividades.length > 0
               ? store.alumnoActividades
               : (initialDataset?.alumnoActividades ?? []))
-          : store.isLiveDatabase
-          ? store.alumnoActividades
-          : (store.alumnoActividades.length > 0 ? store.alumnoActividades : DEMO_ALUMNO_ACTIVIDADES);
+          : store.alumnoActividades;
         const contratacionesEfectivas = hasInitialData
           ? (store.isLiveDatabase && store.contrataciones.length > 0
               ? store.contrataciones
               : (initialDataset?.contrataciones ?? []))
-          : store.isLiveDatabase
-          ? store.contrataciones
-          : (store.contrataciones.length > 0 ? store.contrataciones : DEMO_CONTRATACIONES_CLASES);
+          : store.contrataciones;
         const actividades = obtenerActividadesAlumno({
           alumnoId: alumno.id,
           alumnoActividades: alumnoActividadesEfectivas,
@@ -1178,9 +1112,8 @@ export function CoachStudioView({
       cell: ({ row: alumno }) => {
         const estancadoInfo = estancadosMap.get(alumno.id);
         const molestiasAlumno = molestiasActivas.filter((m: any) => (m.alumno_id === alumno.id || m.alumnoId === alumno.id));
-        const demoBadges = molestiasAlumno.length > 0 || isLiveInicio ? [] : getDemoAlumnoAlerts(alumno.nombre_completo);
 
-        const hasAnyAlerts = Boolean(estancadoInfo || molestiasAlumno.length > 0 || demoBadges.length > 0);
+        const hasAnyAlerts = Boolean(estancadoInfo || molestiasAlumno.length > 0);
 
         return (
           <div className="flex flex-wrap gap-1.5 md:min-w-[130px] md:max-w-[190px]">
@@ -1222,63 +1155,6 @@ export function CoachStudioView({
                     >
                       <StatusBadge variant={badgeVariant} size="sm">
                         {label}
-                      </StatusBadge>
-                    </button>
-                  );
-                })}
-                {demoBadges.map((badge, idx) => {
-                  let severidad = "moderado";
-                  if (badge.detalle) {
-                    const match = badge.detalle.match(/\[Dolor:\s*(\w+)\]/i);
-                    if (match && match[1]) {
-                      severidad = match[1].toLowerCase();
-                    } else if (badge.detalle.toLowerCase().includes("agudo")) {
-                      severidad = "agudo";
-                    } else if (badge.detalle.toLowerCase().includes("moderado")) {
-                      severidad = "moderado";
-                    } else if (badge.detalle.toLowerCase().includes("leve")) {
-                      severidad = "leve";
-                    }
-                  }
-                  if (
-                    alumno.nombre_completo.toLowerCase().includes("lucas") ||
-                    badge.zona?.toLowerCase().includes("hombro")
-                  ) {
-                    severidad = "moderado";
-                  }
-
-                  const alertText =
-                    badge.type === "pain"
-                      ? `${badge.zona || "Articular"} · ${severidad}`
-                      : badge.label.replace(/^[🚨⚡\s]+/, "");
-
-                  const badgeVariant: StatusBadgeVariant =
-                    badge.type === "pain"
-                      ? (severidad === "agudo" ? "destructive" : "warning")
-                      : "purple";
-
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        if (badge.type === "pain") {
-                          handleOpenQuickSwapFromBadge(
-                            alumno,
-                            badge.ejercicio || "Ejercicio",
-                            badge.zona || "Articular",
-                            badge.detalle || "",
-                          );
-                        } else {
-                          handleOpenWhatsAppModal(alumno, badge.ejercicio);
-                        }
-                      }}
-                      className="inline-flex cursor-pointer transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
-                      title={badge.title}
-                      aria-label={badge.title}
-                    >
-                      <StatusBadge variant={badgeVariant} size="sm">
-                        {alertText}
                       </StatusBadge>
                     </button>
                   );

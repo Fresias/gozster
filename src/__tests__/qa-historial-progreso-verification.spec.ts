@@ -46,7 +46,7 @@ import {
   calcularPuntosGrafico,
   formatearFechaDashboard,
 } from "@/lib/cambio-plan";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import {
   sesionesDelMes,
   volumenDelMes,

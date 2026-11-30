@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { describe, expect, it, beforeEach } from "vitest";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
@@ -11,7 +12,7 @@ import {
 
 describe("GOZS-392: Coach Studio: Vista Inicio - Bloque 'Para revisar hoy' (EVA y Cuotas)", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   it("GIVEN un reporte de molestia activo con EVA = 7 WHEN el coach ingresa a /studio THEN la alerta encabeza la lista con badge semántico 'Alto', zona articular y ejercicio", () => {

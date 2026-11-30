@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -53,7 +54,7 @@ function makeAlumno(id: string, nombre: string, email: string): Perfil {
 describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector reactivo y filtro sin fallback", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       alumnos: [],
       planes: [],
@@ -334,7 +335,7 @@ describe("GOZS-654 / GOZS-655: Labels B/F/P en /studio/dashboard, selector react
     dashboard.unmount();
 
     // Repetir verificación reactiva en CoachStudioView (/studio)
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       alumnos: [],
       planes: [],

@@ -10,7 +10,7 @@ import {
 } from "@/lib/strength-metrics";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("QA Verification & Mathematical Rigor - Coach Studio (GOZS-7 / Issue #10)", () => {
   beforeEach(() => {

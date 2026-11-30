@@ -1,10 +1,11 @@
+import { generarDemoPlanesIniciales } from "@/__tests__/fixtures/store-seeders";
 import { expect, test, type Page } from "@playwright/test";
 import {
   DEMO_GIMNASIO,
   DEMO_KPIS_NEGOCIO,
   DEMO_PLANES_MEMBRESIA,
-} from "@/services/coach-demo-dataset";
-import { derivarKpisNegocio } from "@/services/coach-demo-generator";
+} from "@/__tests__/fixtures/coach-demo-dataset";
+import { derivarKpisNegocio } from "@/__tests__/fixtures/coach-demo-generator";
 import {
   obtenerKpisNegocio,
   puedeVerMontos,
@@ -20,7 +21,6 @@ import {
   estimar1RM,
 } from "@/lib/progresion";
 import {
-  generarDemoPlanesIniciales,
   type CobroItem,
 } from "@/store/use-cobros-store";
 

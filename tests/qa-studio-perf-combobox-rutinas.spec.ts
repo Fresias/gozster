@@ -13,7 +13,7 @@ import {
   type RankingCalculadoItem,
 } from "@/store/use-ranking-store";
 import type { Ejercicio, Perfil, RankingPR } from "@/types/database.types";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 /**
  * ============================================================================

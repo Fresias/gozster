@@ -6,7 +6,7 @@ import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { KpiCard } from "@/components/ui/kpi-card";
-import { DEMO_KPIS_NEGOCIO, DEMO_GIMNASIO } from "@/services/coach-demo-dataset";
+import { DEMO_KPIS_NEGOCIO, DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import {
   assertNoDemoLiteralsInLiveMode,
   render,
@@ -124,8 +124,35 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
       expect(html).not.toContain("Bandeja de Alertas Críticas");
     });
 
+    const molestiasMuestra = [
+      {
+        id: "mol-1",
+        alumnoId: "a-1",
+        alumnoNombre: "Cecilia Godoy",
+        zonaArticular: "Rodilla",
+        ejercicioNombre: "Sentadilla",
+        eva: 8,
+        severidad: "CRITICA",
+        esSintomaAlarma: true,
+        fecha: "Hoy, 10:45",
+      },
+      {
+        id: "mol-2",
+        alumnoId: "a-2",
+        alumnoNombre: "Lucas Giménez",
+        zonaArticular: "Hombro",
+        ejercicioNombre: "Press de Banca",
+        eva: 5,
+        severidad: "MEDIA",
+        esSintomaAlarma: false,
+        fecha: "Hoy, 12:15",
+      },
+    ];
+
     it("GIVEN ParaRevisarHoy THEN no incluye link azul 'Ver ficha →' ni EVA en mono suelto", () => {
-      const html = renderToStaticMarkup(<ParaRevisarHoy onSelectAlumno={vi.fn()} />);
+      const html = renderToStaticMarkup(
+        <ParaRevisarHoy molestias={molestiasMuestra} onSelectAlumno={vi.fn()} />
+      );
 
       expect(html).not.toContain("Ver ficha →");
       expect(html).not.toMatch(/<span[^>]*font-mono[^>]*>EVA\s*\d+<\/span>/);
@@ -133,7 +160,9 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
     });
 
     it("GIVEN ParaRevisarHoy THEN aplica estrictamente vocabulario P07 ('Alto', 'Moderado', 'Leve') y prohíbe 'Medio'", () => {
-      const html = renderToStaticMarkup(<ParaRevisarHoy onSelectAlumno={vi.fn()} />);
+      const html = renderToStaticMarkup(
+        <ParaRevisarHoy molestias={molestiasMuestra} onSelectAlumno={vi.fn()} />
+      );
 
       expect(html).not.toMatch(/<span[^>]*>Medio<\/span>/i);
       expect(html).toContain("Alto");

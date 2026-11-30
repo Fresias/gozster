@@ -13,8 +13,8 @@ import {
   MOCK_COACH_FELIX_ID,
   MOCK_COACH_PRINCIPAL_ID,
   MOCK_ALUMNOS,
-} from "@/services/coach-mock-data";
-import { DEMO_CRITICAL_ALERTS } from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-mock-data";
+import { DEMO_CRITICAL_ALERTS } from "@/__tests__/fixtures/coach-demo-dataset";
 import { supabase } from "@/lib/supabase/client";
 import { handleAthleteChatKeyDown } from "@/components/athlete/athlete-chat";
 
@@ -108,8 +108,8 @@ describe("GOZS-46: feat(chat-ui) - Identidad única 'GOZS' hacia el alumno, auto
     it("permite transferir una conversación a otro profesor y actualiza el estado optimista en useChatStore", async () => {
       const alumnoId = "a1111111-1111-4111-8111-111111111101";
       const conv = useChatStore.getState().getConversation(alumnoId);
-      expect(conv.responsable_id).toBe(MOCK_COACH_PRINCIPAL_ID);
-      expect(conv.responsable_nombre).toBe("Coach Principal");
+      expect(conv.responsable_id).toBeNull();
+      expect(conv.responsable_nombre).toBeNull();
 
       // Transferir a Félix
       const res = await useChatStore.getState().transferirConversacion({

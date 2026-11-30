@@ -1,3 +1,4 @@
+import { seedCoachStudioStore } from "@/__tests__/fixtures/store-seeders";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
@@ -9,7 +10,7 @@ import { supabase } from "@/lib/supabase/client";
 describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs Recomendación del Coach", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useCoachStudioStore.getState().resetDemoDataset();
+    seedCoachStudioStore();
     useAthleteStore.getState().resetSessionToDefaults();
     useAthleteStore.setState({
       vistaElegidaPorAlumno: null,

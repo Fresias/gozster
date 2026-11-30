@@ -8,8 +8,17 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+vi.mock("@/store/use-coach-studio", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/store/use-coach-studio")>();
+  const hook = Object.assign(
+    (sel?: (s: any) => unknown) => (sel ? sel(mod.useCoachStudioStore.getState()) : mod.useCoachStudioStore.getState()),
+    mod.useCoachStudioStore,
+  );
+  return { ...mod, useCoachStudioStore: hook };
+});
+
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
-import { DEMO_GIMNASIO } from "@/services/coach-demo-dataset";
+import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import type {
@@ -189,8 +198,18 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
     });
   });
 
-  describe("Criterio 2 (Gherkin): initialDataset vacío (modo demo puro)", () => {
-    it("GIVEN initialDataset vacío WHEN se abre la ficha de Lucas THEN todos los días y planes coinciden con el mock canónico", () => {
+  describe("Criterio 2 (Gherkin): datos cargados en store sin initialDataset", () => {
+    beforeEach(() => {
+      useCoachStudioStore.setState({
+        alumnos: DEMO_GIMNASIO.alumnos,
+        planes: DEMO_GIMNASIO.planes,
+        dias: DEMO_GIMNASIO.dias,
+        ejerciciosEnRutina: DEMO_GIMNASIO.ejerciciosEnRutina,
+        ejercicios: DEMO_GIMNASIO.ejercicios,
+      });
+    });
+
+    it("GIVEN store poblado sin initialDataset WHEN se abre la ficha de Lucas THEN todos los días y planes coinciden con el fixture canónico", () => {
       const html = renderToStaticMarkup(
         <CoachStudioView
           initialDataset={null}
@@ -198,18 +217,18 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
         />
       );
 
-      // Lucas Giménez en modo demo
+      // Lucas Giménez desde el store
       expect(html).toContain("Lucas");
       expect(html).toContain("Hipertrofia &amp; Fuerza Torso-Pierna v2");
 
-      // Días derivados coherentemente del mock canónico (d1-torso, d2-pierna)
+      // Días derivados coherentemente del fixture canónico (d1-torso, d2-pierna)
       expect(html).toContain("2 días configurados");
       expect(html).toContain("Día 1: Torso Pesado &amp; Potencia");
       expect(html).toContain("Día 2: Pierna Fuerza &amp; Cadena Posterior");
       expect(html).not.toContain("Sin días configurados en este plan");
     });
 
-    it("GIVEN initialDataset vacío WHEN se abre la ficha de Cecilia THEN la isla de rutina muestra sus 4 días configurados", () => {
+    it("GIVEN store poblado sin initialDataset WHEN se abre la ficha de Cecilia THEN la isla de rutina muestra sus 4 días configurados", () => {
       const html = renderToStaticMarkup(
         <CoachStudioView
           initialDataset={null}
@@ -217,11 +236,11 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
         />
       );
 
-      // Cecilia Godoy en modo demo
+      // Cecilia Godoy desde el store
       expect(html).toContain("Cecilia");
       expect(html).toContain("Fuerza Femenina &amp; Glúteos 4D");
 
-      // Debe mostrar 4 días configurados derivados coherentemente del demo generator
+      // Debe mostrar 4 días configurados derivados coherentemente del fixture
       expect(html).toContain("4 días configurados");
       expect(html).not.toContain("Sin días configurados en este plan");
     });

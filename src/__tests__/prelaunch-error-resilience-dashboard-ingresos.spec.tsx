@@ -44,7 +44,7 @@ import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import { StudioSankeyView } from "@/components/coach/studio-sankey-view";
 import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
+import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { type SankeyFlowData } from "./studio-sankey-modal";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
 import { crearKpisNegocioVacios, type KpisNegocio, type KpisNegocioDatos } from "@/lib/kpis-negocio";
 
 export interface StudioSankeyViewProps {
@@ -89,8 +88,7 @@ export function StudioSankeyView({
   } | null>(null);
 
   const isLegacyInitialData = initialData !== undefined;
-  const kpis: KpisNegocio =
-    (propKpis as KpisNegocio) ?? (isLiveMode ? crearKpisNegocioVacios() : DEMO_KPIS_NEGOCIO);
+  const kpis: KpisNegocio = (propKpis as KpisNegocio) ?? crearKpisNegocioVacios();
   const isTrimestre = periodo === "trimestre";
 
   // Factor de escala según período seleccionado (Mes actual vs Q4 FY26 derivado de histórico o dataset)

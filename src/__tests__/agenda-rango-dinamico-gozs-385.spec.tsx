@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { describe, expect, it, beforeEach, vi } from "vitest";
 
@@ -20,7 +21,7 @@ describe("GOZS-385: Coach Studio - Vista de Agenda: Rango Horario Dinámico seg�
   const FECHA_DEMO = new Date("2026-11-05T12:00:00-03:00");
 
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset(FECHA_DEMO);
+    seedClasesStore(FECHA_DEMO);
   });
 
   describe("1. Función calcularRangoHorarioUtil (Cálculo dinámico de franja útil)", () => {

@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, beforeEach, vi } from "vitest";
@@ -59,8 +60,8 @@ import {
 import {
   DEMO_GIMNASIO,
   DEMO_KPIS_NEGOCIO,
-} from "@/services/coach-demo-dataset";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+} from "@/__tests__/fixtures/coach-demo-dataset";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -117,7 +118,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     vi.clearAllMocks();
     mockPathname = "/studio";
     useChatStore.getState().resetToDefaults();
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       selectedAlumnoId: null,
       chatAlumnoId: null,
@@ -261,7 +262,24 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
 
     it("GIVEN el bloque 'Para revisar hoy' THEN prioriza molestias articulares sobre cuotas vencidas", () => {
-      const html = renderToStaticMarkup(<ParaRevisarHoy onSelectAlumno={vi.fn()} />);
+      const html = renderToStaticMarkup(
+        <ParaRevisarHoy
+          molestias={[
+            {
+              id: "mol-stage3-1",
+              alumnoId: "a-1",
+              alumnoNombre: "Cecilia Godoy",
+              zonaArticular: "Rodilla",
+              ejercicioNombre: "Sentadilla",
+              eva: 8,
+              severidad: "CRITICA",
+              esSintomaAlarma: true,
+              fecha: "Hoy, 10:45",
+            },
+          ]}
+          onSelectAlumno={vi.fn()}
+        />
+      );
 
       expect(html).toContain('data-testid="para-revisar-hoy-container"');
       // Contiene items de molestia y items de cuota
@@ -277,6 +295,20 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     it("GIVEN el bloque 'Clases de hoy' THEN visualiza cupos de clases y atajos de contacto para atletas en riesgo", () => {
       const html = renderToStaticMarkup(
         <ClasesHoyAtajosChat
+          clases={[
+            {
+              id: "clase-stage3-1",
+              horario_id: null,
+              actividad: "FUNCIONAL",
+              inicio: "2026-11-02T18:00:00-03:00",
+              duracion_minutos: 60,
+              capacidad: 10,
+              estado: "PROGRAMADA",
+              motivo_cancelacion: null,
+              created_at: "2026-11-01T10:00:00Z",
+              updated_at: "2026-11-01T10:00:00Z",
+            },
+          ]}
           fechaReferencia="2026-11-02T12:00:00-03:00"
           alumnosSinEntrenar={[{ id: "a-1", nombreCompleto: "Juan Pérez" }]}
           onOpenChat={vi.fn()}

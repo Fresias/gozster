@@ -8,7 +8,7 @@ import {
 } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones del alumno", () => {
   const coachStudioViewPath = path.resolve(

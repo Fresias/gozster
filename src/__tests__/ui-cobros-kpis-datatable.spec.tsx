@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,7 @@ describe("GOZS-384: Coach Studio - Vista de Cobros (KPIs Superiores y DataTable 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(FECHA_FIJA_COBROS);
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   afterEach(() => {

@@ -3,12 +3,6 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
 import { supabase } from "@/lib/supabase/client";
 import type { EstadoConversacion } from "@/types/database.types";
-import {
-  MOCK_ALUMNOS,
-  MOCK_COACH_FELIX_ID,
-  MOCK_COACH_PRINCIPAL_ID,
-  MOCK_STAFF_COACHES,
-} from "@/services/coach-mock-data";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
 export interface ChatSender {
@@ -49,14 +43,14 @@ export interface ChatConversation {
 }
 
 export const STAFF_COACH_PRINCIPAL: ChatSender = {
-  id: MOCK_COACH_PRINCIPAL_ID,
+  id: "00000000-0000-4000-8000-000000000001",
   nombre: "Coach Principal",
   rol: "ENTRENADOR",
   esStaff: true,
 };
 
 export const STAFF_COACH_FELIX: ChatSender = {
-  id: MOCK_COACH_FELIX_ID,
+  id: "00000000-0000-4000-8000-000000000002",
   nombre: "Félix",
   rol: "ENTRENADOR",
   esStaff: true,
@@ -207,10 +201,8 @@ export const useChatStore = create<ChatStoreState>()(
           return conversations[alumnoId];
         }
 
-        const esMockAlumno = MOCK_ALUMNOS.some((a) => a.id === alumnoId);
-        const esReal = !esMockAlumno && isUuid(alumnoId);
-        const alumno = !esReal ? MOCK_ALUMNOS.find((a) => a.id === alumnoId) : undefined;
-        const resolvedNombre = alumnoNombre || alumno?.nombre_completo || "Atleta";
+        const esReal = isUuid(alumnoId);
+        const resolvedNombre = alumnoNombre || "Atleta";
 
         const newConv: ChatConversation = {
           id: esReal ? `conv-${alumnoId.slice(0, 8)}` : `conv-${alumnoId}`,
@@ -220,7 +212,7 @@ export const useChatStore = create<ChatStoreState>()(
           updated_at: new Date().toISOString(),
           mensajes: [],
           unreadCount: 0,
-          responsable_id: esReal ? null : MOCK_COACH_PRINCIPAL_ID,
+          responsable_id: esReal ? null : STAFF_COACH_PRINCIPAL.id,
           responsable_nombre: esReal ? null : "Coach Principal",
           estado: "ABIERTA",
         };
@@ -403,8 +395,7 @@ export const useChatStore = create<ChatStoreState>()(
 
         const targetCoach =
           get().staffCoaches.find((c) => c.id === nuevoResponsableId) ||
-          AVAILABLE_COACH_SENDERS.find((c) => c.id === nuevoResponsableId) ||
-          MOCK_STAFF_COACHES.find((c) => c.id === nuevoResponsableId);
+          AVAILABLE_COACH_SENDERS.find((c) => c.id === nuevoResponsableId);
         const nuevoNombre = targetCoach
           ? (targetCoach as any).nombre_completo ||
             (targetCoach as any).nombre ||
@@ -561,16 +552,14 @@ export const useChatStore = create<ChatStoreState>()(
               const existing = nextConversations[c.alumno_id];
               const responsable =
                 state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
-                AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id) ||
-                MOCK_STAFF_COACHES.find((coach) => coach.id === c.responsable_id);
+                AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
               const msgs: ChatMessage[] = (c.mensajes || [])
                 .map((m: any) => {
                   const senderCoach =
                     state.staffCoaches.find((coach) => coach.id === m.remitente_id) ||
                     AVAILABLE_COACH_SENDERS.find(
                       (coach) => coach.id === m.remitente_id,
-                    ) ||
-                    MOCK_STAFF_COACHES.find((coach) => coach.id === m.remitente_id);
+                    );
                   const esStaff = m.remitente_id !== c.alumno_id;
                   return {
                     id: m.id,
@@ -658,8 +647,8 @@ export const useChatStore = create<ChatStoreState>()(
               const [keyAlumnoId, conv] = currentEntry;
               const esStaff = row.remitente_id !== conv.alumno_id;
               const senderCoach =
-                AVAILABLE_COACH_SENDERS.find((c) => c.id === row.remitente_id) ||
-                MOCK_STAFF_COACHES.find((c) => c.id === row.remitente_id);
+                get().staffCoaches.find((c) => c.id === row.remitente_id) ||
+                AVAILABLE_COACH_SENDERS.find((c) => c.id === row.remitente_id);
 
               const realtimeMsg: ChatMessage = {
                 id: row.id,

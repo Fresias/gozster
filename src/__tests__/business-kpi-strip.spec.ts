@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
-import { DEMO_GIMNASIO, DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
+import { DEMO_GIMNASIO, DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 const read = (p: string) => fs.readFileSync(path.resolve(__dirname, p), "utf-8");
 const view = read("../components/coach/coach-studio-view.tsx");
@@ -17,8 +17,8 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
 
   it("el click despliega la tabla y aplica el filtro", () => {
     expect(view).toMatch(/setIsAlumnosExpanded\(true\);\s*setSinEntrenarFilter\(true\);/);
-    expect(view).toContain("!sinEntrenarFilter || DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids.includes(a.id)");
-    expect(view).toContain("sin_entrenar_7d_ids.includes(a.id)");
+    expect(view).toContain("!sinEntrenarFilter || (kpis.sin_entrenar_7d_ids ?? []).includes(a.id)");
+    expect(view).toContain("sin_entrenar_7d_ids");
     expect(view).toContain("Sin entrenar +7 días");
   });
 
