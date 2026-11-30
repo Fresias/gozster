@@ -2508,3 +2508,59 @@ describe("fs.protected en shell: redirección hacia la ruta, no menciones en tex
     expect(evaluateRules({ kind: "shell", command: cmd }, { repoRoot: dir }).allowed).toBe(true);
   });
 });
+
+describe("GOZS-990: defensa en profundidad contra rechazos (outcome: rejected / promoted: false) en evaluateMerge", () => {
+  const project = {
+    name: "demo",
+    issue_prefix: "PROJ",
+    gate: "npm test",
+    authorizers: { owner: "Fresias" },
+  };
+  const ownerEvents = [
+    { event: "labeled", label: "harness-authorized", actor: "Fresias", created_at: "2026-11-30T10:00:00Z" },
+  ];
+  const makePr = (extraFiles: string[] = []) => ({
+    headRefName: "chore/990-harness-negative-memory",
+    headRefOid: "abc1234",
+    body: `<!-- harness-seal: ${JSON.stringify({ head: "abc1234", fingerprint: "fp1", gate: "npm test", worktree_clean: true, issue: "PROJ-990" })} -->`,
+    files: [
+      { path: "harness/experience/PROJ-990.jsonl" },
+      { path: "harness-kit/core/scripts/harness-propose.mjs" },
+      ...extraFiles.map((p) => ({ path: p })),
+    ],
+    labels: [{ name: "harness-authorized" }],
+  });
+
+  it("GIVEN lessonText con solo una entrada outcome: rejected WHEN evaluateMerge THEN falla learn: y ppc: (mergeable: false)", () => {
+    const rejectedOnly = JSON.stringify({
+      id: "neg-1",
+      task: "PROJ-990",
+      outcome: "rejected",
+      rejected_by: "contrast",
+      lesson: "Intento fallido no debe pasar merge-check",
+      ppc: { winner_id: "c1", probe_passed: true, promoted: false },
+    }) + "\n";
+
+    const res = evaluateMerge({ pr: makePr(), project, lessonText: rejectedOnly, events: ownerEvents });
+    expect(res.mergeable).toBe(false);
+    expect(res.errors.some((e: string) => e.startsWith("learn:"))).toBe(true);
+    expect(res.errors.some((e: string) => e.startsWith("ppc:"))).toBe(true);
+  });
+
+  it("GIVEN una lección normal y un PPC con promoted: false WHEN evaluateMerge THEN bloquea el merge por falta de PPC promovido válido", () => {
+    const lessonText = [
+      JSON.stringify({ id: "exp-1", task: "PROJ-990", lesson: "Lección normal válida" }),
+      JSON.stringify({
+        id: "exp-2",
+        task: "PROJ-990",
+        lesson: "c1 vs baseline: sin diferencia de comportamiento medible",
+        ppc: { winner_id: "c1", probe_passed: true, promoted: false },
+      }),
+    ].join("\n") + "\n";
+
+    const res = evaluateMerge({ pr: makePr(), project, lessonText, events: ownerEvents });
+    expect(res.mergeable).toBe(false);
+    expect(res.errors.some((e: string) => e.startsWith("learn:"))).toBe(false);
+    expect(res.errors.some((e: string) => e.startsWith("ppc: no Propose-Probe-Compose record"))).toBe(true);
+  });
+});
