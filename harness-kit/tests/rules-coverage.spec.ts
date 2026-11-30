@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { evaluateRules } from "../core/guard/guard-core.mjs";
+import { evaluateRules, isObserveProtected, loadRules, mergeRulesById } from "../core/guard/guard-core.mjs";
 
 // H-11 Parte A — Cobertura por `ruleId` del guard.
 // Criterio de aceptación (Gherkin):
@@ -189,6 +189,36 @@ describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {
     it(`THEN el guard emite ruleId "${id}" al ejercitarlo`, () => {
       const res = evaluateRules(call, { repoRoot: repoRootFor[id] ?? repoRoot });
       expect(res.ruleId).toBe(id);
+    });
+  }
+});
+
+// GOZS-986 (L-003 #1): cada regla que actúa admite `mode: "observe"` salvo la lista cerrada de seguridad.
+describe("GOZS-986: cobertura `observe` por `ruleId`", () => {
+  for (const [id, call] of Object.entries(coverage)) {
+    const protectedRule = isObserveProtected(id);
+    it(`GIVEN "${id}" en mode observe THEN ${protectedRule ? "sigue en enforce" : "observe: true sin actuar"}`, () => {
+      const root = repoRootFor[id] ?? repoRoot;
+      // Sesión nueva por evaluación: remediate.native-read actúa una sola vez por sesión.
+      const withSession = (suffix: string) =>
+        call.raw ? { ...call, raw: { session_id: `observe-${id}-${suffix}-${process.pid}-${Date.now()}` } } : call;
+      const enforced = evaluateRules(withSession("enforce"), { repoRoot: root });
+      if (enforced.allowed !== false && enforced.inject !== true) return; // shell.wait: solo telemetría, no actúa
+      const rules = mergeRulesById(loadRules({ repoRoot: root }), [{ id, mode: "observe" }]);
+      const res = evaluateRules(withSession("observe"), { repoRoot: root, rules });
+      if (protectedRule) {
+        expect(res).toMatchObject({ ruleId: id, allowed: enforced.allowed });
+        expect(res.observe).toBeUndefined();
+      } else if (res.observe) {
+        expect(res).toMatchObject({ ruleId: id, allowed: true, inject: false, observe: true });
+        expect(res.observed).toContain(id);
+      } else {
+        // Sin shadowing: al observar `id`, otra regla enforce posterior actúa sobre la misma llamada
+        // (cat package-lock.json → shell.oversize-cat, AGENTS.md → write.generated, .gemini/ → fs.protected).
+        expect(res.ruleId).not.toBe(id);
+        expect(res.allowed === false || res.inject === true).toBe(true);
+        expect(res.observed).toContain(id);
+      }
     });
   }
 });

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -365,5 +365,26 @@ describe("harness-render: idempotencia y detección de drift (--check)", () => {
     const res = runRender([overlay]);
     expect(res.code).toBe(1);
     expect(res.stderr).toContain("invalid fact in LongTermMEMORY.md");
+  });
+});
+
+describe("GOZS-986: harness-render rechaza observe en reglas de seguridad", () => {
+  it("GIVEN rules.local.json con shell.env-leak en observe THEN --check falla con exit 1 y render avisa", () => {
+    const { overlay } = createTempWorkspace();
+    writeFileSync(
+      path.join(overlay, "rules.local.json"),
+      JSON.stringify([{ id: "shell.env-leak", mode: "observe" }, { id: "shell.sudo", mode: "observe" }]),
+    );
+    // runRender() descarta stderr cuando el exit es 0: el aviso del render se lee con spawnSync.
+    const render = spawnSync(process.execPath, [renderScript, overlay], { encoding: "utf8" });
+    expect(render.status).toBe(0);
+    expect(render.stderr).toContain("harness render warning");
+    expect(render.stderr).toContain("harness/rules.local.json: shell.env-leak");
+    expect(render.stderr).not.toContain("shell.sudo");
+
+    const check = runRender(["--check", overlay]);
+    expect(check.code).toBe(1);
+    expect(check.stderr).toContain("harness check error");
+    expect(check.stderr).toContain("shell.env-leak");
   });
 });

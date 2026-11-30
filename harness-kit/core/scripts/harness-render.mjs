@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { observeViolations } from "../guard/guard-core.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kitDir = path.resolve(here, "..", "..");
@@ -652,8 +653,38 @@ const lockContent = JSON.stringify(lockData, null, 2) + "\n";
 const lockRelPath = path.relative(targetRoot, path.join(overlayDir, "harness.lock")).replace(/\\/g, "/");
 generatedArtifacts.set(lockRelPath, lockContent);
 
+// 4b. Reglas de seguridad marcadas como `observe` (el guard las ignora y siguen en `enforce`)
+function readRuleLayer(file) {
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+const ruleLayers = [
+  ["harness-kit/core/guard/rules.json", path.join(kitDir, "core", "guard", "rules.json")],
+  ["harness/rules.local.json", path.join(overlayDir, "rules.local.json")],
+];
+const adaptersRulesDir = path.join(kitDir, "adapters");
+if (existsSync(adaptersRulesDir)) {
+  for (const entry of readdirSync(adaptersRulesDir, { withFileTypes: true })) {
+    if (entry.isDirectory()) ruleLayers.push([`harness-kit/adapters/${entry.name}/rules.json`, path.join(adaptersRulesDir, entry.name, "rules.json")]);
+  }
+}
+const observeErrors = ruleLayers.flatMap(([label, file]) =>
+  observeViolations(readRuleLayer(file)).map((id) => `${label}: ${id} declara mode "observe" pero es una regla de seguridad (sigue en enforce)`),
+);
+if (observeErrors.length > 0) {
+  process.stderr.write(`${checkMode ? "harness check error" : "harness render warning"}: observe no permitido en reglas de seguridad:
+`);
+  for (const e of observeErrors) process.stderr.write(`  ${e}
+`);
+}
+
 // 5. Modo --check o modo Render
 if (checkMode) {
+  if (observeErrors.length > 0) process.exit(1);
   const drifted = [];
   for (const [relPath, expected] of generatedArtifacts.entries()) {
     const fullPath = path.join(targetRoot, relPath);
