@@ -1,0 +1,6 @@
+it.skip("win32 symlink quirk", () => {}); // harness-allow: condicion de plataforma documentada
+test.only("manual debug harness", () => {}); // harness-allow: condicion de plataforma documentada
+await page.waitForTimeout(500); // harness-allow: condicion de plataforma documentada
+await new Promise((resolve) => setTimeout(resolve, 250)); // harness-allow: condicion de plataforma documentada
+test.describe.configure({ retries: 2 }); // harness-allow: condicion de plataforma documentada
+const specConfig = { retries: 3 }; // harness-allow: condicion de plataforma documentada

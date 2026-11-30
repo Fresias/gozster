@@ -76,6 +76,7 @@ El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca es
 <!-- BEGIN GENERATED:HELPER_SCRIPTS -->
 ## Helper scripts (run via bash)
 
+- `harness-kit/core/scripts/harness-claim-check.mjs`: Detects weakened tests (.skip/.only/.todo/.fixme/retries) and arbitrary sleeps in added test lines.
 - `harness-kit/core/scripts/harness-compose.mjs`: Evaluates probe traces, selects the winning harness and updates experience library.
 - `harness-kit/core/scripts/harness-context.mjs`: Task orientation in one read-only call: branch, issue, PR, related lessons, latest migration and scope.
 - `harness-kit/core/scripts/harness-contrast.mjs`: Contrasts candidate harness probe reports and selects winning configuration (Harness²).
