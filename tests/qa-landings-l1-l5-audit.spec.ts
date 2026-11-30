@@ -6,7 +6,7 @@ import path from "node:path";
 import HomePage from "../src/app/page";
 import EntrenadoresPage from "../src/app/entrenadores/page";
 import { MICRO_LABEL, CONTAINER, SECCION, LandingFooter } from "../src/components/landing/kit";
-import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "./strength-metrics.spec";
+import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "../src/lib/strength-metrics";
 
 const repoRoot = path.resolve(__dirname, "..");
 const leer = (rel: string) => fs.readFileSync(path.resolve(repoRoot, rel), "utf-8");

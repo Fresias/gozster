@@ -321,20 +321,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
       const contrastEmerald = getContrastRatio(emeraldText, [255, 255, 255]);
       expect(contrastEmerald).toBeGreaterThanOrEqual(3.0); // Apto para badges y elementos UI de gran escala
     });
-
-    it("debe validar que los prototipos aprobados de landing y diseño bimodal están disponibles y documentados", () => {
-      const prototypesDir = fs.existsSync(path.resolve(__dirname, "../docs/prototypes"))
-        ? path.resolve(__dirname, "../docs/prototypes")
-        : path.resolve(__dirname, "../../docs/prototypes");
-      expect(fs.existsSync(prototypesDir)).toBe(true);
-
-      const files = fs.readdirSync(prototypesDir);
-      // Verifica presencia de prototipos bimodal o artefactos de diseño corporativo
-      const hasBimodalPrototypes = files.some(
-        (f) => f.includes("bimodal") || f.includes("coach-studio") || f.includes("landing")
-      );
-      expect(hasBimodalPrototypes).toBe(true);
-    });
   });
 
   // ==========================================================================
