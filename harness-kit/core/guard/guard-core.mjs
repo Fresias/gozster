@@ -38,38 +38,48 @@ export function findRepoRoot(startDir = process.cwd()) {
 }
 
 /**
- * Security rules that never run in `observe`: a `mode: "observe"` on them is ignored (stays `enforce`)
- * and `harness-render.mjs --check` reports it. Entries ending in `.*` match the whole family.
+ * Closed allowlist of rules that may run in `mode: "observe"`.
+ * Fail-closed: any rule outside this list (present or future) stays `enforce`,
+ * and `harness-render.mjs --check` rejects `mode: "observe"` on it.
+ * Entries ending in `.*` match the whole family.
  */
-export const OBSERVE_PROTECTED_RULES = Object.freeze([
-  "git.*",
-  "shell.rm-rf",
-  "shell.env-leak",
-  "fs.*",
-  "read.sensitive",
-  "pr.requires-seal",
-  "pr.merge-check",
-  "repo.protection-locked",
-  "harness.authorized-only",
-  "multica.daemon-protect",
+export const OBSERVE_ALLOWED_RULES = Object.freeze([
+  "remediate.*",
+  "multica.comment-bounded",
+  "multica.issue-bounded",
+  "multica.search-bounded",
+  "read.oversize",
+  "shell.oversize-cat",
+  "shell.cat-lockfile",
+  "shell.polling",
+  "db.migration-test-reminder",
+  "post.outside-scope",
+  "multica.prefer-helper",
+  "multica.agent-list",
+  "multica.prefer-ctx",
+  "shell.native-read",
+  "gh.prefer-pr-status",
+  "shell.redundant-cd",
+  "guard.circuit-breaker",
 ]);
 
-/** True when `ruleId` belongs to the closed security list (`OBSERVE_PROTECTED_RULES`). */
-export function isObserveProtected(ruleId) {
+/** True when `ruleId` belongs to the closed observe allowlist (`OBSERVE_ALLOWED_RULES`). */
+export function isObserveAllowed(ruleId) {
   const id = String(ruleId || "");
-  return OBSERVE_PROTECTED_RULES.some((p) => (p.endsWith(".*") ? id.startsWith(p.slice(0, -1)) : id === p));
+  if (!id) return false;
+  return OBSERVE_ALLOWED_RULES.some((p) => (p.endsWith(".*") ? id.startsWith(p.slice(0, -1)) : id === p));
 }
 
-/** Rules that declare `mode: "observe"` but sit on the closed security list (ignored by the guard). */
+/** Rules that declare `mode: "observe"` outside `OBSERVE_ALLOWED_RULES` (ignored by the guard; fail-closed to `enforce`). */
 export function observeViolations(rules) {
   return (Array.isArray(rules) ? rules : [])
-    .filter((r) => r && r.mode === "observe" && isObserveProtected(r.id))
-    .map((r) => r.id);
+    .filter((r) => r && r.mode === "observe" && !isObserveAllowed(r.id))
+    .map((r) => r.id || "(sin id)");
 }
 
-/** Effective mode of a rule id: `observe` only when declared and not protected; `enforce` otherwise. */
+/** Effective mode of a rule id: `observe` only when declared AND in `OBSERVE_ALLOWED_RULES`; `enforce` otherwise. */
 export function ruleMode(ruleId, rules) {
-  if (!ruleId || isObserveProtected(ruleId)) return "enforce";
+  if (!ruleId || !isObserveAllowed(ruleId)) return "enforce";
   const rule = (Array.isArray(rules) ? rules : []).find((r) => r && r.id === ruleId);
   return rule?.mode === "observe" ? "observe" : "enforce";
 }
@@ -237,7 +247,7 @@ function evaluateSearch(call, repoRoot) {
   const target = call.filePath || "";
   if (!target) return { allowed: true };
 
-  if (isInstalledGuardPath(target) && !skipped("read.guard-installed")) {
+  if (isInstalledGuardPath(target)) {
     return {
       allowed: false,
       ruleId: "read.guard-installed",
@@ -256,7 +266,7 @@ function evaluateSearch(call, repoRoot) {
 
 /** Evaluate read requests. */
 function evaluateRead(call, options, repoRoot) {
-  if (isInstalledGuardPath(call.filePath) && !skipped("read.guard-installed")) {
+  if (isInstalledGuardPath(call.filePath)) {
     return {
       allowed: false,
       ruleId: "read.guard-installed",
@@ -297,7 +307,7 @@ function evaluateRead(call, options, repoRoot) {
 function evaluateReadMany(call, repoRoot) {
   if (Array.isArray(call.paths)) {
     for (const p of call.paths) {
-      if (isInstalledGuardPath(p) && !skipped("read.guard-installed")) {
+      if (isInstalledGuardPath(p)) {
         return {
           allowed: false,
           ruleId: "read.guard-installed",
@@ -2335,7 +2345,6 @@ function evaluateShell(call, repoRoot, depth = 0) {
 
   // Reading installed guard in shell
   if (
-    !skipped("read.guard-installed") &&
     /(\.claude[/\\]hooks([/\\]|$)|\.gemini[/\\]config[/\\]hooks\.json)/i.test(cmd) &&
     (/(^|[^a-zA-Z0-9_-])(cat|type|Get-Content|gc|head|tail|less|more|grep|rg|Select-String|sls|findstr)(\s|$)/i.test(cmd) ||
       /\[IO\.File\]::ReadAll|readFileSync/i.test(cmd) ||
@@ -2494,7 +2503,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
   }
 
   // curl|wget pipe to shell
-  if (/(curl|wget)[^|]*\|\s*(sudo\s+)?(sh|bash|zsh)/i.test(cmd) && !skipped("shell.pipe-to-shell")) {
+  if (/(curl|wget)[^|]*\|\s*(sudo\s+)?(sh|bash|zsh)/i.test(cmd)) {
     return {
       allowed: false,
       ruleId: "shell.pipe-to-shell",
@@ -2503,7 +2512,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
   }
 
   // sudo (enforced in every runtime, not only Claude's permissions.deny)
-  if (/(^|[;&|(`])\s*sudo(\s|$)/.test(cmd) && !skipped("shell.sudo")) {
+  if (/(^|[;&|(`])\s*sudo(\s|$)/.test(cmd)) {
     return {
       allowed: false,
       ruleId: "shell.sudo",
@@ -2646,7 +2655,7 @@ function evaluateWrite(call, repoRoot) {
   const norm = path.posix.normalize(target.replace(/\\/g, "/"));
 
   // Protect AGENTS.md
-  if ((norm === "AGENTS.md" || norm.endsWith("/AGENTS.md")) && !skipped("harness.agents-render")) {
+  if (norm === "AGENTS.md" || norm.endsWith("/AGENTS.md")) {
     return {
       allowed: false,
       ruleId: "harness.agents-render",
@@ -2656,7 +2665,7 @@ function evaluateWrite(call, repoRoot) {
   }
 
   // Append-only on supabase/migrations/
-  if (norm.includes("supabase/migrations/") && !skipped("db.append-only")) {
+  if (norm.includes("supabase/migrations/")) {
     const resolved = path.isAbsolute(target)
       ? target
       : path.resolve(repoRoot, target);
@@ -2692,7 +2701,7 @@ function evaluateWrite(call, repoRoot) {
   const resolved = path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(repoRoot, expanded);
   const rel = path.relative(path.resolve(repoRoot), resolved).replace(/\\/g, "/");
   const insideRepo = isPathInsideRepo(target, repoRoot);
-  if (insideRepo && generatedArtifacts(repoRoot).has(rel) && !skipped("write.generated")) {
+  if (insideRepo && generatedArtifacts(repoRoot).has(rel)) {
     return {
       allowed: false,
       ruleId: "write.generated",
@@ -2871,7 +2880,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
   }
 
   // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
-  const nativeRead = evaluateNativeRead(normalizedCall, repoRoot);
+  const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
   if (nativeRead) return nativeRead;
 
   return { allowed: true, inject: false };
@@ -3000,11 +3009,14 @@ function claimSessionMarker(name, normalizedCall, repoRoot) {
   }
 }
 
-/** remediate.native-read: Claude Code only (post injection), at most once per session. */
-function evaluateNativeRead(normalizedCall, repoRoot) {
+/** remediate.native-read: Claude Code only (post injection), at most once per session (unless in observe). */
+function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code") return null;
   const kind = classifyNativeRead(normalizedCall.command, repoRoot, normalizedCall.cwd);
-  if (!kind || skipped("remediate.native-read") || !claimSessionMarker("native-read", normalizedCall, repoRoot)) return null;
+  if (!kind || skipped("remediate.native-read")) return null;
+  if (ruleMode("remediate.native-read", rules) !== "observe" && !claimSessionMarker("native-read", normalizedCall, repoRoot)) {
+    return null;
+  }
   return {
     allowed: true,
     inject: true,

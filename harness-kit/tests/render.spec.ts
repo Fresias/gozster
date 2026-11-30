@@ -368,23 +368,49 @@ describe("harness-render: idempotencia y detección de drift (--check)", () => {
   });
 });
 
-describe("GOZS-986: harness-render rechaza observe en reglas de seguridad", () => {
-  it("GIVEN rules.local.json con shell.env-leak en observe THEN --check falla con exit 1 y render avisa", () => {
+describe("GOZS-986: harness-render valida allowlist cerrada OBSERVE_ALLOWED_RULES", () => {
+  it("GIVEN rules.local.json con shell.env-leak y shell.sudo en observe THEN --check falla con exit 1 y render avisa para ambas", () => {
     const { overlay } = createTempWorkspace();
     writeFileSync(
       path.join(overlay, "rules.local.json"),
-      JSON.stringify([{ id: "shell.env-leak", mode: "observe" }, { id: "shell.sudo", mode: "observe" }]),
+      JSON.stringify([
+        { id: "shell.env-leak", mode: "observe" },
+        { id: "shell.sudo", mode: "observe" },
+        { id: "shell.polling", mode: "observe" },
+      ]),
     );
     // runRender() descarta stderr cuando el exit es 0: el aviso del render se lee con spawnSync.
     const render = spawnSync(process.execPath, [renderScript, overlay], { encoding: "utf8" });
     expect(render.status).toBe(0);
     expect(render.stderr).toContain("harness render warning");
     expect(render.stderr).toContain("harness/rules.local.json: shell.env-leak");
-    expect(render.stderr).not.toContain("shell.sudo");
+    expect(render.stderr).toContain("harness/rules.local.json: shell.sudo");
+    expect(render.stderr).not.toContain("shell.polling");
 
     const check = runRender(["--check", overlay]);
     expect(check.code).toBe(1);
     expect(check.stderr).toContain("harness check error");
     expect(check.stderr).toContain("shell.env-leak");
+    expect(check.stderr).toContain("shell.sudo");
+    expect(check.stderr).not.toContain("shell.polling");
+  });
+
+  it("GIVEN rules.local.json solo con reglas de OBSERVE_ALLOWED_RULES en observe THEN render sin aviso y --check pasa con exit 0", () => {
+    const { overlay } = createTempWorkspace();
+    writeFileSync(
+      path.join(overlay, "rules.local.json"),
+      JSON.stringify([
+        { id: "shell.polling", mode: "observe" },
+        { id: "remediate.native-read", mode: "observe" },
+        { id: "multica.prefer-helper", mode: "observe" },
+      ]),
+    );
+    const render = spawnSync(process.execPath, [renderScript, overlay], { encoding: "utf8" });
+    expect(render.status).toBe(0);
+    expect(render.stderr).not.toContain("harness render warning");
+
+    const check = runRender(["--check", overlay]);
+    expect(check.code).toBe(0);
+    expect(check.stdout).toContain("harness check OK");
   });
 });

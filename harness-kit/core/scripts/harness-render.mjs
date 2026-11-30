@@ -653,7 +653,7 @@ const lockContent = JSON.stringify(lockData, null, 2) + "\n";
 const lockRelPath = path.relative(targetRoot, path.join(overlayDir, "harness.lock")).replace(/\\/g, "/");
 generatedArtifacts.set(lockRelPath, lockContent);
 
-// 4b. Reglas de seguridad marcadas como `observe` (el guard las ignora y siguen en `enforce`)
+// 4b. Reglas fuera de la allowlist marcadas como `observe` (el guard las ignora y siguen en `enforce`)
 function readRuleLayer(file) {
   try {
     const data = JSON.parse(readFileSync(file, "utf8"));
@@ -673,13 +673,13 @@ if (existsSync(adaptersRulesDir)) {
   }
 }
 const observeErrors = ruleLayers.flatMap(([label, file]) =>
-  observeViolations(readRuleLayer(file)).map((id) => `${label}: ${id} declara mode "observe" pero es una regla de seguridad (sigue en enforce)`),
+  observeViolations(readRuleLayer(file)).map(
+    (id) => `${label}: ${id} declara mode "observe" pero no está en OBSERVE_ALLOWED_RULES (sigue en enforce)`,
+  ),
 );
 if (observeErrors.length > 0) {
-  process.stderr.write(`${checkMode ? "harness check error" : "harness render warning"}: observe no permitido en reglas de seguridad:
-`);
-  for (const e of observeErrors) process.stderr.write(`  ${e}
-`);
+  process.stderr.write(`${checkMode ? "harness check error" : "harness render warning"}: observe no permitido fuera de OBSERVE_ALLOWED_RULES:\n`);
+  for (const e of observeErrors) process.stderr.write(`  ${e}\n`);
 }
 
 // 5. Modo --check o modo Render
