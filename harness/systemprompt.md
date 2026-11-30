@@ -4,7 +4,7 @@
 GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) con Supabase, Zustand y Next.js 15.
 
 ## Verified Commands & Gate
-- `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`, `npm run seed:mynter`.
+- `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
 - Gate: `npm test && npm run typecheck && npm run lint && npm run build`.
 
 ## Governance & Roles
