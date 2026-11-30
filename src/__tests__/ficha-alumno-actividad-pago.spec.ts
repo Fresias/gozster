@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -7,12 +8,12 @@ import {
   derivarMontoSuscripcion,
 } from "@/lib/alumno-ficha";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { DEMO_ALUMNOS_CLASES, DEMO_CONTRATACIONES_CLASES } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS_CLASES, DEMO_CONTRATACIONES_CLASES } from "@/__tests__/fixtures/coach-demo-dataset";
 import type { Contratacion, Perfil, PlanEntrenamiento } from "@/types/database.types";
 
 describe("FE Studio: Ficha del alumno con actividad, frecuencia, estado de pago y registro de pago (GOZS-247)", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("1. Derivación de Actividad y Frecuencia: Funcional, Boxeo, Pase libre y Rutina", () => {

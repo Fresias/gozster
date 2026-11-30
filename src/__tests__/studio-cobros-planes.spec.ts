@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import {
@@ -20,7 +21,7 @@ function getFechaRelativa(dias: number): string {
 
 describe("FE Studio/cobros: creación y modificación de planes con vigencia futura (GOZS-255)", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("Criterio 1: Reglas de validación de fecha de vigencia (solo posterior a hoy)", () => {

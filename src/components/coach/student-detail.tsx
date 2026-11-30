@@ -1,4 +1,4 @@
-import { type HistoricalLoadEntry, MOCK_HISTORIAL_CARGAS, LUCAS_2_MONTHS_HISTORIAL } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import { TrendingUp } from "@/components/athlete/icons";
@@ -63,7 +63,6 @@ import {
   STAFF_COACH_FELIX,
   useChatStore,
 } from "@/store/use-chat-store";
-import { DEMO_CRITICAL_ALERTS } from "@/services/coach-demo-dataset";
 import { StudentPainAlerts } from "@/components/coach/student-pain-alerts";
 import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
 import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
@@ -340,18 +339,7 @@ export function StudentDetail({
   const [transferSuccess, setTransferSuccess] = React.useState<string | null>(null);
   const [transferError, setTransferError] = React.useState<string | null>(null);
 
-  const chatActivePainAlert = React.useMemo(() => {
-    if (isLiveStudent) {
-      return undefined;
-    }
-    return DEMO_CRITICAL_ALERTS.find(
-      (a) =>
-        !a.resolved &&
-        (a.alumnoId === alumno.id ||
-          a.alumnoNombre.toLowerCase() ===
-            alumno.nombre_completo.toLowerCase()),
-    );
-  }, [isLiveStudent, alumno.id, alumno.nombre_completo]);
+  const chatActivePainAlert = React.useMemo<CriticalAlert | undefined>(() => undefined, []);
 
   const handleTransferirConversacion = async () => {
     setIsTransferring(true);
@@ -391,44 +379,9 @@ export function StudentDetail({
     alumno.nivel_vista_alumno ?? "SIMPLE",
   );
 
-  const demoCuestionarioLucas: AlumnoCuestionarioInicial = React.useMemo(() => ({
-    id: "cuestionario-lucas",
-    alumno_id: alumno.id,
-    objetivo_principal: "Hipertrofia / Ganancia Muscular y Fuerza Base",
-    experiencia_previa: "Intermedio (2 años entrenando en sala de musculación)",
-    dias_disponibles_semana: 4,
-    equipamiento_disponible: "Gimnasio comercial completo (Barras, Mancuernas, Máquinas)",
-    molestias_o_lesiones_previas: "Molestia ocasional en hombro anterior derecho en press plano pesado.",
-    respuestas_extra: {
-      comentarios: "Busco progresar cargas en banca y sentadilla sin comprometer la articulación del hombro.",
-      suplementacion: "Creatina monohidrato 5g/día y proteína de suero.",
-      cirugias_previas: "Ninguna",
-    },
-    completado_at: "2026-09-02T15:00:00Z",
-    created_at: "2026-09-02T15:00:00Z",
-    updated_at: "2026-09-02T15:00:00Z",
-  }), [alumno.id]);
-
-  const isLucasStudent = React.useMemo(() => {
-    if (isLiveStudent) {
-      return false;
-    }
-    return (
-      alumno.id.includes("lucas") ||
-      alumno.id === "a1111111-1111-4111-8111-111111111101"
-    );
-  }, [isLiveStudent, alumno.id]);
-
   const effectiveHistorialCargas = React.useMemo(() => {
-    if (historialCargas && historialCargas.length > 0) return historialCargas;
-    if (isLiveStudent) {
-      return [];
-    }
-    if (isLucasStudent) {
-      return LUCAS_2_MONTHS_HISTORIAL;
-    }
-    return MOCK_HISTORIAL_CARGAS[alumno.id] ?? [];
-  }, [historialCargas, isLiveStudent, isLucasStudent, alumno.id]);
+    return historialCargas && historialCargas.length > 0 ? historialCargas : [];
+  }, [historialCargas]);
 
   // Feed de actividad con datos del alumno (sin eventos de ejemplo): sesiones registradas + dolor reportado
   const activityFeedItems = React.useMemo<ActivityFeedItem[]>(() => {
@@ -481,7 +434,7 @@ export function StudentDetail({
   }, [effectiveHistorialCargas, chatActivePainAlert]);
 
   const [cuestionario, setCuestionario] = React.useState<AlumnoCuestionarioInicial | null>(
-    cuestionarioProp ?? (isLucasStudent ? demoCuestionarioLucas : null),
+    cuestionarioProp ?? null,
   );
   const [cuestionarioError, setCuestionarioError] = React.useState<string | null>(null);
   const [recargaCuestionario, setRecargaCuestionario] = React.useState(0);
@@ -510,10 +463,6 @@ export function StudentDetail({
     // G12: con alumno real, un fallo de lectura no se disfraza de "cuestionario pendiente".
     function marcarFalloCuestionario(error: unknown) {
       if (!isMounted) return;
-      if (isLucasStudent) {
-        setCuestionario(demoCuestionarioLucas);
-        return;
-      }
       const mensaje = "No pudimos cargar el cuestionario inicial del alumno.";
       setCuestionario(null);
       setCuestionarioError(mensaje);
@@ -527,9 +476,6 @@ export function StudentDetail({
     async function loadCuestionario() {
       try {
         if (!supabase) {
-          if (isMounted && isLucasStudent) {
-            setCuestionario(demoCuestionarioLucas);
-          }
           return;
         }
         const { data, error } = await supabase
@@ -545,8 +491,6 @@ export function StudentDetail({
         setCuestionarioError(null);
         if (data) {
           setCuestionario(data as AlumnoCuestionarioInicial);
-        } else if (isLucasStudent) {
-          setCuestionario(demoCuestionarioLucas);
         }
       } catch (e) {
         marcarFalloCuestionario(e);
@@ -556,7 +500,7 @@ export function StudentDetail({
     return () => {
       isMounted = false;
     };
-  }, [alumno.id, cuestionarioProp, isLucasStudent, demoCuestionarioLucas, recargaCuestionario]);
+  }, [alumno.id, cuestionarioProp, recargaCuestionario]);
 
   // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
   // cliente del coach (RLS lo permite) y arma el modelo con la función pura.

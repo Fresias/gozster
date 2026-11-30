@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -54,7 +55,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
 
   beforeEach(() => {
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
-    useClasesStore.getState().resetDemoDataset(FECHA_DEMO);
+    seedClasesStore(FECHA_DEMO);
   });
 
   afterEach(() => {

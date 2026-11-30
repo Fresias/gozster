@@ -11,7 +11,7 @@ import {
   IslaAdministrativa,
   IslaCardShell,
 } from "@/components/coach/student-detail/islas";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 import type { Perfil } from "@/types/database.types";
 
 /**

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { IslaRoutineWorkbench } from "@/components/coach/student-detail/islas/isla-routine-workbench";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 describe("GOZS-383: Coach Studio - Ficha de Alumno: Isla de Rutina Actual (Tabs, Tabla y Dolor Activo)", () => {
   const mockRutina: PlanEntrenamiento = {

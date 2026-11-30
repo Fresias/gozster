@@ -1,10 +1,11 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { computeAnchoredRenewalDate } from "@/lib/contrataciones";
 
 describe("Panel de Cobros en Coach Studio (GOZS-184 / GH #181)", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("Cálculo de métricas del mes e inicialización", () => {

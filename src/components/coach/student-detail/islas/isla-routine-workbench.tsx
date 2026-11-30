@@ -2,13 +2,12 @@
 
 import * as React from "react";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dumbbell, ArrowRightLeft, LinkIcon } from "@/components/coach/icons";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
-import { DEMO_CRITICAL_ALERTS } from "@/services/coach-demo-dataset";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 export interface IslaRoutineWorkbenchProps {
@@ -259,25 +258,9 @@ export function IslaRoutineWorkbench({
         if (found) return found;
       }
 
-      if (isLiveDatabase || isUuidAlumno) {
-        return null;
-      }
-
-      const demoMatch = DEMO_CRITICAL_ALERTS.find((a) => {
-        if (a.resolved) return false;
-        const matchesStudent =
-          (effectiveAlumnoId && a.alumnoId === effectiveAlumnoId) ||
-          (effectiveAlumnoNombre &&
-            a.alumnoNombre.toLowerCase().includes(effectiveAlumnoNombre.toLowerCase()));
-        if (!matchesStudent) return false;
-        const aName = (a.ejercicioNombre || "").toLowerCase().trim();
-        const eName = (ejercicioInfo?.nombre || "").toLowerCase().trim();
-        return aName && eName && (aName.includes(eName) || eName.includes(aName));
-      });
-
-      return demoMatch || null;
+      return null;
     },
-    [alertasDolor, effectiveAlumnoId, effectiveAlumnoNombre, isLiveDatabase, isUuidAlumno]
+    [alertasDolor]
   );
 
   const hasAnyPainInPlan = React.useMemo(() => {

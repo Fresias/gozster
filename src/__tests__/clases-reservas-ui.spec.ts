@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -10,7 +11,7 @@ import {
   DEMO_COACH_LUCIA,
   DEMO_CONTRATACIONES_CLASES,
   DEMO_PLANES_MEMBRESIA,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 
 const readSource = (relPath: string) => fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
 
@@ -25,7 +26,7 @@ describe("Persistencia del store de clases (#113 / GH #122)", () => {
 describe("Flujos de reserva sobre el dataset demo (Gherkin GH #122)", () => {
   beforeEach(() => {
     useOfflineQueueStore.setState({ isOnline: true });
-    useClasesStore.getState().resetDemoDataset();
+    seedClasesStore();
   });
 
   it("GIVEN Valentina (Funcional 2x) WHEN reserva una clase Funcional con cupo THEN queda Anotado, cupo baja en 1 y contador marca 1 de 2", async () => {

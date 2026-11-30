@@ -32,7 +32,7 @@ import type {
   RegistroSerie,
   RegistroSesion,
 } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
 import { ultimaVezDeEjercicio, type SerieHistorica, type UltimaVezEjercicio } from "@/lib/historial-ejercicio";
 import {

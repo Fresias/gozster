@@ -17,17 +17,7 @@ import {
   computeAnchoredRenewalDate,
   derivarContratacionDesdePerfil,
 } from "@/lib/contrataciones";
-import {
-  MOCK_ALUMNOS,
-  MOCK_ALUMNO_ACTIVIDADES,
-  MOCK_DIAS,
-  MOCK_EJERCICIOS,
-  MOCK_EJERCICIOS_RUTINA,
-  MOCK_HISTORIAL_CARGAS,
-  MOCK_PLANES,
-  MOCK_PROFESOR_ID,
-  type HistoricalLoadEntry,
-} from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import {
   type FiltroActividad,
   obtenerActividadesAlumno,
@@ -43,11 +33,6 @@ import {
   renovarContratacionRpc,
 } from "@/services/contrataciones-service";
 import { esUuid } from "@/lib/athlete/uuid";
-import {
-  DEMO_CONTRATACIONES_CLASES,
-  DEMO_ALUMNO_ACTIVIDADES,
-  DEMO_PLANES_MEMBRESIA,
-} from "@/services/coach-demo-dataset";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
 import {
@@ -144,7 +129,6 @@ interface CoachStudioState {
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
   planesError: string | null;
   loadLiveSupabaseData: () => Promise<void>;
-  resetDemoDataset: () => void;
 
   // Actions
   selectAlumno: (alumnoId: string | null) => void;
@@ -287,49 +271,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     isLiveDatabase: false,
     datasetError: null,
     planesError: null,
-
-    resetDemoDataset: () => {
-      set({
-        alumnos: MOCK_ALUMNOS,
-        planes: MOCK_PLANES,
-        dias: MOCK_DIAS,
-        ejerciciosEnRutina: MOCK_EJERCICIOS_RUTINA,
-        ejercicios: MOCK_EJERCICIOS,
-        historialCargas: MOCK_HISTORIAL_CARGAS,
-        contrataciones: DEMO_CONTRATACIONES_CLASES,
-        estadosAlumno: undefined,
-        alumnoActividades: [...MOCK_ALUMNO_ACTIVIDADES, ...DEMO_ALUMNO_ACTIVIDADES],
-        filtroActividad: "TODAS",
-        sustituciones: [
-          {
-            id: "sust-demo-001",
-            plan_id: "plan-lucas-01",
-            ejercicio_en_rutina_id: "er-1",
-            ejercicio_original_id: "e2222222-2222-4222-8222-222222222202",
-            ejercicio_sustituto_id: "30000000-0000-0000-0000-000000000002",
-            reporte_dolor_id: null,
-            motivo: "Compresión subacromial en hombro",
-            responsable_id: MOCK_PROFESOR_ID,
-            created_at: "2026-10-18T14:30:00Z",
-          },
-        ],
-        selectedAlumnoId: null,
-        chatAlumnoId: null,
-        activeTab: "rutina_actual",
-        isHistoricalLoadsOpen: false,
-        isChatOpen: false,
-        isWhatsAppEnabled: false,
-        isRoutineBuilderOpen: false,
-        routineBuilderMode: "modal",
-        isInviteModalOpen: false,
-        toast: null,
-        currentPage: 1,
-        isLoading: false,
-        isLiveDatabase: false,
-        datasetError: null,
-        planesError: null,
-      });
-    },
 
     loadLiveSupabaseData: async () => {
       set({ isLoading: true });
@@ -479,7 +420,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         ejercicio_sustituto_id: input.ejercicioSustitutoId,
         reporte_dolor_id: null,
         motivo: input.motivo || "Sustitución biomecánica por molestia",
-        responsable_id: input.responsableId || MOCK_PROFESOR_ID,
+        responsable_id: input.responsableId || "",
         created_at: nowIso,
       };
 
@@ -548,10 +489,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         (c) => c.alumno_id === alumno.id && c.estado !== "VENCIDA",
       );
       if (stored) return stored;
-      if (!get().isLiveDatabase) {
-        const demoMembresia = DEMO_CONTRATACIONES_CLASES.find((c) => c.alumno_id === alumno.id);
-        if (demoMembresia) return demoMembresia;
-      }
       return derivarContratacionDesdePerfil(alumno);
     },
 
@@ -563,8 +500,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       if (get().isLiveDatabase) {
         return [];
       }
-      const demo = DEMO_CONTRATACIONES_CLASES.filter((c) => c.alumno_id === alumnoId);
-      if (demo.length > 0) return demo;
       const alumno = get().alumnos.find((a) => a.id === alumnoId);
       if (alumno) {
         return [derivarContratacionDesdePerfil(alumno)];
@@ -596,9 +531,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }
 
       const planesCobros = useCobrosStore.getState().planes;
-      const planCobros = planId ? planesCobros.find((p) => p.id === planId) : undefined;
-      const demoPlan = planId && !get().isLiveDatabase ? DEMO_PLANES_MEMBRESIA.find((p) => p.id === planId) : undefined;
-      const plan = planCobros ?? (demoPlan as PlanMembresiaConVigencia | undefined);
+      const plan: PlanMembresiaConVigencia | undefined = planId
+        ? planesCobros.find((p) => p.id === planId)
+        : undefined;
 
       const esRutina =
         actividad === "RUTINAS" ||
@@ -1066,7 +1001,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       const nuevoPlan: PlanEntrenamiento = {
         id: planId,
-        profesor_id: MOCK_PROFESOR_ID,
+        profesor_id: alumno?.profesor_asignado_id ?? "",
         alumno_id: alumnoId,
         nombre: nombreFinal,
         estado: "ACTIVO",

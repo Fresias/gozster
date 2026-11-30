@@ -21,7 +21,7 @@ import {
   type AlertaSeveridad,
   type AlertaEstado,
 } from "@/components/coach/critical-alerts-data";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 /**
  * ============================================================================

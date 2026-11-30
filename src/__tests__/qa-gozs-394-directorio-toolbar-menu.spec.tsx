@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
-import { DEMO_GIMNASIO } from "@/services/coach-demo-dataset";
+import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({

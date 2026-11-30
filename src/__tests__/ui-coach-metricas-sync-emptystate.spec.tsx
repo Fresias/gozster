@@ -10,14 +10,14 @@ vi.mock("next/navigation", () => ({
 import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
+import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import type { AlertaSobrecargaProgresiva } from "@/store/use-coach-studio";
 
 describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos activos y EmptyState", () => {
   describe("Criterio 1: Sincronización de 'Alumnos activos' con KpisNegocio (cantActivas)", () => {
     it("GIVEN la vista de Métricas en /studio/dashboard WHEN se compara el contador de 'Alumnos activos' con el indicador de Inicio THEN ambos valores son exactamente idénticos (32 atletas)", () => {
-      const html = renderToStaticMarkup(<CoachDashboardView />);
+      const html = renderToStaticMarkup(<CoachDashboardView kpis={DEMO_KPIS_NEGOCIO} />);
 
       // Verifica presencia del banner y el testid de cantActivas
       expect(html).toContain('data-testid="retention-executive-banner"');

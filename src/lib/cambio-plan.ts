@@ -2,7 +2,7 @@
 // Toda la lógica de decisión vive en funciones puras con specs de Vitest (ADR-005, Ponytail).
 
 import type { PlanEntrenamiento, RegistroSerie } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import { isWarmup } from "@/lib/serie-tipo";
 
 const ZONA_BUENOS_AIRES = "America/Argentina/Buenos_Aires";

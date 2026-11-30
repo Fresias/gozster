@@ -6,7 +6,7 @@ import {
   IslaActivityFeed,
   IslaAdministrativa,
 } from "@/components/coach/student-detail/islas";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 
 describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Actividad y Membresía", () => {

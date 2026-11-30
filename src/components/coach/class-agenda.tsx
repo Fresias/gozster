@@ -38,12 +38,6 @@ import {
 } from "@/lib/clases";
 import { cargarFeriados, type FeriadosPorDia } from "@/lib/feriados";
 import {
-  DEMO_ALUMNOS,
-  DEMO_ALUMNOS_CLASES,
-  DEMO_COACH_LUCIA,
-  DEMO_CONTRATACIONES_CLASES,
-} from "@/services/coach-demo-dataset";
-import {
   useClasesStore,
   type ProfesorClaseInfo,
   type ReservaAgenda,
@@ -673,19 +667,12 @@ export function ClassAgenda({
   const listaAlumnos = React.useMemo(() => {
     const baseAlumnos =
       alumnosDisponibles && alumnosDisponibles.length > 0 ? alumnosDisponibles : studioAlumnos;
-    const tieneReales =
-      Boolean(isLiveModeProp) ||
-      studioLiveDatabase ||
-      baseAlumnos.some((a) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(a.id));
-    const fuente = tieneReales
-      ? baseAlumnos
-      : [...baseAlumnos, ...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES];
-    const unicos = new Map<string, (typeof fuente)[0]>();
-    for (const a of fuente) {
+    const unicos = new Map<string, (typeof baseAlumnos)[0]>();
+    for (const a of baseAlumnos) {
       if (!unicos.has(a.id)) unicos.set(a.id, a);
     }
     return [...unicos.values()].sort((a, b) => a.nombre_completo.localeCompare(b.nombre_completo));
-  }, [alumnosDisponibles, isLiveModeProp, studioAlumnos, studioLiveDatabase]);
+  }, [alumnosDisponibles, studioAlumnos]);
 
   const abrirDialogoCancelar = React.useCallback(() => {
     setPushearAvisoInicio(true);
@@ -1879,7 +1866,7 @@ export function ClassAgenda({
                 const isLiveAgenda = Boolean(isLiveModeProp) || studioLiveDatabase;
                 const contratacion = isLiveAgenda
                   ? undefined
-                  : DEMO_CONTRATACIONES_CLASES.find((c) => c.alumno_id === nuevoId);
+                  : useCoachStudioStore.getState().contrataciones.find((c) => c.alumno_id === nuevoId);
                 if (!isLiveAgenda && alumno && (!contratacion || contratacion.estado === "VENCIDA")) {
                   setAdvertenciaAnotacion(
                     `${alumno.nombre_completo} no tiene una suscripción vigente (Estado: ${contratacion ? contratacion.estado : "SIN_SUSCRIPCION"}). Podés forzar la anotación con confirmación.`
@@ -1961,9 +1948,7 @@ export function ClassAgenda({
                     ? (profesoresPorClase[seleccionada.id] ?? [])
                         .map((p) => p.nombre_completo || "Entrenador asignado")
                         .join(", ")
-                    : isLiveModeProp || studioLiveDatabase
-                      ? "Sin asignar"
-                      : DEMO_COACH_LUCIA.nombre_completo}{" "}
+                    : "Sin asignar"}{" "}
                   · {seleccionada.duracion_minutos} min · {claveDia(seleccionada.inicio)}
                 </SheetDescription>
               </SheetHeader>
@@ -1989,9 +1974,7 @@ export function ClassAgenda({
                     ? (profesoresPorClase[seleccionada.id] ?? [])
                         .map((p) => p.nombre_completo || "Entrenador asignado")
                         .join(", ")
-                    : isLiveModeProp || studioLiveDatabase
-                      ? "Sin asignar"
-                      : DEMO_COACH_LUCIA.nombre_completo,
+                    : "Sin asignar",
                 }
               )}
               {seleccionada.estado === "CANCELADA" &&
@@ -2436,7 +2419,7 @@ function renderDetalleClase(
           {capacidad !== null ? `${ocupadosCount} de ${capacidad} cupos` : "cupo libre"}
         </p>
         <p className="m-0 text-[13px] text-neutral-soft-foreground" data-testid="class-detail-coach">
-          Entrenador a cargo: {extras?.entrenadorNombre ?? (extras?.isLiveMode ? "Sin asignar" : DEMO_COACH_LUCIA.nombre_completo)}
+          Entrenador a cargo: {extras?.entrenadorNombre ?? "Sin asignar"}
         </p>
       </div>
 

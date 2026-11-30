@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useClasesStore } from "@/store/use-clases-store";
 import {
@@ -6,12 +7,12 @@ import {
 } from "@/lib/clases";
 import {
   DEMO_ALUMNOS_CLASES,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 import type { Clase } from "@/types/database.types";
 
 describe("Agenda de Clases en Coach Studio (GOZS-184 / GH #181)", () => {
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset();
+    seedClasesStore();
   });
 
   describe("Criterio Gherkin: Anotación manual de alumnos y validación de suscripción", () => {

@@ -10,7 +10,7 @@ import {
   obtenerFechasInicioPlanes,
   obtenerVigenciaPlanes,
 } from "@/lib/cambio-plan";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { PlanEntrenamiento } from "@/types/database.types";
 
 // Fixture helpers con datos inventados (nunca datos reales del export, ADR-005)

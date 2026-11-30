@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase/browser", () => ({
 
 import { StudioShell } from "@/components/coach/studio-shell";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { DEMO_GIMNASIO } from "@/services/coach-demo-dataset";
+import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topbar y Barra Inferior Móvil", () => {
   const shellSource = fs.readFileSync(

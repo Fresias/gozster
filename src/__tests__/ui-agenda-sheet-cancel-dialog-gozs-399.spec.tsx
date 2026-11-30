@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +20,7 @@ describe("GOZS-399: Coach Studio - Vista de Agenda: Sheet Lateral de Clase y DiÃ
   const FECHA_DEMO = new Date("2026-11-05T12:00:00-03:00");
 
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset(FECHA_DEMO);
+    seedClasesStore(FECHA_DEMO);
   });
 
   describe("Criterio Gherkin 1: SelecciÃ³n de bloque por clic o teclado y despliegue de Sheet lateral", () => {

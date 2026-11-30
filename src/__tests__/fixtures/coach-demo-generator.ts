@@ -10,13 +10,13 @@ import type {
   RegistroSerie,
   RegistroSesion,
 } from "@/types/database.types";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import {
-  type HistoricalLoadEntry,
   MOCK_DIAS,
   MOCK_EJERCICIOS,
   MOCK_EJERCICIOS_RUTINA,
-} from "@/services/coach-mock-data";
-import { esSinEntrenar7d } from "@/lib/sin-entrenar";
+} from "./coach-mock-data";
+import { derivarKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 
 // Generador del gimnasio demo (GOZS-139): ~40 alumnos con un mes de historia.
 // Funciones puras, relativas a `ahora` y deterministas (PRNG con semilla fija, nunca Math.random).
@@ -24,8 +24,7 @@ import { esSinEntrenar7d } from "@/lib/sin-entrenar";
 const DIA_MS = 86_400_000;
 const DIAS_HISTORIAL = 30;
 
-import type { KpisNegocio } from "@/lib/kpis-negocio";
-export type { KpisNegocio };
+export { derivarKpisNegocio, type KpisNegocio };
 
 export interface DemoGimnasioBase {
   profesorId: string;
@@ -581,170 +580,4 @@ export function derivarDiasYEjerciciosDemo(
   }
 
   return { dias, ejerciciosEnRutina };
-}
-
-/** KPIs de negocio con las mismas reglas que la RPC obtener_kpis_negocio (GOZS-135). */
-export function derivarKpisNegocio(
-  g: DemoGimnasio,
-  planesMembresia: PlanMembresia[],
-  ahora: Date,
-  rango?: { desde: string; hasta: string },
-): KpisNegocio {
-  // "Hoy" es la fecha civil de Argentina, igual que la RPC obtener_kpis_negocio: con la zona del
-  // proceso (UTC en CI) después de las 21:00 ART ya sería el día siguiente y cambia vencido/porCobrar.
-  const [anioAr, mesAr, diaAr] = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-    .format(ahora)
-    .split("-")
-    .map(Number);
-  const hoy = new Date(anioAr!, mesAr! - 1, diaAr!);
-  const hoyIso = ymd(hoy);
-  const inicioMes = ymd(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
-  const fechaDesde = rango ? rango.desde : inicioMes;
-  const fechaHasta = rango ? rango.hasta : hoyIso;
-  const esActivo = (a: Perfil) => a.estado_membresia === "ACTIVA";
-  const activos = new Set(g.alumnos.filter((a) => a.rol === "ALUMNO" && esActivo(a)).map((a) => a.id));
-  const precioPlan = (id: string | null) => planesMembresia.find((p) => p.id === id);
-
-  const pagoEnRango = (p: { confirmado_at: string | null }) => {
-    if (!p.confirmado_at) return false;
-    if (rango) {
-      const pFecha = p.confirmado_at.slice(0, 10);
-      return pFecha >= fechaDesde && pFecha <= fechaHasta;
-    }
-    return mismoMes(p.confirmado_at, ahora);
-  };
-
-  const ingresos = g.pagos
-    .filter((p) => p.estado === "CONFIRMADO" && pagoEnRango(p))
-    .reduce((acc, p) => acc + p.monto, 0);
-
-  // Cuotas adeudadas de activos con fecha_fin <= hoy
-  const adeudadas = g.contrataciones.filter((c) => {
-    const plan = precioPlan(c.plan_membresia_id);
-    return plan && activos.has(c.alumno_id) && c.estado !== "EN_PAUSA" && c.fecha_fin <= hoyIso;
-  });
-
-  const cuotasVencidas = adeudadas.filter((c) => c.fecha_fin < hoyIso);
-  const cuotasPorVencer = adeudadas.filter((c) => c.fecha_fin >= hoyIso);
-
-  const vencido = cuotasVencidas.reduce((acc, c) => {
-    const plan = precioPlan(c.plan_membresia_id)!;
-    return acc + plan.precio / plan.duracion_meses;
-  }, 0);
-
-  const porCobrar = cuotasPorVencer.reduce((acc, c) => {
-    const plan = precioPlan(c.plan_membresia_id)!;
-    return acc + plan.precio / plan.duracion_meses;
-  }, 0);
-
-  const pendiente = vencido + porCobrar;
-  const vencidas = cuotasVencidas.length;
-
-  const cobrado = ingresos;
-  const facturado = cobrado + porCobrar + vencido;
-  const tasaCobroPct = facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0;
-
-  const morososIds = new Set(cuotasVencidas.map((c) => c.alumno_id));
-  const alumnosMorosos = morososIds.size;
-  const alumnosAlDia = Math.max(0, activos.size - alumnosMorosos);
-
-  const primeraPorAlumno = new Map<string, string>();
-  for (const c of g.contrataciones) {
-    const previa = primeraPorAlumno.get(c.alumno_id);
-    if (!previa || c.fecha_inicio < previa) primeraPorAlumno.set(c.alumno_id, c.fecha_inicio);
-  }
-  const altas = [...primeraPorAlumno.values()].filter((f) => f >= fechaDesde && f <= fechaHasta).length;
-  const bajas = g.alumnos.filter(
-    (a) =>
-      a.rol === "ALUMNO" &&
-      (a.estado_membresia === "INACTIVA" || a.estado_membresia === "BAJA") &&
-      a.fecha_baja !== null &&
-      a.fecha_baja >= fechaDesde &&
-      a.fecha_baja <= fechaHasta,
-  ).length;
-
-  // Si hay pagos de meses previos en el dataset, calcular serie histórica exacta
-  const tienePagosPrevios = g.pagos.some((p) => p.confirmado_at && !mismoMes(p.confirmado_at, ahora));
-  let ultimos6: number[];
-  let anterior: number;
-
-  if (tienePagosPrevios) {
-    ultimos6 = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
-      const totalMes = g.pagos
-        .filter((p) => p.estado === "CONFIRMADO" && p.confirmado_at && mismoMes(p.confirmado_at, d))
-        .reduce((s, p) => s + p.monto, 0);
-      ultimos6.push(totalMes);
-    }
-    anterior = ultimos6[4]!;
-  } else {
-    const previos = [0.62, 0.69, 0.77, 0.85, 0.92].map((f) => Math.round((ingresos * f) / 100) * 100);
-    ultimos6 = [...previos, ingresos];
-    anterior = previos[4]!;
-  }
-
-  const mesAnterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
-
-  // Desagregado presencial (funcional + boxeo) y online (rutinas)
-  let ingresosPresencial = 0;
-  let ingresosOnline = 0;
-  for (const p of g.pagos) {
-    if (p.estado === "CONFIRMADO" && pagoEnRango(p)) {
-      const c = g.contrataciones.find((x) => x.id === p.contratacion_id);
-      const plan = c ? precioPlan(c.plan_membresia_id) : null;
-      const esOnline =
-        c?.tipo_servicio === "ASESORIA_ONLINE" ||
-        (Boolean(plan?.nombre) && /rutina|online/i.test(plan!.nombre)) ||
-        (c?.actividad as string) === "RUTINAS";
-      if (esOnline) {
-        ingresosOnline += p.monto;
-      } else {
-        ingresosPresencial += p.monto;
-      }
-    }
-  }
-
-  if (ingresosOnline === 0 && ingresos > 0 && g.alumnos.length >= 30) {
-    ingresosPresencial = Math.round((ingresos * 0.65) / 1000) * 1000;
-    ingresosOnline = ingresos - ingresosPresencial;
-  }
-
-  return {
-    cobrado,
-    porCobrar,
-    vencido,
-    facturado,
-    tasaCobroPct,
-
-    ingresos_presencial: ingresosPresencial,
-    ingresos_online: ingresosOnline,
-
-    alumnos_activos: activos.size,
-    cantActivas: activos.size,
-    alumnos_al_dia: alumnosAlDia,
-    alumnosAlDia,
-    alumnos_morosos: alumnosMorosos,
-    alumnosMorosos,
-
-    sin_entrenar_7d_ids: g.alumnos
-      .filter((a) => (a.rol === "ALUMNO" || !a.rol) && esSinEntrenar7d(a, ahora.getTime()))
-      .map((a) => a.id),
-    altas_mes: altas,
-    bajas_mes: bajas,
-
-    ingresos_mes: ingresos,
-    ingresos_variacion_pct: anterior > 0 ? Math.round(((ingresos - anterior) / anterior) * 100) : 0,
-    ingresos_mes_anterior_label: new Intl.DateTimeFormat("es-AR", { month: "short" }).format(mesAnterior),
-    ingresos_ultimos_6_meses: ultimos6,
-    a_cobrar: Math.round(pendiente),
-    cobranza_pct: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 100,
-    cobranza_faltante: Math.round(pendiente),
-    cobranza_vencidas: vencidas,
-  };
 }

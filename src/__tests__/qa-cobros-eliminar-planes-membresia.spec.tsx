@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,11 +20,11 @@ import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { getMananaFechaString } from "@/lib/planes";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-420: Finanzas: Eliminación y desactivación de Planes de Membresía en Cobros", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       alumnos: DEMO_ALUMNOS,
       contrataciones: [],

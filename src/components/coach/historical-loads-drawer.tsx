@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { DiaRutina, MotivoCambioDia, Perfil } from "@/types/database.types";
-import { type HistoricalLoadEntry } from "@/services/coach-mock-data";
+import { type HistoricalLoadEntry } from "@/types/historial";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

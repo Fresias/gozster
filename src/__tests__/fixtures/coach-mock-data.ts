@@ -11,6 +11,9 @@ import type {
   RegistroSerie,
   RegistroSesion,
 } from "@/types/database.types";
+import type { HistoricalLoadEntry } from "@/types/historial";
+
+export type { HistoricalLoadEntry };
 
 export const MOCK_COACH_PRINCIPAL_ID = "00000000-0000-4000-8000-000000000001";
 export const MOCK_COACH_FELIX_ID = "00000000-0000-4000-8000-000000000002";
@@ -365,12 +368,6 @@ export const MOCK_EJERCICIOS_RUTINA: EjercicioEnRutina[] = [
     updated_at: "2026-10-01T10:00:00Z",
   },
 ];
-
-export interface HistoricalLoadEntry {
-  sesion: RegistroSesion;
-  series: (RegistroSerie & { ejercicioNombre: string })[];
-  plan?: { id: string; nombre: string } | null;
-}
 
 export const MOCK_HISTORIAL_CARGAS: Record<string, HistoricalLoadEntry[]> = {
   // Historial para Lucas Giménez

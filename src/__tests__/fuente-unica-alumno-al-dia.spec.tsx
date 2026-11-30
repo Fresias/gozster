@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, beforeEach, vi } from "vitest";
@@ -120,7 +121,7 @@ const kpisRpc = mapearRpcAKpis({ activos_fin: 0, alumnos_al_dia: 0, ingresos: 0 
 
 describe("GOZS-694: fuente única para alumno al día", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     Object.values(mocks).forEach((m) => m.mockReset());
   });
 

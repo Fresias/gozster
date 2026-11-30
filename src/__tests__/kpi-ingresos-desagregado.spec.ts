@@ -1,13 +1,14 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, beforeEach } from "vitest";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
+import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-238: FE Studio - KPI ingresos del mes desagregado y subtítulo 'a cobrar'; borrar KPI cobranza", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("Criterios de Aceptación (Gherkin)", () => {

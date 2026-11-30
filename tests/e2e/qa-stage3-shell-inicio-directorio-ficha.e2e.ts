@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   DEMO_GIMNASIO,
   DEMO_KPIS_NEGOCIO,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 
 /**
  * GOZS-390: Auditoría E2E de Shell, Inicio, Directorio Abierto y Layout Ficha (UX-S, UX-I, UX-D)

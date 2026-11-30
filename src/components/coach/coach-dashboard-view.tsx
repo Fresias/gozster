@@ -24,12 +24,6 @@ import {
 } from "@/lib/alumno-actividades";
 
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
-import {
-  DEMO_ALUMNO_ACTIVIDADES,
-  DEMO_CONTRATACIONES_CLASES,
-  DEMO_GIMNASIO,
-  DEMO_KPIS_NEGOCIO,
-} from "@/services/coach-demo-dataset";
 import { crearKpisNegocioVacios, type KpisNegocio } from "@/lib/kpis-negocio";
 
 export interface CoachDashboardViewProps {
@@ -53,7 +47,7 @@ export function CoachDashboardView({
 
   const hasInitialData = Boolean(initialDataset);
   const isLive = hasInitialData || store.isLiveDatabase;
-  const kpis: KpisNegocio = propKpis ?? (isLive ? crearKpisNegocioVacios() : DEMO_KPIS_NEGOCIO);
+  const kpis: KpisNegocio = propKpis ?? crearKpisNegocioVacios();
   const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
     undefined,
   );
@@ -61,15 +55,11 @@ export function CoachDashboardView({
 
   const alumnos = hasInitialData
     ? (useHydratedStore ? store.alumnos : initialDataset!.alumnos)
-    : isLive
-    ? store.alumnos
-    : DEMO_GIMNASIO.alumnos;
+    : store.alumnos;
 
   const planes = hasInitialData
     ? (useHydratedStore ? store.planes : initialDataset!.planes)
-    : isLive
-    ? store.planes
-    : DEMO_GIMNASIO.planes;
+    : store.planes;
 
   const planesCobros = useCobrosStore((s) => s.planes);
   const cobrosIsLiveMode = useCobrosStore((s) => s.isLiveMode);
@@ -78,17 +68,13 @@ export function CoachDashboardView({
     ? (store.isLiveDatabase && store.alumnoActividades.length > 0
         ? store.alumnoActividades
         : (initialDataset?.alumnoActividades ?? []))
-    : store.isLiveDatabase
-    ? store.alumnoActividades
-    : (store.alumnoActividades.length > 0 ? store.alumnoActividades : DEMO_ALUMNO_ACTIVIDADES);
+    : store.alumnoActividades;
 
   const contratacionesEfectivas = hasInitialData
     ? (store.isLiveDatabase && store.contrataciones.length > 0
         ? store.contrataciones
         : (initialDataset?.contrataciones ?? []))
-    : store.isLiveDatabase
-    ? store.contrataciones
-    : (store.contrataciones.length > 0 ? store.contrataciones : DEMO_CONTRATACIONES_CLASES);
+    : store.contrataciones;
 
   const planesMembresiaEfectivos =
     hasInitialData && !cobrosIsLiveMode && Array.isArray(initialDataset?.planesMembresia)

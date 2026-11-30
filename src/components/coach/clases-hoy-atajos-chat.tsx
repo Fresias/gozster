@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { claveDia, horaLocal } from "@/lib/clases";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { generarDemoClasesSemana } from "@/services/coach-demo-dataset";
 import type { Clase } from "@/types/database.types";
 import { EmptyState } from "@/components/ui/empty-state";
 
@@ -65,14 +64,11 @@ export function useClasesDeHoy({
   const hoyClave = claveDia(fechaBase);
 
   const clasesHoy = React.useMemo(() => {
-    let lista: Clase[];
-    if (clasesProp) lista = clasesProp;
-    else if (storeClases.length > 0 || isLiveMode) lista = storeClases;
-    else lista = generarDemoClasesSemana(fechaBase);
+    const lista: Clase[] = clasesProp ?? storeClases;
     return lista
       .filter((c) => claveDia(c.inicio) === hoyClave && c.estado !== "CANCELADA")
       .sort((a, b) => a.inicio.localeCompare(b.inicio));
-  }, [clasesProp, storeClases, isLiveMode, fechaBase, hoyClave]);
+  }, [clasesProp, storeClases, hoyClave]);
 
   return { clasesHoy, fechaBase };
 }

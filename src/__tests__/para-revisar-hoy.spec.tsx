@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
@@ -11,7 +12,7 @@ import {
 
 describe("FIX-08 / GOZS-392: Bloque 'Para revisar hoy' montado con render(...) y datos en vivo", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   it("GIVEN reportes de molestia y cuotas vencidas reales WHEN se monta ParaRevisarHoy con render(...) THEN prioriza la alerta clínica antes de la cuota, no filtra literales demo e invoca onSelectAlumno al hacer clic", () => {
