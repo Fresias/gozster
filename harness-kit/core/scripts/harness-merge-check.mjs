@@ -446,11 +446,14 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, errors };
 }
 
-function gh(args) {
-  const opts = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+// /pulls/:n/files on large PRs exceeds Node's 1 MB default maxBuffer (spawnSync gh ENOBUFS).
+export const GH_MAX_BUFFER = 64 * 1024 * 1024;
+
+export function gh(args, exec = execFileSync, platform = process.platform) {
+  const opts = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: GH_MAX_BUFFER };
   // Windows: gh may be a .cmd/.bat shim that execFile cannot spawn without a shell.
-  if (process.platform === "win32") return execFileSync(`gh ${args.map((a) => `"${a}"`).join(" ")}`, { ...opts, shell: true });
-  return execFileSync("gh", args, opts);
+  if (platform === "win32") return exec(`gh ${args.map((a) => `"${a}"`).join(" ")}`, { ...opts, shell: true });
+  return exec("gh", args, opts);
 }
 
 /**

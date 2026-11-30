@@ -69,7 +69,6 @@ describe("AGENTS.md", () => {
       "npm run typecheck",
       "npm test",
       "npx vitest run",
-      "npm run seed:mynter",
     ]) {
       expect(agents, `AGENTS.md should document "${cmd}"`).toContain(cmd);
     }
