@@ -5,11 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { checkGuard, evaluateRules, loadRules, mergeRulesById } from "../core/guard/guard-core.mjs";
 // @ts-expect-error - mjs module
-import {
-  extractPsHereStringSubstitutions,
-  extractPsVarHereStringInvocations,
-  parseHeredocs,
-} from "../core/guard/heredoc.mjs";
+import { extractPsHereStringSubstitutions, extractPsVarHereStringInvocations, parseHeredocs } from "../core/guard/heredoc.mjs";
 import { createTempCorpusRepo, makePayload, type RuntimeKind, type TempCorpusRepo } from "./helpers/guard-corpus-helper";
 
 // GOZS-994 (L-003 #8): los 6 vectores de seguridad del caveat 8 de L-002 + casos de heredoc.mjs.
