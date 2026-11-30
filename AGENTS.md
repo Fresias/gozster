@@ -18,6 +18,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 - Read file before editing; understand context first.
 - Surgical, minimal changes strictly scoped to task (Karpathy).
 - Run project gate before declaring task done or opening PR (zero stale claims).
+- Never mask flakes with `sleep`/`waitForTimeout`/`retries` or `.skip`/`.only`/`.todo` (use `// harness-allow: <reason>`).
 
 ## Ask First
 - Adding external dependency to manifest (Ponytail).

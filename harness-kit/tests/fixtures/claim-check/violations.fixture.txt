@@ -1,0 +1,13 @@
+it.skip("skipped unit test", () => {});
+test.only("focused test", () => {});
+describe.todo("pending suite");
+test.describe.fixme("broken suite", () => {});
+suite.skipIf(process.platform === "win32")("conditional skip", () => {});
+it.runIf(Boolean(process.env.CI))("conditional run", () => {});
+xit("legacy xit", () => {});
+xdescribe("legacy xdescribe", () => {});
+xtest("legacy xtest", () => {});
+await page.waitForTimeout(500);
+await new Promise((resolve) => setTimeout(resolve, 250));
+test.describe.configure({ retries: 2 });
+const specConfig = { retries: 3 };

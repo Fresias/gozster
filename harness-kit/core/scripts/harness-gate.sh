@@ -14,6 +14,7 @@ KIT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 RENDER_SCRIPT="$SCRIPT_DIR/harness-render.mjs"
 
 BASE_REF="${HARNESS_BASE_REF:-origin/main}"
+EXPLICIT_BASE=""
 OVERLAY_DIR=""
 VERIFY_ONLY=false
 PR_BLOCK=false
@@ -30,10 +31,12 @@ while [ $# -gt 0 ]; do
       ;;
     --base)
       BASE_REF="${2:-}"
+      EXPLICIT_BASE="${2:-}"
       shift 2 || shift
       ;;
     --base=*)
       BASE_REF="${1#--base=}"
+      EXPLICIT_BASE="${1#--base=}"
       shift
       ;;
     --overlay)
@@ -68,7 +71,16 @@ if [ "$PR_BLOCK" = true ]; then
       process.stderr.write("ERROR: seal was produced on a dirty worktree. Commit, then re-run harness-gate.sh.\n");
       process.exit(1);
     }
-    const block = { head: seal.head, fingerprint: seal.fingerprint, gate: seal.gate, worktree_clean: true, issue: seal.issue || "", passed_at: seal.passed_at };
+    const block = {
+      ...(seal.kit_version ? { kit_version: seal.kit_version } : {}),
+      head: seal.head,
+      fingerprint: seal.fingerprint,
+      gate: seal.gate,
+      worktree_clean: true,
+      issue: seal.issue || "",
+      ...(seal.claim_check ? { claim_check: seal.claim_check } : {}),
+      passed_at: seal.passed_at,
+    };
     process.stdout.write("<!-- harness-seal: " + JSON.stringify(block) + " -->\n");
     process.stdout.write("Harness seal: `" + seal.fingerprint + "` on `" + seal.head.slice(0, 7) + "` (" + seal.gate + ")\n");
   ' "$COMPLETE_JSON"
@@ -208,6 +220,53 @@ if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
   fi
 fi
 
+# 2d. Claim check: detect weakened tests and arbitrary sleeps (warn mode initially)
+CLAIM_CHECK_STATUS="passed"
+if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
+  CLAIM_CHECK_MODE="${HARNESS_CLAIM_CHECK_MODE:-warn}"
+  CLAIM_CHECK_ARGS=(--mode "$CLAIM_CHECK_MODE" --overlay "$OVERLAY_DIR" --json)
+  if [ -n "$EXPLICIT_BASE" ]; then
+    CLAIM_CHECK_ARGS+=(--base "$EXPLICIT_BASE")
+  fi
+  CLAIM_CHECK_OUT=""
+  CLAIM_CHECK_RC=0
+  CLAIM_CHECK_OUT="$(node "$SCRIPT_DIR/harness-claim-check.mjs" "${CLAIM_CHECK_ARGS[@]}")" || CLAIM_CHECK_RC=$?
+  CLAIM_CHECK_STATUS="$(printf '%s' "$CLAIM_CHECK_OUT" | node -e '
+    const fs = require("fs");
+    let data = null;
+    try { data = JSON.parse(fs.readFileSync(0, "utf8")); } catch {}
+    const rc = Number(process.argv[1] || "0");
+    if (!data) {
+      process.stderr.write("ERROR: harness-claim-check returned invalid output.\n");
+      process.exit(1);
+    }
+    if (data.error) {
+      process.stderr.write(`[harness-claim-check ERROR] ${data.error}\n`);
+      process.exit(1);
+    }
+    if (Array.isArray(data.exceptions) && data.exceptions.length > 0) {
+      process.stderr.write(`[harness-claim-check] Auditable exceptions (${data.exceptions.length}) for QA:\n`);
+      for (const ex of data.exceptions) {
+        process.stderr.write(`  - ${ex.file}:${ex.line} [${ex.rule}] harness-allow: ${ex.reason}\n`);
+      }
+    }
+    if (Array.isArray(data.violations) && data.violations.length > 0) {
+      const tag = data.mode === "error" ? "FAIL" : "WARN";
+      process.stderr.write(`[harness-claim-check ${tag}] ${data.violations.length} violation(s) (base: ${data.base || "working-tree"}, mode: ${data.mode}):\n`);
+      for (const v of data.violations) {
+        process.stderr.write(`  - ${v.file}:${v.line} [${v.rule}] ${v.label}\n`);
+      }
+    }
+    if (rc !== 0 || data.status === "failed") {
+      process.exit(1);
+    }
+    process.stdout.write(data.status === "warn" ? "warn" : "passed");
+  ' "$CLAIM_CHECK_RC")" || {
+    echo "ERROR: Claim check failed before sealing." >&2
+    exit 1
+  }
+fi
+
 # 3. Read and execute gate commands configured in project.json
 if [ ! -f "$PROJECT_JSON" ]; then
   echo "ERROR: project.json not found at $PROJECT_JSON" >&2
@@ -252,6 +311,7 @@ node -e '
   const gateCmd = process.argv[3];
   const destFile = process.argv[4];
   const issue = process.argv[5] || "";
+  const claimCheck = process.argv[6] || "passed";
 
   let head = "0000000000000000000000000000000000000000";
   try {
@@ -281,9 +341,10 @@ node -e '
     fingerprint: fingerprint,
     gate: gateCmd,
     issue: issue,
+    claim_check: claimCheck,
     passed_at: new Date().toISOString()
   };
 
   fs.writeFileSync(destFile, JSON.stringify(seal, null, 2) + "\n", "utf8");
   console.log(`[harness-gate] Sello generado exitosamente en .harness/complete.json (fingerprint: ${fingerprint})`);
-' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID"
+' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID" "$CLAIM_CHECK_STATUS"

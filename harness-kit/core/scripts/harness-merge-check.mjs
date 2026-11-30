@@ -197,6 +197,22 @@ export function evaluateAuthorization({ events, labels, authorizers }) {
 }
 
 const VALID_CONTRAST_V2_VERDICTS = new Set(["behavioral", "duration", "tie"]);
+const VALID_CLAIM_CHECK_STATES = new Set(["passed", "warn"]);
+
+/** Compare two semantic versions `major.minor.patch`. Returns -1, 0, or 1 (-1 if malformed). */
+export function compareSemver(a, b) {
+  const parse = (v) => {
+    const m = String(v || "").trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return -1;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
 
 // Corte histórico inmutable cubierto por R11 (PRs mergeados con contraste 1.0.0 antes de contrast_version 2.0.0).
 // No determinar legacy por ausencia de `verdict` ni confiando en `timestamp` auto-declarado en el JSONL.
@@ -275,6 +291,17 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     if (seal.head !== pr.headRefOid) errors.push(`seal: head ${String(seal.head).slice(0, 7)} != PR head ${String(pr.headRefOid).slice(0, 7)} (re-run harness-gate.sh on the final commit).`);
     if (seal.worktree_clean !== true) errors.push("seal: gate ran on a dirty worktree.");
     if (project.gate && seal.gate !== project.gate) errors.push("seal: gate command differs from harness/project.json.");
+    if (seal.kit_version && compareSemver(seal.kit_version, "2.1.0") >= 0) {
+      if (typeof seal.claim_check !== "string" || !seal.claim_check.trim()) {
+        errors.push("seal: missing claim_check (required for kit_version >= 2.1.0; re-run harness-gate.sh).");
+      } else if (!VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
+        errors.push(`seal: invalid claim_check "${seal.claim_check}" (expected "passed" or "warn").`);
+      }
+    } else if (seal.claim_check !== undefined) {
+      if (typeof seal.claim_check !== "string" || !VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
+        errors.push(`seal: invalid claim_check "${String(seal.claim_check)}" (expected "passed" or "warn").`);
+      }
+    }
   }
 
   // 2. Learner: the lesson travels inside the PR (merge == learned).
