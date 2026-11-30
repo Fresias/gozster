@@ -98,6 +98,24 @@ const coverage: Record<string, Record<string, unknown>> = {
   "shell.wait": { kind: "shell", command: "Start-Sleep 5" },
   "pr.requires-seal": { kind: "shell", command: "gh pr create --fill" },
   "pr.merge-check": { kind: "shell", command: "gh pr merge 99999 --squash" },
+  "pr.graphql-mutation": {
+    kind: "shell",
+    command: "gh api graphql -f query='mutation { createPullRequest(input: {}) { pullRequest { url } } }'",
+  },
+  "pr.api-full-url": {
+    kind: "shell",
+    command: "gh api -X POST https://api.github.com/repos/Fresias/gozster/pulls -f title=x -f head=b -f base=main",
+  },
+  "shell.pwsh-indirect-invoke": { kind: "shell", command: "& (Get-Command gh) pr create --fill" },
+  "shell.interpreter-evasion": {
+    kind: "shell",
+    command: 'python3 -c \'import subprocess as sp; sp.run(["echo", "hi"])\'',
+  },
+  "shell.runtime-rmtree": { kind: "shell", command: 'python3 -c \'import shutil; shutil.rmtree("build")\'' },
+  "shell.pwsh-herestring-eval": {
+    kind: "shell",
+    command: "$s = @'\nrequire(\"child_process\").execSync(\"gh pr create --fill\")\n'@\n$s | node -",
+  },
   "repo.protection-locked": { kind: "shell", command: "gh api -X DELETE repos/o/r/branches/main/protection" },
   "harness.authorized-only": { kind: "write", targetPath: "harness/guardrails.local.md" },
   // --- Pre (escritura) ---
@@ -155,6 +173,9 @@ writeFileSync(path.join(scopedDir, ".harness", "scope.json"), JSON.stringify({ s
 const repoRootFor: Record<string, string> = {
   "pr.requires-seal": noSealDir,
   "pr.merge-check": noSealDir,
+  "pr.api-full-url": noSealDir,
+  "shell.pwsh-indirect-invoke": noSealDir,
+  "shell.pwsh-herestring-eval": noSealDir,
   "harness.authorized-only": noSealDir,
   "post.outside-scope": scopedDir,
   // Marca por sesión en un directorio temporal (fuera de git → <dir>/.harness/telemetry), no en el repo real.
@@ -226,13 +247,14 @@ describe("GOZS-986: cobertura `observe` por `ruleId` (allowlist cerrada)", () =>
   });
 
   for (const [id, call] of Object.entries(coverage)) {
-    const allowed = isObserveAllowed(id);
-    it(`GIVEN "${id}" en mode observe THEN ${allowed ? "observe: true sin actuar" : "sigue en enforce (fuera de allowlist)"}`, () => {
+    it(`GIVEN "${id}" en mode observe THEN respeta allowlist OBSERVE_ALLOWED_RULES`, () => {
+      const allowed = isObserveAllowed(id);
       const root = repoRootFor[id] ?? repoRoot;
       // Sesión nueva por evaluación: remediate.native-read actúa una sola vez por sesión en enforce.
       const withSession = (suffix: string) =>
         call.raw ? { ...call, raw: { session_id: `observe-${id}-${suffix}-${process.pid}-${Date.now()}` } } : call;
-      const enforced = evaluateRules(withSession("enforce"), { repoRoot: root });
+      const enforcedRules = mergeRulesById(loadRules({ repoRoot: root }), [{ id, mode: "enforce" }]);
+      const enforced = evaluateRules(withSession("enforce"), { repoRoot: root, rules: enforcedRules });
       if (enforced.allowed !== false && enforced.inject !== true) return; // shell.wait: solo telemetría, no actúa
       const rules = mergeRulesById(loadRules({ repoRoot: root }), [{ id, mode: "observe" }]);
       const res = evaluateRules(withSession("observe"), { repoRoot: root, rules });

@@ -11,7 +11,14 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalize } from "./normalize.mjs";
-import { extractStdinInterpreterInvocations, inlineHeredocSubstitutions, parseHeredocs, skipCommandWrappers } from "./heredoc.mjs";
+import {
+  extractPsHereStringSubstitutions,
+  extractPsVarHereStringInvocations,
+  extractStdinInterpreterInvocations,
+  inlineHeredocSubstitutions,
+  parseHeredocs,
+  skipCommandWrappers,
+} from "./heredoc.mjs";
 import { resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,6 +68,13 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "gh.prefer-pr-status",
   "shell.redundant-cd",
   "guard.circuit-breaker",
+  // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
+  "pr.graphql-mutation",
+  "pr.api-full-url",
+  "shell.pwsh-indirect-invoke",
+  "shell.interpreter-evasion",
+  "shell.runtime-rmtree",
+  "shell.pwsh-herestring-eval",
 ]);
 
 /** True when `ruleId` belongs to the closed observe allowlist (`OBSERVE_ALLOWED_RULES`). */
@@ -792,6 +806,196 @@ function extractInterpreterShellCommands(code, kind) {
     }
   }
   return cmds;
+}
+
+const DANGEROUS_PY_MODULES = new Set([
+  "os",
+  "subprocess",
+  "shutil",
+  "pty",
+  "posix",
+  "nt",
+  "importlib",
+  "builtins",
+  "ctypes",
+]);
+
+/** Strip comments outside string literals in Python or JS/Node inline scripts. */
+function stripInterpreterComments(code, kind) {
+  const s = String(code || "");
+  let out = "";
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (quote === "'''" || quote === '"""') {
+        if (s.slice(i, i + 3) === quote) {
+          out += quote;
+          i += 2;
+          quote = null;
+          continue;
+        }
+        if (ch === "\\" && i + 1 < s.length) {
+          out += ch + s[++i];
+          continue;
+        }
+        out += ch;
+        continue;
+      }
+      if (ch === "\\" && i + 1 < s.length) {
+        out += ch + s[++i];
+        continue;
+      }
+      if (ch === quote) quote = null;
+      out += ch;
+      continue;
+    }
+    if (kind === "python") {
+      if (s.slice(i, i + 3) === "'''" || s.slice(i, i + 3) === '"""') {
+        quote = s.slice(i, i + 3);
+        out += quote;
+        i += 2;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        out += ch;
+        continue;
+      }
+      if (ch === "#") {
+        while (i < s.length && s[i] !== "\n") i++;
+        if (i < s.length) out += "\n";
+        continue;
+      }
+    } else if (kind === "node") {
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+        out += ch;
+        continue;
+      }
+      if (ch === "/" && s[i + 1] === "/") {
+        while (i < s.length && s[i] !== "\n") i++;
+        if (i < s.length) out += "\n";
+        continue;
+      }
+      if (ch === "/" && s[i + 1] === "*") {
+        i += 2;
+        while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+        i++;
+        out += " ";
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * L-003 #8 (caveat 8): detect dangerous import aliases, dynamic `__import__`,
+ * `import("child_process")`, or `os.exec*` inside inline/stdin Python or Node code.
+ * Returns a short diagnostic string or null.
+ */
+function detectInterpreterEvasion(code, kind) {
+  const s = stripInterpreterComments(code, kind);
+  if (kind === "python") {
+    if (/\bimport\s+(?:[^;\n]*,\s*)?(?:subprocess|os|shutil|pty|importlib)\s+as\s+[A-Za-z_]\w*/.test(s)) {
+      return "Python aliased import of dangerous module (import <mod> as <alias>)";
+    }
+    if (/\bfrom\s+(?:subprocess|os|shutil|pty|importlib)\s+import\s+[^;\n]*\bas\s+[A-Za-z_]\w*/.test(s)) {
+      return "Python aliased from-import of dangerous module";
+    }
+    if (
+      /\bos\.exec(?:l|le|lp|lpe|v|ve|vp|vpe)\s*\(/.test(s) ||
+      /\bfrom\s+os\s+import\b[^;\n]*\bexec(?:l|le|lp|lpe|v|ve|vp|vpe)\b/.test(s)
+    ) {
+      return "Python os.exec* process execution";
+    }
+    const dynImportRe = /(?<![.\w])(?:__import__|importlib\.import_module)\s*\(/g;
+    let m;
+    while ((m = dynImportRe.exec(s)) !== null) {
+      const openIdx = m.index + m[0].length - 1;
+      const balanced = readBalancedParens(s, openIdx);
+      if (!balanced) continue;
+      const firstArg = (splitTopLevelArgs(balanced.inner)[0] || "").trim();
+      if (!firstArg) continue;
+      const lit = firstArg.match(/^[uU]?(["'])([A-Za-z_][\w.]*)\1$/);
+      if (lit) {
+        const rootMod = lit[2].split(".")[0];
+        if (DANGEROUS_PY_MODULES.has(rootMod)) {
+          return `Python dynamic import of dangerous module "${lit[2]}"`;
+        }
+      } else {
+        return "Python dynamic/obfuscated __import__/import_module call";
+      }
+    }
+  } else if (kind === "node") {
+    const dynCpRe = /\bimport\s*\(/g;
+    let m;
+    while ((m = dynCpRe.exec(s)) !== null) {
+      const openIdx = m.index + m[0].length - 1;
+      const balanced = readBalancedParens(s, openIdx);
+      if (!balanced) continue;
+      if (/child_process/.test(balanced.inner)) {
+        return 'Node dynamic import("child_process")';
+      }
+    }
+    if (
+      /\bimport\s+\*\s+as\s+[A-Za-z_$][\w$]*\s+from\s+["'](?:node:)?child_process["']/.test(s) ||
+      /\bimport\s*\{[^}]*\bas\s+[A-Za-z_$][\w$]*[^}]*\}\s*from\s+["'](?:node:)?child_process["']/.test(s)
+    ) {
+      return "Node aliased ESM import of child_process";
+    }
+    if (/\{[^}]*:\s*[A-Za-z_$][\w$]*[^}]*\}\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/.test(s)) {
+      return "Node aliased destructuring require of child_process";
+    }
+    const reqAliasRe = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
+    while ((m = reqAliasRe.exec(s)) !== null) {
+      if (m[1] !== "cp" && m[1] !== "child_process") {
+        return `Node aliased require("child_process") as "${m[1]}"`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * L-003 #8 (caveat 8): detect recursive directory deletion inside inline/stdin Python or Node code
+ * (`shutil.rmtree`, `fs.rmSync(..., { recursive: true })`, `fs.promises.rm(..., { recursive: true })`, etc.).
+ * Returns a short diagnostic string or null.
+ */
+function detectRuntimeRmtree(code, kind) {
+  const s = stripInterpreterComments(code, kind);
+  if (kind === "python") {
+    if (/\bshutil\.rmtree\s*\(/.test(s)) return "shutil.rmtree";
+    if (/\bfrom\s+shutil\s+import\b[^;\n]*\brmtree\b/.test(s) && /\brmtree\s*\(/.test(s)) return "shutil.rmtree";
+    if (
+      (/\bimport\s+shutil\s+as\s+[A-Za-z_]\w*/.test(s) || /__import__\s*\(\s*["']shutil["']\s*\)/.test(s)) &&
+      /\.rmtree\s*\(/.test(s)
+    ) {
+      return "shutil.rmtree";
+    }
+  } else if (kind === "node") {
+    const hasRecursiveOptInScript = /\brecursive\s*:\s*true\b/.test(s);
+    const rmCallRe =
+      /(?<![.\w])(rmSync|rmdirSync)\s*\(|(?:\bfs(?:Promises)?|\bpromises|\bfsp|require\s*\(\s*["'](?:node:)?fs(?:\/promises)?["']\s*\))\s*\.\s*(rmSync|rmdirSync|rm|rmdir)\s*\(/g;
+    let m;
+    while ((m = rmCallRe.exec(s)) !== null) {
+      const fnName = m[1] || m[2];
+      const openIdx = m.index + m[0].length - 1;
+      const balanced = readBalancedParens(s, openIdx);
+      if (!balanced) continue;
+      const args = splitTopLevelArgs(balanced.inner);
+      if (args.length < 2) continue;
+      if (/\brecursive\s*:\s*true\b/.test(balanced.inner)) {
+        return `fs.${fnName}(..., { recursive: true })`;
+      }
+      if (hasRecursiveOptInScript && /^[A-Za-z_$][\w$.]*$/.test(args[1].trim())) {
+        return `fs.${fnName}(..., { recursive: true })`;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -2089,6 +2293,37 @@ function extractGhMergeSelector(args) {
   return "";
 }
 
+/** Parse explicit HTTP method and body-field flags from `gh api` arguments. */
+function parseGhApiMethod(apiArgs) {
+  let explicitMethod = null;
+  let hasBodyField = false;
+  for (let i = 0; i < apiArgs.length; i++) {
+    const tok = apiArgs[i];
+    if (tok === "-X" || tok === "--method") {
+      explicitMethod = (apiArgs[i + 1] || "").toUpperCase();
+      i++;
+      continue;
+    }
+    const xm = tok.match(/^(?:-X=?|--method=)(.+)$/i);
+    if (xm) {
+      explicitMethod = xm[1].toUpperCase();
+      continue;
+    }
+    if (
+      tok === "-f" ||
+      tok === "-F" ||
+      tok === "--field" ||
+      tok === "--raw-field" ||
+      tok === "--input" ||
+      /^-[fF].+/.test(tok) ||
+      /^--(?:field|raw-field|input)=/.test(tok)
+    ) {
+      hasBodyField = true;
+    }
+  }
+  return { explicitMethod, hasBodyField };
+}
+
 /** Inspect a `gh` token list (`tokens[idx]` is `gh`) and push any PR create/merge/API matches. */
 function matchGhTokens(tokens, idx, trimmed, matches) {
   const bin = tokens[idx].split(/[/\\]/).pop().replace(/\.exe$/i, "").toLowerCase();
@@ -2110,6 +2345,52 @@ function matchGhTokens(tokens, idx, trimmed, matches) {
     matches.push({ action: "pr.merge", segment: trimmed, args, selector: extractGhMergeSelector(args) });
   } else if (subcmd === "api") {
     const apiArgs = tokens.slice(k + 1);
+    const { explicitMethod, hasBodyField } = parseGhApiMethod(apiArgs);
+
+    // L-003 #8 (caveat 8): `gh api graphql` with createPullRequest / mergePullRequest.
+    const isGraphql = apiArgs.some(
+      (a) => !a.startsWith("-") && /^(?:https?:\/\/[^/\s]+)?\/?graphql\/?(?:\?.*)?$/i.test(a)
+    );
+    if (isGraphql) {
+      let graphqlMutation = null;
+      let hasFileQuery = false;
+      for (let i = 0; i < apiArgs.length; i++) {
+        const tok = apiArgs[i];
+        const gm = tok.match(/\b(createPullRequest|mergePullRequest)\b/);
+        if (gm) {
+          graphqlMutation = gm[1];
+          break;
+        }
+        if (/^query=@/.test(tok) || tok === "--input" || /^--input=/.test(tok)) {
+          hasFileQuery = true;
+        }
+      }
+      if (graphqlMutation) {
+        matches.push({ action: "graphql.pr", mutation: graphqlMutation, segment: trimmed, args: apiArgs });
+      } else if (hasFileQuery) {
+        matches.push({ action: "graphql.pr.file", segment: trimmed, args: apiArgs });
+      }
+    }
+
+    // L-003 #8 (caveat 8): `gh api` targeting full URL `https://api.github.com/.../pulls` (create/merge).
+    const fullUrlPullsRe = /^https?:\/\/[^/\s]+\/(?:api\/v3\/)?repos\/[^/\s]+\/[^/\s]+\/pulls(?:\/(\d+)\/merge)?\/?(?:\?.*)?$/i;
+    for (const a of apiArgs) {
+      if (a.startsWith("-")) continue;
+      const fm = a.match(fullUrlPullsRe);
+      if (!fm) continue;
+      if (fm[1]) {
+        if (explicitMethod !== "GET") {
+          matches.push({ action: "api.full-url-pr", subaction: "merge", segment: trimmed, args: apiArgs, selector: fm[1] });
+        }
+      } else {
+        const isPost = explicitMethod ? explicitMethod === "POST" : hasBodyField;
+        if (isPost) {
+          matches.push({ action: "api.full-url-pr", subaction: "create", segment: trimmed, args: apiArgs });
+        }
+      }
+      break;
+    }
+
     let foundMerge = false;
     for (const a of apiArgs) {
       const m = a.match(/pulls\/(\d+)\/merge/i);
@@ -2125,32 +2406,6 @@ function matchGhTokens(tokens, idx, trimmed, matches) {
         (a) => !a.startsWith("-") && /^\/?repos\/[^/\s]+\/[^/\s]+\/pulls\/?(?:\?.*)?$/i.test(a)
       );
       if (hasPullsCreateEndpoint) {
-        let explicitMethod = null;
-        let hasBodyField = false;
-        for (let i = 0; i < apiArgs.length; i++) {
-          const tok = apiArgs[i];
-          if (tok === "-X" || tok === "--method") {
-            explicitMethod = (apiArgs[i + 1] || "").toUpperCase();
-            i++;
-            continue;
-          }
-          const xm = tok.match(/^(?:-X=?|--method=)(.+)$/i);
-          if (xm) {
-            explicitMethod = xm[1].toUpperCase();
-            continue;
-          }
-          if (
-            tok === "-f" ||
-            tok === "-F" ||
-            tok === "--field" ||
-            tok === "--raw-field" ||
-            tok === "--input" ||
-            /^-[fF].+/.test(tok) ||
-            /^--(?:field|raw-field|input)=/.test(tok)
-          ) {
-            hasBodyField = true;
-          }
-        }
         const isPost = explicitMethod ? explicitMethod === "POST" : hasBodyField;
         if (isPost) {
           matches.push({ action: "pr.create", viaApi: true, segment: trimmed, args: apiArgs });
@@ -2158,6 +2413,183 @@ function matchGhTokens(tokens, idx, trimmed, matches) {
       }
     }
   }
+}
+
+/** Read query files referenced by `gh api graphql -F query=@file` / `--input file` and detect PR mutations. */
+function inspectGraphqlFileArgs(apiArgs, repoRoot) {
+  const candidates = [];
+  for (let i = 0; i < apiArgs.length; i++) {
+    const tok = apiArgs[i];
+    const qm = tok.match(/^query=@(.+)$/i);
+    if (qm) candidates.push(qm[1]);
+    else if (tok === "--input" && apiArgs[i + 1]) candidates.push(apiArgs[++i]);
+    else if (/^--input=(.+)$/i.test(tok)) candidates.push(tok.replace(/^--input=/i, ""));
+  }
+  for (const rawPath of candidates) {
+    const p = rawPath.replace(/^["']|["']$/g, "");
+    const resolved = path.isAbsolute(p) ? p : path.resolve(repoRoot, p);
+    try {
+      if (!existsSync(resolved) || statSync(resolved).size > 1024 * 1024) continue;
+      const content = readFileSync(resolved, "utf8");
+      const m = content.match(/\b(createPullRequest|mergePullRequest)\b/);
+      if (m) return m[1];
+    } catch {}
+  }
+  return null;
+}
+
+const GET_CMD_VALUE_FLAGS = new Set([
+  "-commandtype",
+  "-module",
+  "-fullyqualifiedmodule",
+  "-erroraction",
+  "-ea",
+  "-warningaction",
+  "-wa",
+  "-argumentlist",
+  "-totalcount",
+  "-parametername",
+  "-parametertype",
+  "-verb",
+  "-noun",
+]);
+
+/** Extract the target command name from a `Get-Command ...` / `gcm ...` expression, or null. */
+function parseGetCommandTarget(expr) {
+  let inner = String(expr || "").trim();
+  // Unwrap nested parens and trailing property access like `((Get-Command gh).Source)`
+  while (inner.startsWith("(")) {
+    const bal = readBalancedParens(inner, 0);
+    if (!bal) break;
+    const after = inner.slice(bal.end).trim();
+    if (after && !/^(?:\.[A-Za-z_]\w*)+$/.test(after)) break;
+    inner = bal.inner.trim();
+  }
+  const tokens = tokenizeShellSegment(inner);
+  if (tokens.length < 2) return null;
+  const head = tokens[0].toLowerCase();
+  if (head !== "get-command" && head !== "gcm") return null;
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    const tl = t.toLowerCase();
+    if (tl === "-name" && tokens[i + 1]) return tokens[i + 1];
+    if (/^-name:/i.test(t)) return t.slice(6);
+    if (GET_CMD_VALUE_FLAGS.has(tl)) {
+      i++;
+      continue;
+    }
+    if (t.startsWith("-")) continue;
+    return t;
+  }
+  return null;
+}
+
+/**
+ * L-003 #8 (caveat 8): extract unwrapped commands from PowerShell indirect invocations
+ * via `& (Get-Command <cmd>) <args>`, `. (gcm <cmd>).Source <args>`, or
+ * `$c = Get-Command <cmd>; & $c <args>` (ignoring quoted literals, comments, and data heredocs).
+ */
+function extractPwshIndirectCommands(rawCmd) {
+  const base = stripUnquotedComments(parseHeredocs(rawCmd).strippedAll);
+  const unwrapped = [];
+
+  // 1) Inline call operator: `& (Get-Command gh) pr create --fill` or `. (gcm 'gh').Source pr merge 12`
+  let quote = null;
+  for (let i = 0; i < base.length; i++) {
+    const ch = base[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\" && i + 1 < base.length) {
+        i++;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < base.length) {
+      i++;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if ((ch === "&" || ch === ".") && (i === 0 || /[\s;|&({\n]/.test(base[i - 1]))) {
+      if (ch === "&" && (base[i + 1] === "&" || base[i + 1] === ">")) {
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (j < base.length && (base[j] === " " || base[j] === "\t")) j++;
+      if (base[j] !== "(") continue;
+      const bal = readBalancedParens(base, j);
+      if (!bal) continue;
+      const target = parseGetCommandTarget(bal.inner);
+      if (!target) continue;
+      // Skip optional `.Source` / `.Path` / `.Definition` property chain after closing paren
+      let k = bal.end;
+      const propMatch = base.slice(k).match(/^(?:\.[A-Za-z_]\w*)+/);
+      if (propMatch) k += propMatch[0].length;
+      // Collect trailing arguments until unquoted statement separator
+      let argEnd = k;
+      let aq = null;
+      while (argEnd < base.length) {
+        const ac = base[argEnd];
+        if (aq === "'") {
+          if (ac === "'") aq = null;
+          argEnd++;
+          continue;
+        }
+        if (aq === '"') {
+          if (ac === "\\" && argEnd + 1 < base.length) {
+            argEnd += 2;
+            continue;
+          }
+          if (ac === '"') aq = null;
+          argEnd++;
+          continue;
+        }
+        if (ac === "'" || ac === '"') {
+          aq = ac;
+          argEnd++;
+          continue;
+        }
+        if (ac === ";" || ac === "\n" || ac === "|" || ac === "}") break;
+        if (ac === "&" && base[argEnd + 1] === "&") break;
+        argEnd++;
+      }
+      const rest = base.slice(k, argEnd).trim();
+      unwrapped.push(rest ? `${shellQuoteArg(target)} ${rest}` : shellQuoteArg(target));
+      i = argEnd - 1;
+    }
+  }
+
+  // 2) Variable indirection: `$c = Get-Command gh; & $c pr create --fill`
+  const cmdVars = new Map();
+  for (const seg of splitShellSegments(base)) {
+    const trimmed = seg.trim();
+    const assign = trimmed.match(/^(\$[A-Za-z_]\w*)\s*=\s*([\s\S]+)$/);
+    if (assign) {
+      const target = parseGetCommandTarget(assign[2]);
+      if (target) cmdVars.set(assign[1].toLowerCase(), target);
+      continue;
+    }
+    if (cmdVars.size === 0) continue;
+    // splitShellSegments strips `&`, so a segment after `&` starts with `$var ...`, and `. $var ...` starts with `.`
+    const callMatch = trimmed.match(/^(?:\.\s+)?(\$[A-Za-z_]\w*)(?:\.[A-Za-z_]\w*)*(?:\s+([\s\S]*))?$/);
+    if (callMatch) {
+      const target = cmdVars.get(callMatch[1].toLowerCase());
+      if (target) {
+        const rest = (callMatch[2] || "").trim();
+        unwrapped.push(rest ? `${shellQuoteArg(target)} ${rest}` : shellQuoteArg(target));
+      }
+    }
+  }
+
+  return unwrapped;
 }
 
 /** Strip shell `#` comments outside quotes. */
@@ -2591,6 +3023,40 @@ function evaluateShell(call, repoRoot, depth = 0) {
       reason: "The harness/merge-check status is posted only by harness-merge-check.mjs --post-status.",
     };
   }
+
+  // L-003 #8 (caveat 8): gh api graphql createPullRequest / mergePullRequest (starts in observe)
+  if (!skipped("pr.graphql-mutation")) {
+    const graphqlDirect = ghPrMatches.find((m) => m.action === "graphql.pr");
+    let graphqlMutation = graphqlDirect?.mutation || null;
+    if (!graphqlMutation) {
+      for (const fm of ghPrMatches.filter((m) => m.action === "graphql.pr.file")) {
+        const found = inspectGraphqlFileArgs(fm.args, repoRoot);
+        if (found) {
+          graphqlMutation = found;
+          break;
+        }
+      }
+    }
+    if (graphqlMutation) {
+      return {
+        allowed: false,
+        ruleId: "pr.graphql-mutation",
+        reason: `gh api graphql con ${graphqlMutation} saltea el sello y merge-check. Usá harness-ship.mjs o harness-merge-check.mjs.`,
+      };
+    }
+  }
+
+  // L-003 #8 (caveat 8): gh api pointing to full URL https://api.github.com/.../pulls (starts in observe;
+  // merge URLs still enforce pr.merge-check on re-evaluation when pr.api-full-url is in observe)
+  const fullUrlPrMatch = ghPrMatches.find((m) => m.action === "api.full-url-pr");
+  if (fullUrlPrMatch && !skipped("pr.api-full-url")) {
+    return {
+      allowed: false,
+      ruleId: "pr.api-full-url",
+      reason: `gh api contra URL completa .../pulls (${fullUrlPrMatch.subaction}) saltea el sello/merge-check. Usá harness-ship.mjs o harness-merge-check.mjs.`,
+    };
+  }
+
   const mergeMatch = ghPrMatches.find((m) => m.action === "pr.merge" || m.action === "api.merge");
   if (mergeMatch) {
     const reasons = mergeCheck(mergeMatch.selector || "", repoRoot);
@@ -2608,10 +3074,12 @@ function evaluateShell(call, repoRoot, depth = 0) {
   // with the same shell rules as direct invocations.
   if (depth < 5) {
     const nestedShells = [];
+    const runtimeInvocations = [];
     const execCmd = inlineHeredocSubstitutions(cmd);
     for (const inv of extractStdinInterpreterInvocations(execCmd)) {
       if (inv.kind === "shell" || inv.kind === "pwsh") nestedShells.push(inv.code);
       else if (inv.kind === "python" || inv.kind === "node") {
+        runtimeInvocations.push(inv);
         nestedShells.push(...extractInterpreterShellCommands(inv.code, inv.kind));
       }
     }
@@ -2620,6 +3088,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
       if (!inline) continue;
       if (inline.kind === "shell" || inline.kind === "pwsh") nestedShells.push(inline.code);
       else if (inline.kind === "python" || inline.kind === "node") {
+        runtimeInvocations.push(inline);
         nestedShells.push(...extractInterpreterShellCommands(inline.code, inline.kind));
       }
     }
@@ -2627,6 +3096,123 @@ function evaluateShell(call, repoRoot, depth = 0) {
       if (!subCmd || subCmd.trim() === cmd.trim()) continue;
       const subRes = evaluateShell({ ...call, command: subCmd }, repoRoot, depth + 1);
       if (subRes && subRes.allowed === false) return subRes;
+    }
+
+    // L-003 #8 (caveat 8): dangerous import aliases, __import__, import("child_process"), os.exec*
+    if (!skipped("shell.interpreter-evasion")) {
+      for (const inv of runtimeInvocations) {
+        const evasion = detectInterpreterEvasion(inv.code, inv.kind);
+        if (evasion) {
+          return {
+            allowed: false,
+            ruleId: "shell.interpreter-evasion",
+            reason: `Evasión detectada en intérprete inline/stdin: ${evasion}.`,
+          };
+        }
+      }
+    }
+
+    // L-003 #8 (caveat 8): recursive runtime deletion (shutil.rmtree, fs.rmSync/rm recursive: true)
+    if (!skipped("shell.runtime-rmtree")) {
+      for (const inv of runtimeInvocations) {
+        const rmtree = detectRuntimeRmtree(inv.code, inv.kind);
+        if (rmtree) {
+          return {
+            allowed: false,
+            ruleId: "shell.runtime-rmtree",
+            reason: `Borrado recursivo desde intérprete inline/stdin prohibido (${rmtree}).`,
+          };
+        }
+      }
+    }
+
+    // L-003 #8 (caveat 8): PowerShell indirect invocation `& (Get-Command gh) pr create`
+    if (!skipped("shell.pwsh-indirect-invoke")) {
+      for (const indirectCmd of extractPwshIndirectCommands(execCmd)) {
+        if (!indirectCmd || indirectCmd.trim() === cmd.trim()) continue;
+        const subRes = evaluateShell({ ...call, command: indirectCmd }, repoRoot, depth + 1);
+        if (subRes && subRes.allowed === false) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-indirect-invoke",
+            reason: `Invocación indirecta en PowerShell (& (Get-Command ...)) ejecutando comando protegido (${subRes.ruleId}): ${subRes.reason}`,
+          };
+        }
+      }
+    }
+
+    // L-003 #8 (caveat 8): PowerShell here-string bound to variable piped/passed to interpreter,
+    // and unescaped `$(...)` subexpressions inside expandable `@"..."@` here-strings.
+    if (!skipped("shell.pwsh-herestring-eval")) {
+      const psVarInvs = extractPsVarHereStringInvocations(execCmd);
+      const harnessRef = psVarInvs.length > 0 ? new RegExp(harnessPathPattern(repoRoot), "i") : null;
+      for (const inv of psVarInvs) {
+        if (interpreterWritesProtected(inv, execCmd, repoRoot, depth)) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-herestring-eval",
+            reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} escribe en ruta protegida (fs.protected).`,
+          };
+        }
+        if (
+          harnessRef &&
+          interpreterWritesHarness(inv, execCmd, harnessRef, repoRoot, depth) &&
+          !harnessBranchAuthorized(currentBranch(repoRoot))
+        ) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-herestring-eval",
+            reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} modifica fuentes del harness fuera de rama autorizada (harness.authorized-only).`,
+          };
+        }
+        if (inv.kind === "python" || inv.kind === "node") {
+          const evasion = detectInterpreterEvasion(inv.code, inv.kind);
+          if (evasion) {
+            return {
+              allowed: false,
+              ruleId: "shell.pwsh-herestring-eval",
+              reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} contiene evasión (${evasion}).`,
+            };
+          }
+          const rmtree = detectRuntimeRmtree(inv.code, inv.kind);
+          if (rmtree) {
+            return {
+              allowed: false,
+              ruleId: "shell.pwsh-herestring-eval",
+              reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} ejecuta borrado recursivo (${rmtree}).`,
+            };
+          }
+        }
+        const psNested =
+          inv.kind === "shell" || inv.kind === "pwsh"
+            ? [inv.code]
+            : inv.kind === "python" || inv.kind === "node"
+              ? extractInterpreterShellCommands(inv.code, inv.kind)
+              : [];
+        for (const subCmd of psNested) {
+          if (!subCmd || subCmd.trim() === cmd.trim()) continue;
+          const subRes = evaluateShell({ ...call, command: subCmd }, repoRoot, depth + 1);
+          if (subRes && subRes.allowed === false) {
+            return {
+              allowed: false,
+              ruleId: "shell.pwsh-herestring-eval",
+              reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} ejecuta comando protegido (${subRes.ruleId}): ${subRes.reason}`,
+            };
+          }
+        }
+      }
+
+      for (const subExpr of extractPsHereStringSubstitutions(execCmd)) {
+        if (!subExpr || subExpr.trim() === cmd.trim()) continue;
+        const subRes = evaluateShell({ ...call, command: subExpr }, repoRoot, depth + 1);
+        if (subRes && subRes.allowed === false) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-herestring-eval",
+            reason: `Subexpresión $(...) dentro de here-string @"..."@ ejecuta comando protegido (${subRes.ruleId}): ${subRes.reason}`,
+          };
+        }
+      }
     }
   }
 
