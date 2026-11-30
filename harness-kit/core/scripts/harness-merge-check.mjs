@@ -310,7 +310,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   if (!issue) errors.push(`learn: branch "${pr.headRefName}" has no <type>/<issue-#>-slug (or project.json has no issue_prefix).`);
   else if (!files.includes(lessonPath)) errors.push(`learn: PR does not add/update ${lessonPath} (run harness-learn.sh --lesson "...").`);
   else {
-    lessons = parseLessons(lessonText).filter(Boolean).filter((e) => e.task === issue && e.lesson);
+    lessons = parseLessons(lessonText).filter(Boolean).filter((e) => e.task === issue && e.lesson && e.outcome !== "rejected");
     if (lessons.length === 0) errors.push(`learn: ${lessonPath} has no valid lesson for ${issue}.`);
   }
 
@@ -330,7 +330,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
       delegated_by = authz.delegated_by;
     }
     // harness-compose.mjs añade entradas nuevas al final; el registro PPC vigente es el último.
-    const ppcEntry = lessons.findLast((e) => e.ppc && e.ppc.winner_id && e.ppc.probe_passed === true);
+    const ppcEntry = lessons.findLast((e) => e.outcome !== "rejected" && e.ppc && e.ppc.winner_id && e.ppc.probe_passed === true && e.ppc.promoted !== false);
     if (!ppcEntry) {
       errors.push("ppc: no Propose-Probe-Compose record (harness-compose.mjs --task <ISSUE> after harness-probe.mjs).");
     } else {

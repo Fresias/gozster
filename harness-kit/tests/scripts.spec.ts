@@ -261,4 +261,73 @@ describe("H-04: harness-gate.sh — Sello .harness/complete.json e invalidación
     expect(content).toContain("Prueba de aprendizaje autonomo");
     expect(content).toContain('"tags":["db","test"]');
   });
+
+  it("harness-learn.sh acepta --runtime, --model, --problem-key y --predicted-outcome y rechaza --problem-key inválido", () => {
+    const { dir } = createTempGitRepo();
+    const expLib = path.join(dir, "harness", "experience", "GOZS-990.jsonl");
+
+    const okRes = runBash(
+      learnScript,
+      [
+        "--issue",
+        "GOZS-990",
+        "--lesson",
+        "Lección con provenance y problem_key válido",
+        "--runtime",
+        "antigravity",
+        "--model",
+        "gemini-2.5-pro",
+        "--problem-key",
+        "cli.gh-api-quoting",
+        "--predicted-outcome",
+        "Reduce fallos de quoting en CLI",
+      ],
+      dir,
+    );
+    expect(okRes.code).toBe(0);
+    const parsed = JSON.parse(readFileSync(expLib, "utf8").trim());
+    expect(parsed.runtime).toBe("antigravity");
+    expect(parsed.model).toBe("gemini-2.5-pro");
+    expect(parsed.problem_key).toBe("cli.gh-api-quoting");
+    expect(parsed.predicted_outcome).toBe("Reduce fallos de quoting en CLI");
+
+    const badRes = runBash(
+      learnScript,
+      [
+        "--issue",
+        "GOZS-990",
+        "--lesson",
+        "Lección con clave inválida",
+        "--problem-key",
+        "BAD_KEY!",
+      ],
+      dir,
+    );
+    expect(badRes.code).not.toBe(0);
+    expect(badRes.stderr).toContain("invalid --problem-key");
+  });
+
+  it("harness-gate.sh paso 2b rechaza archivo de experiencia que solo contiene outcome: rejected", () => {
+    const { dir } = createTempGitRepo();
+    writeFileSync(
+      path.join(dir, "harness", "project.json"),
+      JSON.stringify({ name: "negcheck", issue_prefix: "GOZS", runtimes: [], gate: "node -e 'process.exit(0)'" }),
+    );
+    execFileSync("git", ["checkout", "-b", "chore/990-neg-check"], { cwd: dir, stdio: "ignore" });
+    mkdirSync(path.join(dir, "harness", "experience"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "harness", "experience", "GOZS-990.jsonl"),
+      JSON.stringify({
+        id: "neg-1",
+        task: "GOZS-990",
+        outcome: "rejected",
+        lesson: "Rechazo no debe pasar paso 2b",
+      }) + "\n",
+      "utf8",
+    );
+
+    const res = runBash(gateScript, [], dir);
+    expect(res.code).not.toBe(0);
+    expect(res.stderr).toContain("missing lesson for GOZS-990");
+  });
 });

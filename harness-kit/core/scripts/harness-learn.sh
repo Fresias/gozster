@@ -3,7 +3,8 @@
 #
 # Usage:
 #   harness-kit/core/scripts/harness-learn.sh --lesson "text" [--issue PROJ-123] [--tags "t1,t2"]
-#       [--commit <sha>] [--pr <n>] [--phase pre-merge|post-merge] [--overlay <path>] [--dry-run]
+#       [--commit <sha>] [--pr <n>] [--phase pre-merge|post-merge] [--overlay <path>]
+#       [--runtime <name>] [--model <name>] [--problem-key <key>] [--predicted-outcome <text>] [--dry-run]
 #
 # - The issue comes from --issue, else from the branch <type>/<n>-slug + project.json issue_prefix.
 # - One file per issue: parallel PRs never conflict, AGENTS.md is not re-rendered.
@@ -21,6 +22,10 @@ DRY_RUN=false
 COMMIT_REF=""
 PR=""
 PHASE="pre-merge"
+RUNTIME=""
+MODEL=""
+PROBLEM_KEY=""
+PREDICTED_OUTCOME=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,6 +43,14 @@ while [ $# -gt 0 ]; do
     --phase=*) PHASE="${1#--phase=}"; shift ;;
     --overlay) OVERLAY_DIR="${2:-}"; shift 2 || shift ;;
     --overlay=*) OVERLAY_DIR="${1#--overlay=}"; shift ;;
+    --runtime) RUNTIME="${2:-}"; shift 2 || shift ;;
+    --runtime=*) RUNTIME="${1#--runtime=}"; shift ;;
+    --model) MODEL="${2:-}"; shift 2 || shift ;;
+    --model=*) MODEL="${1#--model=}"; shift ;;
+    --problem-key) PROBLEM_KEY="${2:-}"; shift 2 || shift ;;
+    --problem-key=*) PROBLEM_KEY="${1#--problem-key=}"; shift ;;
+    --predicted-outcome) PREDICTED_OUTCOME="${2:-}"; shift 2 || shift ;;
+    --predicted-outcome=*) PREDICTED_OUTCOME="${1#--predicted-outcome=}"; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     *) shift ;;
   esac
@@ -70,6 +83,14 @@ if [ -z "$LESSON" ]; then
   exit 1
 fi
 
+# 2b. Optional --problem-key format validation
+if [ -n "$PROBLEM_KEY" ]; then
+  if ! printf '%s' "$PROBLEM_KEY" | grep -qE '^[a-z0-9][a-z0-9.-]{2,63}$'; then
+    echo "ERROR: invalid --problem-key '$PROBLEM_KEY' (must match ^[a-z0-9][a-z0-9.-]{2,63}$)." >&2
+    exit 1
+  fi
+fi
+
 # 3. Derive tags from touched files if not provided
 if [ -z "$TAGS" ]; then
   if [ -n "$COMMIT_REF" ]; then
@@ -100,6 +121,10 @@ if [ "$DRY_RUN" = true ]; then
   echo "Issue: $ISSUE"
   echo "Lesson: $LESSON"
   echo "Tags: $TAGS"
+  [ -n "$RUNTIME" ] && echo "Runtime: $RUNTIME"
+  [ -n "$MODEL" ] && echo "Model: $MODEL"
+  [ -n "$PROBLEM_KEY" ] && echo "ProblemKey: $PROBLEM_KEY"
+  [ -n "$PREDICTED_OUTCOME" ] && echo "PredictedOutcome: $PREDICTED_OUTCOME"
   echo "Target: $EXP_FILE"
   exit 0
 fi
@@ -108,7 +133,7 @@ fi
 node -e '
 const fs = require("node:fs");
 const path = require("node:path");
-const [file, issue, lesson, tags, phase, sha, pr] = process.argv.slice(1);
+const [file, issue, lesson, tags, phase, sha, pr, runtime, model, problemKey, predictedOutcome] = process.argv.slice(1);
 const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter((l) => l.trim()) : [];
 const entries = lines.map((l) => JSON.parse(l));
 if (entries.some((e) => e.task === issue && e.lesson === lesson)) {
@@ -127,7 +152,11 @@ const entry = {
 };
 if (sha) entry.commit = sha;
 if (pr) entry.pr = Number(pr);
+if (runtime) entry.runtime = runtime;
+if (model) entry.model = model;
+if (problemKey) entry.problem_key = problemKey;
+if (predictedOutcome) entry.predicted_outcome = predictedOutcome;
 fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.appendFileSync(file, JSON.stringify(entry) + "\n", "utf8");
 console.log(`[harness-learn OK] Recorded lesson for ${issue} in harness/experience/${issue}.jsonl`);
-' "$EXP_FILE" "$ISSUE" "$LESSON" "$TAGS" "$PHASE" "$SHA" "$PR"
+' "$EXP_FILE" "$ISSUE" "$LESSON" "$TAGS" "$PHASE" "$SHA" "$PR" "$RUNTIME" "$MODEL" "$PROBLEM_KEY" "$PREDICTED_OUTCOME"
