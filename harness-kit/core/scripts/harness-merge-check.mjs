@@ -331,16 +331,27 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     }
     // harness-compose.mjs añade entradas nuevas al final; el registro PPC vigente es el último.
     const ppcEntry = lessons.findLast((e) => e.outcome !== "rejected" && e.ppc && e.ppc.winner_id && e.ppc.probe_passed === true && e.ppc.promoted !== false);
+    const reports = Array.isArray(probeReports) ? probeReports : [];
+    for (const r of reports) {
+      if (r && r.ablation === true) {
+        errors.push(`ppc: probe report ${r.candidate_id || "unknown"} has ablation: true (ablation reports cannot be promoted or merged).`);
+      }
+    }
     if (!ppcEntry) {
       errors.push("ppc: no Propose-Probe-Compose record (harness-compose.mjs --task <ISSUE> after harness-probe.mjs).");
     } else {
       const ppc = ppcEntry.ppc;
+      if (ppcEntry.ablation === true || ppc.ablation === true) {
+        errors.push("ppc: ablation: true — ablation PPC records cannot be promoted or merged.");
+      }
       if (Number(ppc.candidates ?? 0) < 2) {
         errors.push(`ppc: candidates count must be >= 2 for contrast evaluation (found ${ppc.candidates ?? 1}).`);
       }
       const recordedMatrix = ppc.contrast_matrix || ppc.contrast;
       if (!recordedMatrix || (Array.isArray(recordedMatrix) && recordedMatrix.length === 0)) {
         errors.push("ppc: missing contrast matrix (must include contrast verification from harness-contrast).");
+      } else if (Array.isArray(recordedMatrix) && recordedMatrix.some((m) => m && m.ablation === true)) {
+        errors.push("ppc: contrast_matrix contains an ablation: true entry (ablation reports cannot be promoted or merged).");
       }
 
       const reportsSha256 = ppc.reports_sha256;
@@ -368,7 +379,6 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
         }
       }
 
-      const reports = Array.isArray(probeReports) ? probeReports : [];
       if (reports.length === 0) {
         errors.push(`ppc: missing probe reports in harness/experience/probes/${issue}/ (found 0 reports).`);
       } else {

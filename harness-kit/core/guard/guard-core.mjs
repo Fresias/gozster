@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -3025,6 +3025,147 @@ function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   };
 }
 
+export const CIRCUIT_BREAKER_THRESHOLD = 3;
+export const CIRCUIT_BREAKER_WINDOW_MS = 10 * 60 * 1000;
+const CIRCUIT_BREAKER_MAX_TIMESTAMPS = 20;
+
+/** Returns a concrete alternative command suggestion for a repeatedly blocked ruleId. */
+export function suggestCircuitBreakerCommand(ruleId, normalizedCall, repoRoot = "") {
+  const rawTarget = normalizedCall?.filePath || normalizedCall?.targetPath || "";
+  const relTarget = rawTarget
+    ? (repoRoot && path.isAbsolute(rawTarget)
+        ? path.relative(repoRoot, rawTarget).replace(/\\/g, "/")
+        : String(rawTarget).replace(/\\/g, "/"))
+    : "<ruta>";
+
+  switch (ruleId) {
+    case "read.oversize":
+      return `Read ${relTarget} offset=1 limit=200`;
+    case "shell.oversize-cat":
+      return `rg -n "<patron>" ${relTarget} && sed -n '1,200p' ${relTarget}`;
+    case "multica.comment-bounded":
+      return "multica issue comment list <id> --roots-only --summary --compact --output json";
+    case "multica.issue-bounded":
+      return "multica issue list --limit 15 --output json";
+    case "multica.search-bounded":
+      return 'multica issue search "<query>" --limit 15 --output json';
+    case "shell.polling":
+      return "node harness-kit/core/scripts/harness-pr-status.mjs <pr> --wait-checks";
+    case "fs.bloatware":
+    case "shell.cat-lockfile":
+      return 'rg -n "<dependencia>" package.json';
+    case "harness.agents-render":
+    case "write.generated":
+      return "Edit harness/*.md and run: node harness-kit/core/scripts/harness-render.mjs";
+    case "pr.requires-seal":
+      return 'node harness-kit/core/scripts/harness-ship.mjs --title "<titulo>" --body-file <ruta>';
+    case "pr.merge-check":
+      return "node harness-kit/core/scripts/harness-merge-check.mjs <pr>";
+    case "db.append-only":
+      return "Create a new append-only migration in supabase/migrations/<timestamp>_<slug>.sql";
+    default:
+      return `Change approach instead of repeating [${ruleId}]; follow the rule's recommended command.`;
+  }
+}
+
+/** Resolves the per-session circuit-breaker state file (`breaker-<session>.json`) in the telemetry directory. */
+export function resolveBreakerPath(normalizedCall, repoRoot, telemetryDir = "", explicitSession = "") {
+  const session = explicitSession || resolveSession(normalizedCall?.raw);
+  const safeSession = String(session || "unknown").replace(/[^\w.-]/g, "_").slice(0, 120);
+  const dir = telemetryDir || resolveTelemetryDir(repoRoot);
+  return { dir, session, safeSession, filePath: path.join(dir, `breaker-${safeSession}.json`) };
+}
+
+/**
+ * Records a PreToolUse block for `(session, blockedRuleId)` in an atomic per-session file
+ * (`breaker-<session>.json`, fail-open, <5 ms, NEVER reads `events.jsonl`).
+ * Trips `guard.circuit-breaker` when the same `(session, ruleId)` reaches `>= threshold` (default 3)
+ * blocks within `windowMs` (default 10 min).
+ */
+export function evaluateCircuitBreaker(normalizedCall, blockedRuleId, options = {}) {
+  if (!blockedRuleId) return null;
+  const repoRoot = options.repoRoot || findRepoRoot();
+  const rules = options.rules || loadRules({ repoRoot });
+  const { dir, session, safeSession, filePath } = resolveBreakerPath(
+    normalizedCall,
+    repoRoot,
+    options.telemetryDir,
+    options.session,
+  );
+  if (!session || session === "unknown") return null;
+
+  const cbRule = (Array.isArray(rules) ? rules : []).find((r) => r && r.id === "guard.circuit-breaker");
+  const threshold = Number(options.threshold ?? cbRule?.threshold ?? CIRCUIT_BREAKER_THRESHOLD);
+  const windowMs = Number(options.windowMs ?? cbRule?.windowMs ?? CIRCUIT_BREAKER_WINDOW_MS);
+  const nowMs =
+    options.now instanceof Date
+      ? options.now.getTime()
+      : typeof options.now === "number"
+        ? options.now
+        : Date.now();
+
+  let tmpPath = "";
+  try {
+    mkdirSync(dir, { recursive: true });
+    let state = { v: 1, session, rules: {} };
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, "utf8"));
+        if (parsed && typeof parsed === "object" && parsed.rules && typeof parsed.rules === "object") {
+          state = { v: 1, session, rules: { ...parsed.rules } };
+        }
+      } catch {
+        // Corrupted breaker file: fail-open and reset cleanly.
+        state = { v: 1, session, rules: {} };
+      }
+    }
+
+    const cutoff = nowMs - windowMs;
+    const cleanedRules = {};
+    for (const [rId, list] of Object.entries(state.rules)) {
+      if (!Array.isArray(list)) continue;
+      const recent = list.filter((ts) => typeof ts === "number" && ts >= cutoff && ts <= nowMs + 60_000);
+      if (recent.length > 0) cleanedRules[rId] = recent.slice(-CIRCUIT_BREAKER_MAX_TIMESTAMPS);
+    }
+
+    const updated = [...(cleanedRules[blockedRuleId] || []), nowMs].slice(-CIRCUIT_BREAKER_MAX_TIMESTAMPS);
+    cleanedRules[blockedRuleId] = updated;
+    state.rules = cleanedRules;
+
+    tmpPath = path.join(dir, `breaker-${safeSession}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`);
+    writeFileSync(tmpPath, JSON.stringify(state) + "\n", "utf8");
+    renameSync(tmpPath, filePath);
+    tmpPath = "";
+
+    const count = updated.length;
+    if (count < threshold) {
+      return { triggered: false, count, threshold, windowMs, filePath };
+    }
+
+    const mode = ruleMode("guard.circuit-breaker", rules);
+    const suggestion = suggestCircuitBreakerCommand(blockedRuleId, normalizedCall, repoRoot);
+    return {
+      triggered: true,
+      ruleId: "guard.circuit-breaker",
+      blockedRule: blockedRuleId,
+      count,
+      threshold,
+      windowMs,
+      mode,
+      suggestion,
+      filePath,
+      ...(mode === "observe" ? { observe: true } : {}),
+    };
+  } catch {
+    if (tmpPath) {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {}
+    }
+    return null;
+  }
+}
+
 /** True when a result acts on the call (blocks it, or injects post context). */
 function acts(result) {
   return result?.allowed === false || result?.inject === true;
@@ -3036,22 +3177,41 @@ function acts(result) {
  * them, so an `observe` rule never shadows a later `enforce` rule on the same call (e.g. `cat .env`).
  * @param {object} normalizedCall Output of normalize(payload)
  * @param {object} [options]
- * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string, observe?: boolean, observed?: string[] }}
+ * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string, observe?: boolean, observed?: string[], circuitBreaker?: object }}
  */
 export function evaluateRules(normalizedCall, options = {}) {
   const repoRoot = options.repoRoot || findRepoRoot();
   const rules = loadRules({ repoRoot, rules: options.rules });
   const previous = observeSkip;
   observeSkip = new Set();
+  const finalize = (res) => {
+    const isPre = normalizedCall?.phase !== "post" && normalizedCall?.phase !== "result";
+    if (!isPre || res?.allowed !== false || !res?.ruleId) return res;
+    const cb = evaluateCircuitBreaker(normalizedCall, res.ruleId, {
+      repoRoot,
+      rules,
+      now: options.now,
+      telemetryDir: options.telemetryDir,
+    });
+    if (!cb || !cb.triggered) return res;
+    const out = { ...res, circuitBreaker: cb };
+    if (cb.mode === "observe") {
+      const existingObserved = Array.isArray(out.observed) ? out.observed : [];
+      out.observed = [...new Set([...existingObserved, "guard.circuit-breaker"])];
+    } else if (cb.suggestion) {
+      out.reason = `${out.reason || ""}\n[guard.circuit-breaker] ${cb.count} bloqueos en <10 min (${cb.blockedRule}). Sugerencia: ${cb.suggestion}`;
+    }
+    return out;
+  };
   try {
     let first = null;
     for (;;) {
       const result = evaluateOnce(normalizedCall, options, repoRoot);
       const id = result?.ruleId;
       if (!acts(result) || ruleMode(id, rules) !== "observe" || observeSkip.has(id)) {
-        if (!first) return result;
+        if (!first) return finalize(result);
         const observed = [...observeSkip];
-        if (acts(result)) return { ...result, observed };
+        if (acts(result)) return finalize({ ...result, observed });
         return {
           allowed: true,
           inject: false,

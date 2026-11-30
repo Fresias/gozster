@@ -189,5 +189,14 @@
     "target": "write",
     "description": "Warns (never blocks) when a write lands outside .harness/scope.json; no-op without scope.json",
     "message": "Warning: the written file is outside the declared scope in .harness/scope.json."
+  },
+  {
+    "id": "guard.circuit-breaker",
+    "target": "all",
+    "mode": "observe",
+    "threshold": 3,
+    "windowMs": 600000,
+    "description": "Session circuit-breaker: triggers in observe mode when the same (session, ruleId) accumulates >=3 blocks within 10 minutes, suggesting a concrete alternative command",
+    "message": "Circuit-breaker: la misma regla acumuló >=3 bloqueos en <10 min en esta sesión. Cambiá de enfoque con el comando sugerido."
   }
 ]

@@ -410,6 +410,29 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
 }
 
 /**
+ * Build a dedicated circuit-breaker telemetry event (`guard.circuit-breaker`).
+ * Emits `decision: "observe"` in observe mode with concrete alternative suggestion.
+ */
+export function buildCircuitBreakerEvent(normalized, circuitBreaker, nowOrOptions = new Date(), maybeOptions = {}) {
+  const base = buildEvent(
+    normalized,
+    {
+      allowed: circuitBreaker?.mode === "observe",
+      observe: circuitBreaker?.mode === "observe",
+      ruleId: "guard.circuit-breaker",
+      inject: false,
+      observed: circuitBreaker?.mode === "observe" ? ["guard.circuit-breaker"] : undefined,
+    },
+    nowOrOptions,
+    maybeOptions,
+  );
+  if (circuitBreaker?.blockedRule) base.blockedRule = circuitBreaker.blockedRule;
+  if (typeof circuitBreaker?.count === "number") base.count = circuitBreaker.count;
+  if (circuitBreaker?.suggestion) base.suggestion = redactSecrets(String(circuitBreaker.suggestion)).slice(0, CMD_MAX);
+  return base;
+}
+
+/**
  * Append a telemetry event for a guard invocation. Both pre-phase and post-phase
  * calls are always recorded (pre for actions/blocks, post for duration and ok).
  * Best-effort: any failure is swallowed so telemetry can never break the guard.
@@ -426,7 +449,19 @@ export function recordEvent(normalized, result, options = {}) {
 
     mkdirSync(dir, { recursive: true });
     const event = buildEvent(normalized, result, { now: options.now, repoRoot });
-    appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(event) + "\n");
+    const hasCb = Boolean(result?.circuitBreaker?.triggered);
+    if (hasCb && result.circuitBreaker.mode === "observe" && Array.isArray(event.observed)) {
+      // Avoid double counting in telemetry-deep observeHits(): the dedicated event below carries the hit.
+      const remaining = event.observed.filter((id) => id !== "guard.circuit-breaker");
+      if (remaining.length > 0) event.observed = remaining;
+      else delete event.observed;
+    }
+    const lines = [JSON.stringify(event)];
+    if (hasCb) {
+      const cbEvent = buildCircuitBreakerEvent(normalized, result.circuitBreaker, { now: options.now, repoRoot });
+      lines.push(JSON.stringify(cbEvent));
+    }
+    appendFileSync(path.join(dir, "events.jsonl"), lines.join("\n") + "\n");
   } catch {
     // Telemetry is best-effort; never surface errors into the guard.
   }
