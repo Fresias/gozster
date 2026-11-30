@@ -169,7 +169,7 @@ export function isValidAllowReason(reason) {
 /** Returns true when the entire line is a comment without executable code. */
 export function isPureCommentLine(line) {
   const s = String(line || "");
-  return /^\s*\/\//.test(s) || /^\s*\*(?:\s|$|\/)/.test(s) || /^\s*\/\*[\s\S]*\*\/\s*$/.test(s);
+  return /^\s*\/\//.test(s) || /^\s*\*(?:\s|$|\/)/.test(s) || /^\s*\/\*((?!\*\/)[\s\S])*\*\/\s*$/.test(s);
 }
 
 /** Inspect a single added line and return its violations and auditable exceptions. */

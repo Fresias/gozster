@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { inspectAddedEntries, inspectLine, isTargetTestFile, parseArgs } from "../core/scripts/harness-claim-check.mjs";
+import { inspectAddedEntries, inspectLine, isPureCommentLine, isTargetTestFile, parseArgs } from "../core/scripts/harness-claim-check.mjs";
 // @ts-expect-error - mjs module
 import { compareSemver, evaluateMerge } from "../core/scripts/harness-merge-check.mjs";
 
@@ -219,6 +219,22 @@ describe("GOZS-989: harness-claim-check.mjs (unit & fixtures)", () => {
     expect(res.violations).toEqual([]);
     expect(res.exceptions).toEqual([]);
     expect(inspectLine("src/__tests__/clean.spec.ts", 1, "  // pure comment").violations).toEqual([]);
+  });
+
+  it("regresión QA (GOZS-1012): isPureCommentLine no permite bypass con cierres */ intermedios en comentarios de bloque", () => {
+    const bypassLine = `/* a */ ${["it", "skip"].join(".")}("bypass", () => {}); /* b */`;
+    expect(isPureCommentLine(bypassLine)).toBe(false);
+    const res = inspectLine("src/__tests__/bypass.spec.ts", 12, bypassLine);
+    expect(res.exceptions).toEqual([]);
+    expect(res.violations).toHaveLength(1);
+    expect(res.violations[0]).toMatchObject({
+      file: "src/__tests__/bypass.spec.ts",
+      line: 12,
+      rule: "test.modifier",
+    });
+
+    expect(isPureCommentLine("/* single block comment without inner close */")).toBe(true);
+    expect(isPureCommentLine("  // single line comment")).toBe(true);
   });
 });
 
