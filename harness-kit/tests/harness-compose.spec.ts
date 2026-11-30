@@ -329,9 +329,144 @@ describe("Harness² Sintetizador: runCompose (promoción y persistencia de exper
     const expFile = path.join(ws, "harness", "experience", "GOZS-999.jsonl");
     const exp = JSON.parse(readFileSync(expFile, "utf8"));
     expect(exp.ppc).toBeDefined();
+    expect(exp.ppc.promoted).toBe(true);
     expect(exp.ppc.contrast_version).toBeDefined();
     expect(exp.ppc.reports_sha256).toBeDefined();
     expect(exp.ppc.reports_sha256["c1"]).toBeDefined();
     expect(exp.ppc.reports_sha256["baseline"]).toBeDefined();
+  });
+
+  it("GIVEN evaluation.promote === false (probes fallidos) WHEN corre runCompose THEN persiste en harness/experience/negative/<ISSUE>.jsonl sin lesson, con rejected_by: contrast y sin mutar harness/*.md", () => {
+    const ws = setupWorkspace();
+    const probesDir = path.join(ws, ".harness", "probes");
+    mkdirSync(probesDir, { recursive: true });
+    writeFileSync(
+      path.join(probesDir, "probe-c1.json"),
+      JSON.stringify({ candidate_id: "c1", passed: false, duration_ms: 420 }),
+    );
+    writeFileSync(
+      path.join(probesDir, "probe-baseline.json"),
+      JSON.stringify({ candidate_id: "baseline", passed: false, duration_ms: 500 }),
+    );
+
+    const candidatesFile = path.join(ws, "candidates.json");
+    writeFileSync(
+      candidatesFile,
+      JSON.stringify([
+        {
+          candidate_id: "c1",
+          problem_key: "cli.gh-api-quoting",
+          predicted_outcome: "Evitar fallos de quoting en gh api",
+          target_component: "tool_guidance",
+          file: "harness/tool_guidance.local.md",
+          action: "append",
+          content: "- should not be promoted.",
+        },
+      ]),
+    );
+
+    const guidanceBefore = readFileSync(path.join(ws, "harness", "tool_guidance.local.md"), "utf8");
+    const res = runCompose({
+      workdir: ws,
+      probes: probesDir,
+      candidates: candidatesFile,
+      task: "GOZS-990",
+      promote: true,
+      model: "gemini-2.5-pro",
+      runtime: "antigravity",
+    });
+
+    expect(res.promoted).toBe(false);
+    expect(res.rejected_by).toBe("contrast");
+    expect(readFileSync(path.join(ws, "harness", "tool_guidance.local.md"), "utf8")).toBe(guidanceBefore);
+    expect(existsSync(path.join(ws, "harness", "experience", "GOZS-990.jsonl"))).toBe(false);
+
+    const negFile = path.join(ws, "harness", "experience", "negative", "GOZS-990.jsonl");
+    expect(existsSync(negFile)).toBe(true);
+    const neg = JSON.parse(readFileSync(negFile, "utf8").trim());
+    expect("lesson" in neg).toBe(false);
+    expect(neg.outcome).toBe("rejected");
+    expect(neg.rejected_by).toBe("contrast");
+    expect(neg.problem_key).toBe("cli.gh-api-quoting");
+    expect(neg.predicted_outcome).toBe("Evitar fallos de quoting en gh api");
+    expect(typeof neg.observed_outcome).toBe("string");
+    expect(neg.model).toBe("gemini-2.5-pro");
+    expect(neg.runtime).toBe("antigravity");
+    expect(neg.ppc).toBeDefined();
+    expect(neg.ppc.promoted).toBe(false);
+  });
+
+  it("GIVEN --no-promote con sondas válidas WHEN corre harness-compose.mjs CLI THEN persiste en negative/<ISSUE>.jsonl con rejected_by: operator sin lesson y sin mutar harness/*.md", () => {
+    const ws = setupWorkspace();
+    const probesDir = path.join(ws, ".harness", "probes");
+    mkdirSync(probesDir, { recursive: true });
+    writeFileSync(
+      path.join(probesDir, "probe-c1.json"),
+      JSON.stringify({ candidate_id: "c1", passed: true, duration_ms: 200, files_touched: ["harness/tool_guidance.local.md"] }),
+    );
+    writeFileSync(
+      path.join(probesDir, "probe-baseline.json"),
+      JSON.stringify({ candidate_id: "baseline", passed: true, duration_ms: 1200 }),
+    );
+
+    const candidatesFile = path.join(ws, "candidates.json");
+    writeFileSync(
+      candidatesFile,
+      JSON.stringify([
+        {
+          candidate_id: "c1",
+          problem_key: "db.migrations-append-only",
+          predicted_outcome: "Asegurar append-only en SQL",
+          target_component: "tool_guidance",
+          file: "harness/tool_guidance.local.md",
+          action: "append",
+          content: "- operator declined rule.",
+        },
+      ]),
+    );
+
+    const guidanceBefore = readFileSync(path.join(ws, "harness", "tool_guidance.local.md"), "utf8");
+    const stdout = execFileSync(
+      process.execPath,
+      [
+        composeScript,
+        "--workdir",
+        ws,
+        "--probes",
+        probesDir,
+        "--candidates",
+        candidatesFile,
+        "--task",
+        "GOZS-991",
+        "--no-promote",
+        "--model",
+        "claude-opus-4-6",
+        "--runtime",
+        "claude-code",
+        "--reason",
+        "Regla redundante con guardrail actual",
+        "--json",
+      ],
+      { encoding: "utf8" },
+    );
+
+    const parsed = JSON.parse(stdout);
+    expect(parsed.promoted).toBe(false);
+    expect(parsed.rejected_by).toBe("operator");
+    expect(readFileSync(path.join(ws, "harness", "tool_guidance.local.md"), "utf8")).toBe(guidanceBefore);
+    expect(existsSync(path.join(ws, "harness", "experience", "GOZS-991.jsonl"))).toBe(false);
+
+    const negFile = path.join(ws, "harness", "experience", "negative", "GOZS-991.jsonl");
+    expect(existsSync(negFile)).toBe(true);
+    const neg = JSON.parse(readFileSync(negFile, "utf8").trim());
+    expect("lesson" in neg).toBe(false);
+    expect(neg.outcome).toBe("rejected");
+    expect(neg.rejected_by).toBe("operator");
+    expect(neg.problem_key).toBe("db.migrations-append-only");
+    expect(neg.predicted_outcome).toBe("Asegurar append-only en SQL");
+    expect(neg.observed_outcome).toBe("Regla redundante con guardrail actual");
+    expect(neg.model).toBe("claude-opus-4-6");
+    expect(neg.runtime).toBe("claude-code");
+    expect(neg.ppc.promoted).toBe(false);
   });
 });
