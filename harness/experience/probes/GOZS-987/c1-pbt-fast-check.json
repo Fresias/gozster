@@ -1,0 +1,39 @@
+{
+  "candidate_id": "c1-pbt-fast-check",
+  "probe_branch": "probe/c1-pbt-fast-check-mx39ex7y",
+  "probe_cmd": "npx vitest run harness-kit/tests/guard-shell.pbt.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 4564,
+  "tests": {
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (a): classifyNativeRead a pure read piped only to limiters is 'read'; appending `| <non-limiter>` makes it null": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (a): classifyNativeRead a `|` inside single or double quotes never splits the pipeline": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (b): shell segmentation (firstPipelineOf + tokenizeSegment) every downstream segment is kept: a non-limiter at any position of the pipeline is detected": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (b): shell segmentation (firstPipelineOf + tokenizeSegment) the first pipeline ends at `;`, `&&`, `||`, `&` or newline: what follows never changes the result": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (b): shell segmentation (firstPipelineOf + tokenizeSegment) joining quoted tokens with whitespace and re-tokenizing reconstructs them without losing any": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (c): redactSecrets is idempotent: redactSecrets(redactSecrets(s)) === redactSecrets(s)": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (c): redactSecrets never leaves a token/key (gh*, github_pat, sk-, JWT) exposed": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (c): redactSecrets never leaves URL credentials or Authorization header values exposed": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (d): detectGhPrCommands control: a real invocation in command position is detected": "passed",
+    "harness-kit/tests/guard-shell.pbt.spec.ts::PBT (d): detectGhPrCommands mentions inside `echo '...'` or quoted text are never classified as real invocations": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-11-30T12:44:04.202Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/guard-shell.pbt.spec.ts (10 tests) 189ms\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  09:44:02\n   Duration  1.05s (transform 123ms, setup 0ms, collect 238ms, tests 189ms, environment 0ms, prepare 232ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-pbt-fast-check-mx39ey1w.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/guard-shell.pbt.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness\\probes\\vitest-c1-pbt-fast-check-mx39ey1w.json\n",
+  "files_touched": [
+    "harness-kit/tests/guard-shell.pbt.spec.ts",
+    "package-lock.json",
+    "package.json"
+  ],
+  "in_scope_files": [
+    "harness-kit/tests/guard-shell.pbt.spec.ts",
+    "package-lock.json",
+    "package.json"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
