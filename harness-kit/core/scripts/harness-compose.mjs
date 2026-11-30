@@ -27,18 +27,38 @@ function parseArgs(args) {
     promote: true,
     json: false,
     workdir: process.cwd(),
+    model: "",
+    runtime: "",
+    problemKey: "",
+    predictedOutcome: "",
+    reason: "",
   };
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--probes" || a === "-p") opts.probes = args[++i];
+    else if (a.startsWith("--probes=")) opts.probes = a.slice("--probes=".length);
     else if (a === "--candidates" || a === "-c") opts.candidates = args[++i];
+    else if (a.startsWith("--candidates=")) opts.candidates = a.slice("--candidates=".length);
     else if (a === "--task" || a === "-t") opts.task = args[++i];
+    else if (a.startsWith("--task=")) opts.task = a.slice("--task=".length);
     else if (a === "--decision" || a === "-d") opts.decision = args[++i];
+    else if (a.startsWith("--decision=")) opts.decision = a.slice("--decision=".length);
     else if (a === "--no-promote") opts.promote = false;
     else if (a === "--promote") opts.promote = true;
+    else if (a === "--model") opts.model = args[++i];
+    else if (a.startsWith("--model=")) opts.model = a.slice("--model=".length);
+    else if (a === "--runtime") opts.runtime = args[++i];
+    else if (a.startsWith("--runtime=")) opts.runtime = a.slice("--runtime=".length);
+    else if (a === "--problem-key") opts.problemKey = args[++i];
+    else if (a.startsWith("--problem-key=")) opts.problemKey = a.slice("--problem-key=".length);
+    else if (a === "--predicted-outcome") opts.predictedOutcome = args[++i];
+    else if (a.startsWith("--predicted-outcome=")) opts.predictedOutcome = a.slice("--predicted-outcome=".length);
+    else if (a === "--reason") opts.reason = args[++i];
+    else if (a.startsWith("--reason=")) opts.reason = a.slice("--reason=".length);
     else if (a === "--json") opts.json = true;
     else if (a === "--workdir" || a === "-w") opts.workdir = path.resolve(args[++i]);
+    else if (a.startsWith("--workdir=")) opts.workdir = path.resolve(a.slice("--workdir=".length));
     else if (a === "--help" || a === "-h") {
       process.stdout.write(`harness-compose — PPC Synthesizer & Experience Persister (Harness²)
 
@@ -48,6 +68,11 @@ Options:
   --task, -t <description>     Task description to record in experience_library.jsonl
   --decision, -d <json>        Optional explicit composer decision JSON (from harness-composer)
   --promote / --no-promote     Whether to promote the winning candidate to harness/ (default: true)
+  --model <name>               Optional model provenance for experience / negative memory
+  --runtime <name>             Optional runtime provenance for experience / negative memory
+  --problem-key <key>          Optional deterministic problem_key for experience / negative memory
+  --predicted-outcome <text>   Optional predicted outcome for experience / negative memory
+  --reason <text>              Optional rejection reason (recorded in negative memory on --no-promote)
   --json                       Output structured JSON report to stdout
   --workdir, -w <path>         Git repository working directory (default: cwd)
 `);
@@ -272,7 +297,18 @@ export function runCompose(opts) {
 
   const evaluation = evaluateProbes(probeResults, opts.decision);
   let promoted = false;
+  let rejectedBy = null;
   let experienceEntry = null;
+  let negativeEntry = null;
+  let negativeFile = null;
+
+  const issueTask = /^[A-Z][A-Z0-9]*-\d+$/.test(opts.task || "");
+  const winnerProbe = evaluation.winner_id
+    ? probeResults.find((p) => p.candidate_id === evaluation.winner_id && p.passed)
+    : null;
+  const fallbackProbe = probeResults.find((p) => p.candidate_id !== "baseline") || probeResults[0] || null;
+  const model = (opts.model || winnerProbe?.model || fallbackProbe?.model || process.env.HARNESS_MODEL || "").trim() || null;
+  const runtime = (opts.runtime || winnerProbe?.runtime || fallbackProbe?.runtime || process.env.HARNESS_RUNTIME || "").trim() || null;
 
   if (evaluation.promote && evaluation.winner_id && opts.promote) {
     // Find matching candidate definition
@@ -305,12 +341,10 @@ export function runCompose(opts) {
     }
 
     // Persist: issue tasks go to harness/experience/<ISSUE>.jsonl (merge gate reads the PPC record there).
-    const issueTask = /^[A-Z][A-Z0-9]*-\d+$/.test(opts.task || "");
     const expLibFile = issueTask
       ? path.join(repoDir, "harness", "experience", `${opts.task}.jsonl`)
       : path.join(repoDir, "harness", "experience_library.jsonl");
     mkdirSync(path.dirname(expLibFile), { recursive: true });
-    const winnerProbe = probeResults.find((p) => p.candidate_id === evaluation.winner_id && p.passed);
 
     // Version probe reports used and compute canonical sha256 hashes
     const reportsSha256 = {};
@@ -332,6 +366,9 @@ export function runCompose(opts) {
       }
     }
 
+    const problemKey = (opts.problemKey || winningCandidate.problem_key || "").trim() || null;
+    const predictedOutcome = (opts.predictedOutcome || winningCandidate.predicted_outcome || "").trim() || null;
+
     experienceEntry = {
       id: `exp-${Date.now().toString(36)}`,
       timestamp: new Date().toISOString(),
@@ -341,6 +378,10 @@ export function runCompose(opts) {
       lesson: evaluation.lesson,
       verified: true,
       tags: deriveTags(winningCandidate, opts.task),
+      ...(problemKey ? { problem_key: problemKey } : {}),
+      ...(predictedOutcome ? { predicted_outcome: predictedOutcome } : {}),
+      ...(model ? { model } : {}),
+      ...(runtime ? { runtime } : {}),
       // Evidence for harness-merge-check: only a real passing probe counts (an explicit decision alone does not).
       ppc: {
         winner_id: evaluation.winner_id,
@@ -354,6 +395,7 @@ export function runCompose(opts) {
         rationale: evaluation.rationale || null,
         contrast_version: CONTRAST_VERSION,
         reports_sha256: reportsSha256,
+        promoted: true,
       },
     };
 
@@ -379,14 +421,89 @@ export function runCompose(opts) {
     }
 
     promoted = true;
+  } else {
+    // Negative memory: isolated outside harness/experience/<ISSUE>.jsonl and WITHOUT a `lesson` field.
+    rejectedBy = !evaluation.promote || !evaluation.winner_id ? "contrast" : "operator";
+    const targetCandidate =
+      (evaluation.winner_id && candidates.find((c) => c.candidate_id === evaluation.winner_id)) ||
+      candidates.find((c) => c.candidate_id !== "baseline" && c.problem_key) ||
+      candidates.find((c) => c.candidate_id !== "baseline") ||
+      candidates[0] ||
+      null;
+
+    const allProblemKeys = [
+      ...new Set(
+        [
+          opts.problemKey,
+          targetCandidate?.problem_key,
+          ...candidates.filter((c) => c.candidate_id !== "baseline").map((c) => c.problem_key),
+        ]
+          .map((k) => (typeof k === "string" ? k.trim() : ""))
+          .filter(Boolean),
+      ),
+    ];
+    const problemKey = allProblemKeys[0] || null;
+    const predictedOutcome = (opts.predictedOutcome || targetCandidate?.predicted_outcome || "").trim() || null;
+    const observedOutcome =
+      rejectedBy === "operator"
+        ? (opts.reason || "").trim() || "Rejected by operator (--no-promote)"
+        : evaluation.rationale || "Contrast evaluation rejected promotion";
+
+    const reportsSha256 = {};
+    for (const p of probeResults) {
+      const candId = p.candidate_id || "unknown";
+      reportsSha256[candId] = hashReport(p);
+    }
+
+    const negFileName = issueTask ? `${opts.task}.jsonl` : "unassigned.jsonl";
+    negativeFile = path.join(repoDir, "harness", "experience", "negative", negFileName);
+    mkdirSync(path.dirname(negativeFile), { recursive: true });
+
+    negativeEntry = {
+      id: `neg-${Date.now().toString(36)}`,
+      timestamp: new Date().toISOString(),
+      task: opts.task || evaluation.winner_id || targetCandidate?.candidate_id || "unknown",
+      candidate_id: evaluation.winner_id || targetCandidate?.candidate_id || null,
+      outcome: "rejected",
+      rejected_by: rejectedBy,
+      problem_key: problemKey,
+      ...(allProblemKeys.length > 1 ? { problem_keys: allProblemKeys } : {}),
+      predicted_outcome: predictedOutcome,
+      observed_outcome: observedOutcome,
+      model,
+      runtime,
+      proposal: targetCandidate?.target_component || "harness mutation",
+      ...(targetCandidate?.content ? { content: targetCandidate.content } : {}),
+      ppc: {
+        winner_id: evaluation.winner_id || null,
+        verdict: evaluation.verdict || "tie",
+        probe_passed: Boolean(winnerProbe),
+        probe_branch: winnerProbe?.probe_branch || null,
+        candidates: probeResults.length,
+        duration_ms: evaluation.duration_ms ?? winnerProbe?.duration_ms ?? null,
+        contrast: evaluation.contrast_matrix || null,
+        contrast_matrix: evaluation.contrast_matrix || null,
+        rationale: evaluation.rationale || null,
+        contrast_version: CONTRAST_VERSION,
+        reports_sha256: reportsSha256,
+        promoted: false,
+      },
+    };
+
+    const negLine = JSON.stringify(negativeEntry) + "\n";
+    const currentNeg = existsSync(negativeFile) ? readFileSync(negativeFile, "utf8") : "";
+    writeFileSync(negativeFile, currentNeg + (currentNeg.endsWith("\n") || !currentNeg ? "" : "\n") + negLine, "utf8");
   }
 
   const result = {
     winner_id: evaluation.winner_id,
     promoted,
+    rejected_by: rejectedBy,
     rationale: evaluation.rationale,
-    lesson: evaluation.lesson,
+    lesson: promoted ? evaluation.lesson : "",
     experience_entry: experienceEntry,
+    negative_entry: negativeEntry,
+    negative_file: negativeFile,
   };
 
   return result;

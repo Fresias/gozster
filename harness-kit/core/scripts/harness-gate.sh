@@ -199,7 +199,7 @@ if [ -n "$ISSUE_ID" ]; then
     const [file, issue] = process.argv.slice(1);
     if (!fs.existsSync(file)) process.exit(1);
     const ok = fs.readFileSync(file, "utf8").split("\n").filter((l) => l.trim()).some((l) => {
-      try { const e = JSON.parse(l); return e.task === issue && e.lesson; } catch { return false; }
+      try { const e = JSON.parse(l); return e.task === issue && e.lesson && e.outcome !== "rejected"; } catch { return false; }
     });
     process.exit(ok ? 0 : 1);
   ' "$LESSON_FILE" "$ISSUE_ID"; then
