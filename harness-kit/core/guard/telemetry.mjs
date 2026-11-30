@@ -366,12 +366,14 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     phase: normalized?.phase || "",
     kind,
     tool: normalized?.tool || "",
-    decision: result?.allowed === false ? "block" : "allow",
+    decision: result?.allowed === false ? "block" : result?.observe === true ? "observe" : "allow",
     rule: result?.ruleId || null,
     inject: result?.inject === true,
     cmd,
   };
   if (cmdLen !== null) event.cmdLen = cmdLen;
+  // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
+  if (Array.isArray(result?.observed) && result.observed.length) event.observed = result.observed.slice(0, 8);
 
   if (kind === "read") {
     if (typeof normalized?.startLine === "number") event.start = normalized.startLine;
