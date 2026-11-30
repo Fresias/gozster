@@ -266,21 +266,501 @@
     {
       "id": "L-002",
       "title": "Menos llamadas y menos fricción en el arnés (GOZS-765)",
-      "status": "blocked",
+      "status": "completed",
       "hypothesis": "Reducir las llamadas por sesión en >= 15 % y las llamadas antes de la primera edición en >= 20 %, sin bajar los bloqueos legítimos.",
       "start_condition": "7 días corridos de telemetría real en DESKTOP-S4P202B desde el timestamp ISO exacto de merged_at del PR #657 (GOZS-795, cierre definitivo de la Fase 1 de GOZS-765), luego de ejecutar ambos instaladores (claude-code y antigravity) desde main y confirmar con --check (código 0). Reemplaza el inicio previo de GOZS-791 (#653/#655). Medición con --min-schema 3: (1) `node harness-kit/core/scripts/harness-telemetry.mjs --since <inicio> --until <fin> --idle-min 15 --min-schema 3 --json`, (2) `node harness-kit/core/scripts/harness-telemetry.mjs --deep --since <inicio> --until <fin> --idle-min 15 --min-schema 3 --compare <l001-deep-dive.json> --targets docs/harness-library/L-002-targets.json` (sin filtro y con `--exclude-kind search` para comparar Claude Code contra L-001).",
       "caveat": "Claude Code quita el prefijo `cd <cwd> &&` antes del hook, así que en ese runtime la métrica de «ruta absoluta» solo ve otras formas. Las búsquedas nativas de Antigravity (grep_search, find_by_name, list_dir) no se registran en ninguna de las dos ventanas y por eso Antigravity actúa como control; Claude Code se compara con --exclude-kind search (y también sin filtro). Las sesiones en ramas anteriores al merge de GOZS-795 emiten esquema v1/v2 y quedan excluidas con --min-schema 3 (--deep informa cuántas excluye). La telemetría de sesiones cloud no persiste. La definición de primera edición (TTFE y callsBeforeFirstEdit) está unificada en summarize y --deep como la primera escritura permitida.",
       "experience": "EXPERIENCE-L-002.md",
       "window": {
         "durationDays": 7,
-        "before": null,
-        "after": null
+        "before": {
+          "start": "2026-11-16T17:48:54Z",
+          "end": "2026-11-23T17:48:54Z"
+        },
+        "after": {
+          "start": "2026-11-24T18:18:00Z",
+          "end": "2026-11-30T05:07:01Z",
+          "durationDays": 5.45,
+          "durationHours": 130.82,
+          "plannedEnd": "2026-12-01T18:18:00Z"
+        }
       },
       "metrics": {
-        "before": null,
-        "after": null
+        "before": {
+          "totalEvents": 24376,
+          "totalActions": 24315,
+          "postEvents": 61,
+          "totalSessions": 349,
+          "blocksPerSession": 1.53,
+          "comparableBlocks": {
+            "total": 421,
+            "perSession": 1.21
+          },
+          "byRuntime": {
+            "antigravity": {
+              "events": 20612,
+              "sessions": 238,
+              "callsP50": 69,
+              "callsBeforeFirstEditP50": 39,
+              "timeToFirstEditMsP50": 265413.5,
+              "blocksByRule": {
+                "read.oversize": 166,
+                "pr.requires-seal": 113,
+                "fs.protected": 33,
+                "shell.rm-rf": 17,
+                "read.guard-installed": 16,
+                "harness.authorized-only": 8,
+                "db.append-only": 6,
+                "git.repo-rewire": 5,
+                "git.force-push": 3,
+                "git.reset-hard": 3,
+                "git.branch-force-delete": 3,
+                "shell.env-leak": 1,
+                "pr.merge-check": 1
+              }
+            },
+            "claude-code": {
+              "events": 3764,
+              "sessions": 111,
+              "callsP50": 25,
+              "callsBeforeFirstEditP50": 16,
+              "timeToFirstEditMsP50": 200292,
+              "blocksByRule": {
+                "pr.requires-seal": 93,
+                "read.guard-installed": 17,
+                "shell.oversize-cat": 9,
+                "git.repo-rewire": 8,
+                "shell.rm-rf": 7,
+                "git.force-push": 7,
+                "read.oversize": 6,
+                "harness.authorized-only": 4,
+                "git.branch-force-delete": 3,
+                "shell.env-leak": 2,
+                "pr.merge-check": 2,
+                "db.append-only": 1
+              }
+            }
+          },
+          "actionsByKind": {
+            "shell": 13739,
+            "read": 7362,
+            "write": 3214
+          },
+          "blocksByRule": {
+            "pr.requires-seal": 206,
+            "read.oversize": 172,
+            "fs.protected": 33,
+            "read.guard-installed": 33,
+            "shell.rm-rf": 24,
+            "git.repo-rewire": 13,
+            "harness.authorized-only": 12,
+            "git.force-push": 10,
+            "shell.oversize-cat": 9,
+            "db.append-only": 7,
+            "git.branch-force-delete": 6,
+            "shell.env-leak": 3,
+            "git.reset-hard": 3,
+            "pr.merge-check": 3
+          },
+          "injectionsByRule": {
+            "remediate.cwd-lost": 35,
+            "remediate.oversize-output": 17,
+            "db.migration-test-reminder": 9
+          },
+          "timeToFirstEditMs": {
+            "count": 279,
+            "median": 256557,
+            "p90": 731348.4
+          },
+          "callsBeforeFirstEdit": {
+            "count": 279,
+            "p50": 32,
+            "p90": 76.40000000000003
+          },
+          "callsPerSessionP50": 51,
+          "activeTimeMs": 340322091,
+          "source": "harness-telemetry.mjs v2.1.0 (GOZS-795) re-ejecutado el 2026-11-30T05:07:01Z sobre la ventana L-001, sin --min-schema"
+        },
+        "after": {
+          "totalEvents": 20976,
+          "totalActions": 10439,
+          "postEvents": 10537,
+          "totalSessions": 230,
+          "blocksPerSession": 0.45,
+          "comparableBlocks": {
+            "total": 95,
+            "perSession": 0.41
+          },
+          "byRuntime": {
+            "antigravity": {
+              "events": 13521,
+              "sessions": 110,
+              "callsP50": 53,
+              "callsBeforeFirstEditP50": 27,
+              "timeToFirstEditMsP50": 292176,
+              "blocksByRule": {
+                "read.oversize": 29,
+                "harness.authorized-only": 7,
+                "shell.polling": 3,
+                "shell.rm-rf": 3,
+                "pr.requires-seal": 3,
+                "git.branch-force-delete": 2,
+                "git.repo-rewire": 1,
+                "fs.protected": 1,
+                "git.force-push": 1
+              }
+            },
+            "claude-code": {
+              "events": 7455,
+              "sessions": 120,
+              "callsP50": 24,
+              "callsBeforeFirstEditP50": 10,
+              "timeToFirstEditMsP50": 106819.5,
+              "blocksByRule": {
+                "git.repo-rewire": 10,
+                "shell.env-leak": 8,
+                "read.oversize": 8,
+                "harness.authorized-only": 7,
+                "pr.requires-seal": 5,
+                "shell.polling": 5,
+                "shell.oversize-cat": 4,
+                "shell.rm-rf": 2,
+                "git.force-push": 2,
+                "fs.protected": 1,
+                "read.guard-installed": 1,
+                "multica.daemon-protect": 1
+              }
+            }
+          },
+          "actionsByKind": {
+            "shell": 6744,
+            "read": 2296,
+            "write": 1324,
+            "search": 75
+          },
+          "blocksByRule": {
+            "read.oversize": 37,
+            "harness.authorized-only": 14,
+            "git.repo-rewire": 11,
+            "shell.env-leak": 8,
+            "pr.requires-seal": 8,
+            "shell.polling": 8,
+            "shell.rm-rf": 5,
+            "shell.oversize-cat": 4,
+            "git.force-push": 3,
+            "git.branch-force-delete": 2,
+            "fs.protected": 2,
+            "read.guard-installed": 1,
+            "multica.daemon-protect": 1
+          },
+          "injectionsByRule": {
+            "remediate.native-read": 78,
+            "remediate.cwd-lost": 70,
+            "remediate.oversize-output": 8,
+            "db.migration-test-reminder": 3
+          },
+          "timeToFirstEditMs": {
+            "count": 171,
+            "median": 189198,
+            "p90": 513635
+          },
+          "callsBeforeFirstEdit": {
+            "count": 171,
+            "p50": 19,
+            "p90": 44
+          },
+          "callsPerSessionP50": 36,
+          "activeTimeMs": 248221079,
+          "minSchema": 3,
+          "excludedBySchema": {
+            "sessions": 1,
+            "events": 20
+          },
+          "comparison": {
+            "calls_p50_total": {
+              "baseline": 51,
+              "candidate": 36,
+              "deltaPct": -29.4,
+              "target": "-15%",
+              "status": "cumplida"
+            },
+            "calls_p50_antigravity": {
+              "baseline": 69,
+              "candidate": 53,
+              "deltaPct": -23.2,
+              "target": "-15%",
+              "status": "cumplida"
+            },
+            "calls_p50_claude_code": {
+              "baseline": 25,
+              "candidate": 24,
+              "deltaPct": -4,
+              "target": "-15%",
+              "status": "pendiente"
+            },
+            "cbfe_p50_total": {
+              "baseline": 32,
+              "candidate": 19,
+              "deltaPct": -40.6,
+              "target": "-20%",
+              "status": "cumplida"
+            },
+            "cbfe_p50_antigravity": {
+              "baseline": 39,
+              "candidate": 27,
+              "deltaPct": -30.8,
+              "target": "-20%",
+              "status": "cumplida"
+            },
+            "cbfe_p50_claude_code": {
+              "baseline": 16,
+              "candidate": 10,
+              "deltaPct": -37.5,
+              "target": "-20%",
+              "status": "cumplida"
+            },
+            "ttfe_p50_total": {
+              "baseline": 256557,
+              "candidate": 189198,
+              "deltaPct": -26.3,
+              "target": "-20%",
+              "status": "cumplida"
+            },
+            "ttfe_p50_antigravity": {
+              "baseline": 265413.5,
+              "candidate": 292176,
+              "deltaPct": 10.1,
+              "target": "-20%",
+              "status": "pendiente"
+            },
+            "ttfe_p50_claude_code": {
+              "baseline": 200292,
+              "candidate": 106819.5,
+              "deltaPct": -46.7,
+              "target": "-20%",
+              "status": "cumplida"
+            },
+            "shell_truncated_pct": {
+              "baseline": 63.96,
+              "candidate": 3.35,
+              "deltaPct": -94.8,
+              "target": "< 5%",
+              "status": "cumplida"
+            },
+            "read_truncated_pct": {
+              "baseline": 96.44,
+              "candidate": 0,
+              "deltaPct": -100,
+              "target": "< 1%",
+              "status": "cumplida"
+            },
+            "duration_coverage_total": {
+              "baseline": 0.3,
+              "candidate": 99.8,
+              "deltaPct": 33166.7,
+              "target": "≥ 95%",
+              "status": "cumplida"
+            },
+            "duration_coverage_antigravity": {
+              "baseline": 0,
+              "candidate": 99.9,
+              "deltaPct": null,
+              "target": "≥ 95%",
+              "status": "cumplida"
+            },
+            "duration_coverage_claude_code": {
+              "baseline": 1.7,
+              "candidate": 99.7,
+              "deltaPct": 5764.7,
+              "target": "≥ 95%",
+              "status": "cumplida"
+            },
+            "workdir_abs_pct": {
+              "baseline": 0,
+              "candidate": 8.35,
+              "deltaPct": null,
+              "target": "< 5%",
+              "status": "pendiente"
+            },
+            "cwd_lost_injections": {
+              "baseline": 35,
+              "candidate": 70,
+              "deltaPct": 100,
+              "target": "< 10",
+              "status": "pendiente"
+            },
+            "multica_per_session": {
+              "baseline": 5.35,
+              "candidate": 7.18,
+              "deltaPct": 34.2,
+              "target": "-30%",
+              "status": "pendiente"
+            },
+            "multica_agent_list": {
+              "baseline": 77,
+              "candidate": 52,
+              "deltaPct": -32.5,
+              "target": "< 15",
+              "status": "pendiente"
+            },
+            "pr_queries_per_session": {
+              "baseline": 2.74,
+              "candidate": 1.29,
+              "deltaPct": -52.9,
+              "target": "-40%",
+              "status": "cumplida"
+            },
+            "checks_repeated_10m": {
+              "baseline": 77,
+              "candidate": 0,
+              "deltaPct": -100,
+              "target": "< 15",
+              "status": "cumplida"
+            },
+            "active_waits_executed": {
+              "baseline": 108,
+              "candidate": 0,
+              "deltaPct": -100,
+              "target": "= 0",
+              "status": "cumplida"
+            },
+            "active_waits_attempts": {
+              "baseline": 109,
+              "candidate": 7,
+              "deltaPct": -93.6,
+              "target": "observada",
+              "status": "observada"
+            },
+            "read_oversize_blocks": {
+              "baseline": 172,
+              "candidate": 37,
+              "deltaPct": -78.5,
+              "target": "-70%",
+              "status": "cumplida"
+            },
+            "search_read_shell_total": {
+              "baseline": 1502,
+              "candidate": 456,
+              "deltaPct": -69.6,
+              "target": "-30%",
+              "status": "cumplida"
+            },
+            "search_read_shell_antigravity": {
+              "baseline": 1486,
+              "candidate": 326,
+              "deltaPct": -78.1,
+              "target": "observada",
+              "status": "observada"
+            },
+            "search_read_native_claude": {
+              "baseline": 0,
+              "candidate": 68,
+              "deltaPct": null,
+              "target": "observada",
+              "status": "observada"
+            },
+            "fs_protected_brain": {
+              "baseline": 31,
+              "candidate": 1,
+              "deltaPct": -96.8,
+              "target": "= 0",
+              "status": "pendiente"
+            },
+            "pr_requires_seal_real": {
+              "baseline": 124,
+              "candidate": 8,
+              "deltaPct": -93.5,
+              "target": "-70%",
+              "status": "cumplida"
+            },
+            "gate_runs_per_pr_session": {
+              "baseline": 2,
+              "candidate": 1,
+              "deltaPct": -50,
+              "target": "≤ 1",
+              "status": "cumplida"
+            },
+            "claude_bash_reads_primary": {
+              "baseline": 854,
+              "candidate": 884,
+              "deltaPct": 3.5,
+              "target": "-50%",
+              "status": "pendiente"
+            },
+            "comparable_blocks_per_session": {
+              "baseline": 1.21,
+              "candidate": 0.41,
+              "deltaPct": -66.1,
+              "target": "-25%",
+              "status": "cumplida"
+            },
+            "read_guard_installed": {
+              "baseline": 33,
+              "candidate": 1,
+              "deltaPct": -97,
+              "target": "observada",
+              "status": "observada"
+            }
+          },
+          "comparisonExcludeKindSearch": {
+            "calls_p50_claude_code": {
+              "candidate": 23.5,
+              "deltaPct": -6,
+              "target": "-15%",
+              "status": "pendiente"
+            },
+            "search_read_shell_total": {
+              "candidate": 463,
+              "deltaPct": -69.2,
+              "target": "-30%",
+              "status": "cumplida"
+            },
+            "search_read_native_claude": {
+              "candidate": 0,
+              "deltaPct": null,
+              "target": "observada",
+              "status": "observada"
+            }
+          },
+          "adoption": {
+            "harnessContext": {
+              "startsCount": 14,
+              "anyCount": 42,
+              "totalSessions": 230,
+              "startsPct": 6.1,
+              "anyPct": 18.3
+            },
+            "prCreation": {
+              "withShip": 90,
+              "withGhPrCreate": 1,
+              "totalSessions": 91,
+              "shipPct": 98.9
+            },
+            "multicaHelpers": {
+              "helperCalls": 1,
+              "rawCliCalls": 1650,
+              "totalCalls": 1651,
+              "helperPct": 0.1
+            },
+            "prStatusHelper": {
+              "helperCalls": 2,
+              "rawGhCalls": 294,
+              "totalCalls": 296,
+              "helperPct": 0.7
+            },
+            "claudeCodeNativeVsBash": {
+              "nativeRead": 379,
+              "nativeSearch": 75,
+              "nativeTotal": 454,
+              "bashReadsPrimary": 884,
+              "bashReadsAll": 977,
+              "nativeSharePct": 33.9,
+              "nativeShareAllPct": 31.7
+            }
+          }
+        }
       },
-      "notes": "Ventana reiniciada y reabierta con el PR #657 (GOZS-795), que reemplaza el inicio propuesto por GOZS-791 (#653 y #655): tras mergear #655, la auditoría de main (8b94b2f) encontró una regresión en detectGhPrCommands, huecos de intérpretes por stdin/inline (fs.protected y harness.authorized-only) y 8 sesgos en el agregador. No se hace hotfix; este parche integral cierra todo lo pendiente antes de correr los 7 días corridos desde el merged_at del PR #657 sin cambios del arnés. El issue 15 mide y completa el cierre."
+      "notes": "Cierre GOZS-978 (L-002 / 15). Ventana after medida 2026-11-24T18:18:00Z → 2026-11-30T05:07:01Z (5 d 10 h 49 min 01 s = 5,45 días; cierre anticipado de ~1,5 días respecto de 2026-12-01T18:18:00Z, encadenado tras GOZS-971 por decisión de Gabriel). window.durationDays = 7 corresponde a la ventana before (invariante GOZS-767); la duración real de after está en window.after.durationDays. Hipótesis parcialmente confirmada: llamadas antes de la 1ª edición −30,8 % AGY y −37,5 % CC (meta −20 %, cumplida); llamadas por sesión −23,2 % AGY (cumplida) pero −6,0 % CC con --exclude-kind search (meta −15 %, no alcanzada). Bloqueos comparables C4 1,21 → 0,41 por sesión. Retrocesos: llamadas a Multica por sesión 5,35 → 7,18, remediate.cwd-lost 35 → 70, lecturas Bash de CC 854 → 884, TTFE AGY +10,1 %. Excepciones registradas en ventana: #665 (GOZS-809, hotfix heredoc del guard) y #700 (GOZS-869, solo consolidación de lecciones; impacto nulo). Respaldo del events.jsonl fuera del clon (sha256 0a2efcb9…7bee4b). Detalle y candidatos L-003 en EXPERIENCE-L-002.md."
     }
   ]
 }
