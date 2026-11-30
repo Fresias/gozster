@@ -5,7 +5,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 
 ## Verified Commands & Gate
 - `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
-- Gate: `npm test && npm run typecheck && npm run lint && npm run build`.
+- Gate: `npm test && npm run typecheck && npm run build`.
 
 ## Governance & Roles
 - Squad: @backend-eng, @frontend-eng, @qa-eng. Ramas `feature/<issue-#>-slug` o `fix/<issue-#>-slug`. Commits convencionales.

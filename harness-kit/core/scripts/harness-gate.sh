@@ -144,7 +144,28 @@ if [ "$VERIFY_ONLY" = true ]; then
   exit $?
 fi
 
+# Portable monotonic-ish wall-clock helper in milliseconds (Linux + Windows Git Bash + macOS).
+now_ms() {
+  local ms
+  ms="$(date +%s%3N 2>/dev/null || true)"
+  if [[ "$ms" =~ ^[0-9]{13,}$ ]]; then
+    printf '%s' "$ms"
+  else
+    node -e 'process.stdout.write(String(Date.now()))'
+  fi
+}
+
+GATE_START_MS="$(now_ms)"
+LAYER_MIGRATIONS_MS=0
+LAYER_DRIFT_MS=0
+LAYER_LESSON_MS=0
+LAYER_PPC_MS=0
+LAYER_CLAIM_CHECK_MS=0
+LAYER_GATE_MS=0
+LAYER_E2E_SMOKE_MS=0
+
 # 1. Check append-only migrations in supabase/migrations/
+T0="$(now_ms)"
 RESOLVED_BASE=""
 if git rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
   RESOLVED_BASE="$BASE_REF"
@@ -170,8 +191,10 @@ if [ -n "$ALTERED_MIGRATIONS" ]; then
   echo "$ALTERED_MIGRATIONS" >&2
   exit 1
 fi
+LAYER_MIGRATIONS_MS="$(( $(now_ms) - T0 ))"
 
 # 2. Check harness drift
+T0="$(now_ms)"
 if [ -f "$RENDER_SCRIPT" ] && [ -f "$OVERLAY_DIR/harness.json" ]; then
   echo "[harness-gate] Verifying harness drift..."
   RENDER_ARGS=(--check)
@@ -183,8 +206,10 @@ if [ -f "$RENDER_SCRIPT" ] && [ -f "$OVERLAY_DIR/harness.json" ]; then
     exit 1
   fi
 fi
+LAYER_DRIFT_MS="$(( $(now_ms) - T0 ))"
 
 # 2b. Learner: a branch <type>/<n>-slug must carry its lesson in harness/experience/<PREFIX>-<n>.jsonl
+T0="$(now_ms)"
 ISSUE_ID="$(node -e '
   const fs = require("fs");
   let prefix = "";
@@ -207,8 +232,10 @@ if [ -n "$ISSUE_ID" ]; then
     exit 1
   fi
 fi
+LAYER_LESSON_MS="$(( $(now_ms) - T0 ))"
 
 # 2c. Harness PPC verification: if branch touches harness, verify probe reports and PPC record
+T0="$(now_ms)"
 if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
   MERGE_CHECK_ARGS=(--local)
   if [ -n "$RESOLVED_BASE" ] && { [ "$RESOLVED_BASE" != "HEAD~1" ] || [ "$BASE_REF" = "HEAD~1" ]; }; then
@@ -219,8 +246,10 @@ if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
     exit 1
   fi
 fi
+LAYER_PPC_MS="$(( $(now_ms) - T0 ))"
 
 # 2d. Claim check: detect weakened tests and arbitrary sleeps (warn mode initially)
+T0="$(now_ms)"
 CLAIM_CHECK_STATUS="passed"
 if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
   CLAIM_CHECK_MODE="${HARNESS_CLAIM_CHECK_MODE:-warn}"
@@ -266,6 +295,7 @@ if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
     exit 1
   }
 fi
+LAYER_CLAIM_CHECK_MS="$(( $(now_ms) - T0 ))"
 
 # 3. Read and execute gate commands configured in project.json
 if [ ! -f "$PROJECT_JSON" ]; then
@@ -290,7 +320,10 @@ fi
 
 echo "[harness-gate] Executing project gate: $GATE_CMD"
 # Execute sequentially, cutting on first failure
+T0="$(now_ms)"
 eval "$GATE_CMD"
+LAYER_GATE_MS="$(( $(now_ms) - T0 ))"
+GATE_TOTAL_MS="$(( $(now_ms) - GATE_START_MS ))"
 
 # 4. Generate and write seal to .harness/complete.json
 mkdir -p "$REPO_ROOT/.harness"
@@ -312,6 +345,20 @@ node -e '
   const destFile = process.argv[4];
   const issue = process.argv[5] || "";
   const claimCheck = process.argv[6] || "passed";
+  const toMs = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+  };
+  const durationMs = toMs(process.argv[7]);
+  const layersMs = {
+    migrations: toMs(process.argv[8]),
+    drift: toMs(process.argv[9]),
+    lesson: toMs(process.argv[10]),
+    ppc: toMs(process.argv[11]),
+    claim_check: toMs(process.argv[12]),
+    gate: toMs(process.argv[13]),
+    e2e_smoke: toMs(process.argv[14]),
+  };
 
   let head = "0000000000000000000000000000000000000000";
   try {
@@ -342,9 +389,11 @@ node -e '
     gate: gateCmd,
     issue: issue,
     claim_check: claimCheck,
+    duration_ms: durationMs,
+    layers_ms: layersMs,
     passed_at: new Date().toISOString()
   };
 
   fs.writeFileSync(destFile, JSON.stringify(seal, null, 2) + "\n", "utf8");
   console.log(`[harness-gate] Sello generado exitosamente en .harness/complete.json (fingerprint: ${fingerprint})`);
-' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID" "$CLAIM_CHECK_STATUS"
+' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID" "$CLAIM_CHECK_STATUS" "$GATE_TOTAL_MS" "$LAYER_MIGRATIONS_MS" "$LAYER_DRIFT_MS" "$LAYER_LESSON_MS" "$LAYER_PPC_MS" "$LAYER_CLAIM_CHECK_MS" "$LAYER_GATE_MS" "$LAYER_E2E_SMOKE_MS"

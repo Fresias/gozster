@@ -184,6 +184,8 @@ describe("H-04: harness-gate.sh — Sello .harness/complete.json e invalidación
       worktree_clean: boolean;
       fingerprint: string;
       gate: string;
+      duration_ms: number;
+      layers_ms: Record<string, number>;
       passed_at: string;
     };
 
@@ -193,6 +195,14 @@ describe("H-04: harness-gate.sh — Sello .harness/complete.json e invalidación
     expect(seal.fingerprint).toMatch(/^[a-f0-9]{16}$/);
     expect(seal.fingerprint.length).toBe(16);
     expect(seal.gate).toBe("node -e 'process.exit(0)'");
+    expect(typeof seal.duration_ms).toBe("number");
+    expect(seal.duration_ms).toBeGreaterThanOrEqual(0);
+    expect(seal.layers_ms).toBeDefined();
+    for (const key of ["migrations", "drift", "lesson", "ppc", "claim_check", "gate", "e2e_smoke"]) {
+      expect(typeof seal.layers_ms[key]).toBe("number");
+      expect(seal.layers_ms[key]).toBeGreaterThanOrEqual(0);
+    }
+    expect(seal.layers_ms.e2e_smoke).toBe(0);
     expect(Date.parse(seal.passed_at)).not.toBeNaN();
   });
 
