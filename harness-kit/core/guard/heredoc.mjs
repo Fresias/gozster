@@ -324,6 +324,7 @@ export function classifyStdinInterpreter(seg) {
 
 /** Split a single line/command into pipeline segments (`|` outside quotes, ignoring `||`). */
 function splitPipesInClause(clause) {
+  if (!clause.includes("|")) return [clause];
   const parts = [];
   let cur = "";
   let quote = null;
@@ -371,6 +372,7 @@ function splitPipesInClause(clause) {
 
 /** Split a line into top-level `;` / `&&` / `||` clauses (keeping pipes inside each clause). */
 function splitClausesOnLine(line) {
+  if (!line.includes(";") && !line.includes("&&") && !line.includes("||")) return [line];
   const clauses = [];
   let cur = "";
   let quote = null;
@@ -452,7 +454,20 @@ function cachedStdinKind(part) {
  * (`cat <<EOF | python3`, `cat <<EOF | sh`). Returns interpreter kind or null (data heredoc).
  */
 function classifyHeredocConsumer(lineIndex, heredocOffset) {
-  const clause = lineIndex.find((c) => heredocOffset >= c.start && heredocOffset <= c.end) || lineIndex[0];
+  // Binary search over sorted clause intervals (O(log N) instead of linear O(N) scan).
+  let lo = 0;
+  let hi = lineIndex.length - 1;
+  let clause = lineIndex[0];
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const c = lineIndex[mid];
+    if (heredocOffset < c.start) hi = mid - 1;
+    else if (heredocOffset > c.end) lo = mid + 1;
+    else {
+      clause = c;
+      break;
+    }
+  }
   if (!clause || clause.parts.length === 0) return null;
   let segIdx = clause.parts.findIndex((p) => heredocOffset >= p.start && heredocOffset < p.end);
   if (segIdx < 0) segIdx = 0;
@@ -591,12 +606,17 @@ export function inlineHeredocSubstitutions(cmd) {
  *   and INTERPRETER heredoc bodies preserved
  */
 export function parseHeredocs(cmd, opts = {}) {
-  const lines = String(cmd || "").split(/\r?\n/);
+  const text = String(cmd || "");
+  if (!text.includes("<<") && !text.includes("@'") && !text.includes('@"')) {
+    return { records: [], strippedAll: text, compactedData: text };
+  }
+  const lines = text.split(/\r?\n/);
   const records = [];
   const strippedAllLines = [];
   const compactedLines = [];
 
   const pending = []; // { delim, kind, isInterpreter, bodyLines }
+  let pendingHead = 0; // O(1) FIFO queue cursor (avoids O(N^2) Array.shift on large heredoc batches)
   let psHere = null; // { quote, bodyLines, argKind, assignVar }
   let carryQuote = null; // comilla abierta que continua en la linea siguiente
   const pendingNeutralizedQuotes = new Set(); // comillas de @'/@" neutralizadas junto a heredoc pendiente
@@ -634,10 +654,10 @@ export function parseHeredocs(cmd, opts = {}) {
       continue;
     }
 
-    if (pending.length > 0) {
-      const cur = pending[0];
+    if (pendingHead < pending.length) {
+      const cur = pending[pendingHead];
       if (line.trim() === cur.delim) {
-        pending.shift();
+        pendingHead++;
         const body = cur.bodyLines.join("\n");
         const lineCount = cur.bodyLines.length;
         records.push({
@@ -677,6 +697,8 @@ export function parseHeredocs(cmd, opts = {}) {
     let quote = opts.noCarry ? null : carryQuote;
     let lineIndex = null;
     let psOpen = null;
+    const mayHavePsOpen = effectiveLine.includes("@'") || effectiveLine.includes('@"');
+    const mayHaveHeredoc = effectiveLine.includes("<<");
     for (let i = 0; i < effectiveLine.length; i++) {
       const ch = effectiveLine[i];
       if (quote === "'") {
@@ -702,7 +724,12 @@ export function parseHeredocs(cmd, opts = {}) {
         continue;
       }
       // PowerShell here-string opener `@'` / `@"` at the end of the line (B2/R3)
-      if (ch === "@" && (effectiveLine[i + 1] === "'" || effectiveLine[i + 1] === '"') && /^[ \t]*$/.test(effectiveLine.slice(i + 2))) {
+      if (
+        mayHavePsOpen &&
+        ch === "@" &&
+        (effectiveLine[i + 1] === "'" || effectiveLine[i + 1] === '"') &&
+        /^[ \t]*$/.test(effectiveLine.slice(i + 2))
+      ) {
         psOpen = { quote: effectiveLine[i + 1], at: i };
         break;
       }
@@ -718,7 +745,7 @@ export function parseHeredocs(cmd, opts = {}) {
       if (isCommentStart(effectiveLine, i)) break;
 
       // R2: `<<` inside `$((…))` / `((…))` is a shift operator, not a heredoc.
-      if (ch === "$" || ch === "(") {
+      if (mayHaveHeredoc && (ch === "$" || ch === "(")) {
         const end = skipArithmetic(effectiveLine, i);
         if (end >= 0) {
           i = end - 1;
@@ -726,7 +753,7 @@ export function parseHeredocs(cmd, opts = {}) {
         }
       }
 
-      if (ch === "<" && effectiveLine[i + 1] === "<" && effectiveLine[i + 2] !== "<") {
+      if (mayHaveHeredoc && ch === "<" && effectiveLine[i + 1] === "<" && effectiveLine[i + 2] !== "<") {
         HEREDOC_OPEN_RE.lastIndex = i;
         const m = HEREDOC_OPEN_RE.exec(effectiveLine);
         if (m) {
@@ -739,8 +766,9 @@ export function parseHeredocs(cmd, opts = {}) {
       }
     }
 
+    const hasPending = pendingHead < pending.length;
     carryQuote = psOpen ? null : quote;
-    if (psOpen && pending.length === 0) {
+    if (psOpen && !hasPending) {
       const prefix = effectiveLine.slice(0, psOpen.at);
       const assignMatch = prefix.match(/(?:^|[;&|(\s])(\$[A-Za-z_]\w*)\s*=\s*$/);
       psHere = {
@@ -749,7 +777,7 @@ export function parseHeredocs(cmd, opts = {}) {
         argKind: classifyHereStringArgConsumer(prefix),
         assignVar: assignMatch ? assignMatch[1].toLowerCase() : null,
       };
-    } else if (psOpen && pending.length > 0) {
+    } else if (psOpen && hasPending) {
       pendingNeutralizedQuotes.add(psOpen.quote);
     }
 
@@ -779,7 +807,8 @@ export function parseHeredocs(cmd, opts = {}) {
     // Sin comillas: una comilla suelta del cuerpo abriria un string que taparia lo que sigue.
     for (const b of psHere.bodyLines) strippedAllLines.push(b.replace(/['"]/g, " "));
   }
-  for (const cur of pending) {
+  for (let pIdx = pendingHead; pIdx < pending.length; pIdx++) {
+    const cur = pending[pIdx];
     // Un heredoc sin cerrar no oculta texto al guard: el comando nunca llega recortado.
     strippedAllLines.push(...cur.bodyLines);
     const lineCount = cur.bodyLines.length;
@@ -830,6 +859,11 @@ export function extractStdinInterpreterInvocations(cmd) {
     if (r.isInterpreter && r.body.trim()) {
       invocations.push({ kind: r.kind, code: r.body });
     }
+  }
+
+  // Fast-path: remaining checks only match pipes (`|`) or bash here-strings (`<<<`).
+  if (!parsed.strippedAll.includes("|") && !parsed.strippedAll.includes("<<<")) {
+    return invocations;
   }
 
   // Scan top-level clauses (after stripping heredoc bodies) for `echo/printf/Write-Output ... | <interp>` and `<interp> <<< "..."`
@@ -895,7 +929,9 @@ function normalizePsVar(tok) {
  * @returns {Array<{ kind: string, code: string, varName: string }>}
  */
 export function extractPsVarHereStringInvocations(cmd) {
-  const parsed = parseHeredocs(cmd);
+  const s = String(cmd || "");
+  if (!s.includes("@'") && !s.includes('@"')) return [];
+  const parsed = parseHeredocs(s);
   const varBodies = new Map();
   for (const r of parsed.records) {
     if (r.isPsHereString && r.closed && r.assignVar && r.body.trim()) {
@@ -984,7 +1020,9 @@ export function extractPsVarHereStringInvocations(cmd) {
  * @returns {string[]}
  */
 export function extractPsHereStringSubstitutions(cmd) {
-  const parsed = parseHeredocs(cmd);
+  const s = String(cmd || "");
+  if (!s.includes('@"') || !s.includes("$(")) return [];
+  const parsed = parseHeredocs(s);
   const subs = [];
   for (const r of parsed.records) {
     if (!r.isPsHereString || r.delim !== '"@' || !r.body.includes("$(")) continue;

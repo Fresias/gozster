@@ -101,6 +101,7 @@ describe("GOZS-795 A4: Corpus de regresión del guard — Heredocs y latencia", 
       ["600 << en 600 cláusulas", manyClauses],
     ])("heredoc.mjs: %s se parsea en < 50 ms", (_label, cmd) => {
       parseHeredocs("cat <<EOF\nx\nEOF");
+      extractStdinInterpreterInvocations("cat <<EOF\nx\nEOF");
       const t0 = performance.now();
       const parsed = parseHeredocs(cmd);
       extractStdinInterpreterInvocations(cmd);
