@@ -14,6 +14,12 @@ function stubExec(output: string) {
   return { exec, calls };
 }
 
+function first(calls: ExecCall[]): ExecCall {
+  const call = calls[0];
+  if (!call) throw new Error("exec no fue invocado");
+  return call;
+}
+
 describe("GOZS-983: gh() en harness-merge-check evita ENOBUFS en PRs grandes", () => {
   it("GIVEN la constante GH_MAX_BUFFER THEN es >= 64 MB (default de Node: 1 MB)", () => {
     expect(GH_MAX_BUFFER).toBeGreaterThanOrEqual(64 * 1024 * 1024);
@@ -23,18 +29,18 @@ describe("GOZS-983: gh() en harness-merge-check evita ENOBUFS en PRs grandes", (
     const { exec, calls } = stubExec("[]");
     gh(["api", "--paginate", "repos/{owner}/{repo}/pulls/1/files?per_page=100"], exec, "linux");
     expect(calls).toHaveLength(1);
-    expect(calls[0].cmd).toBe("gh");
-    expect(calls[0].args).toEqual(["api", "--paginate", "repos/{owner}/{repo}/pulls/1/files?per_page=100"]);
-    expect(calls[0].opts.maxBuffer).toBeGreaterThanOrEqual(64 * 1024 * 1024);
-    expect(calls[0].opts.shell).toBeUndefined();
+    expect(first(calls).cmd).toBe("gh");
+    expect(first(calls).args).toEqual(["api", "--paginate", "repos/{owner}/{repo}/pulls/1/files?per_page=100"]);
+    expect(first(calls).opts.maxBuffer).toBeGreaterThanOrEqual(64 * 1024 * 1024);
+    expect(first(calls).opts.shell).toBeUndefined();
   });
 
   it("GIVEN Windows WHEN gh(args) THEN mantiene el contrato de shim (.cmd) y también pasa maxBuffer >= 64 MB", () => {
     const { exec, calls } = stubExec("[]");
     gh(["pr", "view", "12"], exec, "win32");
-    expect(calls[0].cmd).toBe('gh "pr" "view" "12"');
-    expect(calls[0].opts.shell).toBe(true);
-    expect(calls[0].opts.maxBuffer).toBeGreaterThanOrEqual(64 * 1024 * 1024);
+    expect(first(calls).cmd).toBe('gh "pr" "view" "12"');
+    expect(first(calls).opts.shell).toBe(true);
+    expect(first(calls).opts.maxBuffer).toBeGreaterThanOrEqual(64 * 1024 * 1024);
   });
 
   it("GIVEN un payload paginado > 1 MB WHEN fetchPrFiles vía gh() THEN devuelve todos los archivos", () => {
@@ -48,6 +54,6 @@ describe("GOZS-983: gh() en harness-merge-check evita ENOBUFS en PRs grandes", (
     const files = fetchPrFiles((args: string[]) => gh(args, exec, "linux"), 983, 250);
     expect(files).toHaveLength(250);
     expect(files[249]).toEqual({ path: "harness/experience/GOZS-249.jsonl" });
-    expect(calls[0].opts.maxBuffer).toBeGreaterThanOrEqual(raw.length);
+    expect(first(calls).opts.maxBuffer).toBeGreaterThanOrEqual(raw.length);
   });
 });
