@@ -9,7 +9,6 @@ const ARCHIVOS = [
   "supabase/seed.sql",
   "supabase/seed_gozs.sql",
   "supabase/seed_data/gozster_alumnos_y_rutinas_sanitizado.json",
-  "scripts/seed_from_mynter_backup.ts",
 ];
 const DOMINIOS_FICTICIOS = /@(gozster\.local|ficticio\.ar)$/i;
 

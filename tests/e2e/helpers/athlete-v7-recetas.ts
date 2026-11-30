@@ -3,17 +3,31 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { TemaContraste } from "./contraste";
 
-export function leerPantallasReferencia(): string[] {
-  const src = readFileSync(
-    join(process.cwd(), "docs", "athlete-v7", "referencia", "capturar.mjs"),
-    "utf8",
-  );
-  const match = src.match(/export const PANTALLAS\s*=\s*\[([\s\S]*?)\];/);
-  if (!match) throw new Error("No se encontró export const PANTALLAS en capturar.mjs");
-  return [...match[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
-}
-
-export const PANTALLAS = leerPantallasReferencia();
+// Lista de pantallas de referencia de Athlete v7 (antes leída de docs/athlete-v7/referencia/capturar.mjs, retirado en GOZS-972).
+export const PANTALLAS: string[] = [
+  // Acceso
+  "onb1", "onbname", "onb2", "onb3",
+  // Entrenar
+  "inicio", "inicio-semana", "inicio-dia", "inicio-sinplan", "inicio-cargando", "inicio-error",
+  "inicio-offline", "inicio-pendientes", "inicio-instalar", "inicio-instalar-android",
+  "inicio-vencida", "inicio-suscripcion", "chat",
+  // Sesión
+  "rutina", "rutina-curso", "rutina-terminar", "rutina-molestia", "registro", "registro-datos",
+  "config", "cuest", "cuest-hecho", "cierre", "cierre-off", "toast-sesion",
+  // Ejercicio
+  "ex-aprox", "ex-ss", "ex-tec", "ex-tec-rpe", "ex-tiempo", "ex-tiempo-run", "ex-drop", "ex-drop-2",
+  "ex-uni", "ex-uni-izq", "ex-rest", "ex-rest-pausa", "ex-descanso-info", "ex-record", "toast-record",
+  "ex-x10", "ex-rej", "ex-offline", "toast-sinsenal", "ex-completo",
+  "ex-videos", "ex-video-estados", "setvideo", "notes", "video",
+  // Molestias
+  "mol-modal", "mol-modal-alta", "mol-modal-alarma", "mol-leve", "mol-mod", "mol-alta", "mol-alarma",
+  "mol-hereda", "mol-lumbar", "mol-no-hereda", "mol-otro",
+  // Historial y progreso
+  "hist", "hist-open", "hist-open-tec", "hist-fix", "hist-dash", "hist-vacio", "hist-off",
+  "prog", "prog-tec", "prog-vacio", "prog-off",
+  // Clases
+  "cls", "cls-mes", "cls-reservada", "cls-cupo", "cls-dia-vacio", "cls-off",
+];
 
 export const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 export const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";

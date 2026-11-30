@@ -61,7 +61,6 @@ describe("AGENTS.md", () => {
     };
     expect(pkg.scripts).toHaveProperty("typecheck");
     expect(pkg.scripts).toHaveProperty("test");
-    expect(pkg.scripts).toHaveProperty("seed:mynter");
 
     for (const cmd of [
       "npm ci",

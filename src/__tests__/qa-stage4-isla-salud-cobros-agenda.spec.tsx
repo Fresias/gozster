@@ -37,7 +37,7 @@ import { estimar1RM } from "@/lib/progresion";
 import { derivarSeveridadDesdeEva, nivelDesdeEva } from "@/lib/dolor";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useClasesStore } from "@/store/use-clases-store";
-import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "../../tests/strength-metrics.spec";
+import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "@/lib/strength-metrics";
 
 /**
  * GOZS-391: QA Suite de Auditoría del Stage 4
