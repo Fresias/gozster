@@ -143,9 +143,20 @@ export function loadCandidate(candidateInput) {
   return list[0];
 }
 
-const NPM_TEST_RE = /^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+|cross-env|env)\s+)*npm(?:\.cmd)?\s+(?:run\s+)?test(?=$|\s)/;
-const INLINE_NODE_RE = /^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+|cross-env|env)\s+)*node(?:\.exe)?\s+(?:-e|--eval|-p|--print)\b/;
-const VITEST_CMD_RE = /(?:^|\s|[/\\])vitest(?:\.(?:m?js|cjs|cmd))?(?=$|\s|["'])/;
+const ENV_PREFIX = `(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\\S+)|cross-env|env)\\s+)*`;
+const quotedOrBare = (fileRe) =>
+  `(?:"(?:[^"]*[/\\\\])?${fileRe}"|'(?:[^']*[/\\\\])?${fileRe}'|(?:[^\\s"']*[/\\\\])?${fileRe})`;
+const NPM_TEST_RE = new RegExp(`^${ENV_PREFIX}npm(?:\\.cmd)?\\s+(?:run\\s+)?test(?=$|\\s)`);
+const VITEST_BIN = quotedOrBare("vitest(?:\\.(?:m?js|cjs|cmd))?");
+const VITEST_NODE_SCRIPT = quotedOrBare("(?:vitest|mock-vitest-[^\\s\"'/\\\\]+)\\.(?:m?js|cjs)");
+const VITEST_RUNNER =
+  `(?:(?:npx|pnpx|bunx)(?:\\.cmd)?\\s+(?:--?[a-z-]+\\s+)*` +
+  `|(?:pnpm|yarn|npm)(?:\\.cmd)?\\s+exec\\s+(?:--\\s+)?` +
+  `|pnpm(?:\\.cmd)?\\s+dlx\\s+` +
+  `|(?:pnpm|yarn)(?:\\.cmd)?\\s+)`;
+const VITEST_CMD_RE = new RegExp(
+  `^${ENV_PREFIX}(?:${VITEST_RUNNER}${VITEST_BIN}|${VITEST_BIN}|node(?:\\.exe)?\\s+${VITEST_NODE_SCRIPT})(?=$|\\s)`,
+);
 
 /**
  * Splits a shell command string on top-level chain/pipe operators (`&&`, `||`, `;`, `|`)
@@ -221,7 +232,7 @@ export function buildProbeExecCmd(probeCmd, tempJsonFile) {
         const injected = hasSep ? `${body} ${reporterFlags}` : `${body} -- ${reporterFlags}`;
         return `${lead}${injected}${trail}`;
       }
-      if (!INLINE_NODE_RE.test(body) && VITEST_CMD_RE.test(body)) {
+      if (VITEST_CMD_RE.test(body)) {
         return `${lead}${body} ${reporterFlags}${trail}`;
       }
       return part.raw;

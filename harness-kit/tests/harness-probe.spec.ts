@@ -1,11 +1,14 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { buildProbeExecCmd, ensureBaseline } from "../core/scripts/harness-probe.mjs";
+
+const execFileAsync = promisify(execFile);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kitDir = path.resolve(here, "..");
@@ -506,11 +509,24 @@ describe("Harness² Runner: harness-probe (aislamiento en ramas efímeras)", () 
     const outPath = "/tmp/probe/vitest-cand.json";
     const expectedFlags = `--reporter=default --reporter=json --outputFile="${outPath}"`;
 
-    it("inyecta flags de reporter en probe_cmd simple con vitest", () => {
+    it("inyecta flags de reporter en probe_cmd simple con vitest y runners soportados", () => {
       expect(buildProbeExecCmd("npx vitest run harness-kit/tests/harness-probe.spec.ts", outPath)).toBe(
         `npx vitest run harness-kit/tests/harness-probe.spec.ts ${expectedFlags}`,
       );
       expect(buildProbeExecCmd("vitest run", outPath)).toBe(`vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("pnpx vitest run", outPath)).toBe(`pnpx vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("bunx vitest run", outPath)).toBe(`bunx vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("yarn vitest run", outPath)).toBe(`yarn vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("yarn exec vitest run", outPath)).toBe(`yarn exec vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("pnpm vitest run", outPath)).toBe(`pnpm vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("pnpm exec vitest run", outPath)).toBe(`pnpm exec vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("pnpm dlx vitest run", outPath)).toBe(`pnpm dlx vitest run ${expectedFlags}`);
+      expect(buildProbeExecCmd("node ./node_modules/vitest/vitest.mjs run", outPath)).toBe(
+        `node ./node_modules/vitest/vitest.mjs run ${expectedFlags}`,
+      );
+      expect(buildProbeExecCmd("CI=true cross-env NODE_ENV=test npx vitest run", outPath)).toBe(
+        `CI=true cross-env NODE_ENV=test npx vitest run ${expectedFlags}`,
+      );
     });
 
     it("inyecta flags solo en el segmento npm test dentro de un gate encadenado con &&", () => {
@@ -536,7 +552,7 @@ describe("Harness² Runner: harness-probe (aislamiento en ramas efímeras)", () 
       );
     });
 
-    it("no anexa flags de Vitest a comandos sin Vitest ni a scripts no-Vitest", () => {
+    it("no anexa flags de Vitest a comandos sin Vitest, subshells, comillas ni argumentos literales", () => {
       expect(buildProbeExecCmd("node scripts/foo.mjs", outPath)).toBe("node scripts/foo.mjs");
       expect(buildProbeExecCmd("npm run typecheck && npm run lint && npm run build", outPath)).toBe(
         "npm run typecheck && npm run lint && npm run build",
@@ -550,9 +566,16 @@ describe("Harness² Runner: harness-probe (aislamiento en ramas efímeras)", () 
       expect(buildProbeExecCmd(`node -e "console.log('npm test && vitest')"`, outPath)).toBe(
         `node -e "console.log('npm test && vitest')"`,
       );
+      expect(buildProbeExecCmd("(npx vitest run)", outPath)).toBe("(npx vitest run)");
+      expect(buildProbeExecCmd(`echo "npm test && vitest run" && npm run build`, outPath)).toBe(
+        `echo "npm test && vitest run" && npm run build`,
+      );
+      expect(buildProbeExecCmd("npm run lint && echo vitest passed", outPath)).toBe(
+        "npm run lint && echo vitest passed",
+      );
     });
 
-    it("ejecuta harness-probe sin --probe-cmd usando gate encadenado de project.json y parsea tests + exit code", () => {
+    function setupChainedGateRepo(): { repo: string; candidateJson: string } {
       const repo = setupTestRepo();
 
       writeFileSync(
@@ -626,7 +649,7 @@ describe("Harness² Runner: harness-probe (aislamiento en ramas efímeras)", () 
       execFileSync("git", ["add", "."], { cwd: repo });
       execFileSync("git", ["commit", "-m", "chore: setup chained gate fixture"], { cwd: repo });
 
-      const candidate = {
+      const candidateJson = JSON.stringify({
         candidate_id: "cand-chained-gate",
         mutations: [
           {
@@ -635,37 +658,52 @@ describe("Harness² Runner: harness-probe (aislamiento en ramas efímeras)", () 
             content: "- chained gate test.",
           },
         ],
-      };
+      });
 
-      // 1) All segments succeed without --probe-cmd
-      const stdout = execFileSync(
+      return { repo, candidateJson };
+    }
+
+    it("ejecuta harness-probe sin --probe-cmd usando gate encadenado de project.json y parsea tests + exit code", async () => {
+      const { repo, candidateJson } = setupChainedGateRepo();
+
+      const { stdout } = await execFileAsync(
         process.execPath,
-        [probeScript, "--workdir", repo, "--candidate", JSON.stringify(candidate), "--json"],
-        { encoding: "utf8" },
+        [probeScript, "--workdir", repo, "--candidate", candidateJson, "--json"],
+        { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
       );
       const reports = JSON.parse(stdout);
       const report = reports.find((r: any) => r.candidate_id === "cand-chained-gate");
       expect(report.passed).toBe(true);
       expect(report.exit_code).toBe(0);
       expect(report.tests["tests/sample.spec.ts::chained gate parses vitest"]).toBe("passed");
+    });
 
-      // 2) Later segment (build) fails -> gate fails while preserving parsed test results
+    it("propaga exit_code=1 cuando falla un paso posterior (npm run build) preservando los tests parseados de Vitest", async () => {
+      const { repo, candidateJson } = setupChainedGateRepo();
+
+      let failedErr: any;
       try {
-        execFileSync(
+        await execFileAsync(
           process.execPath,
-          [probeScript, "--workdir", repo, "--candidate", JSON.stringify(candidate), "--json"],
-          { encoding: "utf8", env: { ...process.env, MOCK_FAIL_STEP: "build" } },
+          [probeScript, "--workdir", repo, "--candidate", candidateJson, "--json"],
+          {
+            encoding: "utf8",
+            maxBuffer: 16 * 1024 * 1024,
+            env: { ...process.env, MOCK_FAIL_STEP: "build" },
+          },
         );
-        expect.unreachable("debería fallar cuando npm run build devuelve exit 1");
       } catch (err: any) {
-        expect(err.status).toBe(1);
-        const failReports = JSON.parse(err.stdout);
-        const failReport = failReports.find((r: any) => r.candidate_id === "cand-chained-gate");
-        expect(failReport.passed).toBe(false);
-        expect(failReport.exit_code).toBe(1);
-        expect(failReport.stderr_preview).toContain("step build failed intentionally");
-        expect(failReport.tests["tests/sample.spec.ts::chained gate parses vitest"]).toBe("passed");
+        failedErr = err;
       }
+
+      expect(failedErr).toBeDefined();
+      expect(failedErr.code).toBe(1);
+      const failReports = JSON.parse(failedErr.stdout);
+      const failReport = failReports.find((r: any) => r.candidate_id === "cand-chained-gate");
+      expect(failReport.passed).toBe(false);
+      expect(failReport.exit_code).toBe(1);
+      expect(failReport.stderr_preview).toContain("step build failed intentionally");
+      expect(failReport.tests["tests/sample.spec.ts::chained gate parses vitest"]).toBe("passed");
     });
   });
 });
