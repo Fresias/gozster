@@ -3356,11 +3356,20 @@ const CWD_LOST_LINE = [
   /^Set-Location ?: Cannot find path '.+' because it does not exist\.?$/,
 ];
 
+/** True when any trimmed output line matches a real cd / Set-Location failure (CWD_LOST_LINE). */
+export function isCwdLostOutput(output) {
+  return String(output || "")
+    .split(/\r?\n/)
+    .some((line) => CWD_LOST_LINE.some((re) => re.test(line.trim())));
+}
+
 /**
  * Evaluate result (post-tool) rules.
  */
 function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
   const rules = loadRules({ repoRoot, rules: options.rules });
+  const cwdLost = normalizedCall.kind === "shell" && isCwdLostOutput(normalizedCall.output);
+  const attachCwdLost = (res) => (cwdLost ? { ...res, cwdLost: true } : res);
 
   // 1. Shell GH007 check
   if (normalizedCall.kind === "shell") {
@@ -3373,19 +3382,18 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
       const instruction = email
         ? `git config --worktree user.email ${email}`
         : `set "bot_noreply_email" in harness/project.json or run: git config --worktree user.email <noreply-email>`;
-      return {
+      return attachCwdLost({
         allowed: true,
         inject: true,
         ruleId: "git.gh007-noreply",
         context: `GitHub Push Protection (GH007) violation detected. Configure your noreply email: ${instruction}`,
-      };
+      });
     }
 
     // cwd lost: only real cd/Set-Location errors on their own output line, and only where post injection exists.
-    const cwdLost = output.split(/\r?\n/).some((line) => CWD_LOST_LINE.some((re) => re.test(line.trim())));
     if (normalizedCall.runtime === "claude-code" && cwdLost && !skipped("remediate.cwd-lost")) {
       const rule = rules.find((r) => r.id === "remediate.cwd-lost");
-      if (rule) return { allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description };
+      if (rule) return attachCwdLost({ allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description });
     }
   }
 
@@ -3432,44 +3440,44 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     if (rule.id === "git.gh007-noreply" || skipped(rule.id)) continue;
 
     if (rule.minOutputLength && String(normalizedCall.output || "").length > rule.minOutputLength) {
-      return {
+      return attachCwdLost({
         allowed: true,
         inject: true,
         ruleId: rule.id,
         context: rule.message || rule.description,
-      };
+      });
     }
 
     if (rule.pathPattern) {
       const target = normalizedCall.targetPath || normalizedCall.filePath || "";
       if (new RegExp(rule.pathPattern, "i").test(target)) {
-        return {
+        return attachCwdLost({
           allowed: true,
           inject: true,
           ruleId: rule.id,
           context: rule.message || rule.description,
-        };
+        });
       }
     }
 
     if (rule.pattern) {
       const text = `${normalizedCall.command || ""}\n${normalizedCall.output || ""}`;
       if (new RegExp(rule.pattern, "i").test(text)) {
-        return {
+        return attachCwdLost({
           allowed: true,
           inject: true,
           ruleId: rule.id,
           context: rule.message || rule.description,
-        };
+        });
       }
     }
   }
 
   // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
   const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
-  if (nativeRead) return nativeRead;
+  if (nativeRead) return attachCwdLost(nativeRead);
 
-  return { allowed: true, inject: false };
+  return attachCwdLost({ allowed: true, inject: false });
 }
 
 const NATIVE_READ_MSG =
@@ -3645,6 +3653,7 @@ export function evaluateRules(normalizedCall, options = {}) {
           ruleId: first.ruleId,
           reason: first.reason || first.context,
           observed,
+          ...(result?.cwdLost || first?.cwdLost ? { cwdLost: true } : {}),
         };
       }
       first ??= result;

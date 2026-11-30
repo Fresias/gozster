@@ -5,6 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error - mjs module
+import { evaluateRules } from "../core/guard/guard-core.mjs";
+// @ts-expect-error - mjs module
 import { normalize } from "../core/guard/normalize.mjs";
 // @ts-expect-error - mjs module
 import { buildEvent, CMD_MAX, recordEvent, redactCmd, redactSecrets, relativizeForTelemetry, resolveSession, resolveTelemetryDir, sanitizePreview, stripAnsi, TELEMETRY_SCHEMA } from "../core/guard/telemetry.mjs";
@@ -1235,5 +1237,80 @@ describe("GOZS-795 B1/B2/C1/C6: esquema v3, cmdLen, compactación de heredocs de
     const parsed = parseCliArgs(["--min-schema", "3", "--gate-min-sec", "45"]);
     expect(parsed.minSchema).toBe(3);
     expect(parsed.gateMinSec).toBe(45);
+  });
+});
+
+describe("GOZS-988: telemetría L-003 (nr en pre y cwdLost en post)", () => {
+  it("registra nr: 'read' | 'edit' en eventos pre de shell vía classifyNativeRead y lo omite en heredocs o git", () => {
+    const repo = "/tmp/repo-nr";
+    const mkPre = (command: string) =>
+      buildEvent(
+        normalize({ tool_name: "Bash", tool_input: { command }, cwd: repo, session_id: "s-nr" }, { runtime: "claude-code", phase: "pre" }),
+        { allowed: true },
+        { repoRoot: repo },
+      );
+
+    expect(mkPre("cat src/a.ts").nr).toBe("read");
+    expect(mkPre("grep -n foo src/a.ts | head -10").nr).toBe("read");
+    expect(mkPre("sed -n 1,20p src/a.ts").nr).toBe("read");
+    expect(mkPre("sed -i 's/a/b/' src/a.ts").nr).toBe("edit");
+    expect(mkPre("cat > ./reply.md <<'EOF'\nhola\nEOF").nr).toBeUndefined();
+    expect(mkPre("git status").nr).toBeUndefined();
+
+    // No debe emitir nr en eventos post
+    const postEv = buildEvent(
+      normalize(
+        { tool_name: "Bash", tool_input: { command: "cat src/a.ts" }, tool_response: { stdout: "ok", exit_code: 0 }, cwd: repo, session_id: "s-nr" },
+        { runtime: "claude-code", phase: "post" },
+      ),
+      { allowed: true },
+      { repoRoot: repo },
+    );
+    expect(postEv.nr).toBeUndefined();
+  });
+
+  it("registra cwdLost: true en eventos post cuando matchea CWD_LOST_LINE, independiente del runtime y de deduplicación", () => {
+    const bashErr = "bash: cd: gozster: No such file or directory";
+    const psErr = "Set-Location : Cannot find path 'C:\\nope' because it does not exist.";
+
+    // 1. Claude Code con evaluateRules (inyecta remediate.cwd-lost y marca cwdLost: true)
+    const ccNorm = normalize(
+      { tool_name: "Bash", tool_input: { command: "cd gozster && git status" }, tool_response: { stderr: bashErr, exit_code: 1 }, session_id: "s-cwd" },
+      { runtime: "claude-code", phase: "post" },
+    );
+    const ccRes = evaluateRules(ccNorm);
+    expect(ccRes.cwdLost).toBe(true);
+    expect(buildEvent(ccNorm, ccRes).cwdLost).toBe(true);
+
+    // 2. Antigravity (no inyecta remediate.cwd-lost) igualmente emite cwdLost: true
+    const agyNorm = normalize(
+      {
+        toolCall: { name: "run_command", args: { CommandLine: "Set-Location gozster" } },
+        tool_response: { stderr: psErr, exit_code: 1 },
+        sessionId: "s-cwd-agy",
+      },
+      { runtime: "antigravity", phase: "post" },
+    );
+    const agyRes = evaluateRules(agyNorm);
+    expect(agyRes.inject).toBe(false);
+    expect(agyRes.cwdLost).toBe(true);
+    expect(buildEvent(agyNorm, agyRes).cwdLost).toBe(true);
+
+    // 3. Claude Code con remediate.cwd-lost en modo observe (sin inyección) igualmente conserva cwdLost: true
+    const obsRes = evaluateRules(ccNorm, {
+      rules: [{ id: "remediate.cwd-lost", phase: "post", target: "shell", mode: "observe", message: "msg" }],
+    });
+    expect(obsRes.observe).toBe(true);
+    expect(obsRes.cwdLost).toBe(true);
+    expect(buildEvent(ccNorm, obsRes).cwdLost).toBe(true);
+
+    // 4. Salida normal sin CWD_LOST_LINE no marca cwdLost
+    const okNorm = normalize(
+      { tool_name: "Bash", tool_input: { command: "git status" }, tool_response: { stdout: "clean", exit_code: 0 }, session_id: "s-ok" },
+      { runtime: "claude-code", phase: "post" },
+    );
+    const okRes = evaluateRules(okNorm);
+    expect(okRes.cwdLost).toBeUndefined();
+    expect(buildEvent(okNorm, okRes).cwdLost).toBeUndefined();
   });
 });
