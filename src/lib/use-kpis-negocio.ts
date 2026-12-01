@@ -30,7 +30,7 @@ export interface UseKpisNegocioResult {
 /**
  * Hook reactivo unificado para consumir la fuente única de verdad KpisNegocio (FIX-06).
  * Sincronizado con el período ('semana', 'mes', 'trimestre') y reglas de permisos de rol.
- * En modo en vivo, si falla la RPC, expone isError=true sin fallback a DEMO_*.
+ * En modo en vivo, si falla la RPC, expone isError=true sin fallback a datos sintéticos.
  */
 export function useKpisNegocio({
   periodo = "mes",

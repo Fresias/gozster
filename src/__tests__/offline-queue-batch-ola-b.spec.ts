@@ -57,7 +57,7 @@ import {
   useAthleteStore,
   type LiveWorkoutSession,
 } from "@/store/use-athlete-store";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 const S1 = "11111111-1111-4111-8111-111111111111";
 const S2 = "22222222-2222-4222-8222-222222222222";

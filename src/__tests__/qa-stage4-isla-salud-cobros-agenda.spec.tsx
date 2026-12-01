@@ -1,3 +1,4 @@
+import { seedClasesStore, seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -37,7 +38,7 @@ import { estimar1RM } from "@/lib/progresion";
 import { derivarSeveridadDesdeEva, nivelDesdeEva } from "@/lib/dolor";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useClasesStore } from "@/store/use-clases-store";
-import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "../../tests/strength-metrics.spec";
+import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from "@/lib/strength-metrics";
 
 /**
  * GOZS-391: QA Suite de Auditoría del Stage 4
@@ -48,8 +49,8 @@ import { calculateEpley1RM, calculateBrzycki1RM, calculateTotalTonnage } from ".
 describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useCobrosStore.getState().resetDemoDataset();
-    useClasesStore.getState().resetDemoDataset(new Date("2026-11-05T12:00:00-03:00"));
+    seedCobrosStore();
+    seedClasesStore(new Date("2026-11-05T12:00:00-03:00"));
   });
 
   // =========================================================================

@@ -5,7 +5,7 @@ import {
   calculateEpley1RM,
   calculateTotalTonnage,
   type VolumeBlock,
-} from '../../tests/strength-metrics.spec';
+} from '@/lib/strength-metrics';
 
 // ============================================================================
 // Tipos e Interfaces de Dominio para Validación QA de Sprint 2

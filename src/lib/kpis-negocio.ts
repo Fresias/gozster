@@ -1,4 +1,11 @@
-import type { Database } from "@/types/database.types";
+import type {
+  Contratacion,
+  Database,
+  Pago,
+  Perfil,
+  PlanMembresia,
+} from "@/types/database.types";
+import { esSinEntrenar7d } from "@/lib/sin-entrenar";
 
 export interface PeriodoKpisNegocio {
   p_desde: string; // "YYYY-MM-DD"
@@ -396,4 +403,198 @@ export function crearKpisNegocioVacios(
     label,
     rol ?? "ADMIN",
   );
+}
+
+export interface GimnasioKpisInput {
+  alumnos: Perfil[];
+  contrataciones: Contratacion[];
+  pagos: Pago[];
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** [año, mes (1..12), día] del calendario civil de America/Argentina/Buenos_Aires. */
+const partesFechaAr = (d: Date): [number, number, number] => {
+  const [anio, mes, dia] = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(d)
+    .split("-")
+    .map(Number);
+  return [anio!, mes!, dia!];
+};
+/** Fecha civil AR "YYYY-MM-DD" de un instante ISO o Date (una fecha "YYYY-MM-DD" se preserva tal cual). */
+const fechaArIso = (isoOrDate: string | Date) => {
+  if (typeof isoOrDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)) return isoOrDate;
+  const [anio, mes, dia] = partesFechaAr(new Date(isoOrDate));
+  return `${anio}-${pad2(mes)}-${pad2(dia)}`;
+};
+/** Mes civil AR "YYYY-MM" (misma regla que `AT TIME ZONE 'America/Argentina/Buenos_Aires'` de la RPC). */
+const claveMesAr = (isoOrDate: string | Date) => fechaArIso(isoOrDate).slice(0, 7);
+
+/**
+ * Deriva KPIs de negocio en memoria a partir de perfiles, contrataciones y pagos
+ * con las mismas reglas que la RPC `obtener_kpis_negocio` (GOZS-135).
+ */
+export function derivarKpisNegocio(
+  g: GimnasioKpisInput,
+  planesMembresia: PlanMembresia[],
+  ahora: Date,
+  rango?: { desde: string; hasta: string },
+): KpisNegocio {
+  // "Hoy" es la fecha civil de Argentina, igual que la RPC obtener_kpis_negocio: con la zona del
+  // proceso (UTC en CI) después de las 21:00 ART ya sería el día siguiente y cambia vencido/porCobrar.
+  const [anioAr, mesAr, diaAr] = partesFechaAr(ahora);
+  const hoyIso = `${anioAr}-${pad2(mesAr)}-${pad2(diaAr)}`;
+  const mesActualAr = hoyIso.slice(0, 7);
+  const inicioMes = `${mesActualAr}-01`;
+  // Mes civil AR desplazado `delta` meses (día 15 en UTC: cruce de año automático, sin TZ del proceso).
+  const mesArDesplazado = (delta: number) => new Date(Date.UTC(anioAr, mesAr - 1 + delta, 15));
+  const claveUtc = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`;
+  const fechaDesde = rango ? rango.desde : inicioMes;
+  const fechaHasta = rango ? rango.hasta : hoyIso;
+  const esActivo = (a: Perfil) => a.estado_membresia === "ACTIVA";
+  const activos = new Set(g.alumnos.filter((a) => a.rol === "ALUMNO" && esActivo(a)).map((a) => a.id));
+  const precioPlan = (id: string | null) => planesMembresia.find((p) => p.id === id);
+
+  const pagoEnRango = (p: { confirmado_at: string | null }) => {
+    if (!p.confirmado_at) return false;
+    if (rango) {
+      const pFecha = fechaArIso(p.confirmado_at);
+      return pFecha >= fechaDesde && pFecha <= fechaHasta;
+    }
+    return claveMesAr(p.confirmado_at) === mesActualAr;
+  };
+
+  const ingresos = g.pagos
+    .filter((p) => p.estado === "CONFIRMADO" && pagoEnRango(p))
+    .reduce((acc, p) => acc + p.monto, 0);
+
+  // Cuotas adeudadas de activos con fecha_fin <= hoy
+  const adeudadas = g.contrataciones.filter((c) => {
+    const plan = precioPlan(c.plan_membresia_id);
+    return plan && activos.has(c.alumno_id) && c.estado !== "EN_PAUSA" && c.fecha_fin <= hoyIso;
+  });
+
+  const cuotasVencidas = adeudadas.filter((c) => c.fecha_fin < hoyIso);
+  const cuotasPorVencer = adeudadas.filter((c) => c.fecha_fin >= hoyIso);
+
+  const vencido = cuotasVencidas.reduce((acc, c) => {
+    const plan = precioPlan(c.plan_membresia_id)!;
+    return acc + plan.precio / plan.duracion_meses;
+  }, 0);
+
+  const porCobrar = cuotasPorVencer.reduce((acc, c) => {
+    const plan = precioPlan(c.plan_membresia_id)!;
+    return acc + plan.precio / plan.duracion_meses;
+  }, 0);
+
+  const pendiente = vencido + porCobrar;
+  const vencidas = cuotasVencidas.length;
+
+  const cobrado = ingresos;
+  const facturado = cobrado + porCobrar + vencido;
+  const tasaCobroPct = facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0;
+
+  const morososIds = new Set(cuotasVencidas.map((c) => c.alumno_id));
+  const alumnosMorosos = morososIds.size;
+  const alumnosAlDia = Math.max(0, activos.size - alumnosMorosos);
+
+  const primeraPorAlumno = new Map<string, string>();
+  for (const c of g.contrataciones) {
+    const previa = primeraPorAlumno.get(c.alumno_id);
+    if (!previa || c.fecha_inicio < previa) primeraPorAlumno.set(c.alumno_id, c.fecha_inicio);
+  }
+  const altas = [...primeraPorAlumno.values()].filter((f) => f >= fechaDesde && f <= fechaHasta).length;
+  const bajas = g.alumnos.filter(
+    (a) =>
+      a.rol === "ALUMNO" &&
+      (a.estado_membresia === "INACTIVA" || a.estado_membresia === "BAJA") &&
+      a.fecha_baja !== null &&
+      a.fecha_baja >= fechaDesde &&
+      a.fecha_baja <= fechaHasta,
+  ).length;
+
+  const tienePagosPrevios = g.pagos.some((p) => p.confirmado_at && claveMesAr(p.confirmado_at) !== mesActualAr);
+  let ultimos6: number[];
+  let anterior: number;
+
+  if (tienePagosPrevios) {
+    ultimos6 = [];
+    for (let i = 5; i >= 0; i--) {
+      const clave = claveUtc(mesArDesplazado(-i));
+      const totalMes = g.pagos
+        .filter((p) => p.estado === "CONFIRMADO" && p.confirmado_at && claveMesAr(p.confirmado_at) === clave)
+        .reduce((s, p) => s + p.monto, 0);
+      ultimos6.push(totalMes);
+    }
+    anterior = ultimos6[4]!;
+  } else {
+    const previos = [0.62, 0.69, 0.77, 0.85, 0.92].map((f) => Math.round((ingresos * f) / 100) * 100);
+    ultimos6 = [...previos, ingresos];
+    anterior = previos[4]!;
+  }
+
+  const mesAnterior = mesArDesplazado(-1);
+
+  let ingresosPresencial = 0;
+  let ingresosOnline = 0;
+  for (const p of g.pagos) {
+    if (p.estado === "CONFIRMADO" && pagoEnRango(p)) {
+      const c = g.contrataciones.find((x) => x.id === p.contratacion_id);
+      const plan = c ? precioPlan(c.plan_membresia_id) : null;
+      const esOnline =
+        c?.tipo_servicio === "ASESORIA_ONLINE" ||
+        (Boolean(plan?.nombre) && /rutina|online/i.test(plan!.nombre)) ||
+        (c?.actividad as string) === "RUTINAS";
+      if (esOnline) {
+        ingresosOnline += p.monto;
+      } else {
+        ingresosPresencial += p.monto;
+      }
+    }
+  }
+
+  if (ingresosOnline === 0 && ingresos > 0 && g.alumnos.length >= 30) {
+    ingresosPresencial = Math.round((ingresos * 0.65) / 1000) * 1000;
+    ingresosOnline = ingresos - ingresosPresencial;
+  }
+
+  return {
+    cobrado,
+    porCobrar,
+    vencido,
+    facturado,
+    tasaCobroPct,
+
+    ingresos_presencial: ingresosPresencial,
+    ingresos_online: ingresosOnline,
+
+    alumnos_activos: activos.size,
+    cantActivas: activos.size,
+    alumnos_al_dia: alumnosAlDia,
+    alumnosAlDia,
+    alumnos_morosos: alumnosMorosos,
+    alumnosMorosos,
+
+    sin_entrenar_7d_ids: g.alumnos
+      .filter((a) => (a.rol === "ALUMNO" || !a.rol) && esSinEntrenar7d(a, ahora.getTime()))
+      .map((a) => a.id),
+    altas_mes: altas,
+    bajas_mes: bajas,
+
+    ingresos_mes: ingresos,
+    ingresos_variacion_pct: anterior > 0 ? Math.round(((ingresos - anterior) / anterior) * 100) : 0,
+    ingresos_mes_anterior_label: new Intl.DateTimeFormat("es-AR", {
+      month: "short",
+      timeZone: "America/Argentina/Buenos_Aires",
+    }).format(mesAnterior),
+    ingresos_ultimos_6_meses: ultimos6,
+    a_cobrar: Math.round(pendiente),
+    cobranza_pct: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 100,
+    cobranza_faltante: Math.round(pendiente),
+    cobranza_vencidas: vencidas,
+  };
 }

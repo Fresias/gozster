@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -18,7 +19,7 @@ import {
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import type { Perfil } from "@/types/database.types";
 
@@ -153,7 +154,7 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
     useChatStore.setState({
       staffCoaches: COACHES_STAFF.map((c) => ({ ...c, esStaff: true })),
     });
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("1. Reglas de permisos y filtrado de candidatos (src/lib/entrenador-apoyo.ts)", () => {

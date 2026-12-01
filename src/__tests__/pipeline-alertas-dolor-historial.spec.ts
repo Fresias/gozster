@@ -12,7 +12,7 @@ import {
   useDemoAlertEstados,
   getReactiveAlertsForStudent,
 } from "@/components/coach/critical-alerts-store";
-import { getDemoAlumnoAlerts, DEMO_GIMNASIO } from "@/services/coach-demo-dataset";
+import { getDemoAlumnoAlerts, DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useAthleteStore, DEFAULT_ATHLETE_ID, DEFAULT_ATHLETE_NAME } from "@/store/use-athlete-store";
 import { supabase } from "@/lib/supabase/client";

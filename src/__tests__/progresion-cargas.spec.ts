@@ -11,7 +11,7 @@ import {
   calcularProgresion as calcularProgresionExport,
   estimar1RM as estimar1RMExport,
 } from '@/lib/strength-metrics';
-import type { HistoricalLoadEntry } from '@/services/coach-mock-data';
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 describe('Progresión de Cargas Derivada y Detección de Tendencias (GOZS-371)', () => {
   describe('1. Estimación Matemática de 1RM (estimar1RM)', () => {

@@ -6,6 +6,7 @@
 // - THEN el alumno queda creado con acceso inmediato y vinculado a sus clases
 // ============================================================================
 
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -105,7 +106,7 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
 
   describe("3. Store de clases: asignación y consulta de clases fijas (Zustand)", () => {
     beforeEach(() => {
-      useClasesStore.getState().resetDemoDataset();
+      seedClasesStore();
     });
 
     it("GIVEN un alumno recién dado de alta WHEN el coach le asigna clases fijas THEN se registran y consultan en el store", async () => {

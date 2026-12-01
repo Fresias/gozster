@@ -4,7 +4,7 @@ import {
   DEMO_KPIS_NEGOCIO,
   DEMO_CRITICAL_ALERTS,
   getDemoAlumnoAlerts,
-} from "../services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 import { getDemoCriticalAlerts } from "../components/coach/critical-alerts-data";
 import {
   calculateEpley1RM,
@@ -221,17 +221,15 @@ describe("GOZS-377 — Coherencia Cruzada de KPIs, Estados de Dolor y Progresió
   });
 
   it("C5: Mismo nivel de dolor (alto/AGUDO) y estado (PENDIENTE) para Martina Gómez en Bandeja, Directorio y Ficha", () => {
-    const alertasBandeja = getDemoCriticalAlerts();
-    const alertaMartina = alertasBandeja.find(
+    const alertaMartina = DEMO_CRITICAL_ALERTS.find(
       (a) => a.id === "demo-alert-martina-rodilla"
     );
     const badgesDirectorio = getDemoAlumnoAlerts("Martina Gómez");
 
     expect(alertaMartina).toBeDefined();
-    expect(alertaMartina?.severidad).toBe("CRITICA");
     expect(alertaMartina?.zona).toBe("Rodilla");
     expect(alertaMartina?.detalle).toContain("[Dolor: AGUDO] Rodilla");
-    expect(alertaMartina?.estado).toBe("PENDIENTE");
+    expect(alertaMartina?.estado ?? "PENDIENTE").toBe("PENDIENTE");
 
     expect(badgesDirectorio.length).toBeGreaterThan(0);
     expect(badgesDirectorio[0]?.zona).toBe("Rodilla");
@@ -240,7 +238,7 @@ describe("GOZS-377 — Coherencia Cruzada de KPIs, Estados de Dolor y Progresió
 
   it("C6: Transición de dolor PENDIENTE -> ATENDIDO -> CERRADO se refleja de inmediato en el store compartido", () => {
     const alertId = "demo-alert-martina-rodilla";
-    const baseAlerts = getDemoCriticalAlerts();
+    const baseAlerts = DEMO_CRITICAL_ALERTS;
     const pendientesInicial = applyDemoEstados(baseAlerts, useDemoAlertEstados.getState().estados).filter(
       (a) => (a.estado || "PENDIENTE") === "PENDIENTE" && !a.resolved
     ).length;

@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { generateWhatsAppReactivationUrl } from "@/lib/strength-metrics";
@@ -5,7 +6,7 @@ import { generateWhatsAppReactivationUrl } from "@/lib/strength-metrics";
 // GOZS-205 — gaps del Coach Studio no cubiertos por QA previos.
 describe("QA Coach Studio GOZS-205 — cobros: métricas y registro de pago", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   it("CS-COB-01 métricas sin NaN/Infinity con lista vacía", () => {

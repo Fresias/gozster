@@ -11,6 +11,15 @@ vi.mock("@/store/use-chat-store", async (importOriginal) => {
   return { ...mod, useChatStore: hook };
 });
 
+vi.mock("@/store/use-coach-studio", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/store/use-coach-studio")>();
+  const hook = Object.assign(
+    (sel?: (s: any) => unknown) => (sel ? sel(mod.useCoachStudioStore.getState()) : mod.useCoachStudioStore.getState()),
+    mod.useCoachStudioStore,
+  );
+  return { ...mod, useCoachStudioStore: hook };
+});
+
 import {
   useChatStore,
   STAFF_COACH_PRINCIPAL,
@@ -24,7 +33,7 @@ import {
   MOCK_ALUMNOS,
   MOCK_COACH_FELIX_ID,
   MOCK_COACH_PRINCIPAL_ID,
-} from "@/services/coach-mock-data";
+} from "@/__tests__/fixtures/coach-mock-data";
 import { ChatFab } from "@/components/coach/chat-fab";
 import { assertNoDemoLiteralsInLiveMode } from "@/test-utils/no-demo-literals";
 
@@ -398,6 +407,7 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
   describe("7. Criterios de Aceptación GOZS-416: Master-Detail Inbox general vs. Chat directo simplificado sin alertas de dolor", () => {
     it("GIVEN el botón global de Chat en el shell del Coach WHEN el entrenador lo abre (alumno = null) THEN se muestra por defecto el Inbox de Chats con buscador, filtros y lista de conversaciones", () => {
       const sofiaId = "a2222222-2222-4222-8222-222222222202";
+      useCoachStudioStore.setState({ alumnos: MOCK_ALUMNOS });
       useChatStore.setState((state) => ({
         conversations: {
           ...state.conversations,

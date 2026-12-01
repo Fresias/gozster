@@ -1,3 +1,4 @@
+import { seedCoachStudioStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const asignarRutinaAAlumnoMock = vi.hoisted(() => vi.fn());
@@ -13,12 +14,12 @@ import {
   calculateBrzycki1RM,
   calculateEpley1RM,
 } from "@/lib/strength-metrics";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 
 describe("Coach Studio Mobile-First & Routine Cloning Suite (Issue #10 / GOZS-7)", () => {
   beforeEach(() => {
     // Reset stores before each test
-    useCoachStudioStore.getState().resetDemoDataset();
+    seedCoachStudioStore();
     useOfflineQueueStore.setState({
       isOnline: true,
       pendingEvents: [],

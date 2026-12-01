@@ -13,6 +13,7 @@
  * AND Guard contra datos de demo (assertNoDemoLiteralsInLiveMode)
  */
 
+import { seedClasesStore, seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -56,7 +57,7 @@ import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
+import { MOCK_ALUMNOS } from "@/__tests__/fixtures/coach-mock-data";
 import {
   parseTargetRpe,
   validarRpeObjetivo,
@@ -74,7 +75,7 @@ import type {
 } from "@/types/database.types";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { getMananaFechaString } from "@/lib/planes";
-import { DEMO_ALUMNOS } from "@/services/coach-demo-dataset";
+import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 // Fixtures para testing transversal
 const mockCatalogo: Ejercicio[] = [
@@ -179,12 +180,12 @@ const mockDataset: LiveSupabaseDataset = {
 
 describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       alumnos: DEMO_ALUMNOS,
       contrataciones: [],
     });
-    useClasesStore.getState().resetDemoDataset(new Date("2026-11-05T12:00:00-03:00"));
+    seedClasesStore(new Date("2026-11-05T12:00:00-03:00"));
     useChatStore.getState().resetToDefaults();
   });
 

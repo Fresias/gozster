@@ -120,8 +120,8 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     it("implementa la Columna de Alertas Responsive con contenedor md:min-w-[130px] md:max-w-[190px] y badges simultáneos", () => {
       expect(viewContent).toContain("md:min-w-[130px] md:max-w-[190px]");
       expect(viewContent).toContain("flex flex-wrap gap-1.5");
-      expect(viewContent).toContain("getDemoAlumnoAlerts(alumno.nombre_completo)");
-      expect(fs.readFileSync(path.resolve(__dirname, "../services/coach-demo-dataset.ts"), "utf-8")).toContain("PR Banca");
+      expect(viewContent).toContain("molestiasAlumno.map");
+      expect(viewContent).toContain("estancadoInfo");
     });
   });
 

@@ -32,7 +32,7 @@ import type {
   RegistroSerie,
   RegistroSesion,
 } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
 import { ultimaVezDeEjercicio, type SerieHistorica, type UltimaVezEjercicio } from "@/lib/historial-ejercicio";
 import {
@@ -822,6 +822,16 @@ async function enviarNombrePreferidoRpc(
   }
 }
 
+function cambioDiaDeSesion(
+  session: Pick<LiveWorkoutSession, "dia_id" | "dia_sugerido_id" | "motivo_cambio_dia">,
+): { diaSugeridoId?: string; motivoCambioDia?: MotivoCambioDia | null } {
+  if (!session.dia_sugerido_id || session.dia_sugerido_id === session.dia_id) return {};
+  return {
+    diaSugeridoId: session.dia_sugerido_id,
+    motivoCambioDia: session.motivo_cambio_dia ?? null,
+  };
+}
+
 function reencolarSerieCompletadaConVideo(
   ses: LiveWorkoutSession,
   ej: LiveWorkoutExercise,
@@ -836,6 +846,7 @@ function reencolarSerieCompletadaConVideo(
       sessionId: ses.id,
       alumnoId: ses.studentId ?? fallbackAlumnoId,
       diaId: ses.dia_id,
+      ...cambioDiaDeSesion(ses),
       ejercicioId: ej.ejercicio_id ?? ej.id,
       exerciseId: ej.id,
       exerciseName: ej.nombre,
@@ -1154,52 +1165,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
           cierreAbierto: false,
           cuestionarioAbierto: false,
         });
-
-        // Si hubo cambio de día (dia sugerido distinto o motivo asignado), encolar evento offline
-        if (diaSugeridoId && diaSugeridoId !== diaId) {
-          const cambioEventId = `cambio-dia-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-          useOfflineQueueStore.getState().enqueueEvent({
-            id: cambioEventId,
-            action: CAMBIO_DIA_ACTION,
-            payload: {
-              sessionId: get().currentSession.id,
-              alumnoId: studentId,
-              diaElegidoId: diaId,
-              diaSugeridoId,
-              motivoCambioDia: motivo || null,
-              timestamp: new Date().toISOString(),
-            },
-          });
-
-          if (supabase) {
-            const sessionId = get().currentSession.id;
-            supabase
-              .from("registro_sesiones")
-              .upsert(
-                {
-                  id: sessionId,
-                  alumno_id: studentId,
-                  dia_id: diaId,
-                  dia_sugerido_id: diaSugeridoId,
-                  motivo_cambio_dia: motivo || null,
-                },
-                { onConflict: "id" }
-              )
-              .then(
-                ({ error }) => {
-                  if (error) {
-                    console.warn("Aviso guardando motivo de cambio en Supabase:", error.message);
-                    return;
-                  }
-                  // Confirmado por el servidor: el evento ya no hace falta en la cola.
-                  useOfflineQueueStore.getState().removeEvent(cambioEventId);
-                },
-                () => {
-                  // Silencioso en modo offline
-                },
-              );
-          }
-        }
+        // dia_sugerido_id y motivo_cambio_dia se conservan en currentSession y en el store
+        // persistido; solo se escriben en registro_sesiones al completar series o finalizar la sesión.
       },
       volverAlInicio: () =>
         set({
@@ -2130,6 +2097,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             sessionId: state.currentSession.id,
             alumnoId: state.currentSession.studentId,
             diaId: state.currentSession.dia_id,
+            ...cambioDiaDeSesion(state.currentSession),
             ejercicioId: targetExercise.ejercicio_id ?? exerciseId,
             exerciseId,
             exerciseName: targetExercise.nombre,
@@ -2231,6 +2199,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             sessionId: state.currentSession.id,
             alumnoId: state.currentSession.studentId,
             diaId: state.currentSession.dia_id,
+            ...cambioDiaDeSesion(state.currentSession),
             ejercicioId: targetExercise.ejercicio_id ?? exerciseId,
             exerciseId,
             exerciseName: targetExercise.nombre,

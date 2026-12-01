@@ -13,7 +13,7 @@ import {
 import {
   derivarKpisNegocio,
   type DemoGimnasio,
-} from "@/services/coach-demo-generator";
+} from "@/__tests__/fixtures/coach-demo-generator";
 
 // GOZS-135 / GOZS-369: RPC kpis_negocio_v2. Probada sobre Postgres real (PGlite)
 // con roles de Supabase simulados.

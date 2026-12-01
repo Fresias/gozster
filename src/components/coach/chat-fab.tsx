@@ -11,7 +11,6 @@ import {
   type ChatMessage,
 } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { MOCK_ALUMNOS } from "@/services/coach-mock-data";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { X, Check, CloudOff, Timer, Search } from "@/components/coach/icons";
 
@@ -144,12 +143,8 @@ export function ChatFab({
     ).length;
   }, [conversations]);
 
-  // Lista unificada de alumnos para el Inbox (en modo live nunca cae a MOCK_ALUMNOS)
-  const allAlumnos = React.useMemo(() => {
-    if (isLive) return studioAlumnos;
-    if (studioAlumnos && studioAlumnos.length > 0) return studioAlumnos;
-    return MOCK_ALUMNOS;
-  }, [studioAlumnos, isLive]);
+  // Lista unificada de alumnos para el Inbox (siempre desde el store, sin fallback sintético)
+  const allAlumnos = React.useMemo(() => studioAlumnos, [studioAlumnos]);
 
   // Conversaciones procesadas para el Inbox
   const inboxItems = React.useMemo(() => {

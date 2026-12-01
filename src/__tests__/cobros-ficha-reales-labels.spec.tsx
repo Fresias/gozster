@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +75,7 @@ function makeAlumno(id: string, nombre: string, email: string): Perfil {
 describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable + Pagó y labels B/F/P", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
     useCoachStudioStore.setState({
       alumnos: [],
       planes: [],

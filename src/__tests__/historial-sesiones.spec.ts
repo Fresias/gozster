@@ -8,7 +8,7 @@ import {
   editarSerieEnHistorial,
   generarContratoMiniDashboard,
 } from "@/lib/historial-sesiones";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import type { DiaRutina, RegistroSesion, RegistroSerie } from "@/types/database.types";
 
 describe("Historial de Sesiones — Lógica Pura y Contratos de Datos (GH #181, GOZS-175)", () => {

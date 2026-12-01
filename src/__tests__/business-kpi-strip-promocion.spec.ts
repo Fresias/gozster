@@ -7,7 +7,7 @@ import {
   type RpcKpiRow,
 } from "@/lib/kpis-negocio";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
+import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () => {
   describe("1. Período: del día 1 del mes en curso a hoy en hora de Argentina", () => {

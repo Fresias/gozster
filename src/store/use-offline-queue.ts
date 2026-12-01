@@ -100,6 +100,8 @@ function crearAuthPerezoso(): () => Promise<string | null> {
 type SetPayload = {
   alumnoId?: string;
   diaId?: string;
+  diaSugeridoId?: string | null;
+  motivoCambioDia?: string | null;
   ejercicioId?: string;
   setNumber: number;
   pesoKg?: number;
@@ -181,6 +183,12 @@ async function sendSessionGroup(
     }
   }
   if (validos.length === 0) return out;
+  // Eventos legados CAMBIO_DIA_REGISTRADO aislados (sin series ni sesión finalizada):
+  // descartarlos sin crear una fila vacía en registro_sesiones.
+  if (validos.every((ev) => ev.action === CAMBIO_DIA_ACTION)) {
+    out.removeIds.push(...validos.map((ev) => ev.id));
+    return out;
+  }
 
   // La serie es del alumno del evento; si no viene, del usuario autenticado (RLS exige
   // lo mismo). Sin ninguno se conserva en cola: es dato del alumno, no se descarta.
@@ -222,6 +230,8 @@ async function sendSessionGroup(
     }
     const s = p as unknown as SetPayload;
     asignar("dia_id", s.diaId);
+    asignar("dia_sugerido_id", s.diaSugeridoId);
+    asignar("motivo_cambio_dia", s.motivoCambioDia);
     const clave = `${s.ejercicioId}:${s.setNumber}`;
     if (ev.action === "WORKOUT_SET_COMPLETED") {
       const previos = [...(full.get(clave)?.ids ?? []), ...(partial.get(clave)?.ids ?? [])];

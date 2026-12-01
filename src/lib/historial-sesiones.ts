@@ -1,5 +1,5 @@
 import type { RegistroSesion, RegistroSerie, MotivoCambioDia, DiaRutina } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import { calculateEpley1RM } from "@/lib/strength-metrics";
 
 const ZONA_BUENOS_AIRES = "America/Argentina/Buenos_Aires";

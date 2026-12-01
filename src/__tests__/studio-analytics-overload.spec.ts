@@ -1,3 +1,4 @@
+import { seedCoachStudioStore } from "@/__tests__/fixtures/store-seeders";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -10,7 +11,7 @@ import {
   MOCK_HISTORIAL_CARGAS,
   MOCK_PLANES,
   MOCK_PROFESOR_ID,
-} from "@/services/coach-mock-data";
+} from "@/__tests__/fixtures/coach-mock-data";
 
 describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-12)", () => {
   beforeEach(() => {
@@ -22,7 +23,7 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
       pendingEvents: [],
     });
 
-    useCoachStudioStore.getState().resetDemoDataset();
+    seedCoachStudioStore();
     useCoachStudioStore.setState({
       alumnos: [...MOCK_ALUMNOS],
       planes: [...MOCK_PLANES],

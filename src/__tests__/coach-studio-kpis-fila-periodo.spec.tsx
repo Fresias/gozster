@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, beforeEach } from "vitest";
@@ -11,7 +12,7 @@ import {
 import {
   derivarKpisNegocio,
   generarDemoGimnasio,
-} from "@/services/coach-demo-generator";
+} from "@/__tests__/fixtures/coach-demo-generator";
 import {
   DEMO_ALUMNOS,
   DEMO_ALUMNOS_CLASES,
@@ -20,7 +21,7 @@ import {
   DEMO_PLANES,
   DEMO_PLANES_MEMBRESIA,
   DEMO_PROFESOR_ID,
-} from "@/services/coach-demo-dataset";
+} from "@/__tests__/fixtures/coach-demo-dataset";
 import { useCobrosStore } from "@/store/use-cobros-store";
 
 const BASE_DEMO = {
@@ -48,7 +49,7 @@ function generarGimnasioEn(fecha: Date) {
 
 describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Período", () => {
   beforeEach(() => {
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   describe("1. Helper rangoPeriodo() reactivo ('semana', 'mes', 'trimestre')", () => {

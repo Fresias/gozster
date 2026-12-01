@@ -201,12 +201,29 @@ describe("GOZS-935 · G5: IslaRoutineWorkbench sin alertas demo en modo live", (
       />,
     );
 
-  it("Caso 5: GIVEN alumno demo WHEN isLiveDatabase pasa de false a true THEN deja de resolver DEMO_CRITICAL_ALERTS / Lucas Giménez", () => {
+  it("Caso 5: GIVEN alertasDolor vacío THEN nunca resuelve alertas demo aunque isLiveDatabase sea false o true (y sí muestra alertas reales)", () => {
     useCoachStudioStore.setState({ isLiveDatabase: false } as any);
-    const demo = render({ alumnoId: "demo-alumno-01-lucas", alertasDolor: [] });
-    // Control: en modo demo la alerta demo sí aparece (prueba que el test es sensible).
-    expect(demo).toContain(DEMO_DETALLE);
-    expect(demo).toContain(AVISO_FILA);
+    const conReal = render({
+      alumnoId: "demo-alumno-01-lucas",
+      alertasDolor: [
+        {
+          id: "alerta-real-1",
+          ejercicioId: "ej-banca",
+          ejercicioNombre: "Press de Banca Plano",
+          zona: "Hombro",
+          detalle: "Molestia reportada por alumno real",
+          resolved: false,
+        },
+      ],
+    });
+    // Control: con una alerta real inyectada sí aparece el aviso (prueba que el test es sensible).
+    expect(conReal).toContain("Dolor de hombro activo");
+    expect(conReal).toContain(AVISO_FILA);
+
+    const sinAlertas = render({ alumnoId: "demo-alumno-01-lucas", alertasDolor: [] });
+    expect(sinAlertas).not.toContain(DEMO_DETALLE);
+    expect(sinAlertas).not.toContain(AVISO_FILA);
+    expect(sinAlertas).not.toContain("Lucas Giménez");
 
     useCoachStudioStore.setState({ isLiveDatabase: true } as any);
     const live = render({ alumnoId: "demo-alumno-01-lucas", alertasDolor: [] });
@@ -222,14 +239,14 @@ describe("GOZS-935 · G5: IslaRoutineWorkbench sin alertas demo en modo live", (
     expect(html).not.toContain(AVISO_FILA);
   });
 
-  it("Caso 5c: getExercisePainAlert recalcula cuando cambian isLiveDatabase o isUuidAlumno (sin stale closure)", () => {
+  it("Caso 5c: getExercisePainAlert no depende de DEMO_CRITICAL_ALERTS y recalcula cuando cambia alertasDolor", () => {
     const src = fs.readFileSync(
       path.resolve(__dirname, "../components/coach/student-detail/islas/isla-routine-workbench.tsx"),
       "utf8",
     );
+    expect(src).not.toContain("DEMO_CRITICAL_ALERTS");
     const deps = src.match(/const getExercisePainAlert = React\.useCallback\([\s\S]*?\n\s*\[([^\]]*)\]\s*\n\s*\);/);
     expect(deps).not.toBeNull();
-    expect(deps![1]).toMatch(/\bisLiveDatabase\b/);
-    expect(deps![1]).toMatch(/\bisUuidAlumno\b/);
+    expect(deps![1]).toMatch(/\balertasDolor\b/);
   });
 });

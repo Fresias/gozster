@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +29,7 @@ describe("GOZS-398: Coach Studio - Sheet Lateral de Registro de Pago y Actualiza
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(FECHA_FIJA_COBROS);
-    useCobrosStore.getState().resetDemoDataset();
+    seedCobrosStore();
   });
 
   afterEach(() => {

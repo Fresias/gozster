@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -10,7 +11,7 @@ const readSource = (relPath: string) =>
 
 describe("GOZS-251: FE Studio/agenda: cancelar clase (avisa solo si hay inscriptos) y defaults sin cupo y 60 min", () => {
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset(new Date("2026-10-28T12:00:00-03:00"));
+    seedClasesStore(new Date("2026-10-28T12:00:00-03:00"));
     useChatStore.getState().resetToDefaults?.();
   });
 

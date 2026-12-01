@@ -33,7 +33,7 @@ export default async function CoachDashboardPage() {
       kpis = liveKpis;
     }
   } catch {
-    // Sin fallback a DEMO_KPIS_NEGOCIO: KPIs en ceros + aviso sin error crudo (GOZS-912)
+    // Sin fallback a datos sintéticos: KPIs en ceros + aviso sin error crudo (GOZS-912)
     errorKpis = "No pudimos cargar los KPIs del negocio.";
   }
 

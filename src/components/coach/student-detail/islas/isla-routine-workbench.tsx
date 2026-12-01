@@ -2,13 +2,12 @@
 
 import * as React from "react";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
-import type { HistoricalLoadEntry } from "@/services/coach-mock-data";
+import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dumbbell, ArrowRightLeft, LinkIcon } from "@/components/coach/icons";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
-import { DEMO_CRITICAL_ALERTS } from "@/services/coach-demo-dataset";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 export interface IslaRoutineWorkbenchProps {
@@ -86,9 +85,10 @@ function formatRPE(rpe?: number | string | null): string {
   return `${rpe}`.replace(".", ",");
 }
 
-function calcularDiasRestantes(fechaFin?: string | null): number {
-  if (!fechaFin) return 10;
+function calcularDiasRestantes(fechaFin?: string | null): number | null {
+  if (!fechaFin) return null;
   const target = new Date(fechaFin);
+  if (Number.isNaN(target.getTime())) return null;
   const now = new Date();
   const diffTime = target.getTime() - now.getTime();
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -119,15 +119,6 @@ function getUltimaCarga(
       }
     }
   }
-
-  const name = (ejercicioInfo?.nombre || "").toLowerCase();
-  if (name.includes("banca")) return "77,5 kg";
-  if (name.includes("remo")) return "60 kg";
-  if (name.includes("militar")) return "40 kg";
-  if (name.includes("dominada")) return "Peso corporal";
-  if (name.includes("fondo")) return "+5 kg";
-  if (name.includes("sentadilla")) return "100 kg";
-  if (name.includes("peso muerto")) return "110 kg";
 
   return "—";
 }
@@ -259,25 +250,9 @@ export function IslaRoutineWorkbench({
         if (found) return found;
       }
 
-      if (isLiveDatabase || isUuidAlumno) {
-        return null;
-      }
-
-      const demoMatch = DEMO_CRITICAL_ALERTS.find((a) => {
-        if (a.resolved) return false;
-        const matchesStudent =
-          (effectiveAlumnoId && a.alumnoId === effectiveAlumnoId) ||
-          (effectiveAlumnoNombre &&
-            a.alumnoNombre.toLowerCase().includes(effectiveAlumnoNombre.toLowerCase()));
-        if (!matchesStudent) return false;
-        const aName = (a.ejercicioNombre || "").toLowerCase().trim();
-        const eName = (ejercicioInfo?.nombre || "").toLowerCase().trim();
-        return aName && eName && (aName.includes(eName) || eName.includes(aName));
-      });
-
-      return demoMatch || null;
+      return null;
     },
-    [alertasDolor, effectiveAlumnoId, effectiveAlumnoNombre, isLiveDatabase, isUuidAlumno]
+    [alertasDolor]
   );
 
   const hasAnyPainInPlan = React.useMemo(() => {
@@ -326,6 +301,7 @@ export function IslaRoutineWorkbench({
 
   const historialCount = historialPlanes?.length ?? 0;
   const registrosCount = historialCargas?.length ?? 0;
+  const diasRestantes = rutinaActiva ? calcularDiasRestantes(rutinaActiva.fecha_fin) : null;
 
   return (
     <IslaCardShell
@@ -337,7 +313,7 @@ export function IslaRoutineWorkbench({
       badge={
         rutinaActiva ? (
           <Badge variant="success">
-            Vigente{rutinaActiva.fecha_fin ? ` · ${calcularDiasRestantes(rutinaActiva.fecha_fin)} días` : ""}
+            Vigente{diasRestantes !== null ? ` · ${diasRestantes} días` : ""}
           </Badge>
         ) : null
       }

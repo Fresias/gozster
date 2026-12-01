@@ -1,3 +1,4 @@
+import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,7 @@ describe("GOZS-419: Agenda: Diálogo unificado 'Editar Clase' (actividad, fecha,
   const FECHA_DEMO = new Date("2026-11-05T12:00:00-03:00");
 
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset(FECHA_DEMO);
+    seedClasesStore(FECHA_DEMO);
   });
 
   describe("Criterio Gherkin 1: Acceso a 'Editar clase' desde la grilla semanal y desde el Sheet lateral", () => {

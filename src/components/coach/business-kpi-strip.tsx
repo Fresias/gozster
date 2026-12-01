@@ -1,8 +1,12 @@
 import * as React from "react";
-import type { KpisNegocio } from "@/services/coach-demo-dataset";
-import { DEMO_KPIS_NEGOCIO } from "@/services/coach-demo-dataset";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { puedeVerMontos, type KpisNegocioDatos, type TipoRangoPeriodo } from "@/lib/kpis-negocio";
+import {
+  crearKpisNegocioVacios,
+  puedeVerMontos,
+  type KpisNegocio,
+  type KpisNegocioDatos,
+  type TipoRangoPeriodo,
+} from "@/lib/kpis-negocio";
 
 export interface BusinessKpiStripProps {
   kpis?: KpisNegocio | KpisNegocioDatos;
@@ -82,7 +86,7 @@ export function BusinessKpiStrip({
   puedeVer: propPuedeVer,
 }: BusinessKpiStripProps) {
   const error = propError;
-  const kpis: KpisNegocio | KpisNegocioDatos = propKpis ?? DEMO_KPIS_NEGOCIO;
+  const kpis: KpisNegocio | KpisNegocioDatos = propKpis ?? crearKpisNegocioVacios(rol ?? "ADMIN");
 
   const puedeVer =
     propPuedeVer !== undefined
@@ -125,7 +129,7 @@ export function BusinessKpiStrip({
   }
 
   const kpisAny = kpis as any;
-  const isCustomPropKpis = propKpis !== undefined && propKpis !== DEMO_KPIS_NEGOCIO;
+  const isCustomPropKpis = propKpis !== undefined;
 
   const cobradoMonto =
     isCustomPropKpis && typeof propKpis?.ingresos_mes === "number"

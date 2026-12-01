@@ -143,59 +143,8 @@ export interface RankingState {
     alumnos: Perfil[];
     reservas?: Reserva[];
   }) => ResultadoRanking;
-  resetDemoDataset: () => void;
   limpiarAviso: () => void;
 }
-
-export const DEMO_PERFILES_INICIALES: Record<
-  string,
-  { peso_corporal_kg?: number; sexo?: "M" | "F" }
-> = {
-  "demo-alumno-01-lucas": { peso_corporal_kg: 78, sexo: "M" },
-  "demo-alumno-08-camila": { peso_corporal_kg: 62, sexo: "F" },
-  "demo-alumno-05-mateo": { peso_corporal_kg: 84, sexo: "M" },
-  "demo-alumno-ext-mie-4": { peso_corporal_kg: 58, sexo: "F" },
-  "demo-alumno-ext-mie-5": { peso_corporal_kg: 65, sexo: "F" },
-};
-
-export const DEMO_RANKING_PRS_INICIALES: RankingPR[] = [
-  {
-    id: "demo-pr-01-lucas",
-    clase_id: "demo-clase-func-miercoles",
-    alumno_id: "demo-alumno-01-lucas",
-    ejercicio_id: "ej-dominadas-c-carga",
-    fecha: new Date().toISOString().substring(0, 10),
-    peso_kg: 20,
-    reps: 3,
-    registrado_por: "00000000-0000-4000-a000-000000000001",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: "demo-pr-01-lucas-legacy",
-    clase_id: "demo-clase-func-miercoles",
-    alumno_id: "demo-alumno-01-lucas",
-    ejercicio_id: "ej-demo-dominadas",
-    fecha: new Date().toISOString().substring(0, 10),
-    peso_kg: 20,
-    reps: 3,
-    registrado_por: "00000000-0000-4000-a000-000000000001",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: "demo-pr-05-emilia",
-    clase_id: "demo-clase-func-miercoles",
-    alumno_id: "demo-alumno-ext-mie-5",
-    ejercicio_id: "ej-dominadas-c-carga",
-    fecha: new Date().toISOString().substring(0, 10),
-    peso_kg: 12.5,
-    reps: 3,
-    registrado_por: "00000000-0000-4000-a000-000000000001",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-];
 
 /**
  * Función pura de cálculo de ranking relativo.
@@ -336,18 +285,6 @@ export const useRankingStore = create<RankingState>()(
 
       setClaseId: (id) => set({ claseIdSeleccionada: id }),
       setEjercicioId: (id) => set({ ejercicioIdSeleccionado: id }),
-
-      resetDemoDataset: () =>
-        set({
-          claseIdSeleccionada: null,
-          ejercicioIdSeleccionado: null,
-          prs: DEMO_RANKING_PRS_INICIALES,
-          perfilesActualizados: DEMO_PERFILES_INICIALES,
-          cargando: false,
-          guardandoPrId: null,
-          error: null,
-          aviso: null,
-        }),
 
       limpiarAviso: () => set({ aviso: null, error: null, rankingAlumnoError: null }),
 

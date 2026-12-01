@@ -1,3 +1,4 @@
+import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -112,7 +113,7 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
     const cobrosSrc = read("../components/coach/cobros-panel.tsx");
 
     beforeEach(() => {
-      useCobrosStore.getState().resetDemoDataset();
+      seedCobrosStore();
     });
 
     it("GIVEN la vista general de Cobros (filtro TODOS) THEN el bloque vista-recuperar-descuentos NO se renderiza", () => {

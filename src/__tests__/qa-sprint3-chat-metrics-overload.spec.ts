@@ -4,14 +4,14 @@ import {
   calculateBrzycki1RM,
   calculateEpley1RM,
   calculateTotalTonnage,
-} from '../../tests/strength-metrics.spec';
+} from '@/lib/strength-metrics';
 import {
   canInsertMensaje,
   canSelectConversacion,
   canSelectMensaje,
   isCoachOfAthlete,
   simulateMarcarMensajesLeidos,
-} from '../../tests/chat-unified-messaging.spec';
+} from './chat-unified-messaging.spec';
 import type {
   Conversacion,
   EntrenadorAlumno,

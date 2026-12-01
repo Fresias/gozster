@@ -1,3 +1,4 @@
+import { seedClasesStore, seedRankingStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
@@ -20,12 +21,17 @@ import {
 import { useClasesStore } from "@/store/use-clases-store";
 import { RankingFuncional, CategoryChip } from "@/components/coach/ranking-funcional";
 import { SINT_EJERCICIOS } from "./helpers/datos-sinteticos";
-import type { Perfil, RankingPR } from "@/types/database.types";
+import {
+  DEMO_ALUMNOS,
+  DEMO_ALUMNOS_CLASES,
+  generarDemoReservasIniciales,
+} from "@/__tests__/fixtures/coach-demo-dataset";
+import type { Clase, Perfil, RankingPR } from "@/types/database.types";
 
 describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH #262)", () => {
   beforeEach(() => {
-    useClasesStore.getState().resetDemoDataset();
-    useRankingStore.getState().resetDemoDataset();
+    seedClasesStore();
+    seedRankingStore();
   });
 
   const claseIdMock = "clase-funcional-test-01";
@@ -418,13 +424,28 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
   });
 
   describe("Componente RankingFuncional: renderizado visual y ergonomía táctil", () => {
+    const claseRankingFixture: Clase = {
+      id: "demo-clase-func-miercoles",
+      horario_id: "demo-horario-miercoles",
+      actividad: "FUNCIONAL",
+      inicio: "2026-11-04T18:00:00-03:00",
+      duracion_minutos: 60,
+      capacidad: 8,
+      estado: "PROGRAMADA",
+      motivo_cancelacion: null,
+      created_at: "2026-11-01T10:00:00Z",
+      updated_at: "2026-11-01T10:00:00Z",
+    };
+
     it("renderiza la vista de Ranking Funcional con selectores, tablas separadas y medallas", () => {
       const html = renderToString(
         React.createElement(RankingFuncional, {
           initialClaseId: "demo-clase-func-miercoles",
           initialEjercicioId: "ej-dominadas-c-carga",
-          alumnosDisponibles: alumnosMock,
+          alumnosDisponibles: [...alumnosMock, ...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES],
           ejerciciosDisponibles: SINT_EJERCICIOS,
+          clasesDisponibles: [claseRankingFixture],
+          reservasDisponibles: generarDemoReservasIniciales(),
         }),
       );
 
@@ -520,12 +541,26 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       expect(ranking.hombres[0]!.ratio).toBe(0.33); // 25 / 75 = 0.3333 -> 0.33
 
       // Verificar renderizado de la UI con la fila unificada
+      const claseRanking: Clase = {
+        id: "demo-clase-func-miercoles",
+        horario_id: "demo-horario-miercoles",
+        actividad: "FUNCIONAL",
+        inicio: "2026-11-04T18:00:00-03:00",
+        duracion_minutos: 60,
+        capacidad: 8,
+        estado: "PROGRAMADA",
+        motivo_cancelacion: null,
+        created_at: "2026-11-01T10:00:00Z",
+        updated_at: "2026-11-01T10:00:00Z",
+      };
       const html = renderToString(
         React.createElement(RankingFuncional, {
           initialClaseId: "demo-clase-func-miercoles",
           initialEjercicioId: "ej-dominadas-c-carga",
-          alumnosDisponibles: alumnosMock,
+          alumnosDisponibles: [...alumnosMock, ...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES],
           ejerciciosDisponibles: SINT_EJERCICIOS,
+          clasesDisponibles: [claseRanking],
+          reservasDisponibles: generarDemoReservasIniciales(),
         }),
       );
 
@@ -552,12 +587,26 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
     });
 
     it("GIVEN las tablas de clasificación de atletas, THEN el ordenamiento se calcula por ratio relativo de fuerza y las columnas son accesibles por teclado", () => {
+      const claseRanking: Clase = {
+        id: "demo-clase-func-miercoles",
+        horario_id: "demo-horario-miercoles",
+        actividad: "FUNCIONAL",
+        inicio: "2026-11-04T18:00:00-03:00",
+        duracion_minutos: 60,
+        capacidad: 8,
+        estado: "PROGRAMADA",
+        motivo_cancelacion: null,
+        created_at: "2026-11-01T10:00:00Z",
+        updated_at: "2026-11-01T10:00:00Z",
+      };
       const html = renderToString(
         React.createElement(RankingFuncional, {
           initialClaseId: "demo-clase-func-miercoles",
           initialEjercicioId: "ej-dominadas-c-carga",
-          alumnosDisponibles: alumnosMock,
+          alumnosDisponibles: [...alumnosMock, ...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES],
           ejerciciosDisponibles: SINT_EJERCICIOS,
+          clasesDisponibles: [claseRanking],
+          reservasDisponibles: generarDemoReservasIniciales(),
         }),
       );
 
