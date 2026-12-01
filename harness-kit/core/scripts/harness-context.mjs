@@ -33,7 +33,7 @@ const PR_STATUS = path.join(here, "harness-pr-status.mjs");
 const USAGE = `harness-context — Orientación inicial de la tarea en una sola llamada (solo lectura)
 
 Uso:
-  node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--max-lines 150] [--json]
+  node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--prompt <texto>] [--max-lines 150] [--json]
 
 Secciones: Rama, Issue (multica-ctx), PR (harness-pr-status), Lecciones relacionadas, Migraciones, Scope,
 Agentes (nombre → id, caché 24 h de multica-ctx en <git-common-dir>/harness/cache/multica-agents.json).
