@@ -83,6 +83,59 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
   });
 });
 
+describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gozs-993-nr-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const pre = (command: string, opts: { runtime?: string; session?: string; rules?: unknown } = {}) =>
+    evaluateRules(
+      shell(command, { runtime: opts.runtime ?? "claude-code", raw: { session_id: opts.session ?? `nr-${process.pid}-${n++}` } }),
+      { repoRoot: dir, rules: opts.rules ?? enforce("shell.native-read") },
+    );
+
+  it("GIVEN la primera lectura pura de la sesión en enforce THEN bloquea con `Read <archivo>`; la segunda pasa", () => {
+    const first = pre("cat src/a.ts", { session: "nr-same" });
+    expect(first).toMatchObject({ allowed: false, ruleId: "shell.native-read" });
+    expect(first.reason).toContain("`Read src/a.ts` con offset/limit");
+    expect(pre("sed -n 1,40p src/b.ts", { session: "nr-same" }).ruleId).not.toBe("shell.native-read");
+    expect(pre("grep -n foo src/a.ts | head -5").reason).toContain("`Grep`");
+  });
+
+  it("GIVEN pipes no limitadores, heredoc writes, rutas fuera del repo o no lecturas THEN no dispara", () => {
+    for (const command of [
+      "cat package.json | jq .scripts",
+      "cat data.json | node -e 'x'",
+      "cat data.json | python -c 'x'",
+      "Get-Content x.json | ConvertFrom-Json",
+      "cat > notes.md <<'EOF'\nhola\nEOF",
+      "cat ~/.bashrc",
+      "sed -i 's/a/b/' src/a.ts",
+      "git status",
+    ]) {
+      expect(pre(command).ruleId, command).not.toBe("shell.native-read");
+    }
+  });
+
+  it("GIVEN otros runtimes THEN no dispara (el aviso post sigue siendo exclusivo de Claude Code)", () => {
+    for (const runtime of ["antigravity", "gemini-cli", "opencode"]) {
+      expect(pre("cat src/a.ts", { runtime }).ruleId).not.toBe("shell.native-read");
+    }
+  });
+
+  it("GIVEN rules.json (observe) THEN cada lectura pura se registra sin bloquear ni escribir marca de sesión", () => {
+    const observe = withModes({});
+    for (let i = 0; i < 2; i++) {
+      expect(pre("cat src/a.ts", { session: "nr-observe", rules: observe })).toMatchObject({
+        allowed: true,
+        observe: true,
+        ruleId: "shell.native-read",
+      });
+    }
+    // Al pasar a enforce, la primera lectura de esa sesión sigue sin marca previa: bloquea.
+    expect(pre("cat src/a.ts", { session: "nr-observe" }).allowed).toBe(false);
+  });
+});
+
 describe("GOZS-993 commit 2: shell.redundant-cd (única reescritura) + remediate.cwd-lost 1 vez por sesión", () => {
   const base = mkdtempSync(path.join(tmpdir(), "gozs-993-cd-"));
   const cwd = path.join(base, "gozster");

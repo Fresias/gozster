@@ -102,6 +102,12 @@ const coverage: Record<string, Record<string, unknown>> = {
   "shell.sudo": { kind: "shell", command: "sudo ls" },
   "shell.oversize-cat": { kind: "shell", command: "cat harness-kit/core/guard/guard-core.mjs" },
   "shell.redundant-cd": { kind: "shell", runtime: "claude-code", command: "cd gozster && git status", cwd: redundantCdCwd },
+  "shell.native-read": {
+    kind: "shell",
+    runtime: "claude-code",
+    command: "cat src/x.ts",
+    raw: { session_id: `rules-coverage-pre-${process.pid}-${Date.now()}` },
+  },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
   "shell.wait": { kind: "shell", command: "Start-Sleep 5" },
   "pr.requires-seal": { kind: "shell", command: "gh pr create --fill" },
@@ -188,6 +194,7 @@ const repoRootFor: Record<string, string> = {
   "post.outside-scope": scopedDir,
   // Marca por sesión en un directorio temporal (fuera de git → <dir>/.harness/telemetry), no en el repo real.
   "remediate.native-read": tempDir("harness-native-read-"),
+  "shell.native-read": tempDir("harness-native-read-pre-"),
 };
 
 describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {

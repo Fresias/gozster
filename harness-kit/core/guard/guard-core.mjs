@@ -2819,13 +2819,41 @@ function evaluateRedundantCd(call) {
   };
 }
 
+/** Native-tool hint for a pure Bash read: `Read <file>` for cat/head/tail/sed -n, `Grep` for grep/rg. */
+function nativeReadHint(command) {
+  const tokens = tokenizeShellSegment(firstPipelineOf(String(command || ""))[0] || "");
+  const bin = programBaseName(tokens[0] || "");
+  if (bin === "grep" || bin === "rg") return "`Grep` (o `Glob`)";
+  const file = tokens.slice(1).filter((t) => !t.startsWith("-") && !/^\d+(,\d+)?p?$/.test(t)).pop();
+  return file ? `\`Read ${file}\` con offset/limit` : "`Read` con offset/limit";
+}
+
+/**
+ * `shell.native-read` (Claude Code only, PreToolUse): pure Bash reads of repo files (classifyNativeRead === "read":
+ * no non-limiter pipes, no heredoc writes). In enforce it blocks only the FIRST pure read per session; the rest of
+ * the session falls back to the post hint `remediate.native-read`. Observe never writes the marker.
+ */
+function evaluateNativeReadPre(call, repoRoot, options) {
+  if (call.runtime !== "claude-code" || skipped("shell.native-read")) return null;
+  if (classifyNativeRead(call.command, repoRoot, call.cwd) !== "read") return null;
+  const rules = loadRules({ repoRoot, rules: options.rules });
+  if (ruleMode("shell.native-read", rules) !== "observe" && !claimSessionMarker("native-read-pre", call, repoRoot)) {
+    return null;
+  }
+  return {
+    allowed: false,
+    ruleId: "shell.native-read",
+    reason: `Usá ${nativeReadHint(call.command)} en lugar de leer por Bash (solo se bloquea la primera lectura pura de la sesión).`,
+  };
+}
+
 /** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
-function evaluateEfficiency(call, repoRoot) {
-  return evaluateMulticaHelpers(call) || evaluateRedundantCd(call);
+function evaluateEfficiency(call, repoRoot, options = {}) {
+  return evaluateMulticaHelpers(call) || evaluateNativeReadPre(call, repoRoot, options) || evaluateRedundantCd(call);
 }
 
 /** Evaluate shell commands. */
-function evaluateShell(call, repoRoot, depth = 0) {
+function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   const cmd = call.command || "";
   if (!cmd) return { allowed: true };
 
@@ -3325,7 +3353,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
   if (pollingResult?.allowed === false) return pollingResult;
 
   if (depth === 0) {
-    const efficiency = evaluateEfficiency(call, repoRoot);
+    const efficiency = evaluateEfficiency(call, repoRoot, options);
     if (efficiency) return efficiency;
   }
 
@@ -3790,7 +3818,7 @@ function evaluateOnce(normalizedCall, options, repoRoot) {
 
   switch (normalizedCall.kind) {
     case "shell":
-      return evaluateShell(normalizedCall, repoRoot);
+      return evaluateShell(normalizedCall, repoRoot, 0, options);
     case "read":
       return evaluateRead(normalizedCall, options, repoRoot);
     case "read_many":

@@ -186,6 +186,13 @@
     "message": "Ya estás en <dir> (el cwd persiste entre llamadas): se quitó el prefijo `cd <dir>` y se ejecutó el resto."
   },
   {
+    "id": "shell.native-read",
+    "target": "shell",
+    "mode": "observe",
+    "description": "L-003 #7c: Claude Code PreToolUse — pure Bash read of repo files (cat/head/tail/sed -n/grep/rg, only limiter pipes, no heredoc writes); enforce blocks only the first per session",
+    "message": "Usá `Read <archivo>` con offset/limit (o `Grep`/`Glob`) en lugar de leer por Bash."
+  },
+  {
     "id": "repo.protection-locked",
     "target": "shell",
     "description": "Agents never change branch protection or rulesets via gh api (PUT/PATCH/POST/DELETE)",
