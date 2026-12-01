@@ -85,9 +85,10 @@ function formatRPE(rpe?: number | string | null): string {
   return `${rpe}`.replace(".", ",");
 }
 
-function calcularDiasRestantes(fechaFin?: string | null): number {
-  if (!fechaFin) return 10;
+function calcularDiasRestantes(fechaFin?: string | null): number | null {
+  if (!fechaFin) return null;
   const target = new Date(fechaFin);
+  if (Number.isNaN(target.getTime())) return null;
   const now = new Date();
   const diffTime = target.getTime() - now.getTime();
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -118,15 +119,6 @@ function getUltimaCarga(
       }
     }
   }
-
-  const name = (ejercicioInfo?.nombre || "").toLowerCase();
-  if (name.includes("banca")) return "77,5 kg";
-  if (name.includes("remo")) return "60 kg";
-  if (name.includes("militar")) return "40 kg";
-  if (name.includes("dominada")) return "Peso corporal";
-  if (name.includes("fondo")) return "+5 kg";
-  if (name.includes("sentadilla")) return "100 kg";
-  if (name.includes("peso muerto")) return "110 kg";
 
   return "—";
 }
@@ -309,6 +301,7 @@ export function IslaRoutineWorkbench({
 
   const historialCount = historialPlanes?.length ?? 0;
   const registrosCount = historialCargas?.length ?? 0;
+  const diasRestantes = rutinaActiva ? calcularDiasRestantes(rutinaActiva.fecha_fin) : null;
 
   return (
     <IslaCardShell
@@ -320,7 +313,7 @@ export function IslaRoutineWorkbench({
       badge={
         rutinaActiva ? (
           <Badge variant="success">
-            Vigente{rutinaActiva.fecha_fin ? ` · ${calcularDiasRestantes(rutinaActiva.fecha_fin)} días` : ""}
+            Vigente{diasRestantes !== null ? ` · ${diasRestantes} días` : ""}
           </Badge>
         ) : null
       }
