@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
 import { useAthleteStore } from "@/store/use-athlete-store";
-import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
+import { supabase } from "@/lib/supabase/client";
 import {
   CHIPS_MOTIVOS_CAMBIO,
 } from "@/components/athlete/inicio-mis-dias";
@@ -29,8 +30,9 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
   const storeCode = fs.readFileSync(athleteStorePath, "utf-8");
 
   beforeEach(() => {
+    resetBackoffCola();
     useAthleteStore.getState().resetSessionToDefaults();
-    useOfflineQueueStore.getState().clearQueue();
+    useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
     vi.restoreAllMocks();
   });
 
@@ -68,8 +70,25 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
     });
   });
 
-  describe("2. Persistencia en store y cola offline al empezar el día elegido", () => {
-    it("al empezar el día elegido con motivo, guarda dia_sugerido_id y motivo_cambio_dia en la cola offline", () => {
+  describe("2. Persistencia en store y sincronización diferida al completar series o finalizar (GH #769)", () => {
+    function espiarUpsertsSupabase() {
+      const upserts: Array<{ table: string; payload: unknown }> = [];
+      const sb = supabase as unknown as { from: (table: string) => Record<string, unknown> };
+      const originalFrom = sb.from.bind(sb);
+      vi.spyOn(sb, "from").mockImplementation((table: string) => {
+        const builder = originalFrom(table);
+        const originalUpsert = builder.upsert as (...args: unknown[]) => unknown;
+        builder.upsert = (payload: unknown, ...rest: unknown[]) => {
+          upserts.push({ table, payload });
+          return originalUpsert(payload, ...rest);
+        };
+        return builder;
+      });
+      return upserts;
+    }
+
+    it("GIVEN un alumno que elige otro día con motivo y llama empezarDia WHEN no completa series ni finaliza THEN conserva dia_sugerido_id y motivo_cambio_dia en estado sin upsert ni evento CAMBIO_DIA_REGISTRADO", () => {
+      const upserts = espiarUpsertsSupabase();
       const store = useAthleteStore.getState();
       const motivo: MotivoCambioDia = "CANSANCIO_DEPORTE";
       const diaSugerido = SINT_DIAS[0]!.id;
@@ -79,40 +98,112 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
       sembrarPlanAlumno(store.currentSession.studentId);
       store.empezarDia(diaElegido);
 
-      // Verificamos currentSession
-      const currentSession = useAthleteStore.getState().currentSession;
+      const { currentSession, diaSugeridoId, motivoCambioDia } = useAthleteStore.getState();
       expect(currentSession.dia_id).toBe(diaElegido);
       expect(currentSession.dia_sugerido_id).toBe(diaSugerido);
       expect(currentSession.motivo_cambio_dia).toBe(motivo);
+      expect(diaSugeridoId).toBe(diaSugerido);
+      expect(motivoCambioDia).toBe(motivo);
 
-      // Verificamos cola offline
-      const queue = useOfflineQueueStore.getState().pendingEvents;
-      const cambioEvent = queue.find((e) => e.action === "CAMBIO_DIA_REGISTRADO");
-      expect(cambioEvent).toBeDefined();
-      expect(cambioEvent?.payload).toMatchObject({
-        diaElegidoId: diaElegido,
-        diaSugeridoId: diaSugerido,
-        motivoCambioDia: motivo,
-      });
+      // Cero escrituras prematuras en registro_sesiones ni eventos vacíos en la cola
+      expect(upserts.filter((u) => u.table === "registro_sesiones")).toHaveLength(0);
+      expect(useOfflineQueueStore.getState().pendingEvents).toEqual([]);
     });
 
-    it("al empezar el día elegido SIN motivo, guarda dia_sugerido_id y motivo_cambio_dia null en la cola offline", () => {
+    it("GIVEN un alumno que elige otro día SIN motivo y llama empezarDia WHEN no completa series THEN guarda motivo null en currentSession sin upsert ni cola", () => {
+      const upserts = espiarUpsertsSupabase();
       const store = useAthleteStore.getState();
-      const diaSugerido = "dia-test-1";
-      const diaElegido = "dia-test-3";
+      const diaSugerido = SINT_DIAS[0]!.id;
+      const diaElegido = SINT_DIAS[1]!.id;
 
       store.elegirOtroDia(diaElegido, null, diaSugerido);
       sembrarPlanAlumno(store.currentSession.studentId);
       store.empezarDia(diaElegido);
 
+      const currentSession = useAthleteStore.getState().currentSession;
+      expect(currentSession.dia_id).toBe(diaElegido);
+      expect(currentSession.dia_sugerido_id).toBe(diaSugerido);
+      expect(currentSession.motivo_cambio_dia).toBeNull();
+
+      expect(upserts.filter((u) => u.table === "registro_sesiones")).toHaveLength(0);
+      expect(useOfflineQueueStore.getState().pendingEvents).toEqual([]);
+    });
+
+    it("GIVEN un alumno que elige otro día con motivo y completa una serie WHEN corre flushQueue THEN registro_sesiones recibe dia_sugerido_id y motivo_cambio_dia", async () => {
+      const upserts = espiarUpsertsSupabase();
+      const store = useAthleteStore.getState();
+      const motivo: MotivoCambioDia = "POCO_TIEMPO";
+      const diaSugerido = SINT_DIAS[0]!.id;
+      const diaElegido = SINT_DIAS[1]!.id;
+
+      store.elegirOtroDia(diaElegido, motivo, diaSugerido);
+      sembrarPlanAlumno(store.currentSession.studentId);
+      store.empezarDia(diaElegido);
+
+      const primerEjercicio = useAthleteStore.getState().currentSession.ejercicios[0]!;
+      useAthleteStore.getState().completeSet(primerEjercicio.id, 1);
+
       const queue = useOfflineQueueStore.getState().pendingEvents;
-      const cambioEvent = queue.find((e) => e.action === "CAMBIO_DIA_REGISTRADO");
-      expect(cambioEvent).toBeDefined();
-      expect(cambioEvent?.payload).toMatchObject({
-        diaElegidoId: diaElegido,
-        diaSugeridoId: diaSugerido,
-        motivoCambioDia: null,
+      expect(queue.some((e) => e.action === "WORKOUT_SET_COMPLETED")).toBe(true);
+      expect(queue.some((e) => e.action === "CAMBIO_DIA_REGISTRADO")).toBe(false);
+
+      await useOfflineQueueStore.getState().flushQueue();
+
+      const sesionUpsert = upserts.find((u) => u.table === "registro_sesiones");
+      expect(sesionUpsert?.payload).toMatchObject({
+        id: useAthleteStore.getState().currentSession.id,
+        dia_id: diaElegido,
+        dia_sugerido_id: diaSugerido,
+        motivo_cambio_dia: motivo,
       });
+    });
+
+    it("GIVEN un alumno que elige otro día (sin motivo) y finaliza la sesión WHEN corre syncSessionToSupabase THEN registro_sesiones recibe dia_sugerido_id y motivo_cambio_dia null", async () => {
+      const upserts = espiarUpsertsSupabase();
+      const store = useAthleteStore.getState();
+      const diaSugerido = SINT_DIAS[0]!.id;
+      const diaElegido = SINT_DIAS[1]!.id;
+
+      store.elegirOtroDia(diaElegido, null, diaSugerido);
+      sembrarPlanAlumno(store.currentSession.studentId);
+      store.empezarDia(diaElegido);
+
+      const primerEjercicio = useAthleteStore.getState().currentSession.ejercicios[0]!;
+      useAthleteStore.getState().completeSet(primerEjercicio.id, 1);
+      useAthleteStore.getState().marcarDiaCompletado(diaElegido, { omitirRecargaProgreso: true });
+
+      const result = await useAthleteStore.getState().syncSessionToSupabase();
+      expect(result.success).toBe(true);
+
+      const sesionUpsert = upserts.find((u) => u.table === "registro_sesiones");
+      expect(sesionUpsert?.payload).toMatchObject({
+        id: useAthleteStore.getState().currentSession.id,
+        dia_id: diaElegido,
+        dia_sugerido_id: diaSugerido,
+        motivo_cambio_dia: null,
+        estado: "COMPLETADA",
+      });
+    });
+
+    it("GIVEN un evento legado CAMBIO_DIA_REGISTRADO aislado en la cola (sin series ni sesión finalizada) WHEN corre flushQueue THEN se descarta sin hacer upsert a registro_sesiones", async () => {
+      const upserts = espiarUpsertsSupabase();
+      useOfflineQueueStore.getState().enqueueEvent({
+        id: "cambio-legado-1",
+        action: "CAMBIO_DIA_REGISTRADO",
+        payload: {
+          sessionId: "00000000-0000-4000-8000-000000000769",
+          alumnoId: "00000000-0000-0000-0000-000000000004",
+          diaElegidoId: SINT_DIAS[1]!.id,
+          diaSugeridoId: SINT_DIAS[0]!.id,
+          motivoCambioDia: "MOLESTIA",
+        },
+      });
+
+      await useOfflineQueueStore.getState().flushQueue();
+
+      expect(upserts.filter((u) => u.table === "registro_sesiones")).toHaveLength(0);
+      expect(useOfflineQueueStore.getState().pendingEvents).toEqual([]);
+      expect(useOfflineQueueStore.getState().syncError).toBeNull();
     });
 
     it("deshacerCambioDia limpia diaElegidoHoyId, motivoCambioDia y diaSugeridoId", () => {

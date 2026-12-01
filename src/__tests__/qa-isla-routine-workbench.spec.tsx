@@ -468,4 +468,72 @@ describe("GOZS-383: Coach Studio - Ficha de Alumno: Isla de Rutina Actual (Tabs,
       expect(html).toContain("El alumno no cuenta con una rutina activa actualmente.");
     });
   });
+
+  describe("6. GH #769: Cero pesos ficticios en Última carga y sin días restantes inventados", () => {
+    it("GIVEN un alumno sin historial de series (historialCargas = []) WHEN se renderizan banca, remo, militar, dominadas, fondos, sentadilla y peso muerto THEN Última carga muestra '—' sin ningún valor ficticio", () => {
+      const catalogoCompleto: Ejercicio[] = [
+        { id: "ej-banca", nombre: "Press de banca plano", musculos_principales: ["Pecho"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        { id: "ej-remo", nombre: "Remo con barra", musculos_principales: ["Espalda"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        { id: "ej-militar", nombre: "Press militar", musculos_principales: ["Hombros"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        { id: "ej-dominadas", nombre: "Dominadas pronas", musculos_principales: ["Espalda"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        { id: "ej-fondos", nombre: "Fondos en paralelas", musculos_principales: ["Pecho"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        { id: "ej-sentadilla", nombre: "Sentadilla trasera", musculos_principales: ["Piernas"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        { id: "ej-peso-muerto", nombre: "Peso muerto convencional", musculos_principales: ["Espalda"], musculos_secundarios: [], comentario: null, url_video: null, creado_por: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+      ] as any;
+
+      const rutinaSinHistorial: EjercicioEnRutina[] = catalogoCompleto.map((ej, idx) => ({
+        id: `er-${ej.id}`,
+        dia_id: "dia-1-torso-pesado",
+        ejercicio_id: ej.id,
+        orden: idx + 1,
+        series: 3,
+        repeticiones: "8-10",
+        descanso_segundos: 120,
+        rpe_objetivo: 8,
+        notas: null,
+        es_superserie: false,
+        grupo_superserie: null,
+        created_at: "2026-10-01T10:00:00Z",
+        updated_at: "2026-10-01T10:00:00Z",
+      })) as any;
+
+      const html = renderToStaticMarkup(
+        <IslaRoutineWorkbench
+          rutinaActiva={mockRutina}
+          dias={mockDias}
+          ejerciciosEnRutina={rutinaSinHistorial}
+          ejerciciosCatalogo={catalogoCompleto}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          selectedDiaId="dia-1-torso-pesado"
+          historialCargas={[]}
+        />
+      );
+
+      for (const pesoFicticio of ["77,5 kg", "60 kg", "40 kg", "Peso corporal", "+5 kg", "100 kg", "110 kg"]) {
+        expect(html).not.toContain(pesoFicticio);
+      }
+      // Cada uno de los 7 ejercicios debe mostrar "—" en la columna Última carga
+      const guiones = html.match(/>—</g) ?? [];
+      expect(guiones.length).toBeGreaterThanOrEqual(7);
+    });
+
+    it("GIVEN una rutina activa sin fecha_fin WHEN se renderiza THEN muestra 'Vigente' sin fabricar '10 días'", () => {
+      const html = renderToStaticMarkup(
+        <IslaRoutineWorkbench
+          rutinaActiva={{ ...mockRutina, fecha_fin: null }}
+          dias={mockDias}
+          ejerciciosEnRutina={mockEjerciciosEnRutina}
+          ejerciciosCatalogo={mockCatalogo}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          selectedDiaId="dia-1-torso-pesado"
+          historialCargas={[]}
+        />
+      );
+
+      expect(html).toContain("Vigente");
+      expect(html).not.toContain("10 días");
+    });
+  });
 });
