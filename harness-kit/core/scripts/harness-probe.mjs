@@ -19,10 +19,85 @@ function fail(msg) {
   process.exit(1);
 }
 
+export const ABLATE_COMPONENT_ALIASES = Object.freeze({
+  system_prompt: "system_prompt",
+  systemprompt: "system_prompt",
+  c1: "system_prompt",
+  guardrails: "guardrails",
+  c2: "guardrails",
+  memory: "memory",
+  longtermmemory: "memory",
+  long_term_memory: "memory",
+  c3: "memory",
+  tool_guidance: "tool_guidance",
+  toolguidance: "tool_guidance",
+  c4: "tool_guidance",
+  subagents: "subagents",
+  c5: "subagents",
+  skills: "skills",
+  c6: "skills",
+  scripts: "scripts",
+  c7: "scripts",
+  plugins: "plugins",
+  c8: "plugins",
+});
+
+export const ABLATE_COMPONENTS = Object.freeze([
+  "system_prompt",
+  "guardrails",
+  "memory",
+  "tool_guidance",
+  "subagents",
+  "skills",
+  "scripts",
+  "plugins",
+]);
+
+export function normalizeAblateComponent(component) {
+  const key = String(component || "").trim().toLowerCase().replace(/[-\s]+/g, "_");
+  return ABLATE_COMPONENT_ALIASES[key] || "";
+}
+
+export function buildAblationCandidate(component, repoDir = process.cwd()) {
+  const canonical = normalizeAblateComponent(component);
+  if (!canonical) {
+    throw new Error(
+      `unknown ablation component "${component}". Valid components: ${ABLATE_COMPONENTS.join(", ")}`,
+    );
+  }
+  const harnessJsonPath = path.join(path.resolve(repoDir), "harness", "harness.json");
+  let baseConfig = { kit: "harness-kit", version: "2.0.0", out: ".harness" };
+  if (existsSync(harnessJsonPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(harnessJsonPath, "utf8"));
+      if (parsed && typeof parsed === "object") baseConfig = parsed;
+    } catch {}
+  }
+  const existingDisabled = Array.isArray(baseConfig.disabled_components) ? baseConfig.disabled_components : [];
+  const nextDisabled = [...new Set([...existingDisabled, canonical])];
+  const nextConfig = { ...baseConfig, disabled_components: nextDisabled };
+
+  return {
+    candidate_id: `ablate-${canonical}`,
+    target_component: canonical,
+    ablation: true,
+    ablated_component: canonical,
+    mutations: [
+      {
+        target_component: canonical,
+        file: "harness/harness.json",
+        action: "replace",
+        content: JSON.stringify(nextConfig, null, 2) + "\n",
+      },
+    ],
+  };
+}
+
 function parseArgs(args) {
   const opts = {
     candidate: "",
     batch: "",
+    ablate: "",
     probeCmd: "",
     keepBranch: false,
     json: false,
@@ -36,6 +111,8 @@ function parseArgs(args) {
     const a = args[i];
     if (a === "--candidate" || a === "-c") opts.candidate = args[++i];
     else if (a === "--batch" || a === "-b") opts.batch = args[++i];
+    else if (a === "--ablate") opts.ablate = args[++i];
+    else if (a.startsWith("--ablate=")) opts.ablate = a.slice("--ablate=".length);
     else if (a === "--probe-cmd" || a === "-p") opts.probeCmd = args[++i];
     else if (a === "--keep-branch") opts.keepBranch = true;
     else if (a === "--syntax-only") opts.syntaxOnly = true;
@@ -49,6 +126,7 @@ function parseArgs(args) {
 Options:
   --candidate, -c <file|json>  Path to candidate JSON file or raw JSON string
   --batch, -b <file|json>      Path to batch candidates JSON array
+  --ablate <component>         Run a non-promotable ablation probe disabling a harness.json component
   --probe-cmd, -p <command>    Command to execute as probe (default: project.json gate)
   --syntax-only                Run universal syntactic pipeline (typecheck + lint + build)
   --strict-scope               Enforce hard reject if mutations touch files outside .harness/scope.json
@@ -61,7 +139,9 @@ Options:
     }
   }
 
-  if (!opts.candidate && !opts.batch) fail("missing required argument: --candidate <file|json> or --batch <file|json>");
+  if (!opts.candidate && !opts.batch && !opts.ablate) {
+    fail("missing required argument: --candidate <file|json>, --batch <file|json>, or --ablate <component>");
+  }
   return opts;
 }
 
@@ -88,6 +168,8 @@ function normalizeCandidate(parsed) {
     probe_cmd: parsed.probe_cmd,
     strict_scope: parsed.strict_scope,
     telemetry: parsed.telemetry,
+    ...(parsed.ablation === true ? { ablation: true } : {}),
+    ...(parsed.ablated_component ? { ablated_component: parsed.ablated_component } : {}),
   };
 }
 
@@ -242,8 +324,12 @@ export function buildProbeExecCmd(probeCmd, tempJsonFile) {
 
 export function runProbe(opts) {
   const repoDir = path.resolve(opts.workdir || process.cwd());
-  const candidate = loadCandidate(opts.candidate);
+  const candidate = opts.ablate && !opts.candidate
+    ? buildAblationCandidate(opts.ablate, repoDir)
+    : loadCandidate(opts.candidate);
   const candidateId = candidate.candidate_id || "cand-0";
+  const isAblation = Boolean(candidate.ablation === true || (opts.ablate && candidateId !== "baseline"));
+  const ablatedComponent = candidate.ablated_component || (isAblation && opts.ablate ? normalizeAblateComponent(opts.ablate) : undefined);
 
   // Check git repository
   try {
@@ -398,6 +484,7 @@ export function runProbe(opts) {
     if (renderFailed) {
       probeResult = {
         candidate_id: candidateId,
+        ...(isAblation ? { ablation: true, ...(ablatedComponent ? { ablated_component: ablatedComponent } : {}) } : {}),
         probe_branch: probeBranch,
         probe_cmd: redactSecrets(probeCmd),
         passed: false,
@@ -546,6 +633,7 @@ export function runProbe(opts) {
 
       probeResult = {
         candidate_id: candidateId,
+        ...(isAblation ? { ablation: true, ...(ablatedComponent ? { ablated_component: ablatedComponent } : {}) } : {}),
         probe_branch: probeBranch,
         probe_cmd: redactSecrets(probeCmd),
         passed,
@@ -636,7 +724,16 @@ export function runProbeBatch(opts) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const opts = parseArgs(process.argv.slice(2));
-  let candidates = loadCandidates(opts.batch || opts.candidate);
+  let candidates;
+  if (opts.ablate) {
+    try {
+      candidates = [buildAblationCandidate(opts.ablate, opts.workdir)];
+    } catch (err) {
+      fail(err.message);
+    }
+  } else {
+    candidates = loadCandidates(opts.batch || opts.candidate);
+  }
   candidates = ensureBaseline(candidates);
 
   if (candidates.length > 1) {

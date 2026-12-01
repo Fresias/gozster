@@ -173,8 +173,47 @@ export function deriveTags(candidate, task = "") {
   return Array.from(tags);
 }
 
+/** Returns ids/labels of any probe report, candidate, or decision flagged with `ablation: true`. */
+export function findAblationFlags(probeResults = [], candidates = [], explicitDecision = null) {
+  const flagged = [];
+  for (const p of Array.isArray(probeResults) ? probeResults : []) {
+    if (p && p.ablation === true) flagged.push(p.candidate_id || "probe");
+  }
+  for (const c of Array.isArray(candidates) ? candidates : []) {
+    if (c && c.ablation === true) flagged.push(c.candidate_id || "candidate");
+  }
+  if (explicitDecision) {
+    let dec = explicitDecision;
+    if (typeof dec === "string") {
+      try {
+        dec = JSON.parse(dec);
+      } catch {
+        dec = null;
+      }
+    }
+    if (dec && typeof dec === "object" && dec.ablation === true) {
+      flagged.push(dec.winner_id || "decision");
+    }
+  }
+  return [...new Set(flagged)];
+}
+
 /** Evaluates probe traces and selects the winner using harness-contrast */
 export function evaluateProbes(probeResults, explicitDecision, options = {}) {
+  const ablationFlags = findAblationFlags(probeResults, [], explicitDecision);
+  if (ablationFlags.length > 0) {
+    return {
+      winner_id: null,
+      verdict: "ablation_rejected",
+      promote: false,
+      ablation_rejected: true,
+      rationale: `Rejected: ablation: true reports cannot be promoted (${ablationFlags.join(", ")})`,
+      lesson: "",
+      contrast_matrix: [],
+      contrast: [],
+    };
+  }
+
   if (explicitDecision) {
     let dec = explicitDecision;
     if (typeof dec === "string") {
@@ -294,6 +333,21 @@ export function runCompose(opts) {
   const repoDir = path.resolve(opts.workdir || process.cwd());
   const probeResults = loadProbeResults(repoDir, opts.probes);
   const candidates = loadCandidates(repoDir, opts.candidates);
+
+  const ablationFlags = findAblationFlags(probeResults, candidates, opts.decision);
+  if (ablationFlags.length > 0) {
+    return {
+      winner_id: null,
+      promoted: false,
+      rejected_by: "ablation",
+      ablation_rejected: true,
+      rationale: `Rejected: ablation: true reports/candidates cannot be promoted (${ablationFlags.join(", ")})`,
+      lesson: "",
+      experience_entry: null,
+      negative_entry: null,
+      negative_file: null,
+    };
+  }
 
   const evaluation = evaluateProbes(probeResults, opts.decision);
   let promoted = false;
@@ -512,6 +566,14 @@ export function runCompose(opts) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const opts = parseArgs(process.argv.slice(2));
   const result = runCompose(opts);
+
+  if (result.ablation_rejected) {
+    process.stderr.write(`[harness-compose error] ${result.rationale}\n`);
+    if (opts.json) {
+      process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    }
+    process.exit(1);
+  }
 
   if (opts.json) {
     process.stdout.write(JSON.stringify(result, null, 2) + "\n");

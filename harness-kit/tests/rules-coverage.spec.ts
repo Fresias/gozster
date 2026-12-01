@@ -177,6 +177,13 @@ const coverage: Record<string, Record<string, unknown>> = {
     command: "cat src/x.ts",
     raw: { session_id: `rules-coverage-${process.pid}-${Date.now()}` },
   },
+  // --- Circuit-breaker de sesión (observe, >=3 bloqueos de la misma regla en <10 min) ---
+  "guard.circuit-breaker": {
+    kind: "read",
+    filePath: oversizeFile,
+    isBounded: false,
+    raw: { session_id: `rules-coverage-breaker-${process.pid}-${Date.now()}` },
+  },
 };
 
 const tempDirs: string[] = [];
@@ -208,6 +215,7 @@ const repoRootFor: Record<string, string> = {
   "remediate.native-read": tempDir("harness-native-read-"),
   "shell.native-read": tempDir("harness-native-read-pre-"),
   "remediate.workdir-abs": path.join(workdirAbsRoot, "gozster"),
+  "guard.circuit-breaker": tempDir("harness-circuit-breaker-"),
 };
 
 describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {
@@ -236,7 +244,19 @@ describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {
 
   for (const [id, call] of Object.entries(coverage)) {
     it(`THEN el guard emite ruleId "${id}" al ejercitarlo`, () => {
-      const res = evaluateRules(call, { repoRoot: repoRootFor[id] ?? repoRoot });
+      const root = repoRootFor[id] ?? repoRoot;
+      if (id === "guard.circuit-breaker") {
+        // 3 bloqueos consecutivos de la misma regla en <10 min disparan el circuit-breaker en observe.
+        const telDir = path.join(root, ".harness", "telemetry");
+        evaluateRules(call, { repoRoot: root, telemetryDir: telDir });
+        evaluateRules(call, { repoRoot: root, telemetryDir: telDir });
+        const res = evaluateRules(call, { repoRoot: root, telemetryDir: telDir });
+        expect(res.circuitBreaker?.triggered).toBe(true);
+        expect(res.circuitBreaker?.ruleId).toBe(id);
+        expect(res.observed).toContain(id);
+        return;
+      }
+      const res = evaluateRules(call, { repoRoot: root });
       expect(res.ruleId).toBe(id);
     });
   }
@@ -281,11 +301,22 @@ describe("GOZS-986: cobertura `observe` por `ruleId` (allowlist cerrada)", () =>
       // Sesión nueva por evaluación: remediate.native-read actúa una sola vez por sesión en enforce.
       const withSession = (suffix: string) =>
         call.raw ? { ...call, raw: { session_id: `observe-${id}-${suffix}-${process.pid}-${Date.now()}` } } : call;
+      const evalOpts = (extra: Record<string, unknown> = {}) =>
+        id === "guard.circuit-breaker"
+          ? { repoRoot: root, telemetryDir: path.join(root, ".harness", "telemetry"), ...extra }
+          : { repoRoot: root, ...extra };
+      const invoke = (c: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+        if (id === "guard.circuit-breaker") {
+          evaluateRules(c, evalOpts(extra));
+          evaluateRules(c, evalOpts(extra));
+        }
+        return evaluateRules(c, evalOpts(extra));
+      };
       const enforcedRules = mergeRulesById(loadRules({ repoRoot: root }), [{ id, mode: "enforce" }]);
-      const enforced = evaluateRules(withSession("enforce"), { repoRoot: root, rules: enforcedRules });
+      const enforced = invoke(withSession("enforce"), { rules: enforcedRules });
       if (enforced.allowed !== false && enforced.inject !== true) return; // shell.wait: solo telemetría, no actúa
       const rules = mergeRulesById(loadRules({ repoRoot: root }), [{ id, mode: "observe" }]);
-      const res = evaluateRules(withSession("observe"), { repoRoot: root, rules });
+      const res = invoke(withSession("observe"), { rules });
       if (!allowed) {
         expect(res).toMatchObject({ ruleId: id, allowed: enforced.allowed });
         expect(res.observe).toBeUndefined();
