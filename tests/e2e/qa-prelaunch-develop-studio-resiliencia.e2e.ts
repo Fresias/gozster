@@ -68,7 +68,7 @@ const ID_CON = "44444444-4444-4444-8444-4444444444c1";
 const ID_SIN = "44444444-4444-4444-8444-4444444444c2";
 const CATALOGO = [ejercicio(ID_CON, "Sentadilla Sintética", true), ejercicio(ID_SIN, "Jalón Sintético agarre neutro", false)];
 
-test.describe("GOZS-897 · Studio resiliencia", () => {
+test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
   test.afterEach(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
   });

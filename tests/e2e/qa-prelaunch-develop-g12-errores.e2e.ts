@@ -145,7 +145,7 @@ async function expectAlertaLimpia(page: Page, alerta: Locator) {
   for (const re of SQL_CRUDO) expect(cuerpo, `SQL crudo ${re} en pantalla`).not.toMatch(re);
 }
 
-test.describe("GOZS-918 · Studio errores de carga G5/G12", () => {
+test.describe("@smoke GOZS-918 · Studio errores de carga G5/G12", () => {
   const errores: string[] = [];
 
   test.beforeEach(async ({ page }) => {
