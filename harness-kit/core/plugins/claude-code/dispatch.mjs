@@ -2,6 +2,7 @@
 // Claude Code user-level hook: runs the guard of the harness repo a tool call touches, also when the
 // session starts outside the repo (Multica: <workdir>/<repo>/), where .claude/settings.json is never loaded.
 // Installed by install.mjs into ~/.claude/hooks/ next to the kit it runs, which it keeps equal to origin/main.
+// SessionStart: injects bounded harness-context (agents included) as additionalContext, fail-open (L-003 #6).
 // Fail-open only on its own internal errors.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -14,7 +15,7 @@ const repoShared = path.join(here, "..", "shared", "kit.mjs");
 const installedKit = existsSync(repoShared) ? "" : path.join(here, "harness-kit");
 // A concurrent sync swaps the installed kit with two renames: wait out that instant.
 for (let i = 0; installedKit && i < 50 && !existsSync(installedKit); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-const { GUARD, resolveRepo, syncKit } = await import(
+const { GUARD, resolveRepo, sessionContext, syncKit } = await import(
   pathToFileURL(installedKit ? path.join(installedKit, "core", "plugins", "shared", "kit.mjs") : repoShared).href
 );
 
@@ -34,6 +35,21 @@ process.stdin.on("end", () => {
   try {
     payload = JSON.parse(raw);
   } catch {
+    process.exit(0);
+  }
+  if (payload?.hook_event_name === "SessionStart") {
+    try {
+      const repo = resolveRepo(payload?.cwd);
+      if (repo) {
+        if (installedKit) syncKit(repo, here);
+        const additionalContext = sessionContext(repo, { kitRoot: installedKit, cwd: payload?.cwd || repo });
+        if (additionalContext) {
+          process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }) + "\n");
+        }
+      }
+    } catch {
+      // Fail-open: the session starts without the injected context.
+    }
     process.exit(0);
   }
   const input = payload?.tool_input || {};

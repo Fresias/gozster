@@ -9,7 +9,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compactDataHeredocs } from "./heredoc.mjs";
@@ -17,6 +17,8 @@ import { classifyNativeRead, isCwdLostOutput } from "./guard-core.mjs";
 
 export const TELEMETRY_SCHEMA = 3;
 export const CMD_MAX = 1000;
+/** Claude Code model fallback reads at most this head of `transcript_path` (L-003 #6). */
+export const TRANSCRIPT_HEAD_BYTES = 64 * 1024;
 
 /**
  * Strips ANSI escape sequences (colors, styles, cursor codes) from text.
@@ -283,6 +285,70 @@ export function resolveSession(raw) {
   return candidate ? String(candidate) : "unknown";
 }
 
+/**
+ * Initial model of a Claude Code session: `message.model` of the first `"type":"assistant"` line within the first
+ * TRANSCRIPT_HEAD_BYTES of the transcript (never more, whatever its size). Empty string when absent or unreadable.
+ * @param {string} transcriptPath
+ * @param {number} [maxBytes]
+ * @returns {string}
+ */
+export function readTranscriptModel(transcriptPath, maxBytes = TRANSCRIPT_HEAD_BYTES) {
+  if (!transcriptPath) return "";
+  let fd = null;
+  try {
+    fd = openSync(transcriptPath, "r");
+    const buf = Buffer.alloc(maxBytes);
+    const n = readSync(fd, buf, 0, maxBytes, 0);
+    for (const line of buf.subarray(0, n).toString("utf8").split("\n")) {
+      if (!/"type"\s*:\s*"assistant"/.test(line)) continue;
+      let model = "";
+      try {
+        model = JSON.parse(line)?.message?.model || "";
+      } catch {
+        // Line cut at the byte limit: take the field straight from the text.
+        model = /"model"\s*:\s*"([^"]{1,100})"/.exec(line)?.[1] || "";
+      }
+      if (typeof model === "string" && model.trim()) return model.trim().slice(0, 100);
+    }
+  } catch {
+    // Missing or unreadable transcript: no model.
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+  return "";
+}
+
+/**
+ * Model for a telemetry event: normalized.model (runtime payload or env), else for Claude Code the transcript head,
+ * cached once per session in `<telemetry dir>/model-<session>.txt` (the "initial model" of the session).
+ * @param {object} normalized
+ * @param {string} dir telemetry directory
+ * @returns {string}
+ */
+export function resolveEventModel(normalized, dir) {
+  if (normalized?.model) return String(normalized.model);
+  const transcript = normalized?.raw?.transcript_path;
+  if (normalized?.runtime !== "claude-code" || typeof transcript !== "string" || !transcript) return "";
+  const session = resolveSession(normalized?.raw);
+  if (session === "unknown") return readTranscriptModel(transcript);
+  const marker = path.join(dir, `model-${session.replace(/[^\w.-]/g, "_").slice(0, 120)}.txt`);
+  try {
+    const cached = readFileSync(marker, "utf8").trim();
+    if (cached) return cached;
+  } catch {
+    // Not cached yet.
+  }
+  const model = readTranscriptModel(transcript);
+  if (model) {
+    try {
+      writeFileSync(marker, model, { flag: "wx" });
+    } catch {
+      // Another call cached it first, or the dir is read-only: the value read is still valid.
+    }
+  }
+  return model;
+}
+
 // Git common dir per repoRoot, resolved once per process (null when not a git repo).
 const commonDirs = new Map();
 
@@ -373,6 +439,8 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     cmd,
   };
   if (cmdLen !== null) event.cmdLen = cmdLen;
+  // Provenance (L-003 #6, optional v3 field): only when the model is known.
+  if (normalized?.model) event.model = String(normalized.model).slice(0, 100);
   // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
   if (Array.isArray(result?.observed) && result.observed.length) event.observed = result.observed.slice(0, 8);
   // shell.redundant-cd applied (L-003 #7): the command ran without its redundant `cd <dir>` prefix.
@@ -462,6 +530,8 @@ export function recordEvent(normalized, result, options = {}) {
     const dir = options.dir || resolveTelemetryDir(repoRoot || process.cwd());
 
     mkdirSync(dir, { recursive: true });
+    const model = resolveEventModel(normalized, dir);
+    if (model && model !== normalized?.model) normalized = { ...normalized, model };
     const event = buildEvent(normalized, result, { now: options.now, repoRoot });
     const hasCb = Boolean(result?.circuitBreaker?.triggered);
     if (hasCb && result.circuitBreaker.mode === "observe" && Array.isArray(event.observed)) {
