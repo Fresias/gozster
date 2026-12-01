@@ -249,11 +249,13 @@ describe("3. Contratación + F-12 + G9", () => {
       INSERT INTO public.planes_membresia (id, nombre, limite_semanal, cantidad_actividades, duracion_meses, precio)
         VALUES ('92800000-0000-4000-8000-000000000001', 'Plan humo', NULL, 2, 1, 35000);
       INSERT INTO public.contrataciones (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, precio_pactado)
-        VALUES ('92800000-0000-4000-8000-000000000011', '${ALUMNO}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE',
+        VALUES ('92800000-0000-4000-8000-000000000011', '${ALUMNO}', 'PRESENCIAL', 5, (CURRENT_DATE + 20 - INTERVAL '1 month')::date, CURRENT_DATE + 20, 'VIGENTE',
                 '92800000-0000-4000-8000-000000000001', 35000);
       INSERT INTO public.cobros (id, contratacion_id, alumno_id, periodo, monto, fecha_vencimiento)
         VALUES ('92800000-0000-4000-8000-000000000021', '92800000-0000-4000-8000-000000000011', '${ALUMNO}',
-                date_trunc('month', CURRENT_DATE)::date, 35000, CURRENT_DATE + 5);
+                -- renovar_contratacion cobra el mes anterior al de fecha_fin: el cobro inicial es ese período
+                -- (sin colisión "El cobro ya está pagado" los días 1..11 de cualquier mes ni en el cruce de año).
+                (date_trunc('month', CURRENT_DATE + 20) - INTERVAL '1 month')::date, 35000, CURRENT_DATE + 5);
     `);
     ctx.contratacion = "92800000-0000-4000-8000-000000000011";
 

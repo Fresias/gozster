@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { observeViolations } from "../guard/guard-core.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kitDir = path.resolve(here, "..", "..");
@@ -93,6 +94,43 @@ for (const file of Object.keys(SCHEMA)) {
 
 const harnessConfig = load("harness.json");
 const projectConfig = load("project.json");
+
+export const AGENTS_WARN_CHARS = 6800;
+
+const COMPONENT_ALIASES = Object.freeze({
+  system_prompt: "system_prompt",
+  systemprompt: "system_prompt",
+  c1: "system_prompt",
+  guardrails: "guardrails",
+  c2: "guardrails",
+  memory: "memory",
+  longtermmemory: "memory",
+  long_term_memory: "memory",
+  c3: "memory",
+  tool_guidance: "tool_guidance",
+  toolguidance: "tool_guidance",
+  c4: "tool_guidance",
+  subagents: "subagents",
+  c5: "subagents",
+  skills: "skills",
+  c6: "skills",
+  scripts: "scripts",
+  c7: "scripts",
+  plugins: "plugins",
+  c8: "plugins",
+});
+
+function normalizeDisabledComponent(name) {
+  const key = String(name || "").trim().toLowerCase().replace(/[-\s]+/g, "_");
+  return COMPONENT_ALIASES[key] || key;
+}
+
+const disabledComponents = new Set(
+  (Array.isArray(harnessConfig.disabled_components) ? harnessConfig.disabled_components : [])
+    .map(normalizeDisabledComponent)
+    .filter(Boolean),
+);
+const isComponentEnabled = (comp) => !disabledComponents.has(comp);
 
 /**
  * Encoding gate: UTF-8 estricto, sin BOM, sin controles (salvo \n \r \t) ni U+FFFD.
@@ -245,27 +283,29 @@ for (const s of [
   skillMap.set(s.name, s);
 }
 const existingToolsSkill = skillMap.get("harness-tools");
-if (existingToolsSkill) {
-  skillMap.set("harness-tools", {
-    ...existingToolsSkill,
-    content: injectHelperScripts(existingToolsSkill.content, generatedScriptsBlock),
-  });
-} else {
-  const defaultAutotrigger = "you need harness helper scripts or CLI tool guides";
-  skillMap.set("harness-tools", {
-    name: "harness-tools",
-    autotrigger: defaultAutotrigger,
-    content:
-      "---\n" +
-      "name: harness-tools\n" +
-      "description: Auto-generated catalog of harness helper scripts.\n" +
-      `autotrigger: ${defaultAutotrigger}\n` +
-      "---\n\n" +
-      "# harness-tools\n\n" +
-      `${generatedScriptsBlock}\n`,
-  });
+if (isComponentEnabled("scripts")) {
+  if (existingToolsSkill) {
+    skillMap.set("harness-tools", {
+      ...existingToolsSkill,
+      content: injectHelperScripts(existingToolsSkill.content, generatedScriptsBlock),
+    });
+  } else {
+    const defaultAutotrigger = "you need harness helper scripts or CLI tool guides";
+    skillMap.set("harness-tools", {
+      name: "harness-tools",
+      autotrigger: defaultAutotrigger,
+      content:
+        "---\n" +
+        "name: harness-tools\n" +
+        "description: Auto-generated catalog of harness helper scripts.\n" +
+        `autotrigger: ${defaultAutotrigger}\n` +
+        "---\n\n" +
+        "# harness-tools\n\n" +
+        `${generatedScriptsBlock}\n`,
+    });
+  }
 }
-const skills = Array.from(skillMap.values());
+const skills = isComponentEnabled("skills") ? Array.from(skillMap.values()) : [];
 const autotriggers = skills
   .filter((s) => s.autotrigger)
   .map((s) => `- When ${s.autotrigger}, load the ${s.name} skill.`);
@@ -344,16 +384,15 @@ if (existsSync(expDir)) {
 // Orden canónico (spec §5): systemprompt → guardrails → autotriggers → memory → tool_guidance
 // (el índice C7 de scripts se inyecta en la skill `harness-tools`)
 const agentSections = [
-  systemPrompt?.trimEnd(),
-  coreGuardrails?.trimEnd(),
-  ...adapterGuardrails.map((s) => s.trimEnd()),
-  localGuardrails?.trimEnd(),
-  skillsSection,
-  memory?.trimEnd(),
-  expLibSection,
-  coreToolGuidance?.trimEnd(),
-  ...adapterToolGuidance.map((s) => s.trimEnd()),
-  localToolGuidance?.trimEnd(),
+  isComponentEnabled("system_prompt") ? systemPrompt?.trimEnd() : null,
+  ...(isComponentEnabled("guardrails")
+    ? [coreGuardrails?.trimEnd(), ...adapterGuardrails.map((s) => s.trimEnd()), localGuardrails?.trimEnd()]
+    : []),
+  isComponentEnabled("skills") ? skillsSection : null,
+  ...(isComponentEnabled("memory") ? [memory?.trimEnd(), expLibSection] : []),
+  ...(isComponentEnabled("tool_guidance")
+    ? [coreToolGuidance?.trimEnd(), ...adapterToolGuidance.map((s) => s.trimEnd()), localToolGuidance?.trimEnd()]
+    : []),
 ].filter(Boolean);
 
 const agentsMdContent = agentSections.join("\n\n") + "\n";
@@ -382,6 +421,9 @@ const POST_KINDS = ["shell", "read", "read_many", "search", "write"];
 
 if (runtimes.has("claude-code")) {
   generatedArtifacts.set("CLAUDE.md", "@AGENTS.md\n");
+}
+
+if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
 
   const claudeSettings = {
     permissions: {
@@ -459,7 +501,7 @@ if (runtimes.has("claude-code")) {
   generatedArtifacts.set(".claude/settings.json", JSON.stringify(claudeSettings, null, 2) + "\n");
 }
 
-if (runtimes.has("gemini-cli")) {
+if (isComponentEnabled("plugins") && runtimes.has("gemini-cli")) {
   const geminiSettings = {
     context: {
       fileName: "AGENTS.md",
@@ -501,7 +543,7 @@ if (runtimes.has("gemini-cli")) {
   generatedArtifacts.set(".gemini/settings.json", JSON.stringify(geminiSettings, null, 2) + "\n");
 }
 
-if (runtimes.has("antigravity")) {
+if (isComponentEnabled("plugins") && runtimes.has("antigravity")) {
   const agHooks = {
     [`${projectConfig.name}-guard`]: {
       enabled: true,
@@ -537,7 +579,7 @@ if (runtimes.has("antigravity")) {
   generatedArtifacts.set(".agents/hooks.json", JSON.stringify(agHooks, null, 2) + "\n");
 }
 
-if (runtimes.has("opencode")) {
+if (isComponentEnabled("plugins") && runtimes.has("opencode")) {
   // OpenCode carga plugins de .opencode/plugins/ (runtimes/opencode.json). Una sola
   // línea que reexporta el plugin del kit: sin duplicar lógica (D6) y con un único export.
   generatedArtifacts.set(
@@ -606,7 +648,7 @@ function collectSubagents() {
   return subs;
 }
 
-for (const sub of collectSubagents()) {
+for (const sub of isComponentEnabled("subagents") ? collectSubagents() : []) {
   for (const runtime of runtimes) {
     const dir = SUBAGENT_DIRS[runtime];
     if (!dir) continue;
@@ -652,8 +694,44 @@ const lockContent = JSON.stringify(lockData, null, 2) + "\n";
 const lockRelPath = path.relative(targetRoot, path.join(overlayDir, "harness.lock")).replace(/\\/g, "/");
 generatedArtifacts.set(lockRelPath, lockContent);
 
+// 4b. Reglas fuera de la allowlist marcadas como `observe` (el guard las ignora y siguen en `enforce`)
+function readRuleLayer(file) {
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+const ruleLayers = [
+  ["harness-kit/core/guard/rules.json", path.join(kitDir, "core", "guard", "rules.json")],
+  ["harness/rules.local.json", path.join(overlayDir, "rules.local.json")],
+];
+const adaptersRulesDir = path.join(kitDir, "adapters");
+if (existsSync(adaptersRulesDir)) {
+  for (const entry of readdirSync(adaptersRulesDir, { withFileTypes: true })) {
+    if (entry.isDirectory()) ruleLayers.push([`harness-kit/adapters/${entry.name}/rules.json`, path.join(adaptersRulesDir, entry.name, "rules.json")]);
+  }
+}
+const observeErrors = ruleLayers.flatMap(([label, file]) =>
+  observeViolations(readRuleLayer(file)).map(
+    (id) => `${label}: ${id} declara mode "observe" pero no está en OBSERVE_ALLOWED_RULES (sigue en enforce)`,
+  ),
+);
+if (observeErrors.length > 0) {
+  process.stderr.write(`${checkMode ? "harness check error" : "harness render warning"}: observe no permitido fuera de OBSERVE_ALLOWED_RULES:\n`);
+  for (const e of observeErrors) process.stderr.write(`  ${e}\n`);
+}
+
 // 5. Modo --check o modo Render
 if (checkMode) {
+  const agentsLen = agentsMdContent.length;
+  if (agentsLen > AGENTS_WARN_CHARS) {
+    process.stderr.write(
+      `harness check warning: AGENTS.md tiene ${agentsLen} caracteres LF (> ${AGENTS_WARN_CHARS}; tope duro: 8000). Considera mover checklists por fase a harness-checklist.mjs.\n`,
+    );
+  }
+  if (observeErrors.length > 0) process.exit(1);
   const drifted = [];
   for (const [relPath, expected] of generatedArtifacts.entries()) {
     const fullPath = path.join(targetRoot, relPath);

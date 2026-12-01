@@ -63,7 +63,10 @@ const SEED = `
     ('10000000-0000-0000-0000-000000000002','${A_6D}',5000,'EFECTIVO','CONFIRMADO','k2', now()),
     ('10000000-0000-0000-0000-000000000002','${A_6D}',99999,'EFECTIVO','PENDIENTE','k3', NULL),
     ('10000000-0000-0000-0000-000000000002','${A_6D}',88888,'EFECTIVO','RECHAZADO','k4', NULL),
-    ('10000000-0000-0000-0000-000000000001','${A_8D}',7000,'EFECTIVO','CONFIRMADO','k5', now() - interval '1 month');
+    ('10000000-0000-0000-0000-000000000001','${A_8D}',7000,'EFECTIVO','CONFIRMADO','k5',
+      -- Día 15 (12:00 AR) del mes civil AR anterior: estable los días 29..31 y en el cruce de año.
+      ((date_trunc('month', ${HOY_AR})::date - interval '1 month' + interval '14 days' + interval '12 hours')::timestamp
+        AT TIME ZONE 'America/Argentina/Buenos_Aires'));
 `;
 
 const PERIODO = `
@@ -209,7 +212,9 @@ describe("GOZS-135 / GOZS-369: obtener_kpis_negocio (PGlite)", () => {
     };
 
     const primerDiaMes = `${hoyIso.slice(0, 7)}-01`;
-    const mesPrevio = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 15).toISOString();
+    const [anioAr, mesAr] = hoyIso.split("-").map(Number);
+    // Día 15 a las 12:00 AR del mes civil AR anterior (independiente de la TZ del proceso).
+    const mesPrevio = new Date(Date.UTC(anioAr!, mesAr! - 2, 15, 15, 0, 0)).toISOString();
 
     const seedGimnasio: DemoGimnasio = {
       alumnos: [
@@ -344,6 +349,58 @@ describe("GOZS-135 / GOZS-369: obtener_kpis_negocio (PGlite)", () => {
     expect(rangoPeriodo("mes", feb2024)).toEqual({ desde: "2024-02-01", hasta: "2024-02-29" });
     const feb2026 = new Date("2026-02-10T12:00:00Z");
     expect(rangoPeriodo("mes", feb2026)).toEqual({ desde: "2026-02-01", hasta: "2026-02-28" });
+  });
+
+  describe("GOZS-1020: cruces de mes y año UTC vs Argentina", () => {
+    const labelEsAr = (anio: number, mes: number) =>
+      new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(
+        new Date(Date.UTC(anio, mes - 1, 15)),
+      );
+    const CASOS = [
+      { instante: "2026-12-01T00:40:00Z", hoy: "2026-11-30", desde: "2026-11-01", hasta: "2026-11-30", anterior: [2026, 10] },
+      { instante: "2026-12-01T15:00:00Z", hoy: "2026-12-01", desde: "2026-12-01", hasta: "2026-12-31", anterior: [2026, 11] },
+      { instante: "2027-01-01T00:30:00Z", hoy: "2026-12-31", desde: "2026-12-01", hasta: "2026-12-31", anterior: [2026, 11] },
+      { instante: "2027-01-01T15:00:00Z", hoy: "2027-01-01", desde: "2027-01-01", hasta: "2027-01-31", anterior: [2026, 12] },
+    ] as const;
+
+    for (const c of CASOS) {
+      it(`${c.instante} → mes civil AR ${c.desde.slice(0, 7)}`, () => {
+        const ahora = new Date(c.instante);
+        expect(rangoPeriodo("mes", ahora)).toEqual({ desde: c.desde, hasta: c.hasta });
+        expect(rangoPeriodo("hoy", ahora)).toEqual({ desde: c.hoy, hasta: c.hoy });
+        expect(calcularPeriodoMesEnCurso(ahora)).toEqual({
+          p_desde: c.desde,
+          p_hasta: c.hoy,
+          mesAnteriorLabel: labelEsAr(c.anterior[0], c.anterior[1]),
+        });
+
+        // Pago del mes en curso a las 21:30 AR del último día (00:30 UTC del día siguiente)
+        // y pago del mes anterior: cada uno cae en su mes civil AR.
+        const [anio, mes, dia] = c.hoy.split("-").map(Number);
+        // 21:30 AR de hoy = 00:30 UTC del día siguiente (acotado a `ahora` para no pagar en el futuro).
+        const pagoMes = new Date(Math.min(Date.UTC(anio!, mes! - 1, dia! + 1, 0, 30), ahora.getTime()));
+        const pagoAnterior = new Date(Date.UTC(anio!, mes! - 2, 28, 15)).toISOString();
+        const g: DemoGimnasio = {
+          alumnos: [{ id: "al-1", rol: "ALUMNO", estado_membresia: "ACTIVA" }] as any,
+          planes: [],
+          contrataciones: [],
+          pagos: [
+            { contratacion_id: "c-1", monto: 1000, estado: "CONFIRMADO", confirmado_at: pagoMes.toISOString() } as any,
+            { contratacion_id: "c-1", monto: 300, estado: "CONFIRMADO", confirmado_at: pagoAnterior } as any,
+          ],
+          dias: [],
+          ejerciciosEnRutina: [],
+          ejercicios: [],
+          historial: {},
+        };
+        const k = derivarKpisNegocio(g, [], ahora);
+        expect(k.ingresos_mes).toBe(1000);
+        expect(k.ingresos_ultimos_6_meses.slice(4)).toEqual([300, 1000]);
+        expect(k.ingresos_mes_anterior_label).toBe(labelEsAr(c.anterior[0], c.anterior[1]));
+        const kRango = derivarKpisNegocio(g, [], ahora, rangoPeriodo("mes", ahora));
+        expect(kRango.cobrado).toBe(1000);
+      });
+    }
   });
 
   // 02:30 UTC del 23/10 = 23:30 del 22/10 en Argentina: CURRENT_DATE (UTC) y la fecha

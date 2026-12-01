@@ -14,6 +14,7 @@ KIT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 RENDER_SCRIPT="$SCRIPT_DIR/harness-render.mjs"
 
 BASE_REF="${HARNESS_BASE_REF:-origin/main}"
+EXPLICIT_BASE=""
 OVERLAY_DIR=""
 VERIFY_ONLY=false
 PR_BLOCK=false
@@ -30,10 +31,12 @@ while [ $# -gt 0 ]; do
       ;;
     --base)
       BASE_REF="${2:-}"
+      EXPLICIT_BASE="${2:-}"
       shift 2 || shift
       ;;
     --base=*)
       BASE_REF="${1#--base=}"
+      EXPLICIT_BASE="${1#--base=}"
       shift
       ;;
     --overlay)
@@ -68,7 +71,19 @@ if [ "$PR_BLOCK" = true ]; then
       process.stderr.write("ERROR: seal was produced on a dirty worktree. Commit, then re-run harness-gate.sh.\n");
       process.exit(1);
     }
-    const block = { head: seal.head, fingerprint: seal.fingerprint, gate: seal.gate, worktree_clean: true, issue: seal.issue || "", passed_at: seal.passed_at };
+    const block = {
+      ...(seal.kit_version ? { kit_version: seal.kit_version } : {}),
+      head: seal.head,
+      fingerprint: seal.fingerprint,
+      gate: seal.gate,
+      worktree_clean: true,
+      issue: seal.issue || "",
+      ...(seal.claim_check ? { claim_check: seal.claim_check } : {}),
+      ...(seal.verified_layers && seal.verified_layers["e2e-smoke"] && seal.verified_layers["e2e-smoke"] !== "skipped"
+        ? { verified_layers: { "e2e-smoke": seal.verified_layers["e2e-smoke"] } }
+        : {}),
+      passed_at: seal.passed_at,
+    };
     process.stdout.write("<!-- harness-seal: " + JSON.stringify(block) + " -->\n");
     process.stdout.write("Harness seal: `" + seal.fingerprint + "` on `" + seal.head.slice(0, 7) + "` (" + seal.gate + ")\n");
   ' "$COMPLETE_JSON"
@@ -132,7 +147,28 @@ if [ "$VERIFY_ONLY" = true ]; then
   exit $?
 fi
 
+# Portable monotonic-ish wall-clock helper in milliseconds (Linux + Windows Git Bash + macOS).
+now_ms() {
+  local ms
+  ms="$(date +%s%3N 2>/dev/null || true)"
+  if [[ "$ms" =~ ^[0-9]{13,}$ ]]; then
+    printf '%s' "$ms"
+  else
+    node -e 'process.stdout.write(String(Date.now()))'
+  fi
+}
+
+GATE_START_MS="$(now_ms)"
+LAYER_MIGRATIONS_MS=0
+LAYER_DRIFT_MS=0
+LAYER_LESSON_MS=0
+LAYER_PPC_MS=0
+LAYER_CLAIM_CHECK_MS=0
+LAYER_GATE_MS=0
+LAYER_E2E_SMOKE_MS=0
+
 # 1. Check append-only migrations in supabase/migrations/
+T0="$(now_ms)"
 RESOLVED_BASE=""
 if git rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
   RESOLVED_BASE="$BASE_REF"
@@ -158,8 +194,10 @@ if [ -n "$ALTERED_MIGRATIONS" ]; then
   echo "$ALTERED_MIGRATIONS" >&2
   exit 1
 fi
+LAYER_MIGRATIONS_MS="$(( $(now_ms) - T0 ))"
 
 # 2. Check harness drift
+T0="$(now_ms)"
 if [ -f "$RENDER_SCRIPT" ] && [ -f "$OVERLAY_DIR/harness.json" ]; then
   echo "[harness-gate] Verifying harness drift..."
   RENDER_ARGS=(--check)
@@ -171,8 +209,10 @@ if [ -f "$RENDER_SCRIPT" ] && [ -f "$OVERLAY_DIR/harness.json" ]; then
     exit 1
   fi
 fi
+LAYER_DRIFT_MS="$(( $(now_ms) - T0 ))"
 
 # 2b. Learner: a branch <type>/<n>-slug must carry its lesson in harness/experience/<PREFIX>-<n>.jsonl
+T0="$(now_ms)"
 ISSUE_ID="$(node -e '
   const fs = require("fs");
   let prefix = "";
@@ -187,7 +227,7 @@ if [ -n "$ISSUE_ID" ]; then
     const [file, issue] = process.argv.slice(1);
     if (!fs.existsSync(file)) process.exit(1);
     const ok = fs.readFileSync(file, "utf8").split("\n").filter((l) => l.trim()).some((l) => {
-      try { const e = JSON.parse(l); return e.task === issue && e.lesson; } catch { return false; }
+      try { const e = JSON.parse(l); return e.task === issue && e.lesson && e.outcome !== "rejected"; } catch { return false; }
     });
     process.exit(ok ? 0 : 1);
   ' "$LESSON_FILE" "$ISSUE_ID"; then
@@ -195,8 +235,10 @@ if [ -n "$ISSUE_ID" ]; then
     exit 1
   fi
 fi
+LAYER_LESSON_MS="$(( $(now_ms) - T0 ))"
 
 # 2c. Harness PPC verification: if branch touches harness, verify probe reports and PPC record
+T0="$(now_ms)"
 if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
   MERGE_CHECK_ARGS=(--local)
   if [ -n "$RESOLVED_BASE" ] && { [ "$RESOLVED_BASE" != "HEAD~1" ] || [ "$BASE_REF" = "HEAD~1" ]; }; then
@@ -207,6 +249,56 @@ if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
     exit 1
   fi
 fi
+LAYER_PPC_MS="$(( $(now_ms) - T0 ))"
+
+# 2d. Claim check: detect weakened tests and arbitrary sleeps (warn mode initially)
+T0="$(now_ms)"
+CLAIM_CHECK_STATUS="passed"
+if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
+  CLAIM_CHECK_MODE="${HARNESS_CLAIM_CHECK_MODE:-warn}"
+  CLAIM_CHECK_ARGS=(--mode "$CLAIM_CHECK_MODE" --overlay "$OVERLAY_DIR" --json)
+  if [ -n "$EXPLICIT_BASE" ]; then
+    CLAIM_CHECK_ARGS+=(--base "$EXPLICIT_BASE")
+  fi
+  CLAIM_CHECK_OUT=""
+  CLAIM_CHECK_RC=0
+  CLAIM_CHECK_OUT="$(node "$SCRIPT_DIR/harness-claim-check.mjs" "${CLAIM_CHECK_ARGS[@]}")" || CLAIM_CHECK_RC=$?
+  CLAIM_CHECK_STATUS="$(printf '%s' "$CLAIM_CHECK_OUT" | node -e '
+    const fs = require("fs");
+    let data = null;
+    try { data = JSON.parse(fs.readFileSync(0, "utf8")); } catch {}
+    const rc = Number(process.argv[1] || "0");
+    if (!data) {
+      process.stderr.write("ERROR: harness-claim-check returned invalid output.\n");
+      process.exit(1);
+    }
+    if (data.error) {
+      process.stderr.write(`[harness-claim-check ERROR] ${data.error}\n`);
+      process.exit(1);
+    }
+    if (Array.isArray(data.exceptions) && data.exceptions.length > 0) {
+      process.stderr.write(`[harness-claim-check] Auditable exceptions (${data.exceptions.length}) for QA:\n`);
+      for (const ex of data.exceptions) {
+        process.stderr.write(`  - ${ex.file}:${ex.line} [${ex.rule}] harness-allow: ${ex.reason}\n`);
+      }
+    }
+    if (Array.isArray(data.violations) && data.violations.length > 0) {
+      const tag = data.mode === "error" ? "FAIL" : "WARN";
+      process.stderr.write(`[harness-claim-check ${tag}] ${data.violations.length} violation(s) (base: ${data.base || "working-tree"}, mode: ${data.mode}):\n`);
+      for (const v of data.violations) {
+        process.stderr.write(`  - ${v.file}:${v.line} [${v.rule}] ${v.label}\n`);
+      }
+    }
+    if (rc !== 0 || data.status === "failed") {
+      process.exit(1);
+    }
+    process.stdout.write(data.status === "warn" ? "warn" : "passed");
+  ' "$CLAIM_CHECK_RC")" || {
+    echo "ERROR: Claim check failed before sealing." >&2
+    exit 1
+  }
+fi
+LAYER_CLAIM_CHECK_MS="$(( $(now_ms) - T0 ))"
 
 # 3. Read and execute gate commands configured in project.json
 if [ ! -f "$PROJECT_JSON" ]; then
@@ -231,7 +323,113 @@ fi
 
 echo "[harness-gate] Executing project gate: $GATE_CMD"
 # Execute sequentially, cutting on first failure
+T0="$(now_ms)"
 eval "$GATE_CMD"
+LAYER_GATE_MS="$(( $(now_ms) - T0 ))"
+
+# 3b. Selective E2E smoke (runs after build only when diff touches e2e_paths; warn mode by default)
+E2E_SMOKE_STATUS="skipped"
+E2E_SMOKE_PLAN="$(node -e '
+  const fs = require("fs");
+  const { execFileSync } = require("child_process");
+
+  const repoRoot = process.argv[1];
+  const projectFile = process.argv[2];
+  const explicitBase = process.argv[3] || "";
+  const envBase = process.env.HARNESS_BASE_REF || "";
+
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(projectFile, "utf8")); } catch {}
+
+  const cmd = typeof cfg.e2e_smoke_cmd === "string" ? cfg.e2e_smoke_cmd.trim() : "";
+  const rawPaths = Array.isArray(cfg.e2e_paths) ? cfg.e2e_paths : [];
+  const e2ePaths = rawPaths
+    .map((p) => String(p || "").replace(/\\/g, "/").replace(/^\.\//, "").trim())
+    .filter(Boolean);
+  const mode = String(
+    process.env.HARNESS_E2E_SMOKE_MODE ||
+    (typeof cfg.e2e_smoke_mode === "string" ? cfg.e2e_smoke_mode : "") ||
+    "warn"
+  ).trim().toLowerCase();
+
+  if (!cmd || e2ePaths.length === 0) {
+    process.stdout.write(JSON.stringify({ shouldRun: false, cmd: "", mode, matched: [] }));
+    process.exit(0);
+  }
+
+  const runGit = (args) => {
+    try {
+      return execFileSync("git", ["-c", "core.quotepath=false", ...args], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const verifyRef = (ref) => Boolean(ref && runGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null);
+  const defaultBranch = typeof cfg.default_base_branch === "string" ? cfg.default_base_branch.trim() : "";
+  const candidates = [];
+  if (explicitBase) {
+    candidates.push(explicitBase);
+  } else {
+    if (envBase) candidates.push(envBase);
+    if (defaultBranch && !defaultBranch.startsWith("-")) {
+      candidates.push(`origin/${defaultBranch}`, defaultBranch);
+    }
+    candidates.push("origin/main", "main", "HEAD~1");
+  }
+  const baseRef = candidates.find((c) => verifyRef(c)) || "";
+
+  const changed = new Set();
+  const collect = (raw) => {
+    if (!raw) return;
+    for (const line of raw.split(/\r?\n/)) {
+      const f = line.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+      if (f) changed.add(f);
+    }
+  };
+  if (baseRef) collect(runGit(["diff", "--name-only", `${baseRef}...HEAD`]));
+  collect(runGit(["diff", "--name-only", "HEAD"]));
+  collect(runGit(["ls-files", "--others", "--exclude-standard"]));
+
+  const matched = [];
+  for (const file of changed) {
+    const hit = e2ePaths.some((prefix) => {
+      const clean = prefix.endsWith("/") ? prefix : `${prefix}/`;
+      return file === prefix.replace(/\/$/, "") || file.startsWith(clean);
+    });
+    if (hit) matched.push(file);
+  }
+  matched.sort();
+
+  process.stdout.write(JSON.stringify({ shouldRun: matched.length > 0, cmd, mode, matched }));
+' "$REPO_ROOT" "$PROJECT_JSON" "$EXPLICIT_BASE")"
+
+E2E_SHOULD_RUN="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.shouldRun ? "true" : "false");')"
+if [ "$E2E_SHOULD_RUN" = "true" ]; then
+  E2E_SMOKE_CMD="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.cmd || "");')"
+  E2E_SMOKE_MODE="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.mode || "warn");')"
+  E2E_MATCHED_COUNT="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(String((d.matched || []).length));')"
+  echo "[harness-gate] Diff touches e2e_paths ($E2E_MATCHED_COUNT file(s)); running e2e-smoke (mode: $E2E_SMOKE_MODE): $E2E_SMOKE_CMD"
+  T0="$(now_ms)"
+  E2E_RC=0
+  eval "$E2E_SMOKE_CMD" || E2E_RC=$?
+  LAYER_E2E_SMOKE_MS="$(( $(now_ms) - T0 ))"
+  if [ "$E2E_RC" -eq 0 ]; then
+    E2E_SMOKE_STATUS="passed"
+  elif [ "$E2E_SMOKE_MODE" = "error" ] || [ "$E2E_SMOKE_MODE" = "enforce" ]; then
+    echo "ERROR: e2e-smoke failed (exit $E2E_RC, mode: $E2E_SMOKE_MODE)." >&2
+    exit "$E2E_RC"
+  else
+    echo "[harness-gate WARN] e2e-smoke failed (exit $E2E_RC, mode: warn; non-blocking)." >&2
+    E2E_SMOKE_STATUS="warn-fail"
+  fi
+fi
+
+GATE_TOTAL_MS="$(( $(now_ms) - GATE_START_MS ))"
 
 # 4. Generate and write seal to .harness/complete.json
 mkdir -p "$REPO_ROOT/.harness"
@@ -252,6 +450,31 @@ node -e '
   const gateCmd = process.argv[3];
   const destFile = process.argv[4];
   const issue = process.argv[5] || "";
+  const claimCheck = process.argv[6] || "passed";
+  const toMs = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+  };
+  const durationMs = toMs(process.argv[7]);
+  const layersMs = {
+    migrations: toMs(process.argv[8]),
+    drift: toMs(process.argv[9]),
+    lesson: toMs(process.argv[10]),
+    ppc: toMs(process.argv[11]),
+    claim_check: toMs(process.argv[12]),
+    gate: toMs(process.argv[13]),
+    e2e_smoke: toMs(process.argv[14]),
+  };
+  const e2eSmokeStatus = process.argv[15] || "skipped";
+  const verifiedLayers = {
+    migrations: "passed",
+    drift: "passed",
+    lesson: "passed",
+    ppc: "passed",
+    claim_check: claimCheck,
+    gate: "passed",
+    "e2e-smoke": e2eSmokeStatus,
+  };
 
   let head = "0000000000000000000000000000000000000000";
   try {
@@ -281,9 +504,13 @@ node -e '
     fingerprint: fingerprint,
     gate: gateCmd,
     issue: issue,
+    claim_check: claimCheck,
+    verified_layers: verifiedLayers,
+    duration_ms: durationMs,
+    layers_ms: layersMs,
     passed_at: new Date().toISOString()
   };
 
   fs.writeFileSync(destFile, JSON.stringify(seal, null, 2) + "\n", "utf8");
   console.log(`[harness-gate] Sello generado exitosamente en .harness/complete.json (fingerprint: ${fingerprint})`);
-' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID"
+' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID" "$CLAIM_CHECK_STATUS" "$GATE_TOTAL_MS" "$LAYER_MIGRATIONS_MS" "$LAYER_DRIFT_MS" "$LAYER_LESSON_MS" "$LAYER_PPC_MS" "$LAYER_CLAIM_CHECK_MS" "$LAYER_GATE_MS" "$LAYER_E2E_SMOKE_MS" "$E2E_SMOKE_STATUS"

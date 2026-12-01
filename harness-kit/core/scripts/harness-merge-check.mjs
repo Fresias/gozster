@@ -197,6 +197,22 @@ export function evaluateAuthorization({ events, labels, authorizers }) {
 }
 
 const VALID_CONTRAST_V2_VERDICTS = new Set(["behavioral", "duration", "tie"]);
+const VALID_CLAIM_CHECK_STATES = new Set(["passed", "warn"]);
+
+/** Compare two semantic versions `major.minor.patch`. Returns -1, 0, or 1 (-1 if malformed). */
+export function compareSemver(a, b) {
+  const parse = (v) => {
+    const m = String(v || "").trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return -1;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
 
 // Corte histórico inmutable cubierto por R11 (PRs mergeados con contraste 1.0.0 antes de contrast_version 2.0.0).
 // No determinar legacy por ausencia de `verdict` ni confiando en `timestamp` auto-declarado en el JSONL.
@@ -275,6 +291,17 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     if (seal.head !== pr.headRefOid) errors.push(`seal: head ${String(seal.head).slice(0, 7)} != PR head ${String(pr.headRefOid).slice(0, 7)} (re-run harness-gate.sh on the final commit).`);
     if (seal.worktree_clean !== true) errors.push("seal: gate ran on a dirty worktree.");
     if (project.gate && seal.gate !== project.gate) errors.push("seal: gate command differs from harness/project.json.");
+    if (seal.kit_version && compareSemver(seal.kit_version, "2.1.0") >= 0) {
+      if (typeof seal.claim_check !== "string" || !seal.claim_check.trim()) {
+        errors.push("seal: missing claim_check (required for kit_version >= 2.1.0; re-run harness-gate.sh).");
+      } else if (!VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
+        errors.push(`seal: invalid claim_check "${seal.claim_check}" (expected "passed" or "warn").`);
+      }
+    } else if (seal.claim_check !== undefined) {
+      if (typeof seal.claim_check !== "string" || !VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
+        errors.push(`seal: invalid claim_check "${String(seal.claim_check)}" (expected "passed" or "warn").`);
+      }
+    }
   }
 
   // 2. Learner: the lesson travels inside the PR (merge == learned).
@@ -283,7 +310,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   if (!issue) errors.push(`learn: branch "${pr.headRefName}" has no <type>/<issue-#>-slug (or project.json has no issue_prefix).`);
   else if (!files.includes(lessonPath)) errors.push(`learn: PR does not add/update ${lessonPath} (run harness-learn.sh --lesson "...").`);
   else {
-    lessons = parseLessons(lessonText).filter(Boolean).filter((e) => e.task === issue && e.lesson);
+    lessons = parseLessons(lessonText).filter(Boolean).filter((e) => e.task === issue && e.lesson && e.outcome !== "rejected");
     if (lessons.length === 0) errors.push(`learn: ${lessonPath} has no valid lesson for ${issue}.`);
   }
 
@@ -303,17 +330,28 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
       delegated_by = authz.delegated_by;
     }
     // harness-compose.mjs añade entradas nuevas al final; el registro PPC vigente es el último.
-    const ppcEntry = lessons.findLast((e) => e.ppc && e.ppc.winner_id && e.ppc.probe_passed === true);
+    const ppcEntry = lessons.findLast((e) => e.outcome !== "rejected" && e.ppc && e.ppc.winner_id && e.ppc.probe_passed === true && e.ppc.promoted !== false);
+    const reports = Array.isArray(probeReports) ? probeReports : [];
+    for (const r of reports) {
+      if (r && r.ablation === true) {
+        errors.push(`ppc: probe report ${r.candidate_id || "unknown"} has ablation: true (ablation reports cannot be promoted or merged).`);
+      }
+    }
     if (!ppcEntry) {
       errors.push("ppc: no Propose-Probe-Compose record (harness-compose.mjs --task <ISSUE> after harness-probe.mjs).");
     } else {
       const ppc = ppcEntry.ppc;
+      if (ppcEntry.ablation === true || ppc.ablation === true) {
+        errors.push("ppc: ablation: true — ablation PPC records cannot be promoted or merged.");
+      }
       if (Number(ppc.candidates ?? 0) < 2) {
         errors.push(`ppc: candidates count must be >= 2 for contrast evaluation (found ${ppc.candidates ?? 1}).`);
       }
       const recordedMatrix = ppc.contrast_matrix || ppc.contrast;
       if (!recordedMatrix || (Array.isArray(recordedMatrix) && recordedMatrix.length === 0)) {
         errors.push("ppc: missing contrast matrix (must include contrast verification from harness-contrast).");
+      } else if (Array.isArray(recordedMatrix) && recordedMatrix.some((m) => m && m.ablation === true)) {
+        errors.push("ppc: contrast_matrix contains an ablation: true entry (ablation reports cannot be promoted or merged).");
       }
 
       const reportsSha256 = ppc.reports_sha256;
@@ -341,7 +379,6 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
         }
       }
 
-      const reports = Array.isArray(probeReports) ? probeReports : [];
       if (reports.length === 0) {
         errors.push(`ppc: missing probe reports in harness/experience/probes/${issue}/ (found 0 reports).`);
       } else {

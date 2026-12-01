@@ -1,0 +1,11 @@
+import { describe, expect, it } from "vitest";
+
+// Pure comment mentioning it.skip( and waitForTimeout( and retries: 2 should not trigger.
+/* Block comment mentioning test.only( should not trigger. */
+
+describe("clean suite", () => {
+  it("asserts deterministic behavior without arbitrary sleeps", async () => {
+    const value = await Promise.resolve(42);
+    expect(value).toBe(42);
+  });
+});

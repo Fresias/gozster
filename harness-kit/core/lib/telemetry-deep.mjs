@@ -13,7 +13,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { detectGhPrCommands, evaluateShellPolling, isAntigravityBrainPath } from "../guard/guard-core.mjs";
+import {
+  classifyNativeRead,
+  detectGhPrCommands,
+  evaluateShellPolling,
+  isAntigravityBrainPath,
+} from "../guard/guard-core.mjs";
 import { CMD_MAX, TELEMETRY_SCHEMA, resolveTelemetryDir } from "../guard/telemetry.mjs";
 import {
   filterEvents,
@@ -518,6 +523,79 @@ export function family(sig) {
   return "otro";
 }
 
+const MULTICA_READ_SUBS = new Set([
+  "multica issue get",
+  "multica issue list",
+  "multica issue comment list",
+  "multica issue search",
+  "multica issue children",
+  "multica agent list",
+  "multica issue runs",
+  "multica issue wakeup list",
+  "multica issue wakeup get",
+  "multica chat wakeup list",
+  "multica chat wakeup get",
+  "multica attachment download",
+  "multica daemon status",
+]);
+
+const MULTICA_WRITE_SUBS = new Set([
+  "multica issue create",
+  "multica issue update",
+  "multica issue edit-description",
+  "multica issue status",
+  "multica issue assign",
+  "multica issue comment add",
+  "multica issue wakeup create",
+  "multica issue wakeup update",
+  "multica issue wakeup cancel",
+  "multica issue wakeup disable",
+  "multica chat wakeup create",
+  "multica chat wakeup update",
+  "multica chat wakeup cancel",
+  "multica chat wakeup disable",
+  "multica attachment upload",
+  "multica repo checkout",
+]);
+
+/**
+ * Clasifica una llamada Multica (`_fam === "multica"`) en `read | write | help | other`
+ * y devuelve su subcomando normalizado (resolviendo `comment <accion>` y `wakeup <accion>`).
+ */
+export function classifyMulticaCall(sig, cmd = "") {
+  const s = String(sig || "");
+  const c = String(cmd || "");
+  if (/(?:^|\s)(?:--help|-h)(?:\s|$)/.test(c)) {
+    return { category: "help", subcommand: s };
+  }
+  if (/\bmultica-ctx(?:\.mjs)?\b/.test(s)) {
+    return { category: "read", subcommand: s };
+  }
+  if (/\bmultica-post(?:\.mjs)?\b/.test(s)) {
+    return { category: "write", subcommand: s };
+  }
+  let sub = s;
+  if (s === "multica issue comment") {
+    const m = c.match(/\bcomment\s+([a-z][a-z-]*)\b/i);
+    if (m) sub = `multica issue comment ${m[1].toLowerCase()}`;
+  } else if (s === "multica issue wakeup" || s === "multica chat wakeup") {
+    const m = c.match(/\bwakeup\s+([a-z][a-z-]*)\b/i);
+    if (m) sub = `${s} ${m[1].toLowerCase()}`;
+  }
+  if (MULTICA_READ_SUBS.has(sub)) return { category: "read", subcommand: sub };
+  if (MULTICA_WRITE_SUBS.has(sub)) return { category: "write", subcommand: sub };
+  return { category: "other", subcommand: sub };
+}
+
+/** True cuando un comando shell tiene un tramo `cat` con redirección `>` y heredoc `<<` (escritura, no lectura). */
+function isCatHeredocWrite(cmd) {
+  const s = String(cmd || "");
+  if (!s.includes("<<")) return false;
+  return /(?:^|[;&|\n]\s*)(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)\s+)*cat\s+(?:>>?\s*\S+[\s\S]*<<|<<[\s\S]*>>?\s*\S+)/i.test(
+    s,
+  );
+}
+
 function isReadOnly(e) {
   if (e._kind === "read" || e._kind === "read_many" || e._kind === "search") return true;
   if (e._kind !== "shell") return false;
@@ -781,6 +859,40 @@ function isV2Event(e) {
  *   ledgerPath?: string | null,
  * }} [options]
  */
+/**
+ * One hit per observed rule per event: `decision: "observe"` events (rule + `observed`) and events
+ * where another rule acted but `observed` lists rules seen in `observe` mode.
+ */
+export function observeHits(events) {
+  const hits = [];
+  for (const e of Array.isArray(events) ? events : []) {
+    const ids = new Set(Array.isArray(e?.observed) ? e.observed.filter(Boolean) : []);
+    if (e?.decision === "observe" && e.rule) ids.add(e.rule);
+    for (const rule of ids) {
+      hits.push({
+        ts: e.ts || null,
+        session: e.session || "unknown",
+        runtime: e.runtime || "unknown",
+        phase: e.phase || "",
+        kind: e.kind || "",
+        decision: e.decision || "",
+        rule,
+        cmd: String(e.cmd || ""),
+      });
+    }
+  }
+  return hits;
+}
+
+/** Deterministic QA sample of `min(n, hits.length)` hits, evenly spaced over the window. */
+export function observeSample(hits, n = 100) {
+  const list = Array.isArray(hits) ? hits : [];
+  if (list.length <= n) return list.slice();
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(list[Math.floor((i * list.length) / n)]);
+  return out;
+}
+
 export function analyzeDeep(rawEvents, options = {}) {
   const raw = Array.isArray(rawEvents) ? rawEvents : [];
   const since = options.since ?? null;
@@ -923,6 +1035,7 @@ export function analyzeDeep(rawEvents, options = {}) {
       a._sess = s;
     });
     s.firstWrite = s.actions.findIndex((e) => e._kind === "write" && !e._block);
+    s.firstRepoWrite = s.actions.findIndex((e) => e._kind === "write" && !e._block && e._inRepo === true);
     s.start = s.actions[0]?._t;
     s.end = s.actions.at(-1)?._t;
     s.active = s.actions.reduce((acc, e) => acc + (e._gap != null && !e._idle ? e._gap : 0), 0);
@@ -1133,6 +1246,7 @@ export function analyzeDeep(rawEvents, options = {}) {
     const groups = new Map();
     for (const s of S) addTo(groups, s.runtime, s);
     const rows = [];
+    const repoEditRows = [];
     const jrows = {};
     for (const [rt, list] of [...[...groups].sort((a, b) => b[1].length - a[1].length), ["(todas)", S]]) {
       const ev = stats(list.map((s) => s.actions.length));
@@ -1141,6 +1255,9 @@ export function analyzeDeep(rawEvents, options = {}) {
       const w = list.filter((s) => s.firstWrite >= 0);
       const ttfe = stats(w.map((s) => s.actions[s.firstWrite]._t - s.start));
       const before = stats(w.map((s) => s.firstWrite));
+      const rw = list.filter((s) => s.firstRepoWrite >= 0);
+      const ttfeRepo = stats(rw.map((s) => s.actions[s.firstRepoWrite]._t - s.start));
+      const beforeRepo = stats(rw.map((s) => s.firstRepoWrite));
       const writes = stats(list.map((s) => s.actions.filter((e) => e._kind === "write").length));
       rows.push([
         rt,
@@ -1160,15 +1277,27 @@ export function analyzeDeep(rawEvents, options = {}) {
         r1(before.p50),
         r1(before.p90),
       ]);
+      repoEditRows.push([
+        rt,
+        rw.length,
+        pc(rw.length, list.length),
+        mins(ttfeRepo.p50),
+        mins(ttfeRepo.p90),
+        r1(beforeRepo.p50),
+        r1(beforeRepo.p90),
+      ]);
       jrows[rt] = {
         sessions: list.length,
         calls: ev,
         durationMs: dur,
         activeMs: act,
         withEdit: w.length,
+        withRepoEdit: rw.length,
         writes,
         ttfeMs: ttfe,
         callsBeforeFirstEdit: before,
+        ttfeRepoMs: ttfeRepo,
+        callsBeforeFirstRepoEdit: beforeRepo,
       };
     }
     T(
@@ -1215,7 +1344,20 @@ export function analyzeDeep(rawEvents, options = {}) {
         ];
       }),
     );
-    P("", "_TTFE y llamadas antes de la 1ª edición se miden hasta la primera escritura permitida (definición unificada con `summarize`)._");
+    P("", "Primera edición en el repo (caveat 5, excluye `<workdir>/` y rutas fuera del repo):", "");
+    T(
+      [
+        "runtime",
+        "sesiones con edición en repo",
+        "% sesiones",
+        "TTFE repo p50 (min)",
+        "TTFE repo p90",
+        "llamadas antes de 1ª edición en repo p50",
+        "p90",
+      ],
+      repoEditRows,
+    );
+    P("", "_TTFE y llamadas antes de la 1ª edición se miden hasta la primera escritura permitida (definición unificada con `summarize`); la tabla de «primera edición en el repo» restringe esa escritura a rutas dentro del repositorio (`_inRepo`)._");
     J.sessions = jrows;
   });
 
@@ -1313,6 +1455,29 @@ export function analyzeDeep(rawEvents, options = {}) {
       }
     }
 
+    // L-003: cwd perdido exacto desde eventos post (`cwdLost: true`, independiente de deduplicación)
+    // y trazabilidad histórica de inyecciones `remediate.cwd-lost`.
+    const postEvents = events.filter((e) => e._post);
+    const cwdLostExactByRt = new Map();
+    const cwdLostExactSessions = new Set();
+    let cwdLostExactTotal = 0;
+    const remCwdByRt = new Map();
+    const remCwdSessions = new Set();
+    let remCwdTotal = 0;
+    for (const e of postEvents) {
+      const rt = e.runtime || "unknown";
+      if (e.cwdLost === true) {
+        cwdLostExactTotal++;
+        inc(cwdLostExactByRt, rt);
+        cwdLostExactSessions.add(e.session || "unknown");
+      }
+      if (e.rule === "remediate.cwd-lost" && e.inject === true) {
+        remCwdTotal++;
+        inc(remCwdByRt, rt);
+        remCwdSessions.add(e.session || "unknown");
+      }
+    }
+
     // B6: intentos de espera activa (> 5 s sin check local, bloqueados o no), por runtime
     const activeWaitEvents = shell.filter((e) => e._activeWait);
     const activeWaitSessions = new Set(activeWaitEvents.map((e) => e.session));
@@ -1351,17 +1516,35 @@ export function analyzeDeep(rawEvents, options = {}) {
       const rtDetail = [...cwdLostByRt.entries()].map(([rt, n]) => `${rt}: ${n}`).join(", ") || "0";
       P(`- Cwd perdido aproximado (\`cd\`/\`Set-Location\` con \`ok=false\`): ${cwdLostTotal} (${rtDetail}).`);
     }
+    if (cwdLostExactTotal > 0 || remCwdTotal > 0) {
+      const exactDetail = [...cwdLostExactByRt.entries()].map(([rt, n]) => `${rt}: ${n}`).join(", ") || "0";
+      const remDetail = [...remCwdByRt.entries()].map(([rt, n]) => `${rt}: ${n}`).join(", ") || "0";
+      P(
+        `- Cwd perdido exacto (\`post.cwdLost=true\`): **${cwdLostExactTotal}** en ${cwdLostExactSessions.size} sesiones (${exactDetail}) · inyecciones \`remediate.cwd-lost\`: **${remCwdTotal}** en ${remCwdSessions.size} sesiones (${remDetail}).`,
+      );
+    }
     const waitRtDetail =
       Object.entries(activeWaitByRt)
         .map(([rt, r]) => `${rt}: ${r.total} (bloqueados ${r.blocked}, ejecutados ${r.executed}, ${r.sessions} ses.)`)
         .join(" · ") || "0";
-    // C5: lecturas por Bash en Claude Code únicamente (principales: grep, sed -n, cat; secundarias: head, tail, rg), con y sin pipe
+    // C5 (L-003): lecturas Bash puras ejecutadas en Claude Code vía `nr === "read"` o
+    // `classifyNativeRead(cmd, "<repo>", "<repo>") === "read" && decision !== "block"`.
+    // Reporta aparte bloqueados, heredoc writes (`cat > ... <<EOF`), `sed -i` (`edit`)
+    // y llamadas extra por bloqueo de `native-read`.
     const bashReadPrimaryByTool = { grep: 0, "sed -n": 0, cat: 0 };
     const bashReadSecondaryByTool = { head: 0, tail: 0, rg: 0 };
     let primaryPipe = 0;
     let primaryNoPipe = 0;
     let secondaryPipe = 0;
     let secondaryNoPipe = 0;
+    let bashReadBlocked = 0;
+    const bashReadBlockedByRule = new Map();
+    let bashReadHeredocWrites = 0;
+    let bashReadEditsExecuted = 0;
+    let bashReadEditsBlocked = 0;
+    let nativeReadBlockExtraCalls = 0;
+    let legacyRawPrimaryTotal = 0;
+    let legacyRawPrimaryBlocked = 0;
     for (const e of shell) {
       if ((e.runtime || "") !== "claude-code") continue;
       let primaryKey = null;
@@ -1370,21 +1553,52 @@ export function analyzeDeep(rawEvents, options = {}) {
       else if (e._sig === "cat") primaryKey = "cat";
 
       if (primaryKey) {
-        bashReadPrimaryByTool[primaryKey]++;
-        if (e._hasPipe) primaryPipe++;
-        else primaryNoPipe++;
+        legacyRawPrimaryTotal++;
+        if (e._block) legacyRawPrimaryBlocked++;
+      }
+      if (e._sig === "cat" && isCatHeredocWrite(e._cmd)) {
+        bashReadHeredocWrites++;
+      }
+      if (e._block && /native-read/.test(String(e.rule || ""))) {
+        nativeReadBlockExtraCalls++;
+      }
+
+      const nrKind =
+        e.nr === "read" || e.nr === "edit" ? e.nr : classifyNativeRead(e._cmd, "<repo>", "<repo>");
+      if (nrKind === "edit") {
+        if (e._block) bashReadEditsBlocked++;
+        else bashReadEditsExecuted++;
         continue;
       }
-      if (e._sig === "head" || e._sig === "tail" || e._sig === "rg") {
+      if (nrKind !== "read") continue;
+
+      if (e._block) {
+        bashReadBlocked++;
+        inc(bashReadBlockedByRule, e.rule || "(sin regla)");
+        continue;
+      }
+
+      const hasPipe = e._hasPipe || e._cmd.includes("|");
+      if (primaryKey) {
+        bashReadPrimaryByTool[primaryKey]++;
+        if (hasPipe) primaryPipe++;
+        else primaryNoPipe++;
+      } else if (e._sig === "head" || e._sig === "tail" || e._sig === "rg") {
         bashReadSecondaryByTool[e._sig]++;
-        if (e._hasPipe) secondaryPipe++;
+        if (hasPipe) secondaryPipe++;
         else secondaryNoPipe++;
+      } else {
+        // Fallback raro si el primer segmento difiere de `_sig`
+        bashReadPrimaryByTool.cat++;
+        if (hasPipe) primaryPipe++;
+        else primaryNoPipe++;
       }
     }
     const bashReadPrimaryTotal = primaryPipe + primaryNoPipe;
     const bashReadSecondaryTotal = secondaryPipe + secondaryNoPipe;
     const bashReads = {
       runtime: "claude-code",
+      definition: "pure-executed-native-read",
       primary: {
         total: bashReadPrimaryTotal,
         withPipe: primaryPipe,
@@ -1400,11 +1614,25 @@ export function analyzeDeep(rawEvents, options = {}) {
       total: bashReadPrimaryTotal + bashReadSecondaryTotal,
       withPipe: primaryPipe + secondaryPipe,
       withoutPipe: primaryNoPipe + secondaryNoPipe,
+      blocked: {
+        total: bashReadBlocked,
+        byRule: Object.fromEntries(bashReadBlockedByRule),
+      },
+      heredocWrites: bashReadHeredocWrites,
+      edits: {
+        executed: bashReadEditsExecuted,
+        blocked: bashReadEditsBlocked,
+      },
+      nativeReadBlockExtraCalls,
+      legacyRawPrimary: {
+        total: legacyRawPrimaryTotal,
+        blocked: legacyRawPrimaryBlocked,
+      },
     };
 
     P(
       `- Intentos de espera activa (\`shell.polling\`, > 5 s sin check local, bloqueados o no): **${activeWaitEvents.length}** en ${activeWaitSessions.size} sesiones (bloqueados: ${activeWaitBlocked}, ejecutados: ${activeWaitExecuted}) · ${waitRtDetail}.`,
-      `- Lecturas por Bash en Claude Code (C5): **${bashReads.primary.total}** principales (\`grep\` ${bashReadPrimaryByTool.grep}, \`sed -n\` ${bashReadPrimaryByTool["sed -n"]}, \`cat\` ${bashReadPrimaryByTool.cat}; con pipe: ${primaryPipe}, sin pipe: ${primaryNoPipe}) · **${bashReads.secondary.total}** secundarias (\`head\` ${bashReadSecondaryByTool.head}, \`tail\` ${bashReadSecondaryByTool.tail}, \`rg\` ${bashReadSecondaryByTool.rg}; con pipe: ${secondaryPipe}, sin pipe: ${secondaryNoPipe}) · total: **${bashReads.total}**.`,
+      `- Lecturas Bash puras ejecutadas en Claude Code (C5/L-003): **${bashReads.total}** (**${bashReads.primary.total}** principales: \`grep\` ${bashReadPrimaryByTool.grep}, \`sed -n\` ${bashReadPrimaryByTool["sed -n"]}, \`cat\` ${bashReadPrimaryByTool.cat}; **${bashReads.secondary.total}** secundarias: \`head\` ${bashReadSecondaryByTool.head}, \`tail\` ${bashReadSecondaryByTool.tail}, \`rg\` ${bashReadSecondaryByTool.rg}; con pipe: ${bashReads.withPipe}, sin pipe: ${bashReads.withoutPipe}) · bloqueadas: **${bashReadBlocked}** · heredoc writes (\`cat > ... <<EOF\`): **${bashReadHeredocWrites}** · \`sed -i\`: **${bashReadEditsExecuted}** (bloq. ${bashReadEditsBlocked}) · llamadas extra por bloqueo \`native-read\`: **${nativeReadBlockExtraCalls}** *(primarios crudos pre-L-003: ${legacyRawPrimaryTotal}, bloq. ${legacyRawPrimaryBlocked})*.`,
     );
     J.shell = {
       families: Object.fromEntries(top(fam, 50)),
@@ -1419,6 +1647,14 @@ export function analyzeDeep(rawEvents, options = {}) {
       cwdLostApprox: {
         total: cwdLostTotal,
         byRuntime: Object.fromEntries(cwdLostByRt),
+      },
+      cwdLost: {
+        total: cwdLostExactTotal,
+        sessions: cwdLostExactSessions.size,
+        byRuntime: Object.fromEntries(cwdLostExactByRt),
+        remediateInjections: remCwdTotal,
+        remediateSessions: remCwdSessions.size,
+        remediateByRuntime: Object.fromEntries(remCwdByRt),
       },
       activeWaits: {
         total: activeWaitEvents.length,
@@ -2400,8 +2636,147 @@ export function analyzeDeep(rawEvents, options = {}) {
     const multicaPerSess = sessions.size > 0 ? Math.round((multicaEv.length / sessions.size) * 100) / 100 : 0;
     const prQueryPerSess = sessions.size > 0 ? Math.round((prQueryEv.length / sessions.size) * 100) / 100 : 0;
 
+    // L-003 §12: desglose reproducible de Multica (read/write/help/other) por subcomando y runtime,
+    // secuencias {issue get, comment list, children} (ahorro potencial de multica-ctx),
+    // e invocaciones embebidas en bloques PowerShell multi-sentencia.
+    const byCategory = { read: 0, write: 0, help: 0, other: 0 };
+    const byCategoryAndRuntime = { read: {}, write: {}, help: {}, other: {} };
+    const multicaByRuntime = {};
+    const subMap = new Map();
+    const sessContextReads = new Map(); // session -> { runtime, kinds: Set, count: number }
+
+    for (const e of multicaEv) {
+      const rt = e.runtime || "unknown";
+      const { category, subcommand } = classifyMulticaCall(e._sig, e._cmd);
+      byCategory[category]++;
+      byCategoryAndRuntime[category][rt] = (byCategoryAndRuntime[category][rt] || 0) + 1;
+      multicaByRuntime[rt] = (multicaByRuntime[rt] || 0) + 1;
+
+      const subKey = `${category}\u0000${subcommand}`;
+      let rec = subMap.get(subKey);
+      if (!rec) {
+        rec = { category, subcommand, total: 0, byRuntime: {} };
+        subMap.set(subKey, rec);
+      }
+      rec.total++;
+      rec.byRuntime[rt] = (rec.byRuntime[rt] || 0) + 1;
+
+      const sid = e.session || "unknown";
+      let sc = sessContextReads.get(sid);
+      if (!sc) {
+        sc = { runtime: rt, kinds: new Set(), count: 0 };
+        sessContextReads.set(sid, sc);
+      }
+      if (category === "read") {
+        if (subcommand === "multica issue get") {
+          sc.kinds.add("get");
+          sc.count++;
+        } else if (subcommand === "multica issue comment list") {
+          sc.kinds.add("comment_list");
+          sc.count++;
+        } else if (subcommand === "multica issue children") {
+          sc.kinds.add("children");
+          sc.count++;
+        }
+      }
+    }
+
+    const subEntries = [...subMap.values()].sort((a, b) => b.total - a.total || a.subcommand.localeCompare(b.subcommand));
+    const bySubcommand = Object.fromEntries(
+      subEntries.map((r) => [
+        r.category === "help" ? `${r.subcommand} (--help)` : r.subcommand,
+        { category: r.category, total: r.total, byRuntime: r.byRuntime },
+      ]),
+    );
+
+    const ctxSeqByRt = new Map();
+    const ensureCtxSeq = (rt) => {
+      let o = ctxSeqByRt.get(rt);
+      if (!o) {
+        o = { sessionsWithMultica: 0, with2Plus: 0, withAll3: 0, estimatedSavedCalls: 0 };
+        ctxSeqByRt.set(rt, o);
+      }
+      return o;
+    };
+    const ctxAll = ensureCtxSeq("(todas)");
+    for (const sc of sessContextReads.values()) {
+      const r = ensureCtxSeq(sc.runtime);
+      r.sessionsWithMultica++;
+      ctxAll.sessionsWithMultica++;
+      if (sc.kinds.size >= 2) {
+        r.with2Plus++;
+        ctxAll.with2Plus++;
+        const saved = Math.max(0, sc.count - 1);
+        r.estimatedSavedCalls += saved;
+        ctxAll.estimatedSavedCalls += saved;
+      }
+      if (sc.kinds.size === 3) {
+        r.withAll3++;
+        ctxAll.withAll3++;
+      }
+    }
+    const pct1 = (num, den) => (den > 0 ? Math.round((num / den) * 1000) / 10 : 0);
+    const contextSequences = Object.fromEntries(
+      [...ctxSeqByRt.entries()].map(([rt, o]) => [
+        rt,
+        {
+          sessionsWithMultica: o.sessionsWithMultica,
+          with2Plus: o.with2Plus,
+          with2PlusPct: pct1(o.with2Plus, o.sessionsWithMultica),
+          withAll3: o.withAll3,
+          withAll3Pct: pct1(o.withAll3, o.sessionsWithMultica),
+          estimatedSavedCalls: o.estimatedSavedCalls,
+        },
+      ]),
+    );
+
+    // Trazabilidad de invocaciones Multica embebidas en bloques multi-sentencia (p. ej. PowerShell)
+    const embeddedMulticaEv = shell.filter(
+      (e) =>
+        e._fam !== "multica" &&
+        ((e._segs || []).some((s) => family(s) === "multica") ||
+          /(?:&\s*["']?\$env:MULTICA_CLI_PATH["']?|(?<![\w-])\$MULTICA_CLI_PATH\b|\bmultica-(?:ctx|post)(?:\.mjs)?\b)/i.test(
+            e._cmd,
+          )),
+    );
+    const embeddedByRt = new Map();
+    const embeddedOuterSig = new Map();
+    const embeddedSessions = new Set();
+    let embeddedMultiStmt = 0;
+    for (const e of embeddedMulticaEv) {
+      inc(embeddedByRt, e.runtime || "unknown");
+      inc(embeddedOuterSig, e._sig);
+      embeddedSessions.add(e.session || "unknown");
+      if (e._chain > 1 || /[;\n]/.test(e._cmd)) embeddedMultiStmt++;
+    }
+    const embeddedInShell = {
+      total: embeddedMulticaEv.length,
+      multiStatement: embeddedMultiStmt,
+      sessions: embeddedSessions.size,
+      byRuntime: Object.fromEntries(embeddedByRt),
+      byOuterSig: Object.fromEntries(top(embeddedOuterSig, 20)),
+    };
+
+    const multicaBreakdown = {
+      total: multicaEv.length,
+      byCategory,
+      byCategoryAndRuntime,
+      byRuntime: multicaByRuntime,
+      bySubcommand,
+      contextSequences,
+      embeddedInShell,
+    };
+
+    const fmtCatRt = (cat) =>
+      Object.entries(byCategoryAndRuntime[cat])
+        .sort((a, b) => b[1] - a[1])
+        .map(([rt, n]) => `${rt}: ${n} (${pc(n, byCategory[cat])})`)
+        .join(", ") || "0";
+
     P(
       `- Llamadas a Multica (CLI + \`multica-ctx\`/\`multica-post\`): **${multicaEv.length}** (${multicaPerSess}/sesión) · \`multica agent list\`: **${agentListEv.length}** en ${new Set(agentListEv.map((e) => e.session)).size} sesiones.`,
+      `- Desglose Multica: **Lecturas ${byCategory.read}** (${fmtCatRt("read")}) · **Escrituras ${byCategory.write}** (${fmtCatRt("write")}) · **\`--help\` ${byCategory.help}** (${fmtCatRt("help")}) · **Otros ${byCategory.other}** (${fmtCatRt("other")}).`,
+      `- Invocaciones Multica embebidas en bloques multi-sentencia / PowerShell (\`_fam !== "multica"\`): **${embeddedInShell.total}** (multi-sentencia: ${embeddedInShell.multiStatement}, sesiones: ${embeddedInShell.sessions}).`,
       `- Consultas sobre PRs (\`gh pr view/list/checks/diff\`, \`gh api\`, \`harness-pr-status\`): **${prQueryEv.length}** (${prQueryPerSess}/sesión).`,
       `- Consultas de checks (\`gh pr checks\`, \`gh run view\`, \`harness-pr-status --wait-checks\`): **${checksEv.length}** · repetidas en < 10 min: **${checksRepeated10m}**.`,
       "",
@@ -2410,6 +2785,34 @@ export function analyzeDeep(rawEvents, options = {}) {
       ["firma", "llamadas", "sesiones", "repetidas en < 10 min", "hueco p50 (s)"],
       top(sig, topN).map(([k, v]) => [k, v, sigS.get(k).size, dups.get(k) || 0, sec(stats(sg.get(k) || []).p50)]),
     );
+    if (subEntries.length > 0) {
+      P("", "Desglose Multica por categoría, subcomando y runtime:", "");
+      T(
+        ["categoría", "subcomando", "total", "antigravity", "claude-code"],
+        subEntries
+          .slice(0, topN)
+          .map((r) => [
+            r.category,
+            r.category === "help" ? `${r.subcommand} (--help)` : r.subcommand,
+            r.total,
+            r.byRuntime.antigravity || 0,
+            r.byRuntime["claude-code"] || 0,
+          ]),
+      );
+      P("", "Secuencias `{issue get, comment list, children}` por sesión (ahorro potencial de `multica-ctx`):", "");
+      T(
+        ["runtime", "sesiones con Multica", "≥ 2/3", "% ≥ 2/3", "3/3", "% 3/3", "llamadas ahorrables"],
+        Object.entries(contextSequences).map(([rt, o]) => [
+          rt,
+          o.sessionsWithMultica,
+          o.with2Plus,
+          `${o.with2PlusPct.toFixed(1)}%`,
+          o.withAll3,
+          `${o.withAll3Pct.toFixed(1)}%`,
+          o.estimatedSavedCalls,
+        ]),
+      );
+    }
     J.multicaGh = {
       signatures: Object.fromEntries(top(sig, JSON_TOP)),
       repeatedWithin10m: Object.fromEntries(top(dups, JSON_TOP)),
@@ -2419,6 +2822,7 @@ export function analyzeDeep(rawEvents, options = {}) {
         calls: agentListEv.length,
         sessions: new Set(agentListEv.map((e) => e.session)).size,
       },
+      multicaBreakdown,
       prQueries: {
         total: prQueryEv.length,
         perSession: prQueryPerSess,
@@ -2565,6 +2969,43 @@ export function analyzeDeep(rawEvents, options = {}) {
       ],
     );
     J.adoption = adoption;
+  });
+
+  // 15. Reglas en modo observe (solo lectura: no altera bloqueos ni otras métricas)
+  section("observe", () => {
+    const hits = observeHits(events);
+    J.observe = { total: hits.length, byRule: {}, byRuntime: {}, bySession: {}, sample: [] };
+    if (!hits.length) return;
+    H(`15. Reglas en modo \`observe\` (${hits.length} hits)`);
+    const byRule = new Map();
+    const byRuntime = new Map();
+    const bySession = new Map();
+    for (const h of hits) {
+      let r = byRule.get(h.rule);
+      if (!r) {
+        r = { hits: 0, sessions: new Set(), runtimes: new Map(), shadowed: 0 };
+        byRule.set(h.rule, r);
+      }
+      r.hits++;
+      r.sessions.add(h.session);
+      inc(r.runtimes, h.runtime);
+      if (h.decision !== "observe") r.shadowed++;
+      inc(byRuntime, h.runtime);
+      inc(bySession, h.session);
+    }
+    T(
+      ["regla", "hits", "sesiones", "por runtime", "con otra regla que actuó"],
+      [...byRule]
+        .sort((a, b) => b[1].hits - a[1].hits)
+        .map(([k, r]) => [k, r.hits, r.sessions.size, top(r.runtimes, 6).map(([t, v]) => `${t} ×${v}`).join(", "), r.shadowed]),
+    );
+    P("", `Sesiones con hits: ${bySession.size} · muestra QA exportada: ${Math.min(100, hits.length)} hits (\`observe-sample.jsonl\`).`);
+    J.observe.byRule = Object.fromEntries(
+      [...byRule].map(([k, r]) => [k, { hits: r.hits, sessions: r.sessions.size, byRuntime: Object.fromEntries(r.runtimes), shadowed: r.shadowed }]),
+    );
+    J.observe.byRuntime = Object.fromEntries(byRuntime);
+    J.observe.bySession = Object.fromEntries(top(bySession, JSON_TOP));
+    J.observe.sample = observeSample(hits, 100).map((h) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
   });
 
   return {
@@ -2829,6 +3270,9 @@ export function runDeepDive(options = {}) {
   const jsonPath = path.join(outDir, "deep-dive.json");
   writeFileSync(mdPath, result.markdown, "utf8");
   writeFileSync(jsonPath, `${JSON.stringify(result.json, null, 2)}\n`, "utf8");
+  const samplePath = path.join(outDir, "observe-sample.jsonl");
+  const sample = result.json.observe?.sample || [];
+  writeFileSync(samplePath, sample.map((h) => JSON.stringify(h)).join("\n") + (sample.length ? "\n" : ""), "utf8");
 
   return {
     ...result,

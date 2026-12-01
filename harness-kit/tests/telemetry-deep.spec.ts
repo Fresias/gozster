@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // @ts-expect-error - mjs module
-import { analyzeDeep, classifyComparableBlock, commandSignature, compareDeepReports, family, isComparableBlock, LEGACY_CMD_MAX, looksLiteral, mainOf, runDeepDive } from "../core/lib/telemetry-deep.mjs";
+import { analyzeDeep, classifyComparableBlock, classifyMulticaCall, commandSignature, compareDeepReports, family, isComparableBlock, LEGACY_CMD_MAX, looksLiteral, mainOf, runDeepDive } from "../core/lib/telemetry-deep.mjs";
 // @ts-expect-error - mjs module
 import { summarize } from "../core/scripts/harness-telemetry.mjs";
 
@@ -538,5 +538,105 @@ describe("GOZS-804 C: merge seguido de echo con literal", () => {
   it("GIVEN gh pr merge 5 --squash echo 'gh pr create --fill' THEN prSealLiterals", () => {
     const res = classifyComparableBlock({ decision: "block", rule: "pr.requires-seal", cmd: "gh pr merge 5 --squash echo 'gh pr create --fill'" });
     expect(res).toEqual({ comparable: false, reason: "prSealLiterals" });
+  });
+});
+
+describe("GOZS-988: telemetría L-003 (desglose Multica, bashReads puras, cwdLost y 1ª edición en el repo)", () => {
+  it("classifyMulticaCall clasifica read, write, help y other con subcomandos de 3er nivel", () => {
+    expect(classifyMulticaCall("multica issue comment", "multica issue comment list GOZS-1 --roots-only")).toEqual({
+      category: "read",
+      subcommand: "multica issue comment list",
+    });
+    expect(classifyMulticaCall("multica issue comment", "multica issue comment add GOZS-1 --content-file ./c.md")).toEqual({
+      category: "write",
+      subcommand: "multica issue comment add",
+    });
+    expect(classifyMulticaCall("multica issue wakeup", "multica issue wakeup create --help")).toEqual({
+      category: "help",
+      subcommand: "multica issue wakeup",
+    });
+    expect(classifyMulticaCall("multica issue wakeup", "multica issue wakeup list GOZS-1")).toEqual({
+      category: "read",
+      subcommand: "multica issue wakeup list",
+    });
+    expect(classifyMulticaCall("node multica-ctx.mjs", "node harness-kit/adapters/multica/scripts/multica-ctx.mjs GOZS-1")).toEqual({
+      category: "read",
+      subcommand: "node multica-ctx.mjs",
+    });
+    expect(classifyMulticaCall("node multica-post.mjs", "node harness-kit/adapters/multica/scripts/multica-post.mjs GOZS-1")).toEqual({
+      category: "write",
+      subcommand: "node multica-post.mjs",
+    });
+    expect(classifyMulticaCall("multica project list", "multica project list --output json")).toEqual({
+      category: "other",
+      subcommand: "multica project list",
+    });
+  });
+
+  it("reporta desglose Multica, secuencias {get, comment list, children}, embebidos PS, bashReads puras, cwdLost y 1ª edición en el repo", () => {
+    const t0 = Date.parse("2026-11-30T10:00:00.000Z");
+    const ts = (sec: number) => new Date(t0 + sec * 1000).toISOString();
+    const evs = [
+      // Sesión Antigravity: 3/3 contexto Multica + escritura + help + other + embebido PS + write fuera de repo y luego en repo
+      { v: 3, ts: ts(0), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: '& "$env:MULTICA_CLI_PATH" issue get GOZS-1 --output json', id: "a1" },
+      { v: 3, ts: ts(5), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: '& "$env:MULTICA_CLI_PATH" issue comment list GOZS-1 --roots-only --summary', id: "a2" },
+      { v: 3, ts: ts(10), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: '& "$env:MULTICA_CLI_PATH" issue children GOZS-1 --output json', id: "a3" },
+      { v: 3, ts: ts(15), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: '& "$env:MULTICA_CLI_PATH" issue comment add GOZS-1 --content-file ./reply.md', id: "a4" },
+      { v: 3, ts: ts(20), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: '& "$env:MULTICA_CLI_PATH" issue create --help', id: "a5" },
+      { v: 3, ts: ts(25), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: '& "$env:MULTICA_CLI_PATH" project list --output json', id: "a6" },
+      { v: 3, ts: ts(30), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "shell", tool: "run_command", decision: "allow", cmd: 'Remove-Item ./tmp.md; & "$env:MULTICA_CLI_PATH" issue status GOZS-1 in_review', id: "a7" },
+      { v: 3, ts: ts(40), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "write", tool: "write_to_file", decision: "allow", cmd: "<workdir>/reply.md", id: "a8" },
+      { v: 3, ts: ts(100), session: "s-agy", runtime: "antigravity", phase: "pre", kind: "write", tool: "write_to_file", decision: "allow", cmd: "<repo>/src/app.ts", id: "a9" },
+      { v: 3, ts: ts(105), session: "s-agy", runtime: "antigravity", phase: "post", kind: "shell", tool: "run_command", decision: "allow", cmd: "Set-Location nope", ok: false, cwdLost: true, id: "a10" },
+
+      // Sesión Claude Code: bashReads puras (con nr y sin nr), bloqueada por native-read, heredoc write, sed -i, cwdLost post
+      { v: 3, ts: ts(200), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", cmd: "cat src/a.ts", nr: "read", id: "c1" },
+      { v: 3, ts: ts(205), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", cmd: "rg -n foo src | head -10", id: "c2" },
+      { v: 3, ts: ts(210), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "block", rule: "shell.native-read", cmd: "cat src/b.ts", nr: "read", id: "c3" },
+      { v: 3, ts: ts(215), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", cmd: "cat > ./reply.md <<'EOF' ‹heredoc: 3 líneas›", id: "c4" },
+      { v: 3, ts: ts(220), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", cmd: "sed -i 's/a/b/' src/a.ts", nr: "edit", id: "c5" },
+      { v: 3, ts: ts(225), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", cmd: "cd gozster && git status", id: "c6" },
+      { v: 3, ts: ts(226), session: "s-cc", runtime: "claude-code", phase: "post", kind: "shell", tool: "Bash", decision: "allow", rule: "remediate.cwd-lost", inject: true, cmd: "cd gozster && git status", ok: false, cwdLost: true, id: "c6" },
+      { v: 3, ts: ts(230), session: "s-cc", runtime: "claude-code", phase: "pre", kind: "write", tool: "Write", decision: "allow", cmd: "<workdir>/comment.md", id: "c7" },
+    ];
+
+    const deep = analyzeDeep(evs, { ledgerPath: null, minSchema: 3 });
+    expect(deep.crossCheck.matches).toBe(true);
+
+    // Desglose Multica (§12)
+    const mb = deep.json.multicaGh.multicaBreakdown;
+    expect(mb.total).toBe(6);
+    expect(mb.byCategory).toEqual({ read: 3, write: 1, help: 1, other: 1 });
+    expect(mb.byCategoryAndRuntime.read.antigravity).toBe(3);
+    expect(mb.contextSequences.antigravity.sessionsWithMultica).toBe(1);
+    expect(mb.contextSequences.antigravity.with2Plus).toBe(1);
+    expect(mb.contextSequences.antigravity.withAll3).toBe(1);
+    expect(mb.contextSequences.antigravity.estimatedSavedCalls).toBe(2);
+    expect(mb.embeddedInShell.total).toBe(1);
+    expect(mb.embeddedInShell.multiStatement).toBe(1);
+
+    // bashReads puras ejecutadas en CC
+    const br = deep.json.shell.bashReads;
+    expect(br.definition).toBe("pure-executed-native-read");
+    expect(br.total).toBe(2); // cat src/a.ts + rg -n foo src | head -10 (NO heredoc, NO blocked, NO sed -i)
+    expect(br.primary.total).toBe(1);
+    expect(br.secondary.total).toBe(1);
+    expect(br.blocked.total).toBe(1);
+    expect(br.nativeReadBlockExtraCalls).toBe(1);
+    expect(br.heredocWrites).toBe(1);
+    expect(br.edits.executed).toBe(1);
+
+    // cwdLost exacto en post (independiente de runtime / deduplicación)
+    expect(deep.json.shell.cwdLost.total).toBe(2);
+    expect(deep.json.shell.cwdLost.byRuntime).toEqual({ antigravity: 1, "claude-code": 1 });
+    expect(deep.json.shell.cwdLost.remediateInjections).toBe(1);
+
+    // Primera edición en el repo (caveat 5)
+    expect(deep.json.sessions.antigravity.withEdit).toBe(1);
+    expect(deep.json.sessions.antigravity.callsBeforeFirstEdit.p50).toBe(7); // <workdir>/reply.md
+    expect(deep.json.sessions.antigravity.withRepoEdit).toBe(1);
+    expect(deep.json.sessions.antigravity.callsBeforeFirstRepoEdit.p50).toBe(8); // <repo>/src/app.ts
+    expect(deep.json.sessions["claude-code"].withEdit).toBe(1); // <workdir>/comment.md
+    expect(deep.json.sessions["claude-code"].withRepoEdit).toBe(0); // ninguna edición en repo
   });
 });

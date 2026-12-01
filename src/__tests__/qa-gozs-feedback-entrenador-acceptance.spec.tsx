@@ -74,6 +74,7 @@ import type {
   PlanEntrenamiento,
 } from "@/types/database.types";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import { getMananaFechaString } from "@/lib/planes";
 import { DEMO_ALUMNOS } from "@/__tests__/fixtures/coach-demo-dataset";
 
 // Fixtures para testing transversal
@@ -544,7 +545,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
         duracionMeses: 1,
         limiteSemanal: null,
         precio: 15000,
-        fechaVigencia: "2026-12-01",
+        fechaVigencia: getMananaFechaString(),
         notas: "Plan para probar eliminación limpia",
       });
 

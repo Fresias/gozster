@@ -5,7 +5,7 @@ import { PR_VIEW_FIELDS, analyzePrStatus, formatPrStatus, main, parseDurationMs,
 const PROJECT = {
   issue_prefix: "GOZS",
   authorizers: { owner: "Fresias", delegates: [] },
-  gate: "npm test && npm run typecheck && npm run lint && npm run build",
+  gate: "npm test && npm run typecheck && npm run build",
 };
 
 function makeSealBody(head: string, fingerprint = "1234567890abcdef") {
