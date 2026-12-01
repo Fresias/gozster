@@ -122,8 +122,12 @@ export function calcularPeriodoMesEnCurso(ahora: Date = new Date()): PeriodoKpis
   const p_hasta = hoyIso;
 
   // Mes previo completo (para el label de comparación)
-  const mesAnterior = new Date(anio, mes - 2, 1);
-  const mesAnteriorLabel = new Intl.DateTimeFormat("es-AR", { month: "short" }).format(mesAnterior);
+  // Día 15 del mes previo en UTC: inmune a la TZ del proceso y al cruce de año (ene → "dic").
+  const mesAnterior = new Date(Date.UTC(anio, mes - 2, 15));
+  const mesAnteriorLabel = new Intl.DateTimeFormat("es-AR", {
+    month: "short",
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(mesAnterior);
 
   return { p_desde, p_hasta, mesAnteriorLabel };
 }
@@ -408,12 +412,27 @@ export interface GimnasioKpisInput {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-const formatYmdLocal = (d: Date) =>
-  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const mismoMesCivil = (iso: string, ref: Date) => {
-  const d = new Date(iso);
-  return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
+/** [año, mes (1..12), día] del calendario civil de America/Argentina/Buenos_Aires. */
+const partesFechaAr = (d: Date): [number, number, number] => {
+  const [anio, mes, dia] = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(d)
+    .split("-")
+    .map(Number);
+  return [anio!, mes!, dia!];
 };
+/** Fecha civil AR "YYYY-MM-DD" de un instante ISO o Date (una fecha "YYYY-MM-DD" se preserva tal cual). */
+const fechaArIso = (isoOrDate: string | Date) => {
+  if (typeof isoOrDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)) return isoOrDate;
+  const [anio, mes, dia] = partesFechaAr(new Date(isoOrDate));
+  return `${anio}-${pad2(mes)}-${pad2(dia)}`;
+};
+/** Mes civil AR "YYYY-MM" (misma regla que `AT TIME ZONE 'America/Argentina/Buenos_Aires'` de la RPC). */
+const claveMesAr = (isoOrDate: string | Date) => fechaArIso(isoOrDate).slice(0, 7);
 
 /**
  * Deriva KPIs de negocio en memoria a partir de perfiles, contrataciones y pagos
@@ -427,18 +446,13 @@ export function derivarKpisNegocio(
 ): KpisNegocio {
   // "Hoy" es la fecha civil de Argentina, igual que la RPC obtener_kpis_negocio: con la zona del
   // proceso (UTC en CI) después de las 21:00 ART ya sería el día siguiente y cambia vencido/porCobrar.
-  const [anioAr, mesAr, diaAr] = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  })
-    .format(ahora)
-    .split("-")
-    .map(Number);
-  const hoy = new Date(anioAr!, mesAr! - 1, diaAr!);
-  const hoyIso = formatYmdLocal(hoy);
-  const inicioMes = formatYmdLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+  const [anioAr, mesAr, diaAr] = partesFechaAr(ahora);
+  const hoyIso = `${anioAr}-${pad2(mesAr)}-${pad2(diaAr)}`;
+  const mesActualAr = hoyIso.slice(0, 7);
+  const inicioMes = `${mesActualAr}-01`;
+  // Mes civil AR desplazado `delta` meses (día 15 en UTC: cruce de año automático, sin TZ del proceso).
+  const mesArDesplazado = (delta: number) => new Date(Date.UTC(anioAr, mesAr - 1 + delta, 15));
+  const claveUtc = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`;
   const fechaDesde = rango ? rango.desde : inicioMes;
   const fechaHasta = rango ? rango.hasta : hoyIso;
   const esActivo = (a: Perfil) => a.estado_membresia === "ACTIVA";
@@ -448,10 +462,10 @@ export function derivarKpisNegocio(
   const pagoEnRango = (p: { confirmado_at: string | null }) => {
     if (!p.confirmado_at) return false;
     if (rango) {
-      const pFecha = p.confirmado_at.slice(0, 10);
+      const pFecha = fechaArIso(p.confirmado_at);
       return pFecha >= fechaDesde && pFecha <= fechaHasta;
     }
-    return mismoMesCivil(p.confirmado_at, ahora);
+    return claveMesAr(p.confirmado_at) === mesActualAr;
   };
 
   const ingresos = g.pagos
@@ -503,16 +517,16 @@ export function derivarKpisNegocio(
       a.fecha_baja <= fechaHasta,
   ).length;
 
-  const tienePagosPrevios = g.pagos.some((p) => p.confirmado_at && !mismoMesCivil(p.confirmado_at, ahora));
+  const tienePagosPrevios = g.pagos.some((p) => p.confirmado_at && claveMesAr(p.confirmado_at) !== mesActualAr);
   let ultimos6: number[];
   let anterior: number;
 
   if (tienePagosPrevios) {
     ultimos6 = [];
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+      const clave = claveUtc(mesArDesplazado(-i));
       const totalMes = g.pagos
-        .filter((p) => p.estado === "CONFIRMADO" && p.confirmado_at && mismoMesCivil(p.confirmado_at, d))
+        .filter((p) => p.estado === "CONFIRMADO" && p.confirmado_at && claveMesAr(p.confirmado_at) === clave)
         .reduce((s, p) => s + p.monto, 0);
       ultimos6.push(totalMes);
     }
@@ -523,7 +537,7 @@ export function derivarKpisNegocio(
     anterior = previos[4]!;
   }
 
-  const mesAnterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  const mesAnterior = mesArDesplazado(-1);
 
   let ingresosPresencial = 0;
   let ingresosOnline = 0;
@@ -573,7 +587,10 @@ export function derivarKpisNegocio(
 
     ingresos_mes: ingresos,
     ingresos_variacion_pct: anterior > 0 ? Math.round(((ingresos - anterior) / anterior) * 100) : 0,
-    ingresos_mes_anterior_label: new Intl.DateTimeFormat("es-AR", { month: "short" }).format(mesAnterior),
+    ingresos_mes_anterior_label: new Intl.DateTimeFormat("es-AR", {
+      month: "short",
+      timeZone: "America/Argentina/Buenos_Aires",
+    }).format(mesAnterior),
     ingresos_ultimos_6_meses: ultimos6,
     a_cobrar: Math.round(pendiente),
     cobranza_pct: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 100,

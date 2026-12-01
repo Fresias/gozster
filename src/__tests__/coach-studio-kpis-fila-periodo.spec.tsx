@@ -9,13 +9,43 @@ import {
   puedeVerMontos,
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
-import { derivarKpisNegocio } from "@/__tests__/fixtures/coach-demo-generator";
 import {
-  DEMO_GIMNASIO,
-  DEMO_PLANES_MEMBRESIA,
+  derivarKpisNegocio,
+  generarDemoGimnasio,
+} from "@/__tests__/fixtures/coach-demo-generator";
+import {
+  DEMO_ALUMNOS,
+  DEMO_ALUMNOS_CLASES,
+  DEMO_CONTRATACIONES_CLASES,
   DEMO_KPIS_NEGOCIO,
+  DEMO_PLANES,
+  DEMO_PLANES_MEMBRESIA,
+  DEMO_PROFESOR_ID,
 } from "@/__tests__/fixtures/coach-demo-dataset";
 import { useCobrosStore } from "@/store/use-cobros-store";
+
+const BASE_DEMO = {
+  profesorId: DEMO_PROFESOR_ID,
+  alumnos: [...DEMO_ALUMNOS, ...DEMO_ALUMNOS_CLASES],
+  planes: DEMO_PLANES,
+  contrataciones: DEMO_CONTRATACIONES_CLASES,
+  planesMembresia: DEMO_PLANES_MEMBRESIA,
+};
+const FECHA_REAL = Date.now();
+
+/** Desplaza los timestamps relativos a hoy del dataset base hacia una fecha fija determinista. */
+function desplazarFechas<T>(valor: T, ms: number): T {
+  return JSON.parse(JSON.stringify(valor), (_k, v) => {
+    if (typeof v !== "string") return v;
+    if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(Date.parse(v) + ms).toISOString();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(Date.parse(v) + ms).toISOString().slice(0, 10);
+    return v;
+  });
+}
+
+function generarGimnasioEn(fecha: Date) {
+  return generarDemoGimnasio(desplazarFechas(BASE_DEMO, fecha.getTime() - FECHA_REAL), fecha);
+}
 
 describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Período", () => {
   beforeEach(() => {
@@ -202,15 +232,16 @@ describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Pe
   describe("4. Recalculación reactiva de los 4 KPIs según rangoPeriodo()", () => {
     it("conmuta reactivamente entre 'Semana', 'Mes' y 'Trimestre' derivando cifras distintas y consistentes", () => {
       const ahora = new Date("2026-11-05T12:00:00Z");
+      const gimnasioEnFecha = generarGimnasioEn(ahora);
 
       const rangoMes = rangoPeriodo("mes", ahora);
-      const kpisMes = derivarKpisNegocio(DEMO_GIMNASIO, DEMO_PLANES_MEMBRESIA, ahora, rangoMes);
+      const kpisMes = derivarKpisNegocio(gimnasioEnFecha, DEMO_PLANES_MEMBRESIA, ahora, rangoMes);
 
       const rangoSemana = rangoPeriodo("semana", ahora);
-      const kpisSemana = derivarKpisNegocio(DEMO_GIMNASIO, DEMO_PLANES_MEMBRESIA, ahora, rangoSemana);
+      const kpisSemana = derivarKpisNegocio(gimnasioEnFecha, DEMO_PLANES_MEMBRESIA, ahora, rangoSemana);
 
       const rangoTrimestre = rangoPeriodo("trimestre", ahora);
-      const kpisTrimestre = derivarKpisNegocio(DEMO_GIMNASIO, DEMO_PLANES_MEMBRESIA, ahora, rangoTrimestre);
+      const kpisTrimestre = derivarKpisNegocio(gimnasioEnFecha, DEMO_PLANES_MEMBRESIA, ahora, rangoTrimestre);
 
       // Los rangos de fecha son distintos
       expect(rangoMes).toEqual({ desde: "2026-11-01", hasta: "2026-11-30" });
@@ -234,6 +265,33 @@ describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Pe
         <BusinessKpiStrip kpis={kpisTrimestre} periodo="trimestre" />,
       );
       expect(htmlTrimestre).toContain("trimestre");
+    });
+
+    it("GOZS-1023: mantiene el cálculo determinista en cruces de mes y fechas futuras sin acoplarse al reloj real", () => {
+      const fechas = [
+        new Date("2026-12-01T00:40:00Z"), // 30/11 21:40 AR
+        new Date("2026-12-01T15:00:00Z"), // 01/12 12:00 AR
+        new Date("2027-01-15T12:00:00Z"), // mes/año futuro
+      ];
+
+      for (const fecha of fechas) {
+        const gimnasioEnFecha = generarGimnasioEn(fecha);
+        const kpisMes = derivarKpisNegocio(
+          gimnasioEnFecha,
+          DEMO_PLANES_MEMBRESIA,
+          fecha,
+          rangoPeriodo("mes", fecha),
+        );
+        const kpisTrimestre = derivarKpisNegocio(
+          gimnasioEnFecha,
+          DEMO_PLANES_MEMBRESIA,
+          fecha,
+          rangoPeriodo("trimestre", fecha),
+        );
+
+        expect(kpisMes.cobrado, fecha.toISOString()).toBe(800_000);
+        expect(kpisTrimestre.cobrado, fecha.toISOString()).toBeGreaterThanOrEqual(kpisMes.cobrado!);
+      }
     });
   });
 });

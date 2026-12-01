@@ -6,13 +6,20 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalize } from "./normalize.mjs";
-import { extractStdinInterpreterInvocations, inlineHeredocSubstitutions, parseHeredocs, skipCommandWrappers } from "./heredoc.mjs";
-import { resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
+import {
+  extractPsHereStringSubstitutions,
+  extractPsVarHereStringInvocations,
+  extractStdinInterpreterInvocations,
+  inlineHeredocSubstitutions,
+  parseHeredocs,
+  skipCommandWrappers,
+} from "./heredoc.mjs";
+import { relativizeForTelemetry, resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,21 +45,95 @@ export function findRepoRoot(startDir = process.cwd()) {
 }
 
 /**
- * Load all rule definitions from core, adapters, and local overlay.
+ * Closed allowlist of rules that may run in `mode: "observe"`.
+ * Fail-closed: any rule outside this list (present or future) stays `enforce`,
+ * and `harness-render.mjs --check` rejects `mode: "observe"` on it.
+ * Entries ending in `.*` match the whole family.
+ */
+export const OBSERVE_ALLOWED_RULES = Object.freeze([
+  "remediate.*",
+  "multica.comment-bounded",
+  "multica.issue-bounded",
+  "multica.search-bounded",
+  "read.oversize",
+  "shell.oversize-cat",
+  "shell.cat-lockfile",
+  "shell.polling",
+  "db.migration-test-reminder",
+  "post.outside-scope",
+  "multica.prefer-helper",
+  "multica.agent-list",
+  "multica.prefer-ctx",
+  "shell.native-read",
+  "gh.prefer-pr-status",
+  "shell.redundant-cd",
+  "guard.circuit-breaker",
+  // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
+  "pr.graphql-mutation",
+  "pr.api-full-url",
+  "shell.pwsh-indirect-invoke",
+  "shell.interpreter-evasion",
+  "shell.runtime-rmtree",
+  "shell.pwsh-herestring-eval",
+]);
+
+/** True when `ruleId` belongs to the closed observe allowlist (`OBSERVE_ALLOWED_RULES`). */
+export function isObserveAllowed(ruleId) {
+  const id = String(ruleId || "");
+  if (!id) return false;
+  return OBSERVE_ALLOWED_RULES.some((p) => (p.endsWith(".*") ? id.startsWith(p.slice(0, -1)) : id === p));
+}
+
+/** Rules that declare `mode: "observe"` outside `OBSERVE_ALLOWED_RULES` (ignored by the guard; fail-closed to `enforce`). */
+export function observeViolations(rules) {
+  return (Array.isArray(rules) ? rules : [])
+    .filter((r) => r && r.mode === "observe" && !isObserveAllowed(r.id))
+    .map((r) => r.id || "(sin id)");
+}
+
+/** Effective mode of a rule id: `observe` only when declared AND in `OBSERVE_ALLOWED_RULES`; `enforce` otherwise. */
+export function ruleMode(ruleId, rules) {
+  if (!ruleId || !isObserveAllowed(ruleId)) return "enforce";
+  const rule = (Array.isArray(rules) ? rules : []).find((r) => r && r.id === ruleId);
+  return rule?.mode === "observe" ? "observe" : "enforce";
+}
+
+/** Merge rule lists by `id` (later layers win, shallow merge keeps unspecified fields); id-less rules are appended. */
+export function mergeRulesById(...layers) {
+  const byId = new Map();
+  const anonymous = [];
+  for (const layer of layers) {
+    for (const rule of Array.isArray(layer) ? layer : []) {
+      if (!rule || typeof rule !== "object") continue;
+      if (typeof rule.id !== "string" || !rule.id) {
+        anonymous.push(rule);
+        continue;
+      }
+      byId.set(rule.id, byId.has(rule.id) ? { ...byId.get(rule.id), ...rule } : rule);
+    }
+  }
+  return [...byId.values(), ...anonymous];
+}
+
+/**
+ * Load all rule definitions from core, adapters, and local overlay, merged by `id`
+ * with precedence `local > adapter > core`.
  */
 export function loadRules(options = {}) {
   const repoRoot = options.repoRoot || findRepoRoot();
   if (options.rules) return options.rules;
   if (rulesCache.has(repoRoot)) return rulesCache.get(repoRoot);
 
-  const rules = [];
+  const coreRules = [];
+  const adapterRules = [];
+  const localRules = [];
 
   // 1. Core rules
   const coreRulesPath = path.join(here, "rules.json");
   if (existsSync(coreRulesPath)) {
     try {
       const data = JSON.parse(readFileSync(coreRulesPath, "utf8"));
-      if (Array.isArray(data)) rules.push(...data);
+      if (Array.isArray(data)) coreRules.push(...data);
     } catch {}
   }
 
@@ -62,10 +143,10 @@ export function loadRules(options = {}) {
     try {
       for (const entry of readdirSync(adaptersDir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
-          const adapterRules = path.join(adaptersDir, entry.name, "rules.json");
-          if (existsSync(adapterRules)) {
-            const data = JSON.parse(readFileSync(adapterRules, "utf8"));
-            if (Array.isArray(data)) rules.push(...data);
+          const adapterPath = path.join(adaptersDir, entry.name, "rules.json");
+          if (existsSync(adapterPath)) {
+            const data = JSON.parse(readFileSync(adapterPath, "utf8"));
+            if (Array.isArray(data)) adapterRules.push(...data);
           }
         }
       }
@@ -77,12 +158,21 @@ export function loadRules(options = {}) {
   if (existsSync(localRulesPath)) {
     try {
       const data = JSON.parse(readFileSync(localRulesPath, "utf8"));
-      if (Array.isArray(data)) rules.push(...data);
+      if (Array.isArray(data)) localRules.push(...data);
     } catch {}
   }
 
-  rulesCache.set(repoRoot, rules);
-  return rules;
+  const merged = mergeRulesById(coreRules, adapterRules, localRules);
+  rulesCache.set(repoRoot, merged);
+  return merged;
+}
+
+/** Rule ids skipped while re-evaluating past an `observe` hit (set only inside evaluateRules). */
+let observeSkip = new Set();
+
+/** True when `ruleId` is being observed in this evaluation, so its check must fall through. */
+function skipped(ruleId) {
+  return observeSkip.has(ruleId);
 }
 
 /** Optional `forbidden_reads` list from harness/project.json (dirs end with "/"). */
@@ -209,7 +299,7 @@ function evaluateRead(call, options, repoRoot) {
 
     if (existsSync(resolved)) {
       const lines = countLines(resolved);
-      if (lines > 300 && !call.isBounded) {
+      if (lines > 300 && !call.isBounded && !skipped("read.oversize")) {
         const rel = path.relative(repoRoot, resolved).replace(/\\/g, "/");
         const displayPath =
           rel && rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel)
@@ -716,6 +806,196 @@ function extractInterpreterShellCommands(code, kind) {
     }
   }
   return cmds;
+}
+
+const DANGEROUS_PY_MODULES = new Set([
+  "os",
+  "subprocess",
+  "shutil",
+  "pty",
+  "posix",
+  "nt",
+  "importlib",
+  "builtins",
+  "ctypes",
+]);
+
+/** Strip comments outside string literals in Python or JS/Node inline scripts. */
+function stripInterpreterComments(code, kind) {
+  const s = String(code || "");
+  let out = "";
+  let quote = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (quote === "'''" || quote === '"""') {
+        if (s.slice(i, i + 3) === quote) {
+          out += quote;
+          i += 2;
+          quote = null;
+          continue;
+        }
+        if (ch === "\\" && i + 1 < s.length) {
+          out += ch + s[++i];
+          continue;
+        }
+        out += ch;
+        continue;
+      }
+      if (ch === "\\" && i + 1 < s.length) {
+        out += ch + s[++i];
+        continue;
+      }
+      if (ch === quote) quote = null;
+      out += ch;
+      continue;
+    }
+    if (kind === "python") {
+      if (s.slice(i, i + 3) === "'''" || s.slice(i, i + 3) === '"""') {
+        quote = s.slice(i, i + 3);
+        out += quote;
+        i += 2;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        out += ch;
+        continue;
+      }
+      if (ch === "#") {
+        while (i < s.length && s[i] !== "\n") i++;
+        if (i < s.length) out += "\n";
+        continue;
+      }
+    } else if (kind === "node") {
+      if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+        out += ch;
+        continue;
+      }
+      if (ch === "/" && s[i + 1] === "/") {
+        while (i < s.length && s[i] !== "\n") i++;
+        if (i < s.length) out += "\n";
+        continue;
+      }
+      if (ch === "/" && s[i + 1] === "*") {
+        i += 2;
+        while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+        i++;
+        out += " ";
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * L-003 #8 (caveat 8): detect dangerous import aliases, dynamic `__import__`,
+ * `import("child_process")`, or `os.exec*` inside inline/stdin Python or Node code.
+ * Returns a short diagnostic string or null.
+ */
+function detectInterpreterEvasion(code, kind) {
+  const s = stripInterpreterComments(code, kind);
+  if (kind === "python") {
+    if (/\bimport\s+(?:[^;\n]*,\s*)?(?:subprocess|os|shutil|pty|importlib)\s+as\s+[A-Za-z_]\w*/.test(s)) {
+      return "Python aliased import of dangerous module (import <mod> as <alias>)";
+    }
+    if (/\bfrom\s+(?:subprocess|os|shutil|pty|importlib)\s+import\s+[^;\n]*\bas\s+[A-Za-z_]\w*/.test(s)) {
+      return "Python aliased from-import of dangerous module";
+    }
+    if (
+      /\bos\.exec(?:l|le|lp|lpe|v|ve|vp|vpe)\s*\(/.test(s) ||
+      /\bfrom\s+os\s+import\b[^;\n]*\bexec(?:l|le|lp|lpe|v|ve|vp|vpe)\b/.test(s)
+    ) {
+      return "Python os.exec* process execution";
+    }
+    const dynImportRe = /(?<![.\w])(?:__import__|importlib\.import_module)\s*\(/g;
+    let m;
+    while ((m = dynImportRe.exec(s)) !== null) {
+      const openIdx = m.index + m[0].length - 1;
+      const balanced = readBalancedParens(s, openIdx);
+      if (!balanced) continue;
+      const firstArg = (splitTopLevelArgs(balanced.inner)[0] || "").trim();
+      if (!firstArg) continue;
+      const lit = firstArg.match(/^[uU]?(["'])([A-Za-z_][\w.]*)\1$/);
+      if (lit) {
+        const rootMod = lit[2].split(".")[0];
+        if (DANGEROUS_PY_MODULES.has(rootMod)) {
+          return `Python dynamic import of dangerous module "${lit[2]}"`;
+        }
+      } else {
+        return "Python dynamic/obfuscated __import__/import_module call";
+      }
+    }
+  } else if (kind === "node") {
+    const dynCpRe = /\bimport\s*\(/g;
+    let m;
+    while ((m = dynCpRe.exec(s)) !== null) {
+      const openIdx = m.index + m[0].length - 1;
+      const balanced = readBalancedParens(s, openIdx);
+      if (!balanced) continue;
+      if (/child_process/.test(balanced.inner)) {
+        return 'Node dynamic import("child_process")';
+      }
+    }
+    if (
+      /\bimport\s+\*\s+as\s+[A-Za-z_$][\w$]*\s+from\s+["'](?:node:)?child_process["']/.test(s) ||
+      /\bimport\s*\{[^}]*\bas\s+[A-Za-z_$][\w$]*[^}]*\}\s*from\s+["'](?:node:)?child_process["']/.test(s)
+    ) {
+      return "Node aliased ESM import of child_process";
+    }
+    if (/\{[^}]*:\s*[A-Za-z_$][\w$]*[^}]*\}\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/.test(s)) {
+      return "Node aliased destructuring require of child_process";
+    }
+    const reqAliasRe = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\s*\(\s*["'](?:node:)?child_process["']\s*\)/g;
+    while ((m = reqAliasRe.exec(s)) !== null) {
+      if (m[1] !== "cp" && m[1] !== "child_process") {
+        return `Node aliased require("child_process") as "${m[1]}"`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * L-003 #8 (caveat 8): detect recursive directory deletion inside inline/stdin Python or Node code
+ * (`shutil.rmtree`, `fs.rmSync(..., { recursive: true })`, `fs.promises.rm(..., { recursive: true })`, etc.).
+ * Returns a short diagnostic string or null.
+ */
+function detectRuntimeRmtree(code, kind) {
+  const s = stripInterpreterComments(code, kind);
+  if (kind === "python") {
+    if (/\bshutil\.rmtree\s*\(/.test(s)) return "shutil.rmtree";
+    if (/\bfrom\s+shutil\s+import\b[^;\n]*\brmtree\b/.test(s) && /\brmtree\s*\(/.test(s)) return "shutil.rmtree";
+    if (
+      (/\bimport\s+shutil\s+as\s+[A-Za-z_]\w*/.test(s) || /__import__\s*\(\s*["']shutil["']\s*\)/.test(s)) &&
+      /\.rmtree\s*\(/.test(s)
+    ) {
+      return "shutil.rmtree";
+    }
+  } else if (kind === "node") {
+    const hasRecursiveOptInScript = /\brecursive\s*:\s*true\b/.test(s);
+    const rmCallRe =
+      /(?<![.\w])(rmSync|rmdirSync)\s*\(|(?:\bfs(?:Promises)?|\bpromises|\bfsp|require\s*\(\s*["'](?:node:)?fs(?:\/promises)?["']\s*\))\s*\.\s*(rmSync|rmdirSync|rm|rmdir)\s*\(/g;
+    let m;
+    while ((m = rmCallRe.exec(s)) !== null) {
+      const fnName = m[1] || m[2];
+      const openIdx = m.index + m[0].length - 1;
+      const balanced = readBalancedParens(s, openIdx);
+      if (!balanced) continue;
+      const args = splitTopLevelArgs(balanced.inner);
+      if (args.length < 2) continue;
+      if (/\brecursive\s*:\s*true\b/.test(balanced.inner)) {
+        return `fs.${fnName}(..., { recursive: true })`;
+      }
+      if (hasRecursiveOptInScript && /^[A-Za-z_$][\w$.]*$/.test(args[1].trim())) {
+        return `fs.${fnName}(..., { recursive: true })`;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -1690,7 +1970,7 @@ export function evaluateShellPolling(cmd) {
 
   if (!hasWait) return null;
 
-  if (hasStatusPoll || hasLoop || (totalWaitSeconds > 5 && !hasLocalCheck)) {
+  if ((hasStatusPoll || hasLoop || (totalWaitSeconds > 5 && !hasLocalCheck)) && !skipped("shell.polling")) {
     return {
       allowed: false,
       ruleId: "shell.polling",
@@ -2013,6 +2293,37 @@ function extractGhMergeSelector(args) {
   return "";
 }
 
+/** Parse explicit HTTP method and body-field flags from `gh api` arguments. */
+function parseGhApiMethod(apiArgs) {
+  let explicitMethod = null;
+  let hasBodyField = false;
+  for (let i = 0; i < apiArgs.length; i++) {
+    const tok = apiArgs[i];
+    if (tok === "-X" || tok === "--method") {
+      explicitMethod = (apiArgs[i + 1] || "").toUpperCase();
+      i++;
+      continue;
+    }
+    const xm = tok.match(/^(?:-X=?|--method=)(.+)$/i);
+    if (xm) {
+      explicitMethod = xm[1].toUpperCase();
+      continue;
+    }
+    if (
+      tok === "-f" ||
+      tok === "-F" ||
+      tok === "--field" ||
+      tok === "--raw-field" ||
+      tok === "--input" ||
+      /^-[fF].+/.test(tok) ||
+      /^--(?:field|raw-field|input)=/.test(tok)
+    ) {
+      hasBodyField = true;
+    }
+  }
+  return { explicitMethod, hasBodyField };
+}
+
 /** Inspect a `gh` token list (`tokens[idx]` is `gh`) and push any PR create/merge/API matches. */
 function matchGhTokens(tokens, idx, trimmed, matches) {
   const bin = tokens[idx].split(/[/\\]/).pop().replace(/\.exe$/i, "").toLowerCase();
@@ -2034,6 +2345,52 @@ function matchGhTokens(tokens, idx, trimmed, matches) {
     matches.push({ action: "pr.merge", segment: trimmed, args, selector: extractGhMergeSelector(args) });
   } else if (subcmd === "api") {
     const apiArgs = tokens.slice(k + 1);
+    const { explicitMethod, hasBodyField } = parseGhApiMethod(apiArgs);
+
+    // L-003 #8 (caveat 8): `gh api graphql` with createPullRequest / mergePullRequest.
+    const isGraphql = apiArgs.some(
+      (a) => !a.startsWith("-") && /^(?:https?:\/\/[^/\s]+)?\/?graphql\/?(?:\?.*)?$/i.test(a)
+    );
+    if (isGraphql) {
+      let graphqlMutation = null;
+      let hasFileQuery = false;
+      for (let i = 0; i < apiArgs.length; i++) {
+        const tok = apiArgs[i];
+        const gm = tok.match(/\b(createPullRequest|mergePullRequest)\b/);
+        if (gm) {
+          graphqlMutation = gm[1];
+          break;
+        }
+        if (/^query=@/.test(tok) || tok === "--input" || /^--input=/.test(tok)) {
+          hasFileQuery = true;
+        }
+      }
+      if (graphqlMutation) {
+        matches.push({ action: "graphql.pr", mutation: graphqlMutation, segment: trimmed, args: apiArgs });
+      } else if (hasFileQuery) {
+        matches.push({ action: "graphql.pr.file", segment: trimmed, args: apiArgs });
+      }
+    }
+
+    // L-003 #8 (caveat 8): `gh api` targeting full URL `https://api.github.com/.../pulls` (create/merge).
+    const fullUrlPullsRe = /^https?:\/\/[^/\s]+\/(?:api\/v3\/)?repos\/[^/\s]+\/[^/\s]+\/pulls(?:\/(\d+)\/merge)?\/?(?:\?.*)?$/i;
+    for (const a of apiArgs) {
+      if (a.startsWith("-")) continue;
+      const fm = a.match(fullUrlPullsRe);
+      if (!fm) continue;
+      if (fm[1]) {
+        if (explicitMethod !== "GET") {
+          matches.push({ action: "api.full-url-pr", subaction: "merge", segment: trimmed, args: apiArgs, selector: fm[1] });
+        }
+      } else {
+        const isPost = explicitMethod ? explicitMethod === "POST" : hasBodyField;
+        if (isPost) {
+          matches.push({ action: "api.full-url-pr", subaction: "create", segment: trimmed, args: apiArgs });
+        }
+      }
+      break;
+    }
+
     let foundMerge = false;
     for (const a of apiArgs) {
       const m = a.match(/pulls\/(\d+)\/merge/i);
@@ -2049,32 +2406,6 @@ function matchGhTokens(tokens, idx, trimmed, matches) {
         (a) => !a.startsWith("-") && /^\/?repos\/[^/\s]+\/[^/\s]+\/pulls\/?(?:\?.*)?$/i.test(a)
       );
       if (hasPullsCreateEndpoint) {
-        let explicitMethod = null;
-        let hasBodyField = false;
-        for (let i = 0; i < apiArgs.length; i++) {
-          const tok = apiArgs[i];
-          if (tok === "-X" || tok === "--method") {
-            explicitMethod = (apiArgs[i + 1] || "").toUpperCase();
-            i++;
-            continue;
-          }
-          const xm = tok.match(/^(?:-X=?|--method=)(.+)$/i);
-          if (xm) {
-            explicitMethod = xm[1].toUpperCase();
-            continue;
-          }
-          if (
-            tok === "-f" ||
-            tok === "-F" ||
-            tok === "--field" ||
-            tok === "--raw-field" ||
-            tok === "--input" ||
-            /^-[fF].+/.test(tok) ||
-            /^--(?:field|raw-field|input)=/.test(tok)
-          ) {
-            hasBodyField = true;
-          }
-        }
         const isPost = explicitMethod ? explicitMethod === "POST" : hasBodyField;
         if (isPost) {
           matches.push({ action: "pr.create", viaApi: true, segment: trimmed, args: apiArgs });
@@ -2082,6 +2413,183 @@ function matchGhTokens(tokens, idx, trimmed, matches) {
       }
     }
   }
+}
+
+/** Read query files referenced by `gh api graphql -F query=@file` / `--input file` and detect PR mutations. */
+function inspectGraphqlFileArgs(apiArgs, repoRoot) {
+  const candidates = [];
+  for (let i = 0; i < apiArgs.length; i++) {
+    const tok = apiArgs[i];
+    const qm = tok.match(/^query=@(.+)$/i);
+    if (qm) candidates.push(qm[1]);
+    else if (tok === "--input" && apiArgs[i + 1]) candidates.push(apiArgs[++i]);
+    else if (/^--input=(.+)$/i.test(tok)) candidates.push(tok.replace(/^--input=/i, ""));
+  }
+  for (const rawPath of candidates) {
+    const p = rawPath.replace(/^["']|["']$/g, "");
+    const resolved = path.isAbsolute(p) ? p : path.resolve(repoRoot, p);
+    try {
+      if (!existsSync(resolved) || statSync(resolved).size > 1024 * 1024) continue;
+      const content = readFileSync(resolved, "utf8");
+      const m = content.match(/\b(createPullRequest|mergePullRequest)\b/);
+      if (m) return m[1];
+    } catch {}
+  }
+  return null;
+}
+
+const GET_CMD_VALUE_FLAGS = new Set([
+  "-commandtype",
+  "-module",
+  "-fullyqualifiedmodule",
+  "-erroraction",
+  "-ea",
+  "-warningaction",
+  "-wa",
+  "-argumentlist",
+  "-totalcount",
+  "-parametername",
+  "-parametertype",
+  "-verb",
+  "-noun",
+]);
+
+/** Extract the target command name from a `Get-Command ...` / `gcm ...` expression, or null. */
+function parseGetCommandTarget(expr) {
+  let inner = String(expr || "").trim();
+  // Unwrap nested parens and trailing property access like `((Get-Command gh).Source)`
+  while (inner.startsWith("(")) {
+    const bal = readBalancedParens(inner, 0);
+    if (!bal) break;
+    const after = inner.slice(bal.end).trim();
+    if (after && !/^(?:\.[A-Za-z_]\w*)+$/.test(after)) break;
+    inner = bal.inner.trim();
+  }
+  const tokens = tokenizeShellSegment(inner);
+  if (tokens.length < 2) return null;
+  const head = tokens[0].toLowerCase();
+  if (head !== "get-command" && head !== "gcm") return null;
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    const tl = t.toLowerCase();
+    if (tl === "-name" && tokens[i + 1]) return tokens[i + 1];
+    if (/^-name:/i.test(t)) return t.slice(6);
+    if (GET_CMD_VALUE_FLAGS.has(tl)) {
+      i++;
+      continue;
+    }
+    if (t.startsWith("-")) continue;
+    return t;
+  }
+  return null;
+}
+
+/**
+ * L-003 #8 (caveat 8): extract unwrapped commands from PowerShell indirect invocations
+ * via `& (Get-Command <cmd>) <args>`, `. (gcm <cmd>).Source <args>`, or
+ * `$c = Get-Command <cmd>; & $c <args>` (ignoring quoted literals, comments, and data heredocs).
+ */
+function extractPwshIndirectCommands(rawCmd) {
+  const base = stripUnquotedComments(parseHeredocs(rawCmd).strippedAll);
+  const unwrapped = [];
+
+  // 1) Inline call operator: `& (Get-Command gh) pr create --fill` or `. (gcm 'gh').Source pr merge 12`
+  let quote = null;
+  for (let i = 0; i < base.length; i++) {
+    const ch = base[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\" && i + 1 < base.length) {
+        i++;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < base.length) {
+      i++;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if ((ch === "&" || ch === ".") && (i === 0 || /[\s;|&({\n]/.test(base[i - 1]))) {
+      if (ch === "&" && (base[i + 1] === "&" || base[i + 1] === ">")) {
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (j < base.length && (base[j] === " " || base[j] === "\t")) j++;
+      if (base[j] !== "(") continue;
+      const bal = readBalancedParens(base, j);
+      if (!bal) continue;
+      const target = parseGetCommandTarget(bal.inner);
+      if (!target) continue;
+      // Skip optional `.Source` / `.Path` / `.Definition` property chain after closing paren
+      let k = bal.end;
+      const propMatch = base.slice(k).match(/^(?:\.[A-Za-z_]\w*)+/);
+      if (propMatch) k += propMatch[0].length;
+      // Collect trailing arguments until unquoted statement separator
+      let argEnd = k;
+      let aq = null;
+      while (argEnd < base.length) {
+        const ac = base[argEnd];
+        if (aq === "'") {
+          if (ac === "'") aq = null;
+          argEnd++;
+          continue;
+        }
+        if (aq === '"') {
+          if (ac === "\\" && argEnd + 1 < base.length) {
+            argEnd += 2;
+            continue;
+          }
+          if (ac === '"') aq = null;
+          argEnd++;
+          continue;
+        }
+        if (ac === "'" || ac === '"') {
+          aq = ac;
+          argEnd++;
+          continue;
+        }
+        if (ac === ";" || ac === "\n" || ac === "|" || ac === "}") break;
+        if (ac === "&" && base[argEnd + 1] === "&") break;
+        argEnd++;
+      }
+      const rest = base.slice(k, argEnd).trim();
+      unwrapped.push(rest ? `${shellQuoteArg(target)} ${rest}` : shellQuoteArg(target));
+      i = argEnd - 1;
+    }
+  }
+
+  // 2) Variable indirection: `$c = Get-Command gh; & $c pr create --fill`
+  const cmdVars = new Map();
+  for (const seg of splitShellSegments(base)) {
+    const trimmed = seg.trim();
+    const assign = trimmed.match(/^(\$[A-Za-z_]\w*)\s*=\s*([\s\S]+)$/);
+    if (assign) {
+      const target = parseGetCommandTarget(assign[2]);
+      if (target) cmdVars.set(assign[1].toLowerCase(), target);
+      continue;
+    }
+    if (cmdVars.size === 0) continue;
+    // splitShellSegments strips `&`, so a segment after `&` starts with `$var ...`, and `. $var ...` starts with `.`
+    const callMatch = trimmed.match(/^(?:\.\s+)?(\$[A-Za-z_]\w*)(?:\.[A-Za-z_]\w*)*(?:\s+([\s\S]*))?$/);
+    if (callMatch) {
+      const target = cmdVars.get(callMatch[1].toLowerCase());
+      if (target) {
+        const rest = (callMatch[2] || "").trim();
+        unwrapped.push(rest ? `${shellQuoteArg(target)} ${rest}` : shellQuoteArg(target));
+      }
+    }
+  }
+
+  return unwrapped;
 }
 
 /** Strip shell `#` comments outside quotes. */
@@ -2212,8 +2720,163 @@ export function detectGhPrCommands(rawCmd, depth = 0) {
   return matches;
 }
 
+/**
+ * Commands in real command position (L-003 #7): clauses split like `shell.polling`, data heredocs
+ * stripped, leading control keywords / `VAR=x` / PowerShell `$x =` peeled. Quoted text is never a command.
+ */
+function commandPositionClauses(cmd) {
+  const out = [];
+  for (const clause of splitPollingClauses(stripHeredocBodies(String(cmd || "")))) {
+    const tokens = tokenizeShellSegment(clause);
+    let idx = 0;
+    while (idx < tokens.length) {
+      const t = tokens[idx];
+      if (CLAUSE_PREFIX_KEYWORDS.has(t.toLowerCase()) || /^[A-Za-z_]\w*=/.test(t)) idx++;
+      else if (/^\$[A-Za-z_][\w:]*$/.test(t) && tokens[idx + 1] === "=") idx += 2;
+      else break;
+    }
+    if (idx < tokens.length) out.push(tokens.slice(idx));
+  }
+  return out;
+}
+
+/** First `n` positional (non-flag) arguments, lower-cased; `valueFlags` consume the next token. */
+function positionalArgs(args, n, valueFlags = new Set()) {
+  const pos = [];
+  for (let i = 0; i < args.length && pos.length < n; i++) {
+    const a = args[i];
+    if (valueFlags.has(a)) {
+      i++;
+      continue;
+    }
+    if (a.startsWith("-")) continue;
+    pos.push(a.toLowerCase());
+  }
+  return pos;
+}
+
+/** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included). */
+function multicaInvocations(cmd) {
+  return commandPositionClauses(cmd)
+    .filter((t) => programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0]))
+    .map((t) => positionalArgs(t.slice(1), 3));
+}
+
+const MULTICA_CTX = "node harness-kit/adapters/multica/scripts/multica-ctx.mjs";
+
+/** `multica.agent-list` (all runtimes) and `multica.prefer-ctx` (Antigravity only): point to the cached/bounded helper. */
+function evaluateMulticaHelpers(call) {
+  const invocations = multicaInvocations(call.command);
+  if (!invocations.length) return null;
+  if (!skipped("multica.agent-list") && invocations.some((p) => p[0] === "agent" && p[1] === "list")) {
+    return {
+      allowed: false,
+      ruleId: "multica.agent-list",
+      reason: `Usá \`${MULTICA_CTX} --agents\` (lista compacta cacheada 24 h) en lugar de \`multica agent list\`.`,
+    };
+  }
+  if (call.runtime === "antigravity" && !skipped("multica.prefer-ctx")) {
+    const raw = invocations.find(
+      (p) => p[0] === "issue" && (p[1] === "get" || p[1] === "children" || (p[1] === "comment" && p[2] === "list")),
+    );
+    if (raw) {
+      return {
+        allowed: false,
+        ruleId: "multica.prefer-ctx",
+        reason: `Usá \`${MULTICA_CTX} <ISSUE>\`: issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado).`,
+      };
+    }
+  }
+  return null;
+}
+
+/** Leading `cd <dir> &&` / `Set-Location <dir>;` with a plain directory name, and the rest of the command. */
+const REDUNDANT_CD_RE = /^\s*(?:cd|Set-Location)\s+(["']?)([\w.-]+)\1\s*(?:&&|;)\s*(\S[\s\S]*)$/i;
+
+/** Effective cwd of a shell call (Antigravity `run_command` carries its own `Cwd`). */
+function shellCwd(call) {
+  const agyCwd = call.runtime === "antigravity" ? call.raw?.toolCall?.args?.Cwd : "";
+  return String(agyCwd || call.cwd || "");
+}
+
+/**
+ * `shell.redundant-cd` (Claude Code `updatedInput` / Antigravity `overwrite`, 0 extra calls): the only rewrite.
+ * Strictly when the command starts with `cd <dir> &&` (or `Set-Location <dir>;`), `basename(cwd) === <dir>`
+ * and `<cwd>/<dir>` does not exist: drops only that prefix and lets the rest run.
+ */
+function evaluateRedundantCd(call) {
+  if ((call.runtime !== "claude-code" && call.runtime !== "antigravity") || skipped("shell.redundant-cd")) return null;
+  const m = String(call.command || "").match(REDUNDANT_CD_RE);
+  const cwd = shellCwd(call);
+  if (!m || !cwd || m[2] === "." || m[2] === "..") return null;
+  const same = process.platform === "win32" ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
+  if (!same(path.basename(path.resolve(cwd)), m[2]) || existsSync(path.join(cwd, m[2]))) return null;
+  return {
+    allowed: true,
+    ruleId: "shell.redundant-cd",
+    rewrite: { command: m[3] },
+    reason: `Ya estás en \`${m[2]}\` (el cwd persiste entre llamadas): se quitó el prefijo \`cd ${m[2]}\` y se ejecutó el resto.`,
+  };
+}
+
+/** Native-tool hint for a pure Bash read: `Read <file>` for cat/head/tail/sed -n, `Grep` for grep/rg. */
+function nativeReadHint(command) {
+  const tokens = tokenizeShellSegment(firstPipelineOf(String(command || ""))[0] || "");
+  const bin = programBaseName(tokens[0] || "");
+  if (bin === "grep" || bin === "rg") return "`Grep` (o `Glob`)";
+  const file = tokens.slice(1).filter((t) => !t.startsWith("-") && !/^\d+(,\d+)?p?$/.test(t)).pop();
+  return file ? `\`Read ${file}\` con offset/limit` : "`Read` con offset/limit";
+}
+
+/**
+ * `shell.native-read` (Claude Code only, PreToolUse): pure Bash reads of repo files (classifyNativeRead === "read":
+ * no non-limiter pipes, no heredoc writes). In enforce it blocks only the FIRST pure read per session; the rest of
+ * the session falls back to the post hint `remediate.native-read`. Observe never writes the marker.
+ */
+function evaluateNativeReadPre(call, repoRoot, options) {
+  if (call.runtime !== "claude-code" || skipped("shell.native-read")) return null;
+  if (classifyNativeRead(call.command, repoRoot, call.cwd) !== "read") return null;
+  const rules = loadRules({ repoRoot, rules: options.rules });
+  if (ruleMode("shell.native-read", rules) !== "observe" && !claimSessionMarker("native-read-pre", call, repoRoot)) {
+    return null;
+  }
+  return {
+    allowed: false,
+    ruleId: "shell.native-read",
+    reason: `Usá ${nativeReadHint(call.command)} en lugar de leer por Bash (solo se bloquea la primera lectura pura de la sesión).`,
+  };
+}
+
+const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
+
+/** `gh.prefer-pr-status` (all runtimes): `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs. */
+function evaluatePreferPrStatus(call) {
+  if (skipped("gh.prefer-pr-status")) return null;
+  for (const tokens of commandPositionClauses(call.command)) {
+    if (programBaseName(tokens[0]) !== "gh") continue;
+    const pos = positionalArgs(tokens.slice(1), 3, GH_VALUE_FLAGS);
+    if (pos[0] !== "pr" || (pos[1] !== "view" && pos[1] !== "checks")) continue;
+    return {
+      allowed: false,
+      ruleId: "gh.prefer-pr-status",
+      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\`: sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
+    };
+  }
+  return null;
+}
+
+/** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
+function evaluateEfficiency(call, repoRoot, options = {}) {
+  return (
+    evaluateMulticaHelpers(call) ||
+    evaluatePreferPrStatus(call) ||
+    evaluateNativeReadPre(call, repoRoot, options) ||
+    evaluateRedundantCd(call)
+  );
+}
+
 /** Evaluate shell commands. */
-function evaluateShell(call, repoRoot, depth = 0) {
+function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   const cmd = call.command || "";
   if (!cmd) return { allowed: true };
 
@@ -2221,8 +2884,8 @@ function evaluateShell(call, repoRoot, depth = 0) {
   if (/multica\s+issue\s+comment\s+list/i.test(cmd)) {
     if (/--output[\s=]+json/i.test(cmd)) {
       if (
-        !/--compact/i.test(cmd) ||
-        !/--roots-only|--summary|--thread|--since/i.test(cmd)
+        (!/--compact/i.test(cmd) || !/--roots-only|--summary|--thread|--since/i.test(cmd)) &&
+        !skipped("multica.comment-bounded")
       ) {
         return {
           allowed: false,
@@ -2234,7 +2897,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
     }
   } else if (/multica\s+issue\s+list/i.test(cmd)) {
     if (/--output[\s=]+json/i.test(cmd)) {
-      if (!/--limit[\s=]+[0-9]+/i.test(cmd)) {
+      if (!/--limit[\s=]+[0-9]+/i.test(cmd) && !skipped("multica.issue-bounded")) {
         return {
           allowed: false,
           ruleId: "multica.issue-bounded",
@@ -2244,7 +2907,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
       }
     }
   } else if (/multica\s+issue\s+search/i.test(cmd)) {
-    if (!/--project[\s=]+[^\s"']+/i.test(cmd)) {
+    if (!/--project[\s=]+[^\s"']+/i.test(cmd) && !skipped("multica.search-bounded")) {
       return {
         allowed: false,
         ruleId: "multica.search-bounded",
@@ -2283,7 +2946,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
   }
 
   // Mass cat package-lock
-  if (/(^|[^a-zA-Z0-9_])cat(\s+.*)?package-lock\.json/i.test(cmd)) {
+  if (/(^|[^a-zA-Z0-9_])cat(\s+.*)?package-lock\.json/i.test(cmd) && !skipped("shell.cat-lockfile")) {
     return {
       allowed: false,
       ruleId: "shell.cat-lockfile",
@@ -2446,7 +3109,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
 
   // Unbounded cat/head/tail of a >300-line file
   const shown = oversizeCatLines(cmd, repoRoot);
-  if (shown) {
+  if (shown && !skipped("shell.oversize-cat")) {
     return {
       allowed: false,
       ruleId: "shell.oversize-cat",
@@ -2515,6 +3178,40 @@ function evaluateShell(call, repoRoot, depth = 0) {
       reason: "The harness/merge-check status is posted only by harness-merge-check.mjs --post-status.",
     };
   }
+
+  // L-003 #8 (caveat 8): gh api graphql createPullRequest / mergePullRequest (starts in observe)
+  if (!skipped("pr.graphql-mutation")) {
+    const graphqlDirect = ghPrMatches.find((m) => m.action === "graphql.pr");
+    let graphqlMutation = graphqlDirect?.mutation || null;
+    if (!graphqlMutation) {
+      for (const fm of ghPrMatches.filter((m) => m.action === "graphql.pr.file")) {
+        const found = inspectGraphqlFileArgs(fm.args, repoRoot);
+        if (found) {
+          graphqlMutation = found;
+          break;
+        }
+      }
+    }
+    if (graphqlMutation) {
+      return {
+        allowed: false,
+        ruleId: "pr.graphql-mutation",
+        reason: `gh api graphql con ${graphqlMutation} saltea el sello y merge-check. Usá harness-ship.mjs o harness-merge-check.mjs.`,
+      };
+    }
+  }
+
+  // L-003 #8 (caveat 8): gh api pointing to full URL https://api.github.com/.../pulls (starts in observe;
+  // merge URLs still enforce pr.merge-check on re-evaluation when pr.api-full-url is in observe)
+  const fullUrlPrMatch = ghPrMatches.find((m) => m.action === "api.full-url-pr");
+  if (fullUrlPrMatch && !skipped("pr.api-full-url")) {
+    return {
+      allowed: false,
+      ruleId: "pr.api-full-url",
+      reason: `gh api contra URL completa .../pulls (${fullUrlPrMatch.subaction}) saltea el sello/merge-check. Usá harness-ship.mjs o harness-merge-check.mjs.`,
+    };
+  }
+
   const mergeMatch = ghPrMatches.find((m) => m.action === "pr.merge" || m.action === "api.merge");
   if (mergeMatch) {
     const reasons = mergeCheck(mergeMatch.selector || "", repoRoot);
@@ -2532,10 +3229,12 @@ function evaluateShell(call, repoRoot, depth = 0) {
   // with the same shell rules as direct invocations.
   if (depth < 5) {
     const nestedShells = [];
+    const runtimeInvocations = [];
     const execCmd = inlineHeredocSubstitutions(cmd);
     for (const inv of extractStdinInterpreterInvocations(execCmd)) {
       if (inv.kind === "shell" || inv.kind === "pwsh") nestedShells.push(inv.code);
       else if (inv.kind === "python" || inv.kind === "node") {
+        runtimeInvocations.push(inv);
         nestedShells.push(...extractInterpreterShellCommands(inv.code, inv.kind));
       }
     }
@@ -2544,6 +3243,7 @@ function evaluateShell(call, repoRoot, depth = 0) {
       if (!inline) continue;
       if (inline.kind === "shell" || inline.kind === "pwsh") nestedShells.push(inline.code);
       else if (inline.kind === "python" || inline.kind === "node") {
+        runtimeInvocations.push(inline);
         nestedShells.push(...extractInterpreterShellCommands(inline.code, inline.kind));
       }
     }
@@ -2552,10 +3252,134 @@ function evaluateShell(call, repoRoot, depth = 0) {
       const subRes = evaluateShell({ ...call, command: subCmd }, repoRoot, depth + 1);
       if (subRes && subRes.allowed === false) return subRes;
     }
+
+    // L-003 #8 (caveat 8): dangerous import aliases, __import__, import("child_process"), os.exec*
+    if (!skipped("shell.interpreter-evasion")) {
+      for (const inv of runtimeInvocations) {
+        const evasion = detectInterpreterEvasion(inv.code, inv.kind);
+        if (evasion) {
+          return {
+            allowed: false,
+            ruleId: "shell.interpreter-evasion",
+            reason: `Evasión detectada en intérprete inline/stdin: ${evasion}.`,
+          };
+        }
+      }
+    }
+
+    // L-003 #8 (caveat 8): recursive runtime deletion (shutil.rmtree, fs.rmSync/rm recursive: true)
+    if (!skipped("shell.runtime-rmtree")) {
+      for (const inv of runtimeInvocations) {
+        const rmtree = detectRuntimeRmtree(inv.code, inv.kind);
+        if (rmtree) {
+          return {
+            allowed: false,
+            ruleId: "shell.runtime-rmtree",
+            reason: `Borrado recursivo desde intérprete inline/stdin prohibido (${rmtree}).`,
+          };
+        }
+      }
+    }
+
+    // L-003 #8 (caveat 8): PowerShell indirect invocation `& (Get-Command gh) pr create`
+    if (!skipped("shell.pwsh-indirect-invoke")) {
+      for (const indirectCmd of extractPwshIndirectCommands(execCmd)) {
+        if (!indirectCmd || indirectCmd.trim() === cmd.trim()) continue;
+        const subRes = evaluateShell({ ...call, command: indirectCmd }, repoRoot, depth + 1);
+        if (subRes && subRes.allowed === false) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-indirect-invoke",
+            reason: `Invocación indirecta en PowerShell (& (Get-Command ...)) ejecutando comando protegido (${subRes.ruleId}): ${subRes.reason}`,
+          };
+        }
+      }
+    }
+
+    // L-003 #8 (caveat 8): PowerShell here-string bound to variable piped/passed to interpreter,
+    // and unescaped `$(...)` subexpressions inside expandable `@"..."@` here-strings.
+    if (!skipped("shell.pwsh-herestring-eval")) {
+      const psVarInvs = extractPsVarHereStringInvocations(execCmd);
+      const harnessRef = psVarInvs.length > 0 ? new RegExp(harnessPathPattern(repoRoot), "i") : null;
+      for (const inv of psVarInvs) {
+        if (interpreterWritesProtected(inv, execCmd, repoRoot, depth)) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-herestring-eval",
+            reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} escribe en ruta protegida (fs.protected).`,
+          };
+        }
+        if (
+          harnessRef &&
+          interpreterWritesHarness(inv, execCmd, harnessRef, repoRoot, depth) &&
+          !harnessBranchAuthorized(currentBranch(repoRoot))
+        ) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-herestring-eval",
+            reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} modifica fuentes del harness fuera de rama autorizada (harness.authorized-only).`,
+          };
+        }
+        if (inv.kind === "python" || inv.kind === "node") {
+          const evasion = detectInterpreterEvasion(inv.code, inv.kind);
+          if (evasion) {
+            return {
+              allowed: false,
+              ruleId: "shell.pwsh-herestring-eval",
+              reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} contiene evasión (${evasion}).`,
+            };
+          }
+          const rmtree = detectRuntimeRmtree(inv.code, inv.kind);
+          if (rmtree) {
+            return {
+              allowed: false,
+              ruleId: "shell.pwsh-herestring-eval",
+              reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} ejecuta borrado recursivo (${rmtree}).`,
+            };
+          }
+        }
+        const psNested =
+          inv.kind === "shell" || inv.kind === "pwsh"
+            ? [inv.code]
+            : inv.kind === "python" || inv.kind === "node"
+              ? extractInterpreterShellCommands(inv.code, inv.kind)
+              : [];
+        for (const subCmd of psNested) {
+          if (!subCmd || subCmd.trim() === cmd.trim()) continue;
+          const subRes = evaluateShell({ ...call, command: subCmd }, repoRoot, depth + 1);
+          if (subRes && subRes.allowed === false) {
+            return {
+              allowed: false,
+              ruleId: "shell.pwsh-herestring-eval",
+              reason: `Here-string de PowerShell (${inv.varName}) canalizado a ${inv.kind} ejecuta comando protegido (${subRes.ruleId}): ${subRes.reason}`,
+            };
+          }
+        }
+      }
+
+      for (const subExpr of extractPsHereStringSubstitutions(execCmd)) {
+        if (!subExpr || subExpr.trim() === cmd.trim()) continue;
+        const subRes = evaluateShell({ ...call, command: subExpr }, repoRoot, depth + 1);
+        if (subRes && subRes.allowed === false) {
+          return {
+            allowed: false,
+            ruleId: "shell.pwsh-herestring-eval",
+            reason: `Subexpresión $(...) dentro de here-string @"..."@ ejecuta comando protegido (${subRes.ruleId}): ${subRes.reason}`,
+          };
+        }
+      }
+    }
   }
 
   // Active waits & polling (`shell.polling` block / `shell.wait` telemetry allow)
   const pollingResult = evaluateShellPolling(cmd);
+  if (pollingResult?.allowed === false) return pollingResult;
+
+  if (depth === 0) {
+    const efficiency = evaluateEfficiency(call, repoRoot, options);
+    if (efficiency) return efficiency;
+  }
+
   if (pollingResult) return pollingResult;
 
   return { allowed: true };
@@ -2694,11 +3518,20 @@ const CWD_LOST_LINE = [
   /^Set-Location ?: Cannot find path '.+' because it does not exist\.?$/,
 ];
 
+/** True when any trimmed output line matches a real cd / Set-Location failure (CWD_LOST_LINE). */
+export function isCwdLostOutput(output) {
+  return String(output || "")
+    .split(/\r?\n/)
+    .some((line) => CWD_LOST_LINE.some((re) => re.test(line.trim())));
+}
+
 /**
  * Evaluate result (post-tool) rules.
  */
 function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
   const rules = loadRules({ repoRoot, rules: options.rules });
+  const cwdLost = normalizedCall.kind === "shell" && isCwdLostOutput(normalizedCall.output);
+  const attachCwdLost = (res) => (cwdLost ? { ...res, cwdLost: true } : res);
 
   // 1. Shell GH007 check
   if (normalizedCall.kind === "shell") {
@@ -2711,26 +3544,32 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
       const instruction = email
         ? `git config --worktree user.email ${email}`
         : `set "bot_noreply_email" in harness/project.json or run: git config --worktree user.email <noreply-email>`;
-      return {
+      return attachCwdLost({
         allowed: true,
         inject: true,
         ruleId: "git.gh007-noreply",
         context: `GitHub Push Protection (GH007) violation detected. Configure your noreply email: ${instruction}`,
-      };
+      });
     }
 
     // cwd lost: only real cd/Set-Location errors on their own output line, and only where post injection exists.
-    const cwdLost = output.split(/\r?\n/).some((line) => CWD_LOST_LINE.some((re) => re.test(line.trim())));
-    if (normalizedCall.runtime === "claude-code" && cwdLost) {
+    // Once per known session (L-003 #7); observe never writes the marker.
+    if (normalizedCall.runtime === "claude-code" && cwdLost && !skipped("remediate.cwd-lost")) {
       const rule = rules.find((r) => r.id === "remediate.cwd-lost");
-      if (rule) return { allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description };
+      const firstInSession =
+        ruleMode("remediate.cwd-lost", rules) === "observe" ||
+        resolveSession(normalizedCall.raw) === "unknown" ||
+        claimSessionMarker("cwd-lost", normalizedCall, repoRoot);
+      if (rule && firstInSession) {
+        return attachCwdLost({ allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description });
+      }
     }
   }
 
   // 2. Write migration check (reminder to run tests/db/)
   if (normalizedCall.kind === "write") {
     const target = normalizedCall.targetPath || normalizedCall.filePath || "";
-    if (/(^|[\\/])supabase[\\/]migrations[\\/][^/\\]+\.sql$/i.test(target)) {
+    if (/(^|[\\/])supabase[\\/]migrations[\\/][^/\\]+\.sql$/i.test(target) && !skipped("db.migration-test-reminder")) {
       return {
         allowed: true,
         inject: true,
@@ -2751,7 +3590,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
         const prefix = String(s).replace(/\\/g, "/").replace(/\/+$/, "");
         return rel === prefix || rel.startsWith(prefix + "/");
       });
-      if (scope.length && !inScope) {
+      if (scope.length && !inScope && !skipped("post.outside-scope")) {
         return {
           allowed: true,
           inject: true,
@@ -2767,47 +3606,51 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     if (rule.phase !== "post" && rule.phase !== "result") continue;
     if (rule.target && rule.target !== normalizedCall.kind && rule.target !== "all") continue;
     // Evaluated in code above (git push + output only); its declarative pattern would match any mention.
-    if (rule.id === "git.gh007-noreply") continue;
+    if (rule.id === "git.gh007-noreply" || skipped(rule.id)) continue;
 
     if (rule.minOutputLength && String(normalizedCall.output || "").length > rule.minOutputLength) {
-      return {
+      return attachCwdLost({
         allowed: true,
         inject: true,
         ruleId: rule.id,
         context: rule.message || rule.description,
-      };
+      });
     }
 
     if (rule.pathPattern) {
       const target = normalizedCall.targetPath || normalizedCall.filePath || "";
       if (new RegExp(rule.pathPattern, "i").test(target)) {
-        return {
+        return attachCwdLost({
           allowed: true,
           inject: true,
           ruleId: rule.id,
           context: rule.message || rule.description,
-        };
+        });
       }
     }
 
     if (rule.pattern) {
       const text = `${normalizedCall.command || ""}\n${normalizedCall.output || ""}`;
       if (new RegExp(rule.pattern, "i").test(text)) {
-        return {
+        return attachCwdLost({
           allowed: true,
           inject: true,
           ruleId: rule.id,
           context: rule.message || rule.description,
-        };
+        });
       }
     }
   }
 
-  // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
-  const nativeRead = evaluateNativeRead(normalizedCall, repoRoot);
-  if (nativeRead) return nativeRead;
+  // 4. Claude Code shell command with the absolute repo/workdir path (once per session; observe -> telemetry only)
+  const workdirAbs = evaluateWorkdirAbs(normalizedCall, repoRoot, rules);
+  if (workdirAbs) return attachCwdLost(workdirAbs);
 
-  return { allowed: true, inject: false };
+  // 5. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
+  const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
+  if (nativeRead) return attachCwdLost(nativeRead);
+
+  return attachCwdLost({ allowed: true, inject: false });
 }
 
 const NATIVE_READ_MSG =
@@ -2933,11 +3776,14 @@ function claimSessionMarker(name, normalizedCall, repoRoot) {
   }
 }
 
-/** remediate.native-read: Claude Code only (post injection), at most once per session. */
-function evaluateNativeRead(normalizedCall, repoRoot) {
+/** remediate.native-read: Claude Code only (post injection), at most once per session (unless in observe). */
+function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code") return null;
   const kind = classifyNativeRead(normalizedCall.command, repoRoot, normalizedCall.cwd);
-  if (!kind || !claimSessionMarker("native-read", normalizedCall, repoRoot)) return null;
+  if (!kind || skipped("remediate.native-read")) return null;
+  if (ruleMode("remediate.native-read", rules) !== "observe" && !claimSessionMarker("native-read", normalizedCall, repoRoot)) {
+    return null;
+  }
   return {
     allowed: true,
     inject: true,
@@ -2946,22 +3792,240 @@ function evaluateNativeRead(normalizedCall, repoRoot) {
   };
 }
 
+/** True when the shell command carries the absolute repo root or Multica workdir (`path.dirname(repoRoot)`). */
+export function hasAbsoluteWorkdirPath(command, repoRoot) {
+  const cmd = String(command || "");
+  if (!cmd || !repoRoot) return false;
+  const rel = relativizeForTelemetry(cmd, repoRoot);
+  const count = (s, token) => s.split(token).length - 1;
+  return ["<repo>", "<workdir>"].some((token) => count(rel, token) > count(cmd, token));
+}
+
+/** remediate.workdir-abs: Claude Code only (post injection), at most once per session (observe: telemetry only). */
+function evaluateWorkdirAbs(normalizedCall, repoRoot, rules) {
+  if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code" || skipped("remediate.workdir-abs")) return null;
+  if (!hasAbsoluteWorkdirPath(normalizedCall.command, repoRoot)) return null;
+  const rule = rules.find((r) => r.id === "remediate.workdir-abs");
+  if (!rule) return null;
+  if (ruleMode(rule.id, rules) !== "observe" && !claimSessionMarker("workdir-abs", normalizedCall, repoRoot)) return null;
+  return { allowed: true, inject: true, ruleId: "remediate.workdir-abs", context: rule.message || rule.description };
+}
+
+
+export const CIRCUIT_BREAKER_THRESHOLD = 3;
+export const CIRCUIT_BREAKER_WINDOW_MS = 10 * 60 * 1000;
+const CIRCUIT_BREAKER_MAX_TIMESTAMPS = 20;
+
+/** Returns a concrete alternative command suggestion for a repeatedly blocked ruleId. */
+export function suggestCircuitBreakerCommand(ruleId, normalizedCall, repoRoot = "") {
+  const rawTarget = normalizedCall?.filePath || normalizedCall?.targetPath || "";
+  const relTarget = rawTarget
+    ? (repoRoot && path.isAbsolute(rawTarget)
+        ? path.relative(repoRoot, rawTarget).replace(/\\/g, "/")
+        : String(rawTarget).replace(/\\/g, "/"))
+    : "<ruta>";
+
+  switch (ruleId) {
+    case "read.oversize":
+      return `Read ${relTarget} offset=1 limit=200`;
+    case "shell.oversize-cat":
+      return `rg -n "<patron>" ${relTarget} && sed -n '1,200p' ${relTarget}`;
+    case "multica.comment-bounded":
+      return "multica issue comment list <id> --roots-only --summary --compact --output json";
+    case "multica.issue-bounded":
+      return "multica issue list --limit 15 --output json";
+    case "multica.search-bounded":
+      return 'multica issue search "<query>" --limit 15 --output json';
+    case "shell.polling":
+      return "node harness-kit/core/scripts/harness-pr-status.mjs <pr> --wait-checks";
+    case "fs.bloatware":
+    case "shell.cat-lockfile":
+      return 'rg -n "<dependencia>" package.json';
+    case "harness.agents-render":
+    case "write.generated":
+      return "Edit harness/*.md and run: node harness-kit/core/scripts/harness-render.mjs";
+    case "pr.requires-seal":
+      return 'node harness-kit/core/scripts/harness-ship.mjs --title "<titulo>" --body-file <ruta>';
+    case "pr.merge-check":
+      return "node harness-kit/core/scripts/harness-merge-check.mjs <pr>";
+    case "db.append-only":
+      return "Create a new append-only migration in supabase/migrations/<timestamp>_<slug>.sql";
+    default:
+      return `Change approach instead of repeating [${ruleId}]; follow the rule's recommended command.`;
+  }
+}
+
+/** Resolves the per-session circuit-breaker state file (`breaker-<session>.json`) in the telemetry directory. */
+export function resolveBreakerPath(normalizedCall, repoRoot, telemetryDir = "", explicitSession = "") {
+  const session = explicitSession || resolveSession(normalizedCall?.raw);
+  const safeSession = String(session || "unknown").replace(/[^\w.-]/g, "_").slice(0, 120);
+  const dir = telemetryDir || resolveTelemetryDir(repoRoot);
+  return { dir, session, safeSession, filePath: path.join(dir, `breaker-${safeSession}.json`) };
+}
+
+/**
+ * Records a PreToolUse block for `(session, blockedRuleId)` in an atomic per-session file
+ * (`breaker-<session>.json`, fail-open, <5 ms, NEVER reads `events.jsonl`).
+ * Trips `guard.circuit-breaker` when the same `(session, ruleId)` reaches `>= threshold` (default 3)
+ * blocks within `windowMs` (default 10 min).
+ */
+export function evaluateCircuitBreaker(normalizedCall, blockedRuleId, options = {}) {
+  if (!blockedRuleId) return null;
+  const repoRoot = options.repoRoot || findRepoRoot();
+  const rules = options.rules || loadRules({ repoRoot });
+  const { dir, session, safeSession, filePath } = resolveBreakerPath(
+    normalizedCall,
+    repoRoot,
+    options.telemetryDir,
+    options.session,
+  );
+  if (!session || session === "unknown") return null;
+
+  const cbRule = (Array.isArray(rules) ? rules : []).find((r) => r && r.id === "guard.circuit-breaker");
+  const threshold = Number(options.threshold ?? cbRule?.threshold ?? CIRCUIT_BREAKER_THRESHOLD);
+  const windowMs = Number(options.windowMs ?? cbRule?.windowMs ?? CIRCUIT_BREAKER_WINDOW_MS);
+  const nowMs =
+    options.now instanceof Date
+      ? options.now.getTime()
+      : typeof options.now === "number"
+        ? options.now
+        : Date.now();
+
+  let tmpPath = "";
+  try {
+    mkdirSync(dir, { recursive: true });
+    let state = { v: 1, session, rules: {} };
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, "utf8"));
+        if (parsed && typeof parsed === "object" && parsed.rules && typeof parsed.rules === "object") {
+          state = { v: 1, session, rules: { ...parsed.rules } };
+        }
+      } catch {
+        // Corrupted breaker file: fail-open and reset cleanly.
+        state = { v: 1, session, rules: {} };
+      }
+    }
+
+    const cutoff = nowMs - windowMs;
+    const cleanedRules = {};
+    for (const [rId, list] of Object.entries(state.rules)) {
+      if (!Array.isArray(list)) continue;
+      const recent = list.filter((ts) => typeof ts === "number" && ts >= cutoff && ts <= nowMs + 60_000);
+      if (recent.length > 0) cleanedRules[rId] = recent.slice(-CIRCUIT_BREAKER_MAX_TIMESTAMPS);
+    }
+
+    const updated = [...(cleanedRules[blockedRuleId] || []), nowMs].slice(-CIRCUIT_BREAKER_MAX_TIMESTAMPS);
+    cleanedRules[blockedRuleId] = updated;
+    state.rules = cleanedRules;
+
+    tmpPath = path.join(dir, `breaker-${safeSession}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`);
+    writeFileSync(tmpPath, JSON.stringify(state) + "\n", "utf8");
+    renameSync(tmpPath, filePath);
+    tmpPath = "";
+
+    const count = updated.length;
+    if (count < threshold) {
+      return { triggered: false, count, threshold, windowMs, filePath };
+    }
+
+    const mode = ruleMode("guard.circuit-breaker", rules);
+    const suggestion = suggestCircuitBreakerCommand(blockedRuleId, normalizedCall, repoRoot);
+    return {
+      triggered: true,
+      ruleId: "guard.circuit-breaker",
+      blockedRule: blockedRuleId,
+      count,
+      threshold,
+      windowMs,
+      mode,
+      suggestion,
+      filePath,
+      ...(mode === "observe" ? { observe: true } : {}),
+    };
+  } catch {
+    if (tmpPath) {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {}
+    }
+    return null;
+  }
+}
+
+/** True when a result acts on the call (blocks it, injects post context, or rewrites the command). */
+function acts(result) {
+  return result?.allowed === false || result?.inject === true || Boolean(result?.rewrite);
+}
+
 /**
  * Main evaluation entry point.
+ * Rules in `mode: "observe"` never act: their hit is recorded and the call is re-evaluated skipping
+ * them, so an `observe` rule never shadows a later `enforce` rule on the same call (e.g. `cat .env`).
  * @param {object} normalizedCall Output of normalize(payload)
  * @param {object} [options]
- * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string }}
+ * @returns {{ allowed: boolean, reason?: string, ruleId?: string, inject?: boolean, context?: string, observe?: boolean, observed?: string[], circuitBreaker?: object }}
  */
 export function evaluateRules(normalizedCall, options = {}) {
   const repoRoot = options.repoRoot || findRepoRoot();
+  const rules = loadRules({ repoRoot, rules: options.rules });
+  const previous = observeSkip;
+  observeSkip = new Set();
+  const finalize = (res) => {
+    const isPre = normalizedCall?.phase !== "post" && normalizedCall?.phase !== "result";
+    if (!isPre || res?.allowed !== false || !res?.ruleId) return res;
+    const cb = evaluateCircuitBreaker(normalizedCall, res.ruleId, {
+      repoRoot,
+      rules,
+      now: options.now,
+      telemetryDir: options.telemetryDir,
+    });
+    if (!cb || !cb.triggered) return res;
+    const out = { ...res, circuitBreaker: cb };
+    if (cb.mode === "observe") {
+      const existingObserved = Array.isArray(out.observed) ? out.observed : [];
+      out.observed = [...new Set([...existingObserved, "guard.circuit-breaker"])];
+    } else if (cb.suggestion) {
+      out.reason = `${out.reason || ""}\n[guard.circuit-breaker] ${cb.count} bloqueos en <10 min (${cb.blockedRule}). Sugerencia: ${cb.suggestion}`;
+    }
+    return out;
+  };
+  try {
+    let first = null;
+    for (;;) {
+      const result = evaluateOnce(normalizedCall, options, repoRoot);
+      const id = result?.ruleId;
+      if (!acts(result) || ruleMode(id, rules) !== "observe" || observeSkip.has(id)) {
+        if (!first) return finalize(result);
+        const observed = [...observeSkip];
+        if (acts(result)) return finalize({ ...result, observed });
+        return {
+          allowed: true,
+          inject: false,
+          observe: true,
+          ruleId: first.ruleId,
+          reason: first.reason || first.context,
+          observed,
+          ...(result?.cwdLost || first?.cwdLost ? { cwdLost: true } : {}),
+        };
+      }
+      first ??= result;
+      observeSkip.add(id);
+    }
+  } finally {
+    observeSkip = previous;
+  }
+}
 
+/** One evaluation pass (honours the current `observeSkip` set). */
+function evaluateOnce(normalizedCall, options, repoRoot) {
   if (normalizedCall.phase === "post" || normalizedCall.phase === "result") {
     return evaluatePost(normalizedCall, options, repoRoot);
   }
 
   switch (normalizedCall.kind) {
     case "shell":
-      return evaluateShell(normalizedCall, repoRoot);
+      return evaluateShell(normalizedCall, repoRoot, 0, options);
     case "read":
       return evaluateRead(normalizedCall, options, repoRoot);
     case "read_many":

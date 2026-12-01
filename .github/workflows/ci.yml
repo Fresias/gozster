@@ -105,6 +105,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -112,11 +114,117 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Claim check (anti-skip / anti-sleep)
+        run: node harness-kit/core/scripts/harness-claim-check.mjs --mode warn --base origin/${{ github.base_ref || 'develop' }}
+
       - name: Clean install dependencies
         run: npm ci
 
       - name: Run unit & harness tests (Vitest)
         run: npx vitest run --project unit --project harness
+
+  e2e-smoke:
+    name: E2E Smoke (selective, warn)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect changes in e2e_paths (git diff)
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execFileSync } = require("child_process");
+
+            const cfg = JSON.parse(fs.readFileSync("harness/project.json", "utf8"));
+            const paths = Array.isArray(cfg.e2e_paths) ? cfg.e2e_paths : ["src/app/", "src/components/", "src/store/", "tests/e2e/"];
+            const runGit = (args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { encoding: "utf8" });
+
+            let diffArgs;
+            if (process.env.EVENT_NAME === "pull_request" && process.env.BASE_REF) {
+              diffArgs = ["diff", "--name-only", `origin/${process.env.BASE_REF}...HEAD`];
+            } else if (process.env.BEFORE_SHA && !/^0+$/.test(process.env.BEFORE_SHA)) {
+              diffArgs = ["diff", "--name-only", `${process.env.BEFORE_SHA}...HEAD`];
+            } else {
+              diffArgs = ["diff", "--name-only", "HEAD~1", "HEAD"];
+            }
+
+            let out = "";
+            try { out = runGit(diffArgs); } catch {}
+            const files = out.split(/\r?\n/).map((l) => l.trim().replace(/\\/g, "/")).filter(Boolean);
+            const matched = files.filter((f) =>
+              paths.some((p) => {
+                const clean = String(p).replace(/\\/g, "/").replace(/^\.\//, "");
+                return f === clean.replace(/\/$/, "") || f.startsWith(clean.endsWith("/") ? clean : `${clean}/`);
+              })
+            );
+            const shouldRun = matched.length > 0;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `should_run=${shouldRun}\n`);
+            console.log(`e2e_paths matched (${matched.length}): ${matched.slice(0, 10).join(", ") || "(none)"}`);
+          '
+
+      - name: Setup Node.js
+        if: steps.changes.outputs.should_run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Clean install dependencies
+        if: steps.changes.outputs.should_run == 'true'
+        run: npm ci
+
+      - name: Restore Playwright Chromium cache
+        if: steps.changes.outputs.should_run == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        if: steps.changes.outputs.should_run == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Restore Next.js cache
+        if: steps.changes.outputs.should_run == 'true'
+        uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: next-cache-e2e-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**') }}
+          restore-keys: |
+            next-cache-e2e-${{ hashFiles('package-lock.json') }}-
+            next-cache-${{ hashFiles('package-lock.json') }}-
+
+      - name: Build Next.js for E2E stub
+        if: steps.changes.outputs.should_run == 'true'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: e2e-anon-key
+        run: npm run build
+
+      - name: Run Playwright @smoke (warn mode)
+        id: smoke
+        if: steps.changes.outputs.should_run == 'true'
+        continue-on-error: true
+        env:
+          E2E_SERVER: start
+          E2E_STUB_URL: http://localhost:54321
+        run: npx playwright test --project desktop --grep @smoke
+
+      - name: Emit warning on E2E smoke failure
+        if: steps.changes.outputs.should_run == 'true' && steps.smoke.outcome == 'failure'
+        run: echo "::warning title=E2E Smoke (warn)::Playwright @smoke failed in warn mode (non-blocking during L-003 calibration)."
 
   verify:
     name: Typecheck, Lint & Test

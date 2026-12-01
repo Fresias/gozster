@@ -60,7 +60,8 @@ const entre = (rng: () => number, min: number, max: number) => min + Math.floor(
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const inicioDia = (d: Date) => {
+/** [año, mes (1..12), día] del calendario civil de America/Argentina/Buenos_Aires. */
+const partesFechaAr = (d: Date): [number, number, number] => {
   const [anio, mes, dia] = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Argentina/Buenos_Aires",
     year: "numeric",
@@ -70,12 +71,24 @@ const inicioDia = (d: Date) => {
     .format(d)
     .split("-")
     .map(Number);
-  return new Date(anio!, mes! - 1, dia!);
+  return [anio!, mes!, dia!];
 };
-const mismoMes = (iso: string, ref: Date) => {
-  const d = new Date(iso);
-  return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
+const inicioDia = (d: Date) => {
+  const [anio, mes, dia] = partesFechaAr(d);
+  return new Date(anio, mes - 1, dia);
 };
+/** Fecha civil AR "YYYY-MM-DD" de un instante ISO o Date (una fecha "YYYY-MM-DD" se preserva tal cual). */
+const fechaArIso = (isoOrDate: string | Date) => {
+  if (typeof isoOrDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)) return isoOrDate;
+  const [anio, mes, dia] = partesFechaAr(new Date(isoOrDate));
+  return `${anio}-${pad(mes)}-${pad(dia)}`;
+};
+/**
+ * Instante ISO del día civil `d` (construido con año/mes/día locales) a la `hora` de Argentina
+ * (UTC-3 fijo, sin horario de verano): no corre de día/mes/año aunque el proceso esté en UTC.
+ */
+const isoAr = (d: Date, hora = 0) =>
+  new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), hora + 3)).toISOString();
 
 type Arquetipo = "CONSTANTE" | "IRREGULAR" | "AUSENCIA" | "ABANDONO";
 
@@ -242,7 +255,7 @@ export function generarDemoGimnasio(base: DemoGimnasioBase, ahora: Date): DemoGi
   const hoy = inicioDia(ahora);
   const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
   const haceDias = (n: number) => new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - n);
-  const isoHace = (n: number, hora = 9) => new Date(haceDias(n).getTime() + hora * 3_600_000).toISOString();
+  const isoHace = (n: number, hora = 9) => isoAr(haceDias(n), hora);
   const dentroDelMes = (n: number) => (haceDias(n) < inicioMes ? inicioMes : haceDias(n));
   const diaDelMes = (dia: number, mesesDesdeHoy: number) =>
     new Date(hoy.getFullYear(), hoy.getMonth() + mesesDesdeHoy, dia);
@@ -303,7 +316,7 @@ export function generarDemoGimnasio(base: DemoGimnasioBase, ahora: Date): DemoGi
       fecha_baja: fechaBaja,
       fecha_vencimiento_cuota: baja ? ymd(haceDias(f.bajaHace!)) : ymd(cuota),
       ultimo_entreno_at: ultimoEntreno,
-      created_at: creado.toISOString(),
+      created_at: isoAr(creado),
       updated_at: ultimoEntreno,
     });
     meta.set(id, {
@@ -352,7 +365,7 @@ export function generarDemoGimnasio(base: DemoGimnasioBase, ahora: Date): DemoGi
   // El inicio de las contrataciones base sigue al alta del perfil (copia: no se muta el export original).
   const contrataciones: Contratacion[] = base.contrataciones.map((c) => {
     const alta = alumnos.find((a) => a.id === c.alumno_id)?.created_at;
-    return alta ? { ...c, fecha_inicio: ymd(new Date(alta)) } : c;
+    return alta ? { ...c, fecha_inicio: fechaArIso(alta) } : c;
   });
   const pagos: Pago[] = [];
   alumnos.forEach((a, i) => {
@@ -374,7 +387,7 @@ export function generarDemoGimnasio(base: DemoGimnasioBase, ahora: Date): DemoGi
         plan_membresia_id: plan.id,
         actividad: plan.cantidad_actividades > 1 ? null : "FUNCIONAL",
         dia_vencimiento: m.dia,
-        fecha_inicio: ymd(new Date(a.created_at)),
+        fecha_inicio: fechaArIso(a.created_at),
         fecha_fin: fin,
         estado: diasHastaFin < 0 ? "VENCIDA" : diasHastaFin <= 3 ? "POR_VENCER" : "VIGENTE",
         dias_aviso_previo: 5,
@@ -389,7 +402,7 @@ export function generarDemoGimnasio(base: DemoGimnasioBase, ahora: Date): DemoGi
       const diaPago = m.altaHace !== undefined
         ? inicioDia(new Date(a.created_at))
         : new Date(hoy.getFullYear(), hoy.getMonth(), Math.min(contrato.dia_vencimiento, hoy.getDate()));
-      const iso = new Date(diaPago.getTime() + 11 * 3_600_000).toISOString();
+      const iso = isoAr(diaPago, 11);
       pagos.push({
         id: `demo-pago-${a.id}`,
         contratacion_id: contrato.id,

@@ -62,7 +62,7 @@ const CORS = {
   "access-control-allow-methods": "*",
 };
 
-test.describe("Auth · RBAC · cambio obligatorio de contraseña (GOZS-818)", () => {
+test.describe("@smoke Auth · RBAC · cambio obligatorio de contraseña (GOZS-818)", () => {
   test.afterEach(async ({ page }) => {
     await page.request.delete(`${STUB_URL}/__e2e/fixtures`);
   });

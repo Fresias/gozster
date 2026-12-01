@@ -73,6 +73,8 @@ function run(argv: string[], deps: Record<string, unknown>) {
     project: PROJECT,
     now: () => NOW,
     statMtimeMs: () => NOW - 60_000,
+    // Hermetic: never the real Multica CLI / agents cache (GOZS-992 adds the Agentes section).
+    loadAgents: () => ({ cached: true, cached_at: "T", agents: [{ id: "a-1", name: "qa-eng" }] }),
     writeStdout: (s: string) => (out += s),
     writeStderr: (s: string) => (err += s),
     ...deps,
@@ -167,7 +169,8 @@ describe("GOZS-782: harness-context.mjs", () => {
       runPrStatus: async () => ({ exitCode: 1, data: null, text: "", stderr: "no pull requests found" }),
     });
     const obj = JSON.parse(res.out);
-    expect(Object.keys(obj)).toEqual(["rama", "issue", "pr", "lecciones", "migraciones", "scope"]);
+    expect(Object.keys(obj)).toEqual(["rama", "issue", "pr", "lecciones", "migraciones", "scope", "agentes"]);
+    expect(obj.agentes.lines).toEqual(["1 [caché T]: qa-eng → a-1"]);
     expect(obj.issue.key).toBe("GOZS-701");
     expect(obj.pr.status).toBe("none");
     expect(obj.migraciones.latest).toBe("20261120000000_b.sql");
