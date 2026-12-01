@@ -115,8 +115,12 @@ export function calcularPeriodoMesEnCurso(ahora: Date = new Date()): PeriodoKpis
   const p_hasta = hoyIso;
 
   // Mes previo completo (para el label de comparación)
-  const mesAnterior = new Date(anio, mes - 2, 1);
-  const mesAnteriorLabel = new Intl.DateTimeFormat("es-AR", { month: "short" }).format(mesAnterior);
+  // Día 15 del mes previo en UTC: inmune a la TZ del proceso y al cruce de año (ene → "dic").
+  const mesAnterior = new Date(Date.UTC(anio, mes - 2, 15));
+  const mesAnteriorLabel = new Intl.DateTimeFormat("es-AR", {
+    month: "short",
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(mesAnterior);
 
   return { p_desde, p_hasta, mesAnteriorLabel };
 }
