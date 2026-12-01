@@ -375,6 +375,8 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   if (cmdLen !== null) event.cmdLen = cmdLen;
   // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
   if (Array.isArray(result?.observed) && result.observed.length) event.observed = result.observed.slice(0, 8);
+  // shell.redundant-cd applied (L-003 #7): the command ran without its redundant `cd <dir>` prefix.
+  if (result?.allowed !== false && result?.rewrite) event.rewrite = true;
 
   const isPost = normalized?.phase === "post" || normalized?.phase === "result";
   if (!isPost && kind === "shell" && normalized?.command) {

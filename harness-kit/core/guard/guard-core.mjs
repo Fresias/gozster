@@ -19,7 +19,7 @@ import {
   parseHeredocs,
   skipCommandWrappers,
 } from "./heredoc.mjs";
-import { resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
+import { relativizeForTelemetry, resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -2720,8 +2720,163 @@ export function detectGhPrCommands(rawCmd, depth = 0) {
   return matches;
 }
 
+/**
+ * Commands in real command position (L-003 #7): clauses split like `shell.polling`, data heredocs
+ * stripped, leading control keywords / `VAR=x` / PowerShell `$x =` peeled. Quoted text is never a command.
+ */
+function commandPositionClauses(cmd) {
+  const out = [];
+  for (const clause of splitPollingClauses(stripHeredocBodies(String(cmd || "")))) {
+    const tokens = tokenizeShellSegment(clause);
+    let idx = 0;
+    while (idx < tokens.length) {
+      const t = tokens[idx];
+      if (CLAUSE_PREFIX_KEYWORDS.has(t.toLowerCase()) || /^[A-Za-z_]\w*=/.test(t)) idx++;
+      else if (/^\$[A-Za-z_][\w:]*$/.test(t) && tokens[idx + 1] === "=") idx += 2;
+      else break;
+    }
+    if (idx < tokens.length) out.push(tokens.slice(idx));
+  }
+  return out;
+}
+
+/** First `n` positional (non-flag) arguments, lower-cased; `valueFlags` consume the next token. */
+function positionalArgs(args, n, valueFlags = new Set()) {
+  const pos = [];
+  for (let i = 0; i < args.length && pos.length < n; i++) {
+    const a = args[i];
+    if (valueFlags.has(a)) {
+      i++;
+      continue;
+    }
+    if (a.startsWith("-")) continue;
+    pos.push(a.toLowerCase());
+  }
+  return pos;
+}
+
+/** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included). */
+function multicaInvocations(cmd) {
+  return commandPositionClauses(cmd)
+    .filter((t) => programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0]))
+    .map((t) => positionalArgs(t.slice(1), 3));
+}
+
+const MULTICA_CTX = "node harness-kit/adapters/multica/scripts/multica-ctx.mjs";
+
+/** `multica.agent-list` (all runtimes) and `multica.prefer-ctx` (Antigravity only): point to the cached/bounded helper. */
+function evaluateMulticaHelpers(call) {
+  const invocations = multicaInvocations(call.command);
+  if (!invocations.length) return null;
+  if (!skipped("multica.agent-list") && invocations.some((p) => p[0] === "agent" && p[1] === "list")) {
+    return {
+      allowed: false,
+      ruleId: "multica.agent-list",
+      reason: `Usá \`${MULTICA_CTX} --agents\` (lista compacta cacheada 24 h) en lugar de \`multica agent list\`.`,
+    };
+  }
+  if (call.runtime === "antigravity" && !skipped("multica.prefer-ctx")) {
+    const raw = invocations.find(
+      (p) => p[0] === "issue" && (p[1] === "get" || p[1] === "children" || (p[1] === "comment" && p[2] === "list")),
+    );
+    if (raw) {
+      return {
+        allowed: false,
+        ruleId: "multica.prefer-ctx",
+        reason: `Usá \`${MULTICA_CTX} <ISSUE>\`: issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado).`,
+      };
+    }
+  }
+  return null;
+}
+
+/** Leading `cd <dir> &&` / `Set-Location <dir>;` with a plain directory name, and the rest of the command. */
+const REDUNDANT_CD_RE = /^\s*(?:cd|Set-Location)\s+(["']?)([\w.-]+)\1\s*(?:&&|;)\s*(\S[\s\S]*)$/i;
+
+/** Effective cwd of a shell call (Antigravity `run_command` carries its own `Cwd`). */
+function shellCwd(call) {
+  const agyCwd = call.runtime === "antigravity" ? call.raw?.toolCall?.args?.Cwd : "";
+  return String(agyCwd || call.cwd || "");
+}
+
+/**
+ * `shell.redundant-cd` (Claude Code `updatedInput` / Antigravity `overwrite`, 0 extra calls): the only rewrite.
+ * Strictly when the command starts with `cd <dir> &&` (or `Set-Location <dir>;`), `basename(cwd) === <dir>`
+ * and `<cwd>/<dir>` does not exist: drops only that prefix and lets the rest run.
+ */
+function evaluateRedundantCd(call) {
+  if ((call.runtime !== "claude-code" && call.runtime !== "antigravity") || skipped("shell.redundant-cd")) return null;
+  const m = String(call.command || "").match(REDUNDANT_CD_RE);
+  const cwd = shellCwd(call);
+  if (!m || !cwd || m[2] === "." || m[2] === "..") return null;
+  const same = process.platform === "win32" ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
+  if (!same(path.basename(path.resolve(cwd)), m[2]) || existsSync(path.join(cwd, m[2]))) return null;
+  return {
+    allowed: true,
+    ruleId: "shell.redundant-cd",
+    rewrite: { command: m[3] },
+    reason: `Ya estás en \`${m[2]}\` (el cwd persiste entre llamadas): se quitó el prefijo \`cd ${m[2]}\` y se ejecutó el resto.`,
+  };
+}
+
+/** Native-tool hint for a pure Bash read: `Read <file>` for cat/head/tail/sed -n, `Grep` for grep/rg. */
+function nativeReadHint(command) {
+  const tokens = tokenizeShellSegment(firstPipelineOf(String(command || ""))[0] || "");
+  const bin = programBaseName(tokens[0] || "");
+  if (bin === "grep" || bin === "rg") return "`Grep` (o `Glob`)";
+  const file = tokens.slice(1).filter((t) => !t.startsWith("-") && !/^\d+(,\d+)?p?$/.test(t)).pop();
+  return file ? `\`Read ${file}\` con offset/limit` : "`Read` con offset/limit";
+}
+
+/**
+ * `shell.native-read` (Claude Code only, PreToolUse): pure Bash reads of repo files (classifyNativeRead === "read":
+ * no non-limiter pipes, no heredoc writes). In enforce it blocks only the FIRST pure read per session; the rest of
+ * the session falls back to the post hint `remediate.native-read`. Observe never writes the marker.
+ */
+function evaluateNativeReadPre(call, repoRoot, options) {
+  if (call.runtime !== "claude-code" || skipped("shell.native-read")) return null;
+  if (classifyNativeRead(call.command, repoRoot, call.cwd) !== "read") return null;
+  const rules = loadRules({ repoRoot, rules: options.rules });
+  if (ruleMode("shell.native-read", rules) !== "observe" && !claimSessionMarker("native-read-pre", call, repoRoot)) {
+    return null;
+  }
+  return {
+    allowed: false,
+    ruleId: "shell.native-read",
+    reason: `Usá ${nativeReadHint(call.command)} en lugar de leer por Bash (solo se bloquea la primera lectura pura de la sesión).`,
+  };
+}
+
+const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
+
+/** `gh.prefer-pr-status` (all runtimes): `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs. */
+function evaluatePreferPrStatus(call) {
+  if (skipped("gh.prefer-pr-status")) return null;
+  for (const tokens of commandPositionClauses(call.command)) {
+    if (programBaseName(tokens[0]) !== "gh") continue;
+    const pos = positionalArgs(tokens.slice(1), 3, GH_VALUE_FLAGS);
+    if (pos[0] !== "pr" || (pos[1] !== "view" && pos[1] !== "checks")) continue;
+    return {
+      allowed: false,
+      ruleId: "gh.prefer-pr-status",
+      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\`: sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
+    };
+  }
+  return null;
+}
+
+/** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
+function evaluateEfficiency(call, repoRoot, options = {}) {
+  return (
+    evaluateMulticaHelpers(call) ||
+    evaluatePreferPrStatus(call) ||
+    evaluateNativeReadPre(call, repoRoot, options) ||
+    evaluateRedundantCd(call)
+  );
+}
+
 /** Evaluate shell commands. */
-function evaluateShell(call, repoRoot, depth = 0) {
+function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   const cmd = call.command || "";
   if (!cmd) return { allowed: true };
 
@@ -3218,6 +3373,13 @@ function evaluateShell(call, repoRoot, depth = 0) {
 
   // Active waits & polling (`shell.polling` block / `shell.wait` telemetry allow)
   const pollingResult = evaluateShellPolling(cmd);
+  if (pollingResult?.allowed === false) return pollingResult;
+
+  if (depth === 0) {
+    const efficiency = evaluateEfficiency(call, repoRoot, options);
+    if (efficiency) return efficiency;
+  }
+
   if (pollingResult) return pollingResult;
 
   return { allowed: true };
@@ -3391,9 +3553,16 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     }
 
     // cwd lost: only real cd/Set-Location errors on their own output line, and only where post injection exists.
+    // Once per known session (L-003 #7); observe never writes the marker.
     if (normalizedCall.runtime === "claude-code" && cwdLost && !skipped("remediate.cwd-lost")) {
       const rule = rules.find((r) => r.id === "remediate.cwd-lost");
-      if (rule) return attachCwdLost({ allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description });
+      const firstInSession =
+        ruleMode("remediate.cwd-lost", rules) === "observe" ||
+        resolveSession(normalizedCall.raw) === "unknown" ||
+        claimSessionMarker("cwd-lost", normalizedCall, repoRoot);
+      if (rule && firstInSession) {
+        return attachCwdLost({ allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description });
+      }
     }
   }
 
@@ -3473,7 +3642,11 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     }
   }
 
-  // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
+  // 4. Claude Code shell command with the absolute repo/workdir path (once per session; observe -> telemetry only)
+  const workdirAbs = evaluateWorkdirAbs(normalizedCall, repoRoot, rules);
+  if (workdirAbs) return attachCwdLost(workdirAbs);
+
+  // 5. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
   const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
   if (nativeRead) return attachCwdLost(nativeRead);
 
@@ -3619,9 +3792,28 @@ function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   };
 }
 
-/** True when a result acts on the call (blocks it, or injects post context). */
+/** True when the shell command carries the absolute repo root or Multica workdir (`path.dirname(repoRoot)`). */
+export function hasAbsoluteWorkdirPath(command, repoRoot) {
+  const cmd = String(command || "");
+  if (!cmd || !repoRoot) return false;
+  const rel = relativizeForTelemetry(cmd, repoRoot);
+  const count = (s, token) => s.split(token).length - 1;
+  return ["<repo>", "<workdir>"].some((token) => count(rel, token) > count(cmd, token));
+}
+
+/** remediate.workdir-abs: Claude Code only (post injection), at most once per session (observe: telemetry only). */
+function evaluateWorkdirAbs(normalizedCall, repoRoot, rules) {
+  if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code" || skipped("remediate.workdir-abs")) return null;
+  if (!hasAbsoluteWorkdirPath(normalizedCall.command, repoRoot)) return null;
+  const rule = rules.find((r) => r.id === "remediate.workdir-abs");
+  if (!rule) return null;
+  if (ruleMode(rule.id, rules) !== "observe" && !claimSessionMarker("workdir-abs", normalizedCall, repoRoot)) return null;
+  return { allowed: true, inject: true, ruleId: "remediate.workdir-abs", context: rule.message || rule.description };
+}
+
+/** True when a result acts on the call (blocks it, injects post context, or rewrites the command). */
 function acts(result) {
-  return result?.allowed === false || result?.inject === true;
+  return result?.allowed === false || result?.inject === true || Boolean(result?.rewrite);
 }
 
 /**
@@ -3672,7 +3864,7 @@ function evaluateOnce(normalizedCall, options, repoRoot) {
 
   switch (normalizedCall.kind) {
     case "shell":
-      return evaluateShell(normalizedCall, repoRoot);
+      return evaluateShell(normalizedCall, repoRoot, 0, options);
     case "read":
       return evaluateRead(normalizedCall, options, repoRoot);
     case "read_many":
