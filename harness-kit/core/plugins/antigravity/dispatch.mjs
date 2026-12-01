@@ -55,7 +55,7 @@ process.stdin.on("end", () => {
       if (repo) {
         if (installedKit) syncKit(repo, here);
         const prompt = typeof payload?.lastUserInput === "string" ? payload.lastUserInput : "";
-        const text = sessionContext(repo, { kitRoot: installedKit, cwd: sessionDir || repo, prompt });
+        const text = sessionContext(repo, { kitRoot: installedKit, cwd: sessionDir || repo, prompt, persistentCwd: false });
         if (text) out = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }) + "\n";
       }
     } catch {

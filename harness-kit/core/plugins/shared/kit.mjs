@@ -242,9 +242,13 @@ export function syncKit(repo, hooksDir, log = (line) => process.stderr.write(lin
 /**
  * SessionStart context for repo: cwd note + bounded `harness-context` output (branch, issue, PR, lessons, agents
  * from the 24 h cache). `kitRoot` is the kit to run (the installed copy of origin/main when present); `prompt` is the
- * user's last message, used to find the issue when the branch has no number. Fail-open: "" on any error or timeout.
+ * user's last message, used to find the issue when the branch has no number; `persistentCwd` differentiates shells
+ * that keep cwd across calls (Claude Code) from fresh-session runners (Antigravity). Fail-open: "" on error/timeout.
  */
-export function sessionContext(repo, { kitRoot = "", cwd = "", prompt = "", timeoutMs = SESSION_CONTEXT_TIMEOUT_MS } = {}) {
+export function sessionContext(
+  repo,
+  { kitRoot = "", cwd = "", prompt = "", persistentCwd = true, timeoutMs = SESSION_CONTEXT_TIMEOUT_MS } = {},
+) {
   try {
     const installed = kitRoot ? path.join(kitRoot, "core", "scripts", "harness-context.mjs") : "";
     const script = installed && existsSync(installed) ? installed : path.join(repo, CONTEXT_SCRIPT);
@@ -255,10 +259,16 @@ export function sessionContext(repo, { kitRoot = "", cwd = "", prompt = "", time
     const out = String(r.stdout || "").trim();
     if (r.error || r.status !== 0 || !out) return "";
     const here = cwd || repo;
+    const sameDir = path.resolve(here) === path.resolve(repo);
+    const repoName = path.basename(repo);
+    const cwdNote = persistentCwd
+      ? `La cwd del shell persiste entre llamadas: si ya estás en el repo, no antepongas \`cd ${repoName} &&\`.`
+      : sameDir
+        ? `Cada comando abre una sesión nueva en \`${here}\`.`
+        : `Cada comando abre una sesión nueva en \`${here}\`: en comandos del repo entra a \`${repoName}\` (\`Set-Location ${repoName};\` en PowerShell o \`cd ${repoName} &&\` en bash).`;
     const note =
-      `[harness SessionStart] cwd: ${here}${path.resolve(here) === path.resolve(repo) ? "" : ` | repo: ${repo}`}. ` +
-      `La cwd del shell persiste entre llamadas: ` +
-      `si ya estás en el repo, no antepongas \`cd ${path.basename(repo)} &&\`. Contexto inicial (no hace falta correr harness-context):`;
+      `[harness SessionStart] cwd: ${here}${sameDir ? "" : ` | repo: ${repo}`}. ` +
+      `${cwdNote} Contexto inicial (no hace falta correr harness-context):`;
     const text = `${note}\n${out}`;
     return text.length > SESSION_CONTEXT_MAX_CHARS ? `${text.slice(0, SESSION_CONTEXT_MAX_CHARS - 1)}…` : text;
   } catch {

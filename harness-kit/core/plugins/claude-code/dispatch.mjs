@@ -42,7 +42,7 @@ process.stdin.on("end", () => {
       const repo = resolveRepo(payload?.cwd);
       if (repo) {
         if (installedKit) syncKit(repo, here);
-        const additionalContext = sessionContext(repo, { kitRoot: installedKit, cwd: payload?.cwd || repo });
+        const additionalContext = sessionContext(repo, { kitRoot: installedKit, cwd: payload?.cwd || repo, persistentCwd: true });
         if (additionalContext) {
           process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }) + "\n");
         }
