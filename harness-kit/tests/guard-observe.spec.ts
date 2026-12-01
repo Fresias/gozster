@@ -76,6 +76,13 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
         "gh.prefer-pr-status",
         "shell.redundant-cd",
         "guard.circuit-breaker",
+        // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
+        "pr.graphql-mutation",
+        "pr.api-full-url",
+        "shell.pwsh-indirect-invoke",
+        "shell.interpreter-evasion",
+        "shell.runtime-rmtree",
+        "shell.pwsh-herestring-eval",
       ].sort(),
     );
   });

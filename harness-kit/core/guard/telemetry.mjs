@@ -13,6 +13,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compactDataHeredocs } from "./heredoc.mjs";
+import { classifyNativeRead, isCwdLostOutput } from "./guard-core.mjs";
 
 export const TELEMETRY_SCHEMA = 3;
 export const CMD_MAX = 1000;
@@ -374,6 +375,16 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   if (cmdLen !== null) event.cmdLen = cmdLen;
   // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
   if (Array.isArray(result?.observed) && result.observed.length) event.observed = result.observed.slice(0, 8);
+  // shell.redundant-cd applied (L-003 #7): the command ran without its redundant `cd <dir>` prefix.
+  if (result?.allowed !== false && result?.rewrite) event.rewrite = true;
+
+  const isPost = normalized?.phase === "post" || normalized?.phase === "result";
+  if (!isPost && kind === "shell" && normalized?.command) {
+    try {
+      const nr = classifyNativeRead(normalized.command, repoRoot || "<repo>", normalized?.cwd || repoRoot || "<repo>");
+      if (nr === "read" || nr === "edit") event.nr = nr;
+    } catch {}
+  }
 
   if (kind === "read") {
     if (typeof normalized?.startLine === "number") event.start = normalized.startLine;
@@ -398,11 +409,14 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     "";
   if (callId) event.id = String(callId);
 
-  if (normalized?.phase === "post" || normalized?.phase === "result") {
+  if (isPost) {
     if (typeof normalized?.ok === "boolean") {
       event.ok = normalized.ok;
     } else {
       event.ok = true;
+    }
+    if (result?.cwdLost === true || (kind === "shell" && isCwdLostOutput(normalized?.output))) {
+      event.cwdLost = true;
     }
   }
 
