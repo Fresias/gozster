@@ -29,11 +29,7 @@ function runBash(scriptPath: string, args: string[], cwd: string, envExtra: Reco
   const res = spawnSync(resolveBash(), [scriptPath, ...args], {
     cwd,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      HARNESS_TELEMETRY: "0",
-      ...envExtra,
-    },
+    env: { ...process.env, HARNESS_TELEMETRY: "0", ...envExtra },
   });
   return {
     code: res.status ?? 1,
