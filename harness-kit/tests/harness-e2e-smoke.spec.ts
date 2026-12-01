@@ -83,10 +83,10 @@ describe("GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start)",
     expect(servers).toHaveLength(2);
 
     const [stubServer, appServer] = servers;
-    expect(stubServer.url).toBe("http://localhost:54399/health");
-    expect(stubServer.env?.STUB_PORT).toBe("54399");
-    expect(appServer.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54399");
-    expect(appServer.command).toBe("npx next dev -p 3100");
+    expect(stubServer?.url).toBe("http://localhost:54399/health");
+    expect(stubServer?.env?.STUB_PORT).toBe("54399");
+    expect(appServer?.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54399");
+    expect(appServer?.command).toBe("npx next dev -p 3100");
   });
 
   it("GIVEN STUB_PORT=54388 sin E2E_STUB_URL WHEN createPlaywrightConfig THEN el stub y NEXT_PUBLIC_SUPABASE_URL usan el puerto 54388", () => {
@@ -94,9 +94,9 @@ describe("GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start)",
     const [stubServer, appServer] = Array.isArray(cfg.webServer) ? cfg.webServer : [];
 
     expect(resolveStubEndpoint({ STUB_PORT: "54388" })).toEqual({ port: 54388, origin: "http://localhost:54388" });
-    expect(stubServer.url).toBe("http://localhost:54388/health");
-    expect(stubServer.env?.STUB_PORT).toBe("54388");
-    expect(appServer.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54388");
+    expect(stubServer?.url).toBe("http://localhost:54388/health");
+    expect(stubServer?.env?.STUB_PORT).toBe("54388");
+    expect(appServer?.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54388");
   });
 
   it("GIVEN env vacío WHEN createPlaywrightConfig THEN usa defaults 54321 y 3100 con next dev y retries: 0", () => {
@@ -105,10 +105,10 @@ describe("GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start)",
 
     expect(cfg.retries).toBe(0);
     expect(cfg.use?.baseURL).toBe("http://localhost:3100");
-    expect(stubServer.url).toBe("http://localhost:54321/health");
-    expect(stubServer.env?.STUB_PORT).toBe("54321");
-    expect(appServer.command).toBe("npx next dev -p 3100");
-    expect(appServer.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54321");
+    expect(stubServer?.url).toBe("http://localhost:54321/health");
+    expect(stubServer?.env?.STUB_PORT).toBe("54321");
+    expect(appServer?.command).toBe("npx next dev -p 3100");
+    expect(appServer?.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54321");
   });
 
   it("GIVEN E2E_SERVER=start y E2E_APP_URL=http://localhost:3199 WHEN createPlaywrightConfig THEN usa npx next start -p 3199", () => {
@@ -124,9 +124,9 @@ describe("GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start)",
       origin: "http://localhost:3199",
     });
     expect(cfg.use?.baseURL).toBe("http://localhost:3199");
-    expect(appServer.command).toBe("npx next start -p 3199");
-    expect(appServer.url).toBe("http://localhost:3199/login");
-    expect(appServer.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54399");
+    expect(appServer?.command).toBe("npx next start -p 3199");
+    expect(appServer?.url).toBe("http://localhost:3199/login");
+    expect(appServer?.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54399");
   });
 });
 

@@ -34,15 +34,17 @@ export function resolveEndpoint(
   return { port, origin: `http://localhost:${port}` };
 }
 
-export function resolveStubEndpoint(env: NodeJS.ProcessEnv = process.env): { port: number; origin: string } {
+export type PlaywrightEnv = Record<string, string | undefined>;
+
+export function resolveStubEndpoint(env: PlaywrightEnv = process.env): { port: number; origin: string } {
   return resolveEndpoint(env.E2E_STUB_URL, env.STUB_PORT, DEFAULT_STUB_PORT);
 }
 
-export function resolveAppEndpoint(env: NodeJS.ProcessEnv = process.env): { port: number; origin: string } {
+export function resolveAppEndpoint(env: PlaywrightEnv = process.env): { port: number; origin: string } {
   return resolveEndpoint(env.E2E_APP_URL, env.APP_PORT, DEFAULT_APP_PORT);
 }
 
-export function createPlaywrightConfig(env: NodeJS.ProcessEnv = process.env): PlaywrightTestConfig {
+export function createPlaywrightConfig(env: PlaywrightEnv = process.env): PlaywrightTestConfig {
   const app = resolveAppEndpoint(env);
   const stub = resolveStubEndpoint(env);
   const useStartServer = String(env.E2E_SERVER ?? "").trim().toLowerCase() === "start";
