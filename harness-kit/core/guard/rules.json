@@ -239,6 +239,14 @@
     "message": "El directorio de trabajo persiste entre llamadas en Claude Code. Trabajá desde la raíz del repo con rutas relativas (`git rev-parse --show-toplevel`) en lugar de rutas absolutas."
   },
   {
+    "id": "remediate.workdir-abs",
+    "phase": "post",
+    "target": "shell",
+    "mode": "observe",
+    "description": "L-003 #7e: shell command with the absolute repo root / Multica workdir path (evaluated in code, Claude Code only, once per session)",
+    "message": "El directorio de trabajo persiste entre llamadas en Claude Code: ya estás en el repo. Usá rutas relativas en lugar de la ruta absoluta del repo o del workdir."
+  },
+  {
     "id": "remediate.oversize-output",
     "phase": "post",
     "target": "all",

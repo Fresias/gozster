@@ -19,7 +19,7 @@ import {
   parseHeredocs,
   skipCommandWrappers,
 } from "./heredoc.mjs";
-import { resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
+import { relativizeForTelemetry, resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -3642,7 +3642,11 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     }
   }
 
-  // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
+  // 4. Claude Code shell command with the absolute repo/workdir path (once per session; observe -> telemetry only)
+  const workdirAbs = evaluateWorkdirAbs(normalizedCall, repoRoot, rules);
+  if (workdirAbs) return attachCwdLost(workdirAbs);
+
+  // 5. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
   const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
   if (nativeRead) return attachCwdLost(nativeRead);
 
@@ -3786,6 +3790,25 @@ function evaluateNativeRead(normalizedCall, repoRoot, rules) {
     ruleId: "remediate.native-read",
     context: kind === "edit" ? NATIVE_EDIT_MSG : NATIVE_READ_MSG,
   };
+}
+
+/** True when the shell command carries the absolute repo root or Multica workdir (`path.dirname(repoRoot)`). */
+export function hasAbsoluteWorkdirPath(command, repoRoot) {
+  const cmd = String(command || "");
+  if (!cmd || !repoRoot) return false;
+  const rel = relativizeForTelemetry(cmd, repoRoot);
+  const count = (s, token) => s.split(token).length - 1;
+  return ["<repo>", "<workdir>"].some((token) => count(rel, token) > count(cmd, token));
+}
+
+/** remediate.workdir-abs: Claude Code only (post injection), at most once per session (observe: telemetry only). */
+function evaluateWorkdirAbs(normalizedCall, repoRoot, rules) {
+  if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code" || skipped("remediate.workdir-abs")) return null;
+  if (!hasAbsoluteWorkdirPath(normalizedCall.command, repoRoot)) return null;
+  const rule = rules.find((r) => r.id === "remediate.workdir-abs");
+  if (!rule) return null;
+  if (ruleMode(rule.id, rules) !== "observe" && !claimSessionMarker("workdir-abs", normalizedCall, repoRoot)) return null;
+  return { allowed: true, inject: true, ruleId: "remediate.workdir-abs", context: rule.message || rule.description };
 }
 
 /** True when a result acts on the call (blocks it, injects post context, or rewrites the command). */
