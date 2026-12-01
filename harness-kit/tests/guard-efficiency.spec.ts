@@ -16,6 +16,19 @@ const guardCli = path.resolve(here, "..", "core", "guard", "guard-cli.mjs");
 
 type Call = Record<string, unknown>;
 
+// Marcas de sesión aisladas por corrida: HARNESS_TELEMETRY_DIR propio (harness-probe y la CI pueden fijar uno
+// compartido) y sesiones con sufijo único, para que una corrida previa nunca consuma la marca de esta.
+const telemetryDir = mkdtempSync(path.join(tmpdir(), "gozs-993-telemetry-"));
+const prevTelemetryDir = process.env.HARNESS_TELEMETRY_DIR;
+process.env.HARNESS_TELEMETRY_DIR = telemetryDir;
+afterAll(() => {
+  if (prevTelemetryDir === undefined) delete process.env.HARNESS_TELEMETRY_DIR;
+  else process.env.HARNESS_TELEMETRY_DIR = prevTelemetryDir;
+  rmSync(telemetryDir, { recursive: true, force: true });
+});
+const RUN = `${process.pid}-${Date.now()}`;
+const sid = (name: string) => `${name}-${RUN}`;
+
 function withModes(modes: Record<string, "observe" | "enforce">) {
   return mergeRulesById(
     loadRules({ repoRoot }),
@@ -89,15 +102,15 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
   let n = 0;
   const pre = (command: string, opts: { runtime?: string; session?: string; rules?: unknown } = {}) =>
     evaluateRules(
-      shell(command, { runtime: opts.runtime ?? "claude-code", raw: { session_id: opts.session ?? `nr-${process.pid}-${n++}` } }),
+      shell(command, { runtime: opts.runtime ?? "claude-code", raw: { session_id: opts.session ?? sid(`nr-${n++}`) } }),
       { repoRoot: dir, rules: opts.rules ?? enforce("shell.native-read") },
     );
 
   it("GIVEN la primera lectura pura de la sesión en enforce THEN bloquea con `Read <archivo>`; la segunda pasa", () => {
-    const first = pre("cat src/a.ts", { session: "nr-same" });
+    const first = pre("cat src/a.ts", { session: sid("nr-same") });
     expect(first).toMatchObject({ allowed: false, ruleId: "shell.native-read" });
     expect(first.reason).toContain("`Read src/a.ts` con offset/limit");
-    expect(pre("sed -n 1,40p src/b.ts", { session: "nr-same" }).ruleId).not.toBe("shell.native-read");
+    expect(pre("sed -n 1,40p src/b.ts", { session: sid("nr-same") }).ruleId).not.toBe("shell.native-read");
     expect(pre("grep -n foo src/a.ts | head -5").reason).toContain("`Grep`");
   });
 
@@ -125,14 +138,14 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
   it("GIVEN rules.json (observe) THEN cada lectura pura se registra sin bloquear ni escribir marca de sesión", () => {
     const observe = withModes({});
     for (let i = 0; i < 2; i++) {
-      expect(pre("cat src/a.ts", { session: "nr-observe", rules: observe })).toMatchObject({
+      expect(pre("cat src/a.ts", { session: sid("nr-observe"), rules: observe })).toMatchObject({
         allowed: true,
         observe: true,
         ruleId: "shell.native-read",
       });
     }
     // Al pasar a enforce, la primera lectura de esa sesión sigue sin marca previa: bloquea.
-    expect(pre("cat src/a.ts", { session: "nr-observe" }).allowed).toBe(false);
+    expect(pre("cat src/a.ts", { session: sid("nr-observe") }).allowed).toBe(false);
   });
 });
 
@@ -182,22 +195,22 @@ describe("GOZS-993 commit 5: remediate.workdir-abs (aviso post 1 vez por sesión
     evaluateRules({ phase: "post", kind: "shell", runtime, command, output: "", raw: { session_id: session } }, { repoRoot: repo, rules: r });
 
   it("GIVEN la ruta absoluta del repo o del workdir THEN avisa una sola vez por sesión", () => {
-    const first = post(`git -C "${repo}" status`, "wd-1");
+    const first = post(`git -C "${repo}" status`, sid("wd-1"));
     expect(first).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
     expect(first.context).toContain("rutas relativas");
-    expect(post(`ls "${workdir}"`, "wd-1").ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`ls "${path.join(workdir, "otro")}"`, "wd-2")).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
+    expect(post(`ls "${workdir}"`, sid("wd-1")).ruleId).not.toBe("remediate.workdir-abs");
+    expect(post(`ls "${path.join(workdir, "otro")}"`, sid("wd-2"))).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
   });
 
   it("GIVEN rutas relativas, otra ruta absoluta u otro runtime THEN no avisa", () => {
-    expect(post("git status && ls src", "wd-3").ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`ls "${tmpdir()}"`, "wd-4").ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`git -C "${repo}" status`, "wd-5", "antigravity").ruleId).not.toBe("remediate.workdir-abs");
+    expect(post("git status && ls src", sid("wd-3")).ruleId).not.toBe("remediate.workdir-abs");
+    expect(post(`ls "${tmpdir()}"`, sid("wd-4")).ruleId).not.toBe("remediate.workdir-abs");
+    expect(post(`git -C "${repo}" status`, sid("wd-5"), "antigravity").ruleId).not.toBe("remediate.workdir-abs");
   });
 
   it("GIVEN rules.json (observe) THEN cada caso queda como evento observe sin inyectar", () => {
     for (let i = 0; i < 2; i++) {
-      expect(post(`git -C "${repo}" status`, "wd-observe", "claude-code", withModes({}))).toMatchObject({
+      expect(post(`git -C "${repo}" status`, sid("wd-observe"), "claude-code", withModes({}))).toMatchObject({
         allowed: true,
         inject: false,
         observe: true,
@@ -324,11 +337,11 @@ describe("GOZS-993 commit 2: shell.redundant-cd (única reescritura) + remediate
           },
           { repoRoot },
         );
-      expect(post("s-a")).toMatchObject({ inject: true, ruleId: "remediate.cwd-lost", cwdLost: true });
-      const second = post("s-a");
+      expect(post(sid("s-a"))).toMatchObject({ inject: true, ruleId: "remediate.cwd-lost", cwdLost: true });
+      const second = post(sid("s-a"));
       expect(second.inject).toBeFalsy();
       expect(second.cwdLost).toBe(true); // la telemetría sigue viendo el cwd perdido
-      expect(post("s-b")).toMatchObject({ inject: true, ruleId: "remediate.cwd-lost" });
+      expect(post(sid("s-b"))).toMatchObject({ inject: true, ruleId: "remediate.cwd-lost" });
     } finally {
       if (prev === undefined) delete process.env.HARNESS_TELEMETRY_DIR;
       else process.env.HARNESS_TELEMETRY_DIR = prev;
