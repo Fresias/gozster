@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { evaluateRules, loadRules, mergeRulesById } from "../core/guard/guard-core.mjs";
 
@@ -9,6 +12,7 @@ import { evaluateRules, loadRules, mergeRulesById } from "../core/guard/guard-co
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
+const guardCli = path.resolve(here, "..", "core", "guard", "guard-cli.mjs");
 
 type Call = Record<string, unknown>;
 
@@ -76,5 +80,116 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
   it("GIVEN una regla de seguridad en la misma llamada THEN la eficiencia nunca la tapa", () => {
     const res = evaluateRules(shell("multica agent list && git push --force"), { repoRoot, rules: enforce("multica.agent-list") });
     expect(res).toMatchObject({ allowed: false, ruleId: "git.force-push" });
+  });
+});
+
+describe("GOZS-993 commit 2: shell.redundant-cd (única reescritura) + remediate.cwd-lost 1 vez por sesión", () => {
+  const base = mkdtempSync(path.join(tmpdir(), "gozs-993-cd-"));
+  const cwd = path.join(base, "gozster");
+  mkdirSync(cwd);
+  writeFileSync(path.join(base, "package.json"), "{}");
+  mkdirSync(path.join(base, "harness"));
+  writeFileSync(path.join(base, "harness", "rules.local.json"), JSON.stringify([{ id: "shell.redundant-cd", mode: "enforce" }]));
+  afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+  const rules = enforce("shell.redundant-cd");
+  const cc = (command: string, dir = cwd) => evaluateRules(shell(command, { runtime: "claude-code", cwd: dir }), { repoRoot, rules });
+
+  it("GIVEN `cd gozster && git status` con cwd .../gozster sin gozster/gozster THEN reescribe a `git status`", () => {
+    expect(cc("cd gozster && git status")).toMatchObject({
+      allowed: true,
+      ruleId: "shell.redundant-cd",
+      rewrite: { command: "git status" },
+    });
+    expect(cc("Set-Location gozster; git status").rewrite).toEqual({ command: "git status" });
+    expect(cc('cd "gozster" && npm test -- --run').rewrite).toEqual({ command: "npm test -- --run" });
+  });
+
+  it("GIVEN cualquier otro caso THEN no reescribe (acotado estrictamente)", () => {
+    mkdirSync(path.join(base, "other"), { recursive: true });
+    for (const [command, dir] of [
+      ["cd src && git status", cwd], // basename distinto
+      ["cd gozster", cwd], // sin resto
+      ["cd gozster/src && ls", cwd], // ruta con separador
+      ["cd .. && ls", cwd],
+      ["git status && cd gozster && ls", cwd], // no es prefijo
+      ["cd gozster && git status", path.join(base, "other")], // cwd no coincide
+    ] as const) {
+      expect(cc(command, dir).rewrite, command).toBeUndefined();
+    }
+    mkdirSync(path.join(cwd, "gozster"));
+    try {
+      expect(cc("cd gozster && git status").rewrite).toBeUndefined(); // <cwd>/<dir> existe: el cd es real
+    } finally {
+      rmSync(path.join(cwd, "gozster"), { recursive: true, force: true });
+    }
+  });
+
+  it("GIVEN Antigravity THEN usa toolCall.args.Cwd; en gemini-cli/opencode nunca reescribe", () => {
+    const agy = evaluateRules(
+      { kind: "shell", runtime: "antigravity", command: "cd gozster && git status", cwd: base, raw: { toolCall: { args: { Cwd: cwd } } } },
+      { repoRoot, rules },
+    );
+    expect(agy.rewrite).toEqual({ command: "git status" });
+    for (const runtime of ["gemini-cli", "opencode"]) {
+      expect(evaluateRules(shell("cd gozster && git status", { runtime, cwd }), { repoRoot, rules }).rewrite).toBeUndefined();
+    }
+  });
+
+  it("GIVEN el resto peligroso THEN gana la regla de seguridad (la reescritura nunca lo habilita)", () => {
+    expect(cc("cd gozster && git push --force")).toMatchObject({ allowed: false, ruleId: "git.force-push" });
+  });
+
+  it("GIVEN rules.json del repo (observe) THEN no reescribe y queda registrada", () => {
+    const res = evaluateRules(shell("cd gozster && git status", { runtime: "claude-code", cwd }), { repoRoot });
+    expect(res).toMatchObject({ allowed: true, observe: true, ruleId: "shell.redundant-cd" });
+    expect(res.rewrite).toBeUndefined();
+  });
+
+  it("GIVEN guard-cli (AC) THEN devuelve updatedInput en Claude Code y overwrite en Antigravity, 0 bloqueos", () => {
+    const run = (payload: unknown, runtime: string) =>
+      execFileSync(process.execPath, [guardCli, "--runtime", runtime], { cwd: base, input: JSON.stringify(payload), encoding: "utf8" });
+    const ccOut = JSON.parse(
+      run({ session_id: "s-993", tool_name: "Bash", cwd, tool_input: { command: "cd gozster && git status", description: "d" } }, "claude-code"),
+    );
+    expect(ccOut.hookSpecificOutput).toMatchObject({
+      hookEventName: "PreToolUse",
+      permissionDecision: "allow",
+      updatedInput: { command: "git status", description: "d" },
+    });
+    const agyOut = JSON.parse(
+      run(
+        { conversationId: "c-993", workspacePaths: [base], toolCall: { name: "run_command", args: { CommandLine: "cd gozster && git status", Cwd: cwd } } },
+        "antigravity",
+      ),
+    );
+    expect(agyOut).toEqual({ decision: "allow", overwrite: { CommandLine: "git status" } });
+  });
+
+  it("GIVEN 2 cd fallidos en la misma sesión THEN remediate.cwd-lost inyecta solo la primera vez", () => {
+    const prev = process.env.HARNESS_TELEMETRY_DIR;
+    process.env.HARNESS_TELEMETRY_DIR = path.join(base, "telemetry");
+    try {
+      const post = (session: string) =>
+        evaluateRules(
+          {
+            phase: "post",
+            kind: "shell",
+            runtime: "claude-code",
+            command: "cd gozster && ls",
+            output: "bash: cd: gozster: No such file or directory",
+            raw: { session_id: session },
+          },
+          { repoRoot },
+        );
+      expect(post("s-a")).toMatchObject({ inject: true, ruleId: "remediate.cwd-lost", cwdLost: true });
+      const second = post("s-a");
+      expect(second.inject).toBeFalsy();
+      expect(second.cwdLost).toBe(true); // la telemetría sigue viendo el cwd perdido
+      expect(post("s-b")).toMatchObject({ inject: true, ruleId: "remediate.cwd-lost" });
+    } finally {
+      if (prev === undefined) delete process.env.HARNESS_TELEMETRY_DIR;
+      else process.env.HARNESS_TELEMETRY_DIR = prev;
+    }
   });
 });

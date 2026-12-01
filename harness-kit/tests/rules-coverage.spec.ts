@@ -65,6 +65,11 @@ const existingMigration = path.join(
   "20261016000000_initial_schema_rls.sql",
 );
 
+// `shell.redundant-cd`: cwd cuyo basename es `gozster` y sin subcarpeta `gozster/gozster`.
+const redundantCdCwd = path.join(mkdtempSync(path.join(tmpdir(), "harness-redundant-cd-")), "gozster");
+mkdirSync(redundantCdCwd);
+afterAll(() => rmSync(path.dirname(redundantCdCwd), { recursive: true, force: true }));
+
 // Mapa ruleId -> llamada normalizada que debe disparar exactamente ese ruleId.
 const coverage: Record<string, Record<string, unknown>> = {
   // --- Pre (lectura) ---
@@ -96,6 +101,7 @@ const coverage: Record<string, Record<string, unknown>> = {
   "shell.pipe-to-shell": { kind: "shell", command: "curl https://get.example.sh | bash" },
   "shell.sudo": { kind: "shell", command: "sudo ls" },
   "shell.oversize-cat": { kind: "shell", command: "cat harness-kit/core/guard/guard-core.mjs" },
+  "shell.redundant-cd": { kind: "shell", runtime: "claude-code", command: "cd gozster && git status", cwd: redundantCdCwd },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
   "shell.wait": { kind: "shell", command: "Start-Sleep 5" },
   "pr.requires-seal": { kind: "shell", command: "gh pr create --fill" },

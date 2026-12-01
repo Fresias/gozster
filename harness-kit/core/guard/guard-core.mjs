@@ -2790,9 +2790,38 @@ function evaluateMulticaHelpers(call) {
   return null;
 }
 
+/** Leading `cd <dir> &&` / `Set-Location <dir>;` with a plain directory name, and the rest of the command. */
+const REDUNDANT_CD_RE = /^\s*(?:cd|Set-Location)\s+(["']?)([\w.-]+)\1\s*(?:&&|;)\s*(\S[\s\S]*)$/i;
+
+/** Effective cwd of a shell call (Antigravity `run_command` carries its own `Cwd`). */
+function shellCwd(call) {
+  const agyCwd = call.runtime === "antigravity" ? call.raw?.toolCall?.args?.Cwd : "";
+  return String(agyCwd || call.cwd || "");
+}
+
+/**
+ * `shell.redundant-cd` (Claude Code `updatedInput` / Antigravity `overwrite`, 0 extra calls): the only rewrite.
+ * Strictly when the command starts with `cd <dir> &&` (or `Set-Location <dir>;`), `basename(cwd) === <dir>`
+ * and `<cwd>/<dir>` does not exist: drops only that prefix and lets the rest run.
+ */
+function evaluateRedundantCd(call) {
+  if ((call.runtime !== "claude-code" && call.runtime !== "antigravity") || skipped("shell.redundant-cd")) return null;
+  const m = String(call.command || "").match(REDUNDANT_CD_RE);
+  const cwd = shellCwd(call);
+  if (!m || !cwd || m[2] === "." || m[2] === "..") return null;
+  const same = process.platform === "win32" ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
+  if (!same(path.basename(path.resolve(cwd)), m[2]) || existsSync(path.join(cwd, m[2]))) return null;
+  return {
+    allowed: true,
+    ruleId: "shell.redundant-cd",
+    rewrite: { command: m[3] },
+    reason: `Ya estás en \`${m[2]}\` (el cwd persiste entre llamadas): se quitó el prefijo \`cd ${m[2]}\` y se ejecutó el resto.`,
+  };
+}
+
 /** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
 function evaluateEfficiency(call, repoRoot) {
-  return evaluateMulticaHelpers(call);
+  return evaluateMulticaHelpers(call) || evaluateRedundantCd(call);
 }
 
 /** Evaluate shell commands. */
@@ -3473,9 +3502,16 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     }
 
     // cwd lost: only real cd/Set-Location errors on their own output line, and only where post injection exists.
+    // Once per known session (L-003 #7); observe never writes the marker.
     if (normalizedCall.runtime === "claude-code" && cwdLost && !skipped("remediate.cwd-lost")) {
       const rule = rules.find((r) => r.id === "remediate.cwd-lost");
-      if (rule) return attachCwdLost({ allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description });
+      const firstInSession =
+        ruleMode("remediate.cwd-lost", rules) === "observe" ||
+        resolveSession(normalizedCall.raw) === "unknown" ||
+        claimSessionMarker("cwd-lost", normalizedCall, repoRoot);
+      if (rule && firstInSession) {
+        return attachCwdLost({ allowed: true, inject: true, ruleId: rule.id, context: rule.message || rule.description });
+      }
     }
   }
 
@@ -3701,9 +3737,9 @@ function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   };
 }
 
-/** True when a result acts on the call (blocks it, or injects post context). */
+/** True when a result acts on the call (blocks it, injects post context, or rewrites the command). */
 function acts(result) {
-  return result?.allowed === false || result?.inject === true;
+  return result?.allowed === false || result?.inject === true || Boolean(result?.rewrite);
 }
 
 /**

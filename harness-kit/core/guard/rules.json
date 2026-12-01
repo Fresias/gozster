@@ -179,6 +179,13 @@
     "message": "Here-string de PowerShell evaluado vía variable o subexpresión $(...) dentro de @\"...\"@ ejecutando comando protegido."
   },
   {
+    "id": "shell.redundant-cd",
+    "target": "shell",
+    "mode": "observe",
+    "description": "L-003 #7b: only rewrite — drops a leading `cd <dir> &&` when basename(cwd) === <dir> and <cwd>/<dir> does not exist (Claude Code updatedInput / Antigravity overwrite)",
+    "message": "Ya estás en <dir> (el cwd persiste entre llamadas): se quitó el prefijo `cd <dir>` y se ejecutó el resto."
+  },
+  {
     "id": "repo.protection-locked",
     "target": "shell",
     "description": "Agents never change branch protection or rulesets via gh api (PUT/PATCH/POST/DELETE)",
