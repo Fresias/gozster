@@ -1,0 +1,3 @@
+it.skip("short reason", () => {}); // harness-allow: corto
+await page.waitForTimeout(100); // harness-allow:            
+const cfg = { retries: 2 }; // harness-allow: 123456789

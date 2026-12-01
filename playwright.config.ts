@@ -1,45 +1,96 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 
-const APP_PORT = 3100;
-const SUPABASE_STUB_PORT = 54321;
+const DEFAULT_APP_PORT = 3100;
+const DEFAULT_STUB_PORT = 54321;
 
-// E2E (GOZS-196): la app corre contra un stub local de Supabase (tests/e2e/supabase-stub.mjs),
-// así el middleware y el SSR pasan el RBAC sin credenciales reales ni tocar producción.
-export default defineConfig({
-  testDir: "./tests/e2e",
-  testMatch: "**/*.e2e.ts",
-  fullyParallel: false,
-  workers: 1,
-  retries: 0,
-  timeout: 90_000,
-  reporter: [["list"]],
-  use: {
-    baseURL: `http://localhost:${APP_PORT}`,
-    trace: "retain-on-failure",
-  },
-  projects: [
-    { name: "desktop", grepInvert: /@mobile\b|@demo\b/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    { name: "mobile", grep: /@mobile\b|@multi-viewport\b/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },
-    // Recorrido de demo del Coach Studio (GOZS-206) y suite de regresión visual multi-viewport (GOZS-388)
-    { name: "desktop-1366", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 768 } } },
-    { name: "tablet", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["iPad (gen 7)"], defaultBrowserType: "chromium", viewport: { width: 768, height: 1024 } } },
-  ],
-  webServer: [
-    {
-      command: "node tests/e2e/supabase-stub.mjs",
-      url: `http://localhost:${SUPABASE_STUB_PORT}/health`,
-      reuseExistingServer: true,
-      env: { STUB_PORT: String(SUPABASE_STUB_PORT) },
+function parseValidPort(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const port = Number(trimmed);
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+}
+
+export function resolveEndpoint(
+  urlRaw: string | undefined,
+  portRaw: string | undefined,
+  defaultPort: number,
+): { port: number; origin: string } {
+  const trimmedUrl = urlRaw?.trim();
+  if (trimmedUrl) {
+    try {
+      const parsed = new URL(trimmedUrl);
+      const explicitPort = parseValidPort(parsed.port);
+      const port = explicitPort ?? (parsed.protocol === "https:" ? 443 : 80);
+      return { port, origin: parsed.origin };
+    } catch {
+      const numeric = parseValidPort(trimmedUrl);
+      if (numeric !== null) {
+        return { port: numeric, origin: `http://localhost:${numeric}` };
+      }
+    }
+  }
+  const port = parseValidPort(portRaw) ?? defaultPort;
+  return { port, origin: `http://localhost:${port}` };
+}
+
+export type PlaywrightEnv = Record<string, string | undefined>;
+
+export function resolveStubEndpoint(env: PlaywrightEnv = process.env): { port: number; origin: string } {
+  return resolveEndpoint(env.E2E_STUB_URL, env.STUB_PORT, DEFAULT_STUB_PORT);
+}
+
+export function resolveAppEndpoint(env: PlaywrightEnv = process.env): { port: number; origin: string } {
+  return resolveEndpoint(env.E2E_APP_URL, env.APP_PORT, DEFAULT_APP_PORT);
+}
+
+export function createPlaywrightConfig(env: PlaywrightEnv = process.env): PlaywrightTestConfig {
+  const app = resolveAppEndpoint(env);
+  const stub = resolveStubEndpoint(env);
+  const useStartServer = String(env.E2E_SERVER ?? "").trim().toLowerCase() === "start";
+  const reuseExistingServer = !env.CI;
+
+  // E2E (GOZS-196 / GOZS-995): la app corre contra un stub local de Supabase (tests/e2e/supabase-stub.mjs),
+  // así el middleware y el SSR pasan el RBAC sin credenciales reales ni tocar producción.
+  // Con E2E_SERVER=start se reutiliza `.next` ya generado por `npm run build` evitando la compilación en frío de `next dev`.
+  return defineConfig({
+    testDir: "./tests/e2e",
+    testMatch: "**/*.e2e.ts",
+    fullyParallel: false,
+    workers: 1,
+    retries: 0,
+    timeout: 90_000,
+    reporter: [["list"]],
+    use: {
+      baseURL: app.origin,
+      trace: "retain-on-failure",
     },
-    {
-      command: `npx next dev -p ${APP_PORT}`,
-      url: `http://localhost:${APP_PORT}/login`,
-      reuseExistingServer: true,
-      timeout: 180_000,
-      env: {
-        NEXT_PUBLIC_SUPABASE_URL: `http://localhost:${SUPABASE_STUB_PORT}`,
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon-key",
+    projects: [
+      { name: "desktop", grepInvert: /@mobile\b|@demo\b/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+      { name: "mobile", grep: /@mobile\b|@multi-viewport\b/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },
+      // Recorrido de demo del Coach Studio (GOZS-206) y suite de regresión visual multi-viewport (GOZS-388)
+      { name: "desktop-1366", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 768 } } },
+      { name: "tablet", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["iPad (gen 7)"], defaultBrowserType: "chromium", viewport: { width: 768, height: 1024 } } },
+    ],
+    webServer: [
+      {
+        command: "node tests/e2e/supabase-stub.mjs",
+        url: `${stub.origin}/health`,
+        reuseExistingServer,
+        env: { STUB_PORT: String(stub.port) },
       },
-    },
-  ],
-});
+      {
+        command: useStartServer ? `npx next start -p ${app.port}` : `npx next dev -p ${app.port}`,
+        url: `${app.origin}/login`,
+        reuseExistingServer,
+        timeout: useStartServer ? 60_000 : 180_000,
+        env: {
+          NEXT_PUBLIC_SUPABASE_URL: stub.origin,
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "e2e-anon-key",
+        },
+      },
+    ],
+  });
+}
+
+export default createPlaywrightConfig(process.env);

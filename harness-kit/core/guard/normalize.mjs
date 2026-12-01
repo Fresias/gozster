@@ -23,6 +23,17 @@ export function detectRuntime(payload, hint) {
   return "claude-code";
 }
 
+/**
+ * Model that drives the session, when the runtime says so (L-003 #6 provenance). Antigravity sends `modelName`;
+ * the Claude Code hook payload has none, so it comes from ANTHROPIC_MODEL / HARNESS_MODEL (telemetry.mjs falls back
+ * to the transcript head). Empty string when unknown.
+ */
+export function resolveModel(payload, runtime, env = process.env) {
+  const pick = (v) => (typeof v === "string" ? v : typeof v?.id === "string" ? v.id : "").trim();
+  const own = runtime === "antigravity" ? pick(payload?.modelName) : pick(payload?.model);
+  return (own || String(env?.ANTHROPIC_MODEL || env?.HARNESS_MODEL || "").trim()).slice(0, 100);
+}
+
 export function normalize(payload, options = {}) {
   const runtime = detectRuntime(payload, options.runtime);
   let kind = "other";
@@ -253,6 +264,7 @@ export function normalize(payload, options = {}) {
     output,
     error,
     ok,
+    model: resolveModel(payload, runtime, options.env),
     raw: payload,
   };
 }

@@ -114,6 +114,25 @@ process.stdin.on("end", () => {
   }
 
   const ruleTag = result.ruleId ? `[${result.ruleId}] ` : "";
+  const rewrite = result.allowed && typeof result.rewrite?.command === "string" ? result.rewrite.command : null;
+
+  // shell.redundant-cd (L-003 #7): the only command rewrite, 0 extra calls.
+  if (rewrite !== null && effectiveRuntime === "antigravity") {
+    process.stdout.write(JSON.stringify({ decision: "allow", overwrite: { CommandLine: rewrite } }) + "\n");
+    process.exit(0);
+  }
+  if (rewrite !== null && effectiveRuntime === "claude-code") {
+    const out = {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "allow",
+        permissionDecisionReason: `${ruleTag}${result.reason || ""}`.trim(),
+        updatedInput: { ...(payload?.tool_input || {}), command: rewrite },
+      },
+    };
+    process.stdout.write(JSON.stringify(out) + "\n");
+    process.exit(0);
+  }
 
   if (effectiveRuntime === "antigravity") {
     if (result.allowed) {
