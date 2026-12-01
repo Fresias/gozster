@@ -42,7 +42,23 @@ const FECHAS = [
   new Date(2026, 0, 1, 10),
   new Date(2026, 2, 15, 18),
   new Date(2026, 11, 31, 22),
+  // Instantes críticos de cruce de mes/año UTC vs Argentina (UTC-3).
+  new Date("2026-12-01T00:40:00Z"), // 30/11 21:40 AR
+  new Date("2026-12-01T15:00:00Z"), // 01/12 12:00 AR
+  new Date("2027-01-01T00:30:00Z"), // 31/12 21:30 AR
+  new Date("2027-01-01T15:00:00Z"), // 01/01 12:00 AR
 ];
+const TZ_AR = "America/Argentina/Buenos_Aires";
+/** Mes civil AR "YYYY-MM" de un instante (misma regla que la RPC y derivarKpisNegocio). */
+const claveMesAr = (d: Date | string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TZ_AR, year: "numeric", month: "2-digit" }).format(new Date(d));
+/** Label es-AR del mes civil AR anterior al de `d`. */
+const labelMesAnteriorAr = (d: Date) => {
+  const [anio, mes] = claveMesAr(d).split("-").map(Number);
+  return new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: TZ_AR }).format(
+    new Date(Date.UTC(anio!, mes! - 2, 15)),
+  );
+};
 const esActivo = (estado: string) => estado === "ACTIVA" || estado === "ACTIVE";
 describe("GOZS-139: dataset demo de ~40 alumnos con un mes de historia", () => {
   it("es determinista: la misma fecha da el mismo resultado", () => {
@@ -137,10 +153,7 @@ describe("GOZS-139: dataset demo de ~40 alumnos con un mes de historia", () => {
     const k = DEMO_KPIS_NEGOCIO;
     const g = DEMO_GIMNASIO;
     const ahora = new Date();
-    const delMes = (iso: string) => {
-      const d = new Date(iso);
-      return d.getMonth() === ahora.getMonth() && d.getFullYear() === ahora.getFullYear();
-    };
+    const delMes = (iso: string) => claveMesAr(iso) === claveMesAr(ahora);
     expect(k.ingresos_mes).toBe(
       g.pagos.filter((p) => p.confirmado_at && delMes(p.confirmado_at)).reduce((s, p) => s + p.monto, 0),
     );
@@ -150,8 +163,30 @@ describe("GOZS-139: dataset demo de ~40 alumnos con un mes de historia", () => {
     expect(k.alumnos_activos).toBe(g.alumnos.filter((a) => esActivo(a.estado_membresia)).length);
     expect(k.sin_entrenar_7d_ids).toEqual(g.alumnos.filter((a) => esSinEntrenar7d(a)).map((a) => a.id));
     expect(k.cobranza_pct).toBe(Math.round((k.ingresos_mes / (k.ingresos_mes + k.cobranza_faltante)) * 100));
-    const prev = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
-    expect(k.ingresos_mes_anterior_label).toBe(new Intl.DateTimeFormat("es-AR", { month: "short" }).format(prev));
+    expect(k.ingresos_mes_anterior_label).toBe(labelMesAnteriorAr(ahora));
+  });
+
+  it("GOZS-1020: en cruces de mes/año los KPIs siguen el mes civil de Argentina", () => {
+    for (const f of FECHAS) {
+      const g = generarDemoGimnasio(baseEn(f), f);
+      const k = derivarKpisNegocio(g, DEMO_PLANES_MEMBRESIA, f);
+      const delMes = g.pagos.filter((p) => p.confirmado_at && claveMesAr(p.confirmado_at) === claveMesAr(f));
+      expect(k.ingresos_mes, f.toISOString()).toBe(delMes.reduce((s, p) => s + p.monto, 0));
+      expect(k.ingresos_mes, f.toISOString()).toBeGreaterThan(0);
+      expect(k.cobrado).toBe(k.ingresos_mes);
+      expect(k.ingresos_ultimos_6_meses[5]).toBe(k.ingresos_mes);
+      expect(k.ingresos_mes_anterior_label).toBe(labelMesAnteriorAr(f));
+      // Las altas del mes no caen en el mes/año anterior al serializarse a ISO.
+      for (const a of g.alumnos.filter((x) => x.id.startsWith("demo-alumno-g"))) {
+        const c = g.contrataciones.find((x) => x.alumno_id === a.id)!;
+        expect(c.fecha_inicio.slice(0, 7) <= claveMesAr(f)).toBe(true);
+      }
+    }
+    expect(derivarKpisNegocio(generarDemoGimnasio(baseEn(FECHAS[7]!), FECHAS[7]!), DEMO_PLANES_MEMBRESIA, FECHAS[7]!)
+      .ingresos_mes_anterior_label).toBe(labelMesAnteriorAr(new Date("2026-12-15T12:00:00Z")));
+    expect(labelMesAnteriorAr(FECHAS[8]!)).toBe(
+      new Intl.DateTimeFormat("es-AR", { month: "short", timeZone: TZ_AR }).format(new Date(Date.UTC(2026, 11, 15))),
+    );
   });
 
   it("conserva los alumnos base de los que dependen las alertas", () => {
