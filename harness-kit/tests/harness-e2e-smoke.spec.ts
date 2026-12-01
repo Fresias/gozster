@@ -99,7 +99,7 @@ describe("GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start)",
     expect(appServer?.env?.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54388");
   });
 
-  it("GIVEN env vacío WHEN createPlaywrightConfig THEN usa defaults 54321 y 3100 con next dev y retries: 0", () => {
+  it("GIVEN env vacío WHEN createPlaywrightConfig THEN usa defaults 54321 y 3100 con next dev y cero reintentos", () => {
     const cfg = createPlaywrightConfig({});
     const [stubServer, appServer] = Array.isArray(cfg.webServer) ? cfg.webServer : [];
 
