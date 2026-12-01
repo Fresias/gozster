@@ -62,13 +62,14 @@ const agyDispatch = path.join(kitDir, "core", "plugins", "antigravity", "dispatc
 describe("SessionStart: dispatchers (Claude Code / Antigravity)", () => {
   const { workdir, repo } = consumer();
 
-  it("GIVEN SessionStart en Claude Code desde el workdir de Multica THEN additionalContext con harness-context, agentes cacheados y nota de cwd", () => {
+  it("GIVEN SessionStart en Claude Code desde el workdir de Multica THEN additionalContext con harness-context, agentes cacheados y nota de cwd persistente", () => {
     const r = run(ccDispatch, { hook_event_name: "SessionStart", source: "startup", cwd: workdir, session_id: "s1" });
     expect(r.code).toBe(0);
     const out = JSON.parse(r.out);
     expect(out.hookSpecificOutput.hookEventName).toBe("SessionStart");
     const text: string = out.hookSpecificOutput.additionalContext;
     expect(text).toContain(`cwd: ${workdir}`);
+    expect(text).toContain("La cwd del shell persiste entre llamadas");
     expect(text).toContain("no antepongas `cd repo &&`");
     expect(text).toContain("== Rama ==");
     expect(text).toContain("== Agentes ==");
@@ -76,7 +77,7 @@ describe("SessionStart: dispatchers (Claude Code / Antigravity)", () => {
     expect(text.length).toBeLessThanOrEqual(kit.SESSION_CONTEXT_MAX_CHARS);
   });
 
-  it("GIVEN SessionStart en Antigravity (--event session-start) THEN injectSteps con systemMessage y lastUserInput resuelve el issue", () => {
+  it("GIVEN SessionStart en Antigravity (--event session-start) THEN injectSteps sin nota de cwd persistente y lastUserInput resuelve el issue", () => {
     const r = run(agyDispatch, { hookEventName: "SessionStart", workspacePaths: [workdir], modelName: "gemini-x", lastUserInput: "Trabajá en GOZS-77" }, [
       "--event",
       "session-start",
@@ -84,9 +85,21 @@ describe("SessionStart: dispatchers (Claude Code / Antigravity)", () => {
     expect(r.code).toBe(0);
     const out = JSON.parse(r.out);
     const text: string = out.injectSteps[0].systemMessage.systemMessage;
+    expect(text).not.toContain("persiste entre llamadas");
+    expect(text).not.toContain("no antepongas");
+    expect(text).toContain(`Cada comando abre una sesión nueva en \`${workdir}\``);
+    expect(text).toContain("Set-Location repo;");
     expect(text).toContain("== Agentes ==");
     expect(text).toContain("backend-eng → a-2");
     expect(text).toContain("== Issue (GOZS-77) ==");
+  });
+
+  it("GIVEN sessionContext con persistentCwd=false dentro del repo THEN refleja sesión nueva sin sugerir Set-Location redundante", () => {
+    const text: string = kit.sessionContext(repo, { cwd: repo, persistentCwd: false });
+    expect(text).not.toContain("persiste entre llamadas");
+    expect(text).not.toContain("no antepongas");
+    expect(text).not.toContain("Set-Location");
+    expect(text).toContain(`Cada comando abre una sesión nueva en \`${repo}\`.`);
   });
 
   it("GIVEN SessionStart fuera de un repo con harness THEN fail-open: CC sin salida, AGY {}", () => {
@@ -188,6 +201,15 @@ describe("harness-context: agentes e issue desde el prompt", () => {
     expect(res.sections.issue.key).toBe("GOZS-9");
     const branch = await ctx.main(["--prompt", "GOZS-9"], { ...base, runGit: (a: string[]) => (a[1] === "--abbrev-ref" ? "chore/5-x" : "") });
     expect(branch.sections.issue.key).toBe("GOZS-5");
+  });
+
+  it("USAGE (--help) documenta [--prompt <texto>] en la línea de uso", () => {
+    const out = execFileSync(process.execPath, [path.join(kitDir, "core", "scripts", "harness-context.mjs"), "--help"], {
+      encoding: "utf8",
+      stdio: "pipe",
+    });
+    const usageLine = out.split(/\r?\n/).find((l) => l.includes("node harness-kit/core/scripts/harness-context.mjs")) ?? "";
+    expect(usageLine).toContain("[--prompt <texto>]");
   });
 });
 
