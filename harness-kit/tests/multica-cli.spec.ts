@@ -494,7 +494,7 @@ describe("multica-post.mjs", () => {
 
     const calls = env.readCalls();
     expect(calls).toHaveLength(1);
-    expect(calls[0].slice(0, 6)).toEqual(["issue", "comment", "add", "GOZS-993", "--content-file", "handoff.mentions.md"]);
+    expect(calls[0]!.slice(0, 6)).toEqual(["issue", "comment", "add", "GOZS-993", "--content-file", "handoff.mentions.md"]);
     expect(calls.some((c) => c[0] === "agent")).toBe(false);
     expect(existsSync(path.join(env.dir, "handoff.mentions.md"))).toBe(false);
     expect(existsSync(file)).toBe(false);
@@ -515,7 +515,7 @@ describe("multica-post.mjs", () => {
     writeFileSync(path.join(env.dir, "plain.md"), "Gracias @qa-eng.\n", "utf8");
     const res = runScript(postScript, ["GOZS-993", "--file", "plain.md"], env.dir, env.stubPath);
     expect(res.code).toBe(0);
-    expect(env.readCalls()[0][5]).toBe("plain.md");
+    expect(env.readCalls()[0]?.[5]).toBe("plain.md");
   });
 
   it("GIVEN fallo persistente del CLI THEN reintenta máximo 2 veces, falla con código != 0 y conserva el archivo", () => {
