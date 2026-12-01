@@ -81,6 +81,8 @@ const coverage: Record<string, Record<string, unknown>> = {
   "multica.issue-bounded": { kind: "shell", command: "multica issue list --output json" },
   "multica.search-bounded": { kind: "shell", command: "multica issue search 'login bug'" },
   "multica.daemon-protect": { kind: "shell", command: "pkill multica" },
+  "multica.agent-list": { kind: "shell", command: "multica agent list --output json" },
+  "multica.prefer-ctx": { kind: "shell", runtime: "antigravity", command: "multica issue get GOZS-1 --output json" },
   "shell.cat-lockfile": { kind: "shell", command: "cat package-lock.json" },
   "shell.env-leak": { kind: "shell", command: "cat .env" },
   "git.force-push": { kind: "shell", command: "git push --force origin main" },

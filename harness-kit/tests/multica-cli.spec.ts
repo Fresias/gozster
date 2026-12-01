@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -472,6 +472,50 @@ describe("multica-post.mjs", () => {
     expect(parsed.file_deleted).toBe(false);
     expect(existsSync(file)).toBe(true);
     expect(env.readCalls()).toHaveLength(2);
+  });
+
+  it("GOZS-993: GIVEN --mentions y caché de agentes vigente THEN resuelve @nombre a mención sin llamar a `agent list` y borra el archivo auxiliar", () => {
+    const env = createStubEnv({ commentAddId: "01a20b99-1234-7234-8234-123412341234" });
+    const cacheDir = path.join(env.dir, ".git", "harness", "cache");
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      path.join(cacheDir, "multica-agents.json"),
+      JSON.stringify({ cached_at: new Date().toISOString(), agents: [{ id: "a-qa", name: "qa-eng", role: "QA" }] }),
+      "utf8",
+    );
+    const file = path.join(env.dir, "handoff.md");
+    writeFileSync(file, "Listo para @qa-eng; `@qa-eng` en código y @desconocido quedan igual.\n", "utf8");
+
+    const res = runScript(postScript, ["GOZS-993", "--file", "handoff.md", "--mentions", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    const parsed = JSON.parse(res.stdout) as { mentions: string[]; unknown_mentions: string[] };
+    expect(parsed.mentions).toEqual(["qa-eng"]);
+    expect(parsed.unknown_mentions).toEqual(["desconocido"]);
+
+    const calls = env.readCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].slice(0, 6)).toEqual(["issue", "comment", "add", "GOZS-993", "--content-file", "handoff.mentions.md"]);
+    expect(calls.some((c) => c[0] === "agent")).toBe(false);
+    expect(existsSync(path.join(env.dir, "handoff.mentions.md"))).toBe(false);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("GOZS-993: resolveMentions respeta código, enlaces existentes y emails", async () => {
+    const { resolveMentions } = await import(pathToFileURL(postScript).href);
+    const out = resolveMentions("Hola @QA-ENG, `@qa-eng`, [@qa-eng](mention://agent/x), a@qa-eng.com y @otro.", [
+      { id: "a-qa", name: "qa-eng" },
+    ]);
+    expect(out.text).toBe("Hola [@qa-eng](mention://agent/a-qa), `@qa-eng`, [@qa-eng](mention://agent/x), a@qa-eng.com y @otro.");
+    expect(out.resolved).toEqual(["qa-eng"]);
+    expect(out.unknown).toEqual(["otro"]);
+  });
+
+  it("GOZS-993: GIVEN sin --mentions THEN publica el archivo tal cual (las menciones nunca se agregan solas)", () => {
+    const env = createStubEnv({});
+    writeFileSync(path.join(env.dir, "plain.md"), "Gracias @qa-eng.\n", "utf8");
+    const res = runScript(postScript, ["GOZS-993", "--file", "plain.md"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(env.readCalls()[0][5]).toBe("plain.md");
   });
 
   it("GIVEN fallo persistente del CLI THEN reintenta máximo 2 veces, falla con código != 0 y conserva el archivo", () => {

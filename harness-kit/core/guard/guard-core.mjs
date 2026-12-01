@@ -2720,6 +2720,81 @@ export function detectGhPrCommands(rawCmd, depth = 0) {
   return matches;
 }
 
+/**
+ * Commands in real command position (L-003 #7): clauses split like `shell.polling`, data heredocs
+ * stripped, leading control keywords / `VAR=x` / PowerShell `$x =` peeled. Quoted text is never a command.
+ */
+function commandPositionClauses(cmd) {
+  const out = [];
+  for (const clause of splitPollingClauses(stripHeredocBodies(String(cmd || "")))) {
+    const tokens = tokenizeShellSegment(clause);
+    let idx = 0;
+    while (idx < tokens.length) {
+      const t = tokens[idx];
+      if (CLAUSE_PREFIX_KEYWORDS.has(t.toLowerCase()) || /^[A-Za-z_]\w*=/.test(t)) idx++;
+      else if (/^\$[A-Za-z_][\w:]*$/.test(t) && tokens[idx + 1] === "=") idx += 2;
+      else break;
+    }
+    if (idx < tokens.length) out.push(tokens.slice(idx));
+  }
+  return out;
+}
+
+/** First `n` positional (non-flag) arguments, lower-cased; `valueFlags` consume the next token. */
+function positionalArgs(args, n, valueFlags = new Set()) {
+  const pos = [];
+  for (let i = 0; i < args.length && pos.length < n; i++) {
+    const a = args[i];
+    if (valueFlags.has(a)) {
+      i++;
+      continue;
+    }
+    if (a.startsWith("-")) continue;
+    pos.push(a.toLowerCase());
+  }
+  return pos;
+}
+
+/** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included). */
+function multicaInvocations(cmd) {
+  return commandPositionClauses(cmd)
+    .filter((t) => programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0]))
+    .map((t) => positionalArgs(t.slice(1), 3));
+}
+
+const MULTICA_CTX = "node harness-kit/adapters/multica/scripts/multica-ctx.mjs";
+
+/** `multica.agent-list` (all runtimes) and `multica.prefer-ctx` (Antigravity only): point to the cached/bounded helper. */
+function evaluateMulticaHelpers(call) {
+  const invocations = multicaInvocations(call.command);
+  if (!invocations.length) return null;
+  if (!skipped("multica.agent-list") && invocations.some((p) => p[0] === "agent" && p[1] === "list")) {
+    return {
+      allowed: false,
+      ruleId: "multica.agent-list",
+      reason: `Usá \`${MULTICA_CTX} --agents\` (lista compacta cacheada 24 h) en lugar de \`multica agent list\`.`,
+    };
+  }
+  if (call.runtime === "antigravity" && !skipped("multica.prefer-ctx")) {
+    const raw = invocations.find(
+      (p) => p[0] === "issue" && (p[1] === "get" || p[1] === "children" || (p[1] === "comment" && p[2] === "list")),
+    );
+    if (raw) {
+      return {
+        allowed: false,
+        ruleId: "multica.prefer-ctx",
+        reason: `Usá \`${MULTICA_CTX} <ISSUE>\`: issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado).`,
+      };
+    }
+  }
+  return null;
+}
+
+/** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
+function evaluateEfficiency(call, repoRoot) {
+  return evaluateMulticaHelpers(call);
+}
+
 /** Evaluate shell commands. */
 function evaluateShell(call, repoRoot, depth = 0) {
   const cmd = call.command || "";
@@ -3218,6 +3293,13 @@ function evaluateShell(call, repoRoot, depth = 0) {
 
   // Active waits & polling (`shell.polling` block / `shell.wait` telemetry allow)
   const pollingResult = evaluateShellPolling(cmd);
+  if (pollingResult?.allowed === false) return pollingResult;
+
+  if (depth === 0) {
+    const efficiency = evaluateEfficiency(call, repoRoot);
+    if (efficiency) return efficiency;
+  }
+
   if (pollingResult) return pollingResult;
 
   return { allowed: true };

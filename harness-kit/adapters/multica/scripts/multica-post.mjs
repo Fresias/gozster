@@ -2,9 +2,10 @@
 // Validate UTF-8 (no BOM, no U+FFFD), post a Multica issue comment via --content-file, optionally update status, and clean up.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadAgents } from "./multica-ctx.mjs";
 
 export const MAX_CLI_ATTEMPTS = 2;
 
@@ -13,12 +14,13 @@ export function printHelp() {
     "multica-post — Validate UTF-8 (no BOM / no U+FFFD), post comment, optionally change status, and delete temp file",
     "",
     "Usage:",
-    "  node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file <path> [--parent <id>] [--status <status>] [--keep] [--json]",
+    "  node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file <path> [--parent <id>] [--status <status>] [--mentions] [--keep] [--json]",
     "",
     "Options:",
     "  --file <path>          UTF-8 file (without BOM or U+FFFD) containing the comment body (required)",
     "  --parent <id>          Parent comment ID when replying inside an existing thread",
     "  --status <status>      Optional issue status to set after posting (e.g. in_review, in_progress, blocked)",
+    "  --mentions             Resolve bare @name to agent mention links from the shared 24h agents cache (no `multica agent list`)",
     "  --keep                 Keep the comment file on disk after a successful post (default: delete on success)",
     "  --allow-external-file  Forward --allow-external-file to multica issue comment add",
     "  --json                 Print compact JSON summary to stdout",
@@ -39,6 +41,7 @@ export function parseArgs(argv) {
     parent: null,
     status: null,
     keep: false,
+    mentions: false,
     allowExternalFile: false,
     json: false,
   };
@@ -47,6 +50,8 @@ export function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") {
       opts.help = true;
+    } else if (arg === "--mentions") {
+      opts.mentions = true;
     } else if (arg === "--keep") {
       opts.keep = true;
     } else if (arg === "--allow-external-file") {
@@ -113,6 +118,33 @@ export function validateCommentFile(filePath) {
   }
 
   return decoded;
+}
+
+/**
+ * Replace bare `@name` (outside code spans/fences and existing links) with `[@name](mention://agent/<id>)`
+ * when `name` matches a cached agent (case-insensitive). Unknown names are left untouched.
+ */
+export function resolveMentions(text, agents) {
+  const byName = new Map();
+  for (const a of Array.isArray(agents) ? agents : []) {
+    if (a?.id && a?.name) byName.set(String(a.name).toLowerCase(), { id: String(a.id), name: String(a.name) });
+  }
+  const resolved = [];
+  const unknown = [];
+  const parts = String(text).split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/);
+  const out = parts.map((part, i) => {
+    if (i % 2 === 1) return part;
+    return part.replace(/(^|[^\w[/@.`-])@([A-Za-z][\w.-]*\w)(?!\]\()/g, (m, pre, name) => {
+      const agent = byName.get(name.toLowerCase());
+      if (!agent) {
+        if (!unknown.includes(name)) unknown.push(name);
+        return m;
+      }
+      if (!resolved.includes(agent.name)) resolved.push(agent.name);
+      return `${pre}[@${agent.name}](mention://agent/${agent.id})`;
+    });
+  });
+  return { text: out.join(""), resolved, unknown };
 }
 
 function summarizeError(err) {
@@ -198,14 +230,32 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const resolvedFile = path.isAbsolute(opts.file) ? opts.file : path.resolve(cwd, opts.file);
 
   // Step 1: validate UTF-8 without BOM or U+FFFD before invoking the CLI.
-  validateCommentFile(resolvedFile);
+  const body = validateCommentFile(resolvedFile);
+
+  // Step 1b (opt-in): resolve @name -> agent mention from the shared 24h cache into a sibling file.
+  let postFile = opts.file;
+  let mentionFile = null;
+  let mentions = null;
+  if (opts.mentions && /@[A-Za-z]/.test(body)) {
+    mentions = resolveMentions(body, loadAgents({ refresh: false }, deps).agents);
+    if (mentions.resolved.length) {
+      postFile = opts.file.replace(/(\.[^./\\]+)?$/, ".mentions$1");
+      mentionFile = path.isAbsolute(postFile) ? postFile : path.resolve(cwd, postFile);
+      writeFileSync(mentionFile, mentions.text, "utf8");
+    }
+  }
 
   // Step 2: post comment with --content-file.
-  const commentArgs = ["issue", "comment", "add", opts.issue, "--content-file", opts.file, "--output", "json"];
+  const commentArgs = ["issue", "comment", "add", opts.issue, "--content-file", postFile, "--output", "json"];
   if (opts.parent) commentArgs.push("--parent", opts.parent);
   if (opts.allowExternalFile) commentArgs.push("--allow-external-file");
 
-  const commentOut = runCli(commentArgs, deps);
+  let commentOut;
+  try {
+    commentOut = runCli(commentArgs, deps);
+  } finally {
+    if (mentionFile && existsSync(mentionFile)) unlinkSync(mentionFile);
+  }
   const commentId = extractCommentId(commentOut);
   if (!commentId) {
     const err = new Error("Comment post succeeded without returning a comment ID; keeping local file.");
@@ -234,6 +284,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
         comment_id: commentId,
         status: opts.status ?? null,
         file_deleted: fileDeleted,
+        ...(mentions ? { mentions: mentions.resolved, unknown_mentions: mentions.unknown } : {}),
       }),
       stderr: "",
     };
@@ -242,6 +293,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const parts = [`comment_id: ${commentId}`];
   if (opts.status) parts.push(`status: ${opts.status}`);
   parts.push(`file: ${fileDeleted ? "deleted" : "kept"}`);
+  if (mentions) parts.push(`mentions: ${mentions.resolved.join(", ") || "none"}${mentions.unknown.length ? ` (unknown: ${mentions.unknown.join(", ")})` : ""}`);
   return { code: 0, stdout: parts.join(" | "), stderr: "" };
 }
 
