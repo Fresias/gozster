@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Task orientation in one read-only call: branch, issue, PR, related lessons, latest migration and scope.
+// Task orientation in one read-only call: branch, issue, PR, related lessons, latest migration, scope and agents.
 //
 // Usage:
-//   node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--max-lines 150] [--json] [--help]
+//   node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--prompt <text>] [--max-lines 150] [--json] [--help]
 //
 // Each section degrades to a single line when its source (git, Multica CLI, gh, network) is missing; exit code is 0.
 
@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const DEFAULT_MAX_LINES = 150;
 export const FETCH_FRESH_MS = 10 * 60 * 1000;
 export const MAX_LESSONS = 5;
-export const SECTION_LIMITS = { rama: 25, issue: 45, pr: 25, lecciones: MAX_LESSONS, migraciones: 2, scope: 10 };
+export const SECTION_LIMITS = { rama: 25, issue: 45, pr: 25, lecciones: MAX_LESSONS, migraciones: 2, scope: 10, agentes: 3 };
 const SECTION_TITLES = {
   rama: "Rama",
   issue: "Issue",
@@ -22,6 +22,7 @@ const SECTION_TITLES = {
   lecciones: "Lecciones relacionadas",
   migraciones: "Migraciones",
   scope: "Scope",
+  agentes: "Agentes",
 };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -34,24 +35,28 @@ const USAGE = `harness-context — Orientación inicial de la tarea en una sola 
 Uso:
   node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--max-lines 150] [--json]
 
-Secciones: Rama, Issue (multica-ctx), PR (harness-pr-status), Lecciones relacionadas, Migraciones, Scope.
+Secciones: Rama, Issue (multica-ctx), PR (harness-pr-status), Lecciones relacionadas, Migraciones, Scope,
+Agentes (nombre → id, caché 24 h de multica-ctx en <git-common-dir>/harness/cache/multica-agents.json).
 Si falta Multica, gh o la red, la sección indica qué falta y el script termina con código 0.
 
 Opciones:
   --issue <id>       Issue (PREFIX-n o n). Por defecto se toma del nombre de la rama.
+  --prompt <texto>   Último mensaje del usuario: si la rama no da issue, se toma el primer PREFIX-n que mencione.
   --max-lines <N>    Tope total de líneas de texto (por defecto 150)
   --json             Objeto con una clave por sección
   -h, --help         Muestra esta ayuda
 `;
 
 export function parseArgs(argv) {
-  const opts = { issue: null, maxLines: DEFAULT_MAX_LINES, json: false, help: false, error: null };
+  const opts = { issue: null, prompt: null, maxLines: DEFAULT_MAX_LINES, json: false, help: false, error: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "-h" || a === "--help") opts.help = true;
     else if (a === "--json") opts.json = true;
     else if (a === "--issue") opts.issue = argv[++i] ?? null;
     else if (a.startsWith("--issue=")) opts.issue = a.slice("--issue=".length);
+    else if (a === "--prompt") opts.prompt = argv[++i] ?? null;
+    else if (a.startsWith("--prompt=")) opts.prompt = a.slice("--prompt=".length);
     else if (a === "--max-lines" || a.startsWith("--max-lines=")) {
       const raw = a === "--max-lines" ? argv[++i] : a.slice("--max-lines=".length);
       const n = Number.parseInt(String(raw), 10);
@@ -78,6 +83,14 @@ export function resolveIssueKey(explicit, branch, prefix) {
   }
   const m = branch.match(/(?:^|\/)(\d+)(?:-|$)/);
   return m ? norm(m[1]) : null;
+}
+
+/** First `PREFIX-n` mentioned in free text (e.g. the user's last message); null when none or no prefix. */
+export function issueKeyFromText(text, prefix) {
+  const pfx = String(prefix || "").toUpperCase();
+  if (!pfx || !text) return null;
+  const m = String(text).match(new RegExp(`(?:^|[^\\w-])${pfx}-(\\d+)\\b`, "i"));
+  return m ? `${pfx}-${m[1]}` : null;
 }
 
 function capLines(lines, max, hint) {
@@ -354,12 +367,39 @@ export function readScope(repoRoot) {
   }
 }
 
+// ---------- Agentes ----------
+
+/** Compact `name → id` map from the shared 24 h agents cache (multica-ctx loadAgents); one line when unavailable. */
+export function buildAgentsSection({ loadAgents }) {
+  if (!loadAgents) return { status: "missing", lines: ["multica-ctx no está instalado (sección omitida)"] };
+  try {
+    const res = loadAgents();
+    const agents = (res?.agents || []).filter((a) => a?.name && a?.id);
+    if (agents.length === 0) return { status: "none", lines: ["(sin agentes)"] };
+    const map = agents.map((a) => `${a.name} → ${a.id}`).join(" | ");
+    return {
+      status: "ok",
+      cached: Boolean(res.cached),
+      agents: agents.map((a) => ({ name: a.name, id: a.id })),
+      lines: [`${agents.length} [${res.cached ? "caché" : "refrescada"}${res.cached_at ? ` ${res.cached_at}` : ""}]: ${map}`],
+    };
+  } catch (err) {
+    return { status: "missing", lines: [`CLI de Multica no disponible (${firstLine(err)})`] };
+  }
+}
+
 // ---------- Defaults that touch Multica / gh ----------
 
 async function defaultFetchIssue(env) {
   if (!existsSync(MULTICA_CTX)) return null;
   const mod = await import(pathToFileURL(MULTICA_CTX).href);
   return (issueKey) => mod.fetchIssueContext({ issue: issueKey, thread: null }, { env });
+}
+
+async function defaultLoadAgents(env, repoRoot) {
+  if (!existsSync(MULTICA_CTX)) return null;
+  const mod = await import(pathToFileURL(MULTICA_CTX).href);
+  return () => mod.loadAgents({ refresh: false }, { env, cwd: repoRoot });
 }
 
 async function defaultRunPrStatus(deps) {
@@ -436,7 +476,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const project = deps.project || loadProject(repoRoot);
 
   const rama = buildBranchSection({ runGit, now, statMtimeMs, readTextFile });
-  const issueKey = resolveIssueKey(opts.issue, rama.branch, project.issue_prefix);
+  const issueKey =
+    resolveIssueKey(opts.issue, rama.branch, project.issue_prefix) || issueKeyFromText(opts.prompt, project.issue_prefix);
 
   const fetchIssue = "fetchIssue" in deps ? deps.fetchIssue : await defaultFetchIssue(env);
   const issue = await buildIssueSection(issueKey, { fetchIssue });
@@ -447,8 +488,10 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const lecciones = findLessons(repoRoot, issueKey, titleKeywords(issue.title));
   const migraciones = latestMigration(repoRoot);
   const scope = readScope(repoRoot);
+  const loadAgents = "loadAgents" in deps ? deps.loadAgents : await defaultLoadAgents(env, repoRoot);
+  const agentes = buildAgentsSection({ loadAgents });
 
-  const sections = { rama, issue, pr, lecciones, migraciones, scope };
+  const sections = { rama, issue, pr, lecciones, migraciones, scope, agentes };
   const text = opts.json ? JSON.stringify(sections, null, 2) + "\n" : formatText(sections, issueKey, opts.maxLines);
   writeStdout(text);
   return { exitCode: 0, sections, text };

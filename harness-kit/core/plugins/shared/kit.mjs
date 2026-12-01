@@ -1,5 +1,6 @@
 // Shared by the user-level dispatchers (claude-code, antigravity) and their installers:
 //   - resolveRepo: the harness repo a tool call touches, also when the session starts outside it (Multica <workdir>/).
+//   - sessionContext: SessionStart text (harness-context + agents + cwd note) injected at 0 agent calls (L-003 #6).
 //   - installKit / syncKit: the kit copy those dispatchers run (<hooksDir>/harness-kit), installed atomically and kept
 //     equal to origin/main, so a branch can never weaken its own rules and a merge reaches every session.
 import { spawnSync } from "node:child_process";
@@ -10,6 +11,10 @@ import path from "node:path";
 export const GUARD = path.join("harness-kit", "core", "guard", "guard-cli.mjs");
 export const KIT_PARTS = ["core", "adapters"];
 export const MARKER = ".installed.json";
+export const CONTEXT_SCRIPT = path.join("harness-kit", "core", "scripts", "harness-context.mjs");
+export const SESSION_CONTEXT_MAX_LINES = 100;
+export const SESSION_CONTEXT_MAX_CHARS = 9000;
+export const SESSION_CONTEXT_TIMEOUT_MS = 20000;
 /** Installed dispatcher file (next to the kit) -> its source inside the kit. */
 export const DISPATCHERS = {
   "harness-dispatch.mjs": "core/plugins/claude-code/dispatch.mjs",
@@ -231,5 +236,32 @@ export function syncKit(repo, hooksDir, log = (line) => process.stderr.write(lin
     return "synced";
   } catch {
     return "skipped";
+  }
+}
+
+/**
+ * SessionStart context for repo: cwd note + bounded `harness-context` output (branch, issue, PR, lessons, agents
+ * from the 24 h cache). `kitRoot` is the kit to run (the installed copy of origin/main when present); `prompt` is the
+ * user's last message, used to find the issue when the branch has no number. Fail-open: "" on any error or timeout.
+ */
+export function sessionContext(repo, { kitRoot = "", cwd = "", prompt = "", timeoutMs = SESSION_CONTEXT_TIMEOUT_MS } = {}) {
+  try {
+    const installed = kitRoot ? path.join(kitRoot, "core", "scripts", "harness-context.mjs") : "";
+    const script = installed && existsSync(installed) ? installed : path.join(repo, CONTEXT_SCRIPT);
+    if (!existsSync(script)) return "";
+    const args = [script, "--max-lines", String(SESSION_CONTEXT_MAX_LINES)];
+    if (prompt) args.push("--prompt", String(prompt).slice(0, 2000));
+    const r = spawnSync(process.execPath, args, { cwd: repo, encoding: "utf8", timeout: timeoutMs, windowsHide: true });
+    const out = String(r.stdout || "").trim();
+    if (r.error || r.status !== 0 || !out) return "";
+    const here = cwd || repo;
+    const note =
+      `[harness SessionStart] cwd: ${here}${path.resolve(here) === path.resolve(repo) ? "" : ` | repo: ${repo}`}. ` +
+      `La cwd del shell persiste entre llamadas: ` +
+      `si ya estás en el repo, no antepongas \`cd ${path.basename(repo)} &&\`. Contexto inicial (no hace falta correr harness-context):`;
+    const text = `${note}\n${out}`;
+    return text.length > SESSION_CONTEXT_MAX_CHARS ? `${text.slice(0, SESSION_CONTEXT_MAX_CHARS - 1)}…` : text;
+  } catch {
+    return "";
   }
 }

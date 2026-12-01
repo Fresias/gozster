@@ -4,7 +4,7 @@
 // Usage: node harness-kit/core/plugins/antigravity/install.mjs [--home <dir>] [--check]
 //   - copies dispatch.mjs to <home>/.claude/hooks/harness-dispatch-antigravity.mjs, next to the kit shared with
 //     the Claude Code dispatcher (<home>/.claude/hooks/harness-kit/, kept equal to origin/main by shared/kit.mjs)
-//   - adds the "harness-kit-user-guard" PreToolUse hook to <home>/.gemini/config/hooks.json (agy's global
+//   - adds the "harness-kit-user-guard" PreToolUse/PostToolUse/SessionStart hooks to <home>/.gemini/config/hooks.json (agy's global
 //     customization root). Its name differs from the project hook, so the workspace one never overrides it.
 //   - --check: exit 1 if not installed or out of date (no writes)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,6 +32,8 @@ const entry = {
   enabled: true,
   PreToolUse: [{ matcher, hooks: [{ type: "command", command, timeout: 10 }] }],
   PostToolUse: [{ matcher, hooks: [{ type: "command", command: postCommand, timeout: 10 }] }],
+  // agy 1.5.20: SessionStart is a flat array of handlers (no matcher/hooks wrapper); returns injectSteps (L-003 #6).
+  SessionStart: [{ type: "command", command: `${command} --event session-start`, timeout: 30 }],
 };
 
 const hooks = existsSync(hooksPath) ? JSON.parse(readFileSync(hooksPath, "utf8")) : {};
