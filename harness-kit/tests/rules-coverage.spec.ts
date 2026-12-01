@@ -108,6 +108,7 @@ const coverage: Record<string, Record<string, unknown>> = {
     command: "cat src/x.ts",
     raw: { session_id: `rules-coverage-pre-${process.pid}-${Date.now()}` },
   },
+  "gh.prefer-pr-status": { kind: "shell", command: "gh pr view 762 --json state" },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
   "shell.wait": { kind: "shell", command: "Start-Sleep 5" },
   "pr.requires-seal": { kind: "shell", command: "gh pr create --fill" },

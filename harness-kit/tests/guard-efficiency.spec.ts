@@ -136,6 +136,42 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
   });
 });
 
+describe("GOZS-993 commit 4: gh.prefer-pr-status (posición de comando)", () => {
+  const rules = enforce("gh.prefer-pr-status");
+
+  it("GIVEN gh pr view / gh pr checks THEN apunta a harness-pr-status.mjs <n>", () => {
+    for (const [command, n] of [
+      ["gh pr view 762 --json state,mergeable", "762"],
+      ["gh -R Fresias/gozster pr checks 762", "762"],
+      ["git fetch -q; gh pr view", "<n>"],
+    ] as const) {
+      const res = evaluateRules(shell(command), { repoRoot, rules });
+      expect(res, command).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-status" });
+      expect(res.reason).toContain(`harness-pr-status.mjs ${n}`);
+    }
+  });
+
+  it("GIVEN texto entre comillas u otros subcomandos de gh THEN no dispara", () => {
+    for (const command of [
+      "echo 'gh pr view 1'",
+      "rg -n \"gh pr checks\" harness-kit",
+      "gh pr list --limit 5",
+      "gh run view 123",
+      "gh issue view 5",
+    ]) {
+      expect(evaluateRules(shell(command), { repoRoot, rules }).ruleId, command).not.toBe("gh.prefer-pr-status");
+    }
+  });
+
+  it("GIVEN polling con gh pr checks + sleep THEN gana shell.polling (seguridad primero)", () => {
+    expect(evaluateRules(shell("gh pr checks 1; sleep 30"), { repoRoot, rules }).ruleId).toBe("shell.polling");
+  });
+
+  it("GIVEN rules.json del repo THEN arranca en observe", () => {
+    expect(evaluateRules(shell("gh pr view 1"), { repoRoot })).toMatchObject({ allowed: true, observe: true, ruleId: "gh.prefer-pr-status" });
+  });
+});
+
 describe("GOZS-993 commit 2: shell.redundant-cd (única reescritura) + remediate.cwd-lost 1 vez por sesión", () => {
   const base = mkdtempSync(path.join(tmpdir(), "gozs-993-cd-"));
   const cwd = path.join(base, "gozster");

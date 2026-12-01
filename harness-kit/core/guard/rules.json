@@ -193,6 +193,13 @@
     "message": "Usá `Read <archivo>` con offset/limit (o `Grep`/`Glob`) en lugar de leer por Bash."
   },
   {
+    "id": "gh.prefer-pr-status",
+    "target": "shell",
+    "mode": "observe",
+    "description": "L-003 #7d: `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs <n> (one call)",
+    "message": "Usá `node harness-kit/core/scripts/harness-pr-status.mjs <n>`: sello, checks, review y merge-check en una sola llamada."
+  },
+  {
     "id": "repo.protection-locked",
     "target": "shell",
     "description": "Agents never change branch protection or rulesets via gh api (PUT/PATCH/POST/DELETE)",

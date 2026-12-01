@@ -2847,9 +2847,32 @@ function evaluateNativeReadPre(call, repoRoot, options) {
   };
 }
 
+const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
+
+/** `gh.prefer-pr-status` (all runtimes): `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs. */
+function evaluatePreferPrStatus(call) {
+  if (skipped("gh.prefer-pr-status")) return null;
+  for (const tokens of commandPositionClauses(call.command)) {
+    if (programBaseName(tokens[0]) !== "gh") continue;
+    const pos = positionalArgs(tokens.slice(1), 3, GH_VALUE_FLAGS);
+    if (pos[0] !== "pr" || (pos[1] !== "view" && pos[1] !== "checks")) continue;
+    return {
+      allowed: false,
+      ruleId: "gh.prefer-pr-status",
+      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\`: sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
+    };
+  }
+  return null;
+}
+
 /** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
 function evaluateEfficiency(call, repoRoot, options = {}) {
-  return evaluateMulticaHelpers(call) || evaluateNativeReadPre(call, repoRoot, options) || evaluateRedundantCd(call);
+  return (
+    evaluateMulticaHelpers(call) ||
+    evaluatePreferPrStatus(call) ||
+    evaluateNativeReadPre(call, repoRoot, options) ||
+    evaluateRedundantCd(call)
+  );
 }
 
 /** Evaluate shell commands. */
