@@ -132,7 +132,7 @@ async function abrirFicha(page: Page, pestana: RegExp) {
   await page.getByRole("button", { name: pestana }).click();
 }
 
-test.describe("QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {
+test.describe("@smoke QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {
   test.afterEach(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
   });

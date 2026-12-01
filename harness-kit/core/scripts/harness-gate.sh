@@ -79,6 +79,9 @@ if [ "$PR_BLOCK" = true ]; then
       worktree_clean: true,
       issue: seal.issue || "",
       ...(seal.claim_check ? { claim_check: seal.claim_check } : {}),
+      ...(seal.verified_layers && seal.verified_layers["e2e-smoke"] && seal.verified_layers["e2e-smoke"] !== "skipped"
+        ? { verified_layers: { "e2e-smoke": seal.verified_layers["e2e-smoke"] } }
+        : {}),
       passed_at: seal.passed_at,
     };
     process.stdout.write("<!-- harness-seal: " + JSON.stringify(block) + " -->\n");
@@ -323,6 +326,109 @@ echo "[harness-gate] Executing project gate: $GATE_CMD"
 T0="$(now_ms)"
 eval "$GATE_CMD"
 LAYER_GATE_MS="$(( $(now_ms) - T0 ))"
+
+# 3b. Selective E2E smoke (runs after build only when diff touches e2e_paths; warn mode by default)
+E2E_SMOKE_STATUS="skipped"
+E2E_SMOKE_PLAN="$(node -e '
+  const fs = require("fs");
+  const { execFileSync } = require("child_process");
+
+  const repoRoot = process.argv[1];
+  const projectFile = process.argv[2];
+  const explicitBase = process.argv[3] || "";
+  const envBase = process.env.HARNESS_BASE_REF || "";
+
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(projectFile, "utf8")); } catch {}
+
+  const cmd = typeof cfg.e2e_smoke_cmd === "string" ? cfg.e2e_smoke_cmd.trim() : "";
+  const rawPaths = Array.isArray(cfg.e2e_paths) ? cfg.e2e_paths : [];
+  const e2ePaths = rawPaths
+    .map((p) => String(p || "").replace(/\\/g, "/").replace(/^\.\//, "").trim())
+    .filter(Boolean);
+  const mode = String(
+    process.env.HARNESS_E2E_SMOKE_MODE ||
+    (typeof cfg.e2e_smoke_mode === "string" ? cfg.e2e_smoke_mode : "") ||
+    "warn"
+  ).trim().toLowerCase();
+
+  if (!cmd || e2ePaths.length === 0) {
+    process.stdout.write(JSON.stringify({ shouldRun: false, cmd: "", mode, matched: [] }));
+    process.exit(0);
+  }
+
+  const runGit = (args) => {
+    try {
+      return execFileSync("git", ["-c", "core.quotepath=false", ...args], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const verifyRef = (ref) => Boolean(ref && runGit(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null);
+  const defaultBranch = typeof cfg.default_base_branch === "string" ? cfg.default_base_branch.trim() : "";
+  const candidates = [];
+  if (explicitBase) {
+    candidates.push(explicitBase);
+  } else {
+    if (envBase) candidates.push(envBase);
+    if (defaultBranch && !defaultBranch.startsWith("-")) {
+      candidates.push(`origin/${defaultBranch}`, defaultBranch);
+    }
+    candidates.push("origin/main", "main", "HEAD~1");
+  }
+  const baseRef = candidates.find((c) => verifyRef(c)) || "";
+
+  const changed = new Set();
+  const collect = (raw) => {
+    if (!raw) return;
+    for (const line of raw.split(/\r?\n/)) {
+      const f = line.trim().replace(/\\/g, "/").replace(/^\.\//, "");
+      if (f) changed.add(f);
+    }
+  };
+  if (baseRef) collect(runGit(["diff", "--name-only", `${baseRef}...HEAD`]));
+  collect(runGit(["diff", "--name-only", "HEAD"]));
+  collect(runGit(["ls-files", "--others", "--exclude-standard"]));
+
+  const matched = [];
+  for (const file of changed) {
+    const hit = e2ePaths.some((prefix) => {
+      const clean = prefix.endsWith("/") ? prefix : `${prefix}/`;
+      return file === prefix.replace(/\/$/, "") || file.startsWith(clean);
+    });
+    if (hit) matched.push(file);
+  }
+  matched.sort();
+
+  process.stdout.write(JSON.stringify({ shouldRun: matched.length > 0, cmd, mode, matched }));
+' "$REPO_ROOT" "$PROJECT_JSON" "$EXPLICIT_BASE")"
+
+E2E_SHOULD_RUN="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.shouldRun ? "true" : "false");')"
+if [ "$E2E_SHOULD_RUN" = "true" ]; then
+  E2E_SMOKE_CMD="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.cmd || "");')"
+  E2E_SMOKE_MODE="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.mode || "warn");')"
+  E2E_MATCHED_COUNT="$(printf '%s' "$E2E_SMOKE_PLAN" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(String((d.matched || []).length));')"
+  echo "[harness-gate] Diff touches e2e_paths ($E2E_MATCHED_COUNT file(s)); running e2e-smoke (mode: $E2E_SMOKE_MODE): $E2E_SMOKE_CMD"
+  T0="$(now_ms)"
+  E2E_RC=0
+  eval "$E2E_SMOKE_CMD" || E2E_RC=$?
+  LAYER_E2E_SMOKE_MS="$(( $(now_ms) - T0 ))"
+  if [ "$E2E_RC" -eq 0 ]; then
+    E2E_SMOKE_STATUS="passed"
+  elif [ "$E2E_SMOKE_MODE" = "error" ] || [ "$E2E_SMOKE_MODE" = "enforce" ]; then
+    echo "ERROR: e2e-smoke failed (exit $E2E_RC, mode: $E2E_SMOKE_MODE)." >&2
+    exit "$E2E_RC"
+  else
+    echo "[harness-gate WARN] e2e-smoke failed (exit $E2E_RC, mode: warn; non-blocking)." >&2
+    E2E_SMOKE_STATUS="warn-fail"
+  fi
+fi
+
 GATE_TOTAL_MS="$(( $(now_ms) - GATE_START_MS ))"
 
 # 4. Generate and write seal to .harness/complete.json
@@ -359,6 +465,16 @@ node -e '
     gate: toMs(process.argv[13]),
     e2e_smoke: toMs(process.argv[14]),
   };
+  const e2eSmokeStatus = process.argv[15] || "skipped";
+  const verifiedLayers = {
+    migrations: "passed",
+    drift: "passed",
+    lesson: "passed",
+    ppc: "passed",
+    claim_check: claimCheck,
+    gate: "passed",
+    "e2e-smoke": e2eSmokeStatus,
+  };
 
   let head = "0000000000000000000000000000000000000000";
   try {
@@ -389,6 +505,7 @@ node -e '
     gate: gateCmd,
     issue: issue,
     claim_check: claimCheck,
+    verified_layers: verifiedLayers,
     duration_ms: durationMs,
     layers_ms: layersMs,
     passed_at: new Date().toISOString()
@@ -396,4 +513,4 @@ node -e '
 
   fs.writeFileSync(destFile, JSON.stringify(seal, null, 2) + "\n", "utf8");
   console.log(`[harness-gate] Sello generado exitosamente en .harness/complete.json (fingerprint: ${fingerprint})`);
-' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID" "$CLAIM_CHECK_STATUS" "$GATE_TOTAL_MS" "$LAYER_MIGRATIONS_MS" "$LAYER_DRIFT_MS" "$LAYER_LESSON_MS" "$LAYER_PPC_MS" "$LAYER_CLAIM_CHECK_MS" "$LAYER_GATE_MS" "$LAYER_E2E_SMOKE_MS"
+' "$REPO_ROOT" "$KIT_VERSION" "$GATE_CMD" "$COMPLETE_JSON" "$ISSUE_ID" "$CLAIM_CHECK_STATUS" "$GATE_TOTAL_MS" "$LAYER_MIGRATIONS_MS" "$LAYER_DRIFT_MS" "$LAYER_LESSON_MS" "$LAYER_PPC_MS" "$LAYER_CLAIM_CHECK_MS" "$LAYER_GATE_MS" "$LAYER_E2E_SMOKE_MS" "$E2E_SMOKE_STATUS"

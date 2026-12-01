@@ -83,7 +83,7 @@ async function textoDePantalla(page: Page): Promise<string> {
   return `${await page.locator("body").innerText()}\n${await page.content()}`;
 }
 
-test.describe("GOZS-709 · G5: base vacía sin datos demo", () => {
+test.describe("@smoke GOZS-709 · G5: base vacía sin datos demo", () => {
   test.afterEach(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
   });
