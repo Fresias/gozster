@@ -330,4 +330,43 @@ describe("H-04: harness-gate.sh — Sello .harness/complete.json e invalidación
     expect(res.code).not.toBe(0);
     expect(res.stderr).toContain("missing lesson for GOZS-990");
   });
+
+  it("GOZS-1037: harness-learn.sh falla si --issue difiere de la rama sin --commit, pero permite --commit histórico y --issue coincidente", () => {
+    const { dir } = createTempGitRepo();
+    writeFileSync(
+      path.join(dir, "harness", "project.json"),
+      JSON.stringify({ name: "idcollision", issue_prefix: "GOZS", runtimes: [], gate: "node -e 'process.exit(0)'" }),
+    );
+    execFileSync("git", ["checkout", "-b", "fix/769-sesiones-fantasma"], { cwd: dir, stdio: "ignore" });
+
+    // Mismatch sin --commit -> fail-fast
+    const bad = runBash(
+      learnScript,
+      ["--issue", "GOZS-1029", "--lesson", "Lección con ID distinto a la rama"],
+      dir,
+    );
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain("GOZS-1029");
+    expect(bad.stderr).toContain("GOZS-769");
+    expect(bad.stderr).toContain("harness-merge-check");
+    expect(existsSync(path.join(dir, "harness", "experience", "GOZS-1029.jsonl"))).toBe(false);
+
+    // Mismatch con --commit (modo post-merge histórico) -> permitido
+    const hist = runBash(
+      learnScript,
+      ["--issue", "GOZS-1029", "--lesson", "Registro histórico post-merge", "--commit", "HEAD", "--phase", "post-merge"],
+      dir,
+    );
+    expect(hist.code).toBe(0);
+    expect(existsSync(path.join(dir, "harness", "experience", "GOZS-1029.jsonl"))).toBe(true);
+
+    // Coincidente con la rama -> permitido
+    const ok = runBash(
+      learnScript,
+      ["--issue", "GOZS-769", "--lesson", "Lección alineada con la rama"],
+      dir,
+    );
+    expect(ok.code).toBe(0);
+    expect(existsSync(path.join(dir, "harness", "experience", "GOZS-769.jsonl"))).toBe(true);
+  });
 });
