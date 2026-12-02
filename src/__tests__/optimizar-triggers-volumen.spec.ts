@@ -588,7 +588,7 @@ describe("GOZS-882: base Live Tracker (EN_CURSO -> COMPLETADA), v_prs, ultimo_en
   it("INSERT directo en COMPLETADA sin clase_id encola 1 push; alumno sin coach no falla ni encola", async () => {
     await como(
       "authenticated",
-      `INSERT INTO public.registro_sesiones (id, alumno_id) VALUES ($1, $2)`,
+      `INSERT INTO public.registro_sesiones (id, alumno_id, estado) VALUES ($1, $2, 'COMPLETADA')`,
       [SES_DIRECTA, ALUMNO],
       ALUMNO,
     );
@@ -600,7 +600,7 @@ describe("GOZS-882: base Live Tracker (EN_CURSO -> COMPLETADA), v_prs, ultimo_en
 
     await como(
       "authenticated",
-      `INSERT INTO public.registro_sesiones (id, alumno_id) VALUES ($1, $2)`,
+      `INSERT INTO public.registro_sesiones (id, alumno_id, estado) VALUES ($1, $2, 'COMPLETADA')`,
       [SES_SIN_COACH, ALUMNO_SIN_COACH],
       ALUMNO_SIN_COACH,
     );

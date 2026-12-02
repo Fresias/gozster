@@ -45,10 +45,10 @@ beforeAll(async () => {
              ('${OTRO}','o725@t','Otro','ALUMNO',NULL,'ACTIVA')
       ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id, estado_membresia = EXCLUDED.estado_membresia;
     INSERT INTO public.ejercicios (id, nombre) VALUES ('${EJ}','Press 725');
-    INSERT INTO public.registro_sesiones (id, alumno_id, fecha) VALUES
-      ('${SES1}', '${ALUMNO}', '2026-11-01 12:00+00'),
-      ('${SES2}', '${ALUMNO}', '2026-11-08 12:00+00'),
-      ('${SES_OTRO}', '${OTRO}', '2026-11-08 12:00+00');
+    INSERT INTO public.registro_sesiones (id, alumno_id, fecha, estado) VALUES
+      ('${SES1}', '${ALUMNO}', '2026-11-01 12:00+00', 'COMPLETADA'),
+      ('${SES2}', '${ALUMNO}', '2026-11-08 12:00+00', 'COMPLETADA'),
+      ('${SES_OTRO}', '${OTRO}', '2026-11-08 12:00+00', 'COMPLETADA');
     INSERT INTO public.registro_series (sesion_id, ejercicio_id, numero_serie, peso_kg, reps_hechas, completada, set_type) VALUES
       ('${SES1}', '${EJ}', 1, 150, 5, true, 'WARMUP'),
       ('${SES1}', '${EJ}', 2, 100, 3, true, 'NORMAL'),
