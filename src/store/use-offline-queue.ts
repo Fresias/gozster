@@ -274,9 +274,13 @@ async function sendSessionGroup(
     });
   }
 
+  // GH #775: sin finalización en el lote la sesión sigue EN_CURSO (no depende del DEFAULT
+  // de la base). ON CONFLICT DO NOTHING: series tardías no reabren una sesión ya COMPLETADA.
+  const finaliza = validos.some((ev) => ev.action === SESSION_COMPLETED_ACTION);
+  if (!finaliza) sesionRow.estado = "EN_CURSO";
   const sesion = await supabase
     .from("registro_sesiones")
-    .upsert(sesionRow as any, { onConflict: "id" });
+    .upsert(sesionRow as any, finaliza ? { onConflict: "id" } : { onConflict: "id", ignoreDuplicates: true });
   const resultadoSesion = toResult(sesion.error);
   if (resultadoSesion === "retry") return { ...out, retry: true };
   if (resultadoSesion === "rejected") {

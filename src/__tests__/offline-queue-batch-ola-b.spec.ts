@@ -173,7 +173,8 @@ describe("GOZS-884 · Ola B · cola batch por sesión", () => {
   it("la cabecera fusionada no envía undefined (solo los campos que traen los eventos)", async () => {
     queue().enqueueEvent(set("a", 1));
     await queue().flushQueue();
-    expect(llamadas[0]!.payload).toEqual({ id: S1, alumno_id: ALUMNO, dia_id: "d1" });
+    // GH #775: sin finalización en el lote la cabecera viaja EN_CURSO explícito.
+    expect(llamadas[0]!.payload).toEqual({ id: S1, alumno_id: ALUMNO, dia_id: "d1", estado: "EN_CURSO" });
     expect(Object.values(llamadas[0]!.payload as object)).not.toContain(undefined);
   });
 
