@@ -43,6 +43,14 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Router Cache: 30 min para rutas estáticas ("use client" en /athlete/* y /studio/documentacion)
+  // manteniendo dynamic: 0 para evitar datos obsoletos en Coach Studio.
+  experimental: {
+    staleTimes: {
+      static: 1800,
+      dynamic: 0,
+    },
+  },
   // Fail-closed: sin entorno explícito en build de producción => "production".
   env: {
     NEXT_PUBLIC_APP_ENV:
