@@ -96,65 +96,189 @@ function emptyDataset(): LiveSupabaseDataset {
   };
 }
 
+export interface FetchDatasetAuthOptions {
+  userId?: string | null;
+  userRol?: string | null;
+}
+
+export interface AgendaAlumnosDataset {
+  alumnos: Perfil[];
+  datasetError: string | null;
+}
+
+export interface RankingInitialDataset {
+  alumnos: Perfil[];
+  ejercicios: Ejercicio[];
+  datasetError: string | null;
+  ejerciciosError: string | null;
+}
+
+function normalizeRolOption(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().toUpperCase();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+async function resolveAuthScope(
+  client: SupabaseClient<Database>,
+  options?: FetchDatasetAuthOptions,
+): Promise<{ currentUserId: string | null; currentUserRol: string | null }> {
+  let currentUserId: string | null =
+    options?.userId !== undefined ? (options.userId ?? null) : null;
+  let currentUserRol: string | null =
+    options?.userRol !== undefined ? normalizeRolOption(options.userRol) : null;
+
+  if (options?.userId === undefined && typeof client.auth?.getUser === "function") {
+    const authRes = await client.auth.getUser();
+    currentUserId = authRes?.data?.user?.id ?? null;
+  }
+
+  if (options?.userRol === undefined && currentUserId) {
+    const perfilPropioQuery = client.from("perfiles").select("id, rol");
+    const perfilPropioEq =
+      typeof (perfilPropioQuery as any).eq === "function"
+        ? (perfilPropioQuery as any).eq("id", currentUserId)
+        : null;
+    const perfilPropioRes =
+      perfilPropioEq && typeof perfilPropioEq.maybeSingle === "function"
+        ? await perfilPropioEq.maybeSingle()
+        : null;
+    currentUserRol = normalizeRolOption(
+      (perfilPropioRes?.data as { rol?: string } | null)?.rol,
+    );
+  }
+
+  return { currentUserId, currentUserRol };
+}
+
+async function queryAlumnosPerfiles(
+  client: SupabaseClient<Database>,
+  currentUserId: string | null,
+  currentUserRol: string | null,
+): Promise<{ data: unknown; error: { message?: string } | null }> {
+  const perfilesQuery = client.from("perfiles").select(PERFILES_DATASET_COLUMNS);
+
+  if (currentUserRol === "ALUMNO" && currentUserId && typeof (perfilesQuery as any).eq === "function") {
+    return (perfilesQuery as any)
+      .eq("id", currentUserId)
+      .order("nombre_completo", { ascending: true });
+  }
+  if (currentUserRol === "ENTRENADOR" && currentUserId) {
+    if (typeof (perfilesQuery as any).or === "function") {
+      return (perfilesQuery as any)
+        .or(`profesor_asignado_id.eq.${currentUserId},profesor_apoyo_id.eq.${currentUserId}`)
+        .order("nombre_completo", { ascending: true });
+    }
+    if (typeof (perfilesQuery as any).eq === "function") {
+      return (perfilesQuery as any)
+        .eq("profesor_asignado_id", currentUserId)
+        .order("nombre_completo", { ascending: true });
+    }
+    return (perfilesQuery as any).order("nombre_completo", { ascending: true });
+  }
+  if (typeof (perfilesQuery as any).or === "function") {
+    return (perfilesQuery as any)
+      .or("rol.eq.ALUMNO,profesor_asignado_id.not.is.null")
+      .order("nombre_completo", { ascending: true });
+  }
+  return (perfilesQuery as any)
+    .eq("rol", "ALUMNO")
+    .order("nombre_completo", { ascending: true });
+}
+
+/**
+ * Carga liviana para `/studio/agenda`: consulta únicamente `perfiles` de alumnos
+ * respetando RLS y el mismo scoping por rol (`ENTRENADOR`/`ADMIN`) sin disparar
+ * las otras 12 consultas del dataset completo.
+ */
+export async function fetchAlumnosParaAgenda(
+  client: SupabaseClient<Database> = supabase,
+  options?: FetchDatasetAuthOptions,
+): Promise<AgendaAlumnosDataset> {
+  try {
+    const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
+    const alumnosRes = await queryAlumnosPerfiles(client, currentUserId, currentUserRol);
+
+    if (alumnosRes.error) {
+      console.warn("Aviso cargando alumnos para agenda:", alumnosRes.error.message);
+      return {
+        alumnos: [],
+        datasetError: "No se pudieron cargar los alumnos.",
+      };
+    }
+
+    return {
+      alumnos: (alumnosRes.data as Perfil[]) || [],
+      datasetError: null,
+    };
+  } catch (err: any) {
+    console.warn("Excepción al cargar alumnos para agenda:", err?.message || err);
+    return {
+      alumnos: [],
+      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
+    };
+  }
+}
+
+/**
+ * Carga liviana para `/studio/ranking-funcional`: consulta únicamente `perfiles`
+ * de alumnos + catálogo `ejercicios` en paralelo, evitando las otras 11 consultas
+ * innecesarias del dataset completo.
+ */
+export async function fetchAlumnosYEjerciciosParaRanking(
+  client: SupabaseClient<Database> = supabase,
+  options?: FetchDatasetAuthOptions,
+): Promise<RankingInitialDataset> {
+  try {
+    const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
+    const [alumnosRes, ejerciciosRes] = await Promise.all([
+      queryAlumnosPerfiles(client, currentUserId, currentUserRol),
+      client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS).order("nombre", { ascending: true }),
+    ]);
+
+    const alumnosFallo = alumnosRes?.error as { code?: string; message?: string } | null | undefined;
+    if (alumnosFallo) {
+      console.warn("Aviso cargando alumnos para ranking:", alumnosFallo.message ?? "");
+    }
+
+    const ejerciciosFallo = ejerciciosRes?.error as { code?: string; message?: string } | null | undefined;
+    if (ejerciciosFallo) {
+      console.warn("Aviso cargando ejercicios para ranking:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
+    }
+
+    return {
+      alumnos: alumnosFallo ? [] : ((alumnosRes.data as Perfil[]) || []),
+      ejercicios: ejerciciosFallo ? [] : ((ejerciciosRes.data as Ejercicio[]) || []),
+      datasetError: alumnosFallo ? "No se pudieron cargar los alumnos." : null,
+      ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
+    };
+  } catch (err: any) {
+    console.warn("Excepción al cargar alumnos y ejercicios para ranking:", err?.message || err);
+    return {
+      alumnos: [],
+      ejercicios: [],
+      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
+      ejerciciosError: "No se pudo cargar la biblioteca de ejercicios: error de conexión.",
+    };
+  }
+}
+
 /**
  * Carga el dataset en vivo desde Supabase seleccionando solo columnas usadas
  * y filtrando por el coach/alumno autenticado y los IDs relacionados.
  * Acepta un cliente explícito: desde un Server Component se pasa el cliente de servidor
  * autenticado (`@/lib/supabase/server`) para que PostgREST reciba el JWT del entrenador y
  * aplique RLS (solo sus alumnos). En el navegador usa por defecto el cliente con sesión por cookies.
+ * Si el caller SSR ya resolvió `userId`/`userRol`, pasarlos en `options` evita repetir
+ * `auth.getUser()` y la consulta previa a `perfiles.rol`.
  */
 export async function fetchLiveDatasetFromSupabase(
   client: SupabaseClient<Database> = supabase,
+  options?: FetchDatasetAuthOptions,
 ): Promise<LiveSupabaseDataset> {
   try {
-    let currentUserId: string | null = null;
-    let currentUserRol: string | null = null;
-
-    if (typeof client.auth?.getUser === "function") {
-      const authRes = await client.auth.getUser();
-      currentUserId = authRes?.data?.user?.id ?? null;
-      if (currentUserId) {
-        const perfilPropioQuery = client.from("perfiles").select("id, rol");
-        const perfilPropioEq =
-          typeof (perfilPropioQuery as any).eq === "function"
-            ? (perfilPropioQuery as any).eq("id", currentUserId)
-            : null;
-        const perfilPropioRes =
-          perfilPropioEq && typeof perfilPropioEq.maybeSingle === "function"
-            ? await perfilPropioEq.maybeSingle()
-            : null;
-        currentUserRol = (perfilPropioRes?.data as { rol?: string } | null)?.rol ?? null;
-      }
-    }
-
-    const perfilesQuery = client.from("perfiles").select(PERFILES_DATASET_COLUMNS);
-    let alumnosRes: { data: unknown; error: { message?: string } | null };
-
-    if (currentUserRol === "ALUMNO" && currentUserId && typeof (perfilesQuery as any).eq === "function") {
-      alumnosRes = await (perfilesQuery as any)
-        .eq("id", currentUserId)
-        .order("nombre_completo", { ascending: true });
-    } else if (currentUserRol === "ENTRENADOR" && currentUserId) {
-      if (typeof (perfilesQuery as any).or === "function") {
-        alumnosRes = await (perfilesQuery as any)
-          .or(`profesor_asignado_id.eq.${currentUserId},profesor_apoyo_id.eq.${currentUserId}`)
-          .order("nombre_completo", { ascending: true });
-      } else if (typeof (perfilesQuery as any).eq === "function") {
-        alumnosRes = await (perfilesQuery as any)
-          .eq("profesor_asignado_id", currentUserId)
-          .order("nombre_completo", { ascending: true });
-      } else {
-        alumnosRes = await (perfilesQuery as any).order("nombre_completo", { ascending: true });
-      }
-    } else if (typeof (perfilesQuery as any).or === "function") {
-      alumnosRes = await (perfilesQuery as any)
-        .or("rol.eq.ALUMNO,profesor_asignado_id.not.is.null")
-        .order("nombre_completo", { ascending: true });
-    } else {
-      alumnosRes = await (perfilesQuery as any)
-        .eq("rol", "ALUMNO")
-        .order("nombre_completo", { ascending: true });
-    }
+    const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
+    const alumnosRes = await queryAlumnosPerfiles(client, currentUserId, currentUserRol);
 
     if (alumnosRes.error) {
       console.warn("Aviso cargando alumnos de Supabase (sin datos de respaldo):", alumnosRes.error.message);

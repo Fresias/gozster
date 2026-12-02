@@ -497,7 +497,7 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
 
       expect(content).toContain('export const dynamic = "force-dynamic"');
       expect(content).toContain("await createClient()");
-      expect(content).toContain("fetchLiveDatasetFromSupabase(supabase)");
+      expect(content).toContain("fetchLiveDatasetFromSupabase(supabase,");
     });
 
     it("GOZS-339: carga de rutina activa 'GABI AGOSTO' (3 días + antebrazos) para 94.gabriel.sanchez@gmail.com (ADMIN)", async () => {

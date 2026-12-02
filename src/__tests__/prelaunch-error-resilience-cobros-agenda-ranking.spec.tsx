@@ -44,7 +44,11 @@ vi.mock("@/services/cobros-service", async (importOriginal) => {
 
 vi.mock("@/services/alumnos-service", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/services/alumnos-service")>();
-  return { ...mod, fetchLiveDatasetFromSupabase: (...args: unknown[]) => mocks.fetchLive(...args) };
+  return {
+    ...mod,
+    fetchLiveDatasetFromSupabase: (...args: unknown[]) => mocks.fetchLive(...args),
+    fetchAlumnosParaAgenda: (...args: unknown[]) => mocks.fetchLive(...args),
+  };
 });
 
 vi.mock("@/lib/kpis-negocio", async (importOriginal) => {
