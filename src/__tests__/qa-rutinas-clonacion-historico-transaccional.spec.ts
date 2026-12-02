@@ -348,13 +348,28 @@ describe("GOZS-294 QA Rutinas: clonación, histórico y guardado transaccional",
       expect(await contar(`SELECT 1 FROM public.planes_entrenamiento`)).toBe(planes);
     });
 
-    it("actualizar en el lugar una rutina con sesiones se rechaza con mensaje humano y las sesiones conservan su dia_id", async () => {
-      const msg = await errorDe(guardar(payloadValido("Abril editado", PRESS, { plan_id: PLAN_ABRIL })));
-      expect(msg).not.toMatch(MENSAJE_CRUDO);
-      expect(msg).toMatch(/nueva versi[oó]n/i);
+    it("actualizar en el lugar una rutina con sesiones conserva el mismo plan_id y el dia_id histórico de registro_sesiones (GOZS-1061)", async () => {
+      const id = (
+        await guardar({
+          plan_id: PLAN_ABRIL,
+          nombre: "Abril editado",
+          dias: [
+            {
+              id: diaAbril,
+              nombre: "Día 1 ajustado",
+              orden: 1,
+              ejercicios: [{ ejercicio_id: PRESS, orden: 1, series: 4, repeticiones: "8/12" }],
+            },
+          ],
+        })
+      ).rows[0]!.id;
+
+      expect(id).toBe(PLAN_ABRIL);
       const s = await db.query<{ dia_id: string }>(`SELECT dia_id FROM public.registro_sesiones WHERE id = $1`, [sesionAbril]);
       expect(s.rows[0]!.dia_id).toBe(diaAbril);
-      expect(await contar(`SELECT 1 FROM public.planes_entrenamiento WHERE id = '${PLAN_ABRIL}' AND nombre = 'Abril'`)).toBe(1);
+      expect(
+        await contar(`SELECT 1 FROM public.planes_entrenamiento WHERE id = '${PLAN_ABRIL}' AND nombre = 'Abril editado'`),
+      ).toBe(1);
     });
   });
 
