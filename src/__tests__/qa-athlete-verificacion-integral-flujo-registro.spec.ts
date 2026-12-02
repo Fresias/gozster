@@ -237,7 +237,8 @@ describe("QA Verification: Verificación Integral de Flujo de Registro, Celebrac
     it("renderiza el badge prescrito por entrenador con leyenda v7 (02-pantallas.md §3)", () => {
       expect(ejercicioActivoCode).toContain('data-testid="rpe-prescribed-badge"');
       expect(iconsCode).toContain("export function Lock");
-      expect(ejercicioActivoCode).toContain("lo prescribe tu coach");
+      expect(ejercicioActivoCode).toContain('role="note"');
+      expect(ejercicioActivoCode).toContain("prescrito por tu coach");
     });
   });
 

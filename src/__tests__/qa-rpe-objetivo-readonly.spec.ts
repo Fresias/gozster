@@ -37,8 +37,9 @@ describe("QA Verification: RPE Objetivo Fijo y de Solo Lectura Prescrito por el 
     it("presenta el badge inmutable con data-testid='rpe-prescribed-badge' dentro de data-testid='input-rpe'", () => {
       expect(ejercicioActivoCode).toContain('data-testid="input-rpe"');
       expect(ejercicioActivoCode).toContain('data-testid="rpe-prescribed-badge"');
-      expect(ejercicioActivoCode).toContain("{ej.rpe_objetivo ?? serie.rpe_real}");
-      expect(ejercicioActivoCode).toContain("lo prescribe tu coach");
+      expect(ejercicioActivoCode).toContain("fmtAr.format(rpeObjetivo)");
+      expect(ejercicioActivoCode).toContain('role="note"');
+      expect(ejercicioActivoCode).toContain("prescrito por tu coach");
     });
 
     it("utiliza íconos nativos exportados en icons.tsx sin librerías externas (Ponytail)", () => {
@@ -50,7 +51,9 @@ describe("QA Verification: RPE Objetivo Fijo y de Solo Lectura Prescrito por el 
 
     it("muestra la leyenda v7 de que es un valor prescrito por el coach en solo lectura (02-pantallas.md §3)", () => {
       expect(ejercicioActivoCode).toContain("RPE objetivo");
-      expect(ejercicioActivoCode).toContain("lo prescribe tu coach");
+      expect(ejercicioActivoCode).toContain("prescrito por tu coach");
+      expect(ejercicioActivoCode).toContain("RPE obj · Coach");
+      expect(ejercicioActivoCode).toContain("RPE objetivo · Coach");
     });
 
     it("garantiza la eliminación absoluta de interactores y steppers de ajuste de RPE objetivo", () => {
@@ -117,12 +120,16 @@ describe("QA Verification: RPE Objetivo Fijo y de Solo Lectura Prescrito por el 
   });
 
   describe("3. Auditoría de Jerarquía de Vistas (Vista Simple vs Vista Técnica)", () => {
-    it("garantiza que la sección técnica de RPE objetivo y 1RM permanece estrictamente oculta en Vista Simple", () => {
+    it("garantiza que Vista Técnica (1RM, Tu RPE, barra) permanece estrictamente oculta en Vista Simple mientras RPE objetivo vive en .a-goal-band sin duplicarse", () => {
       // La condición de renderizado técnico debe evaluar !isSimpleView
       expect(ejercicioActivoCode).toContain("!isSimpleView && !esTiempo && (");
-      // Verifica que no se exponga el badge fuera del bloque técnico condicional
-      const technicalBlockMatch = ejercicioActivoCode.match(/\{!isSimpleView\s*&&\s*!esTiempo\s*&&\s*\([\s\S]*?RPE objetivo[\s\S]*?\)\}/);
+      // 1RM estimado y Tu RPE siguen exclusivos dentro del bloque técnico condicional, sin duplicar input-rpe
+      const technicalBlockMatch = ejercicioActivoCode.match(
+        /\{!isSimpleView\s*&&\s*!esTiempo\s*&&\s*\([\s\S]*?1RM estimado[\s\S]*?Tu RPE[\s\S]*?\)\}/,
+      );
       expect(technicalBlockMatch).not.toBeNull();
+      expect(technicalBlockMatch![0]).not.toContain('data-testid="input-rpe"');
+      expect(ejercicioActivoCode).toContain("a-goal-band");
     });
   });
 

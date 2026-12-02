@@ -13,8 +13,9 @@ describe("Athlete App: RPE objetivo fijo y de solo lectura prescrito por el entr
     it("presenta el badge de RPE objetivo prescrito por el coach en solo lectura (02-pantallas.md §3)", () => {
       expect(ejercicioActivoCode).toContain('data-testid="input-rpe"');
       expect(ejercicioActivoCode).toContain('data-testid="rpe-prescribed-badge"');
-      expect(ejercicioActivoCode).toContain("{ej.rpe_objetivo ?? serie.rpe_real}");
-      expect(ejercicioActivoCode).toContain("lo prescribe tu coach");
+      expect(ejercicioActivoCode).toContain("fmtAr.format(rpeObjetivo)");
+      expect(ejercicioActivoCode).toContain('role="note"');
+      expect(ejercicioActivoCode).toContain("prescrito por tu coach");
     });
 
     it("conserva el ícono de bloqueo (Lock) en icons.tsx y sin dependencias externas", () => {
@@ -24,7 +25,8 @@ describe("Athlete App: RPE objetivo fijo y de solo lectura prescrito por el entr
 
     it("muestra el bloque informativo de RPE objetivo fijado por el coach", () => {
       expect(ejercicioActivoCode).toContain("RPE objetivo");
-      expect(ejercicioActivoCode).toContain("lo prescribe tu coach");
+      expect(ejercicioActivoCode).toContain("prescrito por tu coach");
+      expect(ejercicioActivoCode).toContain("a-goal-band");
     });
   });
 
