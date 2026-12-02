@@ -1,35 +1,46 @@
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { createClient } from "@/lib/supabase/server";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchAlumnosParaAgenda } from "@/services/alumnos-service";
 import type { ProfesorClaseInfo, ReservaAgenda } from "@/store/use-clases-store";
-import type { Clase } from "@/types/database.types";
+import type { Clase, Perfil } from "@/types/database.types";
 
 export const dynamic = "force-dynamic";
+
+const ROLES_VALIDOS = new Set(["ADMIN", "ENTRENADOR", "ALUMNO"]);
 
 export default async function StudioAgendaPage() {
   const supabase = await createClient();
   const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const user = authUser?.data?.user ?? null;
 
   let initialClases: Clase[] = [];
   let initialReservas: ReservaAgenda[] = [];
   const initialProfesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
-  let alumnosDisponibles = [] as Awaited<ReturnType<typeof fetchLiveDatasetFromSupabase>>["alumnos"];
+  let alumnosDisponibles: Perfil[] = [];
   let initialError: string | null = null;
 
-  if (authUser?.data?.user) {
+  if (user) {
+    const rawRol = (user.app_metadata as Record<string, unknown> | undefined)?.rol;
+    const normalizedRol = typeof rawRol === "string" ? rawRol.trim().toUpperCase() : "";
+    const authOptions = ROLES_VALIDOS.has(normalizedRol)
+      ? { userId: user.id, userRol: normalizedRol }
+      : { userId: user.id };
+
     const [clasesRes, reservasRes, profesoresRes, dataset] = await Promise.all([
       supabase.from("clases").select("*").order("inicio", { ascending: true }),
       supabase.from("reservas").select("*, perfiles(nombre_completo)").order("created_at", { ascending: true }),
       supabase.from("clases_profesores").select("clase_id, profesor_id, perfiles(nombre_completo)"),
-      fetchLiveDatasetFromSupabase(supabase).catch((e: unknown) => {
+      fetchAlumnosParaAgenda(supabase, authOptions).catch((e: unknown) => {
         initialError = `No se pudieron cargar los alumnos: ${e instanceof Error ? e.message : "error de red"}.`;
-        return { alumnos: alumnosDisponibles };
+        return { alumnos: alumnosDisponibles, datasetError: null };
       }),
     ]);
 
     const fallo = clasesRes.error ?? reservasRes.error ?? profesoresRes.error;
     if (fallo) {
       initialError = `No se pudo cargar la agenda: ${fallo.message}.`;
+    } else if (dataset.datasetError && !initialError) {
+      initialError = dataset.datasetError;
     }
 
     alumnosDisponibles = dataset.alumnos;

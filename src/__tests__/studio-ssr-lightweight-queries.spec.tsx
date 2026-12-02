@@ -1,0 +1,309 @@
+import * as React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const serverClient = vi.hoisted(() => ({ current: null as unknown }));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => serverClient.current,
+}));
+
+vi.mock("@/lib/kpis-negocio", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/lib/kpis-negocio")>();
+  return {
+    ...mod,
+    obtenerKpisNegocio: vi.fn(async (_client: unknown, opts?: { rol?: string }) =>
+      mod.crearKpisNegocioVacios(opts?.rol ?? "ENTRENADOR"),
+    ),
+  };
+});
+
+import {
+  fetchAlumnosParaAgenda,
+  fetchAlumnosYEjerciciosParaRanking,
+  fetchLiveDatasetFromSupabase,
+} from "@/services/alumnos-service";
+import CoachStudioPage from "@/app/(coach)/studio/page";
+import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
+import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
+import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
+
+// Las páginas server usan el runtime JSX automático; en vitest es clásico.
+(globalThis as any).React = React;
+
+interface QueryCall {
+  table: string;
+  select: string;
+  filters: Array<{ op: string; args: unknown[] }>;
+}
+
+function crearMockSupabase(params: {
+  userId?: string | null;
+  rol?: "ENTRENADOR" | "ADMIN" | "ALUMNO" | null;
+  appMetadataRol?: string;
+  dataByTable?: Record<string, unknown[]>;
+  errorByTable?: Record<string, { message: string }>;
+}) {
+  const calls: QueryCall[] = [];
+  const getUser = vi.fn().mockResolvedValue({
+    data: {
+      user: params.userId
+        ? {
+            id: params.userId,
+            ...(params.appMetadataRol ? { app_metadata: { rol: params.appMetadataRol } } : {}),
+          }
+        : null,
+    },
+    error: null,
+  });
+  const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+
+  const client = {
+    auth: { getUser },
+    rpc,
+    from: vi.fn((table: string) => ({
+      select: vi.fn((columns: string) => {
+        const call: QueryCall = { table, select: columns, filters: [] };
+        calls.push(call);
+
+        const resolveData = () => {
+          const tableErr = params.errorByTable?.[table];
+          if (tableErr) {
+            return { data: null, error: tableErr };
+          }
+          if (table === "perfiles" && (columns === "id, rol" || columns === "rol" || columns === "rol, nombre_completo")) {
+            return {
+              data: params.rol ? { id: params.userId, rol: params.rol, nombre_completo: "Coach Test" } : null,
+              error: null,
+            };
+          }
+          return { data: params.dataByTable?.[table] ?? [], error: null };
+        };
+
+        const builder: any = {
+          eq: vi.fn((...args: unknown[]) => {
+            call.filters.push({ op: "eq", args });
+            return builder;
+          }),
+          or: vi.fn((...args: unknown[]) => {
+            call.filters.push({ op: "or", args });
+            return builder;
+          }),
+          in: vi.fn((...args: unknown[]) => {
+            call.filters.push({ op: "in", args });
+            return builder;
+          }),
+          range: vi.fn(() => Promise.resolve(resolveData())),
+          order: vi.fn(() => builder),
+          maybeSingle: vi.fn(() => Promise.resolve(resolveData())),
+          then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
+            Promise.resolve(resolveData()).then(resolve, reject),
+        };
+
+        return builder;
+      }),
+    })),
+  } as any;
+
+  return { client, calls, getUser, rpc };
+}
+
+const TABLAS_PROHIBIDAS_AGENDA_RANKING = [
+  "cobros",
+  "contrataciones",
+  "dias_rutina",
+  "ejercicios_en_rutina",
+  "planes_entrenamiento",
+  "planes_membresia",
+  "alumno_actividades",
+  "v_estado_alumno",
+  "planes_compartidos",
+];
+
+describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser() duplicado", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("fetchLiveDatasetFromSupabase con { userId, userRol } NO llama auth.getUser() ni re-consulta perfiles(id, rol)", async () => {
+    const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const aluId = "00000000-0000-4000-8000-0000000000a1";
+    const { client, calls, getUser } = crearMockSupabase({
+      userId: coachId,
+      rol: "ENTRENADOR",
+      dataByTable: {
+        perfiles: [{ id: aluId, nombre_completo: "Ana", rol: "ALUMNO", profesor_asignado_id: coachId }],
+      },
+    });
+
+    const ds = await fetchLiveDatasetFromSupabase(client, {
+      userId: coachId,
+      userRol: "ENTRENADOR",
+    });
+
+    expect(getUser).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.table === "perfiles" && c.select === "id, rol")).toHaveLength(0);
+    expect(ds.currentUserId).toBe(coachId);
+    expect(ds.currentUserRol).toBe("ENTRENADOR");
+    expect(ds.alumnos).toHaveLength(1);
+    const perfilesAlumnos = calls.find((c) => c.table === "perfiles" && c.select.includes("nombre_completo"));
+    expect(perfilesAlumnos?.filters).toContainEqual({
+      op: "or",
+      args: [`profesor_asignado_id.eq.${coachId},profesor_apoyo_id.eq.${coachId}`],
+    });
+  });
+
+  it("fetchAlumnosParaAgenda solo consulta perfiles de alumnos (respeta scoping ENTRENADOR/ADMIN y omite las otras 12 queries)", async () => {
+    const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const { client, calls, getUser, rpc } = crearMockSupabase({
+      userId: coachId,
+      rol: "ENTRENADOR",
+      dataByTable: {
+        perfiles: [{ id: "alu-1", nombre_completo: "Ana", rol: "ALUMNO", profesor_asignado_id: coachId }],
+      },
+    });
+
+    const res = await fetchAlumnosParaAgenda(client, { userId: coachId, userRol: "ENTRENADOR" });
+
+    expect(getUser).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(res.datasetError).toBeNull();
+    expect(res.alumnos).toHaveLength(1);
+    expect(calls.map((c) => c.table)).toEqual(["perfiles"]);
+    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "ejercicios"]) {
+      expect(calls.some((c) => c.table === prohibida)).toBe(false);
+    }
+    expect(calls[0]?.filters).toContainEqual({
+      op: "or",
+      args: [`profesor_asignado_id.eq.${coachId},profesor_apoyo_id.eq.${coachId}`],
+    });
+
+    // Scoping ADMIN
+    const adminMock = crearMockSupabase({
+      userId: "admin-1",
+      rol: "ADMIN",
+      dataByTable: { perfiles: [{ id: "alu-2", nombre_completo: "Beto", rol: "ALUMNO" }] },
+    });
+    const resAdmin = await fetchAlumnosParaAgenda(adminMock.client, { userId: "admin-1", userRol: "ADMIN" });
+    expect(resAdmin.alumnos).toHaveLength(1);
+    expect(adminMock.calls[0]?.filters).toContainEqual({
+      op: "or",
+      args: ["rol.eq.ALUMNO,profesor_asignado_id.not.is.null"],
+    });
+  });
+
+  it("fetchAlumnosYEjerciciosParaRanking solo consulta perfiles + ejercicios y omite cobros, contrataciones, dias_rutina y ejercicios_en_rutina", async () => {
+    const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const { client, calls, getUser, rpc } = crearMockSupabase({
+      userId: coachId,
+      rol: "ENTRENADOR",
+      dataByTable: {
+        perfiles: [{ id: "alu-1", nombre_completo: "Ana", rol: "ALUMNO", profesor_asignado_id: coachId }],
+        ejercicios: [{ id: "ej-1", nombre: "Sentadilla" }],
+      },
+    });
+
+    const res = await fetchAlumnosYEjerciciosParaRanking(client, {
+      userId: coachId,
+      userRol: "ENTRENADOR",
+    });
+
+    expect(getUser).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(res.datasetError).toBeNull();
+    expect(res.ejerciciosError).toBeNull();
+    expect(res.alumnos).toHaveLength(1);
+    expect(res.ejercicios).toHaveLength(1);
+    expect(calls.map((c) => c.table).sort()).toEqual(["ejercicios", "perfiles"]);
+    for (const prohibida of TABLAS_PROHIBIDAS_AGENDA_RANKING) {
+      expect(calls.some((c) => c.table === prohibida)).toBe(false);
+    }
+  });
+
+  it("fetchAlumnosYEjerciciosParaRanking expone datasetError/ejerciciosError ante fallos sin tragarlos", async () => {
+    const { client } = crearMockSupabase({
+      userId: "coach-1",
+      rol: "ENTRENADOR",
+      errorByTable: {
+        perfiles: { message: "rls denied" },
+        ejercicios: { message: "timeout" },
+      },
+    });
+
+    const res = await fetchAlumnosYEjerciciosParaRanking(client, {
+      userId: "coach-1",
+      userRol: "ENTRENADOR",
+    });
+    expect(res.alumnos).toEqual([]);
+    expect(res.ejercicios).toEqual([]);
+    expect(res.datasetError).toBe("No se pudieron cargar los alumnos.");
+    expect(res.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
+  });
+
+  it("CoachStudioPage y CoachDashboardPage resuelven auth.getUser() y perfiles.rol una sola vez por render SSR", async () => {
+    const coachId = "00000000-0000-4000-8000-0000000000c1";
+
+    const studioMock = crearMockSupabase({ userId: coachId, rol: "ENTRENADOR" });
+    serverClient.current = studioMock.client;
+    await CoachStudioPage({});
+    expect(studioMock.getUser).toHaveBeenCalledTimes(1);
+    expect(
+      studioMock.calls.filter(
+        (c) => c.table === "perfiles" && (c.select === "id, rol" || c.select === "rol, nombre_completo"),
+      ),
+    ).toHaveLength(1);
+
+    const dashMock = crearMockSupabase({ userId: coachId, rol: "ADMIN" });
+    serverClient.current = dashMock.client;
+    await CoachDashboardPage();
+    expect(dashMock.getUser).toHaveBeenCalledTimes(1);
+    expect(
+      dashMock.calls.filter((c) => c.table === "perfiles" && (c.select === "id, rol" || c.select === "rol")),
+    ).toHaveLength(1);
+  });
+
+  it("StudioAgendaPage NO consulta cobros, contrataciones, dias_rutina, ejercicios_en_rutina ni repite auth.getUser()", async () => {
+    const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const { client, calls, getUser, rpc } = crearMockSupabase({
+      userId: coachId,
+      rol: "ENTRENADOR",
+      appMetadataRol: "ENTRENADOR",
+      dataByTable: {
+        perfiles: [{ id: "alu-1", nombre_completo: "Ana", rol: "ALUMNO" }],
+      },
+    });
+    serverClient.current = client;
+
+    await StudioAgendaPage();
+
+    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalled();
+    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "ejercicios"]) {
+      expect(calls.some((c) => c.table === prohibida)).toBe(false);
+    }
+    expect(calls.filter((c) => c.table === "perfiles")).toHaveLength(1);
+  });
+
+  it("StudioRankingFuncionalPage NO consulta cobros, contrataciones, dias_rutina, ejercicios_en_rutina ni repite auth.getUser()", async () => {
+    const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const { client, calls, getUser, rpc } = crearMockSupabase({
+      userId: coachId,
+      rol: "ENTRENADOR",
+      appMetadataRol: "ENTRENADOR",
+      dataByTable: {
+        perfiles: [{ id: "alu-1", nombre_completo: "Ana", rol: "ALUMNO" }],
+        ejercicios: [{ id: "ej-1", nombre: "Peso Muerto" }],
+      },
+    });
+    serverClient.current = client;
+
+    await StudioRankingFuncionalPage({});
+
+    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalled();
+    for (const prohibida of TABLAS_PROHIBIDAS_AGENDA_RANKING) {
+      expect(calls.some((c) => c.table === prohibida)).toBe(false);
+    }
+    expect(calls.some((c) => c.table === "ejercicios")).toBe(true);
+    expect(calls.filter((c) => c.table === "perfiles")).toHaveLength(1);
+  });
+});
