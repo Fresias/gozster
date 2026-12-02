@@ -2104,6 +2104,96 @@ html.a-lp-activo * {
   border-radius: 999px;
 }
 
+.theme-athlete[data-v7] .a-goal-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--a-surface);
+  border: 1px solid var(--a-silver);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.theme-athlete[data-v7] .a-goal-band.a-goal-single {
+  grid-template-columns: 1fr;
+}
+
+.theme-athlete[data-v7] .a-goal-cell {
+  padding: 9px 12px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-goal-cell + .a-goal-cell {
+  border-left: 1px solid var(--a-silver);
+  background: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-goal-band.a-goal-single .a-goal-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-goal-lbl {
+  font-family: var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-size: 0.65625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-goal-val {
+  font-family: var(--a-f-sans), "Geist", system-ui, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--a-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-athlete[data-v7] .a-goal-rpe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-goal-rpe-num {
+  font-family: var(--a-f-metric), "Archivo", "Arial Black", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 1.375rem;
+  line-height: 1;
+  color: var(--a-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-athlete[data-v7] .a-goal-ticks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-goal-ticks i {
+  display: block;
+  width: 11px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--a-silver);
+}
+
+.theme-athlete[data-v7] .a-goal-ticks i.a-on {
+  background: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-goal-ticks i.a-half {
+  background: linear-gradient(90deg, var(--a-fg) 50%, var(--a-silver) 50%);
+}
+
 .theme-athlete[data-v7] .a-last {
   display: flex;
   gap: 6px;

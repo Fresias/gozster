@@ -46,6 +46,7 @@ export { findNextExerciseInWorkout };
 
 const fmtAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 const PASOS_RPE = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+const RPE_TICKS = [6, 7, 8, 9, 10] as const;
 const BARRAS = [
   { id: "olimpica", label: "Olímpica", kg: 20 },
   { id: "semi", label: "Semi", kg: 15 },
@@ -346,6 +347,7 @@ export function EjercicioActivo() {
     tiempoSegundos: ej.tiempo_objetivo_segundos ?? tiempoObjetivo,
     esUnilateral: esUni,
   });
+  const rpeObjetivo = !esTiempo && typeof ej.rpe_objetivo === "number" ? ej.rpe_objetivo : null;
 
   const pesoWarn = Boolean(atypicalPrompt);
 
@@ -997,8 +999,46 @@ export function EjercicioActivo() {
             <span className="a-pill a-t-label">
               Serie {serie.numero_serie} de {ej.series.length}
             </span>
-            {meta && <span className="a-t-label a-muted">{meta}</span>}
+            {rpeObjetivo === null && meta && <span className="a-t-label a-muted">{meta}</span>}
           </div>
+
+          {rpeObjetivo !== null && (
+            <div className={meta ? "a-goal-band" : "a-goal-band a-goal-single"}>
+              {meta && (
+                <div className="a-goal-cell">
+                  <span className="a-goal-lbl">Objetivo</span>
+                  <span className="a-goal-val">{meta}</span>
+                </div>
+              )}
+              <div
+                className="a-goal-cell"
+                data-testid="input-rpe"
+                role="note"
+                aria-label={`RPE objetivo ${fmtAr.format(rpeObjetivo)}, prescrito por tu coach`}
+              >
+                <span className="a-goal-lbl">{meta ? "RPE obj · Coach" : "RPE objetivo · Coach"}</span>
+                <div className="a-goal-rpe-row">
+                  <span className="a-goal-rpe-num" data-testid="rpe-prescribed-badge">
+                    {fmtAr.format(rpeObjetivo)}
+                  </span>
+                  <span className="a-goal-ticks" aria-hidden="true">
+                    {RPE_TICKS.map((lvl) => (
+                      <i
+                        key={lvl}
+                        className={
+                          rpeObjetivo >= lvl
+                            ? "a-on"
+                            : rpeObjetivo >= lvl - 0.5
+                              ? "a-half"
+                              : undefined
+                        }
+                      />
+                    ))}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {refUltima ? (
             <p className="a-last a-t-sec" data-testid="ultima-vez">
@@ -1442,12 +1482,6 @@ export function EjercicioActivo() {
                   }
                 >
                   {esDrop ? "Drop set" : isWarmup(serie.set_type) ? "Aproximación" : "Normal"}
-                </span>
-              </div>
-              <div className="a-kv" data-testid="input-rpe">
-                <span className="a-t-label a-muted">RPE objetivo</span>
-                <span className="a-t-sec" data-testid="rpe-prescribed-badge">
-                  <b>{ej.rpe_objetivo ?? serie.rpe_real}</b> · lo prescribe tu coach
                 </span>
               </div>
               <div className="a-kv">
