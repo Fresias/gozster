@@ -145,10 +145,25 @@ export async function main(argv, deps = {}) {
   const branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
   const m = branch.match(BRANCH_RE);
   if (!m) return fail(`la rama "${branch}" no cumple <tipo>/<n>-<slug> (ej. chore/781-harness-ship).`);
-  const issue = opts.issue || (project.issue_prefix ? `${project.issue_prefix}-${m[1]}` : "");
+  const branchIssue = project.issue_prefix ? `${project.issue_prefix}-${m[1]}` : "";
+  if (opts.issue && branchIssue && opts.issue !== branchIssue) {
+    return fail(
+      `--issue "${opts.issue}" no coincide con la rama "${branch}" (harness-merge-check exigirá "${branchIssue}" en harness/experience/${branchIssue}.jsonl). ` +
+        `Usá el número de Multica en la rama (<tipo>/<n>-<slug>, nunca el # de GitHub).`,
+    );
+  }
+  const issue = opts.issue || branchIssue;
   if (!/^[A-Z][A-Z0-9]*-\d+$/.test(issue)) return fail(`no se pudo resolver el issue (obtuve "${issue}"). Usá --issue <PREFIJO-N>.`);
   const lessonRel = `harness/experience/${issue}.jsonl`;
   const dirty = git("status", "--porcelain").stdout.split("\n").filter((l) => l.trim());
+  const dirtyPaths = dirty.map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
+  const otherLessons = dirtyPaths.filter((p) => /^harness\/experience\/[^/]+\.jsonl$/.test(p) && p !== lessonRel);
+  if (!opts.lesson && otherLessons.length && !dirtyPaths.includes(lessonRel) && !exists(path.join(repoRoot, lessonRel))) {
+    return fail(
+      `hay lección modificada/untracked de otro issue (${otherLessons.join(", ")}) pero falta ${lessonRel}, que exigirá harness-merge-check para la rama "${branch}". ` +
+        `Usá el número de Multica en la rama (<tipo>/<n>-<slug>, nunca el # de GitHub) o registrá la lección en ${lessonRel}.`,
+    );
+  }
   const foreign = dirty.filter((l) => l.slice(3).trim().replace(/^"|"$/g, "") !== lessonRel);
   if (foreign.length) {
     return fail(`hay cambios sin commitear fuera de la lección:\n${foreign.slice(0, 10).join("\n")}\nCommitealos (o mové el --body-file fuera del repo) y volvé a correr.`);

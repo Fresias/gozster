@@ -264,6 +264,22 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     expect(agents.split("\n").length).toBeLessThan(150);
     expect(agents.length).toBeLessThanOrEqual(8000);
   });
+
+  it("GIVEN harness/systemprompt.md, harness/guardrails.local.md y AGENTS.md renderizado (GOZS-1037) THEN documentan convención única de ID Multica sin ambigüedad dentro del presupuesto", () => {
+    const systemPrompt = readFileSync(path.join(repoRoot, "harness", "systemprompt.md"), "utf8").replace(/\r\n/g, "\n");
+    const guardrails = readFileSync(path.join(repoRoot, "harness", "guardrails.local.md"), "utf8").replace(/\r\n/g, "\n");
+    const agents = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
+
+    expect(systemPrompt).toContain("ID de Multica");
+    expect(systemPrompt).toContain("Refs #<gh>");
+    expect(guardrails).toContain("ID de Multica");
+    expect(guardrails).toContain("Refs #<gh>");
+    expect(agents).toContain("ID de Multica");
+    expect(agents).toContain("GOZS-<n>");
+    expect(agents).toContain("Refs #<gh>");
+    expect(agents.split("\n").length).toBeLessThan(150);
+    expect(agents.length).toBeLessThanOrEqual(8000);
+  });
 });
 
 describe("harness-render: idempotencia y detección de drift (--check)", () => {
