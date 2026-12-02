@@ -8,6 +8,6 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 - Gate: `npm test && npm run typecheck && npm run build`.
 
 ## Governance & Roles
-- Squad: @backend-eng, @frontend-eng, @qa-eng. Ramas `<tipo>/<n>-<slug>` (`feature/`, `fix/`, `chore/`) donde `<n>` es siempre el ID de Multica (`GOZS-<n>`, nunca el `#` de GitHub; referenciar GH con `Refs #<gh>`). Commits convencionales.
+- Squad: @backend-eng, @frontend-eng, @qa-eng. Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
 - Flujo `develop` → `main`: PRs a `develop` (`gozster-dev`); `main` solo promociones y harness (`--base main`, `@Fresias`).
-- PR y commits como AgentsMultica (nunca como una persona) → review @qa-eng en Multica (`review-selection.md`) → approve @Fresias en GitHub → merge con checks verdes.
+- PR/commits: AgentsMultica (no persona) → review @qa-eng (`review-selection.md`) → approve @Fresias → merge verde.
