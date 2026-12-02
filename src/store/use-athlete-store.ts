@@ -1151,8 +1151,14 @@ export const useAthleteStore = create<AthleteStoreState>()(
           set({ toastSesion: { mensaje: SIN_ALUMNO_ID_MSG, tipo: "neutral" } });
           return;
         }
-        const motivo = state.motivoCambioDia;
-        const diaSugeridoId = state.diaSugeridoId;
+        const esCambioParaEsteDia =
+          state.diaElegidoHoyId === diaId ||
+          (state.diaElegidoHoyId === null &&
+            state.currentSession.dia_id === diaId &&
+            !state.sesionesCompletadas.some((s) => s.id === state.currentSession.id) &&
+            state.diaSugeridoId !== diaId);
+        const motivo = esCambioParaEsteDia ? state.motivoCambioDia : null;
+        const diaSugeridoId = esCambioParaEsteDia ? state.diaSugeridoId : null;
 
         get().loadStudentSession(studentId, diaId, motivo, diaSugeridoId);
         const tieneSeriesCompletadas = get().currentSession.ejercicios.some((ej) =>
@@ -1164,6 +1170,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           ejercicioAbiertoId: null,
           cierreAbierto: false,
           cuestionarioAbierto: false,
+          ...(!esCambioParaEsteDia ? { diaSugeridoId: null, motivoCambioDia: null } : {}),
         });
         // dia_sugerido_id y motivo_cambio_dia se conservan en currentSession y en el store
         // persistido; solo se escriben en registro_sesiones al completar series o finalizar la sesión.
@@ -1323,8 +1330,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
             },
             diaElegidoHoyId: state.diaElegidoHoyId === diaId ? null : state.diaElegidoHoyId,
             diaElegidoFecha: state.diaElegidoHoyId === diaId ? null : state.diaElegidoFecha,
-            motivoCambioDia: state.diaElegidoHoyId === diaId ? null : state.motivoCambioDia,
-            diaSugeridoId: state.diaElegidoHoyId === diaId ? null : state.diaSugeridoId,
+            motivoCambioDia: null,
+            diaSugeridoId: null,
             sessionStartedAt: null,
           };
           // Durabilidad: si la PWA se cierra antes de subir, la cabecera completa
@@ -3084,6 +3091,15 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
             lastPlanLoaded = { at: Date.now(), user: getStorageUser() };
             const onboardingServidor = perfilAlumno?.onboarding_completado;
+            const diasDelPlan = (planNormalizado ?? plan).dias;
+            const diaSugeridoActual = get().diaSugeridoId;
+            const diaSugeridoObsoleto = Boolean(
+              diaSugeridoActual && !diasDelPlan.some((d) => d.id === diaSugeridoActual),
+            );
+            const diaElegidoActual = get().diaElegidoHoyId;
+            const diaElegidoObsoleto = Boolean(
+              diaElegidoActual && !diasDelPlan.some((d) => d.id === diaElegidoActual),
+            );
             set({
               planAlumno: planNormalizado,
               ...(pendiente === undefined
@@ -3094,44 +3110,63 @@ export const useAthleteStore = create<AthleteStoreState>()(
                 : typeof onboardingServidor === "boolean"
                   ? { onboardingCompletado: onboardingServidor }
                   : {}),
+              ...(diaSugeridoObsoleto || diaElegidoObsoleto
+                ? { diaSugeridoId: null, motivoCambioDia: null }
+                : {}),
+              ...(diaElegidoObsoleto ? { diaElegidoHoyId: null, diaElegidoFecha: null } : {}),
             });
 
             const prev = get().currentSession;
             const studentId = plan.alumnos[0]?.id;
-            const diaEnCurso =
+            const sesionEnCursoActiva = Boolean(
               studentId &&
-              prev.studentId === studentId &&
-              esUuid(prev.id) &&
-              !get().sesionesCompletadas.some((s) => s.id === prev.id) &&
-              plan.dias.some((d) => d.id === prev.dia_id)
-                ? prev.dia_id
-                : undefined;
-            const cargaOk = get().loadStudentSession(studentId, diaEnCurso);
-            if (!cargaOk && plan.alumnos[0]) {
-              const alumnoReal = plan.alumnos[0];
-              const coachRecomendada =
-                (alumnoReal.nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
-              const eleccionAlumno = get().vistaElegidaPorAlumno;
-              set((state) => ({
-                vistaRecomendadaCoach: coachRecomendada,
-                nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
-                ...(state.currentSession.studentId !== alumnoReal.id ||
-                state.currentSession.id === defaultSession.id
-                  ? {
-                      currentSession: {
-                        id: nuevoUuid(),
-                        nombre_rutina: "",
-                        fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
-                        ejercicios: [],
-                        studentName: alumnoReal.nombre_completo || "",
-                        studentId: alumnoReal.id,
-                        dia_id: "",
-                        molestias: [],
-                      },
-                      diaActivoId: null,
-                    }
-                  : {}),
-              }));
+                prev.studentId === studentId &&
+                esUuid(prev.id) &&
+                !get().sesionesCompletadas.some((s) => s.id === prev.id),
+            );
+            const diaPerteneceAlPlan = diasDelPlan.some((d) => d.id === prev.dia_id);
+            const tieneSeriesCompletadas = prev.ejercicios.some((ej) =>
+              ej.series.some((s) => s.completada),
+            );
+            if (sesionEnCursoActiva && !diaPerteneceAlPlan && tieneSeriesCompletadas) {
+              if (plan.alumnos[0]) {
+                const coachRecomendada =
+                  (plan.alumnos[0].nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
+                const eleccionAlumno = get().vistaElegidaPorAlumno;
+                set({
+                  vistaRecomendadaCoach: coachRecomendada,
+                  nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
+                });
+              }
+            } else {
+              const diaEnCurso = sesionEnCursoActiva && diaPerteneceAlPlan ? prev.dia_id : undefined;
+              const cargaOk = get().loadStudentSession(studentId, diaEnCurso);
+              if (!cargaOk && plan.alumnos[0]) {
+                const alumnoReal = plan.alumnos[0];
+                const coachRecomendada =
+                  (alumnoReal.nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
+                const eleccionAlumno = get().vistaElegidaPorAlumno;
+                set((state) => ({
+                  vistaRecomendadaCoach: coachRecomendada,
+                  nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
+                  ...(state.currentSession.studentId !== alumnoReal.id ||
+                  state.currentSession.id === defaultSession.id
+                    ? {
+                        currentSession: {
+                          id: nuevoUuid(),
+                          nombre_rutina: "",
+                          fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
+                          ejercicios: [],
+                          studentName: alumnoReal.nombre_completo || "",
+                          studentId: alumnoReal.id,
+                          dia_id: "",
+                          molestias: [],
+                        },
+                        diaActivoId: null,
+                      }
+                    : {}),
+                }));
+              }
             }
             void get().cargarMolestiasDeSesion(get().currentSession.id);
             if (pendiente !== undefined) {
@@ -3295,6 +3330,9 @@ export const useAthleteStore = create<AthleteStoreState>()(
           sessionStartedAt: hasCompletedSets ? prev.sessionStartedAt : null,
           diaElegidoHoyId: null,
           diaElegidoFecha: null,
+          ...(diaSugeridoId === null && motivo === null && !hasCompletedSets
+            ? { diaSugeridoId: null, motivoCambioDia: null }
+            : {}),
           vistaRecomendadaCoach: coachRecomendada,
           nivelVistaAlumno: vistaEfectiva,
           seriesRecordIds: esMismaSesionEnCurso ? prev.seriesRecordIds : [],
