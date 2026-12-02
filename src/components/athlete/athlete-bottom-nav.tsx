@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Calendar, Dumbbell, History, TrendingUp } from "@/components/athlete/icons";
+import { Loader2 } from "@/components/ui/icons";
 
 export const SECCIONES_ATHLETE = [
   { href: "/athlete", label: "Entrenar", Icon: Dumbbell },
@@ -11,6 +12,50 @@ export const SECCIONES_ATHLETE = [
   { href: "/athlete/progreso", label: "Progreso", Icon: TrendingUp },
   { href: "/athlete/clases", label: "Clases", Icon: Calendar },
 ] as const;
+
+type AthleteNavIcon = (typeof SECCIONES_ATHLETE)[number]["Icon"];
+
+function AthleteNavLinkContent({
+  Icon,
+  label,
+}: {
+  Icon: AthleteNavIcon;
+  label: string;
+}) {
+  const { pending } = useLinkStatus();
+
+  return (
+    <>
+      <span
+        className="a-ni"
+        data-link-status=""
+        data-pending={pending ? "true" : undefined}
+        aria-busy={pending ? "true" : undefined}
+        style={
+          pending
+            ? {
+                backgroundColor: "var(--a-sel)",
+                color: "var(--a-on-sel)",
+              }
+            : undefined
+        }
+      >
+        {pending ? (
+          <Loader2
+            width={20}
+            height={20}
+            className="a-i"
+            data-testid="athlete-nav-pending-spinner"
+            aria-hidden="true"
+          />
+        ) : (
+          <Icon width={20} height={20} className="a-i" />
+        )}
+      </span>
+      {label}
+    </>
+  );
+}
 
 /**
  * Barra de navegación inferior v7 de Athlete App.
@@ -30,10 +75,7 @@ export function AthleteBottomNav() {
             href={href}
             aria-current={activo ? "page" : undefined}
           >
-            <span className="a-ni">
-              <Icon width={20} height={20} className="a-i" />
-            </span>
-            {label}
+            <AthleteNavLinkContent Icon={Icon} label={label} />
           </Link>
         );
       })}
