@@ -157,6 +157,32 @@ export async function duplicarPlantillaAMisPlantillas(
   return data as string;
 }
 
+/**
+ * Guarda una rutina existente (de alumno o plantilla) como nueva plantilla reutilizable en
+ * "Mis plantillas" (`alumno_id = NULL`, `tipo = 'PLANTILLA'`) sin modificar el plan origen.
+ */
+export async function guardarRutinaComoPlantilla(
+  planId: string,
+  nuevoNombre: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<string> {
+  const { data, error } = await client.rpc("guardar_rutina", {
+    p_payload: {
+      plan_id: planId,
+      como_plantilla: true,
+      nombre: nuevoNombre,
+      estado: "ACTIVO",
+    },
+  });
+  if (!error && data) return data as string;
+
+  const mensaje =
+    error?.code === "GZ010"
+      ? error.message
+      : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.";
+  throw new Error(mensaje);
+}
+
 /** Elimina una plantilla propia (RLS impide borrar plantillas ajenas o compartidas). */
 export async function eliminarPlantillaPropia(
   planId: string,

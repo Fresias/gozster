@@ -99,19 +99,31 @@ describe("QA GOZS: Asignación de rutina y resolución de 'Gabi Popurrí'", () =
   });
 
   it("5. Validación de formato de repeticiones en rutinas: comprueba compatibilidad con chk_eer_repeticiones_formato", () => {
-    const regexFormato = /^(\d{1,3}(-\d{1,3})*|\d{1,2}x\d{1,3})$/;
+    const cumpleFormatoCheck = (val: string) => {
+      if (/^\d{1,3}(-\d{1,3})*$/.test(val) || /^\d{1,2}x\d{1,3}$/.test(val)) return true;
+      if (/^\d{1,3}\/\d{1,3}$/.test(val)) {
+        const [min, max] = val.split("/").map(Number) as [number, number];
+        return min >= 1 && min <= 100 && max >= 1 && max <= 100 && min <= max;
+      }
+      return val.trim().toLowerCase() === "al fallo";
+    };
 
-    // Formatos válidos que acepta el check constraint
-    expect(regexFormato.test("10")).toBe(true);
-    expect(regexFormato.test("8-12")).toBe(true);
-    expect(regexFormato.test("10-8-6-4")).toBe(true);
-    expect(regexFormato.test("3x10")).toBe(true);
-    expect(regexFormato.test("4-6")).toBe(true);
+    // Formatos válidos que acepta el check constraint (incluye rango "/" y "AL FALLO" desde GOZS-1061)
+    expect(cumpleFormatoCheck("10")).toBe(true);
+    expect(cumpleFormatoCheck("8-12")).toBe(true);
+    expect(cumpleFormatoCheck("10-8-6-4")).toBe(true);
+    expect(cumpleFormatoCheck("3x10")).toBe(true);
+    expect(cumpleFormatoCheck("4-6")).toBe(true);
+    expect(cumpleFormatoCheck("8/12")).toBe(true);
+    expect(cumpleFormatoCheck("4/6")).toBe(true);
+    expect(cumpleFormatoCheck("1/100")).toBe(true);
+    expect(cumpleFormatoCheck("AL FALLO")).toBe(true);
 
-    // Formatos legacy que provocan check violation y deben normalizarse
-    expect(regexFormato.test("8/12")).toBe(false);
-    expect(regexFormato.test("4/6")).toBe(false);
-    expect(regexFormato.test("8 a 10")).toBe(false);
-    expect(regexFormato.test("AL FALLO")).toBe(false);
+    // Formatos inválidos que siguen provocando check violation
+    expect(cumpleFormatoCheck("12/8")).toBe(false);
+    expect(cumpleFormatoCheck("0/10")).toBe(false);
+    expect(cumpleFormatoCheck("8/101")).toBe(false);
+    expect(cumpleFormatoCheck("8 / 12")).toBe(false);
+    expect(cumpleFormatoCheck("8 a 10")).toBe(false);
   });
 });
