@@ -252,4 +252,34 @@ describe("GOZS-781: harness-ship.mjs", () => {
     const projectJson = JSON.parse(readFileSync(path.resolve(here, "..", "..", "harness", "project.json"), "utf8"));
     expect(projectJson.default_base_branch).toBe("develop");
   });
+
+  it("GIVEN --issue distinto al derivado de la rama (GOZS-1037) WHEN corre THEN falla localmente antes de git fetch/commit/push", async () => {
+    const { st, deps, out } = fakeEnv();
+    const res = await main([...ARGS, "--issue", "GOZS-1029"], deps);
+    expect(res.exitCode).toBe(1);
+    const text = out.join("\n");
+    expect(text).toContain("GOZS-1029");
+    expect(text).toContain("GOZS-781");
+    expect(text).toContain("harness-merge-check");
+    expect(st.calls.some((c) => c.startsWith("git fetch") || c.startsWith("git commit") || c.startsWith("git push"))).toBe(false);
+    expect(st.calls.some((c) => c.includes("harness-learn.sh") || c.includes("harness-gate.sh"))).toBe(false);
+  });
+
+  it("GIVEN --issue igual al derivado de la rama (GOZS-1037) WHEN corre THEN procede normalmente", async () => {
+    const { st, deps } = fakeEnv();
+    const res = await main([...ARGS, "--issue", "GOZS-781"], deps);
+    expect(res.exitCode).toBe(0);
+    expect(st.commits).toEqual(["docs(learn): lección GOZS-781"]);
+  });
+
+  it("GIVEN lección untracked/modificada de otro issue sin --lesson y sin la lección de la rama (GOZS-1037) WHEN corre THEN falla antes del gate/push con mensaje claro", async () => {
+    const { st, deps, out } = fakeEnv({ dirty: ["?? harness/experience/GOZS-1029.jsonl"] });
+    const res = await main(["--title", "chore: ship", "--body-file", BODY], deps);
+    expect(res.exitCode).toBe(1);
+    const text = out.join("\n");
+    expect(text).toContain("harness/experience/GOZS-1029.jsonl");
+    expect(text).toContain("harness/experience/GOZS-781.jsonl");
+    expect(text).toContain("harness-merge-check");
+    expect(st.calls.some((c) => c.startsWith("git fetch") || c.includes("harness-gate.sh") || c.startsWith("git push"))).toBe(false);
+  });
 });
