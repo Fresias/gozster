@@ -38,23 +38,20 @@
 
 ---
 
-## 3. Gate de CI antes del deploy a producción (orden: migración → deploy)
+## 3. Gate y aplicación de migraciones en producción (`.github/workflows/deploy-production.yml`)
 
-El workflow `.github/workflows/deploy-production.yml` garantiza que el código **nunca** salga a producción antes que sus migraciones:
+El workflow `.github/workflows/deploy-production.yml` ejecuta únicamente el gate y aplicación de migraciones de Supabase sobre `main` (y bajo demanda con `workflow_dispatch`). El deploy de la aplicación en Vercel Production ocurre de forma independiente mediante la integración Git nativa de Vercel conectada a `main`.
 
 1. **`check-migrations` (Migration Gate):**
-   - Si `apply_migrations=true` (en `workflow_dispatch`) o `vars.SUPABASE_AUTO_PUSH == 'true'`, ejecuta primero `supabase db push`.
-   - Ejecuta `node scripts/check-supabase-migrations.mjs`, que consulta `supabase migration list` en el destino y lo contrasta contra `supabase/migrations/*.sql`.
-   - Si existe **cualquier** migración del repositorio sin aplicar en la base destino (o si faltan credenciales / falla la consulta), el job falla con código `1` y **bloquea el deploy**.
-2. **`deploy` (Deploy to Production):**
-   - Declara `needs: [check-migrations]` e `if: success() && ...`.
-   - Solo corre cuando el gate de migraciones terminó en verde.
+   - Si `apply_migrations=true` (en `workflow_dispatch`) o `vars.SUPABASE_AUTO_PUSH == 'true'`, ejecuta primero `supabase db push --remote=... --yes`.
+   - Ejecuta `node scripts/check-supabase-migrations.mjs --remote ...`, que consulta `supabase migration list` en el destino y lo contrasta contra `supabase/migrations/*.sql`.
+   - Si existe **cualquier** migración del repositorio sin aplicar en la base destino (o si faltan credenciales / falla la consulta), el job falla cerrado con código `1`.
 
 ### Variables y secretos requeridos en GitHub (`environment: production`)
 
 - Variable de repositorio/entorno: `PRODUCTION_DEPLOY_ENABLED=true` (habilita el gate automático en cada push a `main`). Opcional: `SUPABASE_AUTO_PUSH=true`.
 - Secretos de Supabase: `SUPABASE_DB_URL` **o** la terna `SUPABASE_PROJECT_REF` + `SUPABASE_ACCESS_TOKEN` (token con permisos acotados, distinto del entorno dev) + `SUPABASE_DB_PASSWORD`.
-- Secretos de Vercel: `VERCEL_TOKEN` + `VERCEL_ORG_ID` + `VERCEL_PROJECT_ID` (o `VERCEL_DEPLOY_HOOK_URL`). En Vercel, desactivar el auto-deploy por Git de la rama `main` para que el único despliegue a producción pase por este workflow.
+- **Despliegue de Vercel Production:** gestionado por la integración Git nativa de Vercel sobre `main` (no requiere secretos ni job de Vercel en GitHub Actions).
 
 ### Migraciones automáticas en dev (`.github/workflows/deploy-dev.yml`)
 
