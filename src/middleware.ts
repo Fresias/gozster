@@ -9,11 +9,18 @@ interface AuthIdentity {
   appMetadata?: Record<string, unknown>;
 }
 
+function extractAppMetadata(raw: unknown): Record<string, unknown> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return undefined;
+  }
+  return raw as Record<string, unknown>;
+}
+
 /**
  * Resuelve la identidad autenticada priorizando `getClaims()` (verificación JWKS local
  * en 0 RTTs con Asymmetric JWT y fallback interno a `getUser()` en HS256 legacy).
- * Si el cliente/mock no expone `getClaims` o devuelve un error recuperable de
- * compatibilidad, cae defensivamente a `getUser()` de forma fail-closed.
+ * Cuando `claims.app_metadata` viene ausente o marca `must_change_password === true`,
+ * confirma/enriquece la identidad en vivo vía `getUser()` de forma fail-closed.
  */
 async function resolveMiddlewareIdentity(
   supabase: ReturnType<typeof createServerClient>,
@@ -25,19 +32,24 @@ async function resolveMiddlewareIdentity(
     }>;
   };
 
+  let pendingMustChangeIdentity: AuthIdentity | null = null;
+
   if (typeof auth.getClaims === "function") {
     try {
       const claimsRes = await auth.getClaims();
       const claims = claimsRes?.data?.claims;
       if (claims && typeof claims.sub === "string" && claims.sub.trim().length > 0) {
-        const appMetadata =
-          claims.app_metadata && typeof claims.app_metadata === "object"
-            ? (claims.app_metadata as Record<string, unknown>)
-            : undefined;
-        return { userId: claims.sub, appMetadata };
-      }
-      // Sin sesión (data: null, error: null): evitar RTT adicional innecesario a getUser().
-      if (!claimsRes?.error) {
+        const appMetadata = extractAppMetadata(claims.app_metadata);
+        if (appMetadata && appMetadata.must_change_password !== true) {
+          return { userId: claims.sub, appMetadata };
+        }
+        if (appMetadata?.must_change_password === true) {
+          pendingMustChangeIdentity = { userId: claims.sub, appMetadata };
+        }
+        // `claims.app_metadata` ausente (p. ej. JWT sin app_metadata o reset remoto) o
+        // `must_change_password === true`: confirmar estado vivo vía `getUser()`.
+      } else if (!claimsRes?.error) {
+        // Sin sesión (data: null, error: null): evitar RTT adicional innecesario a getUser().
         return null;
       }
     } catch {
@@ -46,22 +58,27 @@ async function resolveMiddlewareIdentity(
   }
 
   if (typeof auth.getUser !== "function") {
-    return null;
+    return pendingMustChangeIdentity;
   }
 
   try {
     const userRes = await auth.getUser();
-    const user = userRes?.data?.user;
+    if (userRes?.error) {
+      return null;
+    }
+    if (!userRes || typeof userRes !== "object" || !("data" in userRes)) {
+      return pendingMustChangeIdentity;
+    }
+    const user = userRes.data?.user;
     if (!user?.id) {
       return null;
     }
-    const appMetadata =
-      user.app_metadata && typeof user.app_metadata === "object"
-        ? (user.app_metadata as Record<string, unknown>)
-        : undefined;
-    return { userId: user.id, appMetadata };
+    return {
+      userId: user.id,
+      appMetadata: extractAppMetadata(user.app_metadata),
+    };
   } catch {
-    return null;
+    return pendingMustChangeIdentity;
   }
 }
 
