@@ -15,6 +15,53 @@ export interface ForcePasswordChangeProps {
 
 const MIN_LEN = 8;
 
+export async function completeForcePasswordChange(
+  supabase: ReturnType<typeof createClient>,
+  password: string,
+  onSuccess: () => void | Promise<void>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data: userData, error: updateError } = await supabase.auth.updateUser({
+    password,
+    data: { must_change_password: false },
+  });
+
+  if (updateError || !userData.user) {
+    return {
+      ok: false,
+      error:
+        updateError?.message ||
+        "No se pudo actualizar la contraseña. Intentá de nuevo en unos segundos.",
+    };
+  }
+
+  // Bajar la bandera también en el perfil (RLS permite al propio alumno este update).
+  const { error: perfilError } = await supabase
+    .from("perfiles")
+    .update({ debe_cambiar_password: false })
+    .eq("id", userData.user.id);
+
+  if (perfilError) {
+    return {
+      ok: false,
+      error:
+        "Tu contraseña se guardó, pero no pudimos finalizar la configuración. Volvé a intentar.",
+    };
+  }
+
+  // Rotar el JWT en cookie para que refleje app_metadata actualizado sin must_change_password.
+  // Protegido contra fallos no fatales para no bloquear el flujo si el entorno no rota el token.
+  try {
+    if (typeof supabase.auth.refreshSession === "function") {
+      await supabase.auth.refreshSession();
+    }
+  } catch {
+    // Fallback seguro: el middleware confirma el estado vivo vía getUser().
+  }
+
+  await onSuccess();
+  return { ok: true };
+}
+
 /**
  * Pantalla bloqueante de "Primer inicio de sesión: elegí tu contraseña definitiva".
  * Se muestra cuando `perfiles.debe_cambiar_password === true` (o `must_change_password`
@@ -52,36 +99,12 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
     setLoading(true);
     try {
       const supabase = createClient();
-
-      const { data: userData, error: updateError } = await supabase.auth.updateUser({
-        password,
-        data: { must_change_password: false },
-      });
-
-      if (updateError || !userData.user) {
-        setError(
-          updateError?.message ||
-            "No se pudo actualizar la contraseña. Intentá de nuevo en unos segundos.",
-        );
+      const result = await completeForcePasswordChange(supabase, password, onSuccess);
+      if (!result.ok) {
+        setError(result.error);
         setLoading(false);
         return;
       }
-
-      // Bajar la bandera también en el perfil (RLS permite al propio alumno este update).
-      const { error: perfilError } = await supabase
-        .from("perfiles")
-        .update({ debe_cambiar_password: false })
-        .eq("id", userData.user.id);
-
-      if (perfilError) {
-        setError(
-          "Tu contraseña se guardó, pero no pudimos finalizar la configuración. Volvé a intentar.",
-        );
-        setLoading(false);
-        return;
-      }
-
-      await onSuccess();
     } catch {
       setError("No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez.");
       setLoading(false);
