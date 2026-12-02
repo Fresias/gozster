@@ -31,13 +31,13 @@ vi.mock("@/lib/supabase/client", async () => {
   base.from = (table: string) => {
     const builder = fromBase(table);
     if (!tablasReales.has(table)) return builder;
-    builder.upsert = (payload: unknown, opts?: { onConflict?: string }) => {
-      const p = upsertComoPostgrest(table, payload, opts?.onConflict ?? "id");
+    builder.upsert = (payload: unknown, opts?: { onConflict?: string; ignoreDuplicates?: boolean }) => {
+      const p = upsertComoPostgrest(table, payload, opts?.onConflict ?? "id", opts?.ignoreDuplicates === true);
       return Object.assign(p, { select: () => p, abortSignal: () => p });
     };
     return builder;
   };
-  async function upsertComoPostgrest(table: string, payload: unknown, onConflict: string) {
+  async function upsertComoPostgrest(table: string, payload: unknown, onConflict: string, ignorarDuplicados: boolean) {
     const filas = (Array.isArray(payload) ? payload : [payload]) as Record<string, unknown>[];
     // supabase-js (defaultToNull): columnas = unión de claves; las ausentes viajan como NULL.
     const cols = [...new Set(filas.flatMap((f) => Object.keys(f)))];
@@ -46,7 +46,10 @@ vi.mock("@/lib/supabase/client", async () => {
     const tuplas = filas
       .map((_, i) => `(${cols.map((_, j) => `$${i * cols.length + j + 1}`).join(", ")})`)
       .join(", ");
-    const sets = cols.filter((c) => !conflicto.includes(c)).map((c) => `${c} = EXCLUDED.${c}`);
+    // ignoreDuplicates (Prefer: resolution=ignore-duplicates) => ON CONFLICT DO NOTHING.
+    const sets = ignorarDuplicados
+      ? []
+      : cols.filter((c) => !conflicto.includes(c)).map((c) => `${c} = EXCLUDED.${c}`);
     const sql = `INSERT INTO public.${table} (${cols.join(", ")}) VALUES ${tuplas}
       ON CONFLICT (${conflicto.join(", ")}) ${sets.length ? `DO UPDATE SET ${sets.join(", ")}` : "DO NOTHING"}`;
     try {
