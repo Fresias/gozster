@@ -201,7 +201,7 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(postMergeBlock).toContain("uses: actions/upload-artifact@v7");
     });
 
-    it("GIVEN deploy-production.yml (GOZS-731 / GOZS-688) THEN exige check-migrations antes de deploy, usa CLI v3 y falla cerrado sin credenciales", () => {
+    it("GIVEN deploy-production.yml (GOZS-1042 / GOZS-731 / GOZS-688) THEN ejecuta check-migrations con CLI v3 fail-closed y sin job ni secretos de Vercel", () => {
       expect(existsSync(deployWorkflowPath)).toBe(true);
       const content = readFileSync(deployWorkflowPath, "utf8");
 
@@ -213,10 +213,14 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(content).toContain("node scripts/check-supabase-migrations.mjs --remote");
       expect(content).toContain("supabase db push --remote=");
 
-      const deployBlock = content.slice(content.indexOf("  deploy:"));
-      expect(deployBlock).toMatch(/needs:\s*\[check-migrations\]/);
-      expect(deployBlock).toMatch(/if:\s*success\(\)/);
-      expect(deployBlock).toMatch(/permissions:\s*\r?\n\s*contents:\s*read/);
+      const checkMigrationsBlock = content.slice(content.indexOf("  check-migrations:"));
+      expect(checkMigrationsBlock).toContain("environment: production");
+      expect(checkMigrationsBlock).toMatch(/permissions:\s*\r?\n\s*contents:\s*read/);
+      expect(checkMigrationsBlock).toContain("Faltan credenciales de Supabase en el entorno production.");
+      expect(checkMigrationsBlock).toMatch(/\bexit\s+1\b/);
+
+      expect(content).not.toMatch(/^\s{2}deploy:/m);
+      expect(content).not.toMatch(/VERCEL_TOKEN|VERCEL_ORG_ID|VERCEL_PROJECT_ID|VERCEL_DEPLOY_HOOK_URL/);
       expect(content).not.toMatch(/set\s+-x|echo\s+.*SUPABASE_(DB_URL|ACCESS_TOKEN|DB_PASSWORD)|echo\s+.*VERCEL_TOKEN/);
     });
 
