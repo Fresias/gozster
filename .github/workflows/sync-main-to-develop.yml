@@ -1,0 +1,40 @@
+name: Sync main → develop
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-main-to-develop
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Open or update sync PR (main → develop)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fetch main and develop
+        run: git fetch origin main develop
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Sync main into develop PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MULTICA_SYNC_CONFLICT_WEBHOOK_URL: ${{ secrets.MULTICA_SYNC_CONFLICT_WEBHOOK_URL }}
+        run: node scripts/sync-main-to-develop.mjs

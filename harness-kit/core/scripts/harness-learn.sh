@@ -61,19 +61,27 @@ if [ -z "$OVERLAY_DIR" ]; then
 fi
 REF="${COMMIT_REF:-HEAD}"
 
-# 1. Resolve the issue id
+# 1. Resolve the issue id and fail-fast on branch/<n> vs --issue mismatch
+PREFIX="$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).issue_prefix||"")}catch{}' "$OVERLAY_DIR/project.json")"
+BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")"
+NUM="$(printf '%s' "$BRANCH" | sed -n -E 's#^[a-z]+/([0-9]+)-.*#\1#p')"
+EXPECTED=""
+if [ -n "$PREFIX" ] && [ -n "$NUM" ]; then
+  EXPECTED="$PREFIX-$NUM"
+fi
 if [ -z "$ISSUE" ]; then
-  PREFIX="$(node -e 'try{process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).issue_prefix||"")}catch{}' "$OVERLAY_DIR/project.json")"
-  BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")"
-  NUM="$(printf '%s' "$BRANCH" | sed -n -E 's#^[a-z]+/([0-9]+)-.*#\1#p')"
-  if [ -n "$PREFIX" ] && [ -n "$NUM" ]; then
-    ISSUE="$PREFIX-$NUM"
+  if [ -n "$EXPECTED" ]; then
+    ISSUE="$EXPECTED"
   else
     ISSUE="$(git -C "$REPO_ROOT" log -1 --pretty=%B "$REF" 2>/dev/null | grep -o -E '[A-Z]+-[0-9]+' | head -n 1 || true)"
   fi
 fi
 if ! printf '%s' "$ISSUE" | grep -qE '^[A-Z][A-Z0-9]*-[0-9]+$'; then
   echo "ERROR: cannot resolve the issue id (got '$ISSUE'). Use --issue <PREFIX-N> or a <type>/<n>-slug branch." >&2
+  exit 1
+fi
+if [ -n "$EXPECTED" ] && [ "$ISSUE" != "$EXPECTED" ] && [ -z "$COMMIT_REF" ]; then
+  echo "ERROR: --issue '$ISSUE' no coincide con la rama '$BRANCH' (harness-merge-check exigirá '$EXPECTED' en harness/experience/$EXPECTED.jsonl). Usá el número de Multica en la rama (<tipo>/<n>-<slug>, nunca el # de GitHub) o pasá --commit <sha> para registro histórico post-merge." >&2
   exit 1
 fi
 

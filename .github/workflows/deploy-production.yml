@@ -1,5 +1,8 @@
 name: Deploy Production
 
+# El deploy de Vercel Production ocurre vía integración Git nativa sobre `main`.
+# Este workflow ejecuta únicamente el gate y aplicación de migraciones de Supabase.
+
 on:
   push:
     branches: [main]
@@ -79,36 +82,4 @@ jobs:
             node scripts/check-supabase-migrations.mjs --remote "$SUPABASE_DB_URL"
           else
             node scripts/check-supabase-migrations.mjs --remote "$SUPABASE_PROJECT_REF"
-          fi
-
-  deploy:
-    name: Deploy to Production
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: [check-migrations]
-    if: success() && (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_DEPLOY_ENABLED == 'true')
-    environment: production
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Deploy to Vercel Production
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
-        run: |
-          if [ -n "${VERCEL_TOKEN:-}" ] && [ -n "${VERCEL_ORG_ID:-}" ] && [ -n "${VERCEL_PROJECT_ID:-}" ]; then
-            npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-            npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
-            npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
-          elif [ -n "${VERCEL_DEPLOY_HOOK_URL:-}" ]; then
-            curl --fail --silent --show-error -X POST "$VERCEL_DEPLOY_HOOK_URL"
-          else
-            echo "::error::Faltan credenciales de deploy en el entorno production."
-            exit 1
           fi
