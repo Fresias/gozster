@@ -284,22 +284,30 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   let authorized_by = null;
   let delegated_by = null;
 
+  const isCrossRepo = pr.isCrossRepository === true;
+  // Sync main → develop: protected main already passed seal, lesson, CI and harness authorization on merge.
+  const isSync = !isCrossRepo && pr.headRefName === "main" && pr.baseRefName === "develop";
+  // Promoción develop → main: sin issue propio; las lecciones ya viajaron en cada PR a develop.
+  const isPromotion = !isCrossRepo && pr.headRefName === "develop" && pr.baseRefName === "main";
+
   // 1. Seal: produced by harness-gate.sh on exactly the PR head commit.
-  const seal = parseSealBlock(pr.body);
-  if (!seal) errors.push("seal: PR body has no `<!-- harness-seal: {...} -->` block (paste `harness-gate.sh --pr-block`).");
-  else {
-    if (seal.head !== pr.headRefOid) errors.push(`seal: head ${String(seal.head).slice(0, 7)} != PR head ${String(pr.headRefOid).slice(0, 7)} (re-run harness-gate.sh on the final commit).`);
-    if (seal.worktree_clean !== true) errors.push("seal: gate ran on a dirty worktree.");
-    if (project.gate && seal.gate !== project.gate) errors.push("seal: gate command differs from harness/project.json.");
-    if (seal.kit_version && compareSemver(seal.kit_version, "2.1.0") >= 0) {
-      if (typeof seal.claim_check !== "string" || !seal.claim_check.trim()) {
-        errors.push("seal: missing claim_check (required for kit_version >= 2.1.0; re-run harness-gate.sh).");
-      } else if (!VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
-        errors.push(`seal: invalid claim_check "${seal.claim_check}" (expected "passed" or "warn").`);
-      }
-    } else if (seal.claim_check !== undefined) {
-      if (typeof seal.claim_check !== "string" || !VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
-        errors.push(`seal: invalid claim_check "${String(seal.claim_check)}" (expected "passed" or "warn").`);
+  if (!isSync) {
+    const seal = parseSealBlock(pr.body);
+    if (!seal) errors.push("seal: PR body has no `<!-- harness-seal: {...} -->` block (paste `harness-gate.sh --pr-block`).");
+    else {
+      if (seal.head !== pr.headRefOid) errors.push(`seal: head ${String(seal.head).slice(0, 7)} != PR head ${String(pr.headRefOid).slice(0, 7)} (re-run harness-gate.sh on the final commit).`);
+      if (seal.worktree_clean !== true) errors.push("seal: gate ran on a dirty worktree.");
+      if (project.gate && seal.gate !== project.gate) errors.push("seal: gate command differs from harness/project.json.");
+      if (seal.kit_version && compareSemver(seal.kit_version, "2.1.0") >= 0) {
+        if (typeof seal.claim_check !== "string" || !seal.claim_check.trim()) {
+          errors.push("seal: missing claim_check (required for kit_version >= 2.1.0; re-run harness-gate.sh).");
+        } else if (!VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
+          errors.push(`seal: invalid claim_check "${seal.claim_check}" (expected "passed" or "warn").`);
+        }
+      } else if (seal.claim_check !== undefined) {
+        if (typeof seal.claim_check !== "string" || !VALID_CLAIM_CHECK_STATES.has(seal.claim_check)) {
+          errors.push(`seal: invalid claim_check "${String(seal.claim_check)}" (expected "passed" or "warn").`);
+        }
       }
     }
   }
@@ -307,10 +315,8 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   // 2. Learner: the lesson travels inside the PR (merge == learned).
   const lessonPath = issue ? `harness/experience/${issue}.jsonl` : "";
   let lessons = [];
-  // Promoción develop → main (GOZS-773): sin issue propio; las lecciones ya viajaron en cada PR a develop.
-  const isPromotion = pr.headRefName === "develop" && pr.baseRefName === "main";
-  if (isPromotion) {
-    // Seal (1) y harness (3) se siguen evaluando.
+  if (isPromotion || isSync) {
+    // Promoción (develop → main) mantiene sello (1) y harness (3); sync (main → develop) proviene de main protegido.
   } else if (!issue) errors.push(`learn: branch "${pr.headRefName}" has no <type>/<issue-#>-slug (or project.json has no issue_prefix).`);
   else if (!files.includes(lessonPath)) errors.push(`learn: PR does not add/update ${lessonPath} (run harness-learn.sh --lesson "...").`);
   else {
@@ -320,7 +326,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
 
   // 3. Harness mutations: explicit authorization + Propose-Probe-Compose evidence.
   const harnessFiles = files.filter(isHarnessPath);
-  if (harnessFiles.length > 0) {
+  if (harnessFiles.length > 0 && !isSync) {
     if (!/^[a-z]+\/\d+-harness-/.test(pr.headRefName || "")) errors.push(`harness: ${harnessFiles.length} protected file(s) changed on a non-harness branch (${harnessFiles.slice(0, 3).join(", ")}).`);
     const authz = evaluateAuthorization({
       events: events || [],
@@ -740,7 +746,7 @@ export function main(argv, deps = {}) {
       process.stderr.write("usage: harness-merge-check.mjs <pr> [--json]\n");
       process.exit(2);
     }
-    pr = JSON.parse(runGh(["pr", "view", selector, "--json", "number,headRefName,headRefOid,baseRefName,body,changedFiles,labels,state,mergedAt"]));
+    pr = JSON.parse(runGh(["pr", "view", selector, "--json", "number,headRefName,headRefOid,baseRefName,isCrossRepository,body,changedFiles,labels,state,mergedAt"]));
     try {
       pr.files = fetchPrFiles(runGh, pr.number, pr.changedFiles);
     } catch (err) {
@@ -819,6 +825,7 @@ export function main(argv, deps = {}) {
     }
   }
 
+  const isSyncPr = pr.isCrossRepository !== true && pr.headRefName === "main" && pr.baseRefName === "develop";
   const harnessFiles = (pr.files || []).map((f) => f.path).filter(isHarnessPath);
   const hasAuthorizedLabel = (pr.labels || []).some((l) => (typeof l === "string" ? l : l?.name) === "harness-authorized");
   const eventAction = val("--event-action");
@@ -826,7 +833,7 @@ export function main(argv, deps = {}) {
 
   let revokeError = null;
   let revokedOnSync = false;
-  if (eventAction === "synchronize" && harnessFiles.length > 0 && hasAuthorizedLabel) {
+  if (eventAction === "synchronize" && harnessFiles.length > 0 && !isSyncPr && hasAuthorizedLabel) {
     try {
       if (!prNumber) throw new Error("missing PR number");
       runGh(["api", "-X", "DELETE", `repos/{owner}/{repo}/issues/${prNumber}/labels/harness-authorized`]);
@@ -850,7 +857,7 @@ export function main(argv, deps = {}) {
       process.stderr.write(`[harness-merge-check] could not read events file: ${String(err.message || err).split("\n")[0]}\n`);
       process.exit(1);
     }
-  } else if (!prJsonPath && harnessFiles.length > 0 && !revokeError && !revokedOnSync) {
+  } else if (!prJsonPath && harnessFiles.length > 0 && !isSyncPr && !revokeError && !revokedOnSync) {
     try {
       if (!prNumber) throw new Error("missing PR number");
       const rawEvents = runGh(["api", "--paginate", `repos/{owner}/{repo}/issues/${prNumber}/events?per_page=100`]);
@@ -872,9 +879,11 @@ export function main(argv, deps = {}) {
   // Commit status on the PR head: visible evidence, and a required check once branch protection exists.
   if (argv.includes("--post-status") && pr.headRefOid) {
     const state = result.mergeable ? "success" : "failure";
-    const okMsg = result.authorized_by
-      ? `seal, lesson, PPC verified; authorized by @${result.authorized_by}`
-      : "seal, lesson and PPC verified";
+    const okMsg = isSyncPr
+      ? "sync main → develop verified"
+      : result.authorized_by
+        ? `seal, lesson, PPC verified; authorized by @${result.authorized_by}`
+        : "seal, lesson and PPC verified";
     const description = (result.mergeable ? okMsg : result.errors[0] || "blocked").slice(0, 140);
     try {
       runGh(["api", "-X", "POST", `repos/{owner}/{repo}/statuses/${pr.headRefOid}`, "-f", `state=${state}`, "-f", "context=harness/merge-check", "-f", `description=${description}`]);
@@ -883,7 +892,13 @@ export function main(argv, deps = {}) {
     }
   }
   if (json) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
-  else if (result.mergeable) process.stdout.write(`[harness-merge-check OK] ${result.issue}: seal, lesson${result.harness_files.length ? `, PPC and authorization (authorized by @${result.authorized_by})` : ""} verified.\n`);
+  else if (result.mergeable) {
+    process.stdout.write(
+      isSyncPr
+        ? `[harness-merge-check OK] sync main → develop verified.\n`
+        : `[harness-merge-check OK] ${result.issue}: seal, lesson${result.harness_files.length ? `, PPC and authorization (authorized by @${result.authorized_by})` : ""} verified.\n`
+    );
+  }
   else process.stderr.write(`[harness-merge-check BLOCKED]\n- ${result.errors.join("\n- ")}\n`);
   process.exit(result.mergeable ? 0 : 1);
 }
