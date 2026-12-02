@@ -572,6 +572,7 @@ export async function fetchSesionesRecientesAlumno(
       .from("registro_sesiones")
       .select("id, dia_id, fecha")
       .eq("alumno_id", alumnoId)
+      .eq("estado", "COMPLETADA")
       .order("fecha", { ascending: false })
       .limit(100);
     if (error || !Array.isArray(data)) return null;

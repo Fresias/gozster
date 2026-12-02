@@ -642,32 +642,28 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
     const fromSpy = vi.spyOn(supabase, "from").mockImplementation((table: string) => {
       if (table === "registro_sesiones") {
-        return {
-          select: () => ({
-            eq: () => ({
-              order: () => ({
-                limit: async () => ({
-                  data: fechas4Semanas.map((fecha, idx) => ({
-                    id: `00000000-0000-4000-8000-00000000000${idx + 1}`,
-                    dia_id: "d1",
-                    fecha,
-                  })),
-                  error: null,
-                }),
-              }),
+        const chain: Record<string, unknown> = {
+          order: () => ({
+            limit: async () => ({
+              data: fechas4Semanas.map((fecha, idx) => ({
+                id: `00000000-0000-4000-8000-00000000000${idx + 1}`,
+                dia_id: "d1",
+                fecha,
+              })),
+              error: null,
             }),
           }),
-        } as any;
+        };
+        chain.eq = () => chain;
+        return { select: () => chain } as any;
       }
-      return {
-        select: () => ({
-          eq: () => ({
-            order: () => ({
-              limit: async () => ({ data: [], error: null }),
-            }),
-          }),
+      const emptyChain: Record<string, unknown> = {
+        order: () => ({
+          limit: async () => ({ data: [], error: null }),
         }),
-      } as any;
+      };
+      emptyChain.eq = () => emptyChain;
+      return { select: () => emptyChain } as any;
     });
 
     try {
@@ -696,16 +692,13 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
 
   describe("GOZS-884 · Ola B: cooldown de 30.000 ms (30 s) al volver a InicioMisDias", () => {
     const mockFromVacio = () =>
-      vi.spyOn(supabase, "from").mockImplementation(
-        () =>
-          ({
-            select: () => ({
-              eq: () => ({
-                order: () => ({ limit: async () => ({ data: [], error: null }) }),
-              }),
-            }),
-          }) as any,
-      );
+      vi.spyOn(supabase, "from").mockImplementation(() => {
+        const chain: Record<string, unknown> = {
+          order: () => ({ limit: async () => ({ data: [], error: null }) }),
+        };
+        chain.eq = () => chain;
+        return { select: () => chain } as any;
+      });
 
     it("GIVEN un plan recién cargado WHEN se remonta InicioMisDias dentro de 30 s THEN no repite las consultas del plan, pero 'Reintentar' sí recarga", async () => {
       const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
