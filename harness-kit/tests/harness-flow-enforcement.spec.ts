@@ -166,6 +166,39 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
     expect(r.errors.join()).toContain("learn:");
   });
 
+  describe("GOZS-773: promoción develop → main", () => {
+    const promo = { ...base, headRefName: "develop", baseRefName: "main", files: [{ path: "src/a.ts" }] };
+
+    it("GIVEN un PR develop → main con sello y sin lección propia THEN mergeable", () => {
+      expect(evaluateMerge({ pr: promo, project, lessonText: null })).toMatchObject({ mergeable: true, errors: [] });
+    });
+
+    it("GIVEN un PR develop → main sin sello THEN bloqueado por el sello", () => {
+      const r = evaluateMerge({ pr: { ...promo, body: "sin sello" }, project, lessonText: null });
+      expect(r.mergeable).toBe(false);
+      expect(r.errors.join()).toContain("seal:");
+      expect(r.errors.join()).not.toContain("learn:");
+    });
+
+    it("GIVEN un PR develop → main que trae archivos protegidos del harness THEN sigue bloqueado", () => {
+      const r = evaluateMerge({ pr: { ...promo, files: [...promo.files, { path: "harness/systemprompt.md" }] }, project, lessonText: null });
+      expect(r.mergeable).toBe(false);
+      const all = r.errors.join("\n");
+      expect(all).toContain("non-harness branch");
+      expect(all).toContain("ppc:");
+    });
+
+    it("GIVEN otra rama sin issue hacia main THEN sigue exigiendo la lección", () => {
+      const r = evaluateMerge({ pr: { ...promo, headRefName: "foo" }, project, lessonText: null });
+      expect(r.errors.join()).toContain("learn:");
+    });
+
+    it("GIVEN develop hacia una base distinta de main THEN sigue exigiendo la lección", () => {
+      const r = evaluateMerge({ pr: { ...promo, baseRefName: "release" }, project, lessonText: null });
+      expect(r.errors.join()).toContain("learn:");
+    });
+  });
+
   it("GIVEN un PR de feature que toca harness/ THEN bloqueado por rama, label y PPC", () => {
     const pr = { ...base, files: [...base.files, { path: "harness/systemprompt.md" }, { path: ".gemini/settings.json" }] };
     const r = evaluateMerge({ pr, project, lessonText: lesson });
