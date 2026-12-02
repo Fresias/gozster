@@ -307,7 +307,11 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   // 2. Learner: the lesson travels inside the PR (merge == learned).
   const lessonPath = issue ? `harness/experience/${issue}.jsonl` : "";
   let lessons = [];
-  if (!issue) errors.push(`learn: branch "${pr.headRefName}" has no <type>/<issue-#>-slug (or project.json has no issue_prefix).`);
+  // Promoción develop → main (GOZS-773): sin issue propio; las lecciones ya viajaron en cada PR a develop.
+  const isPromotion = pr.headRefName === "develop" && pr.baseRefName === "main";
+  if (isPromotion) {
+    // Seal (1) y harness (3) se siguen evaluando.
+  } else if (!issue) errors.push(`learn: branch "${pr.headRefName}" has no <type>/<issue-#>-slug (or project.json has no issue_prefix).`);
   else if (!files.includes(lessonPath)) errors.push(`learn: PR does not add/update ${lessonPath} (run harness-learn.sh --lesson "...").`);
   else {
     lessons = parseLessons(lessonText).filter(Boolean).filter((e) => e.task === issue && e.lesson && e.outcome !== "rejected");
