@@ -197,6 +197,73 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
       const r = evaluateMerge({ pr: { ...promo, baseRefName: "release" }, project, lessonText: null });
       expect(r.errors.join()).toContain("learn:");
     });
+
+    it("GIVEN un PR develop → main desde un fork (isCrossRepository) THEN sigue exigiendo la lección", () => {
+      const r = evaluateMerge({ pr: { ...promo, isCrossRepository: true }, project, lessonText: null });
+      expect(r.mergeable).toBe(false);
+      expect(r.errors.join()).toContain("learn:");
+    });
+  });
+
+  describe("GOZS-1036: sync main → develop", () => {
+    const syncPr = {
+      ...base,
+      headRefName: "main",
+      baseRefName: "develop",
+      isCrossRepository: false,
+      body: "Sincronización automática main → develop",
+      files: [{ path: "src/a.ts" }],
+      labels: [],
+    };
+
+    it("GIVEN un PR main → develop sin lección ni sello THEN mergeable", () => {
+      expect(evaluateMerge({ pr: syncPr, project, lessonText: null })).toMatchObject({ mergeable: true, errors: [] });
+    });
+
+    it("GIVEN un PR main → develop que sincroniza archivos protegidos del harness ya mergeados en main THEN mergeable sin exigir nueva autorización", () => {
+      const r = evaluateMerge({
+        pr: {
+          ...syncPr,
+          files: [
+            { path: "harness-kit/core/scripts/harness-merge-check.mjs" },
+            { path: ".github/workflows/sync-main-to-develop.yml" },
+          ],
+        },
+        project,
+        lessonText: null,
+      });
+      expect(r).toMatchObject({ mergeable: true, errors: [] });
+    });
+
+    it("GIVEN un PR main → develop desde un fork (isCrossRepository: true) THEN bloqueado por sello, lección y harness", () => {
+      const r = evaluateMerge({
+        pr: {
+          ...syncPr,
+          isCrossRepository: true,
+          files: [{ path: "harness/systemprompt.md" }],
+        },
+        project,
+        lessonText: null,
+      });
+      expect(r.mergeable).toBe(false);
+      const all = r.errors.join("\n");
+      expect(all).toContain("seal:");
+      expect(all).toContain("learn:");
+      expect(all).toContain("non-harness branch");
+    });
+
+    it("GIVEN main hacia una base distinta de develop THEN sigue exigiendo sello y lección", () => {
+      const r = evaluateMerge({ pr: { ...syncPr, baseRefName: "release" }, project, lessonText: null });
+      expect(r.mergeable).toBe(false);
+      expect(r.errors.join()).toContain("seal:");
+      expect(r.errors.join()).toContain("learn:");
+    });
+
+    it("GIVEN otra rama sin issue hacia develop THEN sigue exigiendo lección", () => {
+      const r = evaluateMerge({ pr: { ...syncPr, headRefName: "foo" }, project, lessonText: null });
+      expect(r.mergeable).toBe(false);
+      expect(r.errors.join()).toContain("learn:");
+    });
   });
 
   it("GIVEN un PR de feature que toca harness/ THEN bloqueado por rama, label y PPC", () => {
