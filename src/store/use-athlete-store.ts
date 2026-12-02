@@ -2821,25 +2821,29 @@ export const useAthleteStore = create<AthleteStoreState>()(
       },
 
       uncompleteSet: (exerciseId, setNumber) => {
-        set((prevState) => ({
-          currentSession: {
-            ...prevState.currentSession,
-            ejercicios: prevState.currentSession.ejercicios.map((ej) => {
-              if (ej.id !== exerciseId) return ej;
-              return {
-                ...ej,
-                series: ej.series.map((s) => {
-                  if (s.numero_serie !== setNumber) return s;
-                  return {
-                    ...s,
-                    completada: false,
-                    completedAt: undefined,
-                  };
-                }),
-              };
-            }),
-          },
-        }));
+        set((prevState) => {
+          const ejercicios = prevState.currentSession.ejercicios.map((ej) => {
+            if (ej.id !== exerciseId) return ej;
+            return {
+              ...ej,
+              series: ej.series.map((s) => {
+                if (s.numero_serie !== setNumber) return s;
+                return {
+                  ...s,
+                  completada: false,
+                  completedAt: undefined,
+                };
+              }),
+            };
+          });
+          // GH #775: sin series completadas el cronómetro vuelve a cero; la duración se
+          // cuenta desde la próxima primera serie, no desde una serie desmarcada.
+          const quedanCompletadas = ejercicios.some((ej) => ej.series.some((s) => s.completada));
+          return {
+            currentSession: { ...prevState.currentSession, ejercicios },
+            ...(quedanCompletadas ? {} : { sessionStartedAt: null }),
+          };
+        });
         // Anti-zombi: una serie desmarcada no debe subirse luego desde la cola.
         const ses = get().currentSession;
         const catalogEjercicioId =
@@ -3287,7 +3291,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
               ),
           currentSession: newSession,
           diaActivoId: prev.diaActivoId ? selectedDia.id : null,
-          sessionStartedAt: esMismaSesionEnCurso ? prev.sessionStartedAt : null,
+          // GH #775: el inicio solo se conserva si la sesión retomada ya tiene series hechas.
+          sessionStartedAt: hasCompletedSets ? prev.sessionStartedAt : null,
           diaElegidoHoyId: null,
           diaElegidoFecha: null,
           vistaRecomendadaCoach: coachRecomendada,
