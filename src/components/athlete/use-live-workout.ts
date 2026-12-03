@@ -1198,7 +1198,7 @@ export function useLiveWorkout() {
     updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", Math.min(maxLimit, Math.max(0, val)));
   };
 
-  // Corrección de una serie ya registrada desde la hoja compartida "Corregir serie" (GOZS-957).
+  // Corrección de una serie ya registrada desde la hoja compartida "Corregir serie" (GOZS-957 / GH #794).
   const validarEdicionSerie = (peso: number, reps: number): ValidacionCorreccion => {
     if (!editingSet) return { estado: "valido" };
     const ej = currentSession.ejercicios.find((e) => e.id === editingSet.exerciseId);
@@ -1209,25 +1209,54 @@ export function useLiveWorkout() {
     }
     const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
     const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
+    const seriesHoyValidas = (ej?.series ?? []).filter(
+      (s) =>
+        s.completada &&
+        !s.atipica &&
+        !isWarmup(s.set_type) &&
+        s.numero_serie !== editingSet.setNumber &&
+        typeof s.peso_kg === "number" &&
+        s.peso_kg > 0 &&
+        s.reps_hechas >= 1,
+    );
     const rmHistorico = calcular1RMHistorico({
       ultimaVez: ultimaVez[ejId],
       marcas: marcas[ejId],
+      series: seriesHoyValidas,
     });
+    const rpeObjetivo = ej ? obtenerRpeExplicitoParaSerie(ej, editingSet.setNumber) : null;
     const evalRes = evaluarPlausibilidadSerie({
       peso,
       reps,
       historialPesos: prevPesos,
       rmHistorico,
+      rpeObjetivo,
       musculos: ej?.musculos_principales,
       nombreEjercicio: ej?.nombre,
     });
     return evalRes.estado === "valido" ? { estado: "valido" } : evalRes;
   };
 
-  const handleSaveEdit = (pesoKg: number, reps: number, confirmarAtipica = false) => {
+  const handleSaveEdit = (pesoKg: number, reps: number, marcarAtipica = false) => {
     if (!editingSet) return;
     const { exerciseId, setNumber } = editingSet;
-    editCompletedSet(exerciseId, setNumber, pesoKg, reps, Boolean(confirmarAtipica));
+    const esAtipica = Boolean(marcarAtipica);
+    const ej = currentSession.ejercicios.find((e) => e.id === exerciseId);
+    const setObj = ej?.series.find((s) => s.numero_serie === setNumber);
+    const ejId = ej?.ejercicio_id ?? exerciseId;
+    const serieCandidata = {
+      peso_kg: pesoKg,
+      reps_hechas: reps,
+      set_type: setObj?.set_type,
+      atipica: esAtipica,
+    };
+    const resultado = !esAtipica && ej ? esNuevoRecord(serieCandidata, marcas[ejId] ?? null) : null;
+
+    editCompletedSet(exerciseId, setNumber, pesoKg, reps, esAtipica);
+    if (!esAtipica) {
+      registrarSerieEnMarcas(ejId, serieCandidata);
+    }
+
     // Unilateral: el par D/I mostrado queda reemplazado por el valor corregido (único en el modelo).
     setUniLogs((prev) => {
       const key = `${exerciseId}-${setNumber}`;
@@ -1236,7 +1265,31 @@ export function useLiveWorkout() {
       delete next[key];
       return next;
     });
-    setOptimisticBanner({ setNumber, pesoKg, reps });
+
+    if (resultado?.esRecord && ej) {
+      triggerHapticVibration([60, 40, 60]);
+      setOptimisticBanner({
+        setNumber,
+        pesoKg,
+        reps,
+        record: { resultado, exerciseName: ej.nombre, peso_kg: pesoKg, reps_hechas: reps },
+      });
+      registrarRecordSesion(`${exerciseId}-${setNumber}`, {
+        exerciseName: ej.nombre,
+        peso_kg: pesoKg,
+        reps_hechas: reps,
+        tipo: resultado.tipo,
+        epley_kg: resultado.epley_kg,
+        delta_epley_kg: resultado.delta_epley_kg,
+        numero_serie: setNumber,
+      });
+      setToastSesion({
+        mensaje: `Nuevo récord en ${ej.nombre}`,
+        tipo: "rec",
+      });
+    } else {
+      setOptimisticBanner({ setNumber, pesoKg, reps });
+    }
     setEditingSet(null);
   };
 

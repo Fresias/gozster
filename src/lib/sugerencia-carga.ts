@@ -181,12 +181,16 @@ export function sugerirCarga(
     };
   }
 
-  // GH #794: si las reps prescriptas hoy difieren del esquema de la última sesión, estimar vía 1RM inverso.
+  // GH #794: si las reps prescriptas hoy representan un cambio claro de esquema/zona respecto a la última sesión
+  // (bajada >= 3 reps o subida >= 4 reps / >= 1.5×), estimar vía 1RM inverso. Sobrepasos o fallos leves bajo la
+  // misma prescripción (ej. +2 reps en 8-10 o -2 reps en 10) conservan la doble progresión y la regla de 21 días.
   const maxRepsUltima = Math.max(...ultimaVez.series.map((s) => s.reps_hechas));
-  const cambioDeEsquema =
-    !esPesoCorporal &&
-    (ref.reps_hechas > objetivo.tope ||
-      (maxRepsUltima < objetivo.piso && objetivo.piso - maxRepsUltima >= 2));
+  const bajadaClaraDeReps = ref.reps_hechas - objetivo.tope >= 3;
+  const subidaClaraDeReps =
+    maxRepsUltima > 0 &&
+    maxRepsUltima < objetivo.piso &&
+    (objetivo.piso - maxRepsUltima >= 4 || objetivo.piso / maxRepsUltima >= 1.5);
+  const cambioDeEsquema = !esPesoCorporal && (bajadaClaraDeReps || subidaClaraDeReps);
   if (cambioDeEsquema) {
     const rmHistorico =
       prescripcion.rmHistorico !== undefined

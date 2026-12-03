@@ -107,6 +107,7 @@ export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams)
 
   // Evaluación en 3 zonas basada en 1RM histórico (GH #794)
   if (rmHistorico !== null) {
+    // Tope duro alineado al CHECK de DB (<= 1000 kg) para que typos ×10 como 750 kg × 10 caigan en Zona 3 con "¡EPA!" y no bloqueen en 500 kg.
     if (p > 1000) {
       return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope máximo de 1000 kg.` };
     }

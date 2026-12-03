@@ -61,6 +61,8 @@ import { parseDefaultReps } from "@/lib/routine-helpers";
 import { motivoSugerencia, sugerirCarga } from "@/lib/sugerencia-carga";
 import { evaluarPlausibilidadSerie } from "@/lib/plausibilidad-series";
 import { EjercicioActivo, formatearObjetivoSerie } from "@/components/athlete/ejercicio-activo";
+import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
+import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import {
   obtenerRpeExplicitoParaSerie,
   resolverPrecargaSerie,
@@ -668,6 +670,190 @@ describe("GH #794 (GOZS-1053): Precarga por 1RM inverso (+ RPE), reps/rangos pre
         expect(useAthleteStore.getState().seriesRecordIds).not.toContain("ej-press-1");
         expect(useAthleteStore.getState().marcas["cat-press"]?.max_peso_kg).toBe(100);
       }
+    });
+
+    it("CorregirSerieSheet + handleSaveEdit: Zona 2 confirma con atipica=false + PR sin ¡EPA!; Zona 3 muestra ¡EPA! y guarda atipica=true", async () => {
+      const marcas100: MarcasEjercicio = {
+        ejercicio_id: "cat-press",
+        frontera: [{ peso_kg: 100, reps_hechas: 1, fecha: "2026-11-20" }],
+        max_peso_kg: 100,
+        max_epley_kg: 103.33,
+      };
+      const ultima100: UltimaVezEjercicio = {
+        ejercicio_id: "cat-press",
+        fecha: "2026-11-20T10:00:00Z",
+        series: [{ numero_serie: 1, peso_kg: 100, reps_hechas: 1, rpe_real: 10 }],
+      };
+
+      const onGuardarZ2 = vi.fn();
+      const uiZ2 = render(
+        <CorregirSerieSheet
+          serie={{ id: "s-z2", ejercicioNombre: "Press Plano", numeroSerie: 1, peso: 75, reps: 10 }}
+          ambito="sesion"
+          onClose={() => {}}
+          validar={(peso, reps) => {
+            const res = evaluarPlausibilidadSerie({ peso, reps, rmHistorico: 100 });
+            return res.estado === "valido" ? { estado: "valido" } : res;
+          }}
+          onGuardar={onGuardarZ2}
+        />,
+      );
+
+      // Editar a 100 kg × 10 (Zona 2) -> sin encabezado ¡EPA!, mensaje exacto, confirma con atipica = false
+      fireEvent.change(uiZ2.getByTestId("input-peso-s-z2"), { target: { value: "100" } });
+      fireEvent.click(uiZ2.getByTestId("btn-guardar-serie-s-z2"));
+      const dialogZ2 = uiZ2.getByTestId("sesion-atypical-dialog");
+      expect(dialogZ2.getAttribute("data-zona")).toBe("salto_grande");
+      expect(dialogZ2.textContent).toContain("100kg x 10, ¿Lo confirmás como marca real?");
+      expect(dialogZ2.textContent).not.toContain("¡EPA! ¿Se te escapó un número?");
+      fireEvent.click(uiZ2.getByTestId("sesion-atypical-confirmar-btn"));
+      expect(onGuardarZ2).toHaveBeenCalledWith(100, 10, false);
+
+      // Editar a 750 kg × 10 (Zona 3) -> encabezado ¡EPA!, mensaje exacto, confirma con atipica = true
+      const onGuardarZ3 = vi.fn();
+      const uiZ3 = render(
+        <CorregirSerieSheet
+          serie={{ id: "s-z3", ejercicioNombre: "Press Plano", numeroSerie: 1, peso: 75, reps: 10 }}
+          ambito="sesion"
+          onClose={() => {}}
+          validar={(peso, reps) => {
+            const res = evaluarPlausibilidadSerie({ peso, reps, rmHistorico: 100 });
+            return res.estado === "valido" ? { estado: "valido" } : res;
+          }}
+          onGuardar={onGuardarZ3}
+        />,
+      );
+      fireEvent.change(uiZ3.getByTestId("input-peso-s-z3"), { target: { value: "750" } });
+      fireEvent.click(uiZ3.getByTestId("btn-guardar-serie-s-z3"));
+      const dialogZ3 = uiZ3.getByTestId("sesion-atypical-dialog");
+      expect(dialogZ3.getAttribute("data-zona")).toBe("typo");
+      expect(dialogZ3.textContent).toContain("¡EPA! ¿Se te escapó un número?");
+      expect(dialogZ3.textContent).toContain("750kg x 10, ¿Lo confirmás como marca real?");
+      fireEvent.click(uiZ3.getByTestId("sesion-atypical-confirmar-btn"));
+      expect(onGuardarZ3).toHaveBeenCalledWith(750, 10, true);
+
+      // Integración con useLiveWorkout: validarEdicionSerie + handleSaveEdit
+      const sesionEdit: LiveWorkoutSession = {
+        id: "11111111-1111-4111-8111-111111111111",
+        nombre_rutina: "DÍA 1",
+        fecha: "2026-12-02",
+        studentId: "22222222-2222-4222-8222-222222222222",
+        studentName: "Atleta",
+        dia_id: "33333333-3333-4333-8333-333333333333",
+        molestias: [],
+        ejercicios: [
+          {
+            id: "ej-press",
+            ejercicio_id: "cat-press",
+            nombre: "Press Plano",
+            musculos_principales: ["Pectorales"],
+            descanso_segundos: 120,
+            rpe_objetivo: 8,
+            rpe_objetivo_prescripto: 8,
+            repeticiones_objetivo: "10",
+            series: [makeSet(1, 72.5, 10, true), makeSet(2, 72.5, 10, false)],
+          } as LiveWorkoutExercise,
+        ],
+      };
+
+      // Verificar Zona 2 en handleSaveEdit -> atipica = false + actualiza marcas + festeja PR
+      useAthleteStore.setState({
+        ejercicioAbiertoId: "ej-press",
+        currentSession: structuredClone(sesionEdit),
+        ultimaVez: { "cat-press": ultima100 },
+        marcas: { "cat-press": structuredClone(marcas100) },
+        seriesRecordIds: [],
+        sessionPRs: [],
+      });
+
+      function ProbeEdit({ peso, reps, atipica }: { peso: number; reps: number; atipica: boolean }) {
+        const api = useLiveWorkout();
+        React.useEffect(() => {
+          api.setEditingSet({
+            exerciseId: "ej-press",
+            exerciseName: "Press Plano",
+            setNumber: 1,
+            pesoKg: 72.5,
+            reps: 10,
+            initialPesoKg: 72.5,
+            initialReps: 10,
+          });
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, []);
+        return (
+          <div>
+            <button
+              type="button"
+              data-testid="probe-validate"
+              onClick={() => {
+                const res = api.validarEdicionSerie(peso, reps);
+                capturedSetStateCalls.push({ validacion: res });
+              }}
+            >
+              Validar
+            </button>
+            <button
+              type="button"
+              data-testid="probe-save"
+              onClick={() => api.handleSaveEdit(peso, reps, atipica)}
+            >
+              Guardar
+            </button>
+          </div>
+        );
+      }
+
+      capturedSetStateCalls.length = 0;
+      const probeZ2 = render(<ProbeEdit peso={100} reps={10} atipica={false} />);
+      fireEvent.click(probeZ2.getByTestId("probe-validate"));
+      const valZ2 = capturedSetStateCalls.find(
+        (v): v is { validacion: { estado: string; zona?: string; esAtipicaAlConfirmar?: boolean; encabezado?: string } } =>
+          typeof v === "object" && v !== null && "validacion" in v,
+      )?.validacion;
+      expect(valZ2).toMatchObject({
+        estado: "requiere_confirmacion",
+        zona: "salto_grande",
+        esAtipicaAlConfirmar: false,
+      });
+      expect(valZ2?.encabezado).toBeUndefined();
+
+      fireEvent.click(probeZ2.getByTestId("probe-save"));
+      const s1Z2 = useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!;
+      expect(s1Z2.peso_kg).toBe(100);
+      expect(s1Z2.atipica).toBe(false);
+      expect(useAthleteStore.getState().seriesRecordIds).toContain("ej-press-1");
+      expect(useAthleteStore.getState().toastSesion?.tipo).toBe("rec");
+
+      // Verificar Zona 3 en handleSaveEdit -> atipica = true, sin PR ni contaminación de marcas
+      useAthleteStore.setState({
+        ejercicioAbiertoId: "ej-press",
+        currentSession: structuredClone(sesionEdit),
+        ultimaVez: { "cat-press": ultima100 },
+        marcas: { "cat-press": structuredClone(marcas100) },
+        seriesRecordIds: [],
+        sessionPRs: [],
+        toastSesion: null,
+      });
+      capturedSetStateCalls.length = 0;
+      const probeZ3 = render(<ProbeEdit peso={750} reps={10} atipica={true} />);
+      fireEvent.click(probeZ3.getByTestId("probe-validate"));
+      const valZ3 = capturedSetStateCalls.find(
+        (v): v is { validacion: { estado: string; zona?: string; esAtipicaAlConfirmar?: boolean; encabezado?: string } } =>
+          typeof v === "object" && v !== null && "validacion" in v,
+      )?.validacion;
+      expect(valZ3).toMatchObject({
+        estado: "requiere_confirmacion",
+        zona: "typo",
+        encabezado: "¡EPA! ¿Se te escapó un número?",
+        esAtipicaAlConfirmar: true,
+      });
+
+      fireEvent.click(probeZ3.getByTestId("probe-save"));
+      const s1Z3 = useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!;
+      expect(s1Z3.peso_kg).toBe(750);
+      expect(s1Z3.atipica).toBe(true);
+      expect(useAthleteStore.getState().seriesRecordIds).not.toContain("ej-press-1");
+      expect(useAthleteStore.getState().marcas["cat-press"]?.max_peso_kg).toBe(100);
     });
   });
 });
