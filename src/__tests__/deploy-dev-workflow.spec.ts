@@ -40,6 +40,14 @@ describe("deploy-dev.yml (migraciones Supabase en develop)", () => {
     );
   });
 
+  it("ofrece input opcional include_all (default false) solo para workflow_dispatch", () => {
+    expect(WORKFLOW).toMatch(/include_all:[\s\S]*?default: false/);
+    expect(WORKFLOW).toContain(
+      "INCLUDE_ALL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.include_all == 'true' }}",
+    );
+    expect(WORKFLOW).toContain("--include-all");
+  });
+
   it("no contiene URLs ni secretos reales", () => {
     expect(WORKFLOW).not.toMatch(/postgres(ql)?:\/\//);
   });
