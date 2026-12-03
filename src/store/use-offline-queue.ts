@@ -9,6 +9,7 @@ import {
   type RegistroSeriePartialUpdateRow,
 } from "@/lib/athlete/registro-series-mapper";
 import { crearBackoff } from "@/lib/sync-backoff";
+import { reportarErrorApp } from "@/lib/reportar-error-app";
 import type { AlumnoCuestionarioInicial, EstadoConversacion } from "@/types/database.types";
 
 export interface OfflineSyncEvent {
@@ -66,6 +67,78 @@ export const SESSION_ACTIONS = [...SET_ACTIONS, SESSION_COMPLETED_ACTION, CAMBIO
 
 const ON_CONFLICT_SERIE = "sesion_id,ejercicio_id,numero_serie";
 const SERIE_RECHAZADA_MSG = "No pudimos guardar una serie. Avisá a tu coach.";
+const OFFLINE_RECHAZO_FALLBACK_MSG = "No pudimos sincronizar un evento de la cola offline.";
+export const OFFLINE_QUEUE_RECHAZO_CONTEXTO = "offline_queue_rechazo";
+const MAX_ERROR_RECHAZO_LEN = 500;
+
+type ErrorSupabaseMin = { code?: string; message?: string };
+type SendOutcome =
+  | { status: "ok" }
+  | { status: "retry" }
+  | { status: "rejected"; error?: ErrorSupabaseMin | null; motivo?: string; tabla?: string };
+
+const toOutcome = (error: ErrorSupabaseMin | null, tabla: string): SendOutcome => {
+  const status = toResult(error);
+  return status === "rejected"
+    ? { status: "rejected", error, motivo: "supabase_rejected", tabla }
+    : { status };
+};
+
+function resumirErrorRechazo(error?: ErrorSupabaseMin | null, motivo?: string): string {
+  const code = typeof error?.code === "string" ? error.code.trim() : "";
+  const message = typeof error?.message === "string" ? error.message.trim() : "";
+  let detalle: string;
+  if (code && message) {
+    detalle = `[${code}] ${message}`;
+  } else if (code) {
+    detalle = `[${code}] Rechazo permanente en cola offline`;
+  } else if (message) {
+    detalle = message;
+  } else if (motivo) {
+    detalle = motivo;
+  } else {
+    detalle = "Rechazo permanente en cola offline";
+  }
+  return detalle.length > MAX_ERROR_RECHAZO_LEN
+    ? `${detalle.slice(0, MAX_ERROR_RECHAZO_LEN - 1)}…`
+    : detalle;
+}
+
+/**
+ * Registra best-effort en `public.errores_app` cuando la cola descarta eventos por
+ * rechazo permanente. Sin PII y absorbiendo cualquier error para no trabar `flushQueue()`.
+ */
+function reportarRechazoCola(params: {
+  accion: string;
+  tabla: string | null;
+  eventosDescartados: number;
+  mensajeHumano: string;
+  error?: ErrorSupabaseMin | null;
+  motivo: string;
+}): void {
+  const codigo =
+    typeof params.error?.code === "string" && params.error.code.trim().length > 0
+      ? params.error.code.trim()
+      : null;
+  try {
+    void Promise.resolve(
+      reportarErrorApp({
+        contexto: OFFLINE_QUEUE_RECHAZO_CONTEXTO,
+        mensajeHumano: params.mensajeHumano,
+        error: resumirErrorRechazo(params.error, params.motivo),
+        payloadResumen: {
+          accion: params.accion,
+          tabla: params.tabla,
+          eventos_descartados: params.eventosDescartados,
+          codigo_error: codigo,
+          motivo: params.motivo,
+        },
+      }),
+    ).catch(() => {});
+  } catch {
+    // Best-effort: nunca bloquea ni interrumpe la cola offline.
+  }
+}
 
 function sessionIdDe(ev: OfflineSyncEvent): string | undefined {
   const p = ev.payload as { sessionId?: unknown; sesionId?: unknown } | undefined;
@@ -122,6 +195,7 @@ type ResultadoGrupo = { removeIds: string[]; retry: boolean; rejected: boolean }
  */
 async function upsertSeries<Row extends object>(
   filas: FilaConEventos<Row>[],
+  accion: string,
 ): Promise<{ okIds: string[]; rechazadasIds: string[]; retry: boolean }> {
   const res = { okIds: [] as string[], rechazadasIds: [] as string[], retry: false };
   if (filas.length === 0 || !supabase) return res;
@@ -139,21 +213,40 @@ async function upsertSeries<Row extends object>(
   }
   if (filas.length === 1) {
     res.rechazadasIds = filas[0]!.ids;
+    reportarRechazoCola({
+      accion,
+      tabla: "registro_series",
+      eventosDescartados: filas[0]!.ids.length,
+      mensajeHumano: SERIE_RECHAZADA_MSG,
+      error: lote.error,
+      motivo: "supabase_rejected",
+    });
     return res;
   }
   for (const fila of filas) {
     let r: SendResult;
+    let errorFila: ErrorSupabaseMin | null = null;
     try {
       const una = await supabase
         .from("registro_series")
         .upsert(fila.row as any, { onConflict: ON_CONFLICT_SERIE });
+      errorFila = una.error;
       r = toResult(una.error);
     } catch {
       r = "retry";
     }
     if (r === "ok") res.okIds.push(...fila.ids);
-    else if (r === "rejected") res.rechazadasIds.push(...fila.ids);
-    else res.retry = true;
+    else if (r === "rejected") {
+      res.rechazadasIds.push(...fila.ids);
+      reportarRechazoCola({
+        accion,
+        tabla: "registro_series",
+        eventosDescartados: fila.ids.length,
+        mensajeHumano: SERIE_RECHAZADA_MSG,
+        error: errorFila,
+        motivo: "supabase_rejected",
+      });
+    } else res.retry = true;
   }
   return res;
 }
@@ -174,13 +267,24 @@ async function sendSessionGroup(
 
   // Sin ejercicio no se puede atribuir la serie: reintentar no lo arregla.
   const validos: OfflineSyncEvent[] = [];
+  const sinEjercicio: OfflineSyncEvent[] = [];
   for (const ev of eventos) {
     if (SET_ACTIONS.includes(ev.action) && !(ev.payload as SetPayload).ejercicioId) {
       out.removeIds.push(ev.id);
+      sinEjercicio.push(ev);
       out.rejected = true;
     } else {
       validos.push(ev);
     }
+  }
+  if (sinEjercicio.length > 0) {
+    reportarRechazoCola({
+      accion: sinEjercicio[0]!.action,
+      tabla: "registro_series",
+      eventosDescartados: sinEjercicio.length,
+      mensajeHumano: SERIE_RECHAZADA_MSG,
+      motivo: "missing_ejercicio_id",
+    });
   }
   if (validos.length === 0) return out;
   // Eventos legados CAMBIO_DIA_REGISTRADO aislados (sin series ni sesión finalizada):
@@ -286,13 +390,24 @@ async function sendSessionGroup(
   if (resultadoSesion === "rejected") {
     out.removeIds.push(...validos.map((ev) => ev.id));
     out.rejected = true;
+    reportarRechazoCola({
+      accion: finaliza ? SESSION_COMPLETED_ACTION : validos[0]!.action,
+      tabla: "registro_sesiones",
+      eventosDescartados: validos.length,
+      mensajeHumano: SERIE_RECHAZADA_MSG,
+      error: sesion.error,
+      motivo: "supabase_rejected",
+    });
     return out;
   }
   out.removeIds.push(...cabeceraIds);
 
-  const lotes: FilaConEventos<object>[][] = [[...full.values()], [...partial.values()]];
-  for (const filas of lotes) {
-    const r = await upsertSeries(filas);
+  const lotes: { filas: FilaConEventos<object>[]; accion: string }[] = [
+    { filas: [...full.values()], accion: "WORKOUT_SET_COMPLETED" },
+    { filas: [...partial.values()], accion: "WORKOUT_SET_UPDATED" },
+  ];
+  for (const { filas, accion } of lotes) {
+    const r = await upsertSeries(filas, accion);
     out.removeIds.push(...r.okIds, ...r.rechazadasIds);
     if (r.rechazadasIds.length > 0) out.rejected = true;
     if (r.retry) {
@@ -315,14 +430,14 @@ export function claveSerieSintetica(
   return { sesionId: m[1]!, ejercicioId: m[2]!, numeroSerie: Number(m[3]) };
 }
 
-/**
- * Envía la edición de una serie del historial. Soporta id real (UUID) y el id
- * sintético local (`ser-...`) resolviendo la fila por su clave compuesta.
- */
-export async function enviarEdicionSerieHistorial(p: Record<string, unknown>): Promise<SendResult> {
-  if (!supabase) return "retry";
+async function enviarEdicionSerieHistorialConDetalle(
+  p: Record<string, unknown>,
+): Promise<SendOutcome> {
+  if (!supabase) return { status: "retry" };
   const serieId = p.serieId;
-  if (typeof serieId !== "string") return "rejected";
+  if (typeof serieId !== "string") {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "registro_series" };
+  }
   const cambios = {
     peso_kg: p.pesoKg,
     reps_hechas: p.repsHechas,
@@ -330,20 +445,30 @@ export async function enviarEdicionSerieHistorial(p: Record<string, unknown>): P
   } as any;
   if (UUID_REGEX.test(serieId)) {
     const { error } = await supabase.from("registro_series").update(cambios).eq("id", serieId);
-    return toResult(error);
+    return toOutcome(error, "registro_series");
   }
   const clave = claveSerieSintetica(serieId);
-  if (!clave) return "rejected";
+  if (!clave) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "registro_series" };
+  }
   const { error } = await supabase
     .from("registro_series")
     .update(cambios)
     .eq("sesion_id", clave.sesionId)
     .eq("ejercicio_id", clave.ejercicioId)
     .eq("numero_serie", clave.numeroSerie);
-  return toResult(error);
+  return toOutcome(error, "registro_series");
 }
 
-async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendResult> {
+/**
+ * Envía la edición de una serie del historial. Soporta id real (UUID) y el id
+ * sintético local (`ser-...`) resolviendo la fila por su clave compuesta.
+ */
+export async function enviarEdicionSerieHistorial(p: Record<string, unknown>): Promise<SendResult> {
+  return (await enviarEdicionSerieHistorialConDetalle(p)).status;
+}
+
+async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   const p = ev.payload as {
     alumno_id?: string;
     conversacion_id?: string;
@@ -351,9 +476,9 @@ async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendResult> {
     contenido?: string;
     requiere_lectura_inicio?: boolean;
   };
-  if (!supabase) return "retry";
+  if (!supabase) return { status: "retry" };
   const contenido = typeof p.contenido === "string" ? p.contenido.trim() : "";
-  if (!contenido) return "rejected";
+  if (!contenido) return { status: "rejected", motivo: "invalid_payload", tabla: "mensajes" };
 
   const authUserId = (await supabase.auth.getUser()).data.user?.id;
   const remitenteId =
@@ -362,19 +487,19 @@ async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendResult> {
       : p.remitente_id && UUID_REGEX.test(p.remitente_id)
         ? p.remitente_id
         : null;
-  if (!remitenteId) return "retry";
+  if (!remitenteId) return { status: "retry" };
 
   let convId = p.conversacion_id && UUID_REGEX.test(p.conversacion_id) ? p.conversacion_id : null;
   if (!convId && p.alumno_id && UUID_REGEX.test(p.alumno_id)) {
     const { data, error } = await supabase.rpc("obtener_o_crear_conversacion", {
       p_alumno_id: p.alumno_id,
     });
-    if (error) return toResult(error);
+    if (error) return toOutcome(error, "obtener_o_crear_conversacion");
     if (typeof data === "string" && UUID_REGEX.test(data)) {
       convId = data;
     }
   }
-  if (!convId) return "rejected";
+  if (!convId) return { status: "rejected", motivo: "invalid_payload", tabla: "mensajes" };
 
   const res = await supabase.from("mensajes").insert({
     conversacion_id: convId,
@@ -383,34 +508,38 @@ async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendResult> {
     leido: false,
     requiere_lectura_inicio: Boolean(p.requiere_lectura_inicio),
   });
-  return toResult(res.error);
+  return toOutcome(res.error, "mensajes");
 }
 
-async function sendFeedbackClaseEvent(ev: OfflineSyncEvent): Promise<SendResult> {
+async function sendFeedbackClaseEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   const p = ev.payload as {
     reservaId?: string;
     sensacion?: 1 | 2 | 3 | 4;
   };
-  if (!supabase) return "retry";
-  if (!p.reservaId || !UUID_REGEX.test(p.reservaId) || !p.sensacion) return "rejected";
+  if (!supabase) return { status: "retry" };
+  if (!p.reservaId || !UUID_REGEX.test(p.reservaId) || !p.sensacion) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "feedback_clase" };
+  }
   const res = await supabase
     .from("feedback_clase")
     .upsert(
       { reserva_id: p.reservaId, sensacion: p.sensacion },
       { onConflict: "reserva_id" },
     );
-  return toResult(res.error);
+  return toOutcome(res.error, "feedback_clase");
 }
 
-async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendResult> {
+async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   const p = ev.payload as {
     alumnoId?: string;
     numeroCiclo?: number;
     tipo?: string;
   };
-  if (!supabase) return "retry";
+  if (!supabase) return { status: "retry" };
   const numeroCiclo = Number(p.numeroCiclo);
-  if (!Number.isInteger(numeroCiclo) || numeroCiclo < 1) return "rejected";
+  if (!Number.isInteger(numeroCiclo) || numeroCiclo < 1) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "logros_racha" };
+  }
   const authUserId = (await supabase.auth.getUser()).data.user?.id;
   const alumnoId =
     p.alumnoId && UUID_REGEX.test(p.alumnoId)
@@ -418,7 +547,7 @@ async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendResult> {
       : authUserId && UUID_REGEX.test(authUserId)
         ? authUserId
         : null;
-  if (!alumnoId) return "retry";
+  if (!alumnoId) return { status: "retry" };
   const res = await (supabase as any).from("logros_racha").upsert(
     {
       alumno_id: alumnoId,
@@ -429,17 +558,19 @@ async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendResult> {
   );
   // Si el backend aún no desplegó logros_racha (42P01 / PGRST205), no bloqueamos la cola.
   if (res.error && (res.error.code === "42P01" || res.error.code === "PGRST205")) {
-    return "retry";
+    return { status: "retry" };
   }
-  return toResult(res.error);
+  return toOutcome(res.error, "logros_racha");
 }
 
 const esUuidTxt = (v: unknown): v is string => typeof v === "string" && UUID_REGEX.test(v);
 
-async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendResult> {
-  if (!supabase) return "retry";
+async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  if (!supabase) return { status: "retry" };
   const p = ev.payload as Partial<AlumnoCuestionarioInicial>;
-  if (!esUuidTxt(p.alumno_id)) return "rejected";
+  if (!esUuidTxt(p.alumno_id)) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "alumno_cuestionario_inicial" };
+  }
   const res = await supabase.from("alumno_cuestionario_inicial").upsert(
     {
       alumno_id: p.alumno_id,
@@ -454,45 +585,51 @@ async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendR
     },
     { onConflict: "alumno_id" },
   );
-  return toResult(res.error);
+  return toOutcome(res.error, "alumno_cuestionario_inicial");
 }
 
-async function sendTransferirConversacionEvent(ev: OfflineSyncEvent): Promise<SendResult> {
-  if (!supabase) return "retry";
+async function sendTransferirConversacionEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  if (!supabase) return { status: "retry" };
   const p = ev.payload as { conversacion_id?: unknown; nuevo_responsable_id?: unknown; motivo?: unknown };
-  if (!esUuidTxt(p.conversacion_id) || !esUuidTxt(p.nuevo_responsable_id)) return "rejected";
+  if (!esUuidTxt(p.conversacion_id) || !esUuidTxt(p.nuevo_responsable_id)) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "transferir_conversacion_gozs" };
+  }
   const res = await supabase.rpc("transferir_conversacion_gozs", {
     p_conversacion_id: p.conversacion_id,
     p_nuevo_responsable_id: p.nuevo_responsable_id,
     p_motivo: typeof p.motivo === "string" && p.motivo ? p.motivo : null,
   });
-  return toResult(res.error);
+  return toOutcome(res.error, "transferir_conversacion_gozs");
 }
 
-async function sendCambiarEstadoConversacionEvent(ev: OfflineSyncEvent): Promise<SendResult> {
-  if (!supabase) return "retry";
+async function sendCambiarEstadoConversacionEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  if (!supabase) return { status: "retry" };
   const p = ev.payload as { conversacion_id?: unknown; estado?: EstadoConversacion };
-  if (!esUuidTxt(p.conversacion_id) || typeof p.estado !== "string" || !p.estado) return "rejected";
+  if (!esUuidTxt(p.conversacion_id) || typeof p.estado !== "string" || !p.estado) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "conversaciones" };
+  }
   const res = await supabase
     .from("conversaciones")
     .update({ estado: p.estado, updated_at: new Date().toISOString() })
     .eq("id", p.conversacion_id);
-  return toResult(res.error);
+  return toOutcome(res.error, "conversaciones");
 }
 
-async function sendUpdateNivelVistaEvent(ev: OfflineSyncEvent): Promise<SendResult> {
-  if (!supabase) return "retry";
+async function sendUpdateNivelVistaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  if (!supabase) return { status: "retry" };
   const p = ev.payload as { alumnoId?: unknown; nivel?: unknown };
-  if (!esUuidTxt(p.alumnoId) || (p.nivel !== "SIMPLE" && p.nivel !== "TECNICA")) return "rejected";
+  if (!esUuidTxt(p.alumnoId) || (p.nivel !== "SIMPLE" && p.nivel !== "TECNICA")) {
+    return { status: "rejected", motivo: "invalid_payload", tabla: "perfiles" };
+  }
   const res = await supabase
     .from("perfiles")
     .update({ nivel_vista_alumno: p.nivel })
     .eq("id", p.alumnoId);
-  return toResult(res.error);
+  return toOutcome(res.error, "perfiles");
 }
 
 /** Acciones secundarias con destino real en Supabase (GOZS-885). */
-const SENDERS: Record<string, (ev: OfflineSyncEvent) => Promise<SendResult>> = {
+const SENDERS: Record<string, (ev: OfflineSyncEvent) => Promise<SendOutcome>> = {
   ENVIAR_MENSAJE_CHAT: sendChatEvent,
   FEEDBACK_CLASE: sendFeedbackClaseEvent,
   REGISTRAR_LOGRO_RACHA: sendLogroRachaEvent,
@@ -563,6 +700,13 @@ async function recorrerCola(snapshot: OfflineSyncEvent[]): Promise<void> {
       if (!sid) {
         // Sin sesión no se puede atribuir: reintentar no lo arregla.
         if (SET_ACTIONS.includes(ev.action)) set({ syncError: SERIE_RECHAZADA_MSG });
+        reportarRechazoCola({
+          accion: ev.action,
+          tabla: "registro_sesiones",
+          eventosDescartados: 1,
+          mensajeHumano: SERIE_RECHAZADA_MSG,
+          motivo: "missing_session_id",
+        });
         get().removeEvent(ev.id);
         continue;
       }
@@ -594,40 +738,58 @@ async function recorrerCola(snapshot: OfflineSyncEvent[]): Promise<void> {
           (e.payload as { serieId?: unknown }).serieId === serieId,
       );
       for (const e of grupo) atendidos.add(e.id);
-      let result: SendResult;
+      let outcome: SendOutcome;
       try {
-        result = await enviarEdicionSerieHistorial(grupo[grupo.length - 1]!.payload);
+        outcome = await enviarEdicionSerieHistorialConDetalle(grupo[grupo.length - 1]!.payload);
       } catch {
-        result = "retry";
+        outcome = { status: "retry" };
       }
-      if (result === "retry") {
+      if (outcome.status === "retry") {
         backoffCola.programar();
         return;
       }
-      if (result === "rejected") set({ syncError: SERIE_RECHAZADA_MSG });
+      if (outcome.status === "rejected") {
+        set({ syncError: SERIE_RECHAZADA_MSG });
+        reportarRechazoCola({
+          accion: HISTORIAL_SERIE_ACTION,
+          tabla: outcome.tabla ?? "registro_series",
+          eventosDescartados: grupo.length,
+          mensajeHumano: SERIE_RECHAZADA_MSG,
+          error: outcome.error,
+          motivo: outcome.motivo ?? "supabase_rejected",
+        });
+      }
       get().removeEvents(grupo.map((e) => e.id));
       continue;
     }
 
     // Acción sin destino en el servidor (desconocida o solo local): no bloquea la cola.
     const sender = SENDERS[ev.action];
-    let result: SendResult = "ok";
+    let outcome: SendOutcome = { status: "ok" };
     if (sender) {
       try {
-        result = await sender(ev);
+        outcome = await sender(ev);
       } catch {
-        result = "retry";
+        outcome = { status: "retry" };
       }
     }
     // Orden preservado: ante un fallo transitorio se corta y se reintenta con backoff.
-    if (result === "retry") {
+    if (outcome.status === "retry") {
       backoffCola.programar();
       return;
     }
     // Rechazo permanente: se descarta ese evento para no bloquear la cola.
-    if (result === "rejected") {
+    if (outcome.status === "rejected") {
       const msg = ev.action in RECHAZO_MSG ? RECHAZO_MSG[ev.action] : SERIE_RECHAZADA_MSG;
       if (msg) set({ syncError: msg });
+      reportarRechazoCola({
+        accion: ev.action,
+        tabla: outcome.tabla ?? null,
+        eventosDescartados: 1,
+        mensajeHumano: msg ?? OFFLINE_RECHAZO_FALLBACK_MSG,
+        error: outcome.error,
+        motivo: outcome.motivo ?? "supabase_rejected",
+      });
     }
     get().removeEvent(ev.id);
   }
