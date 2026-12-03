@@ -61,7 +61,7 @@ export interface AltaAlumnoDeps {
     email_confirm: true;
     user_metadata: Record<string, unknown>;
     /** Solo service_role la escribe: es la marca que lee el middleware. */
-    app_metadata: { must_change_password: true };
+    app_metadata: { must_change_password: true; rol: "ALUMNO" };
   }): Promise<{ id: string } | { error: "email_existe" | "otro" }>;
   upsertPerfil(perfil: PerfilAlumno): Promise<boolean>;
   eliminarUsuario(id: string): Promise<void>;
@@ -163,7 +163,7 @@ export function crearHandler(deps: AltaAlumnoDeps, allowedOrigin: string) {
         ...(sexo ? { sexo } : {}),
         ...(pesoCorporalKg !== null ? { peso_corporal_kg: pesoCorporalKg } : {}),
       },
-      app_metadata: { must_change_password: true },
+      app_metadata: { must_change_password: true, rol: "ALUMNO" },
       });
     } catch {
       return json(502, { error: "No se pudo crear el usuario del alumno" });
