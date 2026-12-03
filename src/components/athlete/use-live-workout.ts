@@ -1178,9 +1178,8 @@ export function useLiveWorkout() {
       updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", newReps);
       return;
     }
-    const parsedRepRange = parseRepRange(currentExercise.repeticiones_objetivo);
-    const maxLimit = parsedRepRange?.isRange ? parsedRepRange.max : Infinity;
-    const newReps = Math.min(maxLimit, Math.max(1, currentSet.reps_hechas + delta));
+    // Rango "/" (8/12) es informativo: se registra lo que realmente se hizo, desde 1 y sin tope (GOZS-1062)
+    const newReps = Math.max(1, currentSet.reps_hechas + delta);
     updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", newReps);
   };
 
@@ -1193,9 +1192,7 @@ export function useLiveWorkout() {
   const handleDirectUpdateReps = (val: number) => {
     if (!currentExercise || !currentSet) return;
     seriesTocadas.current.add(`${currentExercise.id}-${currentSet.numero_serie}`);
-    const parsedRepRange = parseRepRange(currentExercise.repeticiones_objetivo);
-    const maxLimit = parsedRepRange?.isRange ? parsedRepRange.max : Infinity;
-    updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", Math.min(maxLimit, Math.max(0, val)));
+    updateSetField(currentExercise.id, currentSet.numero_serie, "reps_hechas", Math.max(0, val));
   };
 
   // Corrección de una serie ya registrada desde la hoja compartida "Corregir serie" (GOZS-957 / GH #794).

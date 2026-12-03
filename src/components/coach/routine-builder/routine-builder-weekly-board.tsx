@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
-import { validarRutina, claveRutina, claveDia, claveEjercicio } from "@/lib/validar-rutina";
+import { validarRutina, claveRutina, claveDia, claveEjercicio, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
 import { normalizarSuperseries, moverEjercicio, asignarGrupo } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
@@ -77,6 +77,8 @@ export interface RoutineBuilderWeeklyBoardProps {
   isSaving?: boolean;
   saveSuccess?: boolean;
   errorMessage?: string | null;
+  /** Nombre de la copia creada en "Mis plantillas" tras "Guardar como plantilla". */
+  plantillaGuardada?: string | null;
   onSwitchToClassic?: () => void;
 }
 
@@ -131,8 +133,13 @@ export function RoutineBuilderWeeklyBoard({
   isSaving: controlledIsSaving,
   saveSuccess: controlledSaveSuccess,
   errorMessage: controlledErrorMessage,
+  plantillaGuardada: controlledPlantillaGuardada,
   onSwitchToClassic,
 }: RoutineBuilderWeeklyBoardProps) {
+  const [internalPlantillaGuardada, setInternalPlantillaGuardada] = React.useState<string | null>(null);
+  const plantillaGuardada = controlledPlantillaGuardada !== undefined ? controlledPlantillaGuardada : internalPlantillaGuardada;
+  // Editando el plan asignado de un alumno: los cambios aplican solo a ese plan
+  const esEdicionAlumno = Boolean(planInicial?.alumno_id) && !soloLectura;
   // Estado local si se usa como componente no controlado
   const [internalPlanName, setInternalPlanName] = React.useState(() => planInicial?.nombre ?? "");
   const [internalComentarios, setInternalComentarios] = React.useState(() => planInicial?.comentarios ?? "");
@@ -406,16 +413,19 @@ export function RoutineBuilderWeeklyBoard({
     lockRef.current = true;
     setInternalIsSaving(true);
     setInternalErrorMessage(null);
+    setInternalPlantillaGuardada(null);
+    const comoPlantilla = modo === "plantilla";
 
     const payload = buildGuardarRutinaPayload({
       planId: planInicial?.id,
       version: versionRef.current,
-      comoNueva: modo !== "guardar",
-      nombre: modo === "nueva" && nombresExistentes ? nombreUnico(planName, nombresExistentes) : planName,
+      comoNueva: modo !== "guardar" && !comoPlantilla,
+      comoPlantilla,
+      nombre: (modo === "nueva" || comoPlantilla) && nombresExistentes ? nombreUnico(planName, nombresExistentes) : planName,
       comentarios,
       tags: selectedTags,
-      alumnoId,
-      estado,
+      alumnoId: comoPlantilla ? undefined : alumnoId,
+      estado: comoPlantilla ? "ACTIVO" : estado,
       days: normalizarSuperseries(days, null, true),
     });
 
@@ -436,7 +446,8 @@ export function RoutineBuilderWeeklyBoard({
         .single();
       if (planErr) throw planErr;
 
-      if (planData?.updated_at) versionRef.current = planData.updated_at;
+      if (comoPlantilla) setInternalPlantillaGuardada(payload.nombre);
+      else if (planData?.updated_at) versionRef.current = planData.updated_at;
       setInternalSaveSuccess(true);
       if (onRoutineSaved && planData) {
         onRoutineSaved(planData as PlanEntrenamiento);
@@ -515,9 +526,16 @@ export function RoutineBuilderWeeklyBoard({
                   Tablero Semanal · Planner
                 </span>
                 <span className="text-xs text-muted-foreground/60">|</span>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  Asignando a: <strong className="text-foreground">{alumnoNombre}</strong>
-                </span>
+                {esEdicionAlumno ? (
+                  <span className="text-xs font-semibold text-muted-foreground" data-testid="board-scope-alumno">
+                    Editando la rutina de <strong className="text-foreground">{alumnoNombre}</strong>
+                    {" · "}los cambios aplican solo a este plan asignado
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    Asignando a: <strong className="text-foreground">{alumnoNombre}</strong>
+                  </span>
+                )}
               </div>
               <div className="mt-1 flex items-center gap-2">
                 <input
@@ -581,6 +599,18 @@ export function RoutineBuilderWeeklyBoard({
               </div>
 
               {/* Botones de guardado */}
+              {esEdicionAlumno && (
+                <Button
+                  size="touch"
+                  variant="outline"
+                  disabled={isSaving || saveSuccess}
+                  onClick={() => handleSaveInternal("plantilla")}
+                  data-testid="board-save-as-template-btn"
+                  className="font-semibold min-h-10 px-4"
+                >
+                  Guardar como plantilla
+                </Button>
+              )}
               {!soloLectura && (
                 <Button
                   size="touch"
@@ -640,7 +670,11 @@ export function RoutineBuilderWeeklyBoard({
               className="mt-2.5 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400"
             >
               <Check className="h-4 w-4 shrink-0" />
-              <span>Plan persistido con éxito en la base de datos y sincronizado con tu estado.</span>
+              <span>
+                {plantillaGuardada
+                  ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+                  : "Plan persistido con éxito en la base de datos y sincronizado con tu estado."}
+              </span>
             </div>
           )}
         </header>
@@ -979,11 +1013,26 @@ export function RoutineBuilderWeeklyBoard({
                           <input
                             type="text"
                             value={ex.repeticiones}
-                            placeholder="10 o 10-8-6"
+                            placeholder="10 · 10-8-6 · 8/12"
+                            maxLength={20}
+                            pattern="^\d{1,3}(-\d{1,3})*$|^\d{1,2}x\d{1,3}$|^\d{1,3}\/\d{1,3}$|^AL FALLO$|^al fallo$"
                             onChange={(e) => handleUpdateReps(ex.id, e.target.value)}
-                            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            onKeyDown={(e) => {
+                              if (e.key === " " && ex.tipo_serie !== "DROPSET") e.preventDefault();
+                            }}
+                            aria-invalid={ex.repeticiones.trim() !== "" && mensajeErrorReps(ex.repeticiones) ? true : undefined}
+                            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary aria-[invalid=true]:border-destructive"
                             data-testid={`board-exercise-reps-input-${ex.id}`}
                           />
+                          {ex.repeticiones.trim() !== "" && mensajeErrorReps(ex.repeticiones) ? (
+                            <span role="alert" className="mt-0.5 block text-[10px] font-medium text-destructive" data-testid={`board-exercise-reps-error-${ex.id}`}>
+                              {mensajeErrorReps(ex.repeticiones)}
+                            </span>
+                          ) : pistaRangoReps(ex.repeticiones) ? (
+                            <span className="mt-0.5 block text-[10px] text-muted-foreground" data-testid={`board-exercise-reps-range-hint-${ex.id}`}>
+                              {pistaRangoReps(ex.repeticiones)}
+                            </span>
+                          ) : null}
                         </div>
 
                         {/* Descanso */}

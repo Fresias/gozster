@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
-import { validarRutina, claveRutina, claveDia, claveEjercicio } from "@/lib/validar-rutina";
+import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/superseries";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
@@ -73,7 +73,11 @@ interface RoutineBuilderModalProps {
 
 export const DEFAULT_BUILDER_DAYS: BuilderDay[] = [];
 
-export type SaveMode = "guardar" | "version" | "nueva";
+export type SaveMode = "guardar" | "version" | "nueva" | "plantilla";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Solo los IDs persistidos (UUID) viajan a la RPC: los sintéticos locales ("builder-day-…", "be-…") se insertan como nuevos
+const idPersistido = (id: string) => (UUID_RE.test(id) ? { id } : {});
 
 const GENERIC_SAVE_ERROR = "No se pudo guardar la rutina. Intenta de nuevo.";
 const OFFLINE_SAVE_ERROR = "Sin conexión: tus cambios siguen acá y se guardan cuando vuelva la red";
@@ -88,6 +92,8 @@ export function buildGuardarRutinaPayload(input: {
   planId?: string;
   version?: string;
   comoNueva: boolean;
+  /** Copia independiente en "Mis plantillas" (alumno_id NULL) sin tocar el plan origen. */
+  comoPlantilla?: boolean;
   nombre: string;
   comentarios: string;
   alumnoId?: string;
@@ -95,16 +101,21 @@ export function buildGuardarRutinaPayload(input: {
   tags?: string[];
   days: BuilderDay[];
 }) {
+  const comoPlantilla = Boolean(input.comoPlantilla);
+  // Edición in-place: conservar dias_rutina.id / ejercicios_en_rutina.id para no romper el historial
+  const enSitio = Boolean(input.planId) && !input.comoNueva && !comoPlantilla;
   return {
     ...(input.planId ? { plan_id: input.planId } : {}),
     ...(input.planId && input.version ? { version: input.version } : {}),
-    ...(input.comoNueva ? { como_nueva: true } : {}),
+    ...(input.comoNueva && !comoPlantilla ? { como_nueva: true } : {}),
+    ...(comoPlantilla ? { como_plantilla: true } : {}),
     nombre: input.nombre,
     comentarios: input.comentarios,
     ...(input.tags ? { tags: input.tags } : {}),
-    ...(input.alumnoId ? { alumno_id: input.alumnoId } : {}),
+    ...(input.alumnoId && !comoPlantilla ? { alumno_id: input.alumnoId } : {}),
     ...(input.estado ? { estado: input.estado } : {}),
     dias: input.days.map((d) => ({
+      ...(enSitio ? idPersistido(d.id) : {}),
       nombre: d.nombre,
       ejercicios: d.ejercicios.map((e, idx, arr) => {
         const esSuperserie = e.grupo_superserie !== null;
@@ -118,6 +129,7 @@ export function buildGuardarRutinaPayload(input: {
           esIntermedioSuperserie || e.tipo_serie === "DROPSET" ? 0 : e.descanso_segundos;
 
         return {
+          ...(enSitio ? idPersistido(e.id) : {}),
           ejercicio_id: e.ejercicio_id,
           nombre: e.nombre,
           series: e.series,
@@ -387,6 +399,10 @@ export function RoutineBuilderModal({
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [needsNewVersion, setNeedsNewVersion] = React.useState(false);
   const [asignarAlumno, setAsignarAlumno] = React.useState(false);
+  // Nombre con el que quedó la copia en "Mis plantillas" (modo "plantilla")
+  const [plantillaGuardada, setPlantillaGuardada] = React.useState<string | null>(null);
+  // Editando el plan asignado de un alumno: los cambios aplican solo a ese plan
+  const esEdicionAlumno = Boolean(planInicial?.alumno_id) && !soloLectura;
   // Errores visibles: por campo al salir de él (blur) y todos tras intentar guardar
   const [tocados, setTocados] = React.useState<Set<string>>(new Set());
   const [verErrores, setVerErrores] = React.useState(false);
@@ -821,16 +837,21 @@ export function RoutineBuilderModal({
     let liberar = true;
     setIsSaving(true);
     setErrorMessage(null);
+    setPlantillaGuardada(null);
+    const comoPlantilla = modo === "plantilla";
     const payload = buildGuardarRutinaPayload({
       planId: planInicial?.id,
       version: versionRef.current,
-      comoNueva: modo !== "guardar",
-      nombre: modo === "nueva" && nombresExistentes ? nombreUnico(planName, nombresExistentes) : planName,
+      comoNueva: modo !== "guardar" && !comoPlantilla,
+      comoPlantilla,
+      nombre: (modo === "nueva" || comoPlantilla) && nombresExistentes ? nombreUnico(planName, nombresExistentes) : planName,
       comentarios,
       tags: selectedTags,
-      alumnoId: modo === "nueva" && !asignarAlumno ? undefined : alumnoId,
+      alumnoId: comoPlantilla || (modo === "nueva" && !asignarAlumno) ? undefined : alumnoId,
       // guardar_rutina solo aplica payload.estado a plantillas; INACTIVO se conserva y una versión nueva no cambia el estado
-      estado: modo === "version" || !esPlantilla || planInicial?.estado === "INACTIVO" ? undefined : estado,
+      estado: comoPlantilla
+        ? "ACTIVO"
+        : modo === "version" || !esPlantilla || planInicial?.estado === "INACTIVO" ? undefined : estado,
       days: normalizarSuperseries(days, null, true),
     });
 
@@ -854,7 +875,9 @@ export function RoutineBuilderModal({
         .single();
       if (planErr) throw planErr;
 
-      if (planData?.updated_at) versionRef.current = planData.updated_at;
+      // La plantilla es otro plan: la versión leída del plan del alumno no cambia
+      if (comoPlantilla) setPlantillaGuardada(payload.nombre);
+      else if (planData?.updated_at) versionRef.current = planData.updated_at;
       setNeedsNewVersion(false);
       setSaveSuccess(true);
       liberar = false; // tras éxito el candado sigue hasta cerrar: ningún clic re-guarda
@@ -941,6 +964,7 @@ export function RoutineBuilderModal({
         onSave={handleSaveToSupabase}
         isSaving={isSaving}
         saveSuccess={saveSuccess}
+        plantillaGuardada={plantillaGuardada}
         errorMessage={errorMessage}
         onSwitchToClassic={() => handleSetViewMode("modal")}
       />
@@ -973,9 +997,16 @@ export function RoutineBuilderModal({
               <h2 className="text-base sm:text-lg font-bold text-foreground">
                 Constructor Visual de Rutinas (Coach Studio)
               </h2>
-              <p className="text-xs text-muted-foreground">
-                Asignando a: <span className="font-semibold text-foreground">{alumnoNombre}</span>
-              </p>
+              {esEdicionAlumno ? (
+                <p className="text-xs text-muted-foreground" data-testid="builder-scope-alumno">
+                  Editando la rutina de <span className="font-semibold text-foreground">{alumnoNombre}</span>
+                  {" · "}los cambios aplican solo a este plan asignado
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Asignando a: <span className="font-semibold text-foreground">{alumnoNombre}</span>
+                </p>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -1460,7 +1491,12 @@ export function RoutineBuilderModal({
                             } px-2 py-1 text-center font-mono font-bold tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-primary`}
                           />
                         )}
-                        {mensajeCampo(claveEjercicio(ej.id, "reps"))}
+                        {mensajeCampo(claveEjercicio(ej.id, "reps")) ??
+                          (pistaRangoReps(ej.repeticiones) && (
+                            <p className="mt-1 text-[11px] text-muted-foreground" data-testid="exercise-reps-range-hint">
+                              {pistaRangoReps(ej.repeticiones)}
+                            </p>
+                          ))}
                       </div>
 
                       <div>
@@ -1767,8 +1803,10 @@ export function RoutineBuilderModal({
             <p className="text-xs text-destructive font-medium">{errorMessage}</p>
           )}
           {saveSuccess && (
-            <p className="text-xs text-emerald-400 font-bold">
-              ✓ ¡Rutina guardada y sincronizada en Supabase con éxito!
+            <p className="text-xs text-emerald-400 font-bold" data-testid="save-routine-success">
+              {plantillaGuardada
+                ? `✓ Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+                : "✓ ¡Rutina guardada y sincronizada en Supabase con éxito!"}
             </p>
           )}
 
@@ -1801,6 +1839,16 @@ export function RoutineBuilderModal({
                 />
                 Nueva para {alumnoNombre}
               </label>
+            )}
+            {esEdicionAlumno && (
+              <Button
+                variant="outline"
+                onClick={() => handleSaveToSupabase("plantilla")}
+                disabled={isSaving || saveSuccess}
+                data-testid="save-routine-as-template-btn"
+              >
+                Guardar como plantilla
+              </Button>
             )}
             <Button
               variant="outline"

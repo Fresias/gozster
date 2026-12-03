@@ -13,6 +13,7 @@ import {
   type LiveWorkoutSession,
 } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 // Mock para useAthleteStore en SSR estático (renderToStaticMarkup)
 vi.mock("@/store/use-athlete-store", async (importOriginal) => {
@@ -24,7 +25,9 @@ vi.mock("@/store/use-athlete-store", async (importOriginal) => {
   return { ...mod, useAthleteStore: hook };
 });
 
-describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Máximo por Defecto y Cap Superior en Stepper)", () => {
+// GOZS-1062 (Refs #788): Gabriel derogó el cap duro de GOZS-364. El rango "/" es informativo:
+// el alumno registra lo que realmente hizo, desde 1 y sin tope máximo.
+describe("GOZS-364 → GOZS-1062: Athlete App - Rangos de Repeticiones con Barra / (piso precargado, rango libre sin tope)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useOfflineQueueStore.setState({
@@ -78,7 +81,7 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
     });
   });
 
-  describe("2. Criterios Gherkin: Precarga por Defecto y Bloqueo en Stepper (LiveWorkout)", () => {
+  describe("2. Criterios Gherkin: Precarga por Defecto y Stepper sin tope (LiveWorkout)", () => {
     it("GIVEN un ejercicio con repeticiones prescritas como '8/12', WHEN el atleta inicia la serie, THEN el campo de repeticiones se precarga en 8 (piso)", () => {
       const sessionConRango: LiveWorkoutSession = {
         id: "session-rango-8-12",
@@ -109,10 +112,11 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
       expect(html).toContain("Obj: 8/12");
       // Verifica badge ergonómico con texto exacto
       expect(html).toContain('data-testid="rep-range-badge"');
-      expect(html).toContain("Rango: 8 a 12 reps (máx. 12)");
+      expect(html).toContain("Rango: 8 a 12 reps");
+      expect(html).not.toContain("(máx.");
     });
 
-    it("GIVEN el stepper de repeticiones en la serie activa con valor 12, THEN el botón '+' se encuentra deshabilitado y no permite superar 12", () => {
+    it("GIVEN el stepper de repeticiones en la serie activa con valor 12 (tope del rango 8/12), THEN el botón '+' sigue habilitado y el input no se acota a 12", () => {
       const sessionConRango: LiveWorkoutSession = {
         id: "session-rango-8-12-max",
         nombre_rutina: "Rutina Hipertrofia",
@@ -136,10 +140,10 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
 
       const html = renderToStaticMarkup(<LiveWorkout />);
 
-      // Botón incremento "+" deshabilitado
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="reps-increment-btn"/);
-      // Input max acotado a 12
-      expect(html).toContain('max="12"');
+      // Botón incremento "+" habilitado: se puede superar el tope prescripto
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="reps-increment-btn"/);
+      // Input sin max acotado al rango
+      expect(html).not.toContain('max="12"');
       // Botón decremento "−" NO deshabilitado
       expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="reps-decrement-btn"/);
     });
@@ -173,10 +177,11 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
       // El valor del input es 11
       expect(html).toContain('value="11"');
       // El badge de rango sigue visible
-      expect(html).toContain("Rango: 8 a 12 reps (máx. 12)");
+      expect(html).toContain("Rango: 8 a 12 reps");
+      expect(html).not.toContain("(máx.");
     });
 
-    it("GIVEN una variante con espacios '10 / 15', THEN el badge refleja 10 a 15 y el cap máximo es 15", () => {
+    it("GIVEN una variante con espacios '10 / 15', THEN el badge refleja 10 a 15 y no hay cap en 15", () => {
       const sessionConEspacios: LiveWorkoutSession = {
         id: "session-rango-10-15-espacios",
         nombre_rutina: "Rutina Bombeo",
@@ -201,9 +206,10 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
       const html = renderToStaticMarkup(<LiveWorkout />);
 
       expect(html).toContain('data-testid="rep-range-badge"');
-      expect(html).toContain("Rango: 10 a 15 reps (máx. 15)");
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="reps-increment-btn"/);
-      expect(html).toContain('max="15"');
+      expect(html).toContain("Rango: 10 a 15 reps");
+      expect(html).not.toContain("(máx.");
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="reps-increment-btn"/);
+      expect(html).not.toContain('max="15"');
     });
 
     it("GIVEN un ejercicio con repeticiones estándar sin rango ('10' o '10-8-6'), THEN NO muestra badge de rango y el botón '+' no se bloquea en 12", () => {
@@ -233,6 +239,72 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
       expect(html).not.toContain('data-testid="rep-range-badge"');
       // A 12 reps pero sin rango prescrito con barra, el botón "+" NO está deshabilitado
       expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="reps-increment-btn"/);
+    });
+  });
+
+  describe("3. GOZS-1062: registro libre en rango '8/12' (desde 1 y por encima de 12)", () => {
+    const sesion = (reps: number): LiveWorkoutSession => ({
+      id: "session-rango-libre-1062",
+      nombre_rutina: "Rutina Hipertrofia",
+      fecha: "2026-12-02",
+      ejercicios: [
+        {
+          id: "ej-sentadilla-1062",
+          nombre: "Sentadilla",
+          musculos_principales: ["Piernas"],
+          descanso_segundos: 90,
+          rpe_objetivo: 8,
+          repeticiones_objetivo: "8/12",
+          series: [{ numero_serie: 1, peso_kg: 60, reps_hechas: reps, rpe_real: 8, completada: false, estimated1RM: 0 }],
+        },
+      ],
+    });
+    const repsActuales = () => useAthleteStore.getState().currentSession!.ejercicios[0]!.series[0]!.reps_hechas;
+
+    it("WHEN el alumno toca '+1' desde 12 hasta 15, THEN registra 15 reps sin bloqueo", () => {
+      useAthleteStore.getState().setSession(sesion(12));
+      const { getByTestId } = render(<LiveWorkout />);
+      for (let i = 0; i < 3; i++) fireEvent.click(getByTestId("reps-increment-btn"));
+      expect(repsActuales()).toBe(15);
+    });
+
+    it("WHEN el alumno baja con '−1' hasta 1, THEN registra 1 rep (sin mínimo bloqueante por el piso 8)", () => {
+      useAthleteStore.getState().setSession(sesion(3));
+      const { getByTestId } = render(<LiveWorkout />);
+      fireEvent.click(getByTestId("reps-decrement-btn"));
+      fireEvent.click(getByTestId("reps-decrement-btn"));
+      expect(repsActuales()).toBe(1);
+    });
+
+    it("WHEN el alumno tipea en el input directo '15' (y luego '1') en rango '8/12', THEN persiste el valor sin tope ni piso del rango", () => {
+      useAthleteStore.getState().setSession(sesion(8));
+      const { getByLabelText } = render(<LiveWorkout />);
+      const input = getByLabelText("Cantidad de repeticiones");
+      fireEvent.change(input, { target: { value: "15" } });
+      expect(repsActuales()).toBe(15);
+      fireEvent.change(input, { target: { value: "1" } });
+      expect(repsActuales()).toBe(1);
+    });
+
+    it("GIVEN un ejercicio unilateral '8/12' en modo D/I con 12 reps, WHEN toca '+1' derecho e izquierdo, THEN ninguno se bloquea y ambos registran 13", () => {
+      const uni = sesion(12);
+      uni.ejercicios[0]!.es_unilateral = true;
+      useAthleteStore.getState().setSession(uni);
+      const { getByRole, getByTestId } = render(<LiveWorkout />);
+      fireEvent.click(getByTestId("uni-mode-split"));
+
+      const masDer = getByRole("button", { name: "Sumar una repetición derecha" });
+      const masIzq = getByRole("button", { name: "Sumar una repetición izquierda" });
+      expect(masDer.hasAttribute("disabled")).toBe(false);
+      expect(masIzq.hasAttribute("disabled")).toBe(false);
+
+      fireEvent.click(masDer);
+      fireEvent.click(masIzq);
+
+      expect(repsActuales()).toBe(13);
+      expect(getByTestId("uni-side-I").textContent).toContain("13");
+      const masIzqTras = getByRole("button", { name: "Sumar una repetición izquierda" });
+      expect(masIzqTras.hasAttribute("disabled")).toBe(false);
     });
   });
 });

@@ -55,6 +55,33 @@ describe("constructor → guardar_rutina", () => {
     expect(p).toMatchObject({ plan_id: "p1", como_nueva: true, alumno_id: "a1" });
   });
 
+  it("edición in-place envía los UUID persistidos de día y ejercicio, nunca los IDs locales (GOZS-1062)", () => {
+    const uuidDia = "0b9d6f1e-3c2a-4e5f-8a7b-1c2d3e4f5a6b";
+    const uuidEj = "9f8e7d6c-5b4a-4321-8fed-cba987654321";
+    const persistido = { ...day, id: uuidDia, ejercicios: [{ ...day.ejercicios[0]!, id: uuidEj }] };
+    const p = buildGuardarRutinaPayload({ planId: "p1", comoNueva: false, nombre: "R", comentarios: "", days: [persistido, day] });
+    expect(p.dias[0]).toMatchObject({ id: uuidDia });
+    expect(p.dias[0]!.ejercicios[0]).toMatchObject({ id: uuidEj });
+    expect(p.dias[1]).not.toHaveProperty("id"); // "d1" es sintético
+    expect(p.dias[1]!.ejercicios[0]).not.toHaveProperty("id"); // "x1" es sintético
+  });
+
+  it("modo plantilla: como_plantilla con plan_id origen, sin alumno_id ni como_nueva (GOZS-1062)", () => {
+    const p = buildGuardarRutinaPayload({
+      planId: "p1",
+      comoNueva: false,
+      comoPlantilla: true,
+      nombre: "R (copia)",
+      comentarios: "",
+      alumnoId: "a1",
+      estado: "ACTIVO",
+      days: [day],
+    });
+    expect(p).toMatchObject({ plan_id: "p1", como_plantilla: true, estado: "ACTIVO", nombre: "R (copia)" });
+    expect(p).not.toHaveProperty("alumno_id");
+    expect(p).not.toHaveProperty("como_nueva");
+  });
+
   it("version se manda solo cuando hay planId (GOZS-318)", () => {
     const base = { comoNueva: false, nombre: "R", comentarios: "", days: [day] };
     expect(buildGuardarRutinaPayload({ ...base, planId: "p1", version: "2026-01-01T00:00:00Z" })).toMatchObject({ version: "2026-01-01T00:00:00Z" });
