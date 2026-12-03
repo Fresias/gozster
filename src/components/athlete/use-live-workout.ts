@@ -9,7 +9,12 @@ import {
   type LiveWorkoutSet,
 } from "@/store/use-athlete-store";
 import { getStorageUser } from "@/lib/user-storage";
-import { calculateEffectiveVolume } from "@/lib/strength-metrics";
+import {
+  calcular1RMHistorico,
+  calcular1RMSerie,
+  calculateEffectiveVolume,
+  estimarPesoParaReps,
+} from "@/lib/strength-metrics";
 import { avisoMolestiaPara, ejercicioBloqueado } from "@/lib/athlete/molestias";
 import type { RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
 import { haySenal, useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -18,10 +23,10 @@ import { useChatStore } from "@/store/use-chat-store";
 import { sugerirCarga } from "@/lib/sugerencia-carga";
 import { esNuevoRecord, type ResultadoRecord } from "@/lib/record-ejercicio";
 import { serieDeReferencia } from "@/lib/historial-ejercicio";
-import { evaluarPlausibilidadSerie } from "@/lib/plausibilidad-series";
+import { evaluarPlausibilidadSerie, type ZonaPlausibilidad } from "@/lib/plausibilidad-series";
 import type { ValidacionCorreccion } from "@/components/athlete/corregir-serie-sheet";
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
-import { parseRepRange, parseTargetRpe } from "@/lib/routine-helpers";
+import { parseDefaultReps, parseRepRange, parseTargetRpe } from "@/lib/routine-helpers";
 import { isWarmup } from "@/lib/serie-tipo";
 
 /** "Biserie A1" (2 ejercicios) o "Circuito A1 · 3 ejercicios" (3 o más). */
@@ -174,24 +179,100 @@ export function findNextExerciseInWorkout(
   return { nextExerciseId: null, shouldTransition: false };
 }
 
+export interface OpcionesPrecargaSerie {
+  targetReps?: number;
+  rmHistorico?: number | null;
+  rpeObjetivo?: number | null;
+  repeticionesObjetivo?: string;
+  tipoMedicion?: "REPS" | "TIEMPO";
+}
+
 /**
- * Precarga de peso/reps para la serie visible (GOZS-873). Al completar la serie N, la N+1 hereda su
- * peso y reps; sin serie efectiva previa hoy, usa la última vez del ejercicio. Las series de
- * aproximación (W) nunca se precargan (conservan su peso de calentamiento) ni sirven de referencia.
+ * Devuelve el RPE explícito prescripto por el coach para una serie (null si lo dejó vacío).
+ * Evita usar el fallback silencioso `|| 8` de `loadStudentSession` para descontar RIR (GH #794).
+ */
+export function obtenerRpeExplicitoParaSerie(
+  ej: Pick<LiveWorkoutExercise, "rpe_objetivo" | "rpe_objetivo_prescripto">,
+  numeroSerie: number,
+): number | null {
+  if (ej.rpe_objetivo_prescripto !== undefined) {
+    return parseTargetRpe(ej.rpe_objetivo_prescripto, numeroSerie);
+  }
+  return parseTargetRpe(ej.rpe_objetivo, numeroSerie);
+}
+
+/**
+ * Precarga de peso para la serie visible (GOZS-873 / GH #794).
+ * Nunca sobreescribe `reps_hechas` (siempre respeta la prescripción del coach).
+ * - Si hay serie efectiva previa hoy con las mismas reps prescriptas -> hereda el peso de hoy.
+ * - Si las reps prescriptas coinciden con la última vez -> mantiene el peso de referencia.
+ * - Si las reps difieren (o cambia el escalón en pirámides) -> estima vía función inversa de 1RM histórico (+ RPE explícito).
+ * - Sin historial previo -> null (peso arranca en 0 kg).
+ * - Series de calentamiento (W/WARMUP) nunca se precargan ni sirven de referencia.
  */
 export function resolverPrecargaSerie(
   series: ReadonlyArray<LiveWorkoutSet>,
   serie: LiveWorkoutSet,
   refUltimaActual: { peso_kg: number; reps_hechas: number } | null | undefined,
-): { peso_kg: number; reps_hechas: number } | null {
+  opciones?: OpcionesPrecargaSerie,
+): { peso_kg: number } | null {
   if (serie.completada || isWarmup(serie.set_type)) return null;
+
+  const esTiempo = opciones?.tipoMedicion === "TIEMPO";
+  const targetReps =
+    opciones?.targetReps ??
+    (opciones?.repeticionesObjetivo
+      ? parseDefaultReps(opciones.repeticionesObjetivo, serie.numero_serie)
+      : serie.reps_hechas);
+
   const serieAnteriorHoy = [...series]
     .reverse()
     .find((s) => s.completada && !isWarmup(s.set_type) && s.numero_serie < serie.numero_serie);
-  const pesoPrecarga = serieAnteriorHoy?.peso_kg ?? refUltimaActual?.peso_kg;
-  const repsPrecarga = serieAnteriorHoy?.reps_hechas ?? refUltimaActual?.reps_hechas;
-  if (pesoPrecarga === undefined || repsPrecarga === undefined) return null;
-  return { peso_kg: pesoPrecarga, reps_hechas: repsPrecarga };
+
+  if (serieAnteriorHoy) {
+    const prevTargetReps = opciones?.repeticionesObjetivo
+      ? parseDefaultReps(opciones.repeticionesObjetivo, serieAnteriorHoy.numero_serie)
+      : targetReps;
+    if (esTiempo || prevTargetReps === targetReps) {
+      return { peso_kg: serieAnteriorHoy.peso_kg };
+    }
+    const rmBase =
+      opciones?.rmHistorico ??
+      (serieAnteriorHoy.peso_kg > 0
+        ? calcular1RMSerie(serieAnteriorHoy.peso_kg, serieAnteriorHoy.reps_hechas)
+        : null);
+    if (rmBase && rmBase > 0) {
+      return {
+        peso_kg: estimarPesoParaReps(rmBase, targetReps, { rpeObjetivo: opciones?.rpeObjetivo }),
+      };
+    }
+    return { peso_kg: serieAnteriorHoy.peso_kg };
+  }
+
+  if (esTiempo) {
+    return refUltimaActual ? { peso_kg: refUltimaActual.peso_kg } : null;
+  }
+
+  const rmHistorico =
+    opciones?.rmHistorico !== undefined
+      ? opciones.rmHistorico
+      : refUltimaActual && refUltimaActual.peso_kg > 0
+        ? calcular1RMSerie(refUltimaActual.peso_kg, refUltimaActual.reps_hechas)
+        : null;
+
+  if (!refUltimaActual && !rmHistorico) return null;
+
+  if (refUltimaActual && refUltimaActual.reps_hechas === targetReps) {
+    return { peso_kg: refUltimaActual.peso_kg };
+  }
+
+  if (rmHistorico && rmHistorico > 0) {
+    return {
+      peso_kg: estimarPesoParaReps(rmHistorico, targetReps, { rpeObjetivo: opciones?.rpeObjetivo }),
+    };
+  }
+
+  return refUltimaActual ? { peso_kg: refUltimaActual.peso_kg } : null;
 }
 
 export function useLiveWorkout() {
@@ -343,15 +424,19 @@ export function useLiveWorkout() {
   const finishingRef = React.useRef(false);
   const [workoutFinished, setWorkoutFinished] = React.useState(false);
 
-  // Guardas de plausibilidad (GOZS-200)
+  // Guardas de plausibilidad (GOZS-200 / GH #794)
   const [plausibilityError, setPlausibilityError] = React.useState<string | null>(null);
   const [atypicalPrompt, setAtypicalPrompt] = React.useState<{
+    encabezado?: string;
     mensaje: string;
     peso: number;
     reps: number;
+    zona: ZonaPlausibilidad;
+    esAtipicaAlConfirmar: boolean;
     isSuperserie?: boolean;
     exerciseName?: string;
   } | null>(null);
+  const pendingAtipicaAlConfirmarRef = React.useRef<boolean>(true);
   const atypicalDialogRef = React.useRef<HTMLDialogElement>(null);
 
   React.useEffect(() => {
@@ -491,47 +576,118 @@ export function useLiveWorkout() {
   const serie = currentSet;
   const repRange = currentExercise ? parseRepRange(currentExercise.repeticiones_objetivo) : null;
 
-  // Sugerencia de carga (GOZS-160, spec historial-progreso §2) para la serie visible.
+  const ejIdActual = currentExercise ? (currentExercise.ejercicio_id ?? currentExercise.id) : null;
+  const ultimaVezActual = ejIdActual ? ultimaVez[ejIdActual] : null;
+  const marcasActual = ejIdActual ? marcas[ejIdActual] : null;
+  const rmHistoricoActual = ejIdActual
+    ? calcular1RMHistorico({ ultimaVez: ultimaVezActual, marcas: marcasActual })
+    : null;
+  const rpeExplicitoActual =
+    currentExercise && serie ? obtenerRpeExplicitoParaSerie(currentExercise, serie.numero_serie) : null;
+
+  // Sugerencia de carga (GOZS-160 / GH #794) para la serie visible.
   const sugerencia =
     currentExercise && serie
-      ? sugerirCarga(ultimaVez[currentExercise.ejercicio_id ?? currentExercise.id], {
+      ? sugerirCarga(ultimaVezActual, {
           numeroSerie: serie.numero_serie,
           repeticionesObjetivo: currentExercise.repeticiones_objetivo,
           seriesPrescriptas: currentExercise.series.length,
           musculosPrincipales: currentExercise.musculos_principales,
           setType: serie.set_type,
+          rmHistorico: rmHistoricoActual,
+          rpeObjetivo: rpeExplicitoActual,
         })
       : null;
 
-  // Precarga la última carga real del alumno (sin incrementar automáticamente) una sola vez por serie
-  // pendiente y nunca encima de lo que ya tocó. Así repetir sin cambios no dispara PRs fantasma;
-  // la sugerencia de subida queda como acción explícita al tocar el botón.
+  // Precarga del peso estimado por 1RM histórico / última carga una sola vez por serie pendiente y
+  // nunca encima de lo que ya tocó el alumno. Nunca sobreescribe `reps_hechas` (GH #794).
   const seriesTocadas = React.useRef(new Set<string>());
   const claveSerie = currentExercise && serie ? `${currentExercise.id}-${serie.numero_serie}` : null;
   React.useEffect(() => {
     setUniSide("D");
     setUniPend({ D: null, I: null });
   }, [claveSerie]);
-  const ultimaVezActual = currentExercise
-    ? ultimaVez[currentExercise.ejercicio_id ?? currentExercise.id]
-    : null;
   const refUltimaActual =
     ultimaVezActual && serie ? serieDeReferencia(ultimaVezActual, serie.numero_serie) : null;
+  const targetRepsActual =
+    currentExercise && serie
+      ? currentExercise.tipo_medicion === "TIEMPO"
+        ? (currentExercise.tiempo_objetivo_segundos ??
+            (parseInt(currentExercise.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30))
+        : parseDefaultReps(currentExercise.repeticiones_objetivo, serie.numero_serie)
+      : undefined;
   const precarga =
-    currentExercise && serie ? resolverPrecargaSerie(currentExercise.series, serie, refUltimaActual) : null;
+    currentExercise && serie
+      ? resolverPrecargaSerie(currentExercise.series, serie, refUltimaActual, {
+          targetReps: targetRepsActual,
+          rmHistorico: rmHistoricoActual,
+          rpeObjetivo: rpeExplicitoActual,
+          repeticionesObjetivo: currentExercise.repeticiones_objetivo,
+          tipoMedicion: currentExercise.tipo_medicion,
+        })
+      : null;
   const pesoPrecarga = precarga?.peso_kg;
-  const repsPrecarga = precarga?.reps_hechas;
   React.useEffect(() => {
     if (!claveSerie || !currentExercise || !serie || serie.completada) return;
-    if (pesoPrecarga === undefined || repsPrecarga === undefined) return;
+    if (pesoPrecarga === undefined) return;
     if (seriesTocadas.current.has(claveSerie)) return;
     seriesTocadas.current.add(claveSerie);
     updateSetField(currentExercise.id, serie.numero_serie, "peso_kg", pesoPrecarga);
-    if (currentExercise.tipo_medicion !== "TIEMPO") {
-      updateSetField(currentExercise.id, serie.numero_serie, "reps_hechas", repsPrecarga);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveSerie, pesoPrecarga]);
+
+  // Superseries (esCicloSS): aplicar la misma precarga por 1RM a todos los ejercicios del circuito
+  // al abrir la vuelta o cuando `ultimaVez`/`marcas` terminan de hidratarse desde Supabase (GH #794).
+  const ssEjerciciosActuales =
+    currentExercise && currentExercise.es_superserie && currentExercise.grupo_superserie != null
+      ? currentSession.ejercicios.filter(
+          (e) => e.es_superserie && e.grupo_superserie === currentExercise.grupo_superserie,
+        )
+      : [];
+  const ssEsCiclo = ssEjerciciosActuales.length >= 2;
+  let ssVueltaActiva: number | null = null;
+  if (ssEsCiclo) {
+    const totalVueltasSS = Math.max(0, ...ssEjerciciosActuales.map((x) => x.series.length));
+    for (let r = 1; r <= totalVueltasSS; r++) {
+      if (ssEjerciciosActuales.some((x) => x.series.some((s) => s.numero_serie === r && !s.completada))) {
+        ssVueltaActiva = r;
+        break;
+      }
+    }
+  }
+  const ssGrupoKey = ssEsCiclo ? ssEjerciciosActuales.map((e) => e.id).join("|") : "";
+  React.useEffect(() => {
+    if (!ssEsCiclo || ssVueltaActiva === null) return;
+    for (const item of ssEjerciciosActuales) {
+      const itemSet = item.series.find((s) => s.numero_serie === ssVueltaActiva);
+      if (!itemSet || itemSet.completada || isWarmup(itemSet.set_type)) continue;
+      const key = `${item.id}-${itemSet.numero_serie}`;
+      if (seriesTocadas.current.has(key)) continue;
+      const itemEjId = item.ejercicio_id ?? item.id;
+      const itemUltima = ultimaVez[itemEjId];
+      const itemMarcas = marcas[itemEjId];
+      const itemRef = itemUltima ? serieDeReferencia(itemUltima, itemSet.numero_serie) : null;
+      const itemRm = calcular1RMHistorico({ ultimaVez: itemUltima, marcas: itemMarcas });
+      const itemTargetReps =
+        item.tipo_medicion === "TIEMPO"
+          ? (item.tiempo_objetivo_segundos ??
+              (parseInt(item.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30))
+          : parseDefaultReps(item.repeticiones_objetivo, itemSet.numero_serie);
+      const itemRpe = obtenerRpeExplicitoParaSerie(item, itemSet.numero_serie);
+      const itemPrec = resolverPrecargaSerie(item.series, itemSet, itemRef, {
+        targetReps: itemTargetReps,
+        rmHistorico: itemRm,
+        rpeObjetivo: itemRpe,
+        repeticionesObjetivo: item.repeticiones_objetivo,
+        tipoMedicion: item.tipo_medicion,
+      });
+      if (itemPrec !== null) {
+        seriesTocadas.current.add(key);
+        updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemPrec.peso_kg);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [claveSerie, pesoPrecarga, repsPrecarga]);
+  }, [ssGrupoKey, ssVueltaActiva, ultimaVez, marcas]);
 
   const tiempoObjetivo =
     currentExercise?.tipo_medicion === "TIEMPO"
@@ -629,12 +785,31 @@ export function useLiveWorkout() {
       ultPeso = setObj.last_session_weight_kg;
     }
 
+    const seriesHoyValidas = exercise.series.filter(
+      (s) =>
+        s.completada &&
+        !s.atipica &&
+        !isWarmup(s.set_type) &&
+        s.numero_serie !== num &&
+        typeof s.peso_kg === "number" &&
+        s.peso_kg > 0 &&
+        s.reps_hechas >= 1,
+    );
+    const rmHistorico = calcular1RMHistorico({
+      ultimaVez: ultimaVez[ejId],
+      marcas: marcas[ejId],
+      series: seriesHoyValidas,
+    });
+    const rpeObjetivo = obtenerRpeExplicitoParaSerie(exercise, num);
+
     const evalRes = evaluarPlausibilidadSerie({
       peso,
       reps,
       rpe: setObj.rpe_real,
       historialPesos: prevPesos,
       ultimoPeso: ultPeso,
+      rmHistorico,
+      rpeObjetivo,
       musculos: exercise.musculos_principales,
       nombreEjercicio: exercise.nombre,
     });
@@ -645,10 +820,14 @@ export function useLiveWorkout() {
     }
 
     if (evalRes.estado === "requiere_confirmacion") {
+      pendingAtipicaAlConfirmarRef.current = evalRes.esAtipicaAlConfirmar;
       setAtypicalPrompt({
+        encabezado: evalRes.encabezado,
         mensaje: evalRes.mensaje,
         peso: evalRes.peso,
         reps: evalRes.reps,
+        zona: evalRes.zona,
+        esAtipicaAlConfirmar: evalRes.esAtipicaAlConfirmar,
         isSuperserie: opts?.isSuperserie,
         exerciseName: opts?.isSuperserie ? exercise.nombre : undefined,
       });
@@ -690,7 +869,10 @@ export function useLiveWorkout() {
       updateSetField(currentExercise.id, num, "reps_hechas", reps);
     }
 
-    const esAtipica = Boolean(confirmarAtipica);
+    const esAtipica = confirmarAtipica ? pendingAtipicaAlConfirmarRef.current : false;
+    if (confirmarAtipica) {
+      pendingAtipicaAlConfirmarRef.current = true;
+    }
     const serieCandidata = { peso_kg: peso, reps_hechas: reps, set_type: setType, atipica: esAtipica };
     const resultado = esNuevoRecord(serieCandidata, marcas[ejId] ?? null);
 
@@ -887,7 +1069,10 @@ export function useLiveWorkout() {
     }
 
     setAtypicalPrompt(null);
-    const esAtipica = Boolean(confirmarAtipica);
+    const esAtipica = confirmarAtipica ? pendingAtipicaAlConfirmarRef.current : false;
+    if (confirmarAtipica) {
+      pendingAtipicaAlConfirmarRef.current = true;
+    }
     const nuevosUniLogs: Record<string, { D: UniEntry; I: UniEntry }> = {};
     let huboRecord = false;
     let primerRecord: {
@@ -1024,10 +1209,15 @@ export function useLiveWorkout() {
     }
     const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
     const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
+    const rmHistorico = calcular1RMHistorico({
+      ultimaVez: ultimaVez[ejId],
+      marcas: marcas[ejId],
+    });
     const evalRes = evaluarPlausibilidadSerie({
       peso,
       reps,
       historialPesos: prevPesos,
+      rmHistorico,
       musculos: ej?.musculos_principales,
       nombreEjercicio: ej?.nombre,
     });

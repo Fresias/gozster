@@ -82,8 +82,8 @@ function mmss(total: number): string {
 }
 
 /**
- * Etiqueta objetivo de la serie. Las reps numéricas ("8", "6-8") ya se ven en el stepper, así que no se
- * repiten: sólo quedan tiempo ("OBJ. 45 S") y etiquetas especiales ("AL FALLO", "DROP-SET").
+ * Etiqueta objetivo de la serie (GH #794): muestra siempre la prescripción del coach
+ * ("Obj: 8/12", "Obj: 10", "Obj: 10-8-6"), además de tiempo ("OBJ. 45 S") y textos especiales ("OBJ. AL FALLO", "OBJ. DROP-SET").
  */
 export function formatearObjetivoSerie(params: {
   repeticionesObjetivo?: string | null;
@@ -97,8 +97,10 @@ export function formatearObjetivoSerie(params: {
     return `OBJ. ${params.tiempoSegundos} S`;
   }
   const esTiempoEnTexto = /(seg|min|''|"\s*$|\bs\b)/i.test(texto);
-  if (/\d/.test(texto) && !esTiempoEnTexto && !/(fallo|drop)/i.test(texto)) return "";
-  return `OBJ. ${texto}${params.esUnilateral && !/lado/i.test(texto) ? " POR LADO" : ""}`;
+  if (esTiempoEnTexto || /(fallo|drop)/i.test(texto)) {
+    return `OBJ. ${texto}${params.esUnilateral && !/lado/i.test(texto) ? " POR LADO" : ""}`;
+  }
+  return `Obj: ${texto}${params.esUnilateral && !/lado/i.test(texto) ? " por lado" : ""}`;
 }
 
 function textoRpe(x: number | null): string {
@@ -169,6 +171,7 @@ export function EjercicioActivo() {
     serie,
     repRange,
     sugerencia,
+    seriesTocadas,
     handleRegistrarSerie,
     handleRegistrarParUnilateral,
     handleRegistrarVueltaSuperserie,
@@ -311,7 +314,6 @@ export function EjercicioActivo() {
       : null;
   const ultima = ultimaVez[ej.ejercicio_id ?? ej.id];
   const refUltima = ultima && serie ? serieDeReferencia(ultima, serie.numero_serie) : null;
-  const pesoRef = refUltima?.peso_kg ?? null;
   const abierta = esCicloSS ? vueltaActivaSS !== null && !isAllWorkoutCompleted : Boolean(serie && !completas && !isAllWorkoutCompleted);
 
   // Aproximación en línea, calculada desde el peso de trabajo (D-20).
@@ -659,7 +661,12 @@ export function EjercicioActivo() {
                 reps: itemSet?.reps_hechas ?? 10,
               };
 
+              const marcarSerieSSTocada = () => {
+                if (itemSet) seriesTocadas.current.add(`${item.id}-${itemSet.numero_serie}`);
+              };
+
               const updateIzq = (field: "kg" | "reps", nextVal: number) => {
+                marcarSerieSSTocada();
                 setSsIzqByEx((prev) => ({
                   ...prev,
                   [item.id]: {
@@ -747,7 +754,10 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={itemSet.peso_kg <= 0}
                                     aria-label={`Restar ${fmtAr.format(pasoPeso)} kg derecha`}
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso))}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso));
+                                    }}
                                   >
                                     −
                                   </button>
@@ -757,7 +767,10 @@ export function EjercicioActivo() {
                                   <button
                                     type="button"
                                     aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg derecha`}
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso)}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -767,7 +780,10 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={itemSet.reps_hechas <= 1}
                                     aria-label="Restar 1 rep derecha"
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "reps_hechas", Math.max(1, itemSet.reps_hechas - 1))}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      updateSetField(item.id, itemSet.numero_serie, "reps_hechas", Math.max(1, itemSet.reps_hechas - 1));
+                                    }}
                                   >
                                     −
                                   </button>
@@ -777,7 +793,10 @@ export function EjercicioActivo() {
                                   <button
                                     type="button"
                                     aria-label="Sumar 1 rep derecha"
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "reps_hechas", itemSet.reps_hechas + 1)}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      updateSetField(item.id, itemSet.numero_serie, "reps_hechas", itemSet.reps_hechas + 1);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -839,7 +858,10 @@ export function EjercicioActivo() {
                                   type="button"
                                   disabled={itemSet.peso_kg <= 0}
                                   aria-label={`Restar ${fmtAr.format(pasoPeso)} kg en ${item.nombre}`}
-                                  onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso))}
+                                  onClick={() => {
+                                    marcarSerieSSTocada();
+                                    updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso));
+                                  }}
                                 >
                                   −
                                 </button>
@@ -849,7 +871,10 @@ export function EjercicioActivo() {
                                 <button
                                   type="button"
                                   aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg en ${item.nombre}`}
-                                  onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso)}
+                                  onClick={() => {
+                                    marcarSerieSSTocada();
+                                    updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso);
+                                  }}
                                 >
                                   +
                                 </button>
@@ -860,14 +885,15 @@ export function EjercicioActivo() {
                                 type="button"
                                 disabled={itemSet.reps_hechas <= 1}
                                 aria-label={itemTiempo ? "Restar 5 segundos" : `Restar 1 rep en ${item.nombre}`}
-                                onClick={() =>
+                                onClick={() => {
+                                  marcarSerieSSTocada();
                                   updateSetField(
                                     item.id,
                                     itemSet.numero_serie,
                                     "reps_hechas",
                                     Math.max(1, itemSet.reps_hechas - (itemTiempo ? 5 : 1)),
-                                  )
-                                }
+                                  );
+                                }}
                               >
                                 −
                               </button>
@@ -877,14 +903,15 @@ export function EjercicioActivo() {
                               <button
                                 type="button"
                                 aria-label={itemTiempo ? "Sumar 5 segundos" : `Sumar 1 rep en ${item.nombre}`}
-                                onClick={() =>
+                                onClick={() => {
+                                  marcarSerieSSTocada();
                                   updateSetField(
                                     item.id,
                                     itemSet.numero_serie,
                                     "reps_hechas",
                                     itemSet.reps_hechas + (itemTiempo ? 5 : 1),
-                                  )
-                                }
+                                  );
+                                }}
                               >
                                 +
                               </button>
@@ -900,12 +927,28 @@ export function EjercicioActivo() {
           </div>
 
           {atypicalPrompt && (
-            <div className="a-kgwarn" role="alert" id="kgWarnSS" data-testid="atypical-confirmation-dialog">
-              <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <TriangleAlert width={16} height={16} className="a-i" />{" "}
-                {atypicalPrompt.exerciseName ? `${atypicalPrompt.exerciseName}: ` : ""}¿{fmtAr.format(atypicalPrompt.peso)} kg?
-              </b>
-              <span className="a-t-sec">{atypicalPrompt.mensaje}</span>
+            <div
+              className="a-kgwarn"
+              role="alert"
+              id="kgWarnSS"
+              data-testid="atypical-confirmation-dialog"
+              data-zona={atypicalPrompt.zona}
+            >
+              {atypicalPrompt.encabezado && (
+                <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <TriangleAlert width={16} height={16} className="a-i" />{" "}
+                  {atypicalPrompt.exerciseName ? `${atypicalPrompt.exerciseName}: ` : ""}
+                  {atypicalPrompt.encabezado}
+                </b>
+              )}
+              <span
+                className={atypicalPrompt.encabezado ? "a-t-sec" : "a-t-bs"}
+                style={!atypicalPrompt.encabezado ? { display: "flex", gap: 6, alignItems: "center" } : undefined}
+              >
+                {!atypicalPrompt.encabezado && <TriangleAlert width={16} height={16} className="a-i" />}
+                {!atypicalPrompt.encabezado && atypicalPrompt.exerciseName ? `${atypicalPrompt.exerciseName}: ` : ""}
+                {atypicalPrompt.mensaje}
+              </span>
               <div className="a-two">
                 <button
                   type="button"
@@ -1372,13 +1415,24 @@ export function EjercicioActivo() {
               )}
 
               {atypicalPrompt && (
-                <div className="a-kgwarn" role="alert" id="kgWarn" data-testid="atypical-confirmation-dialog">
-                  <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <TriangleAlert width={16} height={16} className="a-i" /> ¿{fmtAr.format(atypicalPrompt.peso)} kg?
-                  </b>
-                  <span className="a-t-sec">
+                <div
+                  className="a-kgwarn"
+                  role="alert"
+                  id="kgWarn"
+                  data-testid="atypical-confirmation-dialog"
+                  data-zona={atypicalPrompt.zona}
+                >
+                  {atypicalPrompt.encabezado && (
+                    <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <TriangleAlert width={16} height={16} className="a-i" /> {atypicalPrompt.encabezado}
+                    </b>
+                  )}
+                  <span
+                    className={atypicalPrompt.encabezado ? "a-t-sec" : "a-t-bs"}
+                    style={!atypicalPrompt.encabezado ? { display: "flex", gap: 6, alignItems: "center" } : undefined}
+                  >
+                    {!atypicalPrompt.encabezado && <TriangleAlert width={16} height={16} className="a-i" />}
                     {atypicalPrompt.mensaje}
-                    {pesoRef ? ` (última vez: ${fmtAr.format(pesoRef)} kg)` : ""}
                   </span>
                   <div className="a-two">
                     <button

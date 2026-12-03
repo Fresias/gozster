@@ -95,14 +95,15 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
       expect(esNuevoRecord({ peso_kg: 80, reps_hechas: 8 }, marcas[EJ_1] ?? null).esRecord).toBe(false);
     });
 
-    it("use-live-workout precarga los valores de la última vez y no el peso incrementado de sugerencia", () => {
+    it("use-live-workout precarga peso estimado/última vez sin pisar reps prescriptas ni usar peso incrementado de sugerencia (GH #794)", () => {
       const hookSrc = fs.readFileSync(
         path.resolve(__dirname, "../components/athlete/use-live-workout.ts"),
         "utf-8",
       );
-      expect(hookSrc).toContain("const pesoPrecarga = serieAnteriorHoy?.peso_kg ?? refUltimaActual?.peso_kg;");
-      expect(hookSrc).toContain("const repsPrecarga = serieAnteriorHoy?.reps_hechas ?? refUltimaActual?.reps_hechas;");
+      expect(hookSrc).toContain("resolverPrecargaSerie(currentExercise.series, serie, refUltimaActual");
+      expect(hookSrc).toContain("estimarPesoParaReps(");
       expect(hookSrc).toContain('updateSetField(currentExercise.id, serie.numero_serie, "peso_kg", pesoPrecarga);');
+      expect(hookSrc).not.toContain('updateSetField(currentExercise.id, serie.numero_serie, "reps_hechas", repsPrecarga)');
       expect(hookSrc).not.toContain('updateSetField(currentExercise.id, serie.numero_serie, "peso_kg", pesoSugerido)');
     });
   });
@@ -210,22 +211,22 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
       expect(etiquetaDia({ orden: 2, nombre: "Piernas" })).toBe("Día 2 · Piernas");
     });
 
-    it("formatearObjetivoSerie oculta objetivos numéricos y respeta tiempo y textos especiales", () => {
+    it("formatearObjetivoSerie muestra objetivos numéricos/rangos con 'Obj:' y respeta tiempo y textos especiales (GH #794)", () => {
       expect(
         formatearObjetivoSerie({ repeticionesObjetivo: "8", esTiempo: false, tiempoSegundos: 0, esUnilateral: false }),
-      ).toBe("");
+      ).toBe("Obj: 8");
       expect(
         formatearObjetivoSerie({ repeticionesObjetivo: "6-8", esTiempo: false, tiempoSegundos: 0, esUnilateral: false }),
-      ).toBe("");
+      ).toBe("Obj: 6-8");
       expect(
         formatearObjetivoSerie({ repeticionesObjetivo: "8", esTiempo: false, tiempoSegundos: 0, esUnilateral: true }),
-      ).toBe("");
+      ).toBe("Obj: 8 por lado");
       expect(
         formatearObjetivoSerie({ repeticionesObjetivo: "8 x lado", esTiempo: false, tiempoSegundos: 0, esUnilateral: true }),
-      ).toBe("");
+      ).toBe("Obj: 8 x lado");
       expect(
         formatearObjetivoSerie({ repeticionesObjetivo: "12 reps", esTiempo: false, tiempoSegundos: 0, esUnilateral: false }),
-      ).toBe("");
+      ).toBe("Obj: 12 reps");
       expect(
         formatearObjetivoSerie({ repeticionesObjetivo: "AL FALLO", esTiempo: false, tiempoSegundos: 0, esUnilateral: false }),
       ).toBe("OBJ. AL FALLO");

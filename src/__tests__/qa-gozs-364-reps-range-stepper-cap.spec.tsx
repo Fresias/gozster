@@ -37,21 +37,21 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
   });
 
   describe("1. Parser de Rangos con Barra '/' (src/lib/routine-helpers.ts)", () => {
-    it("GIVEN prescripciones con rango '8/12', THEN parseDefaultReps precarga el valor máximo 12", () => {
-      expect(parseDefaultReps("8/12", 1)).toBe(12);
-      expect(parseDefaultReps("8/12", 2)).toBe(12);
+    it("GIVEN prescripciones con rango '8/12', THEN parseDefaultReps precarga el piso del rango 8 (GH #794)", () => {
+      expect(parseDefaultReps("8/12", 1)).toBe(8);
+      expect(parseDefaultReps("8/12", 2)).toBe(8);
     });
 
-    it("GIVEN prescripciones con rango '10/12' o '10/15', THEN parseDefaultReps precarga 12 y 15 respectivamente", () => {
-      expect(parseDefaultReps("10/12", 1)).toBe(12);
-      expect(parseDefaultReps("10/15", 1)).toBe(15);
+    it("GIVEN prescripciones con rango '10/12' o '10/15', THEN parseDefaultReps precarga el piso 10 respectivamente (GH #794)", () => {
+      expect(parseDefaultReps("10/12", 1)).toBe(10);
+      expect(parseDefaultReps("10/15", 1)).toBe(10);
     });
 
-    it("GIVEN variantes con espacios limpios ('8 / 12', '8/ 12', '8 /12', '10 / 15'), THEN parseDefaultReps precarga el máximo", () => {
-      expect(parseDefaultReps("8 / 12", 1)).toBe(12);
-      expect(parseDefaultReps("8/ 12", 1)).toBe(12);
-      expect(parseDefaultReps("8 /12", 1)).toBe(12);
-      expect(parseDefaultReps("10 / 15", 1)).toBe(15);
+    it("GIVEN variantes con espacios limpios ('8 / 12', '8/ 12', '8 /12', '10 / 15'), THEN parseDefaultReps precarga el piso", () => {
+      expect(parseDefaultReps("8 / 12", 1)).toBe(8);
+      expect(parseDefaultReps("8/ 12", 1)).toBe(8);
+      expect(parseDefaultReps("8 /12", 1)).toBe(8);
+      expect(parseDefaultReps("10 / 15", 1)).toBe(10);
     });
 
     it("GIVEN parseRepRange con variantes con espacios, THEN devuelve el objeto RepRangeInfo correcto", () => {
@@ -71,15 +71,15 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
       expect(res5).toEqual({ isRange: true, min: 10, max: 15 });
     });
 
-    it("GIVEN un rango invertido '12/8', THEN min es 8 y max es 12", () => {
+    it("GIVEN un rango invertido '12/8', THEN min es 8, max es 12 y parseDefaultReps devuelve el piso 8", () => {
       const res = parseRepRange("12/8");
       expect(res).toEqual({ isRange: true, min: 8, max: 12 });
-      expect(parseDefaultReps("12/8", 1)).toBe(12);
+      expect(parseDefaultReps("12/8", 1)).toBe(8);
     });
   });
 
   describe("2. Criterios Gherkin: Precarga por Defecto y Bloqueo en Stepper (LiveWorkout)", () => {
-    it("GIVEN un ejercicio con repeticiones prescritas como '8/12', WHEN el atleta inicia la serie, THEN el campo de repeticiones se precarga en 12", () => {
+    it("GIVEN un ejercicio con repeticiones prescritas como '8/12', WHEN el atleta inicia la serie, THEN el campo de repeticiones se precarga en 8 (piso)", () => {
       const sessionConRango: LiveWorkoutSession = {
         id: "session-rango-8-12",
         nombre_rutina: "Rutina Fuerza & Hipertrofia",
@@ -104,8 +104,9 @@ describe("GOZS-364: Athlete App - Rangos de Repeticiones con Barra / (Target Má
 
       const html = renderToStaticMarkup(<LiveWorkout />);
 
-      // Verifica precarga en 12
-      expect(html).toContain('value="12"');
+      // Verifica precarga en 8 (piso) y objetivo visible Obj: 8/12
+      expect(html).toContain('value="8"');
+      expect(html).toContain("Obj: 8/12");
       // Verifica badge ergonómico con texto exacto
       expect(html).toContain('data-testid="rep-range-badge"');
       expect(html).toContain("Rango: 8 a 12 reps (máx. 12)");

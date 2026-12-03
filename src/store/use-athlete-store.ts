@@ -1,9 +1,15 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
-import { calculateEpley1RM, calculateEffectiveVolume } from "@/lib/strength-metrics";
+import {
+  calcular1RMHistorico,
+  calcular1RMSerie,
+  calculateEpley1RM,
+  calculateEffectiveVolume,
+  estimarPesoParaReps,
+} from "@/lib/strength-metrics";
 import { isWarmup, isDropset, isWorkingSet, normalizeSerieTipo } from "@/lib/serie-tipo";
-import { parseDefaultReps, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
+import { parseDefaultReps, parseTargetRpe, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
 import {
   CAMBIO_DIA_ACTION,
@@ -34,7 +40,7 @@ import type {
 } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import type { RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
-import { ultimaVezDeEjercicio, type SerieHistorica, type UltimaVezEjercicio } from "@/lib/historial-ejercicio";
+import { serieDeReferencia, ultimaVezDeEjercicio, type SerieHistorica, type UltimaVezEjercicio } from "@/lib/historial-ejercicio";
 import {
   agregarSerieAMarcas,
   marcasDeEjercicio,
@@ -114,6 +120,8 @@ export interface LiveWorkoutExercise {
   musculos_principales: string[];
   descanso_segundos: number;
   rpe_objetivo: number | string;
+  /** RPE explícito prescripto por el coach (null si quedó vacío; GH #794 evita descontar RIR con el fallback 8). */
+  rpe_objetivo_prescripto?: number | string | null;
   repeticiones_objetivo: string;
   series: LiveWorkoutSet[];
   url_video?: string | null;
@@ -3230,6 +3238,17 @@ export const useAthleteStore = create<AthleteStoreState>()(
           const ejMaestro = data.ejercicios.find((e) => e.id === er.ejercicio_id);
           const seriesCount = typeof er.series === "number" && er.series > 0 ? er.series : 3;
           const ultimaVezEjercicio = get().ultimaVez?.[er.ejercicio_id];
+          const marcasEjercicio = get().marcas?.[er.ejercicio_id];
+          const rmHistorico = calcular1RMHistorico({
+            ultimaVez: ultimaVezEjercicio,
+            marcas: marcasEjercicio,
+          });
+          const rpePrescripto =
+            er.rpe_objetivo !== null &&
+            er.rpe_objetivo !== undefined &&
+            String(er.rpe_objetivo).trim() !== ""
+              ? er.rpe_objetivo
+              : null;
 
           const tipoMedicion = (er as any).tipo_medicion === "TIEMPO" ? "TIEMPO" : "REPS";
           const tiempoObjetivo = typeof (er as any).tiempo_objetivo_segundos === "number"
@@ -3239,18 +3258,29 @@ export const useAthleteStore = create<AthleteStoreState>()(
           const planSetType = normalizeSerieTipo((er as any).tipo_serie);
 
           const sets: LiveWorkoutSet[] = Array.from({ length: seriesCount }, (_, sIdx) => {
-            const prevSet = ultimaVezEjercicio?.series?.[sIdx] ?? ultimaVezEjercicio?.series?.[0];
-            const defaultPeso = prevSet?.peso_kg ?? 0;
+            const numeroSerie = sIdx + 1;
             const reps = tipoMedicion === "TIEMPO"
-              ? (tiempoObjetivo ?? parseDefaultReps(er.repeticiones, sIdx + 1))
-              : parseDefaultReps(er.repeticiones, sIdx + 1);
+              ? (tiempoObjetivo ?? parseDefaultReps(er.repeticiones, numeroSerie))
+              : parseDefaultReps(er.repeticiones, numeroSerie);
+            const refSet = ultimaVezEjercicio ? serieDeReferencia(ultimaVezEjercicio, numeroSerie) : null;
+            let defaultPeso = 0;
+            if (isWarmup(planSetType)) {
+              defaultPeso = 0;
+            } else if (tipoMedicion === "TIEMPO") {
+              defaultPeso = refSet?.peso_kg ?? 0;
+            } else if (refSet && refSet.reps_hechas === reps) {
+              defaultPeso = refSet.peso_kg;
+            } else if (rmHistorico !== null) {
+              const rpeSerie = parseTargetRpe(rpePrescripto, numeroSerie);
+              defaultPeso = estimarPesoParaReps(rmHistorico, reps, { rpeObjetivo: rpeSerie });
+            }
             return {
-              numero_serie: sIdx + 1,
+              numero_serie: numeroSerie,
               peso_kg: defaultPeso,
               reps_hechas: reps,
               rpe_real: null,
               completada: false,
-              estimated1RM: calculateEpley1RM(defaultPeso, reps),
+              estimated1RM: calcular1RMSerie(defaultPeso, reps),
               set_type: planSetType,
             };
           });
@@ -3262,6 +3292,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             musculos_principales: ejMaestro?.musculos_principales || [],
             descanso_segundos: er.descanso_segundos || 60,
             rpe_objetivo: er.rpe_objetivo || 8,
+            rpe_objetivo_prescripto: rpePrescripto,
             repeticiones_objetivo: er.repeticiones || "10-12",
             series: sets,
             url_video: ejMaestro?.url_video || null,
