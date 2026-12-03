@@ -1,6 +1,6 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockFetchPlanAlumno } = vi.hoisted(() => ({
   mockFetchPlanAlumno: vi.fn(),
@@ -67,7 +67,7 @@ vi.mock("@/store/use-clases-store", async (importOriginal) => {
 });
 
 import {
-  MAX_ANTIGUEDAD_SESION_MS,
+  MAX_INACTIVIDAD_SESION_MS,
   MAX_DURACION_SESION_MIN,
   calcularDuracionMinutos,
   esSesionEnCursoVigente,
@@ -208,7 +208,7 @@ function crearSesionPersistida(opts: {
   };
 }
 
-describe("GOZS-1065 (Refs #787) · Caducidad de sesión en curso, H:MM:SS y tope de duración", () => {
+describe("GOZS-1065/GOZS-1076 (Refs #787, #808) · Cierre automático por 3 h de inactividad, H:MM:SS y tope de duración", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useOfflineQueueStore.setState({ isOnline: false, pendingEvents: [], syncError: null });
@@ -221,63 +221,50 @@ describe("GOZS-1065 (Refs #787) · Caducidad de sesión en curso, H:MM:SS y tope
       sessionStartedAt: null,
       diaActivoId: null,
       ejercicioAbiertoId: null,
+      toastSesion: null,
     });
   });
 
-  describe("esSesionEnCursoVigente (helper puro)", () => {
-    it("caduca una sesión del día calendario anterior en zona AR aunque haya pasado menos de 12 h (cruce de medianoche AR)", () => {
-      // 23:45 AR del 01/12/2026 = 02:45 UTC del 02/12/2026
-      const inicioAyerNoche = Date.parse("2026-12-01T23:45:00-03:00");
-      // 00:15 AR del 02/12/2026 = 03:15 UTC del 02/12/2026 (solo 30 min después, mismo día UTC pero día distinto AR)
-      const ahoraHoyMadrugada = Date.parse("2026-12-02T00:15:00-03:00");
-
+  describe("esSesionEnCursoVigente (helper puro) · GH #808: 3 h de inactividad", () => {
+    it("cruzar la medianoche AR (23:50 → 00:20) no vence la sesión", () => {
+      const ultimaSerie = Date.parse("2026-12-01T23:50:00-03:00");
+      const ahora = Date.parse("2026-12-02T00:20:00-03:00");
       const sesion = crearSesionPersistida({
         fecha: "2026-12-01",
-        completedAt: new Date(inicioAyerNoche).toISOString(),
+        completedAt: new Date(ultimaSerie).toISOString(),
       });
 
-      expect(esSesionEnCursoVigente(sesion, inicioAyerNoche, ahoraHoyMadrugada)).toBe(false);
+      expect(esSesionEnCursoVigente(sesion, ultimaSerie, ahora)).toBe(true);
     });
 
-    it("caduca una sesión del mismo día si supera las 12 h (12 h + 1 ms)", () => {
-      const inicioHoy = Date.parse("2026-12-02T07:00:00-03:00");
-      const ahoraMasDe12h = inicioHoy + MAX_ANTIGUEDAD_SESION_MS + 1;
-
+    it("2 h 59 min sin series sigue viva; a las 3 h exactas vence", () => {
+      const ultimaSerie = Date.parse("2026-12-02T07:00:00-03:00");
       const sesion = crearSesionPersistida({
         fecha: "2026-12-02",
-        completedAt: new Date(inicioHoy).toISOString(),
+        completedAt: new Date(ultimaSerie).toISOString(),
       });
 
-      expect(esSesionEnCursoVigente(sesion, inicioHoy, ahoraMasDe12h)).toBe(false);
+      expect(esSesionEnCursoVigente(sesion, ultimaSerie, ultimaSerie + MAX_INACTIVIDAD_SESION_MS - 60_000)).toBe(true);
+      expect(esSesionEnCursoVigente(sesion, ultimaSerie, ultimaSerie + MAX_INACTIVIDAD_SESION_MS)).toBe(false);
     });
 
-    it("mantiene vigente una sesión del mismo día con antigüedad exacta <= 12 h", () => {
-      const inicioHoy = Date.parse("2026-12-02T07:00:00-03:00");
-      const ahoraExacto12h = inicioHoy + MAX_ANTIGUEDAD_SESION_MS;
-
+    it("mide contra la última serie, no contra el inicio (sin tope de 12 h)", () => {
+      const inicio = Date.parse("2026-12-02T06:00:00-03:00");
+      const ahora = Date.parse("2026-12-02T19:00:00-03:00");
       const sesion = crearSesionPersistida({
         fecha: "2026-12-02",
-        completedAt: new Date(inicioHoy).toISOString(),
+        completedAt: new Date(ahora - 60 * 60_000).toISOString(),
       });
 
-      expect(esSesionEnCursoVigente(sesion, inicioHoy, ahoraExacto12h)).toBe(true);
+      expect(esSesionEnCursoVigente(sesion, inicio, ahora)).toBe(true);
     });
 
-    it("usa completedAt más temprano si sessionStartedAt es null", () => {
+    it("sin series recurre a sessionStartedAt", () => {
       const ahora = Date.parse("2026-12-02T16:00:00-03:00");
-      const ayer = Date.parse("2026-12-01T16:00:00-03:00");
+      const sesion = crearSesionPersistida({ fecha: "2026-12-02", conSerieCompletada: false });
 
-      const sesionVieja = crearSesionPersistida({
-        fecha: "2026-12-02", // incluso con fecha sobrescrita por bug viejo
-        completedAt: new Date(ayer).toISOString(),
-      });
-      expect(esSesionEnCursoVigente(sesionVieja, null, ahora)).toBe(false);
-
-      const sesionHoy = crearSesionPersistida({
-        fecha: "2026-12-02",
-        completedAt: new Date(ahora - 45 * 60_000).toISOString(),
-      });
-      expect(esSesionEnCursoVigente(sesionHoy, null, ahora)).toBe(true);
+      expect(esSesionEnCursoVigente(sesion, ahora - 60 * 60_000, ahora)).toBe(true);
+      expect(esSesionEnCursoVigente(sesion, ahora - MAX_INACTIVIDAD_SESION_MS, ahora)).toBe(false);
     });
 
     it("sin timestamps recurre a session.fecha contra el día calendario AR", () => {
@@ -296,116 +283,207 @@ describe("GOZS-1065 (Refs #787) · Caducidad de sesión en curso, H:MM:SS y tope
     });
   });
 
-  describe("Store: caducidad en cargarPlanAlumno, loadStudentSession y empezarDia", () => {
-    it("GIVEN una sesión de hace 75 h (3 días atrás) con series completadas WHEN se ejecuta loadStudentSession o empezarDia THEN arranca sesión limpia con nuevo UUID, series sin completar y sessionStartedAt = null sin cerrar en servidor", () => {
-      const hace75h = Date.now() - 75 * 60 * 60 * 1000;
-      const fechaVieja = claveDia(new Date(hace75h));
-      const sesionVieja = crearSesionPersistida({
-        fecha: fechaVieja,
-        completedAt: new Date(hace75h).toISOString(),
+  describe("Store: cierre automático tras 3 h sin series (GH #808 Parte 1)", () => {
+    const AHORA = Date.parse("2026-12-02T16:00:00-03:00");
+
+    function sesionConDosSeries(primeraMs: number, ultimaMs: number, diaId = DIA_1_ID): LiveWorkoutSession {
+      const sesion = crearSesionPersistida({
+        diaId,
+        fecha: claveDia(new Date(primeraMs)),
+        completedAt: new Date(primeraMs).toISOString(),
+      });
+      const serie2 = sesion.ejercicios[0]!.series[1]!;
+      serie2.completada = true;
+      serie2.completedAt = new Date(ultimaMs).toISOString();
+      return sesion;
+    }
+
+    const eventoCierre = () =>
+      useOfflineQueueStore
+        .getState()
+        .pendingEvents.find((ev) => ev.action === SESSION_COMPLETED_ACTION);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(AHORA);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("GIVEN una sesión con la última serie hace >= 3 h WHEN empezarDia THEN la cierra con finalizada_at = última serie, duración primera→última, cierreAutomatico y abre el día limpio", () => {
+      const primera = AHORA - (4 * 60 + 10) * 60_000;
+      const ultima = AHORA - 4 * 60 * 60_000;
+      useAthleteStore.setState({
+        currentSession: sesionConDosSeries(primera, ultima),
+        sessionStartedAt: primera,
       });
 
+      useAthleteStore.getState().empezarDia(DIA_1_ID);
+
+      const state = useAthleteStore.getState();
+      expect(eventoCierre()?.payload).toMatchObject({
+        sessionId: SESION_PREVIA_ID,
+        estado: "COMPLETADA",
+        finalizadaAt: new Date(ultima).toISOString(),
+        duracionMinutos: 10,
+        cierreAutomatico: true,
+      });
+      expect(state.sesionesCompletadas.some((s) => s.id === SESION_PREVIA_ID)).toBe(true);
+      const hist = state.historialSesiones.find((h) => h.sesion.id === SESION_PREVIA_ID);
+      expect(hist?.sesion.duracion_minutos).toBe(10);
+      expect(hist?.series).toHaveLength(2);
+      expect(state.toastSesion?.mensaje).toBe(
+        "Cerramos tu entrenamiento del 2 de Diciembre con lo que registraste.",
+      );
+      // Día limpio: nueva sesión, sin series ni cronómetro.
+      expect(state.currentSession.id).not.toBe(SESION_PREVIA_ID);
+      expect(state.sessionStartedAt).toBeNull();
+      expect(state.currentSession.ejercicios.every((ej) => ej.series.every((s) => !s.completada))).toBe(true);
+    });
+
+    it("GIVEN una sesión con 2 h 59 min de inactividad WHEN loadStudentSession THEN sigue la misma sesión sin cierre", () => {
+      const ultima = AHORA - (2 * 60 + 59) * 60_000;
+      const inicio = AHORA - 13 * 60 * 60_000;
       useAthleteStore.setState({
-        currentSession: sesionVieja,
-        sessionStartedAt: hace75h,
+        currentSession: sesionConDosSeries(inicio, ultima),
+        sessionStartedAt: inicio,
+      });
+
+      expect(useAthleteStore.getState().loadStudentSession(ALUMNO_ID, DIA_1_ID)).toBe(true);
+
+      const state = useAthleteStore.getState();
+      expect(state.currentSession.id).toBe(SESION_PREVIA_ID);
+      expect(state.sessionStartedAt).toBe(inicio);
+      expect(eventoCierre()).toBeUndefined();
+    });
+
+    it("GIVEN una sesión iniciada 23:50 AR WHEN se retoma 00:20 AR THEN conserva UUID, series y cronómetro", () => {
+      const ultima = Date.parse("2026-12-01T23:50:00-03:00");
+      vi.setSystemTime(Date.parse("2026-12-02T00:20:00-03:00"));
+      useAthleteStore.setState({
+        currentSession: sesionConDosSeries(ultima - 5 * 60_000, ultima),
+        sessionStartedAt: ultima - 5 * 60_000,
+      });
+
+      useAthleteStore.getState().empezarDia(DIA_1_ID);
+
+      const state = useAthleteStore.getState();
+      expect(state.currentSession.id).toBe(SESION_PREVIA_ID);
+      expect(state.currentSession.fecha).toBe("2026-12-01");
+      expect(state.sessionStartedAt).toBe(ultima - 5 * 60_000);
+      expect(state.currentSession.ejercicios[0]!.series[1]!.completada).toBe(true);
+      expect(eventoCierre()).toBeUndefined();
+    });
+
+    it("GIVEN una sesión PREPARADA (sin series) de hace >= 3 h WHEN empezarDia THEN se descarta en silencio sin encolar cierre", () => {
+      const hace75h = AHORA - 75 * 60 * 60 * 1000;
+      useAthleteStore.setState({
+        currentSession: crearSesionPersistida({
+          fecha: claveDia(new Date(hace75h)),
+          conSerieCompletada: false,
+        }),
+        sessionStartedAt: null,
       });
 
       useAthleteStore.getState().empezarDia(DIA_1_ID);
 
       const state = useAthleteStore.getState();
       expect(state.currentSession.id).not.toBe(SESION_PREVIA_ID);
-      expect(state.sessionStartedAt).toBeNull();
-      expect(state.currentSession.fecha).toBe(claveDia(new Date()));
-      expect(
-        state.currentSession.ejercicios.every((ej) => ej.series.every((s) => !s.completada)),
-      ).toBe(true);
-      // Coherente con GH #775: no marca COMPLETADA ni encola cierre silencioso.
       expect(state.sesionesCompletadas).toHaveLength(0);
-      expect(
-        useOfflineQueueStore
-          .getState()
-          .pendingEvents.some((ev) => ev.action === SESSION_COMPLETED_ACTION),
-      ).toBe(false);
+      expect(state.toastSesion).toBeNull();
+      expect(eventoCierre()).toBeUndefined();
     });
 
-    it("GIVEN una sesión abandonada de ayer en Día 2 WHEN cargarPlanAlumno() corre al reabrir la app THEN no retoma prev.dia_id caducado y arranca sesión fresca con sessionStartedAt = null", async () => {
-      const ayerMs = Date.now() - 26 * 60 * 60 * 1000;
-      const sesionDia2Ayer = crearSesionPersistida({
-        diaId: DIA_2_ID,
-        fecha: claveDia(new Date(ayerMs)),
-        completedAt: new Date(ayerMs).toISOString(),
-      });
-
+    it("GIVEN una sesión abandonada ayer en Día 2 WHEN cargarPlanAlumno() corre al reabrir la app THEN la cierra con lo registrado y arranca fresca", async () => {
+      const ayer = AHORA - 26 * 60 * 60 * 1000;
       mockFetchPlanAlumno.mockResolvedValueOnce(PLAN_PRUEBA);
       useAthleteStore.setState({
-        currentSession: sesionDia2Ayer,
-        sessionStartedAt: ayerMs,
+        currentSession: sesionConDosSeries(ayer - 30 * 60_000, ayer, DIA_2_ID),
+        sessionStartedAt: ayer - 30 * 60_000,
       });
 
       await useAthleteStore.getState().cargarPlanAlumno();
 
       const state = useAthleteStore.getState();
-      expect(state.currentSession.dia_id).toBe(DIA_1_ID);
+      expect(eventoCierre()?.payload).toMatchObject({
+        diaId: DIA_2_ID,
+        finalizadaAt: new Date(ayer).toISOString(),
+        duracionMinutos: 30,
+        cierreAutomatico: true,
+      });
       expect(state.currentSession.id).not.toBe(SESION_PREVIA_ID);
       expect(state.sessionStartedAt).toBeNull();
       expect(
         state.currentSession.ejercicios.every((ej) => ej.series.every((s) => !s.completada)),
       ).toBe(true);
     });
+  });
 
-    it("GIVEN una sesión de hace > 12 h WHEN se llama loadStudentSession THEN caduca limpiamente", () => {
-      const hace13h = Date.now() - 13 * 60 * 60 * 1000;
-      const sesion13h = crearSesionPersistida({
-        fecha: claveDia(new Date(hace13h)),
-        completedAt: new Date(hace13h).toISOString(),
+  describe("Store: sesión huérfana tras cambio de plan (GH #808 Parte 2)", () => {
+    const DIA_PLAN_VIEJO = "77777777-7777-4777-8777-777777777777";
+
+    it("GIVEN una sesión EN_CURSO de un día que ya no está en el plan y el alumno en el inicio WHEN cargarPlanAlumno THEN la cierra con su último registro, avisa y muestra el plan nuevo", async () => {
+      const ultima = Date.now() - 20 * 60_000;
+      const primera = ultima - 25 * 60_000;
+      const sesion = crearSesionPersistida({
+        diaId: DIA_PLAN_VIEJO,
+        fecha: claveDia(new Date(primera)),
+        completedAt: new Date(primera).toISOString(),
       });
+      sesion.ejercicios[0]!.series[1]!.completada = true;
+      sesion.ejercicios[0]!.series[1]!.completedAt = new Date(ultima).toISOString();
+      mockFetchPlanAlumno.mockResolvedValueOnce(PLAN_PRUEBA);
+      useAthleteStore.setState({ currentSession: sesion, sessionStartedAt: primera, diaActivoId: null });
 
-      useAthleteStore.setState({
-        currentSession: sesion13h,
-        sessionStartedAt: hace13h,
-      });
-
-      expect(useAthleteStore.getState().loadStudentSession(ALUMNO_ID, DIA_1_ID)).toBe(true);
+      await useAthleteStore.getState().cargarPlanAlumno();
 
       const state = useAthleteStore.getState();
+      const cierre = useOfflineQueueStore
+        .getState()
+        .pendingEvents.find((ev) => ev.action === SESSION_COMPLETED_ACTION);
+      expect(cierre?.payload).toMatchObject({
+        sessionId: SESION_PREVIA_ID,
+        diaId: DIA_PLAN_VIEJO,
+        finalizadaAt: new Date(ultima).toISOString(),
+        duracionMinutos: 25,
+      });
+      expect(state.historialSesiones.some((h) => h.sesion.id === SESION_PREVIA_ID)).toBe(true);
+      expect(state.toastSesion?.mensaje).toBe("Guardamos tu entrenamiento de la rutina anterior.");
+      expect([DIA_1_ID, DIA_2_ID]).toContain(state.currentSession.dia_id);
       expect(state.currentSession.id).not.toBe(SESION_PREVIA_ID);
-      expect(state.sessionStartedAt).toBeNull();
-      expect(state.currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
+
+      // El inicio queda desbloqueado: "Empezar", no "Seguir".
+      const html = renderToStaticMarkup(React.createElement(InicioMisDias));
+      expect(html).not.toContain("Seguir Día");
     });
 
-    it("GIVEN una sesión válida del mismo día y <= 12 h WHEN loadStudentSession retoma el día THEN conserva UUID, series, sessionStartedAt y preserva currentSession.fecha original", () => {
-      vi.useFakeTimers();
-      try {
-        const inicioMs = Date.parse("2026-12-02T09:00:00-03:00");
-        const ahoraMs = Date.parse("2026-12-02T11:30:00-03:00");
-        vi.setSystemTime(ahoraMs);
+    it("GIVEN el alumno dentro del día cuando llega el cambio de plan WHEN cargarPlanAlumno THEN sigue entrenando la misma sesión", async () => {
+      const ultima = Date.now() - 5 * 60_000;
+      const sesion = crearSesionPersistida({
+        diaId: DIA_PLAN_VIEJO,
+        fecha: claveDia(new Date(ultima)),
+        completedAt: new Date(ultima).toISOString(),
+      });
+      mockFetchPlanAlumno.mockResolvedValueOnce(PLAN_PRUEBA);
+      useAthleteStore.setState({
+        currentSession: sesion,
+        sessionStartedAt: ultima,
+        diaActivoId: DIA_PLAN_VIEJO,
+      });
 
-        const fechaOriginal = "2026-12-02T09:00:00-03:00";
-        const sesionVigente = crearSesionPersistida({
-          fecha: fechaOriginal,
-          completedAt: new Date(inicioMs).toISOString(),
-        });
+      await useAthleteStore.getState().cargarPlanAlumno();
 
-        useAthleteStore.setState({
-          currentSession: sesionVigente,
-          sessionStartedAt: inicioMs,
-        });
-
-        expect(useAthleteStore.getState().loadStudentSession(ALUMNO_ID, DIA_1_ID)).toBe(true);
-
-        const state = useAthleteStore.getState();
-        expect(state.currentSession.id).toBe(SESION_PREVIA_ID);
-        expect(state.sessionStartedAt).toBe(inicioMs);
-        expect(state.currentSession.fecha).toBe(fechaOriginal);
-        expect(state.currentSession.ejercicios[0]!.series[0]!.completada).toBe(true);
-      } finally {
-        vi.useRealTimers();
-      }
+      const state = useAthleteStore.getState();
+      expect(state.currentSession.id).toBe(SESION_PREVIA_ID);
+      expect(state.currentSession.dia_id).toBe(DIA_PLAN_VIEJO);
+      expect(state.sesionesCompletadas).toHaveLength(0);
     });
   });
 
-  describe("InicioMisDias: desbloqueo de cambio de día ante sesión caduca", () => {
-    it("GIVEN una sesión caduca de hace 75 h con series tildadas WHEN renderiza InicioMisDias THEN muestra 'Empezar Día 1' (no 'Seguir Día 1') y no bloquea el cambio de día", () => {
+  describe("InicioMisDias: desbloqueo de cambio de día ante sesión PARA_CERRAR", () => {
+    it("GIVEN una sesión PARA_CERRAR de hace 75 h con series tildadas WHEN renderiza InicioMisDias THEN muestra 'Empezar Día 1' (no 'Seguir Día 1') y no bloquea el cambio de día", () => {
       const ahora = Date.parse("2026-12-02T16:00:00-03:00");
       const hace75h = ahora - 75 * 60 * 60 * 1000;
       useClasesStore.setState({ testAhora: new Date(ahora).toISOString() });

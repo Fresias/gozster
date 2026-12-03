@@ -335,6 +335,8 @@ async function sendSessionGroup(
       }
       asignar("estado", p.estado);
       asignar("finalizada_at", p.finalizadaAt);
+      // GH #808: cierre automático por 3 h de inactividad (push al coach con leyenda).
+      if (p.cierreAutomatico === true) asignar("cierre_automatico", true);
       cabeceraIds.push(ev.id);
       continue;
     }
