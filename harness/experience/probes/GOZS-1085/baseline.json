@@ -1,0 +1,24 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mx85pwyx",
+  "probe_cmd": "npx vitest run src/__tests__/reset-dogfood-workflow.spec.ts",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 9108,
+  "tests": {
+    "src/__tests__/reset-dogfood-workflow.spec.ts::reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) existe y solo se dispara manualmente por workflow_dispatch con execute=false por defecto": "failed",
+    "src/__tests__/reset-dogfood-workflow.spec.ts::reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) usa environment develop, permissions contents: read y cancel-in-progress: false": "failed",
+    "src/__tests__/reset-dogfood-workflow.spec.ts::reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) invoca scripts/reset-dogfood-dev.mjs solo con --execute cuando el input es true y sin secretos embebidos": "failed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-03T22:59:36.988Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ❯  unit  src/__tests__/reset-dogfood-workflow.spec.ts (3 tests | 3 failed) 17ms\n   × reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) > existe y solo se dispara manualmente por workflow_dispatch con execute=false por defecto 13ms\n     → expected false to be true // Object.is equality\n   × reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) > usa environment develop, permissions contents: read y cancel-in-progress: false 1ms\n     → expected false to be true // Object.is equality\n   × reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) > invoca scripts/reset-dogfood-dev.mjs solo con --execute cuando el input es true y sin secretos embebidos 1ms\n     → expected false to be true // Object.is equality\n\n Test Files  1 failed (1)\n      Tests  3 failed (3)\n   Start at  19:59:35\n   Duration  859ms (transform 64ms, setup 0ms, collect 67ms, tests 17ms, environment 0ms, prepare 252ms)\n\nJSON report written to [repo]/.harness/probes/vitest-bas",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run src/__tests__/reset-dogfood-workflow.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-baseline-mx85q03m.json\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL   unit  src/__tests__/reset-dogfood-workflow.spec.ts > reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev) > existe y solo se dispara manualmente por workflow_dispatch con execute=false por defecto\nAssertionError: expected false to be true // Object.is equality\n\n- Expected\n+ Received\n\n- true\n+ false\n\n ❯ src/__tests__/reset-dogfood-workflow.spec.ts:9:33\n      7| describe(\"reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev…\n      8|   it(\"existe y solo se dispara manualmente por workflow_dispatch con e…\n      9|     expect(existsSync(WF_PATH)).toBe(true);\n       |                                 ^\n     10|     const yml = readFileSync(WF_PATH, \"utf8\");\n     11|     expect(yml).toMatch(/on:\\s*[\\r\\n]+\\s*workflow_dispatch:/);\n\n⎯⎯⎯⎯",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
