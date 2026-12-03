@@ -143,7 +143,7 @@ describe("reset-dogfood-dev: allowlist de proyecto", () => {
     for (const ref of [PROYECTO_PRODUCCION, "abcdefghijklmnopqrst"]) {
       const r = spawnSync(process.execPath, [SCRIPT, "--execute", "--project-ref", ref, "--coach-email", COACH_EMAIL], {
         encoding: "utf8",
-        env: { NODE_ENV: "test", PATH: process.env.PATH ?? "" },
+        env: { HARNESS_TELEMETRY: "0", NODE_ENV: "test", PATH: process.env.PATH ?? "" },
       });
       expect(r.status).not.toBe(0);
       expect(r.stderr).toMatch(ref === PROYECTO_PRODUCCION ? /PRODUCCIÓN/ : /no permitido/);
