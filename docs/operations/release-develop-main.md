@@ -31,10 +31,23 @@ Copiar este checklist en el issue del pase y tildarlo con evidencia (link, SHA o
   npx playwright test tests/e2e/qa-prelaunch- tests/e2e/qa-g5-studio-base-vacia.e2e.ts tests/e2e/rutinas-biblioteca.e2e.ts
   ```
   Si un spec falla por un cambio de UX intencional (pasó en GOZS-709 con P-01/P-03), se corrige el **spec** en un PR a `develop` (GOZS-946). Nunca `.skip`.
-- [ ] **Humo en `gozster-dev`** sobre el deploy de `develop`: login coach, alta de alumno, asignar plan, sesión del atleta con al menos una serie, y que el Studio muestre la sesión.
+- [ ] **Edge Functions cambiadas redesplegadas en dev (`cutvhrxgrwwfntetdsdo`)**, antes del humo y de `@dogfood-user`. `.github/workflows/deploy-dev.yml` solo aplica migraciones SQL y el SHA del badge `DEV · PREVIEW · <sha7>` solo valida el frontend: una función vieja en dev pasa desapercibida.
+  ```bash
+  git diff --stat origin/main origin/develop -- supabase/functions   # si toca _shared/, redesplegar todas las que lo importan
+  npx supabase functions deploy <funcion> --project-ref cutvhrxgrwwfntetdsdo
+  ```
+- [ ] **Humo en `gozster-dev`** sobre el deploy de `develop`: login coach, alta de alumno, asignar plan, sesión del atleta con al menos una serie, y que el Studio muestre la sesión. La **alta de alumno se hace desde `/studio`**, nunca desde el panel de Supabase: el panel omite CORS (`GOZSTER_ALLOWED_ORIGINS`), `must_change_password` y `rol: "ALUMNO"`, así que un humo por el panel da verde con la Edge Function rota.
+- [ ] **Corrida `@dogfood-user` sobre el SHA congelado** (el badge debe mostrar `DEV · PREVIEW · <sha7>` del freeze). Modo **`warn`** (no bloquea el pase) hasta cerrar la calibración GOZS-1089. Pasarle la lista de fingerprints conocidos para que no los reporte como nuevos (ej. `coach:/studio:alta:friccion`) y adjuntar su reporte al issue del pase. Al **cerrar** el pase, limpiar los datos `dogfood-*` (primero dry-run, después `--execute`):
+  ```bash
+  node scripts/reset-dogfood-dev.mjs --project-ref cutvhrxgrwwfntetdsdo
+  node scripts/reset-dogfood-dev.mjs --project-ref cutvhrxgrwwfntetdsdo --execute   # requiere SUPABASE_ACCESS_TOKEN, DOGFOOD_COACH_EMAIL y SUPABASE_SERVICE_ROLE_KEY de dev
+  ```
 - [ ] **Migraciones nuevas revisadas:** `git diff --stat origin/main origin/develop -- supabase/migrations` muestra solo archivos **nuevos** y todos son expand/contract (§4).
 - [ ] **Backup cifrado del momento** en R2 (§3, paso 1).
 - [ ] **OK de Gabriel** escrito en el issue.
+- [ ] **Tracking de los ~30 usuarios reales** (mientras dure la etapa de primeros usuarios), actualizado en el issue del pase:
+  - **Dispositivos:** distribución real por canal de feedback/alta, con conteo por SO (iOS/Android/desktop), navegador y modo (`standalone` instalada vs pestaña). Si **iOS supera el 40 %**, se abre un issue para sumar WebKit a las corridas de `@dogfood-user` y Playwright.
+  - **Bugs de humanos:** cada bug que reporta un usuario real se etiqueta `visto-por-agente: sí` si `@dogfood-user` (o la suite E2E) ya lo había reportado antes, o `visto-por-agente: no` si no. Los `no` son candidatos a nuevos bugs sembrados de la calibración (GOZS-1089).
 
 ## 3. Orden fijo de despliegue
 
