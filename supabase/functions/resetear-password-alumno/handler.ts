@@ -1,8 +1,10 @@
 // ============================================================================
 // GOZSter: lógica de la Edge Function resetear-password-alumno (GOZS-692)
-// Sin imports: la usan index.ts (Deno) y los tests de Vitest (Node) con
-// dependencias inyectadas. Mismo patrón que alta-alumno-directa.
+// Solo imports relativos sin dependencias: la usan index.ts (Deno) y los tests
+// de Vitest (Node) con dependencias inyectadas. Mismo patrón que alta-alumno-directa.
 // ============================================================================
+
+import { corsHeaders } from "../_shared/cors.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,22 +30,19 @@ export interface ResetearPasswordDeps {
   marcarCambioObligatorio(id: string): Promise<boolean>;
 }
 
-export function crearHandler(deps: ResetearPasswordDeps, allowedOrigin: string) {
-  const corsHeaders = {
-    "Access-Control-Allow-Origin": allowedOrigin,
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-  };
-
-  const json = (status: number, body: Record<string, unknown>) =>
-    new Response(JSON.stringify(body), {
-      status,
-      // La respuesta 200 lleva la contraseña temporal: nunca cachear
-      headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
-    });
+export function crearHandler(deps: ResetearPasswordDeps, origenesPermitidos: string | readonly string[]) {
+  const permitidos = typeof origenesPermitidos === "string" ? [origenesPermitidos] : origenesPermitidos;
 
   return async (req: Request): Promise<Response> => {
-    if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    const cors = corsHeaders(req, permitidos);
+    const json = (status: number, body: Record<string, unknown>) =>
+      new Response(JSON.stringify(body), {
+        status,
+        // La respuesta 200 lleva la contraseña temporal: nunca cachear
+        headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+
+    if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     if (req.method !== "POST") return json(405, { error: "Método no permitido" });
 
     // 1. Identificar al llamante con su propio JWT
