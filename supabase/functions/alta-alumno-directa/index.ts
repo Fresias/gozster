@@ -8,14 +8,19 @@
 // 201 { alumno_id, email, password_temporal, email_enviado, mensaje } | 400 | 401 | 403 | 409
 //
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos),
-// GOZSTER_ALLOWED_ORIGIN, RESEND_API_KEY + GOZSTER_EMAIL_FROM (opcionales: sin
+// GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN), RESEND_API_KEY + GOZSTER_EMAIL_FROM (opcionales: sin
 // ellos no se envía email y el entrenador comparte las credenciales).
 // ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { parsearOrigenesPermitidos } from "../_shared/cors.ts";
 import { crearHandler, LOGIN_URL } from "./handler.ts";
 
-const ALLOWED_ORIGIN = Deno.env.get("GOZSTER_ALLOWED_ORIGIN") ?? "https://gozster.vercel.app";
+// Allowlist exacta (GOZS-1086): GOZSTER_ALLOWED_ORIGINS="a,b" > GOZSTER_ALLOWED_ORIGIN > producción
+const ALLOWED_ORIGINS = parsearOrigenesPermitidos(
+  Deno.env.get("GOZSTER_ALLOWED_ORIGINS"),
+  Deno.env.get("GOZSTER_ALLOWED_ORIGIN")
+);
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const EMAIL_FROM = Deno.env.get("GOZSTER_EMAIL_FROM");
 
@@ -80,7 +85,7 @@ const handler = crearHandler(
       return res.ok;
     },
   },
-  ALLOWED_ORIGIN
+  ALLOWED_ORIGINS
 );
 
 Deno.serve(handler);
