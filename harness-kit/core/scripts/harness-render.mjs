@@ -416,8 +416,8 @@ function toolNames(runtime, kinds) {
   const { tools } = JSON.parse(readFileSync(path.join(kitDir, "core", "runtimes", `${runtime}.json`), "utf8"));
   return kinds.flatMap((kind) => tools[kind] ?? []).map((tool) => tool.name);
 }
-const PRE_KINDS = ["shell", "read", "read_many", "search", "write"];
-const POST_KINDS = ["shell", "read", "read_many", "search", "write"];
+const PRE_KINDS = ["shell", "read", "read_many", "search", "write", "skill"];
+const POST_KINDS = ["shell", "read", "read_many", "search", "write", "skill"];
 
 if (runtimes.has("claude-code")) {
   generatedArtifacts.set("CLAUDE.md", "@AGENTS.md\n");

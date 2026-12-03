@@ -31,7 +31,8 @@
       { "name": "Write", "path": "file_path", "content": "content" },
       { "name": "Edit", "path": "file_path", "old": "old_string", "new": "new_string" },
       { "name": "NotebookEdit", "path": "notebook_path" }
-    ]
+    ],
+    "skill": { "name": "Skill", "skill": "skill" }
   },
   "skills": { "dir": ".claude/skills/<name>/SKILL.md", "frontmatter_required": ["name", "description"], "shared_agents_dir": false },
   "subagents": {

@@ -16,7 +16,7 @@
     ".claude/agents/harness-proposer.md": "sha256:1844f18cc6e0208f85a262d2abb443dd9bee1ba757fd3b6ce4d85bb852253a34",
     ".claude/agents/schema-inspector.md": "sha256:c99aabfba58549a399782efe779f5c8014bd57ae29da065b26bdb172614c2765",
     ".claude/agents/trace-auditor.md": "sha256:39cdf676745fed4cef21f6bc489228d49518017c2aa9cad9b6c1313ddac4415d",
-    ".claude/settings.json": "sha256:9b17d88f211552fc9f57ae119afecda3c950f4c29087b629e11518a90105a108",
+    ".claude/settings.json": "sha256:a74b32a51f6abe31b9b1cd9907d91fd89c389e37a35dfcaf34a73d644c01b478",
     ".claude/skills/gozster-domain/SKILL.md": "sha256:317e375191bc6260096009eafc7a1c5bb02909be1b0e3f15084ce6745c662edd",
     ".claude/skills/harness-bootstrap/SKILL.md": "sha256:a25deef5e2dbe6076e487a3d155a2178829955209c3c44a4df4da1b5e6057cbb",
     ".claude/skills/harness-tools/SKILL.md": "sha256:fc96fc6ae54dc1a3a1e0e8e32cb27bb0adf1fb1489598fde1d7c376cd5452f19",
