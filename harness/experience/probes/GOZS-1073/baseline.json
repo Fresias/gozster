@@ -1,0 +1,27 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mx7ilg65",
+  "probe_cmd": "npx vitest run src/__tests__/deploy-dev-workflow.spec.ts",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 3057,
+  "tests": {
+    "src/__tests__/deploy-dev-workflow.spec.ts::deploy-dev.yml (migraciones Supabase en develop) se dispara en push a develop filtrado por paths y por workflow_dispatch": "passed",
+    "src/__tests__/deploy-dev-workflow.spec.ts::deploy-dev.yml (migraciones Supabase en develop) nunca cancela migraciones en curso y usa el environment develop": "passed",
+    "src/__tests__/deploy-dev-workflow.spec.ts::deploy-dev.yml (migraciones Supabase en develop) se omite si DEV_MIGRATIONS_ENABLED no es true (salvo ejecución manual)": "passed",
+    "src/__tests__/deploy-dev-workflow.spec.ts::deploy-dev.yml (migraciones Supabase en develop) aplica migraciones y luego verifica cero pendientes": "passed",
+    "src/__tests__/deploy-dev-workflow.spec.ts::deploy-dev.yml (migraciones Supabase en develop) ofrece input opcional include_all (default false) solo para workflow_dispatch": "failed",
+    "src/__tests__/deploy-dev-workflow.spec.ts::deploy-dev.yml (migraciones Supabase en develop) no contiene URLs ni secretos reales": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-03T12:12:08.833Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ❯  unit  src/__tests__/deploy-dev-workflow.spec.ts (6 tests | 1 failed) 7ms\n   ✓ deploy-dev.yml (migraciones Supabase en develop) > se dispara en push a develop filtrado por paths y por workflow_dispatch 1ms\n   ✓ deploy-dev.yml (migraciones Supabase en develop) > nunca cancela migraciones en curso y usa el environment develop 0ms\n   ✓ deploy-dev.yml (migraciones Supabase en develop) > se omite si DEV_MIGRATIONS_ENABLED no es true (salvo ejecución manual) 0ms\n   ✓ deploy-dev.yml (migraciones Supabase en develop) > aplica migraciones y luego verifica cero pendientes 0ms\n   × deploy-dev.yml (migraciones Supabase en develop) > ofrece input opcional include_all (default false) solo para workflow_dispatch 5ms\n     → expected 'name: Deploy Dev Migrations\\n\\non:\\n …' to match /include_all:[\\s\\S]*?default: false/\n   ✓ deploy-dev.yml (migraciones Supabase en develop) > no contiene URLs ni secretos reales 0ms\n\n Test Files  1 failed (1)\n      Tests  1 failed | 5 passed (6)\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run src/__tests__/deploy-dev-workflow.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-baseline-mx7ilhcc.json\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL   unit  src/__tests__/deploy-dev-workflow.spec.ts > deploy-dev.yml (migraciones Supabase en develop) > ofrece input opcional include_all (default false) solo para workflow_dispatch\nAssertionError: expected 'name: Deploy Dev Migrations\\n\\non:\\n …' to match /include_all:[\\s\\S]*?default: false/\n\n- Expected: \n/include_all:[\\s\\S]*?default: false/\n\n+ Received: \n\"name: Deploy Dev Migrations\n\non:\n  push:\n    branches: [develop]\n    paths:\n      - \\\"supabase/migrations/**\\\"\n      - \\\"scripts/check-supabase-migrations.mjs\\\"\n      - \\\".github/workflows/deploy-dev.yml\\\"\n  workflow_dispatch:\n    inputs:\n      apply_migrations:\n        description: \\\"Aplicar migraciones pendientes con supabase db push antes de verificar\\\"\n        type: boolean\n        default: tr",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
