@@ -1209,20 +1209,9 @@ export function useLiveWorkout() {
     }
     const ejId = ej?.ejercicio_id ?? editingSet.exerciseId;
     const prevPesos = (ultimaVez[ejId]?.series ?? []).map((s) => s.peso_kg);
-    const seriesHoyValidas = (ej?.series ?? []).filter(
-      (s) =>
-        s.completada &&
-        !s.atipica &&
-        !isWarmup(s.set_type) &&
-        s.numero_serie !== editingSet.setNumber &&
-        typeof s.peso_kg === "number" &&
-        s.peso_kg > 0 &&
-        s.reps_hechas >= 1,
-    );
     const rmHistorico = calcular1RMHistorico({
       ultimaVez: ultimaVez[ejId],
       marcas: marcas[ejId],
-      series: seriesHoyValidas,
     });
     const rpeObjetivo = ej ? obtenerRpeExplicitoParaSerie(ej, editingSet.setNumber) : null;
     const evalRes = evaluarPlausibilidadSerie({
@@ -1253,7 +1242,7 @@ export function useLiveWorkout() {
     const resultado = !esAtipica && ej ? esNuevoRecord(serieCandidata, marcas[ejId] ?? null) : null;
 
     editCompletedSet(exerciseId, setNumber, pesoKg, reps, esAtipica);
-    if (!esAtipica) {
+    if (!esAtipica && (marcas[ejId] || ultimaVez[ejId])) {
       registrarSerieEnMarcas(ejId, serieCandidata);
     }
 
