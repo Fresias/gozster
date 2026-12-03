@@ -16,6 +16,10 @@ import {
   estimarPesoParaReps,
 } from "@/lib/strength-metrics";
 import { avisoMolestiaPara, ejercicioBloqueado } from "@/lib/athlete/molestias";
+import {
+  MAX_DURACION_SESION_MIN,
+  calcularDuracionMinutos,
+} from "@/lib/athlete/sesion-vigencia";
 import type { RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
 import { haySenal, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { esperarConTope, SOFT_TIMEOUT_CIERRE_MS } from "@/lib/athlete/soft-timeout";
@@ -318,6 +322,7 @@ export function useLiveWorkout() {
     volverAlInicio,
     marcarDiaCompletado,
     sesionesCompletadas,
+    historialSesiones,
     ultimaVez,
     cargandoUltimaVez,
     cargarUltimaVez,
@@ -1323,6 +1328,17 @@ export function useLiveWorkout() {
 
   const isAllWorkoutCompleted = completedSetsCount === totalSets && totalSets > 0;
 
+  const duracionGuardadaHistorial = historialSesiones?.find(
+    (h) => h.sesion.id === currentSession.id,
+  )?.sesion.duracion_minutos;
+  const duracionCierreMinutos =
+    typeof duracionGuardadaHistorial === "number" && Number.isFinite(duracionGuardadaHistorial)
+      ? Math.min(MAX_DURACION_SESION_MIN, Math.max(1, Math.round(duracionGuardadaHistorial)))
+      : (calcularDuracionMinutos(
+          sessionStartedAt ?? sessionStartTimeRef.current,
+          currentSession,
+        ) ?? 1);
+
   return {
     currentSession,
     rpeValidationError,
@@ -1365,6 +1381,7 @@ export function useLiveWorkout() {
     volverAlInicio,
     marcarDiaCompletado,
     sesionesCompletadas,
+    historialSesiones,
     ultimaVez,
     cargandoUltimaVez,
     cargarUltimaVez,
@@ -1418,6 +1435,7 @@ export function useLiveWorkout() {
     setShowCelebrationModal,
     sessionPRs,
     sessionStartTimeRef,
+    duracionCierreMinutos,
     videoExercise,
     setVideoExercise,
     notesExercise,

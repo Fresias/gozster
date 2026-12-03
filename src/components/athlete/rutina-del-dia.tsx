@@ -3,6 +3,7 @@
 import * as React from "react";
 import { type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
+import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import {
   NOMBRE_PREFERIDO_MAX_LEN,
   nombreParaSaludo,
@@ -39,13 +40,6 @@ import {
 } from "@/components/athlete/use-live-workout";
 
 const formatAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
-
-function formatMmSs(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
 
 function formatEjercicioMeta(ej: LiveWorkoutExercise): string {
   const totalSeries = ej.series.length;
@@ -111,7 +105,7 @@ export function RutinaDelDia() {
     showCelebrationModal,
     setShowCelebrationModal,
     sessionPRs,
-    sessionStartTimeRef,
+    duracionCierreMinutos,
     sessionStartedAt,
     painModalData,
     setPainModalData,
@@ -459,7 +453,7 @@ export function RutinaDelDia() {
             {(sessionStartedAt !== null || completedSetsCount > 0) && (
               <span className="a-chip a-line a-t-label" data-testid="session-elapsed-chip">
                 <Timer width={12} height={12} className="a-i" />
-                <span>{formatMmSs(elapsedSec)}</span>
+                <span>{formatearCronometroSesion(elapsedSec)}</span>
               </span>
             )}
           </div>
@@ -787,12 +781,7 @@ export function RutinaDelDia() {
         tonelajeKg={totalVolumeKg}
         seriesCompletadas={completedSetsCount}
         totalSeries={totalSets}
-        duracionMinutos={Math.max(
-          1,
-          Math.round(
-            (Date.now() - (sessionStartedAt ?? sessionStartTimeRef.current)) / 60000,
-          ),
-        )}
+        duracionMinutos={duracionCierreMinutos}
         rachaDias={Math.max(1, (sesionesCompletadas?.length || 0) + 1)}
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
         metaDiasSemana={planAlumno?.dias?.length || 3}

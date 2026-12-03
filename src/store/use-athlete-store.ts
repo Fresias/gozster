@@ -30,7 +30,24 @@ import {
   type SesionFechaResumen,
 } from "@/services/alumnos-service";
 import { esFechaEnSemanaActual } from "@/lib/athlete-dias";
+import {
+  MAX_ANTIGUEDAD_SESION_MS,
+  MAX_DURACION_SESION_MIN,
+  acotarDuracionParaPersistir,
+  calcularDuracionMinutos,
+  esSesionEnCursoVigente,
+  formatearCronometroSesion,
+} from "@/lib/athlete/sesion-vigencia";
 import { claveDia } from "@/lib/clases";
+
+export {
+  MAX_ANTIGUEDAD_SESION_MS,
+  MAX_DURACION_SESION_MIN,
+  acotarDuracionParaPersistir,
+  calcularDuracionMinutos,
+  esSesionEnCursoVigente,
+  formatearCronometroSesion,
+};
 import type {
   NivelVistaAlumno,
   AlumnoCuestionarioInicial,
@@ -888,39 +905,6 @@ function resolverAlumnoIdParaEscritura(
     "";
   const trimmed = candidato.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function calcularDuracionMinutos(
-  sessionStartedAt: number | null | undefined,
-  session: LiveWorkoutSession,
-  endedAt: number = Date.now(),
-): number | null {
-  let startMs =
-    typeof sessionStartedAt === "number" &&
-    Number.isFinite(sessionStartedAt) &&
-    sessionStartedAt > 0
-      ? sessionStartedAt
-      : null;
-
-  if (startMs === null) {
-    let earliestCompleted = Infinity;
-    for (const ej of session.ejercicios) {
-      for (const s of ej.series) {
-        if (!s.completada || !s.completedAt) continue;
-        const ms = Date.parse(s.completedAt);
-        if (Number.isFinite(ms) && ms > 0 && ms < earliestCompleted) {
-          earliestCompleted = ms;
-        }
-      }
-    }
-    if (Number.isFinite(earliestCompleted)) {
-      startMs = earliestCompleted;
-    }
-  }
-
-  if (startMs === null) return null;
-  const elapsedMinutes = Math.round(Math.max(0, endedAt - startMs) / 60_000);
-  return Math.max(1, elapsedMinutes);
 }
 
 function construirOpcionesSubidaVideo(
@@ -2725,10 +2709,12 @@ export const useAthleteStore = create<AthleteStoreState>()(
           const duracionPrevia =
             state.historialSesiones.find((h) => h.sesion.id === session.id)?.sesion.duracion_minutos ??
             null;
-          const duracionMinutos =
+          // GOZS-1065: acota también duraciones históricas/encoladas (CHECK DB [0, 480] → 23514).
+          const duracionMinutos = acotarDuracionParaPersistir(
             state.sessionStartedAt === null && duracionPrevia !== null
               ? duracionPrevia
-              : (calcularDuracionMinutos(state.sessionStartedAt, session) ?? duracionPrevia);
+              : (calcularDuracionMinutos(state.sessionStartedAt, session) ?? duracionPrevia),
+          );
 
           // Aplanar todas las series respetando el tipo_serie del plan si la serie no lo trae
           const allSets = session.ejercicios.flatMap((e) =>
@@ -3130,7 +3116,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
               studentId &&
                 prev.studentId === studentId &&
                 esUuid(prev.id) &&
-                !get().sesionesCompletadas.some((s) => s.id === prev.id),
+                !get().sesionesCompletadas.some((s) => s.id === prev.id) &&
+                esSesionEnCursoVigente(prev, get().sessionStartedAt),
             );
             const diaPerteneceAlPlan = diasDelPlan.some((d) => d.id === prev.dia_id);
             const tieneSeriesCompletadas = prev.ejercicios.some((ej) =>
@@ -3163,7 +3150,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
                         currentSession: {
                           id: nuevoUuid(),
                           nombre_rutina: "",
-                          fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
+                          fecha: claveDia(new Date()),
                           ejercicios: [],
                           studentName: alumnoReal.nombre_completo || "",
                           studentId: alumnoReal.id,
@@ -3319,7 +3306,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
           prev.studentId === student.id &&
           prev.dia_id === selectedDia.id &&
           esUuid(prev.id) &&
-          !sesionYaCerrada;
+          !sesionYaCerrada &&
+          esSesionEnCursoVigente(prev, get().sessionStartedAt);
 
         const hasCompletedSets =
           esMismaSesionEnCurso &&
@@ -3328,7 +3316,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
         const newSession: LiveWorkoutSession = {
           id: esMismaSesionEnCurso ? prev.id : nuevoUuid(),
           nombre_rutina: `${student.nombre_completo}: ${selectedDia.nombre}`,
-          fecha: new Date().toISOString().split("T")[0] || "2026-10-16",
+          fecha: esMismaSesionEnCurso && prev.fecha ? prev.fecha : claveDia(new Date()),
           ejercicios: hasCompletedSets
             ? sincronizarUsaBarra(prev.ejercicios, sortedExercises)
             : sortedExercises,

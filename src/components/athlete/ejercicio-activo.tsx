@@ -35,6 +35,7 @@ import { calcularSeriesAproximacion, esEjercicioAislamiento } from "@/lib/aproxi
 import { formatearCarga, formatearFechaCorta, serieDeReferencia } from "@/lib/historial-ejercicio";
 import { motivoSugerencia, partesTitulo } from "@/lib/sugerencia-carga";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import { calcularProgresoVueltasSuperserie } from "@/lib/superserie-vueltas";
 import {
   useLiveWorkout,
@@ -133,7 +134,7 @@ export function EjercicioActivo() {
     setOptimisticBanner,
     uniLogs,
     sessionPRs,
-    sessionStartTimeRef,
+    duracionCierreMinutos,
     sessionStartedAt,
     syncError,
     clearSyncError,
@@ -205,7 +206,9 @@ export function EjercicioActivo() {
   const [barraKg, setBarraKg] = React.useState(20);
   const [pesoDraft, setPesoDraft] = React.useState<string | null>(null);
   const [barraDraft, setBarraDraft] = React.useState<string | null>(null);
-  const [segundos, setSegundos] = React.useState(0);
+  const [segundos, setSegundos] = React.useState<number>(() =>
+    sessionStartedAt ? Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)) : 0,
+  );
   const [uniSplit, setUniSplit] = React.useState(false);
   const [uniIzqKg, setUniIzqKg] = React.useState<number>(0);
   const [uniIzqReps, setUniIzqReps] = React.useState<number>(10);
@@ -261,9 +264,15 @@ export function EjercicioActivo() {
 
   // Cronómetro de sesión.
   React.useEffect(() => {
-    if (!sessionStartedAt) return;
-    const id = setInterval(() => setSegundos(Math.floor((Date.now() - sessionStartedAt) / 1000)), 1000);
-    setSegundos(Math.floor((Date.now() - sessionStartedAt) / 1000));
+    if (!sessionStartedAt) {
+      setSegundos(0);
+      return;
+    }
+    const update = () => {
+      setSegundos(Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)));
+    };
+    update();
+    const id = setInterval(update, 1000);
     return () => clearInterval(id);
   }, [sessionStartedAt]);
 
@@ -455,8 +464,8 @@ export function EjercicioActivo() {
                   </span>
                 )}
                 {sessionStartedAt ? (
-                  <span className="a-chip a-line a-t-label">
-                    <Timer width={12} height={12} className="a-i" /> {mmss(segundos)}
+                  <span className="a-chip a-line a-t-label" data-testid="session-elapsed-chip">
+                    <Timer width={12} height={12} className="a-i" /> {formatearCronometroSesion(segundos)}
                   </span>
                 ) : null}
               </div>
@@ -1958,10 +1967,7 @@ export function EjercicioActivo() {
         tonelajeKg={totalVolumeKg}
         seriesCompletadas={completedSetsCount}
         totalSeries={totalSets}
-        duracionMinutos={Math.max(
-          1,
-          Math.round((Date.now() - (sessionStartedAt ?? sessionStartTimeRef.current)) / 60000),
-        )}
+        duracionMinutos={duracionCierreMinutos}
         rachaDias={Math.max(1, (sesionesCompletadas?.length || 0) + 1)}
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
         metaDiasSemana={planAlumno?.dias?.length || 3}
