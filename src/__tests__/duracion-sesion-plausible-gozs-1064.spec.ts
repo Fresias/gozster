@@ -11,7 +11,7 @@ import { escanearTexto } from "../../scripts/privacy-guard.mjs";
 // 2) Migración append-only e idempotente.
 // 3) Verificación PGlite del bloque SQL idempotente de purga para entorno DEV.
 
-const MIGRATION_FILE = "20261202190000_duracion_sesion_plausible.sql";
+const MIGRATION_FILE = "20261202210000_duracion_sesion_plausible.sql";
 const MIGRATION_SQL = fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRATION_FILE), "utf-8");
 
 /** Bloque SQL puntual e idempotente para purgar en DEV sesiones anómalas (>480 min) o EN_CURSO huérfanas (>12 h). */
