@@ -1707,7 +1707,7 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         `SELECT * FROM public.reclamar_push_pendientes(1)`,
       );
       expect(lote1.rows).toHaveLength(1);
-      expect(Object.keys(lote1.rows[0]!).sort()).toEqual(["destinatario_id", "id", "tipo"]);
+      expect(Object.keys(lote1.rows[0]!).sort()).toEqual(["cierre_automatico", "destinatario_id", "id", "tipo"]); // GOZS-1075
       expect(lote1.rows[0]!.destinatario_id).toBe(C1);
       expect(lote1.rows[0]!.tipo).toBe("SESION_COMPLETADA");
 

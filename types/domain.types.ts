@@ -160,6 +160,7 @@ type RefinedTables = Omit<
       clase_id?: string | null;
       estado?: "EN_CURSO" | "COMPLETADA";
       finalizada_at?: string | null;
+      cierre_automatico?: boolean;
     }
   >;
   registro_series: RefineTable<
