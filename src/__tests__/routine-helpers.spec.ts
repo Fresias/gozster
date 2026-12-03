@@ -22,8 +22,8 @@ describe("routine-helpers (Ponytail & Karpathy)", () => {
       expect(parseDefaultReps("4x10", 1)).toBe(10);
     });
 
-    it("NxM con rango mantiene la regla del rango (máximo con barra)", () => {
-      expect(parseDefaultReps("4x8/12", 1)).toBe(12);
+    it("NxM con rango mantiene la regla del rango (piso con barra, GH #794)", () => {
+      expect(parseDefaultReps("4x8/12", 1)).toBe(8);
       expect(parseDefaultReps("4x0", 1)).toBe(10);
     });
 
@@ -46,17 +46,17 @@ describe("routine-helpers (Ponytail & Karpathy)", () => {
       expect(parseDefaultReps("10-8-6-4", 4)).toBe(4);
     });
 
-    it("interpreta notación de rango con barra '8/12' retornando el target máximo (12)", () => {
-      expect(parseDefaultReps("8/12", 1)).toBe(12);
-      expect(parseDefaultReps("10/12", 1)).toBe(12);
+    it("interpreta notación de rango con barra '8/12' retornando el piso del rango (8, GH #794)", () => {
+      expect(parseDefaultReps("8/12", 1)).toBe(8);
+      expect(parseDefaultReps("10/12", 1)).toBe(10);
     });
 
-    it("soporta variantes con espacios tipo '8 / 12' y '10/15' retornando el máximo (GOZS-364)", () => {
-      expect(parseDefaultReps("8 / 12", 1)).toBe(12);
-      expect(parseDefaultReps("8/ 12", 1)).toBe(12);
-      expect(parseDefaultReps("8 /12", 1)).toBe(12);
-      expect(parseDefaultReps("10/15", 1)).toBe(15);
-      expect(parseDefaultReps("10 / 15", 1)).toBe(15);
+    it("soporta variantes con espacios tipo '8 / 12' y '10/15' retornando el piso (GOZS-364 / GH #794)", () => {
+      expect(parseDefaultReps("8 / 12", 1)).toBe(8);
+      expect(parseDefaultReps("8/ 12", 1)).toBe(8);
+      expect(parseDefaultReps("8 /12", 1)).toBe(8);
+      expect(parseDefaultReps("10/15", 1)).toBe(10);
+      expect(parseDefaultReps("10 / 15", 1)).toBe(10);
     });
 
     it("parsea rangos como '4 a 6' o '8-10'", () => {

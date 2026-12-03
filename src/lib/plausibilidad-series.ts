@@ -1,5 +1,9 @@
-// Guardas de plausibilidad en registro de series (peso/reps/RPE) en app móvil (GOZS-200).
+// Guardas de plausibilidad en registro de series (peso/reps/RPE) en app móvil (GOZS-200 / GH #794).
 // Previene que typos (200 en vez de 20, 1e3, comas, etc.) contaminen volumen, 1RM, récords y alertas.
+
+import { calcular1RMSerie, estimarPesoParaReps } from "@/lib/strength-metrics";
+
+export type ZonaPlausibilidad = "salto_grande" | "typo";
 
 export interface EntradaSerieRaw {
   peso: string | number;
@@ -24,12 +28,17 @@ export type ResultadoPlausibilidad =
       reps: number;
       rpe: number | null;
       ultimoPeso: number;
+      encabezado?: string;
       mensaje: string;
+      zona: ZonaPlausibilidad;
+      esAtipicaAlConfirmar: boolean;
     };
 
 export interface EvaluacionPlausibilidadParams extends EntradaSerieRaw {
   historialPesos?: number[];
   ultimoPeso?: number | null;
+  rmHistorico?: number | null;
+  rpeObjetivo?: number | null;
   musculos?: string[] | string | null;
   nombreEjercicio?: string;
 }
@@ -80,15 +89,82 @@ export function esGrupoMuscularPequeno(musculos?: string[] | string | null, nomb
   return ["bicep", "hombro", "deltoid", "antebrazo"].some((m) => texto.includes(m));
 }
 
-// Función pura principal (< 40 líneas): evalúa topes duros, historial y atipicidad.
+function formatearPesoConfirmacion(peso: number): string {
+  return Number.isInteger(peso) ? String(peso) : String(Number(peso.toFixed(2)));
+}
+
+// Función pura principal: evalúa topes duros, 3 zonas por 1RM histórico y atipicidad.
 export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams): ResultadoPlausibilidad {
   const norm = normalizarEntradaSerie(params.peso, params.reps, params.rpe);
   if (!norm.valido) return { estado: "bloqueado", error: norm.error! };
   const { peso: p, reps: r, rpe: rp } = norm as { peso: number; reps: number; rpe: number | null };
 
+  const historial = (params.historialPesos ?? []).filter((w) => w >= 0);
+  const rmHistorico =
+    typeof params.rmHistorico === "number" && Number.isFinite(params.rmHistorico) && params.rmHistorico > 0
+      ? params.rmHistorico
+      : null;
+
+  // Evaluación en 3 zonas basada en 1RM histórico (GH #794)
+  if (rmHistorico !== null) {
+    // Tope duro alineado al CHECK de DB (<= 1000 kg) para que typos ×10 como 750 kg × 10 caigan en Zona 3 con "¡EPA!" y no bloqueen en 500 kg.
+    if (p > 1000) {
+      return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope máximo de 1000 kg.` };
+    }
+    const repsBase = Math.max(1, r);
+    const rmSerie = calcular1RMSerie(p, r);
+    const estimadoRedondeado = estimarPesoParaReps(rmHistorico, repsBase, {
+      rpeObjetivo: params.rpeObjetivo,
+    });
+    const pesoEstimadoParaReps =
+      estimadoRedondeado > 0 ? estimadoRedondeado : rmHistorico / (1 + repsBase / 30);
+
+    const ratioRm = rmSerie / rmHistorico;
+    const ratioPeso = pesoEstimadoParaReps > 0 ? p / pesoEstimadoParaReps : 0;
+    const deltaPeso = p - pesoEstimadoParaReps;
+    const ult = params.ultimoPeso ?? historial[historial.length - 1] ?? pesoEstimadoParaReps;
+    const mensaje = `${formatearPesoConfirmacion(p)}kg x ${r}, ¿Lo confirmás como marca real?`;
+
+    // Zona 3 — Typo evidente (ratio 1RM >= 2.0, typo ×10 o typo ×0.1) -> confirma con atipica = true
+    const esZona3 =
+      ratioRm >= 2.0 ||
+      (pesoEstimadoParaReps > 0 && ratioPeso >= 8.5) ||
+      (p > 0 && pesoEstimadoParaReps > 0 && ratioPeso <= 0.15);
+    if (esZona3) {
+      return {
+        estado: "requiere_confirmacion",
+        peso: p,
+        reps: r,
+        rpe: rp,
+        ultimoPeso: ult,
+        encabezado: "¡EPA! ¿Se te escapó un número?",
+        mensaje,
+        zona: "typo",
+        esAtipicaAlConfirmar: true,
+      };
+    }
+
+    // Zona 2 — Salto grande (1.30 < ratio 1RM < 2.0 y delta >= 10 kg) -> confirma con atipica = false + PR
+    const esZona2 = ratioRm > 1.3 && ratioRm < 2.0 && deltaPeso >= 10;
+    if (esZona2) {
+      return {
+        estado: "requiere_confirmacion",
+        peso: p,
+        reps: r,
+        rpe: rp,
+        ultimoPeso: ult,
+        mensaje,
+        zona: "salto_grande",
+        esAtipicaAlConfirmar: false,
+      };
+    }
+
+    // Zona 1 — PR normal / plausible -> guarda directo sin cartel
+    return { estado: "valido", peso: p, reps: r, rpe: rp };
+  }
+
   if (p > 500) return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope máximo de 500 kg.` };
 
-  const historial = (params.historialPesos ?? []).filter((w) => w >= 0);
   if (historial.length === 0) {
     if (esGrupoMuscularPequeno(params.musculos, params.nombreEjercicio) && p > 60) {
       return { estado: "bloqueado", error: `El peso (${p} kg) supera el tope de 60 kg para bíceps/hombro/antebrazo.` };
@@ -108,7 +184,10 @@ export function evaluarPlausibilidadSerie(params: EvaluacionPlausibilidadParams)
         reps: r,
         rpe: rp,
         ultimoPeso: ult,
+        encabezado: "¡EPA! ¿Se te escapó un número?",
         mensaje: `¿Seguro? Tu último fue ${ult} kg`,
+        zona: "typo",
+        esAtipicaAlConfirmar: true,
       };
     }
   }

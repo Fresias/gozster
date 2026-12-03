@@ -150,11 +150,11 @@ describe("GOZS-873 · fixes visuales y funcionales v7 + M3", () => {
 
       const w1Hecha = { ...w1, completada: true };
       const w2Hecha = { ...w2, completada: true };
-      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1], n1, ref)).toEqual({ peso_kg: 55, reps_hechas: 12 });
+      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1], n1, ref)).toEqual({ peso_kg: 55 });
 
       const n1Hecha = { ...n1, peso_kg: 57.5, reps_hechas: 10, completada: true };
       const n2 = set(4, 55, 12);
-      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1Hecha, n2], n2, ref)).toEqual({ peso_kg: 57.5, reps_hechas: 10 });
+      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1Hecha, n2], n2, ref)).toEqual({ peso_kg: 57.5 });
     });
 
     it("Coach Studio: filtro Barra + chip en tarjeta + toggle en el modal que persiste usa_barra", () => {

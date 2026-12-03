@@ -32,6 +32,125 @@ export function calculateBrzycki1RM(peso: number, reps: number): number {
   return peso / denominator;
 }
 
+export interface SerieReferencia1RM {
+  peso_kg: number;
+  reps_hechas: number;
+  set_type?: string | null;
+  atipica?: boolean;
+  completada?: boolean;
+}
+
+export interface Historial1RMInput {
+  ultimaVez?: {
+    series?: ReadonlyArray<SerieReferencia1RM>;
+    sesiones?: ReadonlyArray<{ series: ReadonlyArray<SerieReferencia1RM> }>;
+  } | null;
+  marcas?: {
+    frontera?: ReadonlyArray<{ peso_kg: number; reps_hechas: number }>;
+  } | null;
+  series?: ReadonlyArray<SerieReferencia1RM>;
+}
+
+export interface OpcionesEstimarPeso {
+  rpeObjetivo?: number | null;
+  pasoKg?: number;
+}
+
+/**
+ * 1RM real de una serie (GH #794):
+ * - Si reps === 1, devuelve el peso exacto (100 kg × 1 = 100 kg, sin desvío de Epley).
+ * - Si reps > 1, aplica Epley: peso * (1 + reps / 30).
+ */
+export function calcular1RMSerie(pesoKg: number, reps: number): number {
+  if (!Number.isFinite(pesoKg) || !Number.isFinite(reps) || pesoKg <= 0 || reps < 1) {
+    return 0;
+  }
+  if (reps === 1) {
+    return pesoKg;
+  }
+  return calculateEpley1RM(pesoKg, reps);
+}
+
+function esWarmupTipo(setType?: string | null): boolean {
+  const t = (setType ?? "").toUpperCase();
+  return t === "W" || t === "WARMUP";
+}
+
+/**
+ * Calcula el máximo 1RM histórico de un ejercicio a partir de `ultimaVez`, `marcas` y series válidas.
+ * Excluye calentamiento (W/WARMUP), series atípicas, no completadas, peso <= 0 o reps < 1.
+ * Devuelve null si no hay registros previos válidos.
+ */
+export function calcular1RMHistorico(input: Historial1RMInput | null | undefined): number | null {
+  if (!input) return null;
+  let max1RM = 0;
+
+  const evaluarSerie = (s: SerieReferencia1RM) => {
+    if (s.completada === false || s.atipica || esWarmupTipo(s.set_type)) return;
+    if (!Number.isFinite(s.peso_kg) || !Number.isFinite(s.reps_hechas)) return;
+    if (s.peso_kg <= 0 || s.reps_hechas < 1) return;
+    const rm = calcular1RMSerie(s.peso_kg, s.reps_hechas);
+    if (rm > max1RM) max1RM = rm;
+  };
+
+  if (input.ultimaVez?.series) {
+    for (const s of input.ultimaVez.series) evaluarSerie(s);
+  }
+  if (input.ultimaVez?.sesiones) {
+    for (const sesion of input.ultimaVez.sesiones) {
+      for (const s of sesion.series) evaluarSerie(s);
+    }
+  }
+  if (input.marcas?.frontera) {
+    for (const f of input.marcas.frontera) {
+      evaluarSerie({ peso_kg: f.peso_kg, reps_hechas: f.reps_hechas });
+    }
+  }
+  if (input.series) {
+    for (const s of input.series) evaluarSerie(s);
+  }
+
+  return max1RM > 0 ? max1RM : null;
+}
+
+/**
+ * Función inversa de Epley con ajuste opcional por RPE objetivo (GH #794):
+ * - Solo cuando `rpeObjetivo` es un número explícito en [1, 10]: rir = max(0, 10 - rpeObjetivo).
+ * - Si `rpeObjetivo` es null/undefined: rir = 0 (repsEfectivas = targetReps).
+ * - Si repsEfectivas <= 1 -> oneRepMaxKg; si > 1 -> oneRepMaxKg / (1 + repsEfectivas / 30).
+ * - Redondeo práctico: pasoKg si se provee; si no, 2.5 kg para >= 20 kg, 1 kg para [10, 20) kg y 0.5 kg para < 10 kg.
+ */
+export function estimarPesoParaReps(
+  oneRepMaxKg: number,
+  targetReps: number,
+  opciones?: OpcionesEstimarPeso,
+): number {
+  if (!Number.isFinite(oneRepMaxKg) || oneRepMaxKg <= 0 || !Number.isFinite(targetReps) || targetReps < 1) {
+    return 0;
+  }
+
+  const rpe = opciones?.rpeObjetivo;
+  const rir =
+    typeof rpe === "number" && Number.isFinite(rpe) && rpe >= 1 && rpe <= 10
+      ? Math.max(0, 10 - rpe)
+      : 0;
+  const repsEfectivas = targetReps + rir;
+  const pesoBruto = repsEfectivas <= 1 ? oneRepMaxKg : oneRepMaxKg / (1 + repsEfectivas / 30);
+
+  const pasoExplicito = opciones?.pasoKg;
+  const paso =
+    typeof pasoExplicito === "number" && Number.isFinite(pasoExplicito) && pasoExplicito > 0
+      ? pasoExplicito
+      : pesoBruto >= 20
+        ? 2.5
+        : pesoBruto >= 10
+          ? 1
+          : 0.5;
+
+  const redondeado = Math.max(0, Math.round(pesoBruto / paso) * paso);
+  return Math.round(redondeado * 100) / 100;
+}
+
 /**
  * Cálculo de volumen total de un bloque:
  * Volumen = Series * Reps * Peso

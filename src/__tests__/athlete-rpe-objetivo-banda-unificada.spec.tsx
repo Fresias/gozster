@@ -138,10 +138,11 @@ describe("GOZS-1047 · Opción C — Banda de Objetivos Unificada para RPE objet
     expect(html).not.toContain("1RM estimado");
     expect(html).not.toContain("Calculadora de barra y discos");
 
-    // También en ejercicios con reps numéricas (sin {meta} duplicado), la banda sigue visible en Vista Normal
+    // También en ejercicios con reps numéricas (ahora muestran Obj: 8-12 en .a-goal-band, GH #794), la banda sigue visible en Vista Normal
     montarEstado(ejercicioBase({ rpe_objetivo: 8, repeticiones_objetivo: "8-12" }), "SIMPLE");
     const htmlNumerico = renderToStaticMarkup(<EjercicioActivo />);
-    expect(htmlNumerico).toContain('class="a-goal-band a-goal-single"');
+    expect(htmlNumerico).toContain('class="a-goal-band"');
+    expect(htmlNumerico).toContain("Obj: 8-12");
     expect(htmlNumerico).toContain('data-testid="input-rpe"');
     expect(htmlNumerico).not.toContain('data-testid="vista-tecnica"');
   });
@@ -184,8 +185,8 @@ describe("GOZS-1047 · Opción C — Banda de Objetivos Unificada para RPE objet
     expect(scTop2Col).toContain("Serie 1 de 2");
     expect(scTop2Col).not.toContain("OBJ. AL FALLO");
 
-    // Sin {meta}: 1 columna horizontal con .a-goal-single y etiqueta extendida "RPE objetivo · Coach"
-    montarEstado(ejercicioBase({ rpe_objetivo: 8, repeticiones_objetivo: "8-12" }), "SIMPLE");
+    // Sin {meta} (repeticiones_objetivo vacío): 1 columna horizontal con .a-goal-single y etiqueta extendida "RPE objetivo · Coach"
+    montarEstado(ejercicioBase({ rpe_objetivo: 8, repeticiones_objetivo: "" }), "SIMPLE");
     const html1Col = renderToStaticMarkup(<EjercicioActivo />);
 
     expect(html1Col).toContain('class="a-goal-band a-goal-single"');

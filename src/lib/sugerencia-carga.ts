@@ -4,9 +4,18 @@
 // la copia y la UI viven en components/athlete/sugerencia-carga.tsx.
 
 import { serieDeReferencia, type SesionHistorialEjercicio, type UltimaVezEjercicio } from "@/lib/historial-ejercicio";
+import { calcular1RMHistorico, estimarPesoParaReps } from "@/lib/strength-metrics";
+import { parseDefaultReps, parsePyramidSeriesCount } from "@/lib/routine-helpers";
 
 export type TipoSugerencia = "subir" | "repetir";
-export type MotivoSugerencia = "completo" | "incompleto" | "rpe-limite" | "mismo-peso" | "sostener" | "mas-reps";
+export type MotivoSugerencia =
+  | "completo"
+  | "incompleto"
+  | "rpe-limite"
+  | "mismo-peso"
+  | "sostener"
+  | "mas-reps"
+  | "ajuste-reps";
 
 // Recién tras 3 semanas (21 días) sosteniendo la misma carga se sugiere subir.
 export const DIAS_SOSTENER_CARGA = 21;
@@ -40,6 +49,8 @@ export interface Prescripcion {
   seriesPrescriptas: number; // cantidad de series de hoy
   musculosPrincipales: string[] | string | null; // del catálogo (ejercicios.musculos_principales)
   setType?: string | null; // tipo de la serie de hoy; DROPSET/D nunca progresa
+  rmHistorico?: number | null; // 1RM histórico calculado (si falta, se deriva de ultimaVez)
+  rpeObjetivo?: number | null; // RPE explícito prescripto por el coach (null/undefined => RIR = 0)
 }
 
 export interface SugerenciaCarga {
@@ -139,8 +150,28 @@ export function sugerirCarga(
     };
   }
 
-  // §2.3.1: sin objetivo numérico → repetir "mismo peso".
+  // §2.3.1: sin objetivo numérico → revisar pirámide (ej. "10-8-6") o repetir "mismo peso".
   if (!objetivo) {
+    if (!esPesoCorporal && parsePyramidSeriesCount(prescripcion.repeticionesObjetivo) !== null) {
+      const targetRepsPiramide = parseDefaultReps(prescripcion.repeticionesObjetivo, prescripcion.numeroSerie);
+      if (ref.reps_hechas !== targetRepsPiramide) {
+        const rmHistorico =
+          prescripcion.rmHistorico !== undefined
+            ? prescripcion.rmHistorico
+            : calcular1RMHistorico({ ultimaVez });
+        if (rmHistorico && rmHistorico > 0) {
+          return {
+            tipo: "repetir",
+            motivo: "ajuste-reps",
+            pesoSugerido: estimarPesoParaReps(rmHistorico, targetRepsPiramide, {
+              rpeObjetivo: prescripcion.rpeObjetivo,
+            }),
+            repsSugeridas: targetRepsPiramide,
+            esPesoCorporal: false,
+          };
+        }
+      }
+    }
     return {
       tipo: "repetir",
       motivo: "mismo-peso",
@@ -148,6 +179,35 @@ export function sugerirCarga(
       repsSugeridas: ref.reps_hechas,
       esPesoCorporal,
     };
+  }
+
+  // GH #794: si las reps prescriptas hoy representan un cambio claro de esquema/zona respecto a la última sesión
+  // (bajada >= 3 reps o subida >= 4 reps / >= 1.5×), estimar vía 1RM inverso. Sobrepasos o fallos leves bajo la
+  // misma prescripción (ej. +2 reps en 8-10 o -2 reps en 10) conservan la doble progresión y la regla de 21 días.
+  const maxRepsUltima = Math.max(...ultimaVez.series.map((s) => s.reps_hechas));
+  const bajadaClaraDeReps = ref.reps_hechas - objetivo.tope >= 3;
+  const subidaClaraDeReps =
+    maxRepsUltima > 0 &&
+    maxRepsUltima < objetivo.piso &&
+    (objetivo.piso - maxRepsUltima >= 4 || objetivo.piso / maxRepsUltima >= 1.5);
+  const cambioDeEsquema = !esPesoCorporal && (bajadaClaraDeReps || subidaClaraDeReps);
+  if (cambioDeEsquema) {
+    const rmHistorico =
+      prescripcion.rmHistorico !== undefined
+        ? prescripcion.rmHistorico
+        : calcular1RMHistorico({ ultimaVez });
+    if (rmHistorico && rmHistorico > 0) {
+      const targetReps = objetivo.piso;
+      return {
+        tipo: "repetir",
+        motivo: "ajuste-reps",
+        pesoSugerido: estimarPesoParaReps(rmHistorico, targetReps, {
+          rpeObjetivo: prescripcion.rpeObjetivo,
+        }),
+        repsSugeridas: targetReps,
+        esPesoCorporal: false,
+      };
+    }
   }
 
   // §2.3.2: completó todo = hizo todas las series, todas con reps ≥ tope y ninguna al límite de RPE.
@@ -236,7 +296,14 @@ export function formatearPeso(peso: number): string {
 // §2.6: título visible (no depende de la vista SIMPLE/TECNICA). El valor va aparte para la tipografía mono.
 export function partesTitulo(s: SugerenciaCarga): { prefijo: string; valor: string } {
   const porReps = s.esPesoCorporal || s.motivo === "mas-reps";
-  const prefijo = s.tipo === "repetir" ? "Repetí" : porReps ? "Probá" : "Subí a";
+  const prefijo =
+    s.motivo === "ajuste-reps"
+      ? "Estimado"
+      : s.tipo === "repetir"
+        ? "Repetí"
+        : porReps
+          ? "Probá"
+          : "Subí a";
   const valor = s.esPesoCorporal || (porReps && s.tipo === "subir") ? `${s.repsSugeridas} reps` : formatearPeso(s.pesoSugerido);
   return { prefijo, valor };
 }
@@ -263,5 +330,7 @@ export function motivoSugerencia(s: SugerenciaCarga, vista: "SIMPLE" | "TECNICA"
       return "Sostené esta carga hasta cumplir 3 semanas antes de subir.";
     case "mas-reps":
       return "Hace 3 semanas que hacés las mismas reps. Probá una más.";
+    case "ajuste-reps":
+      return "Ajustado por cambio de repeticiones según tu historial.";
   }
 }

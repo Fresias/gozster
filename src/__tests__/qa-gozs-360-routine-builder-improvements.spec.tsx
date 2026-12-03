@@ -281,9 +281,9 @@ describe("GOZS-360: Constructor de Rutinas (Parser Piramidal, Rango, Dropset, Pr
       expect(range).toEqual({ isRange: true, min: 8, max: 12 });
     });
 
-    it("en la app, parseDefaultReps toma el valor máximo (12) por defecto", () => {
-      expect(parseDefaultReps("8/12", 1)).toBe(12);
-      expect(parseDefaultReps("10/12", 1)).toBe(12);
+    it("en la app, parseDefaultReps toma el piso del rango por defecto (GH #794)", () => {
+      expect(parseDefaultReps("8/12", 1)).toBe(8);
+      expect(parseDefaultReps("10/12", 1)).toBe(10);
     });
   });
 
