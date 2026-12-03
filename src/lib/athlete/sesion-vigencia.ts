@@ -1,8 +1,11 @@
 import { claveDia } from "@/lib/clases";
 import { esUuid } from "@/lib/athlete/uuid";
 
-/** Antigüedad máxima (12 h) para retomar una sesión en curso persistida en cliente. */
-export const MAX_ANTIGUEDAD_SESION_MS = 12 * 60 * 60 * 1000;
+/**
+ * Inactividad máxima (3 h) de una sesión en curso, medida contra su última actividad
+ * (`completedAt` más reciente; sin series, `sessionStartedAt`). GH #808 Parte 1.
+ */
+export const MAX_INACTIVIDAD_SESION_MS = 3 * 60 * 60 * 1000;
 
 /** Duración máxima plausible (6 h = 360 min) en cliente (compatible con CHECK DB <= 480). */
 export const MAX_DURACION_SESION_MIN = 360;
@@ -50,8 +53,9 @@ function normalizarClaveFechaSesion(fecha: string | null | undefined): string | 
 
 /**
  * Determina si una sesión en curso persistida en `localStorage` sigue vigente para retomarse:
- * caduca si pertenece a un día calendario anterior (zona AR vía `claveDia`) o supera 12 h
- * desde su inicio (`sessionStartedAt` o `completedAt` más temprano; fallback a `session.fecha`).
+ * vence tras `MAX_INACTIVIDAD_SESION_MS` (3 h) sin actividad, contada desde la última serie
+ * completada (o `sessionStartedAt` si aún no hay ninguna). Cruzar la medianoche AR no la vence.
+ * Sin ningún timestamp (sesión preparada sin series) recurre a `session.fecha` contra el día AR.
  */
 export function esSesionEnCursoVigente(
   session: SesionParaTiempo | null | undefined,
@@ -59,7 +63,6 @@ export function esSesionEnCursoVigente(
   ahoraMs: number = Date.now(),
 ): boolean {
   if (!session) return false;
-  const hoyAr = claveDia(new Date(ahoraMs));
 
   const startedMs =
     typeof sessionStartedAt === "number" &&
@@ -68,20 +71,13 @@ export function esSesionEnCursoVigente(
       ? sessionStartedAt
       : null;
 
-  const { earliestMs } = obtenerRangoSeriesCompletadasMs(session);
-  const inicioMs =
-    startedMs !== null && earliestMs !== null
-      ? Math.min(startedMs, earliestMs)
-      : (startedMs ?? earliestMs);
-
-  if (inicioMs !== null) {
-    if (claveDia(new Date(inicioMs)) < hoyAr) return false;
-    if (ahoraMs - inicioMs > MAX_ANTIGUEDAD_SESION_MS) return false;
-    return true;
+  const ultimaActividadMs = obtenerRangoSeriesCompletadasMs(session).latestMs ?? startedMs;
+  if (ultimaActividadMs !== null) {
+    return ahoraMs - ultimaActividadMs < MAX_INACTIVIDAD_SESION_MS;
   }
 
   const fechaClave = normalizarClaveFechaSesion(session.fecha);
-  if (fechaClave !== null && fechaClave < hoyAr) {
+  if (fechaClave !== null && fechaClave < claveDia(new Date(ahoraMs))) {
     return false;
   }
 
@@ -97,20 +93,22 @@ export function esSesionEnCursoVigente(
  * terminó en un bug (GH #769, #775, #787, #790).
  *
  *   VACIA ──empezarDia──▶ PREPARADA ──1ª serie──▶ EN_CURSO ──marcarDiaCompletado──▶ CERRADA
- *                          │                        │
- *                          └──── otro día AR / > 12 h ────▶ CADUCADA (se descarta en cliente;
- *                                                            no se cierra en servidor)
+ *     ▲                    │                        │                                  ▲
+ *     └─ ≥ 3 h sin series ─┘                        └─ ≥ 3 h sin series ─▶ PARA_CERRAR ─┘
+ *                                                       (cierre automático con lo registrado)
  *
- * - `VACIA`: no es una sesión retomable de este alumno (sesión por defecto, otro alumno o id no UUID).
+ * - `VACIA`: no es una sesión retomable de este alumno (sesión por defecto, otro alumno, id no UUID
+ *   o sesión preparada sin series que venció: se descarta en silencio, sin fila en DB).
  * - `CERRADA`: ya figura en `sesionesCompletadas`; reabrir el día crea una sesión nueva.
- * - `CADUCADA`: abierta pero vencida según `esSesionEnCursoVigente`.
+ * - `PARA_CERRAR`: con series hechas pero ≥ 3 h sin actividad; el cliente la cierra automáticamente
+ *   (`datosCierreAutomatico`) con `cierre_automatico = true` (GH #808).
  * - `PREPARADA`: abierta y vigente, sin series hechas (el cronómetro no corre).
  * - `EN_CURSO`: abierta y vigente con al menos una serie hecha.
  *
  * La pertenencia del día al plan activo (sesión "huérfana" tras un cambio de plan) no es parte
  * del estado: la decide cada consumidor porque depende del plan cargado.
  */
-export type EstadoSesionLocal = "VACIA" | "CERRADA" | "CADUCADA" | "PREPARADA" | "EN_CURSO";
+export type EstadoSesionLocal = "VACIA" | "CERRADA" | "PARA_CERRAR" | "PREPARADA" | "EN_CURSO";
 
 export interface DerivarEstadoSesionInput {
   session:
@@ -137,11 +135,39 @@ export function derivarEstadoSesionLocal(input: DerivarEstadoSesionInput): Estad
   if (session.id && (input.sesionesCompletadas ?? []).some((s) => s.id === session.id)) {
     return "CERRADA";
   }
-  if (!esSesionEnCursoVigente(session, input.sessionStartedAt, input.ahoraMs)) return "CADUCADA";
   const tieneSeriesHechas = (session.ejercicios ?? []).some((ej) =>
     (ej.series ?? []).some((s) => s.completada),
   );
+  if (!esSesionEnCursoVigente(session, input.sessionStartedAt, input.ahoraMs)) {
+    return tieneSeriesHechas ? "PARA_CERRAR" : "VACIA";
+  }
   return tieneSeriesHechas ? "EN_CURSO" : "PREPARADA";
+}
+
+/**
+ * Datos del cierre automático de una sesión `PARA_CERRAR` (GH #808): `finalizadaAt` es la
+ * última serie completada (no "ahora") y `duracionMinutos` el lapso primera → última serie,
+ * acotado a `MAX_DURACION_SESION_MIN` (con una sola serie, `0`). Sin `completedAt` en las
+ * series recurre a `sessionStartedAt`.
+ */
+export function datosCierreAutomatico(
+  session: SesionParaTiempo,
+  sessionStartedAt: number | null | undefined,
+): { finalizadaAt: string; duracionMinutos: number } {
+  const startedMs =
+    typeof sessionStartedAt === "number" &&
+    Number.isFinite(sessionStartedAt) &&
+    sessionStartedAt > 0
+      ? sessionStartedAt
+      : null;
+  const { earliestMs, latestMs } = obtenerRangoSeriesCompletadasMs(session);
+  const finMs = latestMs ?? startedMs ?? Date.now();
+  const inicioMs = earliestMs ?? finMs;
+  const duracionMinutos = Math.min(
+    MAX_DURACION_SESION_MIN,
+    Math.max(0, Math.round((finMs - inicioMs) / 60_000)),
+  );
+  return { finalizadaAt: new Date(finMs).toISOString(), duracionMinutos };
 }
 
 /** `PREPARADA` o `EN_CURSO`: la sesión local se puede retomar tal cual. */

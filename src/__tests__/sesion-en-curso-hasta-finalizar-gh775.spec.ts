@@ -327,17 +327,18 @@ describe("GH #775 · flujo real de producción: series en el día sugerido → c
     a("13:34");
     completarSerie(2);
 
-    // 19:00 cambia de día y entrena el elegido; primera serie a las 19:05, finaliza 19:50.
-    a("19:00");
+    // 15:00 (< 3 h desde la última serie: GH #808 todavía no la cierra) cambia de día y entrena
+    // el elegido; primera serie a las 15:05, finaliza 15:50.
+    a("15:00");
     store().elegirOtroDia(DIA_ELEGIDO, null, DIA_SUGERIDO);
     store().empezarDia(DIA_ELEGIDO);
     const sesionFinalizada = store().currentSession.id;
     expect(sesionFinalizada).not.toBe(sesionAbandonada);
-    a("19:05");
+    a("15:05");
     completarSerie(1);
-    a("19:20");
+    a("15:20");
     completarSerie(2);
-    a("19:50");
+    a("15:50");
     store().marcarDiaCompletado(DIA_ELEGIDO, { omitirRecargaProgreso: true });
 
     // Reconecta: flush de toda la cola.
@@ -354,7 +355,7 @@ describe("GH #775 · flujo real de producción: series en el día sugerido → c
     expect(await pushesSesion(sesionFinalizada)).toBe(1);
     expect(await ultimoEntreno()).toBe(await fechaDe(sesionFinalizada));
 
-    // 19:05 → 19:50: ni desde que se abrió el día (13:30) ni desde las series del día abandonado.
+    // 15:05 → 15:50: ni desde que se abrió el día (13:30) ni desde las series del día abandonado.
     expect(finalizada?.duracion_minutos).toBe(45);
 
     // Un segundo flush (reintento / reapertura de la PWA) no duplica nada.

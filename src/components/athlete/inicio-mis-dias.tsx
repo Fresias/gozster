@@ -203,6 +203,7 @@ export function InicioMisDias() {
     cargandoPlan,
     errorPlan,
     cargarPlanAlumno,
+    cerrarSesionPendienteSiCorresponde,
     rpeReminderNotification,
     diamantesRacha,
     verificarYRegistrarLogroDiamante,
@@ -283,6 +284,22 @@ export function InicioMisDias() {
   React.useEffect(() => {
     void cargarClasesAlumno();
   }, [cargarClasesAlumno]);
+
+  // GH #808: en el inicio (al montar y al volver de segundo plano) se cierra con lo registrado
+  // la sesión ≥ 3 h sin series y la EN_CURSO huérfana de un día que ya no está en el plan activo.
+  const diaIdsPlanKey = planAlumno?.dias.map((d) => d.id).join(",") ?? "";
+  React.useEffect(() => {
+    if (typeof cerrarSesionPendienteSiCorresponde !== "function") return;
+    const cerrar = () => {
+      if (document.visibilityState === "hidden") return;
+      cerrarSesionPendienteSiCorresponde(
+        diaIdsPlanKey ? { planActivoDiaIds: diaIdsPlanKey.split(",") } : undefined,
+      );
+    };
+    cerrar();
+    document.addEventListener("visibilitychange", cerrar);
+    return () => document.removeEventListener("visibilitychange", cerrar);
+  }, [cerrarSesionPendienteSiCorresponde, diaIdsPlanKey]);
 
   React.useEffect(() => {
     if (!resolvedAlumnoId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedAlumnoId)) {
@@ -610,7 +627,8 @@ export function InicioMisDias() {
   // Ya entrenó hoy o cerró la semana: el héroe anuncia el próximo, no "Te toca hoy".
   const heroEsProximo = !cambioDeDia && (semanaCompleta || yaEntrenoHoy);
   const heroLabel = heroEsProximo ? "Próximo entrenamiento" : "Te toca hoy";
-  // Solo una sesión EN_CURSO (vigente, con series y no cerrada) bloquea el cambio de día.
+  // Solo una sesión EN_CURSO (vigente, con series y no cerrada) bloquea el cambio de día;
+  // PARA_CERRAR (≥ 3 h sin series) no bloquea ni muestra "Seguir" (GH #808).
   const sesionIniciada = Boolean(
     diaHero &&
       currentSession.dia_id === diaHero.id &&

@@ -31,19 +31,22 @@ import {
 } from "@/services/alumnos-service";
 import { esFechaEnSemanaActual } from "@/lib/athlete-dias";
 import {
-  MAX_ANTIGUEDAD_SESION_MS,
+  MAX_INACTIVIDAD_SESION_MS,
   MAX_DURACION_SESION_MIN,
   acotarDuracionParaPersistir,
   calcularDuracionMinutos,
+  datosCierreAutomatico,
   derivarEstadoSesionLocal,
   esEstadoSesionRetomable,
   esSesionEnCursoVigente,
   formatearCronometroSesion,
 } from "@/lib/athlete/sesion-vigencia";
 import { claveDia } from "@/lib/clases";
+import { formatearFechaSesion } from "@/lib/historial-sesiones";
+import { reportarErrorApp } from "@/lib/reportar-error-app";
 
 export {
-  MAX_ANTIGUEDAD_SESION_MS,
+  MAX_INACTIVIDAD_SESION_MS,
   MAX_DURACION_SESION_MIN,
   acotarDuracionParaPersistir,
   calcularDuracionMinutos,
@@ -289,7 +292,20 @@ interface AthleteStoreState {
     diaSugeridoId?: string | null,
   ) => void;
   deshacerCambioDia: () => void;
-  marcarDiaCompletado: (diaId: string, opts?: { omitirRecargaProgreso?: boolean }) => void;
+  marcarDiaCompletado: (
+    diaId: string,
+    opts?: {
+      omitirRecargaProgreso?: boolean;
+      /** GH #808: cierre automático con la última serie como fin y `cierre_automatico = true`. */
+      cierreAutomatico?: { finalizadaAt: string; duracionMinutos: number };
+    },
+  ) => void;
+  /**
+   * GH #808: cierra automáticamente la sesión local si está `PARA_CERRAR` (≥ 3 h sin series)
+   * o, con `planActivoDiaIds`, si quedó `EN_CURSO` en un día que ya no está en el plan activo.
+   * Devuelve `true` si cerró la sesión.
+   */
+  cerrarSesionPendienteSiCorresponde: (opts?: { planActivoDiaIds?: readonly string[] }) => boolean;
   setMembershipStatus: (status: AthleteMembershipStatus) => void;
   setPasoIncrementoPeso: (paso: number) => void;
   setColapsarRutina: (colapsar: boolean) => void;
@@ -720,6 +736,7 @@ function encolarSesionCompletada(payload: {
   duracionMinutos: number | null | undefined;
   estado: "COMPLETADA";
   finalizadaAt: string;
+  cierreAutomatico?: true;
 }): void {
   const id = "session-completed-" + payload.sessionId;
   const cola = useOfflineQueueStore.getState();
@@ -1242,16 +1259,19 @@ export const useAthleteStore = create<AthleteStoreState>()(
             return;
           }
         }
+        const cierreAutomatico = opts?.cierreAutomatico;
         // Sin hora de inicio (ya se finalizó antes) se conserva la duración registrada.
-        const duracionMinutos =
-          currentState.sessionStartedAt === null && existingHist?.sesion.duracion_minutos != null
+        const duracionMinutos = cierreAutomatico
+          ? cierreAutomatico.duracionMinutos
+          : currentState.sessionStartedAt === null && existingHist?.sesion.duracion_minutos != null
             ? existingHist.sesion.duracion_minutos
             : calcularDuracionMinutos(currentState.sessionStartedAt, sesionActual);
 
         set((state) => {
           const session = state.currentSession;
           const sessionId = session?.id || nuevoUuid();
-          const fechaIso = new Date().toISOString();
+          // Cierre automático: la sesión se fecha en su última serie, no en el momento del cierre.
+          const fechaIso = cierreAutomatico?.finalizadaAt ?? new Date().toISOString();
 
           const nuevasSesiones = [
             ...state.sesionesCompletadas.filter((s) => s.dia_id !== diaId),
@@ -1339,6 +1359,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             duracionMinutos,
             estado: "COMPLETADA",
             finalizadaAt: fechaIso,
+            ...(cierreAutomatico ? { cierreAutomatico: true as const } : {}),
           });
           // Con señal, syncSessionToSupabase recarga miProgreso al confirmar el guardado:
           // recargar acá leería la base antes de que termine de escribir.
@@ -1349,6 +1370,38 @@ export const useAthleteStore = create<AthleteStoreState>()(
           }
           return res;
         });
+      },
+      cerrarSesionPendienteSiCorresponde: (opts) => {
+        const state = get();
+        const session = state.currentSession;
+        if (!session.dia_id) return false;
+        const estado = derivarEstadoSesionLocal({
+          session,
+          sessionStartedAt: state.sessionStartedAt,
+          sesionesCompletadas: state.sesionesCompletadas,
+          alumnoId: state.planAlumno?.alumnos[0]?.id ?? undefined,
+          exigirUuid: true,
+        });
+        if (!esUuid(session.studentId)) return false;
+        const huerfana =
+          estado === "EN_CURSO" &&
+          opts?.planActivoDiaIds !== undefined &&
+          !opts.planActivoDiaIds.includes(session.dia_id);
+        if (estado !== "PARA_CERRAR" && !huerfana) return false;
+
+        const cierre = datosCierreAutomatico(session, state.sessionStartedAt);
+        get().marcarDiaCompletado(session.dia_id, { cierreAutomatico: cierre });
+        if (!get().sesionesCompletadas.some((s) => s.id === session.id)) return false;
+        set({
+          toastSesion: {
+            mensaje: huerfana
+              ? "Guardamos tu entrenamiento de la rutina anterior."
+              : `Cerramos tu entrenamiento del ${formatearFechaSesion(cierre.finalizadaAt)} con lo que registraste.`,
+            tipo: "ok",
+          },
+        });
+        if (haySenal()) void useOfflineQueueStore.getState().flushQueue();
+        return true;
       },
       setStopProtocolActive: (active) => set({ stopProtocolActive: active }),
       setNivelVistaAlumno: (nivel) =>
@@ -2775,10 +2828,16 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
             // Guardar todas las series completadas en un solo upsert en lote (deduplicadas por clave)
             const seriesPorClave = new Map<string, RegistroSerieRow>();
+            let seriesSinEjercicioValido = 0;
             for (const s of allSets) {
               if (!s.completada) continue;
-              // Resolver ejercicio_id válido para FK de Supabase
-              const resolvedEjId = s.exerciseId.length === 36 ? s.exerciseId : "55ddab2b-3449-41af-a04d-1f5ce33ad7d6";
+              // GH #808 Parte 4: sin ejercicio_id UUID la serie no se puede atribuir; se descarta
+              // (como la cola offline) en vez de guardarla bajo un ejercicio real del catálogo.
+              if (!esUuid(s.exerciseId)) {
+                seriesSinEjercicioValido += 1;
+                continue;
+              }
+              const resolvedEjId = s.exerciseId;
               const clave = `${session.id}:${resolvedEjId}:${s.numero_serie}`;
               seriesPorClave.set(
                 clave,
@@ -2795,6 +2854,19 @@ export const useAthleteStore = create<AthleteStoreState>()(
                   videoUrl: s.video_url,
                 }),
               );
+            }
+
+            if (seriesSinEjercicioValido > 0) {
+              void reportarErrorApp({
+                contexto: "sync_sesion_serie_invalida",
+                mensajeHumano: "No pudimos guardar una serie. Avisá a tu coach.",
+                error: "ejercicio_id no es un UUID válido",
+                payloadResumen: {
+                  sesion_id: session.id,
+                  series_descartadas: seriesSinEjercicioValido,
+                  motivo: "invalid_ejercicio_id",
+                },
+              });
             }
 
             const seriesRows = Array.from(seriesPorClave.values());
@@ -3125,8 +3197,15 @@ export const useAthleteStore = create<AthleteStoreState>()(
               ...(diaElegidoObsoleto ? { diaElegidoHoyId: null, diaElegidoFecha: null } : {}),
             });
 
-            const prev = get().currentSession;
             const studentId = plan.alumnos[0]?.id;
+            // GH #808: cierre automático por inactividad (≥ 3 h) y, si el alumno está en el inicio
+            // (o recargó), de la sesión EN_CURSO huérfana de un día que ya no figura en el plan.
+            if (studentId) {
+              get().cerrarSesionPendienteSiCorresponde(
+                get().diaActivoId === null ? { planActivoDiaIds: diasDelPlan.map((d) => d.id) } : undefined,
+              );
+            }
+            const prev = get().currentSession;
             const estadoPrev = studentId
               ? derivarEstadoSesionLocal({
                   session: prev,
@@ -3316,6 +3395,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
         const sortedExercises = sortExercisesWithWarmupFirst(mappedExercises);
 
+        // GH #808: una sesión ≥ 3 h sin series se cierra con lo registrado antes de abrir el día limpio.
+        get().cerrarSesionPendienteSiCorresponde();
         const prev = get().currentSession;
         const estadoPrev = derivarEstadoSesionLocal({
           session: prev,
