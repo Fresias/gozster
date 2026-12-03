@@ -9,6 +9,7 @@ import {
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { isWarmup } from "@/lib/serie-tipo";
+import { parseRepRange } from "@/lib/routine-helpers";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
@@ -56,10 +57,13 @@ function formatEjercicioMeta(ej: LiveWorkoutExercise): string {
       (parseInt(ej.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30);
     return `${t} s · ${totalSeries} ${labelSeries}`;
   }
+  // Rango "/" (8/12) se lee como "8 a 12 reps"
+  const rango = parseRepRange(ej.repeticiones_objetivo);
+  const reps = rango ? `${rango.min} a ${rango.max}` : ej.repeticiones_objetivo;
   if (ej.es_unilateral) {
-    return `${ej.repeticiones_objetivo} reps por lado · ${totalSeries} ${labelSeries}`;
+    return `${reps} reps por lado · ${totalSeries} ${labelSeries}`;
   }
-  return `${ej.repeticiones_objetivo} reps · ${totalSeries} ${labelSeries}`;
+  return `${reps} reps · ${totalSeries} ${labelSeries}`;
 }
 
 function formatSetLogText(ej: LiveWorkoutExercise, s: LiveWorkoutSet): string {

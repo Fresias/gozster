@@ -1278,7 +1278,6 @@ export function EjercicioActivo() {
                         </span>
                         <button
                           type="button"
-                          disabled={repRange?.isRange ? serie.reps_hechas >= repRange.max : false}
                           onClick={() => handleAdjustReps(1)}
                           aria-label="Sumar una repetición derecha"
                           data-testid="reps-increment-btn"
@@ -1344,7 +1343,6 @@ export function EjercicioActivo() {
                         </span>
                         <button
                           type="button"
-                          disabled={repRange?.isRange ? uniIzqReps >= repRange.max : false}
                           onClick={() => setUniIzqReps((v) => v + 1)}
                           aria-label="Sumar una repetición izquierda"
                         >
@@ -1488,7 +1486,7 @@ export function EjercicioActivo() {
                     type="text"
                     inputMode="numeric"
                     min="0"
-                    max={!esTiempo && repRange?.isRange ? repRange.max : 100}
+                    max="100"
                     autoComplete="off"
                     aria-label={esTiempo ? "Tiempo en segundos" : "Cantidad de repeticiones"}
                     value={serie.reps_hechas}
@@ -1501,7 +1499,6 @@ export function EjercicioActivo() {
                 </div>
                 <button
                   type="button"
-                  disabled={!esTiempo && repRange?.isRange ? serie.reps_hechas >= repRange.max : false}
                   onClick={() => handleAdjustReps(esTiempo ? 5 : 1)}
                   aria-label={esTiempo ? "Sumar 5 segundos" : "Sumar una repetición"}
                   data-testid="reps-increment-btn"
@@ -1514,7 +1511,7 @@ export function EjercicioActivo() {
 
           {!esTiempo && repRange?.isRange && (
             <small className="a-t-sec a-muted" data-testid="rep-range-badge">
-              Rango: {repRange.min} a {repRange.max} reps (máx. {repRange.max})
+              Rango: {repRange.min} a {repRange.max} reps
             </small>
           )}
 
