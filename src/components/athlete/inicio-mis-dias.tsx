@@ -22,6 +22,7 @@ import {
   type DiaConEstado,
   type DiaRutinaItem,
 } from "@/lib/athlete-dias";
+import { esSesionEnCursoVigente } from "@/lib/athlete/sesion-vigencia";
 import {
   ACTIVIDAD_LABEL,
   SENSACIONES_CLASE,
@@ -188,6 +189,7 @@ export function IndicadorRachaSemanas({
 export function InicioMisDias() {
   const {
     currentSession,
+    sessionStartedAt,
     diaElegidoHoyId,
     diaElegidoFecha,
     motivoCambioDia,
@@ -611,7 +613,8 @@ export function InicioMisDias() {
   const sesionIniciada = Boolean(
     diaHero &&
       currentSession.dia_id === diaHero.id &&
-      currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada)),
+      currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada)) &&
+      esSesionEnCursoVigente(currentSession, sessionStartedAt, ahoraClases.getTime()),
   );
 
   const handleOpenOtherDay = (preselectedId?: string) => {
