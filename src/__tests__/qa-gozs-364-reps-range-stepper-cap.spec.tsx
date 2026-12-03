@@ -275,5 +275,36 @@ describe("GOZS-364 → GOZS-1062: Athlete App - Rangos de Repeticiones con Barra
       fireEvent.click(getByTestId("reps-decrement-btn"));
       expect(repsActuales()).toBe(1);
     });
+
+    it("WHEN el alumno tipea en el input directo '15' (y luego '1') en rango '8/12', THEN persiste el valor sin tope ni piso del rango", () => {
+      useAthleteStore.getState().setSession(sesion(8));
+      const { getByLabelText } = render(<LiveWorkout />);
+      const input = getByLabelText("Cantidad de repeticiones");
+      fireEvent.change(input, { target: { value: "15" } });
+      expect(repsActuales()).toBe(15);
+      fireEvent.change(input, { target: { value: "1" } });
+      expect(repsActuales()).toBe(1);
+    });
+
+    it("GIVEN un ejercicio unilateral '8/12' en modo D/I con 12 reps, WHEN toca '+1' derecho e izquierdo, THEN ninguno se bloquea y ambos registran 13", () => {
+      const uni = sesion(12);
+      uni.ejercicios[0]!.es_unilateral = true;
+      useAthleteStore.getState().setSession(uni);
+      const { getByRole, getByTestId } = render(<LiveWorkout />);
+      fireEvent.click(getByTestId("uni-mode-split"));
+
+      const masDer = getByRole("button", { name: "Sumar una repetición derecha" });
+      const masIzq = getByRole("button", { name: "Sumar una repetición izquierda" });
+      expect(masDer.hasAttribute("disabled")).toBe(false);
+      expect(masIzq.hasAttribute("disabled")).toBe(false);
+
+      fireEvent.click(masDer);
+      fireEvent.click(masIzq);
+
+      expect(repsActuales()).toBe(13);
+      expect(getByTestId("uni-side-I").textContent).toContain("13");
+      const masIzqTras = getByRole("button", { name: "Sumar una repetición izquierda" });
+      expect(masIzqTras.hasAttribute("disabled")).toBe(false);
+    });
   });
 });

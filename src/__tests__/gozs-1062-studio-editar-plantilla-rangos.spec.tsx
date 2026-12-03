@@ -79,12 +79,6 @@ function buildDataset(over: Partial<LiveSupabaseDataset> = {}): LiveSupabaseData
   };
 }
 
-async function flushMicrotasks() {
-  await Promise.resolve();
-  await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 0));
-}
-
 const dia = (id: string, exId: string, repeticiones = "8/12"): BuilderDay => ({
   id,
   nombre: "Día 1",
@@ -130,7 +124,8 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
       expect(container.textContent).not.toMatch(/\bAbrir\b/);
 
       fireEvent.click(getByTestId(`menu-guardar-plantilla-${PLAN_ALUMNA.id}`));
-      await flushMicrotasks();
+      // Espera el flush real (guardar → recargar → aviso), sin timers arbitrarios
+      await vi.waitFor(() => expect(container.textContent).toContain("La rutina del alumno no cambió"));
 
       expect(mocks.guardarRutinaComoPlantilla).toHaveBeenCalledWith(PLAN_ALUMNA.id, "Hipertrofia Sofía (copia)");
       expect(mocks.fetchLiveDatasetFromSupabase).toHaveBeenCalled();
