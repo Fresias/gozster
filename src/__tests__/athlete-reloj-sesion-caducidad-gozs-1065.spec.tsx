@@ -437,6 +437,29 @@ describe("GOZS-1065 (Refs #787) · Caducidad de sesión en curso, H:MM:SS y tope
       const html = renderToStaticMarkup(React.createElement(InicioMisDias));
       expect(html).toContain("Seguir");
     });
+
+    it("GIVEN una sesión de hoy ya finalizada (en sesionesCompletadas) WHEN renderiza InicioMisDias THEN no la trata como en curso", () => {
+      const ahora = Date.parse("2026-12-02T16:00:00-03:00");
+      const hace30m = ahora - 30 * 60_000;
+      useClasesStore.setState({ testAhora: new Date(ahora).toISOString() });
+      const sesionCerrada = crearSesionPersistida({
+        fecha: "2026-12-02",
+        completedAt: new Date(hace30m).toISOString(),
+      });
+      useAthleteStore.setState({
+        currentSession: sesionCerrada,
+        sessionStartedAt: null,
+        // Semana completa: el héroe vuelve al Día 1, que es justamente la sesión recién cerrada.
+        sesionesCompletadas: [
+          { id: "22222222-2222-4222-8222-222222222222", dia_id: DIA_2_ID, fecha: new Date(ahora - 26 * 60 * 60 * 1000).toISOString() },
+          { id: sesionCerrada.id, dia_id: DIA_1_ID, fecha: new Date(hace30m).toISOString() },
+        ],
+      });
+
+      const html = renderToStaticMarkup(React.createElement(InicioMisDias));
+      expect(html).toContain("Día 1");
+      expect(html).not.toContain("Seguir Día 1");
+    });
   });
 
   describe("calcularDuracionMinutos y cota MAX_DURACION_SESION_MIN = 360", () => {

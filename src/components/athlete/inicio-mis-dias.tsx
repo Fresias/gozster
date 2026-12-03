@@ -22,7 +22,7 @@ import {
   type DiaConEstado,
   type DiaRutinaItem,
 } from "@/lib/athlete-dias";
-import { esSesionEnCursoVigente } from "@/lib/athlete/sesion-vigencia";
+import { derivarEstadoSesionLocal } from "@/lib/athlete/sesion-vigencia";
 import {
   ACTIVIDAD_LABEL,
   SENSACIONES_CLASE,
@@ -610,11 +610,16 @@ export function InicioMisDias() {
   // Ya entrenó hoy o cerró la semana: el héroe anuncia el próximo, no "Te toca hoy".
   const heroEsProximo = !cambioDeDia && (semanaCompleta || yaEntrenoHoy);
   const heroLabel = heroEsProximo ? "Próximo entrenamiento" : "Te toca hoy";
+  // Solo una sesión EN_CURSO (vigente, con series y no cerrada) bloquea el cambio de día.
   const sesionIniciada = Boolean(
     diaHero &&
       currentSession.dia_id === diaHero.id &&
-      currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada)) &&
-      esSesionEnCursoVigente(currentSession, sessionStartedAt, ahoraClases.getTime()),
+      derivarEstadoSesionLocal({
+        session: currentSession,
+        sessionStartedAt,
+        sesionesCompletadas,
+        ahoraMs: ahoraClases.getTime(),
+      }) === "EN_CURSO",
   );
 
   const handleOpenOtherDay = (preselectedId?: string) => {

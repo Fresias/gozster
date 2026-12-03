@@ -1,4 +1,5 @@
 import { claveDia } from "@/lib/clases";
+import { esUuid } from "@/lib/athlete/uuid";
 
 /** Antigüedad máxima (12 h) para retomar una sesión en curso persistida en cliente. */
 export const MAX_ANTIGUEDAD_SESION_MS = 12 * 60 * 60 * 1000;
@@ -85,6 +86,67 @@ export function esSesionEnCursoVigente(
   }
 
   return true;
+}
+
+/**
+ * Estado local de la sesión del alumno (máquina de estados del Athlete App).
+ *
+ * Fuente única de verdad para decidir si `currentSession` se retoma, se descarta o bloquea
+ * el cambio de día. Antes cada consumidor (cargarPlanAlumno, loadStudentSession, InicioMisDias)
+ * recombinaba a mano `studentId`/UUID/`sesionesCompletadas`/vigencia/series, y cada divergencia
+ * terminó en un bug (GH #769, #775, #787, #790).
+ *
+ *   VACIA ──empezarDia──▶ PREPARADA ──1ª serie──▶ EN_CURSO ──marcarDiaCompletado──▶ CERRADA
+ *                          │                        │
+ *                          └──── otro día AR / > 12 h ────▶ CADUCADA (se descarta en cliente;
+ *                                                            no se cierra en servidor)
+ *
+ * - `VACIA`: no es una sesión retomable de este alumno (sesión por defecto, otro alumno o id no UUID).
+ * - `CERRADA`: ya figura en `sesionesCompletadas`; reabrir el día crea una sesión nueva.
+ * - `CADUCADA`: abierta pero vencida según `esSesionEnCursoVigente`.
+ * - `PREPARADA`: abierta y vigente, sin series hechas (el cronómetro no corre).
+ * - `EN_CURSO`: abierta y vigente con al menos una serie hecha.
+ *
+ * La pertenencia del día al plan activo (sesión "huérfana" tras un cambio de plan) no es parte
+ * del estado: la decide cada consumidor porque depende del plan cargado.
+ */
+export type EstadoSesionLocal = "VACIA" | "CERRADA" | "CADUCADA" | "PREPARADA" | "EN_CURSO";
+
+export interface DerivarEstadoSesionInput {
+  session:
+    | (SesionParaTiempo & {
+        id?: string | null;
+        studentId?: string | null;
+      })
+    | null
+    | undefined;
+  sessionStartedAt: number | null | undefined;
+  sesionesCompletadas?: ReadonlyArray<{ id: string }> | null;
+  /** Si se indica, una sesión de otro alumno (o sin alumno) es `VACIA`. */
+  alumnoId?: string;
+  /** Si es `true`, una sesión con id no UUID (legado) es `VACIA`. */
+  exigirUuid?: boolean;
+  ahoraMs?: number;
+}
+
+export function derivarEstadoSesionLocal(input: DerivarEstadoSesionInput): EstadoSesionLocal {
+  const { session } = input;
+  if (!session) return "VACIA";
+  if (input.alumnoId !== undefined && session.studentId !== input.alumnoId) return "VACIA";
+  if (input.exigirUuid && !esUuid(session.id)) return "VACIA";
+  if (session.id && (input.sesionesCompletadas ?? []).some((s) => s.id === session.id)) {
+    return "CERRADA";
+  }
+  if (!esSesionEnCursoVigente(session, input.sessionStartedAt, input.ahoraMs)) return "CADUCADA";
+  const tieneSeriesHechas = (session.ejercicios ?? []).some((ej) =>
+    (ej.series ?? []).some((s) => s.completada),
+  );
+  return tieneSeriesHechas ? "EN_CURSO" : "PREPARADA";
+}
+
+/** `PREPARADA` o `EN_CURSO`: la sesión local se puede retomar tal cual. */
+export function esEstadoSesionRetomable(estado: EstadoSesionLocal): boolean {
+  return estado === "PREPARADA" || estado === "EN_CURSO";
 }
 
 /**

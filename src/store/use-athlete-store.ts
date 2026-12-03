@@ -35,6 +35,8 @@ import {
   MAX_DURACION_SESION_MIN,
   acotarDuracionParaPersistir,
   calcularDuracionMinutos,
+  derivarEstadoSesionLocal,
+  esEstadoSesionRetomable,
   esSesionEnCursoVigente,
   formatearCronometroSesion,
 } from "@/lib/athlete/sesion-vigencia";
@@ -2738,20 +2740,33 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
           try {
             // Guardar registro_sesiones en Supabase
-            const { error: sesErr } = await esperarConAbort(supabase.from("registro_sesiones").upsert(
-              {
-                id: session.id,
-                alumno_id: studentId,
-                dia_id: session.dia_id,
-                dia_sugerido_id: session.dia_sugerido_id || null,
-                motivo_cambio_dia: session.motivo_cambio_dia || null,
-                duracion_minutos: duracionMinutos,
-                estado: "COMPLETADA",
-                finalizada_at: finalizadaAt,
-                // volumen_total_kg / effective_volume_kg los calcula la base desde registro_series (GOZS-701).
-              },
-              { onConflict: "id" }
-            ), controller, vencido);
+            const filaSesion = {
+              id: session.id,
+              alumno_id: studentId,
+              dia_id: session.dia_id as string | null,
+              dia_sugerido_id: session.dia_sugerido_id || null,
+              motivo_cambio_dia: session.motivo_cambio_dia || null,
+              duracion_minutos: duracionMinutos,
+              estado: "COMPLETADA" as const,
+              finalizada_at: finalizadaAt,
+              // volumen_total_kg / effective_volume_kg los calcula la base desde registro_series (GOZS-701).
+            };
+            let { error: sesErr } = await esperarConAbort(
+              supabase.from("registro_sesiones").upsert(filaSesion, { onConflict: "id" }),
+              controller,
+              vencido,
+            );
+            // El coach borró el día en una edición in-place (FK 23503): misma regla que la base
+            // (ON DELETE SET NULL) y que la cola offline, para no perder la sesión.
+            if (sesErr?.code === "23503" && (filaSesion.dia_id || filaSesion.dia_sugerido_id)) {
+              filaSesion.dia_id = null;
+              filaSesion.dia_sugerido_id = null;
+              ({ error: sesErr } = await esperarConAbort(
+                supabase.from("registro_sesiones").upsert(filaSesion, { onConflict: "id" }),
+                controller,
+                vencido,
+              ));
+            }
 
             if (sesErr) {
               console.warn("Aviso guardando sesion en Supabase:", sesErr.message);
@@ -3112,18 +3127,19 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
             const prev = get().currentSession;
             const studentId = plan.alumnos[0]?.id;
-            const sesionEnCursoActiva = Boolean(
-              studentId &&
-                prev.studentId === studentId &&
-                esUuid(prev.id) &&
-                !get().sesionesCompletadas.some((s) => s.id === prev.id) &&
-                esSesionEnCursoVigente(prev, get().sessionStartedAt),
-            );
+            const estadoPrev = studentId
+              ? derivarEstadoSesionLocal({
+                  session: prev,
+                  sessionStartedAt: get().sessionStartedAt,
+                  sesionesCompletadas: get().sesionesCompletadas,
+                  alumnoId: studentId,
+                  exigirUuid: true,
+                })
+              : "VACIA";
+            const sesionEnCursoActiva = esEstadoSesionRetomable(estadoPrev);
             const diaPerteneceAlPlan = diasDelPlan.some((d) => d.id === prev.dia_id);
-            const tieneSeriesCompletadas = prev.ejercicios.some((ej) =>
-              ej.series.some((s) => s.completada),
-            );
-            if (sesionEnCursoActiva && !diaPerteneceAlPlan && tieneSeriesCompletadas) {
+            // GH #790: sesión EN_CURSO de un día que ya no está en el plan (cambio de plan): se preserva.
+            if (estadoPrev === "EN_CURSO" && !diaPerteneceAlPlan) {
               if (plan.alumnos[0]) {
                 const coachRecomendada =
                   (plan.alumnos[0].nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
@@ -3301,17 +3317,17 @@ export const useAthleteStore = create<AthleteStoreState>()(
         const sortedExercises = sortExercisesWithWarmupFirst(mappedExercises);
 
         const prev = get().currentSession;
-        const sesionYaCerrada = get().sesionesCompletadas.some((s) => s.id === prev.id);
+        const estadoPrev = derivarEstadoSesionLocal({
+          session: prev,
+          sessionStartedAt: get().sessionStartedAt,
+          sesionesCompletadas: get().sesionesCompletadas,
+          alumnoId: student.id,
+          exigirUuid: true,
+        });
         const esMismaSesionEnCurso =
-          prev.studentId === student.id &&
-          prev.dia_id === selectedDia.id &&
-          esUuid(prev.id) &&
-          !sesionYaCerrada &&
-          esSesionEnCursoVigente(prev, get().sessionStartedAt);
+          prev.dia_id === selectedDia.id && esEstadoSesionRetomable(estadoPrev);
 
-        const hasCompletedSets =
-          esMismaSesionEnCurso &&
-          prev.ejercicios.some((ej) => ej.series.some((s) => s.completada));
+        const hasCompletedSets = esMismaSesionEnCurso && estadoPrev === "EN_CURSO";
 
         const newSession: LiveWorkoutSession = {
           id: esMismaSesionEnCurso ? prev.id : nuevoUuid(),

@@ -10,6 +10,7 @@ import {
 } from "@/lib/athlete/registro-series-mapper";
 import { crearBackoff } from "@/lib/sync-backoff";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
+import { acotarDuracionParaPersistir } from "@/lib/athlete/sesion-vigencia";
 import type { AlumnoCuestionarioInicial, EstadoConversacion } from "@/types/database.types";
 
 export interface OfflineSyncEvent {
@@ -66,6 +67,7 @@ export const HISTORIAL_SERIE_ACTION = "HISTORIAL_SERIE_UPDATED";
 export const SESSION_ACTIONS = [...SET_ACTIONS, SESSION_COMPLETED_ACTION, CAMBIO_DIA_ACTION];
 
 const ON_CONFLICT_SERIE = "sesion_id,ejercicio_id,numero_serie";
+const FK_VIOLATION_CODE = "23503";
 const SERIE_RECHAZADA_MSG = "No pudimos guardar una serie. Avisá a tu coach.";
 const OFFLINE_RECHAZO_FALLBACK_MSG = "No pudimos sincronizar un evento de la cola offline.";
 export const OFFLINE_QUEUE_RECHAZO_CONTEXTO = "offline_queue_rechazo";
@@ -326,7 +328,11 @@ async function sendSessionGroup(
       asignar("dia_id", p.diaId);
       asignar("dia_sugerido_id", p.diaSugeridoId);
       asignar("motivo_cambio_dia", p.motivoCambioDia);
-      asignar("duracion_minutos", p.duracionMinutos);
+      // GOZS-1065: eventos encolados antes del tope pueden traer miles de minutos y el CHECK
+      // [0, 480] rechazaría el lote entero (series incluidas): se acota igual que en el sync directo.
+      if (p.duracionMinutos !== undefined) {
+        asignar("duracion_minutos", acotarDuracionParaPersistir(p.duracionMinutos as number | null));
+      }
       asignar("estado", p.estado);
       asignar("finalizada_at", p.finalizadaAt);
       cabeceraIds.push(ev.id);
@@ -382,9 +388,19 @@ async function sendSessionGroup(
   // de la base). ON CONFLICT DO NOTHING: series tardías no reabren una sesión ya COMPLETADA.
   const finaliza = validos.some((ev) => ev.action === SESSION_COMPLETED_ACTION);
   if (!finaliza) sesionRow.estado = "EN_CURSO";
-  const sesion = await supabase
-    .from("registro_sesiones")
-    .upsert(sesionRow as any, finaliza ? { onConflict: "id" } : { onConflict: "id", ignoreDuplicates: true });
+  const opcionesUpsert = finaliza ? { onConflict: "id" } : { onConflict: "id", ignoreDuplicates: true };
+  let sesion = await supabase.from("registro_sesiones").upsert(sesionRow as any, opcionesUpsert);
+  // Edición in-place de la rutina (GOZS-1061): si el coach borró el día mientras el alumno entrenaba,
+  // dia_id apunta a una fila inexistente (FK 23503). La base ya pone esos FKs en NULL al borrar un
+  // día (ON DELETE SET NULL): se reintenta igual, sin día, para no descartar las series del lote.
+  if (
+    sesion.error?.code === FK_VIOLATION_CODE &&
+    (sesionRow.dia_id != null || sesionRow.dia_sugerido_id != null)
+  ) {
+    sesionRow.dia_id = null;
+    sesionRow.dia_sugerido_id = null;
+    sesion = await supabase.from("registro_sesiones").upsert(sesionRow as any, opcionesUpsert);
+  }
   const resultadoSesion = toResult(sesion.error);
   if (resultadoSesion === "retry") return { ...out, retry: true };
   if (resultadoSesion === "rejected") {
