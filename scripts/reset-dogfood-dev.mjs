@@ -250,7 +250,10 @@ export function crearClientesSupabase({ projectRef, accessToken, serviceRoleKey,
       validarServiceKey(serviceRoleKey, projectRef);
       const res = await fetchImpl(`https://${projectRef}.supabase.co/auth/v1/admin/users/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey },
+        // `sb_secret_...` no es JWT: el gateway rechaza `Authorization: Bearer` con ella.
+        headers: serviceRoleKey.startsWith("sb_secret_")
+          ? { apikey: serviceRoleKey }
+          : { Authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey },
       });
       if (!res.ok && res.status !== 404) {
         throw new Error(`reset-dogfood: Admin API ${res.status} al borrar ${id}: ${(await res.text()).slice(0, 300)}`);
