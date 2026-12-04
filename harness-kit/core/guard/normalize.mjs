@@ -48,6 +48,7 @@ export function normalize(payload, options = {}) {
   let targetPath = "";
   let isEdit = false;
   let cwd = "";
+  let skill = "";
 
   if (runtime === "antigravity") {
     const tc = payload?.toolCall || {};
@@ -155,6 +156,10 @@ export function normalize(payload, options = {}) {
       kind = "write";
       targetPath = String(args.file_path || args.notebook_path || "");
       isEdit = tool === "Edit" || tool === "NotebookEdit";
+    } else if (tool === "Skill") {
+      // Telemetry only (L-003): skill name, never blocked (evaluateOnce default → allow).
+      kind = "skill";
+      skill = String(args.skill || "").trim();
     }
   }
 
@@ -259,6 +264,7 @@ export function normalize(payload, options = {}) {
     targetPath,
     isEdit,
     cwd,
+    skill,
     toolUseId,
     phase,
     output,

@@ -201,9 +201,9 @@ describe("GOZS-81: matchers generados ⊇ tools de core/runtimes", () => {
   const ag = readJson(repoRoot, ".agents", "hooks.json")["gozster-guard"];
 
   const cases: Array<[string, string, string, string[]]> = [
-    ["claude-code", "pre", claude.PreToolUse[0].matcher, ["shell", "read", "search", "write"]],
-    ["claude-code", "post", claude.PostToolUse[0].matcher, ["shell", "read", "search", "write"]],
-    ["claude-code", "post-failure", claude.PostToolUseFailure[0].matcher, ["shell", "read", "search", "write"]],
+    ["claude-code", "pre", claude.PreToolUse[0].matcher, ["shell", "read", "search", "write", "skill"]],
+    ["claude-code", "post", claude.PostToolUse[0].matcher, ["shell", "read", "search", "write", "skill"]],
+    ["claude-code", "post-failure", claude.PostToolUseFailure[0].matcher, ["shell", "read", "search", "write", "skill"]],
     ["gemini-cli", "pre", gemini.BeforeTool[0].matcher, ["shell", "read", "read_many", "write"]],
     ["gemini-cli", "post", gemini.AfterTool[0].matcher, ["shell", "read", "read_many", "write"]],
     ["antigravity", "pre", ag.PreToolUse[0].matcher, ["shell", "read", "write"]],

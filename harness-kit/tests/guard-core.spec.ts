@@ -944,6 +944,19 @@ describe("GOZS-768: normalize.mjs (cwd, startLine, search, toolUseId, post ok/er
     expect(glob.filePath).toBe("");
   });
 
+  it("GOZS-1091: Skill de Claude Code se normaliza a kind skill, se permite y la telemetría registra el nombre", () => {
+    for (const hook_event_name of ["PreToolUse", "PostToolUse"]) {
+      const call = normalize({ hook_event_name, tool_name: "Skill", tool_input: { skill: "material-3" } });
+      expect(call.runtime).toBe("claude-code");
+      expect(call.kind).toBe("skill");
+      expect(call.skill).toBe("material-3");
+      const result = evaluateRules(call, { repoRoot });
+      expect(result.allowed).toBe(true);
+      const event = buildEvent(call, result, new Date("2026-12-03T00:00:00Z"), { repoRoot });
+      expect(event).toMatchObject({ kind: "skill", tool: "Skill", cmd: "material-3", decision: "allow" });
+    }
+  });
+
   it("normaliza PostToolUse y PostToolUseFailure en Claude Code exponiendo ok y id", () => {
     const okPost = normalize({
       hook_event_name: "PostToolUse",
