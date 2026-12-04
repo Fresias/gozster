@@ -68,7 +68,7 @@ import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-ap
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { ZONA_GIMNASIO } from "@/lib/clases";
+import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 
 /**
  * "Jueves 3 de diciembre" en hora del gimnasio. Zona fija para que el SSR (UTC en
@@ -343,8 +343,51 @@ export function CoachStudioView({
     }
   };
 
-  // Fuente única de "al día" (GOZS-694): v_estado_alumno, derivada de contrataciones y cobros.
-  // Sin la vista (modo demo o error de lectura) se mantiene el criterio local previo.
+  // Fuente única de estado comercial (GOZS-694 + GOZS-1102 B-N2):
+  // combina v_estado_alumno con los cobros reales visibles (SSR o store hidratado).
+  // Un cobro PENDIENTE o VENCIDO nunca permite mostrar "Al día", y SIN_CONTRATACION ("Sin plan")
+  // o EN_PAUSA nunca entran en el filtro "Pago pendiente".
+  const hoyIsoAr = React.useMemo(() => claveDia(new Date()), []);
+  const cobrosInicio = useCobrosStore((s) => s.cobros);
+  const planesCobros = useCobrosStore((s) => s.planes);
+
+  const cobroEstadoPorAlumnoId = React.useMemo(() => {
+    const mapa = new Map<string, "VENCIDO" | "PENDIENTE" | "PAGADO">();
+    const registrar = (alumnoId: string, estado: "VENCIDO" | "PENDIENTE" | "PAGADO") => {
+      const previo = mapa.get(alumnoId);
+      if (previo === "VENCIDO") return;
+      if (estado === "VENCIDO") {
+        mapa.set(alumnoId, "VENCIDO");
+      } else if (estado === "PENDIENTE" && previo !== "PENDIENTE") {
+        mapa.set(alumnoId, "PENDIENTE");
+      } else if (!previo) {
+        mapa.set(alumnoId, estado);
+      }
+    };
+
+    if (hasInitialData && !useHydratedStore) {
+      for (const c of initialDataset!.cobros ?? []) {
+        const esVenc =
+          c.estado === "VENCIDO" ||
+          (c.estado !== "PAGADO" && Boolean(c.fecha_vencimiento) && c.fecha_vencimiento.slice(0, 10) < hoyIsoAr);
+        registrar(c.alumno_id, esVenc ? "VENCIDO" : c.estado === "PENDIENTE" ? "PENDIENTE" : "PAGADO");
+      }
+      return mapa;
+    }
+
+    if (useHydratedStore || isLiveInicio) {
+      for (const c of cobrosInicio) {
+        const esVenc =
+          c.estado === "VENCIDO" ||
+          (c.estado !== "PAGADO" && Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIsoAr);
+        registrar(c.alumnoId, esVenc ? "VENCIDO" : c.estado === "PENDIENTE" ? "PENDIENTE" : "PAGADO");
+      }
+      return mapa;
+    }
+
+    return null;
+  }, [hasInitialData, useHydratedStore, initialDataset, isLiveInicio, cobrosInicio, hoyIsoAr]);
+
   const estadosAlumnoLive = hasInitialData
     ? (useHydratedStore ? store.estadosAlumno : initialDataset!.estadosAlumno)
     : isLiveInicio
@@ -355,27 +398,48 @@ export function CoachStudioView({
     [estadosAlumnoLive],
   );
 
-  const esCuotaAlDia = React.useCallback((alumno: Perfil): boolean => {
-    if (estadoAlumnoPorId) return estadoAlumnoPorId.get(alumno.id)?.al_dia === true;
-    let isAlDia =
-      alumno.estado_membresia === "ACTIVA";
-    if (alumno.fecha_vencimiento_cuota) {
-      const vencimiento = new Date(alumno.fecha_vencimiento_cuota);
-      const diffDays = Math.ceil(
-        (vencimiento.getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-      );
-      if (diffDays > 3) {
-        isAlDia = true;
-      } else {
-        isAlDia = false;
+  const resolverEstadoCuota = React.useCallback(
+    (alumno: Perfil): "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" => {
+      const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
+      if (cobroEstado === "VENCIDO") return "VENCIDA";
+      if (cobroEstado === "PENDIENTE") return "PENDIENTE";
+
+      if (estadoAlumnoPorId) {
+        const fila = estadoAlumnoPorId.get(alumno.id);
+        if (fila?.al_dia === true) return "AL_DIA";
+        if (fila?.estado === "PENDIENTE") return "PENDIENTE";
+        if (fila?.estado === "VENCIDA") return "VENCIDA";
+        if (fila?.estado === "EN_PAUSA") return "EN_PAUSA";
+        return "SIN_PLAN";
       }
-    }
-    return isAlDia;
-  }, [estadoAlumnoPorId]);
+
+      if (cobroEstado === "PAGADO") return "AL_DIA";
+
+      if (alumno.fecha_vencimiento_cuota) {
+        const vencimiento = new Date(alumno.fecha_vencimiento_cuota);
+        const diffDays = Math.ceil(
+          (vencimiento.getTime() - Date.now()) / (1000 * 60 * 60 * 24),
+        );
+        if (diffDays > 3) return "AL_DIA";
+        if (diffDays >= 0) return "PENDIENTE";
+        return "VENCIDA";
+      }
+      if (alumno.estado_membresia === "ACTIVA") return "AL_DIA";
+      if (alumno.estado_membresia === "PENDIENTE") return "PENDIENTE";
+      if (alumno.estado_membresia === "VENCIDA") return "VENCIDA";
+      return "SIN_PLAN";
+    },
+    [cobroEstadoPorAlumnoId, estadoAlumnoPorId],
+  );
+
+  const esCuotaAlDia = React.useCallback((alumno: Perfil): boolean => {
+    return resolverEstadoCuota(alumno) === "AL_DIA";
+  }, [resolverEstadoCuota]);
 
   const esCuotaVencida = React.useCallback((alumno: Perfil): boolean => {
-    return !esCuotaAlDia(alumno);
-  }, [esCuotaAlDia]);
+    const estado = resolverEstadoCuota(alumno);
+    return estado === "PENDIENTE" || estado === "VENCIDA";
+  }, [resolverEstadoCuota]);
   const router = useRouter();
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
@@ -456,8 +520,6 @@ export function CoachStudioView({
   const [isKpisLoading, setIsKpisLoading] = React.useState(false);
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>([]);
   // Fuente única de "Para revisar hoy": molestias activas + cuotas vencidas del mismo store que Cobros.
-  const cobrosInicio = useCobrosStore((s) => s.cobros);
-  const planesCobros = useCobrosStore((s) => s.planes);
   const cuotasVencidasInicio = React.useMemo(() => {
     const permitidosIds = new Set(alumnos.filter(puedeVerFinanzasDe).map((a) => a.id));
     if (isLiveInicio) {
@@ -886,31 +948,34 @@ export function CoachStudioView({
           );
         }
 
-        const isAlDia = esCuotaAlDia(alumno);
-        let isPendiente = alumno.estado_membresia === "PENDIENTE";
+        const estadoCuota = resolverEstadoCuota(alumno);
+        const isAlDia = estadoCuota === "AL_DIA";
+        const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
+        const filaEstado = estadoAlumnoPorId?.get(alumno.id);
+        const usaFuenteComercial = Boolean(estadoAlumnoPorId || cobroEstado);
+
+        let isPendiente = estadoCuota === "PENDIENTE" || estadoCuota === "EN_PAUSA";
         let cuotaTooltip = isAlDia
           ? "Cuota al día"
           : isPendiente
           ? "Vence en ≤ 3 días (Pago Pendiente)"
           : "Cuota vencida / Inactiva";
 
-        const filaEstado = estadoAlumnoPorId?.get(alumno.id);
-        // Etiqueta del badge cuando no está al día según v_estado_alumno (GOZS-694).
+        // Etiqueta del badge cuando no está al día según la fuente comercial (GOZS-694 + GOZS-1102).
         let etiquetaEstado: string | null = null;
-        if (estadoAlumnoPorId) {
-          isPendiente = filaEstado?.estado === "PENDIENTE" || filaEstado?.estado === "EN_PAUSA";
+        if (usaFuenteComercial) {
           const vence = filaEstado?.fecha_vencimiento;
-          if (isAlDia) {
+          if (estadoCuota === "AL_DIA") {
             cuotaTooltip = vence ? `Cuota al día (vence el ${vence})` : "Cuota al día";
-          } else if (filaEstado?.estado === "PENDIENTE") {
+          } else if (estadoCuota === "PENDIENTE") {
             etiquetaEstado = "Pendiente";
-            cuotaTooltip = "Renovación pendiente";
-          } else if (filaEstado?.estado === "EN_PAUSA") {
+            cuotaTooltip = cobroEstado === "PENDIENTE" ? "Pago pendiente" : "Renovación pendiente";
+          } else if (estadoCuota === "EN_PAUSA") {
             etiquetaEstado = "En pausa";
             cuotaTooltip = "Contratación en pausa";
-          } else if (filaEstado?.estado === "VENCIDA") {
+          } else if (estadoCuota === "VENCIDA") {
             etiquetaEstado = "Vencida";
-            cuotaTooltip = filaEstado.cobros_vencidos
+            cuotaTooltip = filaEstado?.cobros_vencidos
               ? `Cuota vencida (${filaEstado.cobros_vencidos} cobro${filaEstado.cobros_vencidos > 1 ? "s" : ""} impago${filaEstado.cobros_vencidos > 1 ? "s" : ""})`
               : "Cuota vencida";
           } else {
@@ -973,7 +1038,7 @@ export function CoachStudioView({
           });
         });
 
-        const diasParaVencer = !estadoAlumnoPorId && alumno.fecha_vencimiento_cuota
+        const diasParaVencer = !usaFuenteComercial && alumno.fecha_vencimiento_cuota
           ? Math.ceil((new Date(alumno.fecha_vencimiento_cuota).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
           : null;
         const venceProntoTexto =
@@ -984,7 +1049,7 @@ export function CoachStudioView({
             : etiquetaEstado;
         const varianteCuota = isAlDia
           ? "success"
-          : estadoAlumnoPorId
+          : usaFuenteComercial
           ? isPendiente
             ? "warning"
             : etiquetaEstado === "Sin plan"
@@ -1306,7 +1371,8 @@ export function CoachStudioView({
     setPreviewAlumno,
     setAssignRoutineTarget,
     openMenuAlumnoIdProp,
-    esCuotaAlDia,
+    resolverEstadoCuota,
+    cobroEstadoPorAlumnoId,
     estadoAlumnoPorId,
   ]);
 
@@ -1530,8 +1596,8 @@ export function CoachStudioView({
                           id: "ACTIVA",
                           testId: "chip-filtro-al-dia",
                           label: "Al día",
-                          // Con v_estado_alumno, mismo predicado que KPI, Cuota y filtro (GOZS-694).
-                          count: estadoAlumnoPorId
+                          // Con v_estado_alumno o cobros reales, mismo predicado que KPI, Cuota y filtro (GOZS-694 + GOZS-1102).
+                          count: (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
                             ? alumnos.filter((a) => puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length
                             : alumnos.filter((a) => puedeVerFinanzasDe(a) && a.estado_membresia === "ACTIVA").length,
                         },
@@ -1539,7 +1605,7 @@ export function CoachStudioView({
                           id: "PENDIENTE",
                           testId: "chip-filtro-pago-pendiente",
                           label: "Pago pendiente",
-                          count: estadoAlumnoPorId
+                          count: (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
                             ? alumnos.filter((a) => puedeVerFinanzasDe(a) && esCuotaVencida(a)).length
                             : alumnos.filter((a) => puedeVerFinanzasDe(a) && a.estado_membresia === "PENDIENTE").length,
                         },
