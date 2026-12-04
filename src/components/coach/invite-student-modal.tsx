@@ -92,6 +92,32 @@ function mensajePorStatus(status: number, serverMsg?: string): string {
   }
 }
 
+const DEFAULT_LOGIN_URL = "https://gozster.vercel.app/login";
+
+/** Resuelve la URL de /login para el origen actual (fallback a producción si no hay window). */
+export function resolverUrlLogin(origin?: string): string {
+  const origenActual =
+    origin !== undefined
+      ? origin
+      : typeof window !== "undefined"
+        ? window.location.origin
+        : "";
+  const limpio = origenActual.trim().replace(/\/+$/, "");
+  return limpio && limpio !== "null" ? `${limpio}/login` : DEFAULT_LOGIN_URL;
+}
+
+/** Reemplaza la URL hardcodeada de producción por el origen actual en el banner de alta exitosa. */
+export function resolverMensajeAlta(mensaje: string, origin?: string): string {
+  const loginUrl = resolverUrlLogin(origin);
+  if (!mensaje || loginUrl === DEFAULT_LOGIN_URL) return mensaje;
+  return mensaje.replaceAll(DEFAULT_LOGIN_URL, loginUrl);
+}
+
+/** Valida que el arancel ingresado sea un número >= 0 (acepta 0 para alumnos sin cargo/becados). */
+export function esMontoSuscripcionValido(valor: string): boolean {
+  return valor.trim() !== "" && !Number.isNaN(Number(valor)) && Number(valor) >= 0;
+}
+
 /** Arma el mensaje de WhatsApp con las credenciales, actividades y clases fijas listas para pegar al alumno. */
 export function mensajeWhatsApp(
   alta: AltaExitosa,
@@ -99,8 +125,7 @@ export function mensajeWhatsApp(
   actividades: ActividadConfiguracion[] = [],
   clasesFijas: HorarioClaseDisponible[] = [],
 ): string {
-  const loginUrl =
-    typeof window !== "undefined" ? `${window.location.origin}/login` : "https://gozster.vercel.app/login";
+  const loginUrl = resolverUrlLogin();
   const saludo = nombre ? `Hola ${nombre}!` : "Hola!";
   const lineas = [
     saludo,
@@ -337,13 +362,14 @@ export function AltaExitosaResumen({
   children?: React.ReactNode;
 }) {
   const advertencias = alta.advertencias ?? [];
+  const mensaje = resolverMensajeAlta(alta.mensaje);
   return (
     <div className="flex-1 overflow-y-auto space-y-4 p-4 sm:p-5" data-testid="alta-alumno-success">
       <div
         role="status"
         className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
       >
-        {alta.mensaje}
+        {mensaje}
       </div>
 
       {/* Credenciales temporales */}
@@ -628,10 +654,7 @@ export function InviteStudentModal({
   const nombreLimpio = nombreCompleto.trim();
   // El nombre es opcional: basta un email válido para dar de alta.
   const esValido = EMAIL_RE.test(emailLimpio);
-  const montoValido =
-    montoSuscripcion.trim() !== "" &&
-    !Number.isNaN(Number(montoSuscripcion)) &&
-    Number(montoSuscripcion) >= 0;
+  const montoValido = esMontoSuscripcionValido(montoSuscripcion);
 
   // Filtrar horarios según las actividades presenciales habilitadas
   const horariosFiltrados = horariosDisponibles.filter(
@@ -1244,7 +1267,7 @@ export function InviteStudentModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label htmlFor="alta-monto-suscripcion" className="block text-xs font-semibold text-foreground">
-                    Arancel mensual / Suscripción ($)
+                    Arancel mensual / Suscripción ($) <span className="text-destructive" aria-hidden="true">*</span>
                   </label>
                   <input
                     id="alta-monto-suscripcion"
@@ -1253,14 +1276,29 @@ export function InviteStudentModal({
                     type="number"
                     min="0"
                     step="100"
+                    required
+                    aria-required="true"
+                    aria-invalid={!montoValido}
+                    aria-describedby={!montoValido ? "alta-monto-suscripcion-ayuda" : undefined}
                     value={montoSuscripcion}
                     onChange={(ev) => {
                       setMontoEditadoManual(true);
                       setMontoSuscripcion(ev.target.value);
                     }}
                     placeholder="Ingresá un monto"
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-mono text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
+                    className={`min-h-12 w-full rounded-xl border bg-background px-3.5 text-sm font-mono text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary ${
+                      !montoValido ? "border-amber-500/60" : "border-input"
+                    }`}
                   />
+                  {!montoValido && (
+                    <p
+                      id="alta-monto-suscripcion-ayuda"
+                      data-testid="alta-monto-obligatorio-hint"
+                      className="text-[11px] font-medium text-amber-600 dark:text-amber-400"
+                    >
+                      El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo/becado).
+                    </p>
+                  )}
                   {planSugerido.precio !== null && (
                     <p className="text-[11px] text-muted-foreground">
                       Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
