@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check, X } from "@/components/athlete/icons";
 import { useChatStore } from "@/store/use-chat-store";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -149,6 +150,8 @@ export function AthleteChat({
 
   // Foco al título al abrir, Tab/Shift+Tab atrapados en la hoja, Escape cierra y vuelve al disparador (04-frontend.md §5).
   const drawerRef = React.useRef<HTMLDivElement>(null);
+  const cerrarChat = React.useCallback(() => setAthleteChatOpen(false), [setAthleteChatOpen]);
+  useCerrarConAtras(isOpen, cerrarChat);
   const titleRef = React.useRef<HTMLHeadingElement>(null);
   const triggerRef = React.useRef<HTMLElement | null>(null);
   React.useEffect(() => {
