@@ -94,6 +94,7 @@ import {
   puedeVerFinanzasAlumno,
 } from "@/lib/entrenador-apoyo";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { diasCalendarioAr } from "@/lib/fechas-ar";
 
 export interface StudentDetailProps {
   alumno: Perfil;
@@ -387,17 +388,33 @@ export function StudentDetail({
   // Feed de actividad con datos del alumno (sin eventos de ejemplo): sesiones registradas + dolor reportado
   const activityFeedItems = React.useMemo<ActivityFeedItem[]>(() => {
     const ahora = new Date();
-    const inicioDia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const etiqueta = (d: Date): Pick<ActivityFeedItem, "fechaGrupo" | "horaOFecha"> => {
-      const dias = Math.round((inicioDia(ahora) - inicioDia(d)) / 86_400_000);
-      const hora = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+      const dias = diasCalendarioAr(d, ahora) ?? 0;
+      const hora = new Intl.DateTimeFormat("es-AR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: ZONA_GIMNASIO,
+      }).format(d);
       if (dias <= 0) return { fechaGrupo: "HOY", horaOFecha: `Hoy ${hora}` };
       if (dias === 1) return { fechaGrupo: "AYER", horaOFecha: "Ayer" };
-      const dia = d.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
+      const dia = new Intl.DateTimeFormat("es-AR", {
+        weekday: "short",
+        timeZone: ZONA_GIMNASIO,
+      })
+        .format(d)
+        .replace(".", "");
       if (dias < 7) return { fechaGrupo: "ESTA SEMANA", horaOFecha: dia.charAt(0).toUpperCase() + dia.slice(1) };
+      const partes = new Intl.DateTimeFormat("es-AR", {
+        day: "2-digit",
+        month: "short",
+        timeZone: ZONA_GIMNASIO,
+      }).formatToParts(d);
+      const dd = partes.find((p) => p.type === "day")?.value ?? "";
+      const mmm = (partes.find((p) => p.type === "month")?.value ?? "").replace(".", "");
       return {
         fechaGrupo: "ANTERIORES",
-        horaOFecha: `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}`,
+        horaOFecha: `${dd} ${mmm}`.trim(),
       };
     };
     const eventos: Array<ActivityFeedItem & { ts: number }> = [];

@@ -795,8 +795,9 @@ export const useCobrosStore = create<CobrosState>()(
         let ingresosOnline = 0;
         let cobranzaPendiente = 0;
         let cobranzaVencida = 0;
-        let alumnosMorosos = 0;
-        let alumnosAlDia = 0;
+        const alumnosMorososSet = new Set<string>();
+        const alumnosPagadosSet = new Set<string>();
+        const alumnosConImpagoSet = new Set<string>();
         let totalDescuentos = 0;
         let cobrosConDescuento = 0;
 
@@ -829,15 +830,22 @@ export const useCobrosStore = create<CobrosState>()(
             } else {
               ingresosOnline += monto;
             }
-            alumnosAlDia++;
+            alumnosPagadosSet.add(item.alumnoId);
           } else if (item.estado === "PENDIENTE") {
             cobranzaPendiente += item.monto;
-            alumnosAlDia++;
+            alumnosConImpagoSet.add(item.alumnoId);
           } else if (item.estado === "VENCIDO") {
             cobranzaVencida += item.monto;
-            alumnosMorosos++;
+            alumnosMorososSet.add(item.alumnoId);
+            alumnosConImpagoSet.add(item.alumnoId);
           }
         }
+
+        let alumnosAlDia = 0;
+        for (const id of alumnosPagadosSet) {
+          if (!alumnosConImpagoSet.has(id)) alumnosAlDia++;
+        }
+        const alumnosMorosos = alumnosMorososSet.size;
 
         const totalEsperado = ingresosMes + cobranzaPendiente + cobranzaVencida;
         const tasaCobranzaPct = totalEsperado > 0 ? Math.round((ingresosMes / totalEsperado) * 100) : 0;

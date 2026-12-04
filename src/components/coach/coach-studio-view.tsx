@@ -42,6 +42,7 @@ import { WhatsAppTemplateModal } from "@/components/coach/whatsapp-template-moda
 import { StudioSankeyModal } from "@/components/coach/studio-sankey-modal";
 import { esAlumnoNuevo } from "@/lib/alumno-nuevo";
 import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
+import { diasCalendarioAr, etiquetaRecenciaEntrenoAr } from "@/lib/fechas-ar";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { getDemoCriticalAlerts, type CriticalAlert } from "@/components/coach/critical-alerts-data";
 import {
@@ -983,10 +984,8 @@ export function CoachStudioView({
             cuotaTooltip = "Sin contratación";
           }
         } else if (alumno.fecha_vencimiento_cuota) {
-          const vencimiento = new Date(alumno.fecha_vencimiento_cuota);
-          const diffDays = Math.ceil(
-            (vencimiento.getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-          );
+          const diasAtraso = diasCalendarioAr(alumno.fecha_vencimiento_cuota);
+          const diffDays = diasAtraso === null ? 0 : -diasAtraso;
           if (diffDays > 3) {
             isPendiente = false;
             cuotaTooltip = `Cuota al día (vence en ${diffDays} días)`;
@@ -998,7 +997,8 @@ export function CoachStudioView({
                 : `Vence en ${diffDays} día${diffDays > 1 ? "s" : ""} (Pago Pendiente)`;
           } else {
             isPendiente = false;
-            cuotaTooltip = `Cuota vencida hace ${Math.abs(diffDays)} días`;
+            const diasVencida = Math.abs(diffDays);
+            cuotaTooltip = `Cuota vencida hace ${diasVencida} ${diasVencida === 1 ? "día" : "días"}`;
           }
         }
 
@@ -1141,25 +1141,25 @@ export function CoachStudioView({
         let textoRecencia = "—";
 
         if (alumno.ultimo_entreno_at) {
-          const diffDays = Math.floor(
-            (Date.now() - new Date(alumno.ultimo_entreno_at).getTime()) /
-              (1000 * 60 * 60 * 24),
-          );
-          if (diffDays < 7) {
-            recenciaDotColor = "bg-emerald-500";
-            textoRecencia = diffDays === 0 ? "Hoy" : diffDays === 1 ? "Ayer" : `Hace ${diffDays} días`;
-            recenciaTooltip =
-              diffDays === 0
-                ? "Último entreno: hoy (< 7 días)"
-                : `Último entreno: < 7 días (${diffDays}d)`;
-          } else if (diffDays <= 14) {
-            recenciaDotColor = "bg-amber-500";
-            textoRecencia = `Hace ${diffDays} días`;
-            recenciaTooltip = `Último entreno: 7-14 días (${diffDays}d)`;
-          } else {
-            recenciaDotColor = "bg-rose-500";
-            textoRecencia = `Hace ${diffDays} días`;
-            recenciaTooltip = `Inactivo (> 14 días, ${diffDays}d)`;
+          const recencia = etiquetaRecenciaEntrenoAr(alumno.ultimo_entreno_at);
+          if (recencia) {
+            const diffDays = recencia.dias;
+            if (diffDays < 7) {
+              recenciaDotColor = "bg-emerald-500";
+              textoRecencia = recencia.texto;
+              recenciaTooltip =
+                diffDays === 0
+                  ? "Último entreno: hoy (< 7 días)"
+                  : `Último entreno: < 7 días (${diffDays}d)`;
+            } else if (diffDays <= 14) {
+              recenciaDotColor = "bg-amber-500";
+              textoRecencia = recencia.texto;
+              recenciaTooltip = `Último entreno: 7-14 días (${diffDays}d)`;
+            } else {
+              recenciaDotColor = "bg-rose-500";
+              textoRecencia = recencia.texto;
+              recenciaTooltip = `Inactivo (> 14 días, ${diffDays}d)`;
+            }
           }
         } else if (planActivo && historial.length > 0) {
           const ultimaFecha = historial
@@ -1168,10 +1168,12 @@ export function CoachStudioView({
             .sort()
             .pop();
           if (ultimaFecha) {
-            const diffDays = Math.max(0, Math.floor((Date.now() - new Date(ultimaFecha).getTime()) / (1000 * 60 * 60 * 24)));
-            textoRecencia = diffDays === 0 ? "Hoy" : diffDays === 1 ? "Ayer" : `Hace ${diffDays} días`;
-            recenciaTooltip = `Último entreno: ${textoRecencia.toLowerCase()}`;
-            recenciaDotColor = diffDays < 7 ? "bg-emerald-500" : diffDays <= 14 ? "bg-amber-500" : "bg-rose-500";
+            const recencia = etiquetaRecenciaEntrenoAr(ultimaFecha);
+            if (recencia) {
+              textoRecencia = recencia.texto;
+              recenciaTooltip = `Último entreno: ${textoRecencia.toLowerCase()}`;
+              recenciaDotColor = recencia.dias < 7 ? "bg-emerald-500" : recencia.dias <= 14 ? "bg-amber-500" : "bg-rose-500";
+            }
           }
         }
 
