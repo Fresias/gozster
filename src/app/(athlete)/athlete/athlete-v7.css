@@ -4461,79 +4461,6 @@ html.a-lp-activo * {
   gap: 10px;
 }
 
-/* GOZS-1096 C3 + GOZS-1103 C-N1: en pantallas táctiles (pointer: coarse) los controles interactivos
-   de Athlete App llegan al mínimo táctil Material Design 3 (48×48 px). */
-@media (pointer: coarse) {
-  .theme-athlete[data-v7] .a-mini-step button,
-  .theme-athlete[data-v7] .a-vid-btn {
-    width: 48px;
-    height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-ss-pill {
-    min-width: 48px;
-    min-height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-mini-input,
-  .theme-athlete[data-v7] .a-barkg input,
-  .theme-athlete[data-v7] .a-kgwarn .a-mini,
-  .theme-athlete[data-v7] .a-seg button,
-  .theme-athlete[data-v7] .a-seg.a-seg-compact button {
-    min-height: 48px;
-  }
-
-  /* GOZS-1103 C-N1: targets táctiles >= 48×48 px en inputs, header, navegación, molestia y ayuda 1RM/RPE. */
-  .theme-athlete[data-v7] .a-tool.a-tool-pain,
-  .theme-athlete[data-v7] .a-net-btn,
-  .theme-athlete[data-v7] .a-icon-btn,
-  .theme-athlete[data-v7] .a-q {
-    width: 48px;
-    height: 48px;
-    min-width: 48px;
-    min-height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-ahead > a,
-  .theme-athlete[data-v7] .a-tooltip-1rm-trigger {
-    min-width: 48px;
-    min-height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-val input,
-  .theme-athlete[data-v7] .a-back,
-  .theme-athlete[data-v7] .a-hero .a-hero-ghost,
-  .theme-athlete[data-v7] .a-link,
-  .theme-athlete[data-v7] .a-fold > .a-fold-sum,
-  .theme-athlete[data-v7] .a-racha-btn {
-    min-height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-tec .a-lblrow {
-    min-height: 48px;
-  }
-
-  /* GOZS-1110 C-1: targets táctiles >= 48×48 px en chips (momento de molestia) y checkboxes de red flags. */
-  .theme-athlete[data-v7] .a-chips button {
-    min-width: 48px;
-    min-height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-checks label {
-    min-height: 48px;
-  }
-
-  .theme-athlete[data-v7] .a-consent-check,
-  .theme-athlete[data-v7] .a-consent-link {
-    min-height: 48px;
-  }
-
-  /* Con steppers de 48 px, kg y reps se apilan para que el valor editable no quede aplastado. */
-  .theme-athlete[data-v7] .a-ss-ex-ctrl .a-uni-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ===== GOZS-1118: Gate de consentimiento Ley 25.326 y aviso de datos de salud ===== */
 .theme-athlete[data-v7] .a-consent-wrap {
   z-index: 60;
@@ -4606,4 +4533,77 @@ html.a-lp-activo * {
 
 .theme-athlete[data-v7] .a-tool-pain[data-health-consent-disabled="true"] {
   opacity: 0.65;
+}
+
+/* GOZS-1096 C3 + GOZS-1103 C-N1: en pantallas táctiles (pointer: coarse) los controles interactivos
+   de Athlete App llegan al mínimo táctil Material Design 3 (48×48 px). */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button,
+  .theme-athlete[data-v7] .a-vid-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input,
+  .theme-athlete[data-v7] .a-barkg input,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini,
+  .theme-athlete[data-v7] .a-seg button,
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button {
+    min-height: 48px;
+  }
+
+  /* GOZS-1103 C-N1: targets táctiles >= 48×48 px en inputs, header, navegación, molestia y ayuda 1RM/RPE. */
+  .theme-athlete[data-v7] .a-tool.a-tool-pain,
+  .theme-athlete[data-v7] .a-net-btn,
+  .theme-athlete[data-v7] .a-icon-btn,
+  .theme-athlete[data-v7] .a-q {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ahead > a,
+  .theme-athlete[data-v7] .a-tooltip-1rm-trigger {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-val input,
+  .theme-athlete[data-v7] .a-back,
+  .theme-athlete[data-v7] .a-hero .a-hero-ghost,
+  .theme-athlete[data-v7] .a-link,
+  .theme-athlete[data-v7] .a-fold > .a-fold-sum,
+  .theme-athlete[data-v7] .a-racha-btn {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-tec .a-lblrow {
+    min-height: 48px;
+  }
+
+  /* GOZS-1110 C-1: targets táctiles >= 48×48 px en chips (momento de molestia) y checkboxes de red flags. */
+  .theme-athlete[data-v7] .a-chips button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-checks label {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-consent-check,
+  .theme-athlete[data-v7] .a-consent-link {
+    min-height: 48px;
+  }
+
+  /* Con steppers de 48 px, kg y reps se apilan para que el valor editable no quede aplastado. */
+  .theme-athlete[data-v7] .a-ss-ex-ctrl .a-uni-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

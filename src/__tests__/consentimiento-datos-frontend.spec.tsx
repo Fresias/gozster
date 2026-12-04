@@ -475,4 +475,45 @@ describe("GOZS-1118 (Refs #856): Consentimiento de datos personales y de salud (
       expect(mockRpc).not.toHaveBeenCalled();
     });
   });
+
+  describe("6. Regresiones QA Ronda 1 (cascada pointer: coarse y fixture E2E athlete-v7.json)", () => {
+    it("en athlete-v7.css el bloque @media (pointer: coarse) aparece después de las reglas base .a-consent-link y fija min-height: 48px", () => {
+      const cssPath = path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css");
+      const css = fs.readFileSync(cssPath, "utf8");
+
+      const baseRuleIdx = css.indexOf(".theme-athlete[data-v7] .a-consent-link {");
+      const coarseIdx = css.indexOf("@media (pointer: coarse)");
+      expect(baseRuleIdx).toBeGreaterThan(-1);
+      expect(coarseIdx).toBeGreaterThan(baseRuleIdx);
+
+      const coarseBlock = css.slice(coarseIdx);
+      expect(coarseBlock).toMatch(/\.theme-athlete\[data-v7\] \.a-consent-link\s*\{[\s\S]*?min-height:\s*48px;/);
+    });
+
+    it("tests/e2e/fixtures/athlete-v7.json incluye fila vigente en consentimientos_datos para la usuaria fixture", () => {
+      const fixturePath = path.resolve(__dirname, "../../tests/e2e/fixtures/athlete-v7.json");
+      const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8")) as {
+        user?: { id?: string };
+        consentimientos_datos?: Array<{
+          user_id: string;
+          version: string;
+          acepta_tratamiento: boolean;
+          acepta_datos_salud: boolean;
+          aceptado_at: string;
+          revocado_at: string | null;
+        }>;
+      };
+
+      const userId = fixture.user?.id;
+      expect(userId).toBe("11111111-1111-4111-8111-111111111101");
+
+      const filas = fixture.consentimientos_datos ?? [];
+      const vigente = filas.find((row) => row.user_id === userId);
+      expect(vigente).toBeDefined();
+      expect(vigente?.version).toBe(CONSENT_VERSION);
+      expect(vigente?.revocado_at).toBeNull();
+      expect(Number.isNaN(Date.parse(vigente?.aceptado_at ?? ""))).toBe(false);
+      expect(tieneConsentimientoDatosSalud(vigente, CONSENT_VERSION)).toBe(true);
+    });
+  });
 });
