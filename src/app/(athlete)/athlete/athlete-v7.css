@@ -4294,6 +4294,16 @@ html.a-lp-activo * {
     min-height: 48px;
   }
 
+  /* GOZS-1110 C-1: targets táctiles >= 48×48 px en chips (momento de molestia) y checkboxes de red flags. */
+  .theme-athlete[data-v7] .a-chips button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-checks label {
+    min-height: 48px;
+  }
+
   /* Con steppers de 48 px, kg y reps se apilan para que el valor editable no quede aplastado. */
   .theme-athlete[data-v7] .a-ss-ex-ctrl .a-uni-grid {
     grid-template-columns: minmax(0, 1fr);

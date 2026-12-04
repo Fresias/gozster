@@ -390,6 +390,7 @@ interface AthleteStoreState {
   planAlumno: LiveSupabaseDataset | null;
   cargandoPlan: boolean;
   errorPlan: boolean;
+  errorPlanSinSenal: boolean;
   cargarPlanAlumno: (opts?: { cooldownMs?: number }) => Promise<void>;
   setSession: (session: LiveWorkoutSession) => void;
   loadStudentSession: (
@@ -1071,6 +1072,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
       planAlumno: null,
       cargandoPlan: false,
       errorPlan: false,
+      errorPlanSinSenal: false,
       ultimaVez: {},
       cargandoUltimaVez: false,
       marcas: {},
@@ -3153,12 +3155,25 @@ export const useAthleteStore = create<AthleteStoreState>()(
         }
         if (activeLoadPlanPromise) return activeLoadPlanPromise;
         activeLoadPlanPromise = (async () => {
-          set({ cargandoPlan: true, errorPlan: false });
+          const navegadorSinRed =
+            typeof navigator !== "undefined" && navigator.onLine === false;
+          if (navegadorSinRed) {
+            if (get().planAlumno) {
+              set({ cargandoPlan: false, errorPlan: false, errorPlanSinSenal: false });
+              return;
+            }
+            set({ cargandoPlan: false, errorPlan: true, errorPlanSinSenal: true });
+            return;
+          }
+          set({ cargandoPlan: true, errorPlan: false, errorPlanSinSenal: false });
           try {
             const plan = await fetchPlanAlumno();
             if (!plan) {
               if (!get().planAlumno) {
-                set({ errorPlan: true });
+                const sinRed =
+                  !useOfflineQueueStore.getState().isOnline ||
+                  (typeof navigator !== "undefined" && navigator.onLine === false);
+                set({ errorPlan: true, errorPlanSinSenal: sinRed });
               }
               return;
             }
@@ -3287,7 +3302,11 @@ export const useAthleteStore = create<AthleteStoreState>()(
           } catch (err) {
             console.warn("No se pudo cargar el plan del alumno (se conserva el cacheado):", err);
             if (!get().planAlumno) {
-              set({ errorPlan: true });
+              const sinRed =
+                !useOfflineQueueStore.getState().isOnline ||
+                (typeof navigator !== "undefined" && navigator.onLine === false) ||
+                (err instanceof Error && /fetch|network|offline|internet/i.test(err.message));
+              set({ errorPlan: true, errorPlanSinSenal: sinRed });
             }
           } finally {
             set({ cargandoPlan: false });

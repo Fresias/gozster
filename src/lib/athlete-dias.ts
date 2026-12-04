@@ -41,6 +41,14 @@ export function estimarDuracionDiaMinutos(
 
 export type EstadoDiaRutina = "DONE" | "TODAY" | "NEXT" | "PENDING_SKIPPED" | "PENDING";
 
+export function formatearConteoEjercicios(cantidad: number): string {
+  return `${cantidad} ${cantidad === 1 ? "ejercicio" : "ejercicios"}`;
+}
+
+export function formatearResumenDia(ejerciciosCount: number, duracionMinutos: number): string {
+  return `${formatearConteoEjercicios(ejerciciosCount)} · ~${duracionMinutos} min`;
+}
+
 export interface DiaConEstado extends DiaRutinaItem {
   estado: EstadoDiaRutina;
   subtitulo: string;
@@ -194,7 +202,7 @@ export function calcularEstadosDias({
         estado: "DONE" as const,
         subtitulo: hechosHoySet.has(dia.id)
           ? "Hecho hoy"
-          : `Hecho esta semana · ${ejerciciosCount} ejercicios`,
+          : `Hecho esta semana · ${formatearConteoEjercicios(ejerciciosCount)}`,
         esSiguiente: false,
         hechoHoy: hechosHoySet.has(dia.id),
       };
@@ -230,7 +238,7 @@ export function calcularEstadosDias({
       ejerciciosCount,
       duracionMinutos,
       estado: "PENDING" as const,
-      subtitulo: `${ejerciciosCount} ejercicios · ~${duracionMinutos} min`,
+      subtitulo: formatearResumenDia(ejerciciosCount, duracionMinutos),
       esSiguiente: false,
     };
   });

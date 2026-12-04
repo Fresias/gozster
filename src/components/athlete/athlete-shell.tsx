@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { DEFAULT_ATHLETE_ID, repararSesionesNoUuid, useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { activarUsuarioStorage, cerrarSesion } from "@/lib/session-scope";
+import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
@@ -223,20 +223,51 @@ function ControlesSesion({
   );
 }
 
+function esErrorRedAuth(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { name?: string; status?: number; message?: string };
+  if (err.name === "AuthRetryableFetchError") return true;
+  if (err.status === 0) return true;
+  if (typeof err.message === "string" && /fetch|network|offline|internet/i.test(err.message)) {
+    return true;
+  }
+  return false;
+}
+
 export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promise<void> {
   try {
-    const { data } = await createClient().auth.getUser();
-    if (data.user) {
-      await activarUsuarioStorage(data.user.id);
+    const client = createClient();
+    const estaOnline = typeof navigator === "undefined" || navigator.onLine !== false;
+    let userId: string | null = null;
+    let falloDeRed = !estaOnline;
+
+    if (estaOnline) {
+      try {
+        const res = await client.auth.getUser();
+        userId = res.data?.user?.id ?? null;
+        if (!userId && esErrorRedAuth(res.error)) {
+          falloDeRed = true;
+        }
+      } catch {
+        falloDeRed = true;
+      }
+    }
+
+    if (!userId && falloDeRed) {
+      userId = await resolverUsuarioSesionLocal(client);
+    }
+
+    if (userId) {
+      await activarUsuarioStorage(userId);
     }
     alActivar?.();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       await useAthleteStore.getState().sincronizarOnboardingPendiente();
-      if (data.user) {
+      if (userId) {
         await useAthleteStore.getState().flushMolestiasPendientes();
         await useAthleteStore.getState().cargarMolestiasDeSesion();
-        await useAthleteStore.getState().sincronizarVideosPendientes(data.user.id);
+        await useAthleteStore.getState().sincronizarVideosPendientes(userId);
       }
     }
   } catch {
@@ -370,6 +401,9 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       setOnlineStatus(true);
       void manejarReconexionOnline(flushQueue);
       void useAthleteStore.getState().flushMolestiasPendientes();
+      if (!useAthleteStore.getState().planAlumno) {
+        void useAthleteStore.getState().cargarPlanAlumno();
+      }
     };
     const handleOffline = () => setOnlineStatus(false);
 
