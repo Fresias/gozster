@@ -349,6 +349,9 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
     });
 
     it("guarda el cuestionario inicial en memoria y, confirmado online, no deja el evento colgado en la cola (GOZS-885)", async () => {
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: "00000000-0000-4000-8000-000000000002" },
+      }));
       const store = useAthleteStore.getState();
       await store.saveCuestionarioInicial({
         objetivo_principal: "Ganar masa muscular y fuerza",
@@ -592,6 +595,9 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
     });
 
     it("soporta llenado parcial del cuestionario y resiliencia offline ante desconexión", async () => {
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: "00000000-0000-4000-8000-000000000002" },
+      }));
       useOfflineQueueStore.setState({ isOnline: false, pendingEvents: [] });
       const store = useAthleteStore.getState();
 

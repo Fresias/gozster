@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useAthleteStore } from "@/store/use-athlete-store";
+import { DEFAULT_ATHLETE_ID, useAthleteStore } from "@/store/use-athlete-store";
+import { getStorageUser } from "@/lib/user-storage";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   normalizarSesionesDetalladas,
@@ -141,17 +142,25 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
   const cargandoHistorial = useAthleteStore((s) => s.cargandoHistorial);
   const actualizarSerieHistorial = useAthleteStore((s) => s.actualizarSerieHistorial);
   const currentSession = useAthleteStore((s) => s.currentSession);
+  const planAlumnoId = useAthleteStore((s) => s.planAlumno?.alumnos[0]?.id);
   const planDias = useAthleteStore((s) => s.planAlumno?.dias);
   const vista = useAthleteStore((s) => s.nivelVistaAlumno);
   const storeIsOnline = useOfflineQueueStore((s) => s.isOnline);
   const isOnline = offline !== undefined ? !offline : storeIsOnline;
   const esTecnica = vista === "TECNICA";
 
-  // Sincronizar desde Supabase al montar si estamos online
+  // Sincronizar desde Supabase al montar si estamos online (y tras rehidratar storage por usuario)
   React.useEffect(() => {
-    if (isOnline) {
-      void cargarHistorialSesiones();
-    }
+    if (!isOnline) return;
+    void cargarHistorialSesiones();
+    const unsub = useAthleteStore.persist?.onFinishHydration?.(() => {
+      if (useOfflineQueueStore.getState().isOnline) {
+        void useAthleteStore.getState().cargarHistorialSesiones();
+      }
+    });
+    return () => {
+      unsub?.();
+    };
   }, [isOnline, cargarHistorialSesiones]);
 
   // Sesiones normalizadas y ordenadas (más reciente a más antigua)
@@ -161,10 +170,18 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
 
   const recordsPorSesion = React.useMemo(() => contarRecordsPorSesion(sesiones), [sesiones]);
 
+  const alumnoIdContrato =
+    (currentSession.studentId && currentSession.studentId !== DEFAULT_ATHLETE_ID
+      ? currentSession.studentId
+      : undefined) ??
+    planAlumnoId ??
+    getStorageUser() ??
+    "";
+
   // Contrato estructurado para el análisis por ejercicio
   const contratoDashboard = React.useMemo(() => {
-    return generarContratoMiniDashboard(historialSesiones, currentSession.studentId, planDias ?? []);
-  }, [historialSesiones, currentSession.studentId, planDias]);
+    return generarContratoMiniDashboard(historialSesiones, alumnoIdContrato, planDias ?? []);
+  }, [historialSesiones, alumnoIdContrato, planDias]);
 
   const [tabActiva, setTabActiva] = React.useState<"sesiones" | "dashboard">(initialTab);
 

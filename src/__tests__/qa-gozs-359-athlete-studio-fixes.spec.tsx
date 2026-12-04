@@ -222,6 +222,9 @@ describe("GOZS-359: Corrección de MiProgreso, Poda de Tonelaje Kg y Fix Scroll 
     });
 
     it("GIVEN finalizar o marcar un día completado en el store THEN dispara la recarga automática de miProgreso", async () => {
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: "00000000-0000-4000-8000-000000000002" },
+      }));
       const store = useAthleteStore.getState();
       const cargarMiProgresoSpy = vi.spyOn(store, "cargarMiProgreso").mockResolvedValue();
 

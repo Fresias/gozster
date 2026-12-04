@@ -193,6 +193,9 @@ describe("FE App: Avisos de molestia por nivel y heredados v7 (FE-08)", () => {
     });
 
     it("limpia currentSession.molestias al terminar la sesión (marcarDiaCompletado) y al reiniciar", async () => {
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: "00000000-0000-4000-8000-000000000002" },
+      }));
       await useAthleteStore.getState().reportarMolestia({
         ejercicioEnRutinaId: "ej-5",
         ejercicioId: "ej-cadera",
