@@ -3,7 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DEFAULT_ATHLETE_ID, repararSesionesNoUuid, useAthleteStore } from "@/store/use-athlete-store";
+import {
+  DEFAULT_ATHLETE_ID,
+  esDescansoVisible,
+  repararSesionesNoUuid,
+  useAthleteStore,
+} from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { activarUsuarioStorage, cerrarSesion } from "@/lib/session-scope";
 import { getStorageUser } from "@/lib/user-storage";
@@ -279,7 +284,9 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
 export function AthleteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/athlete";
   const { isOnline, pendingEvents, setOnlineStatus, flushQueue } = useOfflineQueueStore();
-  const restTimerActive = useAthleteStore((s) => s.restTimer.isActive);
+  const restTimerActive = useAthleteStore(
+    (s) => s.mostrarTimerDescanso !== false && esDescansoVisible(s.restTimer),
+  );
   const onboardingCompletado = useAthleteStore((s) => s.onboardingCompletado);
   const diaActivoId = useAthleteStore((s) => s.diaActivoId);
   const ejercicioAbiertoId = useAthleteStore((s) => s.ejercicioAbiertoId);
