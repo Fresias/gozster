@@ -101,7 +101,7 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
       expect(btn.getAttribute("type")).toBe("button");
       expect(btn.getAttribute("aria-expanded")).toBe("false");
       expect(btn.getAttribute("aria-controls")).toBe(`panel-sesion-${sesionId}`);
-      expect(btn.getAttribute("aria-label")).toMatch(/ejercicios, \d+ series\. Ver series y corregir$/);
+      expect(btn.getAttribute("aria-label")).toMatch(/1 ejercicio, 1 serie\. Ver series y corregir$/);
       expect(btn.querySelector(".a-date")).not.toBeNull();
       expect(btn.querySelector(".a-hsum .a-ht")).not.toBeNull();
       const chev = btn.querySelector(".a-hchev");

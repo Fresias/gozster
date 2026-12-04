@@ -25,6 +25,15 @@ export interface HistorialSesionesProps {
 
 const ZONA = "America/Argentina/Buenos_Aires";
 const numero = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+
+export function pluralizarConteo(cantidad: number, singular: string, plural: string): string {
+  return `${cantidad} ${cantidad === 1 ? singular : plural}`;
+}
+
+export function formatearResumenSesion(totalEjercicios: number, totalSeries: number): string {
+  return `${pluralizarConteo(totalEjercicios, "ejercicio", "ejercicios")} · ${pluralizarConteo(totalSeries, "serie", "series")}`;
+}
+
 const esAproximacion = (t: string) => t === "WARMUP" || t === "W";
 function tipoDeSerie(setType: string): string | null {
   if (esAproximacion(setType)) return "Aproximación";
@@ -338,7 +347,7 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
                   onClick={() => toggleExpand(sesion.id)}
                   aria-expanded={isExpanded}
                   aria-controls={panelId}
-                  aria-label={`${sesion.diaNombre}, ${dia} ${mes}, ${sesion.totalEjercicios} ejercicios, ${sesion.totalSeries} series. ${isExpanded ? "Ocultar series" : "Ver series y corregir"}`}
+                  aria-label={`${sesion.diaNombre}, ${dia} ${mes}, ${pluralizarConteo(sesion.totalEjercicios, "ejercicio", "ejercicios")}, ${pluralizarConteo(sesion.totalSeries, "serie", "series")}. ${isExpanded ? "Ocultar series" : "Ver series y corregir"}`}
                   data-testid={`btn-expand-sesion-${sesion.id}`}
                 >
                   <span className={`a-date${i === 0 ? " a-cur" : ""}`}>
@@ -362,7 +371,7 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
                       )}
                     </span>
                     <small className="a-t-sec a-muted">
-                      {sesion.totalEjercicios} ejercicios · {sesion.totalSeries} series
+                      {formatearResumenSesion(sesion.totalEjercicios, sesion.totalSeries)}
                     </small>
                   </span>
                   <span className="a-hchev" aria-hidden="true">
