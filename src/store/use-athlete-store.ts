@@ -185,6 +185,17 @@ export interface RestTimerState {
   endsAt?: number | null;
 }
 
+/**
+ * Fuente única de verdad para visibilidad del panel de descanso (.a-restbar y .a-has-rest):
+ * visible mientras corre/está pausado o en fase `done` (0:00 con totalSeconds > 0 tras tickTimer).
+ * `stopTimer()`, `volverAlInicio()`, `seleccionarDia()` y `resetSessionToDefaults()` dejan totalSeconds = 0.
+ */
+export function esDescansoVisible(
+  restTimer: Pick<RestTimerState, "isActive" | "secondsRemaining" | "totalSeconds">,
+): boolean {
+  return restTimer.isActive || (restTimer.secondsRemaining === 0 && restTimer.totalSeconds > 0);
+}
+
 interface AthleteStoreState {
   membershipStatus: AthleteMembershipStatus;
   currentSession: LiveWorkoutSession;
@@ -1192,6 +1203,15 @@ export const useAthleteStore = create<AthleteStoreState>()(
           ejercicioAbiertoId: null,
           cierreAbierto: false,
           cuestionarioAbierto: false,
+          restTimer: {
+            isActive: false,
+            isPaused: false,
+            secondsRemaining: 0,
+            totalSeconds: 0,
+            exerciseName: "",
+            setNumber: 0,
+            endsAt: null,
+          },
         }),
       setEjercicioAbiertoId: (ejercicioAbiertoId) => set({ ejercicioAbiertoId }),
       setCierreAbierto: (cierreAbierto) => set({ cierreAbierto }),

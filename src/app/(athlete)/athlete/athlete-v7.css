@@ -393,8 +393,19 @@ body:has(.theme-athlete[data-v7]) {
   color: inherit;
 }
 
+.theme-athlete[data-v7] button,
+.theme-athlete[data-v7] a,
+.theme-athlete[data-v7] [role="button"],
+.theme-athlete[data-v7] .a-chip,
+.theme-athlete[data-v7] .a-ss-pill {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .theme-athlete[data-v7] button {
-  transition: transform var(--md-sys-motion-spatial-fast),
+  transition: transform 100ms ease-out,
     background-color var(--md-sys-motion-effects-fast),
     color var(--md-sys-motion-effects-fast),
     box-shadow var(--md-sys-motion-effects-default);
@@ -413,7 +424,8 @@ body:has(.theme-athlete[data-v7]) {
   width: 100%;
   max-width: 28rem;
   margin-inline: auto;
-  padding: 24px var(--md-sys-measurement-space150) 112px;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) var(--md-sys-measurement-space150)
+    calc(112px + env(safe-area-inset-bottom, 0px));
   scroll-padding-bottom: 140px;
 }
 
@@ -446,6 +458,7 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-app.a-has-rest .a-scroll {
   padding-bottom: 230px;
+  padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px));
 }
 
 .theme-athlete[data-v7] .a-eb {
@@ -615,7 +628,7 @@ body:has(.theme-athlete[data-v7]) {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--a-line);
-  padding: 6px 6px 24px;
+  padding: 6px 6px calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 4;
   box-shadow: 0 -1px 0 var(--a-line), var(--a-elev-2);
 }
@@ -862,6 +875,12 @@ html.a-lp-activo * {
 
 .theme-athlete[data-v7] .a-btn.a-pill {
   border-radius: var(--md-sys-shape-corner-full);
+}
+
+.theme-athlete[data-v7] .a-btn[data-just-logged="true"] {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+  pointer-events: none;
 }
 
 .theme-athlete[data-v7] .a-btn[disabled] {
@@ -1685,11 +1704,18 @@ html.a-lp-activo * {
   margin-bottom: 2px;
 }
 
-.theme-athlete[data-v7] .a-ss-pill-wrap:hover .a-ss-popover,
 .theme-athlete[data-v7] .a-ss-pill-wrap.a-open .a-ss-popover {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-ss-pill-wrap:hover .a-ss-popover {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
 }
 
 .theme-athlete[data-v7] .a-ss-timeline {
@@ -1790,10 +1816,12 @@ html.a-lp-activo * {
   color: var(--a-fg-2);
 }
 
-.theme-athlete[data-v7] .a-tool.a-tool-pain:hover {
-  background: var(--a-bad-soft);
-  color: var(--a-bad-fg);
-  border-color: var(--a-bad);
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-tool.a-tool-pain:hover {
+    background: var(--a-bad-soft);
+    color: var(--a-bad-fg);
+    border-color: var(--a-bad);
+  }
 }
 
 /* Ciclo Unificado SS + Steppers ordenados Uni / Bi (M3 + v7) */
@@ -1806,6 +1834,26 @@ html.a-lp-activo * {
   position: relative;
   display: grid;
   gap: 16px;
+  padding-bottom: 16px;
+}
+
+/* GOZS-1105: CTA Registrar vuelta anclado abajo en zona del pulgar con safe-area y respiro visual. */
+.theme-athlete[data-v7] .a-ss-sticky-cta {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 4px -16px -16px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--a-surface-l2) 94%, transparent) 24%,
+    var(--a-surface-l2) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--a-line);
+  border-radius: 0 0 calc(var(--md-sys-shape-corner-large) - 2px) calc(var(--md-sys-shape-corner-large) - 2px);
 }
 
 /* GOZS-873: carril de 30px para badge + línea; los controles viven en la 2ª columna, sin línea encima.
@@ -1976,7 +2024,7 @@ html.a-lp-activo * {
   border: 0;
   background: transparent;
   color: var(--a-fg);
-  font: 700 0.85rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  font: 700 1.125rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   padding: 0;
 }
@@ -2093,8 +2141,10 @@ html.a-lp-activo * {
   color: var(--a-fg);
 }
 
-.theme-athlete[data-v7] .a-vid-btn:hover {
-  background: var(--a-surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-vid-btn:hover {
+    background: var(--a-surface-2);
+  }
 }
 
 .theme-athlete[data-v7] .a-pill {
@@ -2735,17 +2785,28 @@ html.a-lp-activo * {
   bottom: 0;
   z-index: 6;
   background: var(--a-surface-l3);
-  border-top: 1px solid var(--a-line);
+  border-top: 2px solid var(--a-line-strong);
   border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
-  padding: 12px 16px 30px;
+  padding: 14px 16px calc(30px + env(safe-area-inset-bottom, 0px));
   display: grid;
-  gap: 10px;
+  gap: 12px;
   box-shadow: var(--a-elev-3);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"],
+.theme-athlete[data-v7] .a-restbar[data-phase="paused"] {
+  border-top-color: var(--a-rec-ic);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] {
+  border-top-color: var(--a-ok-ic);
+  background: color-mix(in srgb, var(--a-ok-bg) 55%, var(--a-surface-l3));
 }
 
 .theme-athlete[data-v7] .a-rb-track {
-  height: 5px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 999px;
   background: var(--a-surface-2);
   overflow: hidden;
 }
@@ -2753,20 +2814,85 @@ html.a-lp-activo * {
 .theme-athlete[data-v7] .a-rb-track i {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--a-sel);
-  transition: width 0.25s linear;
+  transition: width 0.25s linear, background-color 180ms ease;
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-track i {
+  background: var(--a-rec-ic);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-track i {
+  background: var(--a-ok-ic);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="paused"] .a-rb-track i {
+  background: repeating-linear-gradient(90deg, var(--a-rec-ic) 0 10px, transparent 10px 16px);
 }
 
 .theme-athlete[data-v7] .a-rb-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: 10px;
+}
+
+.theme-athlete[data-v7] .a-rb-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-rb-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--a-surface-2);
+  color: var(--a-fg-2);
+  width: fit-content;
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-phase,
+.theme-athlete[data-v7] .a-restbar[data-phase="paused"] .a-rb-phase {
+  background: var(--a-rec-bg);
+  color: var(--a-rec-fg);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-phase {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+}
+
+.theme-athlete[data-v7] .a-rb-countdown-wrap {
+  text-align: right;
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-rb-countdown {
+  display: block;
+  font-family: var(--a-f-metric), "Archivo", "Arial Black", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 3.5rem;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-countdown {
+  color: var(--a-rec-fg);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-countdown {
+  color: var(--a-ok-fg);
 }
 
 .theme-athlete[data-v7] .a-rb-ctrl {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1.2fr;
+  grid-template-columns: 1fr 1fr 1fr 1.25fr;
   gap: 8px;
 }
 
@@ -2785,6 +2911,12 @@ html.a-lp-activo * {
   background: var(--a-primary);
   color: var(--a-on-primary);
   border-color: var(--a-primary);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-ctrl .a-rb-skip {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+  border-color: var(--a-ok-ic);
 }
 
 /* ===== Historial / Progreso / Clases / Cuestionario / Molestias ===== */
@@ -3016,7 +3148,7 @@ html.a-lp-activo * {
   background: var(--a-surface-2);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .theme-athlete[data-v7] .a-srow .a-ed:hover,
   .theme-athlete[data-v7] .a-logged .a-ed:hover {
     color: var(--a-fg);
@@ -3801,7 +3933,7 @@ html.a-lp-activo * {
   background: var(--a-surface-l3);
   color: var(--a-fg);
   border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
-  padding: 10px 16px 34px;
+  padding: 10px 16px calc(34px + env(safe-area-inset-bottom, 0px));
   max-height: calc(100% - 40px);
   overflow: auto;
   overscroll-behavior: contain;
