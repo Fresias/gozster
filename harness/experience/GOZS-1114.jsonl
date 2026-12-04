@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1114-1","timestamp":"2026-12-04T15:53:12.732Z","task":"GOZS-1114","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"En SS, rpe_objetivo_prescripto:null (no undefined) fuerza 'sin RPE explícito'; los fixtures deben omitirlo para probar el RPE del profe.","verified":true,"tags":["db","studio","ui","athlete","auth","qa","harness"]}
