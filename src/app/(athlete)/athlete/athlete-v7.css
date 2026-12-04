@@ -4231,3 +4231,31 @@ html.a-lp-activo * {
   display: grid;
   gap: 10px;
 }
+
+/* GOZS-1096 C3: en pantallas táctiles (pointer: coarse) los controles de registro de series y Superseries
+   llegan al mínimo táctil Material Design 3 (48×48 px). */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button,
+  .theme-athlete[data-v7] .a-vid-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input,
+  .theme-athlete[data-v7] .a-barkg input,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini,
+  .theme-athlete[data-v7] .a-seg button,
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button {
+    min-height: 48px;
+  }
+
+  /* Con steppers de 48 px, kg y reps se apilan para que el valor editable no quede aplastado. */
+  .theme-athlete[data-v7] .a-ss-ex-ctrl .a-uni-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
