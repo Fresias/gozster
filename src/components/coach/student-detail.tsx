@@ -1698,7 +1698,7 @@ export function StudentDetail({
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-2 min-h-9 w-full text-xs font-semibold"
+                className="mt-2 min-h-12 sm:min-h-9 w-full text-xs font-semibold"
                 onClick={() => {
                   onOpenChat?.();
                   useCoachStudioStore.getState().setChatOpen(true);
@@ -1732,7 +1732,7 @@ export function StudentDetail({
                 <select
                   value={transferTargetCoachId}
                   onChange={(e) => setTransferTargetCoachId(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+                  className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-background px-2.5 text-base sm:text-xs font-medium text-foreground"
                   data-testid="student-transfer-target-select"
                 >
                   {availableTransferCoaches.length === 0 ? (
@@ -1754,7 +1754,7 @@ export function StudentDetail({
                   value={transferMotivo}
                   onChange={(e) => setTransferMotivo(e.target.value)}
                   placeholder="Ej.: Reasignación por rotación de pretemporada"
-                  className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
+                  className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-background px-2.5 text-base sm:text-xs font-medium text-foreground"
                   data-testid="student-transfer-motivo-input"
                 />
               </label>
@@ -1764,7 +1764,7 @@ export function StudentDetail({
               <Button
                 variant="default"
                 size="default"
-                className="min-h-11 px-5 text-xs font-semibold"
+                className="min-h-12 sm:min-h-11 px-5 text-xs font-semibold"
                 onClick={handleTransferirConversacion}
                 disabled={isTransferring}
                 data-testid="student-transfer-confirm-btn"
@@ -2436,7 +2436,7 @@ export function StudentDetail({
                 variant={estadoPagoInfo.pago ? "outline" : "default"}
                 size="default"
                 onClick={handleAbrirDialogoPago}
-                className="min-h-11 w-full gap-2 text-xs font-bold sm:w-auto px-5 shadow-sm"
+                className="min-h-12 sm:min-h-11 w-full gap-2 text-xs font-bold sm:w-auto px-5 shadow-sm"
                 data-testid="btn-registrar-pago"
                 aria-label={`Registrar pago para ${alumno.nombre_completo}`}
               >
@@ -2499,7 +2499,7 @@ export function StudentDetail({
                 size="sm"
                 onClick={() => handleToggleNivelVista("SIMPLE")}
                 disabled={isUpdatingNivel}
-                className="min-h-11 text-xs font-bold sm:min-h-9"
+                className="min-h-12 text-xs font-bold sm:min-h-9"
                 data-testid="coach-toggle-vista-simple"
               >
                 Vista Simple (Minimalista)
@@ -2509,7 +2509,7 @@ export function StudentDetail({
                 size="sm"
                 onClick={() => handleToggleNivelVista("TECNICA")}
                 disabled={isUpdatingNivel}
-                className="min-h-11 text-xs font-bold sm:min-h-9"
+                className="min-h-12 text-xs font-bold sm:min-h-9"
                 data-testid="coach-toggle-vista-tecnica"
               >
                 Vista Técnica Avanzada
@@ -2595,7 +2595,7 @@ export function StudentDetail({
                 variant="outline"
                 onClick={() => setModalAsignarPlanAbierto(true)}
                 data-testid="btn-asignar-nuevo-plan"
-                className="text-xs font-semibold h-8"
+                className="min-h-12 sm:min-h-0 sm:h-8 text-xs font-semibold"
               >
                 + Asignar / Cambiar Plan
               </Button>
@@ -2631,7 +2631,7 @@ export function StudentDetail({
                   variant="default"
                   onClick={() => setModalAsignarPlanAbierto(true)}
                   data-testid="btn-asignar-plan-sin-plan"
-                  className="text-xs font-semibold"
+                  className="min-h-12 sm:min-h-0 text-xs font-semibold"
                 >
                   Asignar plan
                 </Button>
@@ -2753,7 +2753,7 @@ export function StudentDetail({
                     onChange={(e) =>
                       setRenovMedio(e.target.value as MedioPago)
                     }
-                    className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground"
+                    className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-base sm:text-xs font-medium text-foreground"
                     data-testid="renovacion-medio"
                   >
                     <option value="TRANSFERENCIA">Transferencia</option>
@@ -2769,14 +2769,14 @@ export function StudentDetail({
                     value={renovMonto}
                     onChange={(e) => setRenovMonto(e.target.value)}
                     placeholder="0"
-                    className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground"
+                    className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-base sm:text-xs font-medium text-foreground"
                     data-testid="renovacion-monto"
                   />
                 </label>
               </div>
               <Button
                 size="default"
-                className="min-h-11 w-full text-xs font-semibold"
+                className="min-h-12 sm:min-h-11 w-full text-xs font-semibold"
                 onClick={handleRegistrarRenovacion}
                 disabled={isRenovando || !onRegistrarRenovacion}
                 data-testid="renovacion-confirmar"
@@ -2806,7 +2806,7 @@ export function StudentDetail({
                   type="date"
                   value={extFecha}
                   onChange={(e) => setExtFecha(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground"
+                  className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-base sm:text-xs font-medium text-foreground"
                   data-testid="extension-fecha"
                 />
               </label>
@@ -2817,7 +2817,7 @@ export function StudentDetail({
                   onChange={(e) => setExtMotivo(e.target.value)}
                   rows={2}
                   placeholder="Ej.: compensación por lesión / viaje coordinado con el equipo."
-                  className="mt-1 w-full rounded-md border border-border bg-card px-2.5 py-2 text-xs font-medium text-foreground"
+                  className="mt-1 w-full rounded-md border border-border bg-card px-2.5 py-2 text-base sm:text-xs font-medium text-foreground"
                   data-testid="extension-motivo"
                   required
                 />
@@ -2825,7 +2825,7 @@ export function StudentDetail({
               <Button
                 variant="outline"
                 size="default"
-                className="min-h-11 w-full text-xs font-semibold"
+                className="min-h-12 sm:min-h-11 w-full text-xs font-semibold"
                 onClick={handleExtenderExcepcional}
                 disabled={
                   isExtendiendoExc ||
@@ -3574,7 +3574,7 @@ export function StudentDetail({
             <button
               type="button"
               onClick={handleCerrarDialogoPago}
-              className="text-muted-foreground hover:text-foreground text-sm font-bold"
+              className="flex min-h-12 min-w-12 sm:min-h-0 sm:min-w-0 items-center justify-center text-muted-foreground hover:text-foreground text-sm font-bold"
               aria-label="Cerrar diálogo"
             >
               ✕
@@ -3597,12 +3597,13 @@ export function StudentDetail({
             <span>Monto a abonar ($ ARS)</span>
             <input
               type="number"
+              inputMode="decimal"
               required
               min="0"
               step="100"
               value={modalMonto}
               onChange={(e) => setModalMonto(Number(e.target.value) || 0)}
-              className="w-full min-h-11 rounded-xl border border-border bg-background p-2.5 text-sm font-bold tabular-nums"
+              className="w-full min-h-12 sm:min-h-11 rounded-xl border border-border bg-background p-2.5 text-base sm:text-sm font-bold tabular-nums"
               data-testid="input-monto-pago"
             />
           </label>
@@ -3613,7 +3614,7 @@ export function StudentDetail({
               <button
                 type="button"
                 onClick={() => setModalMedio("TRANSFERENCIA")}
-                className={`rounded-xl border p-2.5 text-left transition-all ${
+                className={`min-h-12 rounded-xl border p-2.5 text-left transition-all ${
                   modalMedio === "TRANSFERENCIA"
                     ? "border-primary bg-primary/10 ring-2 ring-primary/30"
                     : "border-border/80 hover:bg-secondary/40"
@@ -3627,7 +3628,7 @@ export function StudentDetail({
               <button
                 type="button"
                 onClick={() => setModalMedio("EFECTIVO")}
-                className={`rounded-xl border p-2.5 text-left transition-all ${
+                className={`min-h-12 rounded-xl border p-2.5 text-left transition-all ${
                   modalMedio === "EFECTIVO"
                     ? "border-primary bg-primary/10 ring-2 ring-primary/30"
                     : "border-border/80 hover:bg-secondary/40"
@@ -3647,7 +3648,7 @@ export function StudentDetail({
               value={modalNota}
               onChange={(e) => setModalNota(e.target.value)}
               placeholder="Ej: Descuento 20% acordado"
-              className="w-full min-h-11 rounded-xl border border-border bg-background p-2.5 text-xs"
+              className="w-full min-h-12 sm:min-h-11 rounded-xl border border-border bg-background p-2.5 text-base sm:text-xs"
               data-testid="input-nota-pago"
             />
           </label>
@@ -3658,7 +3659,7 @@ export function StudentDetail({
               variant="outline"
               size="default"
               onClick={handleCerrarDialogoPago}
-              className="flex-1 min-h-11 text-xs font-semibold"
+              className="flex-1 min-h-12 sm:min-h-11 text-xs font-semibold"
               data-testid="btn-cancelar-pago"
             >
               Cancelar
@@ -3668,7 +3669,7 @@ export function StudentDetail({
               variant="default"
               size="default"
               disabled={isRegistrandoPago}
-              className="flex-1 min-h-11 text-xs font-bold"
+              className="flex-1 min-h-12 sm:min-h-11 text-xs font-bold"
               data-testid="btn-confirmar-pago"
             >
               {isRegistrandoPago ? "Guardando…" : "Confirmar pago"}
