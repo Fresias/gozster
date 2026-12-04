@@ -212,7 +212,7 @@ function LoginForm() {
         )}
         <button
           type="button"
-          className="min-h-11 w-full text-xs font-semibold text-primary underline-offset-4 hover:underline"
+          className="min-h-12 w-full text-xs font-semibold text-primary underline-offset-4 hover:underline"
           onClick={() => {
             setModoOlvide(false);
             setResetEnviado(false);
@@ -371,7 +371,7 @@ function LoginForm() {
       </Button>
       <button
         type="button"
-        className="min-h-11 w-full text-xs font-semibold text-primary underline-offset-4 hover:underline"
+        className="min-h-12 w-full text-xs font-semibold text-primary underline-offset-4 hover:underline"
         onClick={() => {
           setError(null);
           setModoOlvide(true);

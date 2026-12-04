@@ -9,6 +9,7 @@ import {
 } from "@/store/use-athlete-store";
 import { useChatStore } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
+import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import {
@@ -17,6 +18,7 @@ import {
   calcularSemanaPlan,
   estimarDuracionDiaMinutos,
   etiquetaDia,
+  formatearResumenDia,
   primerNombre,
   saludoAlumno,
   type DiaConEstado,
@@ -202,6 +204,7 @@ export function InicioMisDias() {
     planAlumno,
     cargandoPlan,
     errorPlan,
+    errorPlanSinSenal,
     cargarPlanAlumno,
     cerrarSesionPendienteSiCorresponde,
     rpeReminderNotification,
@@ -854,15 +857,20 @@ export function InicioMisDias() {
   if (diasItems.length === 0) {
     if (!planAlumno) {
       if (errorPlan) {
+        const sinSenal = errorPlanSinSenal || !useOfflineQueueStore.getState().isOnline;
         return (
           <div className="a-view a-anim" data-testid="inicio-error">
             <section className="a-card a-state" role="alert">
               <span className="a-ic">
                 <TriangleAlert width={24} height={24} className="a-i" />
               </span>
-              <h2 className="a-t-title">No pudimos cargar tu plan</h2>
+              <h2 className="a-t-title">
+                {sinSenal ? "Estás sin señal" : "No pudimos cargar tu plan"}
+              </h2>
               <p className="a-t-sec">
-                Pasó algo de nuestro lado. Tus series guardadas no se perdieron.
+                {sinSenal
+                  ? "No hay señal para descargar tu plan. Cuando vuelva la conexión, tocá Reintentar. Tus series guardadas no se perdieron."
+                  : "Pasó algo de nuestro lado. Tus series guardadas no se perdieron."}
               </p>
               <button
                 type="button"
@@ -1081,7 +1089,7 @@ export function InicioMisDias() {
 
             <h2 className="a-t-d mt-[6px]">Día {diaHero.orden}</h2>
             <small className="a-t-sec">
-              {diaHero.ejerciciosCount} ejercicios · ~{diaHero.duracionMinutos} min
+              {formatearResumenDia(diaHero.ejerciciosCount ?? 0, diaHero.duracionMinutos ?? 0)}
             </small>
           </div>
 
@@ -1129,7 +1137,7 @@ export function InicioMisDias() {
                 ? "Hecho hoy"
                 : isSkipped
                   ? dia.subtitulo
-                  : `${dia.ejerciciosCount} ejercicios · ~${dia.duracionMinutos} min`;
+                  : formatearResumenDia(dia.ejerciciosCount, dia.duracionMinutos);
 
           return (
             <button
@@ -1252,7 +1260,7 @@ export function InicioMisDias() {
                         ? yaEntrenoHoy
                           ? "Próximo día"
                           : "El que te tocaba"
-                        : `${dia.ejerciciosCount} ejercicios · ~${dia.duracionMinutos} min`}
+                        : formatearResumenDia(dia.ejerciciosCount, dia.duracionMinutos)}
                     </small>
                   </button>
                 );
