@@ -236,6 +236,9 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
     alActivar?.();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
+        await useOfflineQueueStore.getState().flushQueue();
+      }
       await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       await useAthleteStore.getState().sincronizarOnboardingPendiente();
       if (data.user) {
@@ -251,22 +254,31 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
 }
 
 export async function manejarReconexionOnline(flushQueue: () => Promise<void>): Promise<void> {
-  void flushQueue();
+  let userId = getStorageUser();
+  if (!userId) {
+    try {
+      const { data } = await createClient().auth.getUser();
+      if (data.user) {
+        userId = data.user.id;
+        // Solo activar/rehidratar storage si el store en memoria todavía está sin inicializar
+        // (p. ej. tras un F5 offline donde activarYSincronizarAlAbrir no pudo correr).
+        const { planAlumno, currentSession } = useAthleteStore.getState();
+        if (!planAlumno && (!currentSession.studentId || currentSession.studentId === DEFAULT_ATHLETE_ID)) {
+          await activarUsuarioStorage(userId);
+          repararSesionesNoUuid();
+        }
+      }
+    } catch {
+      // Silencioso si no hay sesión activa
+    }
+  }
+  const flushPromise = flushQueue();
   void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
   void useAthleteStore.getState().sincronizarOnboardingPendiente();
-  const userId = getStorageUser();
   if (userId) {
     await useAthleteStore.getState().sincronizarVideosPendientes(userId);
-    return;
   }
-  try {
-    const { data } = await createClient().auth.getUser();
-    if (data.user) {
-      await useAthleteStore.getState().sincronizarVideosPendientes(data.user.id);
-    }
-  } catch {
-    // Silencioso si no hay sesión activa
-  }
+  await flushPromise;
 }
 
 export function AthleteShell({ children }: { children: React.ReactNode }) {
@@ -379,12 +391,24 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       void useAthleteStore.getState().flushMolestiasPendientes();
     };
     const handleOffline = () => setOnlineStatus(false);
+    const flushAlSalir = () => {
+      if (navigator.onLine !== false && useOfflineQueueStore.getState().pendingEvents.length > 0) {
+        void flushQueue();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushAlSalir();
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("pagehide", flushAlSalir);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("pagehide", flushAlSalir);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [setOnlineStatus, flushQueue]);
 

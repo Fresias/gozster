@@ -51,6 +51,9 @@ interface OfflineQueueState {
 
 export const SET_ACTIONS = ["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"];
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DUMMY_ATHLETE_ID = "00000000-0000-4000-8000-000000000001";
+const esAlumnoIdReal = (v: unknown): v is string =>
+  typeof v === "string" && v.trim().length > 0 && v.trim() !== DUMMY_ATHLETE_ID;
 
 export type SendResult = "ok" | "retry" | "rejected";
 
@@ -300,7 +303,7 @@ async function sendSessionGroup(
   // lo mismo). Sin ninguno se conserva en cola: es dato del alumno, no se descarta.
   const alumnoDe = (ev: OfflineSyncEvent) => {
     const a = (ev.payload as { alumnoId?: unknown }).alumnoId;
-    return typeof a === "string" && a.length > 0 ? a : undefined;
+    return esAlumnoIdReal(a) ? a.trim() : undefined;
   };
   const alumnoId =
     alumnoDe(validos[0]!) ?? (await authUid()) ?? validos.map(alumnoDe).find(Boolean);
@@ -560,9 +563,9 @@ async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   }
   const authUserId = (await supabase.auth.getUser()).data.user?.id;
   const alumnoId =
-    p.alumnoId && UUID_REGEX.test(p.alumnoId)
+    esAlumnoIdReal(p.alumnoId) && UUID_REGEX.test(p.alumnoId)
       ? p.alumnoId
-      : authUserId && UUID_REGEX.test(authUserId)
+      : esAlumnoIdReal(authUserId) && UUID_REGEX.test(authUserId)
         ? authUserId
         : null;
   if (!alumnoId) return { status: "retry" };
@@ -586,7 +589,7 @@ const esUuidTxt = (v: unknown): v is string => typeof v === "string" && UUID_REG
 async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   if (!supabase) return { status: "retry" };
   const p = ev.payload as Partial<AlumnoCuestionarioInicial>;
-  if (!esUuidTxt(p.alumno_id)) {
+  if (!esAlumnoIdReal(p.alumno_id) || !esUuidTxt(p.alumno_id)) {
     return { status: "rejected", motivo: "invalid_payload", tabla: "alumno_cuestionario_inicial" };
   }
   const res = await supabase.from("alumno_cuestionario_inicial").upsert(
@@ -636,7 +639,7 @@ async function sendCambiarEstadoConversacionEvent(ev: OfflineSyncEvent): Promise
 async function sendUpdateNivelVistaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   if (!supabase) return { status: "retry" };
   const p = ev.payload as { alumnoId?: unknown; nivel?: unknown };
-  if (!esUuidTxt(p.alumnoId) || (p.nivel !== "SIMPLE" && p.nivel !== "TECNICA")) {
+  if (!esAlumnoIdReal(p.alumnoId) || !esUuidTxt(p.alumnoId) || (p.nivel !== "SIMPLE" && p.nivel !== "TECNICA")) {
     return { status: "rejected", motivo: "invalid_payload", tabla: "perfiles" };
   }
   const res = await supabase
@@ -683,8 +686,37 @@ const backoffCola = crearBackoff(
   () => useOfflineQueueStore.setState({ syncError: SYNC_REINTENTOS_AGOTADOS_MSG }),
 );
 
+let flushProgramadoTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Cancela el flush diferido pendiente (p. ej. al finalizar sesión, perder señal o limpiar cola). */
+export function cancelarFlushProgramado(): void {
+  if (flushProgramadoTimer !== null) {
+    clearTimeout(flushProgramadoTimer);
+    flushProgramadoTimer = null;
+  }
+}
+
+/**
+ * Programa un flush breve de la cola cuando hay señal. Coalesce ráfagas síncronas
+ * (p. ej. vueltas de Superserie) en un único batch de 2 RTTs y evita que las series
+ * queden retenidas localmente si el alumno cierra la app sin tocar «Terminar sesión».
+ */
+export function programarFlushColaSiOnline(delayMs = 50): void {
+  if (!haySenal()) return;
+  cancelarFlushProgramado();
+  flushProgramadoTimer = setTimeout(() => {
+    flushProgramadoTimer = null;
+    if (haySenal() && useOfflineQueueStore.getState().pendingEvents.length > 0) {
+      void useOfflineQueueStore.getState().flushQueue();
+    }
+  }, delayMs);
+}
+
 /** Corta el reintento pendiente y el contador (cambio de usuario / logout). */
-export const resetBackoffCola = () => backoffCola.reset();
+export const resetBackoffCola = () => {
+  cancelarFlushProgramado();
+  backoffCola.reset();
+};
 
 // Una sola corrida de flushQueue a la vez: evita envíos duplicados y carreras con el backoff.
 let activeFlushPromise: Promise<void> | null = null;
@@ -848,7 +880,10 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
       isFlushing: false,
       syncingSeriesCount: 0,
       setOnlineStatus: (isOnline) => {
-        if (!isOnline) backoffCola.reset();
+        if (!isOnline) {
+          cancelarFlushProgramado();
+          backoffCola.reset();
+        }
         set({ isOnline });
       },
       enqueueEvent: (event) =>
@@ -870,10 +905,12 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
         set({ pendingEvents: actuales.filter((ev) => !quitar.has(ev.id)) });
       },
       clearQueue: () => {
+        cancelarFlushProgramado();
         backoffCola.reset();
         set({ pendingEvents: [] });
       },
       flushQueue: async () => {
+        cancelarFlushProgramado();
         // Sin cliente Supabase no hay servidor que confirme: nada se descarta.
         if (!supabase) return;
         while (activeFlushPromise) await activeFlushPromise;

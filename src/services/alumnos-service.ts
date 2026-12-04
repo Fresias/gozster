@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { diasSinPR, estaEstancado } from "@/lib/estancamiento";
+import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
 import type { SerieHistorica } from "@/lib/historial-ejercicio";
 import { supabase } from "@/lib/supabase/client";
 import type {
@@ -11,6 +12,7 @@ import type {
   Ejercicio,
   EjercicioEnRutina,
   EntrenadorStaff,
+  MotivoCambioDia,
   Perfil,
   PlanCompartido,
   PlanEntrenamiento,
@@ -617,6 +619,78 @@ export async function fetchSesionesRecientesAlumno(
           Boolean(r && typeof r.id === "string" && typeof r.fecha === "string"),
       )
       .map((r) => ({ id: r.id, dia_id: r.dia_id ?? null, fecha: r.fecha }));
+  } catch {
+    return null;
+  }
+}
+
+export interface SesionEnCursoRemota {
+  id: string;
+  dia_id: string | null;
+  dia_sugerido_id: string | null;
+  motivo_cambio_dia: MotivoCambioDia | null;
+  fecha: string;
+  series: RegistroSerie[];
+}
+
+/**
+ * Busca la sesión `EN_CURSO` vigente más reciente del alumno en Supabase (con al menos
+ * 1 serie completada y < 3 h de inactividad) para retomarla desde un contexto limpio.
+ * Devuelve `null` si no hay ninguna vigente o si falla la lectura.
+ */
+export async function fetchSesionEnCursoAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+  ahoraMs: number = Date.now(),
+): Promise<SesionEnCursoRemota | null> {
+  try {
+    if (!alumnoId) return null;
+    const { data, error } = await client
+      .from("registro_sesiones")
+      .select("id, dia_id, dia_sugerido_id, motivo_cambio_dia, fecha, registro_series(*)")
+      .eq("alumno_id", alumnoId)
+      .eq("estado", "EN_CURSO")
+      .order("fecha", { ascending: false })
+      .limit(5);
+    if (error || !Array.isArray(data)) return null;
+
+    type FilaRemota = {
+      id?: unknown;
+      dia_id?: unknown;
+      dia_sugerido_id?: unknown;
+      motivo_cambio_dia?: unknown;
+      fecha?: unknown;
+      registro_series?: RegistroSerie[] | null;
+    };
+
+    for (const row of data as FilaRemota[]) {
+      if (typeof row?.id !== "string" || typeof row.fecha !== "string") continue;
+      const seriesCompletadas = (row.registro_series ?? [])
+        .filter((s) => s && s.completada !== false)
+        .sort((a, b) => a.numero_serie - b.numero_serie);
+      if (seriesCompletadas.length === 0) continue;
+
+      let ultimaActividadMs = Date.parse(row.fecha);
+      for (const s of seriesCompletadas) {
+        const ts = Date.parse(s.updated_at || s.created_at || "");
+        if (Number.isFinite(ts) && (!Number.isFinite(ultimaActividadMs) || ts > ultimaActividadMs)) {
+          ultimaActividadMs = ts;
+        }
+      }
+      if (Number.isFinite(ultimaActividadMs) && ahoraMs - ultimaActividadMs >= MAX_INACTIVIDAD_SESION_MS) {
+        continue;
+      }
+
+      return {
+        id: row.id,
+        dia_id: typeof row.dia_id === "string" ? row.dia_id : null,
+        dia_sugerido_id: typeof row.dia_sugerido_id === "string" ? row.dia_sugerido_id : null,
+        motivo_cambio_dia: (row.motivo_cambio_dia as MotivoCambioDia | null) ?? null,
+        fecha: row.fecha,
+        series: seriesCompletadas,
+      };
+    }
+    return null;
   } catch {
     return null;
   }

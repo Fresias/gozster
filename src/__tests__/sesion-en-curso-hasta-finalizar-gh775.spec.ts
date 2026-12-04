@@ -13,10 +13,10 @@ import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 // se finalizó queda EN_CURSO (no se descarta, no se notifica al coach).
 
 const COACH = "00000000-0000-4000-8000-0000000000c0"; // profesor_asignado_id del dataset sintético
-const ALUMNO = SINT_ALUMNOS[0]!.id; // DEFAULT_ATHLETE_ID del store
-const PLAN = SINT_PLANES[0]!;
-const DIA_SUGERIDO = SINT_DIAS[0]!.id; // "DIA 1" del plan del alumno
-const DIA_ELEGIDO = SINT_DIAS[1]!.id; // "DIA 2" del plan del alumno
+const ALUMNO = SINT_ALUMNOS[1]!.id; // alumno sintético real (distinto de DEFAULT_ATHLETE_ID)
+const PLAN = SINT_PLANES[1]!;
+const DIA_SUGERIDO = SINT_DIAS.find((d) => d.plan_id === PLAN.id && d.orden === 1)!.id;
+const DIA_ELEGIDO = SINT_DIAS.find((d) => d.plan_id === PLAN.id && d.orden === 2)!.id;
 const EJ_A = "30000000-0000-4000-8000-000000077501";
 const EJ_B = "30000000-0000-4000-8000-000000077502";
 
@@ -25,7 +25,7 @@ const holder = vi.hoisted(() => ({ db: null as unknown as PGlite }));
 /** Cliente Supabase de test: `upsert` de registro_sesiones/registro_series va a PGlite con la semántica de PostgREST. */
 vi.mock("@/lib/supabase/client", async () => {
   const { createSupabaseClientMock: crear } = await import("./helpers/supabase-client-mock");
-  const base = crear({ user: { id: "00000000-0000-4000-8000-000000000001" } });
+  const base = crear({ user: { id: "00000000-0000-4000-8000-000000000002" } });
   const tablasReales = new Set(["registro_sesiones", "registro_series"]);
   const fromBase = base.from.bind(base);
   base.from = (table: string) => {
@@ -55,7 +55,7 @@ vi.mock("@/lib/supabase/client", async () => {
     try {
       await holder.db.transaction(async (tx: Transaction) => {
         await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
-          JSON.stringify({ sub: "00000000-0000-4000-8000-000000000001", role: "authenticated" }),
+          JSON.stringify({ sub: "00000000-0000-4000-8000-000000000002", role: "authenticated" }),
         ]);
         await tx.query(`SET LOCAL ROLE authenticated`);
         await tx.query(sql, valores);
@@ -160,7 +160,7 @@ function sembrarPlanReal() {
   ) as unknown as EjercicioEnRutina[];
   useAthleteStore.setState({
     planAlumno: {
-      alumnos: [SINT_ALUMNOS[0]!],
+      alumnos: [SINT_ALUMNOS[1]!],
       planes: [PLAN],
       dias: SINT_DIAS.filter((d) => d.plan_id === PLAN.id),
       ejerciciosEnRutina,

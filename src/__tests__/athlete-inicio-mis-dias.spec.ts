@@ -97,6 +97,9 @@ describe("Athlete App: Inicio Mis días + hacer otro día (GOZS-147)", () => {
     });
 
     it("el store de Zustand implementa empezarDia, volverAlInicio, elegirOtroDia y deshacerCambioDia", () => {
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: "00000000-0000-4000-8000-000000000002" },
+      }));
       const store = useAthleteStore.getState();
 
       // Elegir otro día

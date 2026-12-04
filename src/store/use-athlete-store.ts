@@ -13,8 +13,10 @@ import { parseDefaultReps, parseTargetRpe, sortExercisesWithWarmupFirst } from "
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
 import {
   CAMBIO_DIA_ACTION,
+  cancelarFlushProgramado,
   enviarEdicionSerieHistorial,
   haySenal,
+  programarFlushColaSiOnline,
   sesionesConPendientes,
   SESSION_COMPLETED_ACTION,
   SET_ACTIONS,
@@ -25,8 +27,10 @@ import { supabase } from "@/lib/supabase/client";
 import { crearBackoff } from "@/lib/sync-backoff";
 import {
   fetchPlanAlumno,
+  fetchSesionEnCursoAlumno,
   fetchSesionesRecientesAlumno,
   type LiveSupabaseDataset,
+  type SesionEnCursoRemota,
   type SesionFechaResumen,
 } from "@/services/alumnos-service";
 import { esFechaEnSemanaActual } from "@/lib/athlete-dias";
@@ -899,7 +903,7 @@ function reencolarSerieCompletadaConVideo(
     action: "WORKOUT_SET_COMPLETED",
     payload: {
       sessionId: ses.id,
-      alumnoId: ses.studentId ?? fallbackAlumnoId,
+      alumnoId: esAlumnoRealId(ses.studentId) ?? esAlumnoRealId(fallbackAlumnoId) ?? undefined,
       diaId: ses.dia_id,
       ...cambioDiaDeSesion(ses),
       ejercicioId: ej.ejercicio_id ?? ej.id,
@@ -918,23 +922,116 @@ function reencolarSerieCompletadaConVideo(
       atipica: Boolean(s.atipica),
     },
   });
+  programarFlushColaSiOnline();
 }
 
 const SIN_ALUMNO_ID_MSG =
   "No pudimos identificar tu perfil de alumno para guardar los datos. Volvé a iniciar sesión.";
 
-function resolverAlumnoIdParaEscritura(
-  state: AthleteStoreState,
-  session?: LiveWorkoutSession | null,
+function esAlumnoRealId(id?: string | null): string | null {
+  if (typeof id !== "string") return null;
+  const trimmed = id.trim();
+  return trimmed.length > 0 && trimmed !== DEFAULT_ATHLETE_ID ? trimmed : null;
+}
+
+export function resolverAlumnoIdParaEscritura(
+  state: Pick<AthleteStoreState, "planAlumno" | "currentSession">,
+  session?: Pick<LiveWorkoutSession, "studentId"> | null,
 ): string | null {
-  const candidato =
-    session?.studentId ||
-    state.planAlumno?.alumnos[0]?.id ||
-    state.currentSession.studentId ||
-    getStorageUser() ||
-    "";
-  const trimmed = candidato.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return (
+    esAlumnoRealId(session?.studentId) ??
+    esAlumnoRealId(state.planAlumno?.alumnos[0]?.id) ??
+    esAlumnoRealId(state.currentSession.studentId) ??
+    esAlumnoRealId(getStorageUser()) ??
+    null
+  );
+}
+
+function aplicarSeriesRemotasASesion(
+  base: LiveWorkoutSession,
+  remota: SesionEnCursoRemota,
+): { session: LiveWorkoutSession; sessionStartedAt: number } {
+  const porEjercicio = new Map<string, RegistroSerie[]>();
+  let earliestMs = Infinity;
+
+  for (const s of remota.series) {
+    if (s.completada === false) continue;
+    const lista = porEjercicio.get(s.ejercicio_id) ?? [];
+    lista.push(s);
+    porEjercicio.set(s.ejercicio_id, lista);
+    const ts = Date.parse(s.created_at || s.updated_at || "");
+    if (Number.isFinite(ts) && ts > 0 && ts < earliestMs) earliestMs = ts;
+  }
+
+  const ejercicios = base.ejercicios.map((ej) => {
+    const key = ej.ejercicio_id ?? ej.id;
+    const remotasEj = porEjercicio.get(key);
+    if (!remotasEj || remotasEj.length === 0) return ej;
+
+    const porNumero = new Map<number, RegistroSerie>();
+    for (const r of remotasEj) porNumero.set(r.numero_serie, r);
+    const usados = new Set<number>();
+
+    const actualizadas: LiveWorkoutSet[] = ej.series.map((s) => {
+      const r = porNumero.get(s.numero_serie);
+      if (!r) return s;
+      usados.add(s.numero_serie);
+      return {
+        ...s,
+        peso_kg: r.peso_kg,
+        reps_hechas: r.reps_hechas,
+        rpe_real: normalizarRpeReal(r.rpe_real),
+        completada: true,
+        estimated1RM: calculateEpley1RM(r.peso_kg, r.reps_hechas),
+        completedAt: r.updated_at || r.created_at || remota.fecha,
+        set_type: normalizeSerieTipo(r.set_type ?? s.set_type ?? ej.tipo_serie),
+        pain_reported: Boolean(r.pain_reported),
+        ...(r.pain_notes ? { pain_notes: r.pain_notes } : {}),
+        video_url: r.video_url ?? null,
+      };
+    });
+
+    for (const r of remotasEj) {
+      if (usados.has(r.numero_serie)) continue;
+      actualizadas.push({
+        numero_serie: r.numero_serie,
+        peso_kg: r.peso_kg,
+        reps_hechas: r.reps_hechas,
+        rpe_real: normalizarRpeReal(r.rpe_real),
+        completada: true,
+        estimated1RM: calculateEpley1RM(r.peso_kg, r.reps_hechas),
+        completedAt: r.updated_at || r.created_at || remota.fecha,
+        set_type: normalizeSerieTipo(r.set_type ?? ej.tipo_serie),
+        pain_reported: Boolean(r.pain_reported),
+        ...(r.pain_notes ? { pain_notes: r.pain_notes } : {}),
+        video_url: r.video_url ?? null,
+      });
+    }
+
+    actualizadas.sort((a, b) => a.numero_serie - b.numero_serie);
+    return { ...ej, series: actualizadas };
+  });
+
+  const fechaMs = Date.parse(remota.fecha);
+  const fechaClave = Number.isFinite(fechaMs) ? claveDia(new Date(fechaMs)) : base.fecha;
+  const sessionStartedAt = Number.isFinite(earliestMs)
+    ? earliestMs
+    : Number.isFinite(fechaMs)
+      ? fechaMs
+      : Date.now();
+
+  return {
+    session: {
+      ...base,
+      id: remota.id,
+      fecha: fechaClave,
+      dia_id: remota.dia_id ?? base.dia_id,
+      dia_sugerido_id: remota.dia_sugerido_id ?? base.dia_sugerido_id ?? null,
+      motivo_cambio_dia: remota.motivo_cambio_dia ?? base.motivo_cambio_dia ?? null,
+      ejercicios,
+    },
+    sessionStartedAt,
+  };
 }
 
 function construirOpcionesSubidaVideo(
@@ -1250,6 +1347,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           diaSugeridoId: null,
         }),
       marcarDiaCompletado: (diaId, opts) => {
+        cancelarFlushProgramado();
         const currentState = get();
         const studentId = resolverAlumnoIdParaEscritura(currentState, currentState.currentSession);
         if (!studentId) {
@@ -2060,7 +2158,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
       },
 
       sincronizarVideosPendientes: async (alumnoIdArg) => {
-        const alumnoId = alumnoIdArg ?? getStorageUser() ?? get().currentSession.studentId;
+        const alumnoId =
+          esAlumnoRealId(alumnoIdArg) ??
+          esAlumnoRealId(getStorageUser()) ??
+          resolverAlumnoIdParaEscritura(get(), get().currentSession);
         if (!alumnoId) return;
         await subirPendientes(alumnoId, construirOpcionesSubidaVideo(set, get));
       },
@@ -2169,7 +2270,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           action: "WORKOUT_SET_COMPLETED",
           payload: {
             sessionId: state.currentSession.id,
-            alumnoId: state.currentSession.studentId,
+            alumnoId: resolverAlumnoIdParaEscritura(state, state.currentSession) ?? undefined,
             diaId: state.currentSession.dia_id,
             ...cambioDiaDeSesion(state.currentSession),
             ejercicioId: targetExercise.ejercicio_id ?? exerciseId,
@@ -2187,6 +2288,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             completedAt,
           },
         });
+        programarFlushColaSiOnline();
       },
 
       completeSet: (exerciseId, setNumber, atipica) => {
@@ -2271,7 +2373,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           action: "WORKOUT_SET_COMPLETED",
           payload: {
             sessionId: state.currentSession.id,
-            alumnoId: state.currentSession.studentId,
+            alumnoId: resolverAlumnoIdParaEscritura(state, state.currentSession) ?? undefined,
             diaId: state.currentSession.dia_id,
             ...cambioDiaDeSesion(state.currentSession),
             ejercicioId: targetExercise.ejercicio_id ?? exerciseId,
@@ -2299,6 +2401,9 @@ export const useAthleteStore = create<AthleteStoreState>()(
           ej.series.some((s) => !s.completada)
         );
 
+        if (hasRemainingIncompleteSets) {
+          programarFlushColaSiOnline();
+        }
         if (hasRemainingIncompleteSets && state.mostrarTimerDescanso !== false) {
           const isDropsetExercise =
             isDropset(targetExercise.tipo_serie) ||
@@ -2400,7 +2505,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
           action: "WORKOUT_SET_UPDATED",
           payload: {
             sessionId: state.currentSession.id,
-            alumnoId: state.currentSession.studentId,
+            alumnoId: resolverAlumnoIdParaEscritura(state, state.currentSession) ?? undefined,
             diaId: state.currentSession.dia_id,
             ejercicioId: targetExercise.ejercicio_id ?? exerciseId,
             exerciseId,
@@ -2413,6 +2518,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
             ...(atipica !== undefined ? { atipica } : {}),
           },
         });
+        programarFlushColaSiOnline();
       },
 
       // Descarga "la última vez" y marcas históricas de los ejercicios del día al abrir la sesión.
@@ -2423,7 +2529,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
         const ids = [...new Set(session.ejercicios.map((e) => e.ejercicio_id ?? e.id))].filter((id) => esUuid(id));
         if (ids.length === 0 || !useOfflineQueueStore.getState().isOnline) return;
 
-        const alumnoId = session.studentId && esUuid(session.studentId) ? session.studentId : null;
+        const resolvedAlumnoId = resolverAlumnoIdParaEscritura(get(), session);
+        const alumnoId = resolvedAlumnoId && esUuid(resolvedAlumnoId) ? resolvedAlumnoId : null;
         set({ cargandoUltimaVez: true });
         try {
           const filas = await Promise.all(
@@ -2597,7 +2704,18 @@ export const useAthleteStore = create<AthleteStoreState>()(
         if (!useOfflineQueueStore.getState().isOnline) return;
         const state = get();
         const session = state.currentSession;
-        const studentId = resolverAlumnoIdParaEscritura(state, session);
+        let studentId = resolverAlumnoIdParaEscritura(state, session);
+        if (!studentId || !esUuid(studentId)) {
+          try {
+            const { data: authData } = await supabase.auth.getUser();
+            const uid = esAlumnoRealId(authData?.user?.id);
+            if (uid && esUuid(uid)) {
+              studentId = uid;
+            }
+          } catch {
+            // Sin sesión auth disponible: no consultamos con id dummy.
+          }
+        }
         if (!studentId || !esUuid(studentId)) return;
 
         set({ cargandoHistorial: true });
@@ -2743,6 +2861,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
       },
 
       syncSessionToSupabase: async () => {
+        cancelarFlushProgramado();
         if (activeSyncSessionPromise) {
           return activeSyncSessionPromise;
         }
@@ -3299,6 +3418,36 @@ export const useAthleteStore = create<AthleteStoreState>()(
                     sesionesRemotas,
                   ),
                 }));
+              }
+            }
+            if (
+              studentId &&
+              estadoPrev !== "EN_CURSO" &&
+              useOfflineQueueStore.getState().isOnline &&
+              typeof fetchSesionEnCursoAlumno === "function"
+            ) {
+              const sesionRemota = await fetchSesionEnCursoAlumno(studentId);
+              if (
+                sesionRemota &&
+                sesionRemota.dia_id &&
+                diasDelPlan.some((d) => d.id === sesionRemota.dia_id) &&
+                !get().sesionesCompletadas.some((s) => s.id === sesionRemota.id) &&
+                !get().currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada))
+              ) {
+                const cargaRemotaOk = get().loadStudentSession(
+                  studentId,
+                  sesionRemota.dia_id,
+                  sesionRemota.motivo_cambio_dia,
+                  sesionRemota.dia_sugerido_id,
+                );
+                if (cargaRemotaOk) {
+                  const hidratada = aplicarSeriesRemotasASesion(get().currentSession, sesionRemota);
+                  set({
+                    currentSession: hidratada.session,
+                    sessionStartedAt: hidratada.sessionStartedAt,
+                  });
+                  void get().cargarMolestiasDeSesion(hidratada.session.id);
+                }
               }
             }
             if (studentId && useOfflineQueueStore.getState().isOnline) {
