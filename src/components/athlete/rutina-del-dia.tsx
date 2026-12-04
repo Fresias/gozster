@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
+import { useAthleteStore, type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
+import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
 import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import {
@@ -74,6 +75,13 @@ function estimarMinutosRutina(totalSets: number): number {
 }
 
 export function RutinaDelDia() {
+  const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
+  const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
+  const setConsentimientoModalAbierto = useAthleteStore((s) => s.setConsentimientoModalAbierto);
+  const datosSaludBloqueados = esEscrituraDatosSaludBloqueada({
+    consentimientoDatos,
+    consentimientoDatosCargado,
+  });
   const {
     currentSession,
     reportPainForSet,
@@ -736,6 +744,8 @@ export function RutinaDelDia() {
           ejercicioId={painModalData.ejercicioId}
           setNumber={painModalData.setNumber}
           ejercicios={currentSession.ejercicios}
+          datosSaludHabilitados={!datosSaludBloqueados}
+          onHabilitarDatosSalud={() => setConsentimientoModalAbierto(true)}
           onSavePainReport={(report) => {
             if (typeof report === "string") {
               reportPainForSet(painModalData.exerciseId, painModalData.setNumber, report);

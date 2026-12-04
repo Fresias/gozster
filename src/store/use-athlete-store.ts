@@ -48,6 +48,12 @@ import {
 import { claveDia } from "@/lib/clases";
 import { formatearFechaSesion } from "@/lib/historial-sesiones";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
+import {
+  CONSENT_VERSION,
+  esEscrituraDatosSaludBloqueada,
+  type ConsentimientoDatosPendiente,
+  type ConsentimientoDatosVigente,
+} from "@/lib/legal/consentimiento-datos";
 
 export {
   MAX_INACTIVIDAD_SESION_MS,
@@ -217,6 +223,11 @@ interface AthleteStoreState {
   // Preferencias del onboarding de primera vez (GOZS-145 / GH #548).
   onboardingCompletado: boolean;
   onboardingCompletadoPendiente: boolean;
+  // Consentimiento de datos personales y de salud — Ley 25.326 (GOZS-1118 / GH #856).
+  consentimientoDatos: ConsentimientoDatosVigente | null;
+  consentimientoDatosCargado: boolean;
+  consentimientoDatosPendiente: ConsentimientoDatosPendiente | null;
+  consentimientoModalAbierto: boolean;
   mostrarTimerDescanso: boolean;
   // Estado del Inicio Mis días (GOZS-147 + GOZS-149) y shell v7 (FE-02)
   diaActivoId: string | null;
@@ -331,6 +342,15 @@ interface AthleteStoreState {
   setOnboardingCompletado: (completado: boolean) => void;
   completarOnboarding: () => Promise<{ success: boolean; offline?: boolean; error?: string }>;
   sincronizarOnboardingPendiente: () => Promise<boolean>;
+  setConsentimientoModalAbierto: (abierto: boolean) => void;
+  cargarConsentimientoDatos: (userId?: string | null) => Promise<void>;
+  aceptarConsentimientoDatos: (opciones: {
+    aceptaTratamiento: boolean;
+    aceptaDatosSalud: boolean;
+    version?: string;
+    aceptadoAt?: string;
+  }) => Promise<{ success: boolean; offline?: boolean; error?: string }>;
+  sincronizarConsentimientoPendiente: () => Promise<boolean>;
   setMostrarTimerDescanso: (mostrar: boolean) => void;
   setCuestionarioInicial: (data: AlumnoCuestionarioInicial | null) => void;
   saveCuestionarioInicial: (
@@ -788,8 +808,71 @@ const backoffMolestias = crearBackoff(
 export const resetBackoffMolestias = () => backoffMolestias.reset();
 let activeSyncNombrePromise: Promise<boolean> | null = null;
 let activeSyncOnboardingPromise: Promise<boolean> | null = null;
+let activeSyncConsentimientoPromise: Promise<boolean> | null = null;
+let activeLoadConsentimientoPromise: Promise<void> | null = null;
 
 const PERMANENT_NOMBRE_RPC_CODES = new Set(["22001", "42501", "23514"]);
+const PERMANENT_CONSENT_CODES = new Set(["22001", "22P02", "42501", "23514", "23502"]);
+
+async function enviarConsentimientoDatosInsert(
+  pendiente: ConsentimientoDatosPendiente,
+  set: (fn: (state: AthleteStoreState) => Partial<AthleteStoreState>) => void,
+): Promise<{ ok: boolean; permanentError?: string }> {
+  try {
+    const { error } = await supabase.from("consentimientos_datos").insert({
+      version: pendiente.version,
+      acepta_tratamiento: pendiente.acepta_tratamiento,
+      acepta_datos_salud: pendiente.acepta_datos_salud,
+      aceptado_at: pendiente.aceptado_at,
+      user_agent: pendiente.user_agent,
+    });
+    if (error) {
+      if (error.code && PERMANENT_CONSENT_CODES.has(error.code)) {
+        set((state) => ({
+          consentimientoDatosPendiente:
+            state.consentimientoDatosPendiente?.aceptado_at === pendiente.aceptado_at
+              ? null
+              : state.consentimientoDatosPendiente,
+          consentimientoDatos:
+            state.consentimientoDatos?.aceptado_at === pendiente.aceptado_at
+              ? null
+              : state.consentimientoDatos,
+        }));
+        return { ok: false, permanentError: error.message };
+      }
+      console.warn(
+        "Aviso guardando consentimiento_datos en Supabase (queda pendiente):",
+        error.message,
+      );
+      return { ok: false };
+    }
+
+    set((state) => ({
+      consentimientoDatos:
+        state.consentimientoDatos?.aceptado_at === pendiente.aceptado_at
+          ? state.consentimientoDatos
+          : {
+              version: pendiente.version,
+              acepta_tratamiento: pendiente.acepta_tratamiento,
+              acepta_datos_salud: pendiente.acepta_datos_salud,
+              aceptado_at: pendiente.aceptado_at,
+              revocado_at: null,
+            },
+      consentimientoDatosCargado: true,
+      consentimientoDatosPendiente:
+        state.consentimientoDatosPendiente?.aceptado_at === pendiente.aceptado_at
+          ? null
+          : state.consentimientoDatosPendiente,
+    }));
+    return { ok: true };
+  } catch (err: unknown) {
+    console.warn(
+      "Excepción guardando consentimiento_datos (queda pendiente offline):",
+      err instanceof Error ? err.message : err,
+    );
+    return { ok: false };
+  }
+}
 
 type PerfilConNombrePreferido = LiveSupabaseDataset["alumnos"][number] & {
   nombre_preferido?: string | null;
@@ -1162,6 +1245,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
       cuestionarioInicial: null,
       onboardingCompletado: false,
       onboardingCompletadoPendiente: false,
+      consentimientoDatos: null,
+      consentimientoDatosCargado: false,
+      consentimientoDatosPendiente: null,
+      consentimientoModalAbierto: false,
       mostrarTimerDescanso: true,
       diaActivoId: null,
       sessionStartedAt: null,
@@ -1571,6 +1658,164 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
         return activeSyncOnboardingPromise;
       },
+      setConsentimientoModalAbierto: (abierto) =>
+        set({ consentimientoModalAbierto: abierto }),
+      cargarConsentimientoDatos: async (userIdOverride) => {
+        if (activeLoadConsentimientoPromise) return activeLoadConsentimientoPromise;
+
+        activeLoadConsentimientoPromise = (async () => {
+          const online =
+            useOfflineQueueStore.getState().isOnline &&
+            (typeof navigator === "undefined" || navigator.onLine !== false);
+          if (!online) {
+            set({ consentimientoDatosCargado: true });
+            return;
+          }
+
+          if (get().consentimientoDatosPendiente) {
+            await get().sincronizarConsentimientoPendiente();
+            if (get().consentimientoDatosPendiente) {
+              set({ consentimientoDatosCargado: true });
+              return;
+            }
+          }
+
+          let uid = userIdOverride ?? getStorageUser();
+          if (!uid && typeof supabase?.auth?.getUser === "function") {
+            try {
+              const { data } = await supabase.auth.getUser();
+              uid = data?.user?.id ?? null;
+            } catch {
+              uid = null;
+            }
+          }
+
+          if (!uid || !esUuid(uid)) {
+            set({ consentimientoDatosCargado: true });
+            return;
+          }
+
+          try {
+            const { data, error } = await supabase
+              .from("consentimientos_datos")
+              .select("version, acepta_tratamiento, acepta_datos_salud, aceptado_at, revocado_at")
+              .eq("user_id", uid)
+              .eq("version", CONSENT_VERSION)
+              .is("revocado_at", null)
+              .order("aceptado_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+
+            if (error) {
+              console.warn("Aviso consultando consentimientos_datos:", error.message);
+              set({ consentimientoDatosCargado: true });
+              return;
+            }
+
+            // Si mientras consultábamos se aceptó offline/online en esta sesión, no pisarlo.
+            if (get().consentimientoDatosPendiente) {
+              set({ consentimientoDatosCargado: true });
+              return;
+            }
+
+            set({
+              consentimientoDatos: data
+                ? {
+                    version: data.version,
+                    acepta_tratamiento: data.acepta_tratamiento,
+                    acepta_datos_salud: data.acepta_datos_salud,
+                    aceptado_at: data.aceptado_at,
+                    revocado_at: data.revocado_at,
+                  }
+                : null,
+              consentimientoDatosCargado: true,
+            });
+          } catch (err: unknown) {
+            console.warn(
+              "Excepción consultando consentimientos_datos:",
+              err instanceof Error ? err.message : err,
+            );
+            set({ consentimientoDatosCargado: true });
+          }
+        })().finally(() => {
+          activeLoadConsentimientoPromise = null;
+        });
+
+        return activeLoadConsentimientoPromise;
+      },
+      aceptarConsentimientoDatos: async ({
+        aceptaTratamiento,
+        aceptaDatosSalud,
+        version = CONSENT_VERSION,
+        aceptadoAt,
+      }) => {
+        if (!aceptaTratamiento) {
+          return {
+            success: false,
+            error: "Debés aceptar el tratamiento de datos personales para continuar.",
+          };
+        }
+
+        const pendiente: ConsentimientoDatosPendiente = {
+          version,
+          acepta_tratamiento: true,
+          acepta_datos_salud: Boolean(aceptaDatosSalud),
+          aceptado_at: aceptadoAt ?? new Date().toISOString(),
+          user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+        };
+
+        set({
+          consentimientoDatos: {
+            version: pendiente.version,
+            acepta_tratamiento: true,
+            acepta_datos_salud: pendiente.acepta_datos_salud,
+            aceptado_at: pendiente.aceptado_at,
+            revocado_at: null,
+          },
+          consentimientoDatosCargado: true,
+          consentimientoDatosPendiente: pendiente,
+          consentimientoModalAbierto: false,
+        });
+
+        const online =
+          useOfflineQueueStore.getState().isOnline &&
+          (typeof navigator === "undefined" || navigator.onLine !== false);
+        if (!online) {
+          return { success: true, offline: true };
+        }
+
+        const res = await enviarConsentimientoDatosInsert(pendiente, set);
+        if (res.permanentError) {
+          return { success: false, error: res.permanentError };
+        }
+        return res.ok ? { success: true } : { success: true, offline: true };
+      },
+      sincronizarConsentimientoPendiente: async () => {
+        if (activeSyncConsentimientoPromise) return activeSyncConsentimientoPromise;
+        const pendiente = get().consentimientoDatosPendiente;
+        const online =
+          useOfflineQueueStore.getState().isOnline &&
+          (typeof navigator === "undefined" || navigator.onLine !== false);
+        if (!pendiente || !online) {
+          return false;
+        }
+
+        activeSyncConsentimientoPromise = (async () => {
+          const actual = get().consentimientoDatosPendiente;
+          const onlineAhora =
+            useOfflineQueueStore.getState().isOnline &&
+            (typeof navigator === "undefined" || navigator.onLine !== false);
+          if (!actual || !onlineAhora) {
+            return false;
+          }
+          const res = await enviarConsentimientoDatosInsert(actual, set);
+          return res.ok;
+        })().finally(() => {
+          activeSyncConsentimientoPromise = null;
+        });
+
+        return activeSyncConsentimientoPromise;
+      },
       setMostrarTimerDescanso: (mostrar) =>
         set({ mostrarTimerDescanso: mostrar }),
       setCuestionarioInicial: (data) => set({ cuestionarioInicial: data }),
@@ -1761,6 +2006,25 @@ export const useAthleteStore = create<AthleteStoreState>()(
             ? datos.numeroSerie
             : null;
 
+        // Ley 25.326 (GOZS-1118): sin consentimiento de datos de salud, no escribir en molestias_sesion.
+        if (esEscrituraDatosSaludBloqueada(state)) {
+          return {
+            id: nuevoUuid(),
+            sesionId: state.currentSession.id,
+            ejercicioEnRutinaId: datos.ejercicioEnRutinaId,
+            ejercicioId: datos.ejercicioId,
+            numeroSerie,
+            zona: datos.zona,
+            eva: datos.eva,
+            sintomas,
+            momento: datos.momento ?? null,
+            notas: notasLimpias,
+            nivel,
+            reportadaAt: new Date().toISOString(),
+            envio: "error",
+          };
+        }
+
         const molestia: MolestiaSesion = {
           id: nuevoUuid(),
           sesionId: state.currentSession.id,
@@ -1833,6 +2097,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
           useOfflineQueueStore.getState().isOnline &&
           (typeof navigator === "undefined" || navigator.onLine !== false);
         if (!haySenal || !supabase) {
+          backoffMolestias.reset();
+          return;
+        }
+        if (esEscrituraDatosSaludBloqueada(get())) {
           backoffMolestias.reset();
           return;
         }
@@ -3419,6 +3687,9 @@ export const useAthleteStore = create<AthleteStoreState>()(
             if (onboardingPendiente) {
               void get().sincronizarOnboardingPendiente();
             }
+            if (get().consentimientoDatosPendiente) {
+              void get().sincronizarConsentimientoPendiente();
+            }
             if (
               studentId &&
               useOfflineQueueStore.getState().isOnline &&
@@ -3725,6 +3996,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
         cuestionarioInicial: state.cuestionarioInicial,
         onboardingCompletado: state.onboardingCompletado,
         onboardingCompletadoPendiente: state.onboardingCompletadoPendiente,
+        consentimientoDatos: state.consentimientoDatos,
+        consentimientoDatosPendiente: state.consentimientoDatosPendiente,
         mostrarTimerDescanso: state.mostrarTimerDescanso,
         sessionStartedAt: state.sessionStartedAt,
         sesionesCompletadas: state.sesionesCompletadas,

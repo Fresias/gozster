@@ -35,6 +35,7 @@ import { calcularSeriesAproximacion, esEjercicioAislamiento } from "@/lib/aproxi
 import { formatearCarga, formatearFechaCorta, serieDeReferencia } from "@/lib/historial-ejercicio";
 import { motivoSugerencia, partesTitulo } from "@/lib/sugerencia-carga";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
 import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import { calcularProgresoVueltasSuperserie } from "@/lib/superserie-vueltas";
 import {
@@ -161,6 +162,13 @@ function textoRpe(x: number | null): string {
 }
 
 export function EjercicioActivo() {
+  const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
+  const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
+  const setConsentimientoModalAbierto = useAthleteStore((s) => s.setConsentimientoModalAbierto);
+  const datosSaludBloqueados = esEscrituraDatosSaludBloqueada({
+    consentimientoDatos,
+    consentimientoDatosCargado,
+  });
   const {
     currentSession,
     updateSetField,
@@ -516,7 +524,12 @@ export function EjercicioActivo() {
               type="button"
               className="a-tool a-tool-pain"
               aria-label="Tengo una molestia"
-              title="Reportar molestia"
+              title={
+                datosSaludBloqueados
+                  ? "Habilitá datos de salud para reportar molestias"
+                  : "Reportar molestia"
+              }
+              data-health-consent-disabled={datosSaludBloqueados ? "true" : undefined}
               data-testid={`exercise-pain-report-btn-${ej.id}`}
               onClick={() =>
                 setPainModalData({
@@ -2132,6 +2145,8 @@ export function EjercicioActivo() {
           ejercicioId={painModalData.ejercicioId}
           setNumber={painModalData.setNumber}
           ejercicios={currentSession.ejercicios}
+          datosSaludHabilitados={!datosSaludBloqueados}
+          onHabilitarDatosSalud={() => setConsentimientoModalAbierto(true)}
           onSavePainReport={(report) => {
             if (typeof report === "string") {
               reportPainForSet(painModalData.exerciseId, painModalData.setNumber, report);

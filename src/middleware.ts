@@ -97,6 +97,15 @@ function normalizeRol(value: unknown): string | undefined {
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  const { pathname } = request.nextUrl;
+  const isStudio = pathname === "/studio" || pathname.startsWith("/studio/");
+  const isAthlete = pathname === "/athlete" || pathname.startsWith("/athlete/");
+
+  // Rutas públicas (ej. /legal/privacidad): devolver 200 sin validar sesión ni redirigir.
+  if (!isStudio && !isAthlete) {
+    return response;
+  }
+
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
@@ -113,10 +122,6 @@ export async function middleware(request: NextRequest) {
   });
 
   const identity = await resolveMiddlewareIdentity(supabase);
-
-  const { pathname } = request.nextUrl;
-  const isStudio = pathname === "/studio" || pathname.startsWith("/studio/");
-  const isAthlete = pathname === "/athlete" || pathname.startsWith("/athlete/");
 
   // Sin sesión: redirigir a login conservando el destino original.
   if (isStudio && !identity) {
