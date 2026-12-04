@@ -169,6 +169,29 @@ describe("reset-dogfood-dev: allowlist de proyecto", () => {
     expect(() => validarServiceKey(undefined, PROYECTO_DEV)).toThrow(/SERVICE_ROLE_KEY/);
   });
 
+  it("borrarUsuarioAuth: sb_secret_ solo envía apikey; JWT legacy envía Bearer + apikey y valida ref", async () => {
+    const url = `https://${PROYECTO_DEV}.supabase.co/auth/v1/admin/users/u1`;
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+
+    const secreta = "sb_secret_dev_123";
+    await crearClientesSupabase({ projectRef: PROYECTO_DEV, serviceRoleKey: secreta, fetchImpl: fetchImpl as never }).borrarUsuarioAuth("u1");
+    expect(fetchImpl).toHaveBeenLastCalledWith(url, { method: "DELETE", headers: { apikey: secreta } });
+
+    const jwt = (ref: string) =>
+      ["e30", Buffer.from(JSON.stringify({ ref, role: "service_role" })).toString("base64url"), "x"].join(".");
+    const legacy = jwt(PROYECTO_DEV);
+    await crearClientesSupabase({ projectRef: PROYECTO_DEV, serviceRoleKey: legacy, fetchImpl: fetchImpl as never }).borrarUsuarioAuth("u1");
+    expect(fetchImpl).toHaveBeenLastCalledWith(url, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${legacy}`, apikey: legacy },
+    });
+
+    fetchImpl.mockClear();
+    const ajena = crearClientesSupabase({ projectRef: PROYECTO_DEV, serviceRoleKey: jwt(PROYECTO_PRODUCCION), fetchImpl: fetchImpl as never });
+    await expect(ajena.borrarUsuarioAuth("u1")).rejects.toThrow(/pertenece/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("parsea argumentos con dry-run por defecto", () => {
     expect(parsearArgs([], { SUPABASE_PROJECT_REF: PROYECTO_DEV, DOGFOOD_COACH_EMAIL: COACH_EMAIL })).toEqual({
       ejecutar: false,
