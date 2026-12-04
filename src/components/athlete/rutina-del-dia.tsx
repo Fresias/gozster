@@ -14,6 +14,7 @@ import { parseRepRange } from "@/lib/routine-helpers";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { CuestionarioInicial } from "@/components/athlete/cuestionario-inicial";
 import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
@@ -168,6 +169,7 @@ export function RutinaDelDia() {
   }, [isSettingsOpen, nombrePreferido, fullNameForGreeting]);
 
   useAtraparFocoEnHoja(isSettingsOpen, settingsSheetRef, settingsTitleRef, closeSettings);
+  useCerrarConAtras(isSettingsOpen, closeSettings);
 
   React.useEffect(() => {
     return () => {
