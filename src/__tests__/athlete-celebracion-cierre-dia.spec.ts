@@ -258,5 +258,12 @@ describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (G
       // Regresa a la pantalla de inicio del atleta (/athlete)
       expect(useAthleteStore.getState().diaActivoId).toBeNull();
     });
+
+    it("GIVEN sesión recién completada WHEN pulsa 'Volver al inicio' THEN anula el salto a /athlete/historial tras onVolverInicio (Dogfood C5, GOZS-1097)", () => {
+      const idxVolver = cierreDiaModalCode.indexOf("onVolverInicio();");
+      const idxConsumir = cierreDiaModalCode.indexOf("consumirNavegacionHistorialToast()");
+      expect(idxVolver).toBeGreaterThan(-1);
+      expect(idxConsumir).toBeGreaterThan(idxVolver);
+    });
   });
 });
