@@ -93,6 +93,7 @@ import {
   puedeGestionarEntrenadorApoyo,
   puedeVerFinanzasAlumno,
 } from "@/lib/entrenador-apoyo";
+import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 
 export interface StudentDetailProps {
   alumno: Perfil;
@@ -696,17 +697,32 @@ export function StudentDetail({
   const [extMotivo, setExtMotivo] = React.useState("");
   const [isExtendiendoExc, setIsExtendiendoExc] = React.useState(false);
 
-  // GOZS-247: Integración con Cobros Store y suscripción
+  // GOZS-247 + GOZS-1102: Integración con Cobros Store y v_estado_alumno
   const cobros = useCobrosStore((s) => s.cobros);
   const registrarPagoStore = useCobrosStore((s) => s.registrarPago);
+  const estadosAlumnoStudio = useCoachStudioStore((s) => s.estadosAlumno);
+  const hoyIsoAr = React.useMemo(() => claveDia(new Date()), []);
+
+  const estadoAlumnoVista = React.useMemo(
+    () => estadosAlumnoStudio?.find((e) => e.alumno_id === alumno.id) ?? null,
+    [estadosAlumnoStudio, alumno.id],
+  );
 
   const cobroItem = React.useMemo(() => {
-    return (
-      cobros.find(
-        (c) => c.alumnoId === alumno.id || c.contratacionId === contratacion.id,
-      ) ?? null
+    const delAlumno = cobros.filter(
+      (c) => c.alumnoId === alumno.id || c.contratacionId === contratacion.id,
     );
-  }, [cobros, alumno.id, contratacion.id]);
+    if (delAlumno.length === 0) return null;
+    const esVenc = (c: (typeof delAlumno)[number]) =>
+      c.estado === "VENCIDO" ||
+      (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIsoAr && c.estado !== "PAGADO");
+    return (
+      delAlumno.find(esVenc) ??
+      delAlumno.find((c) => c.estado === "PENDIENTE") ??
+      delAlumno[0] ??
+      null
+    );
+  }, [cobros, alumno.id, contratacion.id, hoyIsoAr]);
 
   const historialCobros = React.useMemo(
     () =>
@@ -775,16 +791,84 @@ export function StudentDetail({
     });
   }, [contratacion, rutinaActiva, cobroItem]);
 
-  // GOZS-1095 (B2): un alumno real sin contratación/cobro no hereda "Pagado" del perfil.
-  const sinPlanComercialReal = isLiveStudent && !tienePlanComercialReal;
+  // GOZS-1095 (B2) + GOZS-1102 (B-N2): fuente comercial unificada entre header e isla Membresía.
+  const sinPlanComercialReal =
+    (isLiveStudent && !tienePlanComercialReal) ||
+    (!tienePlanComercialReal && estadoAlumnoVista?.estado === "SIN_CONTRATACION");
   const estadoPagoInfo = React.useMemo(() => {
-    return derivarEstadoPagoAlumno({
+    const base = derivarEstadoPagoAlumno({
       cobroItem,
       contratacion: sinPlanComercialReal ? null : contratacion,
       alumno: sinPlanComercialReal ? null : alumno,
       pagoRegistradoEnSesion,
     });
-  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, sinPlanComercialReal]);
+    if (pagoRegistradoEnSesion || cobroItem || sinPlanComercialReal || !estadoAlumnoVista) {
+      return base;
+    }
+    if (estadoAlumnoVista.estado === "VENCIDA") {
+      return {
+        pago: false,
+        estado: "VENCIDO" as const,
+        etiquetaPrincipal: "No pagó",
+        etiquetaDetalle: "Vencido",
+      };
+    }
+    if (estadoAlumnoVista.estado === "PENDIENTE") {
+      return {
+        pago: false,
+        estado: "PENDIENTE" as const,
+        etiquetaPrincipal: "No pagó",
+        etiquetaDetalle: "Pendiente de pago",
+      };
+    }
+    return base;
+  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, sinPlanComercialReal, estadoAlumnoVista]);
+
+  const headerPaymentBadge = React.useMemo(() => {
+    if (sinPlanComercialReal) {
+      return <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>;
+    }
+    if (alumno.estado_membresia === "BAJA" || alumno.estado_membresia === "INACTIVA") {
+      return getPaymentBadge(alumno.estado_membresia);
+    }
+    if (pagoRegistradoEnSesion) {
+      return <Badge variant="success">Al día</Badge>;
+    }
+    if (cobroItem) {
+      const esVenc =
+        cobroItem.estado === "VENCIDO" ||
+        (Boolean(cobroItem.fechaVencimiento) &&
+          cobroItem.fechaVencimiento.slice(0, 10) < hoyIsoAr &&
+          cobroItem.estado !== "PAGADO");
+      if (esVenc) {
+        return <Badge variant="destructive">Vencida</Badge>;
+      }
+      if (cobroItem.estado === "PENDIENTE") {
+        return <Badge variant="warning">Pago pendiente</Badge>;
+      }
+    }
+    if (estadoAlumnoVista) {
+      if (estadoAlumnoVista.estado === "VENCIDA") {
+        return <Badge variant="destructive">Vencida</Badge>;
+      }
+      if (estadoAlumnoVista.estado === "PENDIENTE") {
+        return <Badge variant="warning">Pago pendiente</Badge>;
+      }
+      if (estadoAlumnoVista.estado === "EN_PAUSA") {
+        return <Badge variant="warning">En pausa</Badge>;
+      }
+      if (estadoAlumnoVista.estado === "SIN_CONTRATACION") {
+        return <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>;
+      }
+      if (estadoAlumnoVista.al_dia === true) {
+        return <Badge variant="success">Al día</Badge>;
+      }
+    }
+    if (cobroItem?.estado === "PAGADO") {
+      return <Badge variant="success">Al día</Badge>;
+    }
+    return getPaymentBadge(alumno.estado_membresia);
+  }, [sinPlanComercialReal, alumno.estado_membresia, pagoRegistradoEnSesion, cobroItem, hoyIsoAr, estadoAlumnoVista]);
 
   const montoSuscripcion = React.useMemo(() => {
     return derivarMontoSuscripcion({
@@ -3129,11 +3213,7 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                sinPlanComercialReal ? (
-                  <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>
-                ) : (
-                  getPaymentBadge(alumno.estado_membresia)
-                )
+                headerPaymentBadge
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
@@ -3148,6 +3228,7 @@ export function StudentDetail({
                 {new Date(alumno.created_at).toLocaleDateString("es-AR", {
                   month: "short",
                   year: "numeric",
+                  timeZone: ZONA_GIMNASIO,
                 })}
               </span>
             </div>

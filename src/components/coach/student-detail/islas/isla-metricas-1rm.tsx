@@ -14,6 +14,7 @@ import {
 import {
   estimar1RM,
   calcularProgresion,
+  esSerieEfectiva,
   type ProgresionEjercicio,
 } from "@/lib/progresion";
 
@@ -236,14 +237,8 @@ export function IslaMetricas1RM({
       }
     }
 
-    // Fallbacks si no hay microciclos dispersos suficientes (> 7 días) o registros vacíos
-    const targetNames = [
-      "Press de Banca Plano",
-      "Sentadilla Trasera",
-      "Peso Muerto Convencional",
-      "Press Militar de Pie",
-    ];
-
+    // Fallback si no hay microciclos dispersos suficientes (> 7 días):
+    // agrupar únicamente ejercicios efectivamente presentes en historialCargas (nunca inventar ejercicios ausentes).
     const ascEntries = Array.isArray(historialCargas)
       ? [...historialCargas].sort(
           (a, b) =>
@@ -252,53 +247,100 @@ export function IslaMetricas1RM({
         )
       : [];
 
-    const list: Array<ProgresionEjercicio | null> = targetNames.map((target) => {
-      const seriesList: { fecha: string; peso_kg: number; reps_hechas: number }[] = [];
-      ascEntries.forEach((entry) => {
-        if (Array.isArray(entry.series)) {
-          entry.series.forEach((s) => {
-            const nombreSerie = s.ejercicioNombre || (s as any).ejercicio_nombre || "";
-            if (
-              nombreSerie.toLowerCase().includes(target.toLowerCase().split(" ")[0]!) ||
-              target.toLowerCase().includes(nombreSerie.toLowerCase())
-            ) {
-              seriesList.push({
-                fecha: entry.sesion?.fecha || (entry as any).fecha || "",
-                peso_kg: s.peso_kg ?? (s as any).peso ?? 0,
-                reps_hechas: s.reps_hechas ?? (s as any).reps ?? 1,
-              });
-            }
-          });
+    type GrupoReal = {
+      ejercicioId?: string;
+      nombre: string;
+      series: Array<{ fecha: string; peso_kg: number; reps_hechas: number }>;
+    };
+    const gruposPorEjercicio = new Map<string, GrupoReal>();
+
+    const agregarSerie = (
+      fecha: string,
+      s: {
+        ejercicio_id?: string;
+        ejercicioId?: string;
+        ejercicioNombre?: string;
+        ejercicio_nombre?: string;
+        nombre?: string;
+        peso_kg?: number;
+        peso?: number;
+        reps_hechas?: number;
+        reps?: number;
+        completada?: boolean;
+        atipica?: boolean;
+        tipo_serie?: string | null;
+        set_type?: string | null;
+        tipo?: string | null;
+        es_calentamiento?: boolean;
+      }
+    ) => {
+      if (!esSerieEfectiva(s)) return;
+      const peso = s.peso_kg ?? s.peso ?? 0;
+      const reps = s.reps_hechas ?? s.reps ?? 1;
+      const nombreSerie = (
+        s.ejercicioNombre ||
+        s.ejercicio_nombre ||
+        s.nombre ||
+        ""
+      ).trim();
+      const ejId = (s.ejercicio_id || s.ejercicioId || "").trim();
+      if (!nombreSerie && !ejId) return;
+      const key = ejId ? `id:${ejId}` : `name:${nombreSerie.toLowerCase()}`;
+      const existente = gruposPorEjercicio.get(key);
+      const item = { fecha, peso_kg: peso, reps_hechas: reps };
+      if (existente) {
+        if (!existente.nombre && nombreSerie) existente.nombre = nombreSerie;
+        existente.series.push(item);
+      } else {
+        gruposPorEjercicio.set(key, {
+          ejercicioId: ejId || undefined,
+          nombre: nombreSerie || ejId,
+          series: [item],
+        });
+      }
+    };
+
+    for (const entry of ascEntries) {
+      if (!entry) continue;
+      const fecha = entry.sesion?.fecha || (entry as any).fecha || "";
+      if (Array.isArray(entry.series)) {
+        for (const s of entry.series) {
+          if (s) agregarSerie(fecha, s as any);
         }
+      } else {
+        agregarSerie(fecha, entry as any);
+      }
+    }
+
+    const MAX_EJERCICIOS_FALLBACK = 6;
+    const conDatos: ProgresionEjercicio[] = Array.from(gruposPorEjercicio.values())
+      .slice(0, MAX_EJERCICIOS_FALLBACK)
+      .map((grupo) => {
+        const primera = grupo.series[0]!;
+        const ultima = grupo.series[grupo.series.length - 1]!;
+        const ganancia = Math.round((ultima.peso_kg - primera.peso_kg) * 10) / 10;
+        const progreso =
+          primera.peso_kg > 0
+            ? Math.round(((ultima.peso_kg - primera.peso_kg) / primera.peso_kg) * 100)
+            : 0;
+
+        return {
+          nombre: grupo.nombre,
+          ejercicioNombre: grupo.nombre,
+          ejercicioId: grupo.ejercicioId,
+          inicioKg: primera.peso_kg,
+          inicioReps: primera.reps_hechas,
+          inicio1RM: estimar1RM(primera.peso_kg, primera.reps_hechas, "epley"),
+          actualKg: ultima.peso_kg,
+          actualReps: ultima.reps_hechas,
+          actual1RM: estimar1RM(ultima.peso_kg, ultima.reps_hechas, "epley"),
+          gananciaKg: ganancia,
+          cambioPct: progreso,
+          tendencia: ganancia > 0 ? "sube" : ganancia < 0 ? "baja" : "mantiene",
+          enProgresion: ganancia > 0,
+        };
       });
 
-      if (seriesList.length === 0) return null;
-
-      const primera = seriesList[0]!;
-      const ultima = seriesList[seriesList.length - 1]!;
-      const ganancia = Math.round((ultima.peso_kg - primera.peso_kg) * 10) / 10;
-      const progreso =
-        primera.peso_kg > 0
-          ? Math.round(((ultima.peso_kg - primera.peso_kg) / primera.peso_kg) * 100)
-          : 0;
-
-      return {
-        nombre: target.replace(" Convencional", "").replace(" de Pie", ""),
-        ejercicioNombre: target,
-        inicioKg: primera.peso_kg,
-        inicioReps: primera.reps_hechas,
-        inicio1RM: estimar1RM(primera.peso_kg, primera.reps_hechas, "epley"),
-        actualKg: ultima.peso_kg,
-        actualReps: ultima.reps_hechas,
-        actual1RM: estimar1RM(ultima.peso_kg, ultima.reps_hechas, "epley"),
-        gananciaKg: ganancia,
-        cambioPct: progreso,
-        tendencia: ganancia > 0 ? "sube" : ganancia < 0 ? "baja" : "mantiene",
-        enProgresion: ganancia > 0,
-      };
-    });
-
-    const conDatos = list.filter((e): e is ProgresionEjercicio => e !== null);
     const enProg = conDatos.filter((e) => e.enProgresion).length;
     return {
       ejerciciosClave: conDatos,
