@@ -775,14 +775,16 @@ export function StudentDetail({
     });
   }, [contratacion, rutinaActiva, cobroItem]);
 
+  // GOZS-1095 (B2): un alumno real sin contratación/cobro no hereda "Pagado" del perfil.
+  const sinPlanComercialReal = isLiveStudent && !tienePlanComercialReal;
   const estadoPagoInfo = React.useMemo(() => {
     return derivarEstadoPagoAlumno({
       cobroItem,
-      contratacion,
-      alumno,
+      contratacion: sinPlanComercialReal ? null : contratacion,
+      alumno: sinPlanComercialReal ? null : alumno,
       pagoRegistradoEnSesion,
     });
-  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion]);
+  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, sinPlanComercialReal]);
 
   const montoSuscripcion = React.useMemo(() => {
     return derivarMontoSuscripcion({
@@ -3127,7 +3129,11 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                getPaymentBadge(alumno.estado_membresia)
+                sinPlanComercialReal ? (
+                  <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>
+                ) : (
+                  getPaymentBadge(alumno.estado_membresia)
+                )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
