@@ -935,7 +935,7 @@ export function EjercicioActivo() {
                       )}
                     </div>
 
-                    {itemSet && !itemTiempo && (itemRpeObj !== null || item.force_rpe_required) && (
+                    {itemSet && !itemSet.completada && !itemTiempo && (itemRpeObj !== null || item.force_rpe_required) && (
                       <div
                         className={`a-tri${isSimpleView ? " a-tri-2" : ""}`}
                         data-testid={`ss-tri-${item.id}`}

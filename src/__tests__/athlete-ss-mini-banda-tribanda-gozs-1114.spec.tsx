@@ -44,13 +44,14 @@ import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 type Ej = LiveWorkoutSession["ejercicios"][number];
 
-const serie = (n: number) => ({
+const serie = (n: number, over: Partial<Ej["series"][number]> = {}) => ({
   numero_serie: n,
   peso_kg: 60,
   reps_hechas: 8,
   rpe_real: null,
   completada: false,
   estimated1RM: 76,
+  ...over,
 });
 
 function ej(over: Partial<Ej>): Ej {
@@ -70,8 +71,8 @@ function ej(over: Partial<Ej>): Ej {
   };
 }
 
-function montar(vista: "SIMPLE" | "TECNICA") {
-  const ejercicios = [
+function montar(vista: "SIMPLE" | "TECNICA", ejerciciosOverride?: Ej[]) {
+  const ejercicios = ejerciciosOverride ?? [
     ej({ id: "a", ejercicio_id: "cat-a", nombre: "Press", rpe_objetivo: 8, force_rpe_required: true }),
     ej({ id: "b", ejercicio_id: "cat-b", nombre: "Remo unilateral", rpe_objetivo: 7.5, es_unilateral: true }),
     ej({ id: "c", ejercicio_id: "cat-c", nombre: "Plancha", tipo_medicion: "TIEMPO", repeticiones_objetivo: "30" }),
@@ -80,13 +81,15 @@ function montar(vista: "SIMPLE" | "TECNICA") {
   useAthleteStore.setState({
     onboardingCompletado: true,
     diaActivoId: "33333333-3333-4333-8333-333333333333",
-    ejercicioAbiertoId: "a",
+    ejercicioAbiertoId: ejercicios[0]!.id,
     sessionStartedAt: Date.now() - 60_000,
     nivelVistaAlumno: vista,
     vistaRecomendadaCoach: vista,
     vistaElegidaPorAlumno: vista,
     mostrarTimerDescanso: false,
     toastSesion: null,
+    rpeValidationError: null,
+    rpeReminderNotification: null,
     ultimaVez: {},
     currentSession: {
       id: "11111111-1111-4111-8111-111111111111",
@@ -128,9 +131,117 @@ describe("GOZS-1114 · mini-banda tripartita en Superserie", () => {
     expect(ui.getByTestId("ss-rpe-reg-a").textContent).toContain("Editar");
   });
 
-  it("CSS: celdas táctiles de 48 px", () => {
+  it("force_rpe_required sin rpe_objetivo muestra — y abre el sheet en default neutro 8", () => {
+    montar("TECNICA", [
+      ej({
+        id: "a",
+        ejercicio_id: "cat-a",
+        nombre: "Press sin RPE obj",
+        rpe_objetivo: 0,
+        rpe_objetivo_prescripto: null,
+        force_rpe_required: true,
+      }),
+      ej({ id: "b", ejercicio_id: "cat-b", nombre: "Remo", rpe_objetivo: 8 }),
+    ]);
+    const ui = render(<EjercicioActivo />);
+    const obj = ui.getByTestId("ss-rpe-obj-a");
+    expect(obj.textContent).toContain("—");
+    expect(obj.querySelector(".a-goal-ticks")).toBeNull();
+    fireEvent.click(ui.getByTestId("ss-rpe-reg-a"));
+    expect(ui.getByTestId("ss-rpe-sheet-valor").textContent).toBe("8");
+  });
+
+  it("pirámide de RPE (6-7-8-9) muestra el valor de la vuelta actual (vuelta 1 → 6, vuelta 2 → 7)", () => {
+    montar("TECNICA", [
+      ej({
+        id: "a",
+        ejercicio_id: "cat-a",
+        nombre: "Sentadilla pirámide",
+        rpe_objetivo: "6-7-8-9",
+        series: [serie(1), serie(2), serie(3), serie(4)],
+      }),
+      ej({
+        id: "b",
+        ejercicio_id: "cat-b",
+        nombre: "Remo",
+        rpe_objetivo: 8,
+        series: [serie(1), serie(2), serie(3), serie(4)],
+      }),
+    ]);
+    const ui1 = render(<EjercicioActivo />);
+    expect(ui1.getByTestId("ss-rpe-obj-a").textContent).toContain("6");
+    ui1.unmount();
+
+    montar("TECNICA", [
+      ej({
+        id: "a",
+        ejercicio_id: "cat-a",
+        nombre: "Sentadilla pirámide",
+        rpe_objetivo: "6-7-8-9",
+        series: [serie(1, { completada: true }), serie(2), serie(3), serie(4)],
+      }),
+      ej({
+        id: "b",
+        ejercicio_id: "cat-b",
+        nombre: "Remo",
+        rpe_objetivo: 8,
+        series: [serie(1, { completada: true }), serie(2), serie(3), serie(4)],
+      }),
+    ]);
+    const ui2 = render(<EjercicioActivo />);
+    expect(ui2.getByTestId("ss-rpe-obj-a").textContent).toContain("7");
+  });
+
+  it("bloquea completeSet sin rpe_real en TECNICA cuando force_rpe_required es true", () => {
+    montar("TECNICA");
+    useAthleteStore.getState().completeSet("a", 1);
+    let st = useAthleteStore.getState();
+    expect(st.currentSession.ejercicios.find((e) => e.id === "a")!.series[0]!.completada).toBe(false);
+    expect(st.rpeValidationError).toContain("Press");
+
+    // En vuelta completa por botón, Press sigue bloqueado mientras Remo sí completa y oculta su mini-banda.
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    st = useAthleteStore.getState();
+    expect(st.currentSession.ejercicios.find((e) => e.id === "a")!.series[0]!.completada).toBe(false);
+    expect(st.currentSession.ejercicios.find((e) => e.id === "b")!.series[0]!.completada).toBe(true);
+    ui.rerender(<EjercicioActivo />);
+    expect(ui.getByTestId("ss-tri-a")).toBeTruthy();
+    expect(ui.queryByTestId("ss-tri-b")).toBeNull();
+    expect(ui.queryByTestId("ss-rpe-reg-b")).toBeNull();
+  });
+
+  it("oculta ss-tri y ss-rpe-reg cuando itemSet.completada === true en una vuelta parcialmente completada", () => {
+    montar("TECNICA", [
+      ej({
+        id: "a",
+        ejercicio_id: "cat-a",
+        nombre: "Press",
+        rpe_objetivo: 8,
+        force_rpe_required: true,
+        series: [serie(1, { completada: false }), serie(2)],
+      }),
+      ej({
+        id: "b",
+        ejercicio_id: "cat-b",
+        nombre: "Remo unilateral",
+        rpe_objetivo: 7.5,
+        es_unilateral: true,
+        series: [serie(1, { completada: true }), serie(2)],
+      }),
+    ]);
+    const ui = render(<EjercicioActivo />);
+    expect(ui.getByTestId("ss-tri-a")).toBeTruthy();
+    expect(ui.getByTestId("ss-rpe-reg-a")).toBeTruthy();
+    expect(ui.queryByTestId("ss-tri-b")).toBeNull();
+    expect(ui.queryByTestId("ss-rpe-reg-b")).toBeNull();
+  });
+
+  it("CSS: celdas táctiles de 48 px, ticks apilados en tribanda y sheet 100dvh", () => {
     const css = fs.readFileSync(path.join(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"), "utf-8");
     expect(css).toMatch(/button\.a-tri-reg\s*\{\s*min-width: 48px;\s*min-height: 48px;/);
     expect(css).toMatch(/\.a-tri-stepper button\s*\{\s*min-width: 48px;\s*min-height: 48px;/);
+    expect(css).toMatch(/\.a-tri:not\(\.a-tri-2\) \.a-goal-rpe-row\s*\{[^}]*flex-direction: column;/);
+    expect(css).toMatch(/\.a-sheet-wrap\s*\{[^}]*height: 100dvh;/);
   });
 });

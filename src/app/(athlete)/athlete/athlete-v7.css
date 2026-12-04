@@ -1924,7 +1924,7 @@ html.a-lp-activo * {
 /* GOZS-1114: mini-banda tripartita OBJ | RPE OBJ | RPE REG (monocromo, tokens existentes). */
 .theme-athlete[data-v7] .a-tri {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   background: var(--a-surface);
   border: 1px solid var(--a-silver);
   border-radius: 12px;
@@ -1942,6 +1942,16 @@ html.a-lp-activo * {
   min-width: 0;
   align-content: center;
   text-align: left;
+}
+
+.theme-athlete[data-v7] .a-tri:not(.a-tri-2) .a-tri-cell {
+  padding: 8px;
+}
+
+.theme-athlete[data-v7] .a-tri:not(.a-tri-2) .a-goal-rpe-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .theme-athlete[data-v7] .a-tri-cell + .a-tri-cell {
@@ -3990,6 +4000,7 @@ html.a-lp-activo * {
 .theme-athlete[data-v7] .a-sheet-wrap {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 20;
   background: rgba(9, 9, 11, 0.55);
   display: flex;
