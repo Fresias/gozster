@@ -298,14 +298,14 @@ describe("Antigravity: guard de usuario (~/.gemini/config/hooks.json)", () => {
     expect(postLines[0]).toMatchObject({ runtime: "antigravity", phase: "post", id: "call_post_1", cwd: "<workdir>", ok: true });
   });
 
-  it("claude-code install.mjs registra PreToolUse, PostToolUse y PostToolUseFailure incluyendo Grep, Glob y Read", () => {
+  it("claude-code install.mjs registra PreToolUse, PostToolUse y PostToolUseFailure incluyendo Grep, Glob, Read y Skill", () => {
     const home = temp("gs-cc-home-");
     install(home, "claude-code");
     const cfg = JSON.parse(readFileSync(path.join(home, ".claude", "settings.json"), "utf8"));
     for (const event of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) {
       expect(cfg.hooks[event]).toBeDefined();
       const matcher = cfg.hooks[event][0].matcher;
-      for (const t of ["Bash", "PowerShell", "Read", "Grep", "Glob", "Write", "Edit", "NotebookEdit"]) {
+      for (const t of ["Bash", "PowerShell", "Read", "Grep", "Glob", "Write", "Edit", "NotebookEdit", "Skill"]) {
         expect(t, `${event} matcher`).toMatch(new RegExp(`^(?:${matcher})$`));
       }
     }

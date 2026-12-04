@@ -5,7 +5,7 @@
 //   - copies dispatch.mjs to <home>/.claude/hooks/harness-dispatch.mjs and the kit (core + adapters) to
 //     <home>/.claude/hooks/harness-kit/: the dispatcher runs THAT guard and then keeps it equal to origin/main
 //     on its own (shared/kit.mjs syncKit), so run install.mjs from main once
-//   - adds PreToolUse/PostToolUse/PostToolUseFailure hooks (Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit) and
+//   - adds PreToolUse/PostToolUse/PostToolUseFailure hooks (Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill) and
 //     SessionStart (startup|clear|compact: harness-context as additionalContext, L-003 #6) to <home>/.claude/settings.json
 //   - --check: exit 1 if not installed or out of date (no writes)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ const hooksDir = path.join(home, ".claude", "hooks");
 const target = path.join(hooksDir, "harness-dispatch.mjs");
 const settingsPath = path.join(home, ".claude", "settings.json");
 const command = `node "${target.replace(/\\/g, "/")}"`;
-const ALL_TOOLS = "Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit";
+const ALL_TOOLS = "Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill";
 const MATCHERS = {
   PreToolUse: ALL_TOOLS,
   PostToolUse: ALL_TOOLS,

@@ -419,6 +419,8 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     relPath = redactSecrets(relPath);
     if (relPath.length > CMD_MAX) relPath = relPath.slice(0, CMD_MAX);
     cmd = relPath;
+  } else if (kind === "skill") {
+    cmd = String(normalized?.skill || "").slice(0, CMD_MAX);
   } else {
     const prepared = prepareCmd(normalized?.command || normalized?.targetPath || normalized?.filePath || "", repoRoot);
     cmd = prepared.cmd;
