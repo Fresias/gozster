@@ -515,8 +515,9 @@ export function CobrosPanel({
     let ingresosMes = 0;
     let cobranzaPendiente = 0;
     let cobranzaVencida = 0;
-    let alumnosMorosos = 0;
-    let alumnosAlDia = 0;
+    const alumnosMorososSet = new Set<string>();
+    const alumnosPagadosSet = new Set<string>();
+    const alumnosConImpagoSet = new Set<string>();
     let totalDescuentos = 0;
     let cobrosConDescuento = 0;
     for (const item of cobros) {
@@ -534,15 +535,21 @@ export function CobrosPanel({
       }
       if (item.estado === "PAGADO") {
         ingresosMes += monto;
-        alumnosAlDia++;
+        alumnosPagadosSet.add(item.alumnoId);
       } else if (esCobroVencido(item, hoyIso)) {
         cobranzaVencida += item.monto;
-        alumnosMorosos++;
+        alumnosMorososSet.add(item.alumnoId);
+        alumnosConImpagoSet.add(item.alumnoId);
       } else if (esCobroPorVencer(item, hoyIso)) {
         cobranzaPendiente += item.monto;
-        alumnosAlDia++;
+        alumnosConImpagoSet.add(item.alumnoId);
       }
     }
+    let alumnosAlDia = 0;
+    for (const id of alumnosPagadosSet) {
+      if (!alumnosConImpagoSet.has(id)) alumnosAlDia++;
+    }
+    const alumnosMorosos = alumnosMorososSet.size;
     const totalEsperado = ingresosMes + cobranzaPendiente + cobranzaVencida;
     return {
       ingresosMes,
@@ -556,6 +563,8 @@ export function CobrosPanel({
       cobrosConDescuento,
     };
   }, [cobros, hoyIso]);
+  const cantPagosMes = cobros.filter((c) => c.estado === "PAGADO").length;
+  const cantCuotasPorVencer = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
   const usarPropKpis = propKpis != null && propKpis.cobrado !== null;
   const cobradoValor =
     (usarPropKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
@@ -1057,7 +1066,7 @@ export function CobrosPanel({
             {formatearDinero(cobradoValor)}
           </p>
           <p className="m-0 flex flex-wrap items-center gap-x-1 text-[13px] text-neutral-soft-foreground">
-            <span>{cobros.filter((c) => c.estado === "PAGADO").length} pagos este mes ·</span>
+            <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes ·</span>
             <button
               type="button"
               onClick={() => setKpiAnualAbierto(true)}
@@ -1081,7 +1090,7 @@ export function CobrosPanel({
             {formatearDinero(porCobrarValor)}
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground">
-            {cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length} cuotas próximas a vencer
+            {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
           </p>
         </div>
 
@@ -1109,8 +1118,8 @@ export function CobrosPanel({
             {tasaCobroPctValor}%
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground" suppressHydrationWarning>
-            {cobros.filter((c) => c.estado === "PAGADO").length} de {cobros.length} contratos pagos ·{" "}
-            {alumnosAlDiaValor} alumnos al día
+            {cantPagosMes} de {cobros.length} {cobros.length === 1 ? "contrato pago" : "contratos pagos"} ·{" "}
+            {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
           </p>
         </div>
       </div>
