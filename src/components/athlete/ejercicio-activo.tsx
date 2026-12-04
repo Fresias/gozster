@@ -86,6 +86,14 @@ export function crearCandadoRegistro(ventanaMs = VENTANA_CANDADO_REGISTRO_MS, ah
   };
 }
 
+/** Descanso real de la ronda de Superserie: el constructor lo guarda en el último ejercicio del grupo (GOZS-1103). */
+export function resolverDescansoRondaSuperserie(
+  ssEjercicios: ReadonlyArray<{ descanso_segundos?: number | null }>,
+  fallback: number,
+): number {
+  return ssEjercicios[ssEjercicios.length - 1]?.descanso_segundos ?? fallback;
+}
+
 /** Discos por lado para una carga total y el peso de la barra (D-21). */
 export function discosPorLado(totalKg: number, barraKg: number): { perSide: number; discos: number[]; resto: number } {
   const perSide = (totalKg - barraKg) / 2;
@@ -1130,7 +1138,7 @@ export function EjercicioActivo() {
             }}
           >
             <Check width={18} height={18} className="a-i" />{" "}
-            {`Registrar vuelta ${vueltaActivaSS} · ${ej.descanso_segundos} s`}
+            {`Registrar vuelta ${vueltaActivaSS} · ${resolverDescansoRondaSuperserie(ssEjercicios, ej.descanso_segundos)} s`}
           </button>
         </section>
       ) : abierta && serie ? (
@@ -1631,6 +1639,7 @@ export function EjercicioActivo() {
               <summary className="a-fold-sum a-t-label" data-testid="vista-tecnica-resumen">
                 Vista técnica
               </summary>
+              <div className="a-tec-body">
               <div className="a-kv">
                 <span className="a-t-label a-muted">Tipo de serie</span>
                 <span
@@ -1680,6 +1689,7 @@ export function EjercicioActivo() {
               {usaBarra && (
               <details className="a-fold a-fold-sub" data-testid="calculadora-barra">
               <summary className="a-fold-sum a-t-label">Calculadora de barra y discos</summary>
+              <div className="a-tec-body">
               <span className="a-t-label a-muted">Barra</span>
               <div className="a-seg a-stack" role="group" aria-label="Tipo de barra">
                 {BARRAS.map((b) => (
@@ -1737,8 +1747,10 @@ export function EjercicioActivo() {
                   )}
                 </div>
               )}
+              </div>
               </details>
               )}
+              </div>
             </details>
           )}
 

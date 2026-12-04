@@ -2408,6 +2408,16 @@ html.a-lp-activo * {
   padding: 12px;
 }
 
+.theme-athlete[data-v7] .a-tec-body {
+  display: grid;
+  gap: 10px;
+}
+
+.theme-athlete[data-v7] .a-tec .a-lblrow {
+  min-height: 32px;
+  margin-top: 2px;
+}
+
 .theme-athlete[data-v7] .a-tec .a-kv {
   display: flex;
   justify-content: space-between;
@@ -4232,8 +4242,8 @@ html.a-lp-activo * {
   gap: 10px;
 }
 
-/* GOZS-1096 C3: en pantallas táctiles (pointer: coarse) los controles de registro de series y Superseries
-   llegan al mínimo táctil Material Design 3 (48×48 px). */
+/* GOZS-1096 C3 + GOZS-1103 C-N1: en pantallas táctiles (pointer: coarse) los controles interactivos
+   de Athlete App llegan al mínimo táctil Material Design 3 (48×48 px). */
 @media (pointer: coarse) {
   .theme-athlete[data-v7] .a-mini-step button,
   .theme-athlete[data-v7] .a-vid-btn {
@@ -4251,6 +4261,36 @@ html.a-lp-activo * {
   .theme-athlete[data-v7] .a-kgwarn .a-mini,
   .theme-athlete[data-v7] .a-seg button,
   .theme-athlete[data-v7] .a-seg.a-seg-compact button {
+    min-height: 48px;
+  }
+
+  /* GOZS-1103 C-N1: targets táctiles >= 48×48 px en inputs, header, navegación, molestia y ayuda 1RM/RPE. */
+  .theme-athlete[data-v7] .a-tool.a-tool-pain,
+  .theme-athlete[data-v7] .a-net-btn,
+  .theme-athlete[data-v7] .a-icon-btn,
+  .theme-athlete[data-v7] .a-q {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ahead > a,
+  .theme-athlete[data-v7] .a-tooltip-1rm-trigger {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-val input,
+  .theme-athlete[data-v7] .a-back,
+  .theme-athlete[data-v7] .a-hero .a-hero-ghost,
+  .theme-athlete[data-v7] .a-link,
+  .theme-athlete[data-v7] .a-fold > .a-fold-sum,
+  .theme-athlete[data-v7] .a-racha-btn {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-tec .a-lblrow {
     min-height: 48px;
   }
 

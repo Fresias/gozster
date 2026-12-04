@@ -142,9 +142,8 @@ describe("GOZS-359: Corrección de MiProgreso, Poda de Tonelaje Kg y Fix Scroll 
       expect(html).toContain("Series</small>");
       expect(html).not.toContain("Volumen Total");
 
-      // No debe figurar volumen en kg en las líneas de sesión
-      expect(html).toContain("ejercicios");
-      expect(html).toContain("series");
+      // No debe figurar volumen en kg en las líneas de sesión (GOZS-1103: pluralización exacta)
+      expect(html).toContain("1 ejercicio · 1 serie");
       expect(html).not.toContain("volumenTotalKg");
     });
 
