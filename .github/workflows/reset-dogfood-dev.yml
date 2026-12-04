@@ -1,0 +1,38 @@
+name: Reset dogfood data (dev)
+
+on:
+  workflow_dispatch:
+    inputs:
+      execute:
+        description: "Borrar de verdad (sin marcar = dry-run, solo reporta el plan)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: reset-dogfood-dev
+  cancel-in-progress: false
+
+jobs:
+  reset-dogfood-dev:
+    name: Reset dogfood-* en gozster-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: develop
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Reset dogfood-* (dry-run salvo execute=true)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DOGFOOD_COACH_EMAIL: ${{ vars.DOGFOOD_COACH_EMAIL || secrets.DOGFOOD_COACH_EMAIL }}
+          EXECUTE: ${{ github.event.inputs.execute == 'true' }}
+        run: |
+          ARGS=()
+          if [ "${EXECUTE}" = "true" ]; then ARGS+=(--execute); fi
+          node scripts/reset-dogfood-dev.mjs ${ARGS[@]+"${ARGS[@]}"}
