@@ -136,6 +136,9 @@ export function CierreDiaModal({
   const handleActionVolver = () => {
     if (onVolverInicio) {
       onVolverInicio();
+      // "Volver al inicio" queda en /athlete (Dogfood C5): anula el salto a /athlete/historial
+      // que el host programa con el toast; el toast "Sesión guardada en tu historial" se mantiene.
+      useAthleteStore.getState().consumirNavegacionHistorialToast();
     } else {
       onClose();
     }
