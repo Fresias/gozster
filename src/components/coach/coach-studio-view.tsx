@@ -68,6 +68,22 @@ import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-ap
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { ZONA_GIMNASIO } from "@/lib/clases";
+
+/**
+ * "Jueves 3 de diciembre" en hora del gimnasio. Zona fija para que el SSR (UTC en
+ * Vercel) y el navegador rendericen el mismo texto (GOZS-1095, A2: React #418).
+ */
+export function formatearFechaSaludo(now: Date): string {
+  try {
+    const fmt = (opts: Intl.DateTimeFormatOptions) =>
+      now.toLocaleDateString("es-AR", { ...opts, timeZone: ZONA_GIMNASIO });
+    const diaSemana = fmt({ weekday: "long" });
+    return `${diaSemana.charAt(0).toUpperCase()}${diaSemana.slice(1)} ${fmt({ day: "numeric" })} de ${fmt({ month: "long" })}`;
+  } catch {
+    return "Hoy";
+  }
+}
 
 // Contract strings for studio-layout-testeo:
 // grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]
@@ -101,18 +117,7 @@ export function CoachStudioView({
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
   const coachFirstName = (coachName ?? "").trim().split(" ")[0];
 
-  const fechaSaludo = React.useMemo(() => {
-    try {
-      const now = new Date();
-      const diaSemana = now.toLocaleDateString("es-AR", { weekday: "long" });
-      const diaSemanaCap = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1);
-      const dia = now.toLocaleDateString("es-AR", { day: "numeric" });
-      const mes = now.toLocaleDateString("es-AR", { month: "long" });
-      return `${diaSemanaCap} ${dia} de ${mes}`;
-    } catch {
-      return "Hoy";
-    }
-  }, []);
+  const fechaSaludo = React.useMemo(() => formatearFechaSaludo(new Date()), []);
 
   // Coherencia relacional: el estado proviene siempre del servidor o del store real (sin datasets sintéticos).
   const hasInitialData = Boolean(initialDataset);
@@ -691,8 +696,18 @@ export function CoachStudioView({
     return planesAlumno.length > 0 ? planesAlumno : getPlanesAlumnoCronologico(selectedAlumno.id);
   }, [selectedAlumno, planes, getPlanesAlumnoCronologico]);
   const historialCargas = selectedAlumno ? getHistorialCargas(selectedAlumno.id) : [];
+  // GOZS-1095 (B1): la ficha lee sesiones/series reales del alumno al abrirse.
+  const selectedAlumnoIdLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
+  const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
+  React.useEffect(() => {
+    if (selectedAlumnoIdLive) void loadHistorialCargasAlumno(selectedAlumnoIdLive);
+  }, [selectedAlumnoIdLive, loadHistorialCargasAlumno]);
+  // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
+  // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
   const contratacionAlumno = selectedAlumno
-    ? getContratacionAlumno(selectedAlumno)
+    ? store.isLiveDatabase
+      ? store.getContratacionesAlumno(selectedAlumno.id)[0] ?? null
+      : getContratacionAlumno(selectedAlumno)
     : null;
 
   const handleAssignPlan = async (alumnoId: string) => {
