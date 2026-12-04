@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
 import { nivelMolestia, type NivelMolestia } from "@/lib/athlete/molestias";
 
@@ -33,6 +34,9 @@ export interface PainReportModalProps {
   setNumber?: number;
   ejercicios?: PainReportModalEjercicio[];
   onSavePainReport: (report: PainReportData | string) => void;
+  /** Ley 25.326 (GOZS-1118): si es `false`, bloquea el reporte y explica cómo habilitar datos de salud. */
+  datosSaludHabilitados?: boolean;
+  onHabilitarDatosSalud?: () => void;
 }
 
 export const JOINT_ZONES: Array<{ id: PainReportData["zonaArticular"]; label: string }> = [
@@ -100,6 +104,8 @@ export function PainReportModal({
   setNumber = 1,
   ejercicios,
   onSavePainReport,
+  datosSaludHabilitados = true,
+  onHabilitarDatosSalud,
 }: PainReportModalProps) {
   const ejerciciosList = React.useMemo<PainReportModalEjercicio[]>(() => {
     if (ejercicios && ejercicios.length > 0) return ejercicios;
@@ -262,7 +268,9 @@ export function PainReportModal({
               Tengo una molestia
             </h2>
             <span className="a-t-sec a-muted">
-              Tu coach recibe el aviso y decide si cambia el ejercicio.
+              {datosSaludHabilitados
+                ? "Tu coach recibe el aviso y decide si cambia el ejercicio."
+                : "Requiere consentimiento expreso para datos de salud (Ley 25.326)."}
             </span>
           </div>
           <button
@@ -275,6 +283,38 @@ export function PainReportModal({
           </button>
         </div>
 
+        {!datosSaludHabilitados ? (
+          <div className="a-consent-pain-notice" data-testid="pain-health-consent-required">
+            <p className="a-pain a-t-sec" style={{ margin: 0 }}>
+              <Info width={18} height={18} className="a-i" />
+              <span>
+                Elegiste no habilitar el tratamiento de datos de salud. Mientras siga deshabilitado,
+                no guardamos reportes de molestias ni avisamos a tu entrenador.
+              </span>
+            </p>
+            <button
+              type="button"
+              className="a-btn a-gym"
+              onClick={() => {
+                cerrarHoja();
+                onHabilitarDatosSalud?.();
+              }}
+              data-testid="pain-enable-health-consent-btn"
+            >
+              Habilitar datos de salud
+            </button>
+            <Link
+              href="/legal/privacidad"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="a-link a-consent-link"
+              data-testid="pain-privacy-link"
+            >
+              Ver información de privacidad
+            </Link>
+          </div>
+        ) : (
+          <>
         <label className="a-t-label a-muted" htmlFor="molEx">
           Ejercicio
         </label>
@@ -401,6 +441,8 @@ export function PainReportModal({
         >
           Avisar a mi coach
         </button>
+          </>
+        )}
       </div>
     </div>
   );

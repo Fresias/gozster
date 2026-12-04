@@ -98,6 +98,7 @@ export const TABLAS = [
   { nombre: "reservas", fks: { alumno_id: "perfiles", clase_id: "clases" } },
   { nombre: "feedback_clase", fks: { reserva_id: "reservas" } },
   { nombre: "logros_racha", fks: { alumno_id: "perfiles" } },
+  { nombre: "consentimientos_datos", fks: {} },
   {
     nombre: "planes_compartidos",
     fks: { plan_id: "planes_entrenamiento", profesor_id: "perfiles", compartido_por: "perfiles" },
