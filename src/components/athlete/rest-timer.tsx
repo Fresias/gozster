@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useAthleteStore } from "@/store/use-athlete-store";
+import { esDescansoVisible, useAthleteStore } from "@/store/use-athlete-store";
 import { Play, Pause } from "@/components/athlete/icons";
+
+export { esDescansoVisible };
 
 const fmt = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.max(0, Math.round(t)) % 60).padStart(2, "0")}`;
 
@@ -29,22 +31,6 @@ export function RestTimer() {
     addTimerSeconds,
   } = useAthleteStore();
 
-  const [justFinished, setJustFinished] = React.useState(false);
-  const prevActiveRef = React.useRef(restTimer.isActive);
-
-  React.useEffect(() => {
-    if (restTimer.isActive) {
-      setJustFinished(false);
-    } else if (
-      prevActiveRef.current &&
-      restTimer.secondsRemaining === 0 &&
-      restTimer.totalSeconds > 0
-    ) {
-      setJustFinished(true);
-    }
-    prevActiveRef.current = restTimer.isActive;
-  }, [restTimer.isActive, restTimer.secondsRemaining, restTimer.totalSeconds]);
-
   React.useEffect(() => {
     if (!restTimer.isActive || restTimer.isPaused || mostrarTimerDescanso === false) {
       return;
@@ -70,7 +56,7 @@ export function RestTimer() {
     };
   }, [restTimer.isActive, restTimer.isPaused, mostrarTimerDescanso, tickTimer]);
 
-  if ((!restTimer.isActive && !justFinished) || mostrarTimerDescanso === false) {
+  if (!esDescansoVisible(restTimer) || mostrarTimerDescanso === false) {
     return null;
   }
 
@@ -101,17 +87,11 @@ export function RestTimer() {
   };
 
   const handleAdd30 = () => {
-    if (!restTimer.isActive && justFinished) {
-      setJustFinished(false);
+    if (phase === "done" || !restTimer.isActive) {
       startRestTimer(30, restTimer.exerciseName, restTimer.setNumber);
       return;
     }
     addTimerSeconds(30);
-  };
-
-  const handleDismiss = () => {
-    setJustFinished(false);
-    stopTimer();
   };
 
   return (
@@ -174,7 +154,7 @@ export function RestTimer() {
         >
           {pausado ? <Play className="size-5" /> : <Pause className="size-5" />}
         </button>
-        <button type="button" className="a-rb-skip" onClick={handleDismiss}>
+        <button type="button" className="a-rb-skip" onClick={stopTimer}>
           {phase === "done" ? "A entrenar" : "Omitir"}
         </button>
       </div>

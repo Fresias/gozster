@@ -1288,6 +1288,7 @@ export function useLiveWorkout() {
     // Guard síncrono: un doble toque o la auto-finalización no abren otra corrida.
     if (finishingRef.current) return;
     finishingRef.current = true;
+    stopTimer();
     setIsFinishing(true);
     try {
       const conSenal = haySenal();

@@ -63,11 +63,18 @@ export function parsearPesoDecimal(raw: string): number {
   return Number.isFinite(v) && v >= 0 ? v : 0;
 }
 
-/** Parsea repeticiones o segundos ingresados manualmente como entero >= 1 (GOZS-1105). */
-export function parsearRepsEntero(raw: string): number {
-  const digits = raw.trim().replace(/[^\d]/g, "");
-  const v = parseInt(digits, 10);
-  return Number.isFinite(v) && v >= 1 ? v : 1;
+/** Parsea repeticiones o segundos ingresados manualmente como entero >= 1; devuelve null si es vacío, 0 o inválido (GOZS-1105). */
+export function parsearRepsEntero(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const v = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(v) && v >= 1 ? v : null;
+}
+
+/** Un draft de reps explícitamente editado es inválido si no representa un entero >= 1 (vacío, "0" o no numérico). */
+export function draftRepsInvalido(draft: string | null | undefined): boolean {
+  if (draft === null || draft === undefined) return false;
+  return parsearRepsEntero(draft) === null;
 }
 
 /** Duración del estado visual de serie guardada en esmeralda (GOZS-1105). */
@@ -448,13 +455,13 @@ export function EjercicioActivo() {
   // GOZS-1096 B3: Peso o Reps borrados bloquean el registro (nunca se registra el valor previo en silencio).
   const camposSerieVacios =
     campoVacio(pesoDraft) || repsVacio || (esUni && uniSplit && !esTiempo && campoVacio(uniIzqDraft));
-  const ssPesoVacio =
+  const ssCamposInvalidos =
     esCicloSS &&
     ssEjercicios.some((item) =>
       ["U", "D", "I"].some(
         (lado) =>
           campoVacio(ssPesoDraft[`${item.id}-${vueltaActivaSS}-${lado}`]) ||
-          campoVacio(ssRepsDraft[`${item.id}-${vueltaActivaSS}-${lado}`]),
+          draftRepsInvalido(ssRepsDraft[`${item.id}-${vueltaActivaSS}-${lado}`]),
       ),
     );
   const lastActiveSSId = esCicloSS
@@ -849,6 +856,7 @@ export function EjercicioActivo() {
               ) => {
                 const clave = claveSS(lado);
                 const draft = ssRepsDraft[clave];
+                const invalido = draftRepsInvalido(draft);
                 return (
                   <input
                     className="a-mini-input"
@@ -857,22 +865,27 @@ export function EjercicioActivo() {
                     enterKeyHint={enterKeyHint}
                     autoComplete="off"
                     aria-label={ariaLabel}
+                    aria-invalid={invalido || undefined}
                     data-testid={`ss-reps-input-${item.id}-${lado}`}
                     value={draft ?? String(valor)}
                     onFocus={(e) => {
                       const el = e.currentTarget;
-                      setSsRepsDraft((prev) => ({ ...prev, [clave]: campoVacio(prev[clave]) ? "" : String(valor) }));
+                      setSsRepsDraft((prev) => ({
+                        ...prev,
+                        [clave]: draftRepsInvalido(prev[clave]) ? (prev[clave] ?? "") : String(valor),
+                      }));
                       el.select?.();
                     }}
                     onChange={(e) => {
                       const next = e.target.value;
                       marcarSerieSSTocada();
                       setSsRepsDraft((prev) => ({ ...prev, [clave]: next }));
-                      if (!campoVacio(next)) onCommit(parsearRepsEntero(next));
+                      const parsed = parsearRepsEntero(next);
+                      if (parsed !== null) onCommit(parsed);
                     }}
                     onBlur={() =>
                       setSsRepsDraft((prev) => {
-                        if (campoVacio(prev[clave])) return prev;
+                        if (draftRepsInvalido(prev[clave])) return prev;
                         const rest = { ...prev };
                         delete rest[clave];
                         return rest;
@@ -1235,12 +1248,12 @@ export function EjercicioActivo() {
             <button
               type="button"
               className="a-btn a-gym a-pill"
-              disabled={ejercicioEstaBloqueado || ssPesoVacio}
+              disabled={ejercicioEstaBloqueado || ssCamposInvalidos}
               data-testid="registrar-serie-btn"
               data-just-logged={justLogged ? "true" : undefined}
               aria-busy={justLogged || undefined}
               onClick={() => {
-                if (ssPesoVacio || justLogged) return;
+                if (ssCamposInvalidos || justLogged) return;
                 const entradas: Record<
                   string,
                   { pesoKg: number; reps: number; parUni?: { D: { kg: number; reps: number }; I: { kg: number; reps: number } } }

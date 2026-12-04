@@ -7,10 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // GOZS-1105 (Refs #843): Athlete App mobile-native — safe-areas PWA, Superserie sin zoom iOS,
 // cronómetro en cuenta regresiva y feedback táctil de serie.
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/athlete",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 vi.mock("@/lib/supabase/browser", () => ({
   createClient: () => ({
     auth: {
+      signOut: vi.fn().mockResolvedValue({}),
       getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u-1" } } }),
+      onAuthStateChange: vi.fn().mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } }),
     },
     rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
   }),
@@ -42,10 +49,13 @@ import {
   ATHLETE_THEME_COLOR_LIGHT,
   syncThemeColorMeta,
 } from "@/components/athlete/athlete-theme-button";
-import { RestTimer, resolverFaseDescanso } from "@/components/athlete/rest-timer";
+import { AthleteShell } from "@/components/athlete/athlete-shell";
+import { RestTimer, esDescansoVisible, resolverFaseDescanso } from "@/components/athlete/rest-timer";
+import { useLiveWorkout } from "@/components/athlete/use-live-workout";
 import {
   DURACION_FEEDBACK_SERIE_MS,
   EjercicioActivo,
+  draftRepsInvalido,
   parsearRepsEntero,
 } from "@/components/athlete/ejercicio-activo";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
@@ -202,11 +212,21 @@ describe("GOZS-1105 · 2. Superserie sin zoom iOS (>= 16 px), reps editables, au
     expect(athleteCss).toMatch(/\.a-mini-input\s*\{[^}]*font:\s*700\s+1\.125rem\/1\.1/);
   });
 
-  it("parsearRepsEntero convierte texto numérico a entero >= 1", () => {
+  it("parsearRepsEntero convierte enteros >= 1 y devuelve null para 0, vacío o no numérico", () => {
     expect(parsearRepsEntero("12")).toBe(12);
     expect(parsearRepsEntero(" 08 ")).toBe(8);
-    expect(parsearRepsEntero("0")).toBe(1);
-    expect(parsearRepsEntero("abc")).toBe(1);
+    expect(parsearRepsEntero("1")).toBe(1);
+    expect(parsearRepsEntero("0")).toBeNull();
+    expect(parsearRepsEntero("00")).toBeNull();
+    expect(parsearRepsEntero("")).toBeNull();
+    expect(parsearRepsEntero("abc")).toBeNull();
+    expect(parsearRepsEntero("12.5")).toBeNull();
+    expect(parsearRepsEntero("-3")).toBeNull();
+    expect(draftRepsInvalido("0")).toBe(true);
+    expect(draftRepsInvalido("abc")).toBe(true);
+    expect(draftRepsInvalido("")).toBe(true);
+    expect(draftRepsInvalido("8")).toBe(false);
+    expect(draftRepsInvalido(undefined)).toBe(false);
   });
 
   it("GIVEN Superserie WHEN enfoco peso o reps THEN auto-selecciona, abre teclado numérico y enterKeyHint es next/done", () => {
@@ -257,6 +277,59 @@ describe("GOZS-1105 · 2. Superserie sin zoom iOS (>= 16 px), reps editables, au
 
     const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
+  });
+
+  it("GIVEN reps '0' o no numérico en Superserie THEN bloquea Registrar vuelta y no muta reps_hechas en el store", () => {
+    montar([ss("ss-a", "Press banca"), ss("ss-b", "Remo con barra")]);
+    const ui = render(<EjercicioActivo />);
+    const repsA = ui.getByTestId("ss-reps-input-ss-a-U") as HTMLInputElement;
+
+    // Escribir "0" no debe guardar 1 en silencio ni dejar el CTA habilitado
+    fireEvent.focus(repsA);
+    fireEvent.change(repsA, { target: { value: "0" } });
+    fireEvent.blur(repsA);
+
+    const btnZero = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
+    expect(btnZero.disabled).toBe(true);
+    expect(ui.getByTestId("ss-reps-input-ss-a-U").getAttribute("aria-invalid")).toBe("true");
+    fireEvent.click(btnZero);
+    const stAfterZero = useAthleteStore.getState().currentSession.ejercicios.find((e) => e.id === "ss-a")!.series[0]!;
+    expect(stAfterZero.reps_hechas).toBe(10);
+    expect(stAfterZero.completada).toBe(false);
+
+    // Texto no numérico ("abc") también bloquea CTA y conserva reps_hechas
+    fireEvent.focus(ui.getByTestId("ss-reps-input-ss-a-U"));
+    fireEvent.change(ui.getByTestId("ss-reps-input-ss-a-U"), { target: { value: "abc" } });
+    fireEvent.blur(ui.getByTestId("ss-reps-input-ss-a-U"));
+    expect((ui.getByTestId("registrar-serie-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      useAthleteStore.getState().currentSession.ejercicios.find((e) => e.id === "ss-a")!.series[0]!.reps_hechas,
+    ).toBe(10);
+
+    // Al corregir a entero >= 1 se habilita el CTA y actualiza el store
+    fireEvent.change(ui.getByTestId("ss-reps-input-ss-a-U"), { target: { value: "12" } });
+    fireEvent.blur(ui.getByTestId("ss-reps-input-ss-a-U"));
+    expect((ui.getByTestId("registrar-serie-btn") as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      useAthleteStore.getState().currentSession.ejercicios.find((e) => e.id === "ss-a")!.series[0]!.reps_hechas,
+    ).toBe(12);
+  });
+
+  it("GIVEN Superserie WHEN doble toque rápido en Registrar vuelta THEN registra exactamente 1 vuelta", () => {
+    montar([ss("ss-a", "Press banca"), ss("ss-b", "Remo con barra")], true);
+    const ui = render(<EjercicioActivo />);
+    const btn = ui.getByTestId("registrar-serie-btn");
+
+    fireEvent.click(btn);
+    const btnAfterFirst = ui.getByTestId("registrar-serie-btn");
+    expect(btnAfterFirst.getAttribute("data-just-logged")).toBe("true");
+    expect(btnAfterFirst.textContent).toContain("✓ Serie guardada");
+
+    // Segundo toque inmediato sobre la vuelta siguiente se descarta
+    fireEvent.click(btnAfterFirst);
+    const ejs = useAthleteStore.getState().currentSession.ejercicios;
+    expect(ejs[0]!.series.filter((s) => s.completada)).toHaveLength(1);
+    expect(ejs[1]!.series.filter((s) => s.completada)).toHaveLength(1);
   });
 });
 
@@ -319,22 +392,153 @@ describe("GOZS-1105 · 3. Cronómetro de descanso en cuenta regresiva (fases run
     expect(html).toContain("Últimos segundos");
   });
 
-  it("GIVEN 0:00 THEN data-phase='done', etiqueta '¡Listo! A la serie 2' y CTA 'A entrenar'", () => {
+  it("GIVEN ciclo real del store: tickTimer() hasta 0 THEN fase done visible, A entrenar cierra y +30 s reinicia 30 s en misma serie", () => {
+    useAthleteStore.getState().startRestTimer(1, "Sentadilla", 1);
+    useAthleteStore.getState().tickTimer();
+
+    // El store conserva isActive: false (contrato existente) pero totalSeconds > 0 → esDescansoVisible = true
+    const stDone = useAthleteStore.getState().restTimer;
+    expect(stDone.isActive).toBe(false);
+    expect(stDone.secondsRemaining).toBe(0);
+    expect(stDone.totalSeconds).toBe(1);
+    expect(esDescansoVisible(stDone)).toBe(true);
+
+    const ui = render(<RestTimer />);
+    const banner = ui.getByTestId("rest-timer-banner");
+    expect(banner.getAttribute("data-phase")).toBe("done");
+    expect(ui.getByTestId("rest-timer-elapsed").textContent).toBe("0:00");
+    expect(ui.getByTestId("rest-timer-phase").textContent).toBe("¡Listo! A la serie 2");
+
+    // +30 s desde fase done inicia nuevo descanso de 30 s conservando ejercicio y serie actual
+    fireEvent.click(ui.getByLabelText("Sumar 30 segundos"));
+    const stRestarted = useAthleteStore.getState().restTimer;
+    expect(stRestarted.isActive).toBe(true);
+    expect(stRestarted.secondsRemaining).toBe(30);
+    expect(stRestarted.totalSeconds).toBe(30);
+    expect(stRestarted.exerciseName).toBe("Sentadilla");
+    expect(stRestarted.setNumber).toBe(1);
+
+    ui.rerender(<RestTimer />);
+    expect(ui.getByTestId("rest-timer-banner").getAttribute("data-phase")).toBe("running");
+    expect(ui.getByTestId("rest-timer-elapsed").textContent).toBe("0:30");
+
+    // Volver a fase done y tocar "A entrenar" → el banner desaparece
+    useAthleteStore.getState().startRestTimer(1, "Sentadilla", 1);
+    useAthleteStore.getState().tickTimer();
+    ui.rerender(<RestTimer />);
+    expect(ui.getByTestId("rest-timer-banner").getAttribute("data-phase")).toBe("done");
+
+    const btnEntrenar = ui.getByText("A entrenar");
+    fireEvent.click(btnEntrenar);
+    expect(esDescansoVisible(useAthleteStore.getState().restTimer)).toBe(false);
+    ui.rerender(<RestTimer />);
+    expect(ui.queryByTestId("rest-timer-banner")).toBeNull();
+  });
+
+  it("GIVEN fase done tras tickTimer() WHEN stopTimer(), volverAlInicio() o fin de sesión THEN el banner no queda huérfano", () => {
+    // 1. stopTimer() limpia el banner en fase done
+    useAthleteStore.getState().startRestTimer(1, "Press banca", 2);
+    useAthleteStore.getState().tickTimer();
+    const ui = render(<RestTimer />);
+    expect(ui.getByTestId("rest-timer-banner").getAttribute("data-phase")).toBe("done");
+
+    useAthleteStore.getState().stopTimer();
+    ui.rerender(<RestTimer />);
+    expect(ui.queryByTestId("rest-timer-banner")).toBeNull();
+
+    // 2. volverAlInicio() limpia el banner en fase done
+    useAthleteStore.getState().startRestTimer(1, "Press banca", 2);
+    useAthleteStore.getState().tickTimer();
+    ui.rerender(<RestTimer />);
+    expect(ui.getByTestId("rest-timer-banner").getAttribute("data-phase")).toBe("done");
+
+    useAthleteStore.getState().volverAlInicio();
+    ui.rerender(<RestTimer />);
+    expect(ui.queryByTestId("rest-timer-banner")).toBeNull();
+    expect(esDescansoVisible(useAthleteStore.getState().restTimer)).toBe(false);
+
+    // 3. Fin de sesión (última serie completada) limpia el banner en fase done
+    montar(
+      [
+        ejercicioBase({
+          id: "ej-ultimo",
+          series: [serieBase(1, true), serieBase(2, false)],
+        }),
+      ],
+      false,
+    );
+    useAthleteStore.getState().startRestTimer(1, "Press militar", 1);
+    useAthleteStore.getState().tickTimer();
+    ui.rerender(<RestTimer />);
+    expect(ui.getByTestId("rest-timer-banner").getAttribute("data-phase")).toBe("done");
+
+    useAthleteStore.getState().completeSet("ej-ultimo", 2);
+    ui.rerender(<RestTimer />);
+    expect(ui.queryByTestId("rest-timer-banner")).toBeNull();
+    expect(esDescansoVisible(useAthleteStore.getState().restTimer)).toBe(false);
+
+    // 4. handleTerminarEntrenamiento en fase done (cierre manual / parcial) limpia el banner
+    montar(
+      [
+        ejercicioBase({
+          id: "ej-parcial",
+          series: [serieBase(1, true), serieBase(2, false)],
+        }),
+      ],
+      false,
+    );
+    useAthleteStore.getState().startRestTimer(1, "Press militar", 1);
+    useAthleteStore.getState().tickTimer();
+    let terminarRef: (() => Promise<void>) | null = null;
+    function HarnessFinSesion() {
+      const { handleTerminarEntrenamiento } = useLiveWorkout();
+      terminarRef = handleTerminarEntrenamiento;
+      return <RestTimer />;
+    }
+    const uiFin = render(<HarnessFinSesion />);
+    expect(uiFin.getByTestId("rest-timer-banner").getAttribute("data-phase")).toBe("done");
+
+    void terminarRef!();
+    uiFin.rerender(<HarnessFinSesion />);
+    expect(esDescansoVisible(useAthleteStore.getState().restTimer)).toBe(false);
+    expect(uiFin.queryByTestId("rest-timer-banner")).toBeNull();
+
+    // 5. Persistencia: restTimer no se persiste en partialize, así que al recargar nunca reaparece un done viejo
+    useAthleteStore.getState().startRestTimer(1, "Press militar", 1);
+    useAthleteStore.getState().tickTimer();
+    const persisted = useAthleteStore.persist.getOptions().partialize?.(useAthleteStore.getState()) as Record<
+      string,
+      unknown
+    >;
+    expect("restTimer" in persisted).toBe(false);
+  });
+
+  it("GIVEN fase done tras tickTimer() THEN AthleteShell conserva .a-has-rest hasta cerrar el descanso", () => {
     useAthleteStore.setState({
-      restTimer: {
-        isActive: true,
-        isPaused: false,
-        secondsRemaining: 0,
-        totalSeconds: 60,
-        exerciseName: "Sentadilla",
-        setNumber: 1,
-      },
+      onboardingCompletado: true,
+      diaActivoId: "33333333-3333-4333-8333-333333333333",
+      ejercicioAbiertoId: "ej-press",
+      cierreAbierto: false,
+      cuestionarioAbierto: false,
+      mostrarTimerDescanso: true,
     });
-    const html = renderToStaticMarkup(<RestTimer />);
-    expect(html).toContain('data-phase="done"');
-    expect(html).toContain('data-testid="rest-timer-elapsed">0:00<');
-    expect(html).toContain("¡Listo! A la serie 2");
-    expect(html).toContain("A entrenar");
+    useAthleteStore.getState().startRestTimer(1, "Sentadilla", 1);
+    useAthleteStore.getState().tickTimer();
+
+    const htmlDone = renderToStaticMarkup(
+      <AthleteShell>
+        <div>Contenido</div>
+      </AthleteShell>,
+    );
+    expect(htmlDone).toContain("a-has-rest");
+
+    useAthleteStore.getState().stopTimer();
+    const htmlClosed = renderToStaticMarkup(
+      <AthleteShell>
+        <div>Contenido</div>
+      </AthleteShell>,
+    );
+    expect(htmlClosed).not.toContain("a-has-rest");
   });
 
   it("CSS del restbar usa barra de 8 px y tokens --a-rec-ic (warning/paused punteada) y --a-ok-ic (done)", () => {
