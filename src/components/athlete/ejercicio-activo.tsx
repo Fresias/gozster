@@ -10,6 +10,7 @@ import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { AvisoRecord } from "@/components/athlete/aviso-record";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
+import { AthleteSheet } from "@/components/athlete/athlete-sheet";
 import {
   TriangleAlert,
   X,
@@ -250,6 +251,12 @@ export function EjercicioActivo() {
 
   const [ssTooltipOpen, setSsTooltipOpen] = React.useState(false);
   const [rpeAyuda, setRpeAyuda] = React.useState(false);
+  const [rpeSheetSS, setRpeSheetSS] = React.useState<{
+    exId: string;
+    nombre: string;
+    num: number;
+    valor: number;
+  } | null>(null);
   const [aproxSaltada, setAproxSaltada] = React.useState<Record<string, boolean>>({});
   const [aproxHechasPorEj, setAproxHechasPorEj] = React.useState<Record<string, boolean[]>>({});
   const [barra, setBarra] = React.useState("olimpica");
@@ -776,6 +783,8 @@ export function EjercicioActivo() {
               const itemTiempo = item.tipo_medicion === "TIEMPO";
               const itemUltima = ultimaVez[item.ejercicio_id ?? item.id];
               const itemRef = itemUltima && itemSet ? serieDeReferencia(itemUltima, itemSet.numero_serie) : null;
+              const itemRpeObj = itemSet && !itemTiempo ? obtenerRpeExplicitoParaSerie(item, itemSet.numero_serie) : null;
+              const itemRpeReal = itemSet?.rpe_real && itemSet.rpe_real >= 6 && itemSet.rpe_real <= 10 ? itemSet.rpe_real : null;
               const izqVals = ssIzqByEx[item.id] ?? {
                 kg: itemSet?.peso_kg ?? 0,
                 reps: itemSet?.reps_hechas ?? 10,
@@ -925,6 +934,69 @@ export function EjercicioActivo() {
                         </button>
                       )}
                     </div>
+
+                    {itemSet && !itemTiempo && (itemRpeObj !== null || item.force_rpe_required) && (
+                      <div
+                        className={`a-tri${isSimpleView ? " a-tri-2" : ""}`}
+                        data-testid={`ss-tri-${item.id}`}
+                      >
+                        <div className="a-tri-cell">
+                          <span className="a-goal-lbl">◎ Objetivo</span>
+                          <span className="a-goal-val">{item.repeticiones_objetivo}</span>
+                        </div>
+                        <div
+                          className="a-tri-cell"
+                          role="note"
+                          aria-label={
+                            itemRpeObj !== null
+                              ? `RPE objetivo ${fmtAr.format(itemRpeObj)}, prescrito por tu coach`
+                              : "Sin RPE objetivo"
+                          }
+                          data-testid={`ss-rpe-obj-${item.id}`}
+                        >
+                          <span className="a-goal-lbl">RPE obj</span>
+                          <div className="a-goal-rpe-row">
+                            <span className="a-goal-rpe-num">
+                              {itemRpeObj !== null ? fmtAr.format(itemRpeObj) : "—"}
+                            </span>
+                            {itemRpeObj !== null && (
+                              <span className="a-goal-ticks" aria-hidden="true">
+                                {RPE_TICKS.map((lvl) => (
+                                  <i
+                                    key={lvl}
+                                    className={
+                                      itemRpeObj >= lvl ? "a-on" : itemRpeObj >= lvl - 0.5 ? "a-half" : undefined
+                                    }
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {!isSimpleView && (
+                          <button
+                            type="button"
+                            className={`a-tri-cell a-tri-reg${itemRpeReal ? " a-set" : item.force_rpe_required ? " a-req" : ""}`}
+                            aria-label={`RPE registrado de ${item.nombre}`}
+                            data-testid={`ss-rpe-reg-${item.id}`}
+                            onClick={() =>
+                              setRpeSheetSS({
+                                exId: item.id,
+                                nombre: item.nombre,
+                                num: itemSet.numero_serie,
+                                valor: itemRpeReal ?? itemRpeObj ?? 8,
+                              })
+                            }
+                          >
+                            <span className="a-goal-lbl">RPE reg</span>
+                            <span className="a-goal-rpe-num">{itemRpeReal ? fmtAr.format(itemRpeReal) : "—"}</span>
+                            <small className="a-goal-lbl">
+                              {itemRpeReal ? "Editar" : item.force_rpe_required ? "Oblig." : "Opcional"}
+                            </small>
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {!itemSet && itemDone && (
                       <span className="a-ss-ex-done a-t-sec a-muted" data-testid={`ss-cycle-item-done-${item.id}`}>
@@ -2200,6 +2272,64 @@ export function EjercicioActivo() {
           }
         />
       )}
+      <AthleteSheet
+        isOpen={rpeSheetSS !== null}
+        onClose={() => setRpeSheetSS(null)}
+        title="Tu RPE"
+        subtitle={rpeSheetSS?.nombre}
+        dialogTestId="ss-rpe-sheet"
+      >
+        {rpeSheetSS && (
+          <>
+            <div className="a-tri-stepper">
+              <button
+                type="button"
+                disabled={rpeSheetSS.valor <= 6}
+                aria-label="Restar 0,5 de RPE"
+                data-testid="ss-rpe-minus"
+                onClick={() => setRpeSheetSS((p) => (p ? { ...p, valor: Math.max(6, p.valor - 0.5) } : p))}
+              >
+                −0,5
+              </button>
+              <span className="a-goal-rpe-num" data-testid="ss-rpe-sheet-valor" aria-live="polite">
+                {fmtAr.format(rpeSheetSS.valor)}
+              </span>
+              <button
+                type="button"
+                disabled={rpeSheetSS.valor >= 10}
+                aria-label="Sumar 0,5 de RPE"
+                data-testid="ss-rpe-plus"
+                onClick={() => setRpeSheetSS((p) => (p ? { ...p, valor: Math.min(10, p.valor + 0.5) } : p))}
+              >
+                +0,5
+              </button>
+            </div>
+            <div className="a-rpe-row" role="group" aria-label="Atajos de RPE">
+              {PASOS_RPE.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={rpeSheetSS.valor === v}
+                  onClick={() => setRpeSheetSS((p) => (p ? { ...p, valor: v } : p))}
+                >
+                  {fmtAr.format(v)}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="a-btn a-gym a-pill"
+              data-testid="ss-rpe-guardar"
+              onClick={() => {
+                updateSetField(rpeSheetSS.exId, rpeSheetSS.num, "rpe_real", rpeSheetSS.valor);
+                setRpeSheetSS(null);
+              }}
+            >
+              Guardar RPE
+            </button>
+          </>
+        )}
+      </AthleteSheet>
       {isFinishing && (
         <div
           className="a-sheet-wrap"
