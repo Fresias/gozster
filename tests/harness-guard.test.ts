@@ -246,7 +246,8 @@ describe("guard.sh — multi-runtime payloads and output contracts", () => {
     });
 
     it("allows run_command via stdout JSON with exit 0", () => {
-      const r = runGuard(runCommand("multica issue comment list 123 --roots-only --summary --compact --output json"), ag);
+      // GOZS-1129: en Antigravity multica.prefer-ctx (enforce) deriva `multica issue comment list` a multica-ctx.mjs.
+      const r = runGuard(runCommand("multica issue list --limit 10 --output json"), ag);
       expect(r.code).toBe(0);
       expect(JSON.parse(r.stdout)).toEqual({ decision: "allow" });
     });

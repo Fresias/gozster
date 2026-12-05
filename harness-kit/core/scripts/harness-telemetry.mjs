@@ -28,12 +28,39 @@ const LIST_MAX = 5;
 const DEFAULT_IDLE_MIN = 15;
 const GAP_CALIBRATION_MINS = [2, 5, 10, 15, 30, 60];
 const TOP_DURATION_SIGS = 10;
-const SYNTHETIC_SESSION_RE = /^(?:canary|synthetic|qa-canary)(?:[-:_].*)?$/i;
+const SYNTHETIC_SESSION_RE = /^(?:canary|synthetic|qa-canary|calib)(?:[-:_].*)?$/i;
 
 /** Returns true when an event comes from a canary or synthetic run and must be excluded. */
+/**
+ * GOZS-1130: `phase: "session-start"` events in the window (non-synthetic), summarized for the reports.
+ * @param {object[]} events
+ * @param {{ since?: string | null, until?: string | null }} [options]
+ */
+export function sessionStartEvents(events, options = {}) {
+  const sinceMs = options.since != null ? Date.parse(options.since) : null;
+  const untilMs = options.until != null ? Date.parse(options.until) : null;
+  const list = (Array.isArray(events) ? events : []).filter((e) => {
+    if (e?.phase !== "session-start" || isExcludedEvent(e)) return false;
+    const ts = Date.parse(e.ts);
+    if (sinceMs !== null && !(ts >= sinceMs)) return false;
+    if (untilMs !== null && !(ts < untilMs)) return false;
+    return true;
+  });
+  const injected = list.filter((e) => e.chars > 0);
+  return {
+    total: list.length,
+    injected: injected.length,
+    direct: injected.filter((e) => !e.deferred).length,
+    deferred: injected.filter((e) => e.deferred).length,
+    empty: list.length - injected.length,
+    byRuntime: list.reduce((m, e) => ((m[e.runtime || "unknown"] = (m[e.runtime || "unknown"] || 0) + 1), m), {}),
+  };
+}
+
 export function isExcludedEvent(e) {
   if (!e || typeof e !== "object") return true;
-  if (e.synthetic === true || e.canary === true) return true;
+  // GOZS-1130: calibration runs (HARNESS_CALIB=1 marks `calib: true`) are left out like canaries.
+  if (e.synthetic === true || e.canary === true || e.calib === true) return true;
   return SYNTHETIC_SESSION_RE.test(String(e.session || ""));
 }
 
@@ -68,6 +95,8 @@ export function filterEvents(events, options = {}) {
 
   const inWindow = list.filter((e) => {
     if (isExcludedEvent(e)) return false;
+    // GOZS-1130: SessionStart deliveries are not tool calls (see sessionStartEvents()).
+    if (e.phase === "session-start") return false;
     if (sinceMs !== null || untilMs !== null) {
       const ts = Date.parse(e?.ts);
       if (!Number.isFinite(ts)) return false;
@@ -451,11 +480,11 @@ export function summarize(events, options = {}) {
     .sort((a, b) => b.totalMs - a.totalMs || a.signature.localeCompare(b.signature))
     .slice(0, TOP_DURATION_SIGS);
 
-  // Sessions with more than 3 repeated blocks of the same rule.
+  // Sessions with >= 3 repeated blocks of the same rule (GOZS-1130: aligned with the deep-dive).
   const repeatedBlockSessions = [];
   for (const [session, s] of sessions) {
     for (const [rule, count] of Object.entries(s.blocksByRule)) {
-      if (count > REPEATED_BLOCK_THRESHOLD) {
+      if (count >= REPEATED_BLOCK_THRESHOLD) {
         repeatedBlockSessions.push({ session, rule, count });
       }
     }
@@ -644,7 +673,7 @@ export function formatSummary(summary) {
   }
 
   lines.push("");
-  lines.push(`[ERROR] Sessions with > ${REPEATED_BLOCK_THRESHOLD} repeated blocks:`);
+  lines.push(`[ERROR] Sessions with >= ${REPEATED_BLOCK_THRESHOLD} repeated blocks:`);
   pushCounts(
     lines,
     summary.repeatedBlockSessions.map((r) => [`${r.session}  ${r.rule}`, r.count]),

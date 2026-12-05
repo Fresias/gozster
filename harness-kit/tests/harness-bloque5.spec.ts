@@ -402,16 +402,18 @@ describe("GOZS-991 #3: circuit-breaker de sesión en observe (breaker-<session>.
     const t1 = new Date("2026-11-30T12:02:00.000Z");
     const t2 = new Date("2026-11-30T12:04:00.000Z");
 
-    const r1 = evaluateRules(call, { repoRoot, telemetryDir: telDir, now: t0 });
+    // GOZS-1129: guard.circuit-breaker pasó a enforce en rules.json; el modo observe se ejercita con override.
+    const rules = mergeRulesById(loadRules({ repoRoot }), [{ id: "guard.circuit-breaker", mode: "observe" }]);
+    const r1 = evaluateRules(call, { repoRoot, rules, telemetryDir: telDir, now: t0 });
     expect(r1.allowed).toBe(false);
     expect(r1.ruleId).toBe("read.oversize");
     expect(r1.circuitBreaker).toBeUndefined();
 
-    const r2 = evaluateRules(call, { repoRoot, telemetryDir: telDir, now: t1 });
+    const r2 = evaluateRules(call, { repoRoot, rules, telemetryDir: telDir, now: t1 });
     expect(r2.allowed).toBe(false);
     expect(r2.circuitBreaker).toBeUndefined();
 
-    const r3 = evaluateRules(call, { repoRoot, telemetryDir: telDir, now: t2 });
+    const r3 = evaluateRules(call, { repoRoot, rules, telemetryDir: telDir, now: t2 });
     expect(r3.allowed).toBe(false);
     expect(r3.ruleId).toBe("read.oversize");
     expect(r3.circuitBreaker).toMatchObject({
@@ -511,8 +513,8 @@ describe("GOZS-991 #3: circuit-breaker de sesión en observe (breaker-<session>.
     );
     expect(suggestCircuitBreakerCommand("multica.comment-bounded", call, repoRoot)).toContain("--roots-only");
 
-    // En modo enforce (futuro) adjunta la sugerencia a reason
-    const enforceRules = mergeRulesById(loadRules({ repoRoot }), [{ id: "guard.circuit-breaker", mode: "enforce" }]);
+    // En modo enforce (default desde GOZS-1129) adjunta la sugerencia a reason
+    const enforceRules = loadRules({ repoRoot });
     const t0 = 1_700_000_000_000;
     const c = { kind: "read", filePath: oversizeFile, isBounded: false, raw: { session_id: "sess-enforce" } };
     evaluateRules(c, { repoRoot, telemetryDir: telDir, rules: enforceRules, now: t0 });

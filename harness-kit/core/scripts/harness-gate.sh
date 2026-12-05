@@ -5,6 +5,7 @@
 #   harness-gate.sh                 run the gate and write the seal
 #   harness-gate.sh --verify        exit 0 only if the seal matches HEAD + working tree
 #   harness-gate.sh --pr-block      print the seal block to paste in the PR body (required by gh pr create / merge)
+#   harness-gate.sh --quick         intermediate check: `gate_quick` from project.json (related tests only), NO seal
 
 set -euo pipefail
 
@@ -18,6 +19,7 @@ EXPLICIT_BASE=""
 OVERLAY_DIR=""
 VERIFY_ONLY=false
 PR_BLOCK=false
+QUICK=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -27,6 +29,10 @@ while [ $# -gt 0 ]; do
       ;;
     --pr-block)
       PR_BLOCK=true
+      shift
+      ;;
+    --quick)
+      QUICK=true
       shift
       ;;
     --base)
@@ -196,6 +202,23 @@ if [ -n "$ALTERED_MIGRATIONS" ]; then
 fi
 LAYER_MIGRATIONS_MS="$(( $(now_ms) - T0 ))"
 
+# 1b. Quick mode (GOZS-1131): `gate_quick` with HARNESS_BASE = resolved base; never writes the seal, so the
+# pre-PR seal keeps running the full gate (zero stale claims).
+if [ "$QUICK" = true ]; then
+  QUICK_CMD="$(node -e '
+    try { process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).gate_quick || ""); } catch {}
+  ' "$PROJECT_JSON")"
+  if [ -z "$QUICK_CMD" ]; then
+    echo "ERROR: --quick needs \"gate_quick\" in $PROJECT_JSON" >&2
+    exit 1
+  fi
+  export HARNESS_BASE="${RESOLVED_BASE:-HEAD}"
+  echo "[harness-gate] Quick gate (sin sello, base $HARNESS_BASE): $QUICK_CMD"
+  eval "$QUICK_CMD"
+  echo "[harness-gate] Quick gate OK. No es el sello: antes del PR corré harness-ship (suite completa)."
+  exit 0
+fi
+
 # 2. Check harness drift
 T0="$(now_ms)"
 if [ -f "$RENDER_SCRIPT" ] && [ -f "$OVERLAY_DIR/harness.json" ]; then
@@ -352,7 +375,7 @@ E2E_SMOKE_PLAN="$(node -e '
     "warn"
   ).trim().toLowerCase();
 
-  if (!cmd || e2ePaths.length === 0) {
+  if (!cmd || e2ePaths.length === 0 || mode === "off") {
     process.stdout.write(JSON.stringify({ shouldRun: false, cmd: "", mode, matched: [] }));
     process.exit(0);
   }

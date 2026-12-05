@@ -1,11 +1,16 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { PR_VIEW_FIELDS, analyzePrStatus, formatPrStatus, main, parseDurationMs, spawnWithTimeout } from "../core/scripts/harness-pr-status.mjs";
 
+// merge-check compares the seal's gate with the checkout's harness/project.json: read it, never pin a copy.
+const projectJson = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "harness", "project.json");
 const PROJECT = {
   issue_prefix: "GOZS",
   authorizers: { owner: "Fresias", delegates: [] },
-  gate: "npm test && npm run typecheck && npm run build",
+  gate: JSON.parse(readFileSync(projectJson, "utf8")).gate as string,
 };
 
 function makeSealBody(head: string, fingerprint = "1234567890abcdef") {
@@ -368,5 +373,59 @@ describe("GOZS-773: harness-pr-status.mjs", () => {
 
     const res = await spawnWithTimeout(process.execPath, ["-e", "setInterval(() => {}, 1000)"], 150);
     expect(res.timedOut).toBe(true);
+  });
+});
+
+describe("GOZS-1129 (10): --body y --files (habilitan gh.prefer-pr-status en enforce)", () => {
+  const run = async (argv: string[], pr: Record<string, unknown>) => {
+    const ghCalls: string[][] = [];
+    let out = "";
+    const res = await main(argv, {
+      project: PROJECT,
+      runGh: (args: string[]) => {
+        ghCalls.push(args);
+        return JSON.stringify(pr);
+      },
+      runMergeCheck: () => ({ mergeable: true, issue: "GOZS-1129", harnessFiles: [], authorizedBy: "Fresias", errors: [] }),
+      writeStdout: (s: string) => {
+        out += s;
+      },
+      writeStderr: () => {},
+    });
+    return { res, ghCalls, out };
+  };
+
+  it("GIVEN --body THEN imprime el cuerpo de la PR antes del resumen, que sigue terminando en «Próximo paso:»", async () => {
+    const pr = makePr();
+    const { res, ghCalls, out } = await run(["5", "--body"], { ...pr, body: `## Resumen\n\nCambio X.\n${pr.body}` });
+    expect(res.exitCode).toBe(0);
+    expect(ghCalls[0]).toEqual(["pr", "view", "5", "--json", PR_VIEW_FIELDS]);
+    expect(out).toContain("Body (");
+    expect(out).toContain("Cambio X.");
+    expect(out.trim().split("\n").at(-1)).toMatch(/^Próximo paso:/);
+  });
+
+  it("GIVEN --files THEN pide el campo files a gh y lista path (+a/-d)", async () => {
+    const files = [
+      { path: "harness-kit/core/guard/guard-core.mjs", additions: 10, deletions: 2 },
+      { path: "harness-kit/core/guard/rules.json", additions: 1, deletions: 0 },
+    ];
+    const { ghCalls, out } = await run(["5", "--files"], makePr({ files }));
+    expect(ghCalls[0]).toEqual(["pr", "view", "5", "--json", `${PR_VIEW_FIELDS},files`]);
+    expect(out).toContain("Archivos (2):");
+    expect(out).toContain("harness-kit/core/guard/guard-core.mjs (+10/-2)");
+  });
+
+  it("GIVEN --json --body --files THEN el JSON incluye body y files", async () => {
+    const { out } = await run(["5", "--json", "--body", "--files"], makePr({ files: [{ path: "a.ts", additions: 1, deletions: 1 }] }));
+    const data = JSON.parse(out);
+    expect(typeof data.body).toBe("string");
+    expect(data.files).toEqual([{ path: "a.ts", additions: 1, deletions: 1 }]);
+  });
+
+  it("GIVEN un cuerpo de 200 líneas THEN --body lo acota", async () => {
+    const { out } = await run(["5", "--body"], makePr({ body: Array.from({ length: 200 }, (_, i) => `l${i}`).join("\n") }));
+    expect(out).toContain("líneas más)");
+    expect(out).not.toContain("l150\n");
   });
 });
