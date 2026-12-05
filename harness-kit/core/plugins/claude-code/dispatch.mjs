@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const STOP_TESTS = path.join("harness-kit", "core", "scripts", "harness-stop-tests.mjs");
 // Installed: ~/.claude/hooks/harness-dispatch.mjs + ~/.claude/hooks/harness-kit/. In a checkout: the kit's own copy.
 const repoShared = path.join(here, "..", "shared", "kit.mjs");
 const installedKit = existsSync(repoShared) ? "" : path.join(here, "harness-kit");
@@ -84,6 +85,18 @@ process.stdin.on("end", () => {
       // Fail-open: the session starts without the injected context.
     }
     process.exit(0);
+  }
+  // GOZS-1162: Stop/TaskCompleted run the repo's related specs (exit 2 blocks), unless the project hook already does.
+  if (payload?.hook_event_name === "Stop" || payload?.hook_event_name === "TaskCompleted") {
+    const repo = resolveRepo(payload?.cwd);
+    // Installed copy (origin/main) first: an edited script on the agent's branch must not skip the check.
+    const installed = installedKit && path.join(here, STOP_TESTS);
+    const script = repo && (installed && existsSync(installed) ? installed : path.join(repo, STOP_TESTS));
+    const projectDir = process.env.CLAUDE_PROJECT_DIR || "";
+    if (!script || !existsSync(script) || (projectDir && same(projectDir, repo))) process.exit(0);
+    const res = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8" });
+    if (res.status === 2) process.stderr.write(res.stderr || "");
+    process.exit(res.status === 2 ? 2 : 0);
   }
   const input = payload?.tool_input || {};
   const repo = resolveRepo(payload?.cwd, [input.file_path, input.notebook_path, input.path]);

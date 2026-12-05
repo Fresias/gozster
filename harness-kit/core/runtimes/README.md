@@ -37,6 +37,17 @@ Contratos **reales** de hooks, herramientas, skills y subagentes de los 4 runtim
 5. **Gemini — paralelismo:** emite tool calls en paralelo; no asumir orden entre hooks.
 6. **Post en Antigravity:** `"post":"unsupported"` (§ flecha result). `injectSteps` en `PreInvocation` existe pero es otra flecha; no se usa como workaround.
 
+## Fin de tarea: specs afectados (GOZS-1162)
+
+`core/scripts/harness-stop-tests.mjs` corre `vitest related --run` solo sobre el código cambiado (vs el merge-base más cercano de `origin/develop`/`origin/main`, más lo no commiteado) y sale con exit 2 si falla. Sin cambios de código, o con el mismo estado ya verificado/reportado, no corre nada. El build completo queda en el gate de `harness-ship`.
+
+| Runtime | Evento | Estado |
+| --- | --- | --- |
+| Claude Code | `Stop` y `TaskCompleted` (exit 2 = no termina, stderr vuelve al agente) | ✅ generado en `.claude/settings.json` y en el dispatcher de usuario (`plugins/claude-code/install.mjs`; re-correr una vez para registrar los eventos) |
+| Gemini CLI | `AfterAgent` (deny/exit 2 fuerza otro turno, según docs) | ⏳ no cableado: falta captura live del contrato |
+| Antigravity | `Stop` en `other_events` | ⏳ no cableado: contrato de salida sin capturar |
+| OpenCode | evento `session.idle` (solo notifica, no puede bloquear) | ❌ limitación: respaldo = gate de `harness-ship` |
+
 ## Pendiente
 
 - Antigravity sin captura live (cuota 429 al 2026-10-19). Los fixtures `tests/fixtures/antigravity/*` llevan `_provenance` y deben reemplazarse por una captura real con el procedimiento de `tests/fixtures/README.md`. El mapeo arg→tool de `replace_file_content`/`multi_replace_file_content` sale de strings del binario.
