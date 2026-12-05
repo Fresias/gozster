@@ -5,6 +5,8 @@
 // Installed by install.mjs into ~/.claude/hooks/ next to the shared kit, which it keeps equal to origin/main.
 // Contract: core/runtimes/antigravity.json (stdout {"decision"}, exit 0). Fail-open only on its own internal errors.
 // SessionStart (`--event session-start`): bounded harness-context (agents included) as injectSteps (L-003 #6).
+// No repo yet at SessionStart: PostInvocation (`--event post-invocation`) delivers it once, as injectSteps, after the
+// first model turn that runs inside the repo. Pre/PostToolUse have no injection channel in agy (GOZS-1130).
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -19,12 +21,15 @@ const cliPost =
 const cliSessionStart =
   cliArgs.includes("--event=session-start") ||
   (cliArgs.includes("--event") && cliArgs[cliArgs.indexOf("--event") + 1] === "session-start");
+const cliPostInvocation =
+  cliArgs.includes("--event=post-invocation") ||
+  (cliArgs.includes("--event") && cliArgs[cliArgs.indexOf("--event") + 1] === "post-invocation");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoShared = path.join(here, "..", "shared", "kit.mjs");
 const installedKit = existsSync(repoShared) ? "" : path.join(here, "harness-kit");
 // A concurrent sync swaps the installed kit with two renames: wait out that instant.
 for (let i = 0; installedKit && i < 50 && !existsSync(installedKit); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-const { GUARD, resolveRepo, sessionContext, syncKit } = await import(
+const { GUARD, claimSessionPending, deliverSessionStart, markSessionPending, resolveRepo, syncKit } = await import(
   pathToFileURL(installedKit ? path.join(installedKit, "core", "plugins", "shared", "kit.mjs") : repoShared).href
 );
 
@@ -44,19 +49,35 @@ process.stdin.on("end", () => {
   try {
     payload = JSON.parse(raw);
   } catch {
-    process.stdout.write(cliSessionStart || cliPost ? POST_OK : ALLOW);
+    process.stdout.write(cliSessionStart || cliPost || cliPostInvocation ? POST_OK : ALLOW);
     process.exit(0);
   }
-  if (cliSessionStart || payload?.hookEventName === "SessionStart") {
+  const isSessionStart = cliSessionStart || payload?.hookEventName === "SessionStart";
+  const isPostInvocation = cliPostInvocation || payload?.hookEventName === "PostInvocation";
+  if (isSessionStart || isPostInvocation) {
     let out = POST_OK;
     try {
       const sessionDir = payload?.workspacePaths?.[0] || payload?.cwd || "";
+      const session = payload?.conversationId || "";
       const repo = resolveRepo(sessionDir);
-      if (repo) {
+      // PostInvocation runs after every model turn: it only answers for a session whose SessionStart had no repo.
+      const deferred = isPostInvocation;
+      if (repo && (!deferred || claimSessionPending("antigravity", session))) {
         if (installedKit) syncKit(repo, here);
         const prompt = typeof payload?.lastUserInput === "string" ? payload.lastUserInput : "";
-        const text = sessionContext(repo, { kitRoot: installedKit, cwd: sessionDir || repo, prompt, persistentCwd: false });
+        const text = deliverSessionStart(repo, {
+          runtime: "antigravity",
+          session,
+          deferred,
+          model: typeof payload?.modelName === "string" ? payload.modelName : "",
+          kitRoot: installedKit,
+          cwd: sessionDir || repo,
+          prompt,
+          persistentCwd: false,
+        });
         if (text) out = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }) + "\n";
+      } else if (!repo && isSessionStart) {
+        markSessionPending("antigravity", session);
       }
     } catch {
       // Fail-open: the session starts without the injected context.

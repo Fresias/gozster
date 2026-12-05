@@ -3,6 +3,8 @@
 // session starts outside the repo (Multica: <workdir>/<repo>/), where .claude/settings.json is never loaded.
 // Installed by install.mjs into ~/.claude/hooks/ next to the kit it runs, which it keeps equal to origin/main.
 // SessionStart: injects bounded harness-context (agents included) as additionalContext, fail-open (L-003 #6).
+// No repo yet (Multica checks it out during the session): the first PostToolUse inside the repo delivers it once,
+// as PostToolUse additionalContext (GOZS-1130).
 // Fail-open only on its own internal errors.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -15,9 +17,38 @@ const repoShared = path.join(here, "..", "shared", "kit.mjs");
 const installedKit = existsSync(repoShared) ? "" : path.join(here, "harness-kit");
 // A concurrent sync swaps the installed kit with two renames: wait out that instant.
 for (let i = 0; installedKit && i < 50 && !existsSync(installedKit); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-const { GUARD, resolveRepo, sessionContext, syncKit } = await import(
+const { GUARD, claimSessionPending, deliverSessionStart, markSessionPending, resolveRepo, syncKit } = await import(
   pathToFileURL(installedKit ? path.join(installedKit, "core", "plugins", "shared", "kit.mjs") : repoShared).href
 );
+
+function sessionArgs(payload, repo) {
+  return {
+    runtime: "claude-code",
+    session: payload?.session_id || "",
+    transcriptPath: payload?.transcript_path || "",
+    kitRoot: installedKit,
+    cwd: payload?.cwd || repo,
+    persistentCwd: true,
+  };
+}
+
+/** Guard post output (JSON or empty) with the deferred SessionStart text appended to additionalContext. */
+function withDeferred(stdout, event, text) {
+  if (!text) return stdout;
+  let out = {};
+  try {
+    out = stdout && stdout.trim() ? JSON.parse(stdout) : {};
+  } catch {
+    out = {};
+  }
+  const prev = out?.hookSpecificOutput?.additionalContext;
+  out.hookSpecificOutput = {
+    ...(out.hookSpecificOutput || {}),
+    hookEventName: event,
+    additionalContext: prev ? `${prev}\n\n${text}` : text,
+  };
+  return JSON.stringify(out) + "\n";
+}
 
 function same(a, b) {
   try {
@@ -42,10 +73,12 @@ process.stdin.on("end", () => {
       const repo = resolveRepo(payload?.cwd);
       if (repo) {
         if (installedKit) syncKit(repo, here);
-        const additionalContext = sessionContext(repo, { kitRoot: installedKit, cwd: payload?.cwd || repo, persistentCwd: true });
+        const additionalContext = deliverSessionStart(repo, { ...sessionArgs(payload, repo), deferred: false });
         if (additionalContext) {
           process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }) + "\n");
         }
+      } else {
+        markSessionPending("claude-code", payload?.session_id);
       }
     } catch {
       // Fail-open: the session starts without the injected context.
@@ -78,11 +111,21 @@ process.stdin.on("end", () => {
     encoding: "utf8",
     env: suppressTelemetry ? { ...process.env, HARNESS_TELEMETRY: "0" } : process.env,
   });
+  // GOZS-1130: SessionStart ran before the repo existed -> deliver it now, once per session.
+  let deferred = "";
+  if (payload?.hook_event_name === "PostToolUse" && claimSessionPending("claude-code", payload?.session_id)) {
+    try {
+      deferred = deliverSessionStart(repo, { ...sessionArgs(payload, repo), deferred: true });
+    } catch {
+      // Fail-open: the session goes on without the context.
+    }
+  }
   if (res.error || res.status === null || (isPost && res.status !== 0)) {
-    if (isPost) process.stdout.write("{}\n");
+    if (isPost) process.stdout.write(withDeferred("{}\n", payload.hook_event_name, deferred));
     process.exit(0);
   }
-  if (res.stdout) process.stdout.write(res.stdout);
+  const stdout = isPost ? withDeferred(res.stdout || "", payload.hook_event_name, deferred) : res.stdout;
+  if (stdout) process.stdout.write(stdout);
   if (res.stderr && !isPost) process.stderr.write(res.stderr);
   process.exit(res.status);
 });

@@ -189,7 +189,7 @@ describe("H-04: harness-gate.sh — Sello .harness/complete.json e invalidación
       passed_at: string;
     };
 
-    expect(seal.kit_version).toBe("2.0.0");
+    expect(seal.kit_version).toBe("2.1.0");
     expect(seal.head).toMatch(/^[a-f0-9]{40}$/);
     expect(typeof seal.worktree_clean).toBe("boolean");
     expect(seal.fingerprint).toMatch(/^[a-f0-9]{16}$/);

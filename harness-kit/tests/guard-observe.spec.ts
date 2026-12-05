@@ -268,8 +268,16 @@ describe("GOZS-986: harness-telemetry --deep §observe", () => {
   it("GIVEN eventos observe THEN reporta hits por regla, runtime y sesión", () => {
     const report = analyzeDeep(withObserve, { ledgerPath: null });
     expect(report.json.observe.total).toBe(3);
-    expect(report.json.observe.byRule["shell.polling"]).toEqual({ hits: 2, sessions: 2, byRuntime: { "claude-code": 1, antigravity: 1 }, shadowed: 0 });
+    expect(report.json.observe.byRule["shell.polling"]).toEqual({
+      hits: 2,
+      sessions: 2,
+      byRuntime: { "claude-code": 1, antigravity: 1 },
+      shadowed: 0,
+      impactIfPromoted: { blocks: 2, sessions: 2 },
+    });
     expect(report.json.observe.byRule["shell.cat-lockfile"].shadowed).toBe(1);
+    // GOZS-1130: already blocked by an enforce rule -> no new block if promoted.
+    expect(report.json.observe.byRule["shell.cat-lockfile"].impactIfPromoted).toEqual({ blocks: 0, sessions: 0 });
     expect(report.json.observe.byRuntime).toEqual({ "claude-code": 1, antigravity: 2 });
     expect(report.json.observe.bySession).toEqual({ b: 2, a: 1 });
     expect(report.json.observe.sample).toHaveLength(3);

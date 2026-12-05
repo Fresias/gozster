@@ -381,7 +381,7 @@ describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, c
     const cleanBlock = runBash(gateScript, ["--pr-block"], dir);
     expect(cleanBlock.code).toBe(0);
     expect(cleanBlock.stdout).toContain('"claim_check":"passed"');
-    expect(cleanBlock.stdout).toContain('"kit_version":"2.0.0"');
+    expect(cleanBlock.stdout).toContain('"kit_version":"2.1.0"');
 
     // Add a violation on the branch: default warn mode still seals with claim_check: "warn"
     writeFileSync(

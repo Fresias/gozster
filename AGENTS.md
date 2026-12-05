@@ -69,7 +69,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 ## File Exploration & Editing
 - **Scan-before-read:** Claude Code: `Grep`/`Read`; else `rg -n`.
 - **Bounded reading:** Files >300 lines require `offset`+`limit` (≤200) or `StartLine`+`EndLine` (≤300).
-- **Al empezar:** `node harness-kit/core/scripts/harness-context.mjs` (una sola llamada antes de explorar).
+- **Al empezar (si no llegó `[harness SessionStart]`):** `node harness-kit/core/scripts/harness-context.mjs` (una vez).
 - **Quiet git:** `git diff --stat`, `git status -s`.
 
 ## Test & Gate Workflow

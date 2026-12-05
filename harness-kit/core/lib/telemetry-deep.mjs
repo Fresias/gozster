@@ -26,10 +26,11 @@ import {
   pairPrePostEvents,
   parseJsonl,
   percentile,
+  sessionStartEvents,
   summarize,
 } from "../scripts/harness-telemetry.mjs";
 
-export const VERSION = "2.1.0";
+export const VERSION = "2.2.0";
 export const LEGACY_CMD_MAX = 120;
 export const V2_CMD_MAX = 300;
 export const DEFAULT_GATE_MIN_SEC = 60;
@@ -98,18 +99,22 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // ───────────────────────────── parseo de shell ─────────────────────────────
 
+const BLOCK_HELPERS = new Set(["foreach-object", "%", "where-object", "?"]);
+
 /**
  * Parte un comando en tramos (&&, ||, ;, |, salto de línea y bloques { } de bash/PowerShell)
- * respetando comillas y ${VAR}.
+ * respetando comillas y ${VAR}. Los tramos dentro del bloque de un helper de pipe
+ * (`Where-Object { … }`, `ForEach-Object { … }`) llevan `inBlock`: no son el comando principal.
  */
 function splitTopLevel(cmd) {
   const out = [];
   let cur = "";
   let q = null;
   let piped = false;
+  const blocks = [];
   const push = (nextPiped) => {
     const t = cur.trim();
-    if (t) out.push({ text: t, piped });
+    if (t) out.push({ text: t, piped, inBlock: blocks.includes(true) });
     cur = "";
     piped = nextPiped;
   };
@@ -133,7 +138,15 @@ function splitTopLevel(cmd) {
       continue;
     }
     if (c === "{" || c === "}") {
-      push(false);
+      if (c === "{") {
+        const head = cur.trim().split(/\s+/)[0].toLowerCase();
+        const helper = piped && BLOCK_HELPERS.has(head);
+        push(false);
+        blocks.push(helper);
+      } else {
+        push(false);
+        blocks.pop();
+      }
       continue;
     }
     if (c === ";" || c === "\n") {
@@ -246,8 +259,15 @@ const PIPE_HELPERS = new Set([
   "tee",
   "tee-object",
 ]);
-const CONTROL_ONLY = new Set(["for", "foreach", "done", "fi", "esac", "case", "function", "in", "[", "[[", "test"]);
-const CONTROL_PREFIX = new Set(["do", "then", "else", "if", "elif", "while", "until", "!", "try", "catch", "finally"]);
+const CONTROL_ONLY = new Set([
+  "for", "foreach", "done", "fi", "esac", "case", "function", "in", "[", "[[", "test",
+  "break", "continue", "return", "exit",
+]);
+const CONTROL_PREFIX = new Set(["do", "then", "else", "if", "elif", "elseif", "while", "until", "!", "try", "catch", "finally"]);
+// PowerShell `if (…)`, `while (…)`, `foreach (…)`, `switch (…)`: la condición no es un comando.
+const PS_CONDITION = new Set(["if", "elseif", "while", "foreach", "switch", "until"]);
+// Variables que apuntan al CLI de Multica: `M="$MULTICA_CLI_PATH"` (bash) o `$m = $env:MULTICA_CLI_PATH` (PS).
+const MULTICA_ALIAS_RE = /(?:^|[\s;&|(])\$?([A-Za-z_]\w*)\s*=\s*["']?\$\{?(?:env:)?MULTICA_CLI_PATH\b/gi;
 const VIEW_PROGS = new Set(["cat", "type", "get-content", "gc", "head", "tail", "sed", "less", "more", "bat", "nl"]);
 const VALUE_FLAGS = new Set([
   "--reporter",
@@ -308,25 +328,46 @@ function npxSig(t) {
 }
 
 /** Firma normalizada de un tramo: programa + subcomando, sin argumentos. */
-function segSig(text, depth = 0) {
+function segSig(text, depth = 0, aliases = null) {
   const t = tokenize(text);
   while (t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0])) t.shift();
+  // Agrupadores y literales sueltos de PowerShell: `(& cmd)`, `@(…)`, `, @{…}`, `)`.
+  if (t.length) t[0] = t[0].replace(/^[(,@]+/, "");
+  while (t.length && (!t[0] || /^[,()@;]+$/.test(t[0]))) t.shift();
   if (t[0] === "&" || t[0] === ".") t.shift();
+  const alias = t.length ? /^\$\{?([A-Za-z_]\w*)\}?$/.exec(t[0]) : null;
+  if (alias && aliases?.has(alias[1].toLowerCase()) && t[1] !== "=") t[0] = "multica";
   if (t.length && /^\$(env:)?multi/i.test(t[0]) && t[1] !== "=") t[0] = "multica";
   if (t.length && /^\$env:/i.test(t[0])) return "$env";
-  if (t.length && /^\$[A-Za-z_][\w:]*$/.test(t[0]) && t[1] === "=") return "$env";
-  if (t.length) t[0] = t[0].replace(/^\(+/, "");
-  while (t.length && !t[0]) t.shift();
-  if (t[0] === "&" || t[0] === ".") t.shift();
+  // PowerShell `$x = <comando>`: la firma es la del comando; un literal (`"…"`, `@(…)`, número, `$y`) es entorno.
+  const assign = /^\s*\$[A-Za-z_][\w:]*\s*=\s*([\s\S]*)$/.exec(text);
+  if (assign && t[0]?.startsWith("$")) {
+    const rhs = assign[1].trim();
+    if (!rhs || /^["'@$\d[{,-]/.test(rhs) || depth >= 6) return "$env";
+    return segSig(rhs, depth + 1, aliases) || "$env";
+  }
   if (!t.length) return null;
+  // Variable sola o propiedad (`$p`, `$_.CommandLine`): salida de un valor, no un comando.
+  if (/^\$[\w:.]+$/.test(t[0])) return null;
   const kw = t[0].toLowerCase();
   if (CONTROL_ONLY.has(kw)) return "(control)";
-  if (CONTROL_PREFIX.has(kw)) return t.length > 1 && depth < 6 ? segSig(t.slice(1).join(" "), depth + 1) : null;
+  if (PS_CONDITION.has(kw) && /^\(/.test(t[1] || "")) return "(control)";
+  if (CONTROL_PREFIX.has(kw)) return t.length > 1 && depth < 6 ? segSig(t.slice(1).join(" "), depth + 1, aliases) : null;
   const p = baseProg(t[0]);
-  if (["time", "env", "command", "exec"].includes(p) && t.length > 1) return segSig(t.slice(1).join(" "), depth);
+  if (p === "env" && t.length > 1) {
+    let i = 1;
+    while (i < t.length && (t[i].startsWith("-") || /^[A-Za-z_]\w*=/.test(t[i]))) i += /^(-u|--unset|-C|--chdir)$/.test(t[i]) ? 2 : 1;
+    return i < t.length && depth < 6 ? segSig(t.slice(i).join(" "), depth + 1, aliases) : "env";
+  }
+  if (["time", "command", "exec"].includes(p) && t.length > 1) return segSig(t.slice(1).join(" "), depth, aliases);
+  // `Set-Location repo node …` (saltos de línea aplanados): cd toma un solo argumento, lo demás es otro comando.
+  if (CD.has(p) && depth < 6) {
+    const skip = /^-(path|literalpath)$/i.test(t[1] || "") ? 3 : 2;
+    if (t.length > skip) return segSig(t.slice(skip).join(" "), depth + 1, aliases) || p;
+  }
   if (["bash", "sh", "zsh"].includes(p)) {
     const ci = t.indexOf("-c");
-    if (ci > 0 && t[ci + 1] && depth < 3) return mainOf(t[ci + 1], depth + 1).main;
+    if (ci > 0 && t[ci + 1] && depth < 3) return mainOf(t[ci + 1], depth + 1, aliases).main;
     const [script] = firstNonFlag(t, 1);
     return script ? `bash ${baseProg(script)}` : p;
   }
@@ -431,7 +472,9 @@ function viewTarget(text) {
 }
 
 /** Firma principal de un comando completo + métricas de encadenamiento. */
-export function mainOf(cmd, depth = 0) {
+export function mainOf(cmd, depth = 0, parentAliases = null) {
+  const aliases = new Set(parentAliases || []);
+  for (const m of String(cmd || "").matchAll(MULTICA_ALIAS_RE)) aliases.add(m[1].toLowerCase());
   const subs = [];
   const flat = String(cmd || "").replace(/\$\(([^()]*)\)/g, (_m, inner) => {
     subs.push(inner);
@@ -445,7 +488,8 @@ export function mainOf(cmd, depth = 0) {
   let cdPrefix = false;
   const views = [];
   segs.forEach((s, idx) => {
-    const sig = segSig(s.text, depth);
+    if (s.inBlock) return;
+    const sig = segSig(s.text, depth, aliases);
     if (!sig) return;
     sigs.push(sig);
     if (idx === 0 && segs.length > 1 && CD.has(sig)) cdPrefix = true;
@@ -464,13 +508,21 @@ export function mainOf(cmd, depth = 0) {
   });
   if (depth < 3) {
     for (const inner of subs) {
-      const r = mainOf(inner, depth + 1);
+      const r = mainOf(inner, depth + 1, aliases);
       sigs.push(...r.sigs);
       views.push(...r.views);
       if (!main && !TRIVIAL.has(r.main) && r.main !== "(vacío)") main = r.main;
     }
   }
   return { main: main || firstAny || "(vacío)", sigs, count: segs.length + subs.length, cdPrefix, limited, views };
+}
+
+/**
+ * Invocación real de `harness-ship.mjs` (no `--help`), también embebida: tras `git checkout … &&`, en un
+ * `Set-Location` con saltos de línea aplanados (PowerShell/AGY) o después de un heredoc colapsado.
+ */
+export function isShipCmd(cmd) {
+  return /(?:^|[\s;&|(])node\s+(?:"[^"]*[\\/])?(?:\S*[\\/])?harness-ship\.mjs\b(?![^;&|\n]*--help)/.test(String(cmd || ""));
 }
 
 /**
@@ -865,11 +917,15 @@ function isV2Event(e) {
  */
 export function observeHits(events) {
   const hits = [];
-  for (const e of Array.isArray(events) ? events : []) {
+  const list = Array.isArray(events) ? events : [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
     const ids = new Set(Array.isArray(e?.observed) ? e.observed.filter(Boolean) : []);
     if (e?.decision === "observe" && e.rule) ids.add(e.rule);
     for (const rule of ids) {
       hits.push({
+        // Clave de la llamada para el dedupe del impacto (no se exporta en la muestra QA).
+        key: `${e?.session || "unknown"}\u0000${e?.id != null && e.id !== "" ? e.id : `#${i}`}`,
         ts: e.ts || null,
         session: e.session || "unknown",
         runtime: e.runtime || "unknown",
@@ -891,6 +947,45 @@ export function observeSample(hits, n = 100) {
   const out = [];
   for (let i = 0; i < n; i++) out.push(list[Math.floor((i * list.length) / n)]);
   return out;
+}
+
+/**
+ * v2.2: sellos del gate (`.harness/complete.json`) de cada worktree del clon (`git worktree list`), la única copia
+ * local de `layers_ms`. Lee como máximo `max` archivos; los que no son JSON se ignoran.
+ */
+export function collectWorktreeSeals(repoRoot, max = 500) {
+  const out = [];
+  const list = git(["worktree", "list", "--porcelain"], repoRoot) || "";
+  for (const line of list.split("\n")) {
+    if (!line.startsWith("worktree ") || out.length >= max) continue;
+    const file = path.join(line.slice("worktree ".length).trim(), ".harness", "complete.json");
+    try {
+      const seal = JSON.parse(readFileSync(file, "utf8"));
+      if (seal && typeof seal === "object") out.push(seal);
+    } catch {
+      // Sin sello o ilegible.
+    }
+  }
+  return out;
+}
+
+/** v2.2: p50/p90/total por capa de `layers_ms` de los sellos cuyo `passed_at` cae en la ventana. */
+export function summarizeSealLayers(seals, { since = null, until = null } = {}) {
+  const lo = since != null ? Date.parse(since) : null;
+  const hi = until != null ? Date.parse(until) : null;
+  const inWin = (Array.isArray(seals) ? seals : []).filter((s) => {
+    if (!s?.layers_ms || typeof s.layers_ms !== "object") return false;
+    const t = Date.parse(s.passed_at);
+    if (lo !== null && !(t >= lo)) return false;
+    if (hi !== null && !(t < hi)) return false;
+    return true;
+  });
+  const byLayer = new Map();
+  for (const s of inWin) {
+    for (const [k, v] of Object.entries(s.layers_ms)) if (typeof v === "number" && v >= 0) addTo(byLayer, k, v);
+  }
+  const layers = Object.fromEntries([...byLayer].map(([k, v]) => [k, stats(v)]));
+  return { seals: inWin.length, total: stats(inWin.map((s) => s.duration_ms).filter((v) => typeof v === "number")), layers };
 }
 
 export function analyzeDeep(rawEvents, options = {}) {
@@ -927,7 +1022,7 @@ export function analyzeDeep(rawEvents, options = {}) {
   const ex = (s) => (examples ? short(maskText(s, root), 100) : "(oculto)");
 
   // ── filtro reutilizado de harness-telemetry.mjs
-  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e));
+  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e) && e.phase !== "session-start");
   const excluded = raw.length - nonSynthetic.length;
   const inWindow = filterEvents(raw, { since, until });
   const outOfWindow = nonSynthetic.length - inWindow.length;
@@ -1201,6 +1296,39 @@ export function analyzeDeep(rawEvents, options = {}) {
     for (const e of events) inc(m, `${e.runtime || "unknown"}\u0000${e.tool || "?"}\u0000${e._kind}${e._post ? " (post)" : ""}`);
     T(["runtime", "tool", "kind", "eventos"], top(m, 40).map(([k, v]) => [...k.split("\u0000"), v]));
 
+    // v2.2: métricas por runtime y por modelo (modelo de la sesión = primer `model` conocido; "(sin modelo)" si no hay).
+    const sessModel = new Map();
+    for (const e of raw) if (e?.model && !sessModel.has(e.session)) sessModel.set(e.session, String(e.model));
+    const byRtModel = new Map();
+    for (const e of actions) {
+      const k = `${e.runtime || "unknown"}\u0000${sessModel.get(e.session) || "(sin modelo)"}`;
+      let r = byRtModel.get(k);
+      if (!r) byRtModel.set(k, (r = { sessions: new Set(), actions: 0, blocks: 0 }));
+      r.sessions.add(e.session);
+      r.actions++;
+      if (e._block) r.blocks++;
+    }
+    const rtModelRows = [...byRtModel.entries()].sort((x, y) => y[1].actions - x[1].actions);
+    P("", "Por runtime y modelo:", "");
+    T(
+      ["runtime", "modelo", "sesiones", "acciones", "acciones/sesión", "bloqueos", "bloqueos/sesión"],
+      rtModelRows.map(([k, r]) => [
+        ...k.split("\u0000"),
+        r.sessions.size,
+        r.actions,
+        r1(r.actions / r.sessions.size),
+        r.blocks,
+        r1(r.blocks / r.sessions.size),
+      ]),
+    );
+
+    // GOZS-1130: entregas de SessionStart (directas o diferidas a la primera tool call en el repo).
+    const ss = sessionStartEvents(raw, { since, until });
+    P(
+      "",
+      `SessionStart: **${ss.injected}** entregas (${ss.direct} directas · ${ss.deferred} diferidas) · ${ss.empty} sin contexto · ${ss.total} eventos \`session-start\`.`,
+    );
+
     const hasNativeSearch = actions.some((e) => e._kind === "search");
     P(
       "",
@@ -1237,6 +1365,11 @@ export function analyzeDeep(rawEvents, options = {}) {
       durationCoverageByRuntime: durCovByRt,
       outcomes,
       byCwd: Object.fromEntries(top(cwdMap, 20)),
+      sessionStart: ss,
+      byRuntimeModel: rtModelRows.map(([k, r]) => {
+        const [runtime, model] = k.split("\u0000");
+        return { runtime, model, sessions: r.sessions.size, actions: r.actions, blocks: r.blocks };
+      }),
     };
   });
 
@@ -2068,6 +2201,7 @@ export function analyzeDeep(rawEvents, options = {}) {
     }
     T(["tipo", "llamadas", "hueco p50 (s)", "p90 (s)", "total (h)", "% del tiempo activo"], rows);
 
+    let bySegment = [];
     if (official.durations.pairedCount > 0) {
       P("", "Duración medida por pares pre/post (`post.ts − pre.ts`) por tipo:", "");
       T(
@@ -2083,6 +2217,43 @@ export function analyzeDeep(rawEvents, options = {}) {
             .map((r) => [r.signature, r.count, sec(r.p50Ms), sec(r.p90Ms), mins(r.totalMs), r.failed]),
         );
       }
+      // v2.2 «tiempo por tramo»: la duración de un comando compuesto se reparte entre sus tramos (proporcional a la
+      // mediana de cada firma cuando corre sola), en lugar de cargarla entera a la firma principal.
+      const SEARCH = new Set(["grep", "rg", "findstr", "select-string", "sls"]);
+      const pipeOnly = (s) => {
+        const h = s.split(" ")[0];
+        return (LIMITERS.has(h) || PIPE_HELPERS.has(h)) && !SEARCH.has(h);
+      };
+      const segsOf = (e) => (e._segs || []).filter((s) => s !== "(control)" && !TRIVIAL.has(s) && !pipeOnly(s));
+      const timed = shell.filter((e) => e._durMs != null && !e._block && segsOf(e).length > 0);
+      const solo = new Map();
+      for (const e of timed) if (segsOf(e).length === 1) addTo(solo, segsOf(e)[0], e._durMs);
+      const soloP50 = new Map([...solo].map(([k, v]) => [k, stats(v).p50]));
+      const fallbackMs = stats([...solo.values()].flat()).p50 ?? 1000;
+      const bySeg = new Map();
+      let timedMs = 0;
+      for (const e of timed) {
+        const segs = segsOf(e);
+        const w = segs.map((s) => Math.max(1, soloP50.get(s) ?? fallbackMs));
+        const W = w.reduce((a, b) => a + b, 0);
+        timedMs += e._durMs;
+        segs.forEach((s, i) => {
+          let r = bySeg.get(s);
+          if (!r) bySeg.set(s, (r = { count: 0, compound: 0, ms: 0 }));
+          r.count++;
+          if (segs.length > 1) r.compound++;
+          r.ms += (e._durMs * w[i]) / W;
+        });
+      }
+      const segRows = [...bySeg].sort((a, b) => b[1].ms - a[1].ms).slice(0, topN);
+      if (segRows.length) {
+        P("", "Tiempo por tramo (duración de cada comando repartida entre sus tramos según la mediana de cada firma sola):", "");
+        T(
+          ["tramo", "apariciones", "en comandos compuestos", "solo p50 (s)", "tiempo estimado (min)", "% del tiempo medido"],
+          segRows.map(([k, r]) => [k, r.count, r.compound, sec(soloP50.get(k) ?? null), mins(r.ms), pc(r.ms, timedMs)]),
+        );
+      }
+      bySegment = segRows.map(([k, r]) => ({ segment: k, count: r.count, compound: r.compound, soloP50Ms: soloP50.get(k) ?? null, estimatedMs: Math.round(r.ms) }));
       const o = official.durations.outcomes;
       P(
         "",
@@ -2139,6 +2310,7 @@ export function analyzeDeep(rawEvents, options = {}) {
     J.timing = {
       byKind: rows,
       measuredDurations: official.durations,
+      bySegment,
       longGaps,
       preFirstEdit: {
         calls: Object.fromEntries(top(preC, 50)),
@@ -2197,7 +2369,8 @@ export function analyzeDeep(rawEvents, options = {}) {
           R.recMs.push(dt);
           R.lostMs += Math.min(dt, capMs);
         } else R.unrecovered++;
-        if (looksLiteral(b, rule)) R.literal++;
+        // v2.2: en shell el guard ya descarta literales con su parser; la heurística solo queda para otras tools.
+        if (b._kind !== "shell" && looksLiteral(b, rule)) R.literal++;
       }
     }
     const rules = [...ruleData.entries()].sort((x, y) => y[1].blocks - x[1].blocks);
@@ -2279,7 +2452,7 @@ export function analyzeDeep(rawEvents, options = {}) {
       "",
       `- **Bloqueos comparables (C4):** **${compTotal}** (${compPerSess}/sesión) sobre ${rawBlocksTotal} totales (${rawPerSess}/sesión) — excluidos: reglas nuevas (\`shell.polling\`): ${compExcl.newRules}, \`kind: "search"\`: ${compExcl.searchKind}, menciones literales \`pr.requires-seal\`: ${compExcl.prSealLiterals}, FPs \`fs.protected\` (borradores/tool-results): ${compExcl.fsProtectedFp}.`,
       `- Tiempo total estimado entre un bloqueo y la siguiente llamada permitida del mismo tipo: **${hrs(totalLost)} h** (cada caso se corta en ${idleMin} min).`,
-      "- «Posibles literales»: bloqueos cuyo comando principal es una búsqueda, un `cat`, un commit, un `echo` o un comentario en multica/gh. Probablemente el texto peligroso estaba dentro de un argumento: candidatos a falso positivo (como H-05).",
+      "- «Posibles literales»: solo tools que no son shell (v2.2). En shell el guard ya separa literales de comandos con su parser, así que la heurística se descontinuó ahí.",
     );
     J.comparableBlocks = {
       total: compTotal,
@@ -2577,6 +2750,37 @@ export function analyzeDeep(rawEvents, options = {}) {
       `- Sesiones que crean PR (\`gh pr create\` permitido o \`harness-ship.mjs\` con \`ok=true\`): **${prSessions.length}** · corridas del gate en esas sesiones: ${gatePerPrSession.sum} (p50 **${r1(gatePerPrSession.p50)}**, p90 ${r1(gatePerPrSession.p90)}, máx ${gatePerPrSession.max ?? "–"}; ${boundNote}).`,
       "_El hueco después de un gate o de una suite completa aproxima su duración (más el razonamiento siguiente). Si es mayor al umbral de inactividad, no se cuenta._",
     );
+    // Ships: invocaciones reales de harness-ship (también embebidas); pares = intentos permitidos con post.
+    const shipEv = shell.filter((e) => isShipCmd(e._cmd));
+    const ships = {
+      attempts: shipEv.length,
+      blocked: shipEv.filter((e) => e._block).length,
+      pairs: shipEv.filter((e) => !e._block && pairByPreIdx.has(e._i)).length,
+      embedded: shipEv.filter((e) => e._sig !== "node harness-ship.mjs").length,
+      sessions: new Set(shipEv.map((e) => e.session)).size,
+    };
+    P(
+      `- Ships (\`node harness-ship.mjs\` real, sin \`--help\`, también embebido en cadenas o PowerShell): **${ships.pairs}** pares pre/post · ${ships.attempts} intentos · ${ships.blocked} bloqueados · ${ships.embedded} embebidos (otra firma principal) · ${ships.sessions} sesiones.`,
+    );
+    jr._ships = ships;
+
+    // v2.2: capas del gate según los sellos (`layers_ms` de `.harness/complete.json` en los worktrees del clon).
+    const sealLayers = summarizeSealLayers(options.seals, { since, until });
+    if (sealLayers.seals > 0) {
+      P("", `Capas del gate según ${sealLayers.seals} sellos (\`layers_ms\` de \`.harness/complete.json\`, worktrees del clon):`, "");
+      const layerRows = Object.entries(sealLayers.layers).sort((a, b) => b[1].sum - a[1].sum);
+      const totalSum = sealLayers.total.sum || layerRows.reduce((a, [, s]) => a + s.sum, 0);
+      T(
+        ["capa", "sellos", "p50 (s)", "p90 (s)", "máx (s)", "total (min)", "% del gate"],
+        [
+          ...layerRows.map(([k, s]) => [k, s.n, sec(s.p50), sec(s.p90), sec(s.max), mins(s.sum), pc(s.sum, totalSum)]),
+          ["(gate completo)", sealLayers.total.n, sec(sealLayers.total.p50), sec(sealLayers.total.p90), sec(sealLayers.total.max), mins(sealLayers.total.sum), "100%"],
+        ],
+      );
+    } else {
+      P("", "- Capas del gate: no hay sellos con `layers_ms` en la ventana.");
+    }
+    jr._sealLayers = sealLayers;
     jr._prCreatingSessions = {
       sessions: prSessions.length,
       gateRuns: gatePerPrSession,
@@ -2846,7 +3050,7 @@ export function analyzeDeep(rawEvents, options = {}) {
       ["4–5", (c) => c >= 4 && c <= 5],
       ["6+", (c) => c >= 6],
     ];
-    P("Bloqueos de la misma regla por sesión (para el umbral de `repeatedBlockSessions`, hoy > 3, y el disparador de PPC, hoy >= 2):", "");
+    P("Bloqueos de la misma regla por sesión (para el umbral de `repeatedBlockSessions`, hoy >= 3, y el disparador de PPC, hoy >= 2):", "");
     T(["bloqueos de la misma regla en una sesión", "pares (sesión, regla)"], dist.map(([k, fn]) => [k, pairsPerRule.filter(fn).length]));
     const trunc = shell.filter((e) => e._trunc).length;
     const truncChained = shell.filter((e) => e._trunc && e._chain > 1).length;
@@ -2983,29 +3187,54 @@ export function analyzeDeep(rawEvents, options = {}) {
     for (const h of hits) {
       let r = byRule.get(h.rule);
       if (!r) {
-        r = { hits: 0, sessions: new Set(), runtimes: new Map(), shadowed: 0 };
+        r = { hits: 0, sessions: new Set(), runtimes: new Map(), shadowed: 0, impact: new Set(), impactSessions: new Set() };
         byRule.set(h.rule, r);
       }
       r.hits++;
       r.sessions.add(h.session);
       inc(r.runtimes, h.runtime);
       if (h.decision !== "observe") r.shadowed++;
+      // v2.2 «impacto si se promueve»: llamadas (pre) que pasarían a bloquearse. Dedupe de enforce: una llamada que
+      // otra regla ya bloqueó no suma; la misma llamada se cuenta una vez por regla (clave sesión + id o índice).
+      if (h.phase !== "post" && h.phase !== "result" && h.decision !== "block") {
+        r.impact.add(h.key);
+        r.impactSessions.add(h.session);
+      }
       inc(byRuntime, h.runtime);
       inc(bySession, h.session);
     }
     T(
-      ["regla", "hits", "sesiones", "por runtime", "con otra regla que actuó"],
+      ["regla", "hits", "sesiones", "por runtime", "con otra regla que actuó", "impacto si se promueve", "sesiones afectadas", "bloqueos nuevos/sesión"],
       [...byRule]
         .sort((a, b) => b[1].hits - a[1].hits)
-        .map(([k, r]) => [k, r.hits, r.sessions.size, top(r.runtimes, 6).map(([t, v]) => `${t} ×${v}`).join(", "), r.shadowed]),
+        .map(([k, r]) => [
+          k,
+          r.hits,
+          r.sessions.size,
+          top(r.runtimes, 6).map(([t, v]) => `${t} ×${v}`).join(", "),
+          r.shadowed,
+          r.impact.size,
+          r.impactSessions.size,
+          sessions.size ? r1(r.impact.size / sessions.size) : "–",
+        ]),
     );
+    P("", "_«Impacto si se promueve»: llamadas `pre` que la regla bloquearía en `enforce`, sin contar las que otra regla ya bloqueó (dedupe de enforce). «bloqueos nuevos/sesión» divide por todas las sesiones de la ventana._");
     P("", `Sesiones con hits: ${bySession.size} · muestra QA exportada: ${Math.min(100, hits.length)} hits (\`observe-sample.jsonl\`).`);
     J.observe.byRule = Object.fromEntries(
-      [...byRule].map(([k, r]) => [k, { hits: r.hits, sessions: r.sessions.size, byRuntime: Object.fromEntries(r.runtimes), shadowed: r.shadowed }]),
+      [...byRule].map(([k, r]) => [
+        k,
+        {
+          hits: r.hits,
+          sessions: r.sessions.size,
+          byRuntime: Object.fromEntries(r.runtimes),
+          shadowed: r.shadowed,
+          impactIfPromoted: { blocks: r.impact.size, sessions: r.impactSessions.size },
+        },
+      ]),
     );
     J.observe.byRuntime = Object.fromEntries(byRuntime);
     J.observe.bySession = Object.fromEntries(top(bySession, JSON_TOP));
-    J.observe.sample = observeSample(hits, 100).map((h) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
+    J.observe.sample = observeSample(hits, 100).map(({ key: _key, ...h }) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
   });
 
   return {
@@ -3251,6 +3480,7 @@ export function runDeepDive(options = {}) {
     repoRoot: repoCwd,
     file,
     invalidLines,
+    seals: options.seals ?? collectWorktreeSeals(repoCwd),
   });
 
   let comparison = null;
