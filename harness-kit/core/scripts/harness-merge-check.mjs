@@ -275,9 +275,12 @@ function isLegacyR11Record(issue, ppcEntry, pr) {
  * baseLessonText: content of harness/experience/<ISSUE>.jsonl at the base branch (or null if absent).
  * probeReports: optional array of probe report objects.
  * events: optional sorted array of label events for `harness-authorized`.
+ * headGate: `gate` of harness/project.json at the PR head, read as data (or null).
  */
-export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, probeReports, events }) {
+export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, probeReports, events, headGate = null }) {
   const errors = [];
+  const warnings = [];
+  let gateChange = null;
   const files = (pr.files || []).map((f) => f.path);
   const labels = (pr.labels || []).map((l) => (typeof l === "string" ? l : l.name));
   const issue = issueFromBranch(pr.headRefName, project.issue_prefix);
@@ -297,7 +300,11 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     else {
       if (seal.head !== pr.headRefOid) errors.push(`seal: head ${String(seal.head).slice(0, 7)} != PR head ${String(pr.headRefOid).slice(0, 7)} (re-run harness-gate.sh on the final commit).`);
       if (seal.worktree_clean !== true) errors.push("seal: gate ran on a dirty worktree.");
-      if (project.gate && seal.gate !== project.gate) errors.push("seal: gate command differs from harness/project.json.");
+      if (project.gate && seal.gate !== project.gate) {
+        // GOZS-1136: the base cannot know a new gate; accept it only if the PR changes it in project.json (+ authz below).
+        if (files.includes("harness/project.json") && typeof headGate === "string" && headGate === seal.gate) gateChange = { from: project.gate, to: headGate };
+        else errors.push("seal: gate command differs from harness/project.json.");
+      }
       if (seal.kit_version && compareSemver(seal.kit_version, "2.1.0") >= 0) {
         if (typeof seal.claim_check !== "string" || !seal.claim_check.trim()) {
           errors.push("seal: missing claim_check (required for kit_version >= 2.1.0; re-run harness-gate.sh).");
@@ -339,6 +346,8 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
       authorized_by = authz.by;
       delegated_by = authz.delegated_by;
     }
+    if (gateChange && authz.authorized) warnings.push(`seal: gate change accepted (base "${gateChange.from}" → head "${gateChange.to}")`);
+    else if (gateChange) errors.push("seal: gate command differs from harness/project.json.");
     // harness-compose.mjs añade entradas nuevas al final; el registro PPC vigente es el último.
     const ppcEntry = lessons.findLast((e) => e.outcome !== "rejected" && e.ppc && e.ppc.winner_id && e.ppc.probe_passed === true && e.ppc.promoted !== false);
     const reports = Array.isArray(probeReports) ? probeReports : [];
@@ -490,7 +499,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     }
   }
 
-  return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, errors };
+  return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, errors, warnings };
 }
 
 // /pulls/:n/files on large PRs exceeds Node's 1 MB default maxBuffer (spawnSync gh ENOBUFS).
@@ -868,7 +877,18 @@ export function main(argv, deps = {}) {
     }
   }
 
-  const result = evaluateMerge({ pr, project, lessonText, baseLessonText, probeReports, events });
+  // GOZS-1136: a PR that changes the gate seals with the new one; read the head's gate as data (fail-closed on error).
+  let headGate = null;
+  const prSeal = parseSealBlock(pr.body);
+  if (!prJsonPath && prSeal && project.gate && prSeal.gate !== project.gate && (pr.files || []).some((f) => f.path === "harness/project.json")) {
+    try {
+      headGate = JSON.parse(runGh(["api", "-H", "Accept: application/vnd.github.raw", `repos/{owner}/{repo}/contents/harness/project.json?ref=${pr.headRefOid}`])).gate ?? null;
+    } catch {}
+  }
+
+  const result = evaluateMerge({ pr, project, lessonText, baseLessonText, probeReports, events, headGate });
+  for (const w of result.warnings) process.stderr.write(`[harness-merge-check warn] ${w}
+`);
   if (revokeError) {
     result.mergeable = false;
     result.authorized_by = null;
