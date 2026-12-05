@@ -460,12 +460,12 @@ describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, c
     ).toBe(true);
   });
 
-  it("ci.yml ejecuta harness-claim-check.mjs en Tests (Unit & Harness) con --base origin/${{ github.base_ref || 'develop' }} y guardrails/AGENTS respetan presupuesto", () => {
+  it("ci.yml ejecuta harness-claim-check.mjs bloqueante (--mode error, GOZS-1161) en Tests (Unit & Harness) con --base origin/${{ github.base_ref || 'develop' }} y guardrails/AGENTS respetan presupuesto", () => {
     const ci = readFileSync(path.join(repoRoot, ".github", "workflows", "ci.yml"), "utf8");
     const testRestBlock = ci.slice(ci.indexOf("test-rest:"), ci.indexOf("verify:"));
     expect(testRestBlock).toContain("fetch-depth: 0");
     expect(testRestBlock).toContain(
-      "node harness-kit/core/scripts/harness-claim-check.mjs --mode warn --base origin/${{ github.base_ref || 'develop' }}",
+      "node harness-kit/core/scripts/harness-claim-check.mjs --mode error --base origin/${{ github.base_ref || 'develop' }}",
     );
 
     const guardrails = readFileSync(path.join(repoRoot, "harness-kit", "core", "guardrails.md"), "utf8");
