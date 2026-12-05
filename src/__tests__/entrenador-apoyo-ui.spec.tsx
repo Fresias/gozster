@@ -3,7 +3,7 @@ import * as React from "react";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
@@ -142,8 +142,14 @@ function crearPropsStudentDetail(
 }
 
 describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) y texto RLS", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    // GOZS-1134: the route must take the SSR/RLS path even if the host exports a real key.
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     mockSupabaseState.updateCalls = [];
     mockSupabaseState.updateError = null;
     mockSupabaseState.authUserId = TITULAR_ID;
