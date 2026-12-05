@@ -50,7 +50,7 @@ function fakeEnv(
       if (sub === "rev-parse") return ok(`${st.branch}\n`);
       if (sub === "diff") return ok((over.diffFiles || []).join("\n"));
       if (sub === "checkout" && rest[0] === "-b") {
-        st.branch = rest[1];
+        st.branch = rest[1] ?? "";
         return ok();
       }
       if (sub === "status") {
