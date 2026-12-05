@@ -1,11 +1,16 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { PR_VIEW_FIELDS, analyzePrStatus, formatPrStatus, main, parseDurationMs, spawnWithTimeout } from "../core/scripts/harness-pr-status.mjs";
 
+// merge-check compares the seal's gate with the checkout's harness/project.json: read it, never pin a copy.
+const projectJson = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "harness", "project.json");
 const PROJECT = {
   issue_prefix: "GOZS",
   authorizers: { owner: "Fresias", delegates: [] },
-  gate: "npm test && npm run typecheck && npm run build",
+  gate: JSON.parse(readFileSync(projectJson, "utf8")).gate as string,
 };
 
 function makeSealBody(head: string, fingerprint = "1234567890abcdef") {

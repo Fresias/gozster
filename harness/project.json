@@ -6,7 +6,8 @@
   "default_base_branch": "develop",
   "bot_noreply_email": "356475546+AgentsMultica@users.noreply.github.com",
   "authorizers": { "owner": "Fresias", "delegates": [] },
-  "gate": "npm test && npm run typecheck && npm run build",
+  "gate": "npm run typecheck && npm run build && npm test",
+  "gate_quick": "npm run typecheck && npx vitest run --changed \"$HARNESS_BASE\"",
   "e2e_smoke_cmd": "E2E_SERVER=start npx playwright test --project desktop --grep @smoke",
   "e2e_paths": ["src/app/", "src/components/", "src/store/", "tests/e2e/"],
   "e2e_smoke_mode": "off"

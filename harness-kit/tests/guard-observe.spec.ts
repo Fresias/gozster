@@ -76,6 +76,7 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
         "gh.prefer-pr-status",
         "shell.redundant-cd",
         "guard.circuit-breaker",
+        "shell.premature-full-test",
       ].sort(),
     );
   });
