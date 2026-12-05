@@ -5,7 +5,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 
 ## Verified Commands & Gate
 - `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
-- Gate: `npm test && npm run typecheck && npm run build`.
+- Gate: `npm run typecheck && npm run build && npm test`.
 
 ## Governance & Roles
 - Squad: @backend-eng, @frontend-eng, @qa-eng. Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
@@ -73,7 +73,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 - **Quiet git:** `git diff --stat`, `git status -s`.
 
 ## Test & Gate Workflow
-- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`).
+- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`); related tests + typecheck without seal: `bash harness-kit/core/scripts/harness-gate.sh --quick`.
 - **Zero stale claims:** Never skip tests, mark `.skip`/`.todo`, or relax assertions.
 
 # Multica CLI Guidance
