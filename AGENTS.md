@@ -5,7 +5,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 
 ## Verified Commands & Gate
 - `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
-- Gate: `npm test && npm run typecheck && npm run build`.
+- Gate: `npm run typecheck && npm run build && npm test`.
 
 ## Governance & Roles
 - Squad: @backend-eng, @frontend-eng, @qa-eng. Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
@@ -69,7 +69,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 ## File Exploration & Editing
 - **Scan-before-read:** Claude Code: `Grep`/`Read`; else `rg -n`.
 - **Bounded reading:** Files >300 lines require `offset`+`limit` (≤200) or `StartLine`+`EndLine` (≤300).
-- **Al empezar:** `node harness-kit/core/scripts/harness-context.mjs` (una sola llamada antes de explorar).
+- **Al empezar (si no llegó `[harness SessionStart]`):** `node harness-kit/core/scripts/harness-context.mjs` (una vez).
 - **Quiet git:** `git diff --stat`, `git status -s`.
 
 ## Test & Gate Workflow

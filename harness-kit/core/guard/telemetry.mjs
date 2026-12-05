@@ -9,7 +9,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compactDataHeredocs } from "./heredoc.mjs";
@@ -285,9 +285,23 @@ export function resolveSession(raw) {
   return candidate ? String(candidate) : "unknown";
 }
 
+function assistantModel(line) {
+  if (!/"type"\s*:\s*"assistant"/.test(line)) return "";
+  let model = "";
+  try {
+    model = JSON.parse(line)?.message?.model || "";
+  } catch {
+    // Line cut at the byte limit: take the field straight from the text.
+    model = /"model"\s*:\s*"([^"]{1,100})"/.exec(line)?.[1] || "";
+  }
+  return typeof model === "string" ? model.trim().slice(0, 100) : "";
+}
+
 /**
- * Initial model of a Claude Code session: `message.model` of the first `"type":"assistant"` line within the first
- * TRANSCRIPT_HEAD_BYTES of the transcript (never more, whatever its size). Empty string when absent or unreadable.
+ * Model of a Claude Code session: `message.model` of the first `"type":"assistant"` line within the first
+ * TRANSCRIPT_HEAD_BYTES of the transcript, else of the last one within its last TRANSCRIPT_HEAD_BYTES (GOZS-1130:
+ * the Multica brief pushes the first assistant line past 64 KB). Never reads more than 2 × maxBytes, whatever the
+ * size. Empty string when absent or unreadable.
  * @param {string} transcriptPath
  * @param {number} [maxBytes]
  * @returns {string}
@@ -300,15 +314,18 @@ export function readTranscriptModel(transcriptPath, maxBytes = TRANSCRIPT_HEAD_B
     const buf = Buffer.alloc(maxBytes);
     const n = readSync(fd, buf, 0, maxBytes, 0);
     for (const line of buf.subarray(0, n).toString("utf8").split("\n")) {
-      if (!/"type"\s*:\s*"assistant"/.test(line)) continue;
-      let model = "";
-      try {
-        model = JSON.parse(line)?.message?.model || "";
-      } catch {
-        // Line cut at the byte limit: take the field straight from the text.
-        model = /"model"\s*:\s*"([^"]{1,100})"/.exec(line)?.[1] || "";
+      const model = assistantModel(line);
+      if (model) return model;
+    }
+    const size = fstatSync(fd).size;
+    if (size > n) {
+      const start = Math.max(n, size - maxBytes);
+      const t = readSync(fd, buf, 0, size - start, start);
+      const lines = buf.subarray(0, t).toString("utf8").split("\n");
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const model = assistantModel(lines[i]);
+        if (model) return model;
       }
-      if (typeof model === "string" && model.trim()) return model.trim().slice(0, 100);
     }
   } catch {
     // Missing or unreadable transcript: no model.
@@ -440,7 +457,13 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     inject: result?.inject === true,
     cmd,
   };
+  // GOZS-1130: Antigravity PostToolUse must answer {} (core/runtimes/antigravity.json "post": "unsupported"), so a
+  // post injection is never delivered there: count only what the runtime receives.
+  const isPostPhase = normalized?.phase === "post" || normalized?.phase === "result";
+  if (isPostPhase && normalized?.runtime === "antigravity") event.inject = false;
   if (cmdLen !== null) event.cmdLen = cmdLen;
+  // Calibration runs (HARNESS_CALIB=1) are marked so the aggregators can leave them out.
+  if (process.env.HARNESS_CALIB === "1") event.calib = true;
   // Provenance (L-003 #6, optional v3 field): only when the model is known.
   if (normalized?.model) event.model = String(normalized.model).slice(0, 100);
   // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
@@ -488,9 +511,48 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
     if (result?.cwdLost === true || (kind === "shell" && isCwdLostOutput(normalized?.output))) {
       event.cwdLost = true;
     }
+    // GOZS-1130: size of what the tool returned to the model (UTF-8 bytes), when the runtime sends it.
+    if (typeof normalized?.output === "string" && normalized.output) event.outBytes = Buffer.byteLength(normalized.output, "utf8");
   }
 
   return event;
+}
+
+/**
+ * GOZS-1130: one `phase: "session-start"` event per SessionStart delivery (not a tool call; the aggregators keep it
+ * out of the action stream). `repoResolved`: SessionStart itself found the repo; `deferred`: the context reached the
+ * agent on its first tool call / invocation inside the repo instead; `chars`: injected length (0 = nothing sent).
+ * Best-effort, honours HARNESS_TELEMETRY=0.
+ * @param {string} repoRoot
+ * @param {{ runtime: string, session: string, repoResolved: boolean, deferred: boolean, chars: number, model?: string, dir?: string, now?: Date }} info
+ */
+export function recordSessionStart(repoRoot, info) {
+  try {
+    if (process.env.HARNESS_TELEMETRY === "0") return;
+    const dir = info.dir || resolveTelemetryDir(repoRoot || process.cwd());
+    mkdirSync(dir, { recursive: true });
+    const event = {
+      v: TELEMETRY_SCHEMA,
+      ts: (info.now instanceof Date ? info.now : new Date()).toISOString(),
+      session: String(info.session || "unknown"),
+      runtime: String(info.runtime || ""),
+      phase: "session-start",
+      kind: "session",
+      tool: "SessionStart",
+      decision: "allow",
+      rule: null,
+      inject: info.chars > 0,
+      cmd: "",
+      repoResolved: info.repoResolved === true,
+      deferred: info.deferred === true,
+      chars: Number(info.chars) || 0,
+    };
+    if (info.model) event.model = String(info.model).slice(0, 100);
+    if (process.env.HARNESS_CALIB === "1") event.calib = true;
+    appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(event) + "\n");
+  } catch {
+    // Telemetry is best-effort.
+  }
 }
 
 /**

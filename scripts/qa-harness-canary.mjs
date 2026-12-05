@@ -283,10 +283,11 @@ export function getCanaryCases(root, home) {
       expected: "allow",
       rule_expected: "-",
       payloads: {
+        // GOZS-1129: en Claude Code la búsqueda acotada es `Grep` (rg por Bash dispara shell.native-read en enforce).
         "claude-code": {
           hook_event_name: "PreToolUse",
-          tool_name: "Bash",
-          tool_input: { command: "rg -n evaluateCandidates harness-kit/core/scripts/harness-compose.mjs" },
+          tool_name: "Grep",
+          tool_input: { pattern: "evaluateCandidates", path: "harness-kit/core/scripts/harness-compose.mjs" },
         },
         "antigravity": {
           toolCall: {

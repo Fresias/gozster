@@ -557,3 +557,30 @@ describe("Integración tool_guidance + harness-tools + AGENTS.md (GOZS-772)", ()
     expect(agents).toContain("multica-post.mjs");
   });
 });
+
+describe("GOZS-1129 (11): multica-ctx --batch (canal pre-block de multica.prefer-ctx)", () => {
+  const issue = { id: "iss-1", identifier: "GOZS-1", title: "Batch", status: "todo", description: "d" };
+
+  it("GIVEN --batch con un sub-issue y su padre THEN devuelve ambos contextos en una sola invocación", () => {
+    const env = createStubEnv({ issue });
+    const res = runScript(ctxScript, ["--batch", "GOZS-1129", "GOZS-1124"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    const gets = env.readCalls().filter((a) => a[0] === "issue" && a[1] === "get").map((a) => a[2]);
+    expect(gets).toEqual(["GOZS-1129", "GOZS-1124"]);
+    expect(res.stdout.split("\n---\n")).toHaveLength(2);
+  });
+
+  it("GIVEN --batch --json THEN devuelve { issues: [...] }", () => {
+    const env = createStubEnv({ issue });
+    const res = runScript(ctxScript, ["GOZS-1", "--batch", "GOZS-2", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(JSON.parse(res.stdout).issues).toHaveLength(2);
+  });
+
+  it("GIVEN --batch sin issues o con más de 5 THEN falla sin invocar el CLI", () => {
+    const env = createStubEnv({ issue });
+    expect(runScript(ctxScript, ["--batch"], env.dir, env.stubPath).code).toBe(1);
+    expect(runScript(ctxScript, ["--batch", "A-1", "A-2", "A-3", "A-4", "A-5", "A-6"], env.dir, env.stubPath).code).toBe(1);
+    expect(env.readCalls()).toHaveLength(0);
+  });
+});

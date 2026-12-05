@@ -340,6 +340,25 @@ export function findLessons(repoRoot, issueKey, keywords, limit = MAX_LESSONS) {
   return { status: items.length ? "ok" : "none", keywords: kws, items, lines };
 }
 
+// ---------- Dependencias ----------
+
+/**
+ * GOZS-1131: early `npm ci` warning, before the first edit. Missing `node_modules` or a `package-lock.json` newer than
+ * npm's hidden lockfile (`node_modules/.package-lock.json`, rewritten by every install) → one line; null when fine.
+ */
+export function depsWarning(statMtimeMs) {
+  const lock = statMtimeMs("package-lock.json");
+  if (lock === null) return null;
+  if (statMtimeMs("node_modules") === null) {
+    return "⚠ Falta node_modules: corré `npm ci` antes de la primera edición (vitest/tsc fallan sin dependencias).";
+  }
+  const installed = statMtimeMs(path.join("node_modules", ".package-lock.json"));
+  if (installed === null || lock > installed) {
+    return "⚠ node_modules desfasado de package-lock.json: corré `npm ci` antes de la primera edición.";
+  }
+  return null;
+}
+
 // ---------- Migraciones / Scope ----------
 
 export function latestMigration(repoRoot) {
@@ -476,6 +495,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const project = deps.project || loadProject(repoRoot);
 
   const rama = buildBranchSection({ runGit, now, statMtimeMs, readTextFile });
+  const depsNote = depsWarning(statMtimeMs);
+  if (depsNote) {
+    rama.deps = depsNote;
+    rama.lines.unshift(depsNote);
+  }
   const issueKey =
     resolveIssueKey(opts.issue, rama.branch, project.issue_prefix) || issueKeyFromText(opts.prompt, project.issue_prefix);
 

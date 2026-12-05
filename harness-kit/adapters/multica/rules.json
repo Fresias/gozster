@@ -26,14 +26,12 @@
   {
     "id": "multica.agent-list",
     "target": "shell",
-    "mode": "observe",
     "description": "L-003 #7a: `multica agent list` in command position -> cached helper multica-ctx.mjs --agents (pre-deny after calibration)",
     "message": "Usá `node harness-kit/adapters/multica/scripts/multica-ctx.mjs --agents` (lista compacta cacheada 24 h) en lugar de `multica agent list`."
   },
   {
     "id": "multica.prefer-ctx",
     "target": "shell",
-    "mode": "observe",
     "description": "L-003 #7a: raw `multica issue get|comment list|children` in Antigravity -> multica-ctx.mjs <ISSUE> (one bounded call)",
     "message": "Usá `node harness-kit/adapters/multica/scripts/multica-ctx.mjs <ISSUE>`: issue, hilos acotados e hijos en una sola llamada."
   }

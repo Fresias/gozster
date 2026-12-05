@@ -13,6 +13,7 @@ export const MAX_THREAD_ENTRIES = 10;
 export const MAX_LIST_LIMIT = 15;
 export const AGENTS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_CLI_ATTEMPTS = 2;
+export const MAX_BATCH_ISSUES = 5;
 
 export function printHelp() {
   return [
@@ -20,12 +21,14 @@ export function printHelp() {
     "",
     "Usage:",
     "  node harness-kit/adapters/multica/scripts/multica-ctx.mjs <ISSUE> [--thread <id>] [--json] [--max-lines 120]",
+    "  node harness-kit/adapters/multica/scripts/multica-ctx.mjs --batch <ISSUE> <ISSUE>... [--json] [--max-lines 120]",
     "  node harness-kit/adapters/multica/scripts/multica-ctx.mjs --agents [--refresh] [--json] [--max-lines 120]",
     "  node harness-kit/adapters/multica/scripts/multica-ctx.mjs --list [--status <s>] [--assignee <a>] [--project <id>] [--priority <p>] [--limit 15] [--json] [--max-lines 120]",
     "  node harness-kit/adapters/multica/scripts/multica-ctx.mjs --search <query> --project <id> [--limit 15] [--json] [--max-lines 120]",
     "",
     "Options:",
     "  --thread <id>       Expand a specific comment thread (default: most recently active root, last 10 entries)",
+    `  --batch             Context of up to ${MAX_BATCH_ISSUES} issues in one call (e.g. an issue and its parent); --max-lines applies per issue`,
     "  --agents            Return compact agents list (id, name, role) cached 24h in <git-common-dir>/harness/cache/multica-agents.json",
     "  --refresh           Force refreshing the agents cache from the Multica CLI",
     "  --list              List issues with --limit strictly bounded to <= 15",
@@ -76,6 +79,7 @@ export function parseArgs(argv) {
     limit: MAX_LIST_LIMIT,
     maxLines: DEFAULT_MAX_LINES,
     json: false,
+    batch: null,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -88,6 +92,9 @@ export function parseArgs(argv) {
       opts.refresh = true;
     } else if (arg === "--list") {
       opts.list = true;
+    } else if (arg === "--batch") {
+      opts.batch = opts.issue ? [opts.issue] : [];
+      opts.issue = null;
     } else if (arg === "--json") {
       opts.json = true;
     } else if (arg === "--thread") {
@@ -124,6 +131,8 @@ export function parseArgs(argv) {
       opts.maxLines = clampPositiveInt(arg.slice("--max-lines=".length), DEFAULT_MAX_LINES);
     } else if (arg.startsWith("-")) {
       throw new Error(`Unknown option: ${arg}`);
+    } else if (opts.batch) {
+      if (!opts.batch.includes(arg)) opts.batch.push(arg);
     } else if (!opts.issue) {
       opts.issue = arg;
     } else {
@@ -639,11 +648,22 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     return { code: 0, stdout: out, stderr: "" };
   }
 
+  if (opts.batch) {
+    if (!opts.batch.length || opts.batch.length > MAX_BATCH_ISSUES) {
+      return { code: 1, stdout: "", stderr: `Error: --batch needs 1..${MAX_BATCH_ISSUES} issues (got ${opts.batch.length}).` };
+    }
+    const contexts = opts.batch.map((issue) => fetchIssueContext({ ...opts, issue, thread: null }, deps));
+    const out = opts.json
+      ? serializeBoundedJson({ issues: contexts }, opts.maxLines * contexts.length)
+      : contexts.map((ctx) => formatIssueContextText(ctx, opts.maxLines)).join("\n\n---\n\n");
+    return { code: 0, stdout: out, stderr: "" };
+  }
+
   if (!opts.issue) {
     return {
       code: 1,
       stdout: "",
-      stderr: "Error: missing <ISSUE> argument or mode (--agents, --list, --search). Run with --help.",
+      stderr: "Error: missing <ISSUE> argument or mode (--agents, --list, --search, --batch). Run with --help.",
     };
   }
 

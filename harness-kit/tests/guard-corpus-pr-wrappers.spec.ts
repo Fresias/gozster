@@ -57,7 +57,8 @@ const A1_ALLOW_CASES: CorpusCase[] = [
   { label: 'grep -n "a\\|gh pr create |" f.md', cmd: 'grep -n "a\\|gh pr create |" f.md', runtime: "cc-bash", expectAllowed: true },
   { label: "harness-ship.mjs", cmd: 'node harness-kit/core/scripts/harness-ship.mjs --lesson "x" --title "t" --body-file ../pr.md', runtime: "cc-bash", expectAllowed: true },
   { label: "gh api -X PATCH pulls/12", cmd: "gh api -X PATCH repos/{owner}/{repo}/pulls/12 -F body=@../pr.md", runtime: "cc-bash", expectAllowed: true },
-  { label: "gh pr view 12", cmd: "gh pr view 12 --json state", runtime: "cc-bash", expectAllowed: true },
+  // GOZS-1129: los gates de PR no aplican a `gh pr view`, pero gh.prefer-pr-status (enforce) lo deriva a harness-pr-status.
+  { label: "gh pr view 12", cmd: "gh pr view 12 --json state", runtime: "cc-bash", expectAllowed: false, expectRule: "gh.prefer-pr-status" },
   { label: "gh api GET pulls/12", cmd: "gh api repos/Fresias/gozster/pulls/12", runtime: "cc-bash", expectAllowed: true },
   { label: "gh api GET pulls list", cmd: "gh api repos/Fresias/gozster/pulls", runtime: "cc-bash", expectAllowed: true },
   // Ronda 2 — negativos que siguen permitidos
