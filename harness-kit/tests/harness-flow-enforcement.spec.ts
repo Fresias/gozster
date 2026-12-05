@@ -9,7 +9,7 @@ import { evaluateRules } from "../core/guard/guard-core.mjs";
 // @ts-expect-error - mjs module
 import { normalize } from "../core/guard/normalize.mjs";
 // @ts-expect-error - mjs module
-import { allowedLocalBaseRefs, evaluateAuthorization, evaluateMerge, fetchPrFiles, isHarnessPath, issueFromBranch, parseSealBlock, resolveLocalBaseRef } from "../core/scripts/harness-merge-check.mjs";
+import { allowedLocalBaseRefs, evaluateAuthorization, evaluateMerge, fetchPrFiles, isHarnessPath, issueFromBranch, main as mergeCheckMain, parseSealBlock, resolveLocalBaseRef } from "../core/scripts/harness-merge-check.mjs";
 // @ts-expect-error - mjs module
 import { evaluateCandidates, hashReport, CONTRAST_VERSION } from "../core/scripts/harness-contrast.mjs";
 // @ts-expect-error - mjs module
@@ -214,8 +214,7 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
     it.each([
       ["head legible", (raw: string) => raw, false],
       ["head no legible", () => { throw new Error("404"); }, true],
-    ])("GIVEN main() con %s THEN lee el gate del head como dato vía gh api (fail-closed)", async (_n, contentsFn, expectGateErr) => {
-      const { main } = await import("../core/scripts/harness-merge-check.mjs");
+    ])("GIVEN main() con %s THEN lee el gate del head como dato vía gh api (fail-closed)", (_n, contentsFn, expectGateErr) => {
       const realProject = JSON.parse(readFileSync(path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".."), "harness", "project.json"), "utf8"));
       const headProject = JSON.stringify({ ...realProject, gate: newGate });
       const pr = {
@@ -238,7 +237,7 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
       (process as any).exit = (c: number) => { throw new Error(`exit:${c}`); };
       (process.stdout as any).write = (s: string) => { out += s; return true; };
       try {
-        expect(() => main(["99", "--json"], { runGh })).toThrow("exit:1");
+        expect(() => mergeCheckMain(["99", "--json"], { runGh })).toThrow("exit:1");
       } finally {
         (process as any).exit = origExit;
         (process.stdout as any).write = origOut;
