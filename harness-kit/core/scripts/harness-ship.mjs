@@ -18,6 +18,30 @@ import { resolveBash } from "../guard/guard-core.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const TAIL_LINES = 40;
 const BRANCH_RE = /^[a-z]+\/(\d+)-[\w.-]+$/;
+const HARNESS_PATH_RE = /^(harness|harness-kit|\.github)\//;
+
+/**
+ * `<tipo>/<n>-<slug>` for a Multica `agent/*` checkout shipped with `--issue PREFIX-n`: `<tipo>` and `<slug>`
+ * come from the conventional title (`fix(guard): falsos positivos` -> `fix/1129-falsos-positivos`);
+ * `harness-` is prefixed to the slug when the branch changes harness paths (merge-check requires it).
+ */
+export function shipBranchName(issue, title, touchesHarness = false) {
+  const n = String(issue || "").match(/-(\d+)$/)?.[1];
+  if (!n) return "";
+  const m = String(title || "").match(/^([a-z]+)(?:\([^)]*\))?!?:\s*(.+)$/);
+  const type = m ? m[1] : "chore";
+  let slug = (m ? m[2] : String(title || ""))
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  if (!slug) slug = "cambio";
+  if (touchesHarness && !slug.startsWith("harness-")) slug = `harness-${slug}`.slice(0, 48).replace(/-+$/g, "");
+  return `${type}/${n}-${slug}`;
+}
 
 const USAGE = `harness-ship — lección → gate → sello → PR en una sola llamada
 
@@ -30,7 +54,8 @@ Uso:
   --body-file  Cuerpo de la PR; el bloque del sello se agrega o reemplaza solo. Ponelo fuera del repo.
   --base       Rama base (por defecto: default_base_branch de project.json o main)
   --draft      Crea la PR como borrador
-  --issue      Id del issue (por defecto: se deriva de la rama <tipo>/<n>-slug + issue_prefix)
+  --issue      Id del issue (por defecto: se deriva de la rama <tipo>/<n>-slug + issue_prefix). Desde un
+               checkout agent/* crea <tipo>/<n>-<slug> con git checkout -b (tipo y slug del --title)
 `;
 
 /** Parse CLI arguments. */
@@ -142,14 +167,30 @@ export async function main(argv, deps = {}) {
   const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot });
 
   // 1. Branch <type>/<n>-slug and clean tree (only the lesson file may be pending)
-  const branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
-  const m = branch.match(BRANCH_RE);
-  if (!m) return fail(`la rama "${branch}" no cumple <tipo>/<n>-<slug> (ej. chore/781-harness-ship).`);
+  let branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
+  let m = branch.match(BRANCH_RE);
+  if (!m && /^agent\//.test(branch) && opts.issue) {
+    // Multica checkout (agent/*) + --issue: create the right branch from HEAD (git checkout -b, never a rename).
+    const changed = git("diff", "--name-only", `origin/${baseBranch}...HEAD`).stdout.split("\n").map((l) => l.trim());
+    const target = shipBranchName(opts.issue, opts.title, changed.some((f) => HARNESS_PATH_RE.test(f)));
+    const co = target ? git("checkout", "-b", target) : { status: 1, stdout: "", stderr: "" };
+    if (co.status !== 0) return fail(`no se pudo crear la rama "${target}" desde "${branch}":\n${tail(co.stdout + co.stderr, 10)}`);
+    log(`[harness-ship] Rama ${branch} -> ${target} (git checkout -b; la rama agent/* queda intacta).`);
+    branch = target;
+    m = branch.match(BRANCH_RE);
+  }
+  if (!m) {
+    return fail(
+      `la rama "${branch}" no cumple <tipo>/<n>-<slug> (ej. chore/781-harness-ship). ` +
+        `Creá la rama correcta con \`git checkout -b <tipo>/<n>-<slug>\` (nunca \`git branch -m\`: git.repo-rewire) ` +
+        `o, desde un checkout agent/*, pasá --issue <PREFIJO-N> y harness-ship la crea.`,
+    );
+  }
   const branchIssue = project.issue_prefix ? `${project.issue_prefix}-${m[1]}` : "";
   if (opts.issue && branchIssue && opts.issue !== branchIssue) {
     return fail(
       `--issue "${opts.issue}" no coincide con la rama "${branch}" (harness-merge-check exigirá "${branchIssue}" en harness/experience/${branchIssue}.jsonl). ` +
-        `Usá el número de Multica en la rama (<tipo>/<n>-<slug>, nunca el # de GitHub).`,
+        `Usá el número de Multica en la rama: \`git checkout -b <tipo>/<n>-<slug>\` (nunca \`git branch -m\`: git.repo-rewire; nunca el # de GitHub).`,
     );
   }
   const issue = opts.issue || branchIssue;

@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { ghShellCommand, main, parseArgs, upsertSealBlock } from "../core/scripts/harness-ship.mjs";
+import { ghShellCommand, main, parseArgs, shipBranchName, upsertSealBlock } from "../core/scripts/harness-ship.mjs";
 // @ts-expect-error - mjs module
 import { gitBashWin, resolveBash } from "../core/guard/guard-core.mjs";
 
@@ -21,6 +21,8 @@ function fakeEnv(
     prs: { number: number; url: string }[];
     dirty: string[];
     defaultBaseBranch: string;
+    branch: string;
+    diffFiles: string[];
   }> = {},
 ) {
   const st = {
@@ -34,6 +36,7 @@ function fakeEnv(
     behind: over.behind || 0,
     gateFails: Boolean(over.gateFails),
     dirty: over.dirty || [],
+    branch: over.branch || BRANCH,
     calls: [] as string[],
     files: new Map<string, string>([[BODY, "## Resumen\n\nCambio."]]),
   };
@@ -44,7 +47,12 @@ function fakeEnv(
     st.calls.push(line.trim());
     if (cmd === "git") {
       const [sub, ...rest] = args;
-      if (sub === "rev-parse") return ok(`${BRANCH}\n`);
+      if (sub === "rev-parse") return ok(`${st.branch}\n`);
+      if (sub === "diff") return ok((over.diffFiles || []).join("\n"));
+      if (sub === "checkout" && rest[0] === "-b") {
+        st.branch = rest[1];
+        return ok();
+      }
       if (sub === "status") {
         const lesson = st.lessonDirty ? [` M ${LESSON}`] : [];
         if (rest.includes("--")) return ok(lesson.join("\n"));
@@ -281,5 +289,46 @@ describe("GOZS-781: harness-ship.mjs", () => {
     expect(text).toContain("harness/experience/GOZS-781.jsonl");
     expect(text).toContain("harness-merge-check");
     expect(st.calls.some((c) => c.startsWith("git fetch") || c.includes("harness-gate.sh") || c.startsWith("git push"))).toBe(false);
+  });
+});
+
+describe("GOZS-1129 (5): harness-ship desde un checkout agent/* (git.repo-rewire intacta)", () => {
+  it("GIVEN rama agent/pm-gozster/x y harness-ship --issue GOZS-123 THEN no exige renombrar: crea <tipo>/<n>-<slug> con git checkout -b y empuja esa rama", async () => {
+    const { st, deps } = fakeEnv({ branch: "agent/pm-gozster/48d1a770cece" });
+    const res = await main(["--lesson", "x", "--title", "fix(guard): falsos positivos", "--body-file", BODY, "--issue", "GOZS-123"], deps);
+    expect(res.exitCode).toBe(0);
+    expect(st.calls).toContain("git checkout -b fix/123-falsos-positivos");
+    expect(st.calls.some((c) => /git branch\s+(-m|-M|--move)/.test(c))).toBe(false);
+    expect(st.pushed).toEqual(["-u origin fix/123-falsos-positivos"]);
+    expect(st.commits).toEqual(["docs(learn): lección GOZS-123"]);
+  });
+
+  it("GIVEN cambios en harness-kit/ THEN el slug lleva el prefijo harness- que exige merge-check", async () => {
+    const { st, deps } = fakeEnv({ branch: "agent/pm-gozster/x", diffFiles: ["harness-kit/core/guard/guard-core.mjs"] });
+    const res = await main(["--lesson", "x", "--title", "chore(guard): ajustes", "--body-file", BODY, "--issue", "GOZS-9"], deps);
+    expect(res.exitCode).toBe(0);
+    expect(st.calls).toContain("git checkout -b chore/9-harness-ajustes");
+  });
+
+  it("GIVEN agent/* sin --issue THEN falla antes de tocar nada indicando git checkout -b <tipo>/<n>-<slug> (nunca git branch -m)", async () => {
+    const { st, deps, out } = fakeEnv({ branch: "agent/pm-gozster/x" });
+    const res = await main(ARGS, deps);
+    expect(res.exitCode).toBe(1);
+    const text = out.join("\n");
+    expect(text).toContain("git checkout -b <tipo>/<n>-<slug>");
+    expect(text).toContain("nunca `git branch -m`");
+    expect(st.calls.some((c) => c.startsWith("git checkout") || c.startsWith("git fetch") || c.startsWith("git push"))).toBe(false);
+  });
+
+  it("GIVEN --issue distinto de la rama <tipo>/<n>-slug THEN el fail-fast indica git checkout -b", async () => {
+    const { deps, out } = fakeEnv();
+    expect((await main([...ARGS, "--issue", "GOZS-1029"], deps)).exitCode).toBe(1);
+    expect(out.join("\n")).toContain("git checkout -b <tipo>/<n>-<slug>");
+  });
+
+  it("shipBranchName deriva tipo y slug del título convencional (sin acentos, acotado)", () => {
+    expect(shipBranchName("GOZS-1129", "fix(guard): Falsos positivos — binarios")).toBe("fix/1129-falsos-positivos-binarios");
+    expect(shipBranchName("GOZS-7", "Arreglo rápido")).toBe("chore/7-arreglo-rapido");
+    expect(shipBranchName("sin-numero", "fix: x")).toBe("");
   });
 });
