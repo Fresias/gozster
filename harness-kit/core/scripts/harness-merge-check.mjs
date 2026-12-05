@@ -91,7 +91,7 @@ function parseJsonArrays(raw) {
   }
 }
 
-/** Parse NDJSON or GitHub issue events JSON into sorted { event, label, actor, created_at } entries. */
+/** Parse NDJSON or GitHub issue events JSON into sorted { event, label, actor, created_at } entries (authz labels + head force-pushes). */
 export function parseEventsText(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) return [];
@@ -110,7 +110,7 @@ export function parseEventsText(raw) {
       actor: typeof e?.actor === "string" ? e.actor : e?.actor?.login || "",
       created_at: e?.created_at || "",
     }))
-    .filter((e) => (e.event === "labeled" || e.event === "unlabeled") && e.label === "harness-authorized")
+    .filter((e) => ((e.event === "labeled" || e.event === "unlabeled") && e.label === "harness-authorized") || e.event === "head_ref_force_pushed")
     .sort((a, b) => {
       const ta = Date.parse(a.created_at);
       const tb = Date.parse(b.created_at);
@@ -123,7 +123,7 @@ export function parseEventsText(raw) {
  * Verify that `harness-authorized` was applied by `authorizers.owner` (fail-closed).
  * Only the owner may authorize; agent accounts (e.g. AgentsMultica) are rejected.
  */
-export function evaluateAuthorization({ events, labels, authorizers }) {
+export function evaluateAuthorization({ events, labels, authorizers, headAt = null }) {
   const warnings = [];
   const owner = authorizers && typeof authorizers.owner === "string" ? authorizers.owner.trim() : "";
   if (!owner) {
@@ -159,12 +159,20 @@ export function evaluateAuthorization({ events, labels, authorizers }) {
     });
 
   let activeActor = null;
+  let labeledAt = NaN;
   for (const ev of relevant) {
     if (ev.event === "labeled") {
       activeActor = ev.actor ? String(ev.actor).trim() : null;
+      labeledAt = Date.parse(ev.created_at);
     } else if (ev.event === "unlabeled") {
       activeActor = null;
     }
+  }
+
+  // GOZS-1137: a label older than the PR head is stale on every event (a cancelled `synchronize` run must not keep it).
+  const headTimes = [Date.parse(headAt), ...(events || []).filter((e) => e?.event === "head_ref_force_pushed").map((e) => Date.parse(e.created_at))].filter(Number.isFinite);
+  if (activeActor && headTimes.length > 0 && !(labeledAt > Math.max(...headTimes))) {
+    return { authorized: false, by: null, delegated_by: null, error: "authz: label older than PR head", warnings };
   }
 
   if (!activeActor) {
@@ -339,6 +347,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
       events: events || [],
       labels,
       authorizers: project?.authorizers,
+      headAt: (pr.commits || []).at(-1)?.committedDate ?? null,
     });
     if (!authz.authorized) {
       errors.push(authz.error);
@@ -755,7 +764,7 @@ export function main(argv, deps = {}) {
       process.stderr.write("usage: harness-merge-check.mjs <pr> [--json]\n");
       process.exit(2);
     }
-    pr = JSON.parse(runGh(["pr", "view", selector, "--json", "number,headRefName,headRefOid,baseRefName,isCrossRepository,body,changedFiles,labels,state,mergedAt"]));
+    pr = JSON.parse(runGh(["pr", "view", selector, "--json", "number,headRefName,headRefOid,baseRefName,isCrossRepository,body,changedFiles,labels,state,mergedAt,commits"]));
     try {
       pr.files = fetchPrFiles(runGh, pr.number, pr.changedFiles);
     } catch (err) {
