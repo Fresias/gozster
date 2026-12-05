@@ -1,0 +1,232 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPlaywrightConfig } from "../../playwright.config";
+import {
+  applyPlaywrightWorkerEnvDefaults,
+  ensureStubBuildForStartServer,
+  hasMatchingStubBuild,
+  resolveAvailableE2EPorts,
+  shouldEnsureStubBuild,
+  type E2EEnv,
+} from "./e2e-build-guard";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    if (existsSync(dir)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+function createFakeRepoWithBuild(options: {
+  routesOrigin?: string;
+  middlewareOrigin?: string;
+  includeBuildId?: boolean;
+  middlewareAtRoot?: boolean;
+}): string {
+  const repoDir = mkdtempSync(path.join(tmpdir(), "gozs-1127-e2e-build-"));
+  tempDirs.push(repoDir);
+
+  const nextDir = path.join(repoDir, ".next");
+  mkdirSync(path.join(nextDir, "server", "src"), { recursive: true });
+
+  if (options.includeBuildId !== false) {
+    writeFileSync(path.join(nextDir, "BUILD_ID"), "test-build-id\n", "utf8");
+  }
+  if (options.routesOrigin !== undefined) {
+    writeFileSync(
+      path.join(nextDir, "routes-manifest.json"),
+      JSON.stringify({
+        headers: [
+          {
+            source: "/:path*",
+            headers: [
+              {
+                key: "Content-Security-Policy",
+                value: `connect-src 'self' https://*.supabase.co ${options.routesOrigin} wss://localhost`,
+              },
+            ],
+          },
+        ],
+      }),
+      "utf8",
+    );
+  }
+  if (options.middlewareOrigin !== undefined) {
+    const mwPath = options.middlewareAtRoot
+      ? path.join(nextDir, "server", "middleware.js")
+      : path.join(nextDir, "server", "src", "middleware.js");
+    writeFileSync(mwPath, `const url = "${options.middlewareOrigin}".trim();\n`, "utf8");
+  }
+
+  return repoDir;
+}
+
+describe("GOZS-1127: detección y reparación del build .next para E2E_SERVER=start", () => {
+  it("GIVEN .next compilado contra Supabase real WHEN hasMatchingStubBuild(..., localhost:54321) THEN devuelve false", () => {
+    const repo = createFakeRepoWithBuild({
+      routesOrigin: "https://ejemplo-real.supabase.co",
+      middlewareOrigin: "https://ejemplo-real.supabase.co",
+    });
+
+    expect(hasMatchingStubBuild(path.join(repo, ".next"), "http://localhost:54321")).toBe(false);
+  });
+
+  it("GIVEN .next compilado contra http://localhost:54321 WHEN hasMatchingStubBuild THEN devuelve true y rechaza prefijos parciales", () => {
+    const repo = createFakeRepoWithBuild({
+      routesOrigin: "http://localhost:54321",
+      middlewareOrigin: "http://localhost:54321",
+    });
+
+    expect(hasMatchingStubBuild(path.join(repo, ".next"), "http://localhost:54321")).toBe(true);
+    expect(hasMatchingStubBuild(path.join(repo, ".next"), "http://localhost:5432")).toBe(false);
+    expect(hasMatchingStubBuild(path.join(repo, ".next"), "http://localhost:54399")).toBe(false);
+  });
+
+  it("GIVEN .next sin BUILD_ID o sin middleware WHEN hasMatchingStubBuild THEN devuelve false", () => {
+    const sinBuildId = createFakeRepoWithBuild({
+      routesOrigin: "http://localhost:54321",
+      middlewareOrigin: "http://localhost:54321",
+      includeBuildId: false,
+    });
+    const sinMiddleware = createFakeRepoWithBuild({
+      routesOrigin: "http://localhost:54321",
+    });
+
+    expect(hasMatchingStubBuild(path.join(sinBuildId, ".next"), "http://localhost:54321")).toBe(false);
+    expect(hasMatchingStubBuild(path.join(sinMiddleware, ".next"), "http://localhost:54321")).toBe(false);
+  });
+
+  it("shouldEnsureStubBuild solo activa en CLI principal de Playwright con E2E_SERVER=start (nunca en Vitest, workers ni --list)", () => {
+    const pwArgv = ["node", "C:\\repo\\node_modules\\playwright\\cli.js", "test", "--grep", "@smoke"];
+
+    expect(shouldEnsureStubBuild({ E2E_SERVER: "start" }, pwArgv)).toBe(true);
+    expect(shouldEnsureStubBuild({ E2E_SERVER: "start", VITEST: "true" }, pwArgv)).toBe(false);
+    expect(shouldEnsureStubBuild({ E2E_SERVER: "start", TEST_WORKER_INDEX: "0" }, pwArgv)).toBe(false);
+    expect(shouldEnsureStubBuild({}, pwArgv)).toBe(false);
+    expect(shouldEnsureStubBuild({ E2E_SERVER: "start" }, [...pwArgv, "--list"])).toBe(false);
+    expect(shouldEnsureStubBuild({ E2E_SERVER: "start" }, ["node", "script.js"])).toBe(false);
+  });
+
+  it("GIVEN .next apuntando a Supabase real WHEN ensureStubBuildForStartServer THEN recompila con el stub y no repite en llamadas siguientes", () => {
+    const repo = createFakeRepoWithBuild({
+      routesOrigin: "https://ejemplo-real.supabase.co",
+      middlewareOrigin: "https://ejemplo-real.supabase.co",
+    });
+    const env: E2EEnv = {
+      E2E_SERVER: "start",
+      NEXT_PUBLIC_SUPABASE_URL: "https://ejemplo-real.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "real-anon-key",
+    };
+    const pwArgv = ["node", "node_modules/playwright/cli.js", "test", "--project", "desktop", "--grep", "@smoke"];
+    const runBuild = vi.fn();
+
+    const first = ensureStubBuildForStartServer({
+      stubOrigin: "http://localhost:54321",
+      repoRoot: repo,
+      env,
+      argv: pwArgv,
+      runBuild,
+    });
+
+    expect(first).toEqual({ rebuilt: true, reason: "rebuilt-for-stub" });
+    expect(runBuild).toHaveBeenCalledTimes(1);
+    const call = runBuild.mock.calls[0]?.[0];
+    expect(call?.cwd).toBe(repo);
+    expect(call?.env.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54321");
+    expect(call?.env.NEXT_PUBLIC_SUPABASE_ANON_KEY).toBe("e2e-anon-key");
+
+    const second = ensureStubBuildForStartServer({
+      stubOrigin: "http://localhost:54321",
+      repoRoot: repo,
+      env,
+      argv: pwArgv,
+      runBuild,
+    });
+    expect(second).toEqual({ rebuilt: false, reason: "already-checked" });
+    expect(runBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("GIVEN .next ya compilado para el stub (CI o corridas 2 y 3) WHEN ensureStubBuildForStartServer THEN no recompila", () => {
+    const repo = createFakeRepoWithBuild({
+      routesOrigin: "http://localhost:54321",
+      middlewareOrigin: "http://localhost:54321",
+    });
+    const env: E2EEnv = { E2E_SERVER: "start" };
+    const pwArgv = ["node", "node_modules/playwright/cli.js", "test", "--grep", "@smoke"];
+    const runBuild = vi.fn();
+
+    const res = ensureStubBuildForStartServer({
+      stubOrigin: "http://localhost:54321",
+      repoRoot: repo,
+      env,
+      argv: pwArgv,
+      runBuild,
+    });
+
+    expect(res).toEqual({ rebuilt: false, reason: "up-to-date" });
+    expect(runBuild).not.toHaveBeenCalled();
+  });
+
+  it("applyPlaywrightWorkerEnvDefaults inyecta NEXT_PUBLIC_SUPABASE_* solo fuera de Vitest cuando faltan (fix descubrimiento CI)", () => {
+    const ciEnv: E2EEnv = {};
+    applyPlaywrightWorkerEnvDefaults("http://localhost:54321", ciEnv);
+    expect(ciEnv.NEXT_PUBLIC_SUPABASE_URL).toBe("http://localhost:54321");
+    expect(ciEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY).toBe("e2e-anon-key");
+
+    const vitestEnv: E2EEnv = { VITEST: "true" };
+    applyPlaywrightWorkerEnvDefaults("http://localhost:54321", vitestEnv);
+    expect(vitestEnv.NEXT_PUBLIC_SUPABASE_URL).toBeUndefined();
+    expect(vitestEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY).toBeUndefined();
+  });
+
+  it("createPlaywrightConfig desactiva reuseExistingServer cuando E2E_SERVER=start", () => {
+    const startCfg = createPlaywrightConfig({ E2E_SERVER: "start" });
+    const startServers = Array.isArray(startCfg.webServer) ? startCfg.webServer : [];
+    expect(startServers).toHaveLength(2);
+    expect(startServers[0]?.reuseExistingServer).toBe(false);
+    expect(startServers[1]?.reuseExistingServer).toBe(false);
+
+    const devCfg = createPlaywrightConfig({});
+    const devServers = Array.isArray(devCfg.webServer) ? devCfg.webServer : [];
+    expect(devServers[0]?.reuseExistingServer).toBe(true);
+    expect(devServers[1]?.reuseExistingServer).toBe(true);
+  });
+
+  it("resolveAvailableE2EPorts reasigna puertos ocupados/excluidos en Windows sin pisar overrides explícitos", () => {
+    const pwArgv = ["node", "node_modules/playwright/cli.js", "test", "--grep", "@smoke"];
+    const envBusy: E2EEnv = { E2E_SERVER: "start" };
+    const resBusy = resolveAvailableE2EPorts({
+      defaultStubPort: 54321,
+      defaultAppPort: 3100,
+      env: envBusy,
+      argv: pwArgv,
+      probePort: (port) => (port === 54321 ? 54991 : 3191),
+    });
+    expect(resBusy).toEqual({ stubPort: 54991, appPort: 3191, reassigned: true });
+    expect(envBusy.E2E_STUB_URL).toBe("http://localhost:54991");
+    expect(envBusy.E2E_APP_URL).toBe("http://localhost:3191");
+
+    const envExplicit: E2EEnv = {
+      E2E_SERVER: "start",
+      E2E_STUB_URL: "http://localhost:54399",
+      E2E_APP_URL: "http://localhost:3199",
+    };
+    const probeSpy = vi.fn(() => 55555);
+    const resExplicit = resolveAvailableE2EPorts({
+      defaultStubPort: 54321,
+      defaultAppPort: 3100,
+      env: envExplicit,
+      argv: pwArgv,
+      probePort: probeSpy,
+    });
+    expect(resExplicit.reassigned).toBe(false);
+    expect(probeSpy).not.toHaveBeenCalled();
+    expect(envExplicit.E2E_STUB_URL).toBe("http://localhost:54399");
+    expect(envExplicit.E2E_APP_URL).toBe("http://localhost:3199");
+  });
+});
