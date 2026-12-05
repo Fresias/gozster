@@ -7,5 +7,5 @@
 - **Quiet git:** `git diff --stat`, `git status -s`.
 
 ## Test & Gate Workflow
-- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`); related tests + typecheck without seal: `bash harness-kit/core/scripts/harness-gate.sh --quick`.
+- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`); quick, no seal: `harness-gate.sh --quick`.
 - **Zero stale claims:** Never skip tests, mark `.skip`/`.todo`, or relax assertions.
