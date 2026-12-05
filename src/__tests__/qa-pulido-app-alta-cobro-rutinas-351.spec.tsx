@@ -17,6 +17,7 @@ import {
 } from "@/services/plantillas-genericas";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -97,7 +98,7 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
   // --------------------------------------------------------------------------
   describe("2. Separación de pantallas Rutina ↔ Ejercicio (C4 / 02-pantallas.md §2-3)", () => {
     const rutinaCode = read("../components/athlete/rutina-del-dia.tsx");
-    const ejercicioCode = read("../components/athlete/ejercicio-activo.tsx");
+    const ejercicioCode = leerFuenteEjercicioActivo();
 
     it("GIVEN useLiveWorkout y rutina-del-dia.tsx / ejercicio-activo.tsx THEN conserva el estado colapsarRutina y separa rutina del ejercicio activo", () => {
       expect(rutinaCode).toContain("setEjercicioAbiertoId");

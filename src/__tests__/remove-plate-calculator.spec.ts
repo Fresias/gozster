@@ -3,10 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { calculateEffectiveTotalWeight } from "@/lib/strength-metrics";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("FE App: quitar modal de calculadora de discos e integrar discos en Técnica (GOZS-279 / D-21)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
 
   const homePagePath = path.resolve(__dirname, "../app/page.tsx");
   const homePageCode = fs.readFileSync(homePagePath, "utf-8");

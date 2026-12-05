@@ -6,6 +6,7 @@ import {
   calculateEpley1RM,
   calculateTotalTonnage,
 } from "@/lib/strength-metrics";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 /**
  * ============================================================================
@@ -23,12 +24,11 @@ import {
  */
 
 describe("QA Verification: RPE Objetivo Fijo y de Solo Lectura Prescrito por el Entrenador (GOZS-179 / GH #185)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const useLiveWorkoutPath = path.resolve(__dirname, "../components/athlete/use-live-workout.ts");
   const iconsPath = path.resolve(__dirname, "../components/athlete/icons.tsx");
   const packageJsonPath = path.resolve(__dirname, "../../package.json");
 
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const useLiveWorkoutCode = fs.readFileSync(useLiveWorkoutPath, "utf-8");
   const iconsCode = fs.readFileSync(iconsPath, "utf-8");
   const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));

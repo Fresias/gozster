@@ -14,6 +14,7 @@ import {
   MENSAJE_UNA_SESION,
   MENSAJE_ANTIGUEDAD_8_SEMANAS,
 } from "@/lib/aproximacion-pr";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Cálculo de series de aproximación según último PR (GOZS-236, GOZS-276)", () => {
   const FECHA_HOY = new Date("2026-10-29T10:00:00Z");
@@ -232,9 +233,8 @@ describe("Cálculo de series de aproximación según último PR (GOZS-236, GOZS-
 
   describe("4. Criterios de Aceptación Gherkin en WarmupModal y EjercicioActivo (FE-05 D-20)", () => {
     const warmupModalPath = path.resolve(__dirname, "../components/athlete/warmup-modal.tsx");
-    const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
     const warmupModalCode = fs.readFileSync(warmupModalPath, "utf-8");
-    const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+    const ejercicioActivoCode = leerFuenteEjercicioActivo();
 
     it("la aproximación en línea en EjercicioActivo se titula 'Aproximación' y mantiene data-testid para backward compatibility", () => {
       expect(ejercicioActivoCode).toContain("Aproximación");

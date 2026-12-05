@@ -7,6 +7,7 @@ import { LiveWorkout } from "@/components/athlete/live-workout";
 import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Guardas de plausibilidad y UI táctil en la app móvil (GOZS-200)", () => {
   beforeEach(() => {
@@ -48,10 +49,7 @@ describe("Guardas de plausibilidad y UI táctil en la app móvil (GOZS-200)", ()
 
   describe("Aviso en línea de serie atípica (v7 .a-kgwarn en 02-pantallas.md §3)", () => {
     it("EjercicioActivo expone el aviso en línea .a-kgwarn con Sí, es correcto y Corregir", () => {
-      const code = fs.readFileSync(
-        path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx"),
-        "utf-8",
-      );
+      const code = leerFuenteEjercicioActivo();
       expect(code).toContain('className="a-kgwarn"');
       expect(code).toContain('data-testid="atypical-confirmation-dialog"');
       expect(code).toContain('data-testid="atypical-confirmar-btn"');

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { estimarDuracionDiaMinutos } from "@/lib/athlete-dias";
 import { calcularCumplimientoMes, type SesionHistorica } from "@/lib/mi-progreso";
 import { formatearObjetivoSerie } from "@/components/athlete/ejercicio-activo";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const leer = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
@@ -75,7 +76,7 @@ describe("formatearObjetivoSerie (con Obj: numérico, GH #794)", () => {
 });
 
 describe("ejercicio-activo y use-live-workout (fuente)", () => {
-  const activo = leer("../components/athlete/ejercicio-activo.tsx");
+  const activo = leerFuenteEjercicioActivo();
   const hook = leer("../components/athlete/use-live-workout.ts");
 
   it("WakeLock sigue pidiéndose pero sin chip 'Pantalla activa'", () => {

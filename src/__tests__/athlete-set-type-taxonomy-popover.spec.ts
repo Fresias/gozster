@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Athlete App: Taxonomía de series en Vista Técnica (02-pantallas.md §3 / C2)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const iconsPath = path.resolve(__dirname, "../components/athlete/icons.tsx");
 
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const iconsCode = fs.readFileSync(iconsPath, "utf-8");
 
   beforeEach(() => {

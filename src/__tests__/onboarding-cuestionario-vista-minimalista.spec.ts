@@ -17,6 +17,7 @@ import {
   calculateBrzycki1RM,
   calculateTotalTonnage,
 } from "@/lib/strength-metrics";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 vi.mock("@/lib/supabase/client", async () => {
   const { createSupabaseClientMock } = await import("./helpers/supabase-client-mock");
@@ -443,14 +444,13 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
 
   describe("5. Ergonomía Táctil, PWA Offline y Componentes de UI", () => {
     const rutinaDelDiaPath = path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx");
-    const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
     const useLiveWorkoutPath = path.resolve(__dirname, "../components/athlete/use-live-workout.ts");
     const cuestionarioPath = path.resolve(__dirname, "../components/athlete/cuestionario-inicial.tsx");
     const studentDetailPath = path.resolve(__dirname, "../components/coach/student-detail.tsx");
     const coachStudioViewPath = path.resolve(__dirname, "../components/coach/coach-studio-view.tsx");
 
     const rutinaDelDiaCode = fs.readFileSync(rutinaDelDiaPath, "utf-8");
-    const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+    const ejercicioActivoCode = leerFuenteEjercicioActivo();
     const useLiveWorkoutCode = fs.readFileSync(useLiveWorkoutPath, "utf-8");
     const cuestionarioCode = fs.readFileSync(cuestionarioPath, "utf-8");
     const studentDetailCode = fs.readFileSync(studentDetailPath, "utf-8");
@@ -560,9 +560,8 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
     });
 
     it("en modo SIMPLE, EjercicioActivo y RutinaDelDia ocultan estrictamente RPE, estimación 1RM y métricas avanzadas", () => {
-      const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
       const rutinaDelDiaPath = path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx");
-      const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+      const ejercicioActivoCode = leerFuenteEjercicioActivo();
       const rutinaDelDiaCode = fs.readFileSync(rutinaDelDiaPath, "utf-8");
 
       expect(ejercicioActivoCode).toContain("!isSimpleView && !esTiempo && (");

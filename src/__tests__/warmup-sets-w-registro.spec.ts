@@ -14,12 +14,12 @@ import {
   agregarSerieAMarcas,
   type MarcasEjercicio,
 } from "@/lib/record-ejercicio";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Registro explícito de series de calentamiento (W) en ejercicio activo (GH #182, GOZS-176)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const rutinaDelDiaPath = path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx");
   const warmupModalPath = path.resolve(__dirname, "../components/athlete/warmup-modal.tsx");
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const rutinaDelDiaCode = fs.readFileSync(rutinaDelDiaPath, "utf-8");
   const warmupModalCode = fs.readFileSync(warmupModalPath, "utf-8");
 

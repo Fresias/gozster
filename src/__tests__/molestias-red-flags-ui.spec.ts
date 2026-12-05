@@ -5,6 +5,7 @@ import { useAthleteStore } from "@/store/use-athlete-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
@@ -31,7 +32,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
 
   describe("1. Athlete App: Botón 'Tengo una molestia' y Ergonomía Táctil", () => {
     const rutinaContent = readSource("../components/athlete/rutina-del-dia.tsx");
-    const ejercicioContent = readSource("../components/athlete/ejercicio-activo.tsx");
+    const ejercicioContent = leerFuenteEjercicioActivo();
     const painModalContent = readSource("../components/athlete/pain-report-modal.tsx");
 
     it("mantiene RutinaDelDia sin botón rojo llamativo de molestia (el reporte vive como ícono dentro de cada ejercicio)", () => {
@@ -107,7 +108,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
 
   describe("2. Regla Ponytail & ADR-002: Alumno SIN visualización de alternativas y Protocolo de Freno", () => {
     const painModalContent = readSource("../components/athlete/pain-report-modal.tsx");
-    const ejercicioContent = readSource("../components/athlete/ejercicio-activo.tsx");
+    const ejercicioContent = leerFuenteEjercicioActivo();
     const avisoMolestiaContent = readSource("../components/athlete/aviso-molestia.tsx");
 
     it("el modal del alumno NO contiene selectores ni dropdowns de ejercicios alternativos", () => {

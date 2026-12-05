@@ -16,6 +16,7 @@ import {
 } from "@/__tests__/helpers/datos-sinteticos";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 /**
  * ============================================================================
@@ -33,11 +34,10 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
  */
 
 describe("QA Verification: Verificación Integral de Flujo de Registro, Celebración, Historial y Barras (GOZS-180 / GH #186)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const iconsPath = path.resolve(__dirname, "../components/athlete/icons.tsx");
   const packageJsonPath = path.resolve(__dirname, "../../package.json");
 
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const iconsCode = fs.readFileSync(iconsPath, "utf-8");
   const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
 
