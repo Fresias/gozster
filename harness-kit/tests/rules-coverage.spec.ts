@@ -69,10 +69,6 @@ const existingMigration = path.join(
 const redundantCdCwd = path.join(mkdtempSync(path.join(tmpdir(), "harness-redundant-cd-")), "gozster");
 mkdirSync(redundantCdCwd);
 afterAll(() => rmSync(path.dirname(redundantCdCwd), { recursive: true, force: true }));
-// `remediate.workdir-abs`: repo temporal `<workdir>/gozster` (marca de sesión fuera del repo real).
-const workdirAbsRoot = mkdtempSync(path.join(tmpdir(), "harness-workdir-abs-"));
-mkdirSync(path.join(workdirAbsRoot, "gozster"));
-afterAll(() => rmSync(workdirAbsRoot, { recursive: true, force: true }));
 
 // Mapa ruleId -> llamada normalizada que debe disparar exactamente ese ruleId.
 const coverage: Record<string, Record<string, unknown>> = {
@@ -114,6 +110,7 @@ const coverage: Record<string, Record<string, unknown>> = {
   },
   "gh.prefer-pr-status": { kind: "shell", command: "gh pr view 762 --json state" },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
+  "shell.covert-wait": { kind: "shell", command: "Wait-Process -Id 4242" },
   "shell.wait": { kind: "shell", command: "Start-Sleep 5" },
   "pr.requires-seal": { kind: "shell", command: "gh pr create --fill" },
   "pr.merge-check": { kind: "shell", command: "gh pr merge 99999 --squash" },
@@ -162,13 +159,6 @@ const coverage: Record<string, Record<string, unknown>> = {
     output: "bash: cd: gozster: No such file or directory",
   },
   "remediate.oversize-output": { phase: "post", kind: "shell", command: "cat big.log", output: "x".repeat(20001) },
-  "remediate.workdir-abs": {
-    phase: "post",
-    kind: "shell",
-    runtime: "claude-code",
-    command: `git -C "${path.join(workdirAbsRoot, "gozster")}" status`,
-    raw: { session_id: `rules-coverage-wd-${process.pid}-${Date.now()}` },
-  },
   "post.outside-scope": { phase: "post", kind: "write", targetPath: "docs/notes.md" },
   "remediate.native-read": {
     phase: "post",
@@ -214,7 +204,6 @@ const repoRootFor: Record<string, string> = {
   // Marca por sesión en un directorio temporal (fuera de git → <dir>/.harness/telemetry), no en el repo real.
   "remediate.native-read": tempDir("harness-native-read-"),
   "shell.native-read": tempDir("harness-native-read-pre-"),
-  "remediate.workdir-abs": path.join(workdirAbsRoot, "gozster"),
   "guard.circuit-breaker": tempDir("harness-circuit-breaker-"),
 };
 

@@ -125,6 +125,13 @@
     "message": "Polling prohibido. Para CI: `node harness-kit/core/scripts/harness-pr-status.mjs <n> --wait-checks` (una sola llamada) o `multica issue wakeup --until-pr checks`. Para hijos/estados: `--until-children-done` / `--until-status`. Para esperar un servidor local en E2E, juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost`) en un solo comando."
   },
   {
+    "id": "shell.covert-wait",
+    "target": "shell",
+    "mode": "observe",
+    "description": "L-003: covert waits on another process (Wait-Process, Get-CimInstance/Get-WmiObject filtering by CommandLine) instead of foreground work",
+    "message": "Espera encubierta (Wait-Process / Get-CimInstance … CommandLine): corré el trabajo en primer plano en una sola llamada bloqueante."
+  },
+  {
     "id": "pr.requires-seal",
     "target": "shell",
     "description": "gh pr create requires a valid .harness/complete.json seal (harness-gate.sh --verify)",
@@ -237,14 +244,6 @@
     "target": "shell",
     "description": "Injects cwd remediation when a cd/Set-Location fails (evaluated in code on output lines only, Claude Code only)",
     "message": "El directorio de trabajo persiste entre llamadas en Claude Code. Trabajá desde la raíz del repo con rutas relativas (`git rev-parse --show-toplevel`) en lugar de rutas absolutas."
-  },
-  {
-    "id": "remediate.workdir-abs",
-    "phase": "post",
-    "target": "shell",
-    "mode": "observe",
-    "description": "L-003 #7e: shell command with the absolute repo root / Multica workdir path (evaluated in code, Claude Code only, once per session)",
-    "message": "El directorio de trabajo persiste entre llamadas en Claude Code: ya estás en el repo. Usá rutas relativas en lugar de la ruta absoluta del repo o del workdir."
   },
   {
     "id": "remediate.oversize-output",

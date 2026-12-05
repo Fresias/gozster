@@ -185,45 +185,32 @@ describe("GOZS-993 commit 4: gh.prefer-pr-status (posición de comando)", () => 
   });
 });
 
-describe("GOZS-993 commit 5: remediate.workdir-abs (aviso post 1 vez por sesión, solo Claude Code)", () => {
-  const workdir = mkdtempSync(path.join(tmpdir(), "gozs-993-wd-"));
+describe("GOZS-1129 (8): remediate.workdir-abs retirada (Claude Code pide rutas absolutas)", () => {
+  const workdir = mkdtempSync(path.join(tmpdir(), "gozs-1129-wd-"));
   const repo = path.join(workdir, "gozster");
   mkdirSync(repo);
   afterAll(() => rmSync(workdir, { recursive: true, force: true }));
-  const rules = enforce("remediate.workdir-abs");
-  const post = (command: string, session: string, runtime = "claude-code", r: unknown = rules) =>
-    evaluateRules({ phase: "post", kind: "shell", runtime, command, output: "", raw: { session_id: session } }, { repoRoot: repo, rules: r });
 
-  it("GIVEN la ruta absoluta del repo o del workdir THEN avisa una sola vez por sesión", () => {
-    const first = post(`git -C "${repo}" status`, sid("wd-1"));
-    expect(first).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
-    expect(first.context).toContain("rutas relativas");
-    expect(post(`ls "${workdir}"`, sid("wd-1")).ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`ls "${path.join(workdir, "otro")}"`, sid("wd-2"))).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
-  });
-
-  it("GIVEN rutas relativas, otra ruta absoluta u otro runtime THEN no avisa", () => {
-    expect(post("git status && ls src", sid("wd-3")).ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`ls "${tmpdir()}"`, sid("wd-4")).ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`git -C "${repo}" status`, sid("wd-5"), "antigravity").ruleId).not.toBe("remediate.workdir-abs");
-  });
-
-  it("GIVEN rules.json (observe) THEN cada caso queda como evento observe sin inyectar", () => {
-    for (let i = 0; i < 2; i++) {
-      expect(post(`git -C "${repo}" status`, sid("wd-observe"), "claude-code", withModes({}))).toMatchObject({
-        allowed: true,
-        inject: false,
-        observe: true,
-        ruleId: "remediate.workdir-abs",
-      });
+  it("GIVEN la ruta absoluta del repo o del workdir en Claude Code THEN no inyecta ni registra remediate.workdir-abs", () => {
+    const post = (command: string) =>
+      evaluateRules({ phase: "post", kind: "shell", runtime: "claude-code", command, output: "", raw: { session_id: sid("wd-retired") } }, { repoRoot: repo });
+    for (const command of [`git -C "${repo}" status`, `ls "${workdir}"`]) {
+      const res = post(command);
+      expect(res.ruleId, command).not.toBe("remediate.workdir-abs");
+      expect(res.inject, command).toBeFalsy();
     }
+  });
+
+  it("GIVEN las reglas cargadas THEN ya no existe la regla remediate.workdir-abs", () => {
+    const loaded = loadRules({ repoRoot }) as Array<{ id: string }>;
+    expect(loaded.some((r) => r.id === "remediate.workdir-abs")).toBe(false);
   });
 });
 
 describe("GOZS-993: cada intervención se activa/desactiva de forma independiente (AC)", () => {
-  const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status", "remediate.workdir-abs"];
+  const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
 
-  it("GIVEN rules.json THEN las 6 reglas nuevas declaran su propio mode: observe", () => {
+  it("GIVEN rules.json THEN las 5 reglas vigentes declaran su propio mode: observe", () => {
     const loaded = loadRules({ repoRoot }) as Array<{ id: string; mode?: string }>;
     for (const id of ids) expect(loaded.find((r) => r.id === id)?.mode, id).toBe("observe");
   });
