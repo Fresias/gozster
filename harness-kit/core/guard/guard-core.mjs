@@ -68,6 +68,7 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "gh.prefer-pr-status",
   "shell.redundant-cd",
   "guard.circuit-breaker",
+  "shell.premature-full-test",
   // GOZS-1129: the 6 caveat-8 security rules were promoted to enforce and left this list (fail-closed).
 ]);
 
@@ -2930,12 +2931,75 @@ function evaluatePreferPrStatus(call) {
   return null;
 }
 
+const VITEST_VALUE_FLAGS = new Set(["--project", "--reporter", "--pool", "--config", "-c", "--root", "-r", "--dir", "--maxWorkers"]);
+
+/** True for an unfiltered suite run: `npm test` / `npm run test` (no args after `--`), `[npx] vitest [run]` without files/filters. */
+function isFullTestRun(tokens) {
+  const bin = programBaseName(tokens[0]);
+  let args;
+  if (bin === "npm") {
+    const i = tokens[1] === "run" || tokens[1] === "run-script" ? 2 : 1;
+    if (tokens[i] !== "test" && !(i === 1 && tokens[i] === "t")) return false;
+    const dd = tokens.indexOf("--");
+    args = dd === -1 ? [] : tokens.slice(dd + 1);
+  } else {
+    const at = programBaseName(tokens[0]) === "vitest" ? 0 : bin === "npx" && programBaseName(tokens[1]) === "vitest" ? 1 : -1;
+    if (at === -1) return false;
+    args = tokens.slice(at + 1);
+    if (args[0] === "run") args = args.slice(1);
+  }
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (/^(--changed|--related|-t|--testNamePattern)(=|$)/.test(a)) return false;
+    if (VITEST_VALUE_FLAGS.has(a)) i++;
+    else if (!a.startsWith("-")) return false;
+  }
+  return true;
+}
+
+function sessionFlagName(name, call) {
+  return `${name}-${resolveSession(call.raw).replace(/[^\w.-]/g, "_").slice(0, 120)}.flag`;
+}
+
+/** GOZS-1131: first `write` of the session leaves `edited-<session>.flag` for `shell.premature-full-test`. Best-effort. */
+function markSessionEdited(call, repoRoot) {
+  if (resolveSession(call.raw) === "unknown") return;
+  try {
+    const dir = resolveTelemetryDir(repoRoot);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, sessionFlagName("edited", call)), new Date().toISOString(), { flag: "wx" });
+  } catch {
+    // Already marked (or not writable): nothing to do.
+  }
+}
+
+/**
+ * `shell.premature-full-test` (GOZS-1131): full suite (`npm test` / `vitest run` without filter) before the session's
+ * first edit → suggest the affected spec. Sessions without id are never evaluated (the marker would be shared).
+ */
+function evaluatePrematureFullTest(call, repoRoot) {
+  if (skipped("shell.premature-full-test") || resolveSession(call.raw) === "unknown") return null;
+  if (!commandPositionClauses(call.command).some((t) => t.length && !isHelpClause(t) && isFullTestRun(t))) return null;
+  try {
+    if (existsSync(path.join(resolveTelemetryDir(repoRoot), sessionFlagName("edited", call)))) return null;
+  } catch {
+    return null;
+  }
+  return {
+    allowed: false,
+    ruleId: "shell.premature-full-test",
+    reason:
+      "Todavía no editaste nada en esta sesión: corré solo el spec afectado (`npx vitest run <ruta/al/spec.ts>`, ~9 s) en lugar de la suite completa (~250 s). La suite completa la corre el gate de `harness-ship`.",
+  };
+}
+
 /** L-003 #7 efficiency interventions (own `ruleId` + `mode` each), evaluated after every safety rule. */
 function evaluateEfficiency(call, repoRoot, options = {}) {
   return (
     evaluateMulticaHelpers(call) ||
     evaluatePreferPrStatus(call) ||
-    evaluateNativeReadPre(call, repoRoot, options)
+    evaluateNativeReadPre(call, repoRoot, options) ||
+    evaluatePrematureFullTest(call, repoRoot)
   );
 }
 
@@ -3481,6 +3545,7 @@ function generatedArtifacts(repoRoot) {
 function evaluateWrite(call, repoRoot) {
   const target = call.targetPath || "";
   if (!target) return { allowed: true };
+  markSessionEdited(call, repoRoot);
 
   const norm = path.posix.normalize(target.replace(/\\/g, "/"));
 

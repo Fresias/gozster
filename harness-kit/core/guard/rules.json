@@ -132,6 +132,13 @@
     "message": "Espera encubierta (Wait-Process / Get-CimInstance … CommandLine): corré el trabajo en primer plano en una sola llamada bloqueante."
   },
   {
+    "id": "shell.premature-full-test",
+    "target": "shell",
+    "mode": "observe",
+    "description": "GOZS-1131: full suite (npm test / vitest run without filter) before the first edit of the session",
+    "message": "Todavía no editaste nada: corré solo el spec afectado (npx vitest run <ruta/al/spec.ts>); la suite completa va en el gate."
+  },
+  {
     "id": "pr.requires-seal",
     "target": "shell",
     "description": "gh pr create requires a valid .harness/complete.json seal (harness-gate.sh --verify)",

@@ -111,6 +111,11 @@ const coverage: Record<string, Record<string, unknown>> = {
   "gh.prefer-pr-status": { kind: "shell", command: "gh pr view 762 --json state" },
   "shell.polling": { kind: "shell", command: "Start-Sleep 15" },
   "shell.covert-wait": { kind: "shell", command: "Wait-Process -Id 4242" },
+  "shell.premature-full-test": {
+    kind: "shell",
+    command: "npm test",
+    raw: { session_id: `rules-coverage-premature-${process.pid}-${Date.now()}` },
+  },
   "shell.wait": { kind: "shell", command: "Start-Sleep 5" },
   "pr.requires-seal": { kind: "shell", command: "gh pr create --fill" },
   "pr.merge-check": { kind: "shell", command: "gh pr merge 99999 --squash" },
@@ -204,6 +209,7 @@ const repoRootFor: Record<string, string> = {
   // Marca por sesión en un directorio temporal (fuera de git → <dir>/.harness/telemetry), no en el repo real.
   "remediate.native-read": tempDir("harness-native-read-"),
   "shell.native-read": tempDir("harness-native-read-pre-"),
+  "shell.premature-full-test": tempDir("harness-premature-full-test-"),
   "guard.circuit-breaker": tempDir("harness-circuit-breaker-"),
 };
 
