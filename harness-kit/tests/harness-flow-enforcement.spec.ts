@@ -1837,12 +1837,11 @@ process.stdout.write("");
       let status = 0;
       let errOut = "";
       try {
-        execFileSync(process.execPath, [mergeCheckScript, "511", "--post-status", "--event-action", "edited"], {
-          cwd: ws,
-          env: fake.env,
-          encoding: "utf8",
-          stdio: "pipe",
-        });
+        execFileSync(
+          process.execPath,
+          [mergeCheckScript, "511", "--post-status", "--event-action", "edited"],
+          { cwd: ws, env: fake.env, encoding: "utf8", stdio: "pipe" }
+        );
       } catch (e: any) {
         status = e.status;
         errOut = (e.stderr || "") + (e.stdout || "");
