@@ -1533,6 +1533,27 @@ function runsHarnessGenerator(cmd) {
 function stripHeredocBodies(cmd) {
   return cmd.replace(/(<<-?\s*(["']?)([A-Za-z_]\w*)\2[^\r\n]*)\r?\n[\s\S]*?\r?\n[ \t]*\3[ \t]*(?=\r?\n|$)/g, "$1");
 }
+
+const RUNS_A_FILE_RE =
+  /(^|[\s;&|(])(bash|sh|zsh|dash|ksh|source|\.|node|python3?|py|pwsh|powershell|deno|bun|perl|ruby|iex|Invoke-Expression)\s+[^\s-]|(^|[\s;&|(])\.[/\\]\S/i;
+
+/**
+ * GOZS-1143 (caveat 7c): text the git rules (`git.force-push`, `git.repo-rewire`) evaluate. The body of a quoted data
+ * heredoc that only writes a file (`cat > notas.md <<'EOF' … EOF`) is text, not commands. Fail-closed (raw command)
+ * when a heredoc is unclosed, a PS here-string, unquoted with `$(…)`/backticks, or when the command runs a file or
+ * mentions a written file again (it may execute it). Interpreter heredocs (`cat <<'EOF' | bash`) keep their body.
+ */
+function gitRuleText(cmd) {
+  const parsed = parseHeredocs(inlineHeredocSubstitutions(cmd));
+  if (parsed.records.length === 0) return cmd;
+  if (parsed.records.some((r) => !r.closed || r.isPsHereString || (!r.quoted && /\$\(|`/.test(r.body)))) return cmd;
+  const outer = parsed.strippedAll;
+  if (RUNS_A_FILE_RE.test(outer)) return cmd;
+  const written = [...outer.matchAll(/(?:>>?|\btee\s+(?:-a\s+)?)\s*["']?([^\s"';&|<>()]+)/g)].map((m) => m[1]);
+  if (written.some((f) => outer.split(f.split(/[/\\]/).pop()).length > 2)) return cmd;
+  return parsed.compactedData;
+}
+
 const HARNESS_DIRS = "(harness|harness-kit|\\.github)[/\\\\](?!experience[/\\\\])";
 
 /**
@@ -3109,7 +3130,8 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
 
   // Git force push
   // Evaluated per command segment: flags of other commands (e.g. `gh api -F`) are not push flags.
-  const pushSegments = cmd
+  const gitCmd = gitRuleText(cmd);
+  const pushSegments = gitCmd
     .split(/;|&&|\|\||\|/)
     .filter((seg) => /(^|[^a-zA-Z0-9_])git(\s+-C\s+[^\s]+)?\s+.*push/i.test(seg));
   if (pushSegments.length > 0) {
@@ -3182,17 +3204,19 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
 
   // Repo rewiring (git worktree, branch rename, core.hooksPath)
   // Evaluated per command segment (split by ;, &&, ||, |) so chaining or piping does not falsely trigger across unrelated commands.
-  const rewireSegments = cmd.split(/;|&&|\|\||\|/);
+  const rewireSegments = gitCmd.split(/;|&&|\|\||\|/);
+  const isRename = (seg) => /(^|[^a-zA-Z0-9_])git\b.*?\bbranch\b.*?(\s|^)(-m|-M|--move)(\s|$)/i.test(seg);
   const isRewire = (seg) =>
     /(^|[^a-zA-Z0-9_])git\b.*?\bworktree\s+(add|move|remove|prune|repair)\b/i.test(seg) ||
-    /(^|[^a-zA-Z0-9_])git\b.*?\bbranch\b.*?(\s|^)(-m|-M|--move)(\s|$)/i.test(seg) ||
+    isRename(seg) ||
     /(^|[^a-zA-Z0-9_])git\b.*?(\bconfig\b.*?\bcore\.hooksPath|(\s|^)-c\s*core\.hooksPath=)/i.test(seg);
   if (rewireSegments.some(isRewire)) {
     return {
       allowed: false,
       ruleId: "git.repo-rewire",
-      reason:
-        "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. Si necesitas otra rama, créala con git checkout -b desde origin/main.",
+      reason: rewireSegments.some(isRename)
+        ? "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. No renombres la rama: `node harness-kit/core/scripts/harness-ship.mjs --issue GOZS-<n>` crea `<tipo>/<n>-<slug>` con `git checkout -b` desde la rama agent/*, que queda intacta. Para otra rama: git checkout -b <tipo>/<n>-<slug>."
+        : "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. Si necesitas otra rama, créala con git checkout -b desde origin/main.",
     };
   }
 

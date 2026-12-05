@@ -359,6 +359,23 @@ export function depsWarning(statMtimeMs) {
   return null;
 }
 
+/** Archivos dotenv que `next build` carga (además del entorno del proceso). */
+export const ENV_FILES = [".env.production.local", ".env.local", ".env.production", ".env"];
+
+/**
+ * GOZS-1143: aviso temprano de variables que el gate necesita (`project.required_env`). Solo presencia: los valores no
+ * se devuelven ni se imprimen. Faltantes en el entorno y en `ENV_FILES` → una línea; null cuando no falta ninguna.
+ */
+export function envWarning(required, env, readTextFile) {
+  if (!Array.isArray(required) || required.length === 0) return null;
+  const files = ENV_FILES.map((f) => readTextFile(f) || "");
+  const present = (key) =>
+    Boolean(env[key]) || files.some((text) => new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*["']?[^\\s"'#]`, "m").test(text));
+  const missing = required.filter((key) => !present(key));
+  if (missing.length === 0) return null;
+  return `⚠ Falta ${missing.join(", ")} (ni en el entorno ni en .env.local): definila(s) en .env.local antes del gate (\`npm run build\` falla sin ellas).`;
+}
+
 // ---------- Migraciones / Scope ----------
 
 export function latestMigration(repoRoot) {
@@ -495,6 +512,11 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const project = deps.project || loadProject(repoRoot);
 
   const rama = buildBranchSection({ runGit, now, statMtimeMs, readTextFile });
+  const envNote = envWarning(project.required_env, env, readTextFile);
+  if (envNote) {
+    rama.env = envNote;
+    rama.lines.unshift(envNote);
+  }
   const depsNote = depsWarning(statMtimeMs);
   if (depsNote) {
     rama.deps = depsNote;

@@ -10,5 +10,6 @@
   "gate_quick": "npm run typecheck && npx vitest run --changed \"$HARNESS_BASE\"",
   "e2e_smoke_cmd": "E2E_SERVER=start npx playwright test --project desktop --grep @smoke",
   "e2e_paths": ["src/app/", "src/components/", "src/store/", "tests/e2e/"],
-  "e2e_smoke_mode": "off"
+  "e2e_smoke_mode": "off",
+  "required_env": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]
 }

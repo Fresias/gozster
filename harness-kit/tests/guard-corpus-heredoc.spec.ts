@@ -99,15 +99,21 @@ describe("GOZS-795 A4: Corpus de regresión del guard — Heredocs y latencia", 
     it.each([
       ["600 << en un segmento", sameSegment],
       ["600 << en 600 cláusulas", manyClauses],
-    ])("heredoc.mjs: %s se parsea en < 50 ms", (_label, cmd) => {
+    ])("heredoc.mjs: %s se parsea en < 50 ms (mediana de 5 corridas)", (_label, cmd) => {
+      // GOZS-1143: una corrida aislada dio 55 ms en CI (#873, JIT frío/runner cargado); local: mediana ~3 ms, máx ~7 ms.
+      // La mediana de 5 absorbe un pico sin aflojar el tope: una regresión O(N²) sube todas las corridas.
       parseHeredocs("cat <<EOF\nx\nEOF");
       extractStdinInterpreterInvocations("cat <<EOF\nx\nEOF");
-      const t0 = performance.now();
-      const parsed = parseHeredocs(cmd);
-      extractStdinInterpreterInvocations(cmd);
-      const ms = performance.now() - t0;
-      expect(parsed.records).toHaveLength(600);
-      expect(ms).toBeLessThan(50);
+      const runs: number[] = [];
+      for (let k = 0; k < 5; k++) {
+        const t0 = performance.now();
+        const parsed = parseHeredocs(cmd);
+        extractStdinInterpreterInvocations(cmd);
+        runs.push(performance.now() - t0);
+        expect(parsed.records).toHaveLength(600);
+      }
+      const median = [...runs].sort((a, b) => a - b)[2];
+      expect(median, `corridas: ${runs.map((ms) => ms.toFixed(1)).join(", ")} ms`).toBeLessThan(50);
     });
 
     const big = "x".repeat(50 * 1024);
@@ -131,5 +137,57 @@ describe("GOZS-804 A: comilla arrastrada sin cerrar cae al reinicio por línea",
     const cmd = "echo 'sin cerrar\npython3 <<EOF\nimport os; os.system(\"gh pr create\")\nEOF";
     const res = checkGuard(makePayload(cmd, "cc-bash"), { repoRoot: ctx.nonAuthRepo });
     expect(res.ruleId).toBe("pr.requires-seal");
+  });
+});
+
+describe("GOZS-1143: heredoc de datos con texto de git (caveat 7c) y mensaje de git.repo-rewire", () => {
+  const guard = (cmd: string) => checkGuard(makePayload(cmd, "cc-bash"), { repoRoot: ctx.nonAuthRepo });
+  const bodies: Array<[string, string]> = [
+    ["no hagas rebase/force: git push --force origin x", "git.force-push"],
+    ["no uses `git branch -m agent/x chore/1-x`", "git.repo-rewire"],
+  ];
+
+  it.each(bodies)("GIVEN cat > notas.md <<'EOF' con %j y sin ejecución THEN permite", (body) => {
+    for (const cmd of [`cat > notas.md <<'EOF'\n${body}\nEOF`, `cat <<"EOF" > notas.md\n${body}\nEOF`]) {
+      expect(guard(cmd).allowed, cmd).toBe(true);
+    }
+  });
+
+  it.each(bodies)("GIVEN el mismo cuerpo %j canalizado a un intérprete o ejecutado después THEN sigue bloqueando (%s)", (body, rule) => {
+    for (const cmd of [
+      `cat <<'EOF' | bash\n${body}\nEOF`,
+      `cat <<'EOF' | sh\n${body}\nEOF`,
+      `bash <<'EOF'\n${body}\nEOF`,
+      `cat > x.sh <<'EOF'\n${body}\nEOF\nbash x.sh`,
+      `cat > x.sh <<'EOF'\n${body}\nEOF\nchmod +x x.sh && ./x.sh`,
+      `cat > x.py <<'EOF'\n${body}\nEOF\npython x.py`,
+      `cat > x.js <<'EOF'\n${body}\nEOF\nnode x.js`,
+    ]) {
+      const res = guard(cmd);
+      expect(res.allowed, cmd).toBe(false);
+      expect(res.ruleId, cmd).toBe(rule);
+    }
+  });
+
+  it("GIVEN un heredoc sin comillas con $(…) o sin cerrar THEN evalúa el texto crudo (fail-closed)", () => {
+    expect(guard("cat > n.md <<EOF\n$(git push --force origin x)\nEOF").ruleId).toBe("git.force-push");
+    expect(guard("cat > n.md <<'EOF'\ngit push --force origin x").ruleId).toBe("git.force-push");
+  });
+
+  it("GIVEN el comando real fuera del heredoc THEN sigue bloqueando", () => {
+    expect(guard("cat > n.md <<'EOF'\nnotas\nEOF\ngit push --force origin x").ruleId).toBe("git.force-push");
+    expect(guard("cat > n.md <<'EOF'\nnotas\nEOF\ngit branch -m chore/1-x").ruleId).toBe("git.repo-rewire");
+  });
+
+  it("GIVEN git branch -m en agent/* THEN bloquea y sugiere harness-ship --issue y git checkout -b", () => {
+    for (const cmd of ["git branch -m chore/1143-x", "git branch -M agent/pm/abc chore/1143-x", "git branch --move chore/1143-x"]) {
+      const res = guard(cmd);
+      expect(res.allowed, cmd).toBe(false);
+      expect(res.ruleId, cmd).toBe("git.repo-rewire");
+      expect(res.reason, cmd).toMatch(/No renombres la rama/);
+      expect(res.reason, cmd).toMatch(/harness-ship\.mjs --issue GOZS-<n>/);
+      expect(res.reason, cmd).toMatch(/git checkout -b/);
+    }
+    expect(guard("git worktree add ../wt").reason).not.toMatch(/No renombres/);
   });
 });
