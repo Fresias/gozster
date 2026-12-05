@@ -184,7 +184,7 @@ describe("GOZS-1130: SessionStart diferido en Antigravity (canal: PostInvocation
 describe("GOZS-1130: AGENTS.md (render desde harness-kit/core/tool_guidance.md)", () => {
   it("indica correr harness-context solo si no llegó [harness SessionStart] y respeta el presupuesto de 8.000 caracteres", () => {
     const agents = readFileSync(path.resolve(kitDir, "..", "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
-    expect(agents).toContain("**Al empezar:** solo si no recibiste `[harness SessionStart]`, `node harness-kit/core/scripts/harness-context.mjs`");
+    expect(agents).toContain("**Al empezar (si no llegó `[harness SessionStart]`):** `node harness-kit/core/scripts/harness-context.mjs`");
     expect(agents.length).toBeLessThanOrEqual(8000);
   });
 });
