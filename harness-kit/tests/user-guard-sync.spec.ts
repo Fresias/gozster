@@ -298,6 +298,29 @@ describe("Antigravity: guard de usuario (~/.gemini/config/hooks.json)", () => {
     expect(postLines[0]).toMatchObject({ runtime: "antigravity", phase: "post", id: "call_post_1", cwd: "<workdir>", ok: true });
   });
 
+  it("GOZS-1140: GIVEN hooks.json de agy sin PostInvocation (instalado antes del evento) WHEN syncKit ve un sha nuevo de origin/main THEN reconcilia hooks.json y --check sale 0", () => {
+    const { repo } = consumer();
+    const home = temp("gs-agy-drift-home-");
+    const hooks = install(home, "antigravity");
+    const cfgPath = path.join(home, ".gemini", "config", "hooks.json");
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    delete cfg["harness-kit-user-guard"].PostInvocation;
+    writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+    const check = path.join(kitDir, "core", "plugins", "antigravity", "install.mjs");
+    expect(() => execFileSync(process.execPath, [check, "--home", home, "--check"], { stdio: "pipe" })).toThrow();
+    const logs: string[] = [];
+    expect(kit.syncKit(repo, hooks, (l: string) => logs.push(l))).toBe("unchanged");
+    expect(logs.join("\n")).toContain("antigravity hooks.json reconciled");
+    expect(JSON.parse(readFileSync(cfgPath, "utf8"))["harness-kit-user-guard"].PostInvocation[0].command).toMatch(/--event post-invocation$/);
+    execFileSync(process.execPath, [check, "--home", home, "--check"], { stdio: "pipe" });
+    // Sin drift: no reescribe ni loguea.
+    git(repo, "commit", "-q", "--allow-empty", "-m", "y");
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+    const again: string[] = [];
+    expect(kit.syncKit(repo, hooks, (l: string) => again.push(l))).toBe("unchanged");
+    expect(again).toEqual([]);
+  });
+
   it("claude-code install.mjs registra PreToolUse, PostToolUse y PostToolUseFailure incluyendo Grep, Glob, Read y Skill", () => {
     const home = temp("gs-cc-home-");
     install(home, "claude-code");

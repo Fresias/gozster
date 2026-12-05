@@ -1540,6 +1540,38 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
       const res = evaluateMerge({ pr: base, project, lessonText: lesson });
       expect(res.mergeable).toBe(true);
     });
+
+    describe("GOZS-1137: etiqueta anterior al head del PR", () => {
+      const labeled = { event: "labeled", label: "harness-authorized", actor: "Fresias", created_at: "2026-12-05T10:00:00Z" };
+
+      it("GIVEN etiqueta puesta antes del último commit THEN falla por authz", () => {
+        const res = evaluateAuthorization({ events: [labeled], labels, authorizers, headAt: "2026-12-05T11:00:00Z" });
+        expect(res).toMatchObject({ authorized: false, by: null, error: "authz: label older than PR head" });
+      });
+
+      it("GIVEN etiqueta puesta después del último commit THEN pasa", () => {
+        const res = evaluateAuthorization({ events: [labeled], labels, authorizers, headAt: "2026-12-05T09:00:00Z" });
+        expect(res).toMatchObject({ authorized: true, by: "Fresias" });
+      });
+
+      it("GIVEN un force-push posterior a la etiqueta (commit con fecha vieja) THEN falla por authz", () => {
+        const forcePush = { event: "head_ref_force_pushed", label: "", actor: "AgentsMultica", created_at: "2026-12-05T10:30:00Z" };
+        const res = evaluateAuthorization({ events: [labeled, forcePush], labels, authorizers, headAt: "2026-12-01T00:00:00Z" });
+        expect(res.error).toBe("authz: label older than PR head");
+      });
+
+      it("GIVEN evaluateMerge con pr.commits THEN usa el committedDate del último commit", () => {
+        const pr = {
+          ...base,
+          headRefName: "chore/1137-harness-x",
+          files: [...base.files, { path: "harness/project.json" }],
+          labels,
+          commits: [{ oid: "a", committedDate: "2026-12-05T09:00:00Z" }, { oid: "b", committedDate: "2026-12-05T11:00:00Z" }],
+        };
+        const res = evaluateMerge({ pr, project: { ...project, authorizers }, lessonText: lesson, probeReports: [], events: [labeled] });
+        expect(res.errors).toContain("authz: label older than PR head");
+      });
+    });
   });
 
   describe("harness-merge-check CLI integración authz + synchronize (GOZS-511)", () => {
@@ -1793,6 +1825,35 @@ process.stdout.write("");
       const calls = readFileSync(fake.logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l) as string[]);
       expect(calls.some((c) => c.join(" ").includes("/events"))).toBe(true);
       expect(calls.some((c) => c.join(" ").includes("/statuses/"))).toBe(false);
+    });
+
+    it("GOZS-1137: GIVEN synchronize cancelado y corrida edited posterior con etiqueta vieja THEN publica failure por authz", () => {
+      const { ws, prObj } = setupTempRepoWithPpc();
+      const fake = setupFakeGh(ws, {
+        prJson: { ...prObj, commits: [{ oid: head, committedDate: "2026-12-05T11:00:00Z" }] },
+        eventsJson: [{ event: "labeled", label: { name: "harness-authorized" }, actor: { login: "Fresias" }, created_at: "2026-12-05T10:00:00Z" }],
+      });
+
+      let status = 0;
+      let errOut = "";
+      try {
+        execFileSync(
+          process.execPath,
+          [mergeCheckScript, "511", "--post-status", "--event-action", "edited"],
+          { cwd: ws, env: fake.env, encoding: "utf8", stdio: "pipe" }
+        );
+      } catch (e: any) {
+        status = e.status;
+        errOut = (e.stderr || "") + (e.stdout || "");
+      }
+      expect(status).toBe(1);
+      expect(errOut).toContain("authz: label older than PR head");
+
+      const calls = readFileSync(fake.logFile, "utf8").trim().split("\n").map((l) => JSON.parse(l) as string[]);
+      expect(calls.some((c) => c.includes("DELETE"))).toBe(false);
+      const statusCalls = calls.filter((c) => c.join(" ").includes("/statuses/"));
+      expect(statusCalls).toHaveLength(1);
+      expect(statusCalls[0]!.join(" ")).toContain("state=failure");
     });
 
     describe("GOZS-594: archivos del PR por API paginada (gh pr view --json files corta en 100)", () => {

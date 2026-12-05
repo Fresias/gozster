@@ -1,0 +1,53 @@
+{
+  "candidate_id": "c1-cd-redirect-push-location",
+  "probe_branch": "probe/c1-cd-redirect-push-location-mxahuqs5",
+  "probe_cmd": "npx vitest run harness-kit/tests/telemetry-deep-v22.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 4103,
+  "tests": {
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma M=\"$MULTICA_CLI_PATH\"; I=01a2 \"$M\" issue get $I --output json | grep status → multica issue get": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma M=\"$MULTICA_CLI_PATH\"; \"${M}\" issue comment add x --content-file ./r.md → multica issue comment": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma $m = $env:MULTICA_CLI_PATH; & $m issue status x done → multica issue status": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma $out = & \"$env:MULTICA_CLI_PATH\" issue create --title \"x\" --output json; if ($LASTEXITCODE -ne 0) { exit 1 } → multica issue create": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma $j = (& \"$env:MULTICA_CLI_PATH\" agent list --output json) | ConvertFrom-Json; $j | ForEach-Object { $_.name } → multica agent list": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma $p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*x*' }; $p | Select-Object ProcessId → get-ciminstance": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma $ids = @( @{key=\"A\"; id=\"1\"}, @{key=\"B\"; id=\"2\"} ) foreach ($item in $ids) { $iss = (& \"$env:MULTICA_CLI_PATH\" issue get $item.id) } → multica issue get": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma for i in $(seq 1 5); do [ -f done.json ] && break; sleep 1; done; tail -5 gate.log → sleep": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma env -u SUPABASE_SERVICE_ROLE_KEY npm test 2>&1 | tail -3 → npm test": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma (env -u SUPABASE_SERVICE_ROLE_KEY npm test 2>&1 | grep -E FAIL | head) → npm test": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma Set-Location gozster node harness-kit/core/scripts/harness-ship.mjs --base main → node harness-ship.mjs": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma Set-Location -Path gozster git status --short → git status": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma cd gozster 2>/dev/null; npm ci --no-audit --no-fund 2>&1 | tail -3 → npm ci": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma cd gozster >/dev/null 2>&1 && npm test → npm test": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma Push-Location gozster; npx vitest run src/__tests__/adherencia.spec.ts; Pop-Location → npx vitest <archivo>": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma ninguna firma fantasma ($m, $_, $j, $lastexitcode, ',', 'break', '-u') sale como principal": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tokenizador sin firmas fantasma GOZS-1141: no 'null' signature and Push-Location counts as cd prefix": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: ships embebidos isShipCmd detecta invocaciones reales (también embebidas) y excluye --help, lecturas y menciones": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: ships embebidos analyzeDeep cuenta ships como pares pre/post (embebidos incluidos, sin --help ni bloqueados), por runtime/modelo y SessionStart": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: ships embebidos posibles literales: descontinuado para shell (0 aunque el comando principal sea una búsqueda)": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: repeatedBlockSessions >= 3 3 bloqueos de la misma regla en una sesión cuentan; 2 no": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tiempo por tramo, impacto si se promueve y layers_ms de los sellos tiempo por tramo: un compuesto `git status && npm test` reparte su duración según la mediana de cada firma sola (no todo a git status)": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tiempo por tramo, impacto si se promueve y layers_ms de los sellos impacto si se promueve: cuenta llamadas pre nuevas por regla, sin las ya bloqueadas por enforce ni los post, una vez por llamada": "passed",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts::GOZS-1130: tiempo por tramo, impacto si se promueve y layers_ms de los sellos layers_ms: p50/total por capa de los sellos de la ventana; fuera de ventana o sin layers_ms no cuentan": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-05T14:14:42.009Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/telemetry-deep-v22.spec.ts (24 tests) 400ms\n\n Test Files  1 passed (1)\n      Tests  24 passed (24)\n   Start at  11:14:40\n   Duration  960ms (transform 138ms, setup 0ms, collect 197ms, tests 400ms, environment 0ms, prepare 124ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-cd-redirect-push-location-mxahurl0.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/telemetry-deep-v22.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-cd-redirect-push-location-mxahurl0.json\n",
+  "files_touched": [
+    "harness-kit/core/lib/telemetry-deep.mjs",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts",
+    "harness/experience/GOZS-1141.jsonl"
+  ],
+  "in_scope_files": [
+    "harness-kit/core/lib/telemetry-deep.mjs",
+    "harness-kit/tests/telemetry-deep-v22.spec.ts",
+    "harness/experience/GOZS-1141.jsonl"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
