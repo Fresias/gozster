@@ -1,0 +1,20 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mxav8097",
+  "probe_cmd": "node harness-kit/core/scripts/harness-propose.mjs --check-debt && npx vitest run harness-kit/tests/render.spec.ts tests/harness-guard.test.ts",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 224,
+  "tests": {},
+  "target_components": [],
+  "timestamp": "2026-12-05T20:28:51.859Z",
+  "stdout_preview": "[harness-propose] Lecciones totales: 536, sin procesar: 39 (límite: 5)\n",
+  "stderr_preview": "[harness-propose ERROR] Deuda de arnés excedida: 39 lecciones sin procesar (GOZS-1010, GOZS-1020, GOZS-1023, GOZS-1028, GOZS-1029, GOZS-1034, GOZS-1036, GOZS-1037, GOZS-1038, GOZS-1039, GOZS-1040, GOZS-1042, GOZS-1089, GOZS-1091, GOZS-1125, GOZS-1129, GOZS-1131, GOZS-1136, GOZS-1137, GOZS-1138, GOZS-1140, GOZS-1141, GOZS-1142, GOZS-1143, GOZS-769, GOZS-972, GOZS-974, GOZS-980, GOZS-983, GOZS-986, GOZS-987, GOZS-988, GOZS-989, GOZS-990, GOZS-992, GOZS-993, GOZS-994, GOZS-995). Abrir un PR chore/<#>-harness-debt-consolidacion con etiqueta harness-authorized (PM).\n",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
