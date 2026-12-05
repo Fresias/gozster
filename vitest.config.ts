@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 
@@ -55,7 +56,9 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:9",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-anon-key",
     },
-    maxWorkers: 4,
+    // GOZS-547: 4 workers avoided onTaskUpdate RPC timeouts. GOZS-1131: 8 on machines with >= 10 cores
+    // (full suite 167 s -> 100 s on 16 cores, no timeouts); 4-core CI runners stay at 4.
+    maxWorkers: Math.min(8, Math.max(4, os.availableParallelism() - 2)),
     testTimeout: 30000,
     hookTimeout: 120000,
     teardownTimeout: 60000,
