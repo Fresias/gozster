@@ -9,7 +9,7 @@ import { evaluateRules } from "../core/guard/guard-core.mjs";
 // @ts-expect-error - mjs module
 import { normalize } from "../core/guard/normalize.mjs";
 // @ts-expect-error - mjs module
-import { allowedLocalBaseRefs, evaluateAuthorization, evaluateMerge, fetchPrFiles, isHarnessPath, issueFromBranch, parseSealBlock, resolveLocalBaseRef } from "../core/scripts/harness-merge-check.mjs";
+import { allowedLocalBaseRefs, evaluateAuthorization, evaluateMerge, fetchPrFiles, isHarnessPath, issueFromBranch, main as mergeCheckMain, parseSealBlock, resolveLocalBaseRef } from "../core/scripts/harness-merge-check.mjs";
 // @ts-expect-error - mjs module
 import { evaluateCandidates, hashReport, CONTRAST_VERSION } from "../core/scripts/harness-contrast.mjs";
 // @ts-expect-error - mjs module
@@ -164,6 +164,89 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
   it("GIVEN un PR sin la lección del issue THEN bloqueado (learner obligatorio)", () => {
     const r = evaluateMerge({ pr: { ...base, files: [{ path: "src/a.ts" }] }, project, lessonText: null });
     expect(r.errors.join()).toContain("learn:");
+  });
+
+  describe("GOZS-1136: cambio de gate en harness/project.json", () => {
+    const GATE_ERR = "seal: gate command differs from harness/project.json.";
+    const newGate = "npm run typecheck && npm test";
+    const newSeal = `<!-- harness-seal: ${JSON.stringify({ head, fingerprint: "0123456789abcdef", gate: newGate, worktree_clean: true })} -->`;
+    const gatePr = {
+      ...base,
+      headRefName: "chore/12-harness-gate",
+      body: `Resumen\n\n${newSeal}`,
+      files: [{ path: "harness/project.json" }, { path: "harness/experience/PROJ-12.jsonl" }],
+      labels: [{ name: "harness-authorized" }],
+    };
+
+    it("GIVEN sello del gate nuevo == gate del head y label de Fresias THEN sin error de gate y con warning", () => {
+      const r = evaluateMerge({ pr: gatePr, project, lessonText: lesson, events: ownerAuthEvents, headGate: newGate });
+      expect(r.errors).not.toContain(GATE_ERR);
+      expect(r.authorized_by).toBe("Fresias");
+      expect(r.warnings).toEqual([`seal: gate change accepted (base "npm test" → head "${newGate}")`]);
+    });
+
+    it.each([
+      ["sin label", [], []],
+      ["label de AgentsMultica", [{ name: "harness-authorized" }], [{ event: "labeled", label: "harness-authorized", actor: "AgentsMultica", created_at: "2026-11-16T00:00:00Z" }]],
+    ])("GIVEN %s THEN falla por authz y conserva el error de gate", (_n, labels, events) => {
+      const r = evaluateMerge({ pr: { ...gatePr, labels }, project, lessonText: lesson, events, headGate: newGate });
+      expect(r.errors.some((e: string) => e.startsWith("authz:"))).toBe(true);
+      expect(r.errors).toContain(GATE_ERR);
+      expect(r.warnings).toEqual([]);
+    });
+
+    it("GIVEN sello con gate distinto al del head y al de la base THEN error de gate actual", () => {
+      const r = evaluateMerge({ pr: gatePr, project, lessonText: lesson, events: ownerAuthEvents, headGate: "npm run build" });
+      expect(r.errors).toContain(GATE_ERR);
+      expect(r.warnings).toEqual([]);
+    });
+
+    it("GIVEN un PR que no toca harness/project.json con sello de otro gate THEN error de gate actual", () => {
+      const r = evaluateMerge({ pr: { ...base, body: `Resumen\n\n${newSeal}` }, project, lessonText: lesson, headGate: newGate });
+      expect(r.errors).toContain(GATE_ERR);
+    });
+
+    it("GIVEN el head no legible (headGate null) THEN falla cerrado con el error actual", () => {
+      const r = evaluateMerge({ pr: gatePr, project, lessonText: lesson, events: ownerAuthEvents, headGate: null });
+      expect(r.errors).toContain(GATE_ERR);
+    });
+
+    it.each([
+      ["head legible", (raw: string) => raw, false],
+      ["head no legible", () => { throw new Error("404"); }, true],
+    ])("GIVEN main() con %s THEN lee el gate del head como dato vía gh api (fail-closed)", (_n, contentsFn, expectGateErr) => {
+      const realProject = JSON.parse(readFileSync(path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".."), "harness", "project.json"), "utf8"));
+      const headProject = JSON.stringify({ ...realProject, gate: newGate });
+      const pr = {
+        number: 99, headRefName: "chore/1136-harness-x", headRefOid: head, baseRefName: "main", isCrossRepository: false,
+        body: `Resumen\n\n${newSeal}`, changedFiles: 2, labels: [{ name: "harness-authorized" }], state: "OPEN", mergedAt: null,
+      };
+      const calls: string[] = [];
+      const runGh = (args: string[]) => {
+        const a = args.join(" ");
+        calls.push(a);
+        if (args[0] === "pr") return JSON.stringify(pr);
+        if (a.includes("/pulls/99/files")) return JSON.stringify([{ filename: "harness/project.json" }, { filename: "harness/experience/GOZS-1136.jsonl" }]);
+        if (a.includes("contents/harness/project.json?ref=")) return contentsFn(headProject);
+        if (a.includes("/issues/99/events")) return JSON.stringify(ownerAuthEvents);
+        throw new Error("404");
+      };
+      const origExit = process.exit;
+      const origOut = process.stdout.write.bind(process.stdout);
+      let out = "";
+      (process as any).exit = (c: number) => { throw new Error(`exit:${c}`); };
+      (process.stdout as any).write = (s: string) => { out += s; return true; };
+      try {
+        expect(() => mergeCheckMain(["99", "--json"], { runGh })).toThrow("exit:1");
+      } finally {
+        (process as any).exit = origExit;
+        (process.stdout as any).write = origOut;
+      }
+      const res = JSON.parse(out);
+      expect(calls.some((c) => c.includes(`contents/harness/project.json?ref=${head}`))).toBe(true);
+      expect(res.errors.includes(GATE_ERR)).toBe(expectGateErr);
+      expect(res.warnings.length).toBe(expectGateErr ? 0 : 1);
+    });
   });
 
   describe("GOZS-773: promoción develop → main", () => {
