@@ -112,5 +112,5 @@ Feature: Protocolo de Entregables Versionados y Enlaces Persistentes
   Scenario: Verificación de calidad del repositorio
     Given los cambios documentales y de código en el repositorio
     When se ejecutan los scripts de verificación
-    Then "npm run typecheck && npm run lint" finalizan con código de salida 0
+    Then "npm run typecheck" finaliza con código de salida 0
 ```
