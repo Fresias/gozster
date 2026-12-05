@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { analyzeDeep, classifyComparableBlock, classifyMulticaCall, commandSignature, compareDeepReports, family, isComparableBlock, LEGACY_CMD_MAX, looksLiteral, mainOf, runDeepDive } from "../core/lib/telemetry-deep.mjs";
 // @ts-expect-error - mjs module
 import { summarize } from "../core/scripts/harness-telemetry.mjs";
+// @ts-expect-error - mjs module
+import { evaluateRules } from "../core/guard/guard-core.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
@@ -524,6 +526,40 @@ describe("GOZS-804 C: classifyComparableBlock con comandos colapsados", () => {
 
   it("GIVEN un merge sin create THEN sigue siendo prSealLiterals", () => {
     expect(block("gh pr merge 5 --squash gh pr view 5")).toEqual({ comparable: false, reason: "prSealLiterals" });
+  });
+});
+
+describe("GOZS-1168: C4 excluye las reglas nuevas del guard pre-L-003", () => {
+  it("GIVEN bloqueos de git.clean-nondry, shell.credential-leak y read.sensitive de credenciales THEN van a excluded.newRules", () => {
+    const ts = (s: number) => new Date(Date.UTC(2026, 11, 5, 12, 0, s)).toISOString();
+    const base = { v: 3, session: "s-1168", runtime: "claude-code", phase: "pre", decision: "block" };
+    // El ruleId sale del guard real: si `git clean -x` se cubriera ampliando git.clean-force, este test falla.
+    const ev = (s: number, kind: "shell" | "read", cmd: string) => {
+      const call = kind === "shell" ? { kind, command: cmd } : { kind, filePath: cmd };
+      const rule = evaluateRules(call, { repoRoot: process.cwd() }).ruleId;
+      return { ...base, ts: ts(s), kind, tool: kind === "shell" ? "Bash" : "Read", rule, cmd, id: `e${s}` };
+    };
+    const evs = [
+      ev(1, "shell", "git clean -x"),
+      ev(2, "shell", "cat ~/.ssh/id_rsa"),
+      ev(3, "read", "/home/u/.aws/credentials"),
+      ev(4, "read", "C:\\Users\\u\\.supabase\\access-token"),
+      // Comparables: variante previa de read.sensitive y git.clean-force (ya existían en la línea base).
+      ev(5, "read", "certs/server.pem"),
+      ev(6, "shell", "git clean -fd"),
+    ];
+    expect(evs.map((e) => e.rule)).toEqual([
+      "git.clean-nondry",
+      "shell.credential-leak",
+      "read.sensitive",
+      "read.sensitive",
+      "read.sensitive",
+      "git.clean-force",
+    ]);
+    const deep = analyzeDeep(evs, { ledgerPath: null });
+    expect(deep.json.comparableBlocks.rawTotal).toBe(6);
+    expect(deep.json.comparableBlocks.total).toBe(2);
+    expect(deep.json.comparableBlocks.excluded.newRules).toBe(4);
   });
 });
 

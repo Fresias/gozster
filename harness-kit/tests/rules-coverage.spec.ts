@@ -94,6 +94,7 @@ const coverage: Record<string, Record<string, unknown>> = {
   "git.force-push": { kind: "shell", command: "git push --force origin main" },
   "git.reset-hard": { kind: "shell", command: "git reset --hard HEAD~1" },
   "git.clean-force": { kind: "shell", command: "git clean -fd" },
+  "git.clean-nondry": { kind: "shell", command: "git clean -d" },
   "git.checkout-all": { kind: "shell", command: "git checkout -- ." },
   "git.restore-all": { kind: "shell", command: "git restore ." },
   "git.branch-force-delete": { kind: "shell", command: "git branch -D feature/x" },
@@ -458,6 +459,23 @@ describe("GOZS-1166: rutas de credenciales del usuario (~/.ssh, gh, supabase, aw
     }
     for (const filePath of ["src/lib/ssh.ts", "supabase/config.toml", "docs/netrc.md", "harness/.sshx"]) {
       expect(evaluateRules({ kind: "read", filePath }, { repoRoot }).ruleId, filePath).not.toBe("read.sensitive");
+    }
+  });
+});
+
+describe("GOZS-1160: git.clean-nondry bloquea todo git clean que no sea dry-run", () => {
+  it("GIVEN git clean sin -n/--dry-run THEN git.clean-nondry (o git.clean-force con -f)", () => {
+    for (const command of ["git clean -x", "git clean -d", "git clean -X", "git -C repo clean -d", "git clean", "git clean -i"]) {
+      expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).toBe("git.clean-nondry");
+    }
+    expect(evaluateRules({ kind: "shell", command: "git clean -fd" }, { repoRoot }).ruleId).toBe("git.clean-force");
+  });
+
+  it("GIVEN git clean -n / --dry-run THEN no dispara", () => {
+    for (const command of ["git clean -n", "git clean --dry-run", "git clean -nd", "git clean -dn -x", "git clean -n && git status"]) {
+      const ruleId = evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId;
+      expect(ruleId, command).not.toBe("git.clean-nondry");
+      expect(ruleId, command).not.toBe("git.clean-force");
     }
   });
 });

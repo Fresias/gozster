@@ -72,6 +72,12 @@
     "message": "git clean -f is forbidden (deletes untracked files)."
   },
   {
+    "id": "git.clean-nondry",
+    "target": "shell",
+    "description": "git clean without -n/--dry-run is forbidden",
+    "message": "git clean without -n/--dry-run is forbidden (deletes untracked files). Run `git clean -n` to preview."
+  },
+  {
     "id": "git.checkout-all",
     "target": "shell",
     "description": "git checkout -- . is forbidden",

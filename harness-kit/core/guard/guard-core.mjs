@@ -3195,6 +3195,15 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
       reason: "git clean -f is forbidden (deletes untracked files).",
     };
   }
+  // GOZS-1160: any other git clean that is not a dry run (-n / --dry-run).
+  const cleanArgs = cmd.match(/git(?:\s+-C\s+[^\s]+)?\s+clean\b([^;&|]*)/i);
+  if (cleanArgs && !/(^|\s)(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(\s|$)/.test(cleanArgs[1])) {
+    return {
+      allowed: false,
+      ruleId: "git.clean-nondry",
+      reason: "git clean without -n/--dry-run is forbidden (deletes untracked files). Run `git clean -n` to preview.",
+    };
+  }
   if (/git\s+checkout\s+--\s+\./i.test(cmd)) {
     return {
       allowed: false,
