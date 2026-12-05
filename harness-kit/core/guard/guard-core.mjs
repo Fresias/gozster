@@ -1535,7 +1535,7 @@ function stripHeredocBodies(cmd) {
 }
 
 const RUNS_A_FILE_RE =
-  /(^|[\s;&|(])(bash|sh|zsh|dash|ksh|source|\.|node|python3?|py|pwsh|powershell|deno|bun|perl|ruby|iex|Invoke-Expression)\s+[^\s-]|(^|[\s;&|(])\.[/\\]\S/i;
+  /(^|[\s;&|(])(bash|sh|zsh|dash|ksh|source|\.|node|python3?|py|pwsh|powershell|deno|bun|perl|ruby|iex|Invoke-Expression)\s+[^\s-]|(^|[\s;&|(])\.[/\\]\S|(^|[\s;&|(])(xargs|make|npm|npx|pnpm|yarn|eval)(\s|$)/i;
 
 /**
  * GOZS-1143 (caveat 7c): text the git rules (`git.force-push`, `git.repo-rewire`) evaluate. The body of a quoted data

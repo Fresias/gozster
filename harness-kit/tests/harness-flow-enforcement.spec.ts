@@ -1930,7 +1930,7 @@ process.stdout.write("");
       it("GIVEN gh api --paginate concatena páginas [...][...] WHEN fetchPrFiles THEN devuelve todos los archivos como { path }; sin changedFiles falla", () => {
         const paths = manyPaths(150);
         const runGh = (args: string[]) => {
-          expect(args).toEqual(["api", "--paginate", "repos/{owner}/{repo}/pulls/594/files?per_page=100"]);
+          expect(args).toEqual(["api", "--paginate", "repos/{owner}/{repo}/pulls/594/files?per_page=100", "--jq", "map({filename})"]);
           return twoPages(paths);
         };
         const files = fetchPrFiles(runGh, 594, 150);

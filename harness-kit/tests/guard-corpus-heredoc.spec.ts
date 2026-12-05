@@ -162,6 +162,9 @@ describe("GOZS-1143: heredoc de datos con texto de git (caveat 7c) y mensaje de 
       `cat > x.sh <<'EOF'\n${body}\nEOF\nchmod +x x.sh && ./x.sh`,
       `cat > x.py <<'EOF'\n${body}\nEOF\npython x.py`,
       `cat > x.js <<'EOF'\n${body}\nEOF\nnode x.js`,
+      `cat <<'EOF' | xargs -I{} sh -c "{}"\n${body}\nEOF`,
+      `cat > Makefile <<'EOF'\nx:\n\t${body}\nEOF\nmake x`,
+      `cat > package.json <<'EOF'\n{"scripts":{"x":"${body}"}}\nEOF\nnpm run x`,
     ]) {
       const res = guard(cmd);
       expect(res.allowed, cmd).toBe(false);
