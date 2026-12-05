@@ -42,6 +42,9 @@ Usa los wrappers acotados en `harness-kit/adapters/multica/scripts/` en lugar de
 - **Disciplina de comentarios:** si un wakeup no requiere acción (acks, gracias, ecos), termina sin comentar ni @mencionar. Entrega el hand-off una sola vez (la cola nativa encola sin pérdida de tareas).
 - **Estados terminales:** máximo 2 reintentos → pasar a `blocked` con evidencia. Esperas solo por wakeup condicional (`--until-pr checks`, `--until-children-done`, `--until-status`); prohibido `sleep`, polling o menciones repetidas.
 
+## Gate intermedio (sin sello)
+- `bash harness-kit/core/scripts/harness-gate.sh --quick`: corre `gate_quick` de `harness/project.json` (typecheck + `vitest --changed` contra la base). No escribe el sello: antes del PR, `harness-ship` corre el gate completo.
+
 ## Abrir o actualizar una PR
 - **Una sola llamada:** `node harness-kit/core/scripts/harness-ship.mjs --lesson "<qué debe saber el próximo agente>" --title "<título>" --body-file <ruta fuera del repo> [--base <rama>] [--draft] [--issue GOZS-n]` (`--base` usa `default_base_branch` de `harness/project.json` o `main`; usar `--base main` para promociones `develop` → `main` y cambios de harness).
 - Desde un checkout `agent/*` de Multica, `--issue GOZS-n` crea `<tipo>/<n>-<slug>` con `git checkout -b` (tipo y slug del `--title`); nunca `git branch -m` (`git.repo-rewire`).

@@ -73,7 +73,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 - **Quiet git:** `git diff --stat`, `git status -s`.
 
 ## Test & Gate Workflow
-- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`); quick, no seal: `harness-gate.sh --quick`.
+- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`).
 - **Zero stale claims:** Never skip tests, mark `.skip`/`.todo`, or relax assertions.
 
 # Multica CLI Guidance
