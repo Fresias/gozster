@@ -6,12 +6,16 @@
 //   task that cannot be fixed does not loop forever: harness-ship's gate still blocks the PR).
 // - The full build stays in the harness-ship gate. Fail-open on its own errors (no git, no node_modules).
 //
-// Usage (hook): node harness-kit/core/scripts/harness-stop-tests.mjs   (stdin = hook payload, ignored)
+// - Each real run is recorded as its own telemetry event (phase "stop-tests") so the aggregators keep it out of
+//   session duration, TTFE and C4 (L-003).
+//
+// Usage (hook): node harness-kit/core/scripts/harness-stop-tests.mjs   (stdin = hook payload: session_id, hook_event_name)
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordStopTests } from "../guard/telemetry.mjs";
 
 const CODE = /\.(?:[cm]?[jt]sx?)$/;
 const BASES = ["origin/develop", "origin/main"];
@@ -63,7 +67,15 @@ function realRunTests(root, files) {
 }
 
 /** Returns the hook exit code: 0 lets the task end, 2 sends the agent back with `stderr`. */
-export function main({ cwd = process.cwd(), git = realGit(cwd), runTests = realRunTests, stderr = (s) => process.stderr.write(s) } = {}) {
+export function main({
+  cwd = process.cwd(),
+  git = realGit(cwd),
+  runTests = realRunTests,
+  stderr = (s) => process.stderr.write(s),
+  payload = {},
+  record = recordStopTests,
+  now = Date.now,
+} = {}) {
   let root, files, cacheFile;
   try {
     root = git(["rev-parse", "--show-toplevel"]);
@@ -82,7 +94,16 @@ export function main({ cwd = process.cwd(), git = realGit(cwd), runTests = realR
   }
   if (last.key === key) return 0;
 
+  const started = now();
   const { status, output } = runTests(root, files);
+  record(root, {
+    runtime: "claude-code",
+    session: payload.session_id,
+    hook: payload.hook_event_name || "Stop",
+    files: files.length,
+    durationMs: now() - started,
+    blocked: status !== 0,
+  });
   try {
     writeFileSync(cacheFile, JSON.stringify({ key, ok: status === 0 }) + "\n");
   } catch {
@@ -98,5 +119,11 @@ export function main({ cwd = process.cwd(), git = realGit(cwd), runTests = realR
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exit(main());
+  let payload = {};
+  try {
+    payload = process.stdin.isTTY ? {} : JSON.parse(readFileSync(0, "utf8") || "{}");
+  } catch {
+    // No or invalid payload: run without session id.
+  }
+  process.exit(main({ payload }));
 }

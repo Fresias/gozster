@@ -94,7 +94,7 @@ process.stdin.on("end", () => {
     const script = repo && (installed && existsSync(installed) ? installed : path.join(repo, STOP_TESTS));
     const projectDir = process.env.CLAUDE_PROJECT_DIR || "";
     if (!script || !existsSync(script) || (projectDir && same(projectDir, repo))) process.exit(0);
-    const res = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8" });
+    const res = spawnSync(process.execPath, [script], { cwd: repo, input: raw, encoding: "utf8" });
     if (res.status === 2) process.stderr.write(res.stderr || "");
     process.exit(res.status === 2 ? 2 : 0);
   }

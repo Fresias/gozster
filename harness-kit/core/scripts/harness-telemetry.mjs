@@ -57,6 +57,9 @@ export function sessionStartEvents(events, options = {}) {
   };
 }
 
+/** Hook events that are not agent actions: out of the action stream, duration, TTFE and C4 (GOZS-1130, GOZS-1162). */
+export const NON_ACTION_PHASES = new Set(["session-start", "stop-tests"]);
+
 export function isExcludedEvent(e) {
   if (!e || typeof e !== "object") return true;
   // GOZS-1130: calibration runs (HARNESS_CALIB=1 marks `calib: true`) are left out like canaries.
@@ -95,8 +98,8 @@ export function filterEvents(events, options = {}) {
 
   const inWindow = list.filter((e) => {
     if (isExcludedEvent(e)) return false;
-    // GOZS-1130: SessionStart deliveries are not tool calls (see sessionStartEvents()).
-    if (e.phase === "session-start") return false;
+    // GOZS-1130 / GOZS-1162: SessionStart deliveries and Stop-hook test runs are not tool calls.
+    if (NON_ACTION_PHASES.has(e.phase)) return false;
     if (sinceMs !== null || untilMs !== null) {
       const ts = Date.parse(e?.ts);
       if (!Number.isFinite(ts)) return false;

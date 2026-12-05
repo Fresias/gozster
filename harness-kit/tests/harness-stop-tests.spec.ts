@@ -3,9 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error - mjs module
 import { main } from "../core/scripts/harness-stop-tests.mjs";
+// @ts-expect-error - mjs module
+import { recordStopTests } from "../core/guard/telemetry.mjs";
+// @ts-expect-error - mjs module
+import { filterEvents, parseJsonl } from "../core/scripts/harness-telemetry.mjs";
 
 // GOZS-1162: hook Stop/TaskCompleted que corre solo los specs afectados y bloquea con exit 2.
 
@@ -13,6 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const dirs: string[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -31,15 +36,20 @@ function repo(): string {
 function run(root: string, status: number) {
   const calls: string[][] = [];
   const errors: string[] = [];
+  const records: Record<string, unknown>[] = [];
+  let clock = 1000;
   const code = main({
     cwd: root,
+    payload: { session_id: "s-1", hook_event_name: "TaskCompleted" },
+    record: (_root: string, info: Record<string, unknown>) => records.push(info),
+    now: () => (clock += 250),
     runTests: (_root: string, files: string[]) => {
       calls.push(files);
       return { status, output: status ? "FAIL a.spec.ts > suma\nAssertionError: expected 2 to be 3" : "ok" };
     },
     stderr: (s: string) => errors.push(s),
   });
-  return { code, calls, stderr: errors.join("") };
+  return { code, calls, records, stderr: errors.join("") };
 }
 
 describe("GOZS-1162: harness-stop-tests", () => {
@@ -73,6 +83,27 @@ describe("GOZS-1162: harness-stop-tests", () => {
     expect(run(root, 1)).toMatchObject({ code: 0, calls: [] });
     writeFileSync(path.join(root, "a.ts"), "export const a = 3;\n");
     expect(run(root, 1)).toMatchObject({ code: 2, calls: [["a.ts"]] });
+  });
+
+  it("GIVEN una corrida real THEN registra un evento propio con sesión, hook, duración y bloqueo; los saltos no registran", () => {
+    const root = repo();
+    writeFileSync(path.join(root, "a.ts"), "export const a = 2;\n");
+    expect(run(root, 1).records).toEqual([
+      { runtime: "claude-code", session: "s-1", hook: "TaskCompleted", files: 1, durationMs: 250, blocked: true },
+    ]);
+    expect(run(root, 1).records).toEqual([]);
+  });
+
+  it("GIVEN eventos stop-tests en events.jsonl THEN quedan fuera del stream de acciones (duración, TTFE y C4)", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "harness-stop-tel-"));
+    dirs.push(dir);
+    const now = new Date("2026-12-05T12:00:00Z");
+    vi.stubEnv("HARNESS_TELEMETRY", "1");
+    recordStopTests("", { runtime: "claude-code", session: "s-1", hook: "Stop", files: 2, durationMs: 9000, blocked: false, dir, now });
+    const events = parseJsonl(readFileSync(path.join(dir, "events.jsonl"), "utf8"));
+    expect(events).toMatchObject([{ phase: "stop-tests", kind: "session", tool: "Stop", session: "s-1", duration_ms: 9000, blocked: false }]);
+    const action = { ...events[0], phase: "pre", kind: "shell", tool: "Bash" };
+    expect(filterEvents([...events, action])).toEqual([action]);
   });
 
   it("GIVEN un directorio fuera de git THEN fail-open (exit 0)", () => {
