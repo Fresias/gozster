@@ -54,6 +54,7 @@ import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 type EjercicioConfig = LiveWorkoutSession["ejercicios"][number];
 
@@ -124,7 +125,7 @@ describe("GOZS-1103 · C-N1 Tooltip1RM touch target >= 48×48 px en pointer: coa
 });
 
 describe("GOZS-1103 · C-N1 reglas @media (pointer: coarse) >= 48×48 px en athlete-v7.css", () => {
-  const css = fs.readFileSync(path.join(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"), "utf-8");
+  const css = leerCssAthleteV7();
   const bloque = css.slice(css.indexOf("/* GOZS-1096 C3"));
   const media = bloque.slice(bloque.indexOf("@media (pointer: coarse)"));
 

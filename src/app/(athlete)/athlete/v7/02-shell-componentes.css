@@ -1,0 +1,564 @@
+/* ===== Shell ===== */
+.theme-athlete[data-v7] .a-ahead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-logo {
+  height: 19px;
+  width: auto;
+}
+
+.theme-athlete[data-v7] .a-net-wrap {
+  margin-left: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.theme-athlete[data-v7] .a-net-btn {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--a-fg);
+  cursor: pointer;
+  flex: none;
+  border-radius: 12px;
+}
+
+.theme-athlete[data-v7] .a-net-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--a-ok-ic);
+  display: block;
+}
+
+.theme-athlete[data-v7] .a-net-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 276px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--a-surface);
+  color: var(--a-fg);
+  border: 1px solid var(--a-line);
+  box-shadow: var(--a-elev-3);
+  z-index: 40;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+
+.theme-athlete[data-v7] .a-net-pop-row {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.theme-athlete[data-v7] .a-net-pop-ic {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+}
+
+.theme-athlete[data-v7] .a-net-pop-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--a-ok-ic);
+  display: block;
+}
+
+.theme-athlete[data-v7] .a-net {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  min-height: 32px;
+  border-radius: 999px;
+  background: var(--a-ok-bg);
+  color: var(--a-ok-fg);
+  border: 1px solid var(--a-line);
+  white-space: nowrap;
+  max-width: 58%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theme-athlete[data-v7] .a-net i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--a-ok-fg);
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-net.a-off {
+  border: 1px dashed var(--a-warn-line);
+  background: var(--a-warn-bg);
+  color: var(--a-warn-fg);
+}
+
+.theme-athlete[data-v7] .a-net.a-off i {
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
+.theme-athlete[data-v7] .a-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-bnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--a-surface);
+  background: color-mix(in srgb, var(--a-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--a-line);
+  padding: 6px 6px calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 4;
+  box-shadow: 0 -1px 0 var(--a-line), var(--a-elev-2);
+}
+
+@media (min-width: 28.0625rem) {
+  .theme-athlete[data-v7] .a-bnav {
+    border-inline: 1px solid var(--a-line);
+    border-top-left-radius: 18px;
+    border-top-right-radius: 18px;
+  }
+}
+
+.theme-athlete[data-v7] .a-bnav button,
+.theme-athlete[data-v7] .a-bnav a {
+  min-height: 58px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--a-fg-2);
+  border-radius: 14px;
+  font: 500 12px var(--a-f-sans), "Geist", system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.theme-athlete[data-v7] .a-bnav .a-ni {
+  width: 54px;
+  height: 30px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  transition: background-color var(--md-sys-motion-effects-default),
+    color var(--md-sys-motion-effects-default),
+    transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-bnav [aria-current] {
+  color: var(--a-fg);
+  font-weight: 700;
+}
+
+.theme-athlete[data-v7] .a-bnav [aria-current] .a-ni {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] .a-fab {
+  position: fixed;
+  right: max(16px, calc((100vw - 28rem) / 2 + 16px));
+  bottom: 98px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--a-primary);
+  color: var(--a-on-primary);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--a-elev-3);
+  z-index: 4;
+}
+
+.theme-athlete[data-v7] .a-fab b {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--a-bad);
+  color: #FFFFFF;
+  font: 700 11px var(--a-f-sans), "Geist", system-ui, sans-serif;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--a-bg);
+}
+
+.theme-athlete[data-v7] .a-app.a-has-rest .a-fab {
+  display: none;
+}
+
+/* ===== Componentes ===== */
+.theme-athlete[data-v7] .a-card {
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  border-radius: var(--md-sys-shape-corner-large);
+  box-shadow: var(--a-elev-1);
+}
+
+.theme-athlete[data-v7] .a-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  min-height: 64px;
+  color: var(--a-fg);
+}
+
+/* GOZS-939/952: el long-press en la fila no debe abrir el menú/selección nativos (iOS/Android),
+   tampoco sobre sus nodos internos (<b>, <small>, <span>) ni entre filas de una superserie.
+   Sin touch-action: el scroll vertical táctil queda intacto. */
+.theme-athlete[data-v7] button.a-row,
+.theme-athlete[data-v7] button.a-row *,
+.theme-athlete[data-v7] .a-ss-timeline {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* GOZS-952: mientras el dedo sigue apoyado tras abrirse la vista previa, nada es seleccionable
+   (la card se monta bajo el dedo y el long-press nativo del SO llega a los ~500 ms). */
+html.a-lp-activo,
+html.a-lp-activo * {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+.theme-athlete[data-v7] .a-row.a-next {
+  border: 2px solid var(--a-sel-line);
+  padding: 11px 13px;
+  background: var(--a-sel-soft);
+  box-shadow: var(--a-elev-2);
+}
+
+.theme-athlete[data-v7] .a-num {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-surface-2);
+  color: var(--a-fg);
+  display: grid;
+  place-items: center;
+  font: 700 13px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  flex: none;
+  z-index: 1;
+  transition: background-color var(--md-sys-motion-effects-default),
+    color var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-num.a-active,
+.theme-athlete[data-v7] .a-num.a-done,
+.theme-athlete[data-v7] .a-row.a-next .a-num {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] .a-rt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.theme-athlete[data-v7] .a-rt small {
+  color: var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--a-surface-2);
+  color: var(--a-fg);
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.theme-athlete[data-v7] .a-chip.a-ink {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] .a-chip.a-ok {
+  background: var(--a-ok-bg);
+  color: var(--a-ok-fg);
+}
+
+.theme-athlete[data-v7] .a-chip.a-line {
+  background: transparent;
+  border-color: var(--a-line-strong);
+}
+
+.theme-athlete[data-v7] .a-chip.a-ss {
+  background: var(--a-chip-ss-bg);
+  color: var(--a-chip-ss-fg);
+}
+
+.theme-athlete[data-v7] .a-chip.a-ap {
+  background: var(--a-chip-ap-bg);
+  color: var(--a-chip-ap-fg);
+  border-color: var(--a-chip-ap-line);
+  border-style: dashed;
+}
+
+.theme-athlete[data-v7] .a-chip.a-bad {
+  background: var(--a-bad-soft);
+  color: var(--a-bad-fg);
+}
+
+.theme-athlete[data-v7] .a-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.theme-athlete[data-v7] .a-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-dots i.a-on {
+  background: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  border-radius: var(--md-sys-shape-corner-small);
+  border: 0;
+  background: var(--a-primary);
+  color: var(--a-on-primary);
+  padding: 0 18px;
+  font: 600 1rem/1.2 var(--a-f-sans), "Geist", system-ui, sans-serif;
+}
+
+.theme-athlete[data-v7] .a-btn.a-gym {
+  min-height: 56px;
+}
+
+.theme-athlete[data-v7] .a-btn.a-pill {
+  border-radius: var(--md-sys-shape-corner-full);
+}
+
+.theme-athlete[data-v7] .a-btn[data-just-logged="true"] {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+  pointer-events: none;
+}
+
+.theme-athlete[data-v7] .a-btn[disabled] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.theme-athlete[data-v7] .a-btn.a-ghost {
+  background: transparent;
+  color: var(--a-fg);
+  border: 1.5px solid var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-btn.a-soft {
+  background: var(--a-surface-2);
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-btn.a-danger {
+  background: var(--a-bad);
+  color: var(--a-on-bad);
+}
+
+.theme-athlete[data-v7] .a-btn.a-hbtn {
+  background: var(--a-hero-btn);
+  color: var(--a-on-hero-btn);
+}
+
+.theme-athlete[data-v7] .a-btn.a-hero-ghost {
+  background: transparent;
+  color: var(--a-on-hero);
+  border: 1.5px solid var(--a-hero-line);
+}
+
+.theme-athlete[data-v7] .a-link {
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 8px 4px;
+  min-height: 44px;
+  color: var(--a-link);
+  font: 600 0.875rem var(--a-f-sans), "Geist", system-ui, sans-serif;
+}
+
+.theme-athlete[data-v7] .a-info {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  border-radius: var(--md-sys-shape-corner-medium);
+  padding: 12px;
+  margin: 0;
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  background: var(--a-surface-2);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.theme-athlete[data-v7] .a-seg button {
+  min-height: 44px;
+  min-width: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 600 0.875rem/1.15 var(--a-f-sans), "Geist", system-ui, sans-serif;
+  color: var(--a-fg-2);
+  text-align: center;
+  padding: 0 6px;
+  transition: background-color var(--md-sys-motion-effects-default),
+    color var(--md-sys-motion-effects-default),
+    transform var(--md-sys-motion-spatial-fast);
+}
+
+.theme-athlete[data-v7] .a-seg.a-stack {
+  border-radius: 16px;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.theme-athlete[data-v7] .a-seg.a-stack button {
+  flex-direction: column;
+  gap: 0;
+  border-radius: 12px;
+  min-height: 52px;
+}
+
+.theme-athlete[data-v7] .a-seg [aria-pressed="true"] {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] .a-seg button small {
+  font: 600 11px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  opacity: 0.8;
+}
+
+.theme-athlete[data-v7] .a-coachmsg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  box-shadow: var(--a-elev-2);
+}
+
+.theme-athlete[data-v7] .a-coachmsg .a-av {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--a-primary);
+  color: var(--a-on-primary);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-coachmsg .a-rt b {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-athlete[data-v7] .a-coachmsg .a-rt small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theme-athlete[data-v7] .a-mini {
+  min-height: 40px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--a-primary);
+  color: var(--a-on-primary);
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 0.875rem var(--a-f-sans), "Geist", system-ui, sans-serif;
+}
+
+.theme-athlete[data-v7] .a-mini.a-ghost {
+  background: transparent;
+  color: var(--a-fg);
+  border: 1.5px solid var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-mini.a-done {
+  background: var(--a-ok-bg);
+  color: var(--a-ok-fg);
+  border: 1px solid var(--a-line);
+}
+
