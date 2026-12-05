@@ -27,6 +27,11 @@ describe("GOZS-1130: tokenizador sin firmas fantasma", () => {
     // Set-Location with flattened newlines (cd takes one argument)
     ["Set-Location gozster node harness-kit/core/scripts/harness-ship.mjs --base main", "node harness-ship.mjs"],
     ["Set-Location -Path gozster git status --short", "git status"],
+    // GOZS-1141: redirections after `cd <dir>` are not a program
+    ["cd gozster 2>/dev/null; npm ci --no-audit --no-fund 2>&1 | tail -3", "npm ci"],
+    ["cd gozster >/dev/null 2>&1 && npm test", "npm test"],
+    // GOZS-1141: Push-Location / Pop-Location wrap the real command
+    ["Push-Location gozster; npx vitest run src/__tests__/adherencia.spec.ts; Pop-Location", "npx vitest <archivo>"],
   ];
   it.each(cases)("%s → %s", (cmd, sig) => {
     expect(mainOf(cmd).main).toBe(sig);
@@ -34,6 +39,14 @@ describe("GOZS-1130: tokenizador sin firmas fantasma", () => {
 
   it("ninguna firma fantasma ($m, $_, $j, $lastexitcode, ',', 'break', '-u') sale como principal", () => {
     for (const [cmd] of cases) expect(mainOf(cmd).main).not.toMatch(/^(\$|,|break$|exit$|-u$)/);
+  });
+
+  it("GOZS-1141: no 'null' signature and Push-Location counts as cd prefix", () => {
+    const r = mainOf("cd gozster 2>/dev/null; npm ci --no-audit --no-fund");
+    expect(r.main).toBe("npm ci");
+    expect(r.sigs).not.toContain("null");
+    const ps = mainOf("Push-Location gozster; npx vitest run src/__tests__/adherencia.spec.ts; Pop-Location");
+    expect(ps.cdPrefix).toBe(true);
   });
 });
 

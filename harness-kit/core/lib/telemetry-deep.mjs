@@ -209,6 +209,8 @@ const TRIVIAL = new Set([
   "sl",
   "pushd",
   "popd",
+  "push-location",
+  "pop-location",
   "chdir",
   "echo",
   "printf",
@@ -224,7 +226,7 @@ const TRIVIAL = new Set([
   "$env",
   "(control)",
 ]);
-const CD = new Set(["cd", "set-location", "sl", "pushd", "chdir"]);
+const CD = new Set(["cd", "set-location", "sl", "pushd", "push-location", "chdir"]);
 const LIMITERS = new Set([
   "head",
   "tail",
@@ -362,7 +364,9 @@ function segSig(text, depth = 0, aliases = null) {
   if (["time", "command", "exec"].includes(p) && t.length > 1) return segSig(t.slice(1).join(" "), depth, aliases);
   // `Set-Location repo node …` (saltos de línea aplanados): cd toma un solo argumento, lo demás es otro comando.
   if (CD.has(p) && depth < 6) {
-    const skip = /^-(path|literalpath)$/i.test(t[1] || "") ? 3 : 2;
+    let skip = /^-(path|literalpath)$/i.test(t[1] || "") ? 3 : 2;
+    // `cd dir 2>/dev/null`: la redirección es del cd, no otro programa.
+    while (skip < t.length && /^\d?>|^[<>]/.test(t[skip])) skip++;
     if (t.length > skip) return segSig(t.slice(skip).join(" "), depth + 1, aliases) || p;
   }
   if (["bash", "sh", "zsh"].includes(p)) {
@@ -1075,7 +1079,7 @@ export function analyzeDeep(rawEvents, options = {}) {
       ev._chain = p.count;
       ev._cd = p.cdPrefix;
       ev._startsWithCd =
-        (p.sigs.length > 0 && CD.has(p.sigs[0])) || /^\s*(?:cd|chdir|pushd|set-location|sl)\b/i.test(ev._cmd);
+        (p.sigs.length > 0 && CD.has(p.sigs[0])) || /^\s*(?:cd|chdir|pushd|push-location|set-location|sl)\b/i.test(ev._cmd);
       ev._limited = p.limited;
       ev._hasPipe = splitTopLevel(ev._cmd).some((s) => s.piped);
       ev._views = p.views.map((v) => relOf(v));
