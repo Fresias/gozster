@@ -1,0 +1,29 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mxah3atk",
+  "probe_cmd": "npx vitest run harness-kit/tests/merge-check-freeze.spec.ts",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 4226,
+  "tests": {
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER openLedgerWindow: abierta entre after.start y start + durationDays, sin closed_at": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER GIVEN ventana abierta WHEN la PR toca harness-kit/ sin harness-exception THEN falla con freeze": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER GIVEN harness-exception de @Fresias posterior al head y línea exception: THEN pasa con advertencia": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER harness-exception sin línea exception:, anterior al head o puesta por otro actor THEN falla": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER GIVEN una PR que solo agrega harness/experience/GOZS-n.jsonl THEN pasa": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER GIVEN ventana vencida o cerrada THEN no se aplica el congelamiento": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER parseEventsText conserva los eventos de harness-exception": "failed",
+    "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER CLI: el merge-check lee el LEDGER de la base y bloquea con freeze": "failed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-05T13:53:22.052Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ❯  harness  harness-kit/tests/merge-check-freeze.spec.ts (8 tests | 8 failed) 168ms\n   × GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER > openLedgerWindow: abierta entre after.start y start + durationDays, sin closed_at 5ms\n     → (0 , openLedgerWindow) is not a function\n   × GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER > GIVEN ventana abierta WHEN la PR toca harness-kit/ sin harness-exception THEN falla con freeze 1ms\n     → (0 , evaluateFreeze) is not a function\n   × GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER > GIVEN harness-exception de @Fresias posterior al head y línea exception: THEN pasa con advertencia 0ms\n     → (0 , evaluateFreeze) is not a function\n   × GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER > harness-exception sin línea exception:, anterior al head o puesta por otro actor THEN falla 0ms\n     → (0 , evaluateFreeze) is not a functio",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/merge-check-freeze.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-baseline-mxah3bwd.json\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL   harness  harness-kit/tests/merge-check-freeze.spec.ts > GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER > openLedgerWindow: abierta entre after.start y start + durationDays, sin closed_at\nTypeError: (0 , openLedgerWindow) is not a function\n ❯ harness-kit/tests/merge-check-freeze.spec.ts:33:12\n     31| describe(\"GOZS-1138: congelamiento del arnés durante una ventana abier…\n     32|   it(\"openLedgerWindow: abierta entre after.start y start + durationDa…\n     33|     expect(openLedgerWindow(ledger(), NOW)).toEqual({ id: \"L-003\", unt…\n       |            ^\n     34|     expect(openLedgerWindow(ledger(), Date.parse(\"2026-12-13T00:00:00Z…\n     35|     expect(openLedgerWindow(ledger(), Date.parse(\"2026-12-05T23:59:59Z…\n\n⎯⎯⎯⎯⎯⎯",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}

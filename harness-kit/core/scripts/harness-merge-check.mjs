@@ -110,7 +110,7 @@ export function parseEventsText(raw) {
       actor: typeof e?.actor === "string" ? e.actor : e?.actor?.login || "",
       created_at: e?.created_at || "",
     }))
-    .filter((e) => ((e.event === "labeled" || e.event === "unlabeled") && e.label === "harness-authorized") || e.event === "head_ref_force_pushed")
+    .filter((e) => ((e.event === "labeled" || e.event === "unlabeled") && (e.label === "harness-authorized" || e.label === "harness-exception")) || e.event === "head_ref_force_pushed")
     .sort((a, b) => {
       const ta = Date.parse(a.created_at);
       const tb = Date.parse(b.created_at);
@@ -123,7 +123,7 @@ export function parseEventsText(raw) {
  * Verify that `harness-authorized` was applied by `authorizers.owner` (fail-closed).
  * Only the owner may authorize; agent accounts (e.g. AgentsMultica) are rejected.
  */
-export function evaluateAuthorization({ events, labels, authorizers, headAt = null }) {
+export function evaluateAuthorization({ events, labels, authorizers, headAt = null, label = "harness-authorized" }) {
   const warnings = [];
   const owner = authorizers && typeof authorizers.owner === "string" ? authorizers.owner.trim() : "";
   if (!owner) {
@@ -139,18 +139,18 @@ export function evaluateAuthorization({ events, labels, authorizers, headAt = nu
   const normalizedLabels = (labels || [])
     .map((l) => (typeof l === "string" ? l : l?.name))
     .filter(Boolean);
-  if (!normalizedLabels.includes("harness-authorized")) {
+  if (!normalizedLabels.includes(label)) {
     return {
       authorized: false,
       by: null,
       delegated_by: null,
-      error: `authz: missing label harness-authorized (only @${owner} can authorize)`,
+      error: `authz: missing label ${label} (only @${owner} can authorize)`,
       warnings,
     };
   }
 
   const relevant = [...(events || [])]
-    .filter((e) => e && e.label === "harness-authorized" && (e.event === "labeled" || e.event === "unlabeled"))
+    .filter((e) => e && e.label === label && (e.event === "labeled" || e.event === "unlabeled"))
     .sort((a, b) => {
       const ta = Date.parse(a.created_at);
       const tb = Date.parse(b.created_at);
@@ -509,6 +509,36 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   }
 
   return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, errors, warnings };
+}
+
+/** GOZS-1138: open measurement window = after.start <= now < start + durationDays, no closed_at. */
+export function openLedgerWindow(ledger, now = Date.now()) {
+  for (const e of ledger?.entries || []) {
+    const start = Date.parse(e?.window?.after?.start);
+    const days = Number(e?.window?.durationDays);
+    if (e?.closed_at || !Number.isFinite(start) || !(days > 0)) continue;
+    const end = start + days * 86400000;
+    if (start <= now && now < end) return { id: e.id, until: new Date(end).toISOString() };
+  }
+  return null;
+}
+
+/** GOZS-1138: harness changes are frozen during an open window unless the owner labels `harness-exception` after the head. */
+export function evaluateFreeze({ pr, project, ledger, events, now = Date.now() }) {
+  const win = openLedgerWindow(ledger, now);
+  const isSync = pr.isCrossRepository !== true && pr.headRefName === "main" && pr.baseRefName === "develop";
+  if (!win || isSync || !(pr.files || []).some((f) => isHarnessPath(f.path))) return { errors: [], warnings: [] };
+  const frozen = `freeze: ${win.id} window open until ${win.until}`;
+  const exc = evaluateAuthorization({
+    events: events || [],
+    labels: pr.labels,
+    authorizers: project?.authorizers,
+    headAt: (pr.commits || []).at(-1)?.committedDate ?? null,
+    label: "harness-exception",
+  });
+  if (!exc.authorized) return { errors: [`${frozen} (${exc.error.replace(/^authz: /, "")})`], warnings: [] };
+  if (!/^exception:\s*\S/im.test(String(pr.body || ""))) return { errors: [`${frozen} (harness-exception needs an \`exception:\` line in the PR body)`], warnings: [] };
+  return { errors: [], warnings: [`${frozen}: harness-exception by @${exc.by}; copy the exception: line to LEDGER caveat at close`] };
 }
 
 // /pulls/:n/files on large PRs exceeds Node's 1 MB default maxBuffer (spawnSync gh ENOBUFS).
@@ -896,6 +926,19 @@ export function main(argv, deps = {}) {
   }
 
   const result = evaluateMerge({ pr, project, lessonText, baseLessonText, probeReports, events, headGate });
+  const ledgerPath = path.join(root, "docs", "harness-library", "LEDGER.json");
+  if (existsSync(ledgerPath)) {
+    let ledger = null;
+    try {
+      ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
+    } catch {
+      result.errors.push("freeze: could not parse docs/harness-library/LEDGER.json");
+    }
+    const freeze = evaluateFreeze({ pr, project, ledger, events });
+    result.errors.push(...freeze.errors);
+    result.warnings.push(...freeze.warnings);
+    result.mergeable = result.errors.length === 0;
+  }
   for (const w of result.warnings) process.stderr.write(`[harness-merge-check warn] ${w}
 `);
   if (revokeError) {
