@@ -1,7 +1,9 @@
 // GOZS-1130: deep-dive v2.2 — PowerShell/bash tokenizer without phantom signatures, embedded ships, metrics by
 // runtime and model, SessionStart deliveries, no "posibles literales" for shell, repeatedBlockSessions >= 3.
 import { describe, expect, it } from "vitest";
+// @ts-expect-error - mjs module
 import { analyzeDeep, isShipCmd, mainOf, VERSION } from "../core/lib/telemetry-deep.mjs";
+// @ts-expect-error - mjs module
 import { summarize } from "../core/scripts/harness-telemetry.mjs";
 
 describe("GOZS-1130: tokenizador sin firmas fantasma", () => {
