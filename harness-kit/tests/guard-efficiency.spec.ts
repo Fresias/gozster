@@ -83,11 +83,24 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
     expect(write.ruleId).not.toBe("multica.prefer-ctx");
   });
 
-  it("GIVEN rules.json del repo THEN ambas arrancan en observe (no actúan, quedan registradas)", () => {
+  it("GIVEN rules.json del repo (GOZS-1129: promovidas a enforce) THEN ambas bloquean", () => {
     const a = evaluateRules(shell("multica agent list"), { repoRoot });
-    expect(a).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
+    expect(a).toMatchObject({ allowed: false, ruleId: "multica.agent-list" });
+    expect(a.observe).toBeUndefined();
     const b = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot });
-    expect(b).toMatchObject({ allowed: true, observe: true, ruleId: "multica.prefer-ctx" });
+    expect(b).toMatchObject({ allowed: false, ruleId: "multica.prefer-ctx" });
+    expect(b.reason).toContain("--batch");
+    expect(b.reason).toContain("multica-post.mjs");
+  });
+
+  it("GIVEN override observe en rules.local THEN ambas vuelven a solo registrar (siguen en la allowlist)", () => {
+    const rules = withModes({ "multica.agent-list": "observe", "multica.prefer-ctx": "observe" });
+    expect(evaluateRules(shell("multica agent list"), { repoRoot, rules })).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
+    expect(evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot, rules })).toMatchObject({
+      allowed: true,
+      observe: true,
+      ruleId: "multica.prefer-ctx",
+    });
   });
 
   it("GIVEN una regla de seguridad en la misma llamada THEN la eficiencia nunca la tapa", () => {
@@ -135,8 +148,8 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
     }
   });
 
-  it("GIVEN rules.json (observe) THEN cada lectura pura se registra sin bloquear ni escribir marca de sesión", () => {
-    const observe = withModes({});
+  it("GIVEN override observe THEN cada lectura pura se registra sin bloquear ni escribir marca de sesión", () => {
+    const observe = withModes({ "shell.native-read": "observe" });
     for (let i = 0; i < 2; i++) {
       expect(pre("cat src/a.ts", { session: sid("nr-observe"), rules: observe })).toMatchObject({
         allowed: true,
@@ -146,6 +159,12 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
     }
     // Al pasar a enforce, la primera lectura de esa sesión sigue sin marca previa: bloquea.
     expect(pre("cat src/a.ts", { session: sid("nr-observe") }).allowed).toBe(false);
+  });
+
+  it("GIVEN rules.json del repo (GOZS-1129: promovida a enforce) THEN bloquea solo la primera lectura pura de la sesión", () => {
+    const session = sid("nr-default");
+    expect(pre("cat src/a.ts", { session, rules: withModes({}) })).toMatchObject({ allowed: false, ruleId: "shell.native-read" });
+    expect(pre("cat src/a.ts", { session, rules: withModes({}) }).ruleId).not.toBe("shell.native-read");
   });
 });
 
@@ -180,56 +199,48 @@ describe("GOZS-993 commit 4: gh.prefer-pr-status (posición de comando)", () => 
     expect(evaluateRules(shell("gh pr checks 1; sleep 30"), { repoRoot, rules }).ruleId).toBe("shell.polling");
   });
 
-  it("GIVEN rules.json del repo THEN arranca en observe", () => {
-    expect(evaluateRules(shell("gh pr view 1"), { repoRoot })).toMatchObject({ allowed: true, observe: true, ruleId: "gh.prefer-pr-status" });
+  it("GIVEN rules.json del repo (GOZS-1129: promovida a enforce) THEN bloquea y apunta a --body/--files", () => {
+    const res = evaluateRules(shell("gh pr view 1 --json body"), { repoRoot });
+    expect(res).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-status" });
+    expect(res.reason).toContain("--body");
   });
 });
 
-describe("GOZS-993 commit 5: remediate.workdir-abs (aviso post 1 vez por sesión, solo Claude Code)", () => {
-  const workdir = mkdtempSync(path.join(tmpdir(), "gozs-993-wd-"));
+describe("GOZS-1129 (8): remediate.workdir-abs retirada (Claude Code pide rutas absolutas)", () => {
+  const workdir = mkdtempSync(path.join(tmpdir(), "gozs-1129-wd-"));
   const repo = path.join(workdir, "gozster");
   mkdirSync(repo);
   afterAll(() => rmSync(workdir, { recursive: true, force: true }));
-  const rules = enforce("remediate.workdir-abs");
-  const post = (command: string, session: string, runtime = "claude-code", r: unknown = rules) =>
-    evaluateRules({ phase: "post", kind: "shell", runtime, command, output: "", raw: { session_id: session } }, { repoRoot: repo, rules: r });
 
-  it("GIVEN la ruta absoluta del repo o del workdir THEN avisa una sola vez por sesión", () => {
-    const first = post(`git -C "${repo}" status`, sid("wd-1"));
-    expect(first).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
-    expect(first.context).toContain("rutas relativas");
-    expect(post(`ls "${workdir}"`, sid("wd-1")).ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`ls "${path.join(workdir, "otro")}"`, sid("wd-2"))).toMatchObject({ inject: true, ruleId: "remediate.workdir-abs" });
-  });
-
-  it("GIVEN rutas relativas, otra ruta absoluta u otro runtime THEN no avisa", () => {
-    expect(post("git status && ls src", sid("wd-3")).ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`ls "${tmpdir()}"`, sid("wd-4")).ruleId).not.toBe("remediate.workdir-abs");
-    expect(post(`git -C "${repo}" status`, sid("wd-5"), "antigravity").ruleId).not.toBe("remediate.workdir-abs");
-  });
-
-  it("GIVEN rules.json (observe) THEN cada caso queda como evento observe sin inyectar", () => {
-    for (let i = 0; i < 2; i++) {
-      expect(post(`git -C "${repo}" status`, sid("wd-observe"), "claude-code", withModes({}))).toMatchObject({
-        allowed: true,
-        inject: false,
-        observe: true,
-        ruleId: "remediate.workdir-abs",
-      });
+  it("GIVEN la ruta absoluta del repo o del workdir en Claude Code THEN no inyecta ni registra remediate.workdir-abs", () => {
+    const post = (command: string) =>
+      evaluateRules({ phase: "post", kind: "shell", runtime: "claude-code", command, output: "", raw: { session_id: sid("wd-retired") } }, { repoRoot: repo });
+    for (const command of [`git -C "${repo}" status`, `ls "${workdir}"`]) {
+      const res = post(command);
+      expect(res.ruleId, command).not.toBe("remediate.workdir-abs");
+      expect(res.inject, command).toBeFalsy();
     }
+  });
+
+  it("GIVEN las reglas cargadas THEN ya no existe la regla remediate.workdir-abs", () => {
+    const loaded = loadRules({ repoRoot }) as Array<{ id: string }>;
+    expect(loaded.some((r) => r.id === "remediate.workdir-abs")).toBe(false);
   });
 });
 
 describe("GOZS-993: cada intervención se activa/desactiva de forma independiente (AC)", () => {
-  const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status", "remediate.workdir-abs"];
+  const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
 
-  it("GIVEN rules.json THEN las 6 reglas nuevas declaran su propio mode: observe", () => {
+  it("GIVEN rules.json (GOZS-1129) THEN solo shell.redundant-cd sigue en observe; las otras 4 están en enforce", () => {
     const loaded = loadRules({ repoRoot }) as Array<{ id: string; mode?: string }>;
-    for (const id of ids) expect(loaded.find((r) => r.id === id)?.mode, id).toBe("observe");
+    for (const id of ids) {
+      expect(loaded.some((r) => r.id === id), id).toBe(true);
+      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(id === "shell.redundant-cd" ? "observe" : undefined);
+    }
   });
 
   it("GIVEN una sola regla en enforce THEN solo esa actúa; las demás siguen en observe", () => {
-    const rules = enforce("gh.prefer-pr-status");
+    const rules = withModes({ "gh.prefer-pr-status": "enforce", "multica.agent-list": "observe" });
     expect(evaluateRules(shell("gh pr view 1"), { repoRoot, rules }).allowed).toBe(false);
     expect(evaluateRules(shell("multica agent list"), { repoRoot, rules })).toMatchObject({ allowed: true, observe: true });
     const off = withModes({ "multica.agent-list": "enforce", "gh.prefer-pr-status": "observe" });

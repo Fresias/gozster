@@ -19,7 +19,7 @@ import {
   parseHeredocs,
   skipCommandWrappers,
 } from "./heredoc.mjs";
-import { relativizeForTelemetry, resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
+import { resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,22 +59,16 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "shell.oversize-cat",
   "shell.cat-lockfile",
   "shell.polling",
+  "shell.covert-wait",
   "db.migration-test-reminder",
   "post.outside-scope",
-  "multica.prefer-helper",
   "multica.agent-list",
   "multica.prefer-ctx",
   "shell.native-read",
   "gh.prefer-pr-status",
   "shell.redundant-cd",
   "guard.circuit-breaker",
-  // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
-  "pr.graphql-mutation",
-  "pr.api-full-url",
-  "shell.pwsh-indirect-invoke",
-  "shell.interpreter-evasion",
-  "shell.runtime-rmtree",
-  "shell.pwsh-herestring-eval",
+  // GOZS-1129: the 6 caveat-8 security rules were promoted to enforce and left this list (fail-closed).
 ]);
 
 /** True when `ruleId` belongs to the closed observe allowlist (`OBSERVE_ALLOWED_RULES`). */
@@ -227,6 +221,30 @@ function checkSensitivePath(filePath, repoRoot) {
   return null;
 }
 
+/** Default line threshold of `read.oversize` / `shell.oversize-cat` when rules.json declares no `maxLines`. */
+const DEFAULT_MAX_LINES = 300;
+
+/** `maxLines` declared on `ruleId` in the loaded rules (single source of truth: rules.json), or 300. */
+function ruleMaxLines(rules, ruleId) {
+  const n = Number((Array.isArray(rules) ? rules : []).find((r) => r && r.id === ruleId)?.maxLines);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_LINES;
+}
+
+const BINARY_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".avif", ".pdf", ".zip", ".gz", ".tgz",
+  ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp3", ".mp4", ".webm", ".wav", ".ogg", ".wasm", ".exe", ".dll",
+]);
+
+/** True for binary files: known binary extension or a NUL byte in the first 8 KB (their `0x0A` are not lines). */
+function isBinaryFile(fullPath) {
+  if (BINARY_EXTENSIONS.has(path.extname(fullPath).toLowerCase())) return true;
+  try {
+    return readFileSync(fullPath).subarray(0, 8192).includes(0);
+  } catch {
+    return false;
+  }
+}
+
 /** Count lines in a file efficiently. */
 function countLines(fullPath) {
   try {
@@ -246,14 +264,14 @@ function countLines(fullPath) {
 }
 
 /** Format runtime-specific read.oversize message with relative path and exact line count. */
-function formatOversizeReason(displayPath, lines, runtime) {
+function formatOversizeReason(displayPath, lines, runtime, max = DEFAULT_MAX_LINES) {
   if (runtime === "antigravity") {
-    return `\`${displayPath}\` tiene ${lines} líneas (> 300). Usá \`read_file\` con \`StartLine\` y \`EndLine\` (máximo 300, rango inclusivo; recomendado 200) o buscá con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
+    return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá \`read_file\` con \`StartLine\` y \`EndLine\` (máximo ${max}, rango inclusivo; recomendado 200) o buscá con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
   }
   if (runtime === "claude-code") {
-    return `\`${displayPath}\` tiene ${lines} líneas (> 300). Usá \`Read\` con \`offset\` y \`limit\` (máximo 300; recomendado 200) o buscá primero con \`Grep\`.`;
+    return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá \`Read\` con \`offset\` y \`limit\` (máximo ${max}; recomendado 200) o buscá primero con \`Grep\`.`;
   }
-  return `\`${displayPath}\` tiene ${lines} líneas (> 300). Usá una lectura acotada por rango de líneas (máximo 300; recomendado 200) o buscá primero con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
+  return `\`${displayPath}\` tiene ${lines} líneas (> ${max}). Usá una lectura acotada por rango de líneas (máximo ${max}; recomendado 200) o buscá primero con contexto: \`rg -n -C 20 <patrón> ${displayPath}\`.`;
 }
 
 /** Evaluate native search requests (Grep/Glob): allowed unless targeting a sensitive path. */
@@ -297,9 +315,10 @@ function evaluateRead(call, options, repoRoot) {
       ? call.filePath
       : path.resolve(repoRoot, call.filePath);
 
-    if (existsSync(resolved)) {
+    if (existsSync(resolved) && !call.isBounded && !skipped("read.oversize") && !isBinaryFile(resolved)) {
+      const max = ruleMaxLines(loadRules({ repoRoot, rules: options.rules }), "read.oversize");
       const lines = countLines(resolved);
-      if (lines > 300 && !call.isBounded && !skipped("read.oversize")) {
+      if (lines > max) {
         const rel = path.relative(repoRoot, resolved).replace(/\\/g, "/");
         const displayPath =
           rel && rel !== ".." && !rel.startsWith("../") && !path.isAbsolute(rel)
@@ -308,7 +327,7 @@ function evaluateRead(call, options, repoRoot) {
         return {
           allowed: false,
           ruleId: "read.oversize",
-          reason: formatOversizeReason(displayPath, lines, call.runtime),
+          reason: formatOversizeReason(displayPath, lines, call.runtime, max),
         };
       }
     }
@@ -340,7 +359,7 @@ function evaluateReadMany(call, repoRoot) {
  * Lines a `cat`/`head`/`tail` segment would print from a >300-line file, or 0.
  * Covers `-n N`, `-nN`, `--lines=N`, `-N`, `head -n -K` and `tail -n +N`.
  */
-function oversizeCatLines(cmd, repoRoot) {
+function oversizeCatLines(cmd, repoRoot, max = DEFAULT_MAX_LINES) {
   for (const seg of cmd.split(/[|;&\n]+/)) {
     const tokens = seg.trim().split(/\s+/).map((t) => t.replace(/^["']|["']$/g, ""));
     const bin = tokens[0];
@@ -366,14 +385,14 @@ function oversizeCatLines(cmd, repoRoot) {
 
     for (const f of files) {
       const lines = countLines(path.isAbsolute(f) ? f : path.resolve(repoRoot, f));
-      if (lines <= 300) continue;
+      if (lines <= max) continue;
       const n = Math.abs(parseInt(count, 10)) || 0;
       let shown;
       if (count === null) shown = lines;
       else if (bin === "head" && count.startsWith("-")) shown = lines - n;
       else if (bin === "tail" && count.startsWith("+")) shown = lines - n + 1;
       else shown = Math.min(n, lines);
-      if (shown > 300) return shown;
+      if (shown > max) return shown;
     }
   }
   return 0;
@@ -1653,7 +1672,11 @@ function mergeCheck(selector, repoRoot) {
 const SHELL_POLLING_MESSAGE =
   "Polling prohibido. Para CI: `node harness-kit/core/scripts/harness-pr-status.mjs <n> --wait-checks` (una sola llamada) o `multica issue wakeup --until-pr checks`. Para hijos/estados: `--until-children-done` / `--until-status`. Para esperar un servidor local en E2E, juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost`) en un solo comando.";
 
-const LOOP_KEYWORDS = new Set(["while", "for", "do", "until", "foreach", "foreach-object"]);
+const LOOP_KEYWORDS = new Set(["while", "for", "do", "until", "foreach"]);
+/** Pipeline iteration over finite input: a loop for polling purposes only when it also polls a status. */
+const PIPELINE_LOOP_KEYWORDS = new Set(["foreach-object", "%"]);
+/** A status poll after a sub-second settle wait (no loop) is a one-off check, not polling (e.g. `Start-Sleep -Milliseconds 800; multica daemon status`). */
+const STATUS_POLL_MAX_WAIT_SECONDS = 1;
 const CLAUSE_PREFIX_KEYWORDS = new Set([
   "do",
   "then",
@@ -1905,6 +1928,24 @@ function isLocalCheckClause(tokens) {
 }
 
 /**
+ * `shell.covert-wait` (observe): waiting on another process instead of running work in the foreground —
+ * `Wait-Process`, or `Get-CimInstance`/`Get-WmiObject` filtering processes by `CommandLine`.
+ */
+export function evaluateCovertWait(cmd) {
+  if (skipped("shell.covert-wait")) return null;
+  const clauses = splitPollingClauses(stripHeredocBodies(cmd)).map((c) => tokenizeShellSegment(c));
+  const progs = clauses.map((t) => programBaseName(t[0] || ""));
+  const cim = progs.some((p) => p === "get-ciminstance" || p === "get-wmiobject" || p === "gcim" || p === "gwmi");
+  if (!progs.includes("wait-process") && !(cim && /\bCommandLine\b/i.test(cmd))) return null;
+  return {
+    allowed: false,
+    ruleId: "shell.covert-wait",
+    reason:
+      "Espera encubierta (`Wait-Process` / `Get-CimInstance … CommandLine`): corré el trabajo en primer plano en una sola llamada bloqueante (timeout hasta 600000 ms) en lugar de esperar a otro proceso.",
+  };
+}
+
+/**
  * Evaluate active waits and polling (`shell.polling` block vs `shell.wait` allow telemetry).
  * Returns null if the command has no wait segment.
  */
@@ -1915,6 +1956,7 @@ export function evaluateShellPolling(cmd) {
   let hasWait = false;
   let totalWaitSeconds = 0;
   let hasLoop = false;
+  let hasPipelineLoop = false;
   let hasStatusPoll = false;
   let hasLocalCheck = false;
 
@@ -1929,6 +1971,9 @@ export function evaluateShellPolling(cmd) {
       const lower = t.toLowerCase();
       if (LOOP_KEYWORDS.has(lower)) {
         hasLoop = true;
+      }
+      if (PIPELINE_LOOP_KEYWORDS.has(lower)) {
+        hasPipelineLoop = true;
       }
       if (CLAUSE_PREFIX_KEYWORDS.has(lower)) {
         idx++;
@@ -1970,7 +2015,9 @@ export function evaluateShellPolling(cmd) {
 
   if (!hasWait) return null;
 
-  if ((hasStatusPoll || hasLoop || (totalWaitSeconds > 5 && !hasLocalCheck)) && !skipped("shell.polling")) {
+  const loops = hasLoop || (hasPipelineLoop && hasStatusPoll);
+  const longStatusPoll = hasStatusPoll && totalWaitSeconds > STATUS_POLL_MAX_WAIT_SECONDS;
+  if ((loops || longStatusPoll || (totalWaitSeconds > 5 && !hasLocalCheck)) && !skipped("shell.polling")) {
     return {
       allowed: false,
       ruleId: "shell.polling",
@@ -2755,10 +2802,15 @@ function positionalArgs(args, n, valueFlags = new Set()) {
   return pos;
 }
 
-/** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included). */
+/** True when a clause asks for help (`-h` / `--help`): it prints usage and never runs the command. */
+function isHelpClause(tokens) {
+  return tokens.slice(1).some((t) => t === "-h" || t === "--help");
+}
+
+/** First 3 positionals of every `multica` invocation in command position (`MULTICA_CLI_PATH` included), help excluded. */
 function multicaInvocations(cmd) {
   return commandPositionClauses(cmd)
-    .filter((t) => programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0]))
+    .filter((t) => (programBaseName(t[0]) === "multica" || /MULTICA_CLI_PATH/i.test(t[0])) && !isHelpClause(t))
     .map((t) => positionalArgs(t.slice(1), 3));
 }
 
@@ -2783,15 +2835,16 @@ function evaluateMulticaHelpers(call) {
       return {
         allowed: false,
         ruleId: "multica.prefer-ctx",
-        reason: `Usá \`${MULTICA_CTX} <ISSUE>\`: issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado).`,
+        reason: `Usá \`${MULTICA_CTX} <ISSUE>\` (o \`--batch <ISSUE> <PADRE>\` para varios): issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado). Para comentar: \`node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file ./reply.md [--parent <id>] [--status <s>]\`.`,
       };
     }
   }
   return null;
 }
 
-/** Leading `cd <dir> &&` / `Set-Location <dir>;` with a plain directory name, and the rest of the command. */
-const REDUNDANT_CD_RE = /^\s*(?:cd|Set-Location)\s+(["']?)([\w.-]+)\1\s*(?:&&|;)\s*(\S[\s\S]*)$/i;
+/** Leading `cd <path> &&` / `Set-Location [-Path|-LiteralPath] <path>;` (quoted or bare) and the rest of the command. */
+const REDUNDANT_CD_RE =
+  /^\s*(?:cd|Set-Location)\s+(?:-(?:Literal)?Path\s+)?(?:"([^"]+)"|'([^']+)'|([^\s;&|"'`$]+))\s*(?:&&|;)\s*(\S[\s\S]*)$/i;
 
 /** Effective cwd of a shell call (Antigravity `run_command` carries its own `Cwd`). */
 function shellCwd(call) {
@@ -2801,21 +2854,31 @@ function shellCwd(call) {
 
 /**
  * `shell.redundant-cd` (Claude Code `updatedInput` / Antigravity `overwrite`, 0 extra calls): the only rewrite.
- * Strictly when the command starts with `cd <dir> &&` (or `Set-Location <dir>;`), `basename(cwd) === <dir>`
- * and `<cwd>/<dir>` does not exist: drops only that prefix and lets the rest run.
+ * Drops a leading `cd <path> &&` when it would not change directory: `path.resolve(cwd, target)` is the cwd
+ * itself, or the agent believes it is still in the parent (`<cwd>/<target>` does not exist and
+ * `path.resolve(dirname(cwd), target)` is the cwd). Accepts `-Path`/`-LiteralPath`, quotes and absolute paths.
  */
 function evaluateRedundantCd(call) {
   if ((call.runtime !== "claude-code" && call.runtime !== "antigravity") || skipped("shell.redundant-cd")) return null;
   const m = String(call.command || "").match(REDUNDANT_CD_RE);
   const cwd = shellCwd(call);
-  if (!m || !cwd || m[2] === "." || m[2] === "..") return null;
-  const same = process.platform === "win32" ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
-  if (!same(path.basename(path.resolve(cwd)), m[2]) || existsSync(path.join(cwd, m[2]))) return null;
+  if (!m || !cwd) return null;
+  const target = m[1] ?? m[2] ?? m[3];
+  if (/^~/.test(target)) return null;
+  const norm = (p) => {
+    const r = path.resolve(p).replace(/[\\/]+$/, "");
+    return process.platform === "win32" ? r.toLowerCase() : r;
+  };
+  const here = norm(cwd);
+  const same = norm(path.resolve(cwd, target)) === here;
+  const fromParent =
+    !path.isAbsolute(target) && !existsSync(path.resolve(cwd, target)) && norm(path.resolve(path.dirname(path.resolve(cwd)), target)) === here;
+  if (!same && !fromParent) return null;
   return {
     allowed: true,
     ruleId: "shell.redundant-cd",
-    rewrite: { command: m[3] },
-    reason: `Ya estás en \`${m[2]}\` (el cwd persiste entre llamadas): se quitó el prefijo \`cd ${m[2]}\` y se ejecutó el resto.`,
+    rewrite: { command: m[4] },
+    reason: `Ya estás en \`${target}\` (el cwd persiste entre llamadas): se quitó el prefijo \`cd ${target}\` y se ejecutó el resto.`,
   };
 }
 
@@ -2853,13 +2916,15 @@ const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--hostname"]);
 function evaluatePreferPrStatus(call) {
   if (skipped("gh.prefer-pr-status")) return null;
   for (const tokens of commandPositionClauses(call.command)) {
-    if (programBaseName(tokens[0]) !== "gh") continue;
+    if (programBaseName(tokens[0]) !== "gh" || isHelpClause(tokens)) continue;
     const pos = positionalArgs(tokens.slice(1), 3, GH_VALUE_FLAGS);
     if (pos[0] !== "pr" || (pos[1] !== "view" && pos[1] !== "checks")) continue;
+    // `gh pr checks --watch` is the platform's single blocking CI wait (CLAUDE.md), not a status read.
+    if (pos[1] === "checks" && tokens.includes("--watch")) continue;
     return {
       allowed: false,
       ruleId: "gh.prefer-pr-status",
-      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\`: sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
+      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\` (\`--body\` / \`--files\` para el cuerpo y los archivos): sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
     };
   }
   return null;
@@ -2870,8 +2935,7 @@ function evaluateEfficiency(call, repoRoot, options = {}) {
   return (
     evaluateMulticaHelpers(call) ||
     evaluatePreferPrStatus(call) ||
-    evaluateNativeReadPre(call, repoRoot, options) ||
-    evaluateRedundantCd(call)
+    evaluateNativeReadPre(call, repoRoot, options)
   );
 }
 
@@ -2985,6 +3049,17 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
     .split(/;|&&|\|\||\|/)
     .filter((seg) => /(^|[^a-zA-Z0-9_])git(\s+-C\s+[^\s]+)?\s+.*push/i.test(seg));
   if (pushSegments.length > 0) {
+    const forced = (seg) =>
+      /--force|--force-with-lease|--mirror|push\s+.*\s\+[A-Za-z0-9_./-]|push\s+\+[A-Za-z0-9_./-]/i.test(seg) ||
+      /(^|\s)-[a-zA-Z]*f[a-zA-Z]*(\s|$)/.test(seg.replace(/^.*?\bpush\b/, " "));
+    if (!pushSegments.some(forced) && pushSegments.some((seg) => /--delete/i.test(seg))) {
+      return {
+        allowed: false,
+        ruleId: "git.force-push",
+        reason:
+          "Borrar una rama remota (`git push --delete`) no es un force-push, pero también está prohibido para agentes. La rama de una PR se borra al mergear con `gh pr merge --merge --delete-branch` (PM); si sobra una rama, pedile al PM que la borre.",
+      };
+    }
     if (
       pushSegments.some(
         (seg) =>
@@ -3108,12 +3183,13 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   }
 
   // Unbounded cat/head/tail of a >300-line file
-  const shown = oversizeCatLines(cmd, repoRoot);
+  const catMax = ruleMaxLines(loadRules({ repoRoot, rules: options.rules }), "shell.oversize-cat");
+  const shown = oversizeCatLines(cmd, repoRoot, catMax);
   if (shown && !skipped("shell.oversize-cat")) {
     return {
       allowed: false,
       ruleId: "shell.oversize-cat",
-      reason: `This would print ${shown} lines of a >300-line file. Search with rg -n first, then print a bounded range (sed -n 'A,Bp', head/tail -n <=300).`,
+      reason: `This would print ${shown} lines of a >${catMax}-line file. Search with rg -n first, then print a bounded range (sed -n 'A,Bp', head/tail -n <=${catMax}).`,
     };
   }
 
@@ -3374,10 +3450,16 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   // Active waits & polling (`shell.polling` block / `shell.wait` telemetry allow)
   const pollingResult = evaluateShellPolling(cmd);
   if (pollingResult?.allowed === false) return pollingResult;
+  const covertWait = evaluateCovertWait(cmd);
+  if (covertWait) return covertWait;
 
   if (depth === 0) {
-    const efficiency = evaluateEfficiency(call, repoRoot, options);
+    // The redundant-cd rewrite is decoupled from the efficiency short-circuit: the rest of the command is
+    // still evaluated by every efficiency rule, and a hit there wins over the rewrite.
+    const cd = evaluateRedundantCd(call);
+    const efficiency = evaluateEfficiency(cd ? { ...call, command: cd.rewrite.command } : call, repoRoot, options);
     if (efficiency) return efficiency;
+    if (cd) return cd;
   }
 
   if (pollingResult) return pollingResult;
@@ -3642,11 +3724,7 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     }
   }
 
-  // 4. Claude Code shell command with the absolute repo/workdir path (once per session; observe -> telemetry only)
-  const workdirAbs = evaluateWorkdirAbs(normalizedCall, repoRoot, rules);
-  if (workdirAbs) return attachCwdLost(workdirAbs);
-
-  // 5. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
+  // 4. Claude Code reading/searching/editing through Bash (after declarative rules: never shadows them)
   const nativeRead = evaluateNativeRead(normalizedCall, repoRoot, rules);
   if (nativeRead) return attachCwdLost(nativeRead);
 
@@ -3792,26 +3870,6 @@ function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   };
 }
 
-/** True when the shell command carries the absolute repo root or Multica workdir (`path.dirname(repoRoot)`). */
-export function hasAbsoluteWorkdirPath(command, repoRoot) {
-  const cmd = String(command || "");
-  if (!cmd || !repoRoot) return false;
-  const rel = relativizeForTelemetry(cmd, repoRoot);
-  const count = (s, token) => s.split(token).length - 1;
-  return ["<repo>", "<workdir>"].some((token) => count(rel, token) > count(cmd, token));
-}
-
-/** remediate.workdir-abs: Claude Code only (post injection), at most once per session (observe: telemetry only). */
-function evaluateWorkdirAbs(normalizedCall, repoRoot, rules) {
-  if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code" || skipped("remediate.workdir-abs")) return null;
-  if (!hasAbsoluteWorkdirPath(normalizedCall.command, repoRoot)) return null;
-  const rule = rules.find((r) => r.id === "remediate.workdir-abs");
-  if (!rule) return null;
-  if (ruleMode(rule.id, rules) !== "observe" && !claimSessionMarker("workdir-abs", normalizedCall, repoRoot)) return null;
-  return { allowed: true, inject: true, ruleId: "remediate.workdir-abs", context: rule.message || rule.description };
-}
-
-
 export const CIRCUIT_BREAKER_THRESHOLD = 3;
 export const CIRCUIT_BREAKER_WINDOW_MS = 10 * 60 * 1000;
 const CIRCUIT_BREAKER_MAX_TIMESTAMPS = 20;
@@ -3827,6 +3885,10 @@ export function suggestCircuitBreakerCommand(ruleId, normalizedCall, repoRoot = 
 
   switch (ruleId) {
     case "read.oversize":
+      if (normalizedCall?.runtime === "antigravity") return `read_file ${relTarget} StartLine=1 EndLine=200`;
+      if (normalizedCall?.runtime === "gemini-cli" || normalizedCall?.runtime === "opencode") {
+        return `rg -n -C 20 "<patron>" ${relTarget}`;
+      }
       return `Read ${relTarget} offset=1 limit=200`;
     case "shell.oversize-cat":
       return `rg -n "<patron>" ${relTarget} && sed -n '1,200p' ${relTarget}`;

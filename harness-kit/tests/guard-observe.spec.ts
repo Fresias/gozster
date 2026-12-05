@@ -67,22 +67,15 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
         "shell.oversize-cat",
         "shell.cat-lockfile",
         "shell.polling",
+        "shell.covert-wait",
         "db.migration-test-reminder",
         "post.outside-scope",
-        "multica.prefer-helper",
         "multica.agent-list",
         "multica.prefer-ctx",
         "shell.native-read",
         "gh.prefer-pr-status",
         "shell.redundant-cd",
         "guard.circuit-breaker",
-        // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
-        "pr.graphql-mutation",
-        "pr.api-full-url",
-        "shell.pwsh-indirect-invoke",
-        "shell.interpreter-evasion",
-        "shell.runtime-rmtree",
-        "shell.pwsh-herestring-eval",
       ].sort(),
     );
   });
@@ -91,7 +84,9 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
     expect(isObserveAllowed("remediate.native-read")).toBe(true);
     expect(isObserveAllowed("remediate.cwd-lost")).toBe(true);
     expect(isObserveAllowed("shell.polling")).toBe(true);
-    expect(isObserveAllowed("multica.prefer-helper")).toBe(true);
+    expect(isObserveAllowed("shell.covert-wait")).toBe(true);
+    // GOZS-1129 (12): entrada muerta retirada de la allowlist (ninguna regla la emitía).
+    expect(isObserveAllowed("multica.prefer-helper")).toBe(false);
     expect(isObserveAllowed("guard.circuit-breaker")).toBe(true);
 
     expect(isObserveAllowed("remediatex.rule")).toBe(false);
@@ -104,6 +99,10 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
     expect(isObserveAllowed("harness.agents-render")).toBe(false);
     expect(isObserveAllowed("write.generated")).toBe(false);
     expect(isObserveAllowed("future.security-rule")).toBe(false);
+    // GOZS-1129: las 6 reglas de seguridad del caveat 8 se promovieron a enforce y salieron de la allowlist.
+    for (const id of ["pr.graphql-mutation", "pr.api-full-url", "shell.pwsh-indirect-invoke", "shell.interpreter-evasion", "shell.runtime-rmtree", "shell.pwsh-herestring-eval"]) {
+      expect(isObserveAllowed(id), id).toBe(false);
+    }
 
     expect(ruleMode("shell.env-leak", [{ id: "shell.env-leak", mode: "observe" }])).toBe("enforce");
     expect(ruleMode("shell.sudo", [{ id: "shell.sudo", mode: "observe" }])).toBe("enforce");

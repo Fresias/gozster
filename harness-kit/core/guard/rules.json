@@ -125,6 +125,13 @@
     "message": "Polling prohibido. Para CI: `node harness-kit/core/scripts/harness-pr-status.mjs <n> --wait-checks` (una sola llamada) o `multica issue wakeup --until-pr checks`. Para hijos/estados: `--until-children-done` / `--until-status`. Para esperar un servidor local en E2E, juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost`) en un solo comando."
   },
   {
+    "id": "shell.covert-wait",
+    "target": "shell",
+    "mode": "observe",
+    "description": "L-003: covert waits on another process (Wait-Process, Get-CimInstance/Get-WmiObject filtering by CommandLine) instead of foreground work",
+    "message": "Espera encubierta (Wait-Process / Get-CimInstance … CommandLine): corré el trabajo en primer plano en una sola llamada bloqueante."
+  },
+  {
     "id": "pr.requires-seal",
     "target": "shell",
     "description": "gh pr create requires a valid .harness/complete.json seal (harness-gate.sh --verify)",
@@ -139,42 +146,36 @@
   {
     "id": "pr.graphql-mutation",
     "target": "shell",
-    "mode": "observe",
     "description": "gh api graphql with createPullRequest or mergePullRequest bypasses PR seal and merge-check gates",
     "message": "gh api graphql con createPullRequest/mergePullRequest saltea el sello y merge-check. Usá harness-ship.mjs o harness-merge-check.mjs."
   },
   {
     "id": "pr.api-full-url",
     "target": "shell",
-    "mode": "observe",
     "description": "gh api targeting full https://api.github.com/.../pulls URL for create/merge bypasses PR gates",
     "message": "gh api contra URL completa .../pulls (creación/merge) saltea el sello/merge-check. Usá harness-ship.mjs o harness-merge-check.mjs."
   },
   {
     "id": "shell.pwsh-indirect-invoke",
     "target": "shell",
-    "mode": "observe",
     "description": "PowerShell indirect invocation via & (Get-Command ...) running a guarded command",
     "message": "Invocación indirecta en PowerShell (& (Get-Command ...)) sobre un comando protegido por el guard."
   },
   {
     "id": "shell.interpreter-evasion",
     "target": "shell",
-    "mode": "observe",
     "description": "Dangerous import aliases (import subprocess as sp, __import__, import('child_process')) or os.exec* in inline/stdin interpreter code",
     "message": "Evasión detectada en intérprete inline/stdin (alias de import peligroso, __import__, import('child_process') u os.exec*)."
   },
   {
     "id": "shell.runtime-rmtree",
     "target": "shell",
-    "mode": "observe",
     "description": "Recursive directory deletion via inline/stdin runtime (shutil.rmtree, fs.rmSync/rm with recursive: true)",
     "message": "Borrado recursivo desde intérprete inline/stdin (shutil.rmtree / fs.rmSync recursive: true) prohibido."
   },
   {
     "id": "shell.pwsh-herestring-eval",
     "target": "shell",
-    "mode": "observe",
     "description": "PowerShell here-string bound to variable and piped/passed to interpreter, or $(...) subexpression inside expandable @\"...\"@",
     "message": "Here-string de PowerShell evaluado vía variable o subexpresión $(...) dentro de @\"...\"@ ejecutando comando protegido."
   },
@@ -188,14 +189,12 @@
   {
     "id": "shell.native-read",
     "target": "shell",
-    "mode": "observe",
     "description": "L-003 #7c: Claude Code PreToolUse — pure Bash read of repo files (cat/head/tail/sed -n/grep/rg, only limiter pipes, no heredoc writes); enforce blocks only the first per session",
     "message": "Usá `Read <archivo>` con offset/limit (o `Grep`/`Glob`) en lugar de leer por Bash."
   },
   {
     "id": "gh.prefer-pr-status",
     "target": "shell",
-    "mode": "observe",
     "description": "L-003 #7d: `gh pr view` / `gh pr checks` in command position -> harness-pr-status.mjs <n> (one call)",
     "message": "Usá `node harness-kit/core/scripts/harness-pr-status.mjs <n>`: sello, checks, review y merge-check en una sola llamada."
   },
@@ -239,14 +238,6 @@
     "message": "El directorio de trabajo persiste entre llamadas en Claude Code. Trabajá desde la raíz del repo con rutas relativas (`git rev-parse --show-toplevel`) en lugar de rutas absolutas."
   },
   {
-    "id": "remediate.workdir-abs",
-    "phase": "post",
-    "target": "shell",
-    "mode": "observe",
-    "description": "L-003 #7e: shell command with the absolute repo root / Multica workdir path (evaluated in code, Claude Code only, once per session)",
-    "message": "El directorio de trabajo persiste entre llamadas en Claude Code: ya estás en el repo. Usá rutas relativas en lugar de la ruta absoluta del repo o del workdir."
-  },
-  {
     "id": "remediate.oversize-output",
     "phase": "post",
     "target": "all",
@@ -264,7 +255,6 @@
   {
     "id": "guard.circuit-breaker",
     "target": "all",
-    "mode": "observe",
     "threshold": 3,
     "windowMs": 600000,
     "description": "Session circuit-breaker: triggers in observe mode when the same (session, ruleId) accumulates >=3 blocks within 10 minutes, suggesting a concrete alternative command",

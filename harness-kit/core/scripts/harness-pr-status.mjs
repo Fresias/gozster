@@ -2,7 +2,7 @@
 // Read-only PR status summary (seal, behind, checks, labels, review, merge-check, next step) and single-call --wait-checks.
 //
 // Usage:
-//   node harness-kit/core/scripts/harness-pr-status.mjs [<pr|branch>] [--json] [--wait-checks [--timeout 30m]] [--help]
+//   node harness-kit/core/scripts/harness-pr-status.mjs [<pr|branch>] [--json] [--body] [--files] [--wait-checks [--timeout 30m]] [--help]
 //
 // Output: <= 25 lines in text mode, ending with a single "Próximo paso:" line.
 
@@ -18,15 +18,20 @@ export const PR_VIEW_FIELDS =
 
 export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
 export const MAX_TEXT_LINES = 25;
+/** Bounds of the optional `--body` / `--files` sections (printed before the summary). */
+export const MAX_BODY_LINES = 80;
+export const MAX_FILE_LINES = 60;
 
 const USAGE = `harness-pr-status — Resumen de estado de PR (solo lectura)
 
 Uso:
-  node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] [--json] [--wait-checks [--timeout 30m]]
+  node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] [--json] [--body] [--files] [--wait-checks [--timeout 30m]]
 
 Opciones:
   <pr|rama>          Número, URL o rama de la PR (por defecto: PR de la rama actual)
   --json             Salida estructurada JSON (seal, behind, checks, labels, review, mergeCheck, next)
+  --body             Incluye el cuerpo de la PR (hasta ${MAX_BODY_LINES} líneas; en vez de gh pr view --json body)
+  --files            Incluye los archivos cambiados con +/- (hasta ${MAX_FILE_LINES}; en vez de gh pr view --json files)
   --wait-checks      Espera checks en una sola llamada bloqueante (gh pr checks --watch --interval 30)
   --timeout <dur>    Límite de espera para --wait-checks (ej. 30m, 90s, 1h; por defecto 30m)
   -h, --help         Muestra esta ayuda
@@ -51,6 +56,8 @@ export function parseArgs(argv) {
     json: false,
     waitChecks: false,
     timeoutMs: DEFAULT_TIMEOUT_MS,
+    body: false,
+    files: false,
     help: false,
     error: "",
   };
@@ -62,6 +69,10 @@ export function parseArgs(argv) {
       opts.json = true;
     } else if (a === "--wait-checks") {
       opts.waitChecks = true;
+    } else if (a === "--body") {
+      opts.body = true;
+    } else if (a === "--files") {
+      opts.files = true;
     } else if (a === "--timeout") {
       const next = argv[++i];
       const ms = parseDurationMs(next);
@@ -457,6 +468,23 @@ export function analyzePrStatus({ pr, mergeCheck, project = {}, waitResult = nul
   return out;
 }
 
+/** Optional `--body` / `--files` sections, bounded, printed before the summary (which ends in "Próximo paso:"). */
+export function formatExtras(data) {
+  const out = [];
+  if (typeof data.body === "string") {
+    const lines = data.body.replace(/\r\n/g, "\n").split("\n");
+    out.push(`Body (${lines.length} líneas):`, ...lines.slice(0, MAX_BODY_LINES));
+    if (lines.length > MAX_BODY_LINES) out.push(`… (${lines.length - MAX_BODY_LINES} líneas más)`);
+    out.push("");
+  }
+  if (Array.isArray(data.files)) {
+    out.push(`Archivos (${data.files.length}):`, ...data.files.slice(0, MAX_FILE_LINES).map((f) => `  ${f.path} (+${f.additions}/-${f.deletions})`));
+    if (data.files.length > MAX_FILE_LINES) out.push(`  … (${data.files.length - MAX_FILE_LINES} archivos más)`);
+    out.push("");
+  }
+  return out.length ? out.join("\n") + "\n" : "";
+}
+
 function summarizeList(items, limit = 4) {
   if (items.length <= limit) return items.join(", ");
   return `${items.slice(0, limit).join(", ")} (+${items.length - limit} más)`;
@@ -567,7 +595,7 @@ export async function main(argv, deps = {}) {
       "view",
       ...(opts.selector ? [opts.selector] : []),
       "--json",
-      PR_VIEW_FIELDS,
+      opts.files ? `${PR_VIEW_FIELDS},files` : PR_VIEW_FIELDS,
     ];
     pr = JSON.parse(runGh(viewArgs));
   } catch (err) {
@@ -584,7 +612,15 @@ export async function main(argv, deps = {}) {
   });
 
   const data = analyzePrStatus({ pr, mergeCheck, project, waitResult });
-  const text = opts.json ? JSON.stringify(data, null, 2) + "\n" : formatPrStatus(data);
+  if (opts.body) data.body = String(pr?.body || "");
+  if (opts.files) {
+    data.files = (Array.isArray(pr?.files) ? pr.files : []).map((f) => ({
+      path: f.path,
+      additions: f.additions ?? 0,
+      deletions: f.deletions ?? 0,
+    }));
+  }
+  const text = opts.json ? JSON.stringify(data, null, 2) + "\n" : formatExtras(data) + formatPrStatus(data);
   writeStdout(text);
 
   const exitCode = waitResult?.timedOut ? 124 : 0;
