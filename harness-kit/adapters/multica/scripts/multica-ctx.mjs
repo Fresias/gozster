@@ -27,7 +27,7 @@ export function printHelp() {
     "  node harness-kit/adapters/multica/scripts/multica-ctx.mjs --search <query> --project <id> [--limit 15] [--json] [--max-lines 120]",
     "",
     "Options:",
-    "  --thread <id>       Expand a specific comment thread (default: most recently active root, last 10 entries)",
+    "  --thread <id>       Expand a specific comment thread (default: most recently active root, last 10 entries); explicit --thread shows full comment text",
     `  --batch             Context of up to ${MAX_BATCH_ISSUES} issues in one call (e.g. an issue and its parent); --max-lines applies per issue`,
     "  --agents            Return compact agents list (id, name, role) cached 24h in <git-common-dir>/harness/cache/multica-agents.json",
     "  --refresh           Force refreshing the agents cache from the Multica CLI",
@@ -433,7 +433,8 @@ export function fetchIssueContext(opts, deps = {}) {
       parent_id: e?.parent_id ? String(e.parent_id) : null,
       author: formatActor(e?.author_id, e?.author_type, agentMap),
       created_at: String(e?.created_at ?? ""),
-      content: oneLine(e?.content ?? "", 220),
+      // Explicit --thread = the agent asked for that thread: full text (bounded by --max-lines).
+      content: opts.thread ? String(e?.content ?? "").trim() : oneLine(e?.content ?? "", 220),
     }));
     thread = {
       id: targetThreadId,
@@ -513,7 +514,7 @@ function formatIssueContextText(ctx, maxLines) {
     lines.push(`THREAD ${ctx.thread.id} (${ctx.thread.showing}/${ctx.thread.total}):`);
     for (const e of ctx.thread.items) {
       const kind = e.parent_id ? "reply" : "root";
-      lines.push(`- [${e.id}] (${kind}) ${e.author} ${e.created_at}: ${e.content}`);
+      lines.push(...`- [${e.id}] (${kind}) ${e.author} ${e.created_at}: ${e.content}`.split("\n"));
     }
   } else {
     lines.push("THREAD: (none)");
