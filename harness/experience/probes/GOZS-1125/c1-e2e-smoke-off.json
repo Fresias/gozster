@@ -1,0 +1,43 @@
+{
+  "candidate_id": "c1-e2e-smoke-off",
+  "probe_branch": "probe/c1-e2e-smoke-off-mx9w5tir",
+  "probe_cmd": "npx vitest run harness-kit/tests/harness-e2e-smoke.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 31384,
+  "tests": {
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start) GIVEN E2E_STUB_URL=http://localhost:54399 WHEN createPlaywrightConfig THEN el stub y NEXT_PUBLIC_SUPABASE_URL usan el puerto 54399": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start) GIVEN STUB_PORT=54388 sin E2E_STUB_URL WHEN createPlaywrightConfig THEN el stub y NEXT_PUBLIC_SUPABASE_URL usan el puerto 54388": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start) GIVEN env vacío WHEN createPlaywrightConfig THEN usa defaults 54321 y 3100 con next dev y cero reintentos": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: playwright.config.ts (puerto dinámico + E2E_SERVER=start) GIVEN E2E_SERVER=start y E2E_APP_URL=http://localhost:3199 WHEN createPlaywrightConfig THEN usa npx next start -p 3199": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: @smoke specs y harness/project.json harness/project.json declara e2e_smoke_cmd y e2e_paths exactos": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: @smoke specs y harness/project.json etiqueta 3-5 specs @smoke desktop deterministas excluyendo los 3 legados de GOZS-947": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: gate selectivo e2e-smoke en harness-gate.sh GIVEN un PR que solo toca harness/ o supabase/ WHEN corre harness-gate.sh THEN e2e-smoke no se ejecuta (0 s en layers_ms)": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: gate selectivo e2e-smoke en harness-gate.sh GIVEN un PR que toca src/components/ WHEN corre harness-gate.sh THEN ejecuta e2e-smoke tras el gate y registra passed en complete.json": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: gate selectivo e2e-smoke en harness-gate.sh GIVEN un PR que toca src/components/ y el smoke falla en modo warn WHEN corre harness-gate.sh THEN sella sin bloquear y registra warn-fail": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: gate selectivo e2e-smoke en harness-gate.sh GIVEN HARNESS_E2E_SMOKE_MODE=error y fallo en smoke WHEN corre harness-gate.sh THEN bloquea con exit != 0": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: gate selectivo e2e-smoke en harness-gate.sh GOZS-1125: GIVEN e2e_smoke_mode=off y un PR que toca src/components/ WHEN corre harness-gate.sh THEN no ejecuta el smoke y sella con skipped": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: gate selectivo e2e-smoke en harness-gate.sh GOZS-1125: GIVEN e2e_smoke_mode=off en config y HARNESS_E2E_SMOKE_MODE=error WHEN el smoke falla THEN el env tiene precedencia y bloquea": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: CI job condicional e2e-smoke sin acciones de terceros filtra e2e_paths con git diff --name-only, usa solo actions/* oficiales, cachea Chromium y corre @smoke con E2E_SERVER=start": "passed",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts::GOZS-995: skill agnóstica verify sin autotrigger GIVEN harness-render.mjs --check THEN .claude y .agents coinciden, está en harness.lock y no agrega caracteres a AGENTS.md": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-05T04:07:54.785Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/harness-e2e-smoke.spec.ts (14 tests) 26890ms\n   ✓ GOZS-995: gate selectivo e2e-smoke en harness-gate.sh > GIVEN un PR que solo toca harness/ o supabase/ WHEN corre harness-gate.sh THEN e2e-smoke no se ejecuta (0 s en layers_ms)  3397ms\n   ✓ GOZS-995: gate selectivo e2e-smoke en harness-gate.sh > GIVEN un PR que toca src/components/ WHEN corre harness-gate.sh THEN ejecuta e2e-smoke tras el gate y registra passed en complete.json  4402ms\n   ✓ GOZS-995: gate selectivo e2e-smoke en harness-gate.sh > GIVEN un PR que toca src/components/ y el smoke falla en modo warn WHEN corre harness-gate.sh THEN sella sin bloquear y registra warn-fail  5948ms\n   ✓ GOZS-995: gate selectivo e2e-smoke en harness-gate.sh > GIVEN HARNESS_E2E_SMOKE_MODE=error y fallo en smoke WHEN corre harness-gate.sh THEN bloquea con exit != 0  4250ms\n   ✓ GOZS-995: gate selectivo e2e-smoke en harness-gate.sh > GOZS-1125: GIVEN e2e_smoke_mode=off y un PR que toca src/compo",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/harness-e2e-smoke.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-e2e-smoke-off-mx9w5uj5.json\n",
+  "files_touched": [
+    "harness-kit/core/scripts/harness-gate.sh",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts",
+    "harness/project.json"
+  ],
+  "in_scope_files": [
+    "harness-kit/core/scripts/harness-gate.sh",
+    "harness-kit/tests/harness-e2e-smoke.spec.ts",
+    "harness/project.json"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
