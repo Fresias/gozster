@@ -128,6 +128,20 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     expect(tmpl).toContain("--pr-auto-complete off");
   });
 
+  it("GIVEN sub-issue.md.tmpl THEN exige escenario trampa con test en rojo antes de implementar y salida real en el PR (GOZS-1164)", () => {
+    const tmpl = readFileSync(path.join(repoRoot, "harness-kit", "core", "templates", "sub-issue.md.tmpl"), "utf8");
+    expect(tmpl).toMatch(/### Escenario trampa \(obligatorio en FEATURE\/BUG\)/);
+    expect(tmpl).toMatch(/GIVEN \{trap_precondition\} WHEN \{trap_action\} THEN \{trap_outcome\}/);
+    expect(tmpl).toContain("{trap_test_path}");
+    expect(tmpl).toMatch(/primer commit \(`test:`\).*en rojo, antes de cualquier código de implementación/);
+    expect(tmpl).toMatch(/salida real de `npx vitest run \{trap_test_path\}`/);
+    expect(tmpl).toMatch(/@qa-eng \(stage 2\).*commit `test:` para confirmar que falla/);
+
+    const guidance = readFileSync(path.join(repoRoot, "harness-kit", "adapters", "multica", "tool_guidance.md"), "utf8");
+    expect(guidance).toMatch(/escenario trampa/);
+    expect(readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8")).toMatch(/escenario trampa/);
+  });
+
   it("GIVEN tool_guidance de Multica THEN especifica resiliencia de la cola nativa de squads y prohíbe polling de wakeup (GOZS-454)", () => {
     const guidance = readFileSync(path.join(repoRoot, "harness-kit", "adapters", "multica", "tool_guidance.md"), "utf8");
     expect(guidance).toMatch(/squad queue resilience|native queue|wait in line/i);
