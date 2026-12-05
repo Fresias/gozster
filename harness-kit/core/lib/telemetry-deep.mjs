@@ -917,11 +917,15 @@ function isV2Event(e) {
  */
 export function observeHits(events) {
   const hits = [];
-  for (const e of Array.isArray(events) ? events : []) {
+  const list = Array.isArray(events) ? events : [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
     const ids = new Set(Array.isArray(e?.observed) ? e.observed.filter(Boolean) : []);
     if (e?.decision === "observe" && e.rule) ids.add(e.rule);
     for (const rule of ids) {
       hits.push({
+        // Clave de la llamada para el dedupe del impacto (no se exporta en la muestra QA).
+        key: `${e?.session || "unknown"}\u0000${e?.id != null && e.id !== "" ? e.id : `#${i}`}`,
         ts: e.ts || null,
         session: e.session || "unknown",
         runtime: e.runtime || "unknown",
@@ -943,6 +947,45 @@ export function observeSample(hits, n = 100) {
   const out = [];
   for (let i = 0; i < n; i++) out.push(list[Math.floor((i * list.length) / n)]);
   return out;
+}
+
+/**
+ * v2.2: sellos del gate (`.harness/complete.json`) de cada worktree del clon (`git worktree list`), la única copia
+ * local de `layers_ms`. Lee como máximo `max` archivos; los que no son JSON se ignoran.
+ */
+export function collectWorktreeSeals(repoRoot, max = 500) {
+  const out = [];
+  const list = git(["worktree", "list", "--porcelain"], repoRoot) || "";
+  for (const line of list.split("\n")) {
+    if (!line.startsWith("worktree ") || out.length >= max) continue;
+    const file = path.join(line.slice("worktree ".length).trim(), ".harness", "complete.json");
+    try {
+      const seal = JSON.parse(readFileSync(file, "utf8"));
+      if (seal && typeof seal === "object") out.push(seal);
+    } catch {
+      // Sin sello o ilegible.
+    }
+  }
+  return out;
+}
+
+/** v2.2: p50/p90/total por capa de `layers_ms` de los sellos cuyo `passed_at` cae en la ventana. */
+export function summarizeSealLayers(seals, { since = null, until = null } = {}) {
+  const lo = since != null ? Date.parse(since) : null;
+  const hi = until != null ? Date.parse(until) : null;
+  const inWin = (Array.isArray(seals) ? seals : []).filter((s) => {
+    if (!s?.layers_ms || typeof s.layers_ms !== "object") return false;
+    const t = Date.parse(s.passed_at);
+    if (lo !== null && !(t >= lo)) return false;
+    if (hi !== null && !(t < hi)) return false;
+    return true;
+  });
+  const byLayer = new Map();
+  for (const s of inWin) {
+    for (const [k, v] of Object.entries(s.layers_ms)) if (typeof v === "number" && v >= 0) addTo(byLayer, k, v);
+  }
+  const layers = Object.fromEntries([...byLayer].map(([k, v]) => [k, stats(v)]));
+  return { seals: inWin.length, total: stats(inWin.map((s) => s.duration_ms).filter((v) => typeof v === "number")), layers };
 }
 
 export function analyzeDeep(rawEvents, options = {}) {
@@ -2158,6 +2201,7 @@ export function analyzeDeep(rawEvents, options = {}) {
     }
     T(["tipo", "llamadas", "hueco p50 (s)", "p90 (s)", "total (h)", "% del tiempo activo"], rows);
 
+    let bySegment = [];
     if (official.durations.pairedCount > 0) {
       P("", "Duración medida por pares pre/post (`post.ts − pre.ts`) por tipo:", "");
       T(
@@ -2173,6 +2217,43 @@ export function analyzeDeep(rawEvents, options = {}) {
             .map((r) => [r.signature, r.count, sec(r.p50Ms), sec(r.p90Ms), mins(r.totalMs), r.failed]),
         );
       }
+      // v2.2 «tiempo por tramo»: la duración de un comando compuesto se reparte entre sus tramos (proporcional a la
+      // mediana de cada firma cuando corre sola), en lugar de cargarla entera a la firma principal.
+      const SEARCH = new Set(["grep", "rg", "findstr", "select-string", "sls"]);
+      const pipeOnly = (s) => {
+        const h = s.split(" ")[0];
+        return (LIMITERS.has(h) || PIPE_HELPERS.has(h)) && !SEARCH.has(h);
+      };
+      const segsOf = (e) => (e._segs || []).filter((s) => s !== "(control)" && !TRIVIAL.has(s) && !pipeOnly(s));
+      const timed = shell.filter((e) => e._durMs != null && !e._block && segsOf(e).length > 0);
+      const solo = new Map();
+      for (const e of timed) if (segsOf(e).length === 1) addTo(solo, segsOf(e)[0], e._durMs);
+      const soloP50 = new Map([...solo].map(([k, v]) => [k, stats(v).p50]));
+      const fallbackMs = stats([...solo.values()].flat()).p50 ?? 1000;
+      const bySeg = new Map();
+      let timedMs = 0;
+      for (const e of timed) {
+        const segs = segsOf(e);
+        const w = segs.map((s) => Math.max(1, soloP50.get(s) ?? fallbackMs));
+        const W = w.reduce((a, b) => a + b, 0);
+        timedMs += e._durMs;
+        segs.forEach((s, i) => {
+          let r = bySeg.get(s);
+          if (!r) bySeg.set(s, (r = { count: 0, compound: 0, ms: 0 }));
+          r.count++;
+          if (segs.length > 1) r.compound++;
+          r.ms += (e._durMs * w[i]) / W;
+        });
+      }
+      const segRows = [...bySeg].sort((a, b) => b[1].ms - a[1].ms).slice(0, topN);
+      if (segRows.length) {
+        P("", "Tiempo por tramo (duración de cada comando repartida entre sus tramos según la mediana de cada firma sola):", "");
+        T(
+          ["tramo", "apariciones", "en comandos compuestos", "solo p50 (s)", "tiempo estimado (min)", "% del tiempo medido"],
+          segRows.map(([k, r]) => [k, r.count, r.compound, sec(soloP50.get(k) ?? null), mins(r.ms), pc(r.ms, timedMs)]),
+        );
+      }
+      bySegment = segRows.map(([k, r]) => ({ segment: k, count: r.count, compound: r.compound, soloP50Ms: soloP50.get(k) ?? null, estimatedMs: Math.round(r.ms) }));
       const o = official.durations.outcomes;
       P(
         "",
@@ -2229,6 +2310,7 @@ export function analyzeDeep(rawEvents, options = {}) {
     J.timing = {
       byKind: rows,
       measuredDurations: official.durations,
+      bySegment,
       longGaps,
       preFirstEdit: {
         calls: Object.fromEntries(top(preC, 50)),
@@ -2681,6 +2763,24 @@ export function analyzeDeep(rawEvents, options = {}) {
       `- Ships (\`node harness-ship.mjs\` real, sin \`--help\`, también embebido en cadenas o PowerShell): **${ships.pairs}** pares pre/post · ${ships.attempts} intentos · ${ships.blocked} bloqueados · ${ships.embedded} embebidos (otra firma principal) · ${ships.sessions} sesiones.`,
     );
     jr._ships = ships;
+
+    // v2.2: capas del gate según los sellos (`layers_ms` de `.harness/complete.json` en los worktrees del clon).
+    const sealLayers = summarizeSealLayers(options.seals, { since, until });
+    if (sealLayers.seals > 0) {
+      P("", `Capas del gate según ${sealLayers.seals} sellos (\`layers_ms\` de \`.harness/complete.json\`, worktrees del clon):`, "");
+      const layerRows = Object.entries(sealLayers.layers).sort((a, b) => b[1].sum - a[1].sum);
+      const totalSum = sealLayers.total.sum || layerRows.reduce((a, [, s]) => a + s.sum, 0);
+      T(
+        ["capa", "sellos", "p50 (s)", "p90 (s)", "máx (s)", "total (min)", "% del gate"],
+        [
+          ...layerRows.map(([k, s]) => [k, s.n, sec(s.p50), sec(s.p90), sec(s.max), mins(s.sum), pc(s.sum, totalSum)]),
+          ["(gate completo)", sealLayers.total.n, sec(sealLayers.total.p50), sec(sealLayers.total.p90), sec(sealLayers.total.max), mins(sealLayers.total.sum), "100%"],
+        ],
+      );
+    } else {
+      P("", "- Capas del gate: no hay sellos con `layers_ms` en la ventana.");
+    }
+    jr._sealLayers = sealLayers;
     jr._prCreatingSessions = {
       sessions: prSessions.length,
       gateRuns: gatePerPrSession,
@@ -3087,29 +3187,54 @@ export function analyzeDeep(rawEvents, options = {}) {
     for (const h of hits) {
       let r = byRule.get(h.rule);
       if (!r) {
-        r = { hits: 0, sessions: new Set(), runtimes: new Map(), shadowed: 0 };
+        r = { hits: 0, sessions: new Set(), runtimes: new Map(), shadowed: 0, impact: new Set(), impactSessions: new Set() };
         byRule.set(h.rule, r);
       }
       r.hits++;
       r.sessions.add(h.session);
       inc(r.runtimes, h.runtime);
       if (h.decision !== "observe") r.shadowed++;
+      // v2.2 «impacto si se promueve»: llamadas (pre) que pasarían a bloquearse. Dedupe de enforce: una llamada que
+      // otra regla ya bloqueó no suma; la misma llamada se cuenta una vez por regla (clave sesión + id o índice).
+      if (h.phase !== "post" && h.phase !== "result" && h.decision !== "block") {
+        r.impact.add(h.key);
+        r.impactSessions.add(h.session);
+      }
       inc(byRuntime, h.runtime);
       inc(bySession, h.session);
     }
     T(
-      ["regla", "hits", "sesiones", "por runtime", "con otra regla que actuó"],
+      ["regla", "hits", "sesiones", "por runtime", "con otra regla que actuó", "impacto si se promueve", "sesiones afectadas", "bloqueos nuevos/sesión"],
       [...byRule]
         .sort((a, b) => b[1].hits - a[1].hits)
-        .map(([k, r]) => [k, r.hits, r.sessions.size, top(r.runtimes, 6).map(([t, v]) => `${t} ×${v}`).join(", "), r.shadowed]),
+        .map(([k, r]) => [
+          k,
+          r.hits,
+          r.sessions.size,
+          top(r.runtimes, 6).map(([t, v]) => `${t} ×${v}`).join(", "),
+          r.shadowed,
+          r.impact.size,
+          r.impactSessions.size,
+          sessions.size ? r1(r.impact.size / sessions.size) : "–",
+        ]),
     );
+    P("", "_«Impacto si se promueve»: llamadas `pre` que la regla bloquearía en `enforce`, sin contar las que otra regla ya bloqueó (dedupe de enforce). «bloqueos nuevos/sesión» divide por todas las sesiones de la ventana._");
     P("", `Sesiones con hits: ${bySession.size} · muestra QA exportada: ${Math.min(100, hits.length)} hits (\`observe-sample.jsonl\`).`);
     J.observe.byRule = Object.fromEntries(
-      [...byRule].map(([k, r]) => [k, { hits: r.hits, sessions: r.sessions.size, byRuntime: Object.fromEntries(r.runtimes), shadowed: r.shadowed }]),
+      [...byRule].map(([k, r]) => [
+        k,
+        {
+          hits: r.hits,
+          sessions: r.sessions.size,
+          byRuntime: Object.fromEntries(r.runtimes),
+          shadowed: r.shadowed,
+          impactIfPromoted: { blocks: r.impact.size, sessions: r.impactSessions.size },
+        },
+      ]),
     );
     J.observe.byRuntime = Object.fromEntries(byRuntime);
     J.observe.bySession = Object.fromEntries(top(bySession, JSON_TOP));
-    J.observe.sample = observeSample(hits, 100).map((h) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
+    J.observe.sample = observeSample(hits, 100).map(({ key: _key, ...h }) => ({ ...h, cmd: examples ? maskText(h.cmd, root) : "(oculto)" }));
   });
 
   return {
@@ -3355,6 +3480,7 @@ export function runDeepDive(options = {}) {
     repoRoot: repoCwd,
     file,
     invalidLines,
+    seals: options.seals ?? collectWorktreeSeals(repoCwd),
   });
 
   let comparison = null;

@@ -2,7 +2,7 @@
 // runtime and model, SessionStart deliveries, no "posibles literales" for shell, repeatedBlockSessions >= 3.
 import { describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { analyzeDeep, isShipCmd, mainOf, VERSION } from "../core/lib/telemetry-deep.mjs";
+import { analyzeDeep, isShipCmd, mainOf, summarizeSealLayers, VERSION } from "../core/lib/telemetry-deep.mjs";
 // @ts-expect-error - mjs module
 import { summarize } from "../core/scripts/harness-telemetry.mjs";
 
@@ -100,5 +100,74 @@ describe("GOZS-1130: repeatedBlockSessions >= 3", () => {
     const b = (session: string, i: number) => ({ ts: t(i), session, runtime: "claude-code", phase: "pre", kind: "read", decision: "block", rule: "read.oversize", cmd: "big.ts" });
     const s = summarize([b("s3", 0), b("s3", 1), b("s3", 2), b("s2", 3), b("s2", 4)]);
     expect(s.repeatedBlockSessions).toEqual([{ session: "s3", rule: "read.oversize", count: 3 }]);
+  });
+});
+
+describe("GOZS-1130: tiempo por tramo, impacto si se promueve y layers_ms de los sellos", () => {
+  const t0 = Date.parse("2026-12-03T12:00:00.000Z");
+  const ts = (s: number) => new Date(t0 + s * 1000).toISOString();
+  let n = 0;
+  const pair = (cmd: string, startS: number, durS: number, session = "s1", extra: object = {}) => {
+    const id = `c${n++}`;
+    return [
+      { v: 3, ts: ts(startS), session, runtime: "claude-code", phase: "pre", kind: "shell", tool: "Bash", decision: "allow", rule: null, inject: false, cmd, id, ...extra },
+      { v: 3, ts: ts(startS + durS), session, runtime: "claude-code", phase: "post", kind: "shell", tool: "Bash", decision: "allow", rule: null, inject: false, cmd: "", id, ok: true },
+    ];
+  };
+
+  it("tiempo por tramo: un compuesto `git status && npm test` reparte su duración según la mediana de cada firma sola (no todo a git status)", () => {
+    const evs = [
+      ...pair("git status", 0, 1),
+      ...pair("npm test", 10, 99),
+      ...pair("git status && npm test", 200, 100),
+      ...pair("git status | Select-Object -First 3", 400, 1),
+    ];
+    const report = analyzeDeep(evs, { ledgerPath: null });
+    expect(report.json.errors).toBeUndefined();
+    const rows = report.json.timing.bySegment as { segment: string; count: number; compound: number; estimatedMs: number }[];
+    const npm = rows.find((r) => r.segment === "npm test")!;
+    const gst = rows.find((r) => r.segment === "git status")!;
+    // 100 s split 99:1 -> npm test gets 99 s of the compound plus its own 99 s.
+    expect(npm.estimatedMs).toBe(99000 + 99000);
+    expect(gst.estimatedMs).toBe(1000 + 1000 + 1000);
+    expect(gst).toMatchObject({ count: 3, compound: 1 });
+    // Pipe limiters are not tramos.
+    expect(rows.some((r) => r.segment === "select-object")).toBe(false);
+    expect(report.markdown).toContain("Tiempo por tramo");
+  });
+
+  it("impacto si se promueve: cuenta llamadas pre nuevas por regla, sin las ya bloqueadas por enforce ni los post, una vez por llamada", () => {
+    const base = { v: 3, runtime: "claude-code", kind: "shell", tool: "Bash", rule: null, inject: false, cmd: "x" };
+    const evs = [
+      { ...base, ts: ts(0), session: "a", phase: "pre", decision: "allow", observed: ["shell.native-read"], id: "1" },
+      { ...base, ts: ts(1), session: "a", phase: "pre", decision: "observe", rule: "shell.native-read", observed: ["shell.native-read"], id: "2" },
+      { ...base, ts: ts(2), session: "b", phase: "pre", decision: "block", rule: "read.oversize", observed: ["shell.native-read"], id: "3" },
+      { ...base, ts: ts(3), session: "b", phase: "post", decision: "allow", observed: ["remediate.workdir-abs"], id: "4" },
+      { ...base, ts: ts(4), session: "c", phase: "pre", decision: "allow", id: "5" },
+    ];
+    const report = analyzeDeep(evs, { ledgerPath: null });
+    expect(report.json.observe.byRule["shell.native-read"]).toMatchObject({ hits: 3, impactIfPromoted: { blocks: 2, sessions: 1 } });
+    expect(report.json.observe.byRule["remediate.workdir-abs"].impactIfPromoted).toEqual({ blocks: 0, sessions: 0 });
+    expect(report.markdown).toContain("impacto si se promueve");
+    expect(report.json.observe.sample.every((h: object) => !("key" in h))).toBe(true);
+  });
+
+  it("layers_ms: p50/total por capa de los sellos de la ventana; fuera de ventana o sin layers_ms no cuentan", () => {
+    const seals = [
+      { passed_at: "2026-12-03T01:00:00Z", duration_ms: 300000, layers_ms: { gate: 240000, e2e_smoke: 0, drift: 1000 } },
+      { passed_at: "2026-12-03T02:00:00Z", duration_ms: 500000, layers_ms: { gate: 260000, e2e_smoke: 200000, drift: 3000 } },
+      { passed_at: "2026-11-01T00:00:00Z", duration_ms: 1, layers_ms: { gate: 1 } },
+      { passed_at: "2026-12-03T03:00:00Z", duration_ms: 9 },
+    ];
+    const s = summarizeSealLayers(seals, { since: "2026-12-02T00:00:00Z", until: "2026-12-05T00:00:00Z" });
+    expect(s.seals).toBe(2);
+    expect(s.layers.gate).toMatchObject({ n: 2, p50: 250000, sum: 500000 });
+    expect(s.layers.e2e_smoke.sum).toBe(200000);
+    expect(s.total.sum).toBe(800000);
+    const evs = pair("ls", 0, 1);
+    const report = analyzeDeep(evs, { ledgerPath: null, seals, since: "2026-12-02T00:00:00Z", until: "2026-12-05T00:00:00Z" });
+    expect(report.json.gate._sealLayers.seals).toBe(2);
+    expect(report.markdown).toContain("Capas del gate según 2 sellos");
+    expect(analyzeDeep(evs, { ledgerPath: null, seals: [] }).markdown).toContain("no hay sellos con `layers_ms`");
   });
 });
