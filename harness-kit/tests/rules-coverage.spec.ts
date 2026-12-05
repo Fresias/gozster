@@ -235,14 +235,15 @@ describe("H-11 Parte A: cobertura por `ruleId` del guard", () => {
     it(`THEN el guard emite ruleId "${id}" al ejercitarlo`, () => {
       const root = repoRootFor[id] ?? repoRoot;
       if (id === "guard.circuit-breaker") {
-        // 3 bloqueos consecutivos de la misma regla en <10 min disparan el circuit-breaker en observe.
+        // 3 bloqueos consecutivos de la misma regla en <10 min disparan el circuit-breaker (enforce desde GOZS-1129).
         const telDir = path.join(root, ".harness", "telemetry");
         evaluateRules(call, { repoRoot: root, telemetryDir: telDir });
         evaluateRules(call, { repoRoot: root, telemetryDir: telDir });
         const res = evaluateRules(call, { repoRoot: root, telemetryDir: telDir });
         expect(res.circuitBreaker?.triggered).toBe(true);
         expect(res.circuitBreaker?.ruleId).toBe(id);
-        expect(res.observed).toContain(id);
+        expect(res.allowed).toBe(false);
+        expect(res.reason).toContain(`[${id}]`);
         return;
       }
       const res = evaluateRules(call, { repoRoot: root });
@@ -470,7 +471,9 @@ ${block}`);
   });
 
   it("GIVEN otros comandos gh THEN no se exige sello", () => {
-    expect(evaluateRules({ kind: "shell", command: "gh pr view 12" }, { repoRoot: noSealDir }).allowed).toBe(true);
+    expect(evaluateRules({ kind: "shell", command: "gh pr list --state open" }, { repoRoot: noSealDir }).allowed).toBe(true);
+    // GOZS-1129: `gh pr view` no pide sello; lo deriva gh.prefer-pr-status (enforce) a harness-pr-status.
+    expect(evaluateRules({ kind: "shell", command: "gh pr view 12" }, { repoRoot: noSealDir }).ruleId).toBe("gh.prefer-pr-status");
   });
 
   it("GOZS-791 A3: GIVEN menciones literales o heredocs de gh pr create/merge THEN no dispara pr.requires-seal ni pr.merge-check", () => {

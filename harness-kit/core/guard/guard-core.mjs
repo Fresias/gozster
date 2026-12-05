@@ -68,13 +68,7 @@ export const OBSERVE_ALLOWED_RULES = Object.freeze([
   "gh.prefer-pr-status",
   "shell.redundant-cd",
   "guard.circuit-breaker",
-  // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
-  "pr.graphql-mutation",
-  "pr.api-full-url",
-  "shell.pwsh-indirect-invoke",
-  "shell.interpreter-evasion",
-  "shell.runtime-rmtree",
-  "shell.pwsh-herestring-eval",
+  // GOZS-1129: the 6 caveat-8 security rules were promoted to enforce and left this list (fail-closed).
 ]);
 
 /** True when `ruleId` belongs to the closed observe allowlist (`OBSERVE_ALLOWED_RULES`). */
@@ -3892,8 +3886,10 @@ export function suggestCircuitBreakerCommand(ruleId, normalizedCall, repoRoot = 
   switch (ruleId) {
     case "read.oversize":
       if (normalizedCall?.runtime === "antigravity") return `read_file ${relTarget} StartLine=1 EndLine=200`;
-      if (normalizedCall?.runtime === "claude-code") return `Read ${relTarget} offset=1 limit=200`;
-      return `rg -n -C 20 "<patron>" ${relTarget}`;
+      if (normalizedCall?.runtime === "gemini-cli" || normalizedCall?.runtime === "opencode") {
+        return `rg -n -C 20 "<patron>" ${relTarget}`;
+      }
+      return `Read ${relTarget} offset=1 limit=200`;
     case "shell.oversize-cat":
       return `rg -n "<patron>" ${relTarget} && sed -n '1,200p' ${relTarget}`;
     case "multica.comment-bounded":

@@ -76,13 +76,6 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
         "gh.prefer-pr-status",
         "shell.redundant-cd",
         "guard.circuit-breaker",
-        // L-003 #8 temporary observe calibration -> remove on promote to enforce in #10
-        "pr.graphql-mutation",
-        "pr.api-full-url",
-        "shell.pwsh-indirect-invoke",
-        "shell.interpreter-evasion",
-        "shell.runtime-rmtree",
-        "shell.pwsh-herestring-eval",
       ].sort(),
     );
   });
@@ -106,6 +99,10 @@ describe("GOZS-986: allowlist cerrada de observe (fail-closed)", () => {
     expect(isObserveAllowed("harness.agents-render")).toBe(false);
     expect(isObserveAllowed("write.generated")).toBe(false);
     expect(isObserveAllowed("future.security-rule")).toBe(false);
+    // GOZS-1129: las 6 reglas de seguridad del caveat 8 se promovieron a enforce y salieron de la allowlist.
+    for (const id of ["pr.graphql-mutation", "pr.api-full-url", "shell.pwsh-indirect-invoke", "shell.interpreter-evasion", "shell.runtime-rmtree", "shell.pwsh-herestring-eval"]) {
+      expect(isObserveAllowed(id), id).toBe(false);
+    }
 
     expect(ruleMode("shell.env-leak", [{ id: "shell.env-leak", mode: "observe" }])).toBe("enforce");
     expect(ruleMode("shell.sudo", [{ id: "shell.sudo", mode: "observe" }])).toBe("enforce");

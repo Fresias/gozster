@@ -77,6 +77,7 @@ describe("(2) sugerencia del circuit-breaker runtime-aware", () => {
     expect(agy).not.toContain("offset");
     expect(suggestCircuitBreakerCommand("read.oversize", { runtime: "claude-code", filePath: "src/a.ts" })).toBe("Read src/a.ts offset=1 limit=200");
     expect(suggestCircuitBreakerCommand("read.oversize", { runtime: "gemini-cli", filePath: "src/a.ts" })).toContain("rg -n");
+    expect(suggestCircuitBreakerCommand("read.oversize", { runtime: "opencode", filePath: "src/a.ts" })).toContain("rg -n");
   });
 
   it("GIVEN AGY con 3 bloqueos read.oversize en < 10 min THEN la sugerencia usa read_file StartLine/EndLine", () => {
