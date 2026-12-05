@@ -247,3 +247,57 @@ describe("sugerirCarga: regla de 3 semanas", () => {
     expect(s).toMatchObject({ tipo: "subir", motivo: "mas-reps", repsSugeridas: 9 });
   });
 });
+
+describe("sugerirCarga: cambio de esquema por 1RM inverso vs progresión normal (GH #794)", () => {
+  it("prescripción 8-10 con 3×12 @ 60 kg mantiene doble progresión normal y respeta DIAS_SOSTENER_CARGA (21 días)", () => {
+    const tresDe12 = [
+      { numero_serie: 1, peso_kg: 60, reps_hechas: 12, rpe_real: null },
+      { numero_serie: 2, peso_kg: 60, reps_hechas: 12, rpe_real: null },
+      { numero_serie: 3, peso_kg: 60, reps_hechas: 12, rpe_real: null },
+    ];
+    const objetivo8a10 = presc({
+      repeticionesObjetivo: "8-10",
+      seriesPrescriptas: 3,
+      musculosPrincipales: ["Pectorales"],
+    });
+
+    // Sin 21 días sostenidos: debe pedir sostener 60 kg (NO ajuste-reps 67.5 kg)
+    const sin3Semanas = sugerirCarga(ultima(tresDe12), objetivo8a10);
+    expect(sin3Semanas).toMatchObject({ tipo: "repetir", motivo: "sostener", pesoSugerido: 60 });
+
+    // Con >= 21 días sostenidos: sube +2.5 kg a 62.5 kg en piso 8
+    const con3Semanas = sugerirCarga(ultimaSostenida(tresDe12), objetivo8a10);
+    expect(con3Semanas).toMatchObject({ tipo: "subir", motivo: "completo", pesoSugerido: 62.5, repsSugeridas: 8 });
+  });
+
+  it("prescripción 10 con fallo leve 3×8 @ 75 kg devuelve incompleto (repetir 75 kg) y no baja peso", () => {
+    const fallo3x8 = [
+      { numero_serie: 1, peso_kg: 75, reps_hechas: 8, rpe_real: null },
+      { numero_serie: 2, peso_kg: 75, reps_hechas: 8, rpe_real: null },
+      { numero_serie: 3, peso_kg: 75, reps_hechas: 8, rpe_real: null },
+    ];
+    const s = sugerirCarga(
+      ultima(fallo3x8),
+      presc({ repeticionesObjetivo: "10", seriesPrescriptas: 3, musculosPrincipales: ["Pectorales"] }),
+    );
+    expect(s).toMatchObject({ tipo: "repetir", motivo: "incompleto", pesoSugerido: 75, repsSugeridas: 10 });
+  });
+
+  it("cambio claro de esquema (10×75 -> 5 reps y 1×100 -> 10 reps) estima vía 1RM inverso con y sin RPE", () => {
+    const hist10x75 = ultimaSostenida([{ numero_serie: 1, peso_kg: 75, reps_hechas: 10, rpe_real: null }]);
+    expect(
+      sugerirCarga(hist10x75, presc({ repeticionesObjetivo: "5", musculosPrincipales: ["Pectorales"], rpeObjetivo: null })),
+    ).toMatchObject({ motivo: "ajuste-reps", pesoSugerido: 85, repsSugeridas: 5 });
+    expect(
+      sugerirCarga(hist10x75, presc({ repeticionesObjetivo: "5", musculosPrincipales: ["Pectorales"], rpeObjetivo: 8 })),
+    ).toMatchObject({ motivo: "ajuste-reps", pesoSugerido: 80, repsSugeridas: 5 });
+
+    const hist1x100 = ultima([{ numero_serie: 1, peso_kg: 100, reps_hechas: 1, rpe_real: 10 }]);
+    expect(
+      sugerirCarga(hist1x100, presc({ repeticionesObjetivo: "10", musculosPrincipales: ["Pectorales"], rpeObjetivo: null })),
+    ).toMatchObject({ motivo: "ajuste-reps", pesoSugerido: 75, repsSugeridas: 10 });
+    expect(
+      sugerirCarga(hist1x100, presc({ repeticionesObjetivo: "10", musculosPrincipales: ["Pectorales"], rpeObjetivo: 8 })),
+    ).toMatchObject({ motivo: "ajuste-reps", pesoSugerido: 72.5, repsSugeridas: 10 });
+  });
+});

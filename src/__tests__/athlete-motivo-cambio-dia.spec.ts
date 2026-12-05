@@ -12,7 +12,7 @@ import {
   formatCambioDia,
   MOTIVOS_CAMBIO_DIA_MAP,
 } from "@/components/coach/historical-loads-drawer";
-import { SINT_DIAS } from "@/__tests__/helpers/datos-sinteticos";
+import { SINT_ALUMNOS, SINT_DIAS, SINT_PLANES } from "@/__tests__/helpers/datos-sinteticos";
 import type { DiaRutina, MotivoCambioDia } from "@/types/database.types";
 
 vi.mock("@/lib/supabase/client", async () => {
@@ -91,11 +91,13 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
       const upserts = espiarUpsertsSupabase();
       const store = useAthleteStore.getState();
       const motivo: MotivoCambioDia = "CANSANCIO_DEPORTE";
-      const diaSugerido = SINT_DIAS[0]!.id;
-      const diaElegido = SINT_DIAS[1]!.id;
+      const alumnoReal = SINT_ALUMNOS[1]!;
+      const diasAlumno = SINT_DIAS.filter((d) => d.plan_id === SINT_PLANES[1]!.id);
+      const diaSugerido = diasAlumno[0]!.id;
+      const diaElegido = diasAlumno[1]!.id;
 
       store.elegirOtroDia(diaElegido, motivo, diaSugerido);
-      sembrarPlanAlumno(store.currentSession.studentId);
+      sembrarPlanAlumno(alumnoReal.id);
       store.empezarDia(diaElegido);
 
       const { currentSession, diaSugeridoId, motivoCambioDia } = useAthleteStore.getState();
@@ -113,11 +115,13 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
     it("GIVEN un alumno que elige otro día SIN motivo y llama empezarDia WHEN no completa series THEN guarda motivo null en currentSession sin upsert ni cola", () => {
       const upserts = espiarUpsertsSupabase();
       const store = useAthleteStore.getState();
-      const diaSugerido = SINT_DIAS[0]!.id;
-      const diaElegido = SINT_DIAS[1]!.id;
+      const alumnoReal = SINT_ALUMNOS[1]!;
+      const diasAlumno = SINT_DIAS.filter((d) => d.plan_id === SINT_PLANES[1]!.id);
+      const diaSugerido = diasAlumno[0]!.id;
+      const diaElegido = diasAlumno[1]!.id;
 
       store.elegirOtroDia(diaElegido, null, diaSugerido);
-      sembrarPlanAlumno(store.currentSession.studentId);
+      sembrarPlanAlumno(alumnoReal.id);
       store.empezarDia(diaElegido);
 
       const currentSession = useAthleteStore.getState().currentSession;
@@ -133,11 +137,13 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
       const upserts = espiarUpsertsSupabase();
       const store = useAthleteStore.getState();
       const motivo: MotivoCambioDia = "POCO_TIEMPO";
-      const diaSugerido = SINT_DIAS[0]!.id;
-      const diaElegido = SINT_DIAS[1]!.id;
+      const alumnoReal = SINT_ALUMNOS[1]!;
+      const diasAlumno = SINT_DIAS.filter((d) => d.plan_id === SINT_PLANES[1]!.id);
+      const diaSugerido = diasAlumno[0]!.id;
+      const diaElegido = diasAlumno[1]!.id;
 
       store.elegirOtroDia(diaElegido, motivo, diaSugerido);
-      sembrarPlanAlumno(store.currentSession.studentId);
+      sembrarPlanAlumno(alumnoReal.id);
       store.empezarDia(diaElegido);
 
       const primerEjercicio = useAthleteStore.getState().currentSession.ejercicios[0]!;
@@ -161,11 +167,13 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
     it("GIVEN un alumno que elige otro día (sin motivo) y finaliza la sesión WHEN corre syncSessionToSupabase THEN registro_sesiones recibe dia_sugerido_id y motivo_cambio_dia null", async () => {
       const upserts = espiarUpsertsSupabase();
       const store = useAthleteStore.getState();
-      const diaSugerido = SINT_DIAS[0]!.id;
-      const diaElegido = SINT_DIAS[1]!.id;
+      const alumnoReal = SINT_ALUMNOS[1]!;
+      const diasAlumno = SINT_DIAS.filter((d) => d.plan_id === SINT_PLANES[1]!.id);
+      const diaSugerido = diasAlumno[0]!.id;
+      const diaElegido = diasAlumno[1]!.id;
 
       store.elegirOtroDia(diaElegido, null, diaSugerido);
-      sembrarPlanAlumno(store.currentSession.studentId);
+      sembrarPlanAlumno(alumnoReal.id);
       store.empezarDia(diaElegido);
 
       const primerEjercicio = useAthleteStore.getState().currentSession.ejercicios[0]!;

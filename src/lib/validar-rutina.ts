@@ -50,6 +50,27 @@ export function repsValidas(raw: string): boolean {
   return trimmed.split(/[-x]/).every((n) => Number(n) >= 1 && Number(n) <= 100);
 }
 
+const MENSAJE_REPS = "Repeticiones: ej. 10, 10-8-6, 8/12 o AL FALLO (sin espacios)";
+
+/** Mensaje de error del campo reps (null si es válido). Un rango "/" invertido (12/8) se explica aparte. */
+export function mensajeErrorReps(raw: string): string | null {
+  if (repsValidas(raw)) return null;
+  const rango = typeof raw === "string" ? raw.trim().match(/^(\d{1,3})\/(\d{1,3})$/) : null;
+  if (rango && Number(rango[1]) > Number(rango[2])) {
+    return `Rango invertido: el mínimo (${Number(rango[1])}) no puede superar al máximo (${Number(rango[2])}). Ej. ${Number(rango[2])}/${Number(rango[1])}`;
+  }
+  return MENSAJE_REPS;
+}
+
+/** Pista inline para un rango "/" válido: "8/12" → "Rango: 8 a 12 reps". */
+export function pistaRangoReps(raw: string): string | null {
+  if (!repsValidas(raw)) return null;
+  const trimmed = raw.trim();
+  if (!REPS_RANGO_BARRA.test(trimmed)) return null;
+  const [min, max] = trimmed.split("/").map(Number);
+  return `Rango: ${min} a ${max} reps`;
+}
+
 export function validarRutina(input: { nombre: string; days: DiaValidable[] }): ResultadoValidacion {
   const errores: Record<string, string> = {};
   const avisos: Record<string, string> = {};
@@ -64,9 +85,8 @@ export function validarRutina(input: { nombre: string; days: DiaValidable[] }): 
       if (!Number.isInteger(e.series) || e.series! < 1 || e.series! > 20) {
         errores[claveEjercicio(e.id, "series")] = "Series: entre 1 y 20";
       }
-      if (!repsValidas(e.repeticiones)) {
-        errores[claveEjercicio(e.id, "reps")] = "Repeticiones: ej. 10, 10-8-6, 8/12 o AL FALLO (sin espacios)";
-      }
+      const errorReps = mensajeErrorReps(e.repeticiones);
+      if (errorReps) errores[claveEjercicio(e.id, "reps")] = errorReps;
       if (!Number.isInteger(e.descanso_segundos) || e.descanso_segundos! < 0 || e.descanso_segundos! > 900) {
         errores[claveEjercicio(e.id, "descanso")] = "Descanso: entre 0 y 900 s";
       }

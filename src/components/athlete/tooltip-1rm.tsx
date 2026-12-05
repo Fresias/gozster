@@ -45,7 +45,10 @@ export function Tooltip1RM({ className = "", size = "sm" }: Tooltip1RMProps) {
   }, [isOpen]);
 
   const iconSize = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
-  const btnSize = size === "sm" ? "h-5 w-5" : "h-6 w-6";
+  const btnSize =
+    size === "sm"
+      ? "h-5 w-5 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12"
+      : "h-6 w-6 [@media(pointer:coarse)]:min-h-12 [@media(pointer:coarse)]:min-w-12";
 
   return (
     <span ref={containerRef} className={`relative inline-flex items-center ${className}`}>
@@ -59,7 +62,7 @@ export function Tooltip1RM({ className = "", size = "sm" }: Tooltip1RMProps) {
         aria-expanded={isOpen}
         title="1RM: repetición máxima teórica calculada por fórmula a partir del peso y reps realizadas"
         data-testid="tooltip-1rm-trigger"
-        className={`inline-flex ${btnSize} items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary/70 focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-95 transition-all cursor-pointer touch-manipulation`}
+        className={`a-tooltip-1rm-trigger inline-flex ${btnSize} items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary/70 focus:outline-none focus:ring-2 focus:ring-primary/40 active:scale-95 transition-all cursor-pointer touch-manipulation`}
       >
         <HelpCircle className={iconSize} />
       </button>

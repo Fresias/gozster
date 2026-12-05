@@ -5,12 +5,15 @@ import { expect, test, type Page } from "@playwright/test";
 // (next.config.ts → NEXT_PUBLIC_APP_ENV), por eso el spec se parametriza con E2E_EXPECT_APP_ENV:
 //   development (default) | preview | production
 // y se corre contra un servidor levantado con ese NEXT_PUBLIC_APP_ENV (E2E_APP_URL / E2E_STUB_URL).
+// E2E_EXPECT_GIT_SHA (opcional, GOZS-1084) = NEXT_PUBLIC_GIT_COMMIT_SHA horneado; vacío => sin sufijo.
 // Fixtures 100 % sintéticos (@example.test); cero cambios en src/.
 const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const ENTORNO = (process.env.E2E_EXPECT_APP_ENV ?? "development") as "development" | "preview" | "production";
 
+const SHA7 = (process.env.E2E_EXPECT_GIT_SHA ?? "").trim().slice(0, 7);
 const ETIQUETAS = { development: "DEV", preview: "DEV · PREVIEW" } as const;
+const etiquetaEsperada = (e: keyof typeof ETIQUETAS) => (SHA7 ? `${ETIQUETAS[e]} · ${SHA7}` : ETIQUETAS[e]);
 
 const USER_ID = "aaaaaaaa-0000-4000-8000-000000000b01";
 const EMAIL = "alumno.badge.sintetico@example.test";
@@ -57,11 +60,11 @@ test.describe(`DevEnvBadge · entorno ${ENTORNO} (GOZS-836)`, () => {
     if (ENTORNO === "production") {
       await expect(badge).toHaveCount(0);
       // Fail-closed: ni siquiera el texto de etiqueta existe en el DOM.
-      await expect(page.getByText(/^DEV( · PREVIEW)?$/)).toHaveCount(0);
+      await expect(page.getByText(/^DEV( · PREVIEW)?( · [0-9a-f]{7})?$/)).toHaveCount(0);
     } else {
       await expect(badge).toHaveCount(1);
       await expect(badge).toBeVisible();
-      await expect(badge).toHaveText(ETIQUETAS[ENTORNO]);
+      await expect(badge).toHaveText(etiquetaEsperada(ENTORNO));
       await expect(badge).toHaveCSS("pointer-events", "none");
       await expect(badge).toHaveAttribute("aria-label", "Entorno de desarrollo");
 

@@ -10,6 +10,7 @@ import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { AvisoRecord } from "@/components/athlete/aviso-record";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
+import { AthleteSheet } from "@/components/athlete/athlete-sheet";
 import {
   TriangleAlert,
   X,
@@ -35,17 +36,21 @@ import { calcularSeriesAproximacion, esEjercicioAislamiento } from "@/lib/aproxi
 import { formatearCarga, formatearFechaCorta, serieDeReferencia } from "@/lib/historial-ejercicio";
 import { motivoSugerencia, partesTitulo } from "@/lib/sugerencia-carga";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
+import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import { calcularProgresoVueltasSuperserie } from "@/lib/superserie-vueltas";
 import {
   useLiveWorkout,
   etiquetaGrupoSuperserie,
   findNextExerciseInWorkout,
+  obtenerRpeExplicitoParaSerie,
 } from "@/components/athlete/use-live-workout";
 
 export { findNextExerciseInWorkout };
 
 const fmtAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 const PASOS_RPE = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+const RPE_TICKS = [6, 7, 8, 9, 10] as const;
 const BARRAS = [
   { id: "olimpica", label: "Olímpica", kg: 20 },
   { id: "semi", label: "Semi", kg: 15 },
@@ -58,6 +63,54 @@ const DISCOS = [25, 20, 15, 10, 5, 2.5, 1.25];
 export function parsearPesoDecimal(raw: string): number {
   const v = parseFloat(raw.trim().replace(",", "."));
   return Number.isFinite(v) && v >= 0 ? v : 0;
+}
+
+/** Parsea repeticiones o segundos ingresados manualmente como entero >= 1; devuelve null si es vacío, 0 o inválido (GOZS-1105). */
+export function parsearRepsEntero(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const v = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(v) && v >= 1 ? v : null;
+}
+
+/** Un draft de reps explícitamente editado es inválido si no representa un entero >= 1 (vacío, "0" o no numérico). */
+export function draftRepsInvalido(draft: string | null | undefined): boolean {
+  if (draft === null || draft === undefined) return false;
+  return parsearRepsEntero(draft) === null;
+}
+
+/** Duración del estado visual de serie guardada en esmeralda (GOZS-1105). */
+export const DURACION_FEEDBACK_SERIE_MS = 450;
+
+/** Un campo de peso/reps borrado por el atleta (draft "") bloquea el registro (GOZS-1096 B3). */
+export function campoVacio(draft: string | null | undefined): boolean {
+  return draft !== null && draft !== undefined && draft.trim() === "";
+}
+
+/** Ventana del candado de registro: absorbe el doble click/tap sin registrar 2 series (GOZS-1096 B3). */
+export const VENTANA_CANDADO_REGISTRO_MS = 600;
+
+/**
+ * Candado atómico de registro: la primera acción corre y las siguientes dentro de la ventana se descartan.
+ * Síncrono (sin timers): React re-renderiza entre los 2 clicks de un doble click, así que un flag de estado no alcanza.
+ */
+export function crearCandadoRegistro(ventanaMs = VENTANA_CANDADO_REGISTRO_MS, ahora: () => number = Date.now) {
+  let bloqueadoHasta = -Infinity;
+  return (accion: () => void): boolean => {
+    const t = ahora();
+    if (t < bloqueadoHasta) return false;
+    bloqueadoHasta = t + ventanaMs;
+    accion();
+    return true;
+  };
+}
+
+/** Descanso real de la ronda de Superserie: el constructor lo guarda en el último ejercicio del grupo (GOZS-1103). */
+export function resolverDescansoRondaSuperserie(
+  ssEjercicios: ReadonlyArray<{ descanso_segundos?: number | null }>,
+  fallback: number,
+): number {
+  return ssEjercicios[ssEjercicios.length - 1]?.descanso_segundos ?? fallback;
 }
 
 /** Discos por lado para una carga total y el peso de la barra (D-21). */
@@ -81,8 +134,8 @@ function mmss(total: number): string {
 }
 
 /**
- * Etiqueta objetivo de la serie. Las reps numéricas ("8", "6-8") ya se ven en el stepper, así que no se
- * repiten: sólo quedan tiempo ("OBJ. 45 S") y etiquetas especiales ("AL FALLO", "DROP-SET").
+ * Etiqueta objetivo de la serie (GH #794): muestra siempre la prescripción del coach
+ * ("Obj: 8/12", "Obj: 10", "Obj: 10-8-6"), además de tiempo ("OBJ. 45 S") y textos especiales ("OBJ. AL FALLO", "OBJ. DROP-SET").
  */
 export function formatearObjetivoSerie(params: {
   repeticionesObjetivo?: string | null;
@@ -96,8 +149,10 @@ export function formatearObjetivoSerie(params: {
     return `OBJ. ${params.tiempoSegundos} S`;
   }
   const esTiempoEnTexto = /(seg|min|''|"\s*$|\bs\b)/i.test(texto);
-  if (/\d/.test(texto) && !esTiempoEnTexto && !/(fallo|drop)/i.test(texto)) return "";
-  return `OBJ. ${texto}${params.esUnilateral && !/lado/i.test(texto) ? " POR LADO" : ""}`;
+  if (esTiempoEnTexto || /(fallo|drop)/i.test(texto)) {
+    return `OBJ. ${texto}${params.esUnilateral && !/lado/i.test(texto) ? " POR LADO" : ""}`;
+  }
+  return `Obj: ${texto}${params.esUnilateral && !/lado/i.test(texto) ? " por lado" : ""}`;
 }
 
 function textoRpe(x: number | null): string {
@@ -108,6 +163,13 @@ function textoRpe(x: number | null): string {
 }
 
 export function EjercicioActivo() {
+  const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
+  const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
+  const setConsentimientoModalAbierto = useAthleteStore((s) => s.setConsentimientoModalAbierto);
+  const datosSaludBloqueados = esEscrituraDatosSaludBloqueada({
+    consentimientoDatos,
+    consentimientoDatosCargado,
+  });
   const {
     currentSession,
     updateSetField,
@@ -130,8 +192,9 @@ export function EjercicioActivo() {
     setOptimisticBanner,
     uniLogs,
     sessionPRs,
-    sessionStartTimeRef,
+    duracionCierreMinutos,
     sessionStartedAt,
+    isOnline,
     syncError,
     clearSyncError,
     atypicalPrompt,
@@ -168,6 +231,7 @@ export function EjercicioActivo() {
     serie,
     repRange,
     sugerencia,
+    seriesTocadas,
     handleRegistrarSerie,
     handleRegistrarParUnilateral,
     handleRegistrarVueltaSuperserie,
@@ -195,23 +259,71 @@ export function EjercicioActivo() {
 
   const [ssTooltipOpen, setSsTooltipOpen] = React.useState(false);
   const [rpeAyuda, setRpeAyuda] = React.useState(false);
+  const [rpeSheetSS, setRpeSheetSS] = React.useState<{
+    exId: string;
+    nombre: string;
+    num: number;
+    valor: number;
+  } | null>(null);
   const [aproxSaltada, setAproxSaltada] = React.useState<Record<string, boolean>>({});
   const [aproxHechasPorEj, setAproxHechasPorEj] = React.useState<Record<string, boolean[]>>({});
   const [barra, setBarra] = React.useState("olimpica");
   const [barraKg, setBarraKg] = React.useState(20);
   const [pesoDraft, setPesoDraft] = React.useState<string | null>(null);
   const [barraDraft, setBarraDraft] = React.useState<string | null>(null);
-  const [segundos, setSegundos] = React.useState(0);
+  const [segundos, setSegundos] = React.useState<number>(() =>
+    sessionStartedAt ? Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)) : 0,
+  );
   const [uniSplit, setUniSplit] = React.useState(false);
   const [uniIzqKg, setUniIzqKg] = React.useState<number>(0);
   const [uniIzqReps, setUniIzqReps] = React.useState<number>(10);
   const [uniIzqDraft, setUniIzqDraft] = React.useState<string | null>(null);
   const [ssSplitByEx, setSsSplitByEx] = React.useState<Record<string, boolean>>({});
   const [ssIzqByEx, setSsIzqByEx] = React.useState<Record<string, { kg: number; reps: number }>>({});
+  // GOZS-1096 C2 + GOZS-1105: drafts de peso y reps editables en la tarjeta de Superserie (clave `${ejId}-${serie}-${lado}`).
+  const [ssPesoDraft, setSsPesoDraft] = React.useState<Record<string, string>>({});
+  const [ssRepsDraft, setSsRepsDraft] = React.useState<Record<string, string>>({});
+  const [repsVacio, setRepsVacio] = React.useState(false);
+  const [conCandado] = React.useState(() => crearCandadoRegistro());
+  const [justLogged, setJustLogged] = React.useState(false);
+  const justLoggedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (justLoggedTimerRef.current) clearTimeout(justLoggedTimerRef.current);
+    };
+  }, []);
+
+  const ejecutarRegistroConFeedback = React.useCallback(
+    (accion: () => void) => {
+      if (justLogged) return;
+      const contarCompletadas = () =>
+        useAthleteStore
+          .getState()
+          .currentSession.ejercicios.reduce(
+            (acc, item) => acc + item.series.filter((s) => s.completada).length,
+            0,
+          );
+      const antes = contarCompletadas();
+      const ejecutada = conCandado(accion);
+      if (!ejecutada) return;
+      const despues = contarCompletadas();
+      if (despues > antes) {
+        setJustLogged(true);
+        if (justLoggedTimerRef.current) clearTimeout(justLoggedTimerRef.current);
+        justLoggedTimerRef.current = setTimeout(() => {
+          justLoggedTimerRef.current = null;
+          setJustLogged(false);
+        }, DURACION_FEEDBACK_SERIE_MS);
+      }
+    },
+    [conCandado, justLogged],
+  );
 
   React.useEffect(() => {
     setPesoDraft(null);
     setUniIzqDraft(null);
+    setRepsVacio(false);
     if (serie) {
       setUniIzqKg(serie.peso_kg);
       setUniIzqReps(serie.reps_hechas);
@@ -257,9 +369,15 @@ export function EjercicioActivo() {
 
   // Cronómetro de sesión.
   React.useEffect(() => {
-    if (!sessionStartedAt) return;
-    const id = setInterval(() => setSegundos(Math.floor((Date.now() - sessionStartedAt) / 1000)), 1000);
-    setSegundos(Math.floor((Date.now() - sessionStartedAt) / 1000));
+    if (!sessionStartedAt) {
+      setSegundos(0);
+      return;
+    }
+    const update = () => {
+      setSegundos(Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)));
+    };
+    update();
+    const id = setInterval(update, 1000);
     return () => clearInterval(id);
   }, [sessionStartedAt]);
 
@@ -310,7 +428,6 @@ export function EjercicioActivo() {
       : null;
   const ultima = ultimaVez[ej.ejercicio_id ?? ej.id];
   const refUltima = ultima && serie ? serieDeReferencia(ultima, serie.numero_serie) : null;
-  const pesoRef = refUltima?.peso_kg ?? null;
   const abierta = esCicloSS ? vueltaActivaSS !== null && !isAllWorkoutCompleted : Boolean(serie && !completas && !isAllWorkoutCompleted);
 
   // Aproximación en línea, calculada desde el peso de trabajo (D-20).
@@ -346,8 +463,30 @@ export function EjercicioActivo() {
     tiempoSegundos: ej.tiempo_objetivo_segundos ?? tiempoObjetivo,
     esUnilateral: esUni,
   });
+  // GOZS-1096 B4: solo el RPE explícito del coach; nunca el fallback `|| 8` del store.
+  const rpeObjetivo = !esTiempo && serie ? obtenerRpeExplicitoParaSerie(ej, serie.numero_serie) : null;
 
   const pesoWarn = Boolean(atypicalPrompt);
+  // GOZS-1096 B3: Peso o Reps borrados bloquean el registro (nunca se registra el valor previo en silencio).
+  const camposSerieVacios =
+    campoVacio(pesoDraft) || repsVacio || (esUni && uniSplit && !esTiempo && campoVacio(uniIzqDraft));
+  const ssCamposInvalidos =
+    esCicloSS &&
+    ssEjercicios.some((item) =>
+      ["U", "D", "I"].some(
+        (lado) =>
+          campoVacio(ssPesoDraft[`${item.id}-${vueltaActivaSS}-${lado}`]) ||
+          draftRepsInvalido(ssRepsDraft[`${item.id}-${vueltaActivaSS}-${lado}`]),
+      ),
+    );
+  const lastActiveSSId = esCicloSS
+    ? [...ssEjercicios]
+        .reverse()
+        .find((item) => {
+          const st = item.series.find((s) => s.numero_serie === vueltaActivaSS);
+          return Boolean(st && !st.completada);
+        })?.id ?? null
+    : null;
 
   const t = serie && !isSimpleView && usaBarra ? discosPorLado(serie.peso_kg, barraKg) : null;
 
@@ -392,7 +531,12 @@ export function EjercicioActivo() {
               type="button"
               className="a-tool a-tool-pain"
               aria-label="Tengo una molestia"
-              title="Reportar molestia"
+              title={
+                datosSaludBloqueados
+                  ? "Habilitá datos de salud para reportar molestias"
+                  : "Reportar molestia"
+              }
+              data-health-consent-disabled={datosSaludBloqueados ? "true" : undefined}
               data-testid={`exercise-pain-report-btn-${ej.id}`}
               onClick={() =>
                 setPainModalData({
@@ -451,8 +595,8 @@ export function EjercicioActivo() {
                   </span>
                 )}
                 {sessionStartedAt ? (
-                  <span className="a-chip a-line a-t-label">
-                    <Timer width={12} height={12} className="a-i" /> {mmss(segundos)}
+                  <span className="a-chip a-line a-t-label" data-testid="session-elapsed-chip">
+                    <Timer width={12} height={12} className="a-i" /> {formatearCronometroSesion(segundos)}
                   </span>
                 ) : null}
               </div>
@@ -652,12 +796,19 @@ export function EjercicioActivo() {
               const itemTiempo = item.tipo_medicion === "TIEMPO";
               const itemUltima = ultimaVez[item.ejercicio_id ?? item.id];
               const itemRef = itemUltima && itemSet ? serieDeReferencia(itemUltima, itemSet.numero_serie) : null;
+              const itemRpeObj = itemSet && !itemTiempo ? obtenerRpeExplicitoParaSerie(item, itemSet.numero_serie) : null;
+              const itemRpeReal = itemSet?.rpe_real && itemSet.rpe_real >= 6 && itemSet.rpe_real <= 10 ? itemSet.rpe_real : null;
               const izqVals = ssIzqByEx[item.id] ?? {
                 kg: itemSet?.peso_kg ?? 0,
                 reps: itemSet?.reps_hechas ?? 10,
               };
 
+              const marcarSerieSSTocada = () => {
+                if (itemSet) seriesTocadas.current.add(`${item.id}-${itemSet.numero_serie}`);
+              };
+
               const updateIzq = (field: "kg" | "reps", nextVal: number) => {
+                marcarSerieSSTocada();
                 setSsIzqByEx((prev) => ({
                   ...prev,
                   [item.id]: {
@@ -665,6 +816,105 @@ export function EjercicioActivo() {
                     reps: field === "reps" ? Math.max(1, nextVal) : izqVals.reps,
                   },
                 }));
+              };
+
+              const claveSS = (lado: string) => `${item.id}-${itemSet?.numero_serie}-${lado}`;
+              const isLastActiveSS = item.id === lastActiveSSId;
+              const limpiarDraftSS = (lados: string) =>
+                setSsPesoDraft((prev) => {
+                  const next = { ...prev };
+                  for (const lado of lados) delete next[claveSS(lado)];
+                  return next;
+                });
+              const limpiarDraftRepsSS = (lados: string) =>
+                setSsRepsDraft((prev) => {
+                  const next = { ...prev };
+                  for (const lado of lados) delete next[claveSS(lado)];
+                  return next;
+                });
+              // GOZS-1096 C2 + GOZS-1105: input numérico editable con coma decimal ("82,5"), >= 16px, auto-selección y enterKeyHint.
+              const campoPesoSS = (lado: string, valor: number, onCommit: (v: number) => void, ariaLabel: string) => {
+                const clave = claveSS(lado);
+                const draft = ssPesoDraft[clave];
+                return (
+                  <input
+                    className="a-mini-input"
+                    type="text"
+                    inputMode="decimal"
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    aria-label={ariaLabel}
+                    data-testid={`ss-peso-input-${item.id}-${lado}`}
+                    value={draft ?? fmtAr.format(valor)}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      setSsPesoDraft((prev) => ({ ...prev, [clave]: campoVacio(prev[clave]) ? "" : fmtAr.format(valor) }));
+                      el.select?.();
+                    }}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      marcarSerieSSTocada();
+                      setSsPesoDraft((prev) => ({ ...prev, [clave]: next }));
+                      if (!campoVacio(next)) onCommit(parsearPesoDecimal(next));
+                    }}
+                    onBlur={() =>
+                      setSsPesoDraft((prev) => {
+                        if (campoVacio(prev[clave])) return prev;
+                        const rest = { ...prev };
+                        delete rest[clave];
+                        return rest;
+                      })
+                    }
+                  />
+                );
+              };
+              // GOZS-1105: reps/segundos editables en Superserie con inputMode="numeric", >= 16px y auto-selección.
+              const campoRepsSS = (
+                lado: string,
+                valor: number,
+                onCommit: (v: number) => void,
+                ariaLabel: string,
+                enterKeyHint: "next" | "done",
+              ) => {
+                const clave = claveSS(lado);
+                const draft = ssRepsDraft[clave];
+                const invalido = draftRepsInvalido(draft);
+                return (
+                  <input
+                    className="a-mini-input"
+                    type="text"
+                    inputMode="numeric"
+                    enterKeyHint={enterKeyHint}
+                    autoComplete="off"
+                    aria-label={ariaLabel}
+                    aria-invalid={invalido || undefined}
+                    data-testid={`ss-reps-input-${item.id}-${lado}`}
+                    value={draft ?? String(valor)}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      setSsRepsDraft((prev) => ({
+                        ...prev,
+                        [clave]: draftRepsInvalido(prev[clave]) ? (prev[clave] ?? "") : String(valor),
+                      }));
+                      el.select?.();
+                    }}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      marcarSerieSSTocada();
+                      setSsRepsDraft((prev) => ({ ...prev, [clave]: next }));
+                      const parsed = parsearRepsEntero(next);
+                      if (parsed !== null) onCommit(parsed);
+                    }}
+                    onBlur={() =>
+                      setSsRepsDraft((prev) => {
+                        if (draftRepsInvalido(prev[clave])) return prev;
+                        const rest = { ...prev };
+                        delete rest[clave];
+                        return rest;
+                      })
+                    }
+                  />
+                );
               };
 
               return (
@@ -697,6 +947,69 @@ export function EjercicioActivo() {
                         </button>
                       )}
                     </div>
+
+                    {itemSet && !itemSet.completada && !itemTiempo && (itemRpeObj !== null || item.force_rpe_required) && (
+                      <div
+                        className={`a-tri${isSimpleView ? " a-tri-2" : ""}`}
+                        data-testid={`ss-tri-${item.id}`}
+                      >
+                        <div className="a-tri-cell">
+                          <span className="a-goal-lbl">◎ Objetivo</span>
+                          <span className="a-goal-val">{item.repeticiones_objetivo}</span>
+                        </div>
+                        <div
+                          className="a-tri-cell"
+                          role="note"
+                          aria-label={
+                            itemRpeObj !== null
+                              ? `RPE objetivo ${fmtAr.format(itemRpeObj)}, prescrito por tu coach`
+                              : "Sin RPE objetivo"
+                          }
+                          data-testid={`ss-rpe-obj-${item.id}`}
+                        >
+                          <span className="a-goal-lbl">RPE obj</span>
+                          <div className="a-goal-rpe-row">
+                            <span className="a-goal-rpe-num">
+                              {itemRpeObj !== null ? fmtAr.format(itemRpeObj) : "—"}
+                            </span>
+                            {itemRpeObj !== null && (
+                              <span className="a-goal-ticks" aria-hidden="true">
+                                {RPE_TICKS.map((lvl) => (
+                                  <i
+                                    key={lvl}
+                                    className={
+                                      itemRpeObj >= lvl ? "a-on" : itemRpeObj >= lvl - 0.5 ? "a-half" : undefined
+                                    }
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {!isSimpleView && (
+                          <button
+                            type="button"
+                            className={`a-tri-cell a-tri-reg${itemRpeReal ? " a-set" : item.force_rpe_required ? " a-req" : ""}`}
+                            aria-label={`RPE registrado de ${item.nombre}`}
+                            data-testid={`ss-rpe-reg-${item.id}`}
+                            onClick={() =>
+                              setRpeSheetSS({
+                                exId: item.id,
+                                nombre: item.nombre,
+                                num: itemSet.numero_serie,
+                                valor: itemRpeReal ?? itemRpeObj ?? 8,
+                              })
+                            }
+                          >
+                            <span className="a-goal-lbl">RPE reg</span>
+                            <span className="a-goal-rpe-num">{itemRpeReal ? fmtAr.format(itemRpeReal) : "—"}</span>
+                            <small className="a-goal-lbl">
+                              {itemRpeReal ? "Editar" : item.force_rpe_required ? "Oblig." : "Opcional"}
+                            </small>
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {!itemSet && itemDone && (
                       <span className="a-ss-ex-done a-t-sec a-muted" data-testid={`ss-cycle-item-done-${item.id}`}>
@@ -745,17 +1058,25 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={itemSet.peso_kg <= 0}
                                     aria-label={`Restar ${fmtAr.format(pasoPeso)} kg derecha`}
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso))}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      limpiarDraftSS("DU");
+                                      updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso));
+                                    }}
                                   >
                                     −
                                   </button>
                                   <span className="a-mini-val">
-                                    {fmtAr.format(itemSet.peso_kg)} <small>kg</small>
+                                    {campoPesoSS("D", itemSet.peso_kg, (v) => updateSetField(item.id, itemSet.numero_serie, "peso_kg", v), `Peso derecha en kilogramos de ${item.nombre}`)} <small>kg</small>
                                   </span>
                                   <button
                                     type="button"
                                     aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg derecha`}
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso)}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      limpiarDraftSS("DU");
+                                      updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -765,17 +1086,25 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={itemSet.reps_hechas <= 1}
                                     aria-label="Restar 1 rep derecha"
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "reps_hechas", Math.max(1, itemSet.reps_hechas - 1))}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      limpiarDraftRepsSS("DU");
+                                      updateSetField(item.id, itemSet.numero_serie, "reps_hechas", Math.max(1, itemSet.reps_hechas - 1));
+                                    }}
                                   >
                                     −
                                   </button>
                                   <span className="a-mini-val">
-                                    {itemSet.reps_hechas} <small>reps</small>
+                                    {campoRepsSS("D", itemSet.reps_hechas, (v) => updateSetField(item.id, itemSet.numero_serie, "reps_hechas", v), `Repeticiones derecha de ${item.nombre}`, "next")} <small>reps</small>
                                   </span>
                                   <button
                                     type="button"
                                     aria-label="Sumar 1 rep derecha"
-                                    onClick={() => updateSetField(item.id, itemSet.numero_serie, "reps_hechas", itemSet.reps_hechas + 1)}
+                                    onClick={() => {
+                                      marcarSerieSSTocada();
+                                      limpiarDraftRepsSS("DU");
+                                      updateSetField(item.id, itemSet.numero_serie, "reps_hechas", itemSet.reps_hechas + 1);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -791,17 +1120,23 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={izqVals.kg <= 0}
                                     aria-label={`Restar ${fmtAr.format(pasoPeso)} kg izquierda`}
-                                    onClick={() => updateIzq("kg", izqVals.kg - pasoPeso)}
+                                    onClick={() => {
+                                      limpiarDraftSS("I");
+                                      updateIzq("kg", izqVals.kg - pasoPeso);
+                                    }}
                                   >
                                     −
                                   </button>
                                   <span className="a-mini-val">
-                                    {fmtAr.format(izqVals.kg)} <small>kg</small>
+                                    {campoPesoSS("I", izqVals.kg, (v) => updateIzq("kg", v), `Peso izquierda en kilogramos de ${item.nombre}`)} <small>kg</small>
                                   </span>
                                   <button
                                     type="button"
                                     aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg izquierda`}
-                                    onClick={() => updateIzq("kg", izqVals.kg + pasoPeso)}
+                                    onClick={() => {
+                                      limpiarDraftSS("I");
+                                      updateIzq("kg", izqVals.kg + pasoPeso);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -811,17 +1146,23 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={izqVals.reps <= 1}
                                     aria-label="Restar 1 rep izquierda"
-                                    onClick={() => updateIzq("reps", izqVals.reps - 1)}
+                                    onClick={() => {
+                                      limpiarDraftRepsSS("I");
+                                      updateIzq("reps", izqVals.reps - 1);
+                                    }}
                                   >
                                     −
                                   </button>
                                   <span className="a-mini-val">
-                                    {izqVals.reps} <small>reps</small>
+                                    {campoRepsSS("I", izqVals.reps, (v) => updateIzq("reps", v), `Repeticiones izquierda de ${item.nombre}`, isLastActiveSS ? "done" : "next")} <small>reps</small>
                                   </span>
                                   <button
                                     type="button"
                                     aria-label="Sumar 1 rep izquierda"
-                                    onClick={() => updateIzq("reps", izqVals.reps + 1)}
+                                    onClick={() => {
+                                      limpiarDraftRepsSS("I");
+                                      updateIzq("reps", izqVals.reps + 1);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -837,17 +1178,25 @@ export function EjercicioActivo() {
                                   type="button"
                                   disabled={itemSet.peso_kg <= 0}
                                   aria-label={`Restar ${fmtAr.format(pasoPeso)} kg en ${item.nombre}`}
-                                  onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso))}
+                                  onClick={() => {
+                                    marcarSerieSSTocada();
+                                    limpiarDraftSS("DU");
+                                      updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso));
+                                  }}
                                 >
                                   −
                                 </button>
                                 <span className="a-mini-val">
-                                  {fmtAr.format(itemSet.peso_kg)} <small>kg</small>
+                                  {campoPesoSS("U", itemSet.peso_kg, (v) => updateSetField(item.id, itemSet.numero_serie, "peso_kg", v), `Peso en kilogramos de ${item.nombre}`)} <small>kg</small>
                                 </span>
                                 <button
                                   type="button"
                                   aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg en ${item.nombre}`}
-                                  onClick={() => updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso)}
+                                  onClick={() => {
+                                    marcarSerieSSTocada();
+                                    limpiarDraftSS("DU");
+                                      updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso);
+                                  }}
                                 >
                                   +
                                 </button>
@@ -858,31 +1207,42 @@ export function EjercicioActivo() {
                                 type="button"
                                 disabled={itemSet.reps_hechas <= 1}
                                 aria-label={itemTiempo ? "Restar 5 segundos" : `Restar 1 rep en ${item.nombre}`}
-                                onClick={() =>
+                                onClick={() => {
+                                  marcarSerieSSTocada();
+                                  limpiarDraftRepsSS("DU");
                                   updateSetField(
                                     item.id,
                                     itemSet.numero_serie,
                                     "reps_hechas",
                                     Math.max(1, itemSet.reps_hechas - (itemTiempo ? 5 : 1)),
-                                  )
-                                }
+                                  );
+                                }}
                               >
                                 −
                               </button>
                               <span className="a-mini-val">
-                                {itemSet.reps_hechas} <small>{itemTiempo ? "s" : "reps"}</small>
+                                {campoRepsSS(
+                                  "U",
+                                  itemSet.reps_hechas,
+                                  (v) => updateSetField(item.id, itemSet.numero_serie, "reps_hechas", v),
+                                  itemTiempo ? `Segundos en ${item.nombre}` : `Repeticiones en ${item.nombre}`,
+                                  isLastActiveSS ? "done" : "next",
+                                )}{" "}
+                                <small>{itemTiempo ? "s" : "reps"}</small>
                               </span>
                               <button
                                 type="button"
                                 aria-label={itemTiempo ? "Sumar 5 segundos" : `Sumar 1 rep en ${item.nombre}`}
-                                onClick={() =>
+                                onClick={() => {
+                                  marcarSerieSSTocada();
+                                  limpiarDraftRepsSS("DU");
                                   updateSetField(
                                     item.id,
                                     itemSet.numero_serie,
                                     "reps_hechas",
                                     itemSet.reps_hechas + (itemTiempo ? 5 : 1),
-                                  )
-                                }
+                                  );
+                                }}
                               >
                                 +
                               </button>
@@ -898,12 +1258,28 @@ export function EjercicioActivo() {
           </div>
 
           {atypicalPrompt && (
-            <div className="a-kgwarn" role="alert" id="kgWarnSS" data-testid="atypical-confirmation-dialog">
-              <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <TriangleAlert width={16} height={16} className="a-i" />{" "}
-                {atypicalPrompt.exerciseName ? `${atypicalPrompt.exerciseName}: ` : ""}¿{fmtAr.format(atypicalPrompt.peso)} kg?
-              </b>
-              <span className="a-t-sec">{atypicalPrompt.mensaje}</span>
+            <div
+              className="a-kgwarn"
+              role="alert"
+              id="kgWarnSS"
+              data-testid="atypical-confirmation-dialog"
+              data-zona={atypicalPrompt.zona}
+            >
+              {atypicalPrompt.encabezado && (
+                <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <TriangleAlert width={16} height={16} className="a-i" />{" "}
+                  {atypicalPrompt.exerciseName ? `${atypicalPrompt.exerciseName}: ` : ""}
+                  {atypicalPrompt.encabezado}
+                </b>
+              )}
+              <span
+                className={atypicalPrompt.encabezado ? "a-t-sec" : "a-t-bs"}
+                style={!atypicalPrompt.encabezado ? { display: "flex", gap: 6, alignItems: "center" } : undefined}
+              >
+                {!atypicalPrompt.encabezado && <TriangleAlert width={16} height={16} className="a-i" />}
+                {!atypicalPrompt.encabezado && atypicalPrompt.exerciseName ? `${atypicalPrompt.exerciseName}: ` : ""}
+                {atypicalPrompt.mensaje}
+              </span>
               <div className="a-two">
                 <button
                   type="button"
@@ -941,8 +1317,10 @@ export function EjercicioActivo() {
                         entradas[item.id] = { pesoKg: st.peso_kg, reps: st.reps_hechas };
                       }
                     }
-                    setAtypicalPrompt(null);
-                    handleRegistrarVueltaSuperserie(ssEjercicios, vueltaActivaSS, entradas, true);
+                    ejecutarRegistroConFeedback(() => {
+                      setAtypicalPrompt(null);
+                      handleRegistrarVueltaSuperserie(ssEjercicios, vueltaActivaSS, entradas, true);
+                    });
                   }}
                 >
                   Sí, es correcto
@@ -951,41 +1329,52 @@ export function EjercicioActivo() {
             </div>
           )}
 
-          <button
-            type="button"
-            className="a-btn a-gym a-pill"
-            disabled={ejercicioEstaBloqueado}
-            data-testid="registrar-serie-btn"
-            onClick={() => {
-              const entradas: Record<
-                string,
-                { pesoKg: number; reps: number; parUni?: { D: { kg: number; reps: number }; I: { kg: number; reps: number } } }
-              > = {};
-              for (const item of ssEjercicios) {
-                const st = item.series.find((s) => s.numero_serie === vueltaActivaSS);
-                if (!st || st.completada) continue;
-                const itemUni = Boolean(item.es_unilateral);
-                const itemSplit = Boolean(ssSplitByEx[item.id]);
-                const izq = ssIzqByEx[item.id] ?? { kg: st.peso_kg, reps: st.reps_hechas };
-                if (itemUni) {
-                  const par = itemSplit
-                    ? { D: { kg: st.peso_kg, reps: st.reps_hechas }, I: izq }
-                    : { D: { kg: st.peso_kg, reps: st.reps_hechas }, I: { kg: st.peso_kg, reps: st.reps_hechas } };
-                  entradas[item.id] = {
-                    pesoKg: Math.max(par.D.kg, par.I.kg),
-                    reps: Math.max(par.D.reps, par.I.reps),
-                    parUni: par,
-                  };
-                } else {
-                  entradas[item.id] = { pesoKg: st.peso_kg, reps: st.reps_hechas };
+          <div className="a-ss-sticky-cta" data-testid="ss-sticky-cta">
+            <button
+              type="button"
+              className="a-btn a-gym a-pill"
+              disabled={ejercicioEstaBloqueado || ssCamposInvalidos}
+              data-testid="registrar-serie-btn"
+              data-just-logged={justLogged ? "true" : undefined}
+              aria-busy={justLogged || undefined}
+              onClick={() => {
+                if (ssCamposInvalidos || justLogged) return;
+                const entradas: Record<
+                  string,
+                  { pesoKg: number; reps: number; parUni?: { D: { kg: number; reps: number }; I: { kg: number; reps: number } } }
+                > = {};
+                for (const item of ssEjercicios) {
+                  const st = item.series.find((s) => s.numero_serie === vueltaActivaSS);
+                  if (!st || st.completada) continue;
+                  const itemUni = Boolean(item.es_unilateral);
+                  const itemSplit = Boolean(ssSplitByEx[item.id]);
+                  const izq = ssIzqByEx[item.id] ?? { kg: st.peso_kg, reps: st.reps_hechas };
+                  if (itemUni) {
+                    const par = itemSplit
+                      ? { D: { kg: st.peso_kg, reps: st.reps_hechas }, I: izq }
+                      : { D: { kg: st.peso_kg, reps: st.reps_hechas }, I: { kg: st.peso_kg, reps: st.reps_hechas } };
+                    entradas[item.id] = {
+                      pesoKg: Math.max(par.D.kg, par.I.kg),
+                      reps: Math.max(par.D.reps, par.I.reps),
+                      parUni: par,
+                    };
+                  } else {
+                    entradas[item.id] = { pesoKg: st.peso_kg, reps: st.reps_hechas };
+                  }
                 }
-              }
-              handleRegistrarVueltaSuperserie(ssEjercicios, vueltaActivaSS, entradas, false);
-            }}
-          >
-            <Check width={18} height={18} className="a-i" />{" "}
-            {`Registrar vuelta ${vueltaActivaSS} · ${ej.descanso_segundos} s`}
-          </button>
+                ejecutarRegistroConFeedback(() => handleRegistrarVueltaSuperserie(ssEjercicios, vueltaActivaSS, entradas, false));
+              }}
+            >
+              {justLogged ? (
+                isOnline ? "✓ Serie guardada" : "✓ Guardada local"
+              ) : (
+                <>
+                  <Check width={18} height={18} className="a-i" />{" "}
+                  {`Registrar vuelta ${vueltaActivaSS} · ${resolverDescansoRondaSuperserie(ssEjercicios, ej.descanso_segundos)} s`}
+                </>
+              )}
+            </button>
+          </div>
         </section>
       ) : abierta && serie ? (
         <section
@@ -997,8 +1386,46 @@ export function EjercicioActivo() {
             <span className="a-pill a-t-label">
               Serie {serie.numero_serie} de {ej.series.length}
             </span>
-            {meta && <span className="a-t-label a-muted">{meta}</span>}
+            {rpeObjetivo === null && meta && <span className="a-t-label a-muted">{meta}</span>}
           </div>
+
+          {rpeObjetivo !== null && (
+            <div className={meta ? "a-goal-band" : "a-goal-band a-goal-single"}>
+              {meta && (
+                <div className="a-goal-cell">
+                  <span className="a-goal-lbl">Objetivo</span>
+                  <span className="a-goal-val">{meta}</span>
+                </div>
+              )}
+              <div
+                className="a-goal-cell"
+                data-testid="input-rpe"
+                role="note"
+                aria-label={`RPE objetivo ${fmtAr.format(rpeObjetivo)}, prescrito por tu coach`}
+              >
+                <span className="a-goal-lbl">{meta ? "RPE obj · Coach" : "RPE objetivo · Coach"}</span>
+                <div className="a-goal-rpe-row">
+                  <span className="a-goal-rpe-num" data-testid="rpe-prescribed-badge">
+                    {fmtAr.format(rpeObjetivo)}
+                  </span>
+                  <span className="a-goal-ticks" aria-hidden="true">
+                    {RPE_TICKS.map((lvl) => (
+                      <i
+                        key={lvl}
+                        className={
+                          rpeObjetivo >= lvl
+                            ? "a-on"
+                            : rpeObjetivo >= lvl - 0.5
+                              ? "a-half"
+                              : undefined
+                        }
+                      />
+                    ))}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {refUltima ? (
             <p className="a-last a-t-sec" data-testid="ultima-vez">
@@ -1160,12 +1587,12 @@ export function EjercicioActivo() {
                           autoComplete="off"
                           aria-label="Peso derecha en kilogramos"
                           value={pesoDraft ?? fmtAr.format(serie.peso_kg)}
-                          onFocus={() => setPesoDraft(fmtAr.format(serie.peso_kg))}
+                          onFocus={() => setPesoDraft((d) => (campoVacio(d) ? "" : fmtAr.format(serie.peso_kg)))}
                           onChange={(e) => {
                             setPesoDraft(e.target.value);
                             handleDirectUpdatePeso(parsearPesoDecimal(e.target.value));
                           }}
-                          onBlur={() => setPesoDraft(null)}
+                          onBlur={() => setPesoDraft((d) => (campoVacio(d) ? "" : null))}
                         />
                         <span className="a-mini-unit">kg</span>
                         <button
@@ -1195,7 +1622,6 @@ export function EjercicioActivo() {
                         </span>
                         <button
                           type="button"
-                          disabled={repRange?.isRange ? serie.reps_hechas >= repRange.max : false}
                           onClick={() => handleAdjustReps(1)}
                           aria-label="Sumar una repetición derecha"
                           data-testid="reps-increment-btn"
@@ -1228,12 +1654,12 @@ export function EjercicioActivo() {
                           autoComplete="off"
                           aria-label="Peso izquierda en kilogramos"
                           value={uniIzqDraft ?? fmtAr.format(uniIzqKg)}
-                          onFocus={() => setUniIzqDraft(fmtAr.format(uniIzqKg))}
+                          onFocus={() => setUniIzqDraft((d) => (campoVacio(d) ? "" : fmtAr.format(uniIzqKg)))}
                           onChange={(e) => {
                             setUniIzqDraft(e.target.value);
                             setUniIzqKg(parsearPesoDecimal(e.target.value));
                           }}
-                          onBlur={() => setUniIzqDraft(null)}
+                          onBlur={() => setUniIzqDraft((d) => (campoVacio(d) ? "" : null))}
                         />
                         <span className="a-mini-unit">kg</span>
                         <button
@@ -1261,7 +1687,6 @@ export function EjercicioActivo() {
                         </span>
                         <button
                           type="button"
-                          disabled={repRange?.isRange ? uniIzqReps >= repRange.max : false}
                           onClick={() => setUniIzqReps((v) => v + 1)}
                           aria-label="Sumar una repetición izquierda"
                         >
@@ -1306,13 +1731,13 @@ export function EjercicioActivo() {
                         aria-label="Peso en kilogramos"
                         aria-invalid={pesoWarn || undefined}
                         value={pesoDraft ?? fmtAr.format(serie.peso_kg)}
-                        onFocus={() => setPesoDraft(fmtAr.format(serie.peso_kg))}
+                        onFocus={() => setPesoDraft((d) => (campoVacio(d) ? "" : fmtAr.format(serie.peso_kg)))}
                         onChange={(e) => {
                           const next = e.target.value;
                           setPesoDraft(next);
                           handleDirectUpdatePeso(parsearPesoDecimal(next));
                         }}
-                        onBlur={() => setPesoDraft(null)}
+                        onBlur={() => setPesoDraft((d) => (campoVacio(d) ? "" : null))}
                       />
                       <span className="a-t-sec">kg</span>
                     </div>
@@ -1332,13 +1757,24 @@ export function EjercicioActivo() {
               )}
 
               {atypicalPrompt && (
-                <div className="a-kgwarn" role="alert" id="kgWarn" data-testid="atypical-confirmation-dialog">
-                  <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <TriangleAlert width={16} height={16} className="a-i" /> ¿{fmtAr.format(atypicalPrompt.peso)} kg?
-                  </b>
-                  <span className="a-t-sec">
+                <div
+                  className="a-kgwarn"
+                  role="alert"
+                  id="kgWarn"
+                  data-testid="atypical-confirmation-dialog"
+                  data-zona={atypicalPrompt.zona}
+                >
+                  {atypicalPrompt.encabezado && (
+                    <b className="a-t-bs" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <TriangleAlert width={16} height={16} className="a-i" /> {atypicalPrompt.encabezado}
+                    </b>
+                  )}
+                  <span
+                    className={atypicalPrompt.encabezado ? "a-t-sec" : "a-t-bs"}
+                    style={!atypicalPrompt.encabezado ? { display: "flex", gap: 6, alignItems: "center" } : undefined}
+                  >
+                    {!atypicalPrompt.encabezado && <TriangleAlert width={16} height={16} className="a-i" />}
                     {atypicalPrompt.mensaje}
-                    {pesoRef ? ` (última vez: ${fmtAr.format(pesoRef)} kg)` : ""}
                   </span>
                   <div className="a-two">
                     <button
@@ -1353,15 +1789,17 @@ export function EjercicioActivo() {
                       type="button"
                       className="a-mini"
                       data-testid="atypical-confirmar-btn"
-                      onClick={() => {
-                        setAtypicalPrompt(null);
-                        if (esUni) {
-                          const par = uniSplit
-                            ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }
-                            : { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: serie.peso_kg, reps: serie.reps_hechas } };
-                          handleRegistrarParUnilateral(par, true);
-                        } else handleRegistrarSerie(true);
-                      }}
+                      onClick={() =>
+                        conCandado(() => {
+                          setAtypicalPrompt(null);
+                          if (esUni) {
+                            const par = uniSplit
+                              ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }
+                              : { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: serie.peso_kg, reps: serie.reps_hechas } };
+                            handleRegistrarParUnilateral(par, true);
+                          } else handleRegistrarSerie(true);
+                        })
+                      }
                     >
                       Sí, es correcto
                     </button>
@@ -1380,7 +1818,10 @@ export function EjercicioActivo() {
                 <button
                   type="button"
                   disabled={serie.reps_hechas <= 1}
-                  onClick={() => handleAdjustReps(esTiempo ? -5 : -1)}
+                  onClick={() => {
+                    setRepsVacio(false);
+                    handleAdjustReps(esTiempo ? -5 : -1);
+                  }}
                   aria-label={esTiempo ? "Restar 5 segundos" : "Restar una repetición"}
                   data-testid="reps-decrement-btn"
                 >
@@ -1394,12 +1835,14 @@ export function EjercicioActivo() {
                     type="text"
                     inputMode="numeric"
                     min="0"
-                    max={!esTiempo && repRange?.isRange ? repRange.max : 100}
+                    max="100"
                     autoComplete="off"
                     aria-label={esTiempo ? "Tiempo en segundos" : "Cantidad de repeticiones"}
-                    value={serie.reps_hechas}
+                    value={repsVacio ? "" : serie.reps_hechas}
                     onChange={(e) => {
-                      const v = parseInt(e.target.value.replace(/\D/g, ""), 10);
+                      const digitos = e.target.value.replace(/\D/g, "");
+                      setRepsVacio(digitos === "");
+                      const v = parseInt(digitos, 10);
                       handleDirectUpdateReps(Number.isNaN(v) ? 0 : v);
                     }}
                   />
@@ -1407,8 +1850,10 @@ export function EjercicioActivo() {
                 </div>
                 <button
                   type="button"
-                  disabled={!esTiempo && repRange?.isRange ? serie.reps_hechas >= repRange.max : false}
-                  onClick={() => handleAdjustReps(esTiempo ? 5 : 1)}
+                  onClick={() => {
+                    setRepsVacio(false);
+                    handleAdjustReps(esTiempo ? 5 : 1);
+                  }}
                   aria-label={esTiempo ? "Sumar 5 segundos" : "Sumar una repetición"}
                   data-testid="reps-increment-btn"
                 >
@@ -1420,7 +1865,7 @@ export function EjercicioActivo() {
 
           {!esTiempo && repRange?.isRange && (
             <small className="a-t-sec a-muted" data-testid="rep-range-badge">
-              Rango: {repRange.min} a {repRange.max} reps (máx. {repRange.max})
+              Rango: {repRange.min} a {repRange.max} reps
             </small>
           )}
 
@@ -1429,6 +1874,7 @@ export function EjercicioActivo() {
               <summary className="a-fold-sum a-t-label" data-testid="vista-tecnica-resumen">
                 Vista técnica
               </summary>
+              <div className="a-tec-body">
               <div className="a-kv">
                 <span className="a-t-label a-muted">Tipo de serie</span>
                 <span
@@ -1442,12 +1888,6 @@ export function EjercicioActivo() {
                   }
                 >
                   {esDrop ? "Drop set" : isWarmup(serie.set_type) ? "Aproximación" : "Normal"}
-                </span>
-              </div>
-              <div className="a-kv" data-testid="input-rpe">
-                <span className="a-t-label a-muted">RPE objetivo</span>
-                <span className="a-t-sec" data-testid="rpe-prescribed-badge">
-                  <b>{ej.rpe_objetivo ?? serie.rpe_real}</b> · lo prescribe tu coach
                 </span>
               </div>
               <div className="a-kv">
@@ -1484,6 +1924,7 @@ export function EjercicioActivo() {
               {usaBarra && (
               <details className="a-fold a-fold-sub" data-testid="calculadora-barra">
               <summary className="a-fold-sum a-t-label">Calculadora de barra y discos</summary>
+              <div className="a-tec-body">
               <span className="a-t-label a-muted">Barra</span>
               <div className="a-seg a-stack" role="group" aria-label="Tipo de barra">
                 {BARRAS.map((b) => (
@@ -1541,33 +1982,46 @@ export function EjercicioActivo() {
                   )}
                 </div>
               )}
+              </div>
               </details>
               )}
+              </div>
             </details>
           )}
 
           <button
             type="button"
             className="a-btn a-gym a-pill"
-            disabled={ejercicioEstaBloqueado}
+            disabled={ejercicioEstaBloqueado || camposSerieVacios}
+            data-just-logged={justLogged ? "true" : undefined}
+            aria-busy={justLogged || undefined}
             onClick={() => {
-              if (esUni) {
-                const par = uniSplit
-                  ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }
-                  : { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: serie.peso_kg, reps: serie.reps_hechas } };
-                handleRegistrarParUnilateral(par, false);
-              } else {
-                handleRegistrarSerie(false);
-              }
+              if (camposSerieVacios || justLogged) return;
+              ejecutarRegistroConFeedback(() => {
+                if (esUni) {
+                  const par = uniSplit
+                    ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }
+                    : { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: serie.peso_kg, reps: serie.reps_hechas } };
+                  handleRegistrarParUnilateral(par, false);
+                } else {
+                  handleRegistrarSerie(false);
+                }
+              });
             }}
             data-testid="registrar-serie-btn"
           >
-            <Check width={18} height={18} className="a-i" />{" "}
-            {esTiempo
-              ? `Registrar ${serie.reps_hechas} s`
-              : esDrop
-                ? `Registrar drop ${serie.numero_serie}`
-                : `Registrar serie ${serie.numero_serie}`}
+            {justLogged ? (
+              isOnline ? "✓ Serie guardada" : "✓ Guardada local"
+            ) : (
+              <>
+                <Check width={18} height={18} className="a-i" />{" "}
+                {esTiempo
+                  ? `Registrar ${serie.reps_hechas} s`
+                  : esDrop
+                    ? `Registrar drop ${serie.numero_serie}`
+                    : `Registrar serie ${serie.numero_serie}`}
+              </>
+            )}
           </button>
         </section>
       ) : (
@@ -1763,6 +2217,8 @@ export function EjercicioActivo() {
           ejercicioId={painModalData.ejercicioId}
           setNumber={painModalData.setNumber}
           ejercicios={currentSession.ejercicios}
+          datosSaludHabilitados={!datosSaludBloqueados}
+          onHabilitarDatosSalud={() => setConsentimientoModalAbierto(true)}
           onSavePainReport={(report) => {
             if (typeof report === "string") {
               reportPainForSet(painModalData.exerciseId, painModalData.setNumber, report);
@@ -1831,6 +2287,64 @@ export function EjercicioActivo() {
           }
         />
       )}
+      <AthleteSheet
+        isOpen={rpeSheetSS !== null}
+        onClose={() => setRpeSheetSS(null)}
+        title="Tu RPE"
+        subtitle={rpeSheetSS?.nombre}
+        dialogTestId="ss-rpe-sheet"
+      >
+        {rpeSheetSS && (
+          <>
+            <div className="a-tri-stepper">
+              <button
+                type="button"
+                disabled={rpeSheetSS.valor <= 6}
+                aria-label="Restar 0,5 de RPE"
+                data-testid="ss-rpe-minus"
+                onClick={() => setRpeSheetSS((p) => (p ? { ...p, valor: Math.max(6, p.valor - 0.5) } : p))}
+              >
+                −0,5
+              </button>
+              <span className="a-goal-rpe-num" data-testid="ss-rpe-sheet-valor" aria-live="polite">
+                {fmtAr.format(rpeSheetSS.valor)}
+              </span>
+              <button
+                type="button"
+                disabled={rpeSheetSS.valor >= 10}
+                aria-label="Sumar 0,5 de RPE"
+                data-testid="ss-rpe-plus"
+                onClick={() => setRpeSheetSS((p) => (p ? { ...p, valor: Math.min(10, p.valor + 0.5) } : p))}
+              >
+                +0,5
+              </button>
+            </div>
+            <div className="a-rpe-row" role="group" aria-label="Atajos de RPE">
+              {PASOS_RPE.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={rpeSheetSS.valor === v}
+                  onClick={() => setRpeSheetSS((p) => (p ? { ...p, valor: v } : p))}
+                >
+                  {fmtAr.format(v)}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="a-btn a-gym a-pill"
+              data-testid="ss-rpe-guardar"
+              onClick={() => {
+                updateSetField(rpeSheetSS.exId, rpeSheetSS.num, "rpe_real", rpeSheetSS.valor);
+                setRpeSheetSS(null);
+              }}
+            >
+              Guardar RPE
+            </button>
+          </>
+        )}
+      </AthleteSheet>
       {isFinishing && (
         <div
           className="a-sheet-wrap"
@@ -1870,10 +2384,7 @@ export function EjercicioActivo() {
         tonelajeKg={totalVolumeKg}
         seriesCompletadas={completedSetsCount}
         totalSeries={totalSets}
-        duracionMinutos={Math.max(
-          1,
-          Math.round((Date.now() - (sessionStartedAt ?? sessionStartTimeRef.current)) / 60000),
-        )}
+        duracionMinutos={duracionCierreMinutos}
         rachaDias={Math.max(1, (sesionesCompletadas?.length || 0) + 1)}
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
         metaDiasSemana={planAlumno?.dias?.length || 3}

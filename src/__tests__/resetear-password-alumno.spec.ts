@@ -186,7 +186,7 @@ describe("GOZS-692 · must_change_password en app_metadata (PGlite)", () => {
 
   it("tras el reset del coach el alumno queda con ambas marcas (y conserva el resto de app_metadata)", async () => {
     await resetearComoEdgeFunction("hash-temporal");
-    expect(await appMeta()).toEqual({ provider: "email", must_change_password: true });
+    expect(await appMeta()).toEqual({ provider: "email", rol: "ALUMNO", must_change_password: true }); // GOZS-1075: rol completado al alta
     const p = await db.query<{ f: boolean }>(`SELECT debe_cambiar_password AS f FROM public.perfiles WHERE id = '${ALUMNO}'`);
     expect(p.rows[0]!.f).toBe(true);
   });
@@ -213,7 +213,7 @@ describe("GOZS-692 · must_change_password en app_metadata (PGlite)", () => {
   it("cuando el alumno cambia efectivamente su clave, la marca de app_metadata y la del perfil se bajan", async () => {
     await resetearComoEdgeFunction("hash-temporal-3");
     await db.query(`UPDATE auth.users SET encrypted_password = 'hash-definitivo' WHERE id = $1`, [ALUMNO]);
-    expect(await appMeta()).toEqual({ provider: "email" });
+    expect(await appMeta()).toEqual({ provider: "email", rol: "ALUMNO" });
     const p = await db.query<{ f: boolean }>(`SELECT debe_cambiar_password AS f FROM public.perfiles WHERE id = '${ALUMNO}'`);
     expect(p.rows[0]!.f).toBe(false);
   });

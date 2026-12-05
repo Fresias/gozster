@@ -13,6 +13,10 @@ on:
         description: "Aplicar migraciones pendientes con supabase db push antes de verificar"
         type: boolean
         default: true
+      include_all:
+        description: "Incluir migraciones con timestamp anterior al último aplicado (--include-all)"
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-dev-migrations
@@ -65,11 +69,16 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          INCLUDE_ALL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.include_all == 'true' }}
         run: |
+          EXTRA_ARGS=()
+          if [ "${INCLUDE_ALL:-}" = "true" ]; then
+            EXTRA_ARGS+=(--include-all)
+          fi
           if [ -n "${SUPABASE_DB_URL:-}" ]; then
-            supabase db push --remote="$SUPABASE_DB_URL" --yes
+            supabase db push --remote="$SUPABASE_DB_URL" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} --yes
           else
-            supabase db push --remote="$SUPABASE_PROJECT_REF" --yes
+            supabase db push --remote="$SUPABASE_PROJECT_REF" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} --yes
           fi
 
       - name: Verify zero pending migrations in target database

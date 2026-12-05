@@ -8,14 +8,19 @@
 // Authorization: Bearer <access_token del ENTRENADOR asignado o ADMIN>
 // 200 { alumno_id, password_temporal, mensaje } | 400 | 401 | 403 | 404 | 500 | 502
 //
-// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos), GOZSTER_ALLOWED_ORIGIN.
+// Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos), GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN).
 // ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { parsearOrigenesPermitidos } from "../_shared/cors.ts";
 import { crearHandler } from "./handler.ts";
 import { generarPasswordTemporal } from "../alta-alumno-directa/handler.ts";
 
-const ALLOWED_ORIGIN = Deno.env.get("GOZSTER_ALLOWED_ORIGIN") ?? "https://gozster.vercel.app";
+// Allowlist exacta (GOZS-1086): GOZSTER_ALLOWED_ORIGINS="a,b" > GOZSTER_ALLOWED_ORIGIN > producción
+const ALLOWED_ORIGINS = parsearOrigenesPermitidos(
+  Deno.env.get("GOZSTER_ALLOWED_ORIGINS"),
+  Deno.env.get("GOZSTER_ALLOWED_ORIGIN")
+);
 
 // Cliente de servidor: la clave service_role nunca sale de la función
 const admin = createClient(
@@ -61,7 +66,7 @@ const handler = crearHandler(
       return !errPerfil;
     },
   },
-  ALLOWED_ORIGIN
+  ALLOWED_ORIGINS
 );
 
 Deno.serve(handler);

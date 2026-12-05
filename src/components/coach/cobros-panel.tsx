@@ -22,7 +22,6 @@ import {
   AVISO_VIGENCIA_FUTURA,
   formatearActividadPlan,
   formatearDuracionPlan,
-  getMananaFechaString,
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { HistorialCobrosDrawer } from "@/components/coach/historial-cobros-drawer";
@@ -49,6 +48,90 @@ import {
 import { MoreHorizontal, Search } from "@/components/ui/icons";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+
+export function esCobroVencido(
+  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
+  hoyIso: string,
+): boolean {
+  return (
+    c.estado === "VENCIDO" ||
+    (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIso && c.estado !== "PAGADO")
+  );
+}
+
+export function esCobroPorVencer(
+  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
+  hoyIso: string,
+): boolean {
+  return c.estado === "PENDIENTE" && !esCobroVencido(c, hoyIso);
+}
+
+export function sumarUnDiaIso(fechaIso: string): string {
+  const [anio = 2026, mes = 1, dia = 1] = fechaIso.slice(0, 10).split("-").map(Number);
+  const next = new Date(Date.UTC(anio, mes - 1, dia + 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function formatearFechaCortaPagoAr(iso: string): string {
+  const valor = iso.trim();
+  if (!valor) return iso;
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(valor)
+    ? new Date(`${valor}T12:00:00Z`)
+    : new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return iso;
+  const partes = new Intl.DateTimeFormat("es-AR", {
+    day: "numeric",
+    month: "short",
+    timeZone: ZONA_GIMNASIO,
+  }).formatToParts(fecha);
+  const dia = partes.find((p) => p.type === "day")?.value ?? "";
+  const mes = (partes.find((p) => p.type === "month")?.value ?? "").replace(/\./g, "");
+  return `${dia} ${mes}`.trim();
+}
+
+export function formatearMesAnioAr(fecha: Date = new Date()): string {
+  const t = new Intl.DateTimeFormat("es-AR", {
+    month: "long",
+    year: "numeric",
+    timeZone: ZONA_GIMNASIO,
+  }).format(fecha);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+export function formatearFechaHoraPagoAr(iso: string): string {
+  const valor = iso.trim();
+  if (!valor) return iso;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+    return new Intl.DateTimeFormat("es-AR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: ZONA_GIMNASIO,
+    }).format(new Date(`${valor}T12:00:00Z`));
+  }
+  const f = new Date(valor);
+  if (Number.isNaN(f.getTime())) return iso;
+  return new Intl.DateTimeFormat("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: ZONA_GIMNASIO,
+  }).format(f);
+}
+
+export function diasRelativosAr(fechaStr: string, hoyIso: string): string {
+  if (!fechaStr) return "";
+  const f = new Date(`${fechaStr.slice(0, 10)}T12:00:00Z`);
+  const hoy = new Date(`${hoyIso.slice(0, 10)}T12:00:00Z`);
+  const dias = Math.round((f.getTime() - hoy.getTime()) / 86_400_000);
+  if (dias === 0) return "hoy";
+  if (dias > 0) return dias === 1 ? "mañana" : `en ${dias} días`;
+  return dias === -1 ? "ayer" : `hace ${Math.abs(dias)} días`;
+}
 
 export interface CobrosPanelProps {
   initialKpiAnualAbierto?: boolean;
@@ -109,7 +192,6 @@ export function CobrosPanel({
     registrarPago,
     recuperarMontoOriginal,
     obtenerComprobante,
-    metricas,
     crearPlan,
     modificarPlan,
     eliminarPlan,
@@ -231,7 +313,8 @@ export function CobrosPanel({
   // Modal rápido de asignación / cambio de plan desde la tabla de cobros
   const [alumnoParaAsignar, setAlumnoParaAsignar] = React.useState<CobroItem | null>(null);
 
-  const fechaMinimaManana = React.useMemo(() => getMananaFechaString(), []);
+  const hoyIso = React.useMemo(() => claveDia(new Date()), []);
+  const fechaMinimaManana = React.useMemo(() => sumarUnDiaIso(hoyIso), [hoyIso]);
 
   const abrirModalGestionPlanes = () => {
     planesDialogRef.current?.showModal();
@@ -245,7 +328,7 @@ export function CobrosPanel({
     setPlanLimiteSemanal(null);
     setPlanPrecio(30000);
     setPlanNotas("");
-    setPlanFechaVigencia(getMananaFechaString());
+    setPlanFechaVigencia(sumarUnDiaIso(claveDia(new Date())));
     setErrorFechaVigencia(null);
     planFormDialogRef.current?.showModal();
   };
@@ -260,14 +343,14 @@ export function CobrosPanel({
     setPlanLimiteSemanal(act === "RUTINAS" ? null : plan.limite_semanal);
     setPlanPrecio(plan.precio);
     setPlanNotas(plan.notas ?? "");
-    setPlanFechaVigencia(getMananaFechaString());
+    setPlanFechaVigencia(sumarUnDiaIso(claveDia(new Date())));
     setErrorFechaVigencia(null);
     planFormDialogRef.current?.showModal();
   };
 
   const handleGuardarPlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validacion = validarVigenciaFutura(planFechaVigencia);
+    const validacion = validarVigenciaFutura(planFechaVigencia, hoyIso);
     if (!validacion.valida) {
       setErrorFechaVigencia(validacion.error ?? "La fecha de vigencia debe ser posterior a hoy.");
       return;
@@ -318,7 +401,7 @@ export function CobrosPanel({
     return initialItem?.monto ?? 0;
   });
   const [pagoMedio, setPagoMedio] = React.useState<"TRANSFERENCIA" | "EFECTIVO" | "">("TRANSFERENCIA");
-  const [pagoFecha, setPagoFecha] = React.useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [pagoFecha, setPagoFecha] = React.useState<string>(() => hoyIso);
   const [pagoNotas, setPagoNotas] = React.useState("");
   const [formEnviado, setFormEnviado] = React.useState(false);
   const ultimoTriggerRef = React.useRef<HTMLElement | null>(null);
@@ -429,17 +512,15 @@ export function CobrosPanel({
   };
 
   const kpis = React.useMemo(() => {
-    if (storeIsLiveMode || !mappedInitial) {
-      return metricas();
-    }
     let ingresosMes = 0;
     let cobranzaPendiente = 0;
     let cobranzaVencida = 0;
-    let alumnosMorosos = 0;
-    let alumnosAlDia = 0;
+    const alumnosMorososSet = new Set<string>();
+    const alumnosPagadosSet = new Set<string>();
+    const alumnosConImpagoSet = new Set<string>();
     let totalDescuentos = 0;
     let cobrosConDescuento = 0;
-    for (const item of mappedInitial.cobros) {
+    for (const item of cobros) {
       const monto = item.ultimoPago?.monto ?? item.monto;
       const tieneDescuento =
         (item.montoLista && item.monto < item.montoLista) ||
@@ -454,15 +535,21 @@ export function CobrosPanel({
       }
       if (item.estado === "PAGADO") {
         ingresosMes += monto;
-        alumnosAlDia++;
-      } else if (item.estado === "PENDIENTE") {
-        cobranzaPendiente += item.monto;
-        alumnosAlDia++;
-      } else if (item.estado === "VENCIDO") {
+        alumnosPagadosSet.add(item.alumnoId);
+      } else if (esCobroVencido(item, hoyIso)) {
         cobranzaVencida += item.monto;
-        alumnosMorosos++;
+        alumnosMorososSet.add(item.alumnoId);
+        alumnosConImpagoSet.add(item.alumnoId);
+      } else if (esCobroPorVencer(item, hoyIso)) {
+        cobranzaPendiente += item.monto;
+        alumnosConImpagoSet.add(item.alumnoId);
       }
     }
+    let alumnosAlDia = 0;
+    for (const id of alumnosPagadosSet) {
+      if (!alumnosConImpagoSet.has(id)) alumnosAlDia++;
+    }
+    const alumnosMorosos = alumnosMorososSet.size;
     const totalEsperado = ingresosMes + cobranzaPendiente + cobranzaVencida;
     return {
       ingresosMes,
@@ -470,26 +557,29 @@ export function CobrosPanel({
       cobranzaVencida,
       alumnosMorosos,
       alumnosAlDia,
-      totalCobros: mappedInitial.cobros.length,
+      totalCobros: cobros.length,
       tasaCobranzaPct: totalEsperado > 0 ? Math.round((ingresosMes / totalEsperado) * 100) : 0,
       totalDescuentos,
       cobrosConDescuento,
     };
-  }, [storeIsLiveMode, mappedInitial, metricas]);
+  }, [cobros, hoyIso]);
+  const cantPagosMes = cobros.filter((c) => c.estado === "PAGADO").length;
+  const cantCuotasPorVencer = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
+  const usarPropKpis = propKpis != null && propKpis.cobrado !== null;
   const cobradoValor =
-    (propKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
-    (propKpis ? optimisticCobradoDelta : 0);
+    (usarPropKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
+    (usarPropKpis ? optimisticCobradoDelta : 0);
   const porCobrarValor = Math.max(
     0,
-    (propKpis ? (propKpis.porCobrar ?? 0) : kpis.cobranzaPendiente) -
-      (propKpis ? optimisticPorCobrarDelta : 0)
+    (usarPropKpis ? (propKpis.porCobrar ?? 0) : kpis.cobranzaPendiente) -
+      (usarPropKpis ? optimisticPorCobrarDelta : 0)
   );
   const vencidoValor = Math.max(
     0,
-    (propKpis ? (propKpis.vencido ?? 0) : kpis.cobranzaVencida) -
-      (propKpis ? optimisticVencidoDelta : 0)
+    (usarPropKpis ? (propKpis.vencido ?? 0) : kpis.cobranzaVencida) -
+      (usarPropKpis ? optimisticVencidoDelta : 0)
   );
-  const tasaCobroPctValor = propKpis
+  const tasaCobroPctValor = usarPropKpis
     ? Math.round(
         (((propKpis.cobrado ?? 0) + optimisticCobradoDelta) /
           Math.max(
@@ -503,15 +593,13 @@ export function CobrosPanel({
       )
     : kpis.tasaCobranzaPct;
   const alumnosAlDiaValor =
-    (propKpis ? (propKpis.alumnos_al_dia ?? propKpis.alumnosAlDia ?? 0) : kpis.alumnosAlDia) +
-    (propKpis ? optimisticAlumnosAlDiaDelta : 0);
+    (usarPropKpis ? (propKpis.alumnos_al_dia ?? propKpis.alumnosAlDia ?? 0) : kpis.alumnosAlDia) +
+    (usarPropKpis ? optimisticAlumnosAlDiaDelta : 0);
   const alumnosMorososValor = Math.max(
     0,
-    (propKpis ? (propKpis.alumnos_morosos ?? propKpis.alumnosMorosos ?? 0) : kpis.alumnosMorosos) -
-      (propKpis ? optimisticAlumnosMorososDelta : 0)
+    (usarPropKpis ? (propKpis.alumnos_morosos ?? propKpis.alumnosMorosos ?? 0) : kpis.alumnosMorosos) -
+      (usarPropKpis ? optimisticAlumnosMorososDelta : 0)
   );
-
-  const hoyIso = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const cobrosConDescuento = React.useMemo(() => {
     return cobros.filter(
@@ -525,14 +613,9 @@ export function CobrosPanel({
 
   const cobrosFiltrados = React.useMemo(() => {
     return ultimaSuscripcionPorContrato(cobros).filter((c) => {
-      // Filtro de estado
-      if (filtroEstado === "PENDIENTES" && c.estado !== "PENDIENTE") return false;
-      if (filtroEstado === "VENCIDOS") {
-        const esVencido =
-          c.estado === "VENCIDO" ||
-          (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO");
-        if (!esVencido) return false;
-      }
+      // Filtro de estado (VENCIDOS y PENDIENTES/"Por vencer" estrictamente disjuntos)
+      if (filtroEstado === "PENDIENTES" && !esCobroPorVencer(c, hoyIso)) return false;
+      if (filtroEstado === "VENCIDOS" && !esCobroVencido(c, hoyIso)) return false;
       if (filtroEstado === "PAGADOS" && c.estado !== "PAGADO") return false;
       if (filtroEstado === "DESCUENTOS") {
         const tieneDesc =
@@ -559,13 +642,9 @@ export function CobrosPanel({
   }, [cobros, filtroEstado, busqueda, hoyIso]);
 
   const cobrosOrdenados = React.useMemo(() => {
-    const esVencido = (c: CobroItem) =>
-      c.estado === "VENCIDO" ||
-      (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO");
-
     return [...cobrosFiltrados].sort((a, b) => {
-      const aVencido = esVencido(a);
-      const bVencido = esVencido(b);
+      const aVencido = esCobroVencido(a, hoyIso);
+      const bVencido = esCobroVencido(b, hoyIso);
 
       // Contratos vencidos al tope (primer orden)
       if (aVencido && !bVencido) return -1;
@@ -591,7 +670,7 @@ export function CobrosPanel({
     setCobroSeleccionado(item);
     setPagoMonto(item.monto);
     setPagoMedio("TRANSFERENCIA");
-    setPagoFecha(new Date().toISOString().slice(0, 10));
+    setPagoFecha(claveDia(new Date()));
     setPagoNotas(item.notaDescuento || "");
     setFormEnviado(false);
     setSheetPagoAbierto(true);
@@ -706,21 +785,9 @@ export function CobrosPanel({
     return `${dia}/${mes}/${anio}`;
   };
 
-  const diasRelativos = (fechaStr: string) => {
-    if (!fechaStr) return "";
-    const f = new Date(`${fechaStr.slice(0, 10)}T12:00:00`);
-    const hoy = new Date(`${hoyIso}T12:00:00`);
-    const dias = Math.round((f.getTime() - hoy.getTime()) / 86_400_000);
-    if (dias === 0) return "hoy";
-    if (dias > 0) return dias === 1 ? "mañana" : `en ${dias} días`;
-    return dias === -1 ? "ayer" : `hace ${Math.abs(dias)} días`;
-  };
+  const diasRelativos = (fechaStr: string) => diasRelativosAr(fechaStr, hoyIso);
 
-  const fechaCortaPago = (iso: string) => {
-    const f = new Date(iso);
-    if (Number.isNaN(f.getTime())) return iso;
-    return `${f.getDate()} ${f.toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}`;
-  };
+  const fechaCortaPago = (iso: string) => formatearFechaCortaPagoAr(iso);
 
   // Columnas del objetivo Cobros.html: Alumno · Plan · Vence · Monto · Estado · Último pago · acciones
   const columns: ColumnDef<CobroItem>[] = React.useMemo(
@@ -794,7 +861,7 @@ export function CobrosPanel({
         sortable: true,
         cell: ({ row }) => {
           const esPagado = row.estado === "PAGADO";
-          const esVencido = row.estado === "VENCIDO";
+          const esVencido = esCobroVencido(row, hoyIso);
           return (
             <StatusBadge
               variant={esPagado ? "success" : esVencido ? "destructive" : "warning"}
@@ -902,7 +969,7 @@ export function CobrosPanel({
         },
       },
     ],
-    [accionEnCurso],
+    [accionEnCurso, hoyIso],
   );
 
   return (
@@ -914,10 +981,7 @@ export function CobrosPanel({
             Cobros
           </h1>
           <p className="m-0 text-sm text-neutral-soft-foreground" suppressHydrationWarning>
-            {(() => {
-              const t = new Date().toLocaleDateString("es-AR", { month: "long", year: "numeric" });
-              return t.charAt(0).toUpperCase() + t.slice(1);
-            })()}{" "}
+            {formatearMesAnioAr()}{" "}
             · recibos internos, no fiscales.
           </p>
         </div>
@@ -1002,7 +1066,7 @@ export function CobrosPanel({
             {formatearDinero(cobradoValor)}
           </p>
           <p className="m-0 flex flex-wrap items-center gap-x-1 text-[13px] text-neutral-soft-foreground">
-            <span>{cobros.filter((c) => c.estado === "PAGADO").length} pagos este mes ·</span>
+            <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes ·</span>
             <button
               type="button"
               onClick={() => setKpiAnualAbierto(true)}
@@ -1026,7 +1090,7 @@ export function CobrosPanel({
             {formatearDinero(porCobrarValor)}
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground">
-            {cobros.filter((c) => c.estado === "PENDIENTE").length} cuotas próximas a vencer
+            {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
           </p>
         </div>
 
@@ -1054,8 +1118,8 @@ export function CobrosPanel({
             {tasaCobroPctValor}%
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground" suppressHydrationWarning>
-            {cobros.filter((c) => c.estado === "PAGADO").length} de {cobros.length} contratos pagos ·{" "}
-            {alumnosAlDiaValor} alumnos al día
+            {cantPagosMes} de {cobros.length} {cobros.length === 1 ? "contrato pago" : "contratos pagos"} ·{" "}
+            {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
           </p>
         </div>
       </div>
@@ -1198,13 +1262,13 @@ export function CobrosPanel({
                   {
                     key: "VENCIDOS",
                     label: "Vencidos",
-                    count: cobros.filter((c) => c.estado === "VENCIDO" || (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO")).length,
+                    count: cobros.filter((c) => esCobroVencido(c, hoyIso)).length,
                     testId: "filtro-vencidos-btn",
                   },
                   {
                     key: "PENDIENTES",
                     label: "Por vencer",
-                    count: cobros.filter((c) => c.estado === "PENDIENTE").length,
+                    count: cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length,
                     testId: "filtro-pendientes-btn",
                   },
                   {
@@ -1516,7 +1580,7 @@ export function CobrosPanel({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Fecha y Hora:</span>
                 <span className="tabular-nums">
-                  {new Date(comprobanteActivo.fechaPago).toLocaleString("es-AR")}
+                  {formatearFechaHoraPagoAr(comprobanteActivo.fechaPago)}
                 </span>
               </div>
               <div className="flex justify-between">

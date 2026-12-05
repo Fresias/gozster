@@ -393,8 +393,19 @@ body:has(.theme-athlete[data-v7]) {
   color: inherit;
 }
 
+.theme-athlete[data-v7] button,
+.theme-athlete[data-v7] a,
+.theme-athlete[data-v7] [role="button"],
+.theme-athlete[data-v7] .a-chip,
+.theme-athlete[data-v7] .a-ss-pill {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .theme-athlete[data-v7] button {
-  transition: transform var(--md-sys-motion-spatial-fast),
+  transition: transform 100ms ease-out,
     background-color var(--md-sys-motion-effects-fast),
     color var(--md-sys-motion-effects-fast),
     box-shadow var(--md-sys-motion-effects-default);
@@ -413,7 +424,8 @@ body:has(.theme-athlete[data-v7]) {
   width: 100%;
   max-width: 28rem;
   margin-inline: auto;
-  padding: 24px var(--md-sys-measurement-space150) 112px;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) var(--md-sys-measurement-space150)
+    calc(112px + env(safe-area-inset-bottom, 0px));
   scroll-padding-bottom: 140px;
 }
 
@@ -446,6 +458,7 @@ body:has(.theme-athlete[data-v7]) {
 
 .theme-athlete[data-v7] .a-app.a-has-rest .a-scroll {
   padding-bottom: 230px;
+  padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px));
 }
 
 .theme-athlete[data-v7] .a-eb {
@@ -615,7 +628,7 @@ body:has(.theme-athlete[data-v7]) {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--a-line);
-  padding: 6px 6px 24px;
+  padding: 6px 6px calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 4;
   box-shadow: 0 -1px 0 var(--a-line), var(--a-elev-2);
 }
@@ -862,6 +875,12 @@ html.a-lp-activo * {
 
 .theme-athlete[data-v7] .a-btn.a-pill {
   border-radius: var(--md-sys-shape-corner-full);
+}
+
+.theme-athlete[data-v7] .a-btn[data-just-logged="true"] {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+  pointer-events: none;
 }
 
 .theme-athlete[data-v7] .a-btn[disabled] {
@@ -1685,11 +1704,18 @@ html.a-lp-activo * {
   margin-bottom: 2px;
 }
 
-.theme-athlete[data-v7] .a-ss-pill-wrap:hover .a-ss-popover,
 .theme-athlete[data-v7] .a-ss-pill-wrap.a-open .a-ss-popover {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-ss-pill-wrap:hover .a-ss-popover {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
 }
 
 .theme-athlete[data-v7] .a-ss-timeline {
@@ -1790,10 +1816,12 @@ html.a-lp-activo * {
   color: var(--a-fg-2);
 }
 
-.theme-athlete[data-v7] .a-tool.a-tool-pain:hover {
-  background: var(--a-bad-soft);
-  color: var(--a-bad-fg);
-  border-color: var(--a-bad);
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-tool.a-tool-pain:hover {
+    background: var(--a-bad-soft);
+    color: var(--a-bad-fg);
+    border-color: var(--a-bad);
+  }
 }
 
 /* Ciclo Unificado SS + Steppers ordenados Uni / Bi (M3 + v7) */
@@ -1806,6 +1834,26 @@ html.a-lp-activo * {
   position: relative;
   display: grid;
   gap: 16px;
+  padding-bottom: 16px;
+}
+
+/* GOZS-1105: CTA Registrar vuelta anclado abajo en zona del pulgar con safe-area y respiro visual. */
+.theme-athlete[data-v7] .a-ss-sticky-cta {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 4px -16px -16px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, var(--a-surface-l2) 94%, transparent) 24%,
+    var(--a-surface-l2) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--a-line);
+  border-radius: 0 0 calc(var(--md-sys-shape-corner-large) - 2px) calc(var(--md-sys-shape-corner-large) - 2px);
 }
 
 /* GOZS-873: carril de 30px para badge + línea; los controles viven en la 2ª columna, sin línea encima.
@@ -1871,6 +1919,92 @@ html.a-lp-activo * {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* GOZS-1114: mini-banda tripartita OBJ | RPE OBJ | RPE REG (monocromo, tokens existentes). */
+.theme-athlete[data-v7] .a-tri {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--a-surface);
+  border: 1px solid var(--a-silver);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.theme-athlete[data-v7] .a-tri.a-tri-2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+}
+
+.theme-athlete[data-v7] .a-tri-cell {
+  padding: 8px 10px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  align-content: center;
+  text-align: left;
+}
+
+.theme-athlete[data-v7] .a-tri:not(.a-tri-2) .a-tri-cell {
+  padding: 8px;
+}
+
+.theme-athlete[data-v7] .a-tri:not(.a-tri-2) .a-goal-rpe-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.theme-athlete[data-v7] .a-tri-cell + .a-tri-cell {
+  border-left: 1px solid var(--a-silver);
+  background: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] button.a-tri-reg {
+  min-width: 48px;
+  min-height: 48px;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: var(--a-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.theme-athlete[data-v7] button.a-tri-reg.a-req {
+  box-shadow: inset 0 0 0 2px var(--a-fg);
+  background: var(--a-surface);
+}
+
+.theme-athlete[data-v7] button.a-tri-reg.a-set {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] button.a-tri-reg.a-set .a-goal-lbl,
+.theme-athlete[data-v7] button.a-tri-reg.a-set .a-goal-rpe-num {
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] .a-tri-stepper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.theme-athlete[data-v7] .a-tri-stepper button {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--a-line-strong);
+  background: var(--a-surface);
+  color: var(--a-fg);
+  font: 700 0.9375rem var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+}
+
+.theme-athlete[data-v7] .a-tri-stepper button:disabled {
+  opacity: 0.4;
 }
 
 .theme-athlete[data-v7] .a-ss-ex-ctrl {
@@ -1976,7 +2110,7 @@ html.a-lp-activo * {
   border: 0;
   background: transparent;
   color: var(--a-fg);
-  font: 700 0.85rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  font: 700 1.125rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   padding: 0;
 }
@@ -2093,8 +2227,10 @@ html.a-lp-activo * {
   color: var(--a-fg);
 }
 
-.theme-athlete[data-v7] .a-vid-btn:hover {
-  background: var(--a-surface-2);
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-vid-btn:hover {
+    background: var(--a-surface-2);
+  }
 }
 
 .theme-athlete[data-v7] .a-pill {
@@ -2102,6 +2238,96 @@ html.a-lp-activo * {
   color: var(--a-on-sel);
   padding: 6px 10px;
   border-radius: 999px;
+}
+
+.theme-athlete[data-v7] .a-goal-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--a-surface);
+  border: 1px solid var(--a-silver);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.theme-athlete[data-v7] .a-goal-band.a-goal-single {
+  grid-template-columns: 1fr;
+}
+
+.theme-athlete[data-v7] .a-goal-cell {
+  padding: 9px 12px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-goal-cell + .a-goal-cell {
+  border-left: 1px solid var(--a-silver);
+  background: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-goal-band.a-goal-single .a-goal-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-goal-lbl {
+  font-family: var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-size: 0.65625rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-goal-val {
+  font-family: var(--a-f-sans), "Geist", system-ui, sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--a-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-athlete[data-v7] .a-goal-rpe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-goal-rpe-num {
+  font-family: var(--a-f-metric), "Archivo", "Arial Black", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 1.375rem;
+  line-height: 1;
+  color: var(--a-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-athlete[data-v7] .a-goal-ticks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-goal-ticks i {
+  display: block;
+  width: 11px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--a-silver);
+}
+
+.theme-athlete[data-v7] .a-goal-ticks i.a-on {
+  background: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-goal-ticks i.a-half {
+  background: linear-gradient(90deg, var(--a-fg) 50%, var(--a-silver) 50%);
 }
 
 .theme-athlete[data-v7] .a-last {
@@ -2316,6 +2542,16 @@ html.a-lp-activo * {
   background: var(--a-surface-2);
   border-radius: var(--md-sys-shape-corner-medium);
   padding: 12px;
+}
+
+.theme-athlete[data-v7] .a-tec-body {
+  display: grid;
+  gap: 10px;
+}
+
+.theme-athlete[data-v7] .a-tec .a-lblrow {
+  min-height: 32px;
+  margin-top: 2px;
 }
 
 .theme-athlete[data-v7] .a-tec .a-kv {
@@ -2635,17 +2871,28 @@ html.a-lp-activo * {
   bottom: 0;
   z-index: 6;
   background: var(--a-surface-l3);
-  border-top: 1px solid var(--a-line);
+  border-top: 2px solid var(--a-line-strong);
   border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
-  padding: 12px 16px 30px;
+  padding: 14px 16px calc(30px + env(safe-area-inset-bottom, 0px));
   display: grid;
-  gap: 10px;
+  gap: 12px;
   box-shadow: var(--a-elev-3);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"],
+.theme-athlete[data-v7] .a-restbar[data-phase="paused"] {
+  border-top-color: var(--a-rec-ic);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] {
+  border-top-color: var(--a-ok-ic);
+  background: color-mix(in srgb, var(--a-ok-bg) 55%, var(--a-surface-l3));
 }
 
 .theme-athlete[data-v7] .a-rb-track {
-  height: 5px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 999px;
   background: var(--a-surface-2);
   overflow: hidden;
 }
@@ -2653,20 +2900,85 @@ html.a-lp-activo * {
 .theme-athlete[data-v7] .a-rb-track i {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--a-sel);
-  transition: width 0.25s linear;
+  transition: width 0.25s linear, background-color 180ms ease;
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-track i {
+  background: var(--a-rec-ic);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-track i {
+  background: var(--a-ok-ic);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="paused"] .a-rb-track i {
+  background: repeating-linear-gradient(90deg, var(--a-rec-ic) 0 10px, transparent 10px 16px);
 }
 
 .theme-athlete[data-v7] .a-rb-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: 10px;
+}
+
+.theme-athlete[data-v7] .a-rb-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-rb-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--a-surface-2);
+  color: var(--a-fg-2);
+  width: fit-content;
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-phase,
+.theme-athlete[data-v7] .a-restbar[data-phase="paused"] .a-rb-phase {
+  background: var(--a-rec-bg);
+  color: var(--a-rec-fg);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-phase {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+}
+
+.theme-athlete[data-v7] .a-rb-countdown-wrap {
+  text-align: right;
+  flex: none;
+}
+
+.theme-athlete[data-v7] .a-rb-countdown {
+  display: block;
+  font-family: var(--a-f-metric), "Archivo", "Arial Black", system-ui, sans-serif;
+  font-weight: 900;
+  font-size: 3.5rem;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-countdown {
+  color: var(--a-rec-fg);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-countdown {
+  color: var(--a-ok-fg);
 }
 
 .theme-athlete[data-v7] .a-rb-ctrl {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1.2fr;
+  grid-template-columns: 1fr 1fr 1fr 1.25fr;
   gap: 8px;
 }
 
@@ -2685,6 +2997,12 @@ html.a-lp-activo * {
   background: var(--a-primary);
   color: var(--a-on-primary);
   border-color: var(--a-primary);
+}
+
+.theme-athlete[data-v7] .a-restbar[data-phase="done"] .a-rb-ctrl .a-rb-skip {
+  background: var(--a-ok-ic);
+  color: var(--a-ok-on);
+  border-color: var(--a-ok-ic);
 }
 
 /* ===== Historial / Progreso / Clases / Cuestionario / Molestias ===== */
@@ -2916,7 +3234,7 @@ html.a-lp-activo * {
   background: var(--a-surface-2);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .theme-athlete[data-v7] .a-srow .a-ed:hover,
   .theme-athlete[data-v7] .a-logged .a-ed:hover {
     color: var(--a-fg);
@@ -3682,6 +4000,7 @@ html.a-lp-activo * {
 .theme-athlete[data-v7] .a-sheet-wrap {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 20;
   background: rgba(9, 9, 11, 0.55);
   display: flex;
@@ -3701,7 +4020,7 @@ html.a-lp-activo * {
   background: var(--a-surface-l3);
   color: var(--a-fg);
   border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
-  padding: 10px 16px 34px;
+  padding: 10px 16px calc(34px + env(safe-area-inset-bottom, 0px));
   max-height: calc(100% - 40px);
   overflow: auto;
   overscroll-behavior: contain;
@@ -4140,4 +4459,151 @@ html.a-lp-activo * {
 .theme-athlete[data-v7] .a-fold-sub {
   display: grid;
   gap: 10px;
+}
+
+/* ===== GOZS-1118: Gate de consentimiento Ley 25.326 y aviso de datos de salud ===== */
+.theme-athlete[data-v7] .a-consent-wrap {
+  z-index: 60;
+}
+
+.theme-athlete[data-v7] .a-consent {
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+
+.theme-athlete[data-v7] .a-consent-doc {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  max-height: 40dvh;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+}
+
+.theme-athlete[data-v7] .a-consent-aaip {
+  font-style: italic;
+  border-top: 1px solid var(--a-line);
+  padding-top: 10px;
+}
+
+.theme-athlete[data-v7] .a-consent-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.theme-athlete[data-v7] .a-consent-checks {
+  display: grid;
+  gap: 10px;
+}
+
+.theme-athlete[data-v7] .a-consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--a-line-strong);
+  background: var(--a-surface);
+  cursor: pointer;
+}
+
+.theme-athlete[data-v7] .a-consent-check input {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin-top: 1px;
+  accent-color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-consent-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.theme-athlete[data-v7] .a-consent-pain-notice {
+  display: grid;
+  gap: 12px;
+}
+
+.theme-athlete[data-v7] .a-tool-pain[data-health-consent-disabled="true"] {
+  opacity: 0.65;
+}
+
+/* GOZS-1096 C3 + GOZS-1103 C-N1: en pantallas táctiles (pointer: coarse) los controles interactivos
+   de Athlete App llegan al mínimo táctil Material Design 3 (48×48 px). */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button,
+  .theme-athlete[data-v7] .a-vid-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input,
+  .theme-athlete[data-v7] .a-barkg input,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini,
+  .theme-athlete[data-v7] .a-seg button,
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button {
+    min-height: 48px;
+  }
+
+  /* GOZS-1103 C-N1: targets táctiles >= 48×48 px en inputs, header, navegación, molestia y ayuda 1RM/RPE. */
+  .theme-athlete[data-v7] .a-tool.a-tool-pain,
+  .theme-athlete[data-v7] .a-net-btn,
+  .theme-athlete[data-v7] .a-icon-btn,
+  .theme-athlete[data-v7] .a-q {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ahead > a,
+  .theme-athlete[data-v7] .a-tooltip-1rm-trigger {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-val input,
+  .theme-athlete[data-v7] .a-back,
+  .theme-athlete[data-v7] .a-hero .a-hero-ghost,
+  .theme-athlete[data-v7] .a-link,
+  .theme-athlete[data-v7] .a-fold > .a-fold-sum,
+  .theme-athlete[data-v7] .a-racha-btn {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-tec .a-lblrow {
+    min-height: 48px;
+  }
+
+  /* GOZS-1110 C-1: targets táctiles >= 48×48 px en chips (momento de molestia) y checkboxes de red flags. */
+  .theme-athlete[data-v7] .a-chips button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-checks label {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-consent-check,
+  .theme-athlete[data-v7] .a-consent-link {
+    min-height: 48px;
+  }
+
+  /* Con steppers de 48 px, kg y reps se apilan para que el valor editable no quede aplastado. */
+  .theme-athlete[data-v7] .a-ss-ex-ctrl .a-uni-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

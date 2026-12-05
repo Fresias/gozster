@@ -13,10 +13,10 @@ import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 // se finalizó queda EN_CURSO (no se descarta, no se notifica al coach).
 
 const COACH = "00000000-0000-4000-8000-0000000000c0"; // profesor_asignado_id del dataset sintético
-const ALUMNO = SINT_ALUMNOS[0]!.id; // DEFAULT_ATHLETE_ID del store
-const PLAN = SINT_PLANES[0]!;
-const DIA_SUGERIDO = SINT_DIAS[0]!.id; // "DIA 1" del plan del alumno
-const DIA_ELEGIDO = SINT_DIAS[1]!.id; // "DIA 2" del plan del alumno
+const ALUMNO = SINT_ALUMNOS[1]!.id; // alumno sintético real (distinto de DEFAULT_ATHLETE_ID)
+const PLAN = SINT_PLANES[1]!;
+const DIA_SUGERIDO = SINT_DIAS.find((d) => d.plan_id === PLAN.id && d.orden === 1)!.id;
+const DIA_ELEGIDO = SINT_DIAS.find((d) => d.plan_id === PLAN.id && d.orden === 2)!.id;
 const EJ_A = "30000000-0000-4000-8000-000000077501";
 const EJ_B = "30000000-0000-4000-8000-000000077502";
 
@@ -25,7 +25,7 @@ const holder = vi.hoisted(() => ({ db: null as unknown as PGlite }));
 /** Cliente Supabase de test: `upsert` de registro_sesiones/registro_series va a PGlite con la semántica de PostgREST. */
 vi.mock("@/lib/supabase/client", async () => {
   const { createSupabaseClientMock: crear } = await import("./helpers/supabase-client-mock");
-  const base = crear({ user: { id: "00000000-0000-4000-8000-000000000001" } });
+  const base = crear({ user: { id: "00000000-0000-4000-8000-000000000002" } });
   const tablasReales = new Set(["registro_sesiones", "registro_series"]);
   const fromBase = base.from.bind(base);
   base.from = (table: string) => {
@@ -55,7 +55,7 @@ vi.mock("@/lib/supabase/client", async () => {
     try {
       await holder.db.transaction(async (tx: Transaction) => {
         await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
-          JSON.stringify({ sub: "00000000-0000-4000-8000-000000000001", role: "authenticated" }),
+          JSON.stringify({ sub: "00000000-0000-4000-8000-000000000002", role: "authenticated" }),
         ]);
         await tx.query(`SET LOCAL ROLE authenticated`);
         await tx.query(sql, valores);
@@ -160,7 +160,7 @@ function sembrarPlanReal() {
   ) as unknown as EjercicioEnRutina[];
   useAthleteStore.setState({
     planAlumno: {
-      alumnos: [SINT_ALUMNOS[0]!],
+      alumnos: [SINT_ALUMNOS[1]!],
       planes: [PLAN],
       dias: SINT_DIAS.filter((d) => d.plan_id === PLAN.id),
       ejerciciosEnRutina,
@@ -327,17 +327,18 @@ describe("GH #775 · flujo real de producción: series en el día sugerido → c
     a("13:34");
     completarSerie(2);
 
-    // 19:00 cambia de día y entrena el elegido; primera serie a las 19:05, finaliza 19:50.
-    a("19:00");
+    // 15:00 (< 3 h desde la última serie: GH #808 todavía no la cierra) cambia de día y entrena
+    // el elegido; primera serie a las 15:05, finaliza 15:50.
+    a("15:00");
     store().elegirOtroDia(DIA_ELEGIDO, null, DIA_SUGERIDO);
     store().empezarDia(DIA_ELEGIDO);
     const sesionFinalizada = store().currentSession.id;
     expect(sesionFinalizada).not.toBe(sesionAbandonada);
-    a("19:05");
+    a("15:05");
     completarSerie(1);
-    a("19:20");
+    a("15:20");
     completarSerie(2);
-    a("19:50");
+    a("15:50");
     store().marcarDiaCompletado(DIA_ELEGIDO, { omitirRecargaProgreso: true });
 
     // Reconecta: flush de toda la cola.
@@ -354,7 +355,7 @@ describe("GH #775 · flujo real de producción: series en el día sugerido → c
     expect(await pushesSesion(sesionFinalizada)).toBe(1);
     expect(await ultimoEntreno()).toBe(await fechaDe(sesionFinalizada));
 
-    // 19:05 → 19:50: ni desde que se abrió el día (13:30) ni desde las series del día abandonado.
+    // 15:05 → 15:50: ni desde que se abrió el día (13:30) ni desde las series del día abandonado.
     expect(finalizada?.duracion_minutos).toBe(45);
 
     // Un segundo flush (reintento / reapertura de la PWA) no duplica nada.

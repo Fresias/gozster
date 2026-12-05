@@ -150,15 +150,15 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
       });
     });
 
-    describe("2.2 Target por Defecto parseDefaultReps: Precarga del Máximo del Rango", () => {
-      it("precarga por defecto el valor superior / máximo para prescripciones con barra", () => {
-        expect(parseDefaultReps("8/12")).toBe(12);
-        expect(parseDefaultReps("8 / 12")).toBe(12);
-        expect(parseDefaultReps("8/ 12")).toBe(12);
-        expect(parseDefaultReps("8 /12")).toBe(12);
-        expect(parseDefaultReps("10/15")).toBe(15);
-        expect(parseDefaultReps("6/10")).toBe(10);
-        expect(parseDefaultReps("12/8")).toBe(12);
+    describe("2.2 Target por Defecto parseDefaultReps: Precarga del Piso del Rango (GH #794)", () => {
+      it("precarga por defecto el piso / mínimo para prescripciones con barra", () => {
+        expect(parseDefaultReps("8/12")).toBe(8);
+        expect(parseDefaultReps("8 / 12")).toBe(8);
+        expect(parseDefaultReps("8/ 12")).toBe(8);
+        expect(parseDefaultReps("8 /12")).toBe(8);
+        expect(parseDefaultReps("10/15")).toBe(10);
+        expect(parseDefaultReps("6/10")).toBe(6);
+        expect(parseDefaultReps("12/8")).toBe(8);
       });
 
       it("mantiene intacta la compatibilidad con pirámides descendentes, rangos 'a' y números simples", () => {
@@ -646,12 +646,12 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
       expect(repRange).not.toBeNull();
       expect(repRange?.max).toBe(12);
 
-      // Carga por defecto del target
+      // Carga por defecto del target (piso del rango, GH #794)
       const targetDefault = parseDefaultReps(repeticionesPrescriptas);
-      expect(targetDefault).toBe(12);
+      expect(targetDefault).toBe(8);
 
-      // 5. Stepper cap: intenta incrementar por encima de 12
-      let repsAtleta = targetDefault;
+      // 5. Stepper cap: sube hasta 12 e intenta incrementar por encima de 12
+      const repsAtleta = repRange!.max;
       const isBlocked = repsAtleta >= repRange!.max;
       expect(isBlocked).toBe(true);
 

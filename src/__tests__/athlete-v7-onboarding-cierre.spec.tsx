@@ -188,6 +188,45 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
       expect(useAthleteStore.getState().onboardingCompletado).toBe(true);
     });
 
+    describe("Dogfood C4 (GOZS-1097): onboarding honesto sin rutina y precarga de sexo/peso", () => {
+      const alumnoBase = {
+        id: "11111111-1111-4111-8111-111111111110",
+        email: "lucia@gozster.test",
+        nombre_completo: "Lucía Fernández",
+        rol: "ALUMNO",
+        estado_membresia: "ACTIVA",
+        profesor_asignado_id: null,
+        fecha_baja: null,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-11-01T00:00:00Z",
+        onboarding_completado: false,
+        peso_corporal_kg: 75,
+        sexo: "F",
+      } as any;
+
+      it("GIVEN alumno con Peso 75 y sin rutina WHEN recorre el onboarding THEN Paso 1 no promete 'Tu plan ya está listo' y Paso 2 precarga 75 y sexo", () => {
+        useAthleteStore.setState({
+          planAlumno: { alumnos: [alumnoBase], planes: [], dias: [], ejerciciosEnRutina: [], ejercicios: [] },
+        });
+        const { container, getByRole, getByTestId } = render(<OnboardingAlumno />);
+        expect(container.textContent).not.toContain("Tu plan ya está listo");
+        expect(container.textContent).not.toContain("te armó");
+        expect(container.textContent).toContain("Tu coach está preparando tu rutina.");
+
+        fireEvent.click(getByRole("button", { name: "Empezar" }));
+        expect((getByTestId("onboarding-peso") as HTMLInputElement).value).toBe("75");
+        expect((getByTestId("onboarding-sexo") as HTMLSelectElement).value).toBe("F");
+      });
+
+      it("GIVEN alumno con rutina asignada THEN Paso 1 mantiene 'Tu plan ya está listo.'", () => {
+        const html = renderToStaticMarkup(<OnboardingAlumno nombreAlumno="Lucía Fernández" cantidadDias={3} />);
+        // SSR devuelve vacío (montado=false); el render cliente confirma el copy.
+        expect(html).toBe("");
+        const { container } = render(<OnboardingAlumno nombreAlumno="Lucía Fernández" cantidadDias={3} />);
+        expect(container.textContent).toContain("Tu plan ya está listo.");
+      });
+    });
+
     it("cargarPlanAlumno() sincroniza onboardingCompletado desde perfiles.onboarding_completado y limpia defaultSession sin días (GH #548)", async () => {
       const fetchSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue({
         alumnos: [
@@ -250,6 +289,32 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
   });
 
   describe("Cierre de sesión v7 (02-pantallas.md §4)", () => {
+    it("GIVEN sesión recién completada WHEN pulsa 'Volver al inicio' THEN queda en /athlete (sin salto a /athlete/historial) y conserva el toast (Dogfood C5, GOZS-1097)", () => {
+      const onVolverInicio = vi.fn(() =>
+        useAthleteStore.getState().setToastSesion({
+          mensaje: "Sesión guardada en tu historial",
+          tipo: "ok",
+          irAHistorial: true,
+        }),
+      );
+      const { getByTestId } = render(
+        <CierreDiaModal
+          isOpen
+          onClose={() => {}}
+          onVolverInicio={onVolverInicio}
+          tonelajeKg={0}
+          seriesCompletadas={3}
+          totalSeries={3}
+        />,
+      );
+      fireEvent.click(getByTestId("cierre-dia-volver-athlete-btn"));
+      expect(onVolverInicio).toHaveBeenCalledTimes(1);
+      expect(useAthleteStore.getState().toastSesion).toMatchObject({
+        mensaje: "Sesión guardada en tu historial",
+        irAHistorial: false,
+      });
+    });
+
     it("muestra pantalla oscura .a-dk.a-dk-cierre con nombrePreferido y sin ranking (D-33)", () => {
       const html = renderToStaticMarkup(
         <CierreDiaModal

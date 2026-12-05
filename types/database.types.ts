@@ -277,6 +277,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"consentimientos_datos": {
+                  Row: {
+                    "acepta_datos_salud": boolean,"acepta_tratamiento": boolean,"aceptado_at": string,"id": string,"revocado_at": string | null,"user_agent": string | null,"user_id": string,"version": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acepta_datos_salud": boolean,"acepta_tratamiento": boolean,"aceptado_at"?: string,"id"?: string,"revocado_at"?: string | null,"user_agent"?: string | null,"user_id"?: string,"version": string
+                  }
+                  Update: {
+                    "acepta_datos_salud"?: boolean,"acepta_tratamiento"?: boolean,"aceptado_at"?: string,"id"?: string,"revocado_at"?: string | null,"user_agent"?: string | null,"user_id"?: string,"version"?: string
+                  }
+                  Relationships: []
                 },"contrataciones": {
                   Row: {
                     "actividad": string | null,"alumno_id": string,"created_at": string,"dia_vencimiento": number,"dias_aviso_previo": number,"estado": string,"fecha_fin": string,"fecha_inicio": string,"id": string,"plan_membresia_id": string | null,"precio_pactado": number | null,"tipo_servicio": string,"updated_at": string
@@ -750,14 +762,14 @@ isOneToOne: false
                   ]
                 },"registro_sesiones": {
                   Row: {
-                    "alumno_id": string,"clase_id": string | null,"created_at": string,"dia_id": string | null,"dia_sugerido_id": string | null,"duracion_minutos": number | null,"effective_volume_kg": number,"estado": string,"fecha": string,"finalizada_at": string | null,"id": string,"motivo_cambio_dia": string | null,"updated_at": string,"volumen_total_kg": number
+                    "alumno_id": string,"cierre_automatico": boolean,"clase_id": string | null,"created_at": string,"dia_id": string | null,"dia_sugerido_id": string | null,"duracion_minutos": number | null,"effective_volume_kg": number,"estado": string,"fecha": string,"finalizada_at": string | null,"id": string,"motivo_cambio_dia": string | null,"updated_at": string,"volumen_total_kg": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
+                    "alumno_id": string,"cierre_automatico"?: boolean,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
                   }
                   Update: {
-                    "alumno_id"?: string,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
+                    "alumno_id"?: string,"cierre_automatico"?: boolean,"clase_id"?: string | null,"created_at"?: string,"dia_id"?: string | null,"dia_sugerido_id"?: string | null,"duracion_minutos"?: number | null,"effective_volume_kg"?: number,"estado"?: string,"fecha"?: string,"finalizada_at"?: string | null,"id"?: string,"motivo_cambio_dia"?: string | null,"updated_at"?: string,"volumen_total_kg"?: number
                   }
                   Relationships: [
                     {
@@ -1081,6 +1093,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"cerrar_sesiones_inactivas":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "sesion_id": string
+            }[]
+                           },
 "clonar_plan_entrenamiento":
 { Args: { "p_nuevo_nombre": string,"p_plan_id": string }; Returns: string
                            },
@@ -1310,7 +1327,7 @@ isOneToOne: false
       } },
 "reclamar_push_pendientes":
 { Args: { "p_limite"?: number }; Returns: {
-              "destinatario_id": string,"id": string,"tipo": string
+              "cierre_automatico": boolean,"destinatario_id": string,"id": string,"tipo": string
             }[]
                            },
 "registrar_logro_racha":
@@ -1394,6 +1411,9 @@ isOneToOne: false
 { Args: { "p_desde"?: string }; Returns: {
               "asistencias": Json,"limite_semanal": number,"racha_semanas": number,"usadas_semana": number
             }[]
+                           },
+"revocar_consentimiento_datos":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "transferir_conversacion_gozs":
 { Args: { "p_conversacion_id": string,"p_motivo"?: string,"p_nuevo_responsable_id": string }; Returns: {

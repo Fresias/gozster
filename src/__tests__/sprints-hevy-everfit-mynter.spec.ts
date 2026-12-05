@@ -193,6 +193,9 @@ describe("GOZSter Sprints 1 a 4: Benchmark Hevy, Everfit, Mynter & Supabase Real
     });
 
     it("Subida de video form check (cargoVideo): registra url en la serie para revisión del coach", () => {
+      useAthleteStore.setState((s) => ({
+        currentSession: { ...s.currentSession, studentId: "00000000-0000-4000-8000-000000000002" },
+      }));
       const store = useAthleteStore.getState();
       const ejId = store.currentSession.ejercicios[0]!.id;
 

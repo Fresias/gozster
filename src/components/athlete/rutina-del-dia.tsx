@@ -1,17 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
+import { useAthleteStore, type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
+import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
+import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import {
   NOMBRE_PREFERIDO_MAX_LEN,
   nombreParaSaludo,
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { isWarmup } from "@/lib/serie-tipo";
+import { parseRepRange } from "@/lib/routine-helpers";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { CuestionarioInicial } from "@/components/athlete/cuestionario-inicial";
 import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
@@ -40,13 +44,6 @@ import {
 
 const formatAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 
-function formatMmSs(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
 function formatEjercicioMeta(ej: LiveWorkoutExercise): string {
   const totalSeries = ej.series.length;
   const labelSeries = totalSeries === 1 ? "serie" : "series";
@@ -56,10 +53,13 @@ function formatEjercicioMeta(ej: LiveWorkoutExercise): string {
       (parseInt(ej.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30);
     return `${t} s · ${totalSeries} ${labelSeries}`;
   }
+  // Rango "/" (8/12) se lee como "8 a 12 reps"
+  const rango = parseRepRange(ej.repeticiones_objetivo);
+  const reps = rango ? `${rango.min} a ${rango.max}` : ej.repeticiones_objetivo;
   if (ej.es_unilateral) {
-    return `${ej.repeticiones_objetivo} reps por lado · ${totalSeries} ${labelSeries}`;
+    return `${reps} reps por lado · ${totalSeries} ${labelSeries}`;
   }
-  return `${ej.repeticiones_objetivo} reps · ${totalSeries} ${labelSeries}`;
+  return `${reps} reps · ${totalSeries} ${labelSeries}`;
 }
 
 function formatSetLogText(ej: LiveWorkoutExercise, s: LiveWorkoutSet): string {
@@ -75,6 +75,13 @@ function estimarMinutosRutina(totalSets: number): number {
 }
 
 export function RutinaDelDia() {
+  const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
+  const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
+  const setConsentimientoModalAbierto = useAthleteStore((s) => s.setConsentimientoModalAbierto);
+  const datosSaludBloqueados = esEscrituraDatosSaludBloqueada({
+    consentimientoDatos,
+    consentimientoDatosCargado,
+  });
   const {
     currentSession,
     reportPainForSet,
@@ -111,7 +118,7 @@ export function RutinaDelDia() {
     showCelebrationModal,
     setShowCelebrationModal,
     sessionPRs,
-    sessionStartTimeRef,
+    duracionCierreMinutos,
     sessionStartedAt,
     painModalData,
     setPainModalData,
@@ -170,6 +177,7 @@ export function RutinaDelDia() {
   }, [isSettingsOpen, nombrePreferido, fullNameForGreeting]);
 
   useAtraparFocoEnHoja(isSettingsOpen, settingsSheetRef, settingsTitleRef, closeSettings);
+  useCerrarConAtras(isSettingsOpen, closeSettings);
 
   React.useEffect(() => {
     return () => {
@@ -459,7 +467,7 @@ export function RutinaDelDia() {
             {(sessionStartedAt !== null || completedSetsCount > 0) && (
               <span className="a-chip a-line a-t-label" data-testid="session-elapsed-chip">
                 <Timer width={12} height={12} className="a-i" />
-                <span>{formatMmSs(elapsedSec)}</span>
+                <span>{formatearCronometroSesion(elapsedSec)}</span>
               </span>
             )}
           </div>
@@ -736,6 +744,8 @@ export function RutinaDelDia() {
           ejercicioId={painModalData.ejercicioId}
           setNumber={painModalData.setNumber}
           ejercicios={currentSession.ejercicios}
+          datosSaludHabilitados={!datosSaludBloqueados}
+          onHabilitarDatosSalud={() => setConsentimientoModalAbierto(true)}
           onSavePainReport={(report) => {
             if (typeof report === "string") {
               reportPainForSet(painModalData.exerciseId, painModalData.setNumber, report);
@@ -787,12 +797,7 @@ export function RutinaDelDia() {
         tonelajeKg={totalVolumeKg}
         seriesCompletadas={completedSetsCount}
         totalSeries={totalSets}
-        duracionMinutos={Math.max(
-          1,
-          Math.round(
-            (Date.now() - (sessionStartedAt ?? sessionStartTimeRef.current)) / 60000,
-          ),
-        )}
+        duracionMinutos={duracionCierreMinutos}
         rachaDias={Math.max(1, (sesionesCompletadas?.length || 0) + 1)}
         rachaPrevia={Math.max(0, sesionesCompletadas?.length || 0)}
         metaDiasSemana={planAlumno?.dias?.length || 3}

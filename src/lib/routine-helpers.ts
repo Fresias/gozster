@@ -159,10 +159,10 @@ export function parseDefaultReps(repeticionesObjetivo?: string, numeroSerie: num
   const nxm = str.match(/^(\d+)\s*[x×]\s*(\d.*)$/i);
   if (nxm?.[2]) return parseDefaultReps(nxm[2], numeroSerie);
 
-  // Caso: rango con barra "/" (ej. "8/12", "8 / 12", "10/12") -> target por defecto es el máximo
+  // Caso: rango con barra "/" (ej. "8/12", "8 / 12", "10/12") -> arranca en el piso del rango (GH #794)
   const repRange = parseRepRange(str);
   if (repRange?.isRange) {
-    return repRange.max;
+    return repRange.min;
   }
 
   // Caso: lista descendente como "10-8-6" o "12-10-8-6"
