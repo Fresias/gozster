@@ -90,6 +90,7 @@ import { setStorageUser } from "@/lib/user-storage";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 const ALUMNO_UUID = "11111111-1111-4111-8111-111111111111";
 const DIA_1_UUID = "22222222-2222-4222-8222-222222222221";
@@ -218,10 +219,7 @@ describe("GOZS-1110 (Dogfood C3 C-1..C-4, Refs #851)", () => {
 
   describe("C-1 · Targets táctiles >= 48×48 px en modal Tengo una molestia bajo pointer: coarse", () => {
     it("athlete-v7.css eleva .a-chips button y .a-checks label a >= 48 px en @media (pointer: coarse)", () => {
-      const css = fs.readFileSync(
-        path.join(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"),
-        "utf-8",
-      );
+      const css = leerCssAthleteV7();
       const media = css.slice(css.indexOf("@media (pointer: coarse)"));
       expect(media).toMatch(
         /\.theme-athlete\[data-v7\] \.a-chips button\s*\{\s*min-width: 48px;\s*min-height: 48px;\s*\}/,

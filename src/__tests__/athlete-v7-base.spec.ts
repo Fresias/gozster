@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(resolve(ROOT, rel), "utf8");
 
 describe("Athlete v7 · FE-01 Base visual (fuentes, tokens, tipografía y elevación)", () => {
   const layoutSrc = read("src/app/(athlete)/athlete/layout.tsx");
-  const cssSrc = read("src/app/(athlete)/athlete/athlete-v7.css");
+  const cssSrc = leerCssAthleteV7();
   const globalsSrc = read("src/app/globals.css");
   const tailwindSrc = read("tailwind.config.ts");
   const pkgJson = JSON.parse(read("package.json")) as {
@@ -204,7 +205,7 @@ describe("Athlete v7 · FE-01 Base visual (fuentes, tokens, tipografía y elevac
 });
 
 describe("Athlete v7 · M3 Expressive (shape 20/32, spacing compact, motion spatial vs effects)", () => {
-  const css = read("src/app/(athlete)/athlete/athlete-v7.css");
+  const css = leerCssAthleteV7();
 
   it("declara la escala de shape, spacing y motion diferenciada", () => {
     for (const t of [

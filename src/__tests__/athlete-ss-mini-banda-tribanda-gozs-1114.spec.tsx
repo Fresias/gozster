@@ -41,6 +41,7 @@ import { EjercicioActivo } from "@/components/athlete/ejercicio-activo";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 type Ej = LiveWorkoutSession["ejercicios"][number];
 
@@ -238,7 +239,7 @@ describe("GOZS-1114 · mini-banda tripartita en Superserie", () => {
   });
 
   it("CSS: celdas táctiles de 48 px, ticks apilados en tribanda y sheet 100dvh", () => {
-    const css = fs.readFileSync(path.join(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"), "utf-8");
+    const css = leerCssAthleteV7();
     expect(css).toMatch(/button\.a-tri-reg\s*\{\s*min-width: 48px;\s*min-height: 48px;/);
     expect(css).toMatch(/\.a-tri-stepper button\s*\{\s*min-width: 48px;\s*min-height: 48px;/);
     expect(css).toMatch(/\.a-tri:not\(\.a-tri-2\) \.a-goal-rpe-row\s*\{[^}]*flex-direction: column;/);

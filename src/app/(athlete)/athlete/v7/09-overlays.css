@@ -1,0 +1,183 @@
+/* ===== Overlays oscuros (Onboarding paso 1 y Cierre de sesión) ===== */
+.theme-athlete[data-v7] .a-dk {
+  margin: 0;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #09090B;
+  color: #FAFAFA;
+  overflow: hidden auto;
+  --a-rec-bg: #2A2208;
+  --a-rec-fg: #F5D77A;
+  --a-rec-ic: #D4A72C;
+}
+
+.theme-athlete[data-v7] .a-dk-wedge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 52%;
+  height: 34%;
+  background: linear-gradient(160deg, #F4F4F6 0%, #C9CACE 55%, #8E9096 100%);
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.theme-athlete[data-v7] .a-dk-wedge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #55575D;
+  clip-path: polygon(38% 0, 52% 0, 8% 100%, -6% 100%);
+}
+
+.theme-athlete[data-v7] .a-bigG {
+  position: absolute;
+  left: -40px;
+  bottom: -90px;
+  font: 900 600px/0.8 var(--a-f-display), "Archivo", system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+  user-select: none;
+}
+
+.theme-athlete[data-v7] .a-dk-in {
+  position: relative;
+  min-height: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 44px 22px 40px;
+}
+
+.theme-athlete[data-v7] .a-dk-in .a-grow {
+  flex: 1;
+}
+
+.theme-athlete[data-v7] .a-dk.a-dk-cierre .a-dk-in .a-t-dxl {
+  font-size: clamp(1.5rem, 8vw, 2rem);
+  overflow-wrap: break-word;
+  hyphens: none;
+  word-break: normal;
+  max-width: 100%;
+}
+
+.theme-athlete[data-v7] .a-dk .a-muted {
+  color: #A1A1AA;
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-link {
+  color: #FAFAFA;
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-btn {
+  background: #FAFAFA;
+  color: #09090B;
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-trophy {
+  color: #E4E4E7;
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-chip {
+  align-self: flex-start;
+  background: #27272A;
+  color: #FAFAFA;
+  border: 0;
+}
+
+.theme-athlete[data-v7] .a-dk .a-card {
+  background: #18181B;
+  border-color: #27272A;
+  color: #FAFAFA;
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-card {
+  display: grid;
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-card .a-row + .a-row {
+  border-top: 1px solid #27272A;
+}
+
+.theme-athlete[data-v7] .a-dk .a-row {
+  color: #FAFAFA;
+}
+
+.theme-athlete[data-v7] .a-dk .a-tiles .a-tile small {
+  color: #A1A1AA;
+}
+
+.theme-athlete[data-v7] .a-prc {
+  background: var(--a-rec-bg);
+  color: var(--a-rec-fg);
+  border: 1.5px solid var(--a-rec-ic);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 2px;
+}
+
+.theme-athlete[data-v7] .a-prc svg {
+  color: var(--a-rec-ic);
+}
+
+.theme-athlete[data-v7] .a-onb-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  background: var(--a-bg);
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-onb {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+
+.theme-athlete[data-v7] .a-onb .a-t-h {
+  font-size: calc(2rem * var(--a-ds));
+}
+
+.theme-athlete[data-v7] .a-flbl {
+  margin-top: 8px;
+}
+
+.theme-athlete[data-v7] .a-onb .a-grow {
+  flex: 1;
+}
+
+.theme-athlete[data-v7] .a-steph {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-steph > span {
+  background: var(--a-bg);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.theme-athlete[data-v7] .a-sp {
+  display: flex;
+  gap: 6px;
+}
+
+.theme-athlete[data-v7] .a-sp i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-sp i.a-on {
+  background: var(--a-sel);
+}
+

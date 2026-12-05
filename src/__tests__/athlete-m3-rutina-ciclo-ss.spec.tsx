@@ -36,6 +36,7 @@ import { RutinaDelDia } from "@/components/athlete/rutina-del-dia";
 import { useLiveWorkout } from "@/components/athlete/use-live-workout";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 const SESION_SS: LiveWorkoutSession = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -169,7 +170,7 @@ describe("GOZS-853 · Rediseño M3+v7 Opción 4 Final y Ciclo Unificado de Super
   });
 
   it("athlete-v7.css: anillo monocromático usa var(--a-fg) con transición suave >= 1000ms y sin verde en .a-ring-fill", () => {
-    const css = readFileSync(resolve(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"), "utf8");
+    const css = leerCssAthleteV7();
     const ringFill = css.match(/\.theme-athlete\[data-v7\] \.a-ring-fill\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(ringFill).toContain("stroke: var(--a-fg)");
     expect(ringFill).toMatch(/transition:\s*stroke-dashoffset\s+1\d{3}ms/);
