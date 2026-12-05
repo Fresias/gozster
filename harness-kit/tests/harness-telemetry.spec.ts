@@ -17,7 +17,7 @@ import { evaluatePpcTrigger, filterEvents, formatSummary, isExcludedEvent, pairP
 // Criterios de aceptación (Gherkin):
 // 1. GIVEN 100 eventos sintéticos THEN el resumen (<= 40 líneas) muestra
 //    [ACTION] tool calls por kind, [OBSERVATION] bloqueos e inyecciones por regla
-//    y mediana/p90 de time-to-first-edit, y [ERROR] sesiones con > 3 bloqueos repetidos.
+//    y mediana/p90 de time-to-first-edit, y [ERROR] sesiones con >= 3 bloqueos repetidos.
 // 2. GIVEN un comando con `sk-…` o `eyJ…` THEN queda redactado en events.jsonl.
 
 let tempDirs: string[] = [];
@@ -365,7 +365,7 @@ describe("H-12: summarize con 100 eventos sintéticos (criterio 1)", () => {
     expect(summary.timeToFirstEdit.p90Ms).toBe(9100);
   });
 
-  it("detecta sesiones con > 3 bloqueos repetidos de la misma regla", () => {
+  it("detecta sesiones con >= 3 bloqueos repetidos de la misma regla", () => {
     expect(summary.repeatedBlockSessions).toEqual([
       { session: "s0", rule: "db.append-only", count: 8 },
     ]);

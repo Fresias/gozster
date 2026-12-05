@@ -26,10 +26,11 @@ import {
   pairPrePostEvents,
   parseJsonl,
   percentile,
+  sessionStartEvents,
   summarize,
 } from "../scripts/harness-telemetry.mjs";
 
-export const VERSION = "2.1.0";
+export const VERSION = "2.2.0";
 export const LEGACY_CMD_MAX = 120;
 export const V2_CMD_MAX = 300;
 export const DEFAULT_GATE_MIN_SEC = 60;
@@ -98,18 +99,22 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // ───────────────────────────── parseo de shell ─────────────────────────────
 
+const BLOCK_HELPERS = new Set(["foreach-object", "%", "where-object", "?"]);
+
 /**
  * Parte un comando en tramos (&&, ||, ;, |, salto de línea y bloques { } de bash/PowerShell)
- * respetando comillas y ${VAR}.
+ * respetando comillas y ${VAR}. Los tramos dentro del bloque de un helper de pipe
+ * (`Where-Object { … }`, `ForEach-Object { … }`) llevan `inBlock`: no son el comando principal.
  */
 function splitTopLevel(cmd) {
   const out = [];
   let cur = "";
   let q = null;
   let piped = false;
+  const blocks = [];
   const push = (nextPiped) => {
     const t = cur.trim();
-    if (t) out.push({ text: t, piped });
+    if (t) out.push({ text: t, piped, inBlock: blocks.includes(true) });
     cur = "";
     piped = nextPiped;
   };
@@ -133,7 +138,15 @@ function splitTopLevel(cmd) {
       continue;
     }
     if (c === "{" || c === "}") {
-      push(false);
+      if (c === "{") {
+        const head = cur.trim().split(/\s+/)[0].toLowerCase();
+        const helper = piped && BLOCK_HELPERS.has(head);
+        push(false);
+        blocks.push(helper);
+      } else {
+        push(false);
+        blocks.pop();
+      }
       continue;
     }
     if (c === ";" || c === "\n") {
@@ -246,8 +259,15 @@ const PIPE_HELPERS = new Set([
   "tee",
   "tee-object",
 ]);
-const CONTROL_ONLY = new Set(["for", "foreach", "done", "fi", "esac", "case", "function", "in", "[", "[[", "test"]);
-const CONTROL_PREFIX = new Set(["do", "then", "else", "if", "elif", "while", "until", "!", "try", "catch", "finally"]);
+const CONTROL_ONLY = new Set([
+  "for", "foreach", "done", "fi", "esac", "case", "function", "in", "[", "[[", "test",
+  "break", "continue", "return", "exit",
+]);
+const CONTROL_PREFIX = new Set(["do", "then", "else", "if", "elif", "elseif", "while", "until", "!", "try", "catch", "finally"]);
+// PowerShell `if (…)`, `while (…)`, `foreach (…)`, `switch (…)`: la condición no es un comando.
+const PS_CONDITION = new Set(["if", "elseif", "while", "foreach", "switch", "until"]);
+// Variables que apuntan al CLI de Multica: `M="$MULTICA_CLI_PATH"` (bash) o `$m = $env:MULTICA_CLI_PATH` (PS).
+const MULTICA_ALIAS_RE = /(?:^|[\s;&|(])\$?([A-Za-z_]\w*)\s*=\s*["']?\$\{?(?:env:)?MULTICA_CLI_PATH\b/gi;
 const VIEW_PROGS = new Set(["cat", "type", "get-content", "gc", "head", "tail", "sed", "less", "more", "bat", "nl"]);
 const VALUE_FLAGS = new Set([
   "--reporter",
@@ -308,25 +328,46 @@ function npxSig(t) {
 }
 
 /** Firma normalizada de un tramo: programa + subcomando, sin argumentos. */
-function segSig(text, depth = 0) {
+function segSig(text, depth = 0, aliases = null) {
   const t = tokenize(text);
   while (t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0])) t.shift();
+  // Agrupadores y literales sueltos de PowerShell: `(& cmd)`, `@(…)`, `, @{…}`, `)`.
+  if (t.length) t[0] = t[0].replace(/^[(,@]+/, "");
+  while (t.length && (!t[0] || /^[,()@;]+$/.test(t[0]))) t.shift();
   if (t[0] === "&" || t[0] === ".") t.shift();
+  const alias = t.length ? /^\$\{?([A-Za-z_]\w*)\}?$/.exec(t[0]) : null;
+  if (alias && aliases?.has(alias[1].toLowerCase()) && t[1] !== "=") t[0] = "multica";
   if (t.length && /^\$(env:)?multi/i.test(t[0]) && t[1] !== "=") t[0] = "multica";
   if (t.length && /^\$env:/i.test(t[0])) return "$env";
-  if (t.length && /^\$[A-Za-z_][\w:]*$/.test(t[0]) && t[1] === "=") return "$env";
-  if (t.length) t[0] = t[0].replace(/^\(+/, "");
-  while (t.length && !t[0]) t.shift();
-  if (t[0] === "&" || t[0] === ".") t.shift();
+  // PowerShell `$x = <comando>`: la firma es la del comando; un literal (`"…"`, `@(…)`, número, `$y`) es entorno.
+  const assign = /^\s*\$[A-Za-z_][\w:]*\s*=\s*([\s\S]*)$/.exec(text);
+  if (assign && t[0]?.startsWith("$")) {
+    const rhs = assign[1].trim();
+    if (!rhs || /^["'@$\d[{,-]/.test(rhs) || depth >= 6) return "$env";
+    return segSig(rhs, depth + 1, aliases) || "$env";
+  }
   if (!t.length) return null;
+  // Variable sola o propiedad (`$p`, `$_.CommandLine`): salida de un valor, no un comando.
+  if (/^\$[\w:.]+$/.test(t[0])) return null;
   const kw = t[0].toLowerCase();
   if (CONTROL_ONLY.has(kw)) return "(control)";
-  if (CONTROL_PREFIX.has(kw)) return t.length > 1 && depth < 6 ? segSig(t.slice(1).join(" "), depth + 1) : null;
+  if (PS_CONDITION.has(kw) && /^\(/.test(t[1] || "")) return "(control)";
+  if (CONTROL_PREFIX.has(kw)) return t.length > 1 && depth < 6 ? segSig(t.slice(1).join(" "), depth + 1, aliases) : null;
   const p = baseProg(t[0]);
-  if (["time", "env", "command", "exec"].includes(p) && t.length > 1) return segSig(t.slice(1).join(" "), depth);
+  if (p === "env" && t.length > 1) {
+    let i = 1;
+    while (i < t.length && (t[i].startsWith("-") || /^[A-Za-z_]\w*=/.test(t[i]))) i += /^(-u|--unset|-C|--chdir)$/.test(t[i]) ? 2 : 1;
+    return i < t.length && depth < 6 ? segSig(t.slice(i).join(" "), depth + 1, aliases) : "env";
+  }
+  if (["time", "command", "exec"].includes(p) && t.length > 1) return segSig(t.slice(1).join(" "), depth, aliases);
+  // `Set-Location repo node …` (saltos de línea aplanados): cd toma un solo argumento, lo demás es otro comando.
+  if (CD.has(p) && depth < 6) {
+    const skip = /^-(path|literalpath)$/i.test(t[1] || "") ? 3 : 2;
+    if (t.length > skip) return segSig(t.slice(skip).join(" "), depth + 1, aliases) || p;
+  }
   if (["bash", "sh", "zsh"].includes(p)) {
     const ci = t.indexOf("-c");
-    if (ci > 0 && t[ci + 1] && depth < 3) return mainOf(t[ci + 1], depth + 1).main;
+    if (ci > 0 && t[ci + 1] && depth < 3) return mainOf(t[ci + 1], depth + 1, aliases).main;
     const [script] = firstNonFlag(t, 1);
     return script ? `bash ${baseProg(script)}` : p;
   }
@@ -431,7 +472,9 @@ function viewTarget(text) {
 }
 
 /** Firma principal de un comando completo + métricas de encadenamiento. */
-export function mainOf(cmd, depth = 0) {
+export function mainOf(cmd, depth = 0, parentAliases = null) {
+  const aliases = new Set(parentAliases || []);
+  for (const m of String(cmd || "").matchAll(MULTICA_ALIAS_RE)) aliases.add(m[1].toLowerCase());
   const subs = [];
   const flat = String(cmd || "").replace(/\$\(([^()]*)\)/g, (_m, inner) => {
     subs.push(inner);
@@ -445,7 +488,8 @@ export function mainOf(cmd, depth = 0) {
   let cdPrefix = false;
   const views = [];
   segs.forEach((s, idx) => {
-    const sig = segSig(s.text, depth);
+    if (s.inBlock) return;
+    const sig = segSig(s.text, depth, aliases);
     if (!sig) return;
     sigs.push(sig);
     if (idx === 0 && segs.length > 1 && CD.has(sig)) cdPrefix = true;
@@ -464,13 +508,21 @@ export function mainOf(cmd, depth = 0) {
   });
   if (depth < 3) {
     for (const inner of subs) {
-      const r = mainOf(inner, depth + 1);
+      const r = mainOf(inner, depth + 1, aliases);
       sigs.push(...r.sigs);
       views.push(...r.views);
       if (!main && !TRIVIAL.has(r.main) && r.main !== "(vacío)") main = r.main;
     }
   }
   return { main: main || firstAny || "(vacío)", sigs, count: segs.length + subs.length, cdPrefix, limited, views };
+}
+
+/**
+ * Invocación real de `harness-ship.mjs` (no `--help`), también embebida: tras `git checkout … &&`, en un
+ * `Set-Location` con saltos de línea aplanados (PowerShell/AGY) o después de un heredoc colapsado.
+ */
+export function isShipCmd(cmd) {
+  return /(?:^|[\s;&|(])node\s+(?:"[^"]*[\\/])?(?:\S*[\\/])?harness-ship\.mjs\b(?![^;&|\n]*--help)/.test(String(cmd || ""));
 }
 
 /**
@@ -927,7 +979,7 @@ export function analyzeDeep(rawEvents, options = {}) {
   const ex = (s) => (examples ? short(maskText(s, root), 100) : "(oculto)");
 
   // ── filtro reutilizado de harness-telemetry.mjs
-  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e));
+  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e) && e.phase !== "session-start");
   const excluded = raw.length - nonSynthetic.length;
   const inWindow = filterEvents(raw, { since, until });
   const outOfWindow = nonSynthetic.length - inWindow.length;
@@ -1201,6 +1253,39 @@ export function analyzeDeep(rawEvents, options = {}) {
     for (const e of events) inc(m, `${e.runtime || "unknown"}\u0000${e.tool || "?"}\u0000${e._kind}${e._post ? " (post)" : ""}`);
     T(["runtime", "tool", "kind", "eventos"], top(m, 40).map(([k, v]) => [...k.split("\u0000"), v]));
 
+    // v2.2: métricas por runtime y por modelo (modelo de la sesión = primer `model` conocido; "(sin modelo)" si no hay).
+    const sessModel = new Map();
+    for (const e of raw) if (e?.model && !sessModel.has(e.session)) sessModel.set(e.session, String(e.model));
+    const byRtModel = new Map();
+    for (const e of actions) {
+      const k = `${e.runtime || "unknown"}\u0000${sessModel.get(e.session) || "(sin modelo)"}`;
+      let r = byRtModel.get(k);
+      if (!r) byRtModel.set(k, (r = { sessions: new Set(), actions: 0, blocks: 0 }));
+      r.sessions.add(e.session);
+      r.actions++;
+      if (e._block) r.blocks++;
+    }
+    const rtModelRows = [...byRtModel.entries()].sort((x, y) => y[1].actions - x[1].actions);
+    P("", "Por runtime y modelo:", "");
+    T(
+      ["runtime", "modelo", "sesiones", "acciones", "acciones/sesión", "bloqueos", "bloqueos/sesión"],
+      rtModelRows.map(([k, r]) => [
+        ...k.split("\u0000"),
+        r.sessions.size,
+        r.actions,
+        r1(r.actions / r.sessions.size),
+        r.blocks,
+        r1(r.blocks / r.sessions.size),
+      ]),
+    );
+
+    // GOZS-1130: entregas de SessionStart (directas o diferidas a la primera tool call en el repo).
+    const ss = sessionStartEvents(raw, { since, until });
+    P(
+      "",
+      `SessionStart: **${ss.injected}** entregas (${ss.direct} directas · ${ss.deferred} diferidas) · ${ss.empty} sin contexto · ${ss.total} eventos \`session-start\`.`,
+    );
+
     const hasNativeSearch = actions.some((e) => e._kind === "search");
     P(
       "",
@@ -1237,6 +1322,11 @@ export function analyzeDeep(rawEvents, options = {}) {
       durationCoverageByRuntime: durCovByRt,
       outcomes,
       byCwd: Object.fromEntries(top(cwdMap, 20)),
+      sessionStart: ss,
+      byRuntimeModel: rtModelRows.map(([k, r]) => {
+        const [runtime, model] = k.split("\u0000");
+        return { runtime, model, sessions: r.sessions.size, actions: r.actions, blocks: r.blocks };
+      }),
     };
   });
 
@@ -2197,7 +2287,8 @@ export function analyzeDeep(rawEvents, options = {}) {
           R.recMs.push(dt);
           R.lostMs += Math.min(dt, capMs);
         } else R.unrecovered++;
-        if (looksLiteral(b, rule)) R.literal++;
+        // v2.2: en shell el guard ya descarta literales con su parser; la heurística solo queda para otras tools.
+        if (b._kind !== "shell" && looksLiteral(b, rule)) R.literal++;
       }
     }
     const rules = [...ruleData.entries()].sort((x, y) => y[1].blocks - x[1].blocks);
@@ -2279,7 +2370,7 @@ export function analyzeDeep(rawEvents, options = {}) {
       "",
       `- **Bloqueos comparables (C4):** **${compTotal}** (${compPerSess}/sesión) sobre ${rawBlocksTotal} totales (${rawPerSess}/sesión) — excluidos: reglas nuevas (\`shell.polling\`): ${compExcl.newRules}, \`kind: "search"\`: ${compExcl.searchKind}, menciones literales \`pr.requires-seal\`: ${compExcl.prSealLiterals}, FPs \`fs.protected\` (borradores/tool-results): ${compExcl.fsProtectedFp}.`,
       `- Tiempo total estimado entre un bloqueo y la siguiente llamada permitida del mismo tipo: **${hrs(totalLost)} h** (cada caso se corta en ${idleMin} min).`,
-      "- «Posibles literales»: bloqueos cuyo comando principal es una búsqueda, un `cat`, un commit, un `echo` o un comentario en multica/gh. Probablemente el texto peligroso estaba dentro de un argumento: candidatos a falso positivo (como H-05).",
+      "- «Posibles literales»: solo tools que no son shell (v2.2). En shell el guard ya separa literales de comandos con su parser, así que la heurística se descontinuó ahí.",
     );
     J.comparableBlocks = {
       total: compTotal,
@@ -2577,6 +2668,19 @@ export function analyzeDeep(rawEvents, options = {}) {
       `- Sesiones que crean PR (\`gh pr create\` permitido o \`harness-ship.mjs\` con \`ok=true\`): **${prSessions.length}** · corridas del gate en esas sesiones: ${gatePerPrSession.sum} (p50 **${r1(gatePerPrSession.p50)}**, p90 ${r1(gatePerPrSession.p90)}, máx ${gatePerPrSession.max ?? "–"}; ${boundNote}).`,
       "_El hueco después de un gate o de una suite completa aproxima su duración (más el razonamiento siguiente). Si es mayor al umbral de inactividad, no se cuenta._",
     );
+    // Ships: invocaciones reales de harness-ship (también embebidas); pares = intentos permitidos con post.
+    const shipEv = shell.filter((e) => isShipCmd(e._cmd));
+    const ships = {
+      attempts: shipEv.length,
+      blocked: shipEv.filter((e) => e._block).length,
+      pairs: shipEv.filter((e) => !e._block && pairByPreIdx.has(e._i)).length,
+      embedded: shipEv.filter((e) => e._sig !== "node harness-ship.mjs").length,
+      sessions: new Set(shipEv.map((e) => e.session)).size,
+    };
+    P(
+      `- Ships (\`node harness-ship.mjs\` real, sin \`--help\`, también embebido en cadenas o PowerShell): **${ships.pairs}** pares pre/post · ${ships.attempts} intentos · ${ships.blocked} bloqueados · ${ships.embedded} embebidos (otra firma principal) · ${ships.sessions} sesiones.`,
+    );
+    jr._ships = ships;
     jr._prCreatingSessions = {
       sessions: prSessions.length,
       gateRuns: gatePerPrSession,
@@ -2846,7 +2950,7 @@ export function analyzeDeep(rawEvents, options = {}) {
       ["4–5", (c) => c >= 4 && c <= 5],
       ["6+", (c) => c >= 6],
     ];
-    P("Bloqueos de la misma regla por sesión (para el umbral de `repeatedBlockSessions`, hoy > 3, y el disparador de PPC, hoy >= 2):", "");
+    P("Bloqueos de la misma regla por sesión (para el umbral de `repeatedBlockSessions`, hoy >= 3, y el disparador de PPC, hoy >= 2):", "");
     T(["bloqueos de la misma regla en una sesión", "pares (sesión, regla)"], dist.map(([k, fn]) => [k, pairsPerRule.filter(fn).length]));
     const trunc = shell.filter((e) => e._trunc).length;
     const truncChained = shell.filter((e) => e._trunc && e._chain > 1).length;
