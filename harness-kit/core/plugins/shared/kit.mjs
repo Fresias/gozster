@@ -205,6 +205,19 @@ function readBlobs(repo, blobs) {
 }
 
 /**
+ * GOZS-1140: agy's hooks.json (<home>/.gemini/config) is host config outside the kit, so a new agy event
+ * (PostInvocation) never reached it by sync alone. When agy's dispatcher is installed, re-run the synced installer
+ * (idempotent: writes only on drift). Assumes install.mjs's layout, hooksDir = <home>/.claude/hooks. Fail-open.
+ */
+function reconcileAntigravityHooks(hooksDir, log) {
+  if (!existsSync(path.join(hooksDir, "harness-dispatch-antigravity.mjs"))) return;
+  const installer = path.join(hooksDir, "harness-kit", "core", "plugins", "antigravity", "install.mjs");
+  const home = path.resolve(hooksDir, "..", "..");
+  const r = spawnSync(process.execPath, [installer, "--home", home], { encoding: "utf8", timeout: 10000, windowsHide: true });
+  if (r.status === 0 && !String(r.stdout).includes("already installed")) log(`harness-kit: antigravity hooks.json reconciled (${home})`);
+}
+
+/**
  * Keep <hooksDir>/harness-kit (and the dispatchers installed next to it) equal to origin/main of repo.
  * Cached per origin/main sha in the kit marker: one comparison per new sha, not per tool call.
  * Never reads the working branch. Any git failure leaves the installed copy as it is.
@@ -228,6 +241,7 @@ export function syncKit(repo, hooksDir, log = (line) => process.stderr.write(lin
     });
     if (kitSame && staleDispatchers.length === 0) {
       writeAtomic(path.join(kitRoot, MARKER), JSON.stringify({ ...marker, sha }) + "\n");
+      reconcileAntigravityHooks(hooksDir, log);
       return "unchanged";
     }
 
@@ -237,6 +251,7 @@ export function syncKit(repo, hooksDir, log = (line) => process.stderr.write(lin
     for (const [name, rel] of staleDispatchers) installDispatcher(hooksDir, name, files.get(rel));
     const from = marker.sha ? marker.sha.slice(0, 7) : marker.source || "unknown";
     log(`harness-kit: installed guard synced from origin/main (${from} -> ${sha.slice(0, 7)})`);
+    reconcileAntigravityHooks(hooksDir, log);
     return "synced";
   } catch {
     return "skipped";
