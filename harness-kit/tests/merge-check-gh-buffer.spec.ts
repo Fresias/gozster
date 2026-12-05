@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { GH_MAX_BUFFER, fetchPrFiles, gh } from "../core/scripts/harness-merge-check.mjs";
+// @ts-expect-error - mjs module
+import { defaultRunGh as prStatusRunGh } from "../core/scripts/harness-pr-status.mjs";
 
 type ExecCall = { cmd: string; args: unknown; opts: Record<string, unknown> };
 
@@ -55,5 +57,30 @@ describe("GOZS-983: gh() en harness-merge-check evita ENOBUFS en PRs grandes", (
     expect(files).toHaveLength(250);
     expect(files[249]).toEqual({ path: "harness/experience/GOZS-249.jsonl" });
     expect(first(calls).opts.maxBuffer).toBeGreaterThanOrEqual(raw.length);
+  });
+});
+
+describe("GOZS-1143 (5): harness-pr-status evita ENOBUFS en PRs grandes", () => {
+  const bigPages = () => {
+    const page = (start: number, n: number) =>
+      JSON.stringify(Array.from({ length: n }, (_, i) => ({ filename: `src/f-${start + i}.ts`, patch: "x".repeat(6000) })));
+    return page(0, 100) + page(100, 100) + page(200, 50);
+  };
+
+  it("GIVEN una salida de gh > 1 MB WHEN defaultRunGh (runner de harness-pr-status) THEN pasa maxBuffer >= la salida", () => {
+    const raw = bigPages();
+    expect(raw.length).toBeGreaterThan(1024 * 1024);
+    const { exec, calls } = stubExec(raw);
+    expect(prStatusRunGh(["api", "--paginate", "repos/{owner}/{repo}/pulls/874/files?per_page=100"], exec)).toBe(raw);
+    expect(first(calls).opts.maxBuffer).toBe(GH_MAX_BUFFER);
+    expect(first(calls).opts.maxBuffer).toBeGreaterThanOrEqual(raw.length);
+  });
+
+  it("GIVEN fetchPrFiles THEN pide a gh solo filename (--jq) y sigue aceptando páginas concatenadas", () => {
+    const seen: string[][] = [];
+    const files = fetchPrFiles((args: string[]) => (seen.push(args), bigPages()), 874, 250);
+    expect(seen[0]).toEqual(["api", "--paginate", "repos/{owner}/{repo}/pulls/874/files?per_page=100", "--jq", "map({filename})"]);
+    expect(files).toHaveLength(250);
+    expect(fetchPrFiles(() => '[{"filename":"a"}]\n[{"filename":"b"}]', 1, 2)).toEqual([{ path: "a" }, { path: "b" }]);
   });
 });

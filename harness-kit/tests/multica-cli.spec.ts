@@ -584,3 +584,33 @@ describe("GOZS-1129 (11): multica-ctx --batch (canal pre-block de multica.prefer
     expect(env.readCalls()).toHaveLength(0);
   });
 });
+
+describe("GOZS-1142: multica-ctx --thread no trunca comentarios largos", () => {
+  const issue = { id: "iss-1", identifier: "GOZS-1", title: "Hilo", status: "todo", description: "d" };
+  const longBody = Array.from({ length: 12 }, (_, i) => `Línea ${i + 1}: ${"x".repeat(60)}`).join("\n") + "\nFIN-DEL-COMENTARIO";
+  const roots = [{ id: "root-1", author_id: "a", author_type: "agent", content: longBody, created_at: "2026-12-05T10:00:00Z", reply_count: 0 }];
+  const threads = { "root-1": [{ id: "root-1", parent_id: null, author_id: "a", author_type: "agent", content: longBody, created_at: "2026-12-05T10:00:00Z" }] };
+
+  it("GIVEN un comentario > 500 chars WHEN --thread <id> --json THEN devuelve el texto completo", () => {
+    expect(longBody.length).toBeGreaterThan(500);
+    const env = createStubEnv({ issue, roots, threads });
+    const res = runScript(ctxScript, ["GOZS-1", "--thread", "root-1", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(JSON.parse(res.stdout).thread.items[0].content).toBe(longBody);
+  });
+
+  it("GIVEN un comentario > 500 chars WHEN --thread <id> en texto THEN conserva todas las líneas dentro de --max-lines", () => {
+    const env = createStubEnv({ issue, roots, threads });
+    const res = runScript(ctxScript, ["GOZS-1", "--thread", "root-1"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    for (const line of longBody.split("\n")) expect(res.stdout).toContain(line);
+    expect(res.stdout.split("\n").length).toBeLessThanOrEqual(120);
+  });
+
+  it("GIVEN sin --thread WHEN corre el contexto por defecto THEN el hilo automático sigue recortado a 220 chars", () => {
+    const env = createStubEnv({ issue, roots, threads });
+    const res = runScript(ctxScript, ["GOZS-1", "--json"], env.dir, env.stubPath);
+    expect(res.code).toBe(0);
+    expect(JSON.parse(res.stdout).thread.items[0].content.length).toBeLessThanOrEqual(220);
+  });
+});

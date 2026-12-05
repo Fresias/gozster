@@ -91,7 +91,7 @@ function parseJsonArrays(raw) {
   }
 }
 
-/** Parse NDJSON or GitHub issue events JSON into sorted { event, label, actor, created_at } entries. */
+/** Parse NDJSON or GitHub issue events JSON into sorted { event, label, actor, created_at } entries (authz labels + head force-pushes). */
 export function parseEventsText(raw) {
   const trimmed = String(raw || "").trim();
   if (!trimmed) return [];
@@ -110,7 +110,7 @@ export function parseEventsText(raw) {
       actor: typeof e?.actor === "string" ? e.actor : e?.actor?.login || "",
       created_at: e?.created_at || "",
     }))
-    .filter((e) => (e.event === "labeled" || e.event === "unlabeled") && e.label === "harness-authorized")
+    .filter((e) => ((e.event === "labeled" || e.event === "unlabeled") && (e.label === "harness-authorized" || e.label === "harness-exception")) || e.event === "head_ref_force_pushed")
     .sort((a, b) => {
       const ta = Date.parse(a.created_at);
       const tb = Date.parse(b.created_at);
@@ -123,7 +123,7 @@ export function parseEventsText(raw) {
  * Verify that `harness-authorized` was applied by `authorizers.owner` (fail-closed).
  * Only the owner may authorize; agent accounts (e.g. AgentsMultica) are rejected.
  */
-export function evaluateAuthorization({ events, labels, authorizers }) {
+export function evaluateAuthorization({ events, labels, authorizers, headAt = null, label = "harness-authorized" }) {
   const warnings = [];
   const owner = authorizers && typeof authorizers.owner === "string" ? authorizers.owner.trim() : "";
   if (!owner) {
@@ -139,18 +139,18 @@ export function evaluateAuthorization({ events, labels, authorizers }) {
   const normalizedLabels = (labels || [])
     .map((l) => (typeof l === "string" ? l : l?.name))
     .filter(Boolean);
-  if (!normalizedLabels.includes("harness-authorized")) {
+  if (!normalizedLabels.includes(label)) {
     return {
       authorized: false,
       by: null,
       delegated_by: null,
-      error: `authz: missing label harness-authorized (only @${owner} can authorize)`,
+      error: `authz: missing label ${label} (only @${owner} can authorize)`,
       warnings,
     };
   }
 
   const relevant = [...(events || [])]
-    .filter((e) => e && e.label === "harness-authorized" && (e.event === "labeled" || e.event === "unlabeled"))
+    .filter((e) => e && e.label === label && (e.event === "labeled" || e.event === "unlabeled"))
     .sort((a, b) => {
       const ta = Date.parse(a.created_at);
       const tb = Date.parse(b.created_at);
@@ -159,12 +159,20 @@ export function evaluateAuthorization({ events, labels, authorizers }) {
     });
 
   let activeActor = null;
+  let labeledAt = NaN;
   for (const ev of relevant) {
     if (ev.event === "labeled") {
       activeActor = ev.actor ? String(ev.actor).trim() : null;
+      labeledAt = Date.parse(ev.created_at);
     } else if (ev.event === "unlabeled") {
       activeActor = null;
     }
+  }
+
+  // GOZS-1137: a label older than the PR head is stale on every event (a cancelled `synchronize` run must not keep it).
+  const headTimes = [Date.parse(headAt), ...(events || []).filter((e) => e?.event === "head_ref_force_pushed").map((e) => Date.parse(e.created_at))].filter(Number.isFinite);
+  if (activeActor && headTimes.length > 0 && !(labeledAt > Math.max(...headTimes))) {
+    return { authorized: false, by: null, delegated_by: null, error: "authz: label older than PR head", warnings };
   }
 
   if (!activeActor) {
@@ -339,6 +347,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
       events: events || [],
       labels,
       authorizers: project?.authorizers,
+      headAt: (pr.commits || []).at(-1)?.committedDate ?? null,
     });
     if (!authz.authorized) {
       errors.push(authz.error);
@@ -502,6 +511,36 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, errors, warnings };
 }
 
+/** GOZS-1138: open measurement window = after.start <= now < start + durationDays, no closed_at. */
+export function openLedgerWindow(ledger, now = Date.now()) {
+  for (const e of ledger?.entries || []) {
+    const start = Date.parse(e?.window?.after?.start);
+    const days = Number(e?.window?.durationDays);
+    if (e?.closed_at || !Number.isFinite(start) || !(days > 0)) continue;
+    const end = start + days * 86400000;
+    if (start <= now && now < end) return { id: e.id, until: new Date(end).toISOString() };
+  }
+  return null;
+}
+
+/** GOZS-1138: harness changes are frozen during an open window unless the owner labels `harness-exception` after the head. */
+export function evaluateFreeze({ pr, project, ledger, events, now = Date.now() }) {
+  const win = openLedgerWindow(ledger, now);
+  const isSync = pr.isCrossRepository !== true && pr.headRefName === "main" && pr.baseRefName === "develop";
+  if (!win || isSync || !(pr.files || []).some((f) => isHarnessPath(f.path))) return { errors: [], warnings: [] };
+  const frozen = `freeze: ${win.id} window open until ${win.until}`;
+  const exc = evaluateAuthorization({
+    events: events || [],
+    labels: pr.labels,
+    authorizers: project?.authorizers,
+    headAt: (pr.commits || []).at(-1)?.committedDate ?? null,
+    label: "harness-exception",
+  });
+  if (!exc.authorized) return { errors: [`${frozen} (${exc.error.replace(/^authz: /, "")})`], warnings: [] };
+  if (!/^exception:\s*\S/im.test(String(pr.body || ""))) return { errors: [`${frozen} (harness-exception needs an \`exception:\` line in the PR body)`], warnings: [] };
+  return { errors: [], warnings: [`${frozen}: harness-exception by @${exc.by}; copy the exception: line to LEDGER caveat at close`] };
+}
+
 // /pulls/:n/files on large PRs exceeds Node's 1 MB default maxBuffer (spawnSync gh ENOBUFS).
 export const GH_MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -518,7 +557,8 @@ export function gh(args, exec = execFileSync, platform = process.platform) {
  */
 export function fetchPrFiles(runGh, prNumber, changedFiles) {
   if (!prNumber) throw new Error("files: missing PR number");
-  const raw = runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${prNumber}/files?per_page=100`]);
+  // GOZS-1143: only `filename` per page (`--jq` runs per page → `[...][...]`); patches made the payload > 1 MB.
+  const raw = runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${prNumber}/files?per_page=100`, "--jq", "map({filename})"]);
   const files = parseJsonArrays(raw).map((f) => ({ path: f.filename }));
   if (!Number.isInteger(changedFiles) || files.length !== changedFiles) {
     throw new Error(`files: paginated API returned ${files.length} file(s) but the PR reports changedFiles=${changedFiles}; refusing to evaluate an incomplete list.`);
@@ -755,7 +795,7 @@ export function main(argv, deps = {}) {
       process.stderr.write("usage: harness-merge-check.mjs <pr> [--json]\n");
       process.exit(2);
     }
-    pr = JSON.parse(runGh(["pr", "view", selector, "--json", "number,headRefName,headRefOid,baseRefName,isCrossRepository,body,changedFiles,labels,state,mergedAt"]));
+    pr = JSON.parse(runGh(["pr", "view", selector, "--json", "number,headRefName,headRefOid,baseRefName,isCrossRepository,body,changedFiles,labels,state,mergedAt,commits"]));
     try {
       pr.files = fetchPrFiles(runGh, pr.number, pr.changedFiles);
     } catch (err) {
@@ -887,6 +927,19 @@ export function main(argv, deps = {}) {
   }
 
   const result = evaluateMerge({ pr, project, lessonText, baseLessonText, probeReports, events, headGate });
+  const ledgerPath = path.join(root, "docs", "harness-library", "LEDGER.json");
+  if (existsSync(ledgerPath)) {
+    let ledger = null;
+    try {
+      ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
+    } catch {
+      result.errors.push("freeze: could not parse docs/harness-library/LEDGER.json");
+    }
+    const freeze = evaluateFreeze({ pr, project, ledger, events });
+    result.errors.push(...freeze.errors);
+    result.warnings.push(...freeze.warnings);
+    result.mergeable = result.errors.length === 0;
+  }
   for (const w of result.warnings) process.stderr.write(`[harness-merge-check warn] ${w}
 `);
   if (revokeError) {

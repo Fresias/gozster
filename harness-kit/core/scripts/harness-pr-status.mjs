@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ghSpawnOptions, resolveGhInvocation } from "../lib/gh-exec.mjs";
-import { main as mergeCheckMain, parseSealBlock } from "./harness-merge-check.mjs";
+import { GH_MAX_BUFFER, main as mergeCheckMain, parseSealBlock } from "./harness-merge-check.mjs";
 
 export const PR_VIEW_FIELDS =
   "number,url,state,isDraft,headRefName,headRefOid,baseRefName,mergeStateStatus,reviewDecision,labels,statusCheckRollup,body,changedFiles,mergedAt";
@@ -99,10 +99,11 @@ export function parseArgs(argv) {
   return opts;
 }
 
-function defaultRunGh(args) {
-  const opts = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+/** GOZS-1143: same 64 MB buffer as merge-check's gh() (GOZS-983); Node's 1 MB default gave ENOBUFS on big PRs. */
+export function defaultRunGh(args, exec = execFileSync) {
+  const opts = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: GH_MAX_BUFFER };
   const inv = resolveGhInvocation(args);
-  return execFileSync(inv.command, inv.args, ghSpawnOptions(inv, opts));
+  return exec(inv.command, inv.args, ghSpawnOptions(inv, opts));
 }
 
 /** Spawn a command with an internal timeout that terminates the child process cleanly. */

@@ -600,7 +600,8 @@ export function inlineHeredocSubstitutions(cmd) {
 /**
  * Parse shell heredocs and PowerShell here-strings line by line.
  * Returns:
- * - `records`: array of `{ kind, isInterpreter, delim, body, lineCount, closed, isPsHereString }`
+ * - `records`: array of `{ kind, isInterpreter, quoted, delim, body, lineCount, closed, isPsHereString }`
+ *   (`quoted`: closed shell heredoc whose delimiter is quoted, `<<'EOF'` / `<<"EOF"` — its body is never expanded)
  * - `strippedAll`: command with ALL heredoc/here-string bodies removed
  * - `compactedData`: command with DATA heredoc/here-string bodies replaced by `‹heredoc: N líneas›`
  *   and INTERPRETER heredoc bodies preserved
@@ -663,6 +664,7 @@ export function parseHeredocs(cmd, opts = {}) {
         records.push({
           kind: cur.kind,
           isInterpreter: cur.isInterpreter,
+          quoted: cur.quoted,
           delim: cur.delim,
           body,
           lineCount,
@@ -760,7 +762,7 @@ export function parseHeredocs(cmd, opts = {}) {
           const delim = m[2] || m[3];
           if (!lineIndex) lineIndex = buildHeaderLineIndex(effectiveLine);
           const kind = classifyHeredocConsumer(lineIndex, i);
-          pending.push({ delim, kind, isInterpreter: kind !== null, bodyLines: [] });
+          pending.push({ delim, kind, isInterpreter: kind !== null, quoted: Boolean(m[2]), bodyLines: [] });
           i += m[0].length - 1;
         }
       }
