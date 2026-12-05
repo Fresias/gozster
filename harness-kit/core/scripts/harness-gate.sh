@@ -352,7 +352,7 @@ E2E_SMOKE_PLAN="$(node -e '
     "warn"
   ).trim().toLowerCase();
 
-  if (!cmd || e2ePaths.length === 0) {
+  if (!cmd || e2ePaths.length === 0 || mode === "off") {
     process.stdout.write(JSON.stringify({ shouldRun: false, cmd: "", mode, matched: [] }));
     process.exit(0);
   }
