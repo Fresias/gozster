@@ -58,6 +58,7 @@ import {
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", () => {
@@ -465,9 +466,8 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
       const adherenciaCardCode = fs.readFileSync(adherenciaCardPath, "utf-8");
 
       const bottomNavPath = path.resolve(__dirname, "../components/athlete/athlete-bottom-nav.tsx");
-      const v7CssPath = path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css");
       const bottomNavCode = fs.readFileSync(bottomNavPath, "utf-8");
-      const v7CssCode = fs.readFileSync(v7CssPath, "utf-8");
+      const v7CssCode = leerCssAthleteV7();
 
       // Shell v7: navegación inferior de 4 columnas iguales con altura táctil 58px (01 §6, 02 §0)
       expect(shellCode).toContain("<AthleteBottomNav");

@@ -1,0 +1,376 @@
+/* ===== Historial / Progreso / Clases / Cuestionario / Molestias ===== */
+.theme-athlete[data-v7] .a-hhero {
+  background: var(--a-hero);
+  color: var(--a-on-hero);
+  border-radius: var(--md-sys-shape-corner-large);
+  padding: var(--md-sys-measurement-space200);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--a-hero-line);
+  display: grid;
+  gap: 10px;
+  box-shadow: var(--a-elev-2);
+}
+
+.theme-athlete[data-v7] .a-hhero::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  right: 5%;
+  width: 64px;
+  transform: skewX(-20deg);
+  background: linear-gradient(180deg, var(--a-wedge-a), var(--a-wedge-b));
+}
+
+.theme-athlete[data-v7] .a-hhero > * {
+  position: relative;
+  z-index: 1;
+  max-width: 76%;
+}
+
+.theme-athlete[data-v7] .a-hhero small {
+  color: var(--a-hero-2);
+}
+
+.theme-athlete[data-v7] .a-stats {
+  display: flex;
+  gap: 24px;
+}
+
+.theme-athlete[data-v7] .a-hcard {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  background: var(--a-surface);
+  border: 1px solid var(--a-line);
+  border-radius: var(--md-sys-shape-corner-large);
+  overflow: hidden;
+}
+
+/* GOZS-964: cabecera tocable con chevron + acordeón fluido (0fr ↔ 1fr). */
+.theme-athlete[data-v7] .a-hhead {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-athlete[data-v7] .a-hhead:active:not([disabled]) {
+  transform: none;
+  background-color: var(--a-surface-2);
+}
+
+.theme-athlete[data-v7] .a-hhead:focus-visible {
+  outline: 2px solid var(--a-fg);
+  outline-offset: -2px;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.theme-athlete[data-v7] .a-hsum {
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-hchev {
+  display: grid;
+  place-items: center;
+  padding: 0 14px 0 4px;
+  color: var(--a-fg-2);
+  transition: color var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-hchev svg {
+  transition: transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-hhead[aria-expanded="true"] .a-hchev {
+  color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-hhead[aria-expanded="true"] .a-hchev svg {
+  transform: rotate(180deg);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--md-sys-motion-spatial-default),
+    opacity var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.theme-athlete[data-v7] .a-hdet-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.theme-athlete[data-v7] .a-hdet {
+  border-top: 1px solid var(--a-line);
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  transform: translateY(-4px);
+  transition: transform var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-hdet-wrap[data-open="true"] .a-hdet {
+  transform: translateY(0);
+}
+
+.theme-athlete[data-v7] .a-date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--a-surface-2);
+  color: var(--a-fg);
+  padding: 10px 0;
+  gap: 2px;
+}
+
+.theme-athlete[data-v7] .a-date.a-cur {
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+}
+
+.theme-athlete[data-v7] .a-hbody {
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.theme-athlete[data-v7] .a-ht {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.theme-athlete[data-v7] .a-srow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--a-surface-2);
+  border-radius: 12px;
+  padding: 6px 6px 6px 10px;
+  flex-wrap: wrap;
+  min-height: 44px;
+}
+
+.theme-athlete[data-v7] .a-srow .a-sn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--a-sel);
+  color: var(--a-on-sel);
+  display: grid;
+  place-items: center;
+  font: 700 11px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+}
+
+/* Lápiz "Corregir serie" compartido: Historial (.a-srow), Registro de sesión y Registradas (.a-logged) — GOZS-957 */
+.theme-athlete[data-v7] .a-srow .a-ed,
+.theme-athlete[data-v7] .a-logged .a-ed {
+  margin-left: auto;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--a-line);
+  background: var(--a-surface);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--a-fg-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* En .a-logged la fila ya es var(--a-surface): botón tonal transparente y a la altura del chip de Video. */
+.theme-athlete[data-v7] .a-logged .a-ed {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: transparent;
+}
+
+.theme-athlete[data-v7] .a-logged .a-vbtn + .a-ed {
+  margin-left: 0;
+}
+
+.theme-athlete[data-v7] .a-srow .a-ed:focus-visible,
+.theme-athlete[data-v7] .a-logged .a-ed:focus-visible,
+.theme-athlete[data-v7] .a-srow .a-ed:active,
+.theme-athlete[data-v7] .a-logged .a-ed:active {
+  color: var(--a-fg);
+  border-color: var(--a-line-strong);
+  background: var(--a-surface-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-srow .a-ed:hover,
+  .theme-athlete[data-v7] .a-logged .a-ed:hover {
+    color: var(--a-fg);
+    border-color: var(--a-line-strong);
+    background: var(--a-surface-2);
+  }
+}
+
+/* GOZS-964: área táctil 44×44 sin cambiar el tamaño visual del lápiz ni la altura de .a-srow. */
+.theme-athlete[data-v7] .a-srow .a-ed {
+  position: relative;
+}
+
+.theme-athlete[data-v7] .a-srow .a-ed::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.theme-athlete[data-v7] .a-exn {
+  margin: 6px 0 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-ccard {
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.theme-athlete[data-v7] .a-ccard .a-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-athlete[data-v7] .a-delta {
+  background: var(--a-ok-bg);
+  color: var(--a-ok-fg);
+  border: 1px solid var(--a-ok-line);
+  padding: 3px 7px;
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.theme-athlete[data-v7] .a-offnote {
+  background: var(--a-warn-bg);
+  color: var(--a-warn-fg);
+  border: 1px dashed var(--a-warn-line);
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-athlete[data-v7] .a-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.theme-athlete[data-v7] .a-ch-grid {
+  stroke: var(--a-line);
+  stroke-width: 1;
+}
+
+.theme-athlete[data-v7] .a-ch-line {
+  stroke: var(--a-fg);
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.theme-athlete[data-v7] .a-ch-rm {
+  stroke: var(--a-fg-2);
+  fill: none;
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+}
+
+.theme-athlete[data-v7] .a-ch-pt {
+  fill: var(--a-surface);
+  stroke: var(--a-fg);
+  stroke-width: 2;
+}
+
+.theme-athlete[data-v7] .a-ch-end {
+  fill: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-ch-lbl {
+  fill: var(--a-fg-2);
+  font: 500 10px var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
+}
+
+.theme-athlete[data-v7] .a-stop-a {
+  stop-color: var(--a-silver-2);
+  stop-opacity: 0.45;
+}
+
+.theme-athlete[data-v7] .a-stop-b {
+  stop-color: var(--a-silver);
+  stop-opacity: 0;
+}
+
+.theme-athlete[data-v7] .a-legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--a-fg-2);
+  align-items: center;
+}
+
+.theme-athlete[data-v7] .a-legend span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-athlete[data-v7] .a-lg-line {
+  width: 16px;
+  height: 2.5px;
+  background: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-lg-dash {
+  width: 16px;
+  border-top: 2px dotted var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-lg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.theme-athlete[data-v7] .a-lg-today {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--a-sel);
+}
+

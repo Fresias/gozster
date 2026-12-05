@@ -113,6 +113,7 @@ import {
 } from "@/lib/legal/consentimiento-datos";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 const TEST_USER_ID = "00000000-0000-4000-8000-000000000118";
 
@@ -478,8 +479,7 @@ describe("GOZS-1118 (Refs #856): Consentimiento de datos personales y de salud (
 
   describe("6. Regresiones QA Ronda 1 (cascada pointer: coarse y fixture E2E athlete-v7.json)", () => {
     it("en athlete-v7.css el bloque @media (pointer: coarse) aparece después de las reglas base .a-consent-link y fija min-height: 48px", () => {
-      const cssPath = path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css");
-      const css = fs.readFileSync(cssPath, "utf8");
+      const css = leerCssAthleteV7();
 
       const baseRuleIdx = css.indexOf(".theme-athlete[data-v7] .a-consent-link {");
       const coarseIdx = css.indexOf("@media (pointer: coarse)");

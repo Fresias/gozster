@@ -36,6 +36,7 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
 import { EjercicioActivo } from "@/components/athlete/ejercicio-activo";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 type EjercicioConfig = LiveWorkoutSession["ejercicios"][number];
 
@@ -258,8 +259,7 @@ describe("GOZS-1047 · Opción C — Banda de Objetivos Unificada para RPE objet
   });
 
   it("6. CSS quirúrgico reutiliza exclusivamente tokens existentes de athlete-v7.css para claro y oscuro", () => {
-    const cssPath = path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css");
-    const css = fs.readFileSync(cssPath, "utf-8");
+    const css = leerCssAthleteV7();
 
     expect(css).toContain(".theme-athlete[data-v7] .a-goal-band {");
     expect(css).toContain(".theme-athlete[data-v7] .a-goal-band.a-goal-single {");

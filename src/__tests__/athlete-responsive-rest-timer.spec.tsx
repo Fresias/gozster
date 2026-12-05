@@ -44,6 +44,7 @@ import { RestTimer } from "@/components/athlete/rest-timer";
 import { AthleteShell } from "@/components/athlete/athlete-shell";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive con logotipo GOZS", () => {
@@ -137,10 +138,7 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
       expect(html).toContain("a-scroll");
       expect(html).not.toContain("lg:grid-cols-[240px_minmax(0,1fr)]");
 
-      const cssContent = fs.readFileSync(
-        path.resolve(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"),
-        "utf-8",
-      );
+      const cssContent = leerCssAthleteV7();
       expect(cssContent).toContain("max-width: 28rem;");
     });
 
@@ -266,10 +264,7 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
 
     it("GIVEN ejercicio-activo.tsx y athlete-v7.css THEN reserva espacio inferior (.a-has-rest .a-scroll) para no tapar acciones con el timer (FE-05)", () => {
       const content = leerFuenteEjercicioActivo();
-      const cssContent = fs.readFileSync(
-        path.resolve(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"),
-        "utf-8",
-      );
+      const cssContent = leerCssAthleteV7();
 
       expect(content).toContain('data-testid="live-workout-container"');
       expect(cssContent).toContain(".a-app.a-has-rest .a-scroll");

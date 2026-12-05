@@ -7,6 +7,7 @@ import { LiveWorkout } from "@/components/athlete/live-workout";
 import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Guardas de plausibilidad y UI táctil en la app móvil (GOZS-200)", () => {
@@ -38,10 +39,7 @@ describe("Guardas de plausibilidad y UI táctil en la app móvil (GOZS-200)", ()
       expect(html).toContain('class="a-stepper"');
       expect(html).toContain('data-testid="peso-decrement-btn"');
       expect(html).toContain('data-testid="peso-increment-btn"');
-      const css = fs.readFileSync(
-        path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css"),
-        "utf-8",
-      );
+      const css = leerCssAthleteV7();
       expect(css).toContain(".a-stepper button");
       expect(css).toContain("min-height: 56px;");
     });

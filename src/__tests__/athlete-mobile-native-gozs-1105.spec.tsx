@@ -61,13 +61,11 @@ import {
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 type EjercicioConfig = LiveWorkoutSession["ejercicios"][number];
 
-const athleteCss = fs.readFileSync(
-  path.join(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"),
-  "utf-8",
-);
+const athleteCss = leerCssAthleteV7();
 const globalsCss = fs.readFileSync(
   path.join(process.cwd(), "src/app/globals.css"),
   "utf-8",
