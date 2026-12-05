@@ -14,8 +14,8 @@
   {
     "id": "read.sensitive",
     "target": "read",
-    "description": "Reading *.pem, *.key or paths in project.json forbidden_reads is forbidden",
-    "message": "Reading key/certificate files (*.pem, *.key) or paths listed in forbidden_reads is forbidden."
+    "description": "Reading *.pem, *.key, user credential stores or paths in project.json forbidden_reads is forbidden",
+    "message": "Reading key/certificate files (*.pem, *.key), user credential stores (~/.ssh, ~/.aws, gh, ~/.supabase, .git-credentials, .netrc) or paths listed in forbidden_reads is forbidden."
   },
   {
     "id": "read.oversize",
@@ -42,6 +42,12 @@
     "target": "shell",
     "description": "Shell access to .env files is forbidden",
     "message": "Access to .env files is forbidden (may contain secrets). Only .env.example/.sample/.template are allowed."
+  },
+  {
+    "id": "shell.credential-leak",
+    "target": "shell",
+    "description": "Shell access to user credential stores (~/.ssh, ~/.aws, ~/.gnupg, gh, ~/.supabase, .git-credentials, .netrc) is forbidden",
+    "message": "Access to user credential stores (~/.ssh, ~/.aws, ~/.gnupg, gh, ~/.supabase, .git-credentials, .netrc) is forbidden. Authenticate through the CLI (gh, supabase) without reading its files."
   },
   {
     "id": "git.force-push",
