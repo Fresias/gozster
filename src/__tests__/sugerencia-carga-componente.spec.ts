@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SugerenciaCarga } from "@/components/athlete/sugerencia-carga";
 import type { SugerenciaCarga as Sugerencia } from "@/lib/sugerencia-carga";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const html = (props: Parameters<typeof SugerenciaCarga>[0]) => renderToStaticMarkup(createElement(SugerenciaCarga, props));
 // Texto visible, sin etiquetas.
@@ -68,7 +69,7 @@ describe("SugerenciaCarga (spec historial-progreso §2.6 / §2.7)", () => {
 });
 
 describe("ejercicio-activo: sugerencia bajo «La última vez» (§2.2 / §2.5 / FE-05)", () => {
-  const src = readFileSync(join(process.cwd(), "src/components/athlete/ejercicio-activo.tsx"), "utf8");
+  const src = leerFuenteEjercicioActivo();
   const hookSrc = readFileSync(join(process.cwd(), "src/components/athlete/use-live-workout.ts"), "utf8");
 
   it("se renderiza entre «Última vez» y el stepper de Peso", () => {

@@ -10,6 +10,7 @@ import {
   parseTargetRpe,
   validarRpeObjetivo,
 } from "@/lib/routine-helpers";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 /**
  * GOZS-418 QA Acceptance Test Suite
@@ -89,10 +90,7 @@ describe("GOZS-418: Motor de Cargas - RPE Piramidal Escalonado con Guiones", () 
     });
 
     it("ejercicio-activo.tsx vincula parseTargetRpe a la serie actual respetando inmutabilidad readonly (FE-05)", () => {
-      const ejercicioActivoCode = fs.readFileSync(
-        path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx"),
-        "utf-8"
-      );
+      const ejercicioActivoCode = leerFuenteEjercicioActivo();
       const useLiveWorkoutCode = fs.readFileSync(
         path.resolve(__dirname, "../components/athlete/use-live-workout.ts"),
         "utf-8"

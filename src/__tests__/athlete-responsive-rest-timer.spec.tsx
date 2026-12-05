@@ -45,6 +45,7 @@ import { AthleteShell } from "@/components/athlete/athlete-shell";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive con logotipo GOZS", () => {
   beforeEach(() => {
@@ -262,8 +263,7 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
     });
 
     it("GIVEN ejercicio-activo.tsx y athlete-v7.css THEN reserva espacio inferior (.a-has-rest .a-scroll) para no tapar acciones con el timer (FE-05)", () => {
-      const filePath = path.resolve(process.cwd(), "src/components/athlete/ejercicio-activo.tsx");
-      const content = fs.readFileSync(filePath, "utf-8");
+      const content = leerFuenteEjercicioActivo();
       const cssContent = leerCssAthleteV7();
 
       expect(content).toContain('data-testid="live-workout-container"');

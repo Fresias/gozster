@@ -11,6 +11,7 @@ import {
   nivelMolestia,
   type MolestiaSesion,
 } from "@/lib/athlete/molestias";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
@@ -225,7 +226,7 @@ describe("FE App: Avisos de molestia por nivel y heredados v7 (FE-08)", () => {
   });
 
   describe("3. Código Fuente y Contratos UI v7", () => {
-    const ejercicioActivoCode = readSource("../components/athlete/ejercicio-activo.tsx");
+    const ejercicioActivoCode = leerFuenteEjercicioActivo();
     const painModalCode = readSource("../components/athlete/pain-report-modal.tsx");
     const avisoMolestiaCode = readSource("../components/athlete/aviso-molestia.tsx");
     const rutinaCode = readSource("../components/athlete/rutina-del-dia.tsx");

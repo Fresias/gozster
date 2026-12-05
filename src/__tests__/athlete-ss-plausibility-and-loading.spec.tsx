@@ -59,6 +59,7 @@ import { EjercicioActivo } from "@/components/athlete/ejercicio-activo";
 import { useLiveWorkout } from "@/components/athlete/use-live-workout";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const SESION_BASE: LiveWorkoutSession = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -380,7 +381,7 @@ describe("GOZS-864 · Plausibilidad en Ciclo Superserie / Unilateral D-I y /athl
       expect(html).toContain('data-testid="registrar-serie-btn"');
       expect(html).not.toContain('data-testid="atypical-confirmation-dialog"');
 
-      const src = readFileSync(resolve(process.cwd(), "src/components/athlete/ejercicio-activo.tsx"), "utf8");
+      const src = leerFuenteEjercicioActivo();
       expect(src).toContain('id="kgWarnSS"');
       expect(src).toContain("handleRegistrarVueltaSuperserie(ssEjercicios, vueltaActivaSS, entradas, true)");
       expect(src).toContain("handleRegistrarVueltaSuperserie(ssEjercicios, vueltaActivaSS, entradas, false)");

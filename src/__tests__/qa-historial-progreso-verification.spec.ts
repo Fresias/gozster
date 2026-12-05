@@ -59,6 +59,7 @@ import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", () => {
   beforeEach(() => {
@@ -451,14 +452,13 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
   // ==========================================================================
   describe("5. Auditoría de Accesibilidad, Ergonomía y Diseño Ponytail", () => {
     it("los componentes clave cumplen con clases táctiles >= 48px y aria descriptivos", () => {
-      const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
       const ultimaVezPath = path.resolve(__dirname, "../components/athlete/ultima-vez.tsx");
       const sugerenciaPath = path.resolve(__dirname, "../components/athlete/sugerencia-carga.tsx");
       const avisoRecordPath = path.resolve(__dirname, "../components/athlete/aviso-record.tsx");
       const shellPath = path.resolve(__dirname, "../components/athlete/athlete-shell.tsx");
       const adherenciaCardPath = path.resolve(__dirname, "../components/coach/adherencia-card.tsx");
 
-      const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+      const ejercicioActivoCode = leerFuenteEjercicioActivo();
       const ultimaVezCode = fs.readFileSync(ultimaVezPath, "utf-8");
       const sugerenciaCode = fs.readFileSync(sugerenciaPath, "utf-8");
       const avisoRecordCode = fs.readFileSync(avisoRecordPath, "utf-8");

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Athlete App: RPE objetivo fijo y de solo lectura prescrito por el entrenador (GH #185, GOZS-179)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const iconsPath = path.resolve(__dirname, "../components/athlete/icons.tsx");
 
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const iconsCode = fs.readFileSync(iconsPath, "utf-8");
 
   describe("Criterio Gherkin 1: RPE como valor inmutable prescrito por el entrenador", () => {

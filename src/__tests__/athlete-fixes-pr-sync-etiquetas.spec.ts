@@ -8,6 +8,7 @@ import { esNuevoRecord } from "@/lib/record-ejercicio";
 import { obtenerNombreDiaRutina } from "@/lib/historial-sesiones";
 import { etiquetaDia } from "@/lib/athlete-dias";
 import { formatearObjetivoSerie } from "@/components/athlete/ejercicio-activo";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const ALUMNO_ID = "11111111-1111-4111-8111-111111111111";
 const DIA_ID = "22222222-2222-4222-8222-222222222222";
@@ -171,10 +172,7 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
     });
 
     it("EjercicioActivo y RutinaDelDia muestran un overlay de guardado accesible mientras isFinishing es true", () => {
-      const ejSrc = fs.readFileSync(
-        path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx"),
-        "utf-8",
-      );
+      const ejSrc = leerFuenteEjercicioActivo();
       const rutSrc = fs.readFileSync(
         path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx"),
         "utf-8",

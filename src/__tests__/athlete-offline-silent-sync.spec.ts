@@ -6,11 +6,12 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
 
-const ejercicioActivo = readSource("../components/athlete/ejercicio-activo.tsx");
+const ejercicioActivo = leerFuenteEjercicioActivo();
 const athleteShell = readSource("../components/athlete/athlete-shell.tsx");
 
 describe("GOZS-144 PR1 · Modelo offline silencioso del alumno", () => {
