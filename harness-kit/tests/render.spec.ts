@@ -231,7 +231,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     }
   });
 
-  it("harness.lock tiene kitVersion 2.0.0, renderedAt null y mapa de artefactos", () => {
+  it("harness.lock tiene kitVersion 2.1.0, renderedAt null y mapa de artefactos", () => {
     const lockPath = path.join(repoRoot, "harness", "harness.lock");
     const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
       kitVersion: string;
@@ -239,7 +239,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
       artifacts: Record<string, string>;
     };
 
-    expect(lock.kitVersion).toBe("2.0.0");
+    expect(lock.kitVersion).toBe("2.1.0");
     expect(lock.renderedAt).toBeNull();
     expect(lock.artifacts).toHaveProperty("AGENTS.md");
     expect(lock.artifacts).toHaveProperty("CLAUDE.md");
@@ -420,7 +420,7 @@ describe("GOZS-986: harness-render valida allowlist cerrada OBSERVE_ALLOWED_RULE
       JSON.stringify([
         { id: "shell.polling", mode: "observe" },
         { id: "remediate.native-read", mode: "observe" },
-        { id: "multica.prefer-helper", mode: "observe" },
+        { id: "shell.covert-wait", mode: "observe" },
       ]),
     );
     const render = spawnSync(process.execPath, [renderScript, overlay], { encoding: "utf8" });

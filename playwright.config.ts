@@ -1,4 +1,9 @@
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
+import {
+  applyPlaywrightWorkerEnvDefaults,
+  ensureStubBuildForStartServer,
+  resolveAvailableE2EPorts,
+} from "./tests/e2e/e2e-build-guard";
 
 const DEFAULT_APP_PORT = 3100;
 const DEFAULT_STUB_PORT = 54321;
@@ -48,7 +53,9 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
   const app = resolveAppEndpoint(env);
   const stub = resolveStubEndpoint(env);
   const useStartServer = String(env.E2E_SERVER ?? "").trim().toLowerCase() === "start";
-  const reuseExistingServer = !env.CI;
+  // Con E2E_SERVER=start siempre levantamos stub + next start propios para no reutilizar
+  // un servidor huérfano o un build compilado contra otro Supabase en Windows (GOZS-1127).
+  const reuseExistingServer = !env.CI && !useStartServer;
 
   // E2E (GOZS-196 / GOZS-995): la app corre contra un stub local de Supabase (tests/e2e/supabase-stub.mjs),
   // así el middleware y el SSR pasan el RBAC sin credenciales reales ni tocar producción.
@@ -92,5 +99,16 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
     ],
   });
 }
+
+resolveAvailableE2EPorts({
+  defaultStubPort: DEFAULT_STUB_PORT,
+  defaultAppPort: DEFAULT_APP_PORT,
+});
+const defaultStub = resolveStubEndpoint(process.env);
+applyPlaywrightWorkerEnvDefaults(defaultStub.origin, process.env);
+ensureStubBuildForStartServer({
+  stubOrigin: defaultStub.origin,
+  repoRoot: typeof __dirname !== "undefined" ? __dirname : process.cwd(),
+});
 
 export default createPlaywrightConfig(process.env);

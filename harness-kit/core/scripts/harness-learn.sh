@@ -77,11 +77,11 @@ if [ -z "$ISSUE" ]; then
   fi
 fi
 if ! printf '%s' "$ISSUE" | grep -qE '^[A-Z][A-Z0-9]*-[0-9]+$'; then
-  echo "ERROR: cannot resolve the issue id (got '$ISSUE'). Use --issue <PREFIX-N> or a <type>/<n>-slug branch." >&2
+  echo "ERROR: cannot resolve the issue id (got '$ISSUE'). Use --issue <PREFIX-N> (also valid on agent/* branches) or create the branch with: git checkout -b <type>/<n>-<slug> (never git branch -m: git.repo-rewire)." >&2
   exit 1
 fi
 if [ -n "$EXPECTED" ] && [ "$ISSUE" != "$EXPECTED" ] && [ -z "$COMMIT_REF" ]; then
-  echo "ERROR: --issue '$ISSUE' no coincide con la rama '$BRANCH' (harness-merge-check exigirá '$EXPECTED' en harness/experience/$EXPECTED.jsonl). Usá el número de Multica en la rama (<tipo>/<n>-<slug>, nunca el # de GitHub) o pasá --commit <sha> para registro histórico post-merge." >&2
+  echo "ERROR: --issue '$ISSUE' no coincide con la rama '$BRANCH' (harness-merge-check exigirá '$EXPECTED' en harness/experience/$EXPECTED.jsonl). Creá la rama correcta con: git checkout -b <tipo>/<n>-<slug> (número de Multica, nunca el # de GitHub; nunca git branch -m: git.repo-rewire) o pasá --commit <sha> para registro histórico post-merge." >&2
   exit 1
 fi
 

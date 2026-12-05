@@ -9,7 +9,7 @@ autotrigger: you need harness helper scripts or CLI tool guides
 Catálogo auto-generado de scripts del arnés (`harness-kit/core/scripts/` y `harness/scripts/`) y protocolo operativo de herramientas CLI. Ejecutar vía `bash` o `node`.
 
 ## Al empezar una tarea
-- **Una sola llamada antes de explorar:** `node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--max-lines 150] [--json]`
+- **Solo si no recibiste `[harness SessionStart]` (inyectado al iniciar o en la primera tool call dentro del repo), una sola llamada antes de explorar:** `node harness-kit/core/scripts/harness-context.mjs [--issue <PREFIX-n>] [--max-lines 150] [--json]`
   Devuelve en ≤ 150 líneas: rama (`git status -sb`, adelante/atrás de `origin/main` sin repetir `fetch` si se hizo hace < 10 min, `git diff --stat` contra merge-base), issue (vía `multica-ctx`), PR (vía `harness-pr-status`, o «sin PR»), hasta 5 lecciones de `harness/experience/`, última migración y `.harness/scope.json`. El issue sale de `--issue` o del número de la rama.
 - Reemplaza la ronda inicial de `git status/diff/log`, `gh pr view` y `multica issue get`/`comment list`. Si falta Multica, `gh` o la red, esa sección dice qué falta y el script termina con código 0.
 
@@ -21,6 +21,7 @@ Usa los wrappers acotados en `harness-kit/adapters/multica/scripts/` en lugar de
 - **Contexto de un issue (≤ 120 líneas):**
   `node harness-kit/adapters/multica/scripts/multica-ctx.mjs <ISSUE> [--thread <id>] [--json] [--max-lines 120]`
   Devuelve título, estado, asignado, descripción (≤ 40 líneas), últimas 10 raíces resumidas, último hilo (o `--thread <id>`, últimas 10 entradas), sub-issues y PRs vinculados.
+- **Varios issues (p. ej. sub-issue + padre) en una llamada:** `node harness-kit/adapters/multica/scripts/multica-ctx.mjs --batch <ISSUE> <PADRE> [--json]` (hasta 5; `--max-lines` por issue).
 - **Listado cacheado de agentes (TTL 24 h):**
   `node harness-kit/adapters/multica/scripts/multica-ctx.mjs --agents [--refresh] [--json]`
   Reemplaza `multica agent list --output json` y `workspace members --output json` sin filtrar. Caché en `<git-common-dir>/harness/cache/multica-agents.json`.
@@ -41,17 +42,21 @@ Usa los wrappers acotados en `harness-kit/adapters/multica/scripts/` en lugar de
 - **Disciplina de comentarios:** si un wakeup no requiere acción (acks, gracias, ecos), termina sin comentar ni @mencionar. Entrega el hand-off una sola vez (la cola nativa encola sin pérdida de tareas).
 - **Estados terminales:** máximo 2 reintentos → pasar a `blocked` con evidencia. Esperas solo por wakeup condicional (`--until-pr checks`, `--until-children-done`, `--until-status`); prohibido `sleep`, polling o menciones repetidas.
 
+## Gate intermedio (sin sello)
+- `bash harness-kit/core/scripts/harness-gate.sh --quick`: corre `gate_quick` de `harness/project.json` (typecheck + `vitest --changed` contra la base). No escribe el sello: antes del PR, `harness-ship` corre el gate completo.
+
 ## Abrir o actualizar una PR
 - **Una sola llamada:** `node harness-kit/core/scripts/harness-ship.mjs --lesson "<qué debe saber el próximo agente>" --title "<título>" --body-file <ruta fuera del repo> [--base <rama>] [--draft] [--issue GOZS-n]` (`--base` usa `default_base_branch` de `harness/project.json` o `main`; usar `--base main` para promociones `develop` → `main` y cambios de harness).
+- Desde un checkout `agent/*` de Multica, `--issue GOZS-n` crea `<tipo>/<n>-<slug>` con `git checkout -b` (tipo y slug del `--title`); nunca `git branch -m` (`git.repo-rewire`).
 - Orden fijo: valida rama `<tipo>/<n>-<slug>` y árbol limpio → se detiene si la rama está atrás de `origin/<base>` → `harness-learn.sh` + commit `docs(learn): lección <ISSUE>` → `harness-gate.sh` (lo saltea si el sello ya vale para HEAD) → agrega/reemplaza el bloque `--pr-block` en el `--body-file` → `git push -u` (nunca forzado) → `harness-gate.sh --verify` → si ya hay PR actualiza el cuerpo (`gh api -X PATCH …/pulls/<n>`, sin `read:org`), si no `gh pr create`. Imprime URL y sello.
 - Si el gate falla, sale con código ≠ 0 y las últimas 40 líneas, sin push ni PR. Correrlo de nuevo no duplica la lección ni el bloque.
 - **Bloqueos `pr.requires-seal`:** el mensaje dice el motivo (sin sello, sello de otro commit con los dos hashes, árbol cambiado o falta el bloque en el body); la salida es volver a correr `harness-ship.mjs`.
 
 ## PRs y esperas
-- **Estado de PR (una sola llamada, solo lectura):** `node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] [--json]` — resume sello, atraso respecto de `main`, checks (OK / fallidos / pendientes), etiqueta `harness-authorized`, revisión, `merge-check` y un único «Próximo paso» (≤ 25 líneas).
+- **Estado de PR (una sola llamada, solo lectura):** `node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] [--json] [--body] [--files]` — resume sello, atraso respecto de `main`, checks (OK / fallidos / pendientes), etiqueta `harness-authorized`, revisión, `merge-check` y un único «Próximo paso» (≤ 25 líneas). `--body` / `--files` agregan el cuerpo y los archivos cambiados (reemplazan `gh pr view --json body,files`).
 - **Esperar CI sin polling:** `node harness-kit/core/scripts/harness-pr-status.mjs [<pr|rama>] --wait-checks [--timeout 30m]` (una sola llamada bloqueante sobre `gh pr checks --watch --interval 30`, con corte interno por `--timeout`) o `multica issue wakeup create --until-pr checks`.
 - **Esperas por hijos o estados en Multica:** usar `--until-children-done` o `--until-status` en lugar de bucles o reintentos.
-- **Esperas activas (`shell.polling`):** el guard bloquea `Start-Sleep`, `sleep`, `timeout /t` y `ping -n <n> 127.0.0.1` en bucles, combinados con `gh`/`multica` o mayores a 5 s sin verificación local. Para esperar un servidor local en E2E (> 5 s), juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost` o `127.0.0.1`) en un solo comando (permitido y registrado como `shell.wait`).
+- **Esperas activas (`shell.polling`):** el guard bloquea `Start-Sleep`, `sleep`, `timeout /t` y `ping -n <n> 127.0.0.1` en bucles, combinados con `gh`/`multica` tras más de 1 s, o mayores a 5 s sin verificación local. `Wait-Process` y `Get-CimInstance … CommandLine` son esperas encubiertas (`shell.covert-wait`): corré el trabajo en primer plano. Para esperar un servidor local en E2E (> 5 s), juntá la espera y la verificación (`Invoke-WebRequest`/`curl`/`Test-NetConnection`/`Get-NetTCPConnection` contra `localhost` o `127.0.0.1`) en un solo comando (permitido y registrado como `shell.wait`).
 
 ## Carpeta de trabajo
 

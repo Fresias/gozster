@@ -239,6 +239,39 @@ describe("GOZS-995: gate selectivo e2e-smoke en harness-gate.sh", () => {
     expect(res.code).toBe(3);
     expect(existsSync(path.join(dir, ".harness", "complete.json"))).toBe(false);
   });
+
+  it("GOZS-1125: GIVEN e2e_smoke_mode=off y un PR que toca src/components/ WHEN corre harness-gate.sh THEN no ejecuta el smoke y sella con skipped", () => {
+    const dir = createTempRepoForGate({
+      e2e_smoke_cmd: "node -e \"require('fs').writeFileSync('.smoke-ran','1')\"",
+      e2e_smoke_mode: "off",
+    });
+    execFileSync("git", ["checkout", "-b", "feat/test-ui-off"], { cwd: dir, stdio: "ignore" });
+    writeFileSync(path.join(dir, "src", "components", "Hello.tsx"), "export const Hello = () => 'off';\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: dir, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "feat(ui): smoke off"], { cwd: dir, stdio: "ignore" });
+
+    const res = runBash(gateScript, ["--base", "main"], dir);
+    expect(res.code).toBe(0);
+    expect(existsSync(path.join(dir, ".smoke-ran"))).toBe(false);
+
+    const seal = JSON.parse(readFileSync(path.join(dir, ".harness", "complete.json"), "utf8"));
+    expect(seal.layers_ms.e2e_smoke).toBe(0);
+    expect(seal.verified_layers["e2e-smoke"]).toBe("skipped");
+  });
+
+  it("GOZS-1125: GIVEN e2e_smoke_mode=off en config y HARNESS_E2E_SMOKE_MODE=error WHEN el smoke falla THEN el env tiene precedencia y bloquea", () => {
+    const dir = createTempRepoForGate({
+      e2e_smoke_cmd: "node -e \"process.exit(4)\"",
+      e2e_smoke_mode: "off",
+    });
+    execFileSync("git", ["checkout", "-b", "feat/test-ui-env"], { cwd: dir, stdio: "ignore" });
+    writeFileSync(path.join(dir, "src", "components", "Hello.tsx"), "export const Hello = () => 'env';\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: dir, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "feat(ui): env override"], { cwd: dir, stdio: "ignore" });
+
+    const res = runBash(gateScript, ["--base", "main"], dir, { HARNESS_E2E_SMOKE_MODE: "error" });
+    expect(res.code).toBe(4);
+  });
 });
 
 describe("GOZS-995: CI job condicional e2e-smoke sin acciones de terceros", () => {

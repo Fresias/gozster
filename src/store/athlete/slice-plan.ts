@@ -1,0 +1,433 @@
+// Slice del store del alumno — partido de use-athlete-store.ts (GOZS-1128). API pública: "@/store/use-athlete-store".
+import { derivarEstadoSesionLocal, esEstadoSesionRetomable } from "@/lib/athlete/sesion-vigencia";
+import { nuevoUuid } from "@/lib/athlete/uuid";
+import { claveDia } from "@/lib/clases";
+import { serieDeReferencia } from "@/lib/historial-ejercicio";
+import { parseDefaultReps, parseTargetRpe, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
+import { isWarmup, normalizeSerieTipo } from "@/lib/serie-tipo";
+import { calcular1RMHistorico, calcular1RMSerie, estimarPesoParaReps } from "@/lib/strength-metrics";
+import { getStorageUser } from "@/lib/user-storage";
+import { fetchPlanAlumno, fetchSesionEnCursoAlumno, fetchSesionesRecientesAlumno } from "@/services/alumnos-service";
+import type { NivelVistaAlumno } from "@/types/database.types";
+import { useOfflineQueueStore } from "../use-offline-queue";
+import { actualizarPrimerAlumnoEnPlan, aplicarSeriesRemotasASesion, fusionarSesionesSemanaDesdeServidor, type PerfilConNombrePreferido, sincronizarUsaBarra } from "./helpers-sesion";
+import { fusionarPendientesFueraDeSesion } from "./helpers-sync";
+import { defaultSession } from "./sesion-default";
+import { cancelarRefetchMiProgreso } from "./slice-series-progreso";
+import type { AthleteGet, AthleteSet, AthleteStoreState, LiveWorkoutExercise, LiveWorkoutSession, LiveWorkoutSet } from "./types";
+
+let activeLoadPlanPromise: Promise<void> | null = null;
+let lastPlanLoaded: { at: number; user: string | null } | null = null;
+
+export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
+  ({
+    cargarPlanAlumno: (opts) => {
+      const cooldownMs = opts?.cooldownMs ?? 0;
+      if (
+        cooldownMs > 0 &&
+        get().planAlumno &&
+        lastPlanLoaded &&
+        lastPlanLoaded.user === getStorageUser() &&
+        Date.now() - lastPlanLoaded.at < cooldownMs
+      ) {
+        return Promise.resolve();
+      }
+      if (activeLoadPlanPromise) return activeLoadPlanPromise;
+      activeLoadPlanPromise = (async () => {
+        const navegadorSinRed =
+          typeof navigator !== "undefined" && navigator.onLine === false;
+        if (navegadorSinRed) {
+          if (get().planAlumno) {
+            set({ cargandoPlan: false, errorPlan: false, errorPlanSinSenal: false });
+            return;
+          }
+          set({ cargandoPlan: false, errorPlan: true, errorPlanSinSenal: true });
+          return;
+        }
+        set({ cargandoPlan: true, errorPlan: false, errorPlanSinSenal: false });
+        try {
+          const plan = await fetchPlanAlumno();
+          if (!plan) {
+            if (!get().planAlumno) {
+              const sinRed =
+                !useOfflineQueueStore.getState().isOnline ||
+                (typeof navigator !== "undefined" && navigator.onLine === false);
+              set({ errorPlan: true, errorPlanSinSenal: sinRed });
+            }
+            return;
+          }
+          const pendiente = get().nombrePreferidoPendiente;
+          const onboardingPendiente = get().onboardingCompletadoPendiente;
+          const perfilAlumno = plan.alumnos[0] as PerfilConNombrePreferido | undefined;
+          const planNormalizado = actualizarPrimerAlumnoEnPlan(plan, {
+            ...(pendiente !== undefined ? { nombre_preferido: pendiente } : {}),
+            ...(onboardingPendiente ? { onboarding_completado: true } : {}),
+          });
+
+          lastPlanLoaded = { at: Date.now(), user: getStorageUser() };
+          const onboardingServidor = perfilAlumno?.onboarding_completado;
+          const diasDelPlan = (planNormalizado ?? plan).dias;
+          const diaSugeridoActual = get().diaSugeridoId;
+          const diaSugeridoObsoleto = Boolean(
+            diaSugeridoActual && !diasDelPlan.some((d) => d.id === diaSugeridoActual),
+          );
+          const diaElegidoActual = get().diaElegidoHoyId;
+          const diaElegidoObsoleto = Boolean(
+            diaElegidoActual && !diasDelPlan.some((d) => d.id === diaElegidoActual),
+          );
+          set({
+            planAlumno: planNormalizado,
+            ...(pendiente === undefined
+              ? { nombrePreferido: perfilAlumno?.nombre_preferido ?? null }
+              : {}),
+            ...(onboardingPendiente
+              ? { onboardingCompletado: true }
+              : typeof onboardingServidor === "boolean"
+                ? { onboardingCompletado: onboardingServidor }
+                : {}),
+            ...(diaSugeridoObsoleto || diaElegidoObsoleto
+              ? { diaSugeridoId: null, motivoCambioDia: null }
+              : {}),
+            ...(diaElegidoObsoleto ? { diaElegidoHoyId: null, diaElegidoFecha: null } : {}),
+          });
+
+          const studentId = plan.alumnos[0]?.id;
+          // GH #808: cierre automático por inactividad (≥ 3 h) y, si el alumno está en el inicio
+          // (o recargó), de la sesión EN_CURSO huérfana de un día que ya no figura en el plan.
+          if (studentId) {
+            get().cerrarSesionPendienteSiCorresponde(
+              get().diaActivoId === null ? { planActivoDiaIds: diasDelPlan.map((d) => d.id) } : undefined,
+            );
+          }
+          const prev = get().currentSession;
+          const estadoPrev = studentId
+            ? derivarEstadoSesionLocal({
+                session: prev,
+                sessionStartedAt: get().sessionStartedAt,
+                sesionesCompletadas: get().sesionesCompletadas,
+                alumnoId: studentId,
+                exigirUuid: true,
+              })
+            : "VACIA";
+          const sesionEnCursoActiva = esEstadoSesionRetomable(estadoPrev);
+          const diaPerteneceAlPlan = diasDelPlan.some((d) => d.id === prev.dia_id);
+          // GH #790: sesión EN_CURSO de un día que ya no está en el plan (cambio de plan): se preserva.
+          if (estadoPrev === "EN_CURSO" && !diaPerteneceAlPlan) {
+            if (plan.alumnos[0]) {
+              const coachRecomendada =
+                (plan.alumnos[0].nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
+              const eleccionAlumno = get().vistaElegidaPorAlumno;
+              set({
+                vistaRecomendadaCoach: coachRecomendada,
+                nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
+              });
+            }
+          } else {
+            const diaEnCurso = sesionEnCursoActiva && diaPerteneceAlPlan ? prev.dia_id : undefined;
+            const cargaOk = get().loadStudentSession(studentId, diaEnCurso);
+            if (!cargaOk && plan.alumnos[0]) {
+              const alumnoReal = plan.alumnos[0];
+              const coachRecomendada =
+                (alumnoReal.nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
+              const eleccionAlumno = get().vistaElegidaPorAlumno;
+              set((state) => ({
+                vistaRecomendadaCoach: coachRecomendada,
+                nivelVistaAlumno: eleccionAlumno ?? coachRecomendada,
+                ...(state.currentSession.studentId !== alumnoReal.id ||
+                state.currentSession.id === defaultSession.id
+                  ? {
+                      currentSession: {
+                        id: nuevoUuid(),
+                        nombre_rutina: "",
+                        fecha: claveDia(new Date()),
+                        ejercicios: [],
+                        studentName: alumnoReal.nombre_completo || "",
+                        studentId: alumnoReal.id,
+                        dia_id: "",
+                        molestias: [],
+                      },
+                      diaActivoId: null,
+                    }
+                  : {}),
+              }));
+            }
+          }
+          void get().cargarMolestiasDeSesion(get().currentSession.id);
+          if (pendiente !== undefined) {
+            void get().sincronizarNombrePreferidoPendiente();
+          }
+          if (onboardingPendiente) {
+            void get().sincronizarOnboardingPendiente();
+          }
+          if (get().consentimientoDatosPendiente) {
+            void get().sincronizarConsentimientoPendiente();
+          }
+          if (
+            studentId &&
+            useOfflineQueueStore.getState().isOnline &&
+            typeof fetchSesionesRecientesAlumno === "function"
+          ) {
+            const sesionesRemotas = await fetchSesionesRecientesAlumno(studentId);
+            if (sesionesRemotas !== null) {
+              set((state) => ({
+                fechasSesionesServidor: sesionesRemotas.map((s) => s.fecha),
+                sesionesCompletadas: fusionarSesionesSemanaDesdeServidor(
+                  state.sesionesCompletadas,
+                  sesionesRemotas,
+                ),
+              }));
+            }
+          }
+          if (
+            studentId &&
+            estadoPrev !== "EN_CURSO" &&
+            useOfflineQueueStore.getState().isOnline &&
+            typeof fetchSesionEnCursoAlumno === "function"
+          ) {
+            const sesionRemota = await fetchSesionEnCursoAlumno(studentId);
+            if (
+              sesionRemota &&
+              sesionRemota.dia_id &&
+              diasDelPlan.some((d) => d.id === sesionRemota.dia_id) &&
+              !get().sesionesCompletadas.some((s) => s.id === sesionRemota.id) &&
+              !get().currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada))
+            ) {
+              const cargaRemotaOk = get().loadStudentSession(
+                studentId,
+                sesionRemota.dia_id,
+                sesionRemota.motivo_cambio_dia,
+                sesionRemota.dia_sugerido_id,
+              );
+              if (cargaRemotaOk) {
+                const hidratada = aplicarSeriesRemotasASesion(get().currentSession, sesionRemota);
+                set({
+                  currentSession: hidratada.session,
+                  sessionStartedAt: hidratada.sessionStartedAt,
+                });
+                void get().cargarMolestiasDeSesion(hidratada.session.id);
+              }
+            }
+          }
+          if (studentId && useOfflineQueueStore.getState().isOnline) {
+            void get().cargarLogrosRacha(studentId);
+          }
+        } catch (err) {
+          console.warn("No se pudo cargar el plan del alumno (se conserva el cacheado):", err);
+          if (!get().planAlumno) {
+            const sinRed =
+              !useOfflineQueueStore.getState().isOnline ||
+              (typeof navigator !== "undefined" && navigator.onLine === false) ||
+              (err instanceof Error && /fetch|network|offline|internet/i.test(err.message));
+            set({ errorPlan: true, errorPlanSinSenal: sinRed });
+          }
+        } finally {
+          set({ cargandoPlan: false });
+        }
+      })().finally(() => {
+        activeLoadPlanPromise = null;
+      });
+      return activeLoadPlanPromise;
+    },
+
+    loadStudentSession: (_studentId, diaId, motivo = null, diaSugeridoId = null) => {
+      const data = get().planAlumno;
+      const student = data?.alumnos[0];
+      const plan = data?.planes[0];
+      if (!data || !student || !plan) return false;
+
+      const dias = data.dias.filter((d) => d.plan_id === plan.id).sort((a, b) => a.orden - b.orden);
+      if (dias.length === 0) return false;
+
+      const selectedDia = (diaId ? dias.find((d) => d.id === diaId) : undefined) ?? dias[0];
+      if (!selectedDia) return false;
+
+      const ejRutinaList = data.ejerciciosEnRutina.filter((er) => er.dia_id === selectedDia.id).sort(
+        (a, b) => a.orden - b.orden,
+      );
+
+      if (ejRutinaList.length === 0) return false;
+
+      const mappedExercises: LiveWorkoutExercise[] = ejRutinaList.map((er, idx) => {
+        const ejMaestro = data.ejercicios.find((e) => e.id === er.ejercicio_id);
+        const seriesCount = typeof er.series === "number" && er.series > 0 ? er.series : 3;
+        const ultimaVezEjercicio = get().ultimaVez?.[er.ejercicio_id];
+        const marcasEjercicio = get().marcas?.[er.ejercicio_id];
+        const rmHistorico = calcular1RMHistorico({
+          ultimaVez: ultimaVezEjercicio,
+          marcas: marcasEjercicio,
+        });
+        const rpePrescripto =
+          er.rpe_objetivo !== null &&
+          er.rpe_objetivo !== undefined &&
+          String(er.rpe_objetivo).trim() !== ""
+            ? er.rpe_objetivo
+            : null;
+
+        const tipoMedicion = (er as any).tipo_medicion === "TIEMPO" ? "TIEMPO" : "REPS";
+        const tiempoObjetivo = typeof (er as any).tiempo_objetivo_segundos === "number"
+          ? (er as any).tiempo_objetivo_segundos
+          : null;
+        const esUnilateral = Boolean((er as any).es_unilateral);
+        const planSetType = normalizeSerieTipo((er as any).tipo_serie);
+
+        const sets: LiveWorkoutSet[] = Array.from({ length: seriesCount }, (_, sIdx) => {
+          const numeroSerie = sIdx + 1;
+          const reps = tipoMedicion === "TIEMPO"
+            ? (tiempoObjetivo ?? parseDefaultReps(er.repeticiones, numeroSerie))
+            : parseDefaultReps(er.repeticiones, numeroSerie);
+          const refSet = ultimaVezEjercicio ? serieDeReferencia(ultimaVezEjercicio, numeroSerie) : null;
+          let defaultPeso = 0;
+          if (isWarmup(planSetType)) {
+            defaultPeso = 0;
+          } else if (tipoMedicion === "TIEMPO") {
+            defaultPeso = refSet?.peso_kg ?? 0;
+          } else if (refSet && refSet.reps_hechas === reps) {
+            defaultPeso = refSet.peso_kg;
+          } else if (rmHistorico !== null) {
+            const rpeSerie = parseTargetRpe(rpePrescripto, numeroSerie);
+            defaultPeso = estimarPesoParaReps(rmHistorico, reps, { rpeObjetivo: rpeSerie });
+          }
+          return {
+            numero_serie: numeroSerie,
+            peso_kg: defaultPeso,
+            reps_hechas: reps,
+            rpe_real: null,
+            completada: false,
+            estimated1RM: calcular1RMSerie(defaultPeso, reps),
+            set_type: planSetType,
+          };
+        });
+
+        return {
+          id: er.id || `ej-${idx + 1}`,
+          ejercicio_id: er.ejercicio_id,
+          nombre: ejMaestro?.nombre || `Ejercicio #${idx + 1}`,
+          musculos_principales: ejMaestro?.musculos_principales || [],
+          descanso_segundos: er.descanso_segundos || 60,
+          rpe_objetivo: er.rpe_objetivo || 8,
+          rpe_objetivo_prescripto: rpePrescripto,
+          repeticiones_objetivo: er.repeticiones || "10-12",
+          series: sets,
+          url_video: ejMaestro?.url_video || null,
+          comentario: er.notas || ejMaestro?.comentario || null,
+          notas: er.notas || ejMaestro?.comentario || null,
+          tempo: er.tempo || undefined,
+          tempo_activo: Boolean((er as any).tempo_activo),
+          force_rpe_required: Boolean((er as any).force_rpe_required),
+          es_superserie: Boolean(er.es_superserie),
+          grupo_superserie: er.grupo_superserie ?? null,
+          tipo_serie: (er as any).tipo_serie,
+          tipo_medicion: tipoMedicion,
+          tiempo_objetivo_segundos: tiempoObjetivo,
+          es_unilateral: esUnilateral,
+          usa_barra: Boolean(ejMaestro?.usa_barra),
+        };
+      });
+
+      const sortedExercises = sortExercisesWithWarmupFirst(mappedExercises);
+
+      // GH #808: una sesión ≥ 3 h sin series se cierra con lo registrado antes de abrir el día limpio.
+      get().cerrarSesionPendienteSiCorresponde();
+      const prev = get().currentSession;
+      const estadoPrev = derivarEstadoSesionLocal({
+        session: prev,
+        sessionStartedAt: get().sessionStartedAt,
+        sesionesCompletadas: get().sesionesCompletadas,
+        alumnoId: student.id,
+        exigirUuid: true,
+      });
+      const esMismaSesionEnCurso =
+        prev.dia_id === selectedDia.id && esEstadoSesionRetomable(estadoPrev);
+
+      const hasCompletedSets = esMismaSesionEnCurso && estadoPrev === "EN_CURSO";
+
+      const newSession: LiveWorkoutSession = {
+        id: esMismaSesionEnCurso ? prev.id : nuevoUuid(),
+        nombre_rutina: `${student.nombre_completo}: ${selectedDia.nombre}`,
+        fecha: esMismaSesionEnCurso && prev.fecha ? prev.fecha : claveDia(new Date()),
+        ejercicios: hasCompletedSets
+          ? sincronizarUsaBarra(prev.ejercicios, sortedExercises)
+          : sortedExercises,
+        studentName: student.nombre_completo,
+        studentId: student.id,
+        dia_id: selectedDia.id,
+        dia_sugerido_id:
+          diaSugeridoId ?? (hasCompletedSets ? (prev.dia_sugerido_id ?? null) : null),
+        motivo_cambio_dia:
+          motivo ?? (hasCompletedSets ? (prev.motivo_cambio_dia ?? null) : null),
+        // Al retomar la misma sesión en curso se conservan sus molestias (no se pierden de la vista).
+        molestias: esMismaSesionEnCurso ? (prev.molestias ?? []) : [],
+      };
+
+      const coachRecomendada =
+        (student.nivel_vista_alumno as NivelVistaAlumno) || "SIMPLE";
+      const eleccionAlumno = get().vistaElegidaPorAlumno;
+      const vistaEfectiva = eleccionAlumno ?? coachRecomendada;
+
+      set((prev) => ({
+        molestiasPendientesFueraDeSesion: esMismaSesionEnCurso
+          ? prev.molestiasPendientesFueraDeSesion
+          : fusionarPendientesFueraDeSesion(
+              prev.molestiasPendientesFueraDeSesion,
+              prev.currentSession.molestias,
+            ),
+        currentSession: newSession,
+        diaActivoId: prev.diaActivoId ? selectedDia.id : null,
+        // GH #775: el inicio solo se conserva si la sesión retomada ya tiene series hechas.
+        sessionStartedAt: hasCompletedSets ? prev.sessionStartedAt : null,
+        diaElegidoHoyId: null,
+        diaElegidoFecha: null,
+        ...(diaSugeridoId === null && motivo === null && !hasCompletedSets
+          ? { diaSugeridoId: null, motivoCambioDia: null }
+          : {}),
+        vistaRecomendadaCoach: coachRecomendada,
+        nivelVistaAlumno: vistaEfectiva,
+        seriesRecordIds: esMismaSesionEnCurso ? prev.seriesRecordIds : [],
+        sessionPRs: esMismaSesionEnCurso ? prev.sessionPRs : [],
+        restTimer: {
+          isActive: false,
+          isPaused: false,
+          secondsRemaining: 0,
+          totalSeconds: 0,
+          exerciseName: "",
+          setNumber: 0,
+        },
+      }));
+
+      return true;
+    },
+
+    resetSessionToDefaults: () => {
+      cancelarRefetchMiProgreso();
+      const eleccionAlumno = get().vistaElegidaPorAlumno;
+      set((prev) => ({
+        molestiasPendientesFueraDeSesion: fusionarPendientesFueraDeSesion(
+          prev.molestiasPendientesFueraDeSesion,
+          prev.currentSession.molestias,
+        ),
+        currentSession: defaultSession,
+        vistaRecomendadaCoach: "SIMPLE",
+        nivelVistaAlumno: eleccionAlumno ?? "SIMPLE",
+        stopProtocolActive: false,
+        molestiaEnvioError: null,
+        molestiasErrorRegistradoIds: [],
+        diaActivoId: null,
+        sessionStartedAt: null,
+        ejercicioAbiertoId: null,
+        diaElegidoHoyId: null,
+        diaElegidoFecha: null,
+        diaSugeridoId: null,
+        motivoCambioDia: null,
+        seriesRecordIds: [],
+        sessionPRs: [],
+        restTimer: {
+          isActive: false,
+          isPaused: false,
+          secondsRemaining: 0,
+          totalSeconds: 0,
+          exerciseName: "",
+          setNumber: 0,
+        },
+      }));
+    },
+  }) satisfies Partial<AthleteStoreState>;

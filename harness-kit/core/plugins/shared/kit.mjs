@@ -1,12 +1,16 @@
 // Shared by the user-level dispatchers (claude-code, antigravity) and their installers:
 //   - resolveRepo: the harness repo a tool call touches, also when the session starts outside it (Multica <workdir>/).
 //   - sessionContext: SessionStart text (harness-context + agents + cwd note) injected at 0 agent calls (L-003 #6).
+//   - markSessionPending / claimSessionPending / deliverSessionStart: when SessionStart runs before `multica repo
+//     checkout` (no repo yet), the first tool call / invocation inside the repo delivers it once (GOZS-1130).
 //   - installKit / syncKit: the kit copy those dispatchers run (<hooksDir>/harness-kit), installed atomically and kept
 //     equal to origin/main, so a branch can never weaken its own rules and a merge reaches every session.
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { readTranscriptModel, recordSessionStart } from "../../guard/telemetry.mjs";
 
 export const GUARD = path.join("harness-kit", "core", "guard", "guard-cli.mjs");
 export const KIT_PARTS = ["core", "adapters"];
@@ -274,4 +278,57 @@ export function sessionContext(
   } catch {
     return "";
   }
+}
+
+/** Per-session SessionStart markers (outside any repo: SessionStart may run before the checkout exists). */
+export function sessionMarkerDir() {
+  return process.env.HARNESS_SESSION_DIR || path.join(os.tmpdir(), "harness-session-start");
+}
+const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
+function pendingFile(runtime, session) {
+  return path.join(sessionMarkerDir(), `${runtime}-${String(session).replace(/[^\w.-]/g, "_").slice(0, 120)}.pending`);
+}
+
+/** SessionStart found no repo: remember it so the first call inside one delivers the context. Prunes markers > 24 h. */
+export function markSessionPending(runtime, session) {
+  if (!session) return false;
+  try {
+    const dir = sessionMarkerDir();
+    mkdirSync(dir, { recursive: true });
+    for (const f of readdirSync(dir)) {
+      const file = path.join(dir, f);
+      if (f.endsWith(".pending") && Date.now() - statSync(file).mtimeMs > PENDING_TTL_MS) rmSync(file, { force: true });
+    }
+    writeFileSync(pendingFile(runtime, session), new Date().toISOString());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True exactly once per pending session: the unlink is atomic, so concurrent calls cannot both claim it. */
+export function claimSessionPending(runtime, session) {
+  if (!session) return false;
+  try {
+    unlinkSync(pendingFile(runtime, session));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * SessionStart text for repo plus its `session-start` telemetry event (`deferred` when it arrives on a later call).
+ * Model: `model` when the runtime sends it, else the Claude Code transcript (bounded read). Fail-open: "".
+ */
+export function deliverSessionStart(repo, { runtime, session, deferred = false, model = "", transcriptPath = "", ...ctx } = {}) {
+  const text = sessionContext(repo, ctx);
+  let m = model;
+  try {
+    if (!m && transcriptPath) m = readTranscriptModel(transcriptPath);
+  } catch {
+    // No model: the event goes without it.
+  }
+  recordSessionStart(repo, { runtime, session, repoResolved: !deferred, deferred, chars: text.length, model: m });
+  return text;
 }

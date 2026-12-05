@@ -9,7 +9,8 @@ import { extractPsHereStringSubstitutions, extractPsVarHereStringInvocations, pa
 import { createTempCorpusRepo, makePayload, type RuntimeKind, type TempCorpusRepo } from "./helpers/guard-corpus-helper";
 
 // GOZS-994 (L-003 #8): los 6 vectores de seguridad del caveat 8 de L-002 + casos de heredoc.mjs.
-// Todas las reglas nuevas arrancan en `mode: "observe"` para calibrar falsos positivos y bloquean al pasar a `enforce`.
+// Arrancaron en `mode: "observe"` para calibrar falsos positivos; GOZS-1129 las promovió a `enforce` y las sacó de
+// OBSERVE_ALLOWED_RULES (un override `observe` se ignora: fail-closed).
 
 let ctx: TempCorpusRepo;
 let gqlQueryFile = "";
@@ -33,6 +34,11 @@ function evalShell(cmd: string, runtime: RuntimeKind = "cc-bash", enforceRuleId?
     ? { repoRoot: ctx.nonAuthRepo, rules: rulesWithEnforce(enforceRuleId) }
     : { repoRoot: ctx.nonAuthRepo };
   return checkGuard(makePayload(cmd, runtime), options);
+}
+
+function evalShellObserveOverride(cmd: string, runtime: RuntimeKind, ruleIds: string[]) {
+  const rules = mergeRulesById(loadRules({ repoRoot: ctx.nonAuthRepo }), ruleIds.map((id) => ({ id, mode: "observe" })));
+  return checkGuard(makePayload(cmd, runtime), { repoRoot: ctx.nonAuthRepo, rules });
 }
 
 interface VectorCase {
@@ -304,33 +310,23 @@ const NO_FP_CASES: Array<{ label: string; cmd: string; runtime: RuntimeKind }> =
 ];
 
 describe("GOZS-994 (L-003 #8): vectores de seguridad del caveat 8", () => {
-  describe("Modo inicial `observe` (default en rules.json) y promoción a `enforce`", () => {
-    it.each(VECTOR_CASES)("$label -> observe en default, bloquea en enforce ($ruleId)", (c) => {
-      const obs = evalShell(c.cmd, c.runtime);
-      if (c.underneathEnforceRule) {
-        // Sin debilitamiento: la regla enforce preexistente sigue bloqueando y registra la regla observe en `observed`.
-        expect(obs.allowed, JSON.stringify(obs)).toBe(false);
-        expect(obs.ruleId).toBe(c.underneathEnforceRule);
-        expect(obs.observed).toContain(c.ruleId);
-      } else {
-        expect(obs.allowed, JSON.stringify(obs)).toBe(true);
-        expect(obs.observe, JSON.stringify(obs)).toBe(true);
-        expect(obs.ruleId).toBe(c.ruleId);
-        expect(obs.observed).toContain(c.ruleId);
-      }
-
-      const enf = evalShell(c.cmd, c.runtime, c.ruleId);
+  describe("GOZS-1129: `enforce` por defecto en rules.json y override `observe` ignorado (fail-closed)", () => {
+    it.each(VECTOR_CASES)("$label -> bloquea por defecto y con override observe ($ruleId)", (c) => {
+      const enf = evalShell(c.cmd, c.runtime);
       expect(enf.allowed, JSON.stringify(enf)).toBe(false);
       expect(enf.ruleId).toBe(c.ruleId);
       expect(enf.observe).toBeUndefined();
+
+      const overridden = evalShellObserveOverride(c.cmd, c.runtime, [c.ruleId]);
+      expect(overridden.allowed, JSON.stringify(overridden)).toBe(false);
+      expect(overridden.ruleId).toBe(c.ruleId);
+      expect(overridden.observe).toBeUndefined();
     });
 
     it("gh api graphql -F query=@archivo.graphql con createPullRequest dispara pr.graphql-mutation", () => {
       const cmd = `gh api graphql -F query=@"${gqlQueryFile}"`;
-      const obs = evalShell(cmd, "cc-bash");
-      expect(obs).toMatchObject({ allowed: true, observe: true, ruleId: "pr.graphql-mutation" });
-      const enf = evalShell(cmd, "cc-bash", "pr.graphql-mutation");
-      expect(enf).toMatchObject({ allowed: false, ruleId: "pr.graphql-mutation" });
+      expect(evalShell(cmd, "cc-bash")).toMatchObject({ allowed: false, ruleId: "pr.graphql-mutation" });
+      expect(evalShellObserveOverride(cmd, "cc-bash", ["pr.graphql-mutation"])).toMatchObject({ allowed: false, ruleId: "pr.graphql-mutation" });
     });
   });
 
@@ -393,14 +389,18 @@ describe("GOZS-994 (L-003 #8): vectores de seguridad del caveat 8", () => {
       expect(extractPsHereStringSubstitutions("$x = @'\na $(gh pr create)\n'@")).toEqual([]);
     });
 
-    it("evaluateRules respeta observeSkip sin bucles ni mutación de estado global", () => {
-      const res = evaluateRules(
-        { kind: "shell", command: 'python3 -c \'import shutil as s; s.rmtree("build")\'' },
-        { repoRoot: ctx.nonAuthRepo },
-      );
-      expect(res.allowed).toBe(true);
-      expect(res.observe).toBe(true);
-      expect(res.observed).toEqual(expect.arrayContaining(["shell.interpreter-evasion", "shell.runtime-rmtree"]));
+    it("evaluateRules con dos reglas de seguridad en la misma llamada bloquea, incluso con override observe (fail-closed)", () => {
+      const call = { kind: "shell", command: 'python3 -c \'import shutil as s; s.rmtree("build")\'' };
+      const res = evaluateRules(call, { repoRoot: ctx.nonAuthRepo });
+      expect(res.allowed).toBe(false);
+      expect(["shell.interpreter-evasion", "shell.runtime-rmtree"]).toContain(res.ruleId);
+      const rules = mergeRulesById(loadRules({ repoRoot: ctx.nonAuthRepo }), [
+        { id: "shell.interpreter-evasion", mode: "observe" },
+        { id: "shell.runtime-rmtree", mode: "observe" },
+      ]);
+      const overridden = evaluateRules(call, { repoRoot: ctx.nonAuthRepo, rules });
+      expect(overridden.allowed).toBe(false);
+      expect(overridden.observe).toBeUndefined();
     });
   });
 });

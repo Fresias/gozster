@@ -24,7 +24,7 @@ A partir del historial del repositorio (`Fresias/gozster`), los fallos de CI cor
 | **B. Tipado TS & Sintaxis JSX** | Sintaxis JSX rota (ej. comentarios `{/* */}` dentro de props de componentes), métodos no declarados en Zustand stores (`resetDemoDataset`). | `npx tsc --noEmit` | Corregir sintaxis JSX y tipar explícitamente en la interfaz de la tienda sin usar `any`. |
 | **C. Desincronización SSR vs Cliente** | Aserciones que esperan render de cliente y fallan por comentarios SSR de React (`<!-- -->`), o estados viejos en `localStorage` con Zustand persist. | `npx vitest run <spec>` | Usar regex multientorno para normalizar strings HTML y definir `version` / `migrate` en stores persistidos. |
 | **D. Drift en Harness de Configuración** | Modificaciones directas en archivos generados o exceso de presupuesto de `AGENTS.md` (> 8.000 chars / > 150 líneas). | `node harness-kit/core/scripts/harness-render.mjs --check` | Editar únicamente en `harness/` y re-compilar con `harness-render.mjs`. |
-| **E. Violaciones de Regla Ponytail & Lint** | Uso de dependencias externas no autorizadas (ej. `lucide-react`) o variables muertas. | `npm run lint` | Reemplazar con SVGs inline puros y podar dependencias no autorizadas. |
+| **E. Violaciones de Regla Ponytail & Lint** | Uso de dependencias externas no autorizadas (ej. `lucide-react`) o variables muertas. | `npm run typecheck` | Reemplazar con SVGs inline puros y podar dependencias no autorizadas. |
 
 ---
 

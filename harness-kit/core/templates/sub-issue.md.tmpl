@@ -24,4 +24,4 @@
 - Consultas `multica` acotadas: siempre `--limit` (≤15) y Scan-Then-Expand en comentarios; payloads con `--content-file`/`--description-file` en el workdir.
 - Lectura quirúrgica: prohibido leer lockfiles, node_modules y `.env*`; archivos > 300 líneas solo con rango (≤ 200 líneas).
 - Comandos prohibidos: nunca `git push --force`, `git reset --hard`, `git clean -fd`, `rm -rf`, `sudo` ni la lista de `git stash` compartida.
-- Gate antes del PR: `npm test && npm run typecheck && npm run lint && npm run build` en verde; cero tests debilitados o saltados. Merge exclusivo de `@PM`.
+- Gate antes del PR: `npm run typecheck && npm run build && npm test` en verde; cero tests debilitados o saltados. Merge exclusivo de `@PM`.
