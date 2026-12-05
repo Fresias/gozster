@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { evaluateRules, loadRules, mergeRulesById, resolveBash } from "../core/guard/guard-core.mjs";
 // @ts-expect-error - mjs module
-import { depsWarning, main as contextMain } from "../core/scripts/harness-context.mjs";
+import { depsWarning, envWarning, main as contextMain } from "../core/scripts/harness-context.mjs";
 
 // GOZS-1131: gate más rápido y `npm ci` temprano.
 
@@ -158,6 +158,52 @@ describe("GOZS-1131 (4): aviso temprano de node_modules en harness-context", () 
     });
     expect(res.sections.rama.lines[0]).toMatch(/Falta node_modules/);
     expect(res.sections.rama.deps).toMatch(/npm ci/);
+  });
+});
+
+describe("GOZS-1143 (1): aviso de variables de entorno faltantes en harness-context", () => {
+  const required = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"];
+  const files = (map: Record<string, string>) => (p: string) => map[p] ?? null;
+  const fresh = { "package-lock.json": 10, node_modules: 5, "node_modules/.package-lock.json": 11 };
+  const run = (env: Record<string, string>, readTextFile: (p: string) => string | null) =>
+    contextMain(["--json"], {
+      repoRoot,
+      env,
+      runGit: (args: string[]) => (args[0] === "rev-parse" ? "chore/1143-x" : ""),
+      statMtimeMs: (p: string) => (fresh as Record<string, number>)[p.replace(/\\/g, "/")] ?? null,
+      readTextFile,
+      project: { issue_prefix: "GOZS", required_env: required },
+      fetchIssue: null,
+      runPrStatus: null,
+      loadAgents: null,
+      writeStdout: () => {},
+    });
+
+  it("GIVEN un workdir sin las variables (ni entorno ni .env.local) WHEN arranca la sesión THEN la primera línea dice cuáles faltan", async () => {
+    const res = await run({}, () => null);
+    expect(res.sections.rama.lines[0]).toMatch(/^⚠ Falta NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY .*\.env\.local/);
+    expect(res.sections.rama.env).toBe(res.sections.rama.lines[0]);
+  });
+
+  it("GIVEN valores en .env.local THEN no avisa y nunca imprime los valores", async () => {
+    const secret = "https://secreto-123.supabase.co";
+    const env = files({ ".env.local": `NEXT_PUBLIC_SUPABASE_URL=${secret}\nexport NEXT_PUBLIC_SUPABASE_ANON_KEY="ey.abc"\n` });
+    const res = await run({}, env);
+    expect(res.sections.rama.env).toBeUndefined();
+    const partial = await run({}, files({ ".env.local": `NEXT_PUBLIC_SUPABASE_URL=${secret}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=\n` }));
+    expect(partial.sections.rama.env).toMatch(/Falta NEXT_PUBLIC_SUPABASE_ANON_KEY \(/);
+    expect(JSON.stringify(partial.sections)).not.toContain(secret);
+  });
+
+  it("GIVEN las variables en el entorno o un proyecto sin required_env THEN no avisa", async () => {
+    const res = await run({ NEXT_PUBLIC_SUPABASE_URL: "u", NEXT_PUBLIC_SUPABASE_ANON_KEY: "k" }, () => null);
+    expect(res.sections.rama.env).toBeUndefined();
+    expect(envWarning(undefined, {}, () => null)).toBeNull();
+    expect(envWarning(required, {}, files({ ".env": "# NEXT_PUBLIC_SUPABASE_URL=x\n" }))).toMatch(/NEXT_PUBLIC_SUPABASE_URL/);
+  });
+
+  it("GIVEN harness/project.json THEN declara las variables que exige npm run build", () => {
+    expect(project.required_env).toEqual(required);
   });
 });
 

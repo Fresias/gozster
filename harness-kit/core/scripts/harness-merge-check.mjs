@@ -557,7 +557,8 @@ export function gh(args, exec = execFileSync, platform = process.platform) {
  */
 export function fetchPrFiles(runGh, prNumber, changedFiles) {
   if (!prNumber) throw new Error("files: missing PR number");
-  const raw = runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${prNumber}/files?per_page=100`]);
+  // GOZS-1143: only `filename` per page (`--jq` runs per page → `[...][...]`); patches made the payload > 1 MB.
+  const raw = runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${prNumber}/files?per_page=100`, "--jq", "map({filename})"]);
   const files = parseJsonArrays(raw).map((f) => ({ path: f.filename }));
   if (!Number.isInteger(changedFiles) || files.length !== changedFiles) {
     throw new Error(`files: paginated API returned ${files.length} file(s) but the PR reports changedFiles=${changedFiles}; refusing to evaluate an incomplete list.`);
