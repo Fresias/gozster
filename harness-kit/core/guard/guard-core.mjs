@@ -2841,7 +2841,7 @@ function evaluateMulticaHelpers(call) {
       return {
         allowed: false,
         ruleId: "multica.prefer-ctx",
-        reason: `Usá \`${MULTICA_CTX} <ISSUE>\`: issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado).`,
+        reason: `Usá \`${MULTICA_CTX} <ISSUE>\` (o \`--batch <ISSUE> <PADRE>\` para varios): issue, hilos acotados e hijos en una sola llamada (en lugar de \`multica issue ${raw[1] === "comment" ? "comment list" : raw[1]}\` por separado). Para comentar: \`node harness-kit/adapters/multica/scripts/multica-post.mjs <ISSUE> --file ./reply.md [--parent <id>] [--status <s>]\`.`,
       };
     }
   }
@@ -2930,7 +2930,7 @@ function evaluatePreferPrStatus(call) {
     return {
       allowed: false,
       ruleId: "gh.prefer-pr-status",
-      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\`: sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
+      reason: `Usá \`node harness-kit/core/scripts/harness-pr-status.mjs ${pos[2] || "<n>"}\` (\`--body\` / \`--files\` para el cuerpo y los archivos): sello, checks, review y merge-check en una sola llamada (en lugar de \`gh pr ${pos[1]}\`).`,
     };
   }
   return null;
