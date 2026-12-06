@@ -23,6 +23,7 @@ import { CMD_MAX, TELEMETRY_SCHEMA, resolveTelemetryDir } from "../guard/telemet
 import {
   filterEvents,
   isExcludedEvent,
+  NON_ACTION_PHASES,
   pairPrePostEvents,
   parseJsonl,
   percentile,
@@ -1036,7 +1037,7 @@ export function analyzeDeep(rawEvents, options = {}) {
   const ex = (s) => (examples ? short(maskText(s, root), 100) : "(oculto)");
 
   // ── filtro reutilizado de harness-telemetry.mjs
-  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e) && e.phase !== "session-start");
+  const nonSynthetic = raw.filter((e) => !isExcludedEvent(e) && !NON_ACTION_PHASES.has(e.phase));
   const excluded = raw.length - nonSynthetic.length;
   const inWindow = filterEvents(raw, { since, until });
   const outOfWindow = nonSynthetic.length - inWindow.length;
