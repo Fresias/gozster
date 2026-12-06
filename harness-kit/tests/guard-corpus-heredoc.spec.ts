@@ -116,18 +116,42 @@ describe("GOZS-795 A4: Corpus de regresión del guard — Heredocs y latencia", 
       expect(median, `corridas: ${runs.map((ms) => ms.toFixed(1)).join(", ")} ms`).toBeLessThan(50);
     });
 
+    // GOZS-1184: un tope absoluto de 200 ms con una sola corrida fría dio 203 ms en CI (#893, runner compartido);
+    // local (warm): 10–23 ms. Ahora se compara contra una referencia lineal de strings/regex sobre la misma
+    // entrada, medida intercalada en la misma corrida: la carga del runner afecta a ambas y se cancela en el cociente.
+    // Topes ≈ 2× el cociente local (ruido local ±20 %); una regresión ×3 del guard los supera en los tres casos.
     const big = "x".repeat(50 * 1024);
-    it.each([
-      ["palabra sin espacios", `gh api repos/o/r/issues/1/comments -f body=${big}`],
-      ["literal entre comillas", `gh api repos/o/r/issues/1/comments -f body='${big}'`],
-      ["con menciones a .claude/projects", `gh api repos/o/r/issues/1/comments -f body=${big}.claude/projects/p/memory/a${big.slice(0, 1024)}`],
-    ])("stripWritableAgentPaths: 50 KB (%s) se evalúa en < 200 ms", (_label, cmd) => {
-      checkGuard(makePayload("echo warm", "cc-bash"), { repoRoot: ctx.nonAuthRepo });
+    const reference = (cmd: string) => {
+      let n = 0;
+      for (let i = 0; i < 20; i++) {
+        n += cmd.replace(/[^\s'"]+/g, (m) => m.toUpperCase()).length;
+        n += cmd.split("").filter((c) => c !== " ").length;
+      }
+      return n;
+    };
+    const timeIt = (fn: () => unknown) => {
       const t0 = performance.now();
-      const res = checkGuard(makePayload(cmd, "cc-bash"), { repoRoot: ctx.nonAuthRepo });
-      const ms = performance.now() - t0;
-      expect(res.allowed).toBe(true);
-      expect(ms).toBeLessThan(200);
+      fn();
+      return performance.now() - t0;
+    };
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? Number.NaN;
+    it.each([
+      ["palabra sin espacios", 2.6, `gh api repos/o/r/issues/1/comments -f body=${big}`],
+      ["literal entre comillas", 1.6, `gh api repos/o/r/issues/1/comments -f body='${big}'`],
+      ["con menciones a .claude/projects", 3.2, `gh api repos/o/r/issues/1/comments -f body=${big}.claude/projects/p/memory/a${big.slice(0, 1024)}`],
+    ])("stripWritableAgentPaths: 50 KB (%s) cuesta < %s× la referencia lineal (mediana de 7)", (_label, maxRatio, cmd) => {
+      const guard = () => checkGuard(makePayload(cmd, "cc-bash"), { repoRoot: ctx.nonAuthRepo });
+      expect(guard().allowed).toBe(true); // calienta el JIT con la misma entrada grande
+      reference(cmd);
+      const guardRuns: number[] = [];
+      const refRuns: number[] = [];
+      for (let k = 0; k < 7; k++) {
+        guardRuns.push(timeIt(guard));
+        refRuns.push(timeIt(() => reference(cmd)));
+      }
+      const ratio = median(guardRuns) / median(refRuns);
+      const detail = `guard ${guardRuns.map((ms) => ms.toFixed(1)).join(", ")} ms | ref ${refRuns.map((ms) => ms.toFixed(1)).join(", ")} ms`;
+      expect(ratio, detail).toBeLessThan(maxRatio);
     });
   });
 });
