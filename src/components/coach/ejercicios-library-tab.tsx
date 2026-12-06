@@ -85,7 +85,6 @@ export function EjerciciosLibraryTab({
   const [grupoMuscular, setGrupoMuscular] = React.useState("Todos");
   const [soloBarra, setSoloBarra] = React.useState(false);
 
-  // Estado del Diálogo Formulario (Crear / Editar)
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingEjercicio, setEditingEjercicio] = React.useState<Ejercicio | null>(null);
 
@@ -99,7 +98,6 @@ export function EjerciciosLibraryTab({
   const [formError, setFormError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  // Estado del Diálogo de Eliminación
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [deletingEjercicio, setDeletingEjercicio] = React.useState<Ejercicio | null>(null);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
@@ -158,7 +156,6 @@ export function EjerciciosLibraryTab({
     return filtrarEjercicios(ejercicios, grupoMuscular, busqueda, soloBarra);
   }, [ejercicios, grupoMuscular, busqueda, soloBarra]);
 
-  // Contar rutinas en las que se usa cada ejercicio
   const conteoUso = React.useMemo(() => {
     const mapa = new Map<string, number>();
     for (const er of ejerciciosEnRutina) {
@@ -229,7 +226,6 @@ export function EjerciciosLibraryTab({
 
     try {
       if (editingEjercicio) {
-        // Actualizar ejercicio existente
         const actualizado: Ejercicio = {
           ...editingEjercicio,
           nombre: nombreTrim,
@@ -266,7 +262,6 @@ export function EjerciciosLibraryTab({
 
         onEjercicioUpdated?.(actualizado);
       } else {
-        // Crear nuevo ejercicio
         const nuevoId = crypto.randomUUID();
         const nuevo: Ejercicio = {
           id: nuevoId,

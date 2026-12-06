@@ -48,7 +48,6 @@ export function WarmupModal({
   const esEstimada = evaluacion ? evaluacion.estado === "estimada" : false;
   const pesoDesdePR = evaluacion?.pesoSugerido ?? null;
 
-  // Estado del peso de trabajo
   const [targetWeight, setTargetWeight] = React.useState<number>(() => {
     if (pesoDesdePR && pesoDesdePR > 0) return pesoDesdePR;
     if (workingWeightKg > 0) return workingWeightKg;

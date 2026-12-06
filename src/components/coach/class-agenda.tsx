@@ -509,7 +509,6 @@ export function ClassAgenda({
     return subscribeToRealtime();
   }, [subscribeToRealtime]);
 
-  // Días de la semana en curso
   const diasSemana = React.useMemo(() => diasDeLaSemana(fechaBase), [fechaBase]);
   const lunesDate = React.useMemo(
     () => new Date(diasSemana[0]?.clave + "T12:00:00-03:00"),
@@ -895,7 +894,6 @@ export function ClassAgenda({
 
   const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
 
-  // Formato cabecera del calendario
   const headerTitulo = React.useMemo(() => {
     if (vista === "mes") {
       return `${MESES[fechaBase.getMonth()]} ${fechaBase.getFullYear()}`;

@@ -109,7 +109,6 @@ export function DataTable<TData>({
     return item[key];
   };
 
-  // Filter
   const filteredData = React.useMemo(() => {
     if (!searchTerm || !searchKey) return data;
     const term = searchTerm.toLowerCase().trim();
@@ -120,7 +119,6 @@ export function DataTable<TData>({
     });
   }, [data, searchTerm, searchKey]);
 
-  // Sort
   const sortedData = React.useMemo(() => {
     if (!sortKey || !sortOrder) return filteredData;
     const col = columns.find((c) => (c.id || c.accessorKey) === sortKey);
@@ -151,7 +149,6 @@ export function DataTable<TData>({
     setPageIndex(0);
   }, [searchTerm, data]);
 
-  // Pagination calculation
   const totalRows = sortedData.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
   const currentPage = Math.min(pageIndex, totalPages - 1);

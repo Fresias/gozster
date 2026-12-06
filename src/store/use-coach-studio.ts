@@ -1385,7 +1385,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         }
       }
 
-      // Ordenar alertas más recientes primero (DESC)
       return alertas.sort(
         (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime(),
       );

@@ -17,7 +17,6 @@ export function Tooltip1RM({ className = "", size = "sm" }: Tooltip1RMProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const containerRef = React.useRef<HTMLSpanElement>(null);
 
-  // Cerrar con Escape o click fuera
   React.useEffect(() => {
     if (!isOpen) return;
 
