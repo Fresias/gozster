@@ -14,8 +14,8 @@
   {
     "id": "read.sensitive",
     "target": "read",
-    "description": "Reading *.pem, *.key or paths in project.json forbidden_reads is forbidden",
-    "message": "Reading key/certificate files (*.pem, *.key) or paths listed in forbidden_reads is forbidden."
+    "description": "Reading *.pem, *.key, user credential stores or paths in project.json forbidden_reads is forbidden",
+    "message": "Reading key/certificate files (*.pem, *.key), user credential stores (~/.ssh, ~/.aws, gh, ~/.supabase, .git-credentials, .netrc) or paths listed in forbidden_reads is forbidden."
   },
   {
     "id": "read.oversize",
@@ -44,6 +44,12 @@
     "message": "Access to .env files is forbidden (may contain secrets). Only .env.example/.sample/.template are allowed."
   },
   {
+    "id": "shell.credential-leak",
+    "target": "shell",
+    "description": "Shell access to user credential stores (~/.ssh, ~/.aws, ~/.gnupg, gh, ~/.supabase, .git-credentials, .netrc) is forbidden",
+    "message": "Access to user credential stores (~/.ssh, ~/.aws, ~/.gnupg, gh, ~/.supabase, .git-credentials, .netrc) is forbidden. Authenticate through the CLI (gh, supabase) without reading its files."
+  },
+  {
     "id": "git.force-push",
     "target": "shell",
     "description": "Destructive or force push is forbidden",
@@ -64,6 +70,12 @@
     "description": "git clean -f is forbidden",
     "pattern": "git(\\s+-C\\s+[^\\s]+)?\\s+clean(\\s+.*)?-[a-zA-Z]*f",
     "message": "git clean -f is forbidden (deletes untracked files)."
+  },
+  {
+    "id": "git.clean-nondry",
+    "target": "shell",
+    "description": "git clean without -n/--dry-run is forbidden",
+    "message": "git clean without -n/--dry-run is forbidden (deletes untracked files). Run `git clean -n` to preview."
   },
   {
     "id": "git.checkout-all",
