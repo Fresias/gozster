@@ -1,4 +1,3 @@
-// <ControlesCargaSerie> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { TriangleAlert } from "@/components/athlete/icons";
 import { campoVacio, fmtAr, parsearPesoDecimal } from "./helpers";

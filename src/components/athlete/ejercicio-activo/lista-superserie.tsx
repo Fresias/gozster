@@ -1,4 +1,3 @@
-// <ListaSuperserie> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Check, Video } from "@/components/athlete/icons";
 import { obtenerRpeExplicitoParaSerie } from "@/components/athlete/use-live-workout";

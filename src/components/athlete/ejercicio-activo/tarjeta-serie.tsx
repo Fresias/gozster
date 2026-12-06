@@ -1,4 +1,3 @@
-// <TarjetaSerie> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Check, History, Pause, Play, TrendingUp } from "@/components/athlete/icons";
 import { formatearCarga, formatearFechaCorta } from "@/lib/historial-ejercicio";

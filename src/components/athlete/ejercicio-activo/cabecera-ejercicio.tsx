@@ -1,4 +1,3 @@
-// <CabeceraEjercicio> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { Check, Timer } from "@/components/athlete/icons";

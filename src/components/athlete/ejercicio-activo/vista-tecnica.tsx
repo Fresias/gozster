@@ -1,4 +1,3 @@
-// <VistaTecnica> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
 import { isWarmup } from "@/lib/serie-tipo";

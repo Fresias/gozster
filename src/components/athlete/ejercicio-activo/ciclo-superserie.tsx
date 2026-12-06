@@ -1,4 +1,3 @@
-// <CicloSuperserie> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Check, TriangleAlert } from "@/components/athlete/icons";
 import { resolverDescansoRondaSuperserie } from "./helpers";

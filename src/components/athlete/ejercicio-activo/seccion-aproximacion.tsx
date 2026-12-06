@@ -1,4 +1,3 @@
-// <SeccionAproximacion> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Check } from "@/components/athlete/icons";
 import { fmtAr } from "./helpers";

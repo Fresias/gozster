@@ -1,4 +1,3 @@
-// <HojaEjercicio> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { AthleteSheet } from "@/components/athlete/athlete-sheet";
 import { fmtAr, PASOS_RPE } from "./helpers";

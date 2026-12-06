@@ -1,4 +1,3 @@
-// <CabeceraEntreno> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { ArrowLeft, ClipboardList, TriangleAlert, Video } from "@/components/athlete/icons";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
