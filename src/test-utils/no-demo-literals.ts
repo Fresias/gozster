@@ -47,9 +47,7 @@ export function assertNoDemoLiteralsInLiveMode(
   }
 }
 
-// ---------------------------------------------------------------------------
 // Lightweight DOM + React Test Renderer (Testing Library compatible in Node)
-// ---------------------------------------------------------------------------
 
 function escapeHtml(str: string): string {
   return str
@@ -459,9 +457,7 @@ export function createDomContainer(htmlOrText: string): HTMLElement {
   return container as unknown as HTMLElement;
 }
 
-// ---------------------------------------------------------------------------
 // Stateful React Tree Evaluator with Hook Dispatcher
-// ---------------------------------------------------------------------------
 
 interface HookSlot {
   type: string;
