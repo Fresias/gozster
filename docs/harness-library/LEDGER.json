@@ -761,6 +761,36 @@
         }
       },
       "notes": "Cierre GOZS-978 (L-002 / 15). Ventana after medida 2026-11-24T18:18:00Z → 2026-11-30T05:07:01Z (5 d 10 h 49 min 01 s = 5,45 días; cierre anticipado de ~1,5 días respecto de 2026-12-01T18:18:00Z, encadenado tras GOZS-971 por decisión de Gabriel). window.durationDays = 7 corresponde a la ventana before (invariante GOZS-767); la duración real de after está en window.after.durationDays. Hipótesis parcialmente confirmada: llamadas antes de la 1ª edición −30,8 % AGY y −37,5 % CC (meta −20 %, cumplida); llamadas por sesión −23,2 % AGY (cumplida) pero −6,0 % CC con --exclude-kind search (meta −15 %, no alcanzada). Bloqueos comparables C4 1,21 → 0,41 por sesión. Retrocesos: llamadas a Multica por sesión 5,35 → 7,18, remediate.cwd-lost 35 → 70, lecturas Bash de CC 854 → 884, TTFE AGY +10,1 %. Excepciones registradas en ventana: #665 (GOZS-809, hotfix heredoc del guard) y #700 (GOZS-869, solo consolidación de lecciones; impacto nulo). Respaldo del events.jsonl fuera del clon (sha256 0a2efcb9…7bee4b). Detalle y candidatos L-003 en EXPERIENCE-L-002.md."
+    },
+    {
+      "id": "L-003",
+      "title": "Eficiencia, verificación mecánica y memoria del arnés, medido contra L-002 (GOZS-985 / GOZS-1124)",
+      "status": "running",
+      "hypothesis": "Con el arnés de L-003 (SessionStart después del checkout, reglas de eficiencia en enforce, gate más rápido, guard con FPs corregidos) el gate baja a p90 < 300 s y la fricción del guard se mantiene acotada (C4 total ≤ 1,5; C4 núcleo ≤ 0,40) sin empeorar cbfe ni TTFE de Antigravity respecto de L-002.",
+      "start_condition": "7 días corridos desde 2026-12-07T00:00:00Z (21:00 ART del 06-dic), con L-003-targets.json registrado antes del inicio en el PR de GOZS-1133 y ambos instaladores (claude-code y antigravity) reinstalados desde main (f76d6ac4) con --check en código 0 en DESKTOP-S4P202B. Arnés congelado (harness/, harness-kit/, hooks y briefs) hasta after.start + 7 d, impuesto por harness-merge-check (GOZS-1138); excepciones solo con label harness-exception y línea `exception:` en el PR, a copiar en caveat al cierre.",
+      "caveat": "Los modelos de los agentes pueden cambiar durante la ventana (decisión de Gabriel, GOZS-1146): cada cambio se registra en GOZS-1163 y el reporte separa métricas por runtime y modelo. c4_core, proxy de tokens y recuperación de reglas promovidas no tienen ruta en deep-dive.json: se calculan al cierre con los scripts de GOZS-1150 (offlineBaselines). C4 excluye las reglas nuevas de L-003 (excluded.newRules). Medición con --min-schema 3.",
+      "experience": "EXPERIENCE-L-003.md",
+      "targets": "L-003-targets.json",
+      "window": {
+        "durationDays": 7,
+        "before": {
+          "start": "2026-11-24T18:18:00Z",
+          "end": "2026-11-30T05:07:01Z",
+          "durationDays": 5.45,
+          "durationHours": 130.82,
+          "plannedEnd": "2026-12-01T18:18:00Z"
+        },
+        "after": {
+          "start": "2026-12-07T00:00:00Z",
+          "end": null,
+          "plannedEnd": "2026-12-14T00:00:00Z"
+        }
+      },
+      "metrics": {
+        "before": "L-002 (ver entrada L-002 y líneas base v2.2 de GOZS-1150/GOZS-1169)",
+        "after": null
+      },
+      "notes": "Apertura en GOZS-1133. Épicos GOZS-985 (implementación) y GOZS-1124 (arreglos previos a la ventana). Pase develop → main previo: GOZS-1147 (v1.1.0-prod)."
     }
   ]
 }
