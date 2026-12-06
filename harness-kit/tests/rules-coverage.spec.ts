@@ -446,6 +446,13 @@ describe("GOZS-1166: rutas de credenciales del usuario (~/.ssh, gh, supabase, aw
       "echo $(< ~/.config/gh/hosts.yml)",
       "read line < ~/.config/gh/hosts.yml",
       "echo $(< ~/_netrc)",
+      // QA #891: segmento `.\`, `./` o `.` final en rutas de Windows
+      "Get-Content $env:USERPROFILE\\.ssh\\.\\id_ed25519",
+      "type C:\\Users\\u\\.ssh\\.\\id_rsa",
+      "Get-Content %USERPROFILE%\\.aws\\.\\credentials",
+      "type %USERPROFILE%\\.supabase\\.\\access-token",
+      "type %USERPROFILE%\\.supabase\\./access-token",
+      "ls C:\\Users\\u\\.ssh\\.",
     ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).toBe("shell.credential-leak");
     }
@@ -489,6 +496,10 @@ describe("GOZS-1160: git.clean-nondry bloquea todo git clean que no sea dry-run"
       "(git clean -d)",
       // GOZS-1175: respetar las comillas no abre bypass (bash -c se reevalúa)
       'bash -c "git clean -d"',
+      // QA #891: continuación de línea
+      "git clean \\\n-d",
+      "git clean \\\n -d",
+      "git \\\nclean -d",
     ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).toBe("git.clean-nondry");
     }
