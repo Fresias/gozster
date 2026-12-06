@@ -151,7 +151,6 @@ export const crearSliceSyncTimer = (set: AthleteSet, get: AthleteGet) =>
         vencido.catch(() => undefined);
 
         try {
-          // Guardar registro_sesiones en Supabase
           const filaSesion = {
             id: session.id,
             alumno_id: studentId,

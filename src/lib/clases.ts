@@ -334,7 +334,6 @@ export function detectarSolapes(
   const resultado = new Map<string, InfoSolape>();
   if (clases.length === 0) return resultado;
 
-  // Agrupar por clave de día
   const porDia = new Map<string, typeof clases>();
   for (const c of clases) {
     const dia = claveDia(c.inicio);
@@ -344,7 +343,6 @@ export function detectarSolapes(
   }
 
   for (const lista of porDia.values()) {
-    // Ordenar por inicio ascendente
     const ordenadas = [...lista].sort(
       (a, b) => new Date(a.inicio).getTime() - new Date(b.inicio).getTime(),
     );

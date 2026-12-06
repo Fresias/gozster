@@ -40,7 +40,6 @@ export function Dialog({
       }
       onOpenChange?.(next);
       if (!next && triggerRef.current) {
-        // Return focus to trigger element when closed
         triggerRef.current.focus();
       }
     },

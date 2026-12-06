@@ -53,14 +53,12 @@ export function IslaTimelineRibbon({
   canMoveLeft,
   canMoveRight,
 }: IslaTimelineRibbonProps) {
-  // Orden cronológico de las sesiones
   const sortedSessions = React.useMemo(() => {
     return [...historialCargas].sort(
       (a, b) => new Date(a.sesion.fecha).getTime() - new Date(b.sesion.fecha).getTime()
     );
   }, [historialCargas]);
 
-  // Frecuencia semanal estimada
   const frecuenciaSemanal = React.useMemo(() => {
     if (sortedSessions.length < 2) return null;
     const first = sortedSessions[0];

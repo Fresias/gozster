@@ -20,8 +20,8 @@ const DESCANSO_DEFAULT_SEGUNDOS = 90;
 
 /**
  * Duración estimada (min, múltiplo de 5) de un día: por ejercicio `series × 35 s` +
- * `(series − 1) × descanso` + 60 s de transición. Sin detalle de ejercicios devuelve `fallbackPorEjercicio`
- * minutos por ejercicio (o 0 si tampoco hay cantidad).
+ * `(series − 1) × descanso` + 60 s de transición. Sin detalle de ejercicios estima 8 min por ejercicio según
+ * `fallbackCantidad` (o 0 si tampoco hay cantidad).
  */
 export function estimarDuracionDiaMinutos(
   ejercicios: EjercicioDuracion[] | null | undefined,
@@ -160,7 +160,6 @@ export function calcularEstadosDias({
     };
   }
 
-  // Filtrar sesiones válidas de esta semana
   const sesionesValidas = sesionesSemana.filter((s) =>
     esFechaEnSemanaActual(s.fecha, fechaReferencia)
   );

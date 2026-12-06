@@ -125,7 +125,6 @@ export function evaluarDatosAproximacion(
   const pesoBase = Math.max(ultimoPRKg ?? 0, mejorE1RMKg ?? 0);
   const pesoSugerido = redondearA2_5(pesoBase, PESO_BARRA_DEFAULT);
 
-  // Conteo de fechas distintas de sesión
   const fechas = new Set(
     marcas.frontera
       .filter((p) => p.peso_kg > 0 && p.reps_hechas >= 1)
