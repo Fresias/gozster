@@ -97,7 +97,6 @@ export function obtenerVigenciaPlanes(
 ): PlanVigencia[] {
   if (!historial || historial.length === 0) return [];
 
-  // Orden cronológico (más vieja primero)
   const cronologico = [...historial].sort(
     (a, b) =>
       new Date(a.sesion.fecha).getTime() - new Date(b.sesion.fecha).getTime(),
@@ -338,7 +337,6 @@ export function calcularPuntosGrafico(
     }
   });
 
-  // Orden cronológico (más vieja a más nueva)
   sesionesConEjercicio.sort(
     (a, b) =>
       new Date(a.entry.sesion.fecha).getTime() -
@@ -375,7 +373,6 @@ export function calcularPuntosGrafico(
     };
   }
 
-  // Obtener valor de cada sesión
   const valoresSesion: number[] = ultimasSesiones.map(({ seriesValidas }) => {
     if (aPesoCorporal) {
       return Math.max(...seriesValidas.map((s) => s.reps_hechas ?? 0));
@@ -411,7 +408,6 @@ export function calcularPuntosGrafico(
   const polylinePoints =
     N > 1 ? puntos.map((p) => `${p.x},${p.y}`).join(" ") : "";
 
-  // Marcas de cambio de plan sobre el gráfico
   const marcas: MarcaGrafico[] = [];
   const etiquetaPrimerPlan = obtenerNombrePlan(ultimasSesiones[0]!.entry.plan);
   let primerPlanOculto = false;

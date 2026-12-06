@@ -46,7 +46,6 @@ export function CriticalAlertsInbox({
     setIsLoading(false);
   }, []);
 
-  // Contadores por estado
   const countPendientes = alerts.filter((a) => (a.estado || "PENDIENTE") === "PENDIENTE").length;
   const countAtendidos = alerts.filter((a) => a.estado === "ATENDIDO").length;
   const countCerrados = alerts.filter((a) => a.estado === "CERRADO" || a.estado === "RESUELTO").length;

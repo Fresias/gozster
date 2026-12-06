@@ -2,7 +2,6 @@ import * as React from "react";
 
 /**
  * Lista canónica de literales de ejemplo / fallback prohibidos en modo en vivo (FIX-08).
- * Referencia: docs/ux-ui-review/07-revision-implementacion.md §3 P0-1, P0-2 y §8 FIX-08.
  */
 export const FORBIDDEN_DEMO_LITERALS = [
   "28 oct: agarre neutro",
@@ -975,12 +974,10 @@ export function render(ui: React.ReactElement): RenderResult {
         const { type, props = {} } = node;
         const keyPart = node.key != null ? String(node.key) : "";
 
-        // Fragment
         if (type === React.Fragment || type === Symbol.for("react.fragment")) {
           return renderNode(props.children, `${path}/frag:${keyPart}`);
         }
 
-        // Function component
         if (typeof type === "function") {
           const compName = type.displayName || type.name || "Component";
           const compPath = `${path}/${compName}:${keyPart}`;
@@ -990,12 +987,10 @@ export function render(ui: React.ReactElement): RenderResult {
 
         // Object types (Context, Provider, Consumer, forwardRef, memo)
         if (typeof type === "object" && type !== null) {
-          // React.memo
           if ("type" in type && type.$$typeof === Symbol.for("react.memo")) {
             return renderNode({ ...node, type: type.type }, `${path}/memo:${keyPart}`);
           }
 
-          // React.forwardRef
           if (typeof type.render === "function") {
             const compName = type.displayName || type.render.name || "ForwardRef";
             const compPath = `${path}/${compName}:${keyPart}`;
@@ -1006,7 +1001,6 @@ export function render(ui: React.ReactElement): RenderResult {
             return renderNode(rendered, compPath);
           }
 
-          // Context Consumer
           if (type.$$typeof === Symbol.for("react.consumer") && "_context" in type) {
             const ctx = type._context;
             const childFn = props.children;

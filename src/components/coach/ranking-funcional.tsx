@@ -174,19 +174,16 @@ export function RankingFuncional({
     }
   }, [activeEjercicioId, ejercicioIdSeleccionado, setEjercicioId]);
 
-  // Cargar datos si hay clase seleccionada
   React.useEffect(() => {
     if (activeClaseId) {
       cargarPrsClase(activeClaseId, activeEjercicioId ?? undefined);
     }
   }, [activeClaseId, activeEjercicioId, cargarPrsClase]);
 
-  // Clase activa
   const claseActiva = React.useMemo(() => {
     return listaClases.find((c) => c.id === activeClaseId) ?? listaClases[0] ?? null;
   }, [listaClases, activeClaseId]);
 
-  // Ejercicio activo
   const ejercicioActivo = React.useMemo(() => {
     return (
       listaEjercicios.find((e) => e.id === activeEjercicioId) ??
@@ -205,7 +202,6 @@ export function RankingFuncional({
     return [];
   }, [reservasDisponibles, agendaReservas]);
 
-  // Participantes anotados en la clase seleccionada
   const participantes = React.useMemo(() => {
     if (!activeClaseId) return [];
     return reservasClase.filter(
@@ -219,7 +215,6 @@ export function RankingFuncional({
     return todosAlumnos.filter((a) => !idsEnClase.has(a.id));
   }, [todosAlumnos, participantes]);
 
-  // Estado local para agregar alumno
   const [alumnoAnotarId, setAlumnoAnotarId] = React.useState<string>("");
   const [agregandoAlumno, setAgregandoAlumno] = React.useState<boolean>(false);
 
@@ -323,7 +318,6 @@ export function RankingFuncional({
     }
   };
 
-  // Manejo de agregar participante a la clase
   const handleAgregarParticipante = async () => {
     if (!activeClaseId || !alumnoAnotarId) return;
     setAgregandoAlumno(true);
@@ -332,7 +326,6 @@ export function RankingFuncional({
     setAgregandoAlumno(false);
   };
 
-  // Cálculo del ranking relativo
   const ranking: ResultadoRanking = React.useMemo(() => {
     if (!activeClaseId || !activeEjercicioId) {
       return { hombres: [], mujeres: [], sinClasificar: [] };
@@ -345,7 +338,6 @@ export function RankingFuncional({
     });
   }, [activeClaseId, activeEjercicioId, calcularRanking, todosAlumnos, participantes, prs, perfilesActualizados]);
 
-  // Conteo de participantes con récord cargado
   const participantesConRecord = React.useMemo(() => {
     if (!activeClaseId || !activeEjercicioId) return 0;
     const idsConPr = new Set(
@@ -730,7 +722,6 @@ export function RankingFuncional({
                         sexo: alumno?.sexo ?? "M",
                       };
 
-                      // Determinar estado de guardado
                       const estaGuardado =
                         filasGuardadasLocal[part.alumno_id] ||
                         Boolean(

@@ -2,7 +2,6 @@ import type { MedioPago } from '@/types/database.types';
 
 /**
  * Mapeo canónico de medios de pago en DB (public.pagos.medio_pago) a etiquetas visibles en UI.
- * Definición oficial: docs/ux-ui-review/09-respuesta-pm.md (P10).
  */
 export const MEDIO_PAGO_LABEL: Record<MedioPago, string> = {
   TRANSFERENCIA: 'Transferencia',

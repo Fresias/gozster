@@ -664,7 +664,6 @@ export function CoachStudioView({
         ).length,
       };
 
-  // Students requiring routine
   const alumnosSinPlan = alumnos.filter((a) => {
     if (a.rol !== "ALUMNO") return false;
     const isActiva = a.estado_membresia === "ACTIVA";
@@ -673,7 +672,6 @@ export function CoachStudioView({
     return !planActivo;
   });
 
-  // Filtering students
   const filteredAlumnos = alumnos.filter((a) => {
     const planActivo =
       planes.find((p) => p.alumno_id === a.id && p.estado === "ACTIVO") ??
@@ -723,7 +721,6 @@ export function CoachStudioView({
     return matchQuery && matchPayment && matchSinEntrenar && matchActividad;
   });
 
-  // Pagination calculation
   const totalPages = Math.ceil(filteredAlumnos.length / itemsPerPage) || 1;
   const paginatedAlumnos = filteredAlumnos.slice(
     (currentPage - 1) * itemsPerPage,

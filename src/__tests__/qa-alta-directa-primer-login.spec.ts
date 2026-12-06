@@ -28,9 +28,6 @@ import {
 
 vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
 
-// ----------------------------------------------------------------------------
-// Fixtures compartidos
-// ----------------------------------------------------------------------------
 const COACH_A = "00000000-0000-0000-0000-00000000c0a1";
 const COACH_B = "00000000-0000-0000-0000-00000000c0b2";
 const ADMIN = "00000000-0000-0000-0000-0000000ad301";
@@ -69,9 +66,6 @@ async function flag(id: string): Promise<boolean> {
   return r.rows[0]!.f;
 }
 
-// ----------------------------------------------------------------------------
-// Doble del handler (mismas dependencias inyectables que la Edge Function real)
-// ----------------------------------------------------------------------------
 const NUEVO_ID = "00000000-0000-0000-0000-0000000a2002";
 const TOKENS: Record<string, string> = {
   "tok-coachA": COACH_A,
@@ -128,9 +122,6 @@ function req(url: string) {
   return new NextRequest(`https://gozster.com${url}`);
 }
 
-// ============================================================================
-// SETUP: migra un Postgres real con todas las migraciones del repo
-// ============================================================================
 beforeAll(async () => {
   db = await crearDbMigrada();
   await db.exec(SEED);

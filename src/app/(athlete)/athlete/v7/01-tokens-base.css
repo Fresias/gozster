@@ -1,5 +1,4 @@
-/* Athlete App v7 — Sistema visual aislado bajo .theme-athlete[data-v7]
-   Fuente: docs/athlete-v7/01-sistema-visual.md y docs/athlete-v7/referencia/athlete-v7.html */
+/* Athlete App v7 — Sistema visual aislado bajo .theme-athlete[data-v7] */
 
 body:has(.theme-athlete[data-v7]) {
   --background: 0 0% 98%;

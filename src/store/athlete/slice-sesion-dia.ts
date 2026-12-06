@@ -140,6 +140,8 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
         set({ toastSesion: { mensaje: SIN_ALUMNO_ID_MSG, tipo: "neutral" } });
         return;
       }
+      // El motivo y el día sugerido solo valen para el día que el alumno eligió en lugar del sugerido;
+      // si no, se filtrarían a la sesión de otro día (GOZS-1059, lección en harness/experience).
       const esCambioParaEsteDia =
         state.diaElegidoHoyId === diaId ||
         (state.diaElegidoHoyId === null &&

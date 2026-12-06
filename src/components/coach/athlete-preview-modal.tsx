@@ -56,7 +56,6 @@ export function AthletePreviewModal({
     );
   }, [alumno, dataset.planes]);
 
-  // Días del plan ordenados
   const dias: DiaRutina[] = React.useMemo(() => {
     if (!plan) return [];
     return dataset.dias

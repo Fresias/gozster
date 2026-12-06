@@ -21,9 +21,6 @@ import type {
   PlanEntrenamiento,
 } from '@/types/database.types';
 
-// ============================================================================
-// Dominio y Simulación de Métricas de Retención y Sobrecarga para QA
-// ============================================================================
 
 export interface MetricasRetencionQA {
   cantActivas: number;
@@ -301,14 +298,8 @@ export function simulateDetectarSobrecargaProgresiva(params: {
   );
 }
 
-// ============================================================================
-// SUITE DE PRUEBAS VITEST - QA SPRINT 3 (ISSUE #20)
-// ============================================================================
 
 describe('Suite de Auditoría QA Sprint 3: RLS Chat Staff, Retención y Alertas de Sobrecarga', () => {
-  // --------------------------------------------------------------------------
-  // 1. Verificación Matemática Estricta de Fórmulas de Fuerza (1RM & Tonelaje)
-  // --------------------------------------------------------------------------
   describe('1. Verificación Matemática Estricta de Métricas de Fuerza', () => {
     it('calcula 1RM Epley y Brzycki con precisión matemática ante cargas reales', () => {
       // Benchmark 1: 100 kg x 10 reps
@@ -377,9 +368,6 @@ describe('Suite de Auditoría QA Sprint 3: RLS Chat Staff, Retención y Alertas 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 2. Aislamiento de Datos y Políticas RLS en Mensajería Staff (1:N)
-  // --------------------------------------------------------------------------
   describe('2. Aislamiento de Datos y Políticas RLS en Mensajería Staff (1:N)', () => {
     const alumno1: Perfil = {
       id: 'alumno-uuid-01',
@@ -694,9 +682,6 @@ describe('Suite de Auditoría QA Sprint 3: RLS Chat Staff, Retención y Alertas 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 3. Exactitud Matemática de Métricas de Retención (cantActivas, Churn, RPC)
-  // --------------------------------------------------------------------------
   describe('3. Exactitud Matemática de Métricas de Retención', () => {
     const coach1 = 'coach-1-id';
     const coach2 = 'coach-2-id';
@@ -886,9 +871,6 @@ describe('Suite de Auditoría QA Sprint 3: RLS Chat Staff, Retención y Alertas 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 4. Fidelidad en la Detección de Sobrecarga Progresiva y Alertas de 1RM
-  // --------------------------------------------------------------------------
   describe('4. Detección de Sobrecarga Progresiva y Alertas de 1RM', () => {
     const alumnoId = 'atleta-sobrecarga-01';
     const ejercicioSentadillaId = 'ej-sentadilla-uuid';

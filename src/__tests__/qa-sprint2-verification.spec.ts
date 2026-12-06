@@ -7,9 +7,6 @@ import {
   type VolumeBlock,
 } from '@/lib/strength-metrics';
 
-// ============================================================================
-// Tipos e Interfaces de Dominio para Validación QA de Sprint 2
-// ============================================================================
 
 export type EstadoMembresiaQA =
   | 'ACTIVA'
@@ -80,9 +77,6 @@ export interface EntrenadorAlumnoQA {
   updated_at: string;
 }
 
-// ============================================================================
-// Funciones de Lógica de Negocio y Simulación Matemática para QA
-// ============================================================================
 
 /**
  * Validador de política RLS para visualización de ejercicios de rutina:
@@ -271,14 +265,8 @@ export class BackgroundResilientTimer {
   }
 }
 
-// ============================================================================
-// SUITE QA OFICIAL: Sprint 2 (GOZSter Verification)
-// ============================================================================
 
 describe('GOZSter Sprint 2 QA Suite - Paywall, Clonación, Timers y Métricas (#12)', () => {
-  // --------------------------------------------------------------------------
-  // 1. Criterio Gherkin: Paywall de Suscripción y Ciclo de Vida del Alumno
-  // --------------------------------------------------------------------------
   describe('Criterio 1: Lógica de Paywall (EXPIRED_PAYMENT_PENDING vs ACTIVE) y Multi-Coach', () => {
     const alumnoId = 'alumno-uuid-001';
     const coachPrincipalId = 'coach-uuid-principal';
@@ -400,9 +388,6 @@ describe('GOZSter Sprint 2 QA Suite - Paywall, Clonación, Timers y Métricas (#
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 2. Criterio Gherkin: Integridad Estructural y Jerárquica de la Clonación
-  // --------------------------------------------------------------------------
   describe('Criterio 2: Integridad de Clonación de Rutinas y Preservación de Superseries', () => {
     const planBase: PlanEntrenamientoQA = {
       id: 'plan-fuerza-001',
@@ -572,9 +557,6 @@ describe('GOZSter Sprint 2 QA Suite - Paywall, Clonación, Timers y Métricas (#
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 3. Criterio Gherkin: Precisión del Cronómetro ante Suspensión y Background
-  // --------------------------------------------------------------------------
   describe('Criterio 3: Precisión Temporal del Cronómetro (Delta de Timestamps vs Throttling)', () => {
     it('demuestra la falla del modelo ingenuo (tick -= 1) ante suspensión de pestaña', () => {
       // Simulación de modelo ingenuo: cada tick resta 1s
@@ -658,9 +640,6 @@ describe('GOZSter Sprint 2 QA Suite - Paywall, Clonación, Timers y Métricas (#
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 4. Criterio: Verificación Matemática Estricta de Fórmulas de Fuerza
-  // --------------------------------------------------------------------------
   describe('Criterio 4: Verificación Matemática Estricta de 1RM y Tonelaje Semanal', () => {
     describe('Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)', () => {
       it('calcula 1RM para combinaciones de competición y fuerza estándar', () => {

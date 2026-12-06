@@ -414,7 +414,6 @@ export function CobrosPanel({
   const [optimisticAlumnosAlDiaDelta, setOptimisticAlumnosAlDiaDelta] = React.useState(0);
   const [optimisticAlumnosMorososDelta, setOptimisticAlumnosMorososDelta] = React.useState(0);
 
-  // Modal recibo
   const reciboDialogRef = React.useRef<HTMLDialogElement>(null);
 
   // Modal KPI Anual (Enero a Diciembre y desagregado por actividad)
@@ -626,7 +625,6 @@ export function CobrosPanel({
         if (!tieneDesc) return false;
       }
 
-      // Filtro de búsqueda
       if (busqueda.trim()) {
         const query = busqueda.toLowerCase().trim();
         const coincideNombre = c.alumnoNombre.toLowerCase().includes(query);

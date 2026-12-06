@@ -94,7 +94,6 @@ interface ChatStoreState {
   /** Error humano de la última sincronización (no se persiste). */
   chatSyncError: string | null;
 
-  // Actions
   setAthleteChatOpen: (open: boolean) => void;
   setActiveCoachSender: (sender: ChatSender) => void;
   setSelectedAlumnoId: (alumnoId: string | null) => void;

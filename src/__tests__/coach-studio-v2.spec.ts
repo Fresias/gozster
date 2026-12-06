@@ -132,9 +132,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     vi.restoreAllMocks();
   });
 
-  // ==========================================================================
-  // 1. SEMÁFOROS TEMPORALES Y DE ESTADO
-  // ==========================================================================
   describe("1. Lógica y Umbrales de Semáforos Temporales M3", () => {
     const baseNow = new Date("2026-10-17T12:00:00Z");
 
@@ -238,9 +235,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 2. ERGONOMÍA TÁCTIL MATERIAL DESIGN 3 Y RESPONSIVE
-  // ==========================================================================
   describe("2. Verificación de Ergonomía Táctil M3 y Responsive", () => {
     it("comprueba que los botones interactivos de acción rápida cumplan con touch target ≥ 48px", () => {
       // En CoachStudioView: botones de WhatsApp y Quick Swap
@@ -267,9 +261,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 3. SEMÁFOROS PUROS M3 Y AUSENCIA DE TEXTO REDUNDANTE
-  // ==========================================================================
   describe("3. Semáforos Puros M3 y Ausencia de Texto Redundante", () => {
     it("comprueba que las columnas de Cuota, Vigencia y Actividad utilicen dots/pills de color puros", () => {
       // Cuota: badge con palabra + color y role='status' (regla "estado = palabra + color")
@@ -298,9 +289,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 4. PODA RADICAL DE BLOATWARE (KARPATHY & PONYTAIL)
-  // ==========================================================================
   describe("4. Poda Radical de Bloatware (Karpathy & Ponytail)", () => {
     it("la tabla principal no muestra columnas pesadas de Vol. Semanal ni 1RM", () => {
       expect(viewContent).not.toContain("Vol. Semanal [kg]");
@@ -328,9 +316,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 5. TEMPLATES ARGENTINOS DE WHATSAPP (SIN SIGNOS DE APERTURA "¡")
-  // ==========================================================================
   describe("5. Templates Argentinos de WhatsApp (wa.me sin '¡')", () => {
     it("genera URL de cuota con formato argentino sin signo de apertura '¡'", () => {
       const { url, message } = generateWhatsAppArgentinoUrl({
@@ -376,9 +361,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 6. QUICK SWAP Y PERSISTENCIA RELACIONAL EN SUPABASE
-  // ==========================================================================
   describe("6. Quick Swap y Esquema Relacional de Alertas en Supabase", () => {
     it("la migración SQL define alertas_entrenador con foreign keys y enum checks", () => {
       expect(migrationSql).toContain("CREATE TABLE IF NOT EXISTS public.alertas_entrenador");
@@ -425,9 +407,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 7. VERIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (MANDATO QA)
-  // ==========================================================================
   describe("7. Verificación Matemática Estricta de Fórmulas de Fuerza", () => {
     describe("Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula con rigor algebraico el 1RM para cargas habituales", () => {
@@ -498,9 +477,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
   });
 
-  // ==========================================================================
-  // 8. ROBUSTEZ OFFLINE-FIRST
-  // ==========================================================================
   describe("8. Robustez Offline-First y Manejo de Cola de Eventos", () => {
     it("encola eventos con idempotencia ante pérdida de conexión y sincroniza al reconectar", () => {
       const offlineStore = useOfflineQueueStore.getState();

@@ -95,7 +95,7 @@ export interface RestTimerState {
 /**
  * Fuente única de verdad para visibilidad del panel de descanso (.a-restbar y .a-has-rest):
  * visible mientras corre/está pausado o en fase `done` (0:00 con totalSeconds > 0 tras tickTimer).
- * `stopTimer()`, `volverAlInicio()`, `seleccionarDia()` y `resetSessionToDefaults()` dejan totalSeconds = 0.
+ * `stopTimer()`, `volverAlInicio()`, `loadStudentSession()` (la que usa `empezarDia()`) y `resetSessionToDefaults()` dejan totalSeconds = 0.
  */
 export function esDescansoVisible(
   restTimer: Pick<RestTimerState, "isActive" | "secondsRemaining" | "totalSeconds">,
@@ -181,7 +181,6 @@ export interface AthleteStoreState {
   nombrePreferido: string | null;
   nombrePreferidoPendiente: string | null | undefined;
 
-  // Actions
   guardarNombrePreferido: (
     nombre: string | null,
   ) => Promise<{ success: boolean; offline?: boolean; error?: string }>;
