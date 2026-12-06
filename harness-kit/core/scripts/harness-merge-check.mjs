@@ -21,6 +21,46 @@ export function isHarnessPath(rel) {
   return /^(harness|harness-kit|\.github|\.claude|\.agents|\.gemini|\.opencode)\//.test(p) || /^(AGENTS|CLAUDE)\.md$/.test(p);
 }
 
+/** GOZS-1165: approvals per risk level. owner = GitHub review APPROVED by authorizers.owner; agents = reviews whose body starts with APPROVED. */
+export const RISK_APPROVALS = { low: { owner: false, agents: 1 }, medium: { owner: true, agents: 1 }, high: { owner: true, agents: 2 } };
+const RISK_ORDER = ["low", "medium", "high"];
+
+/** Risk level from changed paths (highest wins); a `risk:<level>` label can raise it, never lower it. */
+export function classifyRisk(files, labels, risk) {
+  const re = (list) => (list || []).map((s) => new RegExp(s));
+  const [ignore, low, high] = [re(risk.ignore), re(risk.low), re(risk.high)];
+  const paths = files.map((f) => String(f).replace(/\\/g, "/")).filter((p) => !ignore.some((r) => r.test(p)));
+  let level = paths.some((p) => high.some((r) => r.test(p))) ? "high" : paths.every((p) => low.some((r) => r.test(p))) ? "low" : "medium";
+  for (const l of labels || []) {
+    const m = /^risk:(low|medium|high)$/.exec(l);
+    if (m && RISK_ORDER.indexOf(m[1]) > RISK_ORDER.indexOf(level)) level = m[1];
+  }
+  return level;
+}
+
+/**
+ * Approvals from PR reviews in order; a later CHANGES_REQUESTED resets them (owner by state, agents by body).
+ * Only reviews on `head` count (a push revokes them, like harness-authorized); dismissed/pending agent reviews never count.
+ */
+export function countApprovals(reviews, owner, head = null) {
+  let ownerApproved = false;
+  let agents = 0;
+  const ownerLc = String(owner || "").toLowerCase();
+  for (const r of reviews || []) {
+    const commit = r.commit_id ?? r.commit?.oid ?? null;
+    if (head && commit !== head) continue;
+    const login = String(r.user?.login ?? r.author?.login ?? "").toLowerCase();
+    const body = String(r.body || "").trimStart();
+    if (ownerLc && login === ownerLc) {
+      if (r.state === "APPROVED") ownerApproved = true;
+      else if (r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED") ownerApproved = false;
+    } else if (r.state === "DISMISSED" || r.state === "PENDING") continue;
+    else if (/^APPROVED\b/.test(body)) agents++;
+    else if (/^CHANGES_REQUESTED\b/.test(body)) agents = 0;
+  }
+  return { ownerApproved, agents };
+}
+
 /** Issue id from a branch `<type>/<n>-slug` and the project prefix. */
 export function issueFromBranch(branch, prefix) {
   const m = String(branch || "").match(/^[a-z]+\/(\d+)-/);
@@ -508,7 +548,17 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     }
   }
 
-  return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, errors, warnings };
+  // 4. GOZS-1165: review según riesgo. Promoción y sync se rigen por el pase develop → main.
+  let risk = null;
+  if (project.risk && !isSync && !isPromotion) {
+    risk = classifyRisk(files, labels, project.risk);
+    const need = RISK_APPROVALS[risk];
+    const got = countApprovals(pr.reviews, project.authorizers?.owner, pr.headRefOid || null);
+    if (got.agents < need.agents) errors.push(`risk: nivel ${risk} requiere ${need.agents} review(s) APPROVED de agentes${need.agents > 1 ? " (@qa-eng + qa-eng-claude)" : " (@qa-eng)"}; hay ${got.agents}.`);
+    if (need.owner && !got.ownerApproved) errors.push(`risk: nivel ${risk} requiere la aprobación de @${project.authorizers?.owner} en GitHub.`);
+  }
+
+  return { mergeable: errors.length === 0, issue, harness_files: harnessFiles, authorized_by, delegated_by, risk, errors, warnings };
 }
 
 /** GOZS-1138: open measurement window = after.start <= now < start + durationDays, no closed_at. */
@@ -767,8 +817,9 @@ export function main(argv, deps = {}) {
 
     const baseLessonText = readBaseLessonFromGit(root, baseRef, issue);
     const evalResult = evaluateMerge({ pr: mockPr, project, lessonText: localLessonText, baseLessonText, probeReports: localProbeReports });
+    // risk: los reviews llegan después de abrir el PR (GOZS-1165).
     const ppcErrors = evalResult.errors.filter(
-      (e) => !e.startsWith("seal:") && !e.startsWith("harness: missing label") && !e.startsWith("authz:")
+      (e) => !e.startsWith("seal:") && !e.startsWith("harness: missing label") && !e.startsWith("authz:") && !e.startsWith("risk:")
     );
     if (ppcErrors.length > 0) {
       process.stderr.write(`[harness-gate error] Harness PPC verification failed:\n- ${ppcErrors.join("\n- ")}\n`);
@@ -801,6 +852,14 @@ export function main(argv, deps = {}) {
     } catch (err) {
       process.stderr.write(`[harness-merge-check BLOCKED]\n- ${String(err.message || err).split("\n")[0]}\n`);
       process.exit(1);
+    }
+    if (project.risk) {
+      try {
+        pr.reviews = parseJsonArrays(runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${pr.number}/reviews?per_page=100`]));
+      } catch (err) {
+        process.stderr.write(`[harness-merge-check BLOCKED]\n- risk: could not fetch PR reviews: ${String(err.message || err).split("\n")[0]}\n`);
+        process.exit(1);
+      }
     }
     const issue = issueFromBranch(pr.headRefName, project.issue_prefix);
     if (issue) {
@@ -957,7 +1016,8 @@ export function main(argv, deps = {}) {
       : result.authorized_by
         ? `seal, lesson, PPC verified; authorized by @${result.authorized_by}`
         : "seal, lesson and PPC verified";
-    const description = (result.mergeable ? okMsg : result.errors[0] || "blocked").slice(0, 140);
+    const riskTag = result.risk ? `[riesgo ${result.risk}] ` : "";
+    const description = (riskTag + (result.mergeable ? okMsg : result.errors[0] || "blocked")).slice(0, 140);
     try {
       runGh(["api", "-X", "POST", `repos/{owner}/{repo}/statuses/${pr.headRefOid}`, "-f", `state=${state}`, "-f", "context=harness/merge-check", "-f", `description=${description}`]);
     } catch (err) {
