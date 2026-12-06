@@ -44,6 +44,8 @@ import { RestTimer } from "@/components/athlete/rest-timer";
 import { AthleteShell } from "@/components/athlete/athlete-shell";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive con logotipo GOZS", () => {
   beforeEach(() => {
@@ -76,7 +78,7 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
       expect(html).toBe("");
     });
 
-    it("GIVEN descanso activo a 390 px THEN renderiza panel .a-restbar con tiempo transcurrido y botones quick (02-pantallas.md §3)", () => {
+    it("GIVEN descanso activo a 390 px THEN renderiza panel .a-restbar con cuenta regresiva dominante y botones quick (GOZS-1105)", () => {
       useAthleteStore.getState().startRestTimer(90, "Press de Banca", 2);
 
       const html = renderToStaticMarkup(<RestTimer />);
@@ -86,16 +88,17 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
       expect(html).toContain('role="timer"');
       expect(html).toContain('aria-label="Descanso"');
       expect(html).toContain('class="a-restbar"');
+      expect(html).toContain('data-phase="running"');
 
       // Barra de progreso accesible (.a-rb-track)
       expect(html).toContain('role="progressbar"');
       expect(html).toContain('aria-label="Progreso del descanso"');
       expect(html).toContain('class="a-rb-track"');
 
-      // Tiempo transcurrido sobre el total (02-pantallas.md §3)
+      // Cuenta regresiva dominante en rest-timer-elapsed y total/transcurrido en línea secundaria (GOZS-1105)
       expect(html).toContain('data-testid="rest-timer-elapsed"');
-      expect(html).toContain("0:00");
-      expect(html).toContain("de 1:30 · faltan 1:30");
+      expect(html).toContain(">1:30<");
+      expect(html).toContain("Total 1:30 · Transc. 0:00");
 
       // Datos de serie y ejercicio
       expect(html).toContain("Press de Banca · Serie 2");
@@ -135,10 +138,7 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
       expect(html).toContain("a-scroll");
       expect(html).not.toContain("lg:grid-cols-[240px_minmax(0,1fr)]");
 
-      const cssContent = fs.readFileSync(
-        path.resolve(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"),
-        "utf-8",
-      );
+      const cssContent = leerCssAthleteV7();
       expect(cssContent).toContain("max-width: 28rem;");
     });
 
@@ -263,12 +263,8 @@ describe("GOZS-495 Athlete App: Cronómetro de descanso + estructura responsive 
     });
 
     it("GIVEN ejercicio-activo.tsx y athlete-v7.css THEN reserva espacio inferior (.a-has-rest .a-scroll) para no tapar acciones con el timer (FE-05)", () => {
-      const filePath = path.resolve(process.cwd(), "src/components/athlete/ejercicio-activo.tsx");
-      const content = fs.readFileSync(filePath, "utf-8");
-      const cssContent = fs.readFileSync(
-        path.resolve(process.cwd(), "src/app/(athlete)/athlete/athlete-v7.css"),
-        "utf-8",
-      );
+      const content = leerFuenteEjercicioActivo();
+      const cssContent = leerCssAthleteV7();
 
       expect(content).toContain('data-testid="live-workout-container"');
       expect(cssContent).toContain(".a-app.a-has-rest .a-scroll");

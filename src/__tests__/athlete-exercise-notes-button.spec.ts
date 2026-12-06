@@ -15,6 +15,7 @@ import path from "node:path";
 import { ExerciseNotesModal } from "@/components/athlete/exercise-notes-modal";
 import { useAthleteStore, type LiveWorkoutExercise } from "@/store/use-athlete-store";
 import { SINT_ALUMNOS } from "@/__tests__/helpers/datos-sinteticos";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("GOZS-280: Botón de notas del ejercicio junto a técnica y reporte", () => {
   beforeEach(() => {
@@ -22,8 +23,7 @@ describe("GOZS-280: Botón de notas del ejercicio junto a técnica y reporte", (
   });
 
   describe("Criterio 1: Presencia del botón cuando el ejercicio tiene notas y ausencia cuando no tiene", () => {
-    const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
-    const ejercicioActivoContent = fs.readFileSync(ejercicioActivoPath, "utf-8");
+    const ejercicioActivoContent = leerFuenteEjercicioActivo();
 
     it("ejercicio-activo.tsx debe importar ExerciseNotesModal (FE-05)", () => {
       expect(ejercicioActivoContent).toContain('import { ExerciseNotesModal } from "@/components/athlete/exercise-notes-modal"');

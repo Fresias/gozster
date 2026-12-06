@@ -4,7 +4,7 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { AlertTriangle, Dumbbell, FileText, Loader2, MoreHorizontal, Plus, Search, Users, X } from "@/components/ui/icons";
+import { AlertTriangle, Dumbbell, FileText, Loader2, MoreHorizontal, Pencil, Plus, Search, Users, X } from "@/components/ui/icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
@@ -33,6 +33,7 @@ import {
   compartirPlantillaConEntrenador,
   duplicarPlantillaAMisPlantillas,
   eliminarPlantillaPropia,
+  guardarRutinaComoPlantilla,
   revocarPlantillaCompartida,
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
@@ -62,6 +63,7 @@ export function RutinasLibrary({
   const [enCurso, setEnCurso] = React.useState(false);
   const [mutatingCoachId, setMutatingCoachId] = React.useState<string | null>(null);
   const [duplicandoId, setDuplicandoId] = React.useState<string | null>(null);
+  const [guardandoPlantillaId, setGuardandoPlantillaId] = React.useState<string | null>(null);
   const [eliminandoEnCurso, setEliminandoEnCurso] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [shareError, setShareError] = React.useState<string | null>(null);
@@ -234,6 +236,23 @@ export function RutinasLibrary({
     }
   };
 
+  const guardarComoPlantilla = async (plan: PlanEntrenamiento) => {
+    if (guardandoPlantillaId) return;
+    setGuardandoPlantillaId(plan.id);
+    setError(null);
+    setAviso(null);
+    try {
+      const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
+      await guardarRutinaComoPlantilla(plan.id, nuevoNombre);
+      await recargar();
+      setAviso(`Guardaste “${plan.nombre}” como plantilla “${nuevoNombre}” en Mis plantillas. La rutina del alumno no cambió.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.");
+    } finally {
+      setGuardandoPlantillaId(null);
+    }
+  };
+
   const confirmarEliminacion = async () => {
     if (!eliminando || eliminandoEnCurso) return;
     setEliminandoEnCurso(true);
@@ -394,7 +413,22 @@ export function RutinasLibrary({
                 </>
               ) : (
                 <>
-                  {!opciones.archivada && <DropdownMenuItem onClick={abrir}>Abrir</DropdownMenuItem>}
+                  {!opciones.archivada && opciones.alumno && (
+                    <DropdownMenuItem onClick={abrir} data-testid={`menu-editar-${plan.id}`}>
+                      <Pencil className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                      Editar
+                    </DropdownMenuItem>
+                  )}
+                  {!opciones.archivada && !opciones.alumno && <DropdownMenuItem onClick={abrir}>Abrir</DropdownMenuItem>}
+                  {!opciones.archivada && opciones.alumno && (
+                    <DropdownMenuItem
+                      onClick={() => void guardarComoPlantilla(plan)}
+                      disabled={guardandoPlantillaId !== null}
+                      data-testid={`menu-guardar-plantilla-${plan.id}`}
+                    >
+                      Guardar como plantilla
+                    </DropdownMenuItem>
+                  )}
                   {esPlantillaPropia && (
                     <DropdownMenuItem
                       onClick={() => abrirCompartir(plan)}

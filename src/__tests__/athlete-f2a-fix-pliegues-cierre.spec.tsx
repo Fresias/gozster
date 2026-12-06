@@ -34,6 +34,7 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
 import { EjercicioActivo } from "@/components/athlete/ejercicio-activo";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 const SESION: LiveWorkoutSession = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -58,10 +59,7 @@ const SESION: LiveWorkoutSession = {
   ],
 };
 
-const CSS = fs.readFileSync(
-  path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css"),
-  "utf-8",
-);
+const CSS = leerCssAthleteV7();
 
 function openTag(html: string, testid: string): string {
   const m = html.match(new RegExp(`<details[^>]*data-testid="${testid}"[^>]*>`));

@@ -43,12 +43,23 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Router Cache: 30 min para rutas estáticas ("use client" en /athlete/* y /studio/documentacion)
+  // manteniendo dynamic: 0 para evitar datos obsoletos en Coach Studio.
+  experimental: {
+    staleTimes: {
+      static: 1800,
+      dynamic: 0,
+    },
+  },
   // Fail-closed: sin entorno explícito en build de producción => "production".
   env: {
     NEXT_PUBLIC_APP_ENV:
       process.env.NEXT_PUBLIC_APP_ENV ??
       process.env.VERCEL_ENV ??
       (process.env.NODE_ENV === "production" ? "production" : "development"),
+    // SHA del deploy para el DevEnvBadge (vacío => sin sufijo).
+    NEXT_PUBLIC_GIT_COMMIT_SHA:
+      process.env.NEXT_PUBLIC_GIT_COMMIT_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "",
   },
   outputFileTracingRoot: path.join(__dirname),
   async headers() {

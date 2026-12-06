@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
@@ -41,10 +41,42 @@ import {
   ChevronUp,
   FileText,
   History,
+  Loader2,
   X,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import type { Perfil } from "@/types/database.types";
+
+function StudioNavLinkIcon({
+  icon: Icon,
+  className,
+}: {
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+  className: string;
+}) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      data-link-status=""
+      data-pending={pending ? "true" : undefined}
+      aria-busy={pending ? "true" : undefined}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center",
+        pending && "text-foreground",
+      )}
+    >
+      {pending ? (
+        <Loader2
+          className={className}
+          data-testid="studio-nav-pending-spinner"
+          aria-hidden="true"
+        />
+      ) : (
+        <Icon className={className} aria-hidden="true" />
+      )}
+    </span>
+  );
+}
 
 export function StudioShell({
   children,
@@ -335,17 +367,18 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio"
+                  prefetch={false}
                   onClick={() => selectAlumno(null)}
                   aria-label="Inicio"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isStudioActive && !selectedAlumnoId
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={Home} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Inicio</span>}
                 </Link>
               </TooltipTrigger>
@@ -359,6 +392,7 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio#alumnos-directory"
+                  prefetch={false}
                   onClick={(e) => {
                     selectAlumno(null);
                     if (typeof window !== "undefined") {
@@ -374,7 +408,7 @@ export function StudioShell({
                   }}
                   aria-label="Alumnos"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-between",
                     isStudioActive && selectedAlumnoId
                       ? "bg-muted text-foreground font-medium"
@@ -382,7 +416,7 @@ export function StudioShell({
                   )}
                 >
                   <span className="inline-flex items-center gap-2.5">
-                    <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <StudioNavLinkIcon icon={Users} className="h-4 w-4 shrink-0" />
                     {!isSidebarCollapsed && <span className="hidden lg:inline">Alumnos</span>}
                   </span>
                   {!isSidebarCollapsed && alumnosList.length > 0 && (
@@ -402,17 +436,18 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/rutinas"
+                  prefetch={false}
                   data-testid="sidebar-routine-builder-btn"
                   aria-label="Rutinas"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isRutinasActive
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <Dumbbell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={Dumbbell} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Rutinas</span>}
                 </Link>
               </TooltipTrigger>
@@ -435,16 +470,17 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/agenda"
+                  prefetch={false}
                   aria-label="Agenda"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isAgendaActive
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={Calendar} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Agenda</span>}
                 </Link>
               </TooltipTrigger>
@@ -458,17 +494,18 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/ranking-funcional"
+                  prefetch={false}
                   data-testid="sidebar-ranking-link"
                   aria-label="Ranking"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isRankingActive
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={Trophy} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Ranking</span>}
                 </Link>
               </TooltipTrigger>
@@ -491,10 +528,11 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/cobros"
+                  prefetch={false}
                   data-testid="sidebar-cobros-link"
                   aria-label="Cobros"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-between",
                     isCobrosActive
                       ? "bg-muted text-foreground font-medium"
@@ -502,7 +540,7 @@ export function StudioShell({
                   )}
                 >
                   <span className="inline-flex items-center gap-2.5">
-                    <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <StudioNavLinkIcon icon={CreditCard} className="h-4 w-4 shrink-0" />
                     {!isSidebarCollapsed && <span className="hidden lg:inline">Cobros</span>}
                   </span>
                   {!isSidebarCollapsed && cuotasVencidasCount > 0 && (
@@ -525,17 +563,18 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/dashboard"
+                  prefetch={false}
                   data-testid="sidebar-metricas-link"
                   aria-label="Métricas"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isDashboardActive
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={BarChart3} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Métricas</span>}
                 </Link>
               </TooltipTrigger>
@@ -552,14 +591,14 @@ export function StudioShell({
                   data-testid="sidebar-documentacion-link"
                   aria-label="Documentación"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isDocumentacionActive
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={FileText} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Documentación</span>}
                 </Link>
               </TooltipTrigger>
@@ -573,17 +612,18 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/auditoria"
+                  prefetch={false}
                   data-testid="sidebar-auditoria-link"
                   aria-label="Historial de cambios"
                   className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                     isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                     isAuditoriaActive
                       ? "bg-muted text-foreground font-medium"
                       : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                   )}
                 >
-                  <History className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StudioNavLinkIcon icon={History} className="h-4 w-4 shrink-0" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Historial de cambios</span>}
                 </Link>
               </TooltipTrigger>
@@ -602,14 +642,14 @@ export function StudioShell({
                 href="/athlete"
                 aria-label="Vista del alumno"
                 className={cn(
-                  "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors",
+                  "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
                   isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
                   isAthleteActive
                     ? "bg-muted text-foreground font-medium"
                     : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
                 )}
               >
-                <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <StudioNavLinkIcon icon={Smartphone} className="h-4 w-4 shrink-0" />
                 {!isSidebarCollapsed && <span className="hidden lg:inline">Vista del alumno</span>}
               </Link>
             </TooltipTrigger>
@@ -929,23 +969,25 @@ export function StudioShell({
           {/* 1. Inicio */}
           <Link
             href="/studio"
+            prefetch={false}
             aria-current={isStudioActive && !selectedAlumnoId ? "page" : undefined}
             onClick={() => selectAlumno(null)}
             className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation",
+              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation has-[[data-pending=true]]:text-foreground",
               isStudioActive && !selectedAlumnoId
                 ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
             aria-label="Inicio"
           >
-            <Home className="size-5" aria-hidden="true" />
+            <StudioNavLinkIcon icon={Home} className="size-5" />
             <span>Inicio</span>
           </Link>
 
           {/* 2. Alumnos */}
           <Link
             href="/studio#alumnos-directory"
+            prefetch={false}
             aria-current={isStudioActive && selectedAlumnoId ? "page" : undefined}
             onClick={(e) => {
               selectAlumno(null);
@@ -961,30 +1003,31 @@ export function StudioShell({
               }
             }}
             className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation",
+              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation has-[[data-pending=true]]:text-foreground",
               isStudioActive && selectedAlumnoId
                 ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
             aria-label="Alumnos"
           >
-            <Users className="size-5" aria-hidden="true" />
+            <StudioNavLinkIcon icon={Users} className="size-5" />
             <span>Alumnos</span>
           </Link>
 
           {/* 3. Agenda */}
           <Link
             href="/studio/agenda"
+            prefetch={false}
             aria-current={isAgendaActive ? "page" : undefined}
             className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation",
+              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation has-[[data-pending=true]]:text-foreground",
               isAgendaActive
                 ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
             aria-label="Agenda"
           >
-            <Calendar className="size-5" aria-hidden="true" />
+            <StudioNavLinkIcon icon={Calendar} className="size-5" />
             <span>Agenda</span>
           </Link>
 
@@ -1044,18 +1087,20 @@ export function StudioShell({
               </p>
               <Link
                 href="/studio/rutinas"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
               >
-                <Dumbbell className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={Dumbbell} className="h-4 w-4 text-muted-foreground" />
                 <span>Rutinas</span>
               </Link>
               <Link
                 href="/studio/ranking-funcional"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
               >
-                <Trophy className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={Trophy} className="h-4 w-4 text-muted-foreground" />
                 <span>Ranking</span>
               </Link>
             </div>
@@ -1067,34 +1112,37 @@ export function StudioShell({
               </p>
               <Link
                 href="/studio/cobros"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
               >
-                <CreditCard className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={CreditCard} className="h-4 w-4 text-muted-foreground" />
                 <span>Cobros</span>
               </Link>
               <Link
                 href="/studio/dashboard"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
               >
-                <BarChart3 className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={BarChart3} className="h-4 w-4 text-muted-foreground" />
                 <span>Métricas</span>
               </Link>
               <Link
                 href="/studio/documentacion"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
               >
-                <FileText className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={FileText} className="h-4 w-4 text-muted-foreground" />
                 <span>Documentación</span>
               </Link>
               <Link
                 href="/studio/auditoria"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
               >
-                <History className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={History} className="h-4 w-4 text-muted-foreground" />
                 <span>Historial de cambios</span>
               </Link>
             </div>
@@ -1116,9 +1164,9 @@ export function StudioShell({
               <Link
                 href="/athlete"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center justify-center min-h-11 gap-2 p-2.5 rounded-lg text-sm font-medium border border-border hover:bg-muted transition-colors text-muted-foreground"
+                className="flex items-center justify-center min-h-11 gap-2 p-2.5 rounded-lg text-sm font-medium border border-border hover:bg-muted transition-colors text-muted-foreground has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground"
               >
-                <Smartphone className="h-4 w-4" />
+                <StudioNavLinkIcon icon={Smartphone} className="h-4 w-4" />
                 <span>Vista del alumno</span>
               </Link>
             </div>

@@ -339,3 +339,56 @@ export function History(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function Copy(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </BaseIcon>
+  );
+}
+
+export function Flame(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+    </BaseIcon>
+  );
+}
+
+export function Smartphone(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+      <path d="M12 18h.01" />
+    </BaseIcon>
+  );
+}
+
+export function Target(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="6" />
+      <circle cx="12" cy="12" r="2" />
+    </BaseIcon>
+  );
+}
+
+export function Square(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+    </BaseIcon>
+  );
+}
+
+export function CheckSquare(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="m9 12 2 2 4-4" />
+    </BaseIcon>
+  );
+}

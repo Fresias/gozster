@@ -3,11 +3,11 @@ import * as fs from "fs";
 import * as path from "path";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Athlete App: Auto-finalización en última serie (26/26) y ocultamiento de controles (GOZS-173 / Issue #179)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const useLiveWorkoutPath = path.resolve(__dirname, "../components/athlete/use-live-workout.ts");
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const useLiveWorkoutCode = fs.readFileSync(useLiveWorkoutPath, "utf-8");
 
   beforeEach(() => {

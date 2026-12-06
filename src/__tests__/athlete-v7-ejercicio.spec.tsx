@@ -257,7 +257,7 @@ describe("Athlete v7 · FE-05 Pantalla del ejercicio", () => {
     expect(html).toContain('aria-label="Corregir serie 1 de Sentadilla con barra"');
   });
 
-  it("CP7: RestTimer muestra tiempo transcurrido en .a-restbar y tickTimer al terminar dispara sonido, vibración y toast", () => {
+  it("CP7: RestTimer muestra cuenta regresiva en .a-restbar y tickTimer al terminar dispara sonido, vibración y toast", () => {
     const soundSpy = vi.spyOn(soundModule, "playRestTimerAlert");
     const vibSpy = vi.spyOn(soundModule, "triggerHapticVibration");
 
@@ -266,8 +266,8 @@ describe("Athlete v7 · FE-05 Pantalla del ejercicio", () => {
 
     const html = renderToStaticMarkup(<RestTimer />);
     expect(html).toContain('class="a-restbar"');
-    expect(html).toContain("0:01");
-    expect(html).toContain("de 1:30 · faltan 1:29");
+    expect(html).toContain('data-testid="rest-timer-elapsed">1:29<');
+    expect(html).toContain("Total 1:30 · Transc. 0:01");
 
     useAthleteStore.getState().startRestTimer(1, "Sentadilla con barra", 2);
     useAthleteStore.getState().tickTimer();

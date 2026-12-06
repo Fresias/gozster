@@ -9,6 +9,7 @@ import {
 } from "@/store/use-athlete-store";
 import { useChatStore } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
+import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import {
@@ -17,11 +18,13 @@ import {
   calcularSemanaPlan,
   estimarDuracionDiaMinutos,
   etiquetaDia,
+  formatearResumenDia,
   primerNombre,
   saludoAlumno,
   type DiaConEstado,
   type DiaRutinaItem,
 } from "@/lib/athlete-dias";
+import { derivarEstadoSesionLocal } from "@/lib/athlete/sesion-vigencia";
 import {
   ACTIVIDAD_LABEL,
   SENSACIONES_CLASE,
@@ -188,6 +191,7 @@ export function IndicadorRachaSemanas({
 export function InicioMisDias() {
   const {
     currentSession,
+    sessionStartedAt,
     diaElegidoHoyId,
     diaElegidoFecha,
     motivoCambioDia,
@@ -200,7 +204,9 @@ export function InicioMisDias() {
     planAlumno,
     cargandoPlan,
     errorPlan,
+    errorPlanSinSenal,
     cargarPlanAlumno,
+    cerrarSesionPendienteSiCorresponde,
     rpeReminderNotification,
     diamantesRacha,
     verificarYRegistrarLogroDiamante,
@@ -281,6 +287,22 @@ export function InicioMisDias() {
   React.useEffect(() => {
     void cargarClasesAlumno();
   }, [cargarClasesAlumno]);
+
+  // GH #808: en el inicio (al montar y al volver de segundo plano) se cierra con lo registrado
+  // la sesión ≥ 3 h sin series y la EN_CURSO huérfana de un día que ya no está en el plan activo.
+  const diaIdsPlanKey = planAlumno?.dias.map((d) => d.id).join(",") ?? "";
+  React.useEffect(() => {
+    if (typeof cerrarSesionPendienteSiCorresponde !== "function") return;
+    const cerrar = () => {
+      if (document.visibilityState === "hidden") return;
+      cerrarSesionPendienteSiCorresponde(
+        diaIdsPlanKey ? { planActivoDiaIds: diaIdsPlanKey.split(",") } : undefined,
+      );
+    };
+    cerrar();
+    document.addEventListener("visibilitychange", cerrar);
+    return () => document.removeEventListener("visibilitychange", cerrar);
+  }, [cerrarSesionPendienteSiCorresponde, diaIdsPlanKey]);
 
   React.useEffect(() => {
     if (!resolvedAlumnoId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedAlumnoId)) {
@@ -608,10 +630,17 @@ export function InicioMisDias() {
   // Ya entrenó hoy o cerró la semana: el héroe anuncia el próximo, no "Te toca hoy".
   const heroEsProximo = !cambioDeDia && (semanaCompleta || yaEntrenoHoy);
   const heroLabel = heroEsProximo ? "Próximo entrenamiento" : "Te toca hoy";
+  // Solo una sesión EN_CURSO (vigente, con series y no cerrada) bloquea el cambio de día;
+  // PARA_CERRAR (≥ 3 h sin series) no bloquea ni muestra "Seguir" (GH #808).
   const sesionIniciada = Boolean(
     diaHero &&
       currentSession.dia_id === diaHero.id &&
-      currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada)),
+      derivarEstadoSesionLocal({
+        session: currentSession,
+        sessionStartedAt,
+        sesionesCompletadas,
+        ahoraMs: ahoraClases.getTime(),
+      }) === "EN_CURSO",
   );
 
   const handleOpenOtherDay = (preselectedId?: string) => {
@@ -828,15 +857,20 @@ export function InicioMisDias() {
   if (diasItems.length === 0) {
     if (!planAlumno) {
       if (errorPlan) {
+        const sinSenal = errorPlanSinSenal || !useOfflineQueueStore.getState().isOnline;
         return (
           <div className="a-view a-anim" data-testid="inicio-error">
             <section className="a-card a-state" role="alert">
               <span className="a-ic">
                 <TriangleAlert width={24} height={24} className="a-i" />
               </span>
-              <h2 className="a-t-title">No pudimos cargar tu plan</h2>
+              <h2 className="a-t-title">
+                {sinSenal ? "Estás sin señal" : "No pudimos cargar tu plan"}
+              </h2>
               <p className="a-t-sec">
-                Pasó algo de nuestro lado. Tus series guardadas no se perdieron.
+                {sinSenal
+                  ? "No hay señal para descargar tu plan. Cuando vuelva la conexión, tocá Reintentar. Tus series guardadas no se perdieron."
+                  : "Pasó algo de nuestro lado. Tus series guardadas no se perdieron."}
               </p>
               <button
                 type="button"
@@ -883,6 +917,16 @@ export function InicioMisDias() {
             )}
           </div>
           {bannerMensajeNoLeido}
+          <section className="a-card a-row" data-testid="inicio-rutina-pendiente" role="status">
+            <ClipboardList width={20} height={20} className="a-i" />
+            <span className="a-rt">
+              <b className="a-t-bs">Todavía no tenés una rutina asignada</b>
+              <small className="a-t-sec a-muted">
+                Si entrenás con rutina, tu coach la está preparando: cuando esté lista la vas a ver
+                acá.
+              </small>
+            </span>
+          </section>
           {tarjetaRecordatorioPeso}
           {tarjetaFeedbackPostClase}
           {tarjetaClaseReservada ?? (
@@ -1045,7 +1089,7 @@ export function InicioMisDias() {
 
             <h2 className="a-t-d mt-[6px]">Día {diaHero.orden}</h2>
             <small className="a-t-sec">
-              {diaHero.ejerciciosCount} ejercicios · ~{diaHero.duracionMinutos} min
+              {formatearResumenDia(diaHero.ejerciciosCount ?? 0, diaHero.duracionMinutos ?? 0)}
             </small>
           </div>
 
@@ -1061,15 +1105,17 @@ export function InicioMisDias() {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleOpenOtherDay()}
-            className="a-btn a-hero-ghost"
-            data-testid="hacer-otro-dia-btn"
-          >
-            <ArrowRightLeft width={16} height={16} className="a-i" />
-            <span>Hacer otro día</span>
-          </button>
+          {diasItems.length > 1 && (
+            <button
+              type="button"
+              onClick={() => handleOpenOtherDay()}
+              className="a-btn a-hero-ghost"
+              data-testid="hacer-otro-dia-btn"
+            >
+              <ArrowRightLeft width={16} height={16} className="a-i" />
+              <span>Hacer otro día</span>
+            </button>
+          )}
         </section>
       )}
 
@@ -1091,7 +1137,7 @@ export function InicioMisDias() {
                 ? "Hecho hoy"
                 : isSkipped
                   ? dia.subtitulo
-                  : `${dia.ejerciciosCount} ejercicios · ~${dia.duracionMinutos} min`;
+                  : formatearResumenDia(dia.ejerciciosCount, dia.duracionMinutos);
 
           return (
             <button
@@ -1214,7 +1260,7 @@ export function InicioMisDias() {
                         ? yaEntrenoHoy
                           ? "Próximo día"
                           : "El que te tocaba"
-                        : `${dia.ejerciciosCount} ejercicios · ~${dia.duracionMinutos} min`}
+                        : formatearResumenDia(dia.ejerciciosCount, dia.duracionMinutos)}
                     </small>
                   </button>
                 );

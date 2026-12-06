@@ -61,6 +61,8 @@ import {
   type LiveWorkoutSet,
 } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const set = (n: number, completada = false): LiveWorkoutSet => ({
   numero_serie: n,
@@ -122,7 +124,7 @@ function render(el: React.ReactElement, ejercicios: LiveWorkoutExercise[], abier
 }
 
 const rutinaSrc = fs.readFileSync(path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx"), "utf-8");
-const css = fs.readFileSync(path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css"), "utf-8");
+const css = leerCssAthleteV7();
 
 beforeEach(() => {
   useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
@@ -401,7 +403,7 @@ describe("GOZS-949 · 2) video junto a 'reportar molestia' y por ejercicio en SS
   });
 
   it("cada botón de SS abre ExerciseVideoModal con su propio ejercicio", () => {
-    const src = fs.readFileSync(path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx"), "utf-8");
+    const src = leerFuenteEjercicioActivo();
     expect(src).toContain("onClick={() => setVideoExercise(item)}");
     expect(src).toContain("<ExerciseVideoModal exercise={videoExercise}");
   });

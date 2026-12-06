@@ -59,6 +59,120 @@ export function purgeAuthCookies() {
   }
 }
 
+const SUPABASE_AUTH_COOKIE_RE = /^(sb-[a-z0-9-]+-auth-token)(?:\.(\d+))?$/i;
+
+function decodificarBase64UrlUtf8(valor: string): string | null {
+  try {
+    const normalizado = valor.replace(/-/g, "+").replace(/_/g, "/");
+    const pad = normalizado.length % 4 === 0 ? "" : "=".repeat(4 - (normalizado.length % 4));
+    const bin = atob(normalizado + pad);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function extraerSubDesdeJwt(token: unknown): string | null {
+  if (typeof token !== "string") return null;
+  const partes = token.split(".");
+  if (partes.length < 2 || !partes[1]) return null;
+  const decoded = decodificarBase64UrlUtf8(partes[1]);
+  if (!decoded) return null;
+  try {
+    const payload = JSON.parse(decoded) as { sub?: unknown };
+    return typeof payload.sub === "string" && payload.sub.trim().length > 0
+      ? payload.sub.trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extrae el ID de usuario autenticado desde la cookie local de `@supabase/ssr`
+ * (`sb-<ref>-auth-token` o chunks `.0`, `.1`, …) sin tráfico de red.
+ * Solo sirve para rehidratar el storage local del propio alumno cuando recarga offline;
+ * `cerrarSesion()` purga estas cookies (`purgeAuthCookies`) preservando el aislamiento.
+ */
+export function leerUsuarioIdDesdeCookieSupabase(cookieOverride?: string): string | null {
+  const rawCookie =
+    cookieOverride ?? (typeof document !== "undefined" ? document.cookie : "");
+  if (!rawCookie) return null;
+
+  const grupos = new Map<string, Map<number, string>>();
+  for (const parte of rawCookie.split(";")) {
+    const eq = parte.indexOf("=");
+    if (eq === -1) continue;
+    const nombre = parte.slice(0, eq).trim();
+    const valorRaw = parte.slice(eq + 1).trim();
+    const match = SUPABASE_AUTH_COOKIE_RE.exec(nombre);
+    if (!match || !match[1]) continue;
+    const base = match[1];
+    const idx = match[2] !== undefined ? Number(match[2]) : 0;
+    let valor = valorRaw;
+    try {
+      valor = decodeURIComponent(valorRaw);
+    } catch {
+      // Conservar valor original si no está URI-encoded
+    }
+    if (!grupos.has(base)) grupos.set(base, new Map());
+    grupos.get(base)!.set(idx, valor);
+  }
+
+  for (const chunks of grupos.values()) {
+    const unido = [...chunks.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, v]) => v)
+      .join("");
+    if (!unido) continue;
+    const jsonTexto = unido.startsWith("base64-")
+      ? decodificarBase64UrlUtf8(unido.slice("base64-".length))
+      : unido;
+    if (!jsonTexto) continue;
+    try {
+      const parsed: unknown = JSON.parse(jsonTexto);
+      if (Array.isArray(parsed)) {
+        const sub = extraerSubDesdeJwt(parsed[0]);
+        if (sub) return sub;
+      } else if (parsed && typeof parsed === "object") {
+        const obj = parsed as { user?: { id?: unknown }; access_token?: unknown };
+        if (typeof obj.user?.id === "string" && obj.user.id.trim().length > 0) {
+          return obj.user.id.trim();
+        }
+        const sub = extraerSubDesdeJwt(obj.access_token);
+        if (sub) return sub;
+      }
+    } catch {
+      // Cookie malformada: ignorar
+    }
+  }
+  return null;
+}
+
+/**
+ * Resuelve el `user.id` de la sesión local sin depender de red:
+ * primero vía `supabase.auth.getSession()` y, si falla (p. ej. token vencido sin señal),
+ * leyendo la cookie local de Supabase.
+ */
+export async function resolverUsuarioSesionLocal(
+  client?: { auth?: { getSession?: () => Promise<{ data?: { session?: { user?: { id?: string } | null } | null } | null }> } },
+): Promise<string | null> {
+  try {
+    const authClient = client ?? createClient();
+    if (typeof authClient?.auth?.getSession === "function") {
+      const { data } = await authClient.auth.getSession();
+      const sessionUserId = data?.session?.user?.id;
+      if (typeof sessionUserId === "string" && sessionUserId.trim().length > 0) {
+        return sessionUserId.trim();
+      }
+    }
+  } catch {
+    // Fallback a cookie local si getSession falla sin red
+  }
+  return leerUsuarioIdDesdeCookieSupabase();
+}
+
 /** Fija el usuario activo: descarta el estado en memoria del anterior y rehidrata el propio. */
 export async function activarUsuarioStorage(userId: string) {
   if (getStorageUser() === userId) return;
@@ -67,6 +181,12 @@ export async function activarUsuarioStorage(userId: string) {
   purgeStoredUserData(null); // claves legado sin id de usuario
   setStorageUser(userId);
   await Promise.all(stores.map((s) => s.persist?.rehydrate?.()));
+  if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
+    useOfflineQueueStore.getState().setOnlineStatus(navigator.onLine);
+    if (!navigator.onLine && !useAthleteStore.getState().planAlumno) {
+      useAthleteStore.setState({ errorPlan: true, errorPlanSinSenal: true });
+    }
+  }
 }
 
 /**

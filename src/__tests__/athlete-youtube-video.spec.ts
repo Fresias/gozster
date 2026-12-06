@@ -21,6 +21,7 @@ import {
 } from "@/lib/youtube";
 import { useAthleteStore, type LiveWorkoutExercise } from "@/store/use-athlete-store";
 import { SINT_ALUMNOS } from "@/__tests__/helpers/datos-sinteticos";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Pilar C: Utilidades de Extracción de Video de YouTube", () => {
   it("debe extraer ID limpio cuando se proporciona un ID directo de 11 caracteres (formato Mynter)", () => {
@@ -202,10 +203,7 @@ describe("FE-07 CP3: ExerciseVideoModal solo video demostrativo (D-50)", () => {
   });
 
   it("oculta el botón de video demostrativo en ejercicio-activo.tsx cuando no hay url_video (F-13)", () => {
-    const src = fs.readFileSync(
-      path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx"),
-      "utf-8",
-    );
+    const src = leerFuenteEjercicioActivo();
     expect(src).toContain("Boolean(ej.url_video?.trim())");
     expect(src).toContain("demo-technique-btn-${ej.id}");
   });

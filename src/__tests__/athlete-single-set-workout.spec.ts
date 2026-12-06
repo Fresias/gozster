@@ -3,14 +3,14 @@ import * as fs from "fs";
 import * as path from "path";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Athlete App: Ejercicio de a una serie + Registro del día editable (GOZS-148)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const rutinaDelDiaPath = path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx");
   const popoverPath = path.resolve(__dirname, "../components/ui/popover.tsx");
   const tabsPath = path.resolve(__dirname, "../components/ui/tabs.tsx");
 
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const rutinaDelDiaCode = fs.readFileSync(rutinaDelDiaPath, "utf-8");
   const ultimaVezCode = fs.readFileSync(path.resolve(__dirname, "../components/athlete/ultima-vez.tsx"), "utf-8");
 

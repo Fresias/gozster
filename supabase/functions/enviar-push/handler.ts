@@ -10,6 +10,8 @@ export interface PushPendiente {
   id: string;
   destinatario_id: string;
   tipo?: PushTipo;
+  /** GOZS-1075: la sesión de un SESION_COMPLETADA se cerró por 3 h de inactividad. */
+  cierre_automatico?: boolean;
 }
 
 export interface SuscripcionPush {
@@ -46,14 +48,17 @@ export interface ResultadoPush {
 
 export const LIMITE_LOTE = 100;
 
+export const LEYENDA_CIERRE_AUTOMATICO = "Cierre automático tras 3 horas de inactividad";
+
 /** El texto no incluye datos sensibles ni PII: la pantalla de bloqueo no debe filtrar contenido. */
-export function payloadPara(cantidad: number, tipo: PushTipo = "MENSAJE_CHAT"): PushPayload {
+export function payloadPara(cantidad: number, tipo: PushTipo = "MENSAJE_CHAT", cierreAutomatico = false): PushPayload {
   if (tipo === "SESION_COMPLETADA") {
+    const base = cantidad > 1 ? `${cantidad} alumnos finalizaron su entrenamiento.` : "Un alumno finalizó su entrenamiento.";
     return {
       title: "GOZSter",
-      body: cantidad > 1 ? `${cantidad} alumnos finalizaron su entrenamiento.` : "Un alumno finalizó su entrenamiento.",
+      body: cierreAutomatico ? `${base} ${LEYENDA_CIERRE_AUTOMATICO}.` : base,
       url: "/studio",
-      tag: "gozs-workout-completed",
+      tag: cierreAutomatico ? "gozs-workout-auto-closed" : "gozs-workout-completed",
     };
   }
   return {
@@ -69,28 +74,29 @@ export async function procesarCola(deps: ProcesarPushDeps, limite = LIMITE_LOTE)
   const res: ResultadoPush = { procesados: pendientes.length, enviados: 0, sinSuscripcion: 0, expiradas: 0, fallidos: 0 };
   if (pendientes.length === 0) return res;
 
-  const grupos = new Map<string, { destinatario_id: string; tipo: PushTipo; cantidad: number }>();
+  const grupos = new Map<string, { destinatario_id: string; tipo: PushTipo; cierre: boolean; cantidad: number }>();
   const destinatarios = new Set<string>();
   for (const p of pendientes) {
     const tipo: PushTipo = p.tipo ?? "MENSAJE_CHAT";
-    const clave = `${p.destinatario_id}\0${tipo}`;
+    const cierre = tipo === "SESION_COMPLETADA" && p.cierre_automatico === true;
+    const clave = `${p.destinatario_id}\0${tipo}\0${cierre}`;
     destinatarios.add(p.destinatario_id);
     const actual = grupos.get(clave);
     if (actual) actual.cantidad++;
-    else grupos.set(clave, { destinatario_id: p.destinatario_id, tipo, cantidad: 1 });
+    else grupos.set(clave, { destinatario_id: p.destinatario_id, tipo, cierre, cantidad: 1 });
   }
 
   const subs = await deps.suscripciones([...destinatarios]);
   const subsPorUsuario = new Map<string, SuscripcionPush[]>();
   for (const s of subs) subsPorUsuario.set(s.usuario_id, [...(subsPorUsuario.get(s.usuario_id) ?? []), s]);
 
-  for (const { destinatario_id: usuarioId, tipo, cantidad } of grupos.values()) {
+  for (const { destinatario_id: usuarioId, tipo, cierre, cantidad } of grupos.values()) {
     const suscripciones = subsPorUsuario.get(usuarioId) ?? [];
     if (suscripciones.length === 0) {
       res.sinSuscripcion++;
       continue;
     }
-    const payload = payloadPara(cantidad, tipo);
+    const payload = payloadPara(cantidad, tipo, cierre);
     for (const sub of suscripciones) {
       try {
         const status = await deps.enviar(sub, payload);

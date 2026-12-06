@@ -134,11 +134,11 @@ describe("QA Edge Cases Suite — GOZS-360 Routine Builder & Athlete App", () =>
   });
 
   describe("4. parseDefaultReps Athlete App Edge Cases", () => {
-    it("returns max value for slash range '8/12' -> 12", () => {
-      expect(parseDefaultReps("8/12", 1)).toBe(12);
-      expect(parseDefaultReps("8/12", 2)).toBe(12);
-      expect(parseDefaultReps("10/12", 1)).toBe(12);
-      expect(parseDefaultReps("12/8", 1)).toBe(12);
+    it("returns min (floor) value for slash range '8/12' -> 8 (GH #794)", () => {
+      expect(parseDefaultReps("8/12", 1)).toBe(8);
+      expect(parseDefaultReps("8/12", 2)).toBe(8);
+      expect(parseDefaultReps("10/12", 1)).toBe(10);
+      expect(parseDefaultReps("12/8", 1)).toBe(8);
     });
 
     it("returns sequential values for pyramid '10-8-6-4'", () => {

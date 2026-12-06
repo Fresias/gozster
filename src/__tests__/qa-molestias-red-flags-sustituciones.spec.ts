@@ -13,6 +13,7 @@ import { useAthleteStore } from "@/store/use-athlete-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 /**
  * ============================================================================
@@ -134,7 +135,7 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
   // 1. AUDITORÍA DE SEGURIDAD Y RED FLAGS (ATHLETE APP & PROTOCOLO DE FRENO)
   // =========================================================================
   describe("1. Auditoría de Seguridad Clínica y Protocolo de Freno en Athlete App", () => {
-    const ejercicioActivoCode = readSourceFile("../components/athlete/ejercicio-activo.tsx");
+    const ejercicioActivoCode = leerFuenteEjercicioActivo();
     const painModalCode = readSourceFile("../components/athlete/pain-report-modal.tsx");
 
     it("el modal del alumno NO contiene selectores ni opciones de ejercicio sustituto (ADR-002 / Ponytail)", () => {

@@ -35,6 +35,7 @@ vi.mock("@/services/alumnos-service", () => ({
 
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { claveDia } from "@/lib/clases";
 
 function serie(numero: number, completada: boolean, peso: number, reps: number, rpe: number | null) {
   return { numero_serie: numero, peso_kg: peso, reps_hechas: reps, rpe_real: rpe, completada, estimated1RM: 0, set_type: "NORMAL" };
@@ -58,7 +59,7 @@ function sesionEnCurso(usaBarraSentadilla: boolean | undefined, usaBarraRemo: bo
   return {
     id: SESION_ID,
     nombre_rutina: "Alumno Prueba: Día 1",
-    fecha: "2026-11-26",
+    fecha: claveDia(new Date()),
     studentId: ALUMNO_ID,
     studentName: "Alumno Prueba",
     dia_id: DIA_ID,

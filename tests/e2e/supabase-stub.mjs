@@ -252,12 +252,21 @@ http
 
     if (pathname.startsWith("/auth/v1/token")) {
       // Login (GOZS-206): solo la clave "e2e-ok" entra; cualquier otra devuelve invalid_grant como GoTrue.
+      // Refresh (GOZS-1067): `refreshSession()` envía grant_type=refresh_token con refresh_token="e2e-refresh".
+      const grantType = parsedUrl.searchParams.get("grant_type");
       const rawBuf = await readRawBody(req);
-      let ok = false;
-      try {
-        ok = JSON.parse(rawBuf.toString("utf8")).password === "e2e-ok";
-      } catch {}
-      if (!ok) return send(400, { error: "invalid_grant", error_description: "Invalid login credentials" });
+      const body = tryParseJson(rawBuf) || {};
+      const ok =
+        grantType === "refresh_token"
+          ? body.refresh_token === "e2e-refresh"
+          : body.password === "e2e-ok";
+      if (!ok) {
+        return send(400, {
+          error: "invalid_grant",
+          error_description:
+            grantType === "refresh_token" ? "Invalid Refresh Token" : "Invalid login credentials",
+        });
+      }
       const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
       const access_token = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: activeUser.id, exp: 4102444800, role: "authenticated" })}.sig`;
       return send(200, {

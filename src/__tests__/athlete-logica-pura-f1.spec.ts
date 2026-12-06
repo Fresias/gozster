@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { estimarDuracionDiaMinutos } from "@/lib/athlete-dias";
 import { calcularCumplimientoMes, type SesionHistorica } from "@/lib/mi-progreso";
 import { formatearObjetivoSerie } from "@/components/athlete/ejercicio-activo";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 const leer = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
@@ -56,14 +57,15 @@ describe("calcularCumplimientoMes", () => {
   });
 });
 
-describe("formatearObjetivoSerie (sin OBJ. numérico)", () => {
+describe("formatearObjetivoSerie (con Obj: numérico, GH #794)", () => {
   const f = (repeticionesObjetivo: string, extra: Partial<Parameters<typeof formatearObjetivoSerie>[0]> = {}) =>
     formatearObjetivoSerie({ repeticionesObjetivo, esTiempo: false, tiempoSegundos: 0, esUnilateral: false, ...extra });
 
-  it("oculta números y rangos", () => {
-    expect(f("8")).toBe("");
-    expect(f("8-12")).toBe("");
-    expect(f("8/12")).toBe("");
+  it("muestra números, rangos y pirámides con prefijo 'Obj:'", () => {
+    expect(f("8")).toBe("Obj: 8");
+    expect(f("8-12")).toBe("Obj: 8-12");
+    expect(f("8/12")).toBe("Obj: 8/12");
+    expect(f("10-8-6")).toBe("Obj: 10-8-6");
   });
 
   it("mantiene AL FALLO, DROP-SET y tiempo", () => {
@@ -74,7 +76,7 @@ describe("formatearObjetivoSerie (sin OBJ. numérico)", () => {
 });
 
 describe("ejercicio-activo y use-live-workout (fuente)", () => {
-  const activo = leer("../components/athlete/ejercicio-activo.tsx");
+  const activo = leerFuenteEjercicioActivo();
   const hook = leer("../components/athlete/use-live-workout.ts");
 
   it("WakeLock sigue pidiéndose pero sin chip 'Pantalla activa'", () => {
@@ -88,9 +90,9 @@ describe("ejercicio-activo y use-live-workout (fuente)", () => {
     expect(activo).not.toMatch(/RIR|podías hacer \$\{r\}/);
   });
 
-  it("copia automática: la serie N+1 hereda la serie N y el botón manual desaparece", () => {
+  it("copia automática: la serie N+1 hereda el peso de la serie N (si misma prescripción) y el botón manual desaparece", () => {
     expect(activo).not.toContain("igual-que-anterior-btn");
-    expect(hook).toContain("serieAnteriorHoy?.peso_kg ?? refUltimaActual?.peso_kg");
+    expect(hook).toContain("return { peso_kg: serieAnteriorHoy.peso_kg };");
     expect(hook).toContain("seriesTocadas.current.has(claveSerie)");
   });
 });

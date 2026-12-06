@@ -189,6 +189,20 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     expect(htmlDia1).toContain("Empezar Día 1");
   });
 
+  it("Dogfood C6 (GOZS-1097): GIVEN un plan con 1 único día WHEN se renderiza /athlete THEN no aparece 'Hacer otro día'", () => {
+    useAthleteStore.setState({
+      planAlumno: { ...PLAN_BASE, dias: PLAN_BASE.dias.slice(0, 1) },
+      sesionesCompletadas: [],
+    });
+    const htmlUnDia = renderToStaticMarkup(<InicioMisDias />);
+    expect(htmlUnDia).toContain('data-testid="empezar-dia-btn"');
+    expect(htmlUnDia).not.toContain('data-testid="hacer-otro-dia-btn"');
+    expect(htmlUnDia).not.toContain("Hacer otro día");
+
+    useAthleteStore.setState({ planAlumno: PLAN_BASE });
+    expect(renderToStaticMarkup(<InicioMisDias />)).toContain('data-testid="hacer-otro-dia-btn"');
+  });
+
   it("GOZS-908: tras entrenar Día 1 hoy muestra 'Próximo entrenamiento' Día 2; al día siguiente AR vuelve 'Te toca hoy'; semana completa no dice 'Te toca hoy'", () => {
     const dia1Hoy = { id: "s-1", dia_id: "d1", fecha: "2026-11-26T15:00:00-03:00" };
     useAthleteStore.setState({ planAlumno: PLAN_BASE, sesionesCompletadas: [] });
@@ -642,32 +656,28 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
     const fromSpy = vi.spyOn(supabase, "from").mockImplementation((table: string) => {
       if (table === "registro_sesiones") {
-        return {
-          select: () => ({
-            eq: () => ({
-              order: () => ({
-                limit: async () => ({
-                  data: fechas4Semanas.map((fecha, idx) => ({
-                    id: `00000000-0000-4000-8000-00000000000${idx + 1}`,
-                    dia_id: "d1",
-                    fecha,
-                  })),
-                  error: null,
-                }),
-              }),
+        const chain: Record<string, unknown> = {
+          order: () => ({
+            limit: async () => ({
+              data: fechas4Semanas.map((fecha, idx) => ({
+                id: `00000000-0000-4000-8000-00000000000${idx + 1}`,
+                dia_id: "d1",
+                fecha,
+              })),
+              error: null,
             }),
           }),
-        } as any;
+        };
+        chain.eq = () => chain;
+        return { select: () => chain } as any;
       }
-      return {
-        select: () => ({
-          eq: () => ({
-            order: () => ({
-              limit: async () => ({ data: [], error: null }),
-            }),
-          }),
+      const emptyChain: Record<string, unknown> = {
+        order: () => ({
+          limit: async () => ({ data: [], error: null }),
         }),
-      } as any;
+      };
+      emptyChain.eq = () => emptyChain;
+      return { select: () => emptyChain } as any;
     });
 
     try {
@@ -696,16 +706,13 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
 
   describe("GOZS-884 · Ola B: cooldown de 30.000 ms (30 s) al volver a InicioMisDias", () => {
     const mockFromVacio = () =>
-      vi.spyOn(supabase, "from").mockImplementation(
-        () =>
-          ({
-            select: () => ({
-              eq: () => ({
-                order: () => ({ limit: async () => ({ data: [], error: null }) }),
-              }),
-            }),
-          }) as any,
-      );
+      vi.spyOn(supabase, "from").mockImplementation(() => {
+        const chain: Record<string, unknown> = {
+          order: () => ({ limit: async () => ({ data: [], error: null }) }),
+        };
+        chain.eq = () => chain;
+        return { select: () => chain } as any;
+      });
 
     it("GIVEN un plan recién cargado WHEN se remonta InicioMisDias dentro de 30 s THEN no repite las consultas del plan, pero 'Reintentar' sí recarga", async () => {
       const fetchPlanSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue(PLAN_BASE);
@@ -912,6 +919,9 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     const html = renderToStaticMarkup(<InicioMisDias />);
     expect(html).toContain('data-testid="inicio-clases"');
     expect(html).not.toContain("Todavía no tenés un plan");
+    // Dogfood C4 (GOZS-1097): sin rutina asignada, el inicio lo explica en vez de solo "Sin reserva próxima".
+    expect(html).toContain('data-testid="inicio-rutina-pendiente"');
+    expect(html).toContain("Todavía no tenés una rutina asignada");
     expect(html).toContain('data-testid="reservar-proxima-clase-cta"');
     expect(html).toContain('href="/athlete/clases"');
     expect(html).toContain("Reservá tu próxima clase");

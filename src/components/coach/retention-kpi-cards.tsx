@@ -27,6 +27,10 @@ export function RetentionKpiCards({
     kpis !== undefined
       ? (kpis.cantActivas ?? kpis.alumnos_activos ?? metricas.cantActivas)
       : metricas.cantActivas;
+  const alumnosVigentesValor =
+    kpis !== undefined
+      ? (kpis.alumnos_al_dia ?? kpis.alumnosAlDia ?? null)
+      : null;
 
   return (
     <div
@@ -38,14 +42,21 @@ export function RetentionKpiCards({
     >
       <div>
         <p className="text-[13px] text-muted-foreground">Alumnos activos</p>
-        <p className="mt-1 flex items-baseline gap-2">
+        <p className="mt-1 flex flex-wrap items-baseline gap-2">
           <span
             data-testid="kpi-cant-activas"
             className="text-[28px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-foreground"
           >
             {cantActivasValor}
           </span>
-          <span className="text-[13px] text-muted-foreground">con membresía vigente</span>
+          <span
+            data-testid="kpi-membresia-vigente"
+            className="text-[13px] text-muted-foreground"
+          >
+            {alumnosVigentesValor !== null
+              ? `en cartera · ${alumnosVigentesValor} con membresía vigente`
+              : "con membresía vigente"}
+          </span>
         </p>
       </div>
 

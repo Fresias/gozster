@@ -3,9 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DEFAULT_ATHLETE_ID, repararSesionesNoUuid, useAthleteStore } from "@/store/use-athlete-store";
+import {
+  DEFAULT_ATHLETE_ID,
+  esDescansoVisible,
+  repararSesionesNoUuid,
+  useAthleteStore,
+} from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { activarUsuarioStorage, cerrarSesion } from "@/lib/session-scope";
+import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
@@ -14,6 +19,7 @@ import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
 import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
+import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -23,11 +29,13 @@ const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATE
 export function debeOcultarNavegacion(params: {
   pathname: string;
   onboardingCompletado: boolean;
+  consentimientoVigente?: boolean;
   diaActivoId: string | null;
   ejercicioAbiertoId: string | null;
   cierreAbierto: boolean;
   cuestionarioAbierto: boolean;
 }): boolean {
+  if (params.consentimientoVigente === false) return true;
   if (!params.onboardingCompletado && params.pathname === "/athlete") return true;
   if (params.cierreAbierto) return true;
   if (params.cuestionarioAbierto || params.pathname.startsWith("/athlete/cuestionario")) {
@@ -223,52 +231,120 @@ function ControlesSesion({
   );
 }
 
+function esErrorRedAuth(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { name?: string; status?: number; message?: string };
+  if (err.name === "AuthRetryableFetchError") return true;
+  if (err.status === 0) return true;
+  if (typeof err.message === "string" && /fetch|network|offline|internet/i.test(err.message)) {
+    return true;
+  }
+  return false;
+}
+
 export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promise<void> {
   try {
-    const { data } = await createClient().auth.getUser();
-    if (data.user) {
-      await activarUsuarioStorage(data.user.id);
+    const client = createClient();
+    const estaOnline = typeof navigator === "undefined" || navigator.onLine !== false;
+    let userId: string | null = null;
+    let falloDeRed = !estaOnline;
+
+    if (estaOnline) {
+      try {
+        const res = await client.auth.getUser();
+        userId = res.data?.user?.id ?? null;
+        if (!userId && esErrorRedAuth(res.error)) {
+          falloDeRed = true;
+        }
+      } catch {
+        falloDeRed = true;
+      }
+    }
+
+    if (!userId && falloDeRed) {
+      userId = await resolverUsuarioSesionLocal(client);
+    }
+
+    if (userId) {
+      await activarUsuarioStorage(userId);
     }
     alActivar?.();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
+        await useOfflineQueueStore.getState().flushQueue();
+      }
       await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       await useAthleteStore.getState().sincronizarOnboardingPendiente();
-      if (data.user) {
+      await useAthleteStore.getState().sincronizarConsentimientoPendiente();
+      await useAthleteStore.getState().cargarConsentimientoDatos(userId);
+      if (userId) {
         await useAthleteStore.getState().flushMolestiasPendientes();
         await useAthleteStore.getState().cargarMolestiasDeSesion();
-        await useAthleteStore.getState().sincronizarVideosPendientes(data.user.id);
+        await useAthleteStore.getState().sincronizarVideosPendientes(userId);
       }
+    } else {
+      await useAthleteStore.getState().cargarConsentimientoDatos(userId);
     }
   } catch {
     // Silencioso en modo offline o sin sesión
     alActivar?.();
+    await useAthleteStore.getState().cargarConsentimientoDatos();
   }
 }
 
 export async function manejarReconexionOnline(flushQueue: () => Promise<void>): Promise<void> {
-  void flushQueue();
+  let userId = getStorageUser();
+  if (!userId) {
+    try {
+      const { data } = await createClient().auth.getUser();
+      if (data.user) {
+        userId = data.user.id;
+        // Solo activar/rehidratar storage si el store en memoria todavía está sin inicializar
+        // (p. ej. tras un F5 offline donde activarYSincronizarAlAbrir no pudo correr).
+        const { planAlumno, currentSession, consentimientoDatosPendiente } =
+          useAthleteStore.getState();
+        if (!planAlumno && (!currentSession.studentId || currentSession.studentId === DEFAULT_ATHLETE_ID)) {
+          await activarUsuarioStorage(userId);
+          repararSesionesNoUuid();
+          if (consentimientoDatosPendiente && !useAthleteStore.getState().consentimientoDatosPendiente) {
+            useAthleteStore.setState({
+              consentimientoDatosPendiente,
+              consentimientoDatos: {
+                version: consentimientoDatosPendiente.version,
+                acepta_tratamiento: consentimientoDatosPendiente.acepta_tratamiento,
+                acepta_datos_salud: consentimientoDatosPendiente.acepta_datos_salud,
+                aceptado_at: consentimientoDatosPendiente.aceptado_at,
+                revocado_at: null,
+              },
+              consentimientoDatosCargado: true,
+            });
+          }
+        }
+      }
+    } catch {
+      // Silencioso si no hay sesión activa
+    }
+  }
+  const flushPromise = flushQueue();
   void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
   void useAthleteStore.getState().sincronizarOnboardingPendiente();
-  const userId = getStorageUser();
+  const consentimientoPromise = useAthleteStore.getState().sincronizarConsentimientoPendiente();
   if (userId) {
     await useAthleteStore.getState().sincronizarVideosPendientes(userId);
-    return;
   }
-  try {
-    const { data } = await createClient().auth.getUser();
-    if (data.user) {
-      await useAthleteStore.getState().sincronizarVideosPendientes(data.user.id);
-    }
-  } catch {
-    // Silencioso si no hay sesión activa
-  }
+  await Promise.all([flushPromise, consentimientoPromise]);
 }
 
 export function AthleteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/athlete";
   const { isOnline, pendingEvents, setOnlineStatus, flushQueue } = useOfflineQueueStore();
-  const restTimerActive = useAthleteStore((s) => s.restTimer.isActive);
+  const restTimerActive = useAthleteStore(
+    (s) => s.mostrarTimerDescanso !== false && esDescansoVisible(s.restTimer),
+  );
   const onboardingCompletado = useAthleteStore((s) => s.onboardingCompletado);
+  const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
+  const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
+  const consentimientoModalAbierto = useAthleteStore((s) => s.consentimientoModalAbierto);
   const diaActivoId = useAthleteStore((s) => s.diaActivoId);
   const ejercicioAbiertoId = useAthleteStore((s) => s.ejercicioAbiertoId);
   const cierreAbierto = useAthleteStore((s) => s.cierreAbierto);
@@ -289,9 +365,14 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const queueSyncingCount = useOfflineQueueStore((s) => s.syncingSeriesCount);
   const isSyncingSession = useAthleteStore((s) => s.syncingSessionId !== null);
 
+  const consentimientoVigente = consentimientoModalAbierto
+    ? false
+    : !consentimientoDatosCargado || esConsentimientoVigente(consentimientoDatos);
+
   const ocultarNav = debeOcultarNavegacion({
     pathname,
     onboardingCompletado,
+    consentimientoVigente,
     diaActivoId,
     ejercicioAbiertoId,
     cierreAbierto,
@@ -361,6 +442,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       }
       void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       void useAthleteStore.getState().sincronizarOnboardingPendiente();
+      void useAthleteStore.getState().sincronizarConsentimientoPendiente();
       void useAthleteStore
         .getState()
         .flushMolestiasPendientes()
@@ -370,14 +452,29 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       setOnlineStatus(true);
       void manejarReconexionOnline(flushQueue);
       void useAthleteStore.getState().flushMolestiasPendientes();
+      if (!useAthleteStore.getState().planAlumno) {
+        void useAthleteStore.getState().cargarPlanAlumno();
+      }
     };
     const handleOffline = () => setOnlineStatus(false);
+    const flushAlSalir = () => {
+      if (navigator.onLine !== false && useOfflineQueueStore.getState().pendingEvents.length > 0) {
+        void flushQueue();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushAlSalir();
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("pagehide", flushAlSalir);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("pagehide", flushAlSalir);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [setOnlineStatus, flushQueue]);
 

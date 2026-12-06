@@ -1,11 +1,13 @@
 import { RankingFuncional } from "@/components/coach/ranking-funcional";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchAlumnosYEjerciciosParaRanking } from "@/services/alumnos-service";
 import { createClient } from "@/lib/supabase/server";
 import type { ReservaAgenda } from "@/store/use-clases-store";
 import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
-import type { Clase, PrView, RankingPR } from "@/types/database.types";
+import type { Clase, Ejercicio, Perfil, PrView, RankingPR } from "@/types/database.types";
 
 export const dynamic = "force-dynamic";
+
+const ROLES_VALIDOS = new Set(["ADMIN", "ENTRENADOR", "ALUMNO"]);
 
 export default async function StudioRankingFuncionalPage({
   searchParams,
@@ -14,33 +16,45 @@ export default async function StudioRankingFuncionalPage({
 }) {
   const params = await searchParams;
   const supabase = await createClient();
-  const [initialDataset, authUser] = await Promise.all([
-    fetchLiveDatasetFromSupabase(supabase),
-    supabase.auth.getUser().catch(() => ({ data: { user: null } })),
-  ]);
+  const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const user = authUser?.data?.user ?? null;
 
+  let alumnosDisponibles: Perfil[] = [];
+  let ejerciciosDisponibles: Ejercicio[] = [];
   let clasesDisponibles: Clase[] = [];
   let reservasDisponibles: ReservaAgenda[] = [];
   let prsIniciales: RankingPR[] = [];
   let initialSyncError: string | null = null;
 
-  if (authUser?.data?.user) {
-    const [clasesRes, reservasRes, prsRes] = await Promise.all([
+  if (user) {
+    const rawRol = (user.app_metadata as Record<string, unknown> | undefined)?.rol;
+    const normalizedRol = typeof rawRol === "string" ? rawRol.trim().toUpperCase() : "";
+    const authOptions = ROLES_VALIDOS.has(normalizedRol)
+      ? { userId: user.id, userRol: normalizedRol }
+      : { userId: user.id };
+
+    const [initialDataset, clasesRes, reservasRes, prsRes] = await Promise.all([
+      fetchAlumnosYEjerciciosParaRanking(supabase, authOptions),
       supabase.from("clases").select("*").order("inicio", { ascending: true }),
       supabase.from("reservas").select("*, perfiles(nombre_completo)").order("created_at", { ascending: true }),
       supabase.from("v_prs").select("*"),
     ]);
 
+    alumnosDisponibles = initialDataset.alumnos;
+    ejerciciosDisponibles = initialDataset.ejercicios;
+
     const fallo = clasesRes.error ?? reservasRes.error ?? prsRes.error;
     if (fallo) {
       initialSyncError = `No se pudo actualizar el ranking: ${fallo.message}.`;
+    } else if (initialDataset.datasetError ?? initialDataset.ejerciciosError) {
+      initialSyncError = initialDataset.datasetError ?? initialDataset.ejerciciosError;
     }
 
     if (!clasesRes.error && Array.isArray(clasesRes.data)) {
       clasesDisponibles = clasesRes.data as Clase[];
     }
     if (!reservasRes.error && Array.isArray(reservasRes.data)) {
-      const alumnosMap = new Map(initialDataset.alumnos.map((a) => [a.id, a.nombre_completo]));
+      const alumnosMap = new Map(alumnosDisponibles.map((a) => [a.id, a.nombre_completo]));
       reservasDisponibles = (reservasRes.data as any[])
         .filter((r) => r.estado !== "CANCELADO")
         .map((r) => {
@@ -62,14 +76,21 @@ export default async function StudioRankingFuncionalPage({
     if (!prsRes.error && Array.isArray(prsRes.data)) {
       prsIniciales = prsDeClasesDesdeVista(prsRes.data as PrView[], reservasDisponibles);
     }
+  } else {
+    const initialDataset = await fetchAlumnosYEjerciciosParaRanking(supabase, {
+      userId: null,
+      userRol: null,
+    });
+    alumnosDisponibles = initialDataset.alumnos;
+    ejerciciosDisponibles = initialDataset.ejercicios;
   }
 
   return (
     <RankingFuncional
       initialClaseId={params?.claseId}
       initialEjercicioId={params?.ejercicioId}
-      alumnosDisponibles={initialDataset.alumnos}
-      ejerciciosDisponibles={initialDataset.ejercicios}
+      alumnosDisponibles={alumnosDisponibles}
+      ejerciciosDisponibles={ejerciciosDisponibles}
       clasesDisponibles={clasesDisponibles}
       reservasDisponibles={reservasDisponibles}
       prsIniciales={prsIniciales}

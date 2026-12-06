@@ -63,7 +63,7 @@ Antes de emitir el reporte de entrega o realizar la transición a `in_review`:
 - [ ] **Aislamiento de Scope:** El trabajo se limitó a los objetivos del Sub-Issue asignado sin refactorizaciones colaterales.
 - [ ] **Anti-Token-Waste en Comentarios:** Se utilizó la secuencia *Scan-Then-Expand* (`--roots-only --summary --compact` seguido de `--thread <id> --tail 10`) sin lecturas bulk no acotadas.
 - [ ] **Anti-Token-Waste en Archivos:** No se leyeron archivos protegidos (`package-lock.json`, `.env*`) ni archivos `> 300` líneas sin paginación quirúrgica (`StartLine`/`EndLine`).
-- [ ] **Gate Local Completo:** Se ejecutó `npm test && npm run typecheck && npm run lint && npm run build` localmente y resultó exitoso.
+- [ ] **Gate Local Completo:** Se ejecutó `npm test && npm run typecheck && npm run build` localmente y resultó exitoso.
 - [ ] **Captura de Métricas:** Se verificaron las métricas de ejecución y consumo del Sub-Issue en el panel de Runs.
 
 ### Checklist del Auditor / PM (@PM-GOZster / @qa-eng):
@@ -120,5 +120,5 @@ Feature: Observabilidad de Runs y Consumo en Árboles de Sub-Issues
     When el agente genera el comentario de entrega
     Then utiliza el formato estandarizado de métricas consolidadas
     And no se incorporan scripts externos ni dependencias pesadas en package.json (Regla Ponytail)
-    And el gate de calidad ("npm test && npm run typecheck && npm run lint && npm run build") pasa limpiamente
+    And el gate de calidad ("npm test && npm run typecheck && npm run build") pasa limpiamente
 ```

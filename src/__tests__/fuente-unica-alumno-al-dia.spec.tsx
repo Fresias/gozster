@@ -158,14 +158,15 @@ describe("GOZS-694: fuente única para alumno al día", () => {
       expect(badgesCuota(html).sort()).toEqual(["Al día", "Pendiente", "Vencida"]);
     });
 
-    it("GIVEN un alumno sin fila en la vista WHEN se abre Inicio THEN cuenta como no al día y se ve 'Sin plan'", () => {
+    it("GIVEN un alumno sin fila en la vista WHEN se abre Inicio THEN cuenta como no al día, se ve 'Sin plan' y NO entra en 'Pago pendiente'", () => {
       const html = renderToStaticMarkup(
         <CoachStudioView initialDataset={datasetStudio([estado(ANA, "AL_DIA", true)])} coachName="Coach" />,
       );
 
       expect(textoTestId(html, "kpi-alumnos-al-dia")).toBe("1 de 3");
       expect(textoTestId(html, "chip-filtro-al-dia")).toBe("Al día 1");
-      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 2");
+      // GOZS-1102 (B-N2): los alumnos Sin plan (SIN_CONTRATACION) no tienen deuda real y no entran en Pago pendiente.
+      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 0");
       expect(badgesCuota(html).sort()).toEqual(["Al día", "Sin plan", "Sin plan"]);
     });
 

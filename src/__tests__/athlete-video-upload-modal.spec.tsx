@@ -40,6 +40,7 @@ import {
 } from "@/components/athlete/video-upload-modal";
 import { EjercicioActivo } from "@/components/athlete/ejercicio-activo";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("FE-07 CP4: Hoja Video de la serie N (VideoUploadModal)", () => {
   it("renderiza título, subtítulo, grabar con capture=environment, galería, enlace y botón deshabilitado sin selección", () => {
@@ -98,10 +99,7 @@ describe("FE-07 CP4: Hoja Video de la serie N (VideoUploadModal)", () => {
   });
 
   it("ejercicio-activo.tsx monta VideoUploadModal y conecta adjuntarVideoASerie, quitarVideoDeSerie y reintentarVideoDeSerie", () => {
-    const src = fs.readFileSync(
-      path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx"),
-      "utf-8",
-    );
+    const src = leerFuenteEjercicioActivo();
     expect(src).toContain("serie-video-btn-${s.numero_serie}");
     expect(src).toContain("adjuntarVideoASerie");
     expect(src).toContain("quitarVideoDeSerie");

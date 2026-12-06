@@ -100,8 +100,16 @@ export function OnboardingAlumno({
 
   const [nombreInput, setNombreInput] = React.useState(nombreInicial);
   const [nombreTocado, setNombreTocado] = React.useState(false);
-  const [sexoInput, setSexoInput] = React.useState<"" | "F" | "M">("");
-  const [pesoInput, setPesoInput] = React.useState("");
+  // Precarga (Dogfood C4): si el coach ya cargó sexo/peso en el alta, Paso 2 los muestra.
+  const alumnoPlan = planAlumno?.alumnos?.[0];
+  const sexoInicial = alumnoPlan?.sexo === "F" || alumnoPlan?.sexo === "M" ? alumnoPlan.sexo : "";
+  const pesoInicial = alumnoPlan?.peso_corporal_kg ? String(alumnoPlan.peso_corporal_kg) : "";
+  const [sexoInput, setSexoInput] = React.useState<"" | "F" | "M">(sexoInicial);
+  const [pesoInput, setPesoInput] = React.useState(pesoInicial);
+  const [datosTocados, setDatosTocados] = React.useState(false);
+  // Sin rutina asignada no se promete "Tu plan ya está listo" (Dogfood C4).
+  const tieneRutina =
+    typeof cantidadDias === "number" ? cantidadDias > 0 : (planAlumno?.dias?.length ?? 0) > 0;
 
   React.useEffect(() => {
     setMontado(true);
@@ -111,6 +119,13 @@ export function OnboardingAlumno({
   React.useEffect(() => {
     setVistaSel(vistaRecomendadaCoach);
   }, [vistaRecomendadaCoach]);
+
+  // Sincroniza sexo/peso con la hidratación del plan si el alumno todavía no los editó.
+  React.useEffect(() => {
+    if (datosTocados) return;
+    setSexoInput(sexoInicial);
+    setPesoInput(pesoInicial);
+  }, [sexoInicial, pesoInicial, datosTocados]);
 
   // Sincroniza el campo de nombre con la hidratación si el alumno todavía no editó.
   React.useEffect(() => {
@@ -176,10 +191,14 @@ export function OnboardingAlumno({
           <h1 className="a-t-dxl" data-testid="onboarding-titulo">
             {saludo}
             <br />
-            <span className="a-muted">Tu plan ya está listo.</span>
+            <span className="a-muted">
+              {tieneRutina ? "Tu plan ya está listo." : "Tu coach está preparando tu rutina."}
+            </span>
           </h1>
           <p className="a-t-body a-muted m-0">
-            {nombreCoach ? (
+            {!tieneRutina ? (
+              "Cuando te la asigne la vas a ver en Inicio. "
+            ) : nombreCoach ? (
               <>
                 Tu coach <b>{nombreCoach}</b> te armó
                 {typeof cantidadDias === "number" ? ` un plan de ${cantidadDias} días.` : " tu plan."}{" "}
@@ -268,7 +287,10 @@ export function OnboardingAlumno({
                 data-testid="onboarding-sexo"
                 className="a-fin a-t-body"
                 value={sexoInput}
-                onChange={(e) => setSexoInput(e.target.value as "" | "F" | "M")}
+                onChange={(e) => {
+                  setDatosTocados(true);
+                  setSexoInput(e.target.value as "" | "F" | "M");
+                }}
               >
                 <option value="">Prefiero no decirlo</option>
                 <option value="F">Femenino</option>
@@ -288,7 +310,10 @@ export function OnboardingAlumno({
                 step="0.1"
                 placeholder="Ej: 70.5"
                 value={pesoInput}
-                onChange={(e) => setPesoInput(e.target.value)}
+                onChange={(e) => {
+                  setDatosTocados(true);
+                  setPesoInput(e.target.value);
+                }}
               />
               <div className="a-grow" />
               <button type="button" className="a-btn" onClick={continuarNombre}>

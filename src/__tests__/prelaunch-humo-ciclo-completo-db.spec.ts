@@ -354,6 +354,21 @@ describe("4. Entrenamiento del alumno + triggers Ola C", () => {
     expect(ajenas.rows[0]!.n).toBe(0);
     await fallo(como(INTRUSO, `INSERT INTO public.registro_sesiones (alumno_id) VALUES ($1)`, [ALUMNO]));
   });
+
+  it("GOZS-1095 (B1): el coach asignado lee sesión + series con nombre de ejercicio para la ficha; otro coach no", async () => {
+    const sql = `SELECT s.id, count(rs.id)::int AS series, bool_and(e.nombre IS NOT NULL) AS con_nombre
+       FROM public.registro_sesiones s
+       JOIN public.registro_series rs ON rs.sesion_id = s.id
+       LEFT JOIN public.ejercicios e ON e.id = rs.ejercicio_id
+      WHERE s.alumno_id = $1 AND s.id = $2
+      GROUP BY s.id`;
+    const propio = await como<{ series: number; con_nombre: boolean }>(COACH, sql, [ALUMNO, ctx.sesion]);
+    expect(propio.rows).toHaveLength(1);
+    expect(propio.rows[0]!.series).toBe(4);
+    expect(propio.rows[0]!.con_nombre).toBe(true);
+    const ajeno = await como(COACH2, sql, [ALUMNO, ctx.sesion]);
+    expect(ajeno.rows).toHaveLength(0);
+  });
 });
 
 describe("5. Ranking Funcional", () => {

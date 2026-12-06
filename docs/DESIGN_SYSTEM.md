@@ -31,225 +31,107 @@ Siguiendo el estándar de sistemas de diseño escalables, los tokens se estructu
 
 ---
 
-## 2. Variables CSS Formales para `src/app/globals.css`
+## 2. Variables CSS de `src/app/globals.css` (fuente de verdad)
 
-Este bloque formaliza la arquitectura bimodal en `globals.css`: **Modo Día Suave (`:root`)** y **Modo Noche Pulido (`.dark`)**:
+> **Fuente de verdad:** `src/app/globals.css`. Esta sección resume los valores vigentes (verificados contra `develop`, 2026-12-05); si difieren, manda el código. La paleta es **Zinc de shadcn/ui** (GOZS-368, `docs/MARCA.md` §4.0). **No hay Slate** en ningún modo.
+>
+> **Prioridad gráfica:** `.theme-athlete` (Athlete App) es la referencia visual vigente. Los valores de `:root` / `.dark` para Coach Studio describen el estado actual y son transitorios hasta que se le aplique esa dirección visual (`docs/MARCA.md` §4).
+
+Arquitectura bimodal por scope:
+
+| Scope | Se aplica a | Qué define |
+| :--- | :--- | :--- |
+| `:root` | Coach Studio, modo día | Neutros Zinc, primario negro zinc |
+| `.dark` | Coach Studio, modo noche | Neutros Zinc oscuros, primario blanco |
+| `.theme-athlete` | Athlete App y landing (raíz envuelta en el scope) | Solo primario/ring azul + fondo `#FAFAFA` + tokens del timer de descanso |
+| `.dark .theme-athlete` | Athlete App y landing, noche | Primario/ring cian, tarjetas un nivel sobre el fondo |
+
+### 2.1 `:root` (Coach Studio, día)
+
+| Token | HSL | Hex | Rol |
+| :--- | :--- | :--- | :--- |
+| `--background` / `--card` / `--popover` / `--surface` | `0 0% 100%` | `#FFFFFF` | Página y tarjetas, mismo blanco |
+| `--foreground` / `--card-foreground` / `--popover-foreground` | `240 10% 3.9%` | `#09090B` | Texto principal |
+| `--surface-container-low` | `240 4.8% 95.9%` | `#F4F4F5` | Fondos de tabla |
+| `--surface-container` | `240 5.9% 90%` | `#E4E4E7` | Bloques internos |
+| `--surface-container-high` | `240 5% 84%` | — | Elevación |
+| `--surface-container-highest` | `240 4.9% 78%` | — | Elevación máxima |
+| `--primary` / `--ring` | `240 5.9% 10%` | `#18181B` | Botón primario, chip activo, foco |
+| `--primary-foreground` | `0 0% 98%` | `#FAFAFA` | Texto sobre primario |
+| `--secondary` / `--muted` / `--accent` | `240 4.8% 95.9%` | `#F4F4F5` | Fondos suaves |
+| `--secondary-foreground` / `--accent-foreground` | `240 5.9% 10%` | `#18181B` | Texto sobre fondos suaves |
+| `--muted-foreground` | `240 5.2% 33.9%` | `#52525B` | Texto secundario |
+| `--subtle-foreground` | `240 3.8% 46.1%` | `#71717A` | Metadatos 12 px, solo sobre blanco |
+| `--border` / `--input` | `240 5.9% 90%` | `#E4E4E7` | Bordes y campos |
+| `--border-subtle` | `240 4.8% 95.9%` | `#F4F4F5` | Separadores entre filas |
+| `--sidebar` | `0 0% 98%` | `#FAFAFA` | Lienzo del Studio |
+| `--radius` | `0.5rem` | — | Radio base (8 px) |
+| `--success` | `142 76% 36%` | `#16A34A` | Series logradas |
+| `--warning` | `32 95% 44%` | `#D97706` | Alertas |
+| `--destructive` | `0 72% 51%` | `#DC2626` | Dolor, fallo, sin plan |
+| `--success-foreground` / `--warning-foreground` / `--destructive-foreground` | `0 0% 100%` | `#FFFFFF` | Texto sobre sólidos de estado |
+
+Estados suaves (badges y alertas): `--success-soft` `138 76% 97%` / fg `143 64% 24%` / border `141 79% 85%`; `--warning-soft` `48 100% 96%` / fg `26 90% 37%` / border `48 97% 77%` / strong `48 96% 89%`; `--danger-soft` `0 86% 97%` / fg `0 74% 42%` / border `0 93% 89%`; `--neutral-soft` `240 4.8% 95.9%` / fg `240 5.3% 26.1%` / border `240 5.9% 90%`. Actividades (`--act-funcional-*`, `--act-boxeo-*`), escala de controles (`--target-*`, `--size-*`) y `--landing-*` viven solo en el código.
+
+### 2.2 `.dark` (Coach Studio, noche)
+
+| Token | HSL | Hex | Rol |
+| :--- | :--- | :--- | :--- |
+| `--background` / `--card` / `--popover` / `--surface` | `240 10% 3.9%` | `#09090B` | Lienzo y tarjetas |
+| `--foreground` / `--card-foreground` | `0 0% 98%` | `#FAFAFA` | Texto principal |
+| `--surface-container-low` | `240 5.9% 7%` | `#111113` | Contenedor bajo |
+| `--surface-container` | `240 3.7% 15.9%` | `#27272A` | Bloques internos |
+| `--surface-container-high` / `-highest` | `240 4% 20%` / `240 5% 26%` | — | Elevación |
+| `--primary` | `0 0% 98%` | `#FAFAFA` | Primario blanco |
+| `--primary-foreground` | `240 5.9% 10%` | `#18181B` | Texto sobre primario |
+| `--secondary` / `--muted` / `--accent` | `240 3.7% 15.9%` | `#27272A` | Fondos suaves |
+| `--muted-foreground` / `--subtle-foreground` | `240 5% 64.9%` | `#A1A1AA` | Texto secundario |
+| `--border` / `--input` | `240 3.7% 15.9%` | `#27272A` | Bordes |
+| `--border-subtle` | `240 3.7% 12%` | — | Separadores |
+| `--ring` | `240 4.9% 83.9%` | `#D4D4D8` | Foco |
+| `--sidebar` | `240 5.9% 7%` | `#111113` | Lienzo del Studio |
+| `--success` | `158 64% 52%` | `#34D399` | Series logradas |
+| `--warning` | `45 93% 47%` | `#E7B008` | Alertas |
+| `--destructive` | `0 72% 51%` | `#DC2626` | Fallo (mismo valor que día) |
+| `--success-foreground` / `--warning-foreground` | `240 10% 3.9%` | `#09090B` | Texto sobre sólidos success/warning (en `:root` es `#FFFFFF`) |
+| `--destructive-foreground` | `0 0% 100%` | `#FFFFFF` | Texto sobre destructive |
+| `--popover` / `--popover-foreground` | `240 10% 3.9%` / `0 0% 98%` | `#09090B` / `#FAFAFA` | Popovers |
+| `--secondary-foreground` / `--accent-foreground` | `0 0% 98%` | `#FAFAFA` | Texto sobre secondary / accent |
+
+Los estados suaves y de actividad tienen valores propios en `.dark`; ver el código.
+
+### 2.3 `.theme-athlete` (Athlete App y landing)
 
 ```css
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer base {
-  /* ========================================================
-     MODO DÍA SUAVE (:root) - Studio Calm & Lectura Prolongada
-     ======================================================== */
-  :root {
-    /* 1. SUPERFICIES Y FONDOS */
-    --background: 210 40% 98%;             /* #F8FAFC - Off-white cálido (Slate 50) */
-    --foreground: 222 47% 11%;             /* #0F172A - Grafito profundo (Slate 900) */
-
-    --surface: 0 0% 100%;                  /* #FFFFFF - Tarjetas en blanco puro */
-    --surface-container-low: 210 40% 96%;   /* #F1F5F9 - Slate 100 (fondos de tabla) */
-    --surface-container: 214 32% 91%;      /* #E2E8F0 - Slate 200 (bloques internos) */
-    --surface-container-high: 215 25% 85%; /* #CBD5E1 - Slate 300 (elevación) */
-    --surface-container-highest: 215 16% 75%;
-
-    --card: 0 0% 100%;                     /* #FFFFFF */
-    --card-foreground: 222 47% 11%;        /* #0F172A */
-
-    /* 2. BORDES, LÍNEAS Y ENTRADAS */
-    --border: 214 32% 91%;                 /* #E2E8F0 - Bordes finos y suaves */
-    --input: 214 32% 91%;
-    --ring: 221 83% 53%;                   /* #2563EB - Foco primario */
-
-    /* 3. ACENTOS Y RETROALIMENTACIÓN */
-    --primary: 221 83% 53%;                /* #2563EB - Azul Atlántico Técnico */
-    --primary-foreground: 0 0% 100%;       /* #FFFFFF */
-
-    --secondary: 210 40% 96%;              /* #F1F5F9 - Botones secundarios */
-    --secondary-foreground: 222 47% 11%;   /* #0F172A */
-
-    --muted: 210 40% 96%;                  /* #F1F5F9 */
-    --muted-foreground: 215 16% 47%;       /* #64748B - Metadatos / Slate 500 */
-
-    --success: 160 84% 39%;                /* #10B981 - Esmeralda (Series logradas) */
-    --success-foreground: 0 0% 100%;
-
-    --warning: 38 92% 50%;                 /* #F59E0B - Ámbar cálido (Pagos / Alerta) */
-    --warning-foreground: 0 0% 100%;
-
-    --destructive: 0 84% 60%;              /* #EF4444 - Rosa/Rojo suave (Sin plan) */
-    --destructive-foreground: 0 0% 100%;
-
-    --info: 217 91% 60%;                   /* #3B82F6 - Azul informativo */
-    --info-foreground: 0 0% 100%;
-
-    --radius: 0.75rem;                     /* 12px estándar */
-  }
-
-  /* ========================================================
-     MODO NOCHE PULIDO (.dark) - Athletic Night & Cero Fatiga
-     ======================================================== */
-  .dark {
-    /* 1. SUPERFICIES Y FONDOS */
-    --background: 222 47% 11%;             /* #0F172A - Carbón grafito suave (Slate 900) */
-    --foreground: 210 40% 98%;             /* #F8FAFC - Chalk White suave */
-
-    --surface: 217 33% 17%;                /* #1E293B - Azul pizarra (Slate 800) */
-    --surface-container-low: 217 33% 13%;  /* #151D2A - Contenedor bajo */
-    --surface-container: 217 33% 20%;      /* #243247 - Contenedor estándar */
-    --surface-container-high: 215 25% 27%; /* #334155 - Slate 700 (elevación) */
-    --surface-container-highest: 215 20% 35%; /* #475569 */
-
-    --card: 217 33% 17%;                   /* #1E293B */
-    --card-foreground: 210 40% 98%;        /* #F8FAFC */
-
-    /* 2. BORDES, LÍNEAS Y ENTRADAS */
-    --border: 217 33% 24%;                 /* rgba(255, 255, 255, 0.08) equivalente */
-    --input: 217 33% 24%;
-    --ring: 199 89% 48%;                   /* #38BDF8 - Foco cian */
-
-    /* 3. ACENTOS Y RETROALIMENTACIÓN */
-    --primary: 199 89% 48%;                /* #38BDF8 - Cian Suave (Sky 400) */
-    --primary-foreground: 222 47% 11%;     /* #0F172A - Alto contraste */
-
-    --secondary: 217 33% 22%;              /* #243042 */
-    --secondary-foreground: 210 40% 98%;   /* #F8FAFC */
-
-    --muted: 217 33% 20%;                  /* #243247 */
-    --muted-foreground: 215 20% 65%;       /* #94A3B8 - Slate 400 */
-
-    --success: 158 64% 52%;                /* #34D399 - Esmeralda claro */
-    --success-foreground: 222 47% 11%;
-
-    --warning: 43 96% 56%;                 /* #FBBF24 - Ámbar claro */
-    --warning-foreground: 222 47% 11%;
-
-    --destructive: 0 91% 71%;              /* #F87171 - Rojo pastel atenuado */
-    --destructive-foreground: 222 47% 11%;
-
-    --info: 213 94% 68%;                   /* #60A5FA - Azul claro */
-    --info-foreground: 222 47% 11%;
-
-    --radius: 0.75rem;
-  }
-
-  * {
-    @apply border-border;
-  }
-
-  body {
-    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary;
-    -webkit-tap-highlight-color: transparent;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
-  }
-
-  /* Scrollbar técnico ultra-delgado */
-  ::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: hsl(var(--border) / 0.8);
-    border-radius: 9999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground) / 0.6);
-  }
-}
+.theme-athlete { --primary: 221 83% 53%; --primary-foreground: 210 40% 98%; --ring: 221 83% 53%; }   /* #2563EB sobre texto #F8FAFC */
+.dark .theme-athlete { --primary: 199 89% 48%; --primary-foreground: 240 5.9% 10%; --ring: 199 89% 48%; } /* #0DA2E7 sobre texto #18181B */
+.theme-athlete { --background: 0 0% 98%; }                                                              /* #FAFAFA */
+.dark .theme-athlete { --background: 240 10% 3.9%; --card: 240 5.9% 7%; --popover: 240 5.9% 7%; }      /* #09090B, tarjetas #111113 */
 ```
+
+El resto de los tokens se hereda de `:root` / `.dark`. Además define los tokens del timer de descanso (`--rest-timer-*`) y reglas de pulido táctil (cifras tabulares, foco visible, `scale: 0.98` al presionar, inputs `min-height: 44px`).
+
+> Nota: el cian de noche es `hsl(199 89% 48%)` = `#0DA2E7` calculado (≈ Sky 500), no `#38BDF8` (Sky 400) como figuraba antes.
 
 ---
 
-## 3. Configuración para `tailwind.config.ts`
 
-```typescript
-import type { Config } from "tailwindcss";
+## 3. Configuración de `tailwind.config.ts`
 
-const config: Config = {
-  darkMode: ["class"],
-  content: [
-    "./src/app/**/*.{ts,tsx}",
-    "./src/components/**/*.{ts,tsx}",
-  ],
-  theme: {
-    extend: {
-      colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
-        success: {
-          DEFAULT: "hsl(var(--success))",
-          foreground: "hsl(var(--success-foreground))",
-        },
-        info: {
-          DEFAULT: "hsl(var(--info))",
-          foreground: "hsl(var(--info-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--surface-container-high))",
-          foreground: "hsl(var(--foreground))",
-        },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        surface: {
-          DEFAULT: "hsl(var(--surface))",
-          container: "hsl(var(--surface-container))",
-          "container-low": "hsl(var(--surface-container-low))",
-          "container-high": "hsl(var(--surface-container-high))",
-          "container-highest": "hsl(var(--surface-container-highest))",
-        },
-      },
-      fontFamily: {
-        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-        display: ["Outfit", "Barlow Condensed", "Inter", "sans-serif"],
-        mono: ["JetBrains Mono", "Geist Mono", "Menlo", "monospace"],
-      },
-      borderRadius: {
-        xs: "0.25rem",
-        sm: "calc(var(--radius) - 4px)",
-        md: "calc(var(--radius) - 2px)",
-        lg: "var(--radius)",
-        xl: "calc(var(--radius) + 4px)",
-        "2xl": "calc(var(--radius) + 8px)",
-      },
-      boxShadow: {
-        "elevation-1": "0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5)",
-        "elevation-2": "0 8px 24px -4px rgb(0 0 0 / 0.7), 0 4px 8px -4px rgb(0 0 0 / 0.5)",
-      },
-    },
-  },
-  plugins: [],
-};
+La fuente de verdad es el archivo real: [`tailwind.config.ts`](../tailwind.config.ts). No se duplica el bloque acá para evitar que se desactualice. Resumen de lo vigente:
 
-export default config;
-```
+- `darkMode: ["class"]`; `content`: `src/app/**` y `src/components/**`.
+- **Colores** (todos `hsl(var(--token))`): `border`, `border-subtle`, `input`, `ring`, `background`, `foreground`, `subtle-foreground`, `sidebar`, `popover`, `primary`, `secondary`, `destructive`, `muted`, `accent`, `card`, `surface` (+ `container`, `container-low/high/highest`), `success`, `warning`, `success-soft`, `warning-soft` (+ `strong`), `danger-soft` / `destructive-soft`, `neutral-soft`, `act-funcional`, `act-boxeo`, `rest-timer`.
+- **No existe** el color `info` (se usaba en versiones anteriores de este doc).
+- **Fuentes:** `sans` Geist → Inter; `mono` Geist Mono → JetBrains Mono. No hay `font-display`.
+- **Radios:** `sm`…`3xl` derivados de `--radius` (0.5 rem).
+- **Sombras:** `m3-1`, `m3-2`, `m3-3` (no `elevation-1/2`).
+- **Spacing semántico:** `target-sm`, `target`, `target-lg`, `target-quick`, `landing-header`, `landing-chapter`.
+
+> Las secciones 4 y 5 siguen siendo spec de componentes de una etapa anterior (usan `info`, `elevation-*`, `font-display`); no se verificaron en este cambio.
 
 ---
+
 
 ## 4. Variantes de Componentes Shadcn/UI (`src/components/ui/`)
 
@@ -398,14 +280,24 @@ Bajo la **Metodología Karpathy**, la implementación debe ejecutarse en pasos a
 
 ## 6. Auditoría de Accesibilidad y Ratios de Contraste (WCAG 2.1 AA / AAA)
 
-Siguiendo la Regla de Negocio innegociable de contraste para entrenamiento y trabajo de oficina:
+Ratios recalculados el 2026-12-05 con los valores reales de `globals.css` (fórmula WCAG 2.1 de luminancia relativa).
 
-| Elemento / Rol | Modo Día (Light) | Ratio Día | Modo Noche (Dark) | Ratio Noche | Nivel WCAG |
+| Elemento / Rol | Modo Día | Ratio | Modo Noche | Ratio | Nivel WCAG |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Texto Principal sobre Superficie** | `#0F172A` sobre `#FFFFFF` | **18.2:1** | `#F8FAFC` sobre `#1E293B` | **12.2:1** | **AAA** (Excelente legibilidad) |
-| **Texto Secundario / Metadatos** | `#64748B` sobre `#FFFFFF` | **4.6:1** | `#94A3B8` sobre `#1E293B` | **5.1:1** | **AA** (Lectura descansada) |
-| **Acento Primario (Botón/Foco)** | `#FFFFFF` sobre `#2563EB` | **4.6:1** | `#0F172A` sobre `#38BDF8` | **8.2:1** | **AAA** en Noche, **AA** en Día |
-| **Cifras Métricas (Peso/Reps/Timer)** | `#0F172A` sobre `#FFFFFF` | **18.2:1** | `#38BDF8` sobre `#1E293B` | **8.2:1** | **AAA** (Legible a 2 metros) |
-| **Series Completadas (Success)** | `#10B981` (badge suave) | **4.8:1** | `#34D399` sobre `#1E293B` | **7.5:1** | **AAA** en Noche, **AA** en Día |
-| **Alertas / Sin Plan (Destructive)** | `#EF4444` (badge suave) | **4.5:1** | `#F87171` sobre `#1E293B` | **6.8:1** | **AA+** |
+| **Texto principal** | `#09090B` sobre `#FFFFFF` | **19.9:1** | `#FAFAFA` sobre `#09090B` | **19.1:1** | AAA |
+| **Texto secundario** (`muted-foreground`) | `#52525B` sobre `#FFFFFF` / `#F4F4F5` | **7.7:1** / **7.0:1** | `#A1A1AA` sobre `#09090B` / `#111113` | **7.8:1** / **7.4:1** | AAA |
+| **Metadatos** (`subtle-foreground`, solo 12 px sobre blanco) | `#71717A` sobre `#FFFFFF` | **4.8:1** | `#A1A1AA` sobre `#09090B` | **7.8:1** | AA día, AAA noche |
+| **Primario Coach Studio** | `#FAFAFA` sobre `#18181B` | **17.0:1** | `#18181B` sobre `#FAFAFA` | **17.0:1** | AAA |
+| **Primario Athlete** (botón) | `#F8FAFC` sobre `#2563EB` | **4.9:1** | `#18181B` sobre `#0DA2E7` | **6.2:1** | AA (ambos; no AAA) |
+| **Primario Athlete como texto/cifra de acento** | `#2563EB` sobre `#FFFFFF` / `#FAFAFA` | **5.2:1** / **5.0:1** | `#0DA2E7` sobre `#09090B` / `#111113` | **6.95:1** / **6.6:1** | AA día y noche (6.95:1 no alcanza AAA 7:1) |
+| **Cifras métricas** (peso/reps/timer, `foreground`) | `#09090B` sobre `#FFFFFF` | **19.9:1** | `#FAFAFA` sobre `#111113` | **18.1:1** | AAA |
+| **Success suave** (`success-soft-foreground`) | `#166534` sobre `#F0FDF4` | **6.9:1** | `#96E8CA` sobre `#0A291E` | **10.9:1** | AA día, AAA noche |
+| **Warning suave** | `#B35309` sobre `#FFFBEB` | **4.9:1** | no verificado | — | AA día |
+| **Danger suave** | `#BA1C1C` sobre `#FEF2F2` | **5.8:1** | `#F7A1A1` sobre `#2F0E0E` | **8.9:1** | AA día, AAA noche |
+| **Sólido success** (día: texto blanco; noche: texto `#09090B`) | `#FFFFFF` sobre `#16A34A` | **3.3:1** | `#09090B` sobre `#34D399` | **10.4:1** | ⚠ Día **no pasa AA** para texto normal (solo ≥ 24 px / 18.66 px bold o iconos); noche AAA |
+| **Sólido warning** (día: texto blanco; noche: texto `#09090B`) | `#FFFFFF` sobre `#D97706` | **3.2:1** | `#09090B` sobre `#E7B008` | **10.1:1** | ⚠ Día **no pasa AA** para texto normal; noche AAA |
+| **Sólido destructive** | `#FFFFFF` sobre `#DC2626` | **4.8:1** | `#DC2626` como texto sobre `#09090B` | **4.2:1** | AA con texto blanco; `#DC2626` como texto/icono sobre `#09090B` **no pasa AA** (4.2:1) |
 
+**Filas sin verificar:** estados suaves de warning en noche, tokens `--act-*` y `--neutral-soft` en noche. Los hex son el HSL real convertido; pueden diferir en 1 unidad de los comentarios del CSS por redondeo.
+
+**Hallazgos para seguimiento (no se corrigen acá, el PR es solo de docs):** fondos sólidos `success` / `warning` en modo día con texto blanco no alcanzan AA para texto normal (3.3:1 y 3.2:1); `--destructive` en `.dark` es `#DC2626` (el comentario del CSS dice `#EF4444`) y queda en 4.2:1 sobre `#09090B`.

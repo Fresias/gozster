@@ -6,17 +6,17 @@ import * as path from "path";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { CierreDiaModal, type RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (GOZS-174 / GH #180)", () => {
-  const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
   const useLiveWorkoutPath = path.resolve(__dirname, "../components/athlete/use-live-workout.ts");
   const cierreDiaModalPath = path.resolve(__dirname, "../components/athlete/cierre-dia-modal.tsx");
-  const athleteV7CssPath = path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css");
 
-  const ejercicioActivoCode = fs.readFileSync(ejercicioActivoPath, "utf-8");
+  const ejercicioActivoCode = leerFuenteEjercicioActivo();
   const useLiveWorkoutCode = fs.readFileSync(useLiveWorkoutPath, "utf-8");
   const cierreDiaModalCode = fs.readFileSync(cierreDiaModalPath, "utf-8");
-  const athleteV7CssCode = fs.readFileSync(athleteV7CssPath, "utf-8");
+  const athleteV7CssCode = leerCssAthleteV7();
 
   beforeEach(() => {
     useOfflineQueueStore.setState({
@@ -257,6 +257,13 @@ describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (G
 
       // Regresa a la pantalla de inicio del atleta (/athlete)
       expect(useAthleteStore.getState().diaActivoId).toBeNull();
+    });
+
+    it("GIVEN sesión recién completada WHEN pulsa 'Volver al inicio' THEN anula el salto a /athlete/historial tras onVolverInicio (Dogfood C5, GOZS-1097)", () => {
+      const idxVolver = cierreDiaModalCode.indexOf("onVolverInicio();");
+      const idxConsumir = cierreDiaModalCode.indexOf("consumirNavegacionHistorialToast()");
+      expect(idxVolver).toBeGreaterThan(-1);
+      expect(idxConsumir).toBeGreaterThan(idxVolver);
     });
   });
 });

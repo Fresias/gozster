@@ -1,0 +1,194 @@
+/* ===== GOZS-826 F2a: RachaFlama mayor y pliegues técnicos ===== */
+.theme-athlete[data-v7] .a-racha-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.theme-athlete[data-v7] .a-racha-btn .a-i {
+  width: 26px;
+  height: 26px;
+}
+
+.theme-athlete[data-v7] .a-fold {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.theme-athlete[data-v7] .a-fold > .a-fold-sum {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+
+.theme-athlete[data-v7] .a-fold > .a-fold-sum::-webkit-details-marker {
+  display: none;
+}
+
+.theme-athlete[data-v7] .a-fold > .a-fold-sum::after {
+  content: "+";
+  font-weight: 800;
+}
+
+.theme-athlete[data-v7] .a-fold[open] > .a-fold-sum::after {
+  content: "−";
+}
+
+.theme-athlete[data-v7] .a-fold:not([open]) {
+  padding-block: 4px;
+}
+
+.theme-athlete[data-v7] .a-fold-sub {
+  display: grid;
+  gap: 10px;
+}
+
+/* ===== GOZS-1118: Gate de consentimiento Ley 25.326 y aviso de datos de salud ===== */
+.theme-athlete[data-v7] .a-consent-wrap {
+  z-index: 60;
+}
+
+.theme-athlete[data-v7] .a-consent {
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+
+.theme-athlete[data-v7] .a-consent-doc {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  max-height: 40dvh;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+}
+
+.theme-athlete[data-v7] .a-consent-aaip {
+  font-style: italic;
+  border-top: 1px solid var(--a-line);
+  padding-top: 10px;
+}
+
+.theme-athlete[data-v7] .a-consent-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.theme-athlete[data-v7] .a-consent-checks {
+  display: grid;
+  gap: 10px;
+}
+
+.theme-athlete[data-v7] .a-consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--a-line-strong);
+  background: var(--a-surface);
+  cursor: pointer;
+}
+
+.theme-athlete[data-v7] .a-consent-check input {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin-top: 1px;
+  accent-color: var(--a-fg);
+}
+
+.theme-athlete[data-v7] .a-consent-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.theme-athlete[data-v7] .a-consent-pain-notice {
+  display: grid;
+  gap: 12px;
+}
+
+.theme-athlete[data-v7] .a-tool-pain[data-health-consent-disabled="true"] {
+  opacity: 0.65;
+}
+
+/* GOZS-1096 C3 + GOZS-1103 C-N1: en pantallas táctiles (pointer: coarse) los controles interactivos
+   de Athlete App llegan al mínimo táctil Material Design 3 (48×48 px). */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button,
+  .theme-athlete[data-v7] .a-vid-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input,
+  .theme-athlete[data-v7] .a-barkg input,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini,
+  .theme-athlete[data-v7] .a-seg button,
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button {
+    min-height: 48px;
+  }
+
+  /* GOZS-1103 C-N1: targets táctiles >= 48×48 px en inputs, header, navegación, molestia y ayuda 1RM/RPE. */
+  .theme-athlete[data-v7] .a-tool.a-tool-pain,
+  .theme-athlete[data-v7] .a-net-btn,
+  .theme-athlete[data-v7] .a-icon-btn,
+  .theme-athlete[data-v7] .a-q {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ahead > a,
+  .theme-athlete[data-v7] .a-tooltip-1rm-trigger {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-val input,
+  .theme-athlete[data-v7] .a-back,
+  .theme-athlete[data-v7] .a-hero .a-hero-ghost,
+  .theme-athlete[data-v7] .a-link,
+  .theme-athlete[data-v7] .a-fold > .a-fold-sum,
+  .theme-athlete[data-v7] .a-racha-btn {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-tec .a-lblrow {
+    min-height: 48px;
+  }
+
+  /* GOZS-1110 C-1: targets táctiles >= 48×48 px en chips (momento de molestia) y checkboxes de red flags. */
+  .theme-athlete[data-v7] .a-chips button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-checks label {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-consent-check,
+  .theme-athlete[data-v7] .a-consent-link {
+    min-height: 48px;
+  }
+
+  /* Con steppers de 48 px, kg y reps se apilan para que el valor editable no quede aplastado. */
+  .theme-athlete[data-v7] .a-ss-ex-ctrl .a-uni-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

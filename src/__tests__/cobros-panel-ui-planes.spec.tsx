@@ -1,7 +1,7 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import { CobrosPanel } from "@/components/coach/cobros-panel";
@@ -75,5 +75,25 @@ describe("UI Coach Studio / Cobros: Botones y diálogos para crear/modificar pla
     // Botones de acción
     expect(html).toContain('data-testid="btn-guardar-plan"');
     expect(html).toContain('data-testid="btn-cancelar-plan"');
+  });
+});
+
+describe("GOZS-1174: min de vigencia en zona America/Argentina/Buenos_Aires", () => {
+  beforeEach(() => {
+    seedCobrosStore();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["2026-12-05T23:30:00-03:00", "2026-12-06"],
+    ["2026-12-05T10:00:00-03:00", "2026-12-06"],
+  ])("GIVEN reloj %s THEN min=%s", (ahora, esperado) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(ahora));
+    expect(getMananaFechaString()).toBe(esperado);
+    const html = renderToStaticMarkup(<CobrosPanel />);
+    expect(html).toContain(`min="${esperado}"`);
   });
 });

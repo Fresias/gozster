@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
+import type { ZonaPlausibilidad } from "@/lib/plausibilidad-series";
 
 /**
  * Hoja "Corregir serie" compartida (GOZS-957): una sola fuente de verdad para
@@ -40,7 +41,15 @@ export interface SerieACorregir {
 export type ValidacionCorreccion =
   | { estado: "valido" }
   | { estado: "bloqueado"; error: string }
-  | { estado: "requiere_confirmacion"; mensaje: string; peso: number; reps: number };
+  | {
+      estado: "requiere_confirmacion";
+      mensaje: string;
+      peso: number;
+      reps: number;
+      encabezado?: string;
+      zona?: ZonaPlausibilidad;
+      esAtipicaAlConfirmar?: boolean;
+    };
 
 export interface CorregirSerieSheetProps {
   serie: SerieACorregir;
@@ -73,9 +82,12 @@ export function CorregirSerieSheet({
   const [pesoDraft, setPesoDraft] = React.useState<string | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [atypicalPrompt, setAtypicalPrompt] = React.useState<{
+    encabezado?: string;
     mensaje: string;
     peso: number;
     reps: number;
+    zona?: ZonaPlausibilidad;
+    esAtipicaAlConfirmar: boolean;
   } | null>(null);
   const atypicalDialogRef = React.useRef<HTMLDialogElement>(null);
   const hojaRef = React.useRef<HTMLDivElement>(null);
@@ -152,23 +164,31 @@ export function CorregirSerieSheet({
     setValores((prev) => ({ ...prev, [campo]: Math.max(0, Number((prev[campo] + delta).toFixed(2))) }));
   };
 
-  const guardar = async (confirmarAtipica = false) => {
+  const guardar = async (confirmar = false) => {
     setErrorMessage(null);
     const { peso, reps } = valores;
 
-    if (!confirmarAtipica) {
+    if (!confirmar) {
       const evalRes = validar(peso, reps);
       if (evalRes.estado === "bloqueado") {
         setErrorMessage(evalRes.error);
         return;
       }
       if (evalRes.estado === "requiere_confirmacion") {
-        setAtypicalPrompt({ mensaje: evalRes.mensaje, peso: evalRes.peso, reps: evalRes.reps });
+        setAtypicalPrompt({
+          encabezado: evalRes.encabezado,
+          mensaje: evalRes.mensaje,
+          peso: evalRes.peso,
+          reps: evalRes.reps,
+          zona: evalRes.zona,
+          esAtipicaAlConfirmar: evalRes.esAtipicaAlConfirmar ?? true,
+        });
         return;
       }
     }
 
-    await onGuardar(peso, reps, confirmarAtipica);
+    const marcarAtipica = confirmar ? (atypicalPrompt?.esAtipicaAlConfirmar ?? true) : false;
+    await onGuardar(peso, reps, marcarAtipica);
     setAtypicalPrompt(null);
     cerrarHoja();
   };
@@ -311,21 +331,30 @@ export function CorregirSerieSheet({
         </div>
       </div>
 
-      {/* Diálogo HTML5 nativo para confirmación de serie atípica (GOZS-200) */}
+      {/* Diálogo HTML5 nativo para confirmación de plausibilidad en 3 zonas (GOZS-200 / GH #794) */}
       <dialog
         ref={atypicalDialogRef}
         className="fixed inset-0 m-auto z-50 rounded-2xl bg-card p-6 text-card-foreground shadow-2xl backdrop:bg-black/60 max-w-sm w-[90%] border border-border space-y-4"
         data-testid={`${ambito}-atypical-dialog`}
+        data-zona={atypicalPrompt?.zona}
         onClose={() => setAtypicalPrompt(null)}
       >
         <div className="space-y-2">
-          <div className="flex items-center gap-2 font-bold text-base">
-            <TriangleAlert className="h-5 w-5" />
-            <span>Carga atípica</span>
-          </div>
-          <p className="text-sm font-semibold text-foreground">{atypicalPrompt?.mensaje}</p>
+          {atypicalPrompt?.encabezado && (
+            <div className="flex items-center gap-2 font-bold text-base">
+              <TriangleAlert className="h-5 w-5" />
+              <span>{atypicalPrompt.encabezado}</span>
+            </div>
+          )}
+          <p className="text-sm font-semibold text-foreground flex items-center gap-2">
+            {!atypicalPrompt?.encabezado && <TriangleAlert className="h-5 w-5 shrink-0" />}
+            <span>{atypicalPrompt?.mensaje}</span>
+          </p>
           <p className="text-xs text-muted-foreground">
-            Ingresaste {atypicalPrompt?.peso} kg ({atypicalPrompt?.reps} reps). ¿Querés confirmarlo como serie atípica o corregir el valor?
+            Ingresaste {atypicalPrompt?.peso} kg ({atypicalPrompt?.reps} reps).{" "}
+            {atypicalPrompt?.esAtipicaAlConfirmar === false
+              ? "¿Querés confirmar esta marca real o corregir el valor?"
+              : "¿Querés confirmarlo como serie atípica o corregir el valor?"}
           </p>
         </div>
         <div className="flex items-center justify-end gap-2 pt-2">

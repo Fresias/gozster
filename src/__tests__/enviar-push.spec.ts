@@ -120,6 +120,34 @@ describe("enviar-push: procesarCola", () => {
       },
     ]);
   });
+
+  it("GOZS-1075: cierre_automatico=false mantiene el texto del cierre manual y true agrega la leyenda", async () => {
+    expect(payloadPara(1, "SESION_COMPLETADA", false).body).toBe("Un alumno finalizó su entrenamiento.");
+    expect(payloadPara(1, "SESION_COMPLETADA", true)).toEqual({
+      title: "GOZSter",
+      body: "Un alumno finalizó su entrenamiento. Cierre automático tras 3 horas de inactividad.",
+      url: "/studio",
+      tag: "gozs-workout-auto-closed",
+    });
+    expect(payloadPara(2, "SESION_COMPLETADA", true).body).toBe(
+      "2 alumnos finalizaron su entrenamiento. Cierre automático tras 3 horas de inactividad.",
+    );
+    // La marca solo aplica a SESION_COMPLETADA
+    expect(payloadPara(1, "MENSAJE_CHAT", true).body).toBe("Tenés un mensaje nuevo.");
+
+    const items: PushPendiente[] = [
+      { id: "c1", destinatario_id: "coach1", tipo: "SESION_COMPLETADA", cierre_automatico: false },
+      { id: "c2", destinatario_id: "coach1", tipo: "SESION_COMPLETADA", cierre_automatico: true },
+    ];
+    const d = deps({ reclamarPendientes: vi.fn().mockResolvedValue(items), subs: [sub("sc1", "coach1")] });
+    const r = await procesarCola(d);
+    expect(r).toMatchObject({ procesados: 2, enviados: 2 });
+    const bodies = (d.enviar as Mock).mock.calls.map(([, payload]) => payload.body);
+    expect(bodies).toEqual([
+      "Un alumno finalizó su entrenamiento.",
+      "Un alumno finalizó su entrenamiento. Cierre automático tras 3 horas de inactividad.",
+    ]);
+  });
 });
 
 describe("enviar-push: autorizado", () => {
@@ -199,6 +227,25 @@ describe("migración push_procesador_cola (PGlite)", () => {
     expect(filas.map((f) => ({ destinatario_id: f.destinatario_id, tipo: f.tipo }))).toEqual([
       { destinatario_id: U1, tipo: "MENSAJE_CHAT" },
       { destinatario_id: U1, tipo: "SESION_COMPLETADA" },
+    ]);
+  });
+
+  it("GOZS-1075: reclamar_push_pendientes expone cierre_automatico de la sesión (false para chat/manual)", async () => {
+    await db.exec(`
+      DELETE FROM public.push_cola;
+      INSERT INTO public.registro_sesiones (alumno_id, estado, cierre_automatico) VALUES ('${U2}', 'COMPLETADA', true);
+    `);
+    const conv = (await db.query<{ id: string }>(`SELECT id FROM public.conversaciones LIMIT 1`)).rows[0]!.id;
+    await db.query(`INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1,$2,'pong')`, [conv, U2]);
+
+    const filas = (
+      await db.query<{ tipo: string; cierre_automatico: boolean }>(
+        `SELECT tipo, cierre_automatico FROM public.reclamar_push_pendientes(100) ORDER BY tipo`,
+      )
+    ).rows;
+    expect(filas).toEqual([
+      { tipo: "MENSAJE_CHAT", cierre_automatico: false },
+      { tipo: "SESION_COMPLETADA", cierre_automatico: true },
     ]);
   });
 });

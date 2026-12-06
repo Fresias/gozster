@@ -40,6 +40,7 @@ import type { UltimaVezEjercicio } from "@/lib/historial-ejercicio";
 import { useAthleteStore, type LiveWorkoutExercise, type LiveWorkoutSession, type LiveWorkoutSet } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { Ejercicio } from "@/types/database.types";
+import { leerCssAthleteV7 } from "./helpers/athlete-v7-css";
 
 const set = (n: number, peso: number, reps: number, completada = false, set_type?: LiveWorkoutSet["set_type"]): LiveWorkoutSet => ({
   numero_serie: n,
@@ -150,11 +151,11 @@ describe("GOZS-873 · fixes visuales y funcionales v7 + M3", () => {
 
       const w1Hecha = { ...w1, completada: true };
       const w2Hecha = { ...w2, completada: true };
-      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1], n1, ref)).toEqual({ peso_kg: 55, reps_hechas: 12 });
+      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1], n1, ref)).toEqual({ peso_kg: 55 });
 
       const n1Hecha = { ...n1, peso_kg: 57.5, reps_hechas: 10, completada: true };
       const n2 = set(4, 55, 12);
-      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1Hecha, n2], n2, ref)).toEqual({ peso_kg: 57.5, reps_hechas: 10 });
+      expect(resolverPrecargaSerie([w1Hecha, w2Hecha, n1Hecha, n2], n2, ref)).toEqual({ peso_kg: 57.5 });
     });
 
     it("Coach Studio: filtro Barra + chip en tarjeta + toggle en el modal que persiste usa_barra", () => {
@@ -212,7 +213,7 @@ describe("GOZS-873 · fixes visuales y funcionales v7 + M3", () => {
   });
 
   describe("a/d) CSS de líneas conectoras", () => {
-    const css = fs.readFileSync(path.resolve(__dirname, "../app/(athlete)/athlete/athlete-v7.css"), "utf-8");
+    const css = leerCssAthleteV7();
 
     it("la línea de Rutina ya no usa top/bottom fijos y se dibuja por fila desde/hasta el centro del círculo", () => {
       expect(css).not.toMatch(/\.a-ss-timeline::before\s*\{/);

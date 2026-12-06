@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, it, expect } from "vitest";
+import { leerFuenteEjercicioActivo } from "./helpers/ejercicio-activo-fuente";
 
 describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", () => {
   const rootDir = path.resolve(__dirname, "..");
@@ -14,8 +15,7 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
 
   describe("Nivel 1 & 2: Conformance y Ausencia de Microtextos (< 12px)", () => {
     it("GIVEN ejercicio-activo.tsx (FE-05) THEN contiene 0 microtextos menores a 12px", () => {
-      const ejercicioActivoPath = path.join(athleteDir, "ejercicio-activo.tsx");
-      const content = fs.readFileSync(ejercicioActivoPath, "utf-8");
+      const content = leerFuenteEjercicioActivo();
       const matches = content.match(smallTextRegex);
       expect(matches).toBeNull();
     });
@@ -98,8 +98,7 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
     });
 
     it("GIVEN ejercicio-activo.tsx (FE-05) THEN contiene 0 colores hardcodeados", () => {
-      const ejercicioActivoPath = path.join(athleteDir, "ejercicio-activo.tsx");
-      const content = fs.readFileSync(ejercicioActivoPath, "utf-8");
+      const content = leerFuenteEjercicioActivo();
       const violations: { line: number; match: string }[] = [];
 
       content.split("\n").forEach((line, idx) => {
@@ -162,7 +161,7 @@ describe("GOZS-506: Auditoría QA Integral de Deuda Visual (GOZS-502 Stage 4)", 
 
   describe("Nivel 4 & 5: Integridad de Contratos DOM y Tokens Accesibles", () => {
     it("GIVEN componentes modificados THEN mantienen intactos los data-testid existentes", () => {
-      const ejercicioActivo = fs.readFileSync(path.join(athleteDir, "ejercicio-activo.tsx"), "utf-8");
+      const ejercicioActivo = leerFuenteEjercicioActivo();
       const studentDetail = fs.readFileSync(path.join(coachDir, "student-detail.tsx"), "utf-8");
       const athleteClasses = fs.readFileSync(path.join(athleteDir, "athlete-classes.tsx"), "utf-8");
 
