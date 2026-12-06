@@ -259,14 +259,16 @@ for (const tema of ["light", "dark"] as const) {
       let retener = true;
       const barrera = (route: Route) =>
         retener && !["GET", "OPTIONS"].includes(route.request().method()) ? route.abort("internetdisconnected") : route.fallback();
-      await page.route(/\/rest\/v1\/(registro_series|mensajes)(\?|$)/, barrera);
+      // context.route persiste sin huecos durante page.reload() (GOZS-1108 flushea al montar tras recarga).
+      await page.context().route(/\/rest\/v1\/(registro_series|mensajes)(\?|$)/, barrera);
 
       await irAHistorial(page);
       await sinSenal(page, true);
       await corregirSerie(page);
       expect(await pendientes(page, "HISTORIAL_SERIE_UPDATED")).toHaveLength(1);
 
-      await sinSenal(page, false);
+      // Recuperar red del contexto solo para cargar el HTML del reload sin disparar el evento "online" antes de recargar.
+      await page.context().setOffline(false);
       await page.reload();
       await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 45_000 });
       await expect

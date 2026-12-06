@@ -409,9 +409,15 @@ for (const tema of ["light", "dark"] as const) {
       await entrarARutina(page);
       await abrirEjercicio(page, EJ_BP);
 
+      const baseClockMs = Date.parse("2026-11-17T10:00:00-03:00");
       for (let vuelta = 1; vuelta <= 3; vuelta += 1) {
         await expect(page.getByTestId(`ss-cycle-card-1-${vuelta}`)).toBeVisible();
-        await page.getByTestId("registrar-serie-btn").click();
+        // GOZS-1096 (PR #833, B3) + GOZS-1105 (PR #848): candado anti-doble-clic (600 ms sobre Date.now)
+        // y confirmación visual data-just-logged (~450 ms). Con setFixedTime avanzamos 1 s por vuelta.
+        await page.clock.setFixedTime(new Date(baseClockMs + (vuelta - 1) * 1000));
+        const btn = page.getByTestId("registrar-serie-btn");
+        await expect(btn).not.toHaveAttribute("data-just-logged", "true");
+        await btn.click();
         await expect(page.getByTestId(`ss-cycle-card-1-${vuelta + 1}`)).toBeVisible();
         await page.getByRole("button", { name: "Omitir" }).click();
       }
@@ -423,6 +429,8 @@ for (const tema of ["light", "dark"] as const) {
       await expect(page.getByRole("progressbar", { name: "Superserie 3 de 4 vueltas" })).toBeVisible();
       await sinDesborde(page);
 
+      await page.clock.setFixedTime(new Date(baseClockMs + 3 * 1000));
+      await expect(page.getByTestId("registrar-serie-btn")).not.toHaveAttribute("data-just-logged", "true");
       await page.getByTestId("registrar-serie-btn").click();
       await expect(page.getByRole("progressbar", { name: "Superserie 4 de 4 vueltas" })).toBeVisible();
       await expect(page.getByRole("progressbar", { name: "Superserie 4 de 4 vueltas" })).toHaveAttribute(

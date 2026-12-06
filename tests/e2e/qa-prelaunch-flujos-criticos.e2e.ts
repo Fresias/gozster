@@ -166,10 +166,15 @@ test.describe("@mobile QA pre-lanzamiento · flujos críticos (GOZS-806)", () =>
     await expect(banner).toContainText("Serie 1");
     await expect(banner).toContainText("Descanso");
 
-    const total = banner.locator("small").filter({ hasText: /^de / });
+    // GOZS-1105 (PR #848): el cronómetro pasó a cuenta regresiva; la línea secundaria usa
+    // data-testid="rest-timer-secondary" con formato "Total M:SS · Transc. M:SS".
+    const total = banner.getByTestId("rest-timer-secondary");
+    await expect(total).toContainText(/^Total /);
     const antes = (await total.textContent()) ?? "";
+    const restanteAntes = (await banner.getByTestId("rest-timer-elapsed").textContent()) ?? "";
     await page.getByRole("button", { name: "Sumar 30 segundos" }).click();
     await expect.poll(async () => (await total.textContent()) ?? "").not.toBe(antes);
+    await expect.poll(async () => (await banner.getByTestId("rest-timer-elapsed").textContent()) ?? "").not.toBe(restanteAntes);
 
     await page.getByRole("button", { name: "Pausar descanso" }).click();
     await expect(banner).toContainText("Pausado");
@@ -177,7 +182,11 @@ test.describe("@mobile QA pre-lanzamiento · flujos críticos (GOZS-806)", () =>
     await expect(banner).toContainText("Descanso");
 
     // Con el descanso activo se puede registrar la serie 2.
-    await page.getByTestId("registrar-serie-btn").click();
+    // GOZS-1096 (PR #833, B3) + GOZS-1105 (PR #848): avanzar Date.now > 600 ms y esperar fin de data-just-logged.
+    await page.clock.setFixedTime(new Date("2026-11-17T10:00:01-03:00"));
+    const registrarBtn = page.getByTestId("registrar-serie-btn");
+    await expect(registrarBtn).not.toHaveAttribute("data-just-logged", "true");
+    await registrarBtn.click();
     await expect(page.getByTestId(`log-row-${EJ_SQ}-2`)).toBeVisible();
 
     await page.getByRole("button", { name: "Omitir" }).click();
