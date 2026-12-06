@@ -734,7 +734,8 @@ function hasRealPrCreate(cmd) {
 /**
  * Clasifica un evento de bloqueo para el total comparable (C4), aplicado de forma idéntica a ambas ventanas.
  * Excluye:
- * - reglas que no existían en la línea base (`shell.polling`);
+ * - reglas que no existían en la línea base (`shell.polling`, `git.clean-nondry`, `shell.credential-leak`
+ *   y `read.sensitive` sobre almacenes de credenciales del usuario);
  * - bloqueos sobre `kind: "search"` (no registrados en la línea base);
  * - clases de falso positivo eliminadas por definición:
  *   - `pr.requires-seal` sin invocación real según `detectGhPrCommands`;
@@ -744,9 +745,18 @@ function hasRealPrCreate(cmd) {
 export function classifyComparableBlock(e) {
   if (!e || e.decision !== "block") return { comparable: false, reason: "notBlock" };
   const rule = e.rule || "";
-  if (rule === "shell.polling") return { comparable: false, reason: "newRules" };
+  if (rule === "shell.polling" || rule === "git.clean-nondry" || rule === "shell.credential-leak") {
+    return { comparable: false, reason: "newRules" };
+  }
   if ((e.kind || e._kind) === "search") return { comparable: false, reason: "searchKind" };
   const cmd = String(e.cmd ?? e._cmd ?? "");
+  // GOZS-1166: read.sensitive sobre almacenes de credenciales del usuario (variante nueva, no estaba en la línea base).
+  if (
+    rule === "read.sensitive" &&
+    /(?:^|[/\\])(\.ssh|\.aws|\.gnupg|\.supabase|\.config[/\\]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)([/\\]|$)/i.test(cmd)
+  ) {
+    return { comparable: false, reason: "newRules" };
+  }
   if (rule === "pr.requires-seal") {
     const isReal = hasRealPrCreate(cmd);
     if (!isReal) return { comparable: false, reason: "prSealLiterals" };
@@ -2454,7 +2464,7 @@ export function analyzeDeep(rawEvents, options = {}) {
     const totalLost = rules.reduce((acc, [, R]) => acc + R.lostMs, 0);
     P(
       "",
-      `- **Bloqueos comparables (C4):** **${compTotal}** (${compPerSess}/sesión) sobre ${rawBlocksTotal} totales (${rawPerSess}/sesión) — excluidos: reglas nuevas (\`shell.polling\`): ${compExcl.newRules}, \`kind: "search"\`: ${compExcl.searchKind}, menciones literales \`pr.requires-seal\`: ${compExcl.prSealLiterals}, FPs \`fs.protected\` (borradores/tool-results): ${compExcl.fsProtectedFp}.`,
+      `- **Bloqueos comparables (C4):** **${compTotal}** (${compPerSess}/sesión) sobre ${rawBlocksTotal} totales (${rawPerSess}/sesión) — excluidos: reglas nuevas (\`shell.polling\`, \`git.clean-nondry\`, \`shell.credential-leak\`, \`read.sensitive\` de credenciales): ${compExcl.newRules}, \`kind: "search"\`: ${compExcl.searchKind}, menciones literales \`pr.requires-seal\`: ${compExcl.prSealLiterals}, FPs \`fs.protected\` (borradores/tool-results): ${compExcl.fsProtectedFp}.`,
       `- Tiempo total estimado entre un bloqueo y la siguiente llamada permitida del mismo tipo: **${hrs(totalLost)} h** (cada caso se corta en ${idleMin} min).`,
       "- «Posibles literales»: solo tools que no son shell (v2.2). En shell el guard ya separa literales de comandos con su parser, así que la heurística se descontinuó ahí.",
     );
