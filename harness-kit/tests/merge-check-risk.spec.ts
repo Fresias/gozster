@@ -24,6 +24,7 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
   it("clasifica por rutas reales del repo; la lección de harness-ship no cuenta", () => {
     expect(classifyRisk(["docs/adr/ADR-009.md", lesson], [], risk)).toBe("low");
     expect(classifyRisk(["README.md"], [], risk)).toBe("low");
+    expect(classifyRisk(["docs/data/plantilla.json"], [], risk)).toBe("medium");
     expect(classifyRisk(["src/components/coach/plan.tsx", lesson], [], risk)).toBe("medium");
     expect(classifyRisk(["src/__tests__/auth-invitacion-hardening-rls.spec.ts"], [], risk)).toBe("medium");
     for (const p of [
@@ -40,6 +41,26 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
       "harness/project.json",
       "AGENTS.md",
       ".github/workflows/ci.yml",
+      // QA ronda 1/2 (GOZS-1176 / GOZS-1177): falsos negativos reportados
+      "docs/harness-library/LEDGER.json",
+      "docs/harness-library/L-002-targets.json",
+      "src/app/login/page.tsx",
+      "src/app/invitacion/page.tsx",
+      "src/app/api/coach/entrenadores/route.ts",
+      "src/lib/session-scope.ts",
+      "src/lib/user-storage.ts",
+      "src/lib/use-landing-session.ts",
+      "src/components/coach/student-detail/reset-password-alumno.tsx",
+      "src/components/pwa/service-worker-register.tsx",
+      "src/lib/push-notifications.ts",
+      "next.config.ts",
+      "scripts/check-supabase-migrations.mjs",
+      "scripts/check-supabase-types.mjs",
+      "scripts/sync-main-to-develop.mjs",
+      "scripts/audit_supabase.js",
+      "scripts/backup-restore-gozs.mjs",
+      "scripts/privacy-guard.mjs",
+      "scripts/qa-harness-audit.mjs",
     ]) expect(classifyRisk(["docs/x.md", p], [], risk), p).toBe("high");
   });
 
@@ -54,6 +75,22 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
     expect(countApprovals([qa(), qa("CHANGES_REQUESTED - falta test")], "Fresias").agents).toBe(0);
     expect(countApprovals([owner(), owner("DISMISSED")], "Fresias").ownerApproved).toBe(false);
     expect(countApprovals([qa("Revisé el PR; APPROVED más abajo")], "Fresias").agents).toBe(0);
+  });
+
+  it("countApprovals: ignora reviews de agentes descartados o pendientes, de otro commit, y compara el owner sin mayúsculas", () => {
+    expect(countApprovals([{ ...qa(), state: "DISMISSED" }, { ...qa(), state: "PENDING" }], "Fresias").agents).toBe(0);
+    const head = "a".repeat(40);
+    const old = "b".repeat(40);
+    expect(countApprovals([{ ...qa(), commit_id: old }, { ...owner(), commit_id: old }], "Fresias", head)).toEqual({ ownerApproved: false, agents: 0 });
+    expect(countApprovals([{ ...qa(), commit_id: head }, { ...owner(), commit_id: head }], "Fresias", head)).toEqual({ ownerApproved: true, agents: 1 });
+    expect(countApprovals([{ user: { login: "fresias" }, state: "APPROVED", body: "" }], "Fresias")).toEqual({ ownerApproved: true, agents: 0 });
+  });
+
+  it("trampa: un push después de las aprobaciones las revoca en evaluateMerge", () => {
+    const head = "c".repeat(40);
+    const stale = [{ ...qa(), commit_id: "d".repeat(40) }, { ...owner(), commit_id: "d".repeat(40) }];
+    expect(riskErrors(["src/app/page.tsx", lesson], stale, { headRefOid: head })).toHaveLength(2);
+    expect(riskErrors(["src/app/page.tsx", lesson], stale.map((r) => ({ ...r, commit_id: head })), { headRefOid: head })).toEqual([]);
   });
 
   it("GIVEN docs WHEN @qa-eng aprueba THEN no hace falta humano", () => {

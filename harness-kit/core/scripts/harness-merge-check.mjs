@@ -38,17 +38,24 @@ export function classifyRisk(files, labels, risk) {
   return level;
 }
 
-/** Approvals from PR reviews in order; a later CHANGES_REQUESTED resets them (owner by state, agents by body). */
-export function countApprovals(reviews, owner) {
+/**
+ * Approvals from PR reviews in order; a later CHANGES_REQUESTED resets them (owner by state, agents by body).
+ * Only reviews on `head` count (a push revokes them, like harness-authorized); dismissed/pending agent reviews never count.
+ */
+export function countApprovals(reviews, owner, head = null) {
   let ownerApproved = false;
   let agents = 0;
+  const ownerLc = String(owner || "").toLowerCase();
   for (const r of reviews || []) {
-    const login = r.user?.login ?? r.author?.login ?? "";
+    const commit = r.commit_id ?? r.commit?.oid ?? null;
+    if (head && commit !== head) continue;
+    const login = String(r.user?.login ?? r.author?.login ?? "").toLowerCase();
     const body = String(r.body || "").trimStart();
-    if (owner && login === owner) {
+    if (ownerLc && login === ownerLc) {
       if (r.state === "APPROVED") ownerApproved = true;
       else if (r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED") ownerApproved = false;
-    } else if (/^APPROVED\b/.test(body)) agents++;
+    } else if (r.state === "DISMISSED" || r.state === "PENDING") continue;
+    else if (/^APPROVED\b/.test(body)) agents++;
     else if (/^CHANGES_REQUESTED\b/.test(body)) agents = 0;
   }
   return { ownerApproved, agents };
@@ -546,7 +553,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   if (project.risk && !isSync && !isPromotion) {
     risk = classifyRisk(files, labels, project.risk);
     const need = RISK_APPROVALS[risk];
-    const got = countApprovals(pr.reviews, project.authorizers?.owner);
+    const got = countApprovals(pr.reviews, project.authorizers?.owner, pr.headRefOid || null);
     if (got.agents < need.agents) errors.push(`risk: nivel ${risk} requiere ${need.agents} review(s) APPROVED de agentes${need.agents > 1 ? " (@qa-eng + qa-eng-claude)" : " (@qa-eng)"}; hay ${got.agents}.`);
     if (need.owner && !got.ownerApproved) errors.push(`risk: nivel ${risk} requiere la aprobación de @${project.authorizers?.owner} en GitHub.`);
   }

@@ -337,8 +337,8 @@ describe("GOZS-773: harness-pr-status.mjs", () => {
         if (args[0] === "api" && args.some((a) => a.includes("/pulls/773/reviews"))) {
           // GOZS-1165: producto (riesgo medio) = @qa-eng + @Fresias.
           return JSON.stringify([
-            { user: { login: "AgentsMultica" }, state: "COMMENTED", body: "APPROVED - ok" },
-            { user: { login: "Fresias" }, state: "APPROVED", body: "" },
+            { user: { login: "AgentsMultica" }, state: "COMMENTED", body: "APPROVED - ok", commit_id: head },
+            { user: { login: "Fresias" }, state: "APPROVED", body: "", commit_id: head },
           ]);
         }
         if (args[0] === "api" && args.some((a) => a.includes("GOZS-773.jsonl"))) {
