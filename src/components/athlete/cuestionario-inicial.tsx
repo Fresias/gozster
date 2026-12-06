@@ -62,7 +62,6 @@ export function CuestionarioInicial({
   const [isSaving, setIsSaving] = React.useState(false);
   const [feedbackMessage, setFeedbackMessage] = React.useState<string | null>(null);
 
-  // Form State
   const [objetivo, setObjetivo] = React.useState(
     cuestionarioInicial?.objetivo_principal || OBJETIVOS_PRESET[0],
   );

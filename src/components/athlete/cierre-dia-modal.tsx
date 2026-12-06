@@ -77,7 +77,6 @@ export function CierreDiaModal({
   const isFlushing = useOfflineQueueStore((s) => s.isFlushing);
   const syncingSessionId = useAthleteStore((s) => s.syncingSessionId);
 
-  // Manejo de tecla Escape
   React.useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {

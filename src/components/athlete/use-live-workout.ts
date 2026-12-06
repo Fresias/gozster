@@ -353,7 +353,6 @@ export function useLiveWorkout() {
   // Pestañas de entrenamiento: Entrenar vs Registro del día
   const [workoutTab, setWorkoutTab] = React.useState<"entrenar" | "registro">("entrenar");
 
-  // Modal de configuración del alumno
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
 
   // Estado local para expandir la rutina manualmente cuando colapsarRutina está activo
@@ -380,7 +379,6 @@ export function useLiveWorkout() {
     Record<string, { D: { kg: number; reps: number }; I: { kg: number; reps: number } }>
   >({});
 
-  // Selección manual de ejercicio activo
   const [selectedExerciseId, setSelectedExerciseId] = React.useState<string | null>(null);
 
   // Estado para highlight visual y transición entre ejercicios (GOZS-361)
@@ -424,7 +422,6 @@ export function useLiveWorkout() {
     initialReps: number;
   } | null>(null);
 
-  // Estado para terminar entrenamiento
   const [isFinishing, setIsFinishing] = React.useState(false);
   const finishingRef = React.useRef(false);
   const [workoutFinished, setWorkoutFinished] = React.useState(false);
@@ -456,7 +453,6 @@ export function useLiveWorkout() {
   const [showCelebrationModal, setShowCelebrationModal] = React.useState(false);
   const sessionStartTimeRef = React.useRef<number>(Date.now());
 
-  // Modales
   const [videoExercise, setVideoExercise] = React.useState<LiveWorkoutExercise | null>(null);
   const [notesExercise, setNotesExercise] = React.useState<LiveWorkoutExercise | null>(null);
   const [warmupModalExercise, setWarmupModalExercise] = React.useState<LiveWorkoutExercise | null>(null);
