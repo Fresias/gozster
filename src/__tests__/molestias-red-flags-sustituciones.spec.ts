@@ -8,10 +8,8 @@ import type {
   SustitucionEjercicio,
 } from "@/types/database.types";
 
-// ============================================================================
 // Issue #67 (ADR-002, GOZS-41): Biblioteca de alternativas, sustituciones
 // trazables, Red Flags y bloqueo RLS de quick_swap al alumno.
-// ============================================================================
 
 const ADMIN = "00000000-0000-0000-0000-0000000000ad";
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
@@ -86,9 +84,6 @@ describe("Issue #67 / GOZS-41: Molestias, Red Flags, Alternativas y Sustitucione
     await db.exec(SEED_DATA);
   }, 60_000);
 
-  // ============================================================================
-  // 1. EXTENSIÓN Y TRIGGERS DE DOLOR Y RED FLAGS
-  // ============================================================================
   describe("1. Historial de Dolor y Red Flags (public.alumno_historial_dolor)", () => {
     it("debe permitir registrar momento_aparicion, flags de alarma y estado PENDIENTE", async () => {
       const reporteId = "90000000-0000-0000-0000-000000000001";
@@ -163,9 +158,6 @@ describe("Issue #67 / GOZS-41: Molestias, Red Flags, Alternativas y Sustitucione
     });
   });
 
-  // ============================================================================
-  // 3. SEGURIDAD ESTRICTA: BLOQUEO DE QUICK_SWAP AL ALUMNO
-  // ============================================================================
   describe("3. Bloqueo RLS y Seguridad Estricta en RPC quick_swap_ejercicio", () => {
     it("rechaza la invocación con SQLSTATE 42501 si quien invoca es ALUMNO", async () => {
       await expect(
@@ -241,9 +233,6 @@ describe("Issue #67 / GOZS-41: Molestias, Red Flags, Alternativas y Sustitucione
     });
   });
 
-  // ============================================================================
-  // 4. RLS DE SUSTITUCIONES_EJERCICIOS
-  // ============================================================================
   describe("4. RLS en public.sustituciones_ejercicios", () => {
     it("el alumno puede consultar las sustituciones de su propio plan", async () => {
       const r = await como<{ id: string }>(
@@ -276,9 +265,6 @@ describe("Issue #67 / GOZS-41: Molestias, Red Flags, Alternativas y Sustitucione
     });
   });
 
-  // ============================================================================
-  // 5. TIPOS TYPESCRIPT
-  // ============================================================================
   describe("5. Tipos TypeScript Sincronizados", () => {
     it("valida la compilación estática de SustitucionEjercicio", () => {
       const dummySust: SustitucionEjercicio = {

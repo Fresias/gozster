@@ -1,8 +1,6 @@
-// ============================================================================
 // GOZS-35 / Issue #55 (Frontend): alta directa de alumno con tarjeta de
 // contingencia (copia + WhatsApp) y forzado de cambio de clave en primer login.
 // Entorno node (sin DOM): verificación estructural del código + unit del middleware.
-// ============================================================================
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";

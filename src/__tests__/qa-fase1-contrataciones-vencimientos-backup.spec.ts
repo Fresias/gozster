@@ -51,9 +51,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 1. PURGA TOTAL DE REFERENCIAS A "MYNTER" EN UI (ADR-005)
-  // =========================================================================
   describe("1. Purga Total de Referencias Visuales a 'Mynter' (ADR-005)", () => {
     function getFilesRecursively(dir: string, fileList: string[] = []): string[] {
       if (!fs.existsSync(dir)) return fileList;
@@ -147,9 +144,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 2. ACCESO NO BLOQUEANTE PARA ALUMNO CON CUOTA VENCIDA (ADR-001)
-  // =========================================================================
   describe("2. Acceso Vencido No Bloqueante con Aviso Inicial y Chat GOZS (ADR-001)", () => {
     it("la vista de atleta monta LiveWorkout, RestTimer y AthleteChat sin condicionamiento de membresía", () => {
       const athletePagePath = path.resolve(rootDir, "src/app/(athlete)/athlete/page.tsx");
@@ -194,9 +188,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 3. ANCLAJE ESTRICTO DE FECHA EN RENOVACIONES ("NO SE CORRE LA FECHA") (ADR-001)
-  // =========================================================================
   describe("3. Anclaje Estricto de Fecha de Corte ('no se corre la fecha', 10 -> 10) (ADR-001)", () => {
     it("venció el día 10 y paga el día 18 → la nueva vigencia vence el día 10 del mes siguiente", () => {
       const fechaFinAnterior = "2026-10-10";
@@ -260,9 +251,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 4. DERIVACIÓN AUTOMÁTICA DE ESTADOS Y VENTANAS TEMPORALES (ADR-001)
-  // =========================================================================
   describe("4. Derivación Automática de Estados y Ventanas de Aviso (ADR-001)", () => {
     const fechaFin = "2026-10-15";
 
@@ -327,9 +315,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 5. IDEMPOTENCIA Y PROTECCIÓN CONTRA DOBLE COBRO (ADR-001)
-  // =========================================================================
   describe("5. Idempotencia en Renovaciones y Transacciones de Pago (ADR-001)", () => {
     it("valida estructura y formato de idempotency_key requerido", () => {
       const validKey = "renovacion-contratacion-123-2026-10";
@@ -367,9 +352,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 6. INTEGRIDAD Y RECUPERABILIDAD DEL RESPALDO REAL (ADR-005)
-  // =========================================================================
   describe("6. Respaldo Recuperable y Validación de Snapshots (ADR-005)", () => {
     it("la lista TABLAS contiene todas las entidades operacionales del ecosistema GOZS", () => {
       const requiredTables = [
@@ -442,9 +424,6 @@ describe("QA Suite — Certificación Fase 1: Contrataciones, Pagos, Purga de My
     });
   });
 
-  // =========================================================================
-  // 7. VERIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (CONTRATO QA-ENG)
-  // =========================================================================
   describe("7. Verificación Matemática Estricta de Fórmulas de Fuerza (Epley, Brzycki, Tonelaje)", () => {
     describe("Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula con exactitud el 1RM para valores estándar de fuerza", () => {

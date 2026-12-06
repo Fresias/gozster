@@ -131,9 +131,6 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
     vi.restoreAllMocks();
   });
 
-  // =========================================================================
-  // 1. AUDITORÍA DE SEGURIDAD Y RED FLAGS (ATHLETE APP & PROTOCOLO DE FRENO)
-  // =========================================================================
   describe("1. Auditoría de Seguridad Clínica y Protocolo de Freno en Athlete App", () => {
     const ejercicioActivoCode = leerFuenteEjercicioActivo();
     const painModalCode = readSourceFile("../components/athlete/pain-report-modal.tsx");
@@ -241,9 +238,6 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
     });
   });
 
-  // =========================================================================
-  // 2. AUDITORÍA DE BASE DE DATOS Y RLS: BLOQUEO ESTRICTO AL ALUMNO (PGlite)
-  // =========================================================================
   describe("2. Auditoría de Seguridad en Base de Datos y Bloqueo RLS de quick_swap_ejercicio", () => {
     it("la inserción de dolor con es_sintoma_alarma = true genera automáticamente una alerta CRITICA via trigger", async () => {
       // Inserción como el alumno autenticado
@@ -377,9 +371,6 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
     });
   });
 
-  // =========================================================================
-  // 3. CASOS LÍMITE (EDGE CASES) Y ROBUSTEZ OFFLINE
-  // =========================================================================
   describe("3. Casos Límite (Edge Cases) y Robustez Offline", () => {
     it("soporta modo avión guardando la molestia pendiente en currentSession.molestias y activando freno local", async () => {
       // Simular desconexión
@@ -449,9 +440,6 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
     });
   });
 
-  // =========================================================================
-  // 4. VERIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (CONTRATO QA)
-  // =========================================================================
   describe("4. Verificación Matemática Estricta de Fórmulas de Fuerza (Mandato QA)", () => {
     describe("Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula exactamente 1RM para valores estándar", () => {
@@ -522,9 +510,6 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
     });
   });
 
-  // =========================================================================
-  // 5. AUDITORÍA DE NO SOBRE-INGENIERÍA Y ARQUITECTURA (KARPATHY & PONYTAIL)
-  // =========================================================================
   describe("5. Auditoría de Arquitectura, No Sobre-Ingeniería y Backup (Karpathy)", () => {
     it("package.json no incorpora dependencias superfluas o librerías pesadas no autorizadas", () => {
       const pkgJson = JSON.parse(readSourceFile("../../package.json"));

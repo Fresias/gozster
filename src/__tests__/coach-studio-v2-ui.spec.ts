@@ -43,9 +43,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   const whatsappContent = fs.readFileSync(whatsappModalPath, "utf-8");
   const shellContent = fs.readFileSync(studioShellPath, "utf-8");
 
-  // ==========================================================================
-  // 1. PODA RADICAL DE BLOATWARE (FILOSOFÍAS KARPATHY & PONYTAIL)
-  // ==========================================================================
   describe("1. Poda Radical de Bloatware", () => {
     it("retira ProgressiveOverloadFeed de la pantalla de inicio del entrenador", () => {
       expect(viewContent).not.toContain("ProgressiveOverloadFeed");
@@ -77,9 +74,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
   });
 
-  // ==========================================================================
-  // 2. MATRIZ OPERATIVA CON SEMÁFOROS M3 (CERO TEXTO REDUNDANTE)
-  // ==========================================================================
   describe("2. Matriz Operativa con Semáforos M3 (Cero Texto Redundante)", () => {
     it("preserva los requerimientos de estructura del cuadro y columna matriz", () => {
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
@@ -125,9 +119,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
   });
 
-  // ==========================================================================
-  // 3. BANDEJA DE ALERTAS CRÍTICAS COMPACTA (EXCLUSIVA DOLOR ARTICULAR)
-  // ==========================================================================
   describe("3. Bandeja de Alertas Críticas Compacta", () => {
     it("filtra estrictamente alertas de dolor articular (DOLOR)", () => {
       expect(alertsContent).toContain('type === "DOLOR"');
@@ -154,9 +145,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
   });
 
-  // ==========================================================================
-  // 4. ACCIONES TÁCTILES FAT-FINGER FRIENDLY Y TEMPLATES ARGENTINOS
-  // ==========================================================================
   describe("4. Acciones Táctiles 'Fat-Finger Friendly' y Templates Argentinos", () => {
     it("usa el botón de ícono ⋯ del diseño (size-target) dentro de filas de 56 px y separación de 8 px", () => {
       expect(viewContent).toContain("inline-flex size-target items-center justify-center rounded-md");
@@ -216,9 +204,6 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
   });
 
-  // ==========================================================================
-  // 5. MODAL DE QUICK SWAP (SUSTITUIR EJERCICIO ANTE DOLOR)
-  // ==========================================================================
   describe("5. Modal de Quick Swap (Sustituir Ejercicio)", () => {
     it("provee alternativas pre-filtradas biomecánicamente seguras ante dolor articular", () => {
       expect(quickSwapContent).toContain("Sustituir Ejercicio por Molestia Articular");

@@ -34,9 +34,6 @@ describe("QA Suite - Auditoría de Frontend, Material 3 y UI/UX Pro Max (Issue #
     vi.restoreAllMocks();
   });
 
-  // ==========================================================================
-  // 1. VERIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (ALCANCE OBLIGATORIO)
-  // ==========================================================================
   describe("1. Verificación Matemática Estricta de Fórmulas de Fuerza", () => {
     describe("Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula con exactitud matemática el 1RM para combinaciones de cargas habituales en sala de musculación", () => {
@@ -138,9 +135,6 @@ describe("QA Suite - Auditoría de Frontend, Material 3 y UI/UX Pro Max (Issue #
     });
   });
 
-  // ==========================================================================
-  // 2. VALIDACIÓN DEL TEMPORIZADOR DE DESCANSO (REST TIMER & THUMB ZONE)
-  // ==========================================================================
   describe("2. Temporizador de Descanso (Rest Timer & Ergonomía)", () => {
     it("inicia el temporizador de descanso con duración configurable", () => {
       const store = useAthleteStore.getState();
@@ -194,9 +188,6 @@ describe("QA Suite - Auditoría de Frontend, Material 3 y UI/UX Pro Max (Issue #
     });
   });
 
-  // ==========================================================================
-  // 3. ATHLETE LIVE WORKOUT: VOLUMEN HEVY Y CONTROLES TÁCTILES
-  // ==========================================================================
   describe("3. Live Workout & Hevy Double Volume", () => {
     it("diferencia volumen efectivo de volumen bruto (excluyendo series de calentamiento W)", () => {
       const store = useAthleteStore.getState();
@@ -261,9 +252,6 @@ describe("QA Suite - Auditoría de Frontend, Material 3 y UI/UX Pro Max (Issue #
     });
   });
 
-  // ==========================================================================
-  // 4. ROBUSTEZ OFFLINE-FIRST (PÉRDIDA Y RECONEXIÓN DE RED)
-  // ==========================================================================
   describe("4. Robustez Offline-First y Manejo de Cola de Eventos", () => {
     it("GIVEN pérdida repentina de red, WHEN el atleta entrena, THEN los eventos se encolan con idempotencia", () => {
       const offlineStore = useOfflineQueueStore.getState();
@@ -303,9 +291,6 @@ describe("QA Suite - Auditoría de Frontend, Material 3 y UI/UX Pro Max (Issue #
     });
   });
 
-  // ==========================================================================
-  // 5. AUDITORÍA DE TOKENS MATERIAL 3 Y ERGONOMÍA TOUCH
-  // ==========================================================================
   describe("5. Compatibilidad de Tokens Material 3 y Clases Táctiles Ergonómicas", () => {
     it("valida que las clases táctiles M3 satisfacen la altura mínima de toque (Touch Target >= 48px y CTA >= 56px)", () => {
       // Clases requeridas en Button

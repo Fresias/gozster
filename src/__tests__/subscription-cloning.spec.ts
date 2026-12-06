@@ -10,9 +10,7 @@ import type {
   PlanEntrenamiento,
 } from '../../types/domain.types';
 
-// ============================================================================
 // Dominio y Simulación de Lógica de Negocio y RLS (Issue #9)
-// ============================================================================
 
 /**
  * Evaluación de política RLS para lectura de ejercicios del día (ejercicios_en_rutina).

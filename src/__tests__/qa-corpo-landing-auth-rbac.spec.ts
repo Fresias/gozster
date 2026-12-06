@@ -54,9 +54,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
     vi.clearAllMocks();
   });
 
-  // ==========================================================================
-  // 1. CRITERIO GHERKIN: LOGIN Y AUTORIZACIÓN DE GONZALO SALAS (ADMIN)
-  // ==========================================================================
   describe("1. Verificación de Login y Autorización de Gonzalo Salas (Admin)", () => {
     const GONZALO_EMAIL = "gonzasalas2016@gmail.com";
     const GONZALO_ID = "f4819866-b758-424e-90b2-555b7887c601";
@@ -150,9 +147,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
     });
   });
 
-  // ==========================================================================
-  // 2. CRITERIO GHERKIN: CORTE DEL BUCLE DE REDIRECCIÓN EN MIDDLEWARE
-  // ==========================================================================
   describe("2. Verificación de Corte de Bucle de Redirección en Middleware", () => {
     it("GIVEN sesión activa con rol ALUMNO WHEN intenta ingresar a /studio THEN no rebota silenciosamente en bucle sino que ofrece switch", async () => {
       const mockUser = { id: "alumno-id-test", email: "alumno@gozster.com" };
@@ -204,9 +198,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
     });
   });
 
-  // ==========================================================================
-  // 3. CRITERIO GHERKIN: ROL DUAL PARA ADMIN (ACCESO A STUDIO Y ATHLETE)
-  // ==========================================================================
   describe("3. Verificación de Flujo de Rol Dual para ADMIN", () => {
     it("GIVEN un usuario ADMIN WHEN accede a /athlete THEN el middleware permite el acceso sin bloquearlo", async () => {
       const adminUser = { id: "admin-dual-test-id", email: "ds.gabriel.sanchez@gmail.com" };
@@ -266,9 +257,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
     });
   });
 
-  // ==========================================================================
-  // 4. CRITERIO GHERKIN: RENDERIZADO BIMODAL Y CONSISTENCIA EN LANDING SAAS
-  // ==========================================================================
   describe("4. Verificación de Renderizado Bimodal y Accesibilidad en Landing SaaS Corporativa", () => {
     it("debe validar la existencia y estructura semántica de la landing corporativa", () => {
       const pagePath = fs.existsSync(path.resolve(__dirname, "../src/app/page.tsx"))
@@ -323,9 +311,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
     });
   });
 
-  // ==========================================================================
-  // 5. VERIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (ALCANCE OBLIGATORIO QA)
-  // ==========================================================================
   describe("5. Verificación Matemática Estricta de Métricas de Fuerza", () => {
     describe("5.1. Estimación de 1RM con Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula exactamente para 100 kg a 10 reps: 100 * (1 + 10/30) = 133.333 kg", () => {
@@ -422,9 +407,6 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
     });
   });
 
-  // ==========================================================================
-  // 6. VALIDACIÓN DEL TEMPORIZADOR DE DESCANSO FRENTE A SUSPENSIÓN DE PESTAÑAS
-  // ==========================================================================
   describe("6. Validación del Comportamiento del Temporizador de Descanso", () => {
     it("debe calcular el tiempo transcurrido basándose en deltas de timestamp absoluto y no en conteo de ticks", () => {
       const durationSeconds = 90;

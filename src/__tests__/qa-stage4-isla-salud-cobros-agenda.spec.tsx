@@ -53,9 +53,6 @@ describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", (
     seedClasesStore(new Date("2026-11-05T12:00:00-03:00"));
   });
 
-  // =========================================================================
-  // SECCIÓN 1: Verificación Matemática Estricta de Fuerza y Tonelaje
-  // =========================================================================
   describe("1. Verificación Matemática Estricta de Fórmulas de Fuerza (Epley, Brzycki, Tonelaje)", () => {
     it("Epley: 1RM = Peso * (1 + Reps / 30) - precisión y concordancia con estimar1RM", () => {
       // Caso 1: 100 kg x 5 reps -> 100 * (1 + 5/30) = 116.6666...
@@ -114,9 +111,6 @@ describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", (
     });
   });
 
-  // =========================================================================
-  // SECCIÓN 2: Ficha de Alumno - Isla de Salud y Detalle (UX-F)
-  // =========================================================================
   describe("2. Ficha de Alumno: Isla de Salud y Telemetría de Fuerza (UX-F)", () => {
     it("GIVEN un reporte de molestia con EVA = 8 THEN el Alert de salud exhibe severidad Agudo con estilo destructivo y estado Pendiente", () => {
       const html = renderToStaticMarkup(
@@ -206,9 +200,6 @@ describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", (
     });
   });
 
-  // =========================================================================
-  // SECCIÓN 3: Cobros - DataTable 15 Filas y Modal de Pago (UX-C)
-  // =========================================================================
   describe("3. Cobros: DataTable 15 Filas, KPIs y Diálogo de Registro de Pago (UX-C)", () => {
     it("GIVEN el listado de contratos WHEN se renderiza CobrosPanel THEN muestra 15 filas por página con contratos vencidos en primer orden", () => {
       const store = useCobrosStore.getState();
@@ -269,9 +260,6 @@ describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", (
     });
   });
 
-  // =========================================================================
-  // SECCIÓN 4: Agenda - Grilla Horaria Dinámica y Cancelación de Clase (UX-A)
-  // =========================================================================
   describe("4. Agenda: Grilla Adaptativa y Diálogo Modal de Cancelación (UX-A)", () => {
     it("calcularRangoHorarioUtil acota la grilla al horario útil (17:00 - 21:00) y oculta franjas vacías", () => {
       const clasesDemo = [

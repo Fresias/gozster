@@ -4,11 +4,9 @@ import * as path from "path";
 import { type PGlite } from "@electric-sql/pglite";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
 
-// ============================================================================
 // GOZS-339: Verificación de aprovisionamiento de 94.gabriel.sanchez@gmail.com
 // como ADMIN con rutina activa principal ("GABI AGOSTO") y ds.gabriel.sanchez@gmail.com
 // como ADMIN auxiliar en PostgreSQL real (PGlite).
-// ============================================================================
 
 const SUPABASE_DIR = path.resolve(__dirname, "../../supabase");
 const GABI_PLAN = "cab4ad3d-8595-47be-a220-6dc52117048e";

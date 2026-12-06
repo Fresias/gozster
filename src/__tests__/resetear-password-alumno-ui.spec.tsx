@@ -1,8 +1,6 @@
-// ============================================================================
 // GOZS-692 (Frontend): botón "Resetear contraseña" en la ficha del alumno y
 // consistencia de /login con app_metadata. Entorno node (sin DOM): lógica del
 // invoke con cliente mockeado + render estático de cada estado de la vista.
-// ============================================================================
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";

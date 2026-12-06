@@ -10,9 +10,6 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 
 describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Actividad y Membresía", () => {
-  // =========================================================================
-  // CRITERIO 1: Isla de Sesiones y Detección de Nuevo PR
-  // =========================================================================
   describe("Criterio 1: Isla de Sesiones (isla-timeline-ribbon.tsx)", () => {
     const mockSesionesConPR = [
       {
@@ -95,9 +92,6 @@ describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Activid
     });
   });
 
-  // =========================================================================
-  // CRITERIO 2: Isla de Actividad y Accesibilidad Semántica
-  // =========================================================================
   describe("Criterio 2: Isla de Actividad (isla-activity-feed.tsx)", () => {
     it("GIVEN el feed de actividad THEN lista los eventos cronológicos recientes con iconos semánticos accesibles", () => {
       const html = renderToStaticMarkup(
@@ -144,9 +138,6 @@ describe("[GOZS-397]: Coach Studio: Ficha de Alumno - Islas de Sesiones, Activid
     });
   });
 
-  // =========================================================================
-  // CRITERIO 3: Isla de Membresía / Administrativa alineada con KpisNegocio
-  // =========================================================================
   describe("Criterio 3: Isla Administrativa y de Membresía (isla-administrativa.tsx)", () => {
     const mockKpis: KpisNegocio = {
       cobrado: 767000,

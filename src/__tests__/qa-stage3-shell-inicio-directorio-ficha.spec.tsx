@@ -127,9 +127,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
   });
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // 1. SHELL (UX-S)
-  // ─────────────────────────────────────────────────────────────────────────────
   describe("1. Shell de Navegación (UX-S)", () => {
     it("GIVEN cualquier ruta de Coach Studio THEN existe un único control accesible 'Cerrar sesión' en el menú de cuenta", () => {
       const routes = [
@@ -217,9 +214,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
   });
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // 2. INICIO (UX-I)
-  // ─────────────────────────────────────────────────────────────────────────────
   describe("2. Vista Inicio (UX-I)", () => {
     it("GIVEN la franja de KPIs THEN renderiza exactamente las 4 tarjetas canónicas", () => {
       const html = renderToStaticMarkup(
@@ -322,9 +316,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
   });
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // 3. DIRECTORIO DE ALUMNOS (UX-D)
-  // ─────────────────────────────────────────────────────────────────────────────
   describe("3. Directorio de Alumnos (UX-D)", () => {
     const dataset = {
       alumnos: DEMO_GIMNASIO.alumnos,
@@ -392,9 +383,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
   });
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // 4. FICHA DE ALUMNO Y LAYOUT (UX-FICHA BASE)
-  // ─────────────────────────────────────────────────────────────────────────────
   describe("4. Ficha de Alumno y Layout Base (UX-Ficha Base)", () => {
     it("GIVEN la cabecera de la ficha THEN existe exactamente 1 botón con variante primaria ('Enviar mensaje')", () => {
       const html = renderToStaticMarkup(<StudentDetail {...defaultDetailProps} />);
@@ -440,9 +428,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     });
   });
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // 5. HIGIENE Y AUSENCIA DE ETIQUETAS TÉCNICAS DE DESARROLLO
-  // ─────────────────────────────────────────────────────────────────────────────
   describe("5. Higiene de Copia y Cero Ruido Técnico", () => {
     it("GIVEN las vistas renderizadas de Shell, Inicio y Ficha THEN no contienen jerga técnica de desarrollo ni errores de render", () => {
       const htmlShell = renderToStaticMarkup(

@@ -42,9 +42,6 @@ async function expectSinFiltrar(res: Response) {
   expect(txt).not.toMatch(/boom|stack|at .*\(/i);
 }
 
-// ---------------------------------------------------------------------------
-// alta-alumno-directa
-// ---------------------------------------------------------------------------
 describe("alta-alumno-directa: excepciones de dependencias", () => {
   const req = () =>
     new Request("http://x/", {
@@ -97,9 +94,6 @@ describe("alta-alumno-directa: excepciones de dependencias", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// resetear-password-alumno
-// ---------------------------------------------------------------------------
 describe("resetear-password-alumno: excepciones y autorización", () => {
   const perfiles: Record<string, PerfilResumen> = {
     [COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null },
@@ -180,9 +174,6 @@ describe("resetear-password-alumno: excepciones y autorización", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// middleware RBAC
-// ---------------------------------------------------------------------------
 describe("middleware RBAC fail-closed (G1/G2)", () => {
   type U = { id: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> };
   function montar(user: U | null, perfil: { rol?: string } | null, perfilError = false) {
@@ -239,9 +230,6 @@ describe("middleware RBAC fail-closed (G1/G2)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// auth callback
-// ---------------------------------------------------------------------------
 describe("auth/callback", () => {
   const call = (qs: string) => callbackGET(new NextRequest(`http://localhost:3000/auth/callback${qs}`));
   beforeEach(() => exchangeCodeForSession.mockReset());
@@ -260,9 +248,6 @@ describe("auth/callback", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// privacy guard (G4)
-// ---------------------------------------------------------------------------
 describe("privacy-guard (G4)", () => {
   it("texto limpio → sin motivos", () => {
     expect(escanearTexto("const x = 'hola mundo'; // sin datos personales")).toEqual([]);

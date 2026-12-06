@@ -85,9 +85,6 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
     vi.restoreAllMocks();
   });
 
-  // ==========================================================================
-  // 1. VERIFICACIÓN MATEMÁTICA ESTRICTA DE FÓRMULAS DE FUERZA Y MÉTRICAS PURAS
-  // ==========================================================================
   describe("1. Verificación Matemática Estricta de Fórmulas de Fuerza y Métricas", () => {
     describe("Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula exactamente los valores de 1RM para combinaciones clave", () => {
@@ -191,9 +188,6 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
     });
   });
 
-  // ==========================================================================
-  // 2. VERIFICACIÓN DE SOBRECARGA PROGRESIVA Y DOBLE PROGRESIÓN (F2)
-  // ==========================================================================
   describe("2. Verificación de Sobrecarga Progresiva y Sugerencia de Carga (§2)", () => {
     it("tren inferior pesado (>= 60 kg) suma exactamente +5 kg y redondea a 0.5 kg", () => {
       expect(incrementoKg(80, ["Cuádriceps", "Glúteos"])).toBe(5);
@@ -260,9 +254,6 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
     });
   });
 
-  // ==========================================================================
-  // 3. CALENDARIO DE ADHERENCIA Y CAMBIOS DE PLAN (F5 & F6)
-  // ==========================================================================
   describe("3. Calendario de Adherencia y Marcas de Cambio de Plan (§5 & §6)", () => {
     it("arma exactamente 52 semanas completas con semana actual a la derecha", () => {
       const hoy = new Date("2026-10-24T12:00:00-03:00");
@@ -330,9 +321,6 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
     });
   });
 
-  // ==========================================================================
-  // 4. FLUJO E2E INTEGRADO ATHLETE APP: ÚLTIMA VEZ + SUGERENCIA + RÉCORD + OFFLINE
-  // ==========================================================================
   describe("4. Flujo End-to-End Integrado en Athlete App", () => {
     it("ejecuta el ciclo completo: carga de última vez, sugerencia, precarga, registro de récord y memoria", () => {
       const store = useAthleteStore.getState();
@@ -447,9 +435,6 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
     });
   });
 
-  // ==========================================================================
-  // 5. AUDITORÍA DE ACCESIBILIDAD, ERGONOMÍA TÁCTIL Y DESIGN SYSTEM (PONYTAIL)
-  // ==========================================================================
   describe("5. Auditoría de Accesibilidad, Ergonomía y Diseño Ponytail", () => {
     it("los componentes clave cumplen con clases táctiles >= 48px y aria descriptivos", () => {
       const ultimaVezPath = path.resolve(__dirname, "../components/athlete/ultima-vez.tsx");

@@ -43,9 +43,6 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
     useCobrosStore.setState({ cobros: [], pagosHistorial: [] });
   });
 
-  // --------------------------------------------------------------------------
-  // 1. Edge Cases de Cobro Inicial en useCobrosStore
-  // --------------------------------------------------------------------------
   describe("1. useCobrosStore.registrarCobroInicial - Casos Límite y Robustez Financiera", () => {
     it("soporta cobro con medio de pago por defecto (TRANSFERENCIA) cuando no se provee medioPago", async () => {
       const store = useCobrosStore.getState();
@@ -109,9 +106,6 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 2. Integridad Estructural y Parámetros de Rutinas Genéricas
-  // --------------------------------------------------------------------------
   describe("2. Integridad de Plantillas Genéricas Básicas (plantillas-genericas.ts)", () => {
     it("todas las plantillas genéricas tienen IDs únicos no vacíos y días con ejercicios válidos", () => {
       const plantillas = obtenerPlantillasGenericas();
@@ -153,9 +147,6 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 3. Robustez de Vista Técnica y Toggle de Cascada
-  // --------------------------------------------------------------------------
   describe("3. Toggle de Cascada y Robustez en Vista Técnica (live-workout.tsx)", () => {
     it("permite alternar el estado de colapsarRutina desde useAthleteStore", () => {
       const store = useAthleteStore.getState();
@@ -180,9 +171,6 @@ describe("QA Edge Cases & Mathematical Robustness Audit (GOZS-351)", () => {
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 4. Badges de Alumnos Estancados en CoachStudioView
-  // --------------------------------------------------------------------------
   describe("4. CoachStudioView - Manejo de Alumnos Estancados", () => {
     it("el código fuente de CoachStudioView integra estancadosMap y el badge +30d sin PR", () => {
       const studioCode = read("../components/coach/coach-studio-view.tsx");

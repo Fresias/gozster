@@ -44,9 +44,6 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     useCobrosStore.setState({ cobros: [], pagosHistorial: [] });
   });
 
-  // --------------------------------------------------------------------------
-  // CRITERIO 1: Limpieza Taxonomía W/N/F/D en Vista Técnica
-  // --------------------------------------------------------------------------
   describe("1. Vista Técnica de la Athlete App (live-workout.tsx)", () => {
     const liveWorkoutCode = read("../components/athlete/live-workout.tsx");
 
@@ -93,9 +90,6 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     });
   });
 
-  // --------------------------------------------------------------------------
-  // CRITERIO 2: Separación Rutina ↔ Ejercicio (v7 C4 reemplaza el toggle de cascada)
-  // --------------------------------------------------------------------------
   describe("2. Separación de pantallas Rutina ↔ Ejercicio (C4 / 02-pantallas.md §2-3)", () => {
     const rutinaCode = read("../components/athlete/rutina-del-dia.tsx");
     const ejercicioCode = leerFuenteEjercicioActivo();
@@ -119,9 +113,6 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     });
   });
 
-  // --------------------------------------------------------------------------
-  // CRITERIO 3: Alta de Alumno con Cobro Inicial (invite-student-modal.tsx)
-  // --------------------------------------------------------------------------
   describe("3. Modal de Alta de Alumno con Cobro Inicial (invite-student-modal.tsx)", () => {
     const modalCode = read("../components/coach/invite-student-modal.tsx");
 
@@ -181,9 +172,6 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     });
   });
 
-  // --------------------------------------------------------------------------
-  // CRITERIO 4: 3 Plantillas Genéricas y Badge de Alumno Estancado en /studio
-  // --------------------------------------------------------------------------
   describe("4. Población de 3 Rutinas Genéricas y Badge de Estancado", () => {
     it("GIVEN plantillas-genericas.ts THEN contiene exactamente las 3 rutinas genéricas básicas", () => {
       const plantillas = obtenerPlantillasGenericas();

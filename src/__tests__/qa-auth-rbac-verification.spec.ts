@@ -60,9 +60,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     vi.clearAllMocks();
   });
 
-  // ==========================================================================
-  // 1. PRUEBAS DE REDIRECCIÓN Y MIDDLEWARE RBAC
-  // ==========================================================================
   describe("1. Middleware RBAC y Redirección de Rutas Protegidas", () => {
     it("debe verificar que el matcher del middleware protege estrictamente /studio y /athlete", () => {
       expect(middlewareConfig.matcher).toBeDefined();
@@ -382,9 +379,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 2. PRUEBAS DE AISLAMIENTO MULTI-COACH EN SERVER COMPONENTS
-  // ==========================================================================
   describe("2. Aislamiento Multi-Coach y Seguridad SSR", () => {
     it("debe delegar la consulta en el cliente autenticado provisto a fetchLiveDatasetFromSupabase", async () => {
       const mockAlumnos = [
@@ -606,9 +600,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 3. PRUEBAS DE ACEPTACIÓN DE INVITACIÓN (/invitacion)
-  // ==========================================================================
   describe("3. Flujo de Aceptación de Invitación y Cambio de Contraseña", () => {
     it("debe validar que la contraseña cumpla con una longitud mínima de 8 caracteres", () => {
       const isValidPassword = (p: string) => p.length >= 8;
@@ -676,9 +667,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 4. PRUEBAS DE INVOCACIÓN DE EDGE FUNCTION \"invitar-alumno\"
-  // ==========================================================================
   describe("4. Invocación de Edge Function y Manejo de Errores HTTP", () => {
     it("debe validar el regex de email y requerimiento de nombre no vacío", () => {
       const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -767,9 +755,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 5. PRUEBAS DE LA VISTA DE LOGIN Y ENRUTAMIENTO POR ROL
-  // ==========================================================================
   describe("5. Vista de Login y Enrutamiento por Rol (/login)", () => {
     it("debe verificar que login/page.tsx contiene inputs para email y password, soporte bimodal y redirección", () => {
       const loginPath = path.resolve(__dirname, "../app/login/page.tsx");
@@ -851,9 +836,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 6. CERTIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (Mandato QA)
-  // ==========================================================================
   describe("6. Certificación Matemática Estricta de Fórmulas de Fuerza", () => {
     describe("Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("debe calcular con exactitud 1RM para combinaciones estándar", () => {
@@ -938,9 +920,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 7. PRECISIÓN Y RESILIENCIA DE TEMPORIZADORES DE DESCANSO EN BACKGROUND
-  // ==========================================================================
   describe("7. Precisión de Temporizadores de Descanso en Pestañas Inactivas", () => {
     it("debe calcular el tiempo restante mediante timestamp delta inmune a la suspensión del navegador", () => {
       /**
@@ -972,9 +951,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
     });
   });
 
-  // ==========================================================================
-  // 8. AUDITORÍA ARQUITECTURAL PONYTAIL & KARPATHY
-  // ==========================================================================
   describe("8. Auditoría de Dependencias (Ponytail) y Simplicidad de Código (Karpathy)", () => {
     it("debe confirmar estricto cumplimiento de Ponytail: solo @supabase/ssr agregado a package.json", () => {
       const packageJsonPath = path.resolve(__dirname, "../../package.json");

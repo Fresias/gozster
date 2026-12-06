@@ -189,9 +189,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     useChatStore.getState().resetToDefaults();
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 1: CTA inferior de añadir ejercicio en routine-builder-modal.tsx
-  // --------------------------------------------------------------------------
   describe("1. Constructor: CTA '+ Añadir otro ejercicio' al pie del día (GOZS-412)", () => {
     it("GIVEN un día con ejercicios cargados en RoutineBuilderModal THEN renderiza el botón '+ Añadir otro ejercicio' con estilo outline al pie", () => {
       const html = renderToStaticMarkup(
@@ -215,9 +212,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 2: Propagación en bloque de tipo_serie: "WARMUP" en superseries
-  // --------------------------------------------------------------------------
   describe("2. Superseries: Propagación de Warmup en bloque y tooltip explicativo (GOZS-413)", () => {
     it("GIVEN un grupo de superserie con ejercicios intermedios THEN incluye el tooltip explicativo accesible sobre el cómputo de 1RM y tonelaje", () => {
       const ejerciciosSS: EjercicioEnRutina[] = [
@@ -328,9 +322,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 3: Bloqueo de descanso en 0s para ejercicios intermedios de superseries
-  // --------------------------------------------------------------------------
   describe("3. Superseries: Bloqueo de descanso en intermedios (0s) y descanso de ronda al final (GOZS-414)", () => {
     it("GIVEN una superserie de 3 ejercicios THEN los ejercicios intermedios quedan bloqueados en 0s y el último permite editar el descanso de ronda", () => {
       const ejerciciosCircuito: EjercicioEnRutina[] = [
@@ -402,9 +393,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 4: RPE piramidal escalonado con guiones y rechazo de espacios (GOZS-418)
-  // --------------------------------------------------------------------------
   describe("4. Motor de Cargas: RPE piramidal con guiones sincronizado con repeticiones (GOZS-418)", () => {
     it("GIVEN repeticiones piramidales '12-10-8-6' WHEN se ingresa RPE '6-7-8-9' THEN valida que coinciden en series y valores válidos", () => {
       const res = validarRpeObjetivo("6-7-8-9", 4);
@@ -427,9 +415,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 5: Chat: Inbox general, modo directo desde alumno y erradicación de DEMO_CRITICAL_ALERTS
-  // --------------------------------------------------------------------------
   describe("5. Chat: Inbox general vs. Modo directo simplificado sin alertas de dolor (GOZS-416)", () => {
     it("GIVEN el Drawer de Chat WHEN se abre globalmente THEN muestra por defecto el Inbox general sin banners de molestias críticas", () => {
       useChatStore.getState().resetToDefaults();
@@ -463,9 +448,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 6: Biblioteca de ejercicios en /studio/rutinas con CRUD
-  // --------------------------------------------------------------------------
   describe("6. Rutinas: Pestaña 'Biblioteca de Ejercicios' con CRUD completo (GOZS-417)", () => {
     it("GIVEN la vista RutinasLibrary THEN contiene la pestaña 'Biblioteca de Ejercicios' junto a 'Rutinas y Plantillas'", () => {
       const { container } = render(
@@ -497,9 +479,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 7: Diálogo de edición de clases en agenda
-  // --------------------------------------------------------------------------
   describe("7. Agenda: Diálogo unificado 'Editar Clase' en semanal y lateral (GOZS-419)", () => {
     it("GIVEN cualquier clase en la grilla THEN exhibe el botón accesible 'Editar clase' y renderiza los campos precargados", () => {
       const store = useClasesStore.getState();
@@ -525,9 +504,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio 8: Eliminación / soft-delete de planes de membresía en Cobros sin romper históricos
-  // --------------------------------------------------------------------------
   describe("8. Finanzas: Eliminación y desactivación de Planes de Membresía en Cobros (GOZS-420)", () => {
     it("GIVEN la tabla de planes en CobrosPanel THEN cada plan cuenta con botón Eliminar y confirmación modal", () => {
       const html = renderToStaticMarkup(<CobrosPanel />);
@@ -560,9 +536,6 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
     });
   });
 
-  // --------------------------------------------------------------------------
-  // Criterio Transversal: Guard contra datos demo (assertNoDemoLiteralsInLiveMode)
-  // --------------------------------------------------------------------------
   describe("9. Guard Antirregresión Visual: Cero literales de demo en componentes montados", () => {
     it("GIVEN los componentes montados en vivo THEN superan assertNoDemoLiteralsInLiveMode sin excepciones", () => {
       const htmlCobros = renderToStaticMarkup(<CobrosPanel />);

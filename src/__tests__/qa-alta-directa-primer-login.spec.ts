@@ -1,4 +1,3 @@
-// ============================================================================
 // GOZS-36 / Issue #55 — Suite de AUDITORÍA Y CERTIFICACIÓN DE QA
 // Alta directa de alumnos, autogeneración de credenciales temporales y cambio
 // obligatorio de contraseña en el primer inicio de sesión.
@@ -10,7 +9,6 @@
 //   →  trigger de DB (PGlite real)  →  desbloqueo de /athlete.
 //
 // Entorno node (sin DOM). Cada bloque mapea un criterio de aceptación Gherkin.
-// ============================================================================
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
@@ -28,9 +26,7 @@ import {
 
 vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
 
-// ----------------------------------------------------------------------------
 // Fixtures compartidos
-// ----------------------------------------------------------------------------
 const COACH_A = "00000000-0000-0000-0000-00000000c0a1";
 const COACH_B = "00000000-0000-0000-0000-00000000c0b2";
 const ADMIN = "00000000-0000-0000-0000-0000000ad301";
@@ -69,9 +65,7 @@ async function flag(id: string): Promise<boolean> {
   return r.rows[0]!.f;
 }
 
-// ----------------------------------------------------------------------------
 // Doble del handler (mismas dependencias inyectables que la Edge Function real)
-// ----------------------------------------------------------------------------
 const NUEVO_ID = "00000000-0000-0000-0000-0000000a2002";
 const TOKENS: Record<string, string> = {
   "tok-coachA": COACH_A,
@@ -128,18 +122,14 @@ function req(url: string) {
   return new NextRequest(`https://gozster.com${url}`);
 }
 
-// ============================================================================
 // SETUP: migra un Postgres real con todas las migraciones del repo
-// ============================================================================
 beforeAll(async () => {
   db = await crearDbMigrada();
   await db.exec(SEED);
 }, 60_000);
 
-// ============================================================================
 // 1. GENERACIÓN Y SEGURIDAD DE CREDENCIALES
 //    THEN la contraseña temporal cumple entropía y formato legible mínimos.
-// ============================================================================
 describe("GOZS-36 · Credenciales temporales: entropía y formato seguro", () => {
   const N = 2000;
   const muestras = Array.from({ length: N }, () => generarPasswordTemporal());
@@ -191,11 +181,9 @@ describe("GOZS-36 · Credenciales temporales: entropía y formato seguro", () =>
   });
 });
 
-// ============================================================================
 // 2. AISLAMIENTO MULTI-COACH Y RBAC
 //    Solo ENTRENADOR/ADMIN dan de alta; anónimo/ALUMNO → 401/403;
 //    el alumno queda vinculado EXCLUSIVAMENTE al coach que lo creó.
-// ============================================================================
 describe("GOZS-36 · RBAC y aislamiento multi-coach en el alta", () => {
   it("ENTRENADOR da de alta: 201, flag activo y vínculo con SU propio id (no otro coach)", async () => {
     const d = deps();
@@ -269,11 +257,9 @@ describe("GOZS-36 · RBAC y aislamiento multi-coach en el alta", () => {
   });
 });
 
-// ============================================================================
 // 3. FORZADO BLOQUEANTE DEL PRIMER LOGIN (middleware)
 //    GIVEN un alumno con must_change_password THEN no puede entrar a /athlete
 //    ni /studio por navegación NI por URL directa; se desvía a ?forceChange=1.
-// ============================================================================
 describe("GOZS-36 · El primer login es inevitable (middleware)", () => {
   const alumnoTemp = {
     id: ALUMNO_A,
@@ -318,11 +304,9 @@ describe("GOZS-36 · El primer login es inevitable (middleware)", () => {
   });
 });
 
-// ============================================================================
 // 4. ACTUALIZACIÓN Y DESBLOQUEO
 //    WHEN el alumno define su clave definitiva (auth.updateUser) THEN el trigger
 //    de DB baja debe_cambiar_password y /athlete queda 100% habilitado.
-// ============================================================================
 describe("GOZS-36 · Cambio de clave definitiva y desbloqueo de /athlete", () => {
   it("al cambiar encrypted_password en Auth, el trigger apaga el flag", async () => {
     await como("service_role", null, `UPDATE public.perfiles SET debe_cambiar_password = true WHERE id = '${ALUMNO_A}'`);
@@ -364,11 +348,9 @@ describe("GOZS-36 · Cambio de clave definitiva y desbloqueo de /athlete", () =>
   });
 });
 
-// ============================================================================
 // 5. MANEJO DE ERRORES Y EDGE CASES
 //    Emails inválidos/duplicados (409), fallos de creación/perfil, contingencia
 //    de email, y la robustez del formulario de cambio de clave (< 8 / mismatch).
-// ============================================================================
 describe("GOZS-36 · Errores y robustez del alta", () => {
   it.each([
     [{ email: "no-es-email" }],
@@ -435,11 +417,9 @@ describe("GOZS-36 · Errores y robustez del alta", () => {
   });
 });
 
-// ============================================================================
 // 5b. ROBUSTEZ DEL FORMULARIO DE CAMBIO DE CLAVE (force-password-change.tsx)
 //     Edge cases de UI sin DOM: se auditan los guardas documentados en el código
 //     (mínimo 8, confirmación, baja de banderas y captura de errores de red).
-// ============================================================================
 describe("GOZS-36 · Guardas del formulario de primer login (auditoría de código)", () => {
   const fpc = fs.readFileSync(
     path.resolve(__dirname, "../components/auth/force-password-change.tsx"),

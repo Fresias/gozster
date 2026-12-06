@@ -21,9 +21,7 @@ const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";
 const ADMIN = "00000000-0000-0000-0000-0000000000ad";
 const ALUMNO = "00000000-0000-0000-0000-00000000000a";
 
-// ============================================================================
 // 1. Edge Function (dependencias simuladas)
-// ============================================================================
 const PERFILES: Record<string, PerfilResumen> = {
   [COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null },
   [OTRO_COACH]: { rol: "ENTRENADOR", profesor_asignado_id: null },
@@ -137,9 +135,7 @@ describe("GOZS-692 · Edge Function resetear-password-alumno", () => {
   });
 });
 
-// ============================================================================
 // 2. Migración: la marca de app_metadata solo se baja cambiando la clave (PGlite)
-// ============================================================================
 let db: PGlite;
 
 function como<T>(rol: "authenticated" | "service_role", sub: string | null, sql: string) {
@@ -227,9 +223,6 @@ describe("GOZS-692 · must_change_password en app_metadata (PGlite)", () => {
   });
 });
 
-// ============================================================================
-// 3. Middleware: solo app_metadata manda
-// ============================================================================
 describe("GOZS-692 · Middleware lee la marca desde app_metadata", () => {
   beforeEach(() => vi.clearAllMocks());
 

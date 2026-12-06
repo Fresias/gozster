@@ -1,10 +1,8 @@
-// ============================================================================
 // GOZS-246: FE Studio: alta del alumno con actividades, frecuencia y clases fijas
 // Criterios Gherkin:
 // - GIVEN el formulario de alta
 // - WHEN el coach completa actividades, frecuencia y clases
 // - THEN el alumno queda creado con acceso inmediato y vinculado a sus clases
-// ============================================================================
 
 import { seedClasesStore } from "@/__tests__/fixtures/store-seeders";
 import { describe, it, expect, beforeEach, vi } from "vitest";

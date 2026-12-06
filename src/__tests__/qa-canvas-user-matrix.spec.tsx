@@ -89,9 +89,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     );
   };
 
-  // =========================================================================
-  // 1. FLUJO DE MOVER ELEMENTOS (POSICIONAMIENTO RELATIVO Y MATRIZ DE FILAS)
-  // =========================================================================
   describe("1. Mover Elementos (Reordenamiento por Asa y Matriz de Filas)", () => {
     it("1.1 Fuera de Personalizar no se renderizan asas ni flechas visibles en las 6 islas", () => {
       const html = renderDefaultStudentDetail();
@@ -193,9 +190,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 2. FLUJO DE DRAG & DROP ENTRE ISLAS
-  // =========================================================================
   describe("2. Drag & Drop de Islas Autónomas", () => {
     it("2.1 En modo Personalizar (isCanvasMode=true), cada isla cuenta con su drag handle grip-vertical con testid", () => {
       const ids = [
@@ -259,9 +253,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 3. FLUJO DE MODIFICAR ELEMENTOS (RESIZE HORIZONTAL -/+ Y ANCHOS RELATIVOS)
-  // =========================================================================
   describe("3. Modificar Elementos (Resize Horizontal y Límites Rígidos)", () => {
     it("3.1 En fila compartida (Personalizar activo), expone botones de decremento (-), incremento (+) y porcentaje actual", () => {
       const html = renderToStaticMarkup(
@@ -340,9 +331,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 4. FLUJO DE ACTIVAR / DESACTIVAR (MODO CANVAS, VISIBILIDAD Y RESET)
-  // =========================================================================
   describe("4. Activar / Desactivar (Modo Canvas, Visibilidad y Reset de Layout)", () => {
     it("4.1 El botón 'Personalizar' permite alternar entre vista Zen y modo de reorganización", () => {
       const html = renderDefaultStudentDetail();
@@ -396,9 +384,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 5. FLUJO DE TOCAR ELEMENTOS (COLAPSO CON MEMORIA SIN DESMONTAR ESTADO)
-  // =========================================================================
   describe("5. Tocar Elementos (Colapso y Preservación de Estado)", () => {
     it("5.1 Cada isla cuenta con su botón de colapso explícito [-] / [+]", () => {
       const html = renderDefaultStudentDetail();
@@ -435,9 +420,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 6. FLUJO CLÍNICO & BITÁCORA DEL ENTRENADOR
-  // =========================================================================
   describe("6. Flujo de Clínica, Anamnesis y Bitácora del Entrenador", () => {
     it("6.1 La sección clínica incluye el Segmented Control de molestia con estados Pendiente y Atendido", () => {
       const html = renderToStaticMarkup(
@@ -487,9 +469,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 7. FLUJO ADMINISTRATIVO Y PESTAÑAS INTERNAS
-  // =========================================================================
   describe("7. Flujo Administrativo y Pestañas Internas", () => {
     it("7.1 La isla administrativa exhibe las 4 pestañas sobrias para navegar entre módulos", () => {
       const html = renderToStaticMarkup(
@@ -512,9 +491,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 8. CABECERA ZEN Y GRUPOS COMPACTOS
-  // =========================================================================
   describe("8. Cabecera Zen y Clústeres de Acción Sintéticos", () => {
     it("8.1 Expone 'Enviar mensaje' como acción primaria y WhatsApp dentro del menú ⋯", () => {
       const html = renderDefaultStudentDetail({ headerMenuOpen: true });
@@ -544,9 +520,6 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
     });
   });
 
-  // =========================================================================
-  // 9. AUDITORÍA MATEMÁTICA Y ALGORÍTMICA DE TRANSFORMACIÓN DE FILAS (CANVAS)
-  // =========================================================================
   describe("9. Lógica Algorítmica de Manipulación y Seguridad del Canvas", () => {
     interface CanvasRow {
       id: string;

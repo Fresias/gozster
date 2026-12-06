@@ -8,10 +8,8 @@ import type {
   Perfil,
 } from '../../types/domain.types';
 
-// ============================================================================
 // Dominio y Simulación de Lógica de Negocio y RLS para Mensajería Unificada (1:N)
 // GitHub Issue: #17 (GOZS-11)
-// ============================================================================
 
 /**
  * Evaluación de la función public.es_entrenador_de(p_alumno_id)
@@ -180,9 +178,6 @@ export function simulateMarcarMensajesLeidos(params: {
   return { countActualizados: count, mensajesActualizados };
 }
 
-// ============================================================================
-// Pruebas Unitarias y de Integración (Vitest)
-// ============================================================================
 
 describe('Suite de Pruebas: Mensajería Unificada Staff 1:N y RLS (Issue #17)', () => {
   const alumnoLucasId = 'alum-lucas-00000000-0000-0000-0000-000000000001';

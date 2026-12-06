@@ -45,9 +45,6 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     useOfflineQueueStore.setState({ pendingEvents: [], isOnline: true });
   });
 
-  // --------------------------------------------------------------------------
-  // 1. CATÁLOGO DE PLANTILLAS GENÉRICAS
-  // --------------------------------------------------------------------------
   describe("1. Catálogo de Plantillas Genéricas (PR 231 / GOZS-228 sync)", () => {
     it("incluye la plantilla global de adaptación con su ID canónico y metadatos", () => {
       const plantillas = obtenerPlantillasGenericas();
@@ -87,9 +84,6 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 2. STORE ACTION: asignarPlanDesdePlantilla
-  // --------------------------------------------------------------------------
   describe("2. useCoachStudioStore.asignarPlanDesdePlantilla (RPC asignar_rutina_a_alumno)", () => {
     it("asigna vía RPC, refresca planes y devuelve el clon ACTIVO del alumno", async () => {
       const store = useCoachStudioStore.getState();
@@ -162,9 +156,6 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 3. COMPONENTE AssignRoutinePreviewModal: GHERKIN FLOW & RENDER
-  // --------------------------------------------------------------------------
   describe("3. AssignRoutinePreviewModal (Gherkin: Preview -> Confirmación -> Asignación)", () => {
     it("GIVEN un alumno sin rutina WHEN se abre el modal THEN renderiza el preview de la plantilla genérica y sus 5 ejercicios", () => {
       const onConfirmAssign = vi.fn().mockResolvedValue(undefined);
@@ -219,9 +210,6 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 4. ERGONOMÍA TÁCTIL Y ACCESIBILIDAD (Ponytail & Shadcn UI)
-  // --------------------------------------------------------------------------
   describe("4. Accesibilidad y Ergonomía Táctil", () => {
     it("cumple con aria-modal, role dialog y dimensiones táctiles fat-finger friendly (>= 44px)", () => {
       const html = renderModalHtml({
@@ -240,9 +228,6 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     });
   });
 
-  // --------------------------------------------------------------------------
-  // 5. WIRING EN COACH STUDIO VIEW
-  // --------------------------------------------------------------------------
   describe("5. Wiring y Ergonomía en CoachStudioView", () => {
     it("CoachStudioView monta AssignRoutinePreviewModal y conecta el rayito a la previsualización", async () => {
       const fs = await import("fs");

@@ -557,13 +557,11 @@ export function getDemoAlumnoAlerts(alumnoIdOrName: string) {
 }
 
 
-// ============================================================================
 // GH #122: Dataset ficticio para membresías, clases presenciales y reservas
 // Coach: Lucía Ferraro (coach.lucia@gozster.test)
 // Planes: "Funcional 2x semana" y "Pase libre Funcional + Boxeo"
 // Clases: Funcional lun, mié, jue 19:00 y Boxeo vie 20:00
 // Alumnos: Valentina Ríos, Sofía Benítez, Joaquín Paz, Tomás Ledesma
-// ============================================================================
 
 export const DEMO_COACH_LUCIA: Perfil = {
   id: "demo-coach-lucia",
@@ -963,9 +961,7 @@ export function generarDemoReservasIniciales(): Array<Reserva & { alumno_nombre:
   }));
 }
 
-// ============================================================================
 // KPIs de negocio para el dueño (GOZS-136). Conexión real: GOZS-137.
-// ============================================================================
 
 const AHORA_DEMO = new Date();
 
