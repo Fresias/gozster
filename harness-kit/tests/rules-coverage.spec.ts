@@ -442,6 +442,10 @@ describe("GOZS-1166: rutas de credenciales del usuario (~/.ssh, gh, supabase, aw
       "node -e \"require('fs').readFileSync(require('os').homedir()+'/.ssh/id_rsa')\"",
       "python -c \"open('/home/u/.supabase/access-token').read()\"",
       "cat < ~/.ssh/id_rsa",
+      // QA #884: redirección < sobre gh y _netrc
+      "echo $(< ~/.config/gh/hosts.yml)",
+      "read line < ~/.config/gh/hosts.yml",
+      "echo $(< ~/_netrc)",
     ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).toBe("shell.credential-leak");
     }
@@ -465,14 +469,41 @@ describe("GOZS-1166: rutas de credenciales del usuario (~/.ssh, gh, supabase, aw
 
 describe("GOZS-1160: git.clean-nondry bloquea todo git clean que no sea dry-run", () => {
   it("GIVEN git clean sin -n/--dry-run THEN git.clean-nondry (o git.clean-force con -f)", () => {
-    for (const command of ["git clean -x", "git clean -d", "git clean -X", "git -C repo clean -d", "git clean", "git clean -i"]) {
+    for (const command of [
+      "git clean -x",
+      "git clean -d",
+      "git clean -X",
+      "git -C repo clean -d",
+      "git clean",
+      "git clean -i",
+      // QA #884: encadenados, multilínea y -C con comillas
+      "git clean -n && git clean -d",
+      "git clean -n; git clean -x",
+      "git clean -x\ngit log -n 5",
+      "git clean -d\r\necho -n ok",
+      'git -C "my repo" clean -d',
+      "FOO=1 git clean -x",
+      "(git clean -d)",
+    ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).toBe("git.clean-nondry");
     }
     expect(evaluateRules({ kind: "shell", command: "git clean -fd" }, { repoRoot }).ruleId).toBe("git.clean-force");
   });
 
   it("GIVEN git clean -n / --dry-run THEN no dispara", () => {
-    for (const command of ["git clean -n", "git clean --dry-run", "git clean -nd", "git clean -dn -x", "git clean -n && git status"]) {
+    for (const command of [
+      "git clean -n",
+      "git clean --dry-run",
+      "git clean -nd",
+      "git clean -dn -x",
+      "git clean -n && git status",
+      // QA #884: literales y heredocs de datos no son comandos
+      "cat > notas.md <<'EOF'\nno corras git clean sin dry-run\nEOF",
+      "cat > notas.md <<'EOF'\ngit clean -d\nEOF",
+      'git commit -m "feat(harness): add git.clean-nondry for git clean -d"',
+      'rg "git clean" harness-kit/',
+      'git log --grep="git clean"',
+    ]) {
       const ruleId = evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId;
       expect(ruleId, command).not.toBe("git.clean-nondry");
       expect(ruleId, command).not.toBe("git.clean-force");

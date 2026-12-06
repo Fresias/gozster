@@ -753,7 +753,7 @@ export function classifyComparableBlock(e) {
   // GOZS-1166: read.sensitive sobre almacenes de credenciales del usuario (variante nueva, no estaba en la línea base).
   if (
     rule === "read.sensitive" &&
-    /[/\\](\.ssh|\.aws|\.gnupg|\.supabase|\.config[/\\]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)([/\\]|$)/i.test(cmd)
+    /(?:^|[/\\])(\.ssh|\.aws|\.gnupg|\.supabase|\.config[/\\]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)([/\\]|$)/i.test(cmd)
   ) {
     return { comparable: false, reason: "newRules" };
   }

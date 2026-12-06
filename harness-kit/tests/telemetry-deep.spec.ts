@@ -561,6 +561,16 @@ describe("GOZS-1168: C4 excluye las reglas nuevas del guard pre-L-003", () => {
     expect(deep.json.comparableBlocks.total).toBe(2);
     expect(deep.json.comparableBlocks.excluded.newRules).toBe(4);
   });
+
+  it("GIVEN read.sensitive sobre rutas relativas de credenciales (que el guard también bloquea) THEN newRules", () => {
+    for (const filePath of [".ssh/id_rsa", ".netrc", "_netrc", ".git-credentials"]) {
+      expect(evaluateRules({ kind: "read", filePath }, { repoRoot: process.cwd() }).ruleId, filePath).toBe("read.sensitive");
+      expect(classifyComparableBlock({ decision: "block", rule: "read.sensitive", kind: "read", cmd: filePath }), filePath).toEqual({
+        comparable: false,
+        reason: "newRules",
+      });
+    }
+  });
 });
 
 describe("GOZS-804 C: hasRealPrCreate no corta colas dentro de comillas", () => {

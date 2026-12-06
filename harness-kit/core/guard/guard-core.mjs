@@ -3133,9 +3133,9 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
 
   // Shell access to user credential stores (GOZS-1166): read, list, copy, archive, encode, upload or open from an interpreter.
   if (
-    /(^|[\s'"=@\\/~])(\.ssh|\.aws|\.gnupg|\.supabase|\.config[\\/]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)([\\/\s'"]|$)/i.test(envCmd) &&
+    /(^|[\s'"=@\\/~])(\.ssh|\.aws|\.gnupg|\.supabase|\.config[\\/]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)([\\/\s'")]|$)/i.test(envCmd) &&
     (/(^|[^a-zA-Z0-9_-])(cat|less|more|head|tail|bat|nl|tac|xxd|od|strings|source|cp|mv|scp|rsync|dd|ln|openssl|type|gc|Get-Content|Copy-Item|Move-Item|Select-String|ls|dir|gci|Get-ChildItem|find|grep|rg|findstr|awk|sed|tar|zip|7z|Compress-Archive|base64|certutil|curl|wget|iwr|Invoke-WebRequest|node|python3?|bun|deno|perl|ruby)(\s|$)/i.test(envCmd) ||
-      /<\s*[^|&;]*\.(ssh|aws|gnupg|supabase|git-credentials|netrc)/i.test(envCmd))
+      /<\s*[^|&;]*(\.ssh|\.aws|\.gnupg|\.supabase|\.config[\\/]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)/i.test(envCmd))
   ) {
     return {
       allowed: false,
@@ -3196,8 +3196,15 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
     };
   }
   // GOZS-1160: any other git clean that is not a dry run (-n / --dry-run).
-  const cleanArgs = cmd.match(/git(?:\s+-C\s+[^\s]+)?\s+clean\b([^;&|]*)/i);
-  if (cleanArgs && !/(^|\s)(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(\s|$)/.test(cleanArgs[1])) {
+  // Per segment of gitCmd (quoted data heredocs are text), with git in command position: every chained or
+  // multi-line `git clean` is checked, while `git commit -m "…git clean…"`, `rg "git clean"` or notes are not.
+  const nonDryClean = gitCmd.split(/;|&&|\|\||\||\r?\n/).some((seg) => {
+    const m = seg.match(
+      /^\s*(?:[({!]\s*|\$\(\s*)*(?:[A-Za-z_]\w*=\S*\s+)*git(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+))*\s+clean\b(.*)$/i
+    );
+    return m && !/(^|\s)(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(\s|$)/.test(m[1]);
+  });
+  if (nonDryClean) {
     return {
       allowed: false,
       ruleId: "git.clean-nondry",
