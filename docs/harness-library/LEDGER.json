@@ -765,7 +765,7 @@
     {
       "id": "L-003",
       "title": "Eficiencia, verificación mecánica y memoria del arnés, medido contra L-002 (GOZS-985 / GOZS-1124)",
-      "status": "running",
+      "status": "blocked",
       "hypothesis": "Con el arnés de L-003 (SessionStart después del checkout, reglas de eficiencia en enforce, gate más rápido, guard con FPs corregidos) el gate baja a p90 < 300 s y la fricción del guard se mantiene acotada (C4 total ≤ 1,5; C4 núcleo ≤ 0,40) sin empeorar cbfe ni TTFE de Antigravity respecto de L-002.",
       "start_condition": "7 días corridos desde 2026-12-07T00:00:00Z (21:00 ART del 06-dic), con L-003-targets.json registrado antes del inicio en el PR de GOZS-1133 y ambos instaladores (claude-code y antigravity) reinstalados desde main (f76d6ac4) con --check en código 0 en DESKTOP-S4P202B. Arnés congelado (harness/, harness-kit/, hooks y briefs) hasta after.start + 7 d, impuesto por harness-merge-check (GOZS-1138); excepciones solo con label harness-exception y línea `exception:` en el PR, a copiar en caveat al cierre.",
       "caveat": "Los modelos de los agentes pueden cambiar durante la ventana (decisión de Gabriel, GOZS-1146): cada cambio se registra en GOZS-1163 y el reporte separa métricas por runtime y modelo. c4_core, proxy de tokens y recuperación de reglas promovidas no tienen ruta en deep-dive.json: se calculan al cierre con los scripts de GOZS-1150 (offlineBaselines). C4 excluye las reglas nuevas de L-003 (excluded.newRules). Medición con --min-schema 3.",
