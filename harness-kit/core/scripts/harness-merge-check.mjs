@@ -810,8 +810,9 @@ export function main(argv, deps = {}) {
 
     const baseLessonText = readBaseLessonFromGit(root, baseRef, issue);
     const evalResult = evaluateMerge({ pr: mockPr, project, lessonText: localLessonText, baseLessonText, probeReports: localProbeReports });
+    // risk: los reviews llegan después de abrir el PR (GOZS-1165).
     const ppcErrors = evalResult.errors.filter(
-      (e) => !e.startsWith("seal:") && !e.startsWith("harness: missing label") && !e.startsWith("authz:")
+      (e) => !e.startsWith("seal:") && !e.startsWith("harness: missing label") && !e.startsWith("authz:") && !e.startsWith("risk:")
     );
     if (ppcErrors.length > 0) {
       process.stderr.write(`[harness-gate error] Harness PPC verification failed:\n- ${ppcErrors.join("\n- ")}\n`);
