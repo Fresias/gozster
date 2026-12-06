@@ -458,6 +458,9 @@ describe("GOZS-1166: rutas de credenciales del usuario (~/.ssh, gh, supabase, aw
       "npx vitest run harness-kit/tests/rules-coverage.spec.ts",
       "grep -n ssh AGENTS.md",
       "cat docs/ssh-setup.md",
+      // GOZS-1175: un punto escapado en una regex no es una ruta de Windows
+      'rg "api\\.supabase\\.com" docs/',
+      'grep -oE "[a-z0-9]{20}\\.supabase\\.co" src',
     ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).not.toBe("shell.credential-leak");
     }
@@ -484,6 +487,8 @@ describe("GOZS-1160: git.clean-nondry bloquea todo git clean que no sea dry-run"
       'git -C "my repo" clean -d',
       "FOO=1 git clean -x",
       "(git clean -d)",
+      // GOZS-1175: respetar las comillas no abre bypass (bash -c se reevalúa)
+      'bash -c "git clean -d"',
     ]) {
       expect(evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId, command).toBe("git.clean-nondry");
     }
@@ -503,6 +508,9 @@ describe("GOZS-1160: git.clean-nondry bloquea todo git clean que no sea dry-run"
       'git commit -m "feat(harness): add git.clean-nondry for git clean -d"',
       'rg "git clean" harness-kit/',
       'git log --grep="git clean"',
+      // GOZS-1175: |, && y ; dentro de comillas no separan segmentos
+      "grep -E 'pem|git clean|force' rules.json",
+      "node -e \"x='git clean -n && git clean -d'\"",
     ]) {
       const ruleId = evaluateRules({ kind: "shell", command }, { repoRoot }).ruleId;
       expect(ruleId, command).not.toBe("git.clean-nondry");
