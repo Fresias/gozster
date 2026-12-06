@@ -595,7 +595,8 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await expect(page.getByTestId("toast-sesion")).toContainText("Sin señal. Seguí entrenando");
+    // v7.2: la pérdida de señal se avisa en el encabezado (avión + «Sin señal»), sin aviso flotante.
+    await expect(page.getByTestId("chip-red-texto")).toHaveText("Sin señal");
   },
   "ex-completo": async (page, tema) => {
     await entrarADia1(page, tema);

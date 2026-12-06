@@ -120,10 +120,10 @@ describe("MiProgreso — estados (spec historial-progreso §4.5)", () => {
     expect(h).toContain('href="/athlete"');
   });
 
-  it("cargando: esqueleto con animate-pulse", () => {
+  it("cargando: esqueleto con a-skel (v7.2)", () => {
     const h = html(props({ estado: "cargando", data: null }));
     expect(h).toContain('data-testid="mi-progreso-cargando"');
-    expect(h).toContain("animate-pulse");
+    expect(h).toContain("a-skel");
   });
 
   it("offline sin datos: CloudOff y copy de reconexión", () => {

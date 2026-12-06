@@ -286,7 +286,7 @@ describe("GOZS-46: feat(chat-ui) - Identidad única 'GOZS' hacia el alumno, auto
       expect(athleteChatSource).toContain('role="dialog"');
       expect(athleteChatSource).toContain('aria-modal="true"');
       expect(athleteChatSource).toContain('aria-labelledby="athlete-chat-title"');
-      expect(athleteChatSource).toContain("titleRef.current?.focus()");
+      expect(athleteChatSource).toContain("titleRef.current?.focus({ preventScroll: true })");
       expect(athleteChatSource).toContain("triggerRef.current?.focus()");
       expect(athleteChatSource).toContain("handleAthleteChatKeyDown");
     });

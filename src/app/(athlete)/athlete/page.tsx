@@ -55,18 +55,30 @@ export default function AthleteAppPage() {
   // prominente al inicio con acceso rápido al Chat GOZS.
   const isExpired = membershipStatus === "EXPIRED_PAYMENT_PENDING";
 
+  // Profundidad de la vista (0 Inicio · 1 Rutina · 2 Ejercicio) → dirección de la transición.
+  const profundidad = diaActivoId ? (ejercicioAbiertoId ? 2 : 1) : 0;
+  const [nav, setNav] = React.useState<{ profundidad: number; dir: "none" | "fwd" | "back" }>({
+    profundidad,
+    dir: "none",
+  });
+  if (nav.profundidad !== profundidad) {
+    setNav({ profundidad, dir: profundidad > nav.profundidad ? "fwd" : "back" });
+  }
+
   return (
     <>
       {isExpired && <MembershipExpiredNotice />}
-      {diaActivoId ? (
-        ejercicioAbiertoId ? (
-          <LiveWorkout />
+      <div className="a-stage" data-dir={nav.dir} key={profundidad}>
+        {diaActivoId ? (
+          ejercicioAbiertoId ? (
+            <LiveWorkout />
+          ) : (
+            <RutinaDelDia />
+          )
         ) : (
-          <RutinaDelDia />
-        )
-      ) : (
-        <InicioMisDias />
-      )}
+          <InicioMisDias />
+        )}
+      </div>
       <RestTimer />
       <AthleteChat athleteId={athleteId} athleteName={athleteName} />
     </>

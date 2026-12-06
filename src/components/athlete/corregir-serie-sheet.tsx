@@ -101,7 +101,7 @@ export function CorregirSerieSheet({
   React.useEffect(() => {
     const activo = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     if (activo && !hojaRef.current?.contains?.(activo)) disparadorRef.current = activo;
-    tituloHojaRef.current?.focus();
+    tituloHojaRef.current?.focus({ preventScroll: true });
   }, []);
 
   React.useEffect(() => {

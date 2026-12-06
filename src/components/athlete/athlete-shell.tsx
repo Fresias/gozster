@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
+import { usePresencia } from "@/components/athlete/use-presencia";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -151,7 +152,7 @@ export function IndicadorEstadoRed({
         aria-expanded={popoverOpen}
         aria-haspopup="dialog"
         onClick={() => setPopoverOpen((prev) => !prev)}
-        className={cn("a-net-btn", chip.esOff && "a-off")}
+        className={cn("a-net-btn", chip.esOff && "a-off", !isOnline && "a-sin")}
       >
         {isOnline ? (
           <span className="a-net-dot" aria-hidden="true" data-testid="online-dot-icon" />
@@ -162,6 +163,11 @@ export function IndicadorEstadoRed({
             className="a-i"
             data-testid={activeOs === "android" ? "plane-icon-android" : "plane-icon-ios"}
           />
+        )}
+        {!isOnline && (
+          <span className="a-net-txt" aria-hidden="true" data-testid="chip-red-texto">
+            Sin señal
+          </span>
         )}
       </button>
 
@@ -350,6 +356,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const cierreAbierto = useAthleteStore((s) => s.cierreAbierto);
   const cuestionarioAbierto = useAthleteStore((s) => s.cuestionarioAbierto);
   const toastSesion = useAthleteStore((s) => s.toastSesion);
+  const { item: toastVisible, saliendo: toastSaliendo } = usePresencia(toastSesion, 200);
   const setToastSesion = useAthleteStore((s) => s.setToastSesion);
   const planAlumnoId = useAthleteStore((s) => s.planAlumno?.alumnos[0]?.id);
   const sessionStudentId = useAthleteStore((s) =>
@@ -503,7 +510,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
           />
         </header>
 
-        <main className="mt-3 space-y-4">
+        <main key={pathname} className="a-route mt-3 space-y-4">
           {children}
         </main>
       </div>
@@ -536,28 +543,29 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
           )}
         </button>
       )}
-      {toastSesion && (
+      {toastVisible && (
         <div
           role="status"
           aria-live="polite"
           data-testid="toast-sesion"
+          data-saliendo={toastSaliendo ? "" : undefined}
           className={cn(
             "a-toast a-t-sec a-show",
-            toastSesion.tipo === "ok" && "a-ok",
-            toastSesion.tipo === "rec" && "a-rec",
+            toastVisible.tipo === "ok" && "a-ok",
+            toastVisible.tipo === "rec" && "a-rec",
           )}
         >
-          {toastSesion.tipo === "ok" && (
+          {toastVisible.tipo === "ok" && (
             <span className="a-tic">
               <Check width={16} height={16} className="a-i" />
             </span>
           )}
-          {toastSesion.tipo === "rec" && (
+          {toastVisible.tipo === "rec" && (
             <span className="a-tic">
               <Trophy width={16} height={16} className="a-i" />
             </span>
           )}
-          <span>{toastSesion.mensaje}</span>
+          <span>{toastVisible.mensaje}</span>
         </div>
       )}
     </div>

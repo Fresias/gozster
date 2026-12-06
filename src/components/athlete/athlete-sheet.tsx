@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { X } from "@/components/athlete/icons";
+import { usePresencia } from "@/components/athlete/use-presencia";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -78,7 +79,7 @@ export function useAtraparFocoEnHoja(
       e.preventDefault();
       const focusables = obtenerFocuseables(sheetRef.current);
       if (focusables.length === 0) {
-        titleRef.current?.focus();
+        titleRef.current?.focus({ preventScroll: true });
         return;
       }
       const activeEl =
@@ -137,6 +138,7 @@ export function AthleteSheet({
   const sheetRef = React.useRef<HTMLDivElement | null>(null);
   const titleRef = React.useRef<HTMLHeadingElement | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const { item: montada, saliendo } = usePresencia(isOpen, 250);
 
   useAtraparFocoEnHoja(isOpen, sheetRef, titleRef, onClose);
 
@@ -146,7 +148,7 @@ export function AthleteSheet({
     const prev = document.activeElement;
     previousFocusRef.current = prev instanceof HTMLElement ? prev : null;
 
-    titleRef.current?.focus();
+    titleRef.current?.focus({ preventScroll: true });
 
     return () => {
       const returnTarget = previousFocusRef.current;
@@ -157,13 +159,14 @@ export function AthleteSheet({
     };
   }, [isOpen]);
 
-  if (!isOpen) {
+  if (!montada) {
     return null;
   }
 
   return (
     <div
       className={center ? "a-sheet-wrap a-center" : "a-sheet-wrap"}
+      data-saliendo={saliendo ? "" : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();

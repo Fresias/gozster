@@ -221,7 +221,7 @@ export function AthleteClasses() {
   };
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="clases-titulo" data-testid="athlete-classes">
+    <section className="a-stagger flex flex-col gap-3" aria-labelledby="clases-titulo" data-testid="athlete-classes">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <h1 id="clases-titulo" className="a-t-d">Clases</h1>
         <div className="a-seg" role="group" aria-label="Vista de clases" style={{ flex: "0 1 180px", minWidth: 150 }}>

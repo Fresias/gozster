@@ -1,0 +1,533 @@
+/* =====================================================================
+   Athlete v7.2 (1 de 3) — Tokens, controles unificados y movimiento
+   (Material 3 Expressive). Va DESPUÉS de las partes 01–11: gana por orden
+   de cascada, no por especificidad.
+   No cambia el layout de Inicio / Rutina / Ejercicio / Historial ni la racha.
+   Cero dependencias: solo CSS + el hook usePresencia (salidas animadas).
+   Movimiento reducido: ver la sección G de la parte 14.
+   ===================================================================== */
+
+/* ---------- 1. Tokens ---------- */
+.theme-athlete[data-v7],
+.theme-athlete[data-v7] .theme-athlete {
+  /* Física de movimiento, esquema «expressive». Valores de la tabla oficial
+     «Web: convert springs to curves» (m3.material.io/styles/motion/overview/specs).
+     Antes: 200/320/460 ms (spatial) y 100/220/380 ms (effects). */
+  --md-sys-motion-spatial-fast: 350ms cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --md-sys-motion-spatial-default: 500ms cubic-bezier(0.38, 1.21, 0.22, 1);
+  --md-sys-motion-spatial-slow: 650ms cubic-bezier(0.39, 1.29, 0.35, 0.98);
+  --md-sys-motion-effects-fast: 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
+  --md-sys-motion-effects-default: 200ms cubic-bezier(0.34, 0.8, 0.34, 1);
+  --md-sys-motion-effects-slow: 300ms cubic-bezier(0.34, 0.88, 0.34, 1);
+
+  /* Easing y duración M3 (md.sys.motion.easing.* / duration.*): transiciones de pantalla */
+  --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-sys-motion-easing-standard-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --md-sys-motion-duration-short2: 100ms;
+  --md-sys-motion-duration-short3: 150ms;
+  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium1: 250ms;
+  --md-sys-motion-duration-medium2: 300ms;
+  --md-sys-motion-duration-medium4: 400ms;
+  --md-sys-motion-duration-long2: 500ms;
+  --md-sys-motion-duration-long4: 600ms;
+  --md-sys-motion-duration-extra-long1: 700ms;
+
+  /* Alias semánticos: lo único que deberían usar los componentes */
+  --a-mo-pantalla: var(--md-sys-motion-duration-long2) var(--md-sys-motion-easing-emphasized-decelerate);
+  --a-mo-entra: var(--md-sys-motion-duration-long2) var(--md-sys-motion-easing-emphasized-decelerate);
+  --a-mo-sale: var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-accelerate);
+  --a-mo-velo: var(--md-sys-motion-effects-slow);
+  --a-mo-estado: var(--md-sys-motion-effects-fast);
+  --a-mo-cascada: 40ms;
+  --a-mo-eje: min(96px, 25vw);
+  /* Derivación propia (no es un token M3): la curva «fast spatial», la de más rebote,
+     estirada a 650 ms. Solo para los dos momentos héroe (trofeo y récord). */
+  --a-mo-heroe: 650ms cubic-bezier(0.42, 1.67, 0.21, 0.9);
+
+  /* Forma de los controles (antes: 22 radios distintos en el archivo) */
+  --a-r-boton: 28px; /* píldora real para 52–56 px de alto; interpola al presionar */
+  --a-r-boton-press: 12px; /* M3: presionado del tamaño M = 12dp */
+  --a-r-campo: var(--md-sys-shape-corner-medium);
+  --a-capa-hover: 0.08;
+  --a-capa-press: 0.1;
+}
+
+/* La racha no cambia: conserva los tiempos anteriores */
+.theme-athlete[data-v7] .a-racha-wrap {
+  --md-sys-motion-spatial-fast: 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  --md-sys-motion-spatial-default: 320ms cubic-bezier(0.22, 1.28, 0.36, 1);
+  --md-sys-motion-spatial-slow: 460ms cubic-bezier(0.2, 1.18, 0.32, 1);
+  --md-sys-motion-effects-fast: 100ms cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-effects-default: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-effects-slow: 380ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.theme-athlete[data-v7] .a-app {
+  overflow-x: clip; /* las entradas laterales no generan scroll horizontal */
+}
+
+/* El foco programático en títulos (tabIndex=-1) no dibuja anillo */
+.theme-athlete[data-v7] [tabindex="-1"]:focus,
+.theme-athlete[data-v7] [tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* ---------- 2. Botón canónico ---------- */
+.theme-athlete[data-v7] .a-btn,
+.theme-athlete[data-v7] .a-btn.a-pill {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--a-r-boton);
+  text-decoration: none;
+  /* Al soltar, tamaño y forma vuelven con resorte (fast spatial: componentes chicos) */
+  transition: transform var(--md-sys-motion-spatial-fast),
+    border-radius var(--md-sys-motion-spatial-fast),
+    background-color var(--a-mo-estado),
+    color var(--a-mo-estado),
+    opacity var(--a-mo-estado),
+    box-shadow var(--md-sys-motion-effects-default);
+}
+
+/* Capa de estado M3: 8 % hover · 10 % presionado, sobre el color del contenido */
+.theme-athlete[data-v7] .a-btn::after,
+.theme-athlete[data-v7] .a-mini::after,
+.theme-athlete[data-v7] .a-icon-btn::after,
+.theme-athlete[data-v7] .a-back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-sys-motion-duration-short2) linear;
+}
+
+.theme-athlete[data-v7] .a-mini,
+.theme-athlete[data-v7] .a-icon-btn,
+.theme-athlete[data-v7] .a-back {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-athlete[data-v7] .a-btn:hover:not([disabled])::after,
+  .theme-athlete[data-v7] .a-mini:hover:not([disabled])::after,
+  .theme-athlete[data-v7] .a-icon-btn:hover:not([disabled])::after,
+  .theme-athlete[data-v7] .a-back:hover:not([disabled])::after {
+    opacity: var(--a-capa-hover);
+  }
+}
+
+.theme-athlete[data-v7] .a-btn:active:not([disabled])::after,
+.theme-athlete[data-v7] .a-mini:active:not([disabled])::after,
+.theme-athlete[data-v7] .a-icon-btn:active:not([disabled])::after,
+.theme-athlete[data-v7] .a-back:active:not([disabled])::after {
+  opacity: var(--a-capa-press);
+}
+
+/* M3 Expressive: la forma cede al presionar. Tabla de M3 para el tamaño M (56dp):
+   redondo «Full» → presionado 12dp. Entra rápido, sale con resorte.
+   La escala 0,96 es un agregado propio (Material solo cambia la forma). */
+.theme-athlete[data-v7] .a-btn:active:not([disabled]) {
+  border-radius: var(--a-r-boton-press);
+  transform: scale(0.96);
+  transition-duration: 120ms;
+  transition-timing-function: var(--md-sys-motion-easing-standard);
+}
+
+.theme-athlete[data-v7] .a-btn[disabled] {
+  opacity: 0.38;
+}
+
+/* Estado "guardando": <button class="a-btn" aria-busy="true" disabled> */
+.theme-athlete[data-v7] .a-btn[aria-busy="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+.theme-athlete[data-v7] .a-btn[aria-busy="true"]::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: a-gira 700ms linear infinite;
+}
+
+@keyframes a-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Confirmación de serie: el botón late y el check entra girando con resorte */
+.theme-athlete[data-v7] .a-btn[data-just-logged="true"] {
+  animation: a-late var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-btn[data-just-logged="true"] svg {
+  animation: a-pop var(--md-sys-motion-spatial-default);
+}
+
+@keyframes a-late {
+  from {
+    transform: scale(0.94);
+  }
+}
+
+@keyframes a-pop {
+  from {
+    transform: scale(0.2) rotate(-40deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+/* Controles que hoy tenían radio propio y pasan a la escala */
+.theme-athlete[data-v7] .a-chatf button {
+  border-radius: var(--a-r-boton);
+}
+
+.theme-athlete[data-v7] .a-vopt,
+.theme-athlete[data-v7] .a-consent-check,
+.theme-athlete[data-v7] .a-alias {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+/* ---------- 3. Campos ---------- */
+.theme-athlete[data-v7] .a-fin {
+  border-radius: var(--a-r-campo);
+  transition: border-color var(--a-mo-estado), box-shadow var(--a-mo-estado);
+}
+
+.theme-athlete[data-v7] .a-fin:focus {
+  outline: none;
+  border-color: var(--a-fg);
+  box-shadow: inset 0 0 0 1px var(--a-fg);
+}
+
+.theme-athlete[data-v7] select.a-fin {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2371717A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+}
+
+/* Checkbox propio (consentimiento): tinta de selección, igual que .a-opt y .a-seg */
+.theme-athlete[data-v7] .a-consent-check input {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  border: 2px solid var(--a-line-strong);
+  background: var(--a-surface);
+  transition: background-color var(--a-mo-estado), border-color var(--a-mo-estado);
+}
+
+.theme-athlete[data-v7] .a-consent-check input::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: var(--a-on-sel);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: scale(0);
+  transition: transform var(--md-sys-motion-spatial-fast);
+}
+
+.theme-athlete[data-v7] .a-consent-check input:checked {
+  background: var(--a-sel);
+  border-color: var(--a-sel);
+}
+
+.theme-athlete[data-v7] .a-consent-check input:checked::before {
+  transform: none;
+}
+
+.theme-athlete[data-v7] .a-consent-check {
+  transition: border-color var(--a-mo-estado), background-color var(--a-mo-estado);
+}
+
+.theme-athlete[data-v7] .a-consent-check:has(input:checked) {
+  border-color: var(--a-fg);
+  background: var(--a-sel-soft);
+}
+
+.theme-athlete[data-v7] .a-opt .a-ck svg {
+  animation: a-pop var(--md-sys-motion-spatial-fast);
+}
+
+
+/* ---------- 4. Pantallas: entrar / volver / cambiar de pestaña ---------- */
+/* El desplazamiento usa toda la duración; la opacidad termina en el primer tercio
+   (M3: «forward and backward» = deslizamiento horizontal con fundido corto). */
+@keyframes a-eje-x {
+  from {
+    opacity: 0;
+    transform: translateX(var(--a-dx, var(--a-mo-eje)));
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes a-sube {
+  from {
+    opacity: 0;
+    transform: translateY(var(--a-dy, 24px));
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.theme-athlete[data-v7] .a-stage {
+  display: contents;
+}
+
+/* La vista ya no se anima entera: una transformación sobre el contenedor lo convierte en
+   bloque contenedor de sus hijos position: fixed (hojas, cierre, descanso) y los recorta.
+   Se animan sus hijos directos, en cascada y sobre el mismo eje. */
+.theme-athlete[data-v7] .a-stage > .a-view.a-anim {
+  animation: none;
+}
+
+/* Inicio → Día → Ejercicio (adelante) y sus vueltas (atrás) */
+.theme-athlete[data-v7] .a-stage[data-dir="back"] > .a-view {
+  --a-dx: calc(var(--a-mo-eje) * -1);
+}
+
+.theme-athlete[data-v7] .a-stage:is([data-dir="fwd"], [data-dir="back"]) > .a-view > :not(.a-sheet-wrap, .a-dk, .a-toast, .a-restbar, .a-onb-wrap, [role="dialog"], :has(.a-sheet-wrap, .a-dk, .a-restbar, .a-onb-wrap)) {
+  animation: a-eje-x var(--a-mo-pantalla) backwards;
+  animation-delay: calc(var(--a-i, 0) * var(--a-mo-cascada));
+}
+
+/* Pestañas (M3 «top level»): lo que sale se funde rápido, lo que entra se funde y sube.
+   La salida no necesita JS: useLinkStatus ya marca data-pending en el ítem tocado.
+   Se atenúa al 30 % y no al 0 %: con mala señal la navegación puede tardar más de un
+   segundo y un fundido total dejaría la pantalla en blanco durante la espera. */
+.theme-athlete[data-v7] .a-route {
+  animation: a-fade var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-standard-decelerate);
+  transition: opacity var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard-accelerate);
+}
+
+.theme-athlete[data-v7] .a-app:has(.a-bnav [data-pending="true"]) .a-route {
+  opacity: 0.3;
+}
+
+.theme-athlete[data-v7] .a-stage[data-dir="none"] > .a-view > :not(.a-sheet-wrap, .a-dk, .a-toast, .a-restbar, .a-onb-wrap, [role="dialog"], :has(.a-sheet-wrap, .a-dk, .a-restbar, .a-onb-wrap)),
+.theme-athlete[data-v7] .a-stagger > :not(.a-sheet-wrap, .a-dk, .a-toast, [role="dialog"]) {
+  animation: a-sube var(--a-mo-entra) backwards;
+  animation-delay: calc(60ms + var(--a-i, 0) * 50ms);
+}
+
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(2) { --a-i: 1; }
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(3) { --a-i: 2; }
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(4) { --a-i: 3; }
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(5) { --a-i: 4; }
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(6) { --a-i: 5; }
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(7) { --a-i: 6; }
+.theme-athlete[data-v7] :is(.a-stage > .a-view, .a-stagger, .a-dk-in, .a-onb) > :nth-child(n + 8) { --a-i: 7; }
+
+/* ---------- 5. Navegación inferior y FAB ---------- */
+.theme-athlete[data-v7] .a-bnav {
+  animation: a-nav-entra var(--a-mo-entra) backwards;
+}
+
+@keyframes a-nav-entra {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.theme-athlete[data-v7] .a-bnav .a-ni {
+  position: relative;
+  isolation: isolate;
+  transition: color var(--md-sys-motion-effects-default), transform var(--md-sys-motion-spatial-fast);
+}
+
+/* Indicador activo: la pastilla se abre desde el centro con resorte */
+.theme-athlete[data-v7] .a-bnav .a-ni::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--a-sel);
+  opacity: 0;
+  transform: scaleX(0.3);
+  transition: transform var(--md-sys-motion-spatial-fast), opacity var(--md-sys-motion-effects-fast);
+}
+
+.theme-athlete[data-v7] .a-bnav [aria-current] .a-ni {
+  background: transparent;
+}
+
+.theme-athlete[data-v7] .a-bnav [aria-current] .a-ni::before {
+  opacity: 1;
+  transform: none;
+}
+
+.theme-athlete[data-v7] .a-bnav [aria-current] .a-ni svg {
+  animation: a-pop var(--md-sys-motion-spatial-fast);
+}
+
+.theme-athlete[data-v7] .a-bnav a:active .a-ni {
+  transform: scale(0.88);
+  transition-duration: 120ms;
+}
+
+.theme-athlete[data-v7] .a-fab {
+  animation: a-fab-entra var(--md-sys-motion-spatial-default) 240ms backwards;
+}
+
+@keyframes a-fab-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+}
+
+/* ---------- 6. Hojas modales, diálogos y toasts ---------- */
+/* El velo anima su color, no la opacidad: la hoja entra opaca desde el borde inferior
+   (M3: «Don't fade a bottom sheet as it enters and exits»).
+   Requiere focus({ preventScroll: true }) en el título de cada hoja (ver TSX). */
+.theme-athlete[data-v7] .a-sheet-wrap {
+  animation: a-velo-entra var(--a-mo-velo);
+}
+
+@keyframes a-velo-entra {
+  from {
+    background-color: transparent;
+  }
+}
+
+@keyframes a-velo-sale {
+  to {
+    background-color: transparent;
+  }
+}
+
+/* Resorte «default spatial» (cubre parte de la pantalla). La segunda sombra prolonga la
+   superficie hacia abajo para que el rebote no deje ver el velo bajo la hoja. */
+.theme-athlete[data-v7] .a-sheet {
+  animation: a-hoja-entra var(--md-sys-motion-spatial-default);
+  box-shadow: var(--a-elev-3), 0 64px 0 0 var(--a-surface-l3);
+}
+
+.theme-athlete[data-v7] .a-center .a-sheet {
+  animation: a-dialogo-entra var(--md-sys-motion-spatial-default);
+  box-shadow: var(--a-elev-3);
+}
+
+/* El panel de descanso es una superficie anclada abajo: entra igual que una hoja */
+.theme-athlete[data-v7] .a-restbar {
+  animation: a-hoja-entra var(--md-sys-motion-spatial-default);
+  box-shadow: var(--a-elev-3), 0 64px 0 0 var(--a-surface-l3);
+}
+
+@keyframes a-hoja-entra {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes a-dialogo-entra {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.86);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.theme-athlete[data-v7] .a-sheet-wrap[data-saliendo] {
+  pointer-events: none;
+  animation: a-velo-sale var(--md-sys-motion-duration-medium1) linear forwards;
+}
+
+.theme-athlete[data-v7] .a-sheet-wrap[data-saliendo] .a-sheet {
+  animation: a-hoja-sale var(--a-mo-sale) forwards;
+}
+
+.theme-athlete[data-v7] .a-sheet-wrap.a-center[data-saliendo] .a-sheet {
+  animation: a-dialogo-sale var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-accelerate) forwards;
+}
+
+@keyframes a-dialogo-sale {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes a-hoja-sale {
+  to {
+    transform: translateY(calc(100% + 64px));
+  }
+}
+
+/* Aviso flotante: sube y crece desde abajo (M3: la dirección depende de dónde vive) */
+.theme-athlete[data-v7] .a-toast {
+  transform-origin: 50% 100%;
+}
+
+.theme-athlete[data-v7] .a-toast.a-show {
+  animation: a-toast-entra var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-toast[data-saliendo] {
+  animation: a-toast-sale var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-emphasized-accelerate) forwards;
+}
+
+@keyframes a-toast-entra {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.88);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes a-toast-sale {
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+
+.theme-athlete[data-v7] .a-toast.a-show .a-tic svg {
+  animation: a-pop var(--md-sys-motion-spatial-fast) 160ms backwards;
+}
+
+.theme-athlete[data-v7] .a-net-popover {
+  transform-origin: top right;
+  animation: a-dialogo-entra var(--md-sys-motion-spatial-fast);
+}
