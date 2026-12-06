@@ -79,9 +79,7 @@ async function verificarSinRuidoTecnico(page: Page) {
   expect(errorJs, `Texto JavaScript inválido detectado: ${errorJs?.[0]}`).toBeNull();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // SUITE DESKTOP (1440px)
-// ─────────────────────────────────────────────────────────────────────────────
 test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Directorio y Ficha", () => {
   test.afterEach(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
@@ -302,9 +300,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
 // SUITE MOBILE (390px - Pixel 7)
-// ─────────────────────────────────────────────────────────────────────────────
 test.describe("GOZS-390: Auditoría E2E Mobile (390px) @mobile", () => {
   test.afterEach(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});

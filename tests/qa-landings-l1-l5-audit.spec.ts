@@ -21,9 +21,6 @@ describe("QA Audit Suite: GOZS-501 - Auditoría de PRs de Landings (L1 a L5 + He
   const tailwindConfig = leer("tailwind.config.ts");
   const packageJson = JSON.parse(leer("package.json"));
 
-  // ==========================================================================
-  // PROTOCOLO SELECTION DE 6 NIVELES (review-selection.md)
-  // ==========================================================================
   describe("Protocolo Selection de 6 Niveles", () => {
     describe("Nivel 1: Delivery", () => {
       it("PR #461 (Stage 1) y PR #464 (Stage 2) existen y sus ramas cumplen feature/<#>-slug", () => {
@@ -90,9 +87,6 @@ describe("QA Audit Suite: GOZS-501 - Auditoría de PRs de Landings (L1 a L5 + He
     });
   });
 
-  // ==========================================================================
-  // VERIFICACIONES ESPECÍFICAS DE VIEWPORTS Y UX (390, 1440, 1366, 1440x780)
-  // ==========================================================================
   describe("Verificaciones Específicas de UX y Viewports", () => {
     describe("L1: Sección 02 ¿Te suena? / El método (Desktop 1440 y Mobile 390)", () => {
       it("con sección 02 fijada, la cabecera y progreso se ubican debajo del header fijo de 64px", () => {
@@ -246,9 +240,6 @@ describe("QA Audit Suite: GOZS-501 - Auditoría de PRs de Landings (L1 a L5 + He
     });
   });
 
-  // ==========================================================================
-  // VERIFICACIÓN MATEMÁTICA ESTRICTA DE ENTRENAMIENTO DE FUERZA (QA CONTRACT)
-  // ==========================================================================
   describe("Verificación Matemática Estricta de Fuerza y Robustez Offline", () => {
     describe("Fórmulas de 1RM: Epley y Brzycki", () => {
       it("Epley: 1RM = Peso * (1 + Reps / 30)", () => {

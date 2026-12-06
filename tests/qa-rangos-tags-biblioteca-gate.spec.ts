@@ -60,9 +60,6 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
     });
   });
 
-  // ==========================================================================
-  // 1. CONTRATOS ARQUITECTÓNICOS, PREVENCIÓN DE BLOATWARE Y HARNESS
-  // ==========================================================================
   describe("1. Auditoría de Contratos Arquitectónicos y Esquema (Ponytail, Karpathy & Harness)", () => {
     it("GIVEN el repositorio gozster WHEN se inspecciona package.json THEN no incluye librerías de UI pesadas no autorizadas (Ponytail)", () => {
       const pkgPath = path.resolve(__dirname, "../package.json");
@@ -102,9 +99,6 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
     });
   });
 
-  // ==========================================================================
-  // 2. ATHLETE APP: RANGOS CON BARRA "/" (GOZS-364)
-  // ==========================================================================
   describe("2. Athlete App: Rangos con Barra '/' (GOZS-364)", () => {
     describe("2.1 Parser parseRepRange: Identificación precisa de rangos con barra y tolerancia a espacios", () => {
       it("detecta y descompone '8/12' correctamente con min=8 y max=12", () => {
@@ -234,9 +228,6 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
     });
   });
 
-  // ==========================================================================
-  // 3. COACH STUDIO: TAGS Y FILTRADO EN BIBLIOTECA DE RUTINAS (GOZS-365)
-  // ==========================================================================
   describe("3. Coach Studio: Tags y Filtrado en Biblioteca de Rutinas (GOZS-365)", () => {
     describe("3.1 Catálogo Oficial de Tags y Generación de Slugs", () => {
       it("define los 5 tags oficiales del catálogo de rutinas", () => {
@@ -468,9 +459,6 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
     });
   });
 
-  // ==========================================================================
-  // 4. VERIFICACIÓN MATEMÁTICA ESTRICTA DE ENTRENAMIENTO DE FUERZA (@qa-eng)
-  // ==========================================================================
   describe("4. Verificación Matemática Estricta de Fuerza y Temporizadores (@qa-eng)", () => {
     describe("4.1 Estimación de 1RM con Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula 1RM exactamente para series estándar de fuerza e hipertrofia", () => {
@@ -604,9 +592,6 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
     });
   });
 
-  // ==========================================================================
-  // 5. FLUJO E2E INTEGRADO: BIBLIOTECA -> ASIGNACIÓN -> LIVE WORKOUT -> OFFLINE
-  // ==========================================================================
   describe("5. Flujo E2E Integrado: Plantilla con Tags -> Asignación -> Rango en Atleta -> Offline Sync", () => {
     it("ejecuta el ciclo de vida completo de extremo a extremo sin pérdida de datos", () => {
       // 1. Coach define plantilla con tags y ejercicio con rango de repeticiones "8/12"

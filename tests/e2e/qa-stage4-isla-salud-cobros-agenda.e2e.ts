@@ -66,9 +66,6 @@ async function expandirDirectorioSiCerrado(page: Page) {
 }
 
 test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (GOZS-391)", () => {
-  // =========================================================================
-  // 1. FICHA DE ALUMNO - ISLA SALUD Y TELEMETRÍA (UX-F)
-  // =========================================================================
   test("UX-F: Isla de Salud con EVA, alternancia en tiempo real de Segmented y autoguardado de notas", async ({
     page,
   }) => {
@@ -156,9 +153,6 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(page.getByTestId("alert-salud")).toHaveCount(0);
   });
 
-  // =========================================================================
-  // 2. COBROS - DATATABLE 15 FILAS, MODAL DE PAGO Y ACTUALIZACIÓN REACTIVA (UX-C)
-  // =========================================================================
   test("UX-C: DataTable paginada con 15 contratos por página, orden por vencimiento y registro reactivo de pago", async ({
     page,
   }) => {
@@ -241,9 +235,6 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(page.getByTestId("cobro-row").first()).toContainText(/Pagado/i);
   });
 
-  // =========================================================================
-  // 3. AGENDA - RANGO DINÁMICO, DETALLE DE CLASE Y CANCELACIÓN (UX-A)
-  // =========================================================================
   test("UX-A: Grilla horaria adaptativa (17:00-21:00), detalle de clase y diálogo modal de cancelación", async ({
     page,
   }) => {
@@ -304,9 +295,6 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(page.getByTestId("class-block-card").filter({ hasText: "Cancelada" })).toHaveCount(2);
   });
 
-  // =========================================================================
-  // 4. ACCESIBILIDAD (A11Y) Y RESPONSIVIDAD MÓVIL
-  // =========================================================================
   test("@mobile UX General: La vista de Inicio, Cobros y Agenda no genera desborde horizontal", async ({
     page,
   }) => {

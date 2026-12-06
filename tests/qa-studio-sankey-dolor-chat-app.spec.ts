@@ -45,9 +45,6 @@ describe("QA Suite: GOZS-352 - Auditoría E2E Integral de Sankey, Dolor de Facun
     vi.clearAllMocks();
   });
 
-  // ==========================================================================
-  // 1. CRITERIO: PIPELINE REACTIVO DE DOLOR (CASO FACUNDO ROLDÁN) (GOZS-348)
-  // ==========================================================================
   describe("1. Pipeline Reactivo de Alertas de Dolor en Vivo (Caso Facundo Roldán) y alumno_historial_dolor (GOZS-348)", () => {
     interface ReporteDolorInput {
       alumno_id: string;
@@ -210,9 +207,6 @@ describe("QA Suite: GOZS-352 - Auditoría E2E Integral de Sankey, Dolor de Facun
     });
   });
 
-  // ==========================================================================
-  // 2. CRITERIO: SANKEY $100K Y FILTROS POR ACTIVIDAD EN STUDIO (GOZS-349)
-  // ==========================================================================
   describe("2. Diagrama de Sankey Interactivo ($100k) y Filtros por Actividad (GOZS-349)", () => {
     interface SankeyNode {
       id: string;
@@ -376,9 +370,6 @@ describe("QA Suite: GOZS-352 - Auditoría E2E Integral de Sankey, Dolor de Facun
     });
   });
 
-  // ==========================================================================
-  // 3. CRITERIO: IN-APP CHAT, NOTIFICACIÓN ATLETA Y DRAWER COBROS (GOZS-350)
-  // ==========================================================================
   describe("3. In-App Chat en Fila de Alumno, Notificación al Atleta y Drawer en Cobros (GOZS-350)", () => {
     it("GIVEN la fila de un alumno en Coach Studio WHEN el entrenador pulsa el botón de mensaje THEN activa el chat interno in-app (ChatFab) sin invocar enlaces externos de WhatsApp wa.me", () => {
       let chatInAppAbierto = false;
@@ -503,9 +494,6 @@ describe("QA Suite: GOZS-352 - Auditoría E2E Integral de Sankey, Dolor de Facun
     });
   });
 
-  // ==========================================================================
-  // 4. CRITERIO: LIMPIEZA TAXONOMÍA W/N/F/D, CASCADA Y ALTA CON COBRO (GOZS-351)
-  // ==========================================================================
   describe("4. Limpieza de Taxonomía W/N/F/D, Toggle Cascada y Alta con Cobro Inicial (GOZS-351)", () => {
     it("GIVEN la Vista Técnica en live-workout.tsx WHEN se visualiza una serie THEN el tipo es fijado por el constructor (NORMAL, WARMUP, DROPSET) sin controles manuales W/N/F/D", () => {
       type TipoSerieConstructor = "NORMAL" | "WARMUP" | "DROPSET";
@@ -642,9 +630,6 @@ describe("QA Suite: GOZS-352 - Auditoría E2E Integral de Sankey, Dolor de Facun
     });
   });
 
-  // ==========================================================================
-  // 5. MANDATO QA: VERIFICACIÓN MATEMÁTICA ESTRICTA DE FUERZA Y TEMPORIZADORES
-  // ==========================================================================
   describe("5. Verificación Matemática Estricta de Métricas de Fuerza y Temporizadores (@qa-eng)", () => {
     describe("5.1 Estimación de 1RM con Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula 1RM exactamente para rangos estándar de hipertrofia y fuerza", () => {

@@ -38,9 +38,6 @@ describe("QA Suite: GOZS-363 - Auditoría Integral Live Workout, Multiactividad 
     });
   });
 
-  // ==========================================================================
-  // 1. CONTRATOS ARQUITECTÓNICOS Y DE ESQUEMA (PONYTAIL & KARPATHY)
-  // ==========================================================================
   describe("1. Auditoría de Contratos Arquitectónicos y Esquema SQL", () => {
     it("GIVEN el repositorio gozster WHEN se inspecciona package.json THEN no incluye librerías externas de UI pesadas innecesarias (Ponytail)", () => {
       const pkgPath = path.resolve(__dirname, "../package.json");
@@ -80,9 +77,6 @@ describe("QA Suite: GOZS-363 - Auditoría Integral Live Workout, Multiactividad 
     });
   });
 
-  // ==========================================================================
-  // 2. ATHLETE LIVE WORKOUT: TEMPORIZADOR, ROUND-ROBIN, DROPSET, TRANSICIÓN
-  // ==========================================================================
   describe("2. Athlete Live Workout: Ejercicios por Tiempo, Circuito SS y Dropset (GOZS-361)", () => {
     describe("2.1 Temporizador Regresivo para Ejercicios por Tiempo (tipo_medicion = 'TIEMPO')", () => {
       it("precarga el tiempo_objetivo_segundos del ejercicio y ejecuta cuenta regresiva exacta", () => {
@@ -392,9 +386,6 @@ describe("QA Suite: GOZS-363 - Auditoría Integral Live Workout, Multiactividad 
     });
   });
 
-  // ==========================================================================
-  // 3. COACH STUDIO MULTIACTIVIDAD: PLANES $0, ASIGNACIÓN Y BADGES APILABLES
-  // ==========================================================================
   describe("3. Coach Studio Multiactividad (GOZS-362)", () => {
     describe("3.1 Alta y Edición de Plan CORPO a $0 con Notas", () => {
       it("permite registrar un plan con precio $0 y notas descriptivas sin violar validaciones", () => {
@@ -505,9 +496,6 @@ describe("QA Suite: GOZS-363 - Auditoría Integral Live Workout, Multiactividad 
     });
   });
 
-  // ==========================================================================
-  // 4. MANDATO INFLEXIBLE DE VERIFICACIÓN MATEMÁTICA DE FUERZA Y RESILIENCIA
-  // ==========================================================================
   describe("4. Verificación Matemática Estricta de Fuerza y Temporizadores (@qa-eng)", () => {
     describe("4.1 Estimación de 1RM con Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula 1RM exactamente para series estándar de fuerza e hipertrofia", () => {

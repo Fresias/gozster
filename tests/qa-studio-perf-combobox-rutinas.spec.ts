@@ -38,9 +38,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     vi.clearAllMocks();
   });
 
-  // ==========================================================================
-  // 1. CRITERIO: SKELETONS Y ELIMINACIÓN DE DELAY EN STUDIO (GOZS-342)
-  // ==========================================================================
   describe("1. Verificación de Skeletons, Eliminación de Delay y Renombrado de Métricas (GOZS-342)", () => {
     it("GIVEN la navegación de Coach Studio WHEN se analiza loading.tsx THEN debe existir o definir un Skeleton reactivo con animate-pulse sin dependencias pesadas (Ponytail)", () => {
       const loadingPath = path.resolve(__dirname, "../src/app/(coach)/studio/loading.tsx");
@@ -82,9 +79,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     });
   });
 
-  // ==========================================================================
-  // 2. CRITERIO: RANKING FUNCIONAL Y SEXO/PESO CON CAMILA NAVARRO (GOZS-343)
-  // ==========================================================================
   describe("2. Verificación de Ranking y Sexo/Peso con Camila Navarro (GOZS-343)", () => {
     it("GIVEN el catálogo de demo WHEN se consulta a Camila Navarro THEN cuenta con sexo 'F' y peso_corporal_kg definido (55 kg)", () => {
       const camila = DEMO_ALUMNOS.find((a) => a.nombre_completo === "Camila Navarro");
@@ -237,9 +231,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     });
   });
 
-  // ==========================================================================
-  // 3. CRITERIO: COMBOBOX DE EJERCICIOS CON BÚSQUEDA EN TIEMPO REAL (GOZS-344)
-  // ==========================================================================
   describe("3. Verificación de Combobox de Ejercicios en Tiempo Real con 'Esto' (GOZS-344)", () => {
     const catalogoEjerciciosMock: Ejercicio[] = [
       {
@@ -340,9 +331,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     });
   });
 
-  // ==========================================================================
-  // 4. CRITERIO: ALTA DE ALUMNOS CON SEXO Y PESO (GOZS-344 / GOZS-343)
-  // ==========================================================================
   describe("4. Verificación de Alta de Alumnos con Sexo Biológico y Peso Puro (GOZS-344 / GOZS-343)", () => {
     it("GIVEN el modal de alta invite-student-modal.tsx WHEN se audita el código THEN contiene campos para sexo ('F' | 'M') y peso corporal en kg", () => {
       const modalPath = path.resolve(__dirname, "../src/components/coach/invite-student-modal.tsx");
@@ -409,9 +397,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     });
   });
 
-  // ==========================================================================
-  // 5. CRITERIO: COBROS Y DESCUENTOS MINIMIZABLES (GOZS-344)
-  // ==========================================================================
   describe("5. Verificación de Cobros y Descuentos Minimizables (GOZS-344)", () => {
     it("GIVEN cobros-panel.tsx WHEN se audita el código THEN el bloque vista-recuperar-descuentos sólo se despliega bajo filtro 'DESCUENTOS'", () => {
       const cobrosPath = path.resolve(__dirname, "../src/components/coach/cobros-panel.tsx");
@@ -437,9 +422,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     });
   });
 
-  // ==========================================================================
-  // 6. CRITERIO: RUTINAS 2x1 Y MODO PREVISUALIZACIÓN DE ATLETA (GOZS-345)
-  // ==========================================================================
   describe("6. Verificación de Rutinas 2x1 y Modo Previsualización de Atleta (GOZS-345)", () => {
     it("GIVEN StudioShell WHEN se audita el código lateral THEN no expone un modal emergente aislado de 'Constructor de Rutinas'", () => {
       const shellPath = path.resolve(__dirname, "../src/components/coach/studio-shell.tsx");
@@ -477,9 +459,6 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
     });
   });
 
-  // ==========================================================================
-  // 7. CRITERIO: VERIFICACIÓN MATEMÁTICA ESTRICTA DE MÉTRICAS DE FUERZA (QA)
-  // ==========================================================================
   describe("7. Verificación Matemática Estricta de Métricas de Fuerza y Temporizadores (@qa-eng)", () => {
     describe("7.1 Fórmula de Epley: 1RM = Peso * (1 + Reps / 30)", () => {
       it("calcula 1RM exactamente para series estándar", () => {
