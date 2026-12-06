@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/superseries";
+import { coincideBusquedaEjercicio } from "@/lib/buscar-ejercicio";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
@@ -914,13 +915,8 @@ export function RoutineBuilderModal({
   };
   guardarRef.current = handleSaveToSupabase;
 
-  const normalizar = (s: string) =>
-    s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-  const termino = normalizar(catalogSearch.trim());
-  const filteredCatalog = catalogoEjercicios.filter(
-    (e) =>
-      normalizar(e.nombre).includes(termino) ||
-      e.musculos_principales.some((m) => normalizar(m).includes(termino))
+  const filteredCatalog = catalogoEjercicios.filter((e) =>
+    coincideBusquedaEjercicio(e, catalogSearch)
   );
 
   if (viewMode === "tablero") {

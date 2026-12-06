@@ -21,6 +21,7 @@ import {
   TAGS_RUTINA_PREDEFINIDAS,
 } from "./routine-builder-modal";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
+import { coincideBusquedaEjercicio, normalizarBusqueda } from "@/lib/buscar-ejercicio";
 import {
   Search,
   Plus,
@@ -469,15 +470,12 @@ export function RoutineBuilderWeeklyBoard({
   // Filtrado de biblioteca de ejercicios
   const catalogoFiltrado = React.useMemo(() => {
     return catalogoEjercicios.filter((ej) => {
-      const matchSearch =
-        catalogSearch.trim() === "" ||
-        ej.nombre.toLowerCase().includes(catalogSearch.toLowerCase()) ||
-        (ej.musculos_principales || []).some((m) => m.toLowerCase().includes(catalogSearch.toLowerCase()));
+      const matchSearch = coincideBusquedaEjercicio(ej, catalogSearch);
 
       const matchCat =
         selectedCategory === "Todos" ||
         (ej.musculos_principales || []).some((m) =>
-          m.toLowerCase().includes(selectedCategory.toLowerCase())
+          normalizarBusqueda(m).includes(normalizarBusqueda(selectedCategory))
         );
 
       return matchSearch && matchCat;
