@@ -1,10 +1,10 @@
 {
   "candidate_id": "c1-review-riesgo",
-  "probe_branch": "probe/c1-review-riesgo-mxb71xxi",
+  "probe_branch": "probe/c1-review-riesgo-mxbah41m",
   "probe_cmd": "npm run typecheck && npm run build && npm test",
   "passed": true,
   "exit_code": 0,
-  "duration_ms": 176297,
+  "duration_ms": 220828,
   "tests": {
     "src/__tests__/agenda-cobros-coach.spec.ts::GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite) anotar_alumno_coach advierte sin anotar un servicio no cubierto por la suscripción": "passed",
     "src/__tests__/agenda-cobros-coach.spec.ts::GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite) anotar_alumno_coach anota y luego advierte sin insertar al superar las veces por semana": "passed",
@@ -2627,6 +2627,8 @@
     "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) clasifica por rutas reales del repo; la lección de harness-ship no cuenta": "passed",
     "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: una etiqueta risk:low sobre una migración no baja el nivel; risk:high sí lo sube": "passed",
     "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) countApprovals: un CHANGES_REQUESTED posterior anula las aprobaciones previas": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) countApprovals: ignora reviews de agentes descartados o pendientes, de otro commit, y compara el owner sin mayúsculas": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: un push después de las aprobaciones las revoca en evaluateMerge": "passed",
     "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN docs WHEN @qa-eng aprueba THEN no hace falta humano": "passed",
     "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN producto WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias": "passed",
     "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN una migración WHEN aprueban @qa-eng y @Fresias THEN falta el segundo review de agente": "passed",
@@ -5604,14 +5606,17 @@
     "src/lib/__tests__/serie-tipo.spec.ts::serie-tipo: normalización y vocabulario único snapshot de contadores de serie efectiva y volumen sobre fixture de sesión persiste el estado FAILURE sin colapsarlo a NORMAL (regresión PR #448)": "passed"
   },
   "target_components": [],
-  "timestamp": "2026-12-06T02:03:00.544Z",
-  "stdout_preview": "   ▲ Next.js 15.5.28\n\n   Creating an optimized production build ...\n ✓ Compiled successfully in 2.9s\n   Linting and checking validity of types ...\n   Collecting page data ...\n   Generating static pages (0/14) ...\n   Generating static pages (3/14) \r\n   Generating static pages (6/14) \r\n   Generating static pages (10/14) \r\n ✓ Generating static pages (14/14)\n   Finalizing page optimization ...\n   Collecting build traces ...\n\nRoute (app)                                 Size  First Load JS\n┌ ○ /                                      11 kB         263 kB\n├ ○ /_not-found                            147 B         103 kB\n├ ƒ /api/coach/entrenadores                147 B         103 kB\n├ ○ /athlete                             45.4 kB         298 kB\n├ ○ /athlete/clases                      4.73 kB         227 kB\n├ ○ /athlete/historial                   6.15 kB         259 kB\n├ ○ /athlete/progreso                    4.82 kB         257 kB\n├ ƒ /auth/callback                         147 B         103 kB",
-  "stderr_preview": "npm notice run gozster@0.1.0 typecheck\nnpm notice run tsc --noEmit\nnpm notice run gozster@0.1.0 build\nnpm notice run next build\nnpm notice run gozster@0.1.0 postbuild\nnpm notice run node scripts/privacy-guard.mjs .next/static\nnpm notice run gozster@0.1.0 test\nnpm notice run vitest run --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-review-riesgo-mxb71ysl.json\nwarning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/tool_guidance.local.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/experience/PROJ-77.jsonl', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/tool_guidance.local.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy",
+  "timestamp": "2026-12-06T03:39:33.278Z",
+  "stdout_preview": "   ▲ Next.js 15.5.28\n\n   Creating an optimized production build ...\n ✓ Compiled successfully in 5.1s\n   Linting and checking validity of types ...\n   Collecting page data ...\n   Generating static pages (0/14) ...\n   Generating static pages (3/14) \r\n   Generating static pages (6/14) \r\n   Generating static pages (10/14) \r\n ✓ Generating static pages (14/14)\n   Finalizing page optimization ...\n   Collecting build traces ...\n\nRoute (app)                                 Size  First Load JS\n┌ ○ /                                      11 kB         263 kB\n├ ○ /_not-found                            147 B         103 kB\n├ ƒ /api/coach/entrenadores                147 B         103 kB\n├ ○ /athlete                             45.4 kB         298 kB\n├ ○ /athlete/clases                      4.73 kB         227 kB\n├ ○ /athlete/historial                   6.15 kB         259 kB\n├ ○ /athlete/progreso                    4.82 kB         257 kB\n├ ƒ /auth/callback                         147 B         103 kB",
+  "stderr_preview": "npm notice run gozster@0.1.0 typecheck\nnpm notice run tsc --noEmit\nnpm notice run gozster@0.1.0 build\nnpm notice run next build\nnpm notice run gozster@0.1.0 postbuild\nnpm notice run node scripts/privacy-guard.mjs .next/static\nnpm notice run gozster@0.1.0 test\nnpm notice run vitest run --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-review-riesgo-mxbah632.json\nwarning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/tool_guidance.local.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/experience/PROJ-77.jsonl', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'harness/tool_guidance.local.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy",
   "files_touched": [
     "harness-kit/core/scripts/harness-merge-check.mjs",
     "harness-kit/tests/harness-flow-enforcement.spec.ts",
     "harness-kit/tests/harness-pr-status.spec.ts",
     "harness-kit/tests/merge-check-risk.spec.ts",
+    "harness/experience/GOZS-1165.jsonl",
+    "harness/experience/probes/GOZS-1165/baseline.json",
+    "harness/experience/probes/GOZS-1165/c1-review-riesgo.json",
     "harness/project.json"
   ],
   "in_scope_files": [
@@ -5619,6 +5624,9 @@
     "harness-kit/tests/harness-flow-enforcement.spec.ts",
     "harness-kit/tests/harness-pr-status.spec.ts",
     "harness-kit/tests/merge-check-risk.spec.ts",
+    "harness/experience/GOZS-1165.jsonl",
+    "harness/experience/probes/GOZS-1165/baseline.json",
+    "harness/experience/probes/GOZS-1165/c1-review-riesgo.json",
     "harness/project.json"
   ],
   "out_of_scope_files": [],
