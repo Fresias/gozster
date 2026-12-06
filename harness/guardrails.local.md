@@ -12,6 +12,6 @@
 - SSR specs (React 19): mock Zustand hooks to `getState()` in the spec; no `typeof window` in components.
 
 ## Harness² Flow (guard + merge check)
-- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lesson+gate+seal+PR). `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`).
+- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lesson+gate+seal+PR); rama con ID de Multica (`Refs #<gh>`).
 - Harness: `chore/<n>-harness-<slug>` (PM), PPC (`harness-probe`→`harness-compose --task <ISSUE>`; no hand-edit), `harness-authorized` (`Fresias`; push revokes).
 - UTF-8 no BOM; PS: no backticks/`Set-Content` (Write/Edit).
