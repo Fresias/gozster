@@ -61,6 +61,8 @@ La auditoría del frontend previo (`src/app/page.tsx`, `src/app/globals.css`, `s
 
 Tras el review UX/UI (GOZS-368, `08-fidelidad-visual.md §2` y `09-respuesta-pm.md P01`), la dirección de arte adopta como base global la **paleta de neutros zinc de shadcn/ui** para **Coach Studio**, mientras que el **Azul Atlántico (`#2563EB`)** queda reservado para la **Athlete App** (`/athlete`) y la **landing pública** mediante el scope `.theme-athlete`.
 
+> **Prioridad gráfica (Gabriel, 2026-12-06):** la Athlete App (`/athlete`) es la referencia visual vigente; la dirección de arte se aplicó primero ahí. El Zinc neutro de Coach Studio documentado abajo refleja el estado actual del código y es **transitorio**: todavía no se le aplicó la dirección visual de la Athlete App.
+
 ### 4.0 Identidad de Coach Studio vs. Athlete App / Landing (`P01`)
 
 - **Coach Studio (Base Global `:root` / `.dark`):**

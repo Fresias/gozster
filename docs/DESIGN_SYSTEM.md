@@ -34,6 +34,8 @@ Siguiendo el estándar de sistemas de diseño escalables, los tokens se estructu
 ## 2. Variables CSS de `src/app/globals.css` (fuente de verdad)
 
 > **Fuente de verdad:** `src/app/globals.css`. Esta sección resume los valores vigentes (verificados contra `develop`, 2026-12-05); si difieren, manda el código. La paleta es **Zinc de shadcn/ui** (GOZS-368, `docs/MARCA.md` §4.0). **No hay Slate** en ningún modo.
+>
+> **Prioridad gráfica:** `.theme-athlete` (Athlete App) es la referencia visual vigente. Los valores de `:root` / `.dark` para Coach Studio describen el estado actual y son transitorios hasta que se le aplique esa dirección visual (`docs/MARCA.md` §4).
 
 Arquitectura bimodal por scope:
 
