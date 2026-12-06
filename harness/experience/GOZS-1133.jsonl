@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1133-1","timestamp":"2026-12-06T21:31:00.589Z","task":"GOZS-1133","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"La ventana L-003 se abre con fecha fija (after.start) porque openLedgerWindow lee after.start y el LEDGER con metas debe estar en main antes del inicio; el merged_at no se conoce al escribir el PR.","verified":true,"tags":["general"]}
