@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "baselineLabel": "L-002",
+  "candidateLabel": "L-003",
+  "metrics": [
+    {
+      "id": "ship_p90",
+      "label": "harness-ship p90",
+      "runtime": "(todas)",
+      "unit": "ms",
+      "path": [
+        "gate",
+        "harness-ship.mjs",
+        "durationMs",
+        "p90"
+      ],
+      "target": {
+        "type": "max",
+        "value": 300000,
+        "strict": true
+      },
+      "note": "Gate (harness-gate.sh) sobre 10 PRs: p90 frío 164 s, tibio 154 s, máx 187 s; ship en vivo p90 227 s (n=40). 480 s se cumpliría sin esfuerzo"
+    },
+    {
+      "id": "c4_total",
+      "label": "Bloqueos comparables C4 (incluye reglas de direccionamiento)",
+      "runtime": "(todas)",
+      "path": [
+        "comparableBlocks",
+        "perSession"
+      ],
+      "target": {
+        "type": "max",
+        "value": 1.5
+      },
+      "note": "Backtest adaptativo 1,32-1,41; muestra en vivo post-GOZS-1129 1,39. No comparable con L-002 (0,41): ver c4_core"
+    },
+    {
+      "id": "c4_core",
+      "label": "C4 núcleo (sin multica.prefer-ctx, gh.prefer-pr-status, multica.agent-list, shell.native-read)",
+      "runtime": "(todas)",
+      "path": [
+        "comparableBlocks",
+        "perSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Meta ≤ 0,40. --exclude-rule no altera comparableBlocks: calcular al cierre como (comparableBlocks.total − bloqueos de las 4 reglas) / sesiones (backtest/c4-core.mjs). Estimado 0,28-0,48"
+    },
+    {
+      "id": "git_repo_rewire",
+      "label": "git.repo-rewire (bloqueos)",
+      "runtime": "(todas)",
+      "path": [
+        "blocks",
+        "git.repo-rewire",
+        "blocks"
+      ],
+      "target": {
+        "type": "max",
+        "value": 10
+      },
+      "note": "El guard no cambió esta regla: depende de que learn/ship ya no induzcan git branch -m (GOZS-1143). L-002 11 en 5,45 d; foto 24 en 2,8 d"
+    },
+    {
+      "id": "tsc_duplicado",
+      "label": "npm run lint (tsc duplicado), llamadas",
+      "runtime": "(todas)",
+      "path": [
+        "gate",
+        "lint",
+        "calls"
+      ],
+      "target": {
+        "type": "max",
+        "value": 0
+      },
+      "note": "Ausencia de gate.lint = 0 llamadas"
+    },
+    {
+      "id": "cim_waits",
+      "label": "Esperas Get-CimInstance (segmentos)",
+      "runtime": "(todas)",
+      "path": [
+        "shell",
+        "segments",
+        "get-ciminstance"
+      ],
+      "target": {
+        "type": "max",
+        "value": 5
+      },
+      "note": "L-002 32 · foto 45 · vivo 2"
+    },
+    {
+      "id": "cbfe_p50_antigravity",
+      "label": "Llamadas antes de 1.ª edición (p50)",
+      "runtime": "antigravity",
+      "path": [
+        "sessions",
+        "antigravity",
+        "callsBeforeFirstEdit",
+        "p50"
+      ],
+      "target": {
+        "type": "max",
+        "value": 27
+      },
+      "note": "Obligatoria: no empeorar respecto de L-002 (27). Meta exigente: 25 (L-002 27 − ahorro estimado de SessionStart). Aprobado por Gabriel el 2026-12-06 (GOZS-1146)."
+    },
+    {
+      "id": "ttfe_p50_antigravity",
+      "label": "TTFE (p50)",
+      "runtime": "antigravity",
+      "unit": "ms",
+      "path": [
+        "sessions",
+        "antigravity",
+        "ttfeMs",
+        "p50"
+      ],
+      "target": {
+        "type": "max",
+        "value": 292176
+      },
+      "note": "No regresar respecto de L-002 (4,87 min); meta exigente 4,2 min. Foto 6,31 min"
+    },
+    {
+      "id": "cbfe_p50_claude_code",
+      "label": "Llamadas antes de 1.ª edición (p50)",
+      "runtime": "claude-code",
+      "path": [
+        "sessions",
+        "claude-code",
+        "callsBeforeFirstEdit",
+        "p50"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Observada. L-002 10 → 9 estimado con SessionStart (ampliado −10 %)"
+    },
+    {
+      "id": "calls_p50_antigravity",
+      "label": "Llamadas por sesión (p50)",
+      "runtime": "antigravity",
+      "path": [
+        "sessions",
+        "antigravity",
+        "calls",
+        "p50"
+      ],
+      "target": {
+        "type": "observe"
+      }
+    },
+    {
+      "id": "calls_p50_claude_code",
+      "label": "Llamadas por sesión (p50)",
+      "runtime": "claude-code",
+      "path": [
+        "sessions",
+        "claude-code",
+        "calls",
+        "p50"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Medir también con --exclude-kind search"
+    },
+    {
+      "id": "read_oversize",
+      "label": "read.oversize (total; imágenes deben ser 0)",
+      "runtime": "(todas)",
+      "path": [
+        "readOversize",
+        "blocked"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Imágenes = 0 se verifica en readOversize.files (replay: 43 → 0)"
+    },
+    {
+      "id": "session_start",
+      "label": "SessionStart entregado (sesiones)",
+      "runtime": "(todas)",
+      "path": [
+        "coverage",
+        "sessionStart",
+        "injected"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Meta ≥ 90 % de sesiones con checkout; vivo 31/36 sesiones totales (86 %, incluye sesiones sin checkout)"
+    }
+  ],
+  "offlineBaselines": {
+    "note": "Métricas sin ruta en deep-dive.json: se calculan al cierre con points456.mjs y c4-core.mjs (GOZS-1150).",
+    "c4_core": {
+      "target": "≤ 0,40",
+      "base": {
+        "L-002": 0.41,
+        "foto": 0.7,
+        "vivo": 0.53
+      }
+    },
+    "tokens_proxy_p50": {
+      "unit": "tokens/sesión (bytes leídos + shell × 1.481 B)/4",
+      "target": "observada (línea base)",
+      "base": {
+        "L-002": {
+          "antigravity": 36000,
+          "claude-code": 9000
+        },
+        "foto": {
+          "antigravity": 36400,
+          "claude-code": 7400
+        },
+        "vivo": {
+          "antigravity": 7000,
+          "claude-code": 5600,
+          "claude-opus-5-5": 12100,
+          "claude-sonnet-5-5": 3700
+        }
+      }
+    },
+    "promoted_rules_recovery": {
+      "target": "p50 ≤ 2 llamadas y ≥ 80 % con helper sugerido, por regla",
+      "base": {
+        "shell.native-read": "1 llamada, 2 s, 16/18",
+        "gh.prefer-pr-status": "1-2 llamadas, 3-24 s, 10/10",
+        "multica.prefer-ctx": "4 llamadas, 16 s, 2/2",
+        "multica.agent-list": "9 llamadas, 39 s, 1/1"
+      }
+    }
+  },
+  "approvedBy": "Gabriel, 2026-12-06 (GOZS-1146); propuesta GOZS-1150, sin cambios en GOZS-1169",
+  "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs --deep --since <after.start> --until <after.start + 7 d> --idle-min 15 --min-schema 3 --targets docs/harness-library/L-003-targets.json"
+}
