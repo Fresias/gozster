@@ -229,6 +229,7 @@ describe("harness-merge-check: sello == HEAD del PR, lección y PPC", () => {
         if (a.includes("/pulls/99/files")) return JSON.stringify([{ filename: "harness/project.json" }, { filename: "harness/experience/GOZS-1136.jsonl" }]);
         if (a.includes("contents/harness/project.json?ref=")) return contentsFn(headProject);
         if (a.includes("/issues/99/events")) return JSON.stringify(ownerAuthEvents);
+        if (a.includes("/pulls/99/reviews")) return "[]"; // GOZS-1165: sin reviews → error risk:, ajeno al gate
         throw new Error("404");
       };
       const origExit = process.exit;

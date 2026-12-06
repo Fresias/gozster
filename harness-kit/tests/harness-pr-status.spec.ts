@@ -334,6 +334,13 @@ describe("GOZS-773: harness-pr-status.mjs", () => {
             { filename: "harness/experience/GOZS-773.jsonl" },
           ]);
         }
+        if (args[0] === "api" && args.some((a) => a.includes("/pulls/773/reviews"))) {
+          // GOZS-1165: producto (riesgo medio) = @qa-eng + @Fresias.
+          return JSON.stringify([
+            { user: { login: "AgentsMultica" }, state: "COMMENTED", body: "APPROVED - ok" },
+            { user: { login: "Fresias" }, state: "APPROVED", body: "" },
+          ]);
+        }
         if (args[0] === "api" && args.some((a) => a.includes("GOZS-773.jsonl"))) {
           return JSON.stringify({ task: "GOZS-773", lesson: "ok" }) + "\n";
         }

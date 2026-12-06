@@ -11,5 +11,16 @@
   "e2e_smoke_cmd": "E2E_SERVER=start npx playwright test --project desktop --grep @smoke",
   "e2e_paths": ["src/app/", "src/components/", "src/store/", "tests/e2e/"],
   "e2e_smoke_mode": "off",
-  "required_env": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]
+  "required_env": ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+  "risk": {
+    "ignore": ["^harness/experience/"],
+    "low": ["^docs/", "\\.md$"],
+    "high": [
+      "^supabase/", "\\.sql$",
+      "^src/middleware\\.ts$", "^src/(app|components|lib)/(.*/)?auth", "^src/lib/supabase/",
+      "^src/lib/sync-", "^src/store/use-offline-queue\\.ts$", "^public/sw\\.js$",
+      "^package(-lock)?\\.json$",
+      "^(harness|harness-kit|\\.github|\\.claude|\\.agents|\\.gemini|\\.opencode)/", "^(AGENTS|CLAUDE)\\.md$"
+    ]
+  }
 }
