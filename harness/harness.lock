@@ -10,16 +10,16 @@
     ".agents/rules/harness-antigravity.md": "sha256:2c15fb261be699e6c0360e7be2263510b6f1056ff8adc4a9787b74bbf3ce7e0a",
     ".agents/skills/gozster-domain/SKILL.md": "sha256:317e375191bc6260096009eafc7a1c5bb02909be1b0e3f15084ce6745c662edd",
     ".agents/skills/harness-bootstrap/SKILL.md": "sha256:a25deef5e2dbe6076e487a3d155a2178829955209c3c44a4df4da1b5e6057cbb",
-    ".agents/skills/harness-tools/SKILL.md": "sha256:835d1cece204be4cf0e142565c82d764eb4c388f272fc954e92e21dc96c00796",
+    ".agents/skills/harness-tools/SKILL.md": "sha256:9fd2f20531c4cc186a0ea22ef7f9f923f5c15afc213f3edc7d44855b41e2574f",
     ".agents/skills/verify/SKILL.md": "sha256:5d726dc5d1d0f04a689b8c744a5d525fcbce2d66f3eee148737d3fb4391fedd7",
     ".claude/agents/harness-composer.md": "sha256:aa730f4e5a687b8a3af22961a99435e5e7ba31a39bc3c7651fa5f7f21b3cf03a",
     ".claude/agents/harness-proposer.md": "sha256:1844f18cc6e0208f85a262d2abb443dd9bee1ba757fd3b6ce4d85bb852253a34",
     ".claude/agents/schema-inspector.md": "sha256:c99aabfba58549a399782efe779f5c8014bd57ae29da065b26bdb172614c2765",
     ".claude/agents/trace-auditor.md": "sha256:39cdf676745fed4cef21f6bc489228d49518017c2aa9cad9b6c1313ddac4415d",
-    ".claude/settings.json": "sha256:a74b32a51f6abe31b9b1cd9907d91fd89c389e37a35dfcaf34a73d644c01b478",
+    ".claude/settings.json": "sha256:75d8431ebe18c778e052ae6f4a9e19187f913a827d067585cc314c93892676e0",
     ".claude/skills/gozster-domain/SKILL.md": "sha256:317e375191bc6260096009eafc7a1c5bb02909be1b0e3f15084ce6745c662edd",
     ".claude/skills/harness-bootstrap/SKILL.md": "sha256:a25deef5e2dbe6076e487a3d155a2178829955209c3c44a4df4da1b5e6057cbb",
-    ".claude/skills/harness-tools/SKILL.md": "sha256:835d1cece204be4cf0e142565c82d764eb4c388f272fc954e92e21dc96c00796",
+    ".claude/skills/harness-tools/SKILL.md": "sha256:9fd2f20531c4cc186a0ea22ef7f9f923f5c15afc213f3edc7d44855b41e2574f",
     ".claude/skills/verify/SKILL.md": "sha256:5d726dc5d1d0f04a689b8c744a5d525fcbce2d66f3eee148737d3fb4391fedd7",
     ".gemini/agents/harness-composer.md": "sha256:aa730f4e5a687b8a3af22961a99435e5e7ba31a39bc3c7651fa5f7f21b3cf03a",
     ".gemini/agents/harness-proposer.md": "sha256:1844f18cc6e0208f85a262d2abb443dd9bee1ba757fd3b6ce4d85bb852253a34",
@@ -31,7 +31,7 @@
     ".opencode/agents/schema-inspector.md": "sha256:e10eac7d8a59ad1221c4ba34d9dfa6b3a1254d7adf73b8f713ad614611414f3a",
     ".opencode/agents/trace-auditor.md": "sha256:43645e4579b0a24c8d2f33f0338a37f5425451158e5843b7f8ad17fcd64abe3f",
     ".opencode/plugins/harness-guard.ts": "sha256:67e51bc417743183b42513872eaa122094027d7d96e0fe256c1cdca5de8df182",
-    "AGENTS.md": "sha256:abdb76be1530edc3f888ea3d759663f6f7de4fda546a0847b52b72979bf2661e",
+    "AGENTS.md": "sha256:8cd5dfe7b19d2ec0528a699db2359bbf4a16836efde1534afa50e32575801145",
     "CLAUDE.md": "sha256:336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
   }
 }

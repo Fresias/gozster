@@ -96,5 +96,6 @@ El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca es
 - `harness-kit/core/scripts/harness-propose.mjs`: Analyzes accumulated lessons, clusters friction and proposes PPC candidate mutations (Harness²).
 - `harness-kit/core/scripts/harness-render.mjs`: Harness compiler & drift checker (H-03).
 - `harness-kit/core/scripts/harness-ship.mjs`: Opens or updates the PR in one call: lesson -> commit -> gate (seal) -> --pr-block in body -> push -> gh pr create/edit.
+- `harness-kit/core/scripts/harness-stop-tests.mjs`: Stop/TaskCompleted hook (GOZS-1162): runs only the specs related to the changed code; exit 2 when they fail.
 - `harness-kit/core/scripts/harness-telemetry.mjs`: Aggregates guard telemetry (<git common dir>/harness/telemetry/events.jsonl) into a summary:
 <!-- END GENERATED:HELPER_SCRIPTS -->

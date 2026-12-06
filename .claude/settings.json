@@ -22,6 +22,13 @@
       "Read(package-lock.json)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.supabase/**)",
+      "Read(~/.git-credentials)",
+      "Read(~/.netrc)",
       "Edit(.env*)",
       "Edit(.git/hooks/**)",
       "Edit(.claude/settings.json)",
@@ -65,6 +72,28 @@
           {
             "type": "command",
             "command": "bash .claude/hooks/guard.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node harness-kit/core/scripts/harness-stop-tests.mjs",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node harness-kit/core/scripts/harness-stop-tests.mjs",
+            "timeout": 300
           }
         ]
       }

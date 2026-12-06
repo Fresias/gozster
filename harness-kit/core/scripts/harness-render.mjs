@@ -425,6 +425,7 @@ if (runtimes.has("claude-code")) {
 
 if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
 
+  const stopTestsHook = { type: "command", command: "node harness-kit/core/scripts/harness-stop-tests.mjs", timeout: 300 };
   const claudeSettings = {
     permissions: {
       allow: [
@@ -449,6 +450,13 @@ if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
         "Read(package-lock.json)",
         "Read(**/*.pem)",
         "Read(**/*.key)",
+        "Read(~/.ssh/**)",
+        "Read(~/.aws/**)",
+        "Read(~/.gnupg/**)",
+        "Read(~/.config/gh/**)",
+        "Read(~/.supabase/**)",
+        "Read(~/.git-credentials)",
+        "Read(~/.netrc)",
         "Edit(.env*)",
         "Edit(.git/hooks/**)",
         "Edit(.claude/settings.json)",
@@ -496,9 +504,12 @@ if (isComponentEnabled("plugins") && runtimes.has("claude-code")) {
           ],
         },
       ],
+      // GOZS-1162: exit 2 sends the agent back when the specs related to its change fail (no build here).
+      Stop: [{ hooks: [stopTestsHook] }],
+      TaskCompleted: [{ hooks: [stopTestsHook] }],
     },
   };
-  generatedArtifacts.set(".claude/settings.json", JSON.stringify(claudeSettings, null, 2) + "\n");
+  generatedArtifacts.set(".claude/settings.json",JSON.stringify(claudeSettings, null, 2) + "\n");
 }
 
 if (isComponentEnabled("plugins") && runtimes.has("gemini-cli")) {

@@ -180,6 +180,9 @@ function loadForbiddenReads(repoRoot) {
   }
 }
 
+/** User credential stores (ssh, aws, gpg, gh, supabase CLI, git/netrc); separators normalized to "/" (GOZS-1166). */
+const CREDENTIAL_PATH_RE = /\/(\.ssh|\.aws|\.gnupg|\.supabase|\.config\/gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)\//i;
+
 /** Check sensitive file path for leaks and bloatware. */
 function checkSensitivePath(filePath, repoRoot) {
   if (!filePath) return null;
@@ -210,12 +213,12 @@ function checkSensitivePath(filePath, repoRoot) {
   const forbidden = loadForbiddenReads(repoRoot).some((entry) =>
     entry.endsWith("/") ? norm.includes("/" + entry) : norm.endsWith("/" + entry),
   );
-  if (/\.(pem|key)$/i.test(base) || forbidden) {
+  if (/\.(pem|key)$/i.test(base) || forbidden || CREDENTIAL_PATH_RE.test(norm + "/")) {
     return {
       allowed: false,
       ruleId: "read.sensitive",
       reason:
-        "Reading key/certificate files (*.pem, *.key) or paths listed in forbidden_reads is forbidden.",
+        "Reading key/certificate files (*.pem, *.key), user credential stores (~/.ssh, ~/.aws, gh, ~/.supabase, .git-credentials, .netrc) or paths listed in forbidden_reads is forbidden.",
     };
   }
 
@@ -3128,6 +3131,20 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
     }
   }
 
+  // Shell access to user credential stores (GOZS-1166): read, list, copy, archive, encode, upload or open from an interpreter.
+  if (
+    /(^|[\s'"=@\\/~])(\.ssh|\.aws|\.gnupg|\.supabase|\.config[\\/]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)([\\/\s'")]|$)/i.test(envCmd) &&
+    (/(^|[^a-zA-Z0-9_-])(cat|less|more|head|tail|bat|nl|tac|xxd|od|strings|source|cp|mv|scp|rsync|dd|ln|openssl|type|gc|Get-Content|Copy-Item|Move-Item|Select-String|ls|dir|gci|Get-ChildItem|find|grep|rg|findstr|awk|sed|tar|zip|7z|Compress-Archive|base64|certutil|curl|wget|iwr|Invoke-WebRequest|node|python3?|bun|deno|perl|ruby)(\s|$)/i.test(envCmd) ||
+      /<\s*[^|&;]*(\.ssh|\.aws|\.gnupg|\.supabase|\.config[\\/]gh|GitHub CLI|\.git-credentials|\.netrc|_netrc)/i.test(envCmd))
+  ) {
+    return {
+      allowed: false,
+      ruleId: "shell.credential-leak",
+      reason:
+        "Access to user credential stores (~/.ssh, ~/.aws, ~/.gnupg, gh, ~/.supabase, .git-credentials, .netrc) is forbidden. Authenticate through the CLI (gh, supabase) without reading its files.",
+    };
+  }
+
   // Git force push
   // Evaluated per command segment: flags of other commands (e.g. `gh api -F`) are not push flags.
   const gitCmd = gitRuleText(cmd);
@@ -3176,6 +3193,22 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
       allowed: false,
       ruleId: "git.clean-force",
       reason: "git clean -f is forbidden (deletes untracked files).",
+    };
+  }
+  // GOZS-1160: any other git clean that is not a dry run (-n / --dry-run).
+  // Per segment of gitCmd (quoted data heredocs are text), with git in command position: every chained or
+  // multi-line `git clean` is checked, while `git commit -m "…git clean…"`, `rg "git clean"` or notes are not.
+  const nonDryClean = gitCmd.split(/;|&&|\|\||\||\r?\n/).some((seg) => {
+    const m = seg.match(
+      /^\s*(?:[({!]\s*|\$\(\s*)*(?:[A-Za-z_]\w*=\S*\s+)*git(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+))*\s+clean\b(.*)$/i
+    );
+    return m && !/(^|\s)(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(\s|$)/.test(m[1]);
+  });
+  if (nonDryClean) {
+    return {
+      allowed: false,
+      ruleId: "git.clean-nondry",
+      reason: "git clean without -n/--dry-run is forbidden (deletes untracked files). Run `git clean -n` to preview.",
     };
   }
   if (/git\s+checkout\s+--\s+\./i.test(cmd)) {
