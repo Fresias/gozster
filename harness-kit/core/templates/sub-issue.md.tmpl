@@ -14,6 +14,16 @@
 ## Criterios de Aceptación (Gherkin)
 - GIVEN {precondition} WHEN {action} THEN {expected_outcome}
 
+### Escenario trampa (obligatorio en FEATURE/BUG)
+Escenario que falla con una solución equivocada pero plausible, no el camino feliz. Ej.: una sesión offline a medio registrar sobrevive a la sincronización; RLS impide que un alumno lea los datos de otro.
+- GIVEN {trap_precondition} WHEN {trap_action} THEN {trap_outcome}
+- Test: `{trap_test_path}`
+
+## Test-first (escenario trampa)
+1. El primer commit (`test:`) agrega el test del escenario trampa y está en rojo, antes de cualquier código de implementación.
+2. El PR pega la salida real de `npx vitest run {trap_test_path}`: en rojo sobre el commit `test:` y en verde al final. Escribir solo "pasó" no alcanza.
+3. @qa-eng (stage 2) revisa que el test cubra la trampa y no solo el camino feliz, y lo corre sobre el commit `test:` para confirmar que falla.
+
 **Asignado a:** @backend-eng | @frontend-eng | @qa-eng
 
 **Restricciones:** Aplicar Ponytail y Karpathy. Cambios quirúrgicos; nada fuera del alcance listado.

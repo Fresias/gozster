@@ -75,6 +75,28 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node harness-kit/core/scripts/harness-stop-tests.mjs",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node harness-kit/core/scripts/harness-stop-tests.mjs",
+            "timeout": 300
+          }
+        ]
+      }
     ]
   }
 }

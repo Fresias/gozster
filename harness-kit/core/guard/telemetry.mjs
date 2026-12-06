@@ -556,6 +556,40 @@ export function recordSessionStart(repoRoot, info) {
 }
 
 /**
+ * GOZS-1162: one `phase: "stop-tests"` event per real run of the Stop/TaskCompleted hook (harness-stop-tests.mjs).
+ * Not a tool call: the aggregators leave it out of duration, TTFE and C4 (L-003). `blocked`: exit 2 sent the agent
+ * back. Best-effort, honours HARNESS_TELEMETRY=0.
+ * @param {string} repoRoot
+ * @param {{ runtime: string, session?: string, hook: string, files: number, durationMs: number, blocked: boolean, dir?: string, now?: Date }} info
+ */
+export function recordStopTests(repoRoot, info) {
+  try {
+    if (process.env.HARNESS_TELEMETRY === "0") return;
+    const dir = info.dir || resolveTelemetryDir(repoRoot || process.cwd());
+    mkdirSync(dir, { recursive: true });
+    const event = {
+      v: TELEMETRY_SCHEMA,
+      ts: (info.now instanceof Date ? info.now : new Date()).toISOString(),
+      session: String(info.session || "unknown"),
+      runtime: String(info.runtime || ""),
+      phase: "stop-tests",
+      kind: "session",
+      tool: String(info.hook || "Stop"),
+      decision: "allow",
+      rule: null,
+      cmd: "",
+      files: Number(info.files) || 0,
+      duration_ms: Number(info.durationMs) || 0,
+      blocked: info.blocked === true,
+    };
+    if (process.env.HARNESS_CALIB === "1") event.calib = true;
+    appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(event) + "\n");
+  } catch {
+    // Telemetry is best-effort.
+  }
+}
+
+/**
  * Build a dedicated circuit-breaker telemetry event (`guard.circuit-breaker`).
  * Emits `decision: "observe"` in observe mode with concrete alternative suggestion.
  */

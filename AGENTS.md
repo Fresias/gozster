@@ -8,9 +8,9 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 - Gate: `npm run typecheck && npm run build && npm test`.
 
 ## Governance & Roles
-- Squad: @backend-eng, @frontend-eng, @qa-eng. Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
+- Squad: @backend-eng, @frontend-eng, @qa-eng, @UI/UX & Art Director (diseño). Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
 - Flujo `develop` → `main`: PRs a `develop` (`gozster-dev`); `main` solo promociones y harness (`--base main`, `@Fresias`).
-- PR/commits: AgentsMultica (no persona) → review @qa-eng (`review-selection.md`) → approve @Fresias → merge verde.
+- PR/commits: AgentsMultica (no persona) → review @qa-eng (`review-selection.md`) → approve @Fresias → merge del PM (verde).
 
 # Core Guardrails (Invariants)
 
@@ -48,7 +48,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 - SSR specs (React 19): mock Zustand hooks to `getState()` in the spec; no `typeof window` in components.
 
 ## Harness² Flow (guard + merge check)
-- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lesson+gate+seal+PR). `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`).
+- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lesson+gate+seal+PR); rama con ID de Multica (`Refs #<gh>`).
 - Harness: `chore/<n>-harness-<slug>` (PM), PPC (`harness-probe`→`harness-compose --task <ISSUE>`; no hand-edit), `harness-authorized` (`Fresias`; push revokes).
 - UTF-8 no BOM; PS: no backticks/`Set-Content` (Write/Edit).
 
@@ -79,7 +79,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 # Multica CLI Guidance
 
 - **CLI (`harness-tools` skill):** Use `multica-ctx.mjs` / `multica-post.mjs`; `--limit <=15`, `--project` on search, no `2>&1` with JSON.
-- **Multi-stage:** Use `sub-issue.md.tmpl` and `--pr-auto-complete off` for multi-stage issues.
+- **multi-stage:** `sub-issue.md.tmpl` (escenario trampa) + `--pr-auto-complete off`.
 - **Native queue:** Hand off once (native queue); no repeated mentions, sleeps, or polls; condition wakeups only.
 - **Terminal states:** Max 2 retries → `blocked`; no-action wakeups end without comment.
 

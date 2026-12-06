@@ -6,7 +6,8 @@
 //     <home>/.claude/hooks/harness-kit/: the dispatcher runs THAT guard and then keeps it equal to origin/main
 //     on its own (shared/kit.mjs syncKit), so run install.mjs from main once
 //   - adds PreToolUse/PostToolUse/PostToolUseFailure hooks (Bash|PowerShell|Read|Grep|Glob|Write|Edit|NotebookEdit|Skill) and
-//     SessionStart (startup|clear|compact: harness-context as additionalContext, L-003 #6) to <home>/.claude/settings.json
+//     SessionStart (startup|clear|compact: harness-context as additionalContext, L-003 #6) and Stop/TaskCompleted
+//     (related specs, exit 2 blocks: GOZS-1162) to <home>/.claude/settings.json
 //   - --check: exit 1 if not installed or out of date (no writes)
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -29,9 +30,12 @@ const MATCHERS = {
   PostToolUse: ALL_TOOLS,
   PostToolUseFailure: ALL_TOOLS,
   SessionStart: "startup|clear|compact",
+  // GOZS-1162: related specs before ending (matcher ignored by these events).
+  Stop: "",
+  TaskCompleted: "",
 };
 // SessionStart runs harness-context (git/Multica/gh): its own timeout, above the dispatcher's internal 20 s.
-const TIMEOUTS = { SessionStart: 30 };
+const TIMEOUTS = { SessionStart: 30, Stop: 300, TaskCompleted: 300 };
 
 const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
 const kitDir = path.resolve(here, "..", "..", "..");
