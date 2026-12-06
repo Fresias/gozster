@@ -167,7 +167,6 @@ export function calcularKpiAnualIngresos(
     anio = new Date().getFullYear();
   }
 
-  // Inicializar los 12 meses (enero a diciembre)
   const meses: MesKpiIngreso[] = MESES_CALENDARIO.map((m) => ({
     mesNumero: m.numero,
     mesClave: m.clave,

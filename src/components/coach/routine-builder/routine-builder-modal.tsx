@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/superseries";
+import { coincideBusquedaEjercicio } from "@/lib/buscar-ejercicio";
+import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
@@ -914,13 +916,8 @@ export function RoutineBuilderModal({
   };
   guardarRef.current = handleSaveToSupabase;
 
-  const normalizar = (s: string) =>
-    s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-  const termino = normalizar(catalogSearch.trim());
-  const filteredCatalog = catalogoEjercicios.filter(
-    (e) =>
-      normalizar(e.nombre).includes(termino) ||
-      e.musculos_principales.some((m) => normalizar(m).includes(termino))
+  const filteredCatalog = catalogoEjercicios.filter((e) =>
+    coincideBusquedaEjercicio(e, catalogSearch)
   );
 
   if (viewMode === "tablero") {
@@ -1752,36 +1749,12 @@ export function RoutineBuilderModal({
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               />
 
-              <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
-                {filteredCatalog.map((ej) => (
-                  <div
-                    key={ej.id}
-                    className="flex items-center justify-between p-2 rounded-lg border border-border/50 bg-secondary/10 hover:bg-secondary/30 transition-colors"
-                  >
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewEjercicio({ data: ej, catalogo: ej })}
-                        aria-label={`Ver técnica de ${ej.nombre}`}
-                        className="font-bold text-xs text-foreground block text-left hover:underline cursor-pointer"
-                        data-testid={`catalog-preview-${ej.id}`}
-                      >
-                        🎬 {ej.nombre}
-                      </button>
-                      <span className="text-[10px] text-muted-foreground">
-                        {ej.musculos_principales.join(", ")}
-                      </span>
-                    </div>
-                    <Button
-                      size="sm"
-                      className="h-7 text-xs font-semibold"
-                      onClick={() => handleAddExerciseToCurrentDay(ej)}
-                    >
-                      + Agregar
-                    </Button>
-                  </div>
-                ))}
-              </div>
+              <CatalogoEjerciciosLista
+                ejercicios={filteredCatalog}
+                busqueda={catalogSearch}
+                onPreview={(ej) => setPreviewEjercicio({ data: ej, catalogo: ej })}
+                onAgregar={handleAddExerciseToCurrentDay}
+              />
             </div>
           </div>
         )}

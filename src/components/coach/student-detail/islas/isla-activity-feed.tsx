@@ -130,7 +130,6 @@ export function IslaActivityFeed({
     }));
   };
 
-  // Agrupación por fecha
   const groups = React.useMemo(() => {
     const ordenGrupos: ("HOY" | "AYER" | "ESTA SEMANA" | "ANTERIORES")[] = [
       "HOY",

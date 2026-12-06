@@ -198,7 +198,6 @@ export function calculateEffectiveVolume(
   }[],
 ): number {
   return sets.reduce((acc, s) => {
-    // Si completada está definida y es false, ignorar
     if (s.completada === false) return acc;
     // Excluir series de calentamiento
     const type = (s.set_type || 'NORMAL').toUpperCase();

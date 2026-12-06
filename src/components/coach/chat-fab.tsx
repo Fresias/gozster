@@ -55,13 +55,11 @@ export function ChatFab({
   const studioLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
   const isLive = isLiveMode || studioLiveDatabase;
 
-  // Filtros del Inbox
   const [activeFilter, setActiveFilter] = React.useState<ChatFilterType>("TODOS");
 
   // Modo directo: si se invocó con alumno explícito (ej. openChatForAlumno o ficha)
   const isDirectMode = Boolean(alumno);
 
-  // Vista activa: "inbox" o "chat"
   const [viewMode, setViewMode] = React.useState<"inbox" | "chat">(
     alumno ? "chat" : "inbox",
   );
@@ -112,7 +110,6 @@ export function ChatFab({
   const [transferSuccessMsg, setTransferSuccessMsg] = React.useState<string | null>(null);
   const [transferErrorMsg, setTransferErrorMsg] = React.useState<string | null>(null);
 
-  // Conversación activa
   const conversation = currentAlumnoId
     ? getConversation(currentAlumnoId, currentAlumno?.nombre_completo)
     : null;
@@ -146,7 +143,6 @@ export function ChatFab({
   // Lista unificada de alumnos para el Inbox (siempre desde el store, sin fallback sintético)
   const allAlumnos = React.useMemo(() => studioAlumnos, [studioAlumnos]);
 
-  // Conversaciones procesadas para el Inbox
   const inboxItems = React.useMemo(() => {
     const map = new Map<
       string,
@@ -193,7 +189,6 @@ export function ChatFab({
 
     let list = Array.from(map.values());
 
-    // Filtro por buscador
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter(
@@ -204,7 +199,6 @@ export function ChatFab({
       );
     }
 
-    // Filtro por pestaña
     if (activeFilter === "NUEVOS") {
       list = list.filter((item) => item.unread > 0);
     } else if (activeFilter === "PENDIENTES") {

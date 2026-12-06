@@ -43,7 +43,6 @@ export function DropdownMenu({
       }
       onOpenChange?.(next);
       if (!next && triggerRef.current) {
-        // Return focus to trigger when closed
         triggerRef.current.focus();
       }
     },

@@ -349,7 +349,6 @@ export function generarContratoMiniDashboard(
     const diaNombre = obtenerNombreDiaRutina(sesion.dia_id, dias);
     const fechaLegible = formatearFechaSesion(sesion.fecha, false);
 
-    // Agrupar series de esta sesión por ejercicio
     const grupos = agruparSeriesPorEjercicio(series);
 
     for (const ejGrupo of grupos) {

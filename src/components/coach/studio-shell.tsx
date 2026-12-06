@@ -256,7 +256,6 @@ export function StudioShell({
     }
   };
 
-  // Título de la sección activa
   const sectionTitle = React.useMemo(() => {
     if (isStudioActive) return "Inicio";
     if (isRutinasActive) return "Rutinas";

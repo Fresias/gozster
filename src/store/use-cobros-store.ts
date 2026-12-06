@@ -538,7 +538,6 @@ export const useCobrosStore = create<CobrosState>()(
           notas,
         };
 
-        // Actualización en memoria y estado local
         const cobrosActualizados = get().cobros.map((c) => {
           if (c.id === item.id) {
             return {

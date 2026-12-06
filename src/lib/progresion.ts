@@ -294,7 +294,6 @@ export function calcularProgresion(
     return resultadoVacio;
   }
 
-  // Determinar límites de la ventana
   const maxTimestamp = opciones?.fechaReferencia
     ? new Date(opciones.fechaReferencia).getTime()
     : Math.max(...todasSeries.map((s) => s.timestamp));
