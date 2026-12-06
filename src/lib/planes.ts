@@ -26,7 +26,7 @@ export function getHoyFechaString(): string {
 }
 
 export function getMananaFechaString(): string {
-  const [y, m, d] = getHoyFechaString().split("-").map(Number);
+  const [y = 0, m = 1, d = 1] = getHoyFechaString().split("-").map(Number);
   // Aritmética de calendario en UTC puro: no depende de la zona ni de DST.
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
