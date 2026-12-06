@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// ============================================================================
 // GOZS · Respaldo recuperable verificado (ADR-005, issue #64)
 //
 //   node scripts/backup-restore-gozs.mjs export  <snapshot.json>
@@ -17,7 +16,6 @@
 //
 // perfiles.id referencia auth.users: los usuarios de Auth deben existir en el
 // proyecto destino antes de restaurar (el respaldo de Auth lo hace Supabase).
-// ============================================================================
 
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -254,9 +252,7 @@ export async function verificarRestauracion(fuente, snapshot) {
   return { ok: errores.length === 0, errores };
 }
 
-// ============================================================================
 // Adaptador Supabase (service_role) y CLI
-// ============================================================================
 
 const TABLA_INEXISTENTE = new Set(["42P01", "PGRST205"]);
 

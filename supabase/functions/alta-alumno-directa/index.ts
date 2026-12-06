@@ -1,4 +1,3 @@
-// ============================================================================
 // GOZSter Edge Function: alta-alumno-directa (GitHub Issue #55)
 // El entrenador da de alta a un alumno con una contraseña temporal segura; el
 // alumno debe cambiarla en su primer inicio de sesión (perfiles.debe_cambiar_password).
@@ -10,7 +9,6 @@
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos),
 // GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN), RESEND_API_KEY + GOZSTER_EMAIL_FROM (opcionales: sin
 // ellos no se envía email y el entrenador comparte las credenciales).
-// ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parsearOrigenesPermitidos } from "../_shared/cors.ts";

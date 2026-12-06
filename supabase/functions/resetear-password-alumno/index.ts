@@ -1,4 +1,3 @@
-// ============================================================================
 // GOZSter Edge Function: resetear-password-alumno (GOZS-692)
 // El coach asignado (o un admin) resetea la contraseña de un alumno: se genera
 // una clave temporal y el alumno queda obligado a cambiarla en el próximo login
@@ -9,7 +8,6 @@
 // 200 { alumno_id, password_temporal, mensaje } | 400 | 401 | 403 | 404 | 500 | 502
 //
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos), GOZSTER_ALLOWED_ORIGINS (o GOZSTER_ALLOWED_ORIGIN).
-// ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parsearOrigenesPermitidos } from "../_shared/cors.ts";

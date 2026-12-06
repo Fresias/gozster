@@ -1,8 +1,6 @@
-// ============================================================================
 // GOZSter: lógica de la Edge Function enviar-push (GOZS-714, PL-1)
 // Vacía push_cola: un push por destinatario con sus suscripciones. Sin imports:
 // la usan index.ts (Deno) y Vitest (Node) con dependencias inyectadas.
-// ============================================================================
 
 export type PushTipo = "MENSAJE_CHAT" | "SESION_COMPLETADA" | "ALERTA_DOLOR" | "RECORD_1RM";
 

@@ -1,4 +1,3 @@
-// ============================================================================
 // GOZSter Edge Function: enviar-push (GOZS-714, PL-1)
 // Procesa push_cola y envía Web Push con push_suscripciones. La invoca pg_cron
 // cada minuto (ver migración 20261123040000).
@@ -8,7 +7,6 @@
 //
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (automáticos),
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:...).
-// ============================================================================
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3";

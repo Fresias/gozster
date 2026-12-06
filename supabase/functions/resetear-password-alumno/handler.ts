@@ -1,8 +1,6 @@
-// ============================================================================
 // GOZSter: lógica de la Edge Function resetear-password-alumno (GOZS-692)
 // Solo imports relativos sin dependencias: la usan index.ts (Deno) y los tests
 // de Vitest (Node) con dependencias inyectadas. Mismo patrón que alta-alumno-directa.
-// ============================================================================
 
 import { corsHeaders } from "../_shared/cors.ts";
 

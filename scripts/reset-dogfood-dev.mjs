@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// ============================================================================
 // GOZS · Reset seguro e idempotente de datos dogfood-* en gozster-dev (GOZS-1085, Refs #815)
 //
 //   node scripts/reset-dogfood-dev.mjs [--execute] [--project-ref <ref>] [--coach-email <email>]
@@ -21,7 +20,6 @@
 //   alumno real por alumno_id).
 // - Con --execute borra en orden topológico (hijos antes que padres) y elimina a
 //   los alumnos en auth.users vía Admin API. Re-ejecutarlo termina en 0 filas.
-// ============================================================================
 
 import { pathToFileURL } from "node:url";
 

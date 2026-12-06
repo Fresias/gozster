@@ -1,8 +1,6 @@
-// ============================================================================
 // GOZSter: lógica de la Edge Function alta-alumno-directa (GitHub Issue #55)
 // Solo imports relativos sin dependencias: la usan index.ts (Deno) y los tests
 // de Vitest (Node) con dependencias inyectadas.
-// ============================================================================
 
 import { corsHeaders } from "../_shared/cors.ts";
 

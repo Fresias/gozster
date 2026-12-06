@@ -1,8 +1,6 @@
-// ============================================================================
 // GOZSter: CORS compartido de las Edge Functions de alumnos (GOZS-1086, Refs #816)
 // Allowlist EXACTA de orígenes, sin comodines. Sin imports: la usan index.ts
 // (Deno) y los tests de Vitest (Node).
-// ============================================================================
 
 export const ORIGEN_PRODUCCION = "https://gozster.vercel.app";
 
