@@ -134,7 +134,7 @@ describe("GOZS-795 A4: Corpus de regresión del guard — Heredocs y latencia", 
       fn();
       return performance.now() - t0;
     };
-    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? Number.NaN;
     it.each([
       ["palabra sin espacios", 2.6, `gh api repos/o/r/issues/1/comments -f body=${big}`],
       ["literal entre comillas", 1.6, `gh api repos/o/r/issues/1/comments -f body='${big}'`],
