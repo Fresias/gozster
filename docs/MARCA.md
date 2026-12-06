@@ -67,52 +67,50 @@ Tras el review UX/UI (GOZS-368, `08-fidelidad-visual.md §2` y `09-respuesta-pm.
   - **Paleta:** Neutros zinc con fondo y tarjetas en el mismo blanco (`#FFFFFF` / `--background: 0 0% 100%`), bordes `#E4E4E7` (`--border: 240 5.9% 90%`), sidebar `#FAFAFA` (`--sidebar: 0 0% 98%`) y **primario negro zinc `#18181B`** (`--primary: 240 5.9% 10%`, texto `#FAFAFA`). En `.dark`, fondo `#09090B` (`240 10% 3.9%`) y primario `#FAFAFA` (`0 0% 98%`).
   - **Isotipo / Logo de Coach Studio:** Cuadrado negro `"G"` de `32×32 px` (`size-8 rounded-lg bg-primary text-primary-foreground`, `"G"` en `14/700`) acompañado de `"GOZSter"` (`14/600`) y `"Coach Studio"` (`12 px text-muted-foreground`), sin `"Studio"` en azul.
 - **Athlete App y Landing Pública (`.theme-athlete`):**
-  - Envuelven su contenedor raíz en `.theme-athlete`, que redefine `--primary: 221 83% 53%` (Azul Atlántico `#2563EB`), `--primary-foreground: 210 40% 98%` y `--ring: 221 83% 53%` en modo claro, y `--primary: 199 89% 48%` (Cian `#38BDF8`) en `.dark .theme-athlete`.
+  - Envuelven su contenedor raíz en `.theme-athlete`, que redefine `--primary: 221 83% 53%` (Azul Atlántico `#2563EB`), `--primary-foreground: 210 40% 98%` y `--ring: 221 83% 53%` en modo claro, y `--primary: 199 89% 48%` (Cian, ≈ `#0DA2E7`) en `.dark .theme-athlete`.
 
 ### 4.1 Principios del Sistema Bimodal
 
-1. **Modo Día Suave (Light Mode / Studio Calm):**
-   - **Propósito:** Diseñado para entrenadores que pasan horas frente a monitores de escritorio planificando semanas de entrenamiento, así como para atletas entrenando en exteriores o gimnasios con iluminación natural.
-   - **Superficies:** Fondo off-white cálido (`#F8FAFC`), tarjetas en blanco puro (`#FFFFFF`) y bordes nítidos ultra-suaves (`#E2E8F0`). Elimina el blanco "hospital" que fatiga la vista.
-   - **Tipografía:** Grafito profundo (`#0F172A` / Slate 900), evitando el negro puro (`#000000`) para una lectura tipográfica editorial y descansada.
-   - **Acento:** Azul Atlántico (`#2563EB` / Blue 600), que evoca precisión técnica, sobriedad y profesionalismo deportivo.
+Fuente de verdad de los valores: `src/app/globals.css` (detalle en `docs/DESIGN_SYSTEM.md` §2). La base es **Zinc de shadcn/ui**; no se usa Slate en ningún modo.
 
-2. **Modo Noche Pulido (Refined Dark Mode / Athletic Night):**
-   - **Propósito:** Optimizado para la Athlete App en sótanos y sesiones nocturnas, y para coaches en salas de baja luminosidad.
-   - **Superficies:** Sustituye el negro abisal (`#080A0D`) por un carbón grafito azulado elegante (`#0F172A` / Slate 900) y tarjetas elevadas en azul pizarra (`#1E293B` / Slate 800) con bordes translúcidos de baja tensión (`rgba(255, 255, 255, 0.08)`).
-   - **Tipografía:** Tiza suave (`#F8FAFC`) con soporte en gris frío (`#94A3B8`).
-   - **Acento:** Cian Suave (`#38BDF8` / Sky 400), técnico, aerodinámico y con excelente ratio de contraste (8.2:1) sin la estridencia visual del amarillo forjado anterior.
+1. **Modo Día (Light):**
+   - **Propósito:** Coaches que pasan horas planificando en monitores de escritorio, y atletas en gimnasios con luz natural.
+   - **Coach Studio:** fondo y tarjetas en el mismo blanco (`#FFFFFF`), lienzo/sidebar `#FAFAFA`, bordes `#E4E4E7`, texto `#09090B` y secundario `#52525B`. Primario negro zinc `#18181B`.
+   - **Athlete App y landing (`.theme-athlete`):** mismo Zinc, fondo `#FAFAFA` y primario Azul Atlántico (`#2563EB`, texto `#F8FAFC`).
+
+2. **Modo Noche (Dark):**
+   - **Propósito:** Athlete App en sótanos y sesiones nocturnas, y coaches en salas de baja luminosidad.
+   - **Coach Studio:** fondo y tarjetas `#09090B`, bordes y bloques `#27272A`, texto `#FAFAFA` y secundario `#A1A1AA`. Primario blanco `#FAFAFA`.
+   - **Athlete App y landing (`.dark .theme-athlete`):** fondo `#09090B`, tarjetas un nivel arriba (`#111113`) y primario cian (`hsl(199 89% 48%)` ≈ `#0DA2E7`, texto `#18181B`).
 
 ```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                        GOZSTER MATRIZ CROMÁTICA BIMODAL                                │
-├──────────────────────┬──────────────────────┬──────────────────────┬───────────────────┤
-│ Token Semántico      │ MODO DÍA SUAVE (Hex) │ MODO NOCHE PULIDO(Hex│ Función y Rol     │
+┌──────────────────────┬──────────────────────┬──────────────────────┬───────────────────┐
+│ Token Semántico      │ DÍA (Hex)            │ NOCHE (Hex)          │ Función y Rol     │
 ├──────────────────────┼──────────────────────┼──────────────────────┼───────────────────┤
-│ --background         │ #F8FAFC (Slate 50)   │ #0F172A (Slate 900)  │ Lienzo base       │
-│ --card / --surface   │ #FFFFFF (Pure White) │ #1E293B (Slate 800)  │ Tarjetas/módulos  │
-│ --surface-container  │ #F1F5F9 (Slate 100)  │ #243247 (Slate 750)  │ Bloques internos  │
-│ --surface-elevated   │ #FFFFFF + Shadow     │ #334155 (Slate 700)  │ Popovers/modales  │
-│ --border             │ #E2E8F0 (Slate 200)  │ rgba(255,255,255,0.08│ Separadores finos │
-│ --foreground         │ #0F172A (Slate 900)  │ #F8FAFC (Slate 50)   │ Lectura principal │
-│ --muted-foreground   │ #64748B (Slate 500)  │ #94A3B8 (Slate 400)  │ Etiquetas y notas │
+│ --background / card  │ #FFFFFF              │ #09090B              │ Lienzo y tarjetas │
+│ --sidebar            │ #FAFAFA              │ #111113              │ Lienzo del Studio │
+│ --surface-container  │ #E4E4E7              │ #27272A              │ Bloques internos  │
+│ --border             │ #E4E4E7              │ #27272A              │ Separadores       │
+│ --foreground         │ #09090B              │ #FAFAFA              │ Lectura principal │
+│ --muted-foreground   │ #52525B              │ #A1A1AA              │ Etiquetas y notas │
 ├──────────────────────┼──────────────────────┼──────────────────────┼───────────────────┤
-│ --primary            │ #2563EB (Azul Atl.)  │ #38BDF8 (Cian Suave) │ Foco, CTA, Timer  │
-│ --primary-foreground │ #FFFFFF (Pure White) │ #0F172A (Slate 900)  │ Texto sobre CTA   │
-│ --success (Series)   │ #10B981 (Esmeralda)  │ #34D399 (Esmeralda L)│ Series OK / Cuota │
-│ --warning (Alertas)  │ #F59E0B (Ámbar)      │ #FBBF24 (Ámbar L)    │ Pagos pendientes  │
-│ --destructive (Fallo)│ #EF4444 (Rosa/Rojo)  │ #F87171 (Rojo Suave) │ Dolor / Sin plan  │
-│ --info (Técnica/RPE) │ #3B82F6 (Azul Vivo)  │ #60A5FA (Azul Claro) │ Videos y notas    │
+│ --primary (Studio)   │ #18181B              │ #FAFAFA              │ CTA, chip activo  │
+│ --primary (.athlete) │ #2563EB (Azul Atl.)  │ ≈#0DA2E7 (Cian)      │ Foco, CTA, Timer  │
+│ --success (Series)   │ #16A34A              │ #34D399              │ Series OK / Cuota │
+│ --warning (Alertas)  │ #D97706              │ #FBBF24              │ Pagos pendientes  │
+│ --destructive (Fallo)│ #DC2626              │ #DC2626              │ Dolor / Sin plan  │
 └──────────────────────┴──────────────────────┴──────────────────────┴───────────────────┘
 ```
 
-### 4.2 Justificación Funcional de los Colores Bimodales
+En `.theme-athlete` (día) el fondo es `#FAFAFA`; en `.dark .theme-athlete` las tarjetas suben a `#111113`. El resto de los tokens se hereda.
 
-- **Azul Atlántico (`#2563EB`) & Cian Suave (`#38BDF8`):** Representan el rigor analítico del software de ingeniería y biomecánica deportiva. En modo claro, el azul 600 aporta presencia y peso institucional sin fatiga; en modo oscuro, el cian 400 brilla con sutileza matemática y nitidez extrema sin quemar la pupila.
-- **Esmeralda (`#10B981` / `#34D399`):** Validación dopaminérgica instantánea de series logradas y estado de atleta al día. A diferencia de un verde lima flúo, la esmeralda equilibra calidez y vigor atlético.
-- **Ámbar Cálido (`#F59E0B` / `#FBBF24`):** Diseñado para alertar sin provocar pánico: cuotas en vencimiento próximo, 1RM provisorio y advertencias de volumen.
-- **Rosa / Rojo Suave (`#EF4444` / `#F87171`):** Indicador quirúrgico para dolor articular, fallos técnicos y alumnos sin plan de entrenamiento. Elimina el rojo chillón agresivo previo.
-- **Superficies Slate (`#0F172A`, `#1E293B`, `#F8FAFC`, `#FFFFFF`):** Base de temperatura de color neutra-fría que previene la sensación de "software sucio" o amarillento.
+### 4.2 Justificación Funcional de los Colores
+
+- **Azul Atlántico (`#2563EB`) y Cian (noche):** acento de la Athlete App y la landing: rigor analítico, presencia sin fatiga de día y nitidez sin estridencia de noche. Coach Studio no lo usa como primario.
+- **Verde (`#16A34A` / `#34D399`):** validación instantánea de series logradas y atleta al día.
+- **Ámbar (`#D97706` / `#FBBF24`):** alerta sin pánico: cuotas por vencer, 1RM provisorio, advertencias de volumen.
+- **Rojo (`#DC2626`):** dolor articular, fallos técnicos y alumnos sin plan.
+- **Superficies Zinc (`#09090B`, `#18181B`, `#27272A`, `#E4E4E7`, `#FAFAFA`, `#FFFFFF`):** neutros sin tinte azulado, coherentes con shadcn/ui y con el primario negro del Studio.
 
 ---
 
