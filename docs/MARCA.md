@@ -99,7 +99,7 @@ Fuente de verdad de los valores: `src/app/globals.css` (detalle en `docs/DESIGN_
 │ --primary (Studio)   │ #18181B              │ #FAFAFA              │ CTA, chip activo  │
 │ --primary (.athlete) │ #2563EB (Azul Atl.)  │ ≈#0DA2E7 (Cian)      │ Foco, CTA, Timer  │
 │ --success (Series)   │ #16A34A              │ #34D399              │ Series OK / Cuota │
-│ --warning (Alertas)  │ #D97706              │ #FBBF24              │ Pagos pendientes  │
+│ --warning (Alertas)  │ #D97706              │ #E7B008              │ Pagos pendientes  │
 │ --destructive (Fallo)│ #DC2626              │ #DC2626              │ Dolor / Sin plan  │
 └──────────────────────┴──────────────────────┴──────────────────────┴───────────────────┘
 ```
@@ -110,7 +110,7 @@ En `.theme-athlete` (día) el fondo es `#FAFAFA`; en `.dark .theme-athlete` las 
 
 - **Azul Atlántico (`#2563EB`) y Cian (noche):** acento de la Athlete App y la landing: rigor analítico, presencia sin fatiga de día y nitidez sin estridencia de noche. Coach Studio no lo usa como primario.
 - **Verde (`#16A34A` / `#34D399`):** validación instantánea de series logradas y atleta al día.
-- **Ámbar (`#D97706` / `#FBBF24`):** alerta sin pánico: cuotas por vencer, 1RM provisorio, advertencias de volumen.
+- **Ámbar (`#D97706` / `#E7B008`):** alerta sin pánico: cuotas por vencer, 1RM provisorio, advertencias de volumen.
 - **Rojo (`#DC2626`):** dolor articular, fallos técnicos y alumnos sin plan.
 - **Superficies Zinc (`#09090B`, `#18181B`, `#27272A`, `#E4E4E7`, `#FAFAFA`, `#FFFFFF`):** neutros sin tinte azulado, coherentes con shadcn/ui y con el primario negro del Studio.
 

@@ -91,8 +91,12 @@ Estados suaves (badges y alertas): `--success-soft` `138 76% 97%` / fg `143 64% 
 | `--ring` | `240 4.9% 83.9%` | `#D4D4D8` | Foco |
 | `--sidebar` | `240 5.9% 7%` | `#111113` | Lienzo del Studio |
 | `--success` | `158 64% 52%` | `#34D399` | Series logradas |
-| `--warning` | `45 93% 47%` | `#FBBF24` | Alertas |
+| `--warning` | `45 93% 47%` | `#E7B008` | Alertas |
 | `--destructive` | `0 72% 51%` | `#DC2626` | Fallo (mismo valor que día) |
+| `--success-foreground` / `--warning-foreground` | `240 10% 3.9%` | `#09090B` | Texto sobre sólidos success/warning (en `:root` es `#FFFFFF`) |
+| `--destructive-foreground` | `0 0% 100%` | `#FFFFFF` | Texto sobre destructive |
+| `--popover` / `--popover-foreground` | `240 10% 3.9%` / `0 0% 98%` | `#09090B` / `#FAFAFA` | Popovers |
+| `--secondary-foreground` / `--accent-foreground` | `0 0% 98%` | `#FAFAFA` | Texto sobre secondary / accent |
 
 Los estados suaves y de actividad tienen valores propios en `.dark`; ver el código.
 
@@ -285,13 +289,13 @@ Ratios recalculados el 2026-12-05 con los valores reales de `globals.css` (fórm
 | **Metadatos** (`subtle-foreground`, solo 12 px sobre blanco) | `#71717A` sobre `#FFFFFF` | **4.8:1** | `#A1A1AA` sobre `#09090B` | **7.8:1** | AA día, AAA noche |
 | **Primario Coach Studio** | `#FAFAFA` sobre `#18181B` | **17.0:1** | `#18181B` sobre `#FAFAFA` | **17.0:1** | AAA |
 | **Primario Athlete** (botón) | `#F8FAFC` sobre `#2563EB` | **4.9:1** | `#18181B` sobre `#0DA2E7` | **6.2:1** | AA (ambos; no AAA) |
-| **Primario Athlete como texto/cifra de acento** | `#2563EB` sobre `#FFFFFF` / `#FAFAFA` | **5.2:1** / **5.0:1** | `#0DA2E7` sobre `#09090B` / `#111113` | **7.0:1** / **6.6:1** | AA día; AAA solo noche sobre `#09090B` (7.0) |
+| **Primario Athlete como texto/cifra de acento** | `#2563EB` sobre `#FFFFFF` / `#FAFAFA` | **5.2:1** / **5.0:1** | `#0DA2E7` sobre `#09090B` / `#111113` | **6.95:1** / **6.6:1** | AA día y noche (6.95:1 no alcanza AAA 7:1) |
 | **Cifras métricas** (peso/reps/timer, `foreground`) | `#09090B` sobre `#FFFFFF` | **19.9:1** | `#FAFAFA` sobre `#111113` | **18.1:1** | AAA |
 | **Success suave** (`success-soft-foreground`) | `#166534` sobre `#F0FDF4` | **6.9:1** | `#96E8CA` sobre `#0A291E` | **10.9:1** | AA día, AAA noche |
 | **Warning suave** | `#B35309` sobre `#FFFBEB` | **4.9:1** | no verificado | — | AA día |
 | **Danger suave** | `#BA1C1C` sobre `#FEF2F2` | **5.8:1** | `#F7A1A1` sobre `#2F0E0E` | **8.9:1** | AA día, AAA noche |
-| **Sólido success con texto blanco** | `#FFFFFF` sobre `#16A34A` | **3.3:1** | `#09090B` sobre `#34D399` | **10.4:1** | ⚠ Día **no pasa AA** para texto normal (solo ≥ 24 px / 18.66 px bold o iconos); noche AAA |
-| **Sólido warning con texto blanco** | `#FFFFFF` sobre `#D97706` | **3.2:1** | `#09090B` sobre `#FBBF24` | **10.1:1** | ⚠ Día **no pasa AA** para texto normal; noche AAA |
+| **Sólido success** (día: texto blanco; noche: texto `#09090B`) | `#FFFFFF` sobre `#16A34A` | **3.3:1** | `#09090B` sobre `#34D399` | **10.4:1** | ⚠ Día **no pasa AA** para texto normal (solo ≥ 24 px / 18.66 px bold o iconos); noche AAA |
+| **Sólido warning** (día: texto blanco; noche: texto `#09090B`) | `#FFFFFF` sobre `#D97706` | **3.2:1** | `#09090B` sobre `#E7B008` | **10.1:1** | ⚠ Día **no pasa AA** para texto normal; noche AAA |
 | **Sólido destructive** | `#FFFFFF` sobre `#DC2626` | **4.8:1** | `#DC2626` como texto sobre `#09090B` | **4.2:1** | AA con texto blanco; `#DC2626` como texto/icono sobre `#09090B` **no pasa AA** (4.2:1) |
 
 **Filas sin verificar:** estados suaves de warning en noche, tokens `--act-*` y `--neutral-soft` en noche. Los hex son el HSL real convertido; pueden diferir en 1 unidad de los comentarios del CSS por redondeo.
