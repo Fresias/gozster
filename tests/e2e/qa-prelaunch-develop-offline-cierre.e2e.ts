@@ -76,13 +76,17 @@ async function preparar(page: Page, tema: Tema) {
 }
 
 /** Entra a la rutina, completa 1 serie y deja el botón de terminar visible. */
-async function hastaTerminar(page: Page) {
+async function hastaTerminar(page: Page, opts: { offlineAntesDeSerie?: boolean } = {}) {
   await page.goto("/athlete");
   await expect(page.getByTestId("empezar-dia-btn")).toBeVisible({ timeout: 25_000 });
   await page.getByTestId("empezar-dia-btn").click();
   await expect(page.getByTestId("live-workout-container")).toBeVisible({ timeout: 15_000 });
   await page.getByTestId(`exercise-select-btn-${EJ_SQ}`).click();
   await expect(page.getByTestId("registrar-serie-btn")).toBeVisible({ timeout: 15_000 });
+  if (opts.offlineAntesDeSerie) {
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  }
   await page.getByTestId("registrar-serie-btn").click();
   const omitir = page.getByRole("button", { name: "Omitir" });
   if (await omitir.isVisible().catch(() => false)) await omitir.click();
@@ -143,14 +147,33 @@ for (const tema of ["light", "dark"] as const) {
       await expect(chip(page)).toHaveAttribute("data-estado", "lista", { timeout: 10_000 });
       await expect(chip(page)).toContainText("Guardada y sincronizada");
 
+      // GOZS-1108 (PR #853) + GH #775 (#778/#779): registrar una serie online dispara un flush
+      // diferido (50 ms) como EN_CURSO; el cierre envía exactamente 1 escritura COMPLETADA sobre el mismo id.
       const l = await llamadas(page);
       const ses = escribe(l, "registro_sesiones");
-      expect(ses.length, "una sola escritura de sesión").toBe(1);
-      expect(ses[0]!.body).toMatchObject({ estado: "COMPLETADA" });
-      expect((ses[0]!.body as Fila).finalizada_at, "finalizada_at presente").toBeTruthy();
+      const completadas = ses.filter((c) => (c.body as Fila).estado === "COMPLETADA");
+      expect(completadas, "una sola escritura de cierre COMPLETADA").toHaveLength(1);
+      expect((completadas[0]!.body as Fila).finalizada_at, "finalizada_at presente").toBeTruthy();
+      const sesionId = (completadas[0]!.body as Fila).id as string;
+      expect(
+        ses.every(
+          (c) =>
+            (c.body as Fila).id === sesionId &&
+            ((c.body as Fila).estado === "EN_CURSO" || (c.body as Fila).estado === "COMPLETADA"),
+        ),
+        "solo escrituras EN_CURSO/COMPLETADA de la misma sesión",
+      ).toBe(true);
+      expect(ses.length, "a lo sumo 1 EN_CURSO previo + 1 COMPLETADA").toBeLessThanOrEqual(2);
+
       const series = escribe(l, "registro_series");
-      expect(series.length, "series en un solo lote").toBe(1);
-      expect(Array.isArray(series[0]!.body) && (series[0]!.body as unknown[]).length).toBeGreaterThanOrEqual(1);
+      expect(series.length).toBeGreaterThanOrEqual(1);
+      const ultimoLote = series[series.length - 1]!.body;
+      expect(Array.isArray(ultimoLote) && (ultimoLote as unknown[]).length).toBeGreaterThanOrEqual(1);
+      const guardadas = await sesionesCierre(page);
+      expect(guardadas, "una única fila de sesión en el stub").toHaveLength(1);
+      expect(guardadas[0]).toMatchObject({ id: sesionId, estado: "COMPLETADA" });
+      const seriesStub = (await filasStub(page, "registro_series")).filter((s) => s.sesion_id === sesionId);
+      expect(seriesStub, "una sola serie persistida sin duplicados").toHaveLength(1);
 
       await page.getByTestId("cierre-dia-volver-athlete-btn").click();
       await expect(page.getByTestId("cierre-dia-modal")).toHaveCount(0);
@@ -182,9 +205,9 @@ for (const tema of ["light", "dark"] as const) {
 
     test(`OC-03 · cierre offline real y recuperación al volver online (${tema})`, async ({ page, context }) => {
       await preparar(page, tema);
-      await hastaTerminar(page);
-      await context.setOffline(true);
-      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      // GOZS-1108 (PR #853): con señal las series flushean a los 50 ms como EN_CURSO; para probar
+      // una sesión completa cerrada sin red cortamos la señal antes de registrar la serie.
+      await hastaTerminar(page, { offlineAntesDeSerie: true });
       const t0 = Date.now();
       await page.getByTestId("terminar-entrenamiento-btn").click();
 
@@ -198,13 +221,56 @@ for (const tema of ["light", "dark"] as const) {
       );
       expect(cola.join(""), "la cola persiste en localStorage con eventos pendientes").toContain("pendingEvents");
       expect(await sesionesCierre(page), "nada llegó al stub todavía").toHaveLength(0);
+      expect(escribe(await llamadas(page), "registro_sesiones"), "0 escrituras de sesión sin red").toHaveLength(0);
 
       await context.setOffline(false);
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await expect(chip(page)).toHaveAttribute("data-estado", "lista", { timeout: 20_000 });
       await expect.poll(async () => (await sesionesCierre(page)).length, { timeout: 20_000 }).toBe(1);
       const [nueva] = await sesionesCierre(page);
+      expect(nueva).toMatchObject({ estado: "COMPLETADA" });
+      expect(nueva!.finalizada_at, "finalizada_at presente al drenar").toBeTruthy();
+      const escrituras = escribe(await llamadas(page), "registro_sesiones");
+      expect(escrituras, "drena una sola vez como COMPLETADA al reconectar").toHaveLength(1);
+      expect(escrituras[0]!.body).toMatchObject({ estado: "COMPLETADA" });
       const series = (await filasStub(page, "registro_series")).filter((s) => s.sesion_id === nueva!.id);
+      const claves = series.map((s) => `${s.ejercicio_id}:${s.numero_serie}`);
+      expect(new Set(claves).size, "series sin duplicar").toBe(claves.length);
+      expect(claves.length).toBeGreaterThanOrEqual(1);
+    });
+
+    test(`OC-03b · serie online EN_CURSO (GOZS-1108) + cierre offline y reconexión a COMPLETADA (${tema})`, async ({ page, context }) => {
+      await preparar(page, tema);
+      await hastaTerminar(page);
+      await expect.poll(async () => (await sesionesCierre(page)).length, { timeout: 10_000 }).toBe(1);
+      expect((await sesionesCierre(page))[0]).toMatchObject({ estado: "EN_CURSO" });
+
+      await context.setOffline(true);
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      const t0 = Date.now();
+      await page.getByTestId("terminar-entrenamiento-btn").click();
+
+      await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 5_000 });
+      expect(Date.now() - t0, "sin señal abre sin esperar el tope").toBeLessThan(SOFT_MS);
+      await expect(chip(page)).toHaveAttribute("data-estado", "offline");
+      await expect(chip(page)).toContainText("Guardada en el teléfono");
+      // Mientras está offline el cierre COMPLETADA no llega al servidor: sigue EN_CURSO.
+      expect((await sesionesCierre(page))[0]).toMatchObject({ estado: "EN_CURSO" });
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect(chip(page)).toHaveAttribute("data-estado", "lista", { timeout: 20_000 });
+      await expect
+        .poll(async () => (await sesionesCierre(page))[0]?.estado, { timeout: 20_000 })
+        .toBe("COMPLETADA");
+      const sesiones = await sesionesCierre(page);
+      expect(sesiones, "una única fila de sesión sin duplicar").toHaveLength(1);
+      expect(sesiones[0]!.finalizada_at, "finalizada_at presente tras reconectar").toBeTruthy();
+      const escriturasCompletada = escribe(await llamadas(page), "registro_sesiones").filter(
+        (c) => (c.body as Fila).estado === "COMPLETADA",
+      );
+      expect(escriturasCompletada, "drena una sola escritura COMPLETADA").toHaveLength(1);
+      const series = (await filasStub(page, "registro_series")).filter((s) => s.sesion_id === sesiones[0]!.id);
       const claves = series.map((s) => `${s.ejercicio_id}:${s.numero_serie}`);
       expect(new Set(claves).size, "series sin duplicar").toBe(claves.length);
       expect(claves.length).toBeGreaterThanOrEqual(1);
@@ -217,14 +283,22 @@ for (const tema of ["light", "dark"] as const) {
 
       await expect(page.getByTestId("cierre-dia-modal")).toBeVisible({ timeout: 15_000 });
       await expect(chip(page)).toHaveAttribute("data-estado", "lista", { timeout: 10_000 });
-      expect(escribe(await llamadas(page), "registro_sesiones").length, "un solo guardado de sesión").toBe(1);
+      // GOZS-1108 (PR #853): puede existir 1 escritura EN_CURSO previa al cierre; el doble clic
+      // sobre "Terminar" debe producir exactamente 1 cierre COMPLETADA.
+      const sesAntesReload = escribe(await llamadas(page), "registro_sesiones");
+      const completadasAntes = sesAntesReload.filter((c) => (c.body as Fila).estado === "COMPLETADA");
+      expect(completadasAntes, "un solo guardado de cierre COMPLETADA").toHaveLength(1);
+      expect(sesAntesReload.length, "a lo sumo EN_CURSO + COMPLETADA").toBeLessThanOrEqual(2);
       expect(await sesionesCierre(page)).toHaveLength(1);
 
       await page.reload();
       await expect(page.getByTestId("empezar-dia-btn").or(page.getByTestId("cierre-dia-modal")).first())
         .toBeVisible({ timeout: 25_000 });
       expect(await sesionesCierre(page), "la sesión persiste tras recargar, sin duplicarse").toHaveLength(1);
-      expect(escribe(await llamadas(page), "registro_sesiones").length, "el reload no reenvía la sesión").toBe(1);
+      expect(
+        escribe(await llamadas(page), "registro_sesiones").length,
+        "el reload no reenvía la sesión",
+      ).toBe(sesAntesReload.length);
       await sinPII(page);
     });
 
