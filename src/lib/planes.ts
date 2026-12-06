@@ -11,21 +11,24 @@ export interface PlanMembresiaConVigencia extends PlanMembresia {
 export const AVISO_VIGENCIA_FUTURA =
   "Los aumentos o cambios de precio solo aplican a partir de la fecha de vigencia futura. No alteran pagos ya cobrados ni cuotas vencidas.";
 
+const ZONA_NEGOCIO = "America/Argentina/Buenos_Aires";
+
+const formatoFechaNegocio = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ZONA_NEGOCIO,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Fecha civil (YYYY-MM-DD) en America/Argentina/Buenos_Aires, independiente de la zona del runtime. */
 export function getHoyFechaString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return formatoFechaNegocio.format(new Date());
 }
 
 export function getMananaFechaString(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  const [y = 0, m = 1, d = 1] = getHoyFechaString().split("-").map(Number);
+  // Aritmética de calendario en UTC puro: no depende de la zona ni de DST.
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
 export function esFechaPosteriorAHoy(fechaStr: string, hoyStr?: string): boolean {
