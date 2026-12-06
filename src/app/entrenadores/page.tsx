@@ -30,8 +30,7 @@ import {
   WHATSAPP_COACH,
 } from "@/components/landing/kit";
 
-/* Recorrido por Coach Studio. Las imágenes salen de las pantallas canónicas del producto
-   (docs/ux-ui-review/objetivo/html), con datos de ejemplo. */
+/* Recorrido por Coach Studio. Las imágenes salen de las pantallas canónicas del producto, con datos de ejemplo. */
 const STUDIO_PANTALLAS = [
   {
     id: "studio-hoy",

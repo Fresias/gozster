@@ -180,7 +180,7 @@ export interface Delta {
   signo: SignoDelta;
 }
 
-// 02-pantallas §6 (D-52): delta entre el primer y el último punto. null si hay menos de 2 puntos.
+// Delta entre el primer y el último punto. null si hay menos de 2 puntos.
 // "+10 kg" | "−5 kg" | "+2 reps" | "Igual" (sin "desde {mes}" y sin rojo: es info).
 export function formatearDelta(ej: EjercicioProgreso): Delta | null {
   if (ej.puntos.length < 2) return null;

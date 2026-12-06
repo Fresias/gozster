@@ -137,7 +137,6 @@ interface CoachStudioState {
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
 
-  // Actions
   selectAlumno: (alumnoId: string | null) => void;
   setChatAlumnoId: (alumnoId: string | null) => void;
   setActiveTab: (tab: CoachStudioTab) => void;

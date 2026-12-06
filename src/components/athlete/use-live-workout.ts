@@ -381,7 +381,6 @@ export function useLiveWorkout() {
 
   const [selectedExerciseId, setSelectedExerciseId] = React.useState<string | null>(null);
 
-  // Estado para highlight visual y transición entre ejercicios (GOZS-361)
   const [highlightedExerciseId, setHighlightedExerciseId] = React.useState<string | null>(null);
 
   // Estados del temporizador para ejercicios por tiempo (tipo_medicion === 'TIEMPO', GOZS-361)
@@ -696,7 +695,6 @@ export function useLiveWorkout() {
          (parseInt(currentExercise.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30))
       : 0;
 
-  // Sincronizar temporizador de ejercicio por tiempo al cambiar de ejercicio o de serie (GOZS-361)
   React.useEffect(() => {
     if (currentExercise?.tipo_medicion === "TIEMPO") {
       const t =

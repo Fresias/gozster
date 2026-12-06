@@ -168,6 +168,7 @@ export async function middleware(request: NextRequest) {
       url.searchParams.set("roleMismatch", "1");
       return NextResponse.redirect(url);
     }
+    // Coach Studio exige ENTRENADOR o ADMIN; un ALUMNO se desvía arriba y cualquier otro caso vuelve al login (GOZS-30).
     if (!rol || !COACH_ROLES.includes(rol)) {
       return redirectToLogin(request, "/studio");
     }
