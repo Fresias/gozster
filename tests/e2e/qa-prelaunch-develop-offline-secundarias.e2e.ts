@@ -84,6 +84,7 @@ async function preparar(page: Page, tema: Tema) {
   });
   await page.addInitScript(
     ({ theme, userId, json }) => {
+      if (window.location.origin === "null") return;
       window.localStorage.setItem("gozster-theme", theme);
       if (!window.localStorage.getItem("__e2e_seeded")) {
         window.localStorage.setItem("__e2e_seeded", "1");
@@ -267,9 +268,11 @@ for (const tema of ["light", "dark"] as const) {
       await corregirSerie(page);
       expect(await pendientes(page, "HISTORIAL_SERIE_UPDATED")).toHaveLength(1);
 
-      // Recuperar red del contexto solo para cargar el HTML del reload sin disparar el evento "online" antes de recargar.
+      // Descargar la página aún offline (sin disparar "online" ni pagehide con navigator.onLine=true,
+      // donde un fetch en teardown puede escapar a CDP context.route durante reload) y reabrir con la barrera activa.
+      await page.goto("about:blank");
       await page.context().setOffline(false);
-      await page.reload();
+      await page.goto("/athlete/historial");
       await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 45_000 });
       await expect
         .poll(async () => (await pendientes(page, "HISTORIAL_SERIE_UPDATED")).length, {
