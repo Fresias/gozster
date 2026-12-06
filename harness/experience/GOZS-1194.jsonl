@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1194-1","timestamp":"2026-12-06T09:34:08.904Z","task":"GOZS-1194","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"Limpieza de comentarios: verificar equivalencia con ts printer removeComments y grep de comentarios funcionales; solo borrar ruido inequivoco (separadores/banners).","verified":true,"tags":["studio","ui","athlete","auth","qa"]}
