@@ -10,21 +10,16 @@ export interface AlertProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const alertVariants: Record<AlertVariant, string> = {
   default: "bg-card text-card-foreground border-border/80",
-  destructive:
-    "border-rose-500/35 bg-rose-500/10 text-rose-800 dark:text-rose-200 [&>svg]:text-rose-600 dark:[&>svg]:text-rose-400",
-  warning:
-    "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400",
-  success:
-    "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 [&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400",
-  info:
-    "border-sky-500/35 bg-sky-500/10 text-sky-800 dark:text-sky-200 [&>svg]:text-sky-600 dark:[&>svg]:text-sky-400",
+  destructive: "",
+  warning: "",
+  success: "",
+  info: "",
 };
 
 /**
  * Studio v3 (K12, K0 h): aviso `s-aviso`; sin efecto fuera de `.theme-studio[data-v3]`.
  * `s-aviso--bloque` conserva el flujo en bloque de `AlertTitle` + `AlertDescription`.
- * Las utilidades de color fijo de arriba quedan hasta que el lote L04 actualice las
- * pruebas que las leen; dentro del ámbito ya no se ven.
+ * El color de cada variante lo pone su clase `s-aviso--*` (GOZS-1219 quitó la paleta fija).
  */
 const v3AlertVariants: Record<AlertVariant, string> = {
   default: "",

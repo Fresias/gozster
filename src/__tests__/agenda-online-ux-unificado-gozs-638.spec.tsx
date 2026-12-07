@@ -63,11 +63,11 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
   });
 
   describe("1. Edición unificada con botón Listo, cierre de diálogo + Sheet y persistencia Supabase", () => {
-    it("DialogContent asegura max-h-[90vh] overflow-y-auto y ClassAgenda expone botón 'Listo · Guardar cambios' y cierra modal + Sheet", () => {
+    it("DialogContent asegura scroll propio (s-dialogo--libre) y ClassAgenda expone botón 'Listo · Guardar cambios' y cierra modal + Sheet", () => {
       const dialogSrc = readSource("../components/ui/dialog.tsx");
       const agendaSrc = readSource("../components/coach/class-agenda.tsx");
 
-      expect(dialogSrc).toContain("max-h-[90vh] overflow-y-auto");
+      expect(dialogSrc).toContain("s-dialogo--libre");
       expect(agendaSrc).toContain("Listo · Guardar cambios");
       expect(agendaSrc).toContain("setEditDialogAbierto(false)");
       expect(agendaSrc).toContain("setSheetDetalleAbierto(false)");
@@ -85,7 +85,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(html).toContain('data-testid="edit-class-dialog"');
       expect(html).toContain('data-testid="edit-class-submit"');
       expect(html).toContain("Listo · Guardar cambios");
-      expect(html).toContain("max-h-[90vh] overflow-y-auto");
+      expect(html).toContain("s-dialogo--libre");
     });
 
     it("actualizarClase persiste en Supabase public.clases, emite aviso 'Clase actualizada' y propaga error real si PostgREST falla", async () => {

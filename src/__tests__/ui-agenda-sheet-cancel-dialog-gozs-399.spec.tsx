@@ -63,9 +63,9 @@ describe("GOZS-399: Coach Studio - Vista de Agenda: Sheet Lateral de Clase y DiÃ
         />,
       );
 
-      // 1. Sheet lateral adaptativo (<dialog> con slide-in-from-right)
+      // 1. Sheet lateral adaptativo (<dialog> con el panel v3 s-panel)
       expect(html).toContain('data-testid="class-detail-sheet"');
-      expect(html).toContain("slide-in-from-right");
+      expect(html).toContain("s-panel s-panel--libre");
       expect(html).toContain('id="sheet-detalle-clase-titulo"');
 
       // 2. Contenido del Sheet: disciplina, horario, entrenador a cargo, barra de cupos e inscriptos

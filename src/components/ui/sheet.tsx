@@ -90,10 +90,10 @@ SheetTrigger.displayName = "SheetTrigger";
 export type SheetSide = "top" | "bottom" | "left" | "right";
 
 const sideClasses: Record<SheetSide, string> = {
-  top: "inset-x-0 top-0 border-b shadow-[0_8px_24px_rgb(0_0_0/.08)] animate-in slide-in-from-top duration-300",
-  bottom: "inset-x-0 bottom-0 border-t shadow-[0_-8px_24px_rgb(0_0_0/.08)] animate-in slide-in-from-bottom duration-300",
-  left: "inset-y-0 left-0 h-full w-full max-w-[400px] sm:w-[400px] sm:max-w-[400px] border-r shadow-[8px_0_24px_rgb(0_0_0/.08)] animate-in slide-in-from-left duration-300",
-  right: "inset-y-0 right-0 h-full w-full max-w-[400px] sm:w-[400px] sm:max-w-[400px] border-l shadow-[-8px_0_24px_rgb(0_0_0/.08)] animate-in slide-in-from-right duration-300",
+  top: "inset-x-0 top-0 border-b shadow-[0_8px_24px_rgb(0_0_0/.08)] duration-300",
+  bottom: "inset-x-0 bottom-0 border-t shadow-[0_-8px_24px_rgb(0_0_0/.08)] duration-300",
+  left: "inset-y-0 left-0 h-full w-full max-w-[400px] sm:w-[400px] sm:max-w-[400px] border-r shadow-[8px_0_24px_rgb(0_0_0/.08)] duration-300",
+  right: "inset-y-0 right-0 h-full w-full max-w-[400px] sm:w-[400px] sm:max-w-[400px] border-l shadow-[-8px_0_24px_rgb(0_0_0/.08)] duration-300",
 };
 
 /** Token que dice cuánto dura la salida (M4): mientras tanto el panel sigue montado con `data-saliendo`. */
@@ -224,7 +224,7 @@ export const SheetContent = React.forwardRef<
       onClick={handleBackdropClick}
       data-saliendo={presencia.saliendo || undefined}
       className={cn(
-        "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 bg-black/60 p-0 backdrop-blur-sm text-foreground",
+        "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 p-0 backdrop-blur-sm text-foreground",
         !open && "hidden",
         v3 ? "s-velo s-velo--lado" : "s-velo s-velo--suelto",
       )}

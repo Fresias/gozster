@@ -255,14 +255,14 @@ export const DialogContent = React.forwardRef<
       onClick={handleBackdropClick}
       data-saliendo={presencia.saliendo || undefined}
       className={cn(
-        "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 bg-black/60 p-0 backdrop-blur-sm items-center justify-center overflow-y-auto",
+        "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 p-0 backdrop-blur-sm items-center justify-center overflow-y-auto",
         open ? "flex" : "hidden",
         "s-velo",
       )}
     >
       <div
         className={cn(
-          "relative w-full max-w-lg rounded-xl border border-border bg-background text-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] animate-in fade-in-0 zoom-in-95 duration-200 sm:my-8",
+          "relative w-full max-w-lg rounded-xl border border-border bg-background text-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] duration-200 sm:my-8",
           layout === "free" ? "max-h-[90vh] overflow-y-auto p-6" : "max-h-[90vh] flex flex-col overflow-hidden",
           "s-dialogo",
           layout === "free" && "s-dialogo--libre",
