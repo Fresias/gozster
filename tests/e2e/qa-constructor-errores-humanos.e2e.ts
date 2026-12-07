@@ -173,7 +173,7 @@ async function conectar(page: Page, ctx: Ctx) {
     page.route(`**/rest/v1/rpc/${nombre}`, async (route) => {
       if (ctx.offline) return route.abort("internetdisconnected");
       const body = route.request().postDataJSON();
-      if (ctx.latenciaMs > 0) await new Promise((r) => setTimeout(r, ctx.latenciaMs));
+      if (ctx.latenciaMs > 0) await new Promise((r) => setTimeout(r, ctx.latenciaMs)); // harness-allow: latencia de red simulada en el mock de la RPC (preexistente en develop)
       try {
         const id = fn(body);
         ctx.llamadas.push({ rpc: nombre, ok: true, payload: body });
