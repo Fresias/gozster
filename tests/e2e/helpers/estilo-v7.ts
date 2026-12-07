@@ -20,6 +20,8 @@ export interface EstiloCheckItem {
   descripcion: string;
   selector: string; // data-testid, CSS selector o :text(...)
   esTestId?: boolean;
+  /** Pseudo-elemento sobre el que se lee el estilo computado (ej. "::before"). */
+  pseudo?: string;
   reglas: ReglasEstilo;
 }
 
@@ -47,14 +49,14 @@ export async function esperarEstilo(
   page: Page,
   testIdOrSelector: string,
   reglas: ReglasEstilo,
-  opts?: { esTestId?: boolean; descripcion?: string },
+  opts?: { esTestId?: boolean; descripcion?: string; pseudo?: string },
 ): Promise<ComputedEstiloSnapshot> {
   const esTestId = opts?.esTestId ?? !/^[.#\[]|^body$|^html$/.test(testIdOrSelector);
   const locator = esTestId ? page.getByTestId(testIdOrSelector).first() : page.locator(testIdOrSelector).first();
   await expect(locator, opts?.descripcion ?? testIdOrSelector).toBeVisible();
 
-  const snap = await locator.evaluate((el) => {
-    const cs = window.getComputedStyle(el);
+  const snap = await locator.evaluate((el, pseudo) => {
+    const cs = window.getComputedStyle(el, pseudo ?? null);
     return {
       fontFamily: cs.fontFamily,
       fontSize: cs.fontSize,
@@ -70,7 +72,7 @@ export async function esperarEstilo(
       scrollWidth: el.scrollWidth,
       clientWidth: el.clientWidth,
     };
-  });
+  }, opts?.pseudo);
 
   const label = opts?.descripcion ?? testIdOrSelector;
 
@@ -200,6 +202,7 @@ export function checksEstiloParaPantalla(clave: string, tema: TemaContraste): Es
         descripcion: "Ítem activo de navegación inferior",
         selector: "[data-testid='nav-inferior'] [aria-current='page'] .a-ni",
         esTestId: false,
+        pseudo: "::before", // v7.2 pinta el fondo del ítem activo en ::before
         reglas: { backgroundColor: dark ? PAPER : INK },
       },
     );
@@ -441,6 +444,7 @@ export async function verificarEstiloPantalla(
   for (const c of checks) {
     await esperarEstilo(page, c.selector, c.reglas, {
       esTestId: c.esTestId,
+      pseudo: c.pseudo,
       descripcion: `[${clave} · ${tema}] ${c.descripcion}`,
     });
   }
