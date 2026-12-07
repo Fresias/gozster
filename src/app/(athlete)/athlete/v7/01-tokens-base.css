@@ -405,7 +405,7 @@ body:has(.theme-athlete[data-v7]) {
 }
 
 .theme-athlete[data-v7] button {
-  transition: transform 100ms ease-out,
+  transition: transform var(--a-mo-toque),
     background-color var(--md-sys-motion-effects-fast),
     color var(--md-sys-motion-effects-fast),
     box-shadow var(--md-sys-motion-effects-default);

@@ -343,7 +343,7 @@
   padding: 12px 14px;
   transform: translateY(16px);
   opacity: 0;
-  transition: opacity 0.2s, transform 0.2s;
+  transition: opacity var(--a-mo-toast), transform var(--a-mo-toast);
   pointer-events: none;
   display: flex;
   gap: 10px;

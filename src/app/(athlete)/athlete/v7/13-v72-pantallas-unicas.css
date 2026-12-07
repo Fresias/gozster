@@ -36,7 +36,7 @@
 /* El último tramo de la barra de pasos se llena al entrar */
 .theme-athlete[data-v7] .a-sp i.a-on:not(:has(+ i.a-on)) {
   background: linear-gradient(var(--a-sp-on, var(--a-sel)), var(--a-sp-on, var(--a-sel))) left / 100% 100% no-repeat var(--a-sp-off, var(--a-surface-2));
-  animation: a-tramo var(--md-sys-motion-duration-long4) var(--md-sys-motion-easing-emphasized) 200ms backwards;
+  animation: a-tramo var(--md-sys-motion-duration-long4) var(--md-sys-motion-easing-emphasized) calc(200 * var(--a-t)) backwards;
 }
 
 @keyframes a-tramo {
@@ -104,7 +104,7 @@
 .theme-athlete[data-v7] .a-dk-in > * {
   --a-dy: 32px;
   animation: a-sube var(--md-sys-motion-duration-long4) var(--md-sys-motion-easing-emphasized-decelerate) backwards;
-  animation-delay: calc(200ms + var(--a-i, 0) * 80ms);
+  animation-delay: calc(calc(200 * var(--a-t)) + var(--a-i, 0) * calc(80 * var(--a-t)));
 }
 
 /* La cuña barre en diagonal desde la esquina; la G de fondo aparece despacio */
@@ -113,7 +113,7 @@
 .theme-athlete[data-v7] .a-dk-wedge {
   width: 64%;
   height: var(--a-cuna-h, 34%);
-  animation: a-cuna 900ms var(--md-sys-motion-easing-emphasized-decelerate) backwards;
+  animation: a-cuna calc(900 * var(--a-t)) var(--md-sys-motion-easing-emphasized-decelerate) backwards;
 }
 
 @keyframes a-cuna {
@@ -127,7 +127,7 @@
 }
 
 .theme-athlete[data-v7] .a-dk .a-bigG {
-  animation: a-g 1000ms var(--md-sys-motion-easing-emphasized-decelerate) 100ms backwards;
+  animation: a-g calc(1000 * var(--a-t)) var(--md-sys-motion-easing-emphasized-decelerate) calc(100 * var(--a-t)) backwards;
 }
 
 @keyframes a-g {
@@ -165,7 +165,7 @@
 .theme-athlete[data-v7] .a-dk .a-dk-logo {
   align-self: flex-start;
   height: 20px;
-  animation: a-fade var(--md-sys-motion-duration-medium4) linear 120ms backwards;
+  animation: a-fade var(--md-sys-motion-duration-medium4) linear calc(120 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-paso {
@@ -173,7 +173,7 @@
   align-items: center;
   gap: 12px;
   color: #A1A1AA;
-  animation-delay: 220ms;
+  animation-delay: calc(220 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-paso .a-sp {
@@ -182,7 +182,7 @@
 }
 
 .theme-athlete[data-v7] .a-dk-paso .a-sp i.a-on:not(:has(+ i.a-on)) {
-  animation-delay: 620ms;
+  animation-delay: calc(620 * var(--a-t));
 }
 
 /* El título no sube en bloque: cada línea entra por separado */
@@ -193,15 +193,15 @@
 .theme-athlete[data-v7] .a-dk-onb .a-ln {
   --a-dy: 40px;
   display: inline-block;
-  animation: a-sube var(--md-sys-motion-duration-extra-long1) var(--md-sys-motion-easing-emphasized-decelerate) 300ms backwards;
+  animation: a-sube var(--md-sys-motion-duration-extra-long1) var(--md-sys-motion-easing-emphasized-decelerate) calc(300 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-ln ~ .a-ln {
-  animation-delay: 420ms;
+  animation-delay: calc(420 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-dk-in > p {
-  animation-delay: 560ms;
+  animation-delay: calc(560 * var(--a-t));
 }
 
 /* Los tres pasos dejan de ser una caja: lista abierta con ícono en contenedor tonal */
@@ -221,7 +221,7 @@
   min-height: 56px;
   padding: 6px 0;
   border-top: 0;
-  animation: a-eje-x var(--md-sys-motion-spatial-default) 700ms backwards;
+  animation: a-eje-x var(--md-sys-motion-spatial-default) calc(700 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row + .a-row {
@@ -229,11 +229,11 @@
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row:nth-child(2) {
-  animation-delay: 790ms;
+  animation-delay: calc(790 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row:nth-child(3) {
-  animation-delay: 880ms;
+  animation-delay: calc(880 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row > svg {
@@ -251,11 +251,11 @@
   --a-dy: 24px;
   --a-desde: 0.92;
   margin-top: 8px;
-  animation: a-brota var(--md-sys-motion-spatial-slow) 1050ms backwards;
+  animation: a-brota var(--md-sys-motion-spatial-slow) calc(1050 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-onb .a-dk-btn svg {
-  animation: a-empuja var(--md-sys-motion-spatial-default) 1500ms backwards;
+  animation: a-empuja var(--md-sys-motion-spatial-default) calc(1500 * var(--a-t)) backwards;
 }
 
 @keyframes a-empuja {
@@ -272,7 +272,7 @@
   padding-inline: 24px;
   color: #A1A1AA;
   text-decoration: none;
-  animation: a-fade var(--md-sys-motion-duration-medium4) linear 1250ms backwards;
+  animation: a-fade var(--md-sys-motion-duration-medium4) linear calc(1250 * var(--a-t)) backwards;
 }
 
 /* Teléfonos bajos: se compacta para que «Empezar» quede a la vista sin desplazar */
@@ -316,7 +316,7 @@
 .theme-athlete[data-v7] .a-dk-cierre .a-dk-chip {
   --a-dy: -24px;
   --a-desde: 0.9;
-  animation: a-brota var(--md-sys-motion-spatial-default) 250ms backwards;
+  animation: a-brota var(--md-sys-motion-spatial-default) calc(250 * var(--a-t)) backwards;
 }
 
 /* El trofeo pasa a ser el protagonista: contenedor tonal de 96 px que brota con resorte
@@ -332,7 +332,7 @@
   border: 1px solid #3F3F46;
   color: #FAFAFA;
   margin-bottom: 6px;
-  animation: a-trofeo var(--a-mo-heroe) 380ms backwards;
+  animation: a-trofeo var(--a-mo-heroe) calc(380 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy::before,
@@ -344,11 +344,11 @@
   border: 2px solid #FAFAFA;
   opacity: 0;
   pointer-events: none;
-  animation: a-anillo 1100ms var(--md-sys-motion-easing-standard-decelerate) 760ms backwards;
+  animation: a-anillo calc(1100 * var(--a-t)) var(--md-sys-motion-easing-standard-decelerate) calc(760 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy::after {
-  animation-delay: 980ms;
+  animation-delay: calc(980 * var(--a-t));
 }
 
 @keyframes a-anillo {
@@ -376,17 +376,17 @@
   width: 48px;
   height: 48px;
   transform-origin: 50% 85%;
-  animation: a-trofeo var(--a-mo-heroe) 560ms backwards;
+  animation: a-trofeo var(--a-mo-heroe) calc(560 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-dk-in > h1 {
   --a-dy: 40px;
   animation-duration: var(--md-sys-motion-duration-extra-long1);
-  animation-delay: 640ms;
+  animation-delay: calc(640 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-dk-in > p {
-  animation-delay: 760ms;
+  animation-delay: calc(760 * var(--a-t));
 }
 
 /* Los dos mosaicos brotan de a uno; la tarjeta de racha y los PR siguen la cascada */
@@ -396,15 +396,15 @@
 
 .theme-athlete[data-v7] .a-dk-cierre .a-tile {
   --a-dy: 24px;
-  animation: a-brota var(--md-sys-motion-spatial-default) 900ms backwards;
+  animation: a-brota var(--md-sys-motion-spatial-default) calc(900 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-tile + .a-tile {
-  animation-delay: 990ms;
+  animation-delay: calc(990 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-cierre [data-testid="cierre-dia-racha-card"] {
-  animation-delay: 1100ms;
+  animation-delay: calc(1100 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-cierre [data-testid="cierre-dia-prs-section"] {
@@ -413,22 +413,22 @@
 
 .theme-athlete[data-v7] .a-dk-cierre .a-prc {
   --a-dy: 24px;
-  animation: a-brota var(--md-sys-motion-spatial-default) 1200ms backwards;
+  animation: a-brota var(--md-sys-motion-spatial-default) calc(1200 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-prc + .a-prc {
-  animation-delay: 1290ms;
+  animation-delay: calc(1290 * var(--a-t));
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-prc svg {
-  animation: a-pop var(--a-mo-heroe) 1450ms backwards;
+  animation: a-pop var(--a-mo-heroe) calc(1450 * var(--a-t)) backwards;
 }
 
 .theme-athlete[data-v7] .a-dk-cierre .a-dk-btn {
   --a-dy: 24px;
   --a-desde: 0.92;
   margin-top: 6px;
-  animation: a-brota var(--md-sys-motion-spatial-slow) 1350ms backwards;
+  animation: a-brota var(--md-sys-motion-spatial-slow) calc(1350 * var(--a-t)) backwards;
 }
 
 /* Teléfonos bajos: trofeo y cuña más chicos para que «Volver al inicio» quede a la vista */
@@ -460,7 +460,7 @@
   display: block;
   border-radius: var(--md-sys-shape-corner-small);
   background: linear-gradient(135deg, var(--a-surface-2) 35%, var(--a-surface-l2) 50%, var(--a-surface-2) 65%) 0 0 / 400% 400%;
-  animation: a-brillo 1.6s var(--md-sys-motion-easing-standard) infinite;
+  animation: a-brillo 1.6s var(--md-sys-motion-easing-standard) infinite; /* excepción funcional: esqueleto */
 }
 
 .theme-athlete[data-v7] .a-skel.a-skel-hero {

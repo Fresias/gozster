@@ -356,7 +356,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const cierreAbierto = useAthleteStore((s) => s.cierreAbierto);
   const cuestionarioAbierto = useAthleteStore((s) => s.cuestionarioAbierto);
   const toastSesion = useAthleteStore((s) => s.toastSesion);
-  const { item: toastVisible, saliendo: toastSaliendo } = usePresencia(toastSesion, 200);
+  const { item: toastVisible, saliendo: toastSaliendo } = usePresencia(toastSesion, "--a-mo-sale-corta-dur");
   const setToastSesion = useAthleteStore((s) => s.setToastSesion);
   const planAlumnoId = useAthleteStore((s) => s.planAlumno?.alumnos[0]?.id);
   const sessionStudentId = useAthleteStore((s) =>
