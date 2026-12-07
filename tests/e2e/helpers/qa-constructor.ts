@@ -6,7 +6,8 @@ import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from 
 // La BD es un estado en memoria: guardar_rutina con plan_id se emula replicando el SQL de 20261029130000
 // (UPDATE del plan, DELETE de sus días en cascada, re-INSERT con orden = posición en el array)
 // y cada escritura se publica en el stub (PUT /__e2e/fixtures) para que el SSR de la recarga lea lo guardado.
-export const STUB = "http://localhost:54321";
+export const STUB = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+export const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
 export const COACH = "00000000-0000-4000-8000-000000000001";
 export const ANA = "00000000-0000-4000-8000-0000000000a1";
 export const AHORA = "2026-10-20T00:00:00Z";
@@ -362,7 +363,7 @@ export async function guardarYComprobar(page: Page, info: TestInfo, db: Db, plan
 }
 
 export async function prepararSesion(page: Page) {
-  await page.context().addCookies([{ name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: "http://localhost:3100" }]);
+  await page.context().addCookies([{ name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: APP_URL }]);
   // Solo la primera vez: la Athlete App conserva su store persistido entre visitas, como en el teléfono de Ana.
   await page.addInitScript(() => {
     if (!window.localStorage.getItem("gozster-athlete-store"))

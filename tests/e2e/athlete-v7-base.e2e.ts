@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { esperarEstilo } from "./helpers/estilo-v7";
 
-const STUB_URL = "http://localhost:54321";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const FIXTURE_BASE = JSON.parse(
   readFileSync(join(process.cwd(), "tests", "e2e", "fixtures", "athlete-v7.json"), "utf8"),
 );
@@ -31,7 +32,7 @@ async function prepararAthlete(page: Page, tema: "light" | "dark") {
     {
       name: "sb-localhost-auth-token",
       value: `base64-${b64url(buildSessionCookie())}`,
-      url: "http://localhost:3100",
+      url: APP_URL,
     },
   ]);
   await page.emulateMedia({ colorScheme: tema, reducedMotion: "reduce" });
