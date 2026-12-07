@@ -3,7 +3,7 @@
 
 > **Gobierno de Marca:** GOZSter Open Source Athletic Platform  
 > **Dirección:** `@UI/UX & Art Director`  
-> **Estado:** Aprobado / Vigente  
+> **Estado:** Aprobado / Vigente. Actualizado el 2026-12-07: un solo lenguaje visual para Athlete App (v7.2) y Coach Studio (v3)  
 > **Filosofías Rectoras:** Metodología Karpathy (precisión quirúrgica) y Regla Ponytail (cero bloatware visual)
 
 ---
@@ -45,7 +45,7 @@ La auditoría del frontend previo (`src/app/page.tsx`, `src/app/globals.css`, `s
 2. **Emojis utilizados como iconos:**
    - *Hallazgo:* Presencia de emojis Unicode (`📊`, `👥`, `📈`, `⚡`, `🏋️`) en encabezados de tarjetas y secciones clave.
    - *Diagnóstico de Slop:* Los emojis cambian de aspecto y tamaño según el sistema operativo (iOS, Android, Windows, macOS), rompen la seriedad atlética y degradan la accesibilidad con lectores de pantalla.
-   - *Resolución:* Prohibición absoluta de emojis en el layout. Uso exclusivo de iconos SVG vectoriales con trazo consistente (1.5px / 2px) de la librería Lucide.
+   - *Resolución:* Prohibición absoluta de emojis en el layout. Uso exclusivo de iconos SVG vectoriales de trazo único (2 px), del juego propio del proyecto (`src/components/ui/icons.tsx`); no hay librería de iconos como dependencia.
 
 3. **Bordes múltiples anidados ("Border Fatigue"):**
    - *Hallazgo:* Tarjetas con `border border-border/80` que contenían sub-bloques con `border border-border/60`, generando una sensación de "cajas dentro de cajas".
@@ -57,94 +57,111 @@ La auditoría del frontend previo (`src/app/page.tsx`, `src/app/globals.css`, `s
 
 ---
 
-## 4. Nueva Dirección de Arte: Arquitectura Cromática Bimodal (Coach Studio Zinc + `.theme-athlete`)
+## 4. Dirección de Arte: un sistema, dos productos
 
-Tras el review UX/UI (GOZS-368, `08-fidelidad-visual.md §2` y `09-respuesta-pm.md P01`), la dirección de arte adopta como base global la **paleta de neutros zinc de shadcn/ui** para **Coach Studio**, mientras que el **Azul Atlántico (`#2563EB`)** queda reservado para la **Athlete App** (`/athlete`) y la **landing pública** mediante el scope `.theme-athlete`.
+> **Decisión (Gabriel, 2026-12-06 y 2026-12-07):** la Athlete App es la referencia visual. Coach Studio adopta su lenguaje. Dejan de ser dos identidades («Studio zinc» y «athlete azul») y pasan a ser **una sola, con diferencias declaradas** donde el uso lo pide (§4.4).
 
-> **Prioridad gráfica (Gabriel, 2026-12-06):** la Athlete App (`/athlete`) es la referencia visual vigente; la dirección de arte se aplicó primero ahí. El Zinc neutro de Coach Studio documentado abajo refleja el estado actual del código y es **transitorio**: todavía no se le aplicó la dirección visual de la Athlete App.
+La marca en producto es **tinta, plata y tres colores de estado**. El color no decora: informa. La acción principal y lo seleccionado van en tinta; el verde, el oro y el rojo aparecen solo cuando hay un estado que comunicar, y siempre con un ícono o un texto al lado.
 
-### 4.0 Identidad de Coach Studio vs. Athlete App / Landing (`P01`)
+**Estado de la implementación**
 
-- **Coach Studio (Base Global `:root` / `.dark`):**
-  - **Paleta:** Neutros zinc con fondo y tarjetas en el mismo blanco (`#FFFFFF` / `--background: 0 0% 100%`), bordes `#E4E4E7` (`--border: 240 5.9% 90%`), sidebar `#FAFAFA` (`--sidebar: 0 0% 98%`) y **primario negro zinc `#18181B`** (`--primary: 240 5.9% 10%`, texto `#FAFAFA`). En `.dark`, fondo `#09090B` (`240 10% 3.9%`) y primario `#FAFAFA` (`0 0% 98%`).
-  - **Isotipo / Logo de Coach Studio:** Cuadrado negro `"G"` de `32×32 px` (`size-8 rounded-lg bg-primary text-primary-foreground`, `"G"` en `14/700`) acompañado de `"GOZSter"` (`14/600`) y `"Coach Studio"` (`12 px text-muted-foreground`), sin `"Studio"` en azul.
-- **Athlete App y Landing Pública (`.theme-athlete`):**
-  - Envuelven su contenedor raíz en `.theme-athlete`, que redefine `--primary: 221 83% 53%` (Azul Atlántico `#2563EB`), `--primary-foreground: 210 40% 98%` y `--ring: 221 83% 53%` en modo claro, y `--primary: 199 89% 48%` (Cian, ≈ `#0DA2E7`) en `.dark .theme-athlete`.
+| Producto | Versión | Estado |
+| :--- | :--- | :--- |
+| Athlete App (`/athlete`) | v7.2 | En `develop` |
+| Coach Studio (`/studio`) | v3 | Por fases: primero la base (ámbito, tokens, fuentes), después los componentes compartidos y por último las pantallas, por lotes. Mientras una pantalla no migró, conserva clases del sistema anterior |
+| Landing, ingreso e invitación | — | Fuera de esta unificación. Siguen sobre los tokens globales de `globals.css` (zinc neutro), que no contradicen la paleta |
 
-### 4.1 Principios del Sistema Bimodal
+### 4.1 Dónde vive cada cosa
 
-Fuente de verdad de los valores: `src/app/globals.css` (detalle en `docs/DESIGN_SYSTEM.md` §2). La base es **Zinc de shadcn/ui**; no se usa Slate en ningún modo.
+| Producto | Ámbito CSS | Tokens | Clases | Hojas |
+| :--- | :--- | :--- | :--- | :--- |
+| Athlete App | `.theme-athlete[data-v7]` | `--a-*` | `a-*` | `src/app/(athlete)/athlete/v7/` |
+| Coach Studio | `.theme-studio[data-v3]` | `--s-*` | `s-*` | `src/app/(coach)/studio/v3/` |
+| Resto | `:root` / `.dark` | Los de shadcn | Utilidades | `src/app/globals.css` |
 
-1. **Modo Día (Light):**
-   - **Propósito:** Coaches que pasan horas planificando en monitores de escritorio, y atletas en gimnasios con luz natural.
-   - **Coach Studio:** fondo y tarjetas en el mismo blanco (`#FFFFFF`), lienzo/sidebar `#FAFAFA`, bordes `#E4E4E7`, texto `#09090B` y secundario `#52525B`. Primario negro zinc `#18181B`.
-   - **Athlete App y landing (`.theme-athlete`):** mismo Zinc, fondo `#FAFAFA` y primario Azul Atlántico (`#2563EB`, texto `#F8FAFC`).
+- Cada ámbito redefine adentro los tokens de shadcn (`--background`, `--primary`…), así que las utilidades que ya los usan toman el sistema sin tocar componentes. Fuera del ámbito no hay ninguna regla.
+- **Un token de Studio que tiene par en athlete vale lo mismo.** No es una intención: lo comprueba `src/__tests__/studio-v3-base.spec.ts`, que compara los dos juegos de día y de noche. Las diferencias son las de §4.4 y ninguna más.
+- **El Azul Atlántico (`#2563EB`) y el cian de noche dejan de ser color de marca.** El bloque `.theme-athlete` de `globals.css` que los define sigue en el código, tapado por `[data-v7]`; retirarlo es una tarea aparte.
+- **Isotipo:** cuadrado de tinta con la «G» (`32×32 px`), «GOZSter» en `14/600` y el nombre del producto en `12 px` secundario. Sin azul.
 
-2. **Modo Noche (Dark):**
-   - **Propósito:** Athlete App en sótanos y sesiones nocturnas, y coaches en salas de baja luminosidad.
-   - **Coach Studio:** fondo y tarjetas `#09090B`, bordes y bloques `#27272A`, texto `#FAFAFA` y secundario `#A1A1AA`. Primario blanco `#FAFAFA`.
-   - **Athlete App y landing (`.dark .theme-athlete`):** fondo `#09090B`, tarjetas un nivel arriba (`#111113`) y primario cian (`hsl(199 89% 48%)` ≈ `#0DA2E7`, texto `#18181B`).
+### 4.2 Paleta compartida
 
-```
-┌──────────────────────┬──────────────────────┬──────────────────────┬───────────────────┐
-│ Token Semántico      │ DÍA (Hex)            │ NOCHE (Hex)          │ Función y Rol     │
-├──────────────────────┼──────────────────────┼──────────────────────┼───────────────────┤
-│ --background / card  │ #FFFFFF              │ #09090B              │ Lienzo y tarjetas │
-│ --sidebar            │ #FAFAFA              │ #111113              │ Lienzo del Studio │
-│ --surface-container  │ #E4E4E7              │ #27272A              │ Bloques internos  │
-│ --border             │ #E4E4E7              │ #27272A              │ Separadores       │
-│ --foreground         │ #09090B              │ #FAFAFA              │ Lectura principal │
-│ --muted-foreground   │ #52525B              │ #A1A1AA              │ Etiquetas y notas │
-├──────────────────────┼──────────────────────┼──────────────────────┼───────────────────┤
-│ --primary (Studio)   │ #18181B              │ #FAFAFA              │ CTA, chip activo  │
-│ --primary (.athlete) │ #2563EB (Azul Atl.)  │ ≈#0DA2E7 (Cian)      │ Foco, CTA, Timer  │
-│ --success (Series)   │ #16A34A              │ #34D399              │ Series OK / Cuota │
-│ --warning (Alertas)  │ #D97706              │ #E7B008              │ Pagos pendientes  │
-│ --destructive (Fallo)│ #DC2626              │ #DC2626              │ Dolor / Sin plan  │
-└──────────────────────┴──────────────────────┴──────────────────────┴───────────────────┘
-```
+Valores idénticos en los dos productos.
 
-En `.theme-athlete` (día) el fondo es `#FAFAFA`; en `.dark .theme-athlete` las tarjetas suben a `#111113`. El resto de los tokens se hereda.
+| Rol | Athlete | Studio | Día | Noche |
+| :--- | :--- | :--- | :--- | :--- |
+| Lienzo | `--a-bg` | `--s-bg` | `#FAFAFA` | `#09090B` |
+| Superficie (tarjeta, tabla, campo) | `--a-surface` | `--s-surface` | `#FFFFFF` | `#18181B` |
+| Hundida (pista, relleno) | `--a-surface-2` | `--s-surface-2` | `#F4F4F5` | `#27272A` |
+| Texto | `--a-fg` | `--s-fg` | `#09090B` | `#FAFAFA` |
+| Texto secundario | `--a-fg-2` | `--s-fg-2` | `#3F3F46` | `#D4D4D8` |
+| Acción principal y seleccionado (tinta) | `--a-primary` | `--s-primary` | `#09090B` sobre `#FAFAFA` | `#FAFAFA` sobre `#09090B` |
+| Plata (borde, decoración) | `--a-silver` | `--s-plata` | `#D4D4D8` | `#52525B` |
+| Bien (verde) | `--a-ok-ic` | `--s-ok` | `#009E73` | `#009E73` |
+| Bien, suave | `--a-ok-bg` / `--a-ok-fg` | `--s-ok-bg` / `--s-ok-fg` | `#E3F4EE` / `#00664A` | `#062E25` / `#5FD3B0` |
+| Atención (oro) | `--a-rec-ic` | `--s-aviso` | `#A87B0B` | `#D4A72C` |
+| Atención, suave | `--a-rec-bg` / `--a-rec-fg` | `--s-aviso-bg` / `--s-aviso-fg` | `#FFF6DA` / `#5C4300` | `#2A2208` / `#F5D77A` |
+| Problema (rojo) | `--a-bad` | `--s-error` | `#DC2626` | `#DC2626` |
+| Problema, suave | `--a-bad-soft` / `--a-bad-fg` | `--s-error-bg` / `--s-error-fg` | `#FEF2F2` / `#B91C1C` | `#2A1215` / `#F87171` |
 
-### 4.2 Justificación Funcional de los Colores
+### 4.3 Para qué se usa cada color
 
-- **Azul Atlántico (`#2563EB`) y Cian (noche):** acento de la Athlete App y la landing: rigor analítico, presencia sin fatiga de día y nitidez sin estridencia de noche. Coach Studio no lo usa como primario.
-- **Verde (`#16A34A` / `#34D399`):** validación instantánea de series logradas y atleta al día.
-- **Ámbar (`#D97706` / `#E7B008`):** alerta sin pánico: cuotas por vencer, 1RM provisorio, advertencias de volumen.
-- **Rojo (`#DC2626`):** dolor articular, fallos técnicos y alumnos sin plan.
-- **Superficies Zinc (`#09090B`, `#18181B`, `#27272A`, `#E4E4E7`, `#FAFAFA`, `#FFFFFF`):** neutros sin tinte azulado, coherentes con shadcn/ui y con el primario negro del Studio.
+- **Tinta y neutros:** todo lo que no es estado. Botón principal, pestaña activa, fila elegida, ítem de navegación activo.
+- **Verde:** serie lograda, cuota al día, guardado correcto.
+- **Oro:** aviso sin urgencia. Cuota por vencer, 1RM provisorio, récord, medalla de oro.
+- **Rojo:** dolor, deuda vencida, error, acción destructiva.
+- **Sin azul.** La información neutra se da con superficie hundida y tinta.
+- **Un estado nunca se comunica solo con color.**
+
+### 4.4 Diferencias declaradas entre Studio y Athlete
+
+Comparten el lenguaje, no las medidas. Athlete se usa con el pulgar a mitad de un entrenamiento; Studio se usa sentado, con muchos datos a la vista.
+
+| Tema | Athlete | Studio | Por qué |
+| :--- | :--- | :--- | :--- |
+| Texto terciario, de día | `#71717A` | `#6B6B74` | En Studio cae seguido sobre superficie hundida, donde `#71717A` da 4,39:1. Un paso más oscuro pasa 4,5:1 en todas las superficies |
+| Texto terciario, de noche | `#D4D4D8` (igual al secundario) | `#A1A1AA` | Studio es más denso y necesita tres niveles de texto |
+| Texto sobre verde y oro sólidos | Blanco | Tinta oscura | Blanco da 3,4:1 y 3,8:1: no alcanza para texto de 12 a 14 px. Con tinta, 5,8:1 y 5,2:1 |
+| Medallas | Plata de la paleta | Plata propia (`#8B8B94`) y bronce (`#B0733C` / `#C98A52`), con el número en tinta | Studio tiene ranking; con la plata de la paleta el número no se leía de noche |
+| Colores de datos | No tiene | Cuatro (`#257DE0`, `#E8672A`, `#6A4CE2`, `#D94F93` de día), solo en gráficos y en la marca de una actividad | Studio tiene gráficos con varias series. No se usan en la interfaz |
+| Borde de control | No tiene uno aparte | Uno propio, más oscuro (`#71717A` / `#8B8B94`) | Formularios densos: el borde de un campo tiene que dar 3:1 |
+| Alto de un control | 52 a 56 px | 32, 36 o 40 px con mouse; 48 px con el dedo | Pulgar contra puntero |
+| Texto mínimo | 10 a 11 px en algunos rótulos | 12 px | Lectura prolongada de tablas |
+| Archivo (display) | Cifras y momentos héroe | Solo el título de página y la cifra de un indicador | En una pantalla con veinte cifras, el display deja de jerarquizar |
+| Radio del botón al presionar | 12 px | 8 px | Conserva la proporción con un botón más bajo |
+| Recorrido al cambiar de pantalla | `min(96px, 25vw)` | 24 px | En athlete se mueve la columna entera; en Studio, un panel ancho junto a una barra fija |
+| Navegación | Barra inferior | Barra lateral y riel; barra inferior por debajo de 768 px | Escritorio contra celular |
+| Racha (la flama) | Tiene | No tiene | Es de athlete y no se toca |
+
+Una diferencia nueva se agrega a esta tabla antes de llegar al código.
 
 ---
 
-## 5. Sistema Tipográfico Técnico
+## 5. Sistema Tipográfico
 
-El sistema tipográfico de GOZSter combina una tipografía geométrica para títulos atléticos, una tipografía de ingeniería para la interfaz y una fuente monoespaciada obligatoria para los números tabulares.
+Tres familias, las mismas en los dos productos. Son archivos locales (`src/app/(athlete)/athlete/fonts/`) que cada producto carga con `next/font/local`; no dependen de que el usuario las tenga instaladas ni de un servicio externo.
 
-### 1. Display & Títulos de Fuerza: `Outfit` / `Barlow Condensed`
-- **Uso:** Nombre de rutinas, temporizador principal, encabezados del Coach Studio.
-- **Tratamiento:** Pesos `700` y `800`, `tracking-tight` (-0.025em), mayúsculas técnicas en indicadores clave.
-- **Personalidad:** Impone presencia física, sensación de bloque macizo.
+| Familia | Uso |
+| :--- | :--- |
+| **Geist** | Todo el texto de interfaz |
+| **Geist Mono** | Cifras en tabla y rótulos en mayúsculas |
+| **Archivo** | Display: cifras grandes y títulos (con el alcance de §4.4) |
 
-### 2. Interfaz y Lectura General: `Inter`
-- **Uso:** Roster de alumnos, nombres de ejercicios, notas del entrenador, navegación.
-- **Tratamiento:** Pesos `400` (cuerpo), `500` (etiquetas), `600` (subtítulos).
-- **Personalidad:** Máxima legibilidad neutra en tamaños reducidos (11px - 14px).
-
-### 3. Cifras Métricas y Tabulares: `JetBrains Mono` / `Geist Mono`
-- **Uso Obligatorio en:** Peso en kg, repeticiones, RPE, 1RM Brzycki/Epley, cronómetro `MM:SS`, tonelaje acumulado y cuadros del INDEC.
-- **Clase Tailwind:** `font-mono tabular-nums`.
-- **Justificación:** Los números tabulares garantizan que dígitos como el `1` y el `8` ocupen exactamente el mismo ancho horizontal, evitando saltos visuales durante la edición o el paso del tiempo en el timer.
+- **Cifras:** siempre tabulares (`font-mono tabular-nums`), alineadas a la derecha en tablas. El `1` y el `8` ocupan el mismo ancho y el número no salta mientras se edita ni mientras corre un cronómetro.
+- **Pesos:** 400 para cuerpo, 500 a 600 para rótulos y énfasis, 700 para títulos, 800 para el display (título de página y cifras destacadas). En Studio no se usa 900 ni cursiva.
+- Outfit, Barlow Condensed, Inter y JetBrains Mono, que figuraban en la versión anterior de este manual, no están en el producto.
 
 ---
 
-## 6. Texturas, Ritmo Visual y Grilla
+## 6. Forma, Elevación y Movimiento
 
-1. **Textura Técnica (Micro-Grid Sutil):**
-   - En el Coach Studio (Desktop), se permite un patrón de grilla de ingeniería de 24x24 px al 2% de opacidad sobre el fondo, emulando un plano técnico o papel milimetrado de biomecánica.
-2. **Elevaciones Físicas y Sombras:**
-   - Quedan prohibidas las sombras difusas con desenfoques sucios mayores a 20px.
-   - Se utilizan dos niveles de elevación nítidos:
-     - `elevation-1`: Borde sutil `border-white/10` + sombra de contacto `0 2px 4px rgba(0,0,0,0.6)`.
-     - `elevation-2` (Modales / Drawers): Borde `border-white/15` + sombra `0 12px 32px rgba(0,0,0,0.8)`.
-3. **Microinteracciones Funcionales:**
-   - La pulsación de botones táctiles en mobile cuenta con una reducción de escala física instantánea (`active:scale-[0.97]` en 100ms) para confirmación táctil inmediata antes de que la pantalla responda por red.
+1. **Fondo liso.** Sin texturas, grillas de fondo ni degradados decorativos en ninguno de los dos productos.
+2. **Forma.** Píldora para botones, fichas e ítems de navegación; 10 px para campos y filas; 16 px para tarjetas y menús; 24 px para diálogos y paneles. No hay radios arbitrarios.
+3. **Elevación.** Tres niveles con los mismos valores en los dos productos: 1 para tarjetas, 2 para menús y barras flotantes, 3 para diálogos, paneles y avisos. De noche la jerarquía la dan también las superficies, que suben un paso por nivel.
+4. **Movimiento.** Expresivo y con la escala de Material 3 Expressive para web:
+   - **Espacial** (posición, tamaño, forma): 350, 500 y 650 ms, con un resorte leve.
+   - **Efecto** (color, opacidad): 150, 200 y 300 ms, sin rebote.
+   - Entrar tarda más que salir. Solo se animan `transform` y `opacity`.
+   - Al presionar, un botón cede: escala a 0,97 y su radio se cierra, en 120 ms. Al soltar vuelve con resorte.
+5. **Reducir movimiento.** Con esa preferencia del sistema no hay ninguna animación ni transición: no «más cortas», ninguna. Tampoco cambia la forma ni el tamaño de un control al presionarlo.
+6. **Velocidad.** Un solo mecanismo para los dos productos: el atributo `data-motion` en el ámbito. `fast` es la velocidad de referencia (los tiempos del punto 4), `base` la multiplica por 1,3, y con «reducir movimiento» la escala es 0. Los dos productos corren en `base`. No escalan la respuesta inmediata (color al pasar el mouse, capa de estado, presionado) ni los indicadores de carga. Los tiempos son tokens en una sola hoja por producto, y el código no escribe milisegundos: lee el token.
