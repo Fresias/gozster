@@ -233,6 +233,7 @@
 
   .theme-athlete[data-v7] .a-btn:active:not([disabled]) {
     border-radius: var(--a-r-boton);
+    transform: none;
   }
 
   .theme-athlete[data-v7] .a-sw2:active:not([disabled])::after {
