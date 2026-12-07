@@ -148,6 +148,8 @@ describe("Studio v3 · Fase 0 · Base (ámbito, tokens, fuentes, movimiento redu
       ["--success", "--s-ok"],
       ["--warning", "--s-aviso"],
       ["--destructive", "--s-error"],
+      ["--success-foreground", "--s-ok-on"],
+      ["--warning-foreground", "--s-aviso-on"],
     ];
     for (const tema of ["dia", "noche"] as const) {
       it(`cada token de shadcn vale lo mismo que su token --s-* (${tema})`, () => {

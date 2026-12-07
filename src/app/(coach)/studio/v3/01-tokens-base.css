@@ -180,12 +180,12 @@
   --input: 240 3.8% 46.1%;
   --ring: 240 10% 3.9%;
   --success: 164 100% 31%;
-  --success-foreground: 0 0% 100%;
+  --success-foreground: 240 10% 3.9%;
   --success-soft: 159 44% 92%;
   --success-soft-foreground: 164 100% 20%;
   --success-soft-border: 164 100% 31%;
   --warning: 43 88% 35%;
-  --warning-foreground: 0 0% 100%;
+  --warning-foreground: 240 10% 3.9%;
   --warning-soft: 46 100% 93%;
   --warning-soft-foreground: 44 100% 18%;
   --warning-soft-border: 43 88% 35%;
@@ -284,7 +284,7 @@
   --input: 240 4% 56%;
   --ring: 0 0% 98%;
   --success: 164 100% 31%;
-  --success-foreground: 0 0% 100%;
+  --success-foreground: 240 10% 3.9%;
   --success-soft: 166 77% 10%;
   --success-soft-foreground: 162 57% 60%;
   --success-soft-border: 164 100% 31%;
