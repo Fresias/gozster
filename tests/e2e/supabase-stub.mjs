@@ -635,17 +635,6 @@ http
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
         return send(200, fixtures.kpis_negocio);
       }
-      if (rpcName === "feriados_en_rango" && Array.isArray(fixtures.feriados)) {
-        const desde = typeof body?.p_desde === "string" ? body.p_desde : null;
-        const hasta = typeof body?.p_hasta === "string" ? body.p_hasta : null;
-        const filtrados = fixtures.feriados.filter((f) => {
-          const fecha = typeof f?.fecha === "string" ? f.fecha : "";
-          if (desde && fecha < desde) return false;
-          if (hasta && fecha > hasta) return false;
-          return true;
-        });
-        return send(200, filtrados);
-      }
       if (rpcName === "actualizar_estado_dolor") {
         const reporteId = body?.p_reporte_id;
         const nuevoEstado = typeof body?.p_nuevo_estado === "string" ? body.p_nuevo_estado.trim().toUpperCase() : null;
@@ -886,7 +875,15 @@ http
         return send(200, staffRows);
       }
       if (rpcName === "feriados_en_rango" && Array.isArray(fixtures.feriados)) {
-        return send(200, fixtures.feriados);
+        const desde = typeof body?.p_desde === "string" ? body.p_desde : null;
+        const hasta = typeof body?.p_hasta === "string" ? body.p_hasta : null;
+        const filtrados = fixtures.feriados.filter((f) => {
+          const fecha = typeof f?.fecha === "string" ? f.fecha : "";
+          if (desde && fecha < desde) return false;
+          if (hasta && fecha > hasta) return false;
+          return true;
+        });
+        return send(200, filtrados);
       }
       if (rpcName === "registrar_marca_funcional") {
         const ahoraIso = new Date().toISOString();
