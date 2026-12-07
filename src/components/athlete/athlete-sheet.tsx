@@ -138,7 +138,7 @@ export function AthleteSheet({
   const sheetRef = React.useRef<HTMLDivElement | null>(null);
   const titleRef = React.useRef<HTMLHeadingElement | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
-  const { item: montada, saliendo } = usePresencia(isOpen, 250);
+  const { item: montada, saliendo } = usePresencia(isOpen);
 
   useAtraparFocoEnHoja(isOpen, sheetRef, titleRef, onClose);
 

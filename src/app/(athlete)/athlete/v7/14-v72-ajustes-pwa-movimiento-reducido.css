@@ -75,7 +75,7 @@
 .theme-athlete[data-v7] .a-net-btn.a-sin::after {
   z-index: -2;
   opacity: 0;
-  animation: a-senal 900ms var(--md-sys-motion-easing-standard-decelerate) 500ms 2 backwards;
+  animation: a-senal calc(900 * var(--a-t)) var(--md-sys-motion-easing-standard-decelerate) calc(500 * var(--a-t)) 2 backwards;
 }
 
 @keyframes a-senal {
@@ -216,7 +216,7 @@
 .theme-athlete[data-v7] .a-skel {
   animation:
     a-fade var(--md-sys-motion-duration-short3) linear 200ms backwards,
-    a-brillo 1.6s var(--md-sys-motion-easing-standard) infinite;
+    a-brillo 1.6s var(--md-sys-motion-easing-standard) infinite; /* excepción funcional: esqueleto */
 }
 
 /* ---------- G. Movimiento reducido ----------

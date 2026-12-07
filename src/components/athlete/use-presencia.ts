@@ -7,16 +7,39 @@ function hayMovimiento(): boolean {
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const RESPALDO_MS: Record<string, number> = { "--a-mo-sale-dur": 250, "--a-mo-sale-corta-dur": 200 };
+
+/**
+ * Duración efectiva (ms) del token de salida del perfil activo (`data-motion`).
+ * Se resuelve con un elemento sonda: el navegador evalúa calc()/var() y devuelve
+ * `transition-duration` ya en segundos. Sin estilos reales (SSR, jsdom) usa el valor de `fast`.
+ */
+function duracionSalida(token: string): number {
+  const respaldo = RESPALDO_MS[token] ?? 200;
+  if (typeof document === "undefined") return respaldo;
+  const raiz = document.querySelector<HTMLElement>(".theme-athlete[data-v7]");
+  if (!raiz) return respaldo;
+  const sonda = document.createElement("span");
+  sonda.style.transitionDuration = `var(${token})`;
+  raiz.appendChild(sonda);
+  const crudo = getComputedStyle(sonda).transitionDuration;
+  sonda.remove();
+  const n = parseFloat(crudo);
+  if (!Number.isFinite(n)) return respaldo;
+  return crudo.trim().endsWith("ms") ? n : n * 1000;
+}
+
 /**
  * Mantiene montado un elemento mientras corre su animación de salida.
  * `valor` distinto de null/undefined/false = presente. Al pasar a ausente devuelve el
- * último valor con `saliendo: true` durante `ms` y recién después `item: null`.
+ * último valor con `saliendo: true` durante la salida del token CSS (`--a-mo-sale-dur` por
+ * defecto, perfil activo) y recién después `item: null`.
  * Con prefers-reduced-motion (o sin matchMedia: SSR y jsdom) el cierre es inmediato,
  * igual que antes, así los specs que esperan `null` en el mismo render no cambian.
  */
 export function usePresencia<T>(
   valor: T | null | undefined | false,
-  ms = 200,
+  token = "--a-mo-sale-dur",
 ): { item: T | null; saliendo: boolean } {
   const presente = valor !== null && valor !== undefined && valor !== false;
   const [estado, setEstado] = React.useState<{ item: T | null; saliendo: boolean }>({
@@ -32,9 +55,9 @@ export function usePresencia<T>(
 
   React.useEffect(() => {
     if (!estado.saliendo) return;
-    const t = window.setTimeout(() => setEstado({ item: null, saliendo: false }), ms);
+    const t = window.setTimeout(() => setEstado({ item: null, saliendo: false }), duracionSalida(token));
     return () => window.clearTimeout(t);
-  }, [estado.saliendo, ms]);
+  }, [estado.saliendo, token]);
 
   return estado;
 }
