@@ -1,10 +1,16 @@
 import type { Page } from "@playwright/test";
-import { DEMO_GIMNASIO, DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
-import { generarDemoPlanesIniciales } from "@/__tests__/fixtures/store-seeders";
+import {
+  STUDIO_COACH_ID,
+  construirFixturesStudio,
+  type OpcionesFixturesStudio,
+  type StudioFixturesBundle,
+} from "./studio-fixtures";
+
+export { construirFixturesStudio, STUDIO_COACH_ID, type StudioFixturesBundle };
 
 export const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 export const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
-const COACH_ID = "00000000-0000-4000-8000-000000000001";
+const COACH_ID = STUDIO_COACH_ID;
 
 export type TemaStudio = "light" | "dark";
 
@@ -48,53 +54,67 @@ const SESSION_COOKIE = {
   },
 };
 
-/** Sesión de coach, datos de demostración en el stub y tema fijado antes de cargar la app. */
-export async function prepararStudio(page: Page, tema: TemaStudio = "light"): Promise<void> {
+/**
+ * Sesión de coach, datos útiles de todas las pantallas de Studio en el stub (`/__e2e/fixtures`)
+ * y tema fijado antes de cargar la app. Si la receta fijó `page.clock.setFixedTime(...)`, toma esa
+ * fecha automáticamente para alinear agenda, vencimientos e historial.
+ */
+export async function prepararStudio(
+  page: Page,
+  tema: TemaStudio = "light",
+  opciones: OpcionesFixturesStudio = {},
+): Promise<StudioFixturesBundle> {
+  let fechaRef = opciones.fechaRef;
+  if (!fechaRef) {
+    try {
+      const browserNow = await page.evaluate(() => Date.now());
+      if (typeof browserNow === "number" && Number.isFinite(browserNow)) {
+        fechaRef = new Date(browserNow);
+      }
+    } catch {
+      // Fallback a la fecha del proceso si la página aún no está lista para evaluate
+    }
+  }
+
+  const bundle = construirFixturesStudio({ ...opciones, fechaRef });
+
   await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
-    data: {
-      rol: "ADMIN",
-      alumnos: DEMO_GIMNASIO.alumnos,
-      planes_entrenamiento: DEMO_GIMNASIO.planes,
-      dias_rutina: DEMO_GIMNASIO.dias,
-      ejercicios_en_rutina: DEMO_GIMNASIO.ejerciciosEnRutina,
-      ejercicios: DEMO_GIMNASIO.ejercicios,
-      kpis_negocio: [
-        {
-          ingresos: 800_000,
-          ingresos_6m: DEMO_KPIS_NEGOCIO.ingresos_ultimos_6_meses,
-          ingresos_periodo_anterior: 736_000,
-          cobranza_esperada: 995_000,
-          cobranza_pendiente_monto: 195_000,
-          cobranza_vencidas_cant: 6,
-          sin_entrenar_7d_ids: DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids,
-          activos_fin: 32,
-          altas: 5,
-          bajas: 2,
-          ingresos_presencial: 520_000,
-          ingresos_online: 280_000,
-          cobranza_vencida_monto: 120_000,
-          cobranza_por_vencer_monto: 75_000,
-          alumnos_al_dia: 32,
-          alumnos_morosos: 6,
-        },
-      ],
-    },
+    data: bundle.fixtures,
   });
   await page.context().addCookies([
     { name: "sb-localhost-auth-token", value: `base64-${b64url(SESSION_COOKIE)}`, url: APP_URL },
   ]);
-  const planes = generarDemoPlanesIniciales();
   await page.addInitScript(
-    ({ planes, tema }) => {
+    ({ planes, tema, clases, reservasAgenda }) => {
       window.localStorage.setItem("gozster-dev-mode", "false");
       window.localStorage.setItem("gozster-theme", tema);
       window.localStorage.setItem(
         "gozster-cobros",
         JSON.stringify({ state: { filtroEstado: "TODOS", planes }, version: 0 }),
       );
+      if (!window.localStorage.getItem("gozster-clases")) {
+        window.localStorage.setItem(
+          "gozster-clases",
+          JSON.stringify({
+            state: {
+              vista: "semana",
+              clases,
+              agendaReservas: reservasAgenda,
+            },
+            version: 3,
+          }),
+        );
+      }
     },
-    { planes, tema },
+    {
+      planes: bundle.planesMembresia,
+      tema,
+      clases: bundle.clases,
+      reservasAgenda: bundle.reservasAgenda,
+    },
   );
+
+  return bundle;
 }
 
 /** Abre una ruta de Studio y espera a que el armazón y las fuentes estén listos. */
