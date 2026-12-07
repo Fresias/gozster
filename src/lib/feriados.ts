@@ -36,14 +36,41 @@ export function feriadosDemo(): FeriadosPorDia {
   );
 }
 
+const cacheFeriados = new Map<number, FeriadosPorDia>();
+const solicitudesEnCurso = new Map<number, Promise<FeriadosPorDia>>();
+
+export function limpiarCacheFeriados(): void {
+  cacheFeriados.clear();
+  solicitudesEnCurso.clear();
+}
+
 // Feriados del año `anio` indexados por clave AAAA-MM-DD (la misma de claveDia).
 export async function cargarFeriados(anio: number): Promise<FeriadosPorDia> {
-  const { data, error } = await supabase.rpc("feriados_en_rango", {
-    p_desde: `${anio}-01-01`,
-    p_hasta: `${anio}-12-31`,
-  });
-  if (error) return {};
-  return Object.fromEntries(
-    (data ?? []).map((f) => [f.fecha, { nombre: f.nombre, hay_clases: f.hay_clases }])
-  );
+  if (!Number.isInteger(anio)) return {};
+
+  const enCache = cacheFeriados.get(anio);
+  if (enCache) return enCache;
+
+  const enCurso = solicitudesEnCurso.get(anio);
+  if (enCurso) return enCurso;
+
+  const solicitud = (async (): Promise<FeriadosPorDia> => {
+    const { data, error } = await supabase.rpc("feriados_en_rango", {
+      p_desde: `${anio}-01-01`,
+      p_hasta: `${anio}-12-31`,
+    });
+    if (error || !Array.isArray(data)) return {};
+    const resultado: FeriadosPorDia = Object.fromEntries(
+      data.map((f) => [f.fecha, { nombre: f.nombre, hay_clases: Boolean(f.hay_clases) }])
+    );
+    cacheFeriados.set(anio, resultado);
+    return resultado;
+  })();
+
+  solicitudesEnCurso.set(anio, solicitud);
+  try {
+    return await solicitud;
+  } finally {
+    solicitudesEnCurso.delete(anio);
+  }
 }

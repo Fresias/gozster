@@ -358,14 +358,16 @@ export function ClassAgenda({
     }));
   }, [initialClases, initialReservas, initialProfesoresPorClase]);
 
-  const ahoraMs = testAhora ? new Date(testAhora).getTime() : Date.now();
+  const testAhoraMs = React.useMemo(() => {
+    if (!testAhora) return null;
+    const ms = new Date(testAhora).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }, [testAhora]);
+  const ahoraMs = testAhoraMs ?? Date.now();
   const hoy = claveDia(new Date(ahoraMs));
 
   const [fechaBase, setFechaBase] = React.useState<Date>(() => new Date(ahoraMs));
   const [feriados, setFeriados] = React.useState<FeriadosPorDia>({});
-  React.useEffect(() => {
-    cargarFeriados(new Date(ahoraMs).getFullYear()).then(setFeriados).catch(() => {});
-  }, [ahoraMs]);
   const [dia, setDia] = React.useState(hoy);
   const [claseId, setClaseId] = React.useState<string | null>(initialClaseId ?? null);
   const [sheetDetalleAbierto, setSheetDetalleAbierto] = React.useState<boolean>(
@@ -510,6 +512,57 @@ export function ClassAgenda({
   }, [subscribeToRealtime]);
 
   const diasSemana = React.useMemo(() => diasDeLaSemana(fechaBase), [fechaBase]);
+  const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
+  const aniosVisiblesKey = React.useMemo(() => {
+    const anios = new Set<number>();
+    const visibles = vista === "mes" ? diasMes : diasSemana;
+    for (const d of visibles) {
+      const anio = Number(d.clave.slice(0, 4));
+      if (Number.isInteger(anio)) anios.add(anio);
+    }
+    const anioDia = Number(dia.slice(0, 4));
+    if (Number.isInteger(anioDia)) anios.add(anioDia);
+    return Array.from(anios)
+      .sort((a, b) => a - b)
+      .join(",");
+  }, [vista, diasMes, diasSemana, dia]);
+
+  React.useEffect(() => {
+    let cancelado = false;
+    const anios = aniosVisiblesKey
+      .split(",")
+      .map(Number)
+      .filter((anio) => Number.isInteger(anio) && anio > 0);
+    if (anios.length === 0) return;
+
+    Promise.all(anios.map((anio) => cargarFeriados(anio)))
+      .then((resultados) => {
+        if (cancelado) return;
+        setFeriados((prev) => {
+          let cambiado = false;
+          const next: FeriadosPorDia = { ...prev };
+          for (const mapa of resultados) {
+            for (const [fecha, feriado] of Object.entries(mapa)) {
+              const actual = next[fecha];
+              if (
+                !actual ||
+                actual.nombre !== feriado.nombre ||
+                actual.hay_clases !== feriado.hay_clases
+              ) {
+                next[fecha] = feriado;
+                cambiado = true;
+              }
+            }
+          }
+          return cambiado ? next : prev;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelado = true;
+    };
+  }, [aniosVisiblesKey]);
   const lunesDate = React.useMemo(
     () => new Date(diasSemana[0]?.clave + "T12:00:00-03:00"),
     [diasSemana]
@@ -545,9 +598,10 @@ export function ClassAgenda({
   );
 
   const irAHoy = React.useCallback(() => {
-    setFechaBase(new Date(ahoraMs));
-    setDia(hoy);
-  }, [ahoraMs, hoy]);
+    const instante = testAhoraMs !== null ? new Date(testAhoraMs) : new Date();
+    setFechaBase(instante);
+    setDia(claveDia(instante));
+  }, [testAhoraMs]);
 
   // Atajos de teclado (Sección 4)
   React.useEffect(() => {
@@ -596,7 +650,7 @@ export function ClassAgenda({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [irAHoy, navegarFecha, setVista]);
+  }, [irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
 
   // Clases relevantes para la semana y para el día
   const setClavesSemana = React.useMemo(
@@ -891,8 +945,6 @@ export function ClassAgenda({
     },
     [horaMin, gaps, expandedGaps]
   );
-
-  const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
 
   const headerTitulo = React.useMemo(() => {
     if (vista === "mes") {
