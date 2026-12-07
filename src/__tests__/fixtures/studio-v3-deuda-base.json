@@ -416,8 +416,6 @@
     "sombraFueraDeEscala": 1
   },
   "src/components/ui/alert.tsx": {
-    "paletaFija": 24,
-    "darkDeColor": 4,
     "tokenConOpacidad": 1
   },
   "src/components/ui/avatar.tsx": {
@@ -437,13 +435,10 @@
     "sombraFueraDeEscala": 1
   },
   "src/components/ui/dialog.tsx": {
-    "blancoNegro": 1,
-    "claseSinEstilo": 3,
     "sombraFueraDeEscala": 1
   },
   "src/components/ui/dropdown-menu.tsx": {
     "tokenConOpacidad": 1,
-    "claseSinEstilo": 3,
     "sombraFueraDeEscala": 1
   },
   "src/components/ui/empty-state.tsx": {
@@ -455,7 +450,6 @@
     "textoArbitrario": 3
   },
   "src/components/ui/popover.tsx": {
-    "claseSinEstilo": 3,
     "sombraFueraDeEscala": 1
   },
   "src/components/ui/segmented.tsx": {
@@ -464,9 +458,7 @@
     "sombraFueraDeEscala": 2
   },
   "src/components/ui/sheet.tsx": {
-    "blancoNegro": 1,
     "tokenConOpacidad": 1,
-    "claseSinEstilo": 8,
     "sombraFueraDeEscala": 4
   },
   "src/components/ui/skeleton.tsx": {
@@ -481,7 +473,6 @@
   },
   "src/components/ui/tooltip.tsx": {
     "tokenConOpacidad": 1,
-    "claseSinEstilo": 3,
     "sombraFueraDeEscala": 1
   }
 }
