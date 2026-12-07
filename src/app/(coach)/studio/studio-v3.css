@@ -1,0 +1,8 @@
+/* Coach Studio v3 — punto de entrada.
+ * El CSS vive partido en ./v3/*.css; el ORDEN de estos @import es el orden de cascada.
+ * Todo selector empieza con `.theme-studio[data-v3]`: fuera de Studio no hay ninguna regla.
+ * 09 (movimiento reducido) va siempre al final.
+ * Los specs leen la concatenación con src/__tests__/helpers/studio-v3-css.ts. */
+@import "./v3/01-tokens-base.css";
+@import "./v3/02-tipografia.css";
+@import "./v3/09-movimiento-reducido.css";
