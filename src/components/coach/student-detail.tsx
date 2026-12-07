@@ -1,7 +1,7 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
-import { TrendingUp } from "@/components/athlete/icons";
+import { TrendingUp } from "@/components/ui/icons";
 import {
   ClipboardList,
   Check,
