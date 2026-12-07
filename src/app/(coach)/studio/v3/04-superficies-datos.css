@@ -1,0 +1,279 @@
+/* Studio v3 · 04 · Superficies y datos
+   K4 Tarjeta · K5 Indicador · K6 Tabla · K12 Aviso · K15 Esqueleto · K16 Estado vacío
+   K17 Avatar · K18 Encabezado de página · K19 Barra de filtros · K25 Colapsable
+   K26 Lista de datos · K27 Línea de tiempo */
+
+/* ───────── K4 Tarjeta ───────── */
+.theme-studio[data-v3] .s-card {
+  min-width: 0;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-r-md);
+  background: var(--s-surface);
+  box-shadow: var(--s-elev-1);
+}
+.theme-studio[data-v3] .s-card--plana { box-shadow: none; }
+.theme-studio[data-v3] .s-card--hundida { background: var(--s-surface-2); border-color: transparent; box-shadow: none; }
+.theme-studio[data-v3] .s-card__cab {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 52px; padding: 12px 16px;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-card__cuerpo { padding: 16px; }
+.theme-studio[data-v3] .s-card__pie {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; border-top: 1px solid var(--s-line-soft);
+}
+@media (min-width: 1024px) {
+  .theme-studio[data-v3] .s-card__cab { padding: 12px 20px; }
+  .theme-studio[data-v3] .s-card__cuerpo { padding: 20px; }
+  .theme-studio[data-v3] .s-card__pie { padding: 12px 20px; }
+}
+/* Tarjeta que se puede abrir (fila, alumno, rutina) */
+.theme-studio[data-v3] .s-card--accion {
+  position: relative; cursor: pointer;
+  transition: box-shadow var(--s-mo-efecto), border-color var(--s-mo-efecto-rapido), transform var(--s-mo-espacial-rapido);
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-card--accion:hover { box-shadow: var(--s-elev-2); border-color: var(--s-plata-2); }
+}
+.theme-studio[data-v3] .s-card--accion:active { transform: scale(0.99); transition-duration: var(--s-d-presion); }
+.theme-studio[data-v3] .s-card--sel { border-color: var(--s-fg); box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-1); }
+
+/* ───────── K5 Indicador ───────── */
+.theme-studio[data-v3] .s-kpi {
+  display: grid; gap: 4px; align-content: start;
+  padding: 16px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-r-md);
+  background: var(--s-surface);
+  box-shadow: var(--s-elev-1);
+  min-width: 0;
+}
+.theme-studio[data-v3] .s-kpi__cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.theme-studio[data-v3] .s-kpi__rotulo { font-size: 0.875rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-kpi__periodo { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-kpi__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-kpi--error .s-t-metric { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-kpi__delta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-kpi__delta--sube { color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-kpi__delta--baja { color: var(--s-error-fg); }
+
+/* ───────── K6 Tabla ───────── */
+.theme-studio[data-v3] .s-tabla-marco { overflow-x: auto; }
+.theme-studio[data-v3] .s-tabla { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.theme-studio[data-v3] .s-tabla th {
+  height: 40px; padding: 0 16px;
+  text-align: left; white-space: nowrap;
+  font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace;
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--s-fg-2);
+  background: var(--s-surface);
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-tabla td {
+  height: var(--s-h-fila); padding: 8px 16px;
+  border-bottom: 1px solid var(--s-line-soft);
+  vertical-align: middle;
+}
+.theme-studio[data-v3] .s-tabla--compacta td { height: var(--s-h-fila-compacta); padding: 4px 16px; }
+.theme-studio[data-v3] .s-tabla tr:last-child td { border-bottom: 0; }
+.theme-studio[data-v3] .s-tabla .s-num { text-align: right; font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-tabla th.s-num { text-align: right; }
+.theme-studio[data-v3] .s-tabla tbody tr { transition: background-color var(--s-mo-efecto-rapido); }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-tabla tbody tr:hover { background: color-mix(in srgb, var(--s-fg) 4%, transparent); }
+}
+.theme-studio[data-v3] .s-tabla tbody tr[aria-selected="true"] { background: var(--s-sel-soft); box-shadow: inset 3px 0 0 var(--s-fg); }
+.theme-studio[data-v3] .s-tabla__orden {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 0; background: none; padding: 0; margin: 0;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer;
+  border-radius: var(--s-r-xs);
+}
+/* `aria-sort` va en el `th` (lo exige ARIA; así lo hace `DataTable`). La forma sobre el botón queda por la lámina. */
+.theme-studio[data-v3] .s-tabla th[aria-sort="ascending"] .s-tabla__orden,
+.theme-studio[data-v3] .s-tabla th[aria-sort="descending"] .s-tabla__orden,
+.theme-studio[data-v3] .s-tabla__orden[aria-sort="ascending"],
+.theme-studio[data-v3] .s-tabla__orden[aria-sort="descending"] { color: var(--s-fg); }
+.theme-studio[data-v3] .s-tabla__orden .s-ic { transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-tabla__orden[aria-sort="descending"] .s-ic { transform: rotate(180deg); }
+/* Celda persona: avatar + nombre + dato */
+.theme-studio[data-v3] .s-persona { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.theme-studio[data-v3] .s-persona__txt { display: grid; min-width: 0; }
+.theme-studio[data-v3] .s-persona__nombre { font-weight: 600; color: var(--s-fg); }
+.theme-studio[data-v3] .s-persona__dato { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+/* Lista en celular (R2): cada fila pasa a renglón apilado */
+.theme-studio[data-v3] .s-lista { display: grid; }
+.theme-studio[data-v3] .s-lista__fila {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px;
+  min-height: 64px; padding: 12px 16px;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-lista__fila:last-child { border-bottom: 0; }
+
+/* Tabla que se apila bajo 768 (R2) cuando no se usa DataTable.
+   Celdas: .s-tabla__principal (queda), .s-tabla__accion (arriba a la derecha),
+   [data-rot] (se muestra con su rótulo), el resto se oculta. */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-tabla--apila,
+  .theme-studio[data-v3] .s-tabla--apila tbody { display: block; }
+  .theme-studio[data-v3] .s-tabla--apila thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .theme-studio[data-v3] .s-tabla--apila tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--s-line-soft);
+  }
+  .theme-studio[data-v3] .s-tabla--apila tr:last-child { border-bottom: 0; }
+  .theme-studio[data-v3] .s-tabla--apila td { display: none; height: auto; padding: 0; border: 0; min-width: 0; }
+  .theme-studio[data-v3] .s-tabla--apila td.s-tabla__principal { display: block; grid-column: 1; }
+  .theme-studio[data-v3] .s-tabla--apila td.s-tabla__accion { display: block; grid-column: 2; grid-row: 1; }
+  .theme-studio[data-v3] .s-tabla--apila td[data-rot] { display: flex; align-items: center; justify-content: space-between; gap: 12px; grid-column: 1 / -1; text-align: left; }
+  .theme-studio[data-v3] .s-tabla--apila td[data-rot]::before { content: attr(data-rot); font-family: var(--s-f-sans), "Geist", system-ui, sans-serif; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+}
+
+/* ───────── K17 Avatar ───────── */
+.theme-studio[data-v3] .s-avatar {
+  display: inline-grid; place-items: center;
+  width: 32px; height: 32px; flex: none;
+  border-radius: 50%;
+  background: var(--s-surface-2);
+  color: var(--s-fg);
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em;
+  object-fit: cover;
+}
+.theme-studio[data-v3] .s-avatar--sm { width: 24px; height: 24px; font-size: 0.75rem; letter-spacing: -0.02em; }
+.theme-studio[data-v3] .s-avatar--lg { width: 48px; height: 48px; font-size: 1rem; }
+.theme-studio[data-v3] .s-avatar--xl { width: 72px; height: 72px; font-size: 1.5rem; }
+.theme-studio[data-v3] .s-avatares { display: inline-flex; }
+.theme-studio[data-v3] .s-avatares > .s-avatar { box-shadow: 0 0 0 2px var(--s-surface); margin-left: -6px; }
+.theme-studio[data-v3] .s-avatares > .s-avatar:first-child { margin-left: 0; }
+
+/* ───────── K12 Aviso en línea y banda de página ───────── */
+.theme-studio[data-v3] .s-aviso {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--s-info-line);
+  border-radius: var(--s-r-sm);
+  background: var(--s-info-bg);
+  color: var(--s-info-fg);
+  font-size: 0.875rem; line-height: 1.25rem;
+}
+.theme-studio[data-v3] .s-aviso > .s-ic { margin-top: 2px; }
+.theme-studio[data-v3] .s-aviso__titulo { font-weight: 600; color: inherit; }
+/* Sobre `Alert` (ui/alert.tsx): título y descripción apilados, con el color del rol */
+.theme-studio[data-v3] .s-aviso--bloque { display: block; }
+.theme-studio[data-v3] .s-aviso__desc { color: inherit; font-size: 0.875rem; line-height: 1.25rem; }
+.theme-studio[data-v3] .s-aviso--ok { background: var(--s-ok-bg); color: var(--s-ok-fg); border-color: var(--s-ok); }
+.theme-studio[data-v3] .s-aviso--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); border-color: var(--s-aviso); }
+.theme-studio[data-v3] .s-aviso--error { background: var(--s-error-bg); color: var(--s-error-fg); border-color: var(--s-error); }
+.theme-studio[data-v3] .s-aviso__acciones { margin-left: auto; display: flex; gap: 8px; flex: none; }
+
+/* ───────── K15 Esqueleto (M8) ───────── */
+.theme-studio[data-v3] .s-esq {
+  display: block;
+  border-radius: var(--s-r-xs);
+  background: linear-gradient(100deg, var(--s-surface-2) 30%, color-mix(in srgb, var(--s-surface-2) 55%, var(--s-surface)) 50%, var(--s-surface-2) 70%);
+  background-size: 300% 100%;
+  animation: s-brillo var(--s-d-brillo) linear infinite;
+}
+.theme-studio[data-v3] .s-esq--texto { height: 12px; }
+.theme-studio[data-v3] .s-esq--titulo { height: 20px; width: 40%; }
+.theme-studio[data-v3] .s-esq--cifra { height: 28px; width: 50%; }
+.theme-studio[data-v3] .s-esq--circulo { border-radius: 50%; width: 32px; height: 32px; }
+.theme-studio[data-v3] .s-esq--boton { height: var(--s-h-md); width: 120px; border-radius: var(--s-r-full); }
+
+/* ───────── K16 Estado vacío ───────── */
+.theme-studio[data-v3] .s-vacio {
+  display: grid; justify-items: center; gap: 8px;
+  padding: 40px 24px; text-align: center;
+}
+.theme-studio[data-v3] .s-vacio__ic {
+  display: grid; place-items: center;
+  width: 48px; height: 48px; border-radius: 50%;
+  background: var(--s-surface-2); color: var(--s-fg-2);
+  margin-bottom: 4px;
+}
+.theme-studio[data-v3] .s-vacio__titulo { font-size: 1rem; line-height: 1.375rem; font-weight: 600; color: var(--s-fg); }
+.theme-studio[data-v3] .s-vacio__texto { max-width: 44ch; font-size: 0.875rem; line-height: 1.25rem; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-vacio__accion { margin-top: 8px; }
+
+/* ───────── K18 Encabezado de página ───────── */
+.theme-studio[data-v3] .s-pagina { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 24px; max-width: 1280px; margin: 0 auto; width: 100%; }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-pagina { gap: 16px; padding: 16px; } }
+.theme-studio[data-v3] .s-pag-cab { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+.theme-studio[data-v3] .s-pag-cab__txt { display: grid; gap: 4px; min-width: 0; }
+.theme-studio[data-v3] .s-pag-cab__desc { font-size: 0.875rem; line-height: 1.25rem; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-pag-cab__acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.theme-studio[data-v3] .s-migas { display: flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--s-fg-2); min-width: 0; }
+.theme-studio[data-v3] .s-migas a { color: inherit; text-decoration: none; border-radius: var(--s-r-xs); }
+.theme-studio[data-v3] .s-migas [aria-current="page"] { color: var(--s-fg); font-weight: 600; }
+.theme-studio[data-v3] .s-seccion { display: grid; gap: 12px; }
+.theme-studio[data-v3] .s-seccion__cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* Grillas de página */
+.theme-studio[data-v3] .s-grilla-kpi { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.theme-studio[data-v3] .s-grilla-2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.theme-studio[data-v3] .s-grilla-mitades { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1023px) {
+  .theme-studio[data-v3] .s-grilla-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .theme-studio[data-v3] .s-grilla-2, .theme-studio[data-v3] .s-grilla-mitades { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ───────── K19 Barra de filtros y acciones masivas ───────── */
+.theme-studio[data-v3] .s-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+.theme-studio[data-v3] .s-barra__busqueda { flex: 1 1 220px; max-width: 320px; }
+.theme-studio[data-v3] .s-barra__filtros { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.theme-studio[data-v3] .s-barra__fin { margin-left: auto; display: flex; gap: 8px; }
+.theme-studio[data-v3] .s-masiva {
+  position: sticky; bottom: 16px; z-index: 5;
+  display: flex; align-items: center; gap: 12px;
+  width: fit-content; max-width: 100%; margin: 0 auto; overflow-x: auto; scrollbar-width: none;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--s-r-full);
+  background: var(--s-primary); color: var(--s-on-primary);
+  box-shadow: var(--s-elev-2);
+  animation: s-sube var(--s-mo-espacial) both;
+}
+
+/* ───────── K25 Colapsable (M9) ───────── */
+.theme-studio[data-v3] .s-colapsa__btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 52px; padding: 12px 16px;
+  border: 0; background: transparent; color: var(--s-fg);
+  font: inherit; text-align: left; cursor: pointer;
+  border-radius: inherit;
+}
+.theme-studio[data-v3] .s-colapsa__btn .s-ic { color: var(--s-fg-2); transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-colapsa__btn[aria-expanded="true"] .s-ic { transform: rotate(180deg); }
+/* El alto se anima con grid 0fr → 1fr: no mide el contenido ni usa JS */
+.theme-studio[data-v3] .s-colapsa__panel {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows var(--s-mo-entra);
+}
+.theme-studio[data-v3] .s-colapsa__panel > * { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-colapsa__panel[data-abierto="true"] { grid-template-rows: 1fr; }
+.theme-studio[data-v3] .s-colapsa__panel[data-abierto="true"] > * { opacity: 1; transition-delay: var(--s-ret-contenido); }
+
+/* ───────── K26 Lista de datos ───────── */
+.theme-studio[data-v3] .s-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.theme-studio[data-v3] .s-datos dt { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-datos dd { margin: 2px 0 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--s-fg); }
+
+/* ───────── K27 Línea de tiempo ───────── */
+.theme-studio[data-v3] .s-tiempo { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-tiempo__item { position: relative; display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding-bottom: 16px; }
+.theme-studio[data-v3] .s-tiempo__item::before {
+  content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px;
+  background: var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-tiempo__item:last-child::before { display: none; }
+.theme-studio[data-v3] .s-tiempo__marca {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--s-surface-2); color: var(--s-fg-2);
+}
+.theme-studio[data-v3] .s-tiempo__marca--ok { background: var(--s-ok-bg); color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-tiempo__marca--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-tiempo__marca--error { background: var(--s-error-bg); color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-tiempo__cuando { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); font-variant-numeric: tabular-nums; }
+
+/* Separador */
+.theme-studio[data-v3] .s-sep { height: 1px; border: 0; margin: 0; background: var(--s-line-soft); }

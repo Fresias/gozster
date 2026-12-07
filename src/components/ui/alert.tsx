@@ -20,6 +20,20 @@ const alertVariants: Record<AlertVariant, string> = {
     "border-sky-500/35 bg-sky-500/10 text-sky-800 dark:text-sky-200 [&>svg]:text-sky-600 dark:[&>svg]:text-sky-400",
 };
 
+/**
+ * Studio v3 (K12, K0 h): aviso `s-aviso`; sin efecto fuera de `.theme-studio[data-v3]`.
+ * `s-aviso--bloque` conserva el flujo en bloque de `AlertTitle` + `AlertDescription`.
+ * Las utilidades de color fijo de arriba quedan hasta que el lote L04 actualice las
+ * pruebas que las leen; dentro del ámbito ya no se ven.
+ */
+const v3AlertVariants: Record<AlertVariant, string> = {
+  default: "",
+  info: "",
+  destructive: "s-aviso--error",
+  warning: "s-aviso--aviso",
+  success: "s-aviso--ok",
+};
+
 export const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
   ({ className, variant = "default", icon, children, ...props }, ref) => {
     return (
@@ -29,6 +43,8 @@ export const Alert = React.forwardRef<HTMLDivElement, AlertProps>(
         className={cn(
           "relative w-full rounded-xl border p-4 text-sm [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground",
           alertVariants[variant],
+          "s-aviso s-aviso--bloque",
+          v3AlertVariants[variant],
           className,
         )}
         {...props}
@@ -48,7 +64,7 @@ export const AlertTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h5
     ref={ref}
-    className={cn("mb-1 font-semibold leading-none tracking-tight", className)}
+    className={cn("mb-1 font-semibold leading-none tracking-tight", "s-aviso__titulo", className)}
     {...props}
   />
 ));
@@ -61,7 +77,7 @@ export const AlertDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-xs leading-relaxed text-muted-foreground", className)}
+    className={cn("text-xs leading-relaxed text-muted-foreground", "s-aviso__desc", className)}
     {...props}
   />
 ));

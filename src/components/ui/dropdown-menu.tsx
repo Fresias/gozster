@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Check } from "./icons";
+import { usePresencia } from "./use-presencia";
 
 interface DropdownMenuContextValue {
   open: boolean;
@@ -104,9 +105,14 @@ export const DropdownMenuContent = React.forwardRef<
   React.HTMLAttributes<HTMLDivElement> & {
     align?: "start" | "center" | "end";
     sideOffset?: number;
+    /** Studio v3 (K0 d): deja el contenido montado al cerrar. */
+    forceMount?: boolean;
   }
->(({ className, align = "end", sideOffset = 4, children, ...props }, ref) => {
+>(({ className, align = "end", sideOffset = 4, forceMount = false, children, style, ...props }, ref) => {
   const { open, setOpen, contentRef } = useDropdownMenu();
+  /** Salida animada (M2): montado con `data-saliendo` lo que dure `--s-d-menu-sale`. */
+  const presencia = usePresencia(open ? true : null, "--s-d-menu-sale");
+  const visible = presencia.item !== null;
 
   const handleRef = (node: HTMLDivElement | null) => {
     (contentRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
@@ -182,7 +188,7 @@ export const DropdownMenuContent = React.forwardRef<
     }
   };
 
-  if (!open) return null;
+  if (!visible && !forceMount) return null;
 
   return (
     <div
@@ -190,10 +196,14 @@ export const DropdownMenuContent = React.forwardRef<
       role="menu"
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      style={{ marginTop: sideOffset }}
+      hidden={!visible || undefined}
+      data-saliendo={presencia.saliendo || undefined}
+      data-alinea={align}
+      style={{ marginTop: sideOffset, ...style }}
       className={cn(
         "absolute z-50 min-w-[8rem] overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] animate-in fade-in-80 zoom-in-95 duration-100",
         align === "start" ? "left-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "right-0",
+        "s-menu",
         className,
       )}
       {...props}
@@ -210,8 +220,10 @@ export const DropdownMenuItem = React.forwardRef<
   React.HTMLAttributes<HTMLDivElement> & {
     inset?: boolean;
     disabled?: boolean;
+    /** Studio v3 (K11): `destructive` para la acción que borra o da de baja. */
+    variant?: "default" | "destructive";
   }
->(({ className, inset, disabled, onClick, onKeyDown, children, ...props }, ref) => {
+>(({ className, inset, disabled, variant = "default", onClick, onKeyDown, children, ...props }, ref) => {
   const { setOpen } = useDropdownMenu();
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -244,6 +256,9 @@ export const DropdownMenuItem = React.forwardRef<
         "focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground",
         inset && "pl-8",
         disabled && "pointer-events-none opacity-50",
+        "s-menu__item",
+        inset && "s-menu__item--sangria",
+        variant === "destructive" && "s-menu__item--peligro",
         className,
       )}
       {...props}
@@ -284,6 +299,7 @@ export const DropdownMenuCheckboxItem = React.forwardRef<
         "relative flex cursor-pointer select-none items-center rounded-lg py-1.5 pl-8 pr-2.5 text-sm outline-none transition-colors",
         "focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground",
         disabled && "pointer-events-none opacity-50",
+        "s-menu__item s-menu__item--sangria",
         className,
       )}
       {...props}
@@ -307,6 +323,7 @@ export const DropdownMenuLabel = React.forwardRef<
     className={cn(
       "px-2.5 py-1.5 text-xs font-semibold text-muted-foreground",
       inset && "pl-8",
+      "s-menu__rotulo",
       className,
     )}
     {...props}
@@ -322,7 +339,7 @@ export const DropdownMenuSeparator = React.forwardRef<
   <div
     ref={ref}
     role="separator"
-    className={cn("-mx-1 my-1 h-px bg-border/60", className)}
+    className={cn("-mx-1 my-1 h-px bg-border/60", "s-menu__sep", className)}
     {...props}
   />
 ));
@@ -335,7 +352,7 @@ export function DropdownMenuShortcut({
 }: React.HTMLAttributes<HTMLSpanElement>) {
   return (
     <span
-      className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
+      className={cn("ml-auto text-xs tracking-widest text-muted-foreground", "s-menu__atajo", className)}
       {...props}
     />
   );

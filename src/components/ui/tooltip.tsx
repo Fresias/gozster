@@ -185,6 +185,7 @@ export const TooltipContent = React.forwardRef<
         "absolute z-50 overflow-hidden rounded-md border border-border/80 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md pointer-events-none animate-in fade-in-0 zoom-in-95 duration-150 whitespace-normal max-w-xs",
         sideClasses[side],
         alignClasses[align],
+        "s-tip",
         className,
       )}
       {...props}

@@ -261,7 +261,7 @@ export function DataTable<TData>({
                         <button
                           type="button"
                           onClick={() => handleSort(colId)}
-                          className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer select-none -ml-1 px-1 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer select-none -ml-1 px-1 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-tabla__orden"
                         >
                           {typeof col.header === "function"
                             ? col.header({
@@ -346,11 +346,11 @@ export function DataTable<TData>({
       )}
 
       {showPagination && (
-        <div className={cn("flex items-center justify-between gap-3 px-4 py-3 text-xs text-muted-foreground select-none md:px-1 md:py-2", paginationClassName)}>
-          <div data-testid="data-table-legend">
+        <div className={cn("flex items-center justify-between gap-3 px-4 py-3 text-xs text-muted-foreground select-none md:px-1 md:py-2", "s-pag", paginationClassName)}>
+          <div data-testid="data-table-legend" className="s-pag__info">
             Mostrando {currentCount} de {totalRows}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 s-pag__nav">
             <Button
               variant="outline"
               size="icon"

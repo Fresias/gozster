@@ -8,6 +8,14 @@ interface TabsContextValue {
 
 const TabsContext = React.createContext<TabsContextValue | null>(null);
 
+/**
+ * Studio v3 (K8): `underline` para secciones (subrayado de tinta) y `segmented`
+ * para vistas de un mismo contenido. Sin efecto fuera de `.theme-studio[data-v3]`.
+ */
+export type TabsListVariant = "underline" | "segmented";
+
+const TabsListContext = React.createContext<TabsListVariant>("underline");
+
 export function Tabs({
   value,
   defaultValue,
@@ -41,19 +49,23 @@ export function Tabs({
 export function TabsList({
   className,
   children,
+  variant = "underline",
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: React.HTMLAttributes<HTMLDivElement> & { variant?: TabsListVariant }) {
   return (
-    <div
-      className={cn(
-        "inline-flex h-11 items-center justify-center rounded-xl bg-secondary/60 p-1 text-muted-foreground",
-        className
-      )}
-      role="tablist"
-      {...props}
-    >
-      {children}
-    </div>
+    <TabsListContext.Provider value={variant}>
+      <div
+        className={cn(
+          "inline-flex h-11 items-center justify-center rounded-xl bg-secondary/60 p-1 text-muted-foreground",
+          variant === "segmented" ? "s-seg" : "s-tabs",
+          className
+        )}
+        role="tablist"
+        {...props}
+      >
+        {children}
+      </div>
+    </TabsListContext.Provider>
   );
 }
 
@@ -68,6 +80,7 @@ export function TabsTrigger({
   children: React.ReactNode;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const ctx = React.useContext(TabsContext);
+  const variant = React.useContext(TabsListContext);
   const isSelected = ctx?.value === value;
 
   return (
@@ -81,6 +94,7 @@ export function TabsTrigger({
         isSelected
           ? "bg-background text-foreground shadow-sm font-bold"
           : "text-muted-foreground hover:text-foreground",
+        variant === "segmented" ? "s-seg__op" : "s-tab",
         className
       )}
       {...props}
@@ -106,7 +120,7 @@ export function TabsContent({
   return (
     <div
       role="tabpanel"
-      className={cn("mt-2 ring-offset-background focus-visible:outline-none", className)}
+      className={cn("mt-2 ring-offset-background focus-visible:outline-none", "s-tab-panel", className)}
       {...props}
     >
       {children}

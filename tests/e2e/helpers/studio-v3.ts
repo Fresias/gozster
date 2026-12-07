@@ -180,3 +180,143 @@ export async function controlesBajoMinimo(page: Page, minimo = 44): Promise<stri
     return out;
   }, minimo);
 }
+
+/** Una animación o transición viva, con la curva que de verdad usa el navegador. */
+/**
+ * Un token de movimiento como lo resuelve el navegador en el perfil de velocidad activo.
+ * Los tokens se escriben `calc(N * var(--s-t))`: el valor de la propiedad personalizada no trae
+ * milisegundos, así que se lee con un elemento sonda. `ms` es NaN si el token es solo una curva.
+ */
+export async function tokenMovimiento(page: Page, nombre: string): Promise<{ ms: number; curva: string; declarado: string }> {
+  return page.evaluate((n) => {
+    const raiz = document.querySelector(".theme-studio[data-v3]")!;
+    const declarado = getComputedStyle(raiz).getPropertyValue(n).trim();
+    const soloCurva = /^(cubic-bezier\([^)]*\)|linear|ease(-in|-out|-in-out)?)$/.test(declarado);
+    const sonda = document.createElement("span");
+    sonda.style.transition = soloCurva ? `opacity 1ms var(${n})` : `opacity var(${n})`;
+    raiz.appendChild(sonda);
+    const cs = getComputedStyle(sonda);
+    const d = cs.transitionDuration.trim();
+    const curva = cs.transitionTimingFunction.replace(/\s+/g, "").toLowerCase();
+    sonda.remove();
+    const num = parseFloat(d);
+    const ms = soloCurva ? NaN : Math.round((d.endsWith("ms") ? num : num * 1000) * 100) / 100;
+    return { ms, curva, declarado };
+  }, nombre);
+}
+
+/** Perfil de velocidad activo en el ámbito de Studio y su escala. */
+export async function perfilMovimiento(page: Page): Promise<{ perfil: string; escala: number }> {
+  return page.evaluate(() => {
+    const raiz = document.querySelector<HTMLElement>(".theme-studio[data-v3]")!;
+    return {
+      perfil: raiz.dataset.motion ?? "fast",
+      escala: Number(getComputedStyle(raiz).getPropertyValue("--s-mo-escala").trim()),
+    };
+  });
+}
+
+export type MedidaMovimiento = {
+  tipo: "animacion" | "transicion";
+  nombre: string;
+  sobre: string;
+  duracionMs: number;
+  retrasoMs: number;
+  relleno: string;
+  iteraciones: number | "infinito";
+  curva: string;
+  curvaToken: string;
+  propiedades: string[];
+};
+
+/**
+ * Corre `accion` (código que se evalúa dentro de la página) y devuelve las animaciones y transiciones
+ * vivas dentro de `raiz` dos cuadros después. La curva es la del fotograma clave en una animación y la
+ * del efecto en una transición: `getTiming().easing` de una animación CSS siempre dice `linear`.
+ */
+export async function medirAnimaciones(page: Page, accion: string, raiz: string): Promise<MedidaMovimiento[]> {
+  return page.evaluate(
+    async ({ accion, raiz }) => {
+      const cuadro = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+      const ambito = document.querySelector(".theme-studio[data-v3]")!;
+      const estilo = getComputedStyle(ambito);
+      const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+      const curvas: Record<string, string> = {};
+      for (const t of ["--s-ease-entra", "--s-ease-sale", "--s-ease-std"]) curvas[norm(estilo.getPropertyValue(t))] = t;
+      for (const t of ["--s-mo-espacial-rapido", "--s-mo-espacial", "--s-mo-espacial-lento", "--s-mo-efecto-rapido", "--s-mo-efecto", "--s-mo-efecto-lento"]) {
+        const m = estilo.getPropertyValue(t).match(/cubic-bezier\([^)]*\)/);
+        if (m) curvas[norm(m[0])] = `${t} (curva)`;
+      }
+      curvas["linear"] = "linear";
+      // eslint-disable-next-line no-new-func
+      await new Function(`return (async () => { ${accion} })()`)();
+      let nodo: Element | null = null;
+      for (let i = 0; i < 30 && !nodo; i += 1) {
+        await cuadro();
+        nodo = document.querySelector(raiz);
+      }
+      await cuadro();
+      if (!nodo) return [];
+      const nombreDe = (el: Element, pseudo: string | null) => {
+        const id = el.getAttribute("data-testid");
+        const clases = [...el.classList].filter((c) => c.startsWith("s-")).slice(0, 3).join(".");
+        return `${el.tagName.toLowerCase()}${id ? `[${id}]` : ""}${clases ? `.${clases}` : ""}${pseudo ?? ""}`;
+      };
+      const salida = [];
+      for (const a of document.getAnimations()) {
+        const efecto = a.effect as KeyframeEffect | null;
+        const blanco = efecto?.target;
+        if (!efecto || !blanco || !(nodo.contains(blanco) || blanco === nodo)) continue;
+        const t = efecto.getComputedTiming();
+        const cuadros = efecto.getKeyframes();
+        const esTransicion = a instanceof CSSTransition;
+        const curva = esTransicion ? String(efecto.getTiming().easing) : String(cuadros[0]?.easing ?? "linear");
+        salida.push({
+          tipo: esTransicion ? "transicion" : "animacion",
+          nombre: esTransicion ? (a as CSSTransition).transitionProperty : (a as CSSAnimation).animationName,
+          sobre: nombreDe(blanco, efecto.pseudoElement),
+          duracionMs: Math.round(Number(t.duration)),
+          retrasoMs: Math.round(Number(t.delay)),
+          relleno: String(t.fill),
+          iteraciones: t.iterations === Infinity ? "infinito" : Number(t.iterations),
+          curva,
+          curvaToken: curvas[norm(curva)] ?? "(sin token)",
+          propiedades: [...new Set(cuadros.flatMap((k) => Object.keys(k)))].filter(
+            (k) => !["offset", "easing", "composite", "computedOffset"].includes(k),
+          ),
+        });
+      }
+      return salida.sort((x, y) => (x.sobre + x.nombre).localeCompare(y.sobre + y.nombre));
+    },
+    { accion, raiz },
+  ) as Promise<MedidaMovimiento[]>;
+}
+
+/** Caja, transformación y radio de un control en reposo y mientras se lo presiona. No lo acciona. */
+export async function medirPresionado(page: Page, selector: string) {
+  const control = page.locator(selector).first();
+  await control.scrollIntoViewIfNeeded();
+  const leer = () =>
+    control.evaluate(async (el) => {
+      await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null)));
+      const e = getComputedStyle(el);
+      const c = el.getBoundingClientRect();
+      return { transform: e.transform, radio: e.borderTopLeftRadius, ancho: Math.round(c.width * 100) / 100, alto: Math.round(c.height * 100) / 100 };
+    });
+  const reposo = await leer();
+  const caja = (await control.boundingBox())!;
+  await page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+  await page.mouse.down();
+  const transicion = await control.evaluate((el) => {
+    const e = getComputedStyle(el);
+    return { duracion: e.transitionDuration.split(",")[0]!.trim(), curva: e.transitionTimingFunction.split(/,(?![^(]*\))/)[0]!.trim() };
+  });
+  const presionado = await leer();
+  // Se suelta encima, pero el clic no llega a nadie: medir no tiene que accionar el control.
+  await page.evaluate(() =>
+    window.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true }),
+  );
+  await page.mouse.up();
+  await page.mouse.move(2, 2);
+  return { sobre: selector, reposo, presionado, transicion, cambia: JSON.stringify(reposo) !== JSON.stringify(presionado) };
+}

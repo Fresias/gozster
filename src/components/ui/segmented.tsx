@@ -7,6 +7,8 @@ export interface SegmentedOption<T extends string = string> {
   icon?: React.ReactNode;
   disabled?: boolean;
   badge?: React.ReactNode;
+  /** Studio v3 (K0 b): `data-testid` propio de la opción; si falta se arma `<base>-<valor>`. */
+  testId?: string;
 }
 
 export type SegmentedSize = "sm" | "md" | "lg";
@@ -104,6 +106,7 @@ export function Segmented<T extends string = string>({
       className={cn(
         "inline-flex items-center bg-muted p-[3px] rounded-lg text-muted-foreground select-none",
         sizeContainerClasses[size],
+        "s-seg",
         disabled && "opacity-50 pointer-events-none",
         className,
       )}
@@ -118,7 +121,10 @@ export function Segmented<T extends string = string>({
             type="button"
             role="tab"
             data-value={option.value}
-            data-testid={dataTestId ? `${dataTestId}-${option.value}` : `segmented-option-${option.value}`}
+            data-testid={
+              option.testId ??
+              (dataTestId ? `${dataTestId}-${option.value}` : `segmented-option-${option.value}`)
+            }
             aria-selected={isSelected}
             tabIndex={isSelected ? 0 : -1}
             disabled={isOptionDisabled}
@@ -132,6 +138,7 @@ export function Segmented<T extends string = string>({
               "relative inline-flex items-center justify-center font-medium whitespace-nowrap transition-all duration-150 cursor-pointer",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
               sizeItemClasses[size],
+              "s-seg__op",
               isSelected
                 ? "bg-background text-foreground font-medium shadow-sm shadow-[0_1px_2px_rgb(0_0_0/.08)]"
                 : "text-muted-foreground hover:text-foreground hover:bg-background/40",

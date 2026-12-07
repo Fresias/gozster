@@ -1,0 +1,92 @@
+/* Studio v3 · 07 · Gráficos (K22, C5, M14)
+   Marco común para cualquier gráfico: título, leyenda, lienzo, ejes, estado vacío y de carga.
+   Los colores salen siempre de --s-graf-*. El texto nunca toma el color de la serie. */
+
+.theme-studio[data-v3] .s-graf { display: grid; gap: 12px; min-width: 0; }
+.theme-studio[data-v3] .s-graf__cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.theme-studio[data-v3] .s-graf__sub { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-graf__lienzo { position: relative; width: 100%; min-height: 200px; }
+.theme-studio[data-v3] .s-graf__lienzo svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+/* Leyenda: obligatoria con 2 o más series */
+.theme-studio[data-v3] .s-leyenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-leyenda li { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-leyenda i { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--s-graf-tinta); }
+.theme-studio[data-v3] .s-leyenda .s-leyenda--linea { height: 2px; border-radius: 1px; width: 14px; }
+
+/* Series */
+.theme-studio[data-v3] .s-serie-tinta { --serie: var(--s-graf-tinta); }
+.theme-studio[data-v3] .s-serie-1 { --serie: var(--s-graf-1); }
+.theme-studio[data-v3] .s-serie-2 { --serie: var(--s-graf-2); }
+.theme-studio[data-v3] .s-serie-3 { --serie: var(--s-graf-3); }
+.theme-studio[data-v3] .s-serie-4 { --serie: var(--s-graf-4); }
+.theme-studio[data-v3] .s-serie-otros { --serie: var(--s-graf-otros); }
+.theme-studio[data-v3] .s-serie-ok { --serie: var(--s-ok); }
+.theme-studio[data-v3] .s-serie-aviso { --serie: var(--s-aviso); }
+.theme-studio[data-v3] .s-serie-error { --serie: var(--s-error); }
+.theme-studio[data-v3] .s-leyenda i[class*="s-serie-"] { background: var(--serie); }
+
+/* Marcas SVG */
+.theme-studio[data-v3] .s-graf .s-eje { stroke: var(--s-graf-eje); stroke-width: 1; shape-rendering: crispEdges; }
+.theme-studio[data-v3] .s-graf .s-grilla { stroke: var(--s-graf-grilla); stroke-width: 1; shape-rendering: crispEdges; }
+.theme-studio[data-v3] .s-graf .s-marca-txt { fill: var(--s-fg-2); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-graf .s-valor-txt { fill: var(--s-fg); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-graf .s-barra-svg { fill: var(--serie, var(--s-graf-tinta)); transition: opacity var(--s-mo-efecto-rapido); }
+.theme-studio[data-v3] .s-graf .s-linea-svg { fill: none; stroke: var(--serie, var(--s-graf-tinta)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.theme-studio[data-v3] .s-graf .s-area-svg { fill: var(--serie, var(--s-graf-tinta)); opacity: 0.12; stroke: none; }
+.theme-studio[data-v3] .s-graf .s-punto-svg { fill: var(--serie, var(--s-graf-tinta)); stroke: var(--s-surface); stroke-width: 2; }
+.theme-studio[data-v3] .s-graf .s-flujo-svg { fill: none; stroke: var(--serie, var(--s-graf-otros)); stroke-opacity: 0.4; transition: stroke-opacity var(--s-mo-efecto-rapido); }
+.theme-studio[data-v3] .s-graf .s-nodo-svg { fill: var(--serie, var(--s-graf-tinta)); }
+/* Al pasar el mouse, lo demás se atenúa (identidad sin depender del color) */
+.theme-studio[data-v3] .s-graf[data-foco="true"] .s-barra-svg:not([data-foco="true"]),
+.theme-studio[data-v3] .s-graf[data-foco="true"] .s-nodo-svg:not([data-foco="true"]) { opacity: 0.32; }
+.theme-studio[data-v3] .s-graf[data-foco="true"] .s-flujo-svg:not([data-foco="true"]) { stroke-opacity: 0.12; }
+.theme-studio[data-v3] .s-graf .s-flujo-svg[data-foco="true"] { stroke-opacity: 0.72; }
+
+/* Entrada (M14): las barras crecen desde la base; la línea se dibuja; el área se funde */
+.theme-studio[data-v3] .s-graf[data-entra="true"] .s-barra-svg {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: s-crece-y var(--s-mo-espacial) backwards;
+  animation-delay: calc(var(--i, 0) * var(--s-mo-cascada-barras));
+}
+.theme-studio[data-v3] .s-graf[data-entra="true"] .s-barra-svg--h { transform-origin: 0 50%; animation-name: s-crece-x; }
+.theme-studio[data-v3] .s-graf[data-entra="true"] .s-linea-svg {
+  stroke-dasharray: var(--largo, 1000); stroke-dashoffset: var(--largo, 1000);
+  animation: s-traza var(--s-d-traza) var(--s-ease-entra) var(--s-ret-traza) forwards;
+}
+.theme-studio[data-v3] .s-graf[data-entra="true"] .s-area-svg,
+.theme-studio[data-v3] .s-graf[data-entra="true"] .s-punto-svg,
+.theme-studio[data-v3] .s-graf[data-entra="true"] .s-flujo-svg { animation: s-fade var(--s-mo-efecto-lento) var(--s-ret-puntos) backwards; }
+
+/* Cuadro al pasar el mouse */
+.theme-studio[data-v3] .s-graf__tip {
+  position: absolute; z-index: 2; pointer-events: none;
+  min-width: 120px; padding: 8px 10px;
+  border: 1px solid var(--s-line); border-radius: var(--s-r-sm);
+  background: var(--s-surface-menu); color: var(--s-fg);
+  box-shadow: var(--s-elev-2);
+  font-size: 0.75rem; line-height: 1rem;
+  transition: transform var(--s-mo-efecto-rapido), opacity var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-graf__tip b { display: block; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+
+/* Barras hechas con divs (listas con magnitud, ranking, adherencia) */
+.theme-studio[data-v3] .s-barras { display: grid; gap: 10px; }
+.theme-studio[data-v3] .s-barras__fila { display: grid; grid-template-columns: minmax(80px, 160px) 1fr auto; align-items: center; gap: 12px; font-size: 0.875rem; }
+.theme-studio[data-v3] .s-barras__pista { height: 8px; border-radius: var(--s-r-full); background: var(--s-surface-2); overflow: hidden; }
+.theme-studio[data-v3] .s-barras__valor { height: 100%; border-radius: inherit; background: var(--serie, var(--s-graf-tinta)); transform-origin: left; animation: s-crece-x var(--s-mo-espacial) backwards; animation-delay: calc(var(--i, 0) * var(--s-mo-cascada)); }
+
+/* Anillo de progreso */
+.theme-studio[data-v3] .s-anillo { transform: rotate(-90deg); }
+.theme-studio[data-v3] .s-anillo__pista { fill: none; stroke: var(--s-surface-2); }
+.theme-studio[data-v3] .s-anillo__valor { fill: none; stroke: var(--serie, var(--s-graf-tinta)); stroke-linecap: round; transition: stroke-dashoffset var(--s-mo-espacial-lento); }
+
+/* Podio y medallas (C4) */
+.theme-studio[data-v3] .s-medalla {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%;
+  font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 700;
+  background: var(--s-surface-2); color: var(--s-fg-2);
+}
+.theme-studio[data-v3] .s-medalla--1 { background: var(--s-aviso); color: var(--s-medalla-on); }
+.theme-studio[data-v3] .s-medalla--2 { background: var(--s-medalla-plata); color: var(--s-medalla-on); }
+.theme-studio[data-v3] .s-medalla--3 { background: var(--s-bronce); color: var(--s-medalla-on); }
