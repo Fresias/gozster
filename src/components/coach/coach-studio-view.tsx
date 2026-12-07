@@ -32,9 +32,11 @@ import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import { useClasesDeHoy } from "@/components/coach/clases-hoy-atajos-chat";
 import {
   type DolorActivo,
+  type EstadoDolor,
   etiquetaNivelDolor,
   tonoNivelDolor,
   nivelDesdeEva,
+  seleccionarDolorActivoAlumno,
 } from "@/lib/dolor";
 import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
@@ -532,11 +534,27 @@ export function CoachStudioView({
   const { clasesHoy: clasesHoyInicio } = useClasesDeHoy({ isLiveMode: isLiveInicio });
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
 
-  // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08)
+  // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
+  const cargarMolestias = React.useCallback(async () => {
+    if (!(store.isLiveDatabase || hasInitialData)) return;
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("v_dolor_activo")
+        .select("*")
+        .order("eva", { ascending: false });
+      if (data && !error) {
+        setMolestiasActivas(data as unknown as DolorActivo[]);
+      }
+    } catch {
+      // Error silencioso en modo live sin inventar datos demo
+    }
+  }, [store.isLiveDatabase, hasInitialData]);
+
   React.useEffect(() => {
     let active = true;
     if (store.isLiveDatabase || hasInitialData) {
-      async function cargarMolestias() {
+      async function fetchMolestiasInicial() {
         try {
           const supabase = createClient();
           const { data, error } = await supabase
@@ -550,12 +568,22 @@ export function CoachStudioView({
           // Error silencioso en modo live sin inventar datos demo
         }
       }
-      cargarMolestias();
+      void fetchMolestiasInicial();
     }
     return () => {
       active = false;
     };
   }, [store.isLiveDatabase, hasInitialData]);
+
+  const handleDolorEstadoChange = React.useCallback(
+    async (reporteId: string, nuevoEstado: EstadoDolor) => {
+      setMolestiasActivas((prev) =>
+        prev.map((m) => (m.id === reporteId ? { ...m, estado: nuevoEstado } : m)),
+      );
+      await cargarMolestias();
+    },
+    [cargarMolestias],
+  );
 
   const actualizarKpis = React.useCallback(async () => {
     const rango = rangoPeriodo(tipoPeriodo);
@@ -731,6 +759,13 @@ export function CoachStudioView({
   const selectedAlumno = currentSelectedId
     ? alumnos.find((a) => a.id === currentSelectedId) ?? getSelectedAlumno()
     : null;
+  const dolorActivoAlumno = React.useMemo(
+    () =>
+      selectedAlumno
+        ? seleccionarDolorActivoAlumno(molestiasActivas, selectedAlumno.id)
+        : null,
+    [molestiasActivas, selectedAlumno],
+  );
   const chatAlumno = React.useMemo(() => {
     if (chatAlumnoId) {
       return alumnos.find((a) => a.id === chatAlumnoId) ?? null;
@@ -855,6 +890,7 @@ export function CoachStudioView({
       motivo: motivo || "Sustitución biomecánica por molestia informada",
       alertaId: quickSwapData.alertaId,
     });
+    void cargarMolestias();
   };
 
   // GOZS-240: 6 columnas en el directorio de atletas (colSpan={6})
@@ -1190,7 +1226,11 @@ export function CoachStudioView({
       className: `${rowPaddingClass} px-4 text-left`,
       cell: ({ row: alumno }) => {
         const estancadoInfo = estancadosMap.get(alumno.id);
-        const molestiasAlumno = molestiasActivas.filter((m: any) => (m.alumno_id === alumno.id || m.alumnoId === alumno.id));
+        const molestiasAlumno = molestiasActivas.filter((m: any) => {
+          const matchAlumno = m.alumno_id === alumno.id || m.alumnoId === alumno.id;
+          const estado = String(m.estado || "PENDIENTE").toUpperCase();
+          return matchAlumno && estado !== "RESUELTO" && estado !== "CERRADO";
+        });
 
         const hasAnyAlerts = Boolean(estancadoInfo || molestiasAlumno.length > 0);
 
@@ -1829,7 +1869,10 @@ export function CoachStudioView({
           alumno={selectedAlumno}
           activeTab={activeTab}
           onTabChange={setActiveTab}
-          onBack={() => selectAlumno(null)}
+          onBack={() => {
+            selectAlumno(null);
+            void cargarMolestias();
+          }}
           rutinaActiva={activePlan}
           historialPlanes={historialPlanes}
           historialCargas={historialCargas}
@@ -1848,6 +1891,8 @@ export function CoachStudioView({
           onAssignRoutine={(a) => setAssignRoutineTarget(a)}
           currentUserId={activeUserId}
           currentUserRole={activeRole}
+          dolorActivo={dolorActivoAlumno}
+          onDolorEstadoChange={handleDolorEstadoChange}
           onQuickSwap={handleOpenQuickSwapFromAlert}
         />
       )}

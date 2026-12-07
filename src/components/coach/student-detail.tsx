@@ -1,7 +1,7 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
-import { TrendingUp } from "@/components/athlete/icons";
+import { TrendingUp } from "@/components/ui/icons";
 import {
   ClipboardList,
   Check,
@@ -64,7 +64,11 @@ import {
   useChatStore,
 } from "@/store/use-chat-store";
 import { StudentPainAlerts } from "@/components/coach/student-pain-alerts";
-import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
+import {
+  dolorActivoToCriticalAlert,
+  type CriticalAlert,
+} from "@/components/coach/critical-alerts-data";
+import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
 import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -127,6 +131,11 @@ export interface StudentDetailProps {
     nivel: NivelVistaAlumno,
   ) => Promise<unknown>;
   cuestionario?: AlumnoCuestionarioInicial | null;
+  dolorActivo?: DolorActivo | null;
+  onDolorEstadoChange?: (
+    reporteId: string,
+    nuevoEstado: EstadoDolor,
+  ) => Promise<boolean | void> | void;
   onQuickSwap?: (alert: CriticalAlert) => void;
   onPreviewAthlete?: (alumno: Perfil) => void;
   onAssignRoutine?: (alumno: Perfil) => void;
@@ -168,6 +177,8 @@ export function StudentDetail({
   onOpenChat,
   onActualizarNivelVista,
   cuestionario: cuestionarioProp,
+  dolorActivo: dolorActivoProp = null,
+  onDolorEstadoChange,
   onQuickSwap,
   onPreviewAthlete,
   onAssignRoutine,
@@ -341,7 +352,58 @@ export function StudentDetail({
   const [transferSuccess, setTransferSuccess] = React.useState<string | null>(null);
   const [transferError, setTransferError] = React.useState<string | null>(null);
 
-  const chatActivePainAlert = React.useMemo<CriticalAlert | undefined>(() => undefined, []);
+  const [dolorLocal, setDolorLocal] = React.useState<DolorActivo | null>(
+    dolorActivoProp ?? null,
+  );
+  const mutatedDolorIdRef = React.useRef<string | null>(null);
+  const prevAlumnoIdDolorRef = React.useRef<string>(alumno.id);
+
+  React.useEffect(() => {
+    const alumnoCambio = prevAlumnoIdDolorRef.current !== alumno.id;
+    prevAlumnoIdDolorRef.current = alumno.id;
+
+    if (alumnoCambio) {
+      mutatedDolorIdRef.current = null;
+      setDolorLocal(dolorActivoProp ?? null);
+      return;
+    }
+
+    if (dolorActivoProp) {
+      setDolorLocal(dolorActivoProp);
+      return;
+    }
+
+    setDolorLocal((prev) => {
+      if (prev && mutatedDolorIdRef.current === prev.id) {
+        return prev;
+      }
+      return null;
+    });
+  }, [alumno.id, dolorActivoProp]);
+
+  const handleDolorEstadoChange = React.useCallback(
+    async (reporteId: string, nuevoEstado: EstadoDolor) => {
+      const prevDolor = dolorLocal;
+      mutatedDolorIdRef.current = reporteId;
+      setDolorLocal((prev) =>
+        prev && prev.id === reporteId ? { ...prev, estado: nuevoEstado } : prev,
+      );
+      if (onDolorEstadoChange) {
+        const res = await onDolorEstadoChange(reporteId, nuevoEstado);
+        if (res === false) {
+          setDolorLocal(prevDolor);
+          return false;
+        }
+      }
+      return true;
+    },
+    [dolorLocal, onDolorEstadoChange],
+  );
+
+  const chatActivePainAlert = React.useMemo<CriticalAlert | undefined>(() => {
+    if (!dolorLocal || dolorLocal.estado === "RESUELTO") return undefined;
+    return dolorActivoToCriticalAlert(dolorLocal, alumno.nombre_completo);
+  }, [dolorLocal, alumno.nombre_completo]);
 
   const handleTransferirConversacion = async () => {
     setIsTransferring(true);
@@ -3054,15 +3116,17 @@ export function StudentDetail({
             onDrop={handleDrop("salud_anamnesis")}
             cuestionarioNode={cuestionarioNode}
             painAlertsNode={<StudentPainAlerts alumnoId={alumno.id} onQuickSwap={onQuickSwap} />}
-            evaDolorActual={
-              chatActivePainAlert
-                ? (/agudo/i.test(chatActivePainAlert.detalle) ? 8 : 5)
-                : 0
+            dolorActivo={dolorLocal}
+            evaDolorActual={dolorLocal?.eva ?? 0}
+            zonaDolorActual={dolorLocal?.zona_articular || "Ninguna"}
+            reporteId={dolorLocal?.id}
+            ejercicioNombre={dolorLocal?.ejercicio_nombre ?? undefined}
+            fechaReporte={dolorLocal?.fecha_reporte ?? undefined}
+            onEstadoChange={
+              dolorLocal
+                ? (nuevoEstado) => handleDolorEstadoChange(dolorLocal.id, nuevoEstado)
+                : undefined
             }
-            zonaDolorActual={chatActivePainAlert?.zona || "Ninguna"}
-            reporteId={chatActivePainAlert?.id}
-            ejercicioNombre={chatActivePainAlert?.ejercicioNombre}
-            fechaReporte={chatActivePainAlert?.fecha}
             onQuickSwap={
               onQuickSwap && chatActivePainAlert
                 ? () => onQuickSwap(chatActivePainAlert)

@@ -652,12 +652,14 @@ async function prepararCoherencia(
   await page.route("**/rest/v1/rpc/actualizar_estado_dolor", async (route) => {
     const body = route.request().postDataJSON() as {
       p_reporte_id?: string;
+      p_nuevo_estado?: "PENDIENTE" | "ATENDIDO" | "RESUELTO";
       p_estado?: "PENDIENTE" | "ATENDIDO" | "RESUELTO";
       p_nota?: string | null;
     };
+    const nuevoEstado = body.p_nuevo_estado ?? body.p_estado;
     const reporte = estado.doloresActivos.find((d) => d.id === body.p_reporte_id);
-    if (reporte && body.p_estado) {
-      reporte.estado = body.p_estado;
+    if (reporte && nuevoEstado) {
+      reporte.estado = nuevoEstado;
       if (body.p_nota !== undefined) reporte.notas_profesor = body.p_nota;
       await publicarEstado(page, estado, { rol });
     }
@@ -1007,8 +1009,11 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     const valorEpley = parsearKg(await cardEpley.innerText());
     expect(valorEpley).toBeCloseTo(maxEpleyEsperado, 1);
 
-    // Abrir detalle de fórmulas para verificar Brzycki
-    await islaMetricas.locator("details summary").click();
+    // Abrir detalle de fórmulas si está colapsado para verificar Brzycki
+    const detalleFormulas = islaMetricas.locator("details");
+    if ((await detalleFormulas.getAttribute("open")) === null) {
+      await detalleFormulas.locator("summary").click();
+    }
     const cardBrzycki = page.getByTestId("metricas-1rm-brzycki");
     await expect(cardBrzycki).toBeVisible();
     const valorBrzycki = parsearKg(await cardBrzycki.innerText());
