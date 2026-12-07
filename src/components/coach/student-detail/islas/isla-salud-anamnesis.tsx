@@ -25,6 +25,7 @@ import {
   type SeveridadDolor,
 } from "@/lib/dolor";
 import { cn } from "@/lib/utils";
+import { tiempoRelativoAr } from "@/lib/fechas-ar";
 
 export interface AnamnesisData {
   objetivo?: string;
@@ -159,9 +160,10 @@ export function IslaSaludAnamnesis({
       estadoRef.current = estadoInicial;
       setEstado(estadoInicial);
     }
-  }, [dolorActivo?.estado, estadoInicial]);
+  }, [dolorActivo?.id, dolorActivo?.estado, estadoInicial]);
 
   React.useEffect(() => {
+    if (dolorActivo !== undefined) return;
     if (typeof window !== "undefined" && window.localStorage) {
       try {
         const savedEstado = localStorage.getItem(`gozster_coach_pain_estado_${alumnoId}`);
@@ -177,7 +179,7 @@ export function IslaSaludAnamnesis({
         }
       } catch {}
     }
-  }, [alumnoId]);
+  }, [alumnoId, dolorActivo]);
 
   React.useEffect(() => {
     return () => {
@@ -213,34 +215,52 @@ export function IslaSaludAnamnesis({
   }, [dolorActivo?.zona_articular, zonaDolorActual]);
 
   const effectiveEjercicio = React.useMemo(() => {
-    return (
-      dolorActivo?.ejercicio_nombre ||
-      ejercicioNombre ||
-      "Press de banca plano, serie 2"
-    );
-  }, [dolorActivo?.ejercicio_nombre, ejercicioNombre]);
+    if (dolorActivo) {
+      return dolorActivo.ejercicio_nombre || ejercicioNombre || "";
+    }
+    return ejercicioNombre || "Press de banca plano, serie 2";
+  }, [dolorActivo, ejercicioNombre]);
 
   const effectiveFecha = React.useMemo(() => {
-    return dolorActivo?.fecha_reporte || fechaReporte || "ayer 18:30";
-  }, [dolorActivo?.fecha_reporte, fechaReporte]);
+    if (dolorActivo) {
+      const raw = dolorActivo.fecha_reporte || dolorActivo.created_at || fechaReporte || "";
+      return raw ? tiempoRelativoAr(raw) : "";
+    }
+    return fechaReporte || "ayer 18:30";
+  }, [dolorActivo, fechaReporte]);
 
   const activeReporteId = React.useMemo(() => {
     return dolorActivo?.id || reporteId || `reporte-${alumnoId}`;
   }, [dolorActivo?.id, reporteId, alumnoId]);
 
-  const _nivel: NivelDolor = nivelDesdeEva(effectiveEva);
-  const severidad: SeveridadDolor = derivarSeveridadDesdeEva(effectiveEva);
+  const esAlarma = Boolean(dolorActivo?.es_sintoma_alarma) || dolorActivo?.severidad === "CRITICA";
+  const _nivel: NivelDolor = nivelDesdeEva(effectiveEva, esAlarma);
+  const severidad: SeveridadDolor = derivarSeveridadDesdeEva(effectiveEva, esAlarma);
   const severidadLabel =
-    severidad === "AGUDO" ? "Agudo" : severidad === "MODERADO" ? "Moderado" : "Leve";
+    severidad === "AGUDO" || severidad === "CRITICA"
+      ? "Agudo"
+      : severidad === "MODERADO"
+      ? "Moderado"
+      : "Leve";
   // Vocabulario único P07 (leve / moderado / alto) derivado de la EVA
-  const nivelTexto = etiquetaNivelDolor(nivelDesdeEva(effectiveEva, severidad === "AGUDO" && effectiveEva >= 7));
+  const nivelTexto = etiquetaNivelDolor(
+    nivelDesdeEva(effectiveEva, esAlarma || (severidad === "AGUDO" && effectiveEva >= 7))
+  );
+  const zonaCapitalizada = React.useMemo(() => {
+    if (!effectiveZona) return "";
+    const resto =
+      effectiveZona === effectiveZona.toUpperCase()
+        ? effectiveZona.slice(1).toLowerCase()
+        : effectiveZona.slice(1);
+    return effectiveZona.charAt(0).toUpperCase() + resto;
+  }, [effectiveZona]);
 
   const alertVariant: "destructive" | "warning" | "default" | "info" = React.useMemo(() => {
     if (!hasActiveDolor) return "default";
-    if (effectiveEva >= 7) return "destructive";
+    if (effectiveEva >= 7 || esAlarma) return "destructive";
     if (effectiveEva >= 4) return "warning";
     return "info";
-  }, [hasActiveDolor, effectiveEva]);
+  }, [hasActiveDolor, effectiveEva, esAlarma]);
 
   const handleEstadoChange = async (nextVal: EstadoDolor) => {
     if (nextVal === estadoRef.current) return;
@@ -427,10 +447,10 @@ export function IslaSaludAnamnesis({
                   Dolor {nivelTexto} · {effectiveZona.toLowerCase()} · EVA {effectiveEva}
                 </AlertTitle>
                 <AlertDescription className="text-[13px] text-neutral-soft-foreground">
-                  {effectiveEjercicio} · {effectiveFecha}
+                  {[effectiveEjercicio, effectiveFecha].filter(Boolean).join(" · ") || "Molestia reportada"}
                   <span className="sr-only">
                     {" "}
-                    · Severidad {severidadLabel} · Estado{" "}
+                    · Zona {zonaCapitalizada} · Severidad {severidadLabel} · Estado{" "}
                     {estado === "RESUELTO" ? "Resuelta" : estado === "ATENDIDO" ? "Atendida" : "Pendiente"}
                   </span>
                 </AlertDescription>

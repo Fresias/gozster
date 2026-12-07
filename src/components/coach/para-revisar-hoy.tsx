@@ -91,21 +91,24 @@ export function ParaRevisarHoy({
   // 1. Molestias activas: normalización desde props reales o fallback demo solo en modo no-live
   const listaMolestias = React.useMemo<ItemRevisarMolestia[]>(() => {
     if (molestiasProp !== undefined) {
-      return (molestiasProp as any[]).map((m) => {
-        const eva = typeof m.eva === "number" ? m.eva : m.setNumber || 5;
-        const esAlarma = Boolean(m.esSintomaAlarma || m.es_sintoma_alarma || m.severidad === "CRITICA");
-        return {
-          id: m.id || `molestia-${m.alumnoId || m.alumno_id}`,
-          alumnoId: m.alumnoId || m.alumno_id || "demo-alumno",
-          alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Atleta",
-          zonaArticular: m.zonaArticular || m.zona_articular || m.zona || "Articular",
-          ejercicioNombre: m.ejercicioNombre || m.ejercicio_nombre || "Ejercicio general",
-          eva,
-          severidad: m.severidad,
-          esSintomaAlarma: esAlarma,
-          fecha: m.fecha || m.fecha_reporte || "Hoy",
-        };
-      }).sort((a, b) => b.eva - a.eva);
+      return (molestiasProp as any[])
+        .filter((m) => !m.estado || String(m.estado).toUpperCase() === "PENDIENTE")
+        .map((m) => {
+          const eva = typeof m.eva === "number" ? m.eva : m.setNumber || 5;
+          const esAlarma = Boolean(m.esSintomaAlarma || m.es_sintoma_alarma || m.severidad === "CRITICA");
+          return {
+            id: m.id || `molestia-${m.alumnoId || m.alumno_id}`,
+            alumnoId: m.alumnoId || m.alumno_id || "demo-alumno",
+            alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Atleta",
+            zonaArticular: m.zonaArticular || m.zona_articular || m.zona || "Articular",
+            ejercicioNombre: m.ejercicioNombre || m.ejercicio_nombre || "Ejercicio general",
+            eva,
+            severidad: m.severidad,
+            esSintomaAlarma: esAlarma,
+            fecha: m.fecha || m.fecha_reporte || "Hoy",
+          };
+        })
+        .sort((a, b) => b.eva - a.eva);
     }
 
     if (isLiveMode) {
