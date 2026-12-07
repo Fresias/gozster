@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
+import { usePresencia } from "./use-presencia";
 
 interface SheetContextValue {
   open: boolean;
@@ -95,13 +96,23 @@ const sideClasses: Record<SheetSide, string> = {
   right: "inset-y-0 right-0 h-full w-full max-w-[400px] sm:w-[400px] sm:max-w-[400px] border-l shadow-[-8px_0_24px_rgb(0_0_0/.08)] animate-in slide-in-from-right duration-300",
 };
 
+/** Token que dice cuánto dura la salida (M4): mientras tanto el panel sigue montado con `data-saliendo`. */
+const SALIDA = "--s-d-velo-sale";
+
 export const SheetContent = React.forwardRef<
   HTMLDialogElement,
   React.HTMLAttributes<HTMLDivElement> & {
     side?: SheetSide;
+    /** Studio v3 (K0 d): deja el contenido montado al cerrar. */
+    forceMount?: boolean;
+    /** Studio v3 (K10): 560 px en lugar de 400. */
+    wide?: boolean;
   }
->(({ className, side = "right", children, ...props }, ref) => {
-  const { open, setOpen, triggerRef } = useSheet();
+>(({ className, side = "right", forceMount = false, wide = false, children, ...props }, ref) => {
+  const { open: abierto, setOpen, triggerRef } = useSheet();
+  const presencia = usePresencia(abierto ? true : null, SALIDA);
+  /** Abierto o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
+  const open = presencia.item !== null;
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
 
   const handleDialogRef = (node: HTMLDialogElement | null) => {
@@ -198,7 +209,10 @@ export const SheetContent = React.forwardRef<
     }
   };
 
-  if (!open) return null;
+  if (!open && !forceMount) return null;
+
+  // El panel v3 (hoja inferior bajo 768 px) está resuelto para el lado derecho, el único que usa Studio.
+  const v3 = side === "right";
 
   return (
     <dialog
@@ -208,12 +222,19 @@ export const SheetContent = React.forwardRef<
       onCancel={handleCancel}
       onKeyDown={handleKeyDown}
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 bg-black/60 p-0 backdrop-blur-sm text-foreground"
+      data-saliendo={presencia.saliendo || undefined}
+      className={cn(
+        "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 bg-black/60 p-0 backdrop-blur-sm text-foreground",
+        !open && "hidden",
+        v3 ? "s-velo s-velo--lado" : "s-velo s-velo--suelto",
+      )}
     >
       <div
         className={cn(
           "fixed z-50 bg-background text-foreground p-6 transition ease-in-out border-border overflow-y-auto flex flex-col justify-between",
           sideClasses[side],
+          v3 && "s-panel s-panel--libre",
+          v3 && wide && "s-panel--ancho",
           className,
         )}
         {...props}
@@ -224,9 +245,9 @@ export const SheetContent = React.forwardRef<
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Cerrar"
-            className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-panel__cerrar"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4 s-ic s-ic-16" />
           </button>
         </div>
       </div>
@@ -270,7 +291,7 @@ export const SheetTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h2
     ref={ref}
-    className={cn("text-lg font-bold text-foreground", className)}
+    className={cn("text-lg font-bold text-foreground", "s-dialogo__titulo", className)}
     {...props}
   />
 ));
@@ -283,7 +304,7 @@ export const SheetDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm text-muted-foreground", "s-dialogo__desc", className)}
     {...props}
   />
 ));

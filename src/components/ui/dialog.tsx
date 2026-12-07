@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "./icons";
+import { usePresencia } from "./use-presencia";
 
 interface DialogContextValue {
   open: boolean;
@@ -86,14 +87,62 @@ export const DialogTrigger = React.forwardRef<
 
 DialogTrigger.displayName = "DialogTrigger";
 
+/**
+ * Studio v3 (K9). `free` (por defecto) es la composición de siempre: contenido libre con
+ * relleno propio. `sections` arma cabecera, cuerpo con scroll y pie fijos con
+ * `DialogHeader`, `DialogBody` y `DialogFooter`.
+ */
+export type DialogLayout = "free" | "sections";
+export type DialogSize = "sm" | "md" | "lg" | "xl" | "work";
+
+const DialogLayoutContext = React.createContext<DialogLayout>("free");
+
+const v3DialogSize: Record<DialogSize, string> = {
+  sm: "s-dialogo--chico",
+  md: "",
+  lg: "s-dialogo--grande",
+  xl: "s-dialogo--ancho",
+  work: "s-dialogo--trabajo",
+};
+
+/**
+ * Token que dice cuánto dura la salida (M3): mientras tanto la ventana sigue montada con
+ * `data-saliendo`. Es el más largo de los que corren al salir: el velo y, bajo 640 px, la hoja
+ * que baja. `usePresencia` lo lee del perfil de velocidad activo.
+ */
+const SALIDA = "--s-d-velo-sale";
+
 export const DialogContent = React.forwardRef<
   HTMLDialogElement,
   React.HTMLAttributes<HTMLDivElement> & {
     onCloseAutoFocus?: () => void;
     forceMount?: boolean;
+    layout?: DialogLayout;
+    size?: DialogSize;
+    /** Studio v3 (R2): bajo 768 px ocupa toda la pantalla en lugar de ser una hoja inferior. */
+    fullOnMobile?: boolean;
   }
->(({ className, children, forceMount = false, ...props }, ref) => {
-  const { open, setOpen, triggerRef } = useDialog();
+>((
+  {
+    className,
+    children,
+    forceMount = false,
+    layout = "free",
+    size = "md",
+    fullOnMobile = false,
+    // El rol y el nombre accesible son de la ventana modal: van al <dialog>, no al panel de adentro.
+    role = "dialog",
+    "aria-labelledby": ariaLabelledBy,
+    "aria-describedby": ariaDescribedBy,
+    "aria-label": ariaLabel,
+    ...props
+  },
+  ref,
+) => {
+  const { open: abierto, setOpen, triggerRef } = useDialog();
+  const presencia = usePresencia(abierto ? true : null, SALIDA);
+  /** Abierta o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
+  const open = presencia.item !== null;
   const dialogRef = React.useRef<HTMLDialogElement | null>(null);
 
   const handleDialogRef = (node: HTMLDialogElement | null) => {
@@ -196,31 +245,41 @@ export const DialogContent = React.forwardRef<
   return (
     <dialog
       ref={handleDialogRef}
-      role="dialog"
+      role={role}
       aria-modal="true"
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
+      aria-label={ariaLabel}
       onCancel={handleCancel}
       onKeyDown={handleKeyDown}
       onClick={handleBackdropClick}
+      data-saliendo={presencia.saliendo || undefined}
       className={cn(
         "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 bg-black/60 p-0 backdrop-blur-sm items-center justify-center overflow-y-auto",
         open ? "flex" : "hidden",
+        "s-velo",
       )}
     >
       <div
         className={cn(
-          "relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-background p-6 text-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] animate-in fade-in-0 zoom-in-95 duration-200 sm:my-8",
+          "relative w-full max-w-lg rounded-xl border border-border bg-background text-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] animate-in fade-in-0 zoom-in-95 duration-200 sm:my-8",
+          layout === "free" ? "max-h-[90vh] overflow-y-auto p-6" : "max-h-[90vh] flex flex-col overflow-hidden",
+          "s-dialogo",
+          layout === "free" && "s-dialogo--libre",
+          v3DialogSize[size],
+          fullOnMobile && "s-dialogo--completa",
           className,
         )}
         {...props}
       >
-        {children}
+        <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
         <button
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Cerrar"
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-dialogo__cerrar"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4 s-ic s-ic-16" />
         </button>
       </div>
     </dialog>
@@ -233,9 +292,15 @@ export function DialogHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
+  const layout = React.useContext(DialogLayoutContext);
   return (
     <div
-      className={cn("flex flex-col space-y-1.5 text-left sm:text-left mb-4", className)}
+      className={cn(
+        layout === "sections"
+          ? "flex flex-col text-left s-dialogo__cab s-dialogo__cab--col"
+          : "flex flex-col space-y-1.5 text-left sm:text-left mb-4",
+        className,
+      )}
       {...props}
     />
   );
@@ -243,14 +308,27 @@ export function DialogHeader({
 
 DialogHeader.displayName = "DialogHeader";
 
+/** Studio v3 (K9): cuerpo con scroll propio. Solo con `layout="sections"`. */
+export function DialogBody({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("s-dialogo__cuerpo", className)} {...props} />;
+}
+
+DialogBody.displayName = "DialogBody";
+
 export function DialogFooter({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
+  const layout = React.useContext(DialogLayoutContext);
   return (
     <div
       className={cn(
-        "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 gap-2 mt-6",
+        layout === "sections"
+          ? "s-dialogo__pie"
+          : "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 gap-2 mt-6",
         className,
       )}
       {...props}
@@ -266,7 +344,7 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h2
     ref={ref}
-    className={cn("text-lg font-bold leading-none tracking-tight text-foreground", className)}
+    className={cn("text-lg font-bold leading-none tracking-tight text-foreground", "s-dialogo__titulo", className)}
     {...props}
   />
 ));
@@ -279,7 +357,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm text-muted-foreground", "s-dialogo__desc", className)}
     {...props}
   />
 ));

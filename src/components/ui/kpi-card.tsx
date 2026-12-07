@@ -11,6 +11,10 @@ export interface KpiCardProps {
   testId?: string;
   valueTestId?: string;
   title?: string;
+  /** Studio v3 (K5): cifra de 20 px para grillas densas. */
+  compact?: boolean;
+  /** Studio v3 (K5): `danger` solo si la cifra es el estado (C8). */
+  tone?: "default" | "danger";
 }
 
 /**
@@ -28,6 +32,8 @@ export function KpiCard({
   testId,
   valueTestId,
   title,
+  compact = false,
+  tone = "default",
 }: KpiCardProps) {
   const isInteractive = Boolean(onClick);
 
@@ -51,23 +57,27 @@ export function KpiCard({
       className={cn(
         "p-4 rounded-xl border border-border bg-card text-card-foreground shadow-none flex flex-col gap-1.5 transition-colors",
         isInteractive && "hover:bg-muted/40 cursor-pointer text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        "s-kpi",
+        compact && "s-kpi--compacto",
+        tone === "danger" && "s-kpi--peligro",
+        isInteractive && "s-card--accion",
         className
       )}
     >
-      <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
-        <span>{label}</span>
+      <div className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground s-kpi__cab">
+        <span className="s-kpi__rotulo">{label}</span>
         {periodo && (
-          <span className="text-xs text-muted-foreground font-normal">{periodo}</span>
+          <span className="text-xs text-muted-foreground font-normal s-kpi__periodo">{periodo}</span>
         )}
       </div>
       <div
         data-testid={valueTestId}
-        className="text-[28px] leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground"
+        className="text-[28px] leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground s-t-metric"
       >
         {value}
       </div>
       {subtitle && (
-        <div className="text-[13px] text-muted-foreground">
+        <div className="text-[13px] text-muted-foreground s-kpi__pie">
           {subtitle}
         </div>
       )}

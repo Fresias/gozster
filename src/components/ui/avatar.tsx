@@ -8,10 +8,24 @@ interface AvatarContextValue {
 
 const AvatarContext = React.createContext<AvatarContextValue | null>(null);
 
-export const Avatar = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, children, ...props }, ref) => {
+export type AvatarSize = "sm" | "md" | "lg" | "xl";
+
+export interface AvatarProps extends React.HTMLAttributes<HTMLDivElement> {
+  /**
+   * Studio v3 (K17): 24, 32, 48 o 72 px. Sin `size` el avatar conserva el tamaño
+   * de sus utilidades (compatibilidad con los usos anteriores a v3).
+   */
+  size?: AvatarSize;
+}
+
+const v3AvatarSize: Record<AvatarSize, string> = {
+  sm: "s-avatar s-avatar--sm",
+  md: "s-avatar",
+  lg: "s-avatar s-avatar--lg",
+  xl: "s-avatar s-avatar--xl",
+};
+
+export const Avatar = React.forwardRef<HTMLDivElement, AvatarProps>(({ className, children, size, ...props }, ref) => {
   const [imageLoaded, setImageLoaded] = React.useState(false);
 
   return (
@@ -20,6 +34,7 @@ export const Avatar = React.forwardRef<
         ref={ref}
         className={cn(
           "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full border border-border/50 bg-muted/40",
+          size && v3AvatarSize[size],
           className,
         )}
         {...props}

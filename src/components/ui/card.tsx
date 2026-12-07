@@ -1,19 +1,39 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export const Card = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn(
-      "rounded-xl border border-border bg-card text-card-foreground shadow-none transition-colors duration-200",
-      className,
-    )}
-    {...props}
-  />
-));
+export type CardVariant = "default" | "flat" | "sunken";
+
+export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** Studio v3 (K4): `flat` sin sombra, `sunken` hundida. */
+  variant?: CardVariant;
+  /** Studio v3 (K4): elegida (borde de tinta). */
+  selected?: boolean;
+  /** Studio v3 (K4): toda la tarjeta es un control (M1). */
+  interactive?: boolean;
+}
+
+const v3CardVariant: Record<CardVariant, string> = {
+  default: "",
+  flat: "s-card--plana",
+  sunken: "s-card--hundida",
+};
+
+export const Card = React.forwardRef<HTMLDivElement, CardProps>(
+  ({ className, variant = "default", selected = false, interactive = false, ...props }, ref) => (
+    <div
+      ref={ref}
+      className={cn(
+        "rounded-xl border border-border bg-card text-card-foreground shadow-none transition-colors duration-200",
+        "s-card",
+        v3CardVariant[variant],
+        selected && "s-card--sel",
+        interactive && "s-card--accion",
+        className,
+      )}
+      {...props}
+    />
+  ),
+);
 Card.displayName = "Card";
 
 export const CardHeader = React.forwardRef<

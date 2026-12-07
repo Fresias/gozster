@@ -26,10 +26,11 @@ describe("Studio v3 · Fase 0 · Base (ámbito, tokens, fuentes, movimiento redu
   const layoutSrc = read("src/app/(coach)/studio/layout.tsx");
 
   describe("partición", () => {
-    it("studio-v3.css solo importa hojas de ./v3, en orden numérico", () => {
+    it("studio-v3.css solo importa hojas de ./v3, en orden numérico (09 aparte, al final)", () => {
       const nombres = partes.map((p) => path.basename(p));
       expect(nombres.length).toBeGreaterThanOrEqual(3);
-      expect(nombres).toEqual([...nombres].sort());
+      const sinReducido = nombres.filter((n) => !n.startsWith("09-"));
+      expect(sinReducido).toEqual([...sinReducido].sort());
       expect(nombres[0]).toBe("01-tokens-base.css");
       const entrada = read("src/app/(coach)/studio/studio-v3.css").replace(/\/\*[\s\S]*?\*\//g, "");
       expect(entrada.trim().split("\n").every((l) => /^@import "\.\/v3\/\d\d-[\w-]+\.css";$/.test(l))).toBe(true);

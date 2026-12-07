@@ -1,0 +1,282 @@
+/* Studio v3 · 10 · Piezas que agregó la revisión por pantalla (K29–K56)
+   Todas viven sobre los tokens de 01 y el movimiento de 08. Sin dependencias. */
+
+/* R4 · cortes por contenedor: quien aloja grillas declara su ancho */
+.theme-studio[data-v3] .s-card, .theme-studio[data-v3] .s-isla, .theme-studio[data-v3] .s-panel__cuerpo, .theme-studio[data-v3] .s-dialogo__cuerpo, .theme-studio[data-v3] .s-acoplado { container-type: inline-size; }
+
+/* ───────── K32 Bloque anidado (F2) ───────── */
+.theme-studio[data-v3] .s-bloque { min-width: 0; padding: 12px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-bloque--borde { padding: 16px; background: transparent; border: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-bloque__tit { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+
+/* ───────── K33 Mosaico de datos (rótulo–valor en celdas) ───────── */
+.theme-studio[data-v3] .s-mosaico { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
+@container (min-width: 320px) { .theme-studio[data-v3] .s-mosaico { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 480px) { .theme-studio[data-v3] .s-mosaico--3, .theme-studio[data-v3] .s-mosaico--4 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 640px) { .theme-studio[data-v3] .s-mosaico--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.theme-studio[data-v3] .s-mosaico > div { min-width: 0; padding: 10px 12px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-mosaico dt { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-mosaico dd { margin: 4px 0 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--s-fg); overflow-wrap: anywhere; }
+/* Formulario que corta por contenedor */
+.theme-studio[data-v3] .s-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@container (min-width: 480px) { .theme-studio[data-v3] .s-form--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.theme-studio[data-v3] .s-form__ancho { grid-column: 1 / -1; }
+/* K26 filas de total, tachada y con tono */
+.theme-studio[data-v3] .s-datos__total { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid var(--s-line); }
+.theme-studio[data-v3] .s-tachado { text-decoration: line-through; color: var(--s-fg-3); }
+
+/* ───────── K29 Fila de lista ───────── */
+.theme-studio[data-v3] .s-fila {
+  position: relative; isolation: isolate;
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: var(--s-h-fila); padding: 8px 12px;
+  border: 0; border-radius: var(--s-r-sm); background: transparent; color: var(--s-fg);
+  font: inherit; text-align: left; text-decoration: none;
+}
+.theme-studio[data-v3] .s-fila--compacta { min-height: var(--s-h-fila-compacta); }
+.theme-studio[data-v3] .s-fila--doble { min-height: var(--s-h-fila-doble); }
+.theme-studio[data-v3] .s-fila + .s-fila { box-shadow: 0 -1px 0 var(--s-line-soft); }
+.theme-studio[data-v3] .s-fila__txt { flex: 1; min-width: 0; display: grid; }
+.theme-studio[data-v3] .s-fila__tit { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-fila__det { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-fila__meta { flex: none; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] a.s-fila, .theme-studio[data-v3] button.s-fila { cursor: pointer; }
+.theme-studio[data-v3] a.s-fila::after, .theme-studio[data-v3] button.s-fila::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--s-d-capa) linear; }
+@media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] a.s-fila:hover::after, .theme-studio[data-v3] button.s-fila:hover::after { opacity: var(--s-capa-hover); } }
+.theme-studio[data-v3] a.s-fila:active::after, .theme-studio[data-v3] button.s-fila:active::after { opacity: var(--s-capa-press); }
+.theme-studio[data-v3] .s-fila[aria-current="true"], .theme-studio[data-v3] .s-fila[aria-selected="true"] { background: var(--s-sel-soft); }
+
+/* ───────── K30 Tarjeta de opción (radio o casilla nativos por dentro) ───────── */
+.theme-studio[data-v3] .s-opciones { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@container (min-width: 480px) { .theme-studio[data-v3] .s-opciones--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.theme-studio[data-v3] .s-opcion {
+  position: relative; display: flex; align-items: flex-start; gap: 12px;
+  min-height: var(--s-h-fila-doble); padding: 12px 14px;
+  border: 1px solid var(--s-line-control); border-radius: var(--s-r-md);
+  background: var(--s-surface); cursor: pointer;
+  transition: border-color var(--s-mo-efecto), background-color var(--s-mo-efecto), box-shadow var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-opcion__txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.theme-studio[data-v3] .s-opcion__tit { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+.theme-studio[data-v3] .s-opcion__det { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); }
+@media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] .s-opcion:hover { background: var(--s-surface-2); } }
+.theme-studio[data-v3] .s-opcion:has(input:checked), .theme-studio[data-v3] .s-opcion[aria-checked="true"] { border-color: var(--s-primary); box-shadow: inset 0 0 0 1px var(--s-primary); background: var(--s-sel-soft); }
+.theme-studio[data-v3] .s-opcion:has(input:focus-visible) { outline: 2px solid var(--s-fg); outline-offset: 2px; }
+.theme-studio[data-v3] .s-opcion:has(input:disabled) { opacity: var(--s-deshabilitado, 0.38); cursor: not-allowed; }
+.theme-studio[data-v3] .s-opcion__mas { grid-column: 1 / -1; }
+
+/* ───────── K31 Fila de ajuste ───────── */
+.theme-studio[data-v3] .s-ajuste { display: flex; align-items: center; gap: 12px; min-height: var(--s-h-fila-doble); padding: 10px 0; cursor: pointer; }
+.theme-studio[data-v3] .s-ajuste + .s-ajuste { border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-ajuste > .s-ic { flex: none; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-ajuste__txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.theme-studio[data-v3] .s-ajuste__tit { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+.theme-studio[data-v3] .s-ajuste__det { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); }
+
+/* ───────── K34 Campo numérico ───────── */
+.theme-studio[data-v3] .s-numero { display: inline-flex; align-items: stretch; height: var(--s-h-md); border: 1px solid var(--s-line-control); border-radius: var(--s-r-sm); background: var(--s-surface); overflow: hidden; transition: border-color var(--s-mo-efecto), box-shadow var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-numero:focus-within { border-color: var(--s-fg); box-shadow: inset 0 0 0 1px var(--s-fg); }
+.theme-studio[data-v3] .s-numero input { width: 64px; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--s-fg); text-align: center; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-numero--der input { text-align: right; padding-right: 4px; }
+.theme-studio[data-v3] .s-numero__un { display: grid; place-items: center; padding: 0 10px 0 2px; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-numero__btn { display: grid; place-items: center; width: var(--s-h-md); border: 0; background: transparent; color: var(--s-fg-2); cursor: pointer; }
+.theme-studio[data-v3] .s-numero__btn:first-child { border-right: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-numero__btn:last-child { border-left: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-numero__btn:active { background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-numero[aria-invalid="true"] { border-color: var(--s-error); }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-numero input { font-size: 1rem; } }
+
+/* ───────── K36 Valor copiable / campo de solo lectura ───────── */
+.theme-studio[data-v3] .s-copia { display: flex; align-items: center; gap: 8px; min-height: var(--s-h-md); padding: 0 4px 0 12px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-copia__val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.875rem; font-weight: 500; }
+
+/* ───────── K37 Grupo de botones unido ───────── */
+.theme-studio[data-v3] .s-grupo-btn { display: inline-flex; border: 1px solid var(--s-line-control); border-radius: var(--s-r-full); overflow: hidden; }
+.theme-studio[data-v3] .s-grupo-btn > * { display: grid; place-items: center; height: calc(var(--s-h-md) - 2px); min-width: var(--s-h-md); padding: 0 12px; border: 0; background: transparent; color: var(--s-fg); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.theme-studio[data-v3] .s-grupo-btn > * + * { border-left: 1px solid var(--s-line-soft); }
+@media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] .s-grupo-btn > *:hover { background: var(--s-surface-2); } }
+
+/* ───────── K38 Contador y punto ───────── */
+.theme-studio[data-v3] .s-contador { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--s-r-full); background: var(--s-surface-2); color: var(--s-fg-2); font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-contador--alerta { background: var(--s-error); color: var(--s-error-on); }
+.theme-studio[data-v3] .s-contador--tinta { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--s-fg-3); }
+.theme-studio[data-v3] .s-dot--ok { background: var(--s-ok); } .theme-studio[data-v3] .s-dot--aviso { background: var(--s-aviso); } .theme-studio[data-v3] .s-dot--error { background: var(--s-error); }
+.theme-studio[data-v3] .s-dot--funcional { background: var(--s-act-funcional); } .theme-studio[data-v3] .s-dot--boxeo { background: var(--s-act-boxeo); } .theme-studio[data-v3] .s-dot--rutinas { background: var(--s-act-rutinas); }
+
+/* ───────── K39 Variación ───────── */
+.theme-studio[data-v3] .s-var { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 56px; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-var--sube { color: var(--s-ok-fg); } .theme-studio[data-v3] .s-var--baja { color: var(--s-error-fg); }
+
+/* ───────── K41 Divisor con rótulo ───────── */
+.theme-studio[data-v3] .s-divisor { display: flex; align-items: center; gap: 12px; margin: 16px 0; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-divisor::before, .theme-studio[data-v3] .s-divisor::after { content: ""; flex: 1; height: 1px; background: var(--s-line-soft); }
+
+/* ───────── K42 Grupo de avatares ───────── */
+.theme-studio[data-v3] .s-avatares { display: inline-flex; align-items: center; }
+.theme-studio[data-v3] .s-avatares > .s-avatar { width: 28px; height: 28px; font-size: 0.75rem; letter-spacing: -0.02em; }
+.theme-studio[data-v3] .s-avatares > * { box-shadow: 0 0 0 2px var(--s-surface); }
+.theme-studio[data-v3] .s-avatares > * + * { margin-left: -4px; }
+.theme-studio[data-v3] .s-avatares__mas { display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--s-r-full); background: var(--s-surface-2); font-size: 0.75rem; font-weight: 600; color: var(--s-fg-2); }
+
+/* ───────── K43 Isla (tarjeta plegable y reordenable) y riel plegado ───────── */
+.theme-studio[data-v3] .s-isla { min-width: 0; border: 1px solid var(--s-line); border-radius: var(--s-r-md); background: var(--s-surface); box-shadow: var(--s-elev-1); transition: box-shadow var(--s-mo-efecto), border-color var(--s-mo-efecto), transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-isla__cab { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 12px 8px 16px; }
+.theme-studio[data-v3] .s-isla__tit { flex: 1; min-width: 0; font-size: 1rem; line-height: 1.375rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-isla__resumen { padding: 0 16px 12px; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-isla__cuerpo { padding: 4px 16px 16px; }
+.theme-studio[data-v3] .s-isla[data-edicion="true"] { border-style: dashed; border-color: var(--s-line-control); box-shadow: none; }
+.theme-studio[data-v3] .s-isla[data-arrastrando="true"] { box-shadow: var(--s-elev-2); transform: scale(1.01); }
+.theme-studio[data-v3] .s-isla[data-destino="true"] { border-color: transparent; }
+.theme-studio[data-v3] .s-riel { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 56px; padding: 8px 0; border: 1px solid var(--s-line); border-radius: var(--s-r-md); background: var(--s-surface); }
+.theme-studio[data-v3] .s-riel__sep { width: 24px; height: 1px; background: var(--s-line-soft); }
+
+/* ───────── K44 Carrusel horizontal ───────── */
+.theme-studio[data-v3] .s-carrusel { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+.theme-studio[data-v3] .s-carrusel > * { flex: none; width: 240px; scroll-snap-align: start; }
+.theme-studio[data-v3] .s-desplaza { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }   /* R6 */
+
+/* ───────── K45 Lista reordenable (M15) ───────── */
+.theme-studio[data-v3] .s-orden__asa { display: grid; place-items: center; flex: none; width: 24px; height: 32px; border-radius: var(--s-r-xs); color: var(--s-fg-3); cursor: grab; touch-action: none; }
+.theme-studio[data-v3] .s-orden__asa:active { cursor: grabbing; }
+.theme-studio[data-v3] .s-orden__linea { height: 2px; margin: -1px 0; border-radius: 1px; background: var(--s-primary); animation: s-crece-x var(--s-mo-espacial-rapido) both; }
+.theme-studio[data-v3] .s-orden__zona { display: grid; place-items: center; min-height: 56px; border: 1px dashed var(--s-line-control); border-radius: var(--s-r-sm); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); transition: border-color var(--s-mo-efecto), background-color var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-orden__zona[data-destino="true"] { border-color: transparent; color: var(--s-fg); }   /* el contorno lo pone M15 ([data-destino]) */
+
+/* ───────── K46 Grupo de superserie (C16) ───────── */
+.theme-studio[data-v3] .s-ss { position: relative; display: grid; gap: 8px; padding-left: 14px; }
+.theme-studio[data-v3] .s-ss::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--s-primary); }
+.theme-studio[data-v3] .s-ss[data-abierto="true"]::before { background: repeating-linear-gradient(to bottom, var(--s-primary) 0 4px, transparent 4px 8px); }
+.theme-studio[data-v3] .s-ss__rot { display: flex; align-items: center; gap: 8px; }
+
+/* ───────── K47 Título editable en línea ───────── */
+.theme-studio[data-v3] .s-input--titulo { height: 40px; padding: 0 10px; border-color: transparent; background: transparent; font-size: 1.25rem; line-height: 1.625rem; font-weight: 700; }
+@media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] .s-input--titulo:hover { border-color: var(--s-line-control); } }
+.theme-studio[data-v3] .s-input--titulo:focus { border-color: var(--s-fg); background: var(--s-surface); }
+
+/* ───────── K48 Barra de acciones fija ───────── */
+.theme-studio[data-v3] .s-acciones { position: sticky; bottom: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--s-line-soft); background: var(--s-surface); box-shadow: var(--s-elev-2); }
+.theme-studio[data-v3] .s-acciones__msj { flex: 1; min-width: 0; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-acciones { flex-wrap: wrap; } .theme-studio[data-v3] .s-acciones > .s-btn--primario { flex: 1 1 100%; order: 3; } .theme-studio[data-v3] .s-acciones__msj { flex-basis: 100%; } }
+
+/* ───────── K49 Resultado de un proceso ───────── */
+.theme-studio[data-v3] .s-resultado { display: grid; justify-items: center; gap: 12px; padding: 24px 8px 8px; text-align: center; }
+.theme-studio[data-v3] .s-resultado__ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--s-ok-bg); color: var(--s-ok-fg); animation: s-pop var(--s-mo-espacial) both; }
+.theme-studio[data-v3] .s-resultado__ic--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-resultado > .s-bloque, .theme-studio[data-v3] .s-resultado > .s-copia { width: 100%; text-align: left; }
+
+/* ───────── K50 Panel acoplado y maestro–detalle ───────── */
+.theme-studio[data-v3] .s-maestro { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1024px) { .theme-studio[data-v3] .s-maestro { grid-template-columns: minmax(0, 1fr) 360px; } .theme-studio[data-v3] .s-maestro--izq { grid-template-columns: 320px minmax(0, 1fr); } }
+.theme-studio[data-v3] .s-acoplado { position: sticky; top: 72px; display: flex; flex-direction: column; max-height: calc(100dvh - 96px); border: 1px solid var(--s-line); border-radius: var(--s-r-md); background: var(--s-surface); overflow: hidden; }
+.theme-studio[data-v3] .s-acoplado__cab { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-acoplado__cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 16px; }
+.theme-studio[data-v3] .s-acoplado__cuerpo[data-cambia] { animation: s-fade var(--s-mo-efecto-rapido) both; }   /* M21 */
+@media (max-width: 1023px) { .theme-studio[data-v3] .s-acoplado { display: none; } }
+
+/* ───────── K51 Marco de video (C12) ───────── */
+.theme-studio[data-v3] .s-video { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--s-r-sm); background: var(--s-video-lienzo); color: #FAFAFA; overflow: hidden; }
+.theme-studio[data-v3] .s-video > iframe, .theme-studio[data-v3] .s-video > img, .theme-studio[data-v3] .s-video > video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.theme-studio[data-v3] .s-video__play { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; background: #FAFAFA; color: #09090B; cursor: pointer; transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-video__play:active { transform: scale(0.92); }
+.theme-studio[data-v3] .s-video__rot { position: absolute; left: 12px; bottom: 10px; font-size: 0.75rem; font-weight: 600; }
+.theme-studio[data-v3] .s-video--vacio { background: var(--s-surface-2); color: var(--s-fg-3); }
+
+/* ───────── K52 Agenda ───────── */
+.theme-studio[data-v3] .s-agenda { --s-ag-riel: 56px; --s-ag-hora: 72px; --s-ag-hueco: 36px; border: 1px solid var(--s-line); border-radius: var(--s-r-md); background: var(--s-surface); overflow: auto; }
+.theme-studio[data-v3] .s-agenda__cab { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: var(--s-ag-riel) repeat(var(--s-ag-cols, 7), minmax(96px, 1fr)); height: 56px; background: var(--s-surface); border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-agenda__dia { display: grid; align-content: center; justify-items: center; gap: 2px; border-left: 1px solid var(--s-line-soft); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda__dia b { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--s-r-full); font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.875rem; font-weight: 600; color: var(--s-fg); }
+.theme-studio[data-v3] .s-agenda__dia[aria-current="date"] b { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-agenda__dia[data-feriado="true"] { background-image: var(--s-trama); }
+.theme-studio[data-v3] .s-agenda__cuerpo { position: relative; display: grid; grid-template-columns: var(--s-ag-riel) repeat(var(--s-ag-cols, 7), minmax(96px, 1fr)); }
+.theme-studio[data-v3] .s-agenda__hora { position: sticky; left: 0; z-index: 2; height: var(--s-ag-hora); padding: 4px 8px 0 0; text-align: right; background: var(--s-surface); font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda__celda { height: var(--s-ag-hora); border-left: 1px solid var(--s-line-soft); border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-agenda__celda[data-hoy="true"] { background: var(--s-agenda-hoy); }
+.theme-studio[data-v3] .s-agenda__celda[data-inactivo="true"] { background: var(--s-agenda-inactivo); }
+.theme-studio[data-v3] .s-agenda__hueco { grid-column: 1 / -1; height: var(--s-ag-hueco); display: flex; align-items: center; padding-left: calc(var(--s-ag-riel) + 12px); background-image: var(--s-trama); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda__ahora { position: absolute; left: var(--s-ag-riel); right: 0; height: 2px; background: var(--s-error); pointer-events: none; }
+.theme-studio[data-v3] .s-agenda-bloque {
+  --s-act: var(--s-fg-3);
+  position: relative; display: grid; align-content: start; gap: 2px; min-height: 44px; min-width: 0;
+  padding: 6px 8px 6px 11px; border: 1px solid var(--s-line); border-radius: var(--s-r-sm);
+  background: var(--s-surface-2); color: var(--s-fg); text-align: left; font: inherit; cursor: pointer; overflow: hidden;
+  transition: box-shadow var(--s-mo-efecto), background-color var(--s-mo-efecto), color var(--s-mo-efecto), transform var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-agenda-bloque::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--s-act); }
+.theme-studio[data-v3] .s-agenda-bloque--funcional { --s-act: var(--s-act-funcional); } .theme-studio[data-v3] .s-agenda-bloque--boxeo { --s-act: var(--s-act-boxeo); } .theme-studio[data-v3] .s-agenda-bloque--rutinas { --s-act: var(--s-act-rutinas); }
+.theme-studio[data-v3] .s-agenda-bloque__tit { font-size: 0.875rem; line-height: 1.125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-agenda-bloque__det { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+@media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] .s-agenda-bloque:hover { box-shadow: var(--s-elev-2); } }
+.theme-studio[data-v3] .s-agenda-bloque:active { transform: scale(0.98); }
+.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"], .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-agenda-bloque__det, .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-agenda-bloque__det { color: inherit; opacity: 0.8; }
+.theme-studio[data-v3] .s-agenda-bloque[data-estado="pasada"] { background: transparent; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] { background: transparent; border-style: dashed; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] .s-agenda-bloque__tit { text-decoration: line-through; }
+.theme-studio[data-v3] .s-mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--s-line); border-radius: var(--s-r-md); background: var(--s-surface); overflow: hidden; }
+.theme-studio[data-v3] .s-mes__rot { padding: 8px; text-align: center; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-fg-3); border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-mes__dia { display: grid; align-content: start; gap: 4px; min-height: 96px; padding: 6px; border: 0; border-top: 1px solid var(--s-line-soft); border-left: 1px solid var(--s-line-soft); background: transparent; color: var(--s-fg); text-align: left; font: inherit; cursor: pointer; }
+.theme-studio[data-v3] .s-mes__dia > b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; }
+.theme-studio[data-v3] .s-mes__dia[data-fuera="true"] { color: var(--s-fg-3); background: var(--s-agenda-inactivo); }
+.theme-studio[data-v3] .s-mes__dia[aria-current="date"] > b { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-mes__dia[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--s-primary); }
+.theme-studio[data-v3] .s-mes__dia[data-feriado="true"] { background-image: var(--s-trama); }
+.theme-studio[data-v3] .s-mes__ev { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 0.75rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-mes__dia { min-height: 56px; justify-items: center; } .theme-studio[data-v3] .s-mes__ev { font-size: 0; gap: 0; } }
+.theme-studio[data-v3] .s-asist { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ───────── K53 Chat ───────── */
+.theme-studio[data-v3] .s-chat-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 12px; border: 0; border-radius: var(--s-r-sm); background: transparent; color: var(--s-fg); font: inherit; text-align: left; cursor: pointer; }
+.theme-studio[data-v3] .s-chat-item[aria-current="true"] { background: var(--s-sel-soft); }
+.theme-studio[data-v3] .s-chat-item__txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.theme-studio[data-v3] .s-chat-item__fila { display: flex; align-items: baseline; gap: 8px; }
+.theme-studio[data-v3] .s-chat-item__nom { flex: 1; min-width: 0; font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-chat-item__ext { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-studio[data-v3] .s-chat-hilo { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.theme-studio[data-v3] .s-burbuja { max-width: min(78%, 480px); padding: 8px 12px; border-radius: var(--s-r-md); background: var(--s-surface-2); color: var(--s-fg); font-size: 0.875rem; line-height: 1.25rem; overflow-wrap: anywhere; animation: s-sube-corto var(--s-mo-espacial-rapido) both; }
+.theme-studio[data-v3] .s-burbuja--propia { align-self: flex-end; background: var(--s-primary); color: var(--s-on-primary); border-bottom-right-radius: var(--s-r-xs); }
+.theme-studio[data-v3] .s-burbuja--ajena { align-self: flex-start; border-bottom-left-radius: var(--s-r-xs); }
+.theme-studio[data-v3] .s-burbuja__meta { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 2px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; opacity: 0.72; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-chat-redacta { display: flex; align-items: flex-end; gap: 8px; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--s-line-soft); background: var(--s-surface); }
+.theme-studio[data-v3] .s-chat-redacta > .s-textarea { flex: 1; min-height: var(--s-h-lg); max-height: 120px; border-radius: 20px; resize: none; }
+
+/* ───────── K54 Índice de anclas ───────── */
+.theme-studio[data-v3] .s-indice { position: sticky; top: 56px; z-index: 5; display: flex; gap: 8px; padding: 8px 0; background: var(--s-bg); overflow-x: auto; scrollbar-width: none; }
+
+/* ───────── K55 Calendario de constancia (dentro de K22) ───────── */
+.theme-studio[data-v3] .s-celdas { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 16px); grid-auto-columns: 16px; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+.theme-studio[data-v3] .s-celdas > i { border-radius: 4px; background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-celdas > i[data-n="1"] { background: var(--s-plata); } .theme-studio[data-v3] .s-celdas > i[data-n="2"] { background: var(--s-plata-2); } .theme-studio[data-v3] .s-celdas > i[data-n="3"] { background: var(--s-fg); }
+.theme-studio[data-v3] .s-celdas > i[data-hoy="true"] { box-shadow: 0 0 0 2px var(--s-surface), 0 0 0 3px var(--s-fg); }
+
+/* ───────── K56 Gráfico de flujo (partes de K22) ───────── */
+.theme-studio[data-v3] .s-graf-nodo { fill: var(--s-surface); stroke: var(--s-line); stroke-width: 1; rx: 10px; }
+.theme-studio[data-v3] .s-graf-nodo-marca { rx: 2px; }
+.theme-studio[data-v3] .s-graf-cinta { fill-opacity: 0.32; transition: fill-opacity var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-graf-cinta[data-foco="true"] { fill-opacity: 0.6; }
+.theme-studio[data-v3] .s-graf-cinta--atenuada { fill-opacity: 0.1; }
+.theme-studio[data-v3] .s-serie-ok { fill: var(--s-ok); stroke: var(--s-ok); } .theme-studio[data-v3] .s-serie-aviso { fill: var(--s-aviso); stroke: var(--s-aviso); } .theme-studio[data-v3] .s-serie-error { fill: var(--s-error); stroke: var(--s-error); }
+
+/* ───────── K35 Selector con búsqueda ───────── */
+.theme-studio[data-v3] .s-combo { position: relative; display: inline-grid; min-width: 220px; }
+.theme-studio[data-v3] .s-combo__lista { max-height: 280px; overflow-y: auto; padding: 4px; }
+.theme-studio[data-v3] .s-combo__vacio { padding: 16px; text-align: center; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+
+/* ───────── Variantes de piezas existentes ───────── */
+.theme-studio[data-v3] .s-kpi--compacto .s-t-metric { font-size: 1.25rem; line-height: 1.5rem; }
+.theme-studio[data-v3] .s-kpi--peligro .s-t-metric { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-chip--agregar { border-style: dashed; background: transparent; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-chip--tecla { width: 20px; height: 20px; padding: 0; justify-content: center; border-radius: var(--s-r-xs); border: 1px solid var(--s-line); background: transparent; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; }
+.theme-studio[data-v3] .s-msj { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-msj--ok { color: var(--s-ok-fg); } .theme-studio[data-v3] .s-msj--error { color: var(--s-error-fg); } .theme-studio[data-v3] .s-msj--aviso { color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-msj[data-nuevo] { animation: s-sube-corto var(--s-mo-espacial-rapido) both; }
+.theme-studio[data-v3] .s-input[data-pendiente="true"], .theme-studio[data-v3] .s-select[data-pendiente="true"] { border-color: var(--s-aviso); }
+.theme-studio[data-v3] .s-vacio--compacto { padding: 16px; border: 0; gap: 4px; }
+.theme-studio[data-v3] .s-vacio--linea { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 0; text-align: left; }
+.theme-studio[data-v3] .s-tabla tr[data-tono="aviso"] > td { background: var(--s-aviso-bg); }
+.theme-studio[data-v3] .s-tabla--incrustada { border: 0; border-radius: 0; box-shadow: none; }
+.theme-studio[data-v3] .s-aviso__acc { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.theme-studio[data-v3] .s-progreso--aviso .s-progreso__barra { background: var(--s-aviso); } .theme-studio[data-v3] .s-progreso--error .s-progreso__barra { background: var(--s-error); }
+.theme-studio[data-v3] .s-progreso--inv { background: color-mix(in srgb, var(--s-on-primary) 24%, transparent); } .theme-studio[data-v3] .s-progreso--inv .s-progreso__barra { background: var(--s-on-primary); }
+.theme-studio[data-v3] .s-btn--peligro-contorno { border: 1px solid var(--s-error); background: transparent; color: var(--s-error-fg); }
