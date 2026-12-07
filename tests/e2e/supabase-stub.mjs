@@ -421,7 +421,7 @@ http
       if (reqUrl.includes(`id=eq.${row.id}`) || reqUrl.includes(`id=eq.${USER.id}`)) {
         return send(200, [row]);
       }
-      return send(200, reqUrl.includes("rol=eq.ALUMNO") ? fixtures.alumnos ?? [] : []);
+      return send(200, (reqUrl.includes("rol=eq.ALUMNO") || decodeURIComponent(reqUrl).includes("rol.eq.ALUMNO")) ? fixtures.alumnos ?? [] : []);
     }
 
     // Tablas PostgREST genéricas
