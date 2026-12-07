@@ -84,7 +84,7 @@ describe("GOZS-382 / FIX-08: Isla de Salud Unificada montada con render(...) y d
       expect(alertSalud.textContent).toContain("Agudo");
       expect(alertSalud.textContent?.toLowerCase()).toContain("rodilla derecha");
       expect(alertSalud.textContent).toContain("EVA 8");
-      expect(alertSalud.className).toContain("border-rose-500/35");
+      expect(alertSalud.className).toContain("s-aviso--error");
     });
 
     it("GIVEN EVA = 2 (Dolor Leve), THEN el Alert exhibe badge 'Leve' sin clase destructiva", () => {
@@ -245,7 +245,7 @@ describe("GOZS-382 / FIX-08: Isla de Salud Unificada montada con render(...) y d
       const emptyAlert = getByTestId("alert-salud-empty");
       expect(emptyAlert.textContent).toContain("Sin dolores activos.");
       expect(container.innerHTML).not.toContain("border-destructive");
-      expect(container.innerHTML).not.toContain("bg-rose-500");
+      expect(container.innerHTML).not.toContain("s-aviso--error");
       expect(container.textContent).not.toContain("Molestia:");
     });
 

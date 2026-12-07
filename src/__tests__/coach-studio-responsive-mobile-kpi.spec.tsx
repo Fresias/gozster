@@ -90,7 +90,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
       expect(html).toContain('aria-label="Página anterior"');
       expect(html).toContain('aria-label="Página siguiente"');
       expect(html).toContain("hidden md:inline");
-      expect(html).toContain("md:w-auto md:gap-1 md:px-3");
+      expect(html).toContain("s-pag__nav");
     });
   });
 
