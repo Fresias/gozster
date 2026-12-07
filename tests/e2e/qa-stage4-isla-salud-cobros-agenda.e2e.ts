@@ -157,6 +157,71 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(page.getByTestId("alert-salud")).toHaveCount(0);
   });
 
+  test("UX-F (GOZS-1244 trampa): Molestias ya ATENDIDO o RESUELTO no figuran como pendientes en Inicio ni inventan datos demo en la ficha", async ({
+    page,
+  }) => {
+    const bundle = construirFixturesStudio();
+    const historial = (bundle.fixtures.alumno_historial_dolor as Array<Record<string, unknown>>).map((row) => {
+      if (row.alumno_id === bundle.ids.martinaId) {
+        return { ...row, estado: "ATENDIDO", notas_profesor: "Seguimiento en curso sin sobrecarga." };
+      }
+      if (row.alumno_id === bundle.ids.ceciliaId) {
+        return { ...row, estado: "RESUELTO" };
+      }
+      return row;
+    });
+
+    await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
+      data: {
+        ...bundle.fixtures,
+        alumno_historial_dolor: historial,
+      },
+    });
+    await page.context().addCookies([
+      {
+        name: "sb-localhost-auth-token",
+        value: `base64-${b64url(SESSION_COOKIE)}`,
+        url: APP_URL,
+      },
+    ]);
+    await page.goto("/studio");
+    await page.waitForLoadState("domcontentloaded");
+
+    // 1. Ni Martina (ATENDIDO) ni Cecilia (RESUELTO) aparecen como pendientes en 'Para revisar hoy'
+    const bandeja = page.getByTestId("para-revisar-hoy-container");
+    await expect(bandeja).toBeVisible({ timeout: 30_000 });
+    await expect(bandeja.getByTestId("revisar-item-molestia").filter({ hasText: "Martina Gómez" })).toHaveCount(0);
+    await expect(bandeja.getByTestId("revisar-item-molestia").filter({ hasText: "Cecilia Godoy" })).toHaveCount(0);
+
+    // 2. Ficha de Martina (ATENDIDO): muestra estado real Atendida sin datos demo
+    await expandirDirectorioSiCerrado(page);
+    const buscador = page.getByTestId("alumnos-directory").locator('input[type="search"]').first();
+    await buscador.fill("Martina Gómez");
+    const filaMartina = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Martina Gómez" });
+    await expect(filaMartina).toBeVisible({ timeout: 15_000 });
+    await filaMartina.getByRole("button", { name: /Martina Gómez/i }).first().click();
+
+    const islaSalud = page.getByTestId("isla-salud-anamnesis");
+    await expect(islaSalud).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("alert-salud")).toBeVisible();
+    await expect(islaSalud.getByRole("tab", { name: "Atendida" })).toHaveAttribute("aria-selected", "true");
+    await expect(islaSalud).not.toContainText("Press de banca plano, serie 2");
+    await expect(islaSalud).not.toContainText("28 oct: agarre neutro");
+
+    // 3. Volver y abrir ficha de Cecilia (RESUELTO): muestra alert-salud-empty sin inventar dolor
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click();
+    await expandirDirectorioSiCerrado(page);
+    await page.getByTestId("alumnos-directory").locator('input[type="search"]').first().fill("Cecilia Godoy");
+    const filaCecilia = page.getByTestId("alumnos-directory").locator("tbody tr").filter({ hasText: "Cecilia Godoy" });
+    await expect(filaCecilia).toBeVisible({ timeout: 15_000 });
+    await filaCecilia.getByRole("button", { name: /Cecilia Godoy/i }).first().click();
+
+    await expect(page.getByTestId("isla-salud-anamnesis")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("alert-salud-empty")).toBeVisible();
+    await expect(page.getByTestId("alert-salud")).toHaveCount(0);
+    await expect(page.getByTestId("isla-salud-anamnesis")).not.toContainText("Press de banca plano, serie 2");
+  });
+
   // =========================================================================
   // 2. COBROS - DATATABLE 15 FILAS, MODAL DE PAGO Y ACTUALIZACIÓN REACTIVA (UX-C)
   // =========================================================================
