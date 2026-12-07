@@ -97,11 +97,14 @@ test.describe("@mobile Athlete v7 · FE-01 Base visual", () => {
       // 2. Los tokens HSL de primario y la pastilla de navegación inferior heredan el scope v7 (tinta/papel, sin azul)
       const activeNavItem = page.locator("[data-testid='nav-inferior'] [aria-current='page'] .a-ni");
       await expect(activeNavItem).toBeVisible();
+      // v7.2: la pastilla del ítem activo se pinta en ::before (se abre desde el centro), no en .a-ni
       const navStyles = await activeNavItem.evaluate((el) => {
         const cs = window.getComputedStyle(el);
-        return { bg: cs.backgroundColor, color: cs.color };
+        const pastilla = window.getComputedStyle(el, "::before");
+        return { bg: pastilla.backgroundColor, opacidad: pastilla.opacity, color: cs.color };
       });
       expect(navStyles.bg).toBe(expectedPrimaryBg);
+      expect(navStyles.opacidad).toBe("1");
       expect(navStyles.color).toBe(expectedPrimaryFg);
       expect(navStyles.bg).not.toBe("rgb(37, 99, 235)");
       expect(navStyles.bg).not.toBe("rgb(14, 165, 233)");

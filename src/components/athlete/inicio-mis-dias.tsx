@@ -449,7 +449,7 @@ export function InicioMisDias() {
 
   React.useEffect(() => {
     if (!isSheetOpen) return;
-    daySheetTitleRef.current?.focus();
+    daySheetTitleRef.current?.focus({ preventScroll: true });
   }, [isSheetOpen]);
 
   // Sincronizar selección inicial del Sheet al abrir

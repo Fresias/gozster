@@ -31,12 +31,14 @@ import {
   ClipboardList,
   MessageSquare,
   Pencil,
+  LogOut,
   Settings,
   Timer,
   TriangleAlert,
   Trophy,
   X,
 } from "@/components/athlete/icons";
+import { cerrarSesion } from "@/lib/session-scope";
 import {
   useLiveWorkout,
   etiquetaGrupoSuperserie,
@@ -173,7 +175,7 @@ export function RutinaDelDia() {
     });
     setDraftName(greeting);
     initialDraftNameRef.current = greeting;
-    settingsTitleRef.current?.focus();
+    settingsTitleRef.current?.focus({ preventScroll: true });
   }, [isSettingsOpen, nombrePreferido, fullNameForGreeting]);
 
   useAtraparFocoEnHoja(isSettingsOpen, settingsSheetRef, settingsTitleRef, closeSettings);
@@ -976,6 +978,19 @@ export function RutinaDelDia() {
                 </small>
               </span>
               <ChevronRight width={18} height={18} className="a-i" />
+            </button>
+
+            <button
+              type="button"
+              className="a-card a-row"
+              onClick={() => void cerrarSesion()}
+              data-testid="config-cerrar-sesion-btn"
+            >
+              <span className="a-rt">
+                <b className="a-t-bs">Cerrar sesión</b>
+                <small className="a-t-sec">Salís de tu cuenta en este teléfono</small>
+              </span>
+              <LogOut width={18} height={18} className="a-i" />
             </button>
 
             <button

@@ -268,7 +268,7 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
       : null;
 
   return (
-    <div className="grid gap-4 pb-20" data-testid="historial-sesiones-container">
+    <div className="a-stagger grid gap-4 pb-20" data-testid="historial-sesiones-container">
       {/* Cabecera invertida de noche */}
       <section className="a-hhero">
         <h1 className="a-t-d">Historial</h1>

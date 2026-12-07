@@ -157,7 +157,7 @@ export function AthleteChat({
   React.useEffect(() => {
     if (!isOpen) return;
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    titleRef.current?.focus();
+    titleRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       handleAthleteChatKeyDown(
         e,

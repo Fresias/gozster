@@ -396,7 +396,7 @@ describe("GOZS-864 · Plausibilidad en Ciclo Superserie / Unilateral D-I y /athl
       expect(html).toContain('role="status"');
       expect(html).toContain('aria-busy="true"');
       expect(html).toContain('aria-label="Cargando entrenamiento"');
-      expect(html).toContain("animate-pulse");
+      expect(html).toContain("a-skel");
 
       // Cero datos demo, nombres reales o strings de ejercicios hardcodeados (G4/G5)
       const textoVisible = html

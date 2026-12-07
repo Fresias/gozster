@@ -38,7 +38,7 @@ export function MembershipExpiredNotice() {
 
   React.useEffect(() => {
     if (!sheetOpen) return;
-    titleRef.current?.focus();
+    titleRef.current?.focus({ preventScroll: true });
   }, [sheetOpen]);
 
   const openGozsChat = () => {
