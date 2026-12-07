@@ -349,6 +349,7 @@ export function IslaMetricas1RM({
     };
   }, [historialCargas]);
 
+  const [formulasOpen, setFormulasOpen] = React.useState(true);
   const esAdvertenciaProgresion = total > 0 && enProgresion < total;
   const hay1RM = maxEpley > 0;
   const fmtKg = (n: number) => `${String(Math.round(n * 10) / 10).replace(".", ",")} kg`;
@@ -440,7 +441,11 @@ export function IslaMetricas1RM({
             </div>
 
             {/* "Fórmula Epley · ver detalle": detalle de ambas fórmulas (P06) */}
-            <details className="group text-xs text-neutral-soft-foreground">
+            <details
+              open={formulasOpen}
+              onToggle={(e) => setFormulasOpen(e.currentTarget.open)}
+              className="group text-xs text-neutral-soft-foreground"
+            >
               <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer w-fit hover:text-foreground">
                 Fórmula Epley · <span className="underline underline-offset-2">ver detalle</span>
               </summary>
