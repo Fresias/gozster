@@ -68,7 +68,7 @@ La marca en producto es **tinta, plata y tres colores de estado**. El color no d
 | Producto | Versión | Estado |
 | :--- | :--- | :--- |
 | Athlete App (`/athlete`) | v7.2 | En `develop` |
-| Coach Studio (`/studio`) | v3 | Por fases. La base (ámbito, tokens, fuentes) y los componentes compartidos tienen código; las pantallas migran por lotes. Mientras una pantalla no migró, conserva clases del sistema anterior |
+| Coach Studio (`/studio`) | v3 | Por fases: primero la base (ámbito, tokens, fuentes), después los componentes compartidos y por último las pantallas, por lotes. Mientras una pantalla no migró, conserva clases del sistema anterior |
 | Landing, ingreso e invitación | — | Fuera de esta unificación. Siguen sobre los tokens globales de `globals.css` (zinc neutro), que no contradicen la paleta |
 
 ### 4.1 Dónde vive cada cosa
@@ -148,7 +148,7 @@ Tres familias, las mismas en los dos productos. Son archivos locales (`src/app/(
 | **Archivo** | Display: cifras grandes y títulos (con el alcance de §4.4) |
 
 - **Cifras:** siempre tabulares (`font-mono tabular-nums`), alineadas a la derecha en tablas. El `1` y el `8` ocupan el mismo ancho y el número no salta mientras se edita ni mientras corre un cronómetro.
-- **Pesos:** 400 para cuerpo, 500 a 600 para rótulos y títulos, 700 para cifras destacadas. En Studio no se usa 900 ni cursiva.
+- **Pesos:** 400 para cuerpo, 500 a 600 para rótulos y énfasis, 700 para títulos, 800 para el display (título de página y cifras destacadas). En Studio no se usa 900 ni cursiva.
 - Outfit, Barlow Condensed, Inter y JetBrains Mono, que figuraban en la versión anterior de este manual, no están en el producto.
 
 ---
