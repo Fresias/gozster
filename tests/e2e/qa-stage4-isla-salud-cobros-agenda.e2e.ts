@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
+import { STUDIO_COACH_ID, construirFixturesStudio } from "./helpers/studio-fixtures";
 
 /**
  * GOZS-391: QA Suite E2E de Auditoría del Stage 4
@@ -9,7 +9,9 @@ import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
  * Criterios de Aceptación: 02-vistas.md §4, §5, §6 y 05-qa.md §3
  */
 
-const COACH_ID = "00000000-0000-4000-8000-000000000001";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
+const COACH_ID = STUDIO_COACH_ID;
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const SESSION_COOKIE = {
   access_token: `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({
@@ -32,21 +34,17 @@ const SESSION_COOKIE = {
 };
 
 async function abrirStudio(page: Page, ruta = "/studio") {
-  // Asegurar que el stub de Supabase conozca los alumnos del seed canónico
-  try {
-    await page.request.put("http://localhost:54321/__e2e/fixtures", {
-      data: {
-        alumnos: DEMO_GIMNASIO.alumnos,
-        rol: "ADMIN",
-      },
-    });
-  } catch {}
+  // Cargar dataset completo y coherente en el stub de Supabase (cobros, agenda, historia, dolor)
+  const bundle = construirFixturesStudio();
+  await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
+    data: bundle.fixtures,
+  });
 
   await page.context().addCookies([
     {
       name: "sb-localhost-auth-token",
       value: `base64-${b64url(SESSION_COOKIE)}`,
-      url: "http://localhost:3100",
+      url: APP_URL,
     },
   ]);
   await page.goto(ruta);
@@ -66,6 +64,9 @@ async function expandirDirectorioSiCerrado(page: Page) {
 }
 
 test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (GOZS-391)", () => {
+  test.afterEach(async ({ request }) => {
+    await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
+  });
   // =========================================================================
   // 1. FICHA DE ALUMNO - ISLA SALUD Y TELEMETRÍA (UX-F)
   // =========================================================================
@@ -221,9 +222,14 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await inputMonto.fill(String(montoAbonado));
     await expect(btnSubmit).toBeEnabled();
 
-    // Seleccionar medio de pago (Transferencia o Efectivo)
+    // Seleccionar medio de pago (Transferencia ya viene seleccionada por defecto; alternar a Efectivo y volver a Transferencia)
+    const btnEfectivo = page.getByTestId("medio-efectivo-btn");
     const btnMedio = page.getByTestId("medio-transferencia-btn");
+    await expect(btnMedio).toHaveAttribute("aria-checked", "true");
+    await btnEfectivo.click();
+    await expect(btnEfectivo).toHaveAttribute("aria-checked", "true");
     await btnMedio.click();
+    await expect(btnMedio).toHaveAttribute("aria-checked", "true");
 
     // Confirmar pago
     await btnSubmit.click();
