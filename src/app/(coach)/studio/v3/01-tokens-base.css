@@ -1,0 +1,382 @@
+/* Studio v3 · 01 · Tokens y base
+   Ámbito: .theme-studio[data-v3]. Fuera del ámbito no hay reglas.
+   Los valores marcados (= athlete) deben coincidir con
+   src/app/(athlete)/athlete/v7/01-tokens-base.css y 12-v72-controles-movimiento.css
+   (prueba de paridad). */
+
+.theme-studio[data-v3] {
+  color-scheme: light;
+
+  /* ── Superficies ── */
+  --s-bg: #FAFAFA;            /* = athlete --a-bg */
+  --s-surface: #FFFFFF;       /* = --a-surface */
+  --s-surface-2: #F4F4F5;     /* = --a-surface-2 · hundida */
+  --s-surface-dialog: #FFFFFF;
+  --s-surface-menu: #FFFFFF;
+  --s-velo: rgba(9, 9, 11, 0.32);
+
+  /* ── Texto ── */
+  --s-fg: #09090B;            /* = --a-fg */
+  --s-fg-2: #3F3F46;          /* = --a-fg-2 */
+  --s-fg-3: #6B6B74;          /* athlete #71717A; se oscurece un paso para dar 4,5:1 sobre --s-surface-2 */
+  --s-fg-inv: #FAFAFA;
+
+  /* ── Líneas ── */
+  --s-line-soft: #E4E4E7;     /* separadores, filas de tabla */
+  --s-line: #D4D4D8;          /* = --a-silver (solo de día) · borde de tarjeta y ventana */
+  --s-line-control: #71717A;  /* borde de campo, casilla, botón contorno (≥ 3:1) */
+  --s-line-strong: #52525B;   /* = --a-line-strong */
+
+  /* ── Primario y selección ── */
+  --s-primary: #09090B;       /* = --a-primary */
+  --s-on-primary: #FAFAFA;
+  --s-sel-soft: #F4F4F5;      /* = --a-sel-soft */
+  --s-plata: #D4D4D8;         /* = --a-silver */
+  --s-plata-2: #A1A1AA;       /* = --a-silver-2 */
+  --s-bronce: #B0733C;
+  /* 1.1 · actividad = categoría (C7), video (C12), agenda */
+  --s-medalla-plata: #8B8B94;
+  --s-medalla-on: #09090B;     /* el número de la medalla va en tinta en los dos temas */
+  --s-act-funcional: var(--s-graf-1);
+  --s-act-boxeo: var(--s-graf-2);
+  --s-act-rutinas: var(--s-graf-3);
+  --s-video-lienzo: #000000;
+  --s-trama: repeating-linear-gradient(135deg, transparent 0 6px, var(--s-line-soft) 6px 7px);
+  --s-agenda-hoy: #F4F4F5;
+  --s-agenda-inactivo: #FAFAFA;
+
+  /* ── Estados (semáforo) ── */
+  --s-ok: #009E73;            /* = --a-ok-ic */
+  --s-ok-on: #09090B;          /* 1.1: tinta sobre verde sólido (5,8:1); blanco daba 3,4:1 */
+  --s-ok-bg: #E3F4EE;         /* = --a-ok-bg */
+  --s-ok-fg: #00664A;         /* = --a-ok-fg */
+  --s-aviso: #A87B0B;         /* = --a-rec-ic (oro) */
+  --s-aviso-on: #09090B;       /* 1.1: tinta sobre oro sólido (5,2:1); blanco daba 3,8:1 */
+  --s-aviso-bg: #FFF6DA;      /* = --a-rec-bg */
+  --s-aviso-fg: #5C4300;      /* = --a-rec-fg */
+  --s-error: #DC2626;         /* = --a-bad */
+  --s-error-on: #FFFFFF;
+  --s-error-bg: #FEF2F2;      /* = --a-bad-soft */
+  --s-error-fg: #B91C1C;      /* = --a-bad-fg */
+  --s-info-bg: #F4F4F5;
+  --s-info-fg: #3F3F46;
+  --s-info-line: #A1A1AA;
+
+  /* ── Datos (gráficos). Validado con validate_palette: CVD ≥ 12, contraste ≥ 3:1 ── */
+  --s-graf-tinta: #09090B;
+  --s-graf-1: #257DE0;
+  --s-graf-2: #E8672A;
+  --s-graf-3: #6A4CE2;
+  --s-graf-4: #D94F93;
+  --s-graf-otros: #A1A1AA;
+  --s-graf-grilla: #E4E4E7;
+  --s-graf-eje: #A1A1AA;
+
+  /* ── Capas de estado (= athlete) ── */
+  --s-capa-hover: 0.08;
+  --s-capa-press: 0.1;
+  --s-capa-sel: 0.12;
+  --s-deshabilitado: 0.38;
+
+  /* ── Forma (= --md-sys-shape-corner-*) ── */
+  --s-r-xs: 6px;
+  --s-r-sm: 10px;
+  --s-r-md: 16px;
+  --s-r-lg: 24px;
+  --s-r-full: 9999px;
+  --s-r-boton-press: 8px;     /* athlete 12 px en 52–56 de alto; 8 en 36 mantiene la proporción */
+
+  /* ── Elevación (= --a-elev-*) ── */
+  --s-elev-0: 0 0 0 0 transparent;
+  --s-elev-1: 0 1px 2px rgba(9, 9, 11, 0.06), 0 1px 3px 1px rgba(9, 9, 11, 0.04);
+  --s-elev-2: 0 1px 2px rgba(9, 9, 11, 0.08), 0 3px 8px 2px rgba(9, 9, 11, 0.08);
+  --s-elev-3: 0 6px 14px 4px rgba(9, 9, 11, 0.1), 0 2px 4px rgba(9, 9, 11, 0.12);
+
+  /* ── Espaciado ── */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-12: 48px;
+
+  /* ── Altos de control (mouse). Con dedo, todos 48. ── */
+  --s-h-sm: 32px;
+  --s-h-md: 36px;
+  --s-h-lg: 40px;
+  --s-h-fila: 48px;
+  --s-h-fila-compacta: 40px;
+  --s-h-fila-doble: 56px;
+
+  /* ── Íconos ── */
+  --s-icon-stroke: 2;
+
+  /* ── Movimiento (= athlete v7.2, tokens M3 Expressive para web) ──
+     Perfiles de velocidad, con el mismo mecanismo que athlete (GOZS-1210):
+       data-motion="fast" = velocidad de referencia (escala 1).
+       data-motion="base" = fast × 1,3. Es el perfil del layout.
+       «reducir movimiento» = escala 0 (09-movimiento-reducido.css).
+     --s-t es «1 ms escalado»: todo tiempo que acompaña al perfil se escribe calc(N * var(--s-t)).
+     Las curvas no cambian. No escalan (respuesta inmediata en cualquier perfil): el color al pasar
+     el mouse, la capa de estado, el presionado, la espera del tooltip, el destacado de una fila
+     y los indicadores de carga (anillo y esqueleto). */
+  --s-mo-escala: 1;                                  /* = --a-mo-escala */
+  --s-t: calc(1ms * var(--s-mo-escala));             /* = --a-t */
+  --s-mo-espacial-rapido: calc(350 * var(--s-t)) cubic-bezier(0.42, 1.67, 0.21, 0.9);   /* = --md-sys-motion-spatial-fast */
+  --s-mo-espacial: calc(500 * var(--s-t)) cubic-bezier(0.38, 1.21, 0.22, 1);            /* = --md-sys-motion-spatial-default */
+  --s-mo-espacial-lento: calc(650 * var(--s-t)) cubic-bezier(0.39, 1.29, 0.35, 0.98);   /* = --md-sys-motion-spatial-slow */
+  --s-mo-efecto-rapido: 150ms cubic-bezier(0.31, 0.94, 0.34, 1);                        /* = --md-sys-motion-effects-fast · no escala */
+  --s-mo-efecto: calc(200 * var(--s-t)) cubic-bezier(0.34, 0.8, 0.34, 1);               /* = --md-sys-motion-effects-default */
+  --s-mo-efecto-lento: calc(300 * var(--s-t)) cubic-bezier(0.34, 0.88, 0.34, 1);        /* = --md-sys-motion-effects-slow */
+  --s-ease-entra: cubic-bezier(0.05, 0.7, 0.1, 1);   /* = --md-sys-motion-easing-emphasized-decelerate */
+  --s-ease-sale: cubic-bezier(0.3, 0, 0.8, 0.15);    /* = --md-sys-motion-easing-emphasized-accelerate */
+  --s-ease-std: cubic-bezier(0.2, 0, 0, 1);          /* = --md-sys-motion-easing-standard */
+  /* Duraciones de salida. usePresencia las lee para saber cuándo desmontar: van sin curva. */
+  --s-d-sale: calc(250 * var(--s-t));                /* = --a-mo-sale-dur */
+  --s-d-ventana-sale: calc(200 * var(--s-t));        /* = --a-mo-sale-corta-dur · diálogo y aviso flotante */
+  --s-d-velo-sale: calc(250 * var(--s-t));           /* el velo se va: lo más largo de la salida de una ventana */
+  --s-d-menu-sale: calc(150 * var(--s-t));           /* menú y popover */
+  --s-mo-entra: calc(500 * var(--s-t)) var(--s-ease-entra);   /* = --a-mo-entra */
+  --s-mo-sale: var(--s-d-sale) var(--s-ease-sale);            /* = --a-mo-sale */
+  --s-mo-menu-entra: calc(200 * var(--s-t)) var(--s-ease-entra);
+  --s-mo-menu-sale: var(--s-d-menu-sale) var(--s-ease-sale);
+  --s-mo-pagina: calc(500 * var(--s-t)) var(--s-ease-entra);  /* = --a-mo-pantalla */
+  --s-mo-cascada: calc(40 * var(--s-t));                      /* = --a-mo-cascada */
+  /* Tiempos sueltos. Todo tiempo del sistema vive en este bloque: las demás hojas no escriben
+     milisegundos (lo comprueba studio-v3-movimiento.spec.ts). */
+  --s-d-capa: 100ms;            /* capa de estado: hover y presionado · no escala */
+  --s-d-presion: 120ms;         /* = --a-mo-press · la forma cede al presionar · no escala */
+  --s-d-sacude: calc(300 * var(--s-t));   /* error de validación */
+  --s-d-traza: calc(650 * var(--s-t));    /* línea de gráfico que se dibuja */
+  --s-d-destaca: 1600ms;        /* fila recién creada · no escala */
+  --s-d-gira: 700ms;            /* anillo de espera: una vuelta · no escala */
+  --s-d-brillo: 1600ms;         /* esqueleto: una pasada · no escala */
+  --s-ret-contenido: calc(80 * var(--s-t));     /* contenido de un colapsable */
+  --s-ret-traza: calc(100 * var(--s-t));
+  --s-ret-icono-aviso: calc(160 * var(--s-t));
+  --s-ret-fab: calc(240 * var(--s-t));          /* el botón flotante entra después de la página */
+  --s-ret-destaca: calc(300 * var(--s-t));
+  --s-ret-puntos: calc(350 * var(--s-t));       /* puntos de un gráfico, después de la línea */
+  --s-ret-tip: 400ms;           /* espera antes de mostrar un tooltip · no escala */
+  --s-mo-cascada-barras: calc(30 * var(--s-t)); /* paso entre barras de un gráfico */
+  --s-mo-eje: 24px;                                  /* athlete min(96px, 25vw); en escritorio el recorrido es corto */
+
+  /* ── Puente con los tokens de shadcn (hsl sin función) ──
+     Así las clases de Tailwind existentes (bg-card, text-muted-foreground…)
+     toman el sistema sin tocar componentes. */
+  --background: 0 0% 98%;
+  --foreground: 240 10% 3.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 3.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 3.9%;
+  --sidebar: 0 0% 98%;
+  --primary: 240 10% 3.9%;
+  --primary-foreground: 0 0% 98%;
+  --secondary: 240 4.8% 95.9%;
+  --secondary-foreground: 240 10% 3.9%;
+  --muted: 240 4.8% 95.9%;
+  --muted-foreground: 240 5.3% 26.1%;
+  --subtle-foreground: 240 4% 44%;
+  --accent: 240 4.8% 95.9%;
+  --accent-foreground: 240 10% 3.9%;
+  --border: 240 5.9% 90%;
+  --border-subtle: 240 5.9% 90%;
+  --input: 240 3.8% 46.1%;
+  --ring: 240 10% 3.9%;
+  --success: 164 100% 31%;
+  --success-foreground: 0 0% 100%;
+  --success-soft: 159 44% 92%;
+  --success-soft-foreground: 164 100% 20%;
+  --success-soft-border: 164 100% 31%;
+  --warning: 43 88% 35%;
+  --warning-foreground: 0 0% 100%;
+  --warning-soft: 46 100% 93%;
+  --warning-soft-foreground: 44 100% 18%;
+  --warning-soft-border: 43 88% 35%;
+  --warning-soft-strong: 46 100% 86%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --danger-soft: 0 86% 97%;
+  --danger-soft-foreground: 0 74% 42%;
+  --danger-soft-border: 0 72% 51%;
+  --neutral-soft: 240 4.8% 95.9%;
+  --neutral-soft-foreground: 240 5.3% 26.1%;
+  --neutral-soft-border: 240 5% 65%;
+  --radius: 0.75rem;
+
+  background: var(--s-bg);
+  color: var(--s-fg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Perfil de velocidad «base» (= athlete: fast × 1,3). Se ajusta SOLO este número. ── */
+.theme-studio[data-v3][data-motion="base"] {
+  --s-mo-escala: 1.3;
+}
+
+/* ── Noche ── */
+.dark .theme-studio[data-v3] {
+  color-scheme: dark;
+  --s-bg: #09090B;
+  --s-surface: #18181B;
+  --s-surface-2: #27272A;
+  --s-surface-dialog: #1F1F23;   /* = --a-surface-l2 */
+  --s-surface-menu: #232327;     /* = --a-surface-l3 */
+  --s-velo: rgba(0, 0, 0, 0.6);
+  --s-fg: #FAFAFA;
+  --s-fg-2: #D4D4D8;
+  --s-fg-3: #A1A1AA;
+  --s-fg-inv: #09090B;
+  --s-line-soft: #27272A;
+  --s-line: #3F3F46;
+  --s-line-control: #8B8B94;
+  --s-line-strong: #A1A1AA;
+  --s-primary: #FAFAFA;
+  --s-on-primary: #09090B;
+  --s-sel-soft: #27272A;
+  --s-plata: #52525B;
+  --s-plata-2: #71717A;
+  --s-bronce: #C98A52;
+  --s-agenda-hoy: #1F1F23;
+  --s-agenda-inactivo: #0F0F11;
+  --s-ok: #009E73;
+  --s-ok-on: #09090B;          /* 1.1: tinta sobre verde sólido (5,8:1); blanco daba 3,4:1 */
+  --s-ok-bg: #062E25;
+  --s-ok-fg: #5FD3B0;
+  --s-aviso: #D4A72C;
+  --s-aviso-on: #09090B;
+  --s-aviso-bg: #2A2208;
+  --s-aviso-fg: #F5D77A;
+  --s-error: #DC2626;
+  --s-error-on: #FFFFFF;
+  --s-error-bg: #2A1215;
+  --s-error-fg: #F87171;
+  --s-info-bg: #27272A;
+  --s-info-fg: #D4D4D8;
+  --s-info-line: #52525B;
+  --s-graf-tinta: #FAFAFA;
+  --s-graf-1: #338CED;
+  --s-graf-2: #E76624;
+  --s-graf-3: #9887EF;
+  --s-graf-4: #E24D8B;
+  --s-graf-otros: #71717A;
+  --s-graf-grilla: #27272A;
+  --s-graf-eje: #52525B;
+  --s-elev-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+  --s-elev-2: 0 1px 3px rgba(0, 0, 0, 0.55), 0 4px 10px 3px rgba(0, 0, 0, 0.35);
+  --s-elev-3: 0 8px 18px 6px rgba(0, 0, 0, 0.45), 0 3px 6px rgba(0, 0, 0, 0.5);
+
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 98%;
+  --card: 240 5.9% 10%;
+  --card-foreground: 0 0% 98%;
+  --popover: 240 5.4% 14.5%;
+  --popover-foreground: 0 0% 98%;
+  --sidebar: 240 10% 3.9%;
+  --primary: 0 0% 98%;
+  --primary-foreground: 240 10% 3.9%;
+  --secondary: 240 3.7% 15.9%;
+  --secondary-foreground: 0 0% 98%;
+  --muted: 240 3.7% 15.9%;
+  --muted-foreground: 240 4.9% 83.9%;
+  --subtle-foreground: 240 5% 64.9%;
+  --accent: 240 3.7% 15.9%;
+  --accent-foreground: 0 0% 98%;
+  --border: 240 3.7% 15.9%;
+  --border-subtle: 240 3.7% 15.9%;
+  --input: 240 4% 56%;
+  --ring: 0 0% 98%;
+  --success: 164 100% 31%;
+  --success-foreground: 0 0% 100%;
+  --success-soft: 166 77% 10%;
+  --success-soft-foreground: 162 57% 60%;
+  --success-soft-border: 164 100% 31%;
+  --warning: 44 66% 50%;
+  --warning-foreground: 240 10% 3.9%;
+  --warning-soft: 46 68% 10%;
+  --warning-soft-foreground: 46 86% 72%;
+  --warning-soft-border: 44 66% 50%;
+  --warning-soft-strong: 46 68% 16%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --danger-soft: 353 40% 12%;
+  --danger-soft-foreground: 0 91% 71%;
+  --danger-soft-border: 0 72% 51%;
+  --neutral-soft: 240 3.7% 15.9%;
+  --neutral-soft-foreground: 240 4.9% 83.9%;
+  --neutral-soft-border: 240 5.2% 33.9%;
+}
+
+/* El rebote de scroll no debe mostrar el fondo global. */
+body:has(.theme-studio[data-v3]) {
+  --background: 0 0% 98%;
+}
+.dark body:has(.theme-studio[data-v3]) {
+  --background: 240 10% 3.9%;
+}
+
+/* ── Con dedo: todo control llega a 48 px (R3) ── */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] {
+    --s-h-sm: 48px;
+    --s-h-md: 48px;
+    --s-h-lg: 48px;
+    --s-h-fila: 56px;
+    --s-h-fila-compacta: 48px;
+    --s-h-fila-doble: 64px;
+  }
+}
+
+/* ── Base ── */
+.theme-studio[data-v3] *,
+.theme-studio[data-v3] *::before,
+.theme-studio[data-v3] *::after {
+  box-sizing: border-box;
+}
+
+/* Foco único (M18). Un solo estilo para todo control. */
+.theme-studio[data-v3] :focus-visible {
+  outline: 2px solid var(--s-fg);
+  outline-offset: 2px;
+}
+.theme-studio[data-v3] :focus:not(:focus-visible) {
+  outline: none;
+}
+/* Los anillos de foco de Tailwind (focus-visible:ring-*) quedan sin efecto dentro del ámbito:
+   así no hay doble indicador mientras conviven componentes migrados y sin migrar. */
+.theme-studio[data-v3] :focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+/* Selección de texto */
+.theme-studio[data-v3] ::selection {
+  background: var(--s-fg);
+  color: var(--s-fg-inv);
+}
+
+/* Barras de scroll discretas */
+.theme-studio[data-v3] {
+  scrollbar-color: var(--s-plata-2) transparent;
+  scrollbar-width: thin;
+}
+
+/* Íconos (I2, I3) */
+.theme-studio[data-v3] svg.s-ic,
+.theme-studio[data-v3] .s-ic svg {
+  stroke-width: var(--s-icon-stroke);
+  flex: none;
+}
+.theme-studio[data-v3] .s-ic-16 { width: 16px; height: 16px; }
+.theme-studio[data-v3] .s-ic-20 { width: 20px; height: 20px; }
+.theme-studio[data-v3] .s-ic-24 { width: 24px; height: 24px; }
+
+/* Utilidades de color por rol (para texto e íconos sueltos) */
+.theme-studio[data-v3] .s-c-2 { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-c-3 { color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-c-ok { color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-c-aviso { color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-c-error { color: var(--s-error-fg); }
+
+/* Solo para lectores de pantalla */
+.theme-studio[data-v3] .s-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
