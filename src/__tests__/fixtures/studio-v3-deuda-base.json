@@ -1,12 +1,4 @@
 {
-  "src/app/(coach)/studio/error.tsx": {
-    "tokenConOpacidad": 2,
-    "claseSinEstilo": 1,
-    "sombraFueraDeEscala": 1
-  },
-  "src/app/(coach)/studio/loading.tsx": {
-    "tokenConOpacidad": 17
-  },
   "src/components/coach/activity-labels.tsx": {
     "textoArbitrario": 1
   },
@@ -394,13 +386,6 @@
     "controlAMano": 10,
     "claseSinEstilo": 17,
     "sombraFueraDeEscala": 1
-  },
-  "src/components/coach/studio-shell.tsx": {
-    "tokenConOpacidad": 27,
-    "textoArbitrario": 5,
-    "emojiOCaracter": 2,
-    "controlAMano": 11,
-    "sombraFueraDeEscala": 2
   },
   "src/components/coach/whatsapp-template-modal.tsx": {
     "paletaFija": 21,
