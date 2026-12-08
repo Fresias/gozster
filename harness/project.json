@@ -25,6 +25,11 @@
       "^scripts/(check-supabase|sync-main|audit_supabase|backup-restore|privacy-guard|qa-harness)",
       "^docs/harness-library/",
       "^(harness|harness-kit|\\.github|\\.claude|\\.agents|\\.gemini|\\.opencode)/", "^(AGENTS|CLAUDE)\\.md$"
+    ],
+    "base_merge_files": [
+      "src/__tests__/fixtures/studio-v3-deuda-base.json",
+      "src/__tests__/helpers/studio-v3-deuda.ts",
+      "tests/e2e/helpers/studio-v3.ts"
     ]
   }
 }
