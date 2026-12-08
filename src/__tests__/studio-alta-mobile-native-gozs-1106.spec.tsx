@@ -231,44 +231,42 @@ describe("GOZS-1106: Ficha del alumno (student-detail.tsx) — inputs 16px y bot
     });
   });
 
-  it("GIVEN la ficha del alumno THEN inputs de membresía/cuotas usan text-base sm:text-xs (o sm:text-sm) y botones usan min-h-12 en móvil manteniendo densidad desktop", () => {
+  it("GIVEN la ficha del alumno THEN campos y botones usan los componentes de ui/ (el tamaño y el alto táctil los resuelve el componente, v3 T7/S2)", () => {
     const html = renderToStaticMarkup(<StudentDetail {...defaultProps} />);
 
-    // Inputs y selects de membresía/cuotas y transferencia: 16px móvil / 12px desktop
-    for (const testId of [
-      "renovacion-medio",
-      "renovacion-monto",
-      "extension-fecha",
-      "extension-motivo",
-      "input-nota-pago",
-      "student-transfer-target-select",
-      "student-transfer-motivo-input",
-    ]) {
-      const tag = extractElementTag(html, testId);
-      expect(tag, `${testId} debe tener text-base en móvil`).toContain("text-base");
-      expect(tag, `${testId} debe preservar sm:text-xs en desktop`).toContain("sm:text-xs");
-    }
-
-    // Input monto en diálogo de pago: 16px móvil / 14px desktop
-    const montoPagoTag = extractElementTag(html, "input-monto-pago");
-    expect(montoPagoTag).toContain("text-base");
-    expect(montoPagoTag).toContain("sm:text-sm");
-    expect(montoPagoTag).toContain("min-h-12");
-
-    // Botones táctiles >= 48px (min-h-12) en móvil con densidad desktop preservada
-    for (const [testId, desktopClass] of [
-      ["btn-registrar-pago", "sm:min-h-11"],
-      ["btn-asignar-nuevo-plan", "sm:h-8"],
-      ["renovacion-confirmar", "sm:min-h-11"],
-      ["extension-confirmar", "sm:min-h-11"],
-      ["btn-cancelar-pago", "sm:min-h-11"],
-      ["btn-confirmar-pago", "sm:min-h-11"],
-      ["open-student-chat-btn", "sm:min-h-9"],
-      ["student-transfer-confirm-btn", "sm:min-h-11"],
+    // Campos de membresía/cuotas y transferencia: K3 resuelve 16 px bajo 768, 14 por encima y 48 px con dedo.
+    for (const [testId, clase] of [
+      ["renovacion-medio", "s-select"],
+      ["renovacion-monto", "s-input"],
+      ["extension-fecha", "s-input"],
+      ["extension-motivo", "s-textarea"],
+      ["input-nota-pago", "s-input"],
+      ["input-monto-pago", "s-input"],
+      ["student-transfer-target-select", "s-select"],
+      ["student-transfer-motivo-input", "s-input"],
     ] as const) {
       const tag = extractElementTag(html, testId);
-      expect(tag, `${testId} debe tener min-h-12 en móvil`).toContain("min-h-12");
-      expect(tag, `${testId} debe preservar ${desktopClass} en desktop`).toContain(desktopClass);
+      expect(tag, `${testId} debe ser un componente de ui/ (${clase})`).toContain(clase);
+      expect(tag, `${testId} no fuerza tamaño de texto por clase`).not.toMatch(/text-(?:base|xs|sm)/);
+      expect(tag, `${testId} no fuerza alto por clase`).not.toMatch(/min-h-\d+/);
+    }
+
+    // Botones: K1 resuelve el alto (36 con mouse, 48 con dedo); la ficha no lo fuerza.
+    for (const testId of [
+      "btn-registrar-pago",
+      "btn-asignar-nuevo-plan",
+      "renovacion-confirmar",
+      "extension-confirmar",
+      "btn-cancelar-pago",
+      "btn-confirmar-pago",
+      "open-student-chat-btn",
+      "student-transfer-confirm-btn",
+    ]) {
+      const tag = extractElementTag(html, testId);
+      expect(tag, `${testId} debe ser un Button de ui/`).toContain("s-btn");
+      expect(tag, `${testId} no fuerza alto ni tamaño de texto por clase`).not.toMatch(
+        /(?:sm:)?(?:min-h-\d+|h-\d+|text-xs)/,
+      );
     }
   });
 });
