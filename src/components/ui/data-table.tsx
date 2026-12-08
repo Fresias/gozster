@@ -54,6 +54,8 @@ export interface DataTableProps<TData> {
   className?: string;
   containerClassName?: string;
   tableClassName?: string;
+  /** Studio v3 (K6): tabla incrustada en una tarjeta con barra propia, sin borde ni radio propios. */
+  embedded?: boolean;
   headerRowClassName?: string;
   rowClassName?: string | ((row: TData, index: number) => string);
   paginationClassName?: string;
@@ -89,6 +91,7 @@ export function DataTable<TData>({
   className,
   containerClassName,
   tableClassName,
+  embedded = false,
   headerRowClassName,
   rowClassName,
   paginationClassName,
@@ -232,8 +235,13 @@ export function DataTable<TData>({
           ))}
         </ul>
       ) : (
-        <div className={cn("rounded-xl border border-border bg-card shadow-none overflow-hidden", containerClassName)}>
-          <Table className={tableClassName} data-testid={tableTestId}>
+        <div
+          className={cn(
+            embedded ? "overflow-hidden" : "rounded-xl border border-border bg-card shadow-none overflow-hidden",
+            containerClassName,
+          )}
+        >
+          <Table className={tableClassName} embedded={embedded} data-testid={tableTestId}>
             <TableHeader>
               <TableRow className={headerRowClassName}>
                 {columns.map((col, idx) => {
