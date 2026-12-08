@@ -151,6 +151,8 @@
 .theme-studio[data-v3] .s-menu__rotulo { padding: 8px 10px 4px; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-menu__sep { height: 1px; margin: 6px -6px; background: var(--s-line-soft); }
 .theme-studio[data-v3] .s-popover { padding: 16px; max-width: 360px; }
+.theme-studio[data-v3] .s-menu[hidden],
+.theme-studio[data-v3] .s-popover[hidden] { display: none; }
 
 /* Tooltip: solo efecto (es chico y frecuente) */
 .theme-studio[data-v3] .s-tip {

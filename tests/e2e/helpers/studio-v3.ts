@@ -122,6 +122,7 @@ export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.goto(`${APP_URL}${ruta}`);
   await page.locator(".theme-studio[data-v3]").first().waitFor({ state: "attached" });
   await page.locator("main").first().waitFor({ state: "visible" });
+  await page.locator("main .s-carga").waitFor({ state: "detached" });
   await page.evaluate(() => document.fonts.ready);
 }
 

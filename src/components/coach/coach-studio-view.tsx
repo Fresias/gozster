@@ -1764,9 +1764,9 @@ export function CoachStudioView({
                           align="end"
                           role="dialog"
                           aria-label="Más herramientas del directorio"
-                          className="flex flex-col gap-2"
                           style={{ top: "100%", bottom: "auto", marginTop: 4, marginBottom: 0 }}
                         >
+                          <div className="flex flex-col gap-2">
                           <Button
                             variant="ghost"
                             size="sm"
@@ -1825,6 +1825,7 @@ export function CoachStudioView({
                             data-testid="toggle-whatsapp-config"
                             label="WhatsApp en acciones"
                           />
+                          </div>
                         </PopoverContent>
                       </Popover>
                     </div>

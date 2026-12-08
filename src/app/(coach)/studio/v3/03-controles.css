@@ -55,6 +55,10 @@
   height: auto; min-width: 0; padding: 0; border-radius: var(--s-r-xs);
   text-decoration: underline; text-underline-offset: 3px; overflow: visible;
 }
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-btn--enlace { min-height: 44px; }
+  .theme-studio[data-v3] .s-seg__op { min-height: 44px; }
+}
 
 /* Capa de estado: 8 % hover · 10 % presionado, sobre el color del contenido */
 .theme-studio[data-v3] .s-btn::after,
