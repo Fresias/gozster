@@ -1009,10 +1009,10 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     const valorEpley = parsearKg(await cardEpley.innerText());
     expect(valorEpley).toBeCloseTo(maxEpleyEsperado, 1);
 
-    // Abrir detalle de fórmulas si está colapsado para verificar Brzycki
-    const detalleFormulas = islaMetricas.locator("details");
-    if ((await detalleFormulas.getAttribute("open")) === null) {
-      await detalleFormulas.locator("summary").click();
+    // Abrir detalle de fórmulas (Collapsible) si está colapsado para verificar Brzycki
+    const disparadorFormulas = islaMetricas.getByRole("button", { name: /Fórmula Epley/ });
+    if ((await disparadorFormulas.getAttribute("aria-expanded")) !== "true") {
+      await disparadorFormulas.click();
     }
     const cardBrzycki = page.getByTestId("metricas-1rm-brzycki");
     await expect(cardBrzycki).toBeVisible();
@@ -1024,7 +1024,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await expect(page.getByTestId("badge-progresion")).toContainText("4 de 4 en progresión");
     for (let i = 0; i < 4; i++) {
       await expect(page.getByTestId(`ejercicio-prog-${i}`)).toContainText("→");
-      await expect(page.getByTestId(`ejercicio-prog-${i}`)).toContainText("↑");
+      await expect(page.getByTestId(`ejercicio-prog-${i}`)).toContainText("Sube");
     }
   });
 

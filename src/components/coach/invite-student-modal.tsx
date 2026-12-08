@@ -972,6 +972,7 @@ export function InviteStudentModal({
         layout="sections"
         size="md"
         dismissible={false}
+        closeOnEscape
         hideClose
         className="s-dialogo--proceso"
         aria-labelledby="alta-alumno-modal-title"

@@ -136,6 +136,7 @@
   box-shadow: var(--s-elev-2);
   transform-origin: var(--s-origen, top right);
   animation: s-menu-entra var(--s-mo-espacial-rapido);
+  transition: width var(--s-mo-efecto-rapido);
 }
 .theme-studio[data-v3] .s-menu[data-saliendo] { pointer-events: none; animation: s-menu-sale var(--s-mo-menu-sale) forwards; }
 .theme-studio[data-v3] .s-menu__item {
