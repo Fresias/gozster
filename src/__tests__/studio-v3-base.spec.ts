@@ -50,7 +50,10 @@ describe("Studio v3 · Fase 0 · Base (ámbito, tokens, fuentes, movimiento redu
     it("todo selector vive dentro de .theme-studio[data-v3] (fuera de Studio no hay reglas)", () => {
       const fuera = reglasCss(css)
         .flatMap((r) => r.selectores)
-        .filter((s) => !s.includes(AMBITO));
+        .filter((s) => !s.includes(AMBITO))
+        // Pseudo-elementos de transición de vista: cuelgan de <html>, no de .theme-studio. Solo se admiten los
+        // que nombran una clase propia `s-vt-*` (13-transiciones-vista.css), que solo React pone desde Studio.
+        .filter((s) => !/^::view-transition-(group|old|new)\(\.?s-vt-[\w-]+\)$/.test(s));
       expect(fuera).toEqual([]);
     });
 

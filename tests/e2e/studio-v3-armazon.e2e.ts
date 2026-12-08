@@ -4,7 +4,7 @@ import {
   abrirStudio,
   animacionesVivas,
   prepararStudio,
-  tokenMovimiento,
+  cambiarDeSeccion,
 } from "./helpers/studio-v3";
 
 /**
@@ -104,33 +104,19 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
     expect((await abajo.boundingBox())!.height).toBe(64);
   });
 
-  test("3 · cambio de ruta: s-sube con el token del perfil y cascada de 40 ms", async ({ page }) => {
+  test("3 · cambio de ruta: la página entra por la transición de vista (s-vt-pagina) y la cascada s-sube no se suma", async ({ page }) => {
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio");
-    const pagina = await tokenMovimiento(page, "--s-mo-pagina");
-    const cascada = await tokenMovimiento(page, "--s-mo-cascada");
 
-    await page.getByTestId("sidebar-routine-builder-btn").click();
-    await page.waitForURL("**/studio/rutinas");
-    const entrada = await page.evaluate(() => {
+    // GOZS-1296: la entrada de la página la hace <ViewTransition> (13-transiciones-vista.css, punto 6);
+    // la cascada M5 de 08-movimiento.css queda anulada para que no se acumulen dos entradas.
+    const { animaciones } = await cambiarDeSeccion(page, "/studio/rutinas");
+    expect(animaciones.some((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y")).toBe(true);
+    const sinSube = await page.evaluate(() => {
       const primero = document.querySelector("main.s-pagina > *")!;
-      const a = primero.getAnimations().find((x) => (x as CSSAnimation).animationName === "s-sube");
-      // Segundo bloque de prueba: lee la cascada que le da la hoja sin depender del contenido de la vista.
-      const main = document.querySelector("main.s-pagina")!;
-      const extra = document.createElement("div");
-      main.appendChild(extra);
-      const retardo = getComputedStyle(main.children[1] as Element).animationDelay;
-      extra.remove();
-      return {
-        nombre: a ? (a as CSSAnimation).animationName : null,
-        ms: a ? Number(a.effect?.getTiming().duration) : null,
-        retardo,
-      };
+      return primero.getAnimations().some((x) => (x as CSSAnimation).animationName === "s-sube");
     });
-    expect(entrada.nombre).toBe("s-sube");
-    expect(entrada.ms).toBeCloseTo(pagina.ms, 0);
-    expect(cascada.ms).toBeCloseTo(40 * (pagina.ms / 500), 0);
-    expect(parseFloat(entrada.retardo) * (entrada.retardo.endsWith("ms") ? 1 : 1000)).toBeCloseTo(cascada.ms, 0);
+    expect(sinSube).toBe(false);
   });
 
   test("3 · con «reducir movimiento», el cambio de ruta no anima nada", async ({ page }) => {

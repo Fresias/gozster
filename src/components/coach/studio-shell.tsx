@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import { createPortal } from "react-dom";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -940,9 +941,18 @@ export function StudioShell({
         </header>
 
         {/* M5 · cambio de página: `key` remonta el contenido y sus bloques entran con `s-sube` en cascada (M6) */}
-        <main key={pathname} className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
-          {children}
-        </main>
+        <ViewTransition
+          key={pathname}
+          enter="s-vt-pagina"
+          exit="s-vt-pagina"
+          // Dentro de una misma sección el límite de afuera no anima; `update` anima loading.tsx → página.
+          update={{ "ficha-entra": "none", "ficha-sale": "none", default: "s-vt-revela" }}
+          default="none"
+        >
+          <main className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
+            {children}
+          </main>
+        </ViewTransition>
       </div>
 
       {/* Sheet de Mensajes en rutas secundarias donde CoachStudioView/CoachDashboardView no montan ChatFab */}

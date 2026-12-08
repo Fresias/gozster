@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   abrirStudio,
+  animacionesVivas,
+  cambiarDeSeccion,
   medirAnimaciones,
   medirPresionado,
   perfilMovimiento,
@@ -113,6 +115,73 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     expect(norm(texto.transicion.curva)).toBe((await token(page, "--s-ease-std")).curva);
   });
 
+  test("cambio de sección: lo viejo sale en 150 ms y lo nuevo entra en 450 ms con 130 ms de retardo; el armazón no se mueve", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio/rutinas");
+    // D2: la transición de vista no se multiplica por la escala de Studio.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--s-vt-escala").trim())).toBe("1");
+    const antes = await page.evaluate(() => {
+      const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find((e) => getComputedStyle(e).display !== "none")!;
+      const r = barra.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, lateral: barra.classList.contains("s-lado") };
+    });
+    const { animaciones, lado, cab } = await cambiarDeSeccion(page, "/studio/agenda");
+    const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
+    const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
+    expect(sale, "animación de salida de la página").toBeDefined();
+    expect(entra, "animación de entrada de la página").toBeDefined();
+    expect(sale!.duracion).toBeCloseTo(150, 1);
+    expect(sale!.retardo).toBe(0);
+    expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
+    expect(entra!.duracion).toBeCloseTo(450, 1);
+    expect(entra!.retardo).toBeCloseTo(130, 1);
+    expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
+    // La barra lateral y el encabezado ni se mueven ni se funden en ningún cuadro.
+    expect(lado.length).toBeGreaterThan(5);
+    for (const c of lado) {
+      // La barra inferior (< 768) es fija al borde de la ventana y su `y` sigue a la barra de direcciones del móvil: ahí se compara el resto.
+      expect(c).toMatchObject({ x: antes.x, w: antes.w, h: antes.h, opacidad: "1" });
+      if (antes.lateral) expect(c.y).toBe(antes.y);
+    }
+    const [cab0] = cab;
+    for (const c of cab) {
+      expect(c.opacidad).toBe("1");
+      expect(c.transform).toBe("none");
+      expect(c).toMatchObject({ x: cab0!.x, y: cab0!.y, w: cab0!.w, h: cab0!.h });
+    }
+  });
+
+  test("animacionesVivas ignora solo lo finished de ::view-transition*; una finished suelta o una de ::view-transition* en curso se cuentan (D7)", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio/rutinas");
+    await cambiarDeSeccion(page, "/studio/agenda");
+    // Tras la transición quedan residuales finished de ::view-transition*: no se cuentan.
+    await expect.poll(() => animacionesVivas(page)).toEqual([]);
+    // Una finished fuera de ::view-transition* sí se cuenta.
+    await page.evaluate(async () => {
+      const a = document.body.animate([{ opacity: 1 }, { opacity: 0.99 }], { duration: 1, fill: "forwards" });
+      await a.finished;
+    });
+    expect(await animacionesVivas(page)).toContain("animación @ body");
+    // Una de ::view-transition* que sigue corriendo se cuenta: se congela una transición en curso.
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.cancel()));
+    const enCurso = await page.evaluate(async () => {
+      const t = (document as Document & { startViewTransition: (f: () => void) => { ready: Promise<void> } }).startViewTransition(() => {
+        // El documento no se captura en Studio (view-transition-name: none): se captura un nombre propio.
+        document.body.style.viewTransitionName = "prueba-d7";
+        document.body.dataset.vt = "1";
+      });
+      await t.ready;
+      const vivas = document
+        .getAnimations()
+        .filter((a) => ((a.effect as KeyframeEffect).pseudoElement ?? "").startsWith("::view-transition") && a.playState === "running");
+      vivas.forEach((a) => a.pause());
+      return vivas.length;
+    });
+    expect(enCurso).toBeGreaterThan(0);
+    expect((await animacionesVivas(page)).some((n) => n.endsWith("@ html"))).toBe(true);
+  });
+
   test.describe("con «reducir movimiento»", () => {
     test.beforeEach(async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -141,6 +210,15 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
       expect(await medirAnimaciones(page, ABRIR_DIALOGO, "dialog[open].s-velo")).toEqual([]);
       expect(await medirAnimaciones(page, CERRAR_DIALOGO, "body")).toEqual([]);
       await expect(page.locator("dialog[open].s-velo")).toBeHidden();
+    });
+
+    test("cambiar de sección no crea ninguna animación de ::view-transition-*", async ({ page }) => {
+      await abrirStudio(page, "/studio/rutinas");
+      const { animaciones, lado } = await cambiarDeSeccion(page, "/studio/agenda");
+      // Chromium deja dos entradas de duración 0 del propio navegador (::view-transition y group(root)):
+      // lo que no puede haber es ninguna animación con nombre ni con duración.
+      expect(animaciones.filter((a) => a.nombre !== "" || a.duracion > 0)).toEqual([]);
+      expect(lado.length).toBeGreaterThan(5);
     });
   });
 });
