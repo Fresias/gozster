@@ -115,13 +115,15 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     // A. Único botón 'Cerrar sesión' dentro del menú de cuenta desplegable
     const accountMenu = page.getByTestId("studio-account-menu");
     await expect(accountMenu).toBeVisible({ timeout: 45_000 });
-    const logoutBtns = page.locator('button[aria-label="Cerrar sesión"]');
+    // Studio v3 (K11, K0 i): «Cerrar sesión» es un ítem del menú de cuenta y el menú se dibuja en la capa
+    // `#s-capas`, fuera de la barra lateral (así el riel no lo recorta).
+    const logoutBtns = page.locator('[role="menuitem"][aria-label="Cerrar sesión"]');
     await expect(logoutBtns).toHaveCount(1);
     const accountTrigger = accountMenu.getByRole("button", { name: /Menú de cuenta/i });
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "false");
     await accountTrigger.click();
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect(accountMenu.getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
+    await expect(page.locator("#s-capas").getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
 
     // B. Sidebar agrupado en secciones lógicas
     await expect(page.getByTestId("sidebar-routine-builder-btn")).toBeVisible();
