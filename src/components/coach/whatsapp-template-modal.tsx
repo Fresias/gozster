@@ -156,16 +156,18 @@ export function WhatsAppTemplateModal({
 
                   {/* Acciones: enviar por wa.me + copiar */}
                   <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      block
-                      onClick={() => handleSend(tmpl.type)}
-                      data-testid={SEND_TEST_ID[tmpl.type]}
-                    >
-                      <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
-                      <span>Enviar por WhatsApp</span>
-                    </Button>
+                    <div className="min-w-0 flex-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        block
+                        onClick={() => handleSend(tmpl.type)}
+                        data-testid={SEND_TEST_ID[tmpl.type]}
+                      >
+                        <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
+                        <span>Enviar por WhatsApp</span>
+                      </Button>
+                    </div>
 
                     <IconButton
                       variant="outline"
