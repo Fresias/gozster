@@ -17,7 +17,7 @@
     "low": ["\\.md$"],
     "high": [
       "^supabase/", "\\.sql$",
-      "^src/middleware\\.ts$", "^src/(app|components|lib)/(.*/)?auth", "^src/lib/supabase/",
+      "^src/(middleware|proxy)\\.ts$", "^src/(app|components|lib)/(.*/)?auth", "^src/lib/supabase/",
       "^src/app/(login|invitacion|api)/", "reset-password", "^src/lib/(session-scope|user-storage|use-landing-session)\\.ts$",
       "^src/lib/sync-", "^src/store/use-offline-queue\\.ts$", "^public/sw\\.js$",
       "service-worker", "^src/lib/push-notifications\\.ts$",
