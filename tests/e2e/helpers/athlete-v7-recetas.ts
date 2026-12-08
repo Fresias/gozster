@@ -87,7 +87,9 @@ export async function prepararEntorno(page: Page, opts: PrepararOpciones) {
     colorScheme: opts.tema,
     reducedMotion: opts.reducedMotion ?? "reduce",
   });
-  await page.clock.setFixedTime(new Date("2026-11-17T10:00:00-03:00"));
+  // setSystemTime (no setFixedTime): misma fecha, pero Date.now() avanza. Con el reloj congelado el
+  // candado anti doble toque de registrar serie (crearCandadoRegistro, Date.now) no se libera nunca.
+  await page.clock.setSystemTime(new Date("2026-11-17T10:00:00-03:00"));
 
   const athleteStoreSeed = {
     state: {
@@ -127,6 +129,11 @@ export async function prepararEntorno(page: Page, opts: PrepararOpciones) {
 }
 
 export type RecetaRunner = (page: Page, tema: TemaContraste) => Promise<void>;
+
+// Desde GOZS-1255 el plan del alumno llega embebido en una sola lectura de perfiles.
+export const esLecturaPlanAlumno = (url: URL) =>
+  url.pathname.endsWith("/rest/v1/perfiles") &&
+  (url.searchParams.get("select") ?? "").includes("planes_entrenamiento");
 
 export const SIN_RECETA: Record<string, string> = {
   "ex-descanso-info":
@@ -199,15 +206,16 @@ export const RECETAS_ACCESO_ENTRENAR: Record<string, RecetaRunner> = {
   },
   "inicio-error": async (page, tema) => {
     await prepararEntorno(page, { tema });
-    await page.goto("/athlete/historial");
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 25_000 });
-    await page.route("**/rest/v1/planes_entrenamiento*", async (route) => {
+    // Antes de navegar: el shell puede leer el plan ya desde Historial y luego no relee (cooldown 30 s).
+    await page.route(esLecturaPlanAlumno, async (route) => {
       await route.fulfill({
         status: 500,
         contentType: "application/json",
         body: JSON.stringify({ message: "Internal Server Error" }),
       });
     });
+    await page.goto("/athlete/historial");
+    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 25_000 });
     await page.getByRole("link", { name: "Entrenar", exact: true }).click({ position: { x: 64, y: 16 } });
     await expect(page.getByTestId("inicio-error")).toBeVisible({ timeout: 15_000 });
   },
@@ -225,12 +233,13 @@ export const RECETAS_ACCESO_ENTRENAR: Record<string, RecetaRunner> = {
   },
   "inicio-cargando": async (page, tema) => {
     await prepararEntorno(page, { tema });
-    await page.goto("/athlete/historial");
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 25_000 });
-    await page.route("**/rest/v1/planes_entrenamiento*", async (route) => {
+    // Antes de navegar, por el mismo motivo que inicio-error: la lectura del plan queda colgada 8 s.
+    await page.route(esLecturaPlanAlumno, async (route) => {
       await new Promise((r) => setTimeout(r, 8_000));
       await route.abort().catch(() => {});
     });
+    await page.goto("/athlete/historial");
+    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 25_000 });
     await page.getByRole("link", { name: "Entrenar", exact: true }).click({ position: { x: 64, y: 16 } });
     await expect(page.getByText("Cargando tu plan…")).toBeVisible({ timeout: 10_000 });
   },
@@ -238,23 +247,19 @@ export const RECETAS_ACCESO_ENTRENAR: Record<string, RecetaRunner> = {
     await RECETAS_ACCESO_ENTRENAR.inicio!(page, tema);
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await expect(page.getByTestId("chip-red")).toContainText("Sin señal · se guarda igual");
+    // v7.2 (#913): el chip muestra «Sin señal»; el detalle va en el nombre accesible.
+    await expect(page.getByTestId("chip-red-texto")).toHaveText("Sin señal");
+    await expect(page.getByTestId("chip-red")).toHaveAccessibleName("Sin señal · se guarda igual");
   },
   "inicio-pendientes": async (page, tema) => {
     await entrarADia1(page, tema);
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await page.getByTestId(`exercise-select-btn-${EJ_SQ}`).click();
-    for (let i = 0; i < 3; i++) {
-      await page.getByTestId(`single-exercise-container-${EJ_SQ}`).scrollIntoViewIfNeeded();
-      await page.getByTestId("registrar-serie-btn").click();
-      const omitir = page.getByRole("button", { name: "Omitir" });
-      if (await omitir.isVisible().catch(() => false)) await omitir.click();
-    }
-    await page.getByTestId("volver-a-rutina-btn").click();
+    await registrarSeriesSeguidas(page, EJ_SQ, 3);
     await page.getByTestId("volver-a-mis-dias-btn").click();
     await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("chip-red")).toContainText("Sin señal · 3 series");
+    await expect(page.getByTestId("chip-red-texto")).toHaveText("Sin señal");
+    await expect(page.getByTestId("chip-red")).toHaveAccessibleName("Sin señal, 3 series guardadas en el teléfono");
   },
   "inicio-vencida": async (page, tema) => {
     await prepararEntorno(page, {
@@ -280,6 +285,22 @@ export const RECETAS_ACCESO_ENTRENAR: Record<string, RecetaRunner> = {
     await expect(page.getByTestId("athlete-chat-messages-container")).toBeVisible();
   },
 };
+
+// Registra n series de un ejercicio suelto. El candado anti doble toque (600 ms) dura más que el feedback
+// «✓ Serie guardada» (450 ms), así que dos toques seguidos pueden perderse sin aviso: se reabre el ejercicio
+// entre series (cada montaje trae un candado nuevo) y se verifica el progreso en vez de esperar tiempo.
+export async function registrarSeriesSeguidas(page: Page, ejId: string, n: number) {
+  for (let i = 0; i < n; i++) {
+    await page.getByTestId(`exercise-select-btn-${ejId}`).click();
+    await page.getByTestId(`single-exercise-container-${ejId}`).scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("registrar-serie-btn")).toHaveText(`Registrar serie ${i + 1}`);
+    await page.getByTestId("registrar-serie-btn").click();
+    await expect(page.getByRole("progressbar", { name: new RegExp(`^${i + 1} de \\d+ series$`) })).toBeVisible();
+    const omitir = page.getByRole("button", { name: "Omitir" });
+    if (await omitir.isVisible().catch(() => false)) await omitir.click();
+    await page.getByTestId("volver-a-rutina-btn").click();
+  }
+}
 
 export async function entrarADia1(page: Page, tema: TemaContraste, opts?: Omit<PrepararOpciones, "tema">) {
   await prepararEntorno(page, { tema, ...opts });
@@ -403,10 +424,12 @@ export const RECETAS_SESION: Record<string, RecetaRunner> = {
   },
   cierre: async (page, tema) => {
     await entrarADia1(page, tema);
+    // Press banca integra superserie: abre el Ciclo SS con «Última» y steppers (GOZS-853), no la tarjeta individual.
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
-    await expect(page.getByTestId("ultima-vez")).toBeVisible({ timeout: 10_000 });
-    await page.getByLabel("Peso en kilogramos").fill("47.5");
-    await page.getByLabel("Cantidad de repeticiones").fill("8");
+    const itemBp = page.getByTestId(`ss-cycle-item-${EJ_BP}`);
+    await expect(itemBp).toContainText("Última: 45 kg × 9", { timeout: 10_000 });
+    await itemBp.getByTestId(`ss-peso-input-${EJ_BP}-U`).fill("47,5");
+    await itemBp.getByTestId(`ss-reps-input-${EJ_BP}-U`).fill("8");
     await page.getByTestId("registrar-serie-btn").click();
     await expect(page.getByTestId("nuevo-record-banner")).toBeVisible();
     await page.getByTestId("volver-a-rutina-btn").click();
@@ -444,8 +467,9 @@ export const RECETAS_SESION: Record<string, RecetaRunner> = {
   },
   "toast-sesion": async (page, tema) => {
     await RECETAS_SESION.cierre!(page, tema);
+    // «Volver al inicio» se queda en /athlete con el toast (GOZS-1097).
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("toast-sesion")).toBeVisible();
   },
 };
@@ -467,14 +491,19 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     await entrarADia1(page, tema, {
       athleteStore: { nivelVistaAlumno: "TECNICA", vistaElegidaPorAlumno: "TECNICA" },
     });
-    await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
-    await page.getByTestId(`single-exercise-container-${EJ_BP}`).scrollIntoViewIfNeeded();
+    // La tarjeta de serie técnica (input-rpe) es de ejercicios sueltos; Press banca abre el Ciclo SS (GOZS-853).
+    await page.getByTestId(`exercise-select-btn-${EJ_SQ}`).click();
+    await page.getByTestId(`single-exercise-container-${EJ_SQ}`).scrollIntoViewIfNeeded();
     await expect(page.getByTestId("input-rpe")).toBeVisible();
   },
   "ex-tec-rpe": async (page, tema) => {
     await RECETAS_EJERCICIO["ex-tec"]!(page, tema);
+    // La Vista técnica es un desplegable minimizado (#686): abrirlo para llegar a la ayuda de RPE.
+    await page.getByTestId("vista-tecnica-resumen").click();
     await page.getByRole("button", { name: "Qué es RPE" }).click();
-    await expect(page.getByText(/RPE 8:/)).toBeVisible();
+    // La ayuda describe el RPE elegido («RPE 8 de 10: …», textoRpe); sin elegir muestra la definición general.
+    await page.getByRole("group", { name: "Tu RPE" }).getByRole("button", { name: "8", exact: true }).click();
+    await expect(page.getByText(/RPE 8 de 10:/)).toBeVisible();
   },
   "ex-tiempo": async (page, tema) => {
     await entrarADia1(page, tema);
@@ -507,10 +536,13 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     await expect(page.getByTestId("unilateral-indicator")).toBeVisible();
   },
   "ex-uni-izq": async (page, tema) => {
+    // Desde GOZS-1096 D/I se registran juntas: por defecto «= D/I»; separar muestra la tarjeta izquierda.
     await RECETAS_EJERCICIO["ex-uni"]!(page, tema);
-    await page.getByTestId("registrar-serie-btn").click();
-    await expect(page.getByTestId("uni-side-I")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("registrar-serie-btn")).toContainText("Registrar izquierda");
+    await expect(page.getByTestId("uni-mode-same")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("uni-mode-split").click();
+    await expect(page.getByTestId("uni-mode-split")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("uni-side-I")).toBeVisible();
+    await expect(page.getByTestId("registrar-serie-btn")).toContainText("Registrar serie 1");
   },
   "ex-rest": async (page, tema) => {
     await entrarADia1(page, tema);
@@ -526,10 +558,12 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
   },
   "ex-record": async (page, tema) => {
     await entrarADia1(page, tema);
+    // Press banca abre el Ciclo SS (GOZS-853): «Última» y campos por ejercicio.
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
-    await expect(page.getByTestId("ultima-vez")).toBeVisible({ timeout: 10_000 });
-    await page.getByLabel("Peso en kilogramos").fill("47.5");
-    await page.getByLabel("Cantidad de repeticiones").fill("8");
+    const itemBp = page.getByTestId(`ss-cycle-item-${EJ_BP}`);
+    await expect(itemBp).toContainText("Última: 45 kg × 9", { timeout: 10_000 });
+    await itemBp.getByTestId(`ss-peso-input-${EJ_BP}-U`).fill("47,5");
+    await itemBp.getByTestId(`ss-reps-input-${EJ_BP}-U`).fill("8");
     await page.getByTestId("registrar-serie-btn").click();
     await expect(page.getByTestId("nuevo-record-banner")).toBeVisible();
   },
@@ -541,8 +575,9 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
   "ex-x10": async (page, tema) => {
     await entrarADia1(page, tema);
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
-    await expect(page.getByTestId("ultima-vez")).toBeVisible({ timeout: 10_000 });
-    await page.getByLabel("Peso en kilogramos").fill("450");
+    const itemBp = page.getByTestId(`ss-cycle-item-${EJ_BP}`);
+    await expect(itemBp).toContainText("Última: 45 kg × 9", { timeout: 10_000 });
+    await itemBp.getByTestId(`ss-peso-input-${EJ_BP}-U`).fill("450");
     await page.getByTestId("registrar-serie-btn").click();
     await expect(page.getByTestId("atypical-confirmation-dialog")).toBeVisible();
   },
@@ -566,8 +601,9 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
     if (await omitir.isVisible().catch(() => false)) await omitir.click();
     await page.getByTestId("volver-a-rutina-btn").click();
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
+    // setOffline(false) ya dispara «online»: un segundo evento manual lanzaba otro flush con la cola
+    // vacía que limpiaba syncError antes de poder verlo.
     await page.context().setOffline(false);
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(page.getByTestId("sync-error-notice")).toBeVisible({ timeout: 10_000 });
   },
   "ex-offline": async (page, tema) => {
@@ -609,7 +645,8 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
       await page.getByTestId("volver-a-rutina-btn").click();
     }
     await page.getByTestId(`exercise-select-btn-${EJ_RM}`).click();
-    await expect(page.getByText("Ejercicio completo")).toBeVisible();
+    // Remo integra superserie con Press banca: el estado final es el del Ciclo SS (GOZS-853).
+    await expect(page.getByText("Superserie completa")).toBeVisible();
   },
   notes: async (page, tema) => {
     await entrarADia1(page, tema);
@@ -651,12 +688,13 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
   },
   "ex-video-estados": async (page, tema) => {
     await entrarADia1(page, tema);
+    await registrarSeriesSeguidas(page, EJ_SQ, 3);
+    // La 4.ª cierra el ejercicio (puede pasar al siguiente): se registra aparte y se vuelve a abrir.
     await page.getByTestId(`exercise-select-btn-${EJ_SQ}`).click();
-    for (let i = 0; i < 4; i++) {
-      await page.getByTestId("registrar-serie-btn").click();
-      const omitir = page.getByRole("button", { name: "Omitir" });
-      if (await omitir.isVisible().catch(() => false)) await omitir.click();
-    }
+    await expect(page.getByTestId("registrar-serie-btn")).toHaveText("Registrar serie 4");
+    await page.getByTestId("registrar-serie-btn").click();
+    const omitir = page.getByRole("button", { name: "Omitir" });
+    if (await omitir.isVisible().catch(() => false)) await omitir.click();
     const backBtn = page.getByTestId("volver-a-rutina-btn");
     if (await backBtn.isVisible().catch(() => false)) {
       await backBtn.click();
@@ -799,21 +837,24 @@ export async function irAHistorial(page: Page, tema: TemaContraste, opts?: Omit<
 }
 
 export const RECETAS_HISTORIAL_PROGRESO: Record<string, RecetaRunner> = {
+  // Historial compacto (GOZS-848): todas las sesiones arrancan colapsadas.
   hist: async (page, tema) => {
     await irAHistorial(page, tema);
     await expect(page.getByTestId(`sesion-card-${SESION_HIST_RECIENTE}`)).toBeVisible({ timeout: 25_000 });
-    await page.getByTestId(`btn-expand-sesion-${SESION_HIST_RECIENTE}`).click();
     await expect(page.getByTestId(`detalle-sesion-${SESION_HIST_RECIENTE}`)).toBeHidden();
   },
   "hist-open": async (page, tema) => {
-    await irAHistorial(page, tema);
-    await expect(page.getByTestId(`detalle-sesion-${SESION_HIST_RECIENTE}`)).toBeVisible({ timeout: 25_000 });
+    await RECETAS_HISTORIAL_PROGRESO.hist!(page, tema);
+    await page.getByTestId(`btn-expand-sesion-${SESION_HIST_RECIENTE}`).click();
+    await expect(page.getByTestId(`detalle-sesion-${SESION_HIST_RECIENTE}`)).toBeVisible();
   },
   "hist-open-tec": async (page, tema) => {
     await irAHistorial(page, tema, {
       athleteStore: { nivelVistaAlumno: "TECNICA", vistaElegidaPorAlumno: "TECNICA" },
     });
-    await expect(page.getByTestId(`detalle-sesion-${SESION_HIST_RECIENTE}`)).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId(`sesion-card-${SESION_HIST_RECIENTE}`)).toBeVisible({ timeout: 25_000 });
+    await page.getByTestId(`btn-expand-sesion-${SESION_HIST_RECIENTE}`).click();
+    await expect(page.getByTestId(`detalle-sesion-${SESION_HIST_RECIENTE}`)).toBeVisible();
   },
   "hist-fix": async (page, tema) => {
     await RECETAS_HISTORIAL_PROGRESO["hist-open"]!(page, tema);
@@ -869,8 +910,42 @@ export const RECETAS_HISTORIAL_PROGRESO: Record<string, RecetaRunner> = {
   },
 };
 
+// Sin datos demo (ADR) y con Clases filtradas por actividad habilitada (GOZS-638), la receta necesita
+// clases reales de la semana del 17/11 y Funcional habilitado (2 por semana). El domingo queda sin clases.
+function fixtureConClases() {
+  const fixture = structuredClone(FIXTURE_BASE);
+  const clase = (n: number, inicio: string) => ({
+    id: `c1a5e500-0000-4000-8000-00000000000${n}`,
+    actividad: "FUNCIONAL",
+    inicio,
+    duracion_minutos: 60,
+    capacidad: 12,
+    estado: "PROGRAMADA",
+    motivo_cancelacion: null,
+    nota: null,
+    horario_id: null,
+  });
+  fixture.clases = [
+    clase(1, "2026-11-17T18:00:00-03:00"),
+    clase(2, "2026-11-17T19:00:00-03:00"),
+    clase(3, "2026-11-18T18:00:00-03:00"),
+    clase(4, "2026-11-20T18:00:00-03:00"),
+  ];
+  fixture.reservas = [];
+  fixture.alumno_actividades = [
+    {
+      id: "c1a5e500-1111-4000-8000-000000000001",
+      alumno_id: LUCIA_ID,
+      actividad: "FUNCIONAL",
+      veces_por_semana: 2,
+      pase_libre: false,
+    },
+  ];
+  return fixture;
+}
+
 export async function irAClases(page: Page, tema: TemaContraste) {
-  await prepararEntorno(page, { tema });
+  await prepararEntorno(page, { tema, fixture: fixtureConClases() });
   await page.goto("/athlete");
   await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 25_000 });
   await page.getByRole("link", { name: "Clases" }).first().click();
@@ -908,7 +983,9 @@ export const RECETAS_CLASES: Record<string, RecetaRunner> = {
     await RECETAS_CLASES.cls!(page, tema);
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await expect(page.getByText("Sin conexión · datos guardados")).toBeVisible();
+    // Copy vigente desde GOZS-638: aviso de estado y reservas deshabilitadas sin señal.
+    await expect(page.getByRole("status").filter({ hasText: "Sin conexión · Estás sin señal." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Necesitás conexión para reservar" }).first()).toBeDisabled();
   },
 };
 

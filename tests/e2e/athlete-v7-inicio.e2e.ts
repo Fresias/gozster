@@ -2,10 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const APP_PORT = process.env.PLAYWRIGHT_APP_PORT ?? "3100";
-const STUB_PORT = process.env.PLAYWRIGHT_STUB_PORT ?? "54321";
-const APP_URL = `http://localhost:${APP_PORT}`;
-const STUB_URL = `http://localhost:${STUB_PORT}`;
+const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 const FIXTURE_BASE = JSON.parse(
   readFileSync(join(process.cwd(), "tests", "e2e", "fixtures", "athlete-v7.json"), "utf8"),
 );
@@ -80,8 +78,9 @@ test.describe("@mobile Athlete v7 · FE-03 Inicio y sus estados", () => {
     await page.goto("/athlete");
     await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 25_000 });
 
-    // Saludo con nombre_preferido y héroe v7
-    await expect(page.getByText("Hola, Lucía")).toBeVisible();
+    // Cabecera limpia (GOZS-634): SEMANA N del plan, sin saludo personal; héroe v7
+    await expect(page.getByTestId("inicio-cabecera-hola")).toContainText("SEMANA 3");
+    await expect(page.getByText("Hola,")).toHaveCount(0);
     await expect(page.getByTestId("heroe-te-toca-hoy")).toBeVisible();
 
     // Tarjeta de instalar -> abrir hoja -> alternar iPhone/Android -> Escape cierra
@@ -123,11 +122,13 @@ test.describe("@mobile Athlete v7 · FE-03 Inicio y sus estados", () => {
     page,
   }) => {
     await prepararInicio(page, { tema: "dark" });
-    await page.goto("/athlete/historial");
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 25_000 });
 
     let shouldFail = true;
-    await page.route("**/rest/v1/planes_entrenamiento*", async (route) => {
+    // Desde GOZS-1255 el plan llega embebido en una sola lectura de perfiles.
+    const esLecturaPlan = (url: URL) =>
+      url.pathname.endsWith("/rest/v1/perfiles") &&
+      (url.searchParams.get("select") ?? "").includes("planes_entrenamiento");
+    await page.route(esLecturaPlan, async (route) => {
       if (shouldFail) {
         await route.fulfill({
           status: 500,
@@ -138,6 +139,9 @@ test.describe("@mobile Athlete v7 · FE-03 Inicio y sus estados", () => {
       }
       await route.continue();
     });
+    // La ruta va antes de navegar: el shell puede leer el plan ya desde Historial (cooldown 30 s).
+    await page.goto("/athlete/historial");
+    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 25_000 });
 
     await page.getByRole("link", { name: "Entrenar", exact: true }).click({ position: { x: 64, y: 16 } });
     await expect(page.getByTestId("inicio-error")).toBeVisible({ timeout: 15_000 });
