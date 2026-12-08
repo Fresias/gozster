@@ -57,7 +57,6 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L01 · armazón y componentes compartidos (fases 1 y 2)
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
-  "src/components/coach/icons.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
   "src/app/(coach)/studio/loading.tsx": "L01",
   "src/app/(coach)/studio/error.tsx": "L01",
