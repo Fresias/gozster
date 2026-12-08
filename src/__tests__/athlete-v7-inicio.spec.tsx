@@ -96,6 +96,8 @@ const PLAN_BASE: LiveSupabaseDataset = {
 
 describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
   beforeEach(() => {
+    // GOZS-1255: cargarPlanAlumno resuelve la identidad (sesión local) antes de leer el plan.
+    vi.spyOn(supabase.auth, "getSession").mockResolvedValue({ data: { session: { user: { id: "11111111-1111-4111-8111-111111111111" } } }, error: null } as never);
     useAthleteStore.getState().resetSessionToDefaults();
     useAthleteStore.setState({
       planAlumno: null,

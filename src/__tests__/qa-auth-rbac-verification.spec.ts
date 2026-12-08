@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { middleware, config as middlewareConfig } from "@/middleware";
 import { fetchLiveDatasetFromSupabase, fetchPlanAlumno } from "@/services/alumnos-service";
+import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import {
   calculateBrzycki1RM,
   calculateEpley1RM,
@@ -541,59 +542,16 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
         { id: "e-4", nombre: "Curl de muñeca con barra" },
       ];
 
-      const mockClient = {
-        auth: {
-          getUser: vi.fn().mockResolvedValue({ data: { user: gabiUser } }),
-        },
-        from: vi.fn((table: string) => {
-          if (table === "perfiles") {
-            return {
-              select: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  maybeSingle: vi.fn().mockResolvedValue({ data: mockPerfil, error: null }),
-                }),
-              }),
-            };
-          }
-          if (table === "planes_entrenamiento") {
-            return {
-              select: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  order: vi.fn().mockResolvedValue({ data: [mockPlan], error: null }),
-                }),
-              }),
-            };
-          }
-          if (table === "dias_rutina") {
-            return {
-              select: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  order: vi.fn().mockResolvedValue({ data: mockDias, error: null }),
-                }),
-              }),
-            };
-          }
-          if (table === "ejercicios_en_rutina") {
-            return {
-              select: vi.fn().mockReturnValue({
-                in: vi.fn().mockReturnValue({
-                  order: vi.fn().mockResolvedValue({ data: mockEjerciciosEnRutina, error: null }),
-                }),
-              }),
-            };
-          }
-          if (table === "ejercicios") {
-            return {
-              select: vi.fn().mockReturnValue({
-                in: vi.fn().mockResolvedValue({ data: mockEjercicios, error: null }),
-              }),
-            };
-          }
-          return { select: vi.fn().mockReturnValue({ order: vi.fn().mockResolvedValue({ data: [] }) }) };
-        }),
-      } as any;
+      // GOZS-1255: el plan llega en 1 lectura anidada; el id lo resuelve el llamador.
+      const { client: mockClient } = clientePlanFalso({
+        perfiles: [mockPerfil],
+        planes_entrenamiento: [mockPlan],
+        dias_rutina: mockDias,
+        ejercicios_en_rutina: mockEjerciciosEnRutina,
+        ejercicios: mockEjercicios,
+      });
 
-      const dataset = await fetchPlanAlumno(mockClient);
+      const dataset = await fetchPlanAlumno(gabiUser.id, mockClient);
 
       expect(dataset).not.toBeNull();
       expect(dataset?.alumnos[0]?.rol).toBe("ADMIN");

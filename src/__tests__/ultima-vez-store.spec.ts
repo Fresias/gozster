@@ -18,19 +18,12 @@ const sesionHoy: LiveWorkoutSession = {
   ],
 };
 
-// Cadena de PostgREST simulada: cada filtro devuelve la misma cadena y el await resuelve la respuesta.
+// GOZS-1255: "la última vez" del día es 1 sola RPC; responde las filas de todos los ejercicios pedidos.
 function mockConsulta(respuestas: Record<string, unknown[]>) {
-  return vi.spyOn(supabase, "from").mockImplementation((() => {
-    let ejercicioId = "";
-    const cadena: Record<string, unknown> = {};
-    for (const m of ["select", "gte", "or", "lt", "order", "limit"]) cadena[m] = () => cadena;
-    cadena.eq = (col: string, v: string) => {
-      if (col === "ejercicio_id") ejercicioId = v;
-      return cadena;
-    };
-    cadena.then = (ok: (r: unknown) => unknown) => ok({ data: respuestas[ejercicioId] ?? [], error: null });
-    return cadena;
-  }) as never);
+  return vi.spyOn(supabase, "rpc").mockImplementation((async (_fn: string, args: { p_ejercicio_ids: string[] }) => ({
+    data: args.p_ejercicio_ids.flatMap((id) => respuestas[id] ?? []),
+    error: null,
+  })) as never);
 }
 
 const fila = (ejercicio_id: string, numero_serie: number, peso_kg: number, fecha = "2026-10-12T13:00:00Z") => ({
@@ -42,7 +35,7 @@ const fila = (ejercicio_id: string, numero_serie: number, peso_kg: number, fecha
   rpe_real: null,
   completada: true,
   set_type: "NORMAL",
-  registro_sesiones: { fecha },
+  fecha,
 });
 
 describe("cargarUltimaVez (store offline-first)", () => {
@@ -53,10 +46,11 @@ describe("cargarUltimaVez (store offline-first)", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("descarga por ejercicio canónico: con historial guarda la sesión, sin historial guarda null", async () => {
-    const from = mockConsulta({ [SENTADILLA]: [fila(SENTADILLA, 2, 80), fila(SENTADILLA, 1, 77.5)] });
+    const rpc = mockConsulta({ [SENTADILLA]: [fila(SENTADILLA, 2, 80), fila(SENTADILLA, 1, 77.5)] });
     await useAthleteStore.getState().cargarUltimaVez();
 
-    expect(from).toHaveBeenCalledWith("registro_series");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("series_recientes_por_ejercicio", expect.objectContaining({ p_ejercicio_ids: [SENTADILLA, REMO], p_limite: 50 }));
     const { ultimaVez, cargandoUltimaVez } = useAthleteStore.getState();
     expect(cargandoUltimaVez).toBe(false);
     expect(ultimaVez[SENTADILLA]).toEqual({
@@ -84,11 +78,11 @@ describe("cargarUltimaVez (store offline-first)", () => {
     const guardado = { ejercicio_id: SENTADILLA, fecha: "2026-10-12T13:00:00Z", series: [{ numero_serie: 1, peso_kg: 80, reps_hechas: 6, rpe_real: null }] };
     useAthleteStore.setState({ ultimaVez: { [SENTADILLA]: guardado } });
     useOfflineQueueStore.setState({ isOnline: false });
-    const from = vi.spyOn(supabase, "from");
+    const rpc = vi.spyOn(supabase, "rpc");
 
     await useAthleteStore.getState().cargarUltimaVez();
 
-    expect(from).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
     expect(useAthleteStore.getState().ultimaVez[SENTADILLA]).toEqual(guardado);
     expect(useAthleteStore.getState().cargandoUltimaVez).toBe(false);
   });
@@ -96,7 +90,7 @@ describe("cargarUltimaVez (store offline-first)", () => {
   it("si la consulta falla no pisa lo guardado ni deja el esqueleto colgado", async () => {
     const guardado = { ejercicio_id: SENTADILLA, fecha: "2026-10-12T13:00:00Z", series: [{ numero_serie: 1, peso_kg: 80, reps_hechas: 6, rpe_real: null }] };
     useAthleteStore.setState({ ultimaVez: { [SENTADILLA]: guardado } });
-    vi.spyOn(supabase, "from").mockImplementation(() => {
+    vi.spyOn(supabase, "rpc").mockImplementation(() => {
       throw new Error("sin conexión");
     });
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -111,9 +105,9 @@ describe("cargarUltimaVez (store offline-first)", () => {
     useAthleteStore.setState({
       currentSession: { ...sesionHoy, ejercicios: [{ ...sesionHoy.ejercicios[0]!, id: "ej-sentadilla-1", ejercicio_id: undefined }] },
     });
-    const from = vi.spyOn(supabase, "from");
+    const rpc = vi.spyOn(supabase, "rpc");
     await useAthleteStore.getState().cargarUltimaVez();
-    expect(from).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("persiste ultimaVez para usarla sin señal", () => {

@@ -81,6 +81,8 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
       pendingEvents: [],
       syncError: null,
     });
+    // GOZS-1255: cargarPlanAlumno resuelve la identidad (sesión local) antes de leer el plan.
+    vi.spyOn(supabase.auth, "getSession").mockResolvedValue({ data: { session: { user: { id: "test-user-id" } } }, error: null } as never);
     useAthleteStore.getState().resetSessionToDefaults();
     useAthleteStore.setState({
       planAlumno: null,

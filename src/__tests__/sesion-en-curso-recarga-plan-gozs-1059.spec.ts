@@ -69,6 +69,7 @@ vi.mock("@/lib/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: async () => ({ data: { user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } } }),
+      getSession: async () => ({ data: { session: { user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } } } }),
     },
     from: (table: string) => crearQueryBuilderTabla(table),
     rpc: async () => ({ data: [], error: null }),

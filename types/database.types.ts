@@ -1415,6 +1415,11 @@ isOneToOne: false
 "revocar_consentimiento_datos":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"series_recientes_por_ejercicio":
+{ Args: { "p_alumno_id"?: string,"p_ejercicio_ids": string[],"p_limite"?: number }; Returns: {
+              "completada": boolean,"ejercicio_id": string,"fecha": string,"numero_serie": number,"peso_kg": number,"reps_hechas": number,"rpe_real": number | null,"sesion_id": string,"set_type": string | null
+            }[]
+                           },
 "transferir_conversacion_gozs":
 { Args: { "p_conversacion_id": string,"p_motivo"?: string,"p_nuevo_responsable_id": string }; Returns: {
               "alumno_id": string,
