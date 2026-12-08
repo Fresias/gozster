@@ -93,22 +93,22 @@ describe("GOZS-412: Constructor - CTA '+ Añadir Ejercicio' al pie del día y bo
 
     // Botón superior existente en cabecera
     expect(html).toContain('data-testid="open-exercise-catalog-btn"');
-    expect(html).toContain("+ Añadir Ejercicio del Catálogo");
+    expect(html).toContain("Añadir Ejercicio del Catálogo");
 
     // Nuevo CTA al pie de la lista de ejercicios
     expect(html).toContain('data-testid="add-another-exercise-btn"');
-    expect(html).toContain("+ Añadir otro ejercicio");
+    expect(html).toContain("Añadir otro ejercicio");
 
-    // Valida tokens visuales y ergonomía táctil (amplio, outline, border-dashed, rounded-lg, min-h-11)
-    const btnRegex = /<button[^>]*data-testid="add-another-exercise-btn"[^>]*>|<button[^>]*class="[^"]*"[^>]*data-testid="add-another-exercise-btn"[^>]*>/;
-    const match = html.match(/<button[^>]*data-testid="add-another-exercise-btn"[^>]*>[^<]*<\/button>/);
+    // Studio v3 (K1, I8): amplio y de contorno por variante del componente (a todo el ancho, alto lg), con el «+» como ícono
+    const match = html.match(/<button[^>]*data-testid="add-another-exercise-btn"[^>]*>[\s\S]*?<\/button>/);
     expect(match).toBeTruthy();
     const btnHtml = match![0];
-    expect(btnHtml).toContain("border-dashed");
-    expect(btnHtml).toContain("w-full");
-    expect(btnHtml).toContain("min-h-11");
-    expect(btnHtml).toContain("rounded-lg");
-    expect(btnHtml).toContain("+ Añadir otro ejercicio");
+    expect(btnHtml).toContain("s-btn--contorno");
+    expect(btnHtml).toContain("s-btn--bloque");
+    expect(btnHtml).toContain("s-btn--lg");
+    expect(btnHtml).toContain('aria-hidden="true"');
+    expect(btnHtml).toContain("Añadir otro ejercicio");
+    expect(btnHtml).not.toContain("+ Añadir");
   });
 
   it("GIVEN un día vacío sin ejercicios cargados, THEN exhibe el mensaje de día vacío y no duplica el botón al pie", () => {

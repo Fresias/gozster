@@ -77,6 +77,7 @@ vi.mock("@/lib/supabase/client", () => ({
   supabase: {
     auth: {
       getUser: vi.fn(async () => ({ data: { user: state.authUser }, error: null })),
+      getSession: vi.fn(async () => ({ data: { session: state.authUser ? { user: state.authUser } : null }, error: null })),
     },
     from: (table: string) => ({
       select: () => buildSelectChain(table),

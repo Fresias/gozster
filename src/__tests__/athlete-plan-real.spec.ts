@@ -3,28 +3,10 @@ import * as fs from "fs";
 import * as path from "path";
 import { fetchPlanAlumno } from "@/services/alumnos-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import { sembrarPlanAlumno } from "./helpers/plan-alumno-seed";
 
 const leer = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
-
-/** Cliente Supabase falso: cada tabla responde con sus filas (la cadena de filtros es transparente). */
-function clienteFalso(userId: string | null, tablas: Record<string, unknown[]>) {
-  const query = (rows: unknown[]) => {
-    const q: any = {
-      select: () => q,
-      eq: () => q,
-      in: () => q,
-      order: () => q,
-      maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
-      then: (res: (v: unknown) => unknown) => res({ data: rows, error: null }),
-    };
-    return q;
-  };
-  return {
-    auth: { getUser: async () => ({ data: { user: userId ? { id: userId } : null } }) },
-    from: (t: string) => query(tablas[t] ?? []),
-  } as any;
-}
 
 const perfil = { id: "u1", nombre_completo: "GABI AGOSTO", rol: "ALUMNO" };
 const plan = { id: "p1", alumno_id: "u1", nombre: "GABI AGOSTO", estado: "ACTIVO" };
@@ -39,26 +21,28 @@ describe("GOZS-285: la Athlete App carga el plan real desde Supabase", () => {
     useAthleteStore.setState({ planAlumno: null });
   });
 
-  it("fetchPlanAlumno devuelve el perfil, plan, días y ejercicios del alumno autenticado", async () => {
+  it("fetchPlanAlumno devuelve el perfil, plan, días y ejercicios del alumno pedido", async () => {
     const data = await fetchPlanAlumno(
-      clienteFalso("u1", {
+      "u1",
+      clientePlanFalso({
         perfiles: [perfil],
         planes_entrenamiento: [plan],
         dias_rutina: dias,
         ejercicios_en_rutina: ejRutina,
         ejercicios,
-      }),
+      }).client,
     );
     expect(data?.alumnos[0]?.nombre_completo).toBe("GABI AGOSTO");
     expect(data?.dias.map((d) => d.nombre)).toEqual(["D1", "D2", "D3"]);
     expect(data?.ejerciciosEnRutina).toHaveLength(1);
   });
 
-  it("alumno sin plan: dataset vacío (nunca la rutina de otro) y sin sesión: null", async () => {
-    const sinPlan = await fetchPlanAlumno(clienteFalso("u1", { perfiles: [perfil] }));
+  it("alumno sin plan: dataset vacío (nunca la rutina de otro); sin id o sin perfil visible: null", async () => {
+    const sinPlan = await fetchPlanAlumno("u1", clientePlanFalso({ perfiles: [perfil] }).client);
     expect(sinPlan?.planes).toEqual([]);
     expect(sinPlan?.dias).toEqual([]);
-    expect(await fetchPlanAlumno(clienteFalso(null, {}))).toBeNull();
+    expect(await fetchPlanAlumno("", clientePlanFalso({}).client)).toBeNull();
+    expect(await fetchPlanAlumno("u1", clientePlanFalso({}).client)).toBeNull();
   });
 
   it("loadStudentSession arma la sesión con el plan cargado y falla sin plan", () => {

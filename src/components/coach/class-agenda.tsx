@@ -374,7 +374,7 @@ export function ClassAgenda({
   };
   const reintentarCarga = () => {
     cerrarError();
-    void cargarAgenda();
+    void cargarAgenda(useClasesStore.getState().rangoAgenda ?? undefined);
   };
 
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
@@ -548,15 +548,29 @@ export function ClassAgenda({
   };
 
   React.useEffect(() => {
-    void cargarAgenda();
-  }, [cargarAgenda]);
-
-  React.useEffect(() => {
     return subscribeToRealtime();
   }, [subscribeToRealtime]);
 
   const diasSemana = React.useMemo(() => diasDeLaSemana(fechaBase), [fechaBase]);
   const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
+
+  // GOZS-1256: la lectura se acota al rango visible (mes o semana) y se repite al navegar. Es la
+  // única lectura de clases/reservas: el servidor ya no las pide.
+  const diasVisibles = vista === "mes" ? diasMes : diasSemana;
+  const claveDesde = diasVisibles[0]?.clave;
+  const claveHasta = diasVisibles.at(-1)?.clave;
+  React.useEffect(() => {
+    if (!claveDesde || !claveHasta) {
+      void cargarAgenda();
+      return;
+    }
+    const siguiente = new Date(`${claveHasta}T12:00:00-03:00`);
+    siguiente.setDate(siguiente.getDate() + 1);
+    void cargarAgenda({
+      desde: new Date(`${claveDesde}T00:00:00-03:00`).toISOString(),
+      hasta: new Date(`${claveDia(siguiente)}T00:00:00-03:00`).toISOString(),
+    });
+  }, [cargarAgenda, claveDesde, claveHasta]);
   const aniosVisiblesKey = React.useMemo(() => {
     const anios = new Set<number>();
     const visibles = vista === "mes" ? diasMes : diasSemana;

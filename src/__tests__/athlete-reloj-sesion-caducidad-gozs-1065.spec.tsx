@@ -74,6 +74,7 @@ import {
   formatearCronometroSesion,
 } from "@/lib/athlete/sesion-vigencia";
 import { claveDia } from "@/lib/clases";
+import { supabase } from "@/lib/supabase/client";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore, SESSION_COMPLETED_ACTION } from "@/store/use-offline-queue";
 import { useClasesStore } from "@/store/use-clases-store";
@@ -211,6 +212,8 @@ function crearSesionPersistida(opts: {
 describe("GOZS-1065/GOZS-1076 (Refs #787, #808) · Cierre automático por 3 h de inactividad, H:MM:SS y tope de duración", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // GOZS-1255: cargarPlanAlumno resuelve la identidad (sesión local) antes de leer el plan.
+    vi.spyOn(supabase.auth, "getSession").mockResolvedValue({ data: { session: { user: { id: "u-1" } } }, error: null } as never);
     useOfflineQueueStore.setState({ isOnline: false, pendingEvents: [], syncError: null });
     useClasesStore.setState({ testAhora: null });
     useAthleteStore.getState().resetSessionToDefaults();

@@ -6,27 +6,6 @@
     "textoArbitrario": 4,
     "radioArbitrario": 1
   },
-  "src/components/coach/assign-plan-modal.tsx": {
-    "paletaFija": 5,
-    "blancoNegro": 2,
-    "tokenConOpacidad": 2,
-    "emojiOCaracter": 3,
-    "ventanaAMano": 1,
-    "sombraFueraDeEscala": 2
-  },
-  "src/components/coach/assign-routine-preview-modal.tsx": {
-    "paletaFija": 17,
-    "blancoNegro": 4,
-    "darkDeColor": 2,
-    "tokenConOpacidad": 12,
-    "textoArbitrario": 9,
-    "cursiva": 1,
-    "emojiOCaracter": 7,
-    "controlAMano": 1,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 4,
-    "sombraFueraDeEscala": 3
-  },
   "src/components/coach/athlete-preview-modal.tsx": {
     "paletaFija": 10,
     "blancoNegro": 1,
@@ -82,19 +61,6 @@
     "controlAMano": 10,
     "sombraFueraDeEscala": 3
   },
-  "src/components/coach/cobros-panel.tsx": {
-    "paletaFija": 89,
-    "blancoNegro": 10,
-    "darkDeColor": 26,
-    "tokenConOpacidad": 44,
-    "textoArbitrario": 43,
-    "fontBlack": 20,
-    "cursiva": 4,
-    "emojiOCaracter": 12,
-    "controlAMano": 25,
-    "claseSinEstilo": 16,
-    "sombraFueraDeEscala": 5
-  },
   "src/components/coach/critical-alerts-inbox.tsx": {
     "paletaFija": 1,
     "tokenConOpacidad": 5,
@@ -111,30 +77,6 @@
     "fontBlack": 6,
     "emojiOCaracter": 1,
     "controlAMano": 1
-  },
-  "src/components/coach/ejercicios-library-tab.tsx": {
-    "paletaFija": 18,
-    "blancoNegro": 6,
-    "darkDeColor": 3,
-    "tokenConOpacidad": 31,
-    "textoArbitrario": 14,
-    "emojiOCaracter": 1,
-    "controlAMano": 10,
-    "claseSinEstilo": 6,
-    "sombraFueraDeEscala": 3
-  },
-  "src/components/coach/historial-cobros-drawer.tsx": {
-    "paletaFija": 22,
-    "blancoNegro": 1,
-    "darkDeColor": 7,
-    "tokenConOpacidad": 17,
-    "textoArbitrario": 13,
-    "fontBlack": 2,
-    "cursiva": 3,
-    "emojiOCaracter": 6,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 5,
-    "sombraFueraDeEscala": 1
   },
   "src/components/coach/historical-loads-drawer.tsx": {
     "paletaFija": 2,
@@ -160,17 +102,6 @@
     "claseSinEstilo": 11,
     "sombraFueraDeEscala": 1
   },
-  "src/components/coach/modal-asignar-plan.tsx": {
-    "paletaFija": 4,
-    "blancoNegro": 1,
-    "darkDeColor": 1,
-    "tokenConOpacidad": 7,
-    "textoArbitrario": 4,
-    "emojiOCaracter": 1,
-    "controlAMano": 10,
-    "claseSinEstilo": 7,
-    "sombraFueraDeEscala": 1
-  },
   "src/components/coach/para-revisar-hoy.tsx": {
     "paletaFija": 9,
     "colorLiteral": 9,
@@ -190,18 +121,6 @@
     "controlAMano": 5,
     "sombraFueraDeEscala": 2
   },
-  "src/components/coach/quick-swap-modal.tsx": {
-    "paletaFija": 15,
-    "darkDeColor": 2,
-    "tokenConOpacidad": 27,
-    "textoArbitrario": 13,
-    "fontBlack": 3,
-    "cursiva": 1,
-    "controlAMano": 4,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 3,
-    "sombraFueraDeEscala": 1
-  },
   "src/components/coach/ranking-funcional.tsx": {
     "paletaFija": 32,
     "darkDeColor": 7,
@@ -215,52 +134,6 @@
   },
   "src/components/coach/retention-kpi-cards.tsx": {
     "textoArbitrario": 3
-  },
-  "src/components/coach/routine-builder/catalogo-ejercicios-lista.tsx": {
-    "tokenConOpacidad": 3,
-    "textoArbitrario": 1,
-    "emojiOCaracter": 1,
-    "controlAMano": 1
-  },
-  "src/components/coach/routine-builder/exercise-preview-modal.tsx": {
-    "blancoNegro": 2,
-    "tokenConOpacidad": 9,
-    "textoArbitrario": 2,
-    "emojiOCaracter": 5,
-    "ventanaAMano": 1,
-    "sombraFueraDeEscala": 1
-  },
-  "src/components/coach/routine-builder/routine-builder-modal.tsx": {
-    "paletaFija": 22,
-    "blancoNegro": 3,
-    "darkDeColor": 2,
-    "tokenConOpacidad": 38,
-    "textoArbitrario": 23,
-    "emojiOCaracter": 19,
-    "controlAMano": 36,
-    "ventanaAMano": 2,
-    "claseSinEstilo": 10,
-    "sombraFueraDeEscala": 4
-  },
-  "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": {
-    "paletaFija": 9,
-    "blancoNegro": 3,
-    "darkDeColor": 5,
-    "tokenConOpacidad": 31,
-    "textoArbitrario": 15,
-    "fontBlack": 2,
-    "emojiOCaracter": 1,
-    "controlAMano": 26,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 6,
-    "sombraFueraDeEscala": 2
-  },
-  "src/components/coach/rutinas-library.tsx": {
-    "paletaFija": 10,
-    "blancoNegro": 3,
-    "tokenConOpacidad": 5,
-    "textoArbitrario": 13,
-    "controlAMano": 4
   },
   "src/components/coach/student-card.tsx": {
     "paletaFija": 4,

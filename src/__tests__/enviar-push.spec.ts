@@ -249,3 +249,66 @@ describe("migración push_procesador_cola (PGlite)", () => {
     ]);
   });
 });
+
+describe("GOZS-1257: invocar_enviar_push sin config de Vault (PGlite)", () => {
+  let db: PGlite;
+  const U1 = "00000000-0000-0000-0000-0000000000b1";
+  const U2 = "00000000-0000-0000-0000-0000000000b2";
+  const llamadas = async () =>
+    (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM net.llamadas`)).rows[0]!.n;
+
+  beforeAll(async () => {
+    db = await crearDbMigrada();
+    // Stubs de Vault y pg_net: la función los resuelve en tiempo de ejecución.
+    await db.exec(`
+      CREATE SCHEMA IF NOT EXISTS vault;
+      CREATE TABLE vault.decrypted_secrets (name TEXT, decrypted_secret TEXT);
+      CREATE SCHEMA IF NOT EXISTS net;
+      CREATE TABLE net.llamadas (url TEXT NOT NULL, auth TEXT);
+      CREATE FUNCTION net.http_post(url TEXT, headers JSONB, body JSONB) RETURNS BIGINT
+        LANGUAGE sql AS $$ INSERT INTO net.llamadas VALUES (url, headers->>'Authorization') RETURNING 1::bigint $$;
+      INSERT INTO auth.users (id, email) VALUES ('${U1}','c@t'),('${U2}','d@t');
+      INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia) VALUES
+        ('${U1}','c@t','C','ENTRENADOR','ACTIVA'),('${U2}','d@t','D','ALUMNO','ACTIVA')
+        ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, nombre_completo = EXCLUDED.nombre_completo;
+      INSERT INTO public.conversaciones (alumno_id, responsable_id) VALUES ('${U2}','${U1}');
+    `);
+  });
+
+  it("sin pendientes no llama", async () => {
+    await db.exec(`UPDATE public.push_cola SET enviado_at = now() WHERE enviado_at IS NULL`);
+    const r = (await db.query<{ r: string }>(`SELECT public.invocar_enviar_push() AS r`)).rows[0]!.r;
+    expect(r).toBe("sin_pendientes");
+    expect(await llamadas()).toBe(0);
+  });
+
+  it("con pendientes y sin secretos no llama a net.http_post ni falla", async () => {
+    const conv = (await db.query<{ id: string }>(`SELECT id FROM public.conversaciones LIMIT 1`)).rows[0]!.id;
+    await db.query(`INSERT INTO public.mensajes (conversacion_id, remitente_id, contenido) VALUES ($1,$2,'hola')`, [conv, U2]);
+    const r = (await db.query<{ r: string }>(`SELECT public.invocar_enviar_push() AS r`)).rows[0]!.r;
+    expect(r).toBe("sin_configuracion");
+    expect(await llamadas()).toBe(0);
+  });
+
+  it("con un solo secreto tampoco llama", async () => {
+    await db.exec(`INSERT INTO vault.decrypted_secrets VALUES ('gozster_functions_url','https://x.test/functions/v1')`);
+    const r = (await db.query<{ r: string }>(`SELECT public.invocar_enviar_push() AS r`)).rows[0]!.r;
+    expect(r).toBe("sin_configuracion");
+    expect(await llamadas()).toBe(0);
+  });
+
+  it("con ambos secretos llama con URL no nula a /enviar-push", async () => {
+    await db.exec(`INSERT INTO vault.decrypted_secrets VALUES ('gozster_service_key','k')`);
+    const r = (await db.query<{ r: string }>(`SELECT public.invocar_enviar_push() AS r`)).rows[0]!.r;
+    expect(r).toBe("invocada");
+    const fila = (await db.query<{ url: string; auth: string }>(`SELECT url, auth FROM net.llamadas`)).rows;
+    expect(fila).toEqual([{ url: "https://x.test/functions/v1/enviar-push", auth: "Bearer k" }]);
+  });
+
+  it("anon y authenticated no pueden ejecutarla", async () => {
+    const r = await db.query<{ anon: boolean; auth: boolean }>(`
+      SELECT has_function_privilege('anon', 'public.invocar_enviar_push()', 'EXECUTE') AS anon,
+             has_function_privilege('authenticated', 'public.invocar_enviar_push()', 'EXECUTE') AS auth`);
+    expect(r.rows[0]).toEqual({ anon: false, auth: false });
+  });
+});

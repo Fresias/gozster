@@ -12,6 +12,7 @@ import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import {
   calcularEstadosDias,
   calcularRachaSemanas,
@@ -231,14 +232,11 @@ export function InicioMisDias() {
   React.useEffect(() => {
     let active = true;
     if (!authUserId) {
-      createClient()
-        .auth.getUser()
-        .then(({ data }) => {
-          if (active && data?.user?.id) {
-            setAuthUserId(data.user.id);
-          }
-        })
-        .catch(() => {});
+      void obtenerIdentidadAlumno(createClient()).then(({ userId }) => {
+        if (active && userId) {
+          setAuthUserId(userId);
+        }
+      });
     }
     return () => {
       active = false;
