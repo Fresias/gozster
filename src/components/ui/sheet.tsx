@@ -107,8 +107,11 @@ export const SheetContent = React.forwardRef<
     forceMount?: boolean;
     /** Studio v3 (K10): 560 px en lugar de 400. */
     wide?: boolean;
+    /** Studio v3 (K10): nombre accesible y `data-testid` del botón de cierre propio del panel. */
+    closeLabel?: string;
+    closeTestId?: string;
   }
->(({ className, side = "right", forceMount = false, wide = false, children, ...props }, ref) => {
+>(({ className, side = "right", forceMount = false, wide = false, closeLabel = "Cerrar", closeTestId, children, ...props }, ref) => {
   const { open: abierto, setOpen, triggerRef } = useSheet();
   const presencia = usePresencia(abierto ? true : null, SALIDA);
   /** Abierto o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
@@ -244,7 +247,8 @@ export const SheetContent = React.forwardRef<
           <button
             type="button"
             onClick={() => setOpen(false)}
-            aria-label="Cerrar"
+            aria-label={closeLabel}
+            data-testid={closeTestId}
             className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-panel__cerrar"
           >
             <X className="h-4 w-4 s-ic s-ic-16" />

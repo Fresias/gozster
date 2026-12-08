@@ -9,14 +9,6 @@
     "textoArbitrario": 4,
     "radioArbitrario": 1
   },
-  "src/components/coach/assign-plan-modal.tsx": {
-    "paletaFija": 5,
-    "blancoNegro": 2,
-    "tokenConOpacidad": 2,
-    "emojiOCaracter": 3,
-    "ventanaAMano": 1,
-    "sombraFueraDeEscala": 2
-  },
   "src/components/coach/athlete-preview-modal.tsx": {
     "paletaFija": 10,
     "blancoNegro": 1,
@@ -86,19 +78,6 @@
     "controlAMano": 10,
     "sombraFueraDeEscala": 3
   },
-  "src/components/coach/cobros-panel.tsx": {
-    "paletaFija": 89,
-    "blancoNegro": 10,
-    "darkDeColor": 26,
-    "tokenConOpacidad": 44,
-    "textoArbitrario": 43,
-    "fontBlack": 20,
-    "cursiva": 4,
-    "emojiOCaracter": 12,
-    "controlAMano": 25,
-    "claseSinEstilo": 16,
-    "sombraFueraDeEscala": 5
-  },
   "src/components/coach/critical-alerts-inbox.tsx": {
     "paletaFija": 1,
     "tokenConOpacidad": 5,
@@ -115,19 +94,6 @@
     "fontBlack": 6,
     "emojiOCaracter": 1,
     "controlAMano": 1
-  },
-  "src/components/coach/historial-cobros-drawer.tsx": {
-    "paletaFija": 22,
-    "blancoNegro": 1,
-    "darkDeColor": 7,
-    "tokenConOpacidad": 17,
-    "textoArbitrario": 13,
-    "fontBlack": 2,
-    "cursiva": 3,
-    "emojiOCaracter": 6,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 5,
-    "sombraFueraDeEscala": 1
   },
   "src/components/coach/historical-loads-drawer.tsx": {
     "paletaFija": 2,
@@ -151,17 +117,6 @@
     "controlAMano": 16,
     "ventanaAMano": 1,
     "claseSinEstilo": 11,
-    "sombraFueraDeEscala": 1
-  },
-  "src/components/coach/modal-asignar-plan.tsx": {
-    "paletaFija": 4,
-    "blancoNegro": 1,
-    "darkDeColor": 1,
-    "tokenConOpacidad": 7,
-    "textoArbitrario": 4,
-    "emojiOCaracter": 1,
-    "controlAMano": 10,
-    "claseSinEstilo": 7,
     "sombraFueraDeEscala": 1
   },
   "src/components/coach/para-revisar-hoy.tsx": {

@@ -121,6 +121,9 @@ export const DialogContent = React.forwardRef<
     size?: DialogSize;
     /** Studio v3 (R2): bajo 768 px ocupa toda la pantalla en lugar de ser una hoja inferior. */
     fullOnMobile?: boolean;
+    /** Studio v3 (K9): nombre accesible y `data-testid` del botón de cierre propio de la ventana. */
+    closeLabel?: string;
+    closeTestId?: string;
   }
 >((
   {
@@ -130,6 +133,8 @@ export const DialogContent = React.forwardRef<
     layout = "free",
     size = "md",
     fullOnMobile = false,
+    closeLabel = "Cerrar",
+    closeTestId,
     // El rol y el nombre accesible son de la ventana modal: van al <dialog>, no al panel de adentro.
     role = "dialog",
     "aria-labelledby": ariaLabelledBy,
@@ -276,7 +281,8 @@ export const DialogContent = React.forwardRef<
         <button
           type="button"
           onClick={() => setOpen(false)}
-          aria-label="Cerrar"
+          aria-label={closeLabel}
+          data-testid={closeTestId}
           className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-dialogo__cerrar"
         >
           <X className="h-4 w-4 s-ic s-ic-16" />
