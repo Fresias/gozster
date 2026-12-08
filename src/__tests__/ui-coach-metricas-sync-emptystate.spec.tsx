@@ -148,7 +148,7 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
   });
 
   describe("Criterio 3: Respeto estricto del contraste de color WCAG AA", () => {
-    it("GIVEN las tarjetas de sobrecarga progresiva THEN 1RM Estimado y chips usan contraste adaptativo (amber-600 / dark:text-amber-400)", () => {
+    it("GIVEN las tarjetas de sobrecarga progresiva THEN 1RM Estimado usa tinta (text-foreground) en día y noche", () => {
       const mockAlerta: AlertaSobrecargaProgresiva = {
         id: "alerta-1",
         alumnoId: "alumno-1",
@@ -177,8 +177,9 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
         />,
       );
 
-      // Verificamos que el texto de 1RM no use text-amber-400 plano en tema claro
-      expect(html).toContain("text-amber-600 dark:text-amber-400");
+      // Studio v3 (C8, C1): la cifra de 1RM va en tinta, con la escala de cifra destacada
+      expect(html).toMatch(/class="s-t-num-lg text-foreground" data-testid="overload-1rm"/);
+      expect(html).not.toContain("text-amber-400");
     });
 
     it("GIVEN RetentionKpiCards con atletas sin rutina THEN el texto de alerta cumple contraste WCAG AA (text-warning-soft-foreground)", () => {
@@ -198,13 +199,14 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
       expect(html).toContain("text-warning-soft-foreground");
     });
 
-    it("GIVEN CoachDashboardView THEN alertas secundarias (offline, estancamiento) usan text-amber-800 dark:text-amber-300", () => {
+    it("GIVEN CoachDashboardView THEN la alerta de estancamiento usa el rol de advertencia suave (Studio v3, C3)", () => {
       const estancados = [{ alumnoId: "demo-alumno-01-lucas", diasSinPR: 42 }];
       const html = renderToStaticMarkup(
         <CoachDashboardView estancados={estancados} />,
       );
 
-      expect(html).toContain("text-amber-800 dark:text-amber-300");
+      expect(html).toContain("s-aviso--aviso");
+      expect(html).toContain("text-warning-soft-foreground");
     });
   });
 });
