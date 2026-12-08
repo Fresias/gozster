@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1279-1","timestamp":"2026-12-08T13:47:58.770Z","task":"GOZS-1279","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"En Agenda semanal el CSS apuntaba a .s-ic-btn en vez de .s-icon-btn; verificar nombres de clase con Grep antes de confiar en un selector.","verified":true,"tags":["db","studio","ui","athlete","auth","qa","harness"]}
