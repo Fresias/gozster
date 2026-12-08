@@ -6,8 +6,8 @@ import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Flujo de Facturación & Cobranza | Coach Studio GOZSter",
-  description: "Visualización interactiva estilo Sankey de facturación potencial, efectividad de cobranza y mora.",
+  title: "Flujo de facturación y cobranza | Coach Studio GOZSter",
+  description: "Flujo de lo que facturás, lo que cobrás y lo que está vencido.",
 };
 
 export default async function StudioIngresosPage() {

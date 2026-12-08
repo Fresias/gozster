@@ -95,3 +95,10 @@ export function resumirCambio(anteriores: Json | null, nuevos: Json | null): Cam
     .slice(0, MAX_CAMPOS)
     .map((campo) => ({ campo, antes: comoTexto(antes[campo]), despues: comoTexto(despues[campo]) }));
 }
+
+/** Nombre legible de un campo para el coach: sin sufijo `_id`, sin guiones bajos, en mayúscula de oración. */
+export function nombreCampoLegible(campo: string): string {
+  const base = campo.replace(/_id$/i, "").replace(/_/g, " ").trim();
+  if (!base) return campo;
+  return base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
+}

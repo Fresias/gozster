@@ -373,8 +373,8 @@ export function StudioSankeyView({
         linkComponent={Link}
         breadcrumbs={[{ label: "Coach Studio", href: "/studio" }, { label: "Flujo de Ingresos" }]}
         context={<Chip variant="outline">{isTrimestre ? `${etiquetaTrimestre} · Trimestre` : `${etiquetaMes} · Mes en curso`}</Chip>}
-        title="Flujo de Facturación & Cobranza"
-        description="Mapeo interactivo de facturación potencial, efectividad de cobranza y mora conectado a KpisNegocio."
+        title="Flujo de facturación y cobranza"
+        description="Cuánto facturás, cuánto cobrás y cuánto está vencido, en un solo vistazo."
         actions={
           <>
             <Segmented
@@ -532,7 +532,7 @@ export function StudioSankeyView({
               viewBox="0 0 960 420"
               className="w-full h-auto max-h-[480px] select-none"
               role="img"
-              aria-label="Diagrama de Sankey interactivo de facturación y cobranza"
+              aria-label="Diagrama de flujo de facturación y cobranza"
               data-testid="sankey-diagram"
             >
               <defs>
@@ -773,10 +773,10 @@ export function StudioSankeyView({
               <span>Desglose numérico del flujo de ingresos</span>
             </h2>
             <p className="s-t-sec">
-              Datos contables tabulados equivalentes al diagrama de Sankey para lectores de pantalla y navegación por teclado.
+              Los mismos datos del diagrama, en tabla, para leerlos con lector de pantalla o con el teclado.
             </p>
           </div>
-          <Chip variant="outline">Fuente: KpisNegocio</Chip>
+          <Chip variant="outline">Fuente: datos del negocio</Chip>
         </div>
 
         <div tabIndex={0} role="region" aria-labelledby="sankey-table-heading" className="rounded-lg">
@@ -879,11 +879,11 @@ export function StudioSankeyView({
       <Card className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4">
         <div className="flex items-center gap-2 s-t-sec">
           <span className="s-dot s-dot--ok" aria-hidden="true" />
-          <span>Datos sincronizados con la fuente única de verdad KpisNegocio.</span>
+          <span>Datos sincronizados con tus cobros y membresías.</span>
         </div>
 
         <Link href="/studio/cobros" className="s-btn s-btn--primario">
-          <span>Gestionar Cobros y Deudores</span>
+          <span>Gestionar cobros y deudores</span>
           <ChevronRight className="s-ic s-ic-16" aria-hidden="true" />
         </Link>
       </Card>
