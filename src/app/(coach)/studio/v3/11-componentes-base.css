@@ -19,9 +19,11 @@
 .theme-studio[data-v3] .s-input-grupo > .s-input-grupo__limpiar { position: absolute; right: 2px; }
 .theme-studio[data-v3] .s-input-grupo[data-limpiable="true"] > .s-input { padding-right: calc(var(--s-h-sm) + 4px); }
 
-/* K7 · Ficha seleccionable con rol: elegida toma el color del rol y no el de tinta. */
-.theme-studio[data-v3] .s-chip--accion.s-chip--aviso[aria-pressed="true"] { background: var(--s-aviso-bg); border-color: var(--s-aviso); color: var(--s-aviso-fg); }
-.theme-studio[data-v3] .s-chip--accion.s-chip--error[aria-pressed="true"] { background: var(--s-error-bg); border-color: var(--s-error); color: var(--s-error-fg); }
+/* K7 · Ficha seleccionable o accionable con rol: elegida o sin conmutador toma el color del rol. */
+.theme-studio[data-v3] .s-chip--accion.s-chip--aviso[aria-pressed="true"],
+.theme-studio[data-v3] .s-chip--accion.s-chip--aviso:not([aria-pressed]) { background: var(--s-aviso-bg); border-color: var(--s-aviso); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-chip--accion.s-chip--error[aria-pressed="true"],
+.theme-studio[data-v3] .s-chip--accion.s-chip--error:not([aria-pressed]) { background: var(--s-error-bg); border-color: var(--s-error); color: var(--s-error-fg); }
 
 /* K13 · Toast: el botón de cerrar hereda el color del aviso y se va al final. */
 .theme-studio[data-v3] .s-toast > .s-toast__cerrar { margin-left: auto; color: inherit; }

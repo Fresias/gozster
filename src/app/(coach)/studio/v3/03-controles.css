@@ -54,6 +54,7 @@
 .theme-studio[data-v3] .s-btn--enlace {
   height: auto; min-width: 0; padding: 0; border-radius: var(--s-r-xs);
   text-decoration: underline; text-underline-offset: 3px; overflow: visible;
+  white-space: normal; text-align: left; flex-shrink: 1;
 }
 @media (pointer: coarse) {
   .theme-studio[data-v3] .s-btn--enlace { min-height: 44px; }
