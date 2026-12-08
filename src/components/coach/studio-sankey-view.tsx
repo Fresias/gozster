@@ -359,6 +359,7 @@ export function StudioSankeyView({
       {errorCarga && <AvisoErrorIngresos mensaje={errorCarga} onReintentar={onReintentar} />}
 
       <PageHeader
+        className="[@media(pointer:coarse)]:[&_.s-migas_a]:inline-flex [@media(pointer:coarse)]:[&_.s-migas_a]:min-h-11 [@media(pointer:coarse)]:[&_.s-migas_a]:items-center"
         linkComponent={Link}
         breadcrumbs={[{ label: "Coach Studio", href: "/studio" }, { label: "Flujo de Ingresos" }]}
         context={<Chip variant="outline">{isTrimestre ? "Q4 FY26 · Trimestre" : "Noviembre 2026 · Mes en curso"}</Chip>}
@@ -367,6 +368,7 @@ export function StudioSankeyView({
         actions={
           <>
             <Segmented
+              className="[@media(pointer:coarse)]:[&_[role=tab]]:min-h-11"
               data-testid="filter-periodo"
               aria-label="Período"
               value={periodo}
@@ -422,7 +424,7 @@ export function StudioSankeyView({
 
       {/* Barra de Filtros & Guía de Interacción */}
       <Card className="s-barra">
-        <div className="s-barra__filtros" data-testid="sankey-filter-bar">
+        <div className="s-barra__filtros [@media(pointer:coarse)]:[&_button]:min-w-11" data-testid="sankey-filter-bar">
           <ChipButton
             pressed={selectedFilter === "ALL" && !activeNode}
             onClick={() => {
