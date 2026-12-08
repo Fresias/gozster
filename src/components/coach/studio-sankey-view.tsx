@@ -32,6 +32,8 @@ export interface StudioSankeyViewProps {
   errorCarga?: string | null;
   /** Reintento opcional; por defecto `router.refresh()`. */
   onReintentar?: () => void;
+  /** Fecha de referencia (inyectable en pruebas); por defecto, ahora. */
+  ahora?: Date;
 }
 
 type FilterKey = "ALL" | "COBRADO" | "PENDIENTE" | "POR_COBRAR" | "VENCIDO" | "PRESENCIAL" | "ONLINE";
@@ -194,12 +196,17 @@ function FilaFlujo({ testId, etapa, concepto, canal, monto, pct, detalle, tono, 
   );
 }
 
+function capitalizar(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export function StudioSankeyView({
   initialData,
   kpis: propKpis,
   isLiveMode = false,
   errorCarga = null,
   onReintentar,
+  ahora,
 }: StudioSankeyViewProps) {
   const [selectedFilter, setSelectedFilter] = React.useState<FilterKey>("ALL");
   const [activeNode, setActiveNode] = React.useState<string | null>(null);
@@ -207,17 +214,20 @@ export function StudioSankeyView({
 
   const isLegacyInitialData = initialData !== undefined;
   const kpis: KpisNegocio = (propKpis as KpisNegocio) ?? crearKpisNegocioVacios();
-  const isTrimestre = periodo === "trimestre";
+  const fecha = ahora ?? new Date();
+  const etiquetaMes = capitalizar(fecha.toLocaleDateString("es-AR", { month: "long" })) + " " + fecha.getFullYear();
+  const etiquetaTrimestre = `T${Math.floor(fecha.getMonth() / 3) + 1} ${fecha.getFullYear()}`;
 
-  // Factor de escala según período seleccionado (Mes actual vs Q4 FY26 derivado de histórico o dataset)
+  // El trimestre solo existe con 3 meses reales de historia y cobrado > 0; nunca se extrapola.
+  const historia = kpis.ingresos_ultimos_6_meses;
+  const hayTrimestre = !isLegacyInitialData && !!historia && historia.length >= 3 && !!kpis.cobrado && kpis.cobrado > 0;
+  const isTrimestre = periodo === "trimestre" && hayTrimestre;
+
+  // Factor de escala: suma de los 3 meses reales sobre el cobrado del mes en curso
   const qFactor = React.useMemo(() => {
-    if (!isTrimestre) return 1;
-    if (kpis.ingresos_ultimos_6_meses && kpis.ingresos_ultimos_6_meses.length >= 3 && kpis.cobrado) {
-      const qCobrado = kpis.ingresos_ultimos_6_meses.slice(-3).reduce((acc, v) => acc + v, 0);
-      return qCobrado / kpis.cobrado;
-    }
-    return 2.77;
-  }, [isTrimestre, kpis]);
+    if (!isTrimestre || !historia || !kpis.cobrado) return 1;
+    return historia.slice(-3).reduce((acc, v) => acc + v, 0) / kpis.cobrado;
+  }, [isTrimestre, historia, kpis.cobrado]);
 
   // Cálculos según la fuente de datos
   // En modo canónico (KpisNegocio), se garantiza la identidad contable:
@@ -238,7 +248,7 @@ export function StudioSankeyView({
     tieneDesgloseMora,
   } = React.useMemo(() => {
     if (isLegacyInitialData && initialData) {
-      const scale = isTrimestre ? 1.25 : 1;
+      const scale = 1;
       const pot = Math.round(initialData.potencialTotal * scale);
       const cob = Math.round(initialData.efectivoCobrado.total * scale);
       const pen = Math.round(initialData.potencialPendiente.total * scale);
@@ -362,7 +372,7 @@ export function StudioSankeyView({
         className="[@media(pointer:coarse)]:[&_.s-migas_a]:inline-flex [@media(pointer:coarse)]:[&_.s-migas_a]:min-h-11 [@media(pointer:coarse)]:[&_.s-migas_a]:items-center"
         linkComponent={Link}
         breadcrumbs={[{ label: "Coach Studio", href: "/studio" }, { label: "Flujo de Ingresos" }]}
-        context={<Chip variant="outline">{isTrimestre ? "Q4 FY26 · Trimestre" : "Noviembre 2026 · Mes en curso"}</Chip>}
+        context={<Chip variant="outline">{isTrimestre ? `${etiquetaTrimestre} · Trimestre` : `${etiquetaMes} · Mes en curso`}</Chip>}
         title="Flujo de Facturación & Cobranza"
         description="Mapeo interactivo de facturación potencial, efectividad de cobranza y mora conectado a KpisNegocio."
         actions={
@@ -374,8 +384,8 @@ export function StudioSankeyView({
               value={periodo}
               onChange={setPeriodo}
               options={[
-                { value: "mes", label: "Noviembre 2026" },
-                { value: "trimestre", label: "Q4 FY26" },
+                { value: "mes", label: etiquetaMes },
+                ...(hayTrimestre ? [{ value: "trimestre" as const, label: etiquetaTrimestre }] : []),
               ]}
             />
             <Link href="/studio" className="s-btn s-btn--contorno">
