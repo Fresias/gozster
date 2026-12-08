@@ -74,7 +74,7 @@ export function ProgressiveOverloadFeed({
             <h2 className="s-t-title text-foreground">
               Feed de Alertas de Sobrecarga Progresiva
             </h2>
-            <StatusBadge variant="success">RPC Activa</StatusBadge>
+            <StatusBadge variant="success">Activo</StatusBadge>
           </div>
           <p className="s-t-sec mt-1 text-muted-foreground">
             Detección automática de progresión en cargas, volumen y estimación de 1RM (Epley / Brzycki).

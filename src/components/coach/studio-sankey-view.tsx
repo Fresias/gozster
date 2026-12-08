@@ -760,7 +760,7 @@ export function StudioSankeyView({
           <div className="space-y-1">
             <h2 id="sankey-table-heading" className="s-t-title flex items-center gap-2">
               <BarChart3 className="s-ic s-ic-16" aria-hidden="true" />
-              <span>Desglose Numérico Accesible del Flujo (WCAG AA)</span>
+              <span>Desglose numérico del flujo de ingresos</span>
             </h2>
             <p className="s-t-sec">
               Datos contables tabulados equivalentes al diagrama de Sankey para lectores de pantalla y navegación por teclado.

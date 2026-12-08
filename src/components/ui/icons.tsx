@@ -1,8 +1,8 @@
 /**
  * Juego único de íconos de Studio (estilo Lucide, ISC/MIT, dibujados a mano).
  *
- * Regla Ponytail: el proyecto NO instala `lucide-react`. `coach/icons.tsx`
- * reexporta desde acá (Studio v3, I1). En Studio el trazo lo define el CSS
+ * Regla Ponytail: el proyecto NO instala `lucide-react`. Los íconos
+ * nuevos se agregan acá (Studio v3, I1). En Studio el trazo lo define el CSS
  * (`--s-icon-stroke` sobre la clase `s-ic`, I2); el `strokeWidth` de `BaseIcon`
  * es solo el valor por omisión fuera de Studio. Prohibido `strokeWidth` por
  * instancia.
