@@ -159,7 +159,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   // ==========================================================================
   describe("4. Acciones Táctiles 'Fat-Finger Friendly' y Templates Argentinos", () => {
     it("usa el botón de ícono ⋯ del diseño (size-target) dentro de filas de 56 px y separación de 8 px", () => {
-      expect(viewContent).toContain("inline-flex size-target items-center justify-center rounded-md");
+      expect(viewContent).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
       expect(viewContent).toContain("gap-2"); // 8px de separación
     });

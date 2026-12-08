@@ -36,9 +36,10 @@ describe("AdherenciaCard — con datos (spec §5.4, §5.5, §5.8)", () => {
     expect(t).toContain("Semanas con objetivo cumplido:");
   });
 
-  it("el número de una semana bajo objetivo va en rojo (text-destructive)", () => {
-    // la semana pasada (2 de 3) debe pintarse en destructive.
-    expect(h).toContain("text-destructive");
+  it("el número de una semana bajo objetivo va en rojo (text-danger-soft-foreground)", () => {
+    // la semana pasada (2 de 3) debe pintarse en rojo con --s-error-fg, no con --destructive (GOZS-1222).
+    expect(h).toContain("text-danger-soft-foreground");
+    expect(h).not.toContain("text-destructive");
   });
 
   it("pie INDEC con la fuente del dato", () => {

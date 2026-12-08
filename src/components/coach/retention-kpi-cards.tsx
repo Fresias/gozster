@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { MetricasRetencion } from "@/store/use-coach-studio";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { ChevronRight } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import type { KpisNegocio, KpisNegocioDatos } from "@/lib/kpis-negocio";
@@ -13,9 +14,8 @@ export interface RetentionKpiCardsProps {
 }
 
 /**
- * Banner Ejecutivo Compacto de Alumnos Activos (M3 Surface).
- * Poda de bloatware: elimina las tarjetas gigantes redundantes de Churn y Sin Plan Asignado,
- * consolidando el estado operativo en un único banner de alta densidad visual.
+ * Banner Ejecutivo Compacto de Alumnos Activos (Studio v3 · L02-P24).
+ * Tarjeta K4 ancha con cifra `s-t-metric` y bloque de advertencia suave (K12) a la derecha.
  */
 export function RetentionKpiCards({
   metricas,
@@ -33,25 +33,25 @@ export function RetentionKpiCards({
       : null;
 
   return (
-    <div
+    <Card
       data-testid="retention-executive-banner"
       className={cn(
-        "flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between lg:p-5",
         className,
       )}
     >
       <div>
-        <p className="text-[13px] text-muted-foreground">Alumnos activos</p>
+        <p className="s-t-body text-sm text-muted-foreground">Alumnos activos</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-2">
           <span
             data-testid="kpi-cant-activas"
-            className="text-[28px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-foreground"
+            className="s-t-metric text-3xl font-semibold tabular-nums text-foreground"
           >
             {cantActivasValor}
           </span>
           <span
             data-testid="kpi-membresia-vigente"
-            className="text-[13px] text-muted-foreground"
+            className="s-t-body text-sm text-muted-foreground"
           >
             {alumnosVigentesValor !== null
               ? `en cartera · ${alumnosVigentesValor} con membresía vigente`
@@ -61,23 +61,22 @@ export function RetentionKpiCards({
       </div>
 
       {metricas.cantSinPlanEntrenamiento > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-warning-soft-border bg-warning-soft py-2 pl-3 pr-2">
-          <span className="text-sm font-medium text-warning-soft-foreground">
+        <div className="s-aviso s-aviso--aviso flex items-center justify-between gap-3 rounded-2xl border border-warning-soft-border bg-warning-soft py-2 pl-3 pr-2">
+          <span className="s-t-strong text-sm font-semibold text-warning-soft-foreground">
             <span className="tabular-nums">{metricas.cantSinPlanEntrenamiento}</span> sin rutina
           </span>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="gap-1.5"
             onClick={onAssignPlanClick}
             aria-label="Asignar rutina a alumnos sin plan"
           >
             Asignar rutina
-            <ChevronRight className="size-3.5" />
+            <ChevronRight className="s-ic s-ic-16" aria-hidden="true" />
           </Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

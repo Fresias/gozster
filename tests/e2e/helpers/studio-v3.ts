@@ -20,7 +20,7 @@ export type TemaStudio = "light" | "dark";
  * (tests/e2e/studio-v3-contrato.e2e.ts) se exige completo en esa ruta.
  */
 export const RUTAS_STUDIO: ReadonlyArray<{ ruta: string; lote: string; listo: boolean }> = [
-  { ruta: "/studio", lote: "L02", listo: false },
+  { ruta: "/studio", lote: "L02", listo: true },
   { ruta: "/studio/cobros", lote: "L05", listo: true },
   { ruta: "/studio/agenda", lote: "L06", listo: true },
   { ruta: "/studio/rutinas", lote: "L07", listo: true },
@@ -122,6 +122,7 @@ export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.goto(`${APP_URL}${ruta}`);
   await page.locator(".theme-studio[data-v3]").first().waitFor({ state: "attached" });
   await page.locator("main").first().waitFor({ state: "visible" });
+  await page.locator("main .s-carga").waitFor({ state: "detached" });
   await page.evaluate(() => document.fonts.ready);
 }
 
