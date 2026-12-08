@@ -124,7 +124,7 @@ Los estados suaves y de actividad tienen valores propios en `.dark`; ver el cód
 
 - **Forma y elevación (`v7/01-tokens-base.css`, `v7/12-v72-controles-movimiento.css`, `docs/MARCA.md` §6):** radios `--md-sys-shape-corner-*` (`6 / 10 / 16 / 20 / 32 / 9999 px`), `--a-r-boton: 28px`, `--a-r-boton-press: 12px`; tres niveles de sombra `--a-elev-1`, `--a-elev-2` y `--a-elev-3`.
 - **Movimiento y velocidad (`v7/12-v72-controles-movimiento.css`, `docs/MARCA.md` §6):** tokens M3 Expressive (`--md-sys-motion-spatial-*`: `350 / 500 / 650 ms` con resorte; `--md-sys-motion-effects-*`: `150 / 200 / 300 ms`) escalados con `--a-t: calc(1ms * var(--a-mo-escala))`. `data-motion="fast"` usa escala `1`, `data-motion="base"` (activo en el layout) usa `1.3`, y `@media (prefers-reduced-motion: reduce)` fija `0` y anula toda animación/transición (`v7/14-v72-ajustes-pwa-movimiento-reducido.css`). Recorrido `--a-mo-eje: min(96px, 25vw)`. La racha (`.a-racha-wrap`) conserva sus tiempos propios.
-- **Bloque legado `.theme-athlete` en `src/app/globals.css`:** el bloque previo (junto con `--rest-timer-*` y reglas táctiles `:where()`) permanece en `globals.css` pero queda anulado dentro de `/athlete` por `.theme-athlete[data-v7]` y ya no define el color de marca (`docs/MARCA.md` §4.1); retirarlo es una tarea aparte.
+- **Bloque `.theme-athlete` en `src/app/globals.css`:** ya no define colores (se retiraron `--primary`, `--ring`, `--background`, `--card`, `--popover` y `--rest-timer-*`, GOZS-1238); quedan solo reglas táctiles `:where()`. Los colores viven en `.theme-athlete[data-v7]` (`docs/MARCA.md` §4.1).
 
 ### 2.4 `.theme-studio[data-v3]` (Coach Studio v3 — `src/app/(coach)/studio/v3/`)
 
