@@ -41,8 +41,14 @@ export interface ComboboxProps
   noneLabel?: string;
   /** Si se pasa, emite un `<input type="hidden">` con el valor para formularios nativos. */
   name?: string;
+  /** Estado abierto controlado (K35): quien usa el selector guarda el estado. */
+  open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Reemplaza el `data-testid` derivado del panel (`<base>-panel`). */
+  panelTestId?: string;
+  /** Reemplaza el `data-testid` derivado del campo de búsqueda (`<base>-buscar`). */
+  searchTestId?: string;
   /**
    * Va al disparador. El resto emite `<base>-panel`, `<base>-buscar`, `<base>-lista`, `<base>-vacio`
    * y una por opción: `<base>-<valor>` (`<base>-ninguno` para «ninguno»).
@@ -94,8 +100,11 @@ export const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(
       allowNone = false,
       noneLabel = "Ninguno",
       name,
+      open: controlledOpen,
       defaultOpen = false,
       onOpenChange,
+      panelTestId,
+      searchTestId,
       className,
       disabled,
       onClick,
@@ -121,7 +130,11 @@ export const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(
     const selectedValue = value !== undefined ? value : inner;
     const selected = options.find((option) => option.value === selectedValue) ?? null;
 
-    const [open, setOpen] = React.useState(defaultOpen);
+    const [innerOpen, setInnerOpen] = React.useState(defaultOpen);
+    const open = controlledOpen !== undefined ? controlledOpen : innerOpen;
+    const setOpen = (next: boolean) => {
+      if (controlledOpen === undefined) setInnerOpen(next);
+    };
     const [query, setQuery] = React.useState("");
 
     const visible = React.useMemo<VisibleOption[]>(() => {
@@ -249,7 +262,7 @@ export const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(
         <div
           className="s-menu s-combo__panel"
           hidden={!open}
-          data-testid={dataTestId ? `${dataTestId}-panel` : undefined}
+          data-testid={panelTestId ?? (dataTestId ? `${dataTestId}-panel` : undefined)}
           onMouseDown={(event) => {
             // Clic en la lista o en su barra de desplazamiento: el foco se queda en la búsqueda
             if (event.target !== inputRef.current) event.preventDefault();
@@ -271,7 +284,7 @@ export const Combobox = React.forwardRef<HTMLButtonElement, ComboboxProps>(
               spellCheck={false}
               placeholder={searchPlaceholder}
               value={query}
-              data-testid={dataTestId ? `${dataTestId}-buscar` : undefined}
+              data-testid={searchTestId ?? (dataTestId ? `${dataTestId}-buscar` : undefined)}
               onChange={(event) => {
                 setQuery(event.target.value);
                 setActive(-1);
