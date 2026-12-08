@@ -339,7 +339,7 @@ export function CoachDashboardView({
             <ul className="s-t-body mt-2 space-y-1 text-foreground">
               {estancados.map((e) => (
                 <li key={e.alumnoId} className="flex flex-wrap items-center gap-1.5">
-                  <Button variant="link" size="sm" onClick={() => handleSelectAlumno(e.alumnoId)}>
+                  <Button variant="link" onClick={() => handleSelectAlumno(e.alumnoId)}>
                     {alumnos.find((a) => a.id === e.alumnoId)?.nombre_completo ?? "Alumno"}
                   </Button>
                   <ActivityLabels labels={getLabelsAlumno(e.alumnoId)} />
