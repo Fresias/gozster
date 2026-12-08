@@ -231,7 +231,8 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
     });
 
     it("posee botón 'Sustituir en 1-Toque' con touch target ≥ 48px", () => {
-      expect(quickSwapContent).toContain("min-h-12");
+      // Studio v3 (K1, S2): el botón de sustituir es `lg` (48 px con dedo, por --target-*).
+      expect(quickSwapContent).toContain('size="lg"');
       expect(quickSwapContent).toContain("Sustituir en 1-Toque");
     });
   });
