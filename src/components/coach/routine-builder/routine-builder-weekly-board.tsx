@@ -758,7 +758,7 @@ export function RoutineBuilderWeeklyBoard({
         <div className="min-w-0">
           <h3 className="s-t-bs text-foreground">{currentDay?.nombre ?? "Día de entrenamiento"}</h3>
           <p className="s-t-sec text-muted-foreground">
-            {currentDay?.ejercicios.length === 0
+            {(currentDay?.ejercicios.length ?? 0) === 0
               ? "Sin ejercicios configurados"
               : `${currentDay?.ejercicios.length} ejercicio(s) en este día`}
           </p>
