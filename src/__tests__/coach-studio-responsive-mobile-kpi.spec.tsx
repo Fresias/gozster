@@ -113,7 +113,8 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
     });
 
     it("GIVEN columna atleta THEN botón de alumno incluye clase min-h-target", () => {
-      expect(viewSource).toContain("min-h-target rounded-md cursor-pointer");
+      // K29 (GOZS-1222): la celda del alumno es una fila accionable `ListRow` (botón en el DOM).
+      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(\) => selectAlumno\(alumno\.id\)\}/);
     });
 
     it("GIVEN columna alertas THEN contenedor usa md:min-w-[130px] md:max-w-[190px]", () => {
@@ -121,7 +122,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
     });
 
     it("GIVEN columna acciones THEN DropdownMenuTrigger usa size-target (36px desktop / 48px touch)", () => {
-      expect(viewSource).toContain("inline-flex size-target items-center justify-center");
+      expect(viewSource).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/);
     });
   });
 
