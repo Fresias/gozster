@@ -2,7 +2,9 @@ import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components/coach/icons";
+import { Collapsible } from "@/components/ui/collapsible";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components/ui/icons";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 
 export interface IslaAdministrativaProps {
@@ -141,24 +143,24 @@ export function IslaAdministrativa({
     if (esSinPlan) {
       return {
         texto: "Sin plan",
-        className: "border-border text-muted-foreground bg-transparent",
+        variant: "neutral" as const,
       };
     }
     if (esVencido) {
       return {
         texto: "Vencido",
-        className: "border-danger-soft-border text-danger-soft-foreground bg-danger-soft",
+        variant: "destructive" as const,
       };
     }
     if (esPendiente) {
       return {
         texto: "Pendiente",
-        className: "border-warning-soft-border text-warning-soft-foreground bg-warning-soft",
+        variant: "warning" as const,
       };
     }
     return {
       texto: "Al día",
-      className: "border-success-soft-border text-success-soft-foreground bg-success-soft",
+      variant: "success" as const,
     };
   }, [esSinPlan, esVencido, esPendiente]);
 
@@ -167,21 +169,18 @@ export function IslaAdministrativa({
       id="administracion"
       dataTestId="isla-administrativa"
       title={ocultarFinanzas ? "Gestión y Staff" : "Membresía"}
-      icon={<CreditCard className="h-4 w-4 text-primary" aria-label={ocultarFinanzas ? "Gestión y Staff" : "Membresía"} />}
       badge={
         ocultarFinanzas ? (
           <Badge
             variant="outline"
             data-testid="badge-solo-entrenamiento"
-            className="border-border text-muted-foreground bg-transparent"
           >
             Solo entrenamiento
           </Badge>
         ) : (
           <Badge
-            variant="outline"
+            variant={estadoBadge.variant}
             data-testid="badge-estado-cobro"
-            className={estadoBadge.className}
           >
             {estadoBadge.texto}
           </Badge>
@@ -210,13 +209,13 @@ export function IslaAdministrativa({
       canMoveRight={canMoveRight}
       compactSummary={
         ocultarFinanzas ? (
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
+          <div className="flex items-center justify-between">
             <span className="truncate">Entrenador de apoyo · Sin acceso financiero</span>
           </div>
         ) : (
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
-            <span className="truncate">{displayPlanActivo} • {estadoBadge.texto}</span>
-            <span className="font-bold text-foreground shrink-0">{displayMonto}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate">{displayPlanActivo} · {estadoBadge.texto}</span>
+            <span className="s-t-num shrink-0 text-foreground">{displayMonto}</span>
           </div>
         )
       }
@@ -226,15 +225,15 @@ export function IslaAdministrativa({
         /* Resumen de membresía (objetivo Ficha.html): plan y monto, detalle del último pago, acciones */
         <div data-testid="isla-membresia-resumen" className="space-y-3">
           <div className="flex items-start justify-between gap-2">
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               <p
-                className="m-0 text-sm font-medium text-foreground"
+                className="s-t-strong m-0 text-foreground"
                 data-testid="membresia-plan-activo"
               >
                 {displayPlanActivo}
               </p>
               <p
-                className="m-0 text-[13px] text-neutral-soft-foreground"
+                className="s-t-sec m-0 text-muted-foreground"
                 data-testid="membresia-vencimiento-estado"
               >
                 {displayDetalleCobro}
@@ -242,7 +241,7 @@ export function IslaAdministrativa({
             </div>
             {displayMonto && (
               <span
-                className="font-mono text-sm text-foreground tabular-nums shrink-0"
+                className="s-t-num shrink-0 text-foreground"
                 data-testid="membresia-monto"
               >
                 {displayMonto}
@@ -250,7 +249,7 @@ export function IslaAdministrativa({
             )}
           </div>
 
-          <div className="grid grid-cols-2 items-center gap-2.5">
+          <div className="grid grid-cols-2 items-center gap-2">
             {esSinPlan && onAsignarPlan ? (
               <Button
                 type="button"
@@ -258,7 +257,6 @@ export function IslaAdministrativa({
                 size="sm"
                 onClick={onAsignarPlan}
                 data-testid="btn-asignar-plan-desde-membresia"
-                className="h-9 text-sm font-medium"
               >
                 Asignar plan
               </Button>
@@ -269,22 +267,20 @@ export function IslaAdministrativa({
                 size="sm"
                 onClick={onRegistrarPago}
                 data-testid="btn-registrar-pago"
-                className="h-9 text-sm font-medium"
               >
                 Registrar pago
               </Button>
             )}
-            <button
-              type="button"
+            <Button
+              variant="link"
               onClick={() => {
                 if (onVerHistorialPagos) onVerHistorialPagos();
                 setActiveTab("pagos");
               }}
               data-testid="btn-historial-pagos"
-              className="text-[13px] text-foreground underline underline-offset-2 hover:text-muted-foreground cursor-pointer"
             >
               Historial
-            </button>
+            </Button>
           </div>
         </div>
         )}
@@ -292,68 +288,30 @@ export function IslaAdministrativa({
         {entrenadorApoyoNode}
 
         {/* Gestión ampliada (contratación, staff y nivel de vista) fuera de la vista principal */}
-        <details className="group border-t border-border pt-3">
-          <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer text-[13px] text-neutral-soft-foreground hover:text-foreground">
-            {ocultarFinanzas ? "Más gestión de staff y seguimiento" : "Más gestión de la membresía"}
-          </summary>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-b border-border pb-2.5">
-          {!ocultarFinanzas && (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveTab("pagos")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "pagos"
-                    ? "bg-secondary text-foreground font-bold shadow-xs"
-                    : "text-muted-foreground hover:bg-secondary/40 hover:text-foreground"
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <CreditCard className="h-3.5 w-3.5 inline" aria-hidden="true" /> Cuota &amp; Historial
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("contratacion")}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "contratacion"
-                    ? "bg-secondary text-foreground font-bold shadow-xs"
-                    : "text-muted-foreground hover:bg-secondary/40 hover:text-foreground"
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <ClipboardList className="h-3.5 w-3.5 inline" aria-hidden="true" /> Contratación &amp; Renovación
-                </span>
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveTab("atencion")}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "atencion"
-                ? "bg-secondary text-foreground font-bold shadow-xs"
-                : "text-muted-foreground hover:bg-secondary/40 hover:text-foreground"
-            }`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <MessageSquare className="h-3.5 w-3.5 inline" aria-hidden="true" /> Staff &amp; Chat
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("config")}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === "config"
-                ? "bg-secondary text-foreground font-bold shadow-xs"
-                : "text-muted-foreground hover:bg-secondary/40 hover:text-foreground"
-            }`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Settings className="h-3.5 w-3.5 inline" aria-hidden="true" /> Nivel de Vista &amp; Anamnesis
-            </span>
-          </button>
-        </div>
+        <Collapsible
+          title={ocultarFinanzas ? "Más gestión de staff y seguimiento" : "Más gestión de la membresía"}
+          className="border-t border-border pt-3"
+        >
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mt-3">
+          <TabsList className="flex-wrap border-b border-border pb-2">
+            {!ocultarFinanzas && (
+              <>
+                <TabsTrigger value="pagos">
+                  <CreditCard className="s-ic s-ic-16" aria-hidden="true" /> Cuota &amp; Historial
+                </TabsTrigger>
+                <TabsTrigger value="contratacion">
+                  <ClipboardList className="s-ic s-ic-16" aria-hidden="true" /> Contratación &amp; Renovación
+                </TabsTrigger>
+              </>
+            )}
+            <TabsTrigger value="atencion">
+              <MessageSquare className="s-ic s-ic-16" aria-hidden="true" /> Staff &amp; Chat
+            </TabsTrigger>
+            <TabsTrigger value="config">
+              <Settings className="s-ic s-ic-16" aria-hidden="true" /> Nivel de Vista &amp; Anamnesis
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {/* Tab 1: Pagos y Suscripción */}
         {!ocultarFinanzas && (
@@ -383,7 +341,7 @@ export function IslaAdministrativa({
           {cuestionarioNode}
           {accesoNode}
         </div>
-        </details>
+        </Collapsible>
       </div>
     </IslaCardShell>
   );
