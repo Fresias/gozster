@@ -136,7 +136,11 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
       expect(shellSource).toContain('<div className="grid h-16 grid-cols-5">');
       expect(shellSource).toContain("relative flex h-full flex-col items-center justify-center");
       expect(shellSource).toContain("size-5");
-      expect(shellSource).toContain("before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground");
+      // Studio v3 (M7, L01 §6): el indicador del activo es la pastilla de tinta de 56 × 32 detrás del
+      // ícono (`s-abajo__pastilla`, que se llena con `aria-current="page"`), no la línea superior.
+      expect(shellSource).toContain('<span className="s-abajo__pastilla">');
+      expect(shellSource).toContain('className="s-abajo__item relative flex h-full flex-col items-center justify-center');
+      expect(shellSource).toContain('aria-current={isAgendaActive ? "page" : undefined}');
     });
 
     it("GIVEN renderToStaticMarkup de StudioShell THEN ítems tienen aria-label y navegación accesible", () => {

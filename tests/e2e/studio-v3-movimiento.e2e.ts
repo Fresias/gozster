@@ -33,7 +33,8 @@ async function abrirBiblioteca(page: Page) {
 const ABRIR_DIALOGO = `document.querySelector('[data-testid="btn-nuevo-ejercicio"]').click();`;
 const CERRAR_DIALOGO = `document.querySelector("dialog[open] .s-dialogo__cerrar").click();`;
 const ABRIR_MENU = `document.querySelector('[data-testid="rutina-acciones-btn"]').click();`;
-const CERRAR_MENU = `document.querySelector('[role="menu"].s-menu').dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));`;
+// `main`: el menú de cuenta del armazón (K0 d) queda montado y oculto en la capa; acá se mide el de la página.
+const CERRAR_MENU = `document.querySelector('main [role="menu"].s-menu').dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));`;
 const quieto = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
 
@@ -88,17 +89,17 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio/rutinas");
     await expect(page.getByTestId("rutina-acciones-btn").first()).toBeVisible();
-    const entra = de(await medirAnimaciones(page, ABRIR_MENU, '[role="menu"].s-menu'), "s-menu-entra")!;
+    const entra = de(await medirAnimaciones(page, ABRIR_MENU, 'main [role="menu"].s-menu'), "s-menu-entra")!;
     const rapido = await token(page, "--s-mo-espacial-rapido");
     expect(entra.duracionMs).toBeCloseTo(rapido.ms, 1);
     expect(norm(entra.curva)).toBe(rapido.curva);
 
-    await quieto(page, '[role="menu"].s-menu');
-    const sale = de(await medirAnimaciones(page, CERRAR_MENU, '[role="menu"].s-menu[data-saliendo]'), "s-menu-sale")!;
+    await quieto(page, 'main [role="menu"].s-menu');
+    const sale = de(await medirAnimaciones(page, CERRAR_MENU, 'main [role="menu"].s-menu[data-saliendo]'), "s-menu-sale")!;
     const menuSale = await token(page, "--s-mo-menu-sale");
     expect(sale.duracionMs).toBeCloseTo(menuSale.ms, 1);
     expect(norm(sale.curva)).toBe((await token(page, "--s-ease-sale")).curva);
-    await expect(page.locator('[role="menu"].s-menu')).toBeHidden();
+    await expect(page.locator('main [role="menu"].s-menu')).toBeHidden();
   });
 
   test("presionar un botón lo hace ceder: se achica y cambia de radio", async ({ page }) => {
@@ -131,9 +132,9 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     test("abrir y cerrar un diálogo y un menú no deja ninguna animación ni transición", async ({ page }) => {
       await abrirStudio(page, "/studio/rutinas");
       await expect(page.getByTestId("rutina-acciones-btn").first()).toBeVisible();
-      expect(await medirAnimaciones(page, ABRIR_MENU, '[role="menu"].s-menu')).toEqual([]);
+      expect(await medirAnimaciones(page, ABRIR_MENU, 'main [role="menu"].s-menu')).toEqual([]);
       expect(await medirAnimaciones(page, CERRAR_MENU, "body")).toEqual([]);
-      await expect(page.locator('[role="menu"].s-menu')).toBeHidden();
+      await expect(page.locator('main [role="menu"].s-menu')).toBeHidden();
 
       await page.getByRole("tab", { name: /Biblioteca de Ejercicios/i }).click();
       await expect(page.getByTestId("btn-nuevo-ejercicio").first()).toBeVisible();
