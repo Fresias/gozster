@@ -588,10 +588,10 @@ export function ChatFab({
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="s-t-strong text-foreground">
-                          Transferir conversación (RPC)
+                          Transferir conversación
                         </span>
                         <span className="s-t-sec text-subtle-foreground">
-                          Actualiza RLS y auditoría
+                          Queda registrado en el historial de cambios
                         </span>
                       </div>
                       <Field label="Nuevo Responsable:" htmlFor="coach-chat-transfer-target">
