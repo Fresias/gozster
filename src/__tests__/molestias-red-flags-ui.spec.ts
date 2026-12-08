@@ -251,7 +251,7 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
     });
 
     it("la ficha ofrece botones para cambiar el estado a Atendido o Cerrado", () => {
-      expect(painSection).toContain("data-testid={`student-status-btn-${e.value.toLowerCase()}-${alert.id}`}");
+      expect(painSection).toContain("testId: `student-status-btn-${e.value.toLowerCase()}-${alert.id}`");
       expect(painSection).toContain("Atendido");
       expect(painSection).toContain("Cerrado");
     });

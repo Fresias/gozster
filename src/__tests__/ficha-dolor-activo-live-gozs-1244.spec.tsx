@@ -312,7 +312,7 @@ describe("GOZS-1244: Ficha de alumno conectada a v_dolor_activo en modo live", (
         />,
       );
 
-      expect(html).toContain("<details open=");
+      expect(html).toContain('data-abierto="true"');
       expect(html).toContain('data-testid="metricas-1rm-epley"');
       expect(html).toContain('data-testid="metricas-1rm-brzycki"');
       expect(html).toContain('data-testid="help-icon-epley"');
