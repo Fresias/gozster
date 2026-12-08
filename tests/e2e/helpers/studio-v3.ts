@@ -20,7 +20,7 @@ export type TemaStudio = "light" | "dark";
  * (tests/e2e/studio-v3-contrato.e2e.ts) se exige completo en esa ruta.
  */
 export const RUTAS_STUDIO: ReadonlyArray<{ ruta: string; lote: string; listo: boolean }> = [
-  { ruta: "/studio", lote: "L02", listo: false },
+  { ruta: "/studio", lote: "L02", listo: true },
   { ruta: "/studio/cobros", lote: "L05", listo: false },
   { ruta: "/studio/agenda", lote: "L06", listo: false },
   { ruta: "/studio/rutinas", lote: "L07", listo: false },
