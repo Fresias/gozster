@@ -154,7 +154,7 @@ async function abrirFicha(page: Page) {
 
 async function abrirPestanaGestion(page: Page, pestana: RegExp) {
   await page.getByText("Más gestión de la membresía", { exact: true }).click();
-  await page.getByRole("button", { name: pestana }).click();
+  await page.getByRole("tab", { name: pestana }).click();
 }
 
 test.describe("GOZS-936 · Coach Studio pre-corte (develop): Alta, Ficha, Reset y Clases fijas", () => {
