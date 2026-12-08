@@ -72,7 +72,8 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
       const html = renderToStaticMarkup(<StudentDetail {...defaultProps} />);
 
       // Volver es outline
-      expect(html).toContain("← Volver");
+      expect(html).toContain("Volver");
+      expect(html).not.toContain("←");
       // Asignar rutina es outline
       expect(html).toContain('data-testid="btn-asignar-rutina"');
       // Menú trigger es outline/ghost
@@ -122,7 +123,10 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
       expect(html).toContain('data-testid="student-header-menu-trigger"');
       expect(html).toContain('aria-haspopup="menu"');
       expect(html).toContain(`aria-label="Más acciones para ${alumnoMock.nombre_completo}"`);
-      expect(html).toContain("⋯");
+      // El disparador dibuja el ícono MoreHorizontal (I4), no el carácter ⋯
+      const disparador = html.substring(html.indexOf('data-testid="student-header-menu-trigger"'));
+      expect(disparador.substring(0, disparador.indexOf("</button>"))).toContain("<svg");
+      expect(html).not.toContain("⋯");
     });
 
     it("WHEN se abre el menú ⋯, THEN despliega 'Editar perfil', 'Registrar pago' y 'Exportar ficha' con navegación por teclado accesible", () => {
