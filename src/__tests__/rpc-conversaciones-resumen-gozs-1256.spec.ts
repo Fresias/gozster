@@ -7,7 +7,7 @@ import { crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
 // GOZS-1256: bandeja del chat de Studio = 1 fila por conversación con su último mensaje y los
 // no leídos del staff, sin bajar todos los mensajes. SECURITY INVOKER: RLS aísla coaches.
 
-const MIGRACION = "20261208000100_rpc_listar_conversaciones_resumen.sql";
+const MIGRACION = "20261208010100_rpc_listar_conversaciones_resumen.sql";
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";

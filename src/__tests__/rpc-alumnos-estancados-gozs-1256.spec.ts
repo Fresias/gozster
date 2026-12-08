@@ -11,7 +11,7 @@ import { fetchAlumnosEstancados } from "@/services/alumnos-service";
 // GOZS-1256: «estancados» pasa de paginar registro_series en JS a una RPC agregada
 // SECURITY INVOKER. Paridad con src/lib/estancamiento.ts sobre el mismo fixture y RLS.
 
-const MIGRACION = "20261208000000_rpc_obtener_alumnos_estancados.sql";
+const MIGRACION = "20261208010000_rpc_obtener_alumnos_estancados.sql";
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";

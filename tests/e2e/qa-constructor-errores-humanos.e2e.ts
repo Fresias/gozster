@@ -256,7 +256,7 @@ async function agregarEjercicio(page: Page, nombre: string, tap = false) {
   const abrir = builder(page).getByTestId("open-exercise-catalog-btn");
   await (tap ? abrir.tap() : abrir.click());
   await tipear(page.getByPlaceholder("Buscar ejercicio por nombre o músculo..."), nombre);
-  const agregarBtn = page.locator("div.rounded-lg", { has: page.getByText(nombre, { exact: true }) }).first().getByRole("button", { name: "+ Agregar" });
+  const agregarBtn = page.locator("div.s-fila", { has: page.getByText(nombre, { exact: true }) }).first().getByRole("button", { name: "Agregar", exact: true });
   await (tap ? agregarBtn.tap() : agregarBtn.click());
   await expect(tarjetas(page).last()).toHaveText(nombre);
 }

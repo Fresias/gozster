@@ -6,6 +6,7 @@ import { useChatStore } from "@/store/use-chat-store";
 import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   getPushSubscriptionStatus,
@@ -76,14 +77,11 @@ export function AthleteChat({
   React.useEffect(() => {
     if (athleteId || authUserId) return;
     let active = true;
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => {
-        if (active && data?.user?.id) {
-          setAuthUserId(data.user.id);
-        }
-      })
-      .catch(() => {});
+    void obtenerIdentidadAlumno(createClient()).then(({ userId }) => {
+      if (active && userId) {
+        setAuthUserId(userId);
+      }
+    });
     return () => {
       active = false;
     };

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
@@ -295,8 +296,8 @@ export const useChatStore = create<ChatStoreState>()(
       loadStaffCoaches: async () => {
         if (typeof supabase?.from !== "function" && typeof fetch !== "function") return;
         try {
-          const authRes = await supabase.auth.getUser();
-          if (!authRes.data?.user) return;
+          const { userId: authId } = await obtenerIdentidadAlumno(supabase);
+          if (!authId) return;
           let rows: Array<{ id: string; nombre_completo?: string | null; rol?: string | null }> | null = null;
 
           if (typeof fetch === "function") {
@@ -335,7 +336,7 @@ export const useChatStore = create<ChatStoreState>()(
               rol: p.rol === "ADMIN" ? "ADMIN" : "ENTRENADOR",
               esStaff: true,
             }));
-            const current = coaches.find((c) => c.id === authRes.data.user!.id);
+            const current = coaches.find((c) => c.id === authId);
             set({
               staffCoaches: coaches,
               ...(current ? { activeCoachSender: current } : {}),
