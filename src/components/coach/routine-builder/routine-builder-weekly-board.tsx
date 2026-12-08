@@ -652,7 +652,7 @@ export function RoutineBuilderWeeklyBoard({
           <AlertDescription>
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
-              : "Plan persistido con éxito en la base de datos y sincronizado con tu estado."}
+              : "Plan guardado con éxito."}
           </AlertDescription>
         </Alert>
       )}

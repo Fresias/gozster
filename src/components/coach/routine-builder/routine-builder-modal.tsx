@@ -1661,7 +1661,7 @@ export function RoutineBuilderModal({
             <CheckCircle className="s-ic s-ic-16 inline-block align-text-bottom" aria-hidden="true" />{" "}
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
-              : "¡Rutina guardada y sincronizada en Supabase con éxito!"}
+              : "¡Rutina guardada con éxito!"}
           </span>
         ) : undefined
       }

@@ -1748,8 +1748,8 @@ export function StudentDetail({
               </p>
               <p className="text-xs text-muted-foreground mt-0.5" data-testid="student-vinculo-rls">
                 {alumnoConApoyo.profesor_apoyo_id
-                  ? "Vínculo en perfiles (profesor_asignado_id y entrenador de apoyo)"
-                  : "Vínculo en perfiles (profesor_asignado_id)"}
+                  ? "Responsable y entrenador de apoyo asignados"
+                  : "Responsable asignado"}
               </p>
             </div>
 
@@ -1805,10 +1805,10 @@ export function StudentDetail({
             <div className="flex items-center justify-between">
               <div>
                 <h4 className="text-xs font-bold text-foreground">
-                  Transferir responsable de conversación (RPC)
+                  Transferir responsable de conversación
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  Reasigna el caso a otro profesor del staff y audita el cambio en auditoria_cambios.
+                  Reasigna el caso a otro profesor del staff y deja registrado el cambio en el historial.
                 </p>
               </div>
             </div>
@@ -2071,7 +2071,7 @@ export function StudentDetail({
                 Acciones rápidas de planificación
               </h3>
               <p className="text-xs text-muted-foreground">
-                Se guarda en Supabase.
+                Se guarda en el plan del alumno.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -2082,7 +2082,7 @@ export function StudentDetail({
                 className="flex-1 sm:flex-none"
                 aria-label="Clonar última rutina"
               >
-                {isCloning ? "Clonando..." : "[Clonar última rutina]"}
+                {isCloning ? "Clonando..." : "Clonar última rutina"}
               </Button>
             </div>
           </div>
@@ -2225,7 +2225,7 @@ export function StudentDetail({
                         </div>
 
                         <div className="text-xs font-mono text-muted-foreground">
-                          ID: {plan.id.slice(0, 8)}...
+                          Plan #{plan.id.slice(0, 8)}
                         </div>
                       </div>
 
@@ -3395,7 +3395,7 @@ export function StudentDetail({
           <div className="flex items-center gap-2">
             <Settings className="s-ic s-ic-16" aria-hidden="true" />
             <span>
-              <strong>Modo Personalizar Activo:</strong> Arrastrá las islas mediante el drag handle (asa de arrastre) para reordenar la grilla modular o usá [-] para colapsar. La disposición se persiste automáticamente en localStorage (Modo Canvas).
+              <strong>Modo Personalizar Activo:</strong> Arrastrá los paneles desde su asa para reordenarlos o usá [-] para colapsarlos. La disposición se guarda automáticamente en este dispositivo.
             </span>
           </div>
           <div className="flex items-center gap-2">
