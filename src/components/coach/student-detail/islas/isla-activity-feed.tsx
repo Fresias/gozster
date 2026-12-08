@@ -1,16 +1,16 @@
 import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
-  Activity,
+  AlertTriangle,
+  ArrowRightLeft,
+  ChevronRight,
   CreditCard,
   Dumbbell,
-  TriangleAlert,
-  ArrowRightLeft,
   MessageSquare,
-  ChevronDown,
-  ChevronUp,
-} from "@/components/coach/icons";
+} from "@/components/ui/icons";
 
 export interface ActivityFeedItem {
   id: string;
@@ -79,7 +79,7 @@ const DEFAULT_FEED_ITEMS: ActivityFeedItem[] = [
     id: "act-4",
     tipo: "sustitucion",
     titulo: "Ejercicio cambiado",
-    detalle: "Press militar → elevaciones laterales",
+    detalle: "Press militar 2192 elevaciones laterales",
     fechaGrupo: "ESTA SEMANA",
     horaOFecha: "Lun",
   },
@@ -152,9 +152,9 @@ export function IslaActivityFeed({
           <span
             role="img"
             aria-label="Pago confirmado"
-            className="h-6 w-6 rounded-full bg-success-soft text-success-soft-foreground flex items-center justify-center"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-success-soft text-success-soft-foreground"
           >
-            <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+            <CreditCard className="s-ic s-ic-16" aria-hidden="true" />
           </span>
         );
       case "sesion":
@@ -162,9 +162,9 @@ export function IslaActivityFeed({
           <span
             role="img"
             aria-label="Sesión completada"
-            className="h-6 w-6 rounded-full bg-neutral-soft text-neutral-soft-foreground flex items-center justify-center"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-soft text-neutral-soft-foreground"
           >
-            <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
+            <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
           </span>
         );
       case "molestia":
@@ -172,9 +172,9 @@ export function IslaActivityFeed({
           <span
             role="img"
             aria-label="Alerta de dolor"
-            className="h-6 w-6 rounded-full bg-danger-soft text-danger-soft-foreground flex items-center justify-center"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-warning-soft text-warning-soft-foreground"
           >
-            <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+            <AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />
           </span>
         );
       case "sustitucion":
@@ -183,9 +183,9 @@ export function IslaActivityFeed({
           <span
             role="img"
             aria-label="Cambio de rutina"
-            className="h-6 w-6 rounded-full bg-warning-soft text-warning-soft-foreground flex items-center justify-center"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-soft text-neutral-soft-foreground"
           >
-            <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
           </span>
         );
       case "chat":
@@ -193,9 +193,9 @@ export function IslaActivityFeed({
           <span
             role="img"
             aria-label="Mensaje enviado"
-            className="h-6 w-6 rounded-full bg-primary/20 text-primary flex items-center justify-center"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground"
           >
-            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+            <MessageSquare className="s-ic s-ic-16" aria-hidden="true" />
           </span>
         );
     }
@@ -206,27 +206,27 @@ export function IslaActivityFeed({
     return (
       <div
         data-testid="activity-feed-rail"
-        className="w-14 shrink-0 flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-2 py-4 shadow-sm transition-all duration-200"
+        className="s-card w-14 shrink-0 flex flex-col items-center gap-3 border border-border p-2 py-4"
       >
-        <button
-          type="button"
+        <IconButton
+          variant="outline"
+          size="sm"
           onClick={onToggleRail}
           data-testid="toggle-collapse-feed"
           aria-label="Expandir Feed de Actividad"
           title="Expandir feed de actividad"
-          className="h-8 w-8 rounded-md bg-secondary/80 hover:bg-secondary flex items-center justify-center text-xs font-bold text-foreground cursor-pointer"
         >
-          ▶
-        </button>
+          <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
+        </IconButton>
 
-        <div className="h-px w-8 bg-border/80 my-1" />
+        <div className="my-1 h-px w-8 bg-border" />
 
         <div className="flex flex-col gap-2.5 items-center">
           {items.slice(0, 5).map((item) => (
             <div
               key={item.id}
               title={`${item.titulo}: ${item.detalle}`}
-              className="cursor-pointer transition-transform hover:scale-110"
+              className="flex"
             >
               {getTipoIcon(item.tipo)}
             </div>
@@ -241,7 +241,6 @@ export function IslaActivityFeed({
       id="activity_feed"
       dataTestId="isla-activity-feed"
       title="Actividad"
-      icon={<Activity className="h-4 w-4 text-primary" aria-label="Actividad" />}
       isCollapsed={isCollapsed}
       onToggleCollapse={onToggleCollapse}
       isCanvasMode={isCanvasMode}
@@ -265,37 +264,37 @@ export function IslaActivityFeed({
       canMoveRight={canMoveRight}
       compactSummary={
         <div className="flex items-center justify-between">
-          <span>Actividad ({items.length} eventos registrados)</span>
+          <span className="tabular-nums">Actividad ({items.length} eventos registrados)</span>
         </div>
       }
     >
       <div className="p-4 space-y-4">
         {items.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Todavía no hay actividad registrada.</p>
+          <EmptyState size="compact" bordered={false} title="Todavía no hay actividad registrada." />
         ) : (
           /* Lista cronológica (objetivo Ficha.html): punto de color por tipo, título, detalle y hora */
-          <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-3">
             {groups.map((group) => (
-              <ul key={group.nombre} data-testid="activity-feed-date-group" className="m-0 flex list-none flex-col gap-3.5 p-0">
+              <ul key={group.nombre} data-testid="activity-feed-date-group" className="m-0 flex list-none flex-col gap-3 p-0">
                 {group.items.map((item) => (
                   <li key={item.id} data-testid="activity-feed-event-item" className="flex items-start gap-3">
                     <span
                       aria-hidden="true"
-                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                      className={`mt-2 h-2 w-2 shrink-0 rounded-full ${
                         item.tipo === "molestia"
-                          ? "bg-warning-soft-foreground"
+                          ? "bg-warning"
                           : item.tipo === "pago"
-                          ? "bg-success-soft-foreground"
+                          ? "bg-success"
                           : item.tipo === "sesion"
-                          ? "bg-foreground"
+                          ? "bg-primary"
                           : "bg-subtle-foreground"
                       }`}
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="m-0 text-sm font-medium text-foreground">{item.titulo}</p>
-                      <p className="m-0 text-[13px] text-neutral-soft-foreground">{item.detalle}</p>
+                      <p className="s-t-strong m-0 text-foreground">{item.titulo}</p>
+                      <p className="s-t-sec m-0 text-muted-foreground">{item.detalle}</p>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{item.horaOFecha}</span>
+                    <span className="s-t-sec shrink-0 tabular-nums text-subtle-foreground">{item.horaOFecha}</span>
                   </li>
                 ))}
               </ul>
@@ -304,15 +303,15 @@ export function IslaActivityFeed({
         )}
 
         {/* Repliegue a riel de 56 px */}
-        <button
-          type="button"
+        <Button
+          variant="link"
+          size="sm"
           onClick={onToggleRail}
           data-testid="toggle-collapse-feed"
           aria-label="Colapsar Feed"
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground cursor-pointer"
         >
           Plegar al costado
-        </button>
+        </Button>
 
         {/* Historial de pagos embebido para preservar compatibilidad */}
         {historialPagosNode}
