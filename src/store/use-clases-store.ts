@@ -13,6 +13,9 @@ import {
   ocupaCupo,
   resolverActividadesHabilitadas,
   semanaEnCurso,
+  claseSolapaRango,
+  inicioMinimoConsultaAgenda,
+  type RangoAgenda,
   validarAnotacionCoach,
   type ResumenClasesAlumno,
 } from "@/lib/clases";
@@ -184,6 +187,8 @@ interface ClasesState {
   setVista: (v: VistaAgenda) => void;
 
   semanaInicio: string | null;
+  /** Último rango visible pedido por la Agenda (GOZS-1256); lo reusan las recargas por Realtime. */
+  rangoAgenda: RangoAgenda | null;
   clases: Clase[];
   profesoresPorClase: Record<string, ProfesorClaseInfo[]>;
   misReservas: Reserva[];
@@ -222,7 +227,8 @@ interface ClasesState {
   subscribeToRealtime: (alumnoId?: string) => () => void;
   reservar: (claseId: string) => Promise<void>;
   cancelarReserva: (reservaId: string) => Promise<void>;
-  cargarAgenda: () => Promise<void>;
+  /** Con `rango`, lee solo las clases (y sus reservas y profesores) que solapan el rango visible. */
+  cargarAgenda: (rango?: RangoAgenda) => Promise<void>;
   marcarAusente: (reservaId: string) => Promise<void>;
   cancelarClase: (claseId: string, motivo: string, pushearInicio?: boolean) => Promise<boolean>;
   eliminarClase: (claseId: string) => Promise<boolean>;
@@ -279,6 +285,7 @@ export const useClasesStore = create<ClasesState>()(
       setVista: (vista) => set({ vista }),
 
       semanaInicio: null,
+      rangoAgenda: null,
       clases: [],
       profesoresPorClase: {},
       misReservas: [],
@@ -1013,39 +1020,60 @@ export const useClasesStore = create<ClasesState>()(
         });
       },
 
-      cargarAgenda: async () => {
+      cargarAgenda: async (rangoPedido?: RangoAgenda) => {
         const { inicio } = semanaEnCurso();
         const isOnline = useOfflineQueueStore.getState().isOnline;
+        if (rangoPedido) set({ rangoAgenda: rangoPedido });
+        const rango = rangoPedido ?? get().rangoAgenda;
 
         if (isOnline && typeof supabase?.from === "function") {
           const userId = await getAuthenticatedUserId();
           if (userId) {
             set({ cargando: true });
             try {
+              // GOZS-1256: con rango, filtro por `inicio` (desde − margen, hasta) en clases y, vía
+              // clases!inner, en reservas y clases_profesores; después se recorta por solapamiento.
+              const minInicio = rango ? inicioMinimoConsultaAgenda(rango) : null;
+              const enRango = (q: any, columna: string) =>
+                rango ? q.gte(columna, minInicio).lt(columna, rango.hasta) : q;
               const [clasesRes, reservasJoinRes, fijasJoinRes, profesoresJoinRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
-                supabase
-                  .from("reservas")
-                  .select("*, perfiles(nombre_completo)")
-                  .order("created_at", { ascending: true }),
+                enRango(supabase.from("clases").select("*"), "inicio").order("inicio", { ascending: true }),
+                enRango(
+                  supabase
+                    .from("reservas")
+                    .select(rango ? "*, perfiles(nombre_completo), clases!inner(inicio)" : "*, perfiles(nombre_completo)"),
+                  "clases.inicio",
+                ).order("created_at", { ascending: true }),
                 supabase
                   .from("clases_fijas")
                   .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)"),
-                supabase
-                  .from("clases_profesores")
-                  .select("clase_id, profesor_id, perfiles(nombre_completo)"),
+                enRango(
+                  supabase
+                    .from("clases_profesores")
+                    .select(
+                      rango
+                        ? "clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)"
+                        : "clase_id, profesor_id, perfiles(nombre_completo)",
+                    ),
+                  "clases.inicio",
+                ),
               ]);
 
               if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-                const clasesReales = clasesRes.data as Clase[];
+                const clasesReales = rango
+                  ? (clasesRes.data as Clase[]).filter((c) => claseSolapaRango(c, rango))
+                  : (clasesRes.data as Clase[]);
+                const idsEnRango = rango ? new Set(clasesReales.map((c) => c.id)) : null;
 
                 let reservasData = reservasJoinRes.data as any[] | null;
                 if (reservasJoinRes.error) {
-                  const fallbackRes = await supabase
-                    .from("reservas")
-                    .select("*")
-                    .order("created_at", { ascending: true });
+                  let fallbackQuery: any = supabase.from("reservas").select("*");
+                  if (idsEnRango) fallbackQuery = fallbackQuery.in("clase_id", [...idsEnRango]);
+                  const fallbackRes = await fallbackQuery.order("created_at", { ascending: true });
                   reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
+                }
+                if (idsEnRango) {
+                  reservasData = (reservasData ?? []).filter((r) => idsEnRango.has(r.clase_id));
                 }
 
                 const agendaReservasReales: ReservaAgenda[] = (reservasData ?? [])
@@ -1105,6 +1133,7 @@ export const useClasesStore = create<ClasesState>()(
                 if (profesoresJoinRes && !profesoresJoinRes.error && Array.isArray(profesoresJoinRes.data)) {
                   for (const row of profesoresJoinRes.data as any[]) {
                     if (!row?.clase_id || !row?.profesor_id) continue;
+                    if (idsEnRango && !idsEnRango.has(row.clase_id)) continue;
                     const perfilJoin = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles;
                     const nombre =
                       perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo.trim()
