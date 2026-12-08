@@ -686,15 +686,17 @@ export function ChatFab({
             ) : (
               <>
               {conversation?.hayMasMensajes && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={verAnteriores}
                   disabled={cargandoAnteriores}
-                  className="mx-auto block min-h-11 rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-secondary disabled:opacity-60"
+                  className="mx-auto flex min-h-11 text-xs text-muted-foreground"
                   data-testid="coach-chat-ver-anteriores"
                 >
                   {cargandoAnteriores ? "Cargando…" : "Ver anteriores"}
-                </button>
+                </Button>
               )}
               {chatMessages.map((msg) => (
                 <div key={msg.id}>
