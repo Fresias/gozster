@@ -24,12 +24,12 @@ export const RUTAS_STUDIO: ReadonlyArray<{ ruta: string; lote: string; listo: bo
   { ruta: "/studio/cobros", lote: "L05", listo: false },
   { ruta: "/studio/agenda", lote: "L06", listo: false },
   { ruta: "/studio/rutinas", lote: "L07", listo: false },
-  { ruta: "/studio/ranking-funcional", lote: "L09", listo: false },
-  { ruta: "/studio/metricas", lote: "L09", listo: false },
-  { ruta: "/studio/ingresos", lote: "L09", listo: false },
-  { ruta: "/studio/dashboard", lote: "L09", listo: false },
-  { ruta: "/studio/documentacion", lote: "L09", listo: false },
-  { ruta: "/studio/auditoria", lote: "L09", listo: false },
+  { ruta: "/studio/ranking-funcional", lote: "L09", listo: true },
+  { ruta: "/studio/metricas", lote: "L09", listo: true },
+  { ruta: "/studio/ingresos", lote: "L09", listo: true },
+  { ruta: "/studio/dashboard", lote: "L09", listo: true },
+  { ruta: "/studio/documentacion", lote: "L09", listo: true },
+  { ruta: "/studio/auditoria", lote: "L09", listo: true },
 ];
 
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");

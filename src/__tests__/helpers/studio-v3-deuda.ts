@@ -125,7 +125,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
  * Lotes ya migrados: sus archivos deben dar 0 en todas las métricas.
  * Cada PR de la fase 3 agrega acá su lote.
  */
-export const LOTES_LISTOS: ReadonlySet<string> = new Set<string>([]);
+export const LOTES_LISTOS: ReadonlySet<string> = new Set<string>(["L09"]);
 
 export function loteDe(archivo: string): string | undefined {
   return LOTE_DE[archivo] ?? LOTE_DE[`${path.posix.dirname(archivo)}/*`];
