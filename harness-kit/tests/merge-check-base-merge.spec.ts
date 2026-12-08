@@ -15,7 +15,7 @@ type Tree = Record<string, string>;
 const commits: Record<string, { parents: string[]; tree: Tree }> = {};
 const commit = (sha: string, parents: string[], tree: Tree) => (commits[sha] = { parents, tree }) && sha;
 const diff = (a: string, b: string) => {
-  const [ta, tb] = [commits[a].tree, commits[b].tree];
+  const [ta, tb] = [commits[a]!.tree, commits[b]!.tree];
   return [...new Set([...Object.keys(ta), ...Object.keys(tb)])].filter((f) => ta[f] !== tb[f]);
 };
 const baseShas = new Set<string>();
@@ -119,7 +119,7 @@ describe("GOZS-1271: las aprobaciones sobreviven a merges de la rama base", () =
     const calls: string[][] = [];
     const runGh = (args: string[]) => {
       calls.push(args);
-      const url = args[args.length - 1];
+      const url = args.at(-1) ?? "";
       if (url.includes("/pulls/7/commits")) return JSON.stringify([{ sha: "b", parents: [{ sha: "a" }, { sha: "d1" }] }]);
       if (url.endsWith("/compare/d1...develop")) return JSON.stringify({ status: "identical" });
       if (url.endsWith("/compare/x...develop")) return JSON.stringify({ status: "diverged" });
