@@ -194,14 +194,27 @@ export const SheetContent = React.forwardRef<
   }, [open, modal]);
 
   // Al cerrar, el foco vuelve a lo que lo tenía al abrir (si sigue en la página y nadie lo movió).
+  // Va con `open` (no `abierto`): mientras sale, un <dialog> modal sigue abierto y lo de afuera es inerte.
   React.useEffect(() => {
-    if (abierto) return;
+    if (open) return;
     const previo = focoPrevioRef.current;
     focoPrevioRef.current = null;
     if (!previo || !previo.isConnected) return;
     const activo = document.activeElement;
     if (!activo || activo === document.body || dialogRef.current?.contains(activo)) previo.focus();
-  }, [abierto]);
+  }, [open]);
+
+  // Si quien lo usa lo desmonta estando abierto (`if (!isOpen) return null`), no hay salida: el foco vuelve igual.
+  React.useEffect(
+    () => () => {
+      const previo = focoPrevioRef.current;
+      focoPrevioRef.current = null;
+      if (!previo || !previo.isConnected) return;
+      const activo = document.activeElement;
+      if (!activo || activo === document.body) previo.focus();
+    },
+    [],
+  );
 
   // Handle Escape key
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
