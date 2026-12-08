@@ -38,3 +38,20 @@
 
 /* K20 · Pagination: el selector de tamaño mide lo que su contenido, no el ancho de la fila. */
 .theme-studio[data-v3] .s-pag__nav .s-select { width: auto; }
+
+/* GOZS-1288 · contraste ≥ 3:1 en bordes de control e íconos (auditoría GOZS-1275) */
+.theme-studio[data-v3] [data-testid="theme-toggle"] { border-color: var(--s-line-control); color: var(--s-fg); }
+.theme-studio[data-v3] [data-testid="theme-toggle"] svg { color: var(--s-fg); stroke: currentColor; }
+.theme-studio[data-v3] .s-agenda-bloque { border-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] { border-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-icon-btn,
+.theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-icon-btn { color: inherit; border-color: currentColor; }
+.theme-studio[data-v3] .s-agenda__dia,
+.theme-studio[data-v3] .s-agenda__hueco { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda__hueco > * , .theme-studio[data-v3] .s-agenda__hueco { text-shadow: none; }
+.theme-studio[data-v3] .s-mes__dia { border-top-color: var(--s-line-control); border-left-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-mes__dia[data-fuera="true"] { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda__celda { border-left-color: var(--s-line-control); border-top-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-tabla__orden .s-ic,
+.theme-studio[data-v3] .s-tabla th svg,
+.theme-studio[data-v3] .s-t-label svg { color: var(--s-fg-2); stroke: currentColor; }

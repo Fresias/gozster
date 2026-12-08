@@ -126,6 +126,8 @@ export const DialogContent = React.forwardRef<
      * El cierre queda en los botones de la propia pantalla.
      */
     dismissible?: boolean;
+    /** Escape cierra aunque el velo no lo haga (teclado: siempre hay salida). Por omisión sigue a `dismissible`. */
+    closeOnEscape?: boolean;
     /** Studio v3 (K49): no dibuja el botón de cierre propio; la pantalla trae el suyo. */
     hideClose?: boolean;
     /** Studio v3 (K9): nombre accesible y `data-testid` del botón de cierre propio de la ventana. */
@@ -141,6 +143,7 @@ export const DialogContent = React.forwardRef<
     size = "md",
     fullOnMobile = false,
     dismissible = true,
+    closeOnEscape = dismissible,
     hideClose = false,
     closeLabel = "Cerrar",
     closeTestId,
@@ -174,9 +177,13 @@ export const DialogContent = React.forwardRef<
     if (!dialogEl) return;
 
     if (open) {
+      // Fuera del `if`: en StrictMode el efecto corre dos veces y la segunda ya lo encuentra abierto.
+      const previo = document.activeElement;
+      if (!focoPrevioRef.current && previo instanceof HTMLElement && !dialogEl.contains(previo) && previo !== document.body) {
+        focoPrevioRef.current = previo;
+      }
       if (!dialogEl.open) {
         const activo = document.activeElement;
-        if (activo instanceof HTMLElement && !dialogEl.contains(activo)) focoPrevioRef.current = activo;
         // Un control que ya tomó el foco al montar (autoFocus) lo conserva.
         const enfocadoAdentro = activo instanceof HTMLElement && dialogEl.contains(activo) ? activo : null;
         if (typeof dialogEl.showModal === "function") {
@@ -230,8 +237,8 @@ export const DialogContent = React.forwardRef<
   // Si quien lo usa lo desmonta estando abierto (`if (!isOpen) return null`), no hay salida: el foco vuelve igual.
   React.useEffect(
     () => () => {
+      // No se borra: en StrictMode esta limpieza corre con el diálogo aún montado y la referencia debe sobrevivir.
       const previo = focoPrevioRef.current;
-      focoPrevioRef.current = null;
       if (!previo || !previo.isConnected) return;
       const activo = document.activeElement;
       if (!activo || activo === document.body) previo.focus();
@@ -242,14 +249,14 @@ export const DialogContent = React.forwardRef<
   // Handle native cancel event (Escape) and keydown
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
     e.preventDefault();
-    if (dismissible) setOpen(false);
+    if (closeOnEscape) setOpen(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      if (dismissible) setOpen(false);
+      if (closeOnEscape) setOpen(false);
       return;
     }
 

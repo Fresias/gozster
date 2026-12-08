@@ -6,6 +6,11 @@ export type Theme = "light" | "dark";
 
 export const THEME_STORAGE_KEY = "gozster-theme";
 
+/** Duración y curva del tema (tokens --s-mo-*); fuera de Studio no existen y queda la transición por omisión. */
+const TRANSICION_ICONO: React.CSSProperties = {
+  transition: "opacity var(--s-mo-efecto-lento, 300ms), transform var(--s-mo-efecto-lento, 300ms)",
+};
+
 /**
  * Hook para consultar y alternar el tema activo (Modo Día / Modo Noche).
  */
@@ -133,7 +138,8 @@ export function ThemeToggle({ className = "", showLabel = false }: ThemeTogglePr
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={`h-4 w-4 text-foreground transition-all duration-300 ${
+          style={TRANSICION_ICONO}
+          className={`h-4 w-4 text-foreground ${
             isDark
               ? "rotate-90 scale-0 opacity-0 absolute"
               : "rotate-0 scale-100 opacity-100"
@@ -160,7 +166,8 @@ export function ThemeToggle({ className = "", showLabel = false }: ThemeTogglePr
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={`h-4 w-4 text-foreground transition-all duration-300 ${
+          style={TRANSICION_ICONO}
+          className={`h-4 w-4 text-foreground ${
             isDark
               ? "rotate-0 scale-100 opacity-100"
               : "-rotate-90 scale-0 opacity-0 absolute"

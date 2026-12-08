@@ -201,7 +201,7 @@ export const DropdownMenuContent = React.forwardRef<
       data-alinea={align}
       style={{ marginTop: sideOffset, ...style }}
       className={cn(
-        "absolute z-50 min-w-[8rem] overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] duration-100",
+        "absolute z-50 min-w-[8rem] overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)]",
         align === "start" ? "left-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "right-0",
         "s-menu",
         className,

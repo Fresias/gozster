@@ -129,7 +129,7 @@ async function abrirFicha(page: Page, pestana: RegExp) {
   await expect(page.getByTestId("student-detail-header")).toContainText(ALUMNO_NOMBRE, { timeout: 15_000 });
   // Contratación y acceso viven en la gestión ampliada de la isla Membresía (<details> + pestañas).
   await page.getByText("Más gestión de la membresía", { exact: true }).click();
-  await page.getByRole("button", { name: pestana }).click();
+  await page.getByRole("tab", { name: pestana }).click();
 }
 
 test.describe("@smoke QA pre-lanzamiento · Coach Studio (GOZS-813)", () => {

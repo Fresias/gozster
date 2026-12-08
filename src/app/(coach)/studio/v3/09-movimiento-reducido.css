@@ -14,7 +14,8 @@
   .theme-studio[data-v3],
   .theme-studio[data-v3] *,
   .theme-studio[data-v3] *::before,
-  .theme-studio[data-v3] *::after {
+  .theme-studio[data-v3] *::after,
+  .theme-studio[data-v3] dialog::backdrop {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
