@@ -414,7 +414,8 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
 
     it("GIVEN las acciones secundarias THEN usan variantes outline/ghost y el menú ⋯ despliega las 3 acciones requeridas", () => {
       const htmlClosed = renderToStaticMarkup(<StudentDetail {...defaultDetailProps} />);
-      expect(htmlClosed).toContain("← Volver");
+      expect(htmlClosed).toContain("Volver");
+      expect(htmlClosed).not.toContain("←");
       expect(htmlClosed).toContain('data-testid="btn-asignar-rutina"');
       expect(htmlClosed).toContain('data-testid="student-header-menu-trigger"');
 
@@ -434,7 +435,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
 
       expect(html).toContain('data-testid="student-detail-modular-canvas"');
       expect(studentDetailSource).toContain("gozster_canvas_layout_");
-      expect(studentDetailSource).toContain("lg:grid-cols-2");
+      expect(studentDetailSource).toContain("s-form s-form--2");
       expect(studentDetailSource).toContain("localStorage.setItem");
       expect(studentDetailSource).toContain("localStorage.getItem");
     });
