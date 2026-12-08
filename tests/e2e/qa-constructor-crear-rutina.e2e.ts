@@ -217,12 +217,12 @@ async function agregarDesdeCatalogo(page: Page, info: TestInfo, carga: Carga) {
   const buscador = page.getByPlaceholder("Buscar ejercicio por nombre o músculo...");
   await tipear(buscador, carga.buscar);
   await expect(buscador).toHaveValue(carga.buscar);
-  const fila = page.locator("div.rounded-lg", { has: page.getByText(carga.nombre, { exact: true }) });
+  const fila = page.locator("div.s-fila", { has: page.getByText(carga.nombre, { exact: true }) });
   const encontrado = await fila.first().isVisible();
   await chequeoBug(page, info, `bug-busqueda-${carga.buscar.replace(/\W+/g, "_")}`, encontrado,
     `buscar "${carga.buscar}" debería mostrar "${carga.nombre}" (mayúsculas/tildes indistintas)`);
   if (!encontrado) await tipear(buscador, carga.nombre);
-  await fila.first().getByRole("button", { name: "+ Agregar" }).click();
+  await fila.first().getByRole("button", { name: "Agregar", exact: true }).click();
   await expect(tarjetas(page).last()).toHaveText(carga.nombre);
 }
 

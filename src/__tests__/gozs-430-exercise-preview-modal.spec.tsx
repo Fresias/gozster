@@ -74,10 +74,11 @@ describe("GOZS-430: ExercisePreviewModal en el constructor", () => {
     fireEvent.click(ui.getByTestId("close-exercise-preview-btn"));
     expect(ui.queryByTestId("exercise-preview-modal")).toBeNull();
     open();
-    fireEvent.keyDown(ui.getByTestId("exercise-preview-modal"), { key: "Escape" });
+    // Studio v3 (K9): Escape y velo los atiende el propio <dialog>; el data-testid queda en la caja de adentro.
+    fireEvent.keyDown(ui.getByRole("dialog"), { key: "Escape" });
     expect(ui.queryByTestId("exercise-preview-modal")).toBeNull();
     open();
-    fireEvent.click(ui.getByTestId("exercise-preview-modal"));
+    fireEvent.click(ui.getByRole("dialog"));
     expect(ui.queryByTestId("exercise-preview-modal")).toBeNull();
     expect(ui.queryByTestId("exercise-preview-iframe")).toBeNull();
   });

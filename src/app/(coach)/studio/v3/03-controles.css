@@ -352,6 +352,10 @@
 .theme-studio[data-v3] .s-seg__op[aria-pressed="true"] { color: var(--s-fg); font-weight: 600; }
 .theme-studio[data-v3] .s-seg__op[aria-selected="true"]::before,
 .theme-studio[data-v3] .s-seg__op[aria-pressed="true"]::before { opacity: 1; transform: scaleX(1); }
+@media (pointer: coarse) {
+  /* R3: con dedo la pastilla del segmentado cumple el mínimo táctil de 44 px */
+  .theme-studio[data-v3] .s-seg__op { height: auto; min-height: 44px; }
+}
 
 .theme-studio[data-v3] .s-tabs {
   display: flex;
