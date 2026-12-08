@@ -44,7 +44,7 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
 
       // Tarjeta presente como botón interactivo accesible
       expect(html).toContain('data-testid="kpi-ingresos"');
-      expect(html).toContain('<button');
+      expect(html).toMatch(/<div role="button" tabindex="0" data-testid="kpi-ingresos"/);
 
       // Monto principal cobrado claro y legible
       expect(html).toContain('data-testid="kpi-ingresos-total"');
@@ -56,7 +56,7 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
       expect(html).toContain("$195.000");
 
       // Llamada interactiva al flujo Sankey
-      expect(html).toContain("Ver flujo Sankey →");
+      expect(html).toContain("Ver flujo Sankey");
 
       // Descompresión visual: ya no contiene el SVG de polyline intrusivo de sparkline
       expect(html).not.toContain("polyline");

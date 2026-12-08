@@ -146,7 +146,8 @@ describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Pe
       expect(html).toContain("32 de 40"); // Al día (32 de 40 según PDF)
       expect(html).toContain("4"); // Sin rutina
       expect(html).toContain("Asignales una desde Rutinas");
-      expect(html).toContain("Ver quiénes →");
+      // I8 (GOZS-1222): la flecha pasa a ícono ArrowRight con aria-hidden.
+      expect(html).toMatch(/Ver quiénes<svg[^>]*aria-hidden="true"/);
     });
 
     it("coincidencia exacta entre el valor kpi-cobrado de Inicio y Cobrado de Cobros", () => {
