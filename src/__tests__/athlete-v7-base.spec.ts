@@ -191,6 +191,9 @@ describe("Athlete v7 · FE-01 Base visual (fuentes, tokens, tipografía y elevac
   it("mantiene globals.css, tailwind.config.ts y package.json sin cambios de v7", () => {
     expect(globalsSrc).not.toContain("data-v7");
     expect(globalsSrc).not.toContain("--a-bg");
+    // GOZS-1238: v7 es la única fuente de color de Athlete; globals.css ya no define el azul legado
+    expect(globalsSrc).not.toMatch(/\.theme-athlete\s*\{[^}]*--(primary|ring|background|card|popover)\s*:/);
+    expect(globalsSrc).not.toMatch(/#2563EB|221 83% 53%/i);
     expect(tailwindSrc).not.toContain("--a-");
     expect(tailwindSrc).not.toContain("Archivo");
     expect(Object.keys(pkgJson.dependencies ?? {}).sort()).toEqual([

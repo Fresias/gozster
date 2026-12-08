@@ -162,7 +162,7 @@
 
 /* Athlete App · pulido visual (GOZS-448). Solo estilo: sin cambios de DOM, estado ni flujo.
    Selectores con :where() para que cualquier utilidad de Tailwind del componente siga ganando.
-   Los colores viven en `.theme-athlete[data-v7]` (athlete/v7/01-tokens-base.css). */
+   Los colores de Athlete viven en athlete/v7/01-tokens-base.css, no aquí. */
 
 /* Cifras como instrumento: pesos, reps, series y timers alineados en columnas. */
 .theme-athlete :where(input, select, textarea, time, output, [inputmode="decimal"], [inputmode="numeric"]) {
