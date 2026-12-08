@@ -196,7 +196,7 @@
 }
 .theme-studio[data-v3] .s-dialogo__titulo { font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; letter-spacing: -0.01em; color: var(--s-fg); }
 .theme-studio[data-v3] .s-dialogo__cab--col { flex-direction: column; justify-content: flex-start; gap: 0; padding-right: 56px; }
-.theme-studio[data-v3] .s-dialogo > .s-dialogo__cerrar { position: absolute; top: 12px; right: 12px; z-index: 1; }
+.theme-studio[data-v3] .s-dialogo .s-dialogo__cerrar { position: absolute; top: 12px; right: 12px; z-index: 1; }
 .theme-studio[data-v3] .s-panel .s-panel__cerrar { position: absolute; top: 0; right: 0; z-index: 1; }
 /* Menú centrado sobre su disparador (`-translate-x-1/2`): entra y sale solo con opacidad, para no pisar esa traslación */
 .theme-studio[data-v3] .s-menu[data-alinea="center"] { animation-name: s-fade; }
