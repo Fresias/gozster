@@ -90,6 +90,9 @@
   font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer;
   border-radius: var(--s-r-xs);
 }
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-tabla__orden { min-height: var(--s-h-md); }
+}
 /* `aria-sort` va en el `th` (lo exige ARIA; así lo hace `DataTable`). La forma sobre el botón queda por la lámina. */
 .theme-studio[data-v3] .s-tabla th[aria-sort="ascending"] .s-tabla__orden,
 .theme-studio[data-v3] .s-tabla th[aria-sort="descending"] .s-tabla__orden,

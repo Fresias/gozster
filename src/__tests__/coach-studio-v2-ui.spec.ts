@@ -159,7 +159,7 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
   // ==========================================================================
   describe("4. Acciones Táctiles 'Fat-Finger Friendly' y Templates Argentinos", () => {
     it("usa el botón de ícono ⋯ del diseño (size-target) dentro de filas de 56 px y separación de 8 px", () => {
-      expect(viewContent).toContain("inline-flex size-target items-center justify-center rounded-md");
+      expect(viewContent).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
       expect(viewContent).toContain("gap-2"); // 8px de separación
     });
@@ -209,7 +209,9 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
 
     it("integra WhatsAppTemplateModal con botones táctiles ≥ 48px y soporte para los 3 templates", () => {
       expect(whatsappContent).toContain("Templates WhatsApp (Coach Argentino)");
-      expect(whatsappContent).toContain("min-h-12");
+      // Studio v3 (L10, S2): el alto táctil (48 px con dedo) lo da el componente, no un literal.
+      expect(whatsappContent).toMatch(/<Button[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
+      expect(whatsappContent).toContain("<IconButton");
       expect(whatsappContent).toContain("btn-send-whatsapp-cuota");
       expect(whatsappContent).toContain("btn-send-whatsapp-inactividad");
       expect(whatsappContent).toContain("btn-send-whatsapp-record");

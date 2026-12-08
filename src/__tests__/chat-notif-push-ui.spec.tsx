@@ -299,7 +299,10 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
       expect(htmlAntes).toContain("Pushear aviso al inicio");
       expect(htmlAntes).toContain(`data-testid="msg-read-receipt-${msgNoLeido.id}"`);
       expect(htmlAntes).toContain('aria-label="Enviado"');
-      expect(htmlAntes).toContain(">✓<");
+      // Studio v3 (L10 §9, I4): el tilde es el ícono Check del juego, no el carácter.
+      expect(htmlAntes).toMatch(
+        new RegExp(`data-testid="msg-read-receipt-${msgNoLeido.id}" data-acuse="enviado"[^>]*><svg`),
+      );
       expect(htmlAntes).toContain("Aviso inicio");
 
       // El coach abre el chat (readerRole = "STAFF"): NO debe marcar como leídos sus propios mensajes
@@ -316,7 +319,10 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
         <ChatFab alumno={alumnoPerfil} isOpen={true} onToggle={vi.fn()} />,
       );
       expect(htmlDespues).toContain('aria-label="Leído por el alumno"');
-      expect(htmlDespues).toContain(">✓✓<");
+      // Studio v3 (L10 §9, I4): el doble tilde es el ícono CheckCheck del juego.
+      expect(htmlDespues).toMatch(
+        new RegExp(`data-testid="msg-read-receipt-${msgNoLeido.id}" data-acuse="leido"[^>]*><svg`),
+      );
     });
 
     it("AthleteChat nunca muestra indicadores de lectura/visto sobre los mensajes del alumno", () => {

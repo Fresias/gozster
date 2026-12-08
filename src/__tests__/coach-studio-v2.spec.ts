@@ -246,10 +246,11 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
       // En CoachStudioView: botones de WhatsApp y Quick Swap
       // Fila de 56 px con botón de ícono ⋯ de 32 px (objetivo Inicio.html)
       expect(viewContent).toContain('const rowPaddingClass = "h-14 py-2";');
-      expect(viewContent).toContain("inline-flex size-target items-center justify-center rounded-md");
+      expect(viewContent).toMatch(/<DropdownMenuTrigger\s+className="s-icon-btn"/); // K2 (GOZS-1222): IconButton del sistema, 44 px con dedo
 
-      // En WhatsAppTemplateModal: botones de acción con min-h-12 (48px)
-      expect(whatsappContent).toContain("min-h-12");
+      // En WhatsAppTemplateModal (Studio v3, S2): el alto táctil lo dan Button e IconButton del catálogo
+      expect(whatsappContent).toMatch(/<Button[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
+      expect(whatsappContent).toContain("<IconButton");
 
       // Studio v3 (K1, S2): el botón de sustituir es `lg` (48 px con dedo, por --target-*).
       expect(quickSwapContent).toContain('size="lg"');

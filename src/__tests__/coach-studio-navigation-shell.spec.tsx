@@ -174,7 +174,8 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
     });
 
     it("elimina el botón flotante FAB superpuesto y convierte el chat en Sheet derecho de 400px", () => {
-      expect(chatFabSource).toContain("max-w-[400px]");
+      // Studio v3 (L10, K10): el panel de 400 px lo da Sheet lado derecho (acoplado, sin velo).
+      expect(chatFabSource).toMatch(/<SheetContent[\s\S]*?side="right"[\s\S]*?modal=\{false\}/);
       expect(chatFabSource).not.toContain("Acceso flotante a mensajería");
       expect(chatFabSource).not.toContain("fixed bottom-5 right-5 sm:bottom-6 sm:right-6");
     });

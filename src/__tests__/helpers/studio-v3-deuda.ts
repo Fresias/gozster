@@ -118,14 +118,15 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
   "src/components/coach/whatsapp-template-modal.tsx": "L10",
-  "src/components/coach/athlete-preview-modal.tsx": "L10",
+  // «Vista del alumno» (K57) queda fuera de fase (L10 §9): sigue con su deuda hasta que se decida.
+  "src/components/coach/athlete-preview-modal.tsx": "L10-VISTA-ALUMNO",
 };
 
 /**
  * Lotes ya migrados: sus archivos deben dar 0 en todas las métricas.
  * Cada PR de la fase 3 agrega acá su lote.
  */
-export const LOTES_LISTOS: ReadonlySet<string> = new Set<string>(["L05", "L07", "L08", "L03"]);
+export const LOTES_LISTOS: ReadonlySet<string> = new Set<string>(["L02", "L05", "L06", "L07", "L08", "L09", "L10", "L03"]);
 
 export function loteDe(archivo: string): string | undefined {
   return LOTE_DE[archivo] ?? LOTE_DE[`${path.posix.dirname(archivo)}/*`];

@@ -210,7 +210,8 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       expect(html).toContain('aria-label="Más"');
 
       // FAB flotante eliminado y convertido en Sheet derecho de 400px
-      expect(chatFabSource).toContain("max-w-[400px]");
+      // Studio v3 (L10, K10): el panel de 400 px lo da Sheet lado derecho (acoplado, sin velo).
+      expect(chatFabSource).toMatch(/<SheetContent[\s\S]*?side="right"[\s\S]*?modal=\{false\}/);
       expect(chatFabSource).not.toContain("Acceso flotante a mensajería");
       // Sidebar oculto en móvil (<768px)
       expect(shellSource).toContain("hidden md:flex flex-col");

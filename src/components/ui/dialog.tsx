@@ -121,6 +121,13 @@ export const DialogContent = React.forwardRef<
     size?: DialogSize;
     /** Studio v3 (R2): bajo 768 px ocupa toda la pantalla en lugar de ser una hoja inferior. */
     fullOnMobile?: boolean;
+    /**
+     * Studio v3 (K49): `false` = ni Escape ni el clic en el velo cierran (ventana de proceso).
+     * El cierre queda en los botones de la propia pantalla.
+     */
+    dismissible?: boolean;
+    /** Studio v3 (K49): no dibuja el botón de cierre propio; la pantalla trae el suyo. */
+    hideClose?: boolean;
     /** Studio v3 (K9): nombre accesible y `data-testid` del botón de cierre propio de la ventana. */
     closeLabel?: string;
     closeTestId?: string;
@@ -133,6 +140,8 @@ export const DialogContent = React.forwardRef<
     layout = "free",
     size = "md",
     fullOnMobile = false,
+    dismissible = true,
+    hideClose = false,
     closeLabel = "Cerrar",
     closeTestId,
     // El rol y el nombre accesible son de la ventana modal: van al <dialog>, no al panel de adentro.
@@ -156,6 +165,9 @@ export const DialogContent = React.forwardRef<
     else if (ref) (ref as React.MutableRefObject<HTMLDialogElement | null>).current = node;
   };
 
+  /** Lo que tenía el foco al abrir: vuelve ahí al cerrar aunque no se haya usado `DialogTrigger`. */
+  const focoPrevioRef = React.useRef<HTMLElement | null>(null);
+
   // Sync open state with HTML5 <dialog> showModal / close
   React.useEffect(() => {
     const dialogEl = dialogRef.current;
@@ -163,6 +175,10 @@ export const DialogContent = React.forwardRef<
 
     if (open) {
       if (!dialogEl.open) {
+        const activo = document.activeElement;
+        if (activo instanceof HTMLElement && !dialogEl.contains(activo)) focoPrevioRef.current = activo;
+        // Un control que ya tomó el foco al montar (autoFocus) lo conserva.
+        const enfocadoAdentro = activo instanceof HTMLElement && dialogEl.contains(activo) ? activo : null;
         if (typeof dialogEl.showModal === "function") {
           try {
             dialogEl.showModal();
@@ -172,6 +188,12 @@ export const DialogContent = React.forwardRef<
         } else {
           dialogEl.setAttribute("open", "");
         }
+        if (enfocadoAdentro) {
+          enfocadoAdentro.focus();
+          return;
+        }
+      } else {
+        return;
       }
 
       // Focus first focusable element inside dialog or dialog itself
@@ -194,17 +216,40 @@ export const DialogContent = React.forwardRef<
     }
   }, [open]);
 
+  // Al cerrar, el foco vuelve a lo que lo tenía al abrir (si sigue en la página y nadie lo movió).
+  // Va con `open` (no `abierto`): mientras sale, el <dialog> modal sigue abierto y lo de afuera es inerte.
+  React.useEffect(() => {
+    if (open) return;
+    const previo = focoPrevioRef.current;
+    focoPrevioRef.current = null;
+    if (!previo || !previo.isConnected) return;
+    const activo = document.activeElement;
+    if (!activo || activo === document.body || dialogRef.current?.contains(activo)) previo.focus();
+  }, [open]);
+
+  // Si quien lo usa lo desmonta estando abierto (`if (!isOpen) return null`), no hay salida: el foco vuelve igual.
+  React.useEffect(
+    () => () => {
+      const previo = focoPrevioRef.current;
+      focoPrevioRef.current = null;
+      if (!previo || !previo.isConnected) return;
+      const activo = document.activeElement;
+      if (!activo || activo === document.body) previo.focus();
+    },
+    [],
+  );
+
   // Handle native cancel event (Escape) and keydown
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
     e.preventDefault();
-    setOpen(false);
+    if (dismissible) setOpen(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      setOpen(false);
+      if (dismissible) setOpen(false);
       return;
     }
 
@@ -240,7 +285,7 @@ export const DialogContent = React.forwardRef<
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
     // If user clicked directly on the <dialog> element (which acts as the backdrop)
-    if (e.target === dialogRef.current) {
+    if (dismissible && e.target === dialogRef.current) {
       setOpen(false);
     }
   };
@@ -278,15 +323,17 @@ export const DialogContent = React.forwardRef<
         {...props}
       >
         <DialogLayoutContext.Provider value={layout}>{children}</DialogLayoutContext.Provider>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          aria-label={closeLabel}
-          data-testid={closeTestId}
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-dialogo__cerrar"
-        >
-          <X className="h-4 w-4 s-ic s-ic-16" />
-        </button>
+        {hideClose ? null : (
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label={closeLabel}
+            data-testid={closeTestId}
+            className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-dialogo__cerrar"
+          >
+            <X className="h-4 w-4 s-ic s-ic-16" />
+          </button>
+        )}
       </div>
     </dialog>
   );
