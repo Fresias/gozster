@@ -23,7 +23,7 @@ export function ActivityLabels({ labels, className }: ActivityLabelsProps): Reac
           title={item.titulo}
           aria-label={item.titulo}
           data-testid={`activity-label-${item.codigo}`}
-          className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-transparent px-1 font-mono text-[11px] font-semibold leading-none text-foreground"
+          className="s-chip s-chip--tecla inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-border bg-transparent px-1 font-mono text-xs font-semibold leading-none text-foreground"
         >
           {item.codigo}
         </span>

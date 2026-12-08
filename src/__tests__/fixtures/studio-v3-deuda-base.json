@@ -1,7 +1,4 @@
 {
-  "src/components/coach/activity-labels.tsx": {
-    "textoArbitrario": 1
-  },
   "src/components/coach/adherencia-card.tsx": {
     "paletaFija": 2,
     "darkDeColor": 1,
@@ -39,23 +36,9 @@
     "claseSinEstilo": 2,
     "sombraFueraDeEscala": 4
   },
-  "src/components/coach/clases-fijas-panel.tsx": {
-    "controlAMano": 1
-  },
   "src/components/coach/clases-hoy-atajos-chat.tsx": {
     "textoArbitrario": 7,
     "controlAMano": 1
-  },
-  "src/components/coach/class-agenda.tsx": {
-    "paletaFija": 67,
-    "blancoNegro": 5,
-    "darkDeColor": 15,
-    "tokenConOpacidad": 46,
-    "textoArbitrario": 29,
-    "fontBlack": 7,
-    "emojiOCaracter": 5,
-    "controlAMano": 40,
-    "claseSinEstilo": 5
   },
   "src/components/coach/coach-studio-view.tsx": {
     "paletaFija": 26,

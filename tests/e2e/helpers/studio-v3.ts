@@ -22,7 +22,7 @@ export type TemaStudio = "light" | "dark";
 export const RUTAS_STUDIO: ReadonlyArray<{ ruta: string; lote: string; listo: boolean }> = [
   { ruta: "/studio", lote: "L02", listo: false },
   { ruta: "/studio/cobros", lote: "L05", listo: true },
-  { ruta: "/studio/agenda", lote: "L06", listo: false },
+  { ruta: "/studio/agenda", lote: "L06", listo: true },
   { ruta: "/studio/rutinas", lote: "L07", listo: true },
   { ruta: "/studio/ranking-funcional", lote: "L09", listo: true },
   { ruta: "/studio/metricas", lote: "L09", listo: true },

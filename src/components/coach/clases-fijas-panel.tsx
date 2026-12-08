@@ -3,6 +3,10 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { AlertCircle } from "@/components/ui/icons";
+import { Select } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   asignarClaseFijaRpc,
   listarClasesFijasAlumno,
@@ -59,19 +63,22 @@ export function ClasesFijasPanel({ alumnoId }: { alumnoId: string }) {
 
   return (
     <Card data-testid="clases-fijas-panel">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-bold">Clases fijas</CardTitle>
+      <CardHeader>
+        <CardTitle>Clases fijas</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {cargando ? (
-          <p className="text-sm text-muted-foreground">Cargando…</p>
+          <div role="status" aria-label="Cargando…" className="space-y-2">
+            <Skeleton shape="text" />
+            <Skeleton shape="text" />
+          </div>
         ) : fijas.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Sin clases fijas asignadas.</p>
+          <EmptyState title="Sin clases fijas asignadas." size="inline" bordered={false} />
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border">
             {fijas.map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
-                <span>{etiqueta(f)}</span>
+              <li key={f.id} className="flex items-center justify-between gap-2 py-2">
+                <span className="s-t-body">{etiqueta(f)}</span>
                 <Button
                   size="sm"
                   variant="outline"
@@ -86,29 +93,24 @@ export function ClasesFijasPanel({ alumnoId }: { alumnoId: string }) {
           </ul>
         )}
         <div className="flex gap-2">
-          <select
+          <Select
             aria-label="Horario a fijar"
             value={elegido}
             onChange={(e) => setElegido(e.target.value)}
-            className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm"
-          >
-            <option value="">Elegí un horario…</option>
-            {disponibles.map((h) => (
-              <option key={h.id} value={h.id}>
-                {etiqueta(h)}
-              </option>
-            ))}
-          </select>
+            className="min-w-0 flex-1"
+            placeholder="Elegí un horario…"
+            options={disponibles.map((h) => ({ value: h.id, label: etiqueta(h) }))}
+          />
           <Button
             disabled={!elegido || ocupado}
-            className="h-11"
             onClick={() => ejecutar(() => asignarClaseFijaRpc(elegido, alumnoId))}
           >
             Fijar
           </Button>
         </div>
         {error && (
-          <p role="alert" className="text-sm text-danger-soft-foreground">
+          <p role="alert" className="s-field__error s-c-error s-t-body m-0 text-danger-soft-foreground">
+            <AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             {error}
           </p>
         )}

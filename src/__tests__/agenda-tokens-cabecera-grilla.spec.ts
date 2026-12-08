@@ -72,9 +72,10 @@ describe("GOZS-190 / GOZS-191 · Agenda de clases: tokens, cabecera y grilla hor
     });
 
     it("conserva data-testids oficiales en controles de cabecera", () => {
-      expect(classAgendaSource).toContain('data-testid="view-day-btn"');
-      expect(classAgendaSource).toContain('data-testid="view-week-btn"');
-      expect(classAgendaSource).toContain('data-testid="view-month-btn"');
+      // Studio v3 (L06): las vistas son opciones de K8 Segmented; cada una conserva su data-testid literal.
+      expect(classAgendaSource).toContain('dia: "view-day-btn"');
+      expect(classAgendaSource).toContain('semana: "view-week-btn"');
+      expect(classAgendaSource).toContain('mes: "view-month-btn"');
       expect(classAgendaSource).toContain('data-testid="create-class-btn"');
       // Sin badge de coach demo en la cabecera (objetivo Agenda.html)
       expect(classAgendaSource).not.toContain('data-testid="demo-coach-badge"');
@@ -93,7 +94,8 @@ describe("GOZS-190 / GOZS-191 · Agenda de clases: tokens, cabecera y grilla hor
 
     it("implementa banda colapsada de 36px para tramos de >= 3h sin clases", () => {
       expect(classAgendaSource).toContain("h-[36px]");
-      expect(classAgendaSource).toContain("repeating-linear-gradient");
+      // Studio v3 (L06 §9): la trama de la banda pasa al token --s-trama.
+      expect(classAgendaSource).toContain("var(--s-trama)");
       expect(classAgendaSource).toContain("count >= 3");
       expect(classAgendaSource).toContain("toggleGap");
       expect(classAgendaSource).toContain("sin clases");
@@ -130,7 +132,8 @@ describe("GOZS-190 / GOZS-191 · Agenda de clases: tokens, cabecera y grilla hor
     it("presenta grilla en 1 columna con barra de ocupación (línea 3) y panel de detalle", () => {
       expect(classAgendaSource).toContain('vista === "dia"');
       expect(classAgendaSource).toContain("grid-cols-[56px_1fr]");
-      expect(classAgendaSource).toContain("h-1.5 w-full rounded-full");
+      // Studio v3 (L06): la barra de ocupación del bloque es K23 Progress.
+      expect(classAgendaSource).toContain('data-testid="class-block-capacity-bar"');
       expect(classAgendaSource).toContain('data-testid="class-detail"');
     });
   });
