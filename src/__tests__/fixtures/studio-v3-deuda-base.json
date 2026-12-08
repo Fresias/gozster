@@ -204,18 +204,6 @@
     "emojiOCaracter": 2,
     "sombraFueraDeEscala": 1
   },
-  "src/components/coach/student-detail.tsx": {
-    "blancoNegro": 2,
-    "tokenConOpacidad": 81,
-    "textoArbitrario": 1,
-    "fontBlack": 6,
-    "cursiva": 1,
-    "emojiOCaracter": 7,
-    "controlAMano": 19,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 4,
-    "sombraFueraDeEscala": 7
-  },
   "src/components/coach/student-detail/entrenador-apoyo-panel.tsx": {
     "blancoNegro": 1,
     "tokenConOpacidad": 7,
