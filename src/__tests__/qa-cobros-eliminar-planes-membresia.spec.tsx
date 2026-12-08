@@ -40,11 +40,11 @@ describe("GOZS-420: Finanzas: Eliminación y desactivación de Planes de Membres
       expect(html).toContain('data-testid="btn-editar-plan-demo-plan-funcional-2x"');
       expect(html).toContain('data-testid="btn-eliminar-plan-demo-plan-funcional-2x"');
 
-      // Tokens de diseño (--danger-soft, rounded-lg)
+      // Variante Studio v3 danger-soft (s-btn--peligro-suave) en el botón Eliminar
+      expect(html).toContain("s-btn--peligro-suave");
+      expect(html).toContain("bg-danger-soft");
       expect(html).toContain("text-danger-soft-foreground");
       expect(html).toContain("border-danger-soft-border");
-      expect(html).toContain("hover:bg-danger-soft");
-      expect(html).toContain("rounded-lg");
     });
 
     it("GIVEN el diálogo de confirmación, THEN incluye encabezado accesible con el formato '¿Estás seguro de eliminar el plan {nombre}?'", () => {

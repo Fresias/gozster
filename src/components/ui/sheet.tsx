@@ -114,6 +114,9 @@ export const SheetContent = React.forwardRef<
     modal?: boolean;
     /** Studio v3: no dibuja el botón de cierre propio; la pantalla trae el suyo. */
     hideClose?: boolean;
+    /** Studio v3 (K10): nombre accesible y `data-testid` del botón de cierre propio del panel. */
+    closeLabel?: string;
+    closeTestId?: string;
     /**
      * Studio v3 (K10): `free` (por defecto) es la composición de siempre, con relleno y scroll en el
      * panel entero. `sections` deja el panel sin relleno para cabecera, cuerpo con scroll y pie propios.
@@ -128,6 +131,8 @@ export const SheetContent = React.forwardRef<
     wide = false,
     modal = true,
     hideClose = false,
+    closeLabel = "Cerrar",
+    closeTestId,
     layout = "free",
     children,
     // El rol y el nombre accesible son de la ventana: van al <dialog>, no al panel de adentro.
@@ -308,7 +313,8 @@ export const SheetContent = React.forwardRef<
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Cerrar"
+              aria-label={closeLabel}
+              data-testid={closeTestId}
               className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-panel__cerrar"
             >
               <X className="h-4 w-4 s-ic s-ic-16" />

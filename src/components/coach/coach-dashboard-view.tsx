@@ -16,7 +16,12 @@ import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload
 import { HistoricalLoadsDrawer } from "@/components/coach/historical-loads-drawer";
 import { ChatFab } from "@/components/coach/chat-fab";
 import { ActivityLabels } from "@/components/coach/activity-labels";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ChipButton } from "@/components/ui/chip";
+import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
+import { PageHeader } from "@/components/ui/page-header";
+import { Toast } from "@/components/ui/toast";
 import {
   ETIQUETAS_FILTRO_ACTIVIDAD,
   alumnoTieneActividad,
@@ -233,90 +238,62 @@ export function CoachDashboardView({
     <div className="relative w-full max-w-full overflow-x-hidden pb-28 sm:pb-32 space-y-6">
       {/* Toast feedback visual optimista */}
       {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-4 right-4 z-50 flex max-w-md items-start justify-between gap-3 rounded-lg border border-emerald-500/50 bg-card p-4 text-card-foreground shadow-2xl backdrop-blur"
-        >
-          <div>
-            <h4 className="text-sm font-bold text-emerald-400">{toast.title}</h4>
-            <p className="mt-0.5 text-xs text-muted-foreground">{toast.message}</p>
-          </div>
-          <button
-            type="button"
-            onClick={dismissToast}
-            aria-label="Cerrar notificación"
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            ✕
-          </button>
+        <div className="s-toasts" aria-live="polite">
+          <Toast variant="success" onClose={dismissToast} closeLabel="Cerrar notificación">
+            <span className="s-t-strong block text-foreground">{toast.title}</span>
+            <span className="s-t-sec block text-muted-foreground">{toast.message}</span>
+          </Toast>
         </div>
       )}
 
       {/* Aviso de error de carga de KPIs / retención con reintento (GOZS-912) */}
       {errorCarga && (
-        <div
-          role="alert"
+        <Alert
+          variant="destructive"
           data-testid="dashboard-error-carga"
-          className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between"
+          icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}
         >
-          <span>
-            <strong>{errorCarga}</strong> Las métricas se muestran en cero hasta que la carga funcione.
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={handleReintentarCarga}
-          >
-            Reintentar
-          </Button>
-        </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <span className="s-t-body">
+              <strong className="s-t-strong">{errorCarga}</strong> Las métricas se muestran en cero hasta que la carga funcione.
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={handleReintentarCarga}>
+              Reintentar
+            </Button>
+          </div>
+        </Alert>
       )}
 
       {/* Offline Status Warning Bar */}
       {!isOnline && (
-        <div
-          role="alert"
-          className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
+        <Alert
+          variant="warning"
+          icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
         >
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-amber-400" />
-            <span>
-              <strong>Modo Offline Activo:</strong> Las métricas y alertas se calculan en local. ({pendingEvents.length} eventos en cola).
-            </span>
-          </div>
-        </div>
+          <span className="s-t-body">
+            <strong className="s-t-strong">Modo Offline Activo:</strong> Las métricas y alertas se calculan en local. (<span className="tabular-nums">{pendingEvents.length}</span> eventos en cola).
+          </span>
+        </Alert>
       )}
 
       {/* Header & Quick Navigation */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Métricas &amp; Retención
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/studio"
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-accent transition-colors"
-          >
-            👥 Ver Directorio de Atletas
+      <PageHeader
+        title={<>Métricas &amp; Retención</>}
+        description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
+        actions={
+          <Link href="/studio" className="s-btn s-btn--contorno">
+            <Users className="s-ic s-ic-16" aria-hidden="true" />
+            Ver Directorio de Atletas
           </Link>
-        </div>
-      </div>
+        }
+      />
 
       {/* Selector de Filtro por Actividad */}
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="s-barra__filtros"
         data-testid="filtro-actividad-container"
       >
-        <span className="text-xs text-muted-foreground font-semibold">Actividad:</span>
+        <span className="s-t-label text-subtle-foreground">Actividad:</span>
         {(["TODAS", "FUNCIONAL", "BOXEO", "RUTINAS"] as const).map((act) => {
           const isActive = filtroActividad === act;
           const label = ETIQUETAS_FILTRO_ACTIVIDAD[act];
@@ -334,19 +311,14 @@ export function CoachDashboardView({
               ).length;
 
           return (
-            <button
+            <ChipButton
               key={act}
-              type="button"
+              pressed={isActive}
               data-testid={`filtro-actividad-${act.toLowerCase()}`}
               onClick={() => setFiltroActividad(act)}
-              className={`min-h-11 sm:min-h-9 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                isActive
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "bg-card text-muted-foreground hover:bg-secondary/60 hover:text-foreground border border-border"
-              }`}
             >
               {label} ({count})
-            </button>
+            </ChipButton>
           );
         })}
       </div>
@@ -360,22 +332,22 @@ export function CoachDashboardView({
 
       {/* Alerta de estancamiento: 30+ días sin PR (GOZS-226) */}
       {estancados.length > 0 && (
-        <section
-          className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
-          data-testid="alerta-estancamiento"
-        >
-          <h2 className="text-sm font-bold text-amber-800 dark:text-amber-300">Alumnos estancados (30+ días sin PR)</h2>
-          <ul className="mt-2 space-y-1 text-sm">
-            {estancados.map((e) => (
-              <li key={e.alumnoId} className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => handleSelectAlumno(e.alumnoId)} className="hover:underline">
-                  {alumnos.find((a) => a.id === e.alumnoId)?.nombre_completo ?? "Alumno"}
-                </button>
-                <ActivityLabels labels={getLabelsAlumno(e.alumnoId)} />
-                <span className="text-muted-foreground">· {e.diasSinPR} días sin PR</span>
-              </li>
-            ))}
-          </ul>
+        <section className="s-aviso s-aviso--aviso" data-testid="alerta-estancamiento">
+          <AlertTriangle className="s-ic s-ic-20" aria-hidden="true" />
+          <div>
+            <h2 className="s-t-bs text-warning-soft-foreground">Alumnos estancados (30+ días sin PR)</h2>
+            <ul className="s-t-body mt-2 space-y-1 text-foreground">
+              {estancados.map((e) => (
+                <li key={e.alumnoId} className="flex flex-wrap items-center gap-1.5">
+                  <Button variant="link" onClick={() => handleSelectAlumno(e.alumnoId)}>
+                    {alumnos.find((a) => a.id === e.alumnoId)?.nombre_completo ?? "Alumno"}
+                  </Button>
+                  <ActivityLabels labels={getLabelsAlumno(e.alumnoId)} />
+                  <span className="s-t-sec tabular-nums text-muted-foreground">· {e.diasSinPR} días sin PR</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
       )}
 

@@ -179,8 +179,11 @@ describe("GOZS-414: Superseries - Bloqueo de descanso en intermedios (0s) y desc
       // er-normal-3 no es superserie: muestra "Descanso (s):"
       expect(html).toContain("Descanso (s):");
 
-      // El estilo visual del campo bloqueado contiene opacity-60 bg-muted cursor-not-allowed
-      expect(html).toContain("opacity-60 bg-muted cursor-not-allowed");
+      // Studio v3 (C6): el campo bloqueado es un <input disabled> (el 38 % lo pone la hoja); el libre no lo es
+      const descansos = html.match(/<input[^>]*data-testid="exercise-rest-input"[^>]*>/g) ?? [];
+      expect(descansos.some((tag) => /\sdisabled(=""|\s|>)/.test(tag))).toBe(true);
+      expect(descansos.some((tag) => !/\sdisabled(=""|\s|>)/.test(tag))).toBe(true);
+      expect(html).not.toContain("opacity-60");
     });
 
     it("GIVEN superserie de 3 ejercicios (triserie/circuito), THEN los 2 primeros quedan bloqueados y solo el 3ro tiene descanso de ronda", () => {

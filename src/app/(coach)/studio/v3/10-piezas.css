@@ -211,6 +211,8 @@
 .theme-studio[data-v3] .s-agenda-bloque:active { transform: scale(0.98); }
 .theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"], .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-agenda-bloque__det, .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-agenda-bloque__det { color: inherit; opacity: 0.8; }
+.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-ic-btn, .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-ic-btn { color: inherit; }
+@media (pointer: coarse) { .theme-studio[data-v3] .s-agenda-bloque .s-agenda-bloque__editar { display: none; } }
 .theme-studio[data-v3] .s-agenda-bloque[data-estado="pasada"] { background: transparent; color: var(--s-fg-2); }
 .theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] { background: transparent; border-style: dashed; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] .s-agenda-bloque__tit { text-decoration: line-through; }

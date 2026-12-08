@@ -32,8 +32,9 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
     it("GIVEN el componente RankingFuncional THEN contiene el combobox unificado con data-testid='ejercicio-select'", () => {
       expect(rankingSrc).toContain('data-testid="ejercicio-select"');
       expect(rankingSrc).toContain('data-testid="ejercicio-combobox"');
-      expect(rankingSrc).toContain('data-testid="ejercicio-combobox-dropdown"');
-      expect(rankingSrc).toContain('data-testid="ejercicio-combobox-input"');
+      // Studio v3 (K35): el Combobox emite el panel y el buscador con estos identificadores
+      expect(rankingSrc).toContain('panelTestId="ejercicio-combobox-dropdown"');
+      expect(rankingSrc).toContain('searchTestId="ejercicio-combobox-input"');
     });
 
     it("GIVEN el combobox THEN reemplazó el select nativo y el input lateral por el desplegable con buscador", () => {

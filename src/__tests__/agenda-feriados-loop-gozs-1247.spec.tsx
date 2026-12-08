@@ -105,8 +105,9 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
       p_hasta: "2026-12-31",
     });
 
+    // Studio v3 (L06): el nombre del feriado ya no va en `title` nativo; queda como texto de la celda.
     const feriadosMarcados = Array.from(container.querySelectorAll('[data-feriado="true"]'));
-    expect(feriadosMarcados.map((el) => el.getAttribute("title"))).toContain(
+    expect(feriadosMarcados.map((el) => el.textContent).join(" ")).toContain(
       "Inmaculada Concepción de María",
     );
     unmount();
@@ -127,9 +128,9 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
     // Semana del 21 al 27 de dic 2026: solo 2026 visible -> 1 llamada y Navidad marcada
     expect(rpcMock.mock.calls.filter(([fn]) => fn === "feriados_en_rango")).toHaveLength(1);
     expect(
-      Array.from(container.querySelectorAll('[data-feriado="true"]')).map((el) =>
-        el.getAttribute("title"),
-      ),
+      Array.from(container.querySelectorAll('[data-feriado="true"]'))
+        .map((el) => el.textContent)
+        .join(" "),
     ).toContain("Navidad");
 
     // Navegar a la semana siguiente (28 dic 2026 .. 3 ene 2027) -> entra 2027
@@ -143,9 +144,9 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
       p_hasta: "2027-12-31",
     });
     expect(
-      Array.from(container.querySelectorAll('[data-feriado="true"]')).map((el) =>
-        el.getAttribute("title"),
-      ),
+      Array.from(container.querySelectorAll('[data-feriado="true"]'))
+        .map((el) => el.textContent)
+        .join(" "),
     ).toContain("Año Nuevo");
 
     // Avanzar otra semana dentro de enero 2027 y volver a diciembre 2026: 0 llamadas nuevas (caché)
@@ -158,9 +159,9 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
 
     expect(rpcMock.mock.calls.filter(([fn]) => fn === "feriados_en_rango")).toHaveLength(2);
     expect(
-      Array.from(container.querySelectorAll('[data-feriado="true"]')).map((el) =>
-        el.getAttribute("title"),
-      ),
+      Array.from(container.querySelectorAll('[data-feriado="true"]'))
+        .map((el) => el.textContent)
+        .join(" "),
     ).toContain("Navidad");
     unmount();
   });
@@ -209,8 +210,9 @@ describe("GOZS-1247 · Agenda: feriados_en_rango sin bucle infinito por ahoraMs"
     const bloques = getAllByTestId("class-block-card");
     expect(bloques).toHaveLength(2);
     // La clase de las 10:00 finalizó antes de las 15:00 (testAhora); la de las 18:00 no.
-    expect(bloques[0]?.className).toContain("opacity-70");
-    expect(bloques[1]?.className).not.toContain("opacity-70");
+    // Studio v3 (K52): la clase finalizada se marca con data-estado="pasada", no con opacidad sobre el texto (C6).
+    expect(bloques[0]?.getAttribute("data-estado")).toBe("pasada");
+    expect(bloques[1]?.getAttribute("data-estado")).toBeNull();
 
     // Navegar otra semana y presionar "Hoy" debe regresar a Mayo 2026 (fecha fija de testAhora)
     fireEvent.click(getByTestId("next-week-btn"));

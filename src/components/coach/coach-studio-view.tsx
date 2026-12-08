@@ -535,8 +535,10 @@ export function CoachStudioView({
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
 
   // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
+  // GOZS-1256: dependen de isLiveInicio (no de store.isLiveDatabase): al hidratar el store con el
+  // dataset SSR, isLiveDatabase pasa a true y relanzaba la misma petición (v_dolor_activo y KPIs ×2).
   const cargarMolestias = React.useCallback(async () => {
-    if (!(store.isLiveDatabase || hasInitialData)) return;
+    if (!isLiveInicio) return;
     try {
       const supabase = createClient();
       const { data, error } = await supabase
@@ -549,11 +551,11 @@ export function CoachStudioView({
     } catch {
       // Error silencioso en modo live sin inventar datos demo
     }
-  }, [store.isLiveDatabase, hasInitialData]);
+  }, [isLiveInicio]);
 
   React.useEffect(() => {
     let active = true;
-    if (store.isLiveDatabase || hasInitialData) {
+    if (isLiveInicio) {
       async function fetchMolestiasInicial() {
         try {
           const supabase = createClient();
@@ -573,7 +575,7 @@ export function CoachStudioView({
     return () => {
       active = false;
     };
-  }, [store.isLiveDatabase, hasInitialData]);
+  }, [isLiveInicio]);
 
   const handleDolorEstadoChange = React.useCallback(
     async (reporteId: string, nuevoEstado: EstadoDolor) => {
@@ -589,7 +591,7 @@ export function CoachStudioView({
     const rango = rangoPeriodo(tipoPeriodo);
     setIsKpisLoading(true);
     setKpisError(false);
-    if (store.isLiveDatabase || hasInitialData) {
+    if (isLiveInicio) {
       try {
         const supabase = createClient();
         const nuevosKpis = await obtenerKpisNegocio(supabase, {
@@ -611,7 +613,7 @@ export function CoachStudioView({
     }
     setKpis(crearKpisNegocioVacios(activeRole));
     setIsKpisLoading(false);
-  }, [tipoPeriodo, activeRole, store.isLiveDatabase, hasInitialData]);
+  }, [tipoPeriodo, activeRole, isLiveInicio]);
 
   React.useEffect(() => {
     actualizarKpis();

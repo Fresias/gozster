@@ -419,8 +419,9 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
 
       expect(mockClient.from).toHaveBeenCalledWith("perfiles");
       expect(mockClient.from).toHaveBeenCalledWith("planes_entrenamiento");
-      expect(mockClient.from).toHaveBeenCalledWith("dias_rutina");
-      expect(mockClient.from).toHaveBeenCalledWith("ejercicios_en_rutina");
+      // GOZS-1256: días y ejercicios en rutina van anidados en la lectura de planes.
+      expect(mockClient.from).not.toHaveBeenCalledWith("dias_rutina");
+      expect(mockClient.from).not.toHaveBeenCalledWith("ejercicios_en_rutina");
       expect(mockClient.from).toHaveBeenCalledWith("ejercicios");
       expect(dataset.alumnos).toHaveLength(2);
       expect(dataset.alumnos[0]!.nombre_completo).toBe("Alumno Uno");
