@@ -41,14 +41,16 @@ export function classifyRisk(files, labels, risk) {
 /**
  * Approvals from PR reviews in order; a later CHANGES_REQUESTED resets them (owner by state, agents by body).
  * Only reviews on `head` count (a push revokes them, like harness-authorized); dismissed/pending agent reviews never count.
+ * `head` may be a list (GOZS-1271): the head plus the commits whose approvals survive base merges (see approvalHeads).
  */
 export function countApprovals(reviews, owner, head = null) {
   let ownerApproved = false;
   let agents = 0;
   const ownerLc = String(owner || "").toLowerCase();
+  const heads = head == null ? null : new Set([head].flat().filter(Boolean));
   for (const r of reviews || []) {
     const commit = r.commit_id ?? r.commit?.oid ?? null;
-    if (head && commit !== head) continue;
+    if (heads && !heads.has(commit)) continue;
     const login = String(r.user?.login ?? r.author?.login ?? "").toLowerCase();
     const body = String(r.body || "").trimStart();
     if (ownerLc && login === ownerLc) {
@@ -59,6 +61,76 @@ export function countApprovals(reviews, owner, head = null) {
     else if (/^CHANGES_REQUESTED\b/.test(body)) agents = 0;
   }
   return { ownerApproved, agents };
+}
+
+/**
+ * GOZS-1271: commits whose reviews still count on `head`. Walks back by first parent while every step is a
+ * merge of the base branch (two parents, the second reachable from the base); a non-merge stops the walk.
+ * A commit A on that chain keeps its reviews only if the PR's net patch did not change since A: every file in
+ * patch(head) (head vs its merge-base with the base) is in `allowed`, or was in patch(A) with the same blob and
+ * the base did not touch it between both merge-bases. So a merge can neither add code nor revert base fixes
+ * (`-s ours`, merging an old base commit) without a new review; dropping a PR change back to base content is allowed.
+ * `git` answers the facts: parents(sha) → [sha], isBaseAncestor(sha) → bool,
+ * patch(sha) → { mergeBase, files: { path: blob | "removed" } } | null, changed(from, to) → [path] | null.
+ * null = unknown (e.g. truncated). Any doubt or error drops the commit (fail-closed: `head` always counts).
+ */
+export function approvalHeads(head, git, allowed = []) {
+  const heads = [head];
+  if (!head || !git) return heads;
+  const norm = (p) => String(p).replace(/\\/g, "/");
+  const ok = new Set(allowed.map(norm));
+  try {
+    const chain = [];
+    let sha = head;
+    for (let i = 0; i < 50; i++) {
+      const parents = git.parents(sha) || [];
+      if (parents.length !== 2 || !git.isBaseAncestor(parents[1])) break;
+      chain.push((sha = parents[0]));
+    }
+    if (chain.length === 0) return heads;
+    const ph = git.patch(head);
+    if (!ph) return heads;
+    for (const a of chain) {
+      const pa = git.patch(a);
+      if (!pa) continue;
+      const baseMoved = pa.mergeBase === ph.mergeBase ? [] : git.changed(pa.mergeBase, ph.mergeBase);
+      if (!Array.isArray(baseMoved)) continue;
+      const moved = new Set(baseMoved.map(norm));
+      const approved = new Map(Object.entries(pa.files).map(([f, b]) => [norm(f), b]));
+      const same = Object.entries(ph.files).every(([f, b]) => ok.has(norm(f)) || (approved.get(norm(f)) === b && !moved.has(norm(f))));
+      if (same) heads.push(a);
+    }
+  } catch {}
+  return heads;
+}
+
+/** GitHub facts for approvalHeads: PR commits (parents) + compare API (300-file cap → null). */
+export function githubApprovalGit(runGh, pr) {
+  const commits = parseJsonArrays(runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${pr.number}/commits?per_page=100`]));
+  const parents = new Map(commits.map((c) => [c.sha, (c.parents || []).map((p) => p.sha)]));
+  const compare = (a, b) => JSON.parse(runGh(["api", `repos/{owner}/{repo}/compare/${a}...${b}`]));
+  const files = (c) => (Array.isArray(c.files) && c.files.length < 300 ? c.files : null);
+  return {
+    parents: (sha) => parents.get(sha) || [],
+    isBaseAncestor: (sha) => ["identical", "ahead"].includes(compare(sha, pr.baseRefName).status),
+    patch: (sha) => {
+      const c = compare(pr.baseRefName, sha);
+      const list = files(c);
+      const mergeBase = c.merge_base_commit?.sha;
+      if (!list || !mergeBase) return null;
+      const out = {};
+      for (const f of list) {
+        out[f.filename] = f.status === "removed" ? "removed" : f.sha;
+        if (f.previous_filename) out[f.previous_filename] = "removed";
+      }
+      return { mergeBase, files: out };
+    },
+    changed: (a, b) => {
+      const c = compare(a, b);
+      const list = files(c);
+      return list && ["identical", "ahead"].includes(c.status) ? list.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) : null;
+    },
+  };
 }
 
 /** Issue id from a branch `<type>/<n>-slug` and the project prefix. */
@@ -553,7 +625,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
   if (project.risk && !isSync && !isPromotion) {
     risk = classifyRisk(files, labels, project.risk);
     const need = RISK_APPROVALS[risk];
-    const got = countApprovals(pr.reviews, project.authorizers?.owner, pr.headRefOid || null);
+    const got = countApprovals(pr.reviews, project.authorizers?.owner, pr.approvalHeads || pr.headRefOid || null);
     if (got.agents < need.agents) errors.push(`risk: nivel ${risk} requiere ${need.agents} review(s) APPROVED de agentes${need.agents > 1 ? " (@qa-eng + qa-eng-claude)" : " (@qa-eng)"}; hay ${got.agents}.`);
     if (need.owner && !got.ownerApproved) errors.push(`risk: nivel ${risk} requiere la aprobación de @${project.authorizers?.owner} en GitHub.`);
   }
@@ -860,6 +932,10 @@ export function main(argv, deps = {}) {
         process.stderr.write(`[harness-merge-check BLOCKED]\n- risk: could not fetch PR reviews: ${String(err.message || err).split("\n")[0]}\n`);
         process.exit(1);
       }
+      // GOZS-1271: las aprobaciones sobreviven a merges de la base; ante cualquier error, solo cuenta el head.
+      try {
+        pr.approvalHeads = approvalHeads(pr.headRefOid, githubApprovalGit(runGh, pr), project.risk.base_merge_files || []);
+      } catch {}
     }
     const issue = issueFromBranch(pr.headRefName, project.issue_prefix);
     if (issue) {
