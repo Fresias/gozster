@@ -982,7 +982,7 @@ export function RoutineBuilderModal({
     }
   });
 
-  const tituloConstructor = "Constructor Visual de Rutinas (Coach Studio)";
+  const tituloConstructor = "Constructor visual de rutinas";
 
   const alcance = esEdicionAlumno ? (
     <p className="s-t-sec text-muted-foreground" data-testid="builder-scope-alumno">
@@ -1068,7 +1068,7 @@ export function RoutineBuilderModal({
         {/* Selector de etiquetas del plan (GOZS-360) */}
         <div className="space-y-2 md:col-span-2">
           <p id="routine-tags-rotulo" className="s-t-strong text-foreground">
-            Etiquetas del Plan (Multi-select):
+            Etiquetas del plan:
           </p>
           <div
             className="flex flex-wrap items-center gap-2"

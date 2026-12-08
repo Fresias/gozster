@@ -972,6 +972,7 @@ export function InviteStudentModal({
         layout="sections"
         size="md"
         dismissible={false}
+        closeOnEscape
         hideClose
         className="s-dialogo--proceso"
         aria-labelledby="alta-alumno-modal-title"
@@ -1140,7 +1141,7 @@ export function InviteStudentModal({
                       </Field>
 
                       {/* Sexo Biológico y Peso Corporal Aproximado */}
-                      <Field label="Sexo Biológico" htmlFor="alta-sexo" required>
+                      <Field label="Sexo biológico" htmlFor="alta-sexo" required>
                         <Select
                           id="alta-sexo"
                           name="sexo"

@@ -238,7 +238,8 @@ export function ClaseBlock({
         aria-pressed={activa && !cancelada}
         aria-label={`${NOMBRE_ACTIVIDAD[clase.actividad]}, ${horaLocal(clase.inicio)}, ${ocupados} de ${capacidad ?? "sin límite"} cupos${cancelada ? ", Cancelada" : ""}`}
         data-estado={estado}
-        className={`s-agenda-bloque ${
+        title={`${NOMBRE_ACTIVIDAD[clase.actividad]} · ${horaLocal(clase.inicio)} · ${capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}${cancelada ? " · Cancelada" : ""}`}
+        className={`s-agenda-bloque ${vista === "semana" ? "s-agenda-bloque--semana" : ""} ${
           clase.actividad === "FUNCIONAL" ? "s-agenda-bloque--funcional" : "s-agenda-bloque--boxeo"
         } h-full rounded-lg border px-2 py-1 text-left ${colorClasses}`}
         data-testid="class-block-card"
@@ -1306,7 +1307,7 @@ export function ClassAgenda({
                           key={`gap-${slot.gap.inicio}`}
                           onClick={() => toggleGap(slot.gap.inicio)}
                           aria-expanded={false}
-                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
                         >
                           <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           <span className="s-t-code ml-2 tabular-nums">
@@ -1485,7 +1486,7 @@ export function ClassAgenda({
                           key={`dia-gap-${slot.gap.inicio}`}
                           onClick={() => toggleGap(slot.gap.inicio)}
                           aria-expanded={false}
-                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
                         >
                           <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           <span className="s-t-code ml-2 tabular-nums">

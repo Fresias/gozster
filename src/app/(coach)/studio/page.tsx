@@ -1,10 +1,9 @@
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { fetchAlumnosEstancados, fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import { createClient } from "@/lib/supabase/server";
+import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 
 export const dynamic = "force-dynamic";
-
-const ROLES_VALIDOS = new Set(["ADMIN", "ENTRENADOR", "ALUMNO"]);
 
 export default async function CoachStudioPage({
   searchParams,
@@ -17,27 +16,26 @@ export default async function CoachStudioPage({
   // Cliente de servidor autenticado: PostgREST recibe el JWT del entrenador y RLS
   // devuelve únicamente a sus alumnos y rutinas asignados.
   const supabase = await createClient();
-  const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-  const user = authUser?.data?.user ?? null;
-  const authUserId = user?.id ?? null;
+  // GOZS-1276: identidad y rol salen del JWT (getClaims + app_metadata.rol), sin viaje a Auth.
+  const { userId: authUserId, rolClaim: rolDelClaim } = await resolverIdentidadStudio(supabase);
 
-  // GOZS-1256: ≤ 3 tandas en fila. El rol llega en app_metadata.rol (sincronizado desde perfiles.rol,
-  // GOZS-1075); con él, perfil propio, dataset y estancados salen juntos. Sin claim válido se lee
-  // perfiles.rol antes del dataset, como antes.
-  const rawRol = (user?.app_metadata as Record<string, unknown> | undefined)?.rol;
-  const rolClaim = typeof rawRol === "string" ? rawRol.trim().toUpperCase() : "";
-  const rolDelClaim = ROLES_VALIDOS.has(rolClaim) ? rolClaim : null;
-
+  // Con rol en el claim, perfil propio (nombre), dataset y estancados salen juntos: el dataset hace
+  // perfiles de alumnos → 9 lecturas en paralelo (2 tandas). Sin claim se lee perfiles.rol antes.
   const perfilPromise = authUserId
     ? Promise.resolve(
         supabase.from("perfiles").select("rol, nombre_completo").eq("id", authUserId).maybeSingle(),
       ).then((r) => r.data as { rol?: string | null; nombre_completo?: string | null } | null)
     : Promise.resolve(null);
 
+  // Inicio no usa el árbol días → ejercicios en el primer render: lo completa el cliente después.
   const datasetPromise = rolDelClaim
-    ? fetchLiveDatasetFromSupabase(supabase, { userId: authUserId, userRol: rolDelClaim })
+    ? fetchLiveDatasetFromSupabase(supabase, { userId: authUserId, userRol: rolDelClaim, incluirArbolRutinas: false })
     : perfilPromise.then((perfil) =>
-        fetchLiveDatasetFromSupabase(supabase, { userId: authUserId, userRol: perfil?.rol ?? null }),
+        fetchLiveDatasetFromSupabase(supabase, {
+          userId: authUserId,
+          userRol: perfil?.rol ?? null,
+          incluirArbolRutinas: false,
+        }),
       );
 
   const [perfil, initialDataset, estancados] = await Promise.all([

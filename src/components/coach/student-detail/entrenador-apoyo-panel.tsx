@@ -26,6 +26,12 @@ export interface EntrenadorApoyoPanelProps {
   initialConfirmDialogOpen?: boolean;
 }
 
+const ETIQUETA_ROL: Record<CoachCandidato["rol"], string> = {
+  ENTRENADOR: "Entrenador",
+  ADMIN: "Administrador",
+  ALUMNO: "Alumno",
+};
+
 export function EntrenadorApoyoPanel({
   alumno,
   coaches,
@@ -270,7 +276,7 @@ export function EntrenadorApoyoPanel({
                 ) : (
                   candidatos.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.nombre} ({c.rol})
+                      {c.nombre} · {ETIQUETA_ROL[c.rol] ?? c.rol}
                     </option>
                   ))
                 )}

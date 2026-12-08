@@ -84,7 +84,7 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
     it("GIVEN la ruta /studio/ingresos/page.tsx WHEN se inspecciona THEN es Server Component dinámico que renderiza StudioSankeyView", () => {
       expect(ingresosPageCode).toContain('export const dynamic = "force-dynamic"');
       expect(ingresosPageCode).toContain("<StudioSankeyView");
-      expect(ingresosPageCode).toContain("Flujo de Facturación & Cobranza");
+      expect(ingresosPageCode).toContain("Flujo de facturación y cobranza");
     });
 
     it("GIVEN CoachStudioView WHEN el entrenador hace clic en el KPI de Ingresos THEN redirige a /studio/ingresos", () => {
@@ -142,7 +142,7 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
 
       // Verifica enlace directo de acción a Cobros
       expect(html).toContain('href="/studio/cobros"');
-      expect(html).toContain("Gestionar Cobros y Deudores");
+      expect(html).toContain("Gestionar cobros y deudores");
     });
   });
 });

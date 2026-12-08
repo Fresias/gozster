@@ -322,7 +322,7 @@ export function StudioShell({
   };
 
   const sectionTitle = React.useMemo(() => {
-    if (isStudioActive) return "Inicio";
+    if (isStudioActive) return selectedAlumnoId ? "Alumnos" : "Inicio";
     if (isRutinasActive) return "Rutinas";
     if (isAgendaActive) return "Agenda";
     if (isRankingActive) return "Ranking";
@@ -332,6 +332,7 @@ export function StudioShell({
     return "Studio";
   }, [
     isStudioActive,
+    selectedAlumnoId,
     isRutinasActive,
     isAgendaActive,
     isRankingActive,

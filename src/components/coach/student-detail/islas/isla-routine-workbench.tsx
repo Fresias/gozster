@@ -313,7 +313,7 @@ export function IslaRoutineWorkbench({
       id="routine_workbench"
       dataTestId="isla-routine-workbench"
       title="Rutina"
-      meta={rutinaActiva ? rutinaActiva.nombre : "Sin rutina activa"}
+      meta={rutinaActiva ? rutinaActiva.nombre : undefined}
       badge={
         rutinaActiva ? (
           <Badge variant="success">

@@ -61,7 +61,7 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
       // Tabs 2x1 principales
       expect(html).toContain('data-testid="rutinas-main-nav-tabs"');
       expect(html).toContain("Biblioteca &amp; Plantillas");
-      expect(html).toContain("Constructor Visual");
+      expect(html).toContain("Constructor visual");
       expect(html).toContain('data-testid="tab-biblioteca-plantillas"');
       expect(html).toContain('data-testid="tab-constructor-visual"');
       expect(html).toMatch(/Plantillas <span[^>]*>\d+<\/span>/);

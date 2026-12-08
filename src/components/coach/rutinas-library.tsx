@@ -858,7 +858,7 @@ export function RutinasLibrary({
           ) : activeMainTab === "ejercicios" ? (
             <Button onClick={() => setIsNuevoEjercicioOpen(true)} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              Nuevo Ejercicio
+              Nuevo ejercicio
             </Button>
           ) : undefined
         }
@@ -895,7 +895,7 @@ export function RutinasLibrary({
             value="constructor"
             data-testid="tab-constructor-visual"
           >
-            Constructor Visual
+            Constructor visual
           </TabsTrigger>
         </TabsList>
         </div>

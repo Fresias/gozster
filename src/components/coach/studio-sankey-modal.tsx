@@ -201,7 +201,7 @@ export function StudioSankeyModal({
         <DialogHeader>
           <DialogTitle id="sankey-modal-title" className="flex items-center gap-2">
             <BarChart3 className="s-ic s-ic-20" aria-hidden="true" />
-            <span>Diagrama de Sankey — Flujo de Ingresos</span>
+            <span>Flujo de ingresos</span>
           </DialogTitle>
           <DialogDescription>
             Modelado de facturación potencial, efectivización y deudores por actividad
@@ -247,7 +247,7 @@ export function StudioSankeyModal({
                 viewBox="0 0 760 350"
                 className="w-full h-auto max-h-[360px] select-none"
                 role="img"
-                aria-label="Diagrama de Sankey de ingresos"
+                aria-label="Diagrama de flujo de ingresos"
               >
                 <defs>
                   <Degradado id="flow-potencial-cobrado" desde={COLOR_POTENCIAL} hasta={COLOR_COBRADO} />

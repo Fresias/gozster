@@ -26,6 +26,7 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
 import {
+  fetchArbolRutinas,
   fetchEstadosAlumno,
   fetchHistorialCargasAlumno,
   fetchLiveDatasetFromSupabase,
@@ -136,6 +137,8 @@ interface CoachStudioState {
   loadLiveSupabaseData: () => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
+  cargarArbolRutinas: () => Promise<void>;
 
   // Actions
   selectAlumno: (alumnoId: string | null) => void;
@@ -311,6 +314,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const historial = await fetchHistorialCargasAlumno(alumnoId);
       if (!historial) return;
       set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
+    },
+
+    cargarArbolRutinas: async () => {
+      const planes = get().planes;
+      const arbol = await fetchArbolRutinas(planes.map((p) => p.id));
+      // Si otra carga reemplazó los planes mientras tanto, ya trajo su propio árbol.
+      if (!arbol || get().planes !== planes) return;
+      set({ dias: arbol.dias, ejerciciosEnRutina: arbol.ejerciciosEnRutina });
     },
 
     selectAlumno: (alumnoId) =>
