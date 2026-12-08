@@ -100,7 +100,7 @@ export function AuditoriaCambiosPanel({
           description="Cuando se modifiquen contrataciones, conversaciones o rutinas, vas a ver el detalle acá."
         />
       ) : (
-        <Card>
+        <Card className="p-4 lg:p-5">
           <Timeline data-testid="auditoria-lista">
             {registros.map((r) => {
               const campos = resumirCambio(r.valores_anteriores, r.valores_nuevos);
