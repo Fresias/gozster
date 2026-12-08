@@ -209,7 +209,9 @@ describe("Sprint Coach Studio v2 UI - Semáforos M3, Poda de Bloatware y Ergonom
 
     it("integra WhatsAppTemplateModal con botones táctiles ≥ 48px y soporte para los 3 templates", () => {
       expect(whatsappContent).toContain("Templates WhatsApp (Coach Argentino)");
-      expect(whatsappContent).toContain("min-h-12");
+      // Studio v3 (L10, S2): el alto táctil (48 px con dedo) lo da el componente, no un literal.
+      expect(whatsappContent).toMatch(/<Button[\s\S]*?data-testid=\{SEND_TEST_ID\[tmpl\.type\]\}/);
+      expect(whatsappContent).toContain("<IconButton");
       expect(whatsappContent).toContain("btn-send-whatsapp-cuota");
       expect(whatsappContent).toContain("btn-send-whatsapp-inactividad");
       expect(whatsappContent).toContain("btn-send-whatsapp-record");
