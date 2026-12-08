@@ -488,7 +488,9 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
 
       // Botón para volver al Inbox de chats
       expect(html).toContain('data-testid="chat-back-to-conversations"');
-      expect(html).toContain("← Volver a chats");
+      // Studio v3 (L10 §9, I8): la flecha es el ícono ArrowLeft; el texto queda sin el carácter.
+      expect(html).toMatch(/data-testid="chat-back-to-conversations"[^>]*><svg[\s\S]*?<\/svg>Volver a chats<\/button>/);
+      expect(html).not.toContain("← Volver a chats");
 
       // Modo simplificado: SIN barra de filtros ni selector de coach
       expect(html).not.toContain('data-testid="coach-chat-filter-bar"');

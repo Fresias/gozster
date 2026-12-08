@@ -4,6 +4,10 @@ import { type HistoricalLoadEntry } from "@/types/historial";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
 import {
   calculateBlockVolume,
   calculateBrzycki1RM,
@@ -46,9 +50,9 @@ export function formatCambioDia(
   const motivoTexto = motivo ? MOTIVOS_CAMBIO_DIA_MAP[motivo] || motivo : null;
 
   if (motivoTexto) {
-    return `Cambió ${sugeridoLabel} → ${hechoLabel} · ${motivoTexto}`;
+    return `Cambió ${sugeridoLabel} \u2192 ${hechoLabel} · ${motivoTexto}`;
   }
-  return `Cambió ${sugeridoLabel} → ${hechoLabel}`;
+  return `Cambió ${sugeridoLabel} \u2192 ${hechoLabel}`;
 }
 
 export interface HistoricalLoadsDrawerProps {
@@ -107,47 +111,28 @@ export function HistoricalLoadsDrawer({
   if (!isOpen || !alumno) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="historical-drawer-title"
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm transition-opacity"
-    >
-      <div className="flex h-full w-full max-w-lg flex-col bg-card text-card-foreground shadow-2xl transition-transform duration-300">
+    <Sheet open={isOpen} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <SheetContent
+        side="right"
+        wide
+        layout="sections"
+        closeLabel="Cerrar panel de historial"
+        aria-labelledby="historical-drawer-title"
+        className="flex h-full flex-col"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border p-4 sm:p-5">
-          <div>
-            <h2
-              id="historical-drawer-title"
-              className="text-lg font-bold tracking-tight text-foreground"
-            >
-              Cargas y RPE Históricos
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Atleta:{" "}
-              <span className="font-semibold text-foreground">
-                {alumno.nombre_completo}
-              </span>
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            aria-label="Cerrar panel de historial"
-            className="min-h-11 min-w-11 text-xs"
-          >
-            ✕ Cerrar
-          </Button>
-        </div>
+        <SheetHeader className="border-b border-border p-4 sm:p-5">
+          <SheetTitle id="historical-drawer-title">Cargas y RPE Históricos</SheetTitle>
+          <p className="s-t-sec m-0 text-muted-foreground">
+            Atleta:{" "}
+            <span className="s-t-strong text-foreground">{alumno.nombre_completo}</span>
+          </p>
+        </SheetHeader>
 
         {/* Estado cargando (spec §6.6): esqueleto en lugar del gráfico */}
         {historial === undefined && (
           <div className="border-b border-border p-4 sm:p-5">
-            <div
-              className="h-28 rounded-md bg-muted animate-pulse motion-reduce:animate-none"
-              data-testid="cargas-historicas-skeleton"
-            />
+            <Skeleton className="h-28 w-full" data-testid="cargas-historicas-skeleton" />
           </div>
         )}
 
@@ -155,13 +140,13 @@ export function HistoricalLoadsDrawer({
         {historial && historial.length > 0 && (
           <div className="border-b border-border p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <span className="s-t-label text-subtle-foreground">
                 CARGA MÁXIMA POR SESIÓN [{datosGrafico.unidad}]
               </span>
               {ejerciciosDisponibles.length > 0 && (
-                <select
+                <Select
+                  size="sm"
                   aria-label="Ejercicio del gráfico"
-                  className="h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   value={datosGrafico.ejercicioId ?? ""}
                   onChange={(e) => setSelectedEjercicioId(e.target.value)}
                 >
@@ -170,12 +155,12 @@ export function HistoricalLoadsDrawer({
                       {ej.nombre}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </div>
 
             {datosGrafico.puntos.length <= 1 ? (
-              <div className="flex h-28 w-full items-center justify-center text-xs text-muted-foreground">
+              <div className="s-t-sec flex h-28 w-full items-center justify-center text-muted-foreground">
                 Con 2 sesiones de este ejercicio se dibuja la evolución.
               </div>
             ) : (
@@ -184,7 +169,7 @@ export function HistoricalLoadsDrawer({
                 <span
                   title={datosGrafico.etiquetaPrimerPlan}
                   style={{ left: "0%" }}
-                  className={`absolute top-0 max-w-[30%] truncate pl-1 text-[10px] font-semibold text-muted-foreground ${
+                  className={`absolute top-0 max-w-[30%] s-t-sec truncate pl-1 text-subtle-foreground ${
                     datosGrafico.primerPlanOculto ? "sr-only" : ""
                   }`}
                 >
@@ -197,7 +182,7 @@ export function HistoricalLoadsDrawer({
                     key={`etiqueta-${m.sesionId}-${m.indice}`}
                     title={m.planNuevo}
                     style={{ left: `${m.x}%` }}
-                    className={`absolute top-0 max-w-[30%] truncate pl-1 text-[10px] font-semibold text-muted-foreground ${
+                    className={`absolute top-0 max-w-[30%] s-t-sec truncate pl-1 text-subtle-foreground ${
                       m.ocultarEtiqueta ? "sr-only" : ""
                     }`}
                   >
@@ -221,7 +206,7 @@ export function HistoricalLoadsDrawer({
                       x2={m.x}
                       y2="40"
                       stroke="currentColor"
-                      className="text-muted-foreground"
+                      className="text-subtle-foreground"
                       strokeDasharray="2 2"
                       vectorEffect="non-scaling-stroke"
                       data-testid="cambio-plan-linea"
@@ -241,13 +226,13 @@ export function HistoricalLoadsDrawer({
 
             {/* Pie del gráfico (spec §6.4): valor máx, sesiones y fuente INDEC */}
             {datosGrafico.puntos.length > 0 && (
-              <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+              <div className="s-t-sec mt-2 flex items-center justify-between text-muted-foreground">
                 <span>
-                  <span className="font-mono tabular-nums text-foreground">
+                  <span className="s-t-num text-foreground">
                     {datosGrafico.maxValor}
                   </span>{" "}
                   {datosGrafico.unidad} máx ·{" "}
-                  <span className="font-mono tabular-nums text-foreground">
+                  <span className="s-t-num text-foreground">
                     {datosGrafico.puntos.length}
                   </span>{" "}
                   {datosGrafico.puntos.length === 1 ? "sesión" : "sesiones"}
@@ -261,11 +246,7 @@ export function HistoricalLoadsDrawer({
         {/* Content list */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           {!historial || historial.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center">
-              <p className="text-sm text-muted-foreground">
-                No hay registros de cargas previas para este alumno.
-              </p>
-            </div>
+            <EmptyState size="compact" bordered={false} title="No hay registros de cargas previas para este alumno." />
           ) : (
             historialConPlanes.map((entry, idx) => {
               const fechaFormatted = new Date(entry.sesion.fecha).toLocaleDateString(
@@ -288,22 +269,22 @@ export function HistoricalLoadsDrawer({
 
               return (
                 <React.Fragment key={entry.sesion.id}>
-                  <div className="rounded-lg border border-border bg-background/50 p-4 shadow-sm">
-                    <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                  <div className="s-bloque s-bloque--borde">
+                    <div className="flex items-center justify-between border-b border-border pb-2">
                       <div>
-                        <span className="text-xs font-bold uppercase text-primary">
+                        <span className="s-t-label text-foreground">
                           Sesión #{historialConPlanes.length - idx}
                         </span>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="s-t-sec m-0 text-subtle-foreground">
                           {fechaFormatted}
                         </p>
                       </div>
                       <div className="text-right">
-                        <span className="text-xs font-semibold text-foreground">
+                        <span className="s-t-strong tabular-nums text-foreground">
                           Volumen: {entry.sesion.volumen_total_kg} kg
                         </span>
                         {entry.sesion.duracion_minutos && (
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="s-t-sec m-0 tabular-nums text-subtle-foreground">
                             {entry.sesion.duracion_minutos} min
                           </p>
                         )}
@@ -321,7 +302,7 @@ export function HistoricalLoadsDrawer({
                       if (!cambioTexto) return null;
                       return (
                         <div
-                          className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-400"
+                          className="s-t-sec mt-2 text-warning-soft-foreground"
                           data-testid="sesion-cambio-dia-info"
                         >
                           {cambioTexto}
@@ -349,53 +330,53 @@ export function HistoricalLoadsDrawer({
                         return (
                           <div
                             key={serie.id}
-                            className="rounded-md border border-border/40 bg-secondary/30 p-2.5 text-xs"
+                            className="s-bloque s-t-sec"
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-semibold text-foreground">
+                              <span className="s-t-strong text-foreground">
                                 {serie.ejercicioNombre}
                               </span>
-                              <Badge variant="outline" className="text-[10px]">
+                              <Badge variant="outline">
                                 Serie {serie.numero_serie}
                               </Badge>
                             </div>
 
                             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                              <div className="rounded bg-background/80 p-1.5 text-center">
-                                <span className="block text-[10px] text-muted-foreground">
+                              <div className="rounded-md bg-card p-2 text-center">
+                                <span className="s-t-sec block text-subtle-foreground">
                                   Carga
                                 </span>
-                                <span className="font-bold text-foreground">
+                                <span className="s-t-num text-foreground">
                                   {serie.peso_kg} kg
                                 </span>
                               </div>
-                              <div className="rounded bg-background/80 p-1.5 text-center">
-                                <span className="block text-[10px] text-muted-foreground">
+                              <div className="rounded-md bg-card p-2 text-center">
+                                <span className="s-t-sec block text-subtle-foreground">
                                   Reps
                                 </span>
-                                <span className="font-bold text-foreground">
+                                <span className="s-t-num text-foreground">
                                   {serie.reps_hechas}
                                 </span>
                               </div>
-                              <div className="rounded bg-background/80 p-1.5 text-center">
-                                <span className="block text-[10px] text-muted-foreground">
+                              <div className="rounded-md bg-card p-2 text-center">
+                                <span className="s-t-sec block text-subtle-foreground">
                                   RPE Real
                                 </span>
-                                <span className="font-bold text-primary">
+                                <span className="s-t-num text-foreground">
                                   @{serie.rpe_real ?? "N/A"}
                                 </span>
                               </div>
-                              <div className="rounded bg-background/80 p-1.5 text-center">
-                                <span className="block text-[10px] text-muted-foreground">
+                              <div className="rounded-md bg-card p-2 text-center">
+                                <span className="s-t-sec block text-subtle-foreground">
                                   1RM Est.
                                 </span>
-                                <span className="font-bold text-foreground">
+                                <span className="s-t-num text-foreground">
                                   {epley1rm.toFixed(0)} kg
                                 </span>
                               </div>
                             </div>
 
-                            <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                            <div className="mt-2 flex items-center justify-between text-muted-foreground">
                               <span>Volumen serie: {volumenSerie} kg</span>
                               <span>Brzycki 1RM: {brzycki1rm.toFixed(1)} kg</span>
                             </div>
@@ -409,7 +390,7 @@ export function HistoricalLoadsDrawer({
                   {hayCambioDePlan && (
                     <div
                       role="separator"
-                      className="flex items-center gap-2 py-1 text-[11px] font-semibold text-muted-foreground"
+                      className="s-t-sec flex items-center gap-2 py-1 text-muted-foreground"
                       data-testid="cambio-plan-separador"
                     >
                       <span className="h-px flex-1 bg-border" />
@@ -418,7 +399,7 @@ export function HistoricalLoadsDrawer({
                         <span className="text-foreground">
                           {obtenerNombrePlan(sesionAnteriorCronologica.plan)}
                         </span>{" "}
-                        →{" "}
+                        {"\u2192"}{" "}
                         <span className="text-foreground">
                           {obtenerNombrePlan(entry.plan)}
                         </span>{" "}
@@ -434,17 +415,12 @@ export function HistoricalLoadsDrawer({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-border p-4">
-          <Button
-            variant="secondary"
-            size="touch"
-            className="w-full text-xs font-semibold"
-            onClick={onClose}
-          >
+        <SheetFooter className="border-t border-border p-4">
+          <Button variant="secondary" size="lg" block onClick={onClose}>
             Entendido, volver a rutina
           </Button>
-        </div>
-      </div>
-    </div>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

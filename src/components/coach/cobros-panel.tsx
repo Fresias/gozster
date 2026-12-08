@@ -2,7 +2,11 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Chip, ChipButton } from "@/components/ui/chip";
 import {
   mapearCobrosDataset,
   useCobrosStore,
@@ -27,15 +31,49 @@ import {
 import { HistorialCobrosDrawer } from "@/components/coach/historial-cobros-drawer";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { DescriptionItem, DescriptionList, DescriptionTotal } from "@/components/ui/description-list";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  CheckCircle,
+  ChevronDown,
+  ChevronUp,
+  CloudOff,
+  DollarSign,
+  FileText,
+  Info,
+  MoreHorizontal,
+  Plus,
+  Tag,
+  Timer,
+  X,
+} from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { PageHeader } from "@/components/ui/page-header";
+import { Progress } from "@/components/ui/progress";
+import { SearchInput } from "@/components/ui/search-input";
+import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -43,12 +81,31 @@ import {
   SheetTitle,
   SheetDescription,
   SheetFooter,
-  SheetClose,
 } from "@/components/ui/sheet";
-import { MoreHorizontal, Search } from "@/components/ui/icons";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+
+function useRetornarFoco() {
+  const ref = React.useRef<HTMLElement | null>(null);
+  const guardar = React.useCallback(() => {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      ref.current = document.activeElement;
+    }
+  }, []);
+  const restaurar = React.useCallback(() => {
+    const el = ref.current;
+    ref.current = null;
+    if (el && typeof document !== "undefined" && document.body.contains(el)) {
+      requestAnimationFrame(() => el.focus());
+    }
+  }, []);
+  return { guardar, restaurar };
+}
 
 export function esCobroVencido(
   c: Pick<CobroItem, "estado" | "fechaVencimiento">,
@@ -254,10 +311,36 @@ export function CobrosPanel({
 
   const planesActivos = React.useMemo(() => planes.filter((p) => p.activo !== false), [planes]);
 
-  // Modales de planes
-  const planesDialogRef = React.useRef<HTMLDialogElement>(null);
-  const planFormDialogRef = React.useRef<HTMLDialogElement>(null);
-  const eliminarPlanDialogRef = React.useRef<HTMLDialogElement>(null);
+  // Modales de planes y diálogos K9 (estado controlado + retorno de foco)
+  const [planesAbierto, setPlanesAbierto] = React.useState(false);
+  const [planFormAbierto, setPlanFormAbierto] = React.useState(false);
+  const [eliminarPlanAbierto, setEliminarPlanAbierto] = React.useState(false);
+  const [reciboAbierto, setReciboAbierto] = React.useState(false);
+
+  const focoPlanes = useRetornarFoco();
+  const focoPlanForm = useRetornarFoco();
+  const focoEliminarPlan = useRetornarFoco();
+  const focoRecibo = useRetornarFoco();
+  const focoKpiAnual = useRetornarFoco();
+  const focoAsignarPlan = useRetornarFoco();
+
+  const cambiarPlanes = (abierto: boolean) => {
+    setPlanesAbierto(abierto);
+    if (!abierto) focoPlanes.restaurar();
+  };
+
+  const cambiarPlanForm = (abierto: boolean) => {
+    setPlanFormAbierto(abierto);
+    if (!abierto) focoPlanForm.restaurar();
+  };
+
+  const cambiarRecibo = (abierto: boolean) => {
+    setReciboAbierto(abierto);
+    if (!abierto) {
+      setComprobanteActivo(null);
+      focoRecibo.restaurar();
+    }
+  };
 
   // Estado eliminar plan (GOZS-420)
   const [planParaEliminar, setPlanParaEliminar] = React.useState<PlanMembresiaConVigencia | null>(null);
@@ -270,15 +353,17 @@ export function CobrosPanel({
   }, [planParaEliminar, tieneContratacionesActivas, contratacionesStudio]);
 
   const abrirModalEliminarPlan = (plan: PlanMembresiaConVigencia) => {
+    focoEliminarPlan.guardar();
     setPlanParaEliminar(plan);
     setErrorEliminarPlan(null);
-    eliminarPlanDialogRef.current?.showModal();
+    setEliminarPlanAbierto(true);
   };
 
   const cerrarModalEliminarPlan = () => {
-    eliminarPlanDialogRef.current?.close();
+    setEliminarPlanAbierto(false);
     setPlanParaEliminar(null);
     setErrorEliminarPlan(null);
+    focoEliminarPlan.restaurar();
   };
 
   const handleConfirmarEliminarPlan = async () => {
@@ -313,14 +398,26 @@ export function CobrosPanel({
   // Modal rápido de asignación / cambio de plan desde la tabla de cobros
   const [alumnoParaAsignar, setAlumnoParaAsignar] = React.useState<CobroItem | null>(null);
 
+  const abrirAsignarPlan = (row: CobroItem) => {
+    focoAsignarPlan.guardar();
+    setAlumnoParaAsignar(row);
+  };
+
+  const cerrarAsignarPlan = () => {
+    setAlumnoParaAsignar(null);
+    focoAsignarPlan.restaurar();
+  };
+
   const hoyIso = React.useMemo(() => claveDia(new Date()), []);
   const fechaMinimaManana = React.useMemo(() => sumarUnDiaIso(hoyIso), [hoyIso]);
 
   const abrirModalGestionPlanes = () => {
-    planesDialogRef.current?.showModal();
+    focoPlanes.guardar();
+    setPlanesAbierto(true);
   };
 
   const abrirModalCrearPlan = () => {
+    focoPlanForm.guardar();
     setPlanEnEdicion(null);
     setPlanNombre("");
     setPlanActividad("FUNCIONAL");
@@ -330,10 +427,11 @@ export function CobrosPanel({
     setPlanNotas("");
     setPlanFechaVigencia(sumarUnDiaIso(claveDia(new Date())));
     setErrorFechaVigencia(null);
-    planFormDialogRef.current?.showModal();
+    setPlanFormAbierto(true);
   };
 
   const abrirModalEditarPlan = (plan: PlanMembresiaConVigencia) => {
+    focoPlanForm.guardar();
     setPlanEnEdicion(plan);
     setPlanNombre(plan.nombre);
     const act =
@@ -345,7 +443,7 @@ export function CobrosPanel({
     setPlanNotas(plan.notas ?? "");
     setPlanFechaVigencia(sumarUnDiaIso(claveDia(new Date())));
     setErrorFechaVigencia(null);
-    planFormDialogRef.current?.showModal();
+    setPlanFormAbierto(true);
   };
 
   const handleGuardarPlan = async (e: React.FormEvent) => {
@@ -379,7 +477,7 @@ export function CobrosPanel({
           notas: planNotas.trim() || null,
         });
       }
-      planFormDialogRef.current?.close();
+      cambiarPlanForm(false);
     } catch (err: unknown) {
       if (err instanceof Error) {
         setErrorFechaVigencia(err.message);
@@ -405,7 +503,6 @@ export function CobrosPanel({
   const [pagoNotas, setPagoNotas] = React.useState("");
   const [formEnviado, setFormEnviado] = React.useState(false);
   const ultimoTriggerRef = React.useRef<HTMLElement | null>(null);
-  const registrarDialogRef = React.useRef<HTMLDialogElement>(null);
 
   // Optimistic deltas para actualización reactiva inmediata de KPIs superiores
   const [optimisticCobradoDelta, setOptimisticCobradoDelta] = React.useState(0);
@@ -413,8 +510,6 @@ export function CobrosPanel({
   const [optimisticPorCobrarDelta, setOptimisticPorCobrarDelta] = React.useState(0);
   const [optimisticAlumnosAlDiaDelta, setOptimisticAlumnosAlDiaDelta] = React.useState(0);
   const [optimisticAlumnosMorososDelta, setOptimisticAlumnosMorososDelta] = React.useState(0);
-
-  const reciboDialogRef = React.useRef<HTMLDialogElement>(null);
 
   // Modal KPI Anual (Enero a Diciembre y desagregado por actividad)
   const [localKpiAnualAbierto, setLocalKpiAnualAbierto] = React.useState<boolean>(
@@ -425,6 +520,10 @@ export function CobrosPanel({
     setLocalKpiAnualAbierto(val);
     storeSetKpiAnualAbierto(val);
   };
+  const cambiarKpiAnual = (abierto: boolean) => {
+    setKpiAnualAbierto(abierto);
+    if (!abierto) focoKpiAnual.restaurar();
+  };
 
   const [filtroActividad, setFiltroActividad] = React.useState<ActividadKpi>(
     initialFiltroActividad ?? filtroActividadKpiAnual ?? "TODAS"
@@ -433,8 +532,6 @@ export function CobrosPanel({
     setFiltroActividad(act);
     setFiltroActividadKpiAnual(act);
   };
-
-  const kpiAnualDialogRef = React.useRef<HTMLDialogElement>(null);
 
   // Estado de colapso de descuentos en Cobros & Pagos (persistido en localStorage)
   const [descuentosColapsados, setDescuentosColapsados] = React.useState<boolean>(() => {
@@ -459,24 +556,6 @@ export function CobrosPanel({
       return next;
     });
   }, []);
-
-  React.useEffect(() => {
-    if (kpiAnualAbierto) {
-      if (kpiAnualDialogRef.current && !kpiAnualDialogRef.current.open) {
-        try {
-          kpiAnualDialogRef.current.showModal();
-        } catch {
-          // Fallback para entornos donde showModal no esté implementado
-        }
-      }
-    } else {
-      if (kpiAnualDialogRef.current?.open) {
-        try {
-          kpiAnualDialogRef.current.close();
-        } catch {}
-      }
-    }
-  }, [kpiAnualAbierto]);
 
   const kpiAnualResultado = React.useMemo(() => {
     return kpiIngresosAnual(undefined, filtroActividad);
@@ -745,7 +824,7 @@ export function CobrosPanel({
       setSheetPagoAbierto(false);
       setComprobanteActivo(comprobante);
       retornarFocoAFila(contratacionId);
-      reciboDialogRef.current?.showModal();
+      setReciboAbierto(true);
     } catch {
       // Error manejado en store
     }
@@ -769,8 +848,9 @@ export function CobrosPanel({
   const abrirComprobante = (contratacionId: string) => {
     const rec = obtenerComprobante(contratacionId);
     if (rec) {
+      focoRecibo.guardar();
       setComprobanteActivo(rec);
-      reciboDialogRef.current?.showModal();
+      setReciboAbierto(true);
     }
   };
 
@@ -795,10 +875,11 @@ export function CobrosPanel({
         accessorKey: "alumnoNombre",
         header: "Alumno",
         sortable: true,
+        mobile: "title",
         cell: ({ row }) => (
           <div className="min-w-0">
-            <span className="block truncate text-sm font-medium text-foreground">{row.alumnoNombre}</span>
-            <span className="block truncate text-xs text-neutral-soft-foreground">{row.alumnoEmail}</span>
+            <span className="block truncate s-t-strong text-foreground">{row.alumnoNombre}</span>
+            <span className="block truncate s-t-sec text-muted-foreground">{row.alumnoEmail}</span>
           </div>
         ),
       },
@@ -807,6 +888,7 @@ export function CobrosPanel({
         accessorKey: "servicioNombre",
         header: "Plan",
         sortable: true,
+        mobile: "meta",
         cell: ({ row }) => {
           // P08: el descuento va junto al plan ("Pase libre −20%") y el monto final en una línea
           const pctDescuento =
@@ -815,9 +897,9 @@ export function CobrosPanel({
               : 0;
           const nota = row.ultimoPago?.notas || row.notaDescuento;
           return (
-            <span className="text-sm text-foreground" title={nota ? `Nota: ${nota}` : undefined}>
+            <span className="s-t-body text-foreground" title={nota ? `Nota: ${nota}` : undefined}>
               {row.servicioNombre}
-              {pctDescuento > 0 && <span className="text-neutral-soft-foreground"> −{pctDescuento}%</span>}
+              {pctDescuento > 0 && <span className="text-muted-foreground tabular-nums"> −{pctDescuento}%</span>}
               {nota && (
                 <span className="sr-only" data-testid="cobro-nota-texto">
                   Nota: {nota}
@@ -832,10 +914,11 @@ export function CobrosPanel({
         accessorKey: "fechaVencimiento",
         header: "Vence",
         sortable: true,
+        mobile: "meta",
         cell: ({ row }) => (
           <div title={`Día ${row.diaVencimiento} anclado`}>
-            <span className="block text-sm tabular-nums text-foreground">{formatearFecha(row.fechaVencimiento)}</span>
-            <span className="block text-xs text-neutral-soft-foreground">{diasRelativos(row.fechaVencimiento)}</span>
+            <span className="block s-t-num text-foreground">{formatearFecha(row.fechaVencimiento)}</span>
+            <span className="block s-t-sec text-muted-foreground">{diasRelativos(row.fechaVencimiento)}</span>
           </div>
         ),
       },
@@ -844,10 +927,11 @@ export function CobrosPanel({
         accessorKey: "monto",
         header: "Monto",
         sortable: true,
+        mobile: "meta",
         className: "text-right",
         headerClassName: "text-right",
         cell: ({ row }) => (
-          <span className="font-mono text-sm tabular-nums text-foreground" data-testid="cobro-monto">
+          <span className="s-t-num text-foreground" data-testid="cobro-monto">
             {formatearDinero(row.monto)}
           </span>
         ),
@@ -857,6 +941,7 @@ export function CobrosPanel({
         accessorKey: "estado",
         header: "Estado",
         sortable: true,
+        mobile: "meta",
         cell: ({ row }) => {
           const esPagado = row.estado === "PAGADO";
           const esVencido = esCobroVencido(row, hoyIso);
@@ -864,6 +949,15 @@ export function CobrosPanel({
             <StatusBadge
               variant={esPagado ? "success" : esVencido ? "destructive" : "warning"}
               size="sm"
+              icon={
+                esPagado ? (
+                  <Check className="s-ic s-ic-16" />
+                ) : esVencido ? (
+                  <AlertTriangle className="s-ic s-ic-16" />
+                ) : (
+                  <Timer className="s-ic s-ic-16" />
+                )
+              }
               data-testid="estado-cobro-badge"
             >
               {esPagado ? "Pagado" : esVencido ? "Vencido" : "Pendiente"}
@@ -874,26 +968,28 @@ export function CobrosPanel({
       {
         id: "ultimoPago",
         header: "Último pago",
+        mobile: "meta",
         cell: ({ row }) =>
           row.ultimoPago ? (
-            <span className="text-sm text-foreground">
+            <span className="s-t-body text-foreground">
               {row.ultimoPago.medioPago === "TRANSFERENCIA" ? "Transferencia" : "Efectivo"} ·{" "}
               {fechaCortaPago(row.ultimoPago.fechaPago)}
             </span>
           ) : (
-            <span className="text-sm text-neutral-soft-foreground">Sin pagos</span>
+            <span className="s-t-body text-subtle-foreground">Sin pagos</span>
           ),
       },
       {
         id: "acciones",
         header: <span className="sr-only">Acciones</span>,
+        mobile: "action",
         className: "text-right",
         headerClassName: "text-right",
         cell: ({ row }) => {
           const esPagado = row.estado === "PAGADO";
           return (
             <div
-              className="flex items-center justify-end gap-1.5"
+              className="flex items-center justify-end gap-2"
               data-contratacion-id={row.contratacionId}
               id={`cobro-row-${row.contratacionId}`}
               tabIndex={-1}
@@ -905,18 +1001,16 @@ export function CobrosPanel({
                   onClick={() => abrirComprobante(row.contratacionId)}
                   data-testid="ver-recibo-btn"
                   aria-label="Ver comprobante"
-                  className="h-8 px-3 text-sm font-medium"
                 >
                   Ver recibo
                 </Button>
               ) : (
                 <Button
-                  variant="default"
+                  variant="outline"
                   size="sm"
                   disabled={accionEnCurso === row.contratacionId}
                   onClick={(e) => abrirModalPago(row, e.currentTarget)}
                   data-testid="registrar-pago-btn"
-                  className="h-8 px-3 text-sm font-medium"
                 >
                   Registrar pago
                 </Button>
@@ -924,13 +1018,13 @@ export function CobrosPanel({
 
               <DropdownMenu open={initialRowMenuOpen}>
                 <DropdownMenuTrigger
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="s-icon-btn"
                   aria-label={`Más acciones para ${row.alumnoNombre}`}
                   data-testid="cobro-acciones-menu-btn"
                 >
-                  <MoreHorizontal className="h-4 w-4" />
+                  <MoreHorizontal className="s-ic s-ic-20" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end">
                   {esPagado ? (
                     <DropdownMenuItem
                       onClick={() => abrirComprobante(row.contratacionId)}
@@ -955,7 +1049,7 @@ export function CobrosPanel({
                     Historial de cobros
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onClick={() => setAlumnoParaAsignar(row)}
+                    onClick={() => abrirAsignarPlan(row)}
                     data-testid="btn-cambiar-plan-cobros"
                   >
                     Cambiar o asignar plan
@@ -970,183 +1064,180 @@ export function CobrosPanel({
     [accionEnCurso, hoyIso],
   );
 
+  const reciboTieneDescuento =
+    comprobanteActivo?.montoLista != null && comprobanteActivo.montoLista > comprobanteActivo.monto;
+
   return (
     <section className="space-y-6" aria-labelledby="cobros-titulo" data-testid="cobros-panel" suppressHydrationWarning>
-      {/* Cabecera (objetivo Cobros.html): título, período y dos acciones */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 id="cobros-titulo" className="m-0 text-2xl font-semibold tracking-[-0.02em]">
-            Cobros
-          </h1>
-          <p className="m-0 text-sm text-neutral-soft-foreground" suppressHydrationWarning>
+      {/* Cabecera (K18): título, período y dos acciones */}
+      <PageHeader
+        title={<span id="cobros-titulo">Cobros</span>}
+        description={
+          <span suppressHydrationWarning>
             {formatearMesAnioAr()}{" "}
             · recibos internos, no fiscales.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {!isOnline && (
-            <span className="rounded-full border border-warning-soft-border bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning-soft-foreground">
-              Sin conexión · cobros guardados
-            </span>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={abrirModalGestionPlanes}
-            data-testid="btn-gestionar-planes"
-            className="h-9 px-3.5 text-sm font-medium"
-          >
-            Planes y precios
-          </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              // Registrar pago: se elige el alumno desde la tabla (vencidos primero)
-              setFiltroEstado("VENCIDOS");
-              cobrosSearchRef.current?.focus();
-            }}
-            data-testid="btn-registrar-pago-cabecera"
-            className="h-9 px-3.5 text-sm font-medium"
-          >
-            Registrar pago
-          </Button>
-        </div>
-      </header>
+          </span>
+        }
+        actions={
+          <>
+            {!isOnline && (
+              <StatusBadge variant="warning" icon={<CloudOff className="s-ic s-ic-16" />}>
+                Sin conexión · cobros guardados
+              </StatusBadge>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={abrirModalGestionPlanes}
+              data-testid="btn-gestionar-planes"
+            >
+              Planes y precios
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                // Registrar pago: se elige el alumno desde la tabla (vencidos primero)
+                setFiltroEstado("VENCIDOS");
+                cobrosSearchRef.current?.focus();
+              }}
+              data-testid="btn-registrar-pago-cabecera"
+            >
+              Registrar pago
+            </Button>
+          </>
+        }
+      />
 
       {/* Avisos y Errores */}
       {errorVisible && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300"
+        <Alert
+          variant="destructive"
+          icon={<AlertCircle className="s-ic s-ic-16" />}
           data-testid="cobros-error-alert"
         >
-          <span>{errorVisible}</span>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={reintentarCarga}
-              disabled={cargando}
-              className="min-h-11 rounded-lg border border-rose-500/40 px-3 font-semibold disabled:opacity-60"
-              data-testid="cobros-error-reintentar"
-            >
-              Reintentar
-            </button>
-            <button type="button" onClick={cerrarError} className="min-h-8 px-1 font-bold" aria-label="Cerrar aviso">
-              ✕
-            </button>
+          <div className="flex items-start justify-between gap-3">
+            <span className="s-aviso__desc">{errorVisible}</span>
+            <div className="s-aviso__acciones">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={reintentarCarga}
+                loading={cargando}
+                disabled={cargando}
+                data-testid="cobros-error-reintentar"
+              >
+                Reintentar
+              </Button>
+              <IconButton size="sm" onClick={cerrarError} aria-label="Cerrar aviso">
+                <X className="s-ic s-ic-16" />
+              </IconButton>
+            </div>
           </div>
-        </div>
+        </Alert>
       )}
 
       {aviso && (
-        <div
+        <Alert
+          variant="success"
           role="status"
-          className="flex items-start justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"
+          icon={<CheckCircle className="s-ic s-ic-16" />}
           data-testid="cobros-aviso-alert"
         >
-          <span>{aviso}</span>
-          <button type="button" onClick={limpiarMensajes} className="min-h-8 px-1 font-bold" aria-label="Cerrar aviso">
-            ✕
-          </button>
-        </div>
+          <div className="flex items-start justify-between gap-3">
+            <span className="s-aviso__desc">{aviso}</span>
+            <div className="s-aviso__acciones">
+              <IconButton size="sm" onClick={limpiarMensajes} aria-label="Cerrar aviso">
+                <X className="s-ic s-ic-16" />
+              </IconButton>
+            </div>
+          </div>
+        </Alert>
       )}
 
-      {/* KPIs con la misma tarjeta que Inicio (P08): etiqueta, cifra 28/600 y detalle */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="cobros-kpis" suppressHydrationWarning>
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4">
-          <span className="text-[13px] text-neutral-soft-foreground">Cobrado</span>
-          <p
-            className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-foreground"
-            data-testid="kpi-ingresos-mes"
-            suppressHydrationWarning
-          >
-            {formatearDinero(cobradoValor)}
-          </p>
-          <p className="m-0 flex flex-wrap items-center gap-x-1 text-[13px] text-neutral-soft-foreground">
-            <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes ·</span>
-            <button
-              type="button"
-              onClick={() => setKpiAnualAbierto(true)}
-              className="underline underline-offset-2 hover:text-foreground cursor-pointer"
-              data-testid="btn-abrir-kpi-anual"
-              aria-label="Ver KPI anual"
-            >
-              <span data-testid="abrir-kpi-anual">ver año</span>
-              <span data-testid="kpi-anual-trigger" className="sr-only"> anual</span>
-            </button>
-          </p>
-        </div>
+      {/* KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle */}
+      <div className="s-grilla-kpi" data-testid="cobros-kpis" suppressHydrationWarning>
+        <KpiCard
+          label="Cobrado"
+          valueTestId="kpi-ingresos-mes"
+          value={<span suppressHydrationWarning>{formatearDinero(cobradoValor)}</span>}
+          subtitle={
+            <span className="flex flex-wrap items-center gap-x-1">
+              <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes ·</span>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => {
+                  focoKpiAnual.guardar();
+                  setKpiAnualAbierto(true);
+                }}
+                data-testid="btn-abrir-kpi-anual"
+                aria-label="Ver KPI anual"
+              >
+                <span data-testid="abrir-kpi-anual">ver año</span>
+                <span data-testid="kpi-anual-trigger" className="sr-only"> anual</span>
+              </Button>
+            </span>
+          }
+        />
 
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4">
-          <span className="text-[13px] text-neutral-soft-foreground">Por cobrar</span>
-          <p
-            className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-foreground"
-            data-testid="kpi-cobranza-pendiente"
-            suppressHydrationWarning
-          >
-            {formatearDinero(porCobrarValor)}
-          </p>
-          <p className="m-0 text-[13px] text-neutral-soft-foreground">
-            {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
-          </p>
-        </div>
+        <KpiCard
+          label="Por cobrar"
+          valueTestId="kpi-cobranza-pendiente"
+          value={<span suppressHydrationWarning>{formatearDinero(porCobrarValor)}</span>}
+          subtitle={
+            <>
+              {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
+            </>
+          }
+        />
 
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4">
-          <span className="text-[13px] text-neutral-soft-foreground">Vencido</span>
-          <p
-            className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-danger-soft-foreground"
-            data-testid="kpi-vencido"
-            suppressHydrationWarning
-          >
-            {formatearDinero(vencidoValor)}
-          </p>
-          <p className="m-0 text-[13px] text-neutral-soft-foreground" data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
-            {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
-          </p>
-        </div>
+        <KpiCard
+          label="Vencido"
+          tone="danger"
+          valueTestId="kpi-vencido"
+          value={<span suppressHydrationWarning>{formatearDinero(vencidoValor)}</span>}
+          subtitle={
+            <span data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
+              {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
+            </span>
+          }
+        />
 
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4">
-          <span className="text-[13px] text-neutral-soft-foreground">Tasa de cobro</span>
-          <p
-            className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-foreground"
-            data-testid="kpi-tasa-cobranza"
-            suppressHydrationWarning
-          >
-            {tasaCobroPctValor}%
-          </p>
-          <p className="m-0 text-[13px] text-neutral-soft-foreground" suppressHydrationWarning>
-            {cantPagosMes} de {cobros.length} {cobros.length === 1 ? "contrato pago" : "contratos pagos"} ·{" "}
-            {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
-          </p>
-        </div>
+        <KpiCard
+          label="Tasa de cobro"
+          valueTestId="kpi-tasa-cobranza"
+          value={<span suppressHydrationWarning>{tasaCobroPctValor}%</span>}
+          subtitle={
+            <span suppressHydrationWarning>
+              {cantPagosMes} de {cobros.length} {cobros.length === 1 ? "contrato pago" : "contratos pagos"} ·{" "}
+              {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
+            </span>
+          }
+        />
       </div>
 
       {/* VISTA PARA RECUPERAR DESCUENTOS / MONTOS MENORES A LA SUB (solo visible bajo filtro DESCUENTOS) */}
       {filtroEstado === "DESCUENTOS" && cobrosConDescuento.length > 0 && (
-        <div
-          className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3"
-          data-testid="vista-recuperar-descuentos"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500 text-black font-black text-xs shadow-xs">
-                N
-              </span>
-              <div>
-                <h3 className="text-sm font-black text-foreground">
+        <Card data-testid="vista-recuperar-descuentos">
+          <div className="s-card__cab flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Tag className="s-ic s-ic-20 text-muted-foreground shrink-0" />
+              <div className="min-w-0">
+                <h2 className="s-t-bs text-foreground">
                   Descuentos y Montos Menores a la Suscripción
-                </h3>
-                <p className="text-[11px] text-muted-foreground">
+                </h2>
+                <p className="s-t-sec text-muted-foreground">
                   Consulta de cuotas con monto menor a la suscripción con opción para recuperar el valor de lista.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs">
-              <div className="rounded-lg bg-background/90 border border-border/60 px-2.5 py-1">
-                <span className="text-muted-foreground mr-1 text-[11px]">Total descuentos:</span>
-                <span className="font-black text-amber-600 dark:text-amber-400 tabular-nums">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="s-bloque flex items-center gap-2">
+                <span className="s-t-sec text-muted-foreground">Total descuentos:</span>
+                <span className="s-t-num text-foreground">
                   {formatearDinero(kpis.totalDescuentos)}
                 </span>
               </div>
@@ -1154,16 +1245,17 @@ export function CobrosPanel({
                 variant="ghost"
                 size="sm"
                 onClick={toggleColapsarDescuentos}
+                aria-expanded={!descuentosColapsados}
                 data-testid="btn-colapso-descuentos"
-                className="h-7 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 px-2.5"
               >
+                {descuentosColapsados ? <ChevronDown className="s-ic s-ic-16" /> : <ChevronUp className="s-ic s-ic-16" />}
                 {descuentosColapsados ? "Expandir" : "Minimizar"}
               </Button>
             </div>
           </div>
 
           {!descuentosColapsados && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="s-card__cuerpo grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {cobrosConDescuento.map((itemDesc) => {
                 const lista = itemDesc.montoLista ?? itemDesc.monto;
                 const cobrado = itemDesc.monto;
@@ -1171,89 +1263,88 @@ export function CobrosPanel({
                 const nota = itemDesc.ultimoPago?.notas ?? itemDesc.notaDescuento ?? "Descuento acordado";
 
                 return (
-                  <div
+                  <Card
                     key={itemDesc.id}
-                    className="rounded-xl border border-border/60 bg-card p-3 space-y-2 text-xs shadow-xs hover:border-amber-500/40 transition-colors"
+                    className="s-card__cuerpo space-y-3"
                     data-testid="item-descuento-recuperable"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-foreground text-sm">{itemDesc.alumnoNombre}</p>
-                        <p className="text-[11px] text-muted-foreground">{itemDesc.servicioNombre}</p>
+                      <div className="min-w-0">
+                        <p className="s-t-strong text-foreground">{itemDesc.alumnoNombre}</p>
+                        <p className="s-t-sec text-muted-foreground">{itemDesc.servicioNombre}</p>
                       </div>
-                      <span
-                        className="inline-flex items-center gap-1 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 px-1.5 py-0.5 text-[10px] font-black"
+                      <Chip
+                        variant="outline"
+                        icon={<Tag className="s-ic s-ic-16" />}
                         title={nota}
-                      >
-                        N
-                      </span>
+                        aria-label={`Descuento: ${nota}`}
+                      />
                     </div>
 
-                    <div className="rounded-lg bg-secondary/40 p-2 space-y-1 tabular-nums">
-                      <div className="flex justify-between text-muted-foreground text-[11px]">
-                        <span>Monto de lista:</span>
-                        <span className="line-through">{formatearDinero(lista)}</span>
+                    <div className="s-bloque space-y-1">
+                      <div className="flex justify-between gap-2">
+                        <span className="s-t-sec text-muted-foreground">Monto de lista:</span>
+                        <span className="s-t-num s-tachado text-subtle-foreground">{formatearDinero(lista)}</span>
                       </div>
-                      <div className="flex justify-between font-bold text-foreground">
-                        <span>Monto cobrado:</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-black">
+                      <div className="flex justify-between gap-2">
+                        <span className="s-t-strong text-foreground">Monto cobrado:</span>
+                        <span className="s-t-num text-foreground">
                           {formatearDinero(cobrado)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-amber-600 dark:text-amber-400 font-semibold text-[11px]">
-                        <span>Descuento:</span>
-                        <span>-{formatearDinero(diferencia)}</span>
+                      <div className="flex justify-between gap-2">
+                        <span className="s-t-sec text-muted-foreground">Descuento:</span>
+                        <span className="s-t-num text-foreground">-{formatearDinero(diferencia)}</span>
                       </div>
                     </div>
 
-                    <div className="text-[11px] text-muted-foreground">
-                      <span className="font-semibold text-foreground">Nota: </span>
-                      <span className="italic">{nota}</span>
-                    </div>
+                    <p className="s-t-sec text-muted-foreground">
+                      <span className="text-foreground">Nota: </span>
+                      <span>{nota}</span>
+                    </p>
 
-                    <div className="pt-1">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full text-xs h-7 font-bold border-amber-500/40 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                        onClick={() => recuperarMontoOriginal(itemDesc.contratacionId)}
-                        data-testid="recuperar-monto-btn"
-                      >
-                        Recuperar monto lista ({formatearDinero(lista)})
-                      </Button>
-                    </div>
-                  </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      block
+                      onClick={() => recuperarMontoOriginal(itemDesc.contratacionId)}
+                      data-testid="recuperar-monto-btn"
+                    >
+                      Recuperar monto lista ({formatearDinero(lista)})
+                    </Button>
+                  </Card>
                 );
               })}
             </div>
           )}
-        </div>
+        </Card>
       )}
 
       {/* Tabla de Cobros con DataTable paginada */}
       {cargando && cobros.length === 0 ? (
-        <div className="rounded-2xl border border-border/80 bg-card p-12 text-center text-sm text-muted-foreground">
-          Cargando cobros…
-        </div>
+        <Card aria-busy="true" className="s-card__cuerpo space-y-3">
+          <span className="sr-only">Cargando cobros…</span>
+          <Skeleton shape="title" />
+          {Array.from({ length: 8 }, (_, i) => (
+            <Skeleton key={i} shape="text" />
+          ))}
+        </Card>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          {/* Toolbar dentro de la tabla (objetivo Cobros.html): búsqueda + chips de estado */}
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
-            <label className="flex h-9 w-[260px] max-w-full items-center gap-2 rounded-lg border border-border bg-card px-3 text-muted-foreground">
-              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <input
+        <Card>
+          {/* Barra dentro de la tabla (K19): búsqueda + fichas de estado */}
+          <div className="s-barra border-b border-border">
+            <div className="s-barra__busqueda">
+              <SearchInput
                 ref={cobrosSearchRef}
-                type="search"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Buscar alumno o servicio"
                 aria-label="Buscar alumno o servicio"
-                className="min-w-0 flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
                 data-testid="cobros-search-input"
               />
-            </label>
+            </div>
 
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filtro de estados">
+            <div className="s-barra__filtros flex-wrap" role="group" aria-label="Filtro de estados">
               {(
                 [
                   { key: "TODOS", label: "Todos", count: cobros.length, testId: "filtro-todos-btn" },
@@ -1285,229 +1376,219 @@ export function CobrosPanel({
               ).map((tab) => {
                 const activo = filtroEstado === tab.key;
                 return (
-                  <button
+                  <ChipButton
                     key={tab.key}
-                    type="button"
                     onClick={() =>
                       setFiltroEstado(tab.key === "DESCUENTOS" && activo ? "TODOS" : tab.key)
                     }
-                    aria-pressed={activo}
-                    className={`h-8 rounded-lg border px-2.5 text-[13px] transition-colors cursor-pointer ${
-                      activo
-                        ? "border-border bg-muted text-foreground font-medium"
-                        : "border-transparent text-neutral-soft-foreground hover:bg-muted/60"
-                    }`}
+                    pressed={activo}
+                    count={tab.count}
                     data-testid={tab.testId}
                     suppressHydrationWarning
                   >
-                    {tab.label} <span className="text-subtle-foreground tabular-nums">{tab.count}</span>
-                  </button>
+                    {tab.label}
+                  </ChipButton>
                 );
               })}
             </div>
           </div>
-        <DataTable
-          columns={columns}
-          data={cobrosOrdenados}
-          pageSize={15}
-          showPagination={true}
-          containerClassName="border-0 shadow-none rounded-none"
-          headerRowClassName="border-b border-border text-[13px] font-medium text-muted-foreground"
-          tableTestId="cobros-table"
-          rowTestId="cobro-row"
-          emptyTitle="No se encontraron cobros"
-          emptyDescription={
-            busqueda
-              ? `No hay coincidencias para "${busqueda}".`
-              : "No hay cuotas registradas bajo este filtro."
-          }
-        />
-        </div>
+          <DataTable
+            columns={columns}
+            data={cobrosOrdenados}
+            pageSize={15}
+            showPagination={true}
+            embedded
+            tableTestId="cobros-table"
+            rowTestId="cobro-row"
+            emptyTitle="No se encontraron cobros"
+            emptyDescription={
+              busqueda
+                ? `No hay coincidencias para "${busqueda}".`
+                : "No hay cuotas registradas bajo este filtro."
+            }
+          />
+        </Card>
       )}
 
-      {/* SHEET LATERAL: REGISTRAR PAGO (GOZS-398) */}
+      {/* PANEL LATERAL: REGISTRAR PAGO (GOZS-398) */}
       <Sheet open={sheetPagoAbierto} onOpenChange={handleSheetPagoOpenChange}>
         <SheetContent
           side="right"
-          className="w-full sm:max-w-md overflow-y-auto"
           data-testid="registrar-pago-dialog"
           aria-labelledby="registrar-pago-titulo"
         >
           {cobroSeleccionado && (
             <form onSubmit={handleConfirmarPago} className="space-y-4" data-testid="sheet-registrar-pago-form" noValidate>
               <SheetHeader>
-                <SheetTitle id="registrar-pago-titulo" className="text-lg font-black text-foreground">
+                <SheetTitle id="registrar-pago-titulo">
                   Registrar Pago de Cuota
                 </SheetTitle>
-                <SheetDescription className="text-xs text-muted-foreground">
+                <SheetDescription className="s-t-sec">
                   Formulario lateral para registrar cobro y actualizar estado y métricas.
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="rounded-xl bg-secondary/40 border border-border/60 p-3 text-xs space-y-1" data-testid="pago-alumno-resumen">
-                <p>
-                  <span className="font-bold">Alumno:</span> {cobroSeleccionado.alumnoNombre}
+              <div className="s-bloque space-y-1" data-testid="pago-alumno-resumen">
+                <p className="s-t-body text-foreground">
+                  <span className="s-t-sec text-muted-foreground">Alumno:</span>{" "}
+                  <span className="s-t-strong">{cobroSeleccionado.alumnoNombre}</span>
                 </p>
-                <p>
-                  <span className="font-bold">Servicio:</span> {cobroSeleccionado.servicioNombre}
+                <p className="s-t-body text-foreground">
+                  <span className="s-t-sec text-muted-foreground">Servicio:</span>{" "}
+                  <span className="s-t-strong">{cobroSeleccionado.servicioNombre}</span>
                 </p>
-                <p className="text-muted-foreground">
+                <p className="s-t-sec text-muted-foreground">
                   Ciclo anclado al día {cobroSeleccionado.diaVencimiento} de cada mes.
                 </p>
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="input-pago-monto" className="block text-sm font-semibold">
-                  Monto a abonar ($ ARS) <span className="text-destructive">*</span>
-                </label>
-                <input
-                  id="input-pago-monto"
-                  type="number"
-                  required
-                  min="1"
-                  step="100"
-                  value={pagoMonto}
-                  onChange={(e) => setPagoMonto(e.target.value === "" ? "" : Number(e.target.value))}
-                  aria-invalid={pagoMonto === "" || Number(pagoMonto) <= 0}
-                  aria-describedby={
-                    pagoMonto === "" || Number(pagoMonto) <= 0 ? "error-pago-monto" : undefined
-                  }
-                  className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-bold tabular-nums"
-                  data-testid="input-pago-monto"
-                  autoFocus
-                />
-                {(pagoMonto === "" || Number(pagoMonto) <= 0) && (
-                  <p
-                    id="error-pago-monto"
-                    role="alert"
-                    aria-live="polite"
-                    className="text-xs font-semibold text-destructive mt-1 flex items-center gap-1"
-                    data-testid="error-pago-monto"
-                  >
-                    <span>⚠️</span>
-                    <span>El monto debe ser mayor a 0</span>
-                  </p>
+              <Field label="Monto a abonar ($ ARS)" htmlFor="input-pago-monto" required>
+                {() => (
+                  <>
+                    <Input
+                      id="input-pago-monto"
+                      type="number"
+                      variant="numeric"
+                      required
+                      min="1"
+                      step="100"
+                      value={pagoMonto}
+                      onChange={(e) => setPagoMonto(e.target.value === "" ? "" : Number(e.target.value))}
+                      invalid={pagoMonto === "" || Number(pagoMonto) <= 0}
+                      aria-invalid={pagoMonto === "" || Number(pagoMonto) <= 0}
+                      aria-describedby={
+                        pagoMonto === "" || Number(pagoMonto) <= 0 ? "error-pago-monto" : undefined
+                      }
+                      data-testid="input-pago-monto"
+                      autoFocus
+                    />
+                    {(pagoMonto === "" || Number(pagoMonto) <= 0) && (
+                      <p
+                        id="error-pago-monto"
+                        role="alert"
+                        aria-live="polite"
+                        className="s-field__error"
+                        data-testid="error-pago-monto"
+                      >
+                        <AlertCircle className="s-ic s-ic-16" />
+                        <span>El monto debe ser mayor a 0</span>
+                      </p>
+                    )}
+                  </>
                 )}
-              </div>
+              </Field>
 
               {Number(pagoMonto) > 0 &&
                 Number(pagoMonto) < (cobroSeleccionado.montoLista ?? cobroSeleccionado.monto) && (
-                  <div
-                    className="rounded-xl bg-amber-500/15 border border-amber-500/30 p-2.5 text-xs text-amber-800 dark:text-amber-200 space-y-1"
+                  <Alert
+                    variant="default"
+                    role="status"
+                    icon={<Tag className="s-ic s-ic-16" />}
                     data-testid="aviso-descuento-detectado"
                   >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-amber-500 text-black font-black text-[10px]">
-                        N
-                      </span>
-                      <span>
-                        Descuento detectado: -{formatearDinero((cobroSeleccionado.montoLista ?? cobroSeleccionado.monto) - Number(pagoMonto))}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="s-aviso__titulo">
+                      Descuento detectado: -{formatearDinero((cobroSeleccionado.montoLista ?? cobroSeleccionado.monto) - Number(pagoMonto))}
+                    </p>
+                    <p className="s-aviso__desc">
                       El monto a abonar es menor al precio de lista ({formatearDinero(cobroSeleccionado.montoLista ?? cobroSeleccionado.monto)}). Se registrará con indicador &apos;N&apos; y la nota en el listado.
                     </p>
-                  </div>
+                  </Alert>
                 )}
 
-              <div className="space-y-1.5">
-                <span className="block text-sm font-semibold">
-                  Medio de Pago <span className="text-destructive">*</span>
+              <div className="s-field">
+                <span className="s-field__rotulo" id="pago-medio-rotulo">
+                  Medio de Pago{" "}
+                  <span className="s-field__req" aria-hidden="true" />
                 </span>
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Medio de Pago">
-                  <button
-                    type="button"
-                    role="radio"
+                <OptionCardGroup columns={2} aria-labelledby="pago-medio-rotulo">
+                  <OptionCard
+                    name="pago-medio"
+                    checked={pagoMedio === "TRANSFERENCIA"}
                     aria-checked={pagoMedio === "TRANSFERENCIA"}
-                    onClick={() => setPagoMedio(pagoMedio === "TRANSFERENCIA" ? "" : "TRANSFERENCIA")}
-                    className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                      pagoMedio === "TRANSFERENCIA"
-                        ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                        : "border-border/80 hover:bg-secondary/40"
-                    }`}
+                    onChange={() => setPagoMedio("TRANSFERENCIA")}
+                    onClick={() => {
+                      if (pagoMedio === "TRANSFERENCIA") setPagoMedio("");
+                    }}
                     data-testid="medio-transferencia-btn"
-                  >
-                    <p className="text-xs font-bold text-foreground">Transferencia</p>
-                    <p className="text-[10px] text-muted-foreground">CBU / Alias / MP</p>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="radio"
+                    title="Transferencia"
+                    description="CBU / Alias / MP"
+                  />
+                  <OptionCard
+                    name="pago-medio"
+                    checked={pagoMedio === "EFECTIVO"}
                     aria-checked={pagoMedio === "EFECTIVO"}
-                    onClick={() => setPagoMedio(pagoMedio === "EFECTIVO" ? "" : "EFECTIVO")}
-                    className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                      pagoMedio === "EFECTIVO"
-                        ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                        : "border-border/80 hover:bg-secondary/40"
-                    }`}
+                    onChange={() => setPagoMedio("EFECTIVO")}
+                    onClick={() => {
+                      if (pagoMedio === "EFECTIVO") setPagoMedio("");
+                    }}
                     data-testid="medio-efectivo-btn"
-                  >
-                    <p className="text-xs font-bold text-foreground">Efectivo</p>
-                    <p className="text-[10px] text-muted-foreground">En gimnasio</p>
-                  </button>
-                </div>
+                    title="Efectivo"
+                    description="En gimnasio"
+                  />
+                </OptionCardGroup>
                 {!pagoMedio && (
                   <p
                     id="error-pago-medio"
                     role="alert"
                     aria-live="polite"
-                    className="text-xs font-semibold text-destructive mt-1 flex items-center gap-1"
+                    className="s-field__error"
                     data-testid="error-pago-medio"
                   >
-                    <span>⚠️</span>
+                    <AlertCircle className="s-ic s-ic-16" />
                     <span>Debe seleccionar un método de pago</span>
                   </p>
                 )}
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="input-pago-fecha" className="block text-sm font-semibold">
-                  Fecha de cobro <span className="text-destructive">*</span>
-                </label>
-                <input
-                  id="input-pago-fecha"
-                  type="date"
-                  required
-                  value={pagoFecha}
-                  onChange={(e) => setPagoFecha(e.target.value)}
-                  aria-invalid={!pagoFecha}
-                  aria-describedby={!pagoFecha ? "error-pago-fecha" : undefined}
-                  className="w-full rounded-xl border border-border bg-background p-2.5 text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  data-testid="input-pago-fecha"
-                />
-                {!pagoFecha && (
-                  <p
-                    id="error-pago-fecha"
-                    role="alert"
-                    aria-live="polite"
-                    className="text-xs font-semibold text-destructive mt-1 flex items-center gap-1"
-                    data-testid="error-pago-fecha"
-                  >
-                    <span>⚠️</span>
-                    <span>Debe seleccionar la fecha de cobro</span>
-                  </p>
+              <Field label="Fecha de cobro" htmlFor="input-pago-fecha" required>
+                {() => (
+                  <>
+                    <Input
+                      id="input-pago-fecha"
+                      type="date"
+                      required
+                      value={pagoFecha}
+                      onChange={(e) => setPagoFecha(e.target.value)}
+                      invalid={!pagoFecha}
+                      aria-invalid={!pagoFecha}
+                      aria-describedby={!pagoFecha ? "error-pago-fecha" : undefined}
+                      data-testid="input-pago-fecha"
+                    />
+                    {!pagoFecha && (
+                      <p
+                        id="error-pago-fecha"
+                        role="alert"
+                        aria-live="polite"
+                        className="s-field__error"
+                        data-testid="error-pago-fecha"
+                      >
+                        <AlertCircle className="s-ic s-ic-16" />
+                        <span>Debe seleccionar la fecha de cobro</span>
+                      </p>
+                    )}
+                  </>
                 )}
-              </div>
+              </Field>
 
-              <label className="block space-y-1.5 text-xs font-semibold text-muted-foreground">
-                Notas / Referencia interna (opcional)
-                <input
+              <Field label="Notas / Referencia interna" optional>
+                <Input
                   type="text"
                   value={pagoNotas}
                   onChange={(e) => setPagoNotas(e.target.value)}
                   placeholder="Ej.: Banco Galicia, comprobante #84912"
-                  className="w-full rounded-xl border border-border bg-background p-2.5 text-xs font-normal text-foreground"
                   data-testid="input-pago-notas"
                 />
-              </label>
+              </Field>
 
-              <p className="text-[11px] text-muted-foreground italic">
-                ℹ️ Al confirmar, el entrenador valida manualmente el pago. Se renovará la
-                cuota conservando el día {cobroSeleccionado.diaVencimiento} de corte.
+              <p className="s-t-sec text-subtle-foreground flex items-start gap-2">
+                <Info className="s-ic s-ic-16 shrink-0" />
+                <span>
+                  Al confirmar, el entrenador valida manualmente el pago. Se renovará la
+                  cuota conservando el día {cobroSeleccionado.diaVencimiento} de corte.
+                </span>
               </p>
 
-              <SheetFooter className="flex justify-end gap-2 pt-2 border-t border-border/40">
+              <SheetFooter className="border-border">
                 <Button
                   variant="ghost"
                   type="button"
@@ -1518,6 +1599,7 @@ export function CobrosPanel({
                 </Button>
                 <Button
                   type="submit"
+                  loading={accionEnCurso === cobroSeleccionado.contratacionId}
                   disabled={
                     pagoMonto === "" ||
                     Number(pagoMonto) <= 0 ||
@@ -1536,769 +1618,678 @@ export function CobrosPanel({
       </Sheet>
 
       {/* DIÁLOGO: COMPROBANTE / RECIBO INTERNO (NO FISCAL) */}
-      <dialog
-        ref={reciboDialogRef}
-        className="m-auto w-[min(92vw,30rem)] rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60 shadow-xl"
-        aria-labelledby="recibo-titulo"
-        data-testid="comprobante-dialog"
-      >
-        {comprobanteActivo && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                  GOZSter Studio
-                </span>
-                <h2 id="recibo-titulo" className="text-lg font-black tracking-tight">
-                  Recibo Interno de Pago
-                </h2>
-              </div>
-              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                Confirmado
-              </span>
-            </div>
-
-            <div className="rounded-xl bg-secondary/30 border border-border/60 p-4 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">N° Recibo:</span>
-                <span className="font-mono font-bold">{comprobanteActivo.reciboNumero}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Alumno:</span>
-                <span className="font-bold">{comprobanteActivo.alumnoNombre}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Servicio / Membresía:</span>
-                <span className="font-semibold">{comprobanteActivo.servicio}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Medio de Pago:</span>
-                <span className="font-bold">{comprobanteActivo.medioPago}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Fecha y Hora:</span>
-                <span className="tabular-nums">
-                  {formatearFechaHoraPagoAr(comprobanteActivo.fechaPago)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Confirmado por:</span>
-                <span className="font-semibold">{comprobanteActivo.confirmadoPor}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Próximo Vencimiento:</span>
-                <span className="font-bold tabular-nums">
-                  {formatearFecha(comprobanteActivo.proximoVencimiento)}
-                </span>
-              </div>
-              {comprobanteActivo.montoLista && comprobanteActivo.montoLista > comprobanteActivo.monto && (
-                <div className="flex justify-between border-t border-border/40 pt-2 text-[11px]">
-                  <span className="text-muted-foreground">Precio de lista:</span>
-                  <span className="line-through tabular-nums">{formatearDinero(comprobanteActivo.montoLista)}</span>
+      <Dialog open={reciboAbierto} onOpenChange={cambiarRecibo}>
+        <DialogContent
+          forceMount
+          layout="sections"
+          size="md"
+          fullOnMobile
+          aria-labelledby="recibo-titulo"
+          data-testid="comprobante-dialog"
+        >
+          {comprobanteActivo && (
+            <>
+              <DialogHeader>
+                <span className="s-t-label text-subtle-foreground">GOZSter Studio</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle id="recibo-titulo">Recibo Interno de Pago</DialogTitle>
+                  <StatusBadge variant="success" size="sm" icon={<Check className="s-ic s-ic-16" />}>
+                    Confirmado
+                  </StatusBadge>
                 </div>
-              )}
-              {comprobanteActivo.descuento && comprobanteActivo.descuento > 0 && (
-                <div className="flex justify-between text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
-                  <span>Descuento aplicado:</span>
-                  <span className="tabular-nums">-{formatearDinero(comprobanteActivo.descuento)}</span>
+              </DialogHeader>
+
+              <DialogBody className="space-y-4">
+                <div className="s-bloque">
+                  <DescriptionList>
+                    <DescriptionItem label="N° Recibo:" numeric>
+                      {comprobanteActivo.reciboNumero}
+                    </DescriptionItem>
+                    <DescriptionItem label="Alumno:">{comprobanteActivo.alumnoNombre}</DescriptionItem>
+                    <DescriptionItem label="Servicio / Membresía:">{comprobanteActivo.servicio}</DescriptionItem>
+                    <DescriptionItem label="Medio de Pago:">{comprobanteActivo.medioPago}</DescriptionItem>
+                    <DescriptionItem label="Fecha y Hora:" numeric>
+                      {formatearFechaHoraPagoAr(comprobanteActivo.fechaPago)}
+                    </DescriptionItem>
+                    <DescriptionItem label="Confirmado por:">{comprobanteActivo.confirmadoPor}</DescriptionItem>
+                    <DescriptionItem label="Próximo Vencimiento:" numeric>
+                      {formatearFecha(comprobanteActivo.proximoVencimiento)}
+                    </DescriptionItem>
+                    {reciboTieneDescuento && (
+                      <DescriptionItem label="Precio de lista:" numeric struck>
+                        {formatearDinero(comprobanteActivo.montoLista ?? comprobanteActivo.monto)}
+                      </DescriptionItem>
+                    )}
+                    {comprobanteActivo.descuento && comprobanteActivo.descuento > 0 && (
+                      <DescriptionItem label="Descuento aplicado:" numeric>
+                        -{formatearDinero(comprobanteActivo.descuento)}
+                      </DescriptionItem>
+                    )}
+                    {comprobanteActivo.notas && (
+                      <DescriptionItem label="Notas:">{comprobanteActivo.notas}</DescriptionItem>
+                    )}
+                  </DescriptionList>
                 </div>
-              )}
-              {comprobanteActivo.notas && (
-                <div className="flex justify-between border-t border-border/40 pt-2 text-[11px]">
-                  <span className="text-muted-foreground">Notas:</span>
-                  <span className="italic">{comprobanteActivo.notas}</span>
-                </div>
-              )}
-            </div>
 
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 flex items-center justify-between">
-              <span className="text-xs font-bold">Total Abonado:</span>
-              <span className="text-xl font-black text-primary tabular-nums">
-                {formatearDinero(comprobanteActivo.monto)}
-              </span>
-            </div>
+                <DescriptionTotal label="Total Abonado:">
+                  {formatearDinero(comprobanteActivo.monto)}
+                </DescriptionTotal>
 
-            <p className="text-[10px] text-muted-foreground text-center">
-              * Documento interno de control administrativo. No tiene validez fiscal.
-            </p>
+                <p className="s-t-sec text-subtle-foreground text-center">
+                  * Documento interno de control administrativo. No tiene validez fiscal.
+                </p>
+              </DialogBody>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined") window.print();
-                }}
-              >
-                Imprimir recibo
-              </Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  setComprobanteActivo(null);
-                  reciboDialogRef.current?.close();
-                }}
-              >
-                Cerrar
-              </Button>
-            </div>
-          </div>
-        )}
-      </dialog>
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") window.print();
+                  }}
+                >
+                  Imprimir recibo
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => cambiarRecibo(false)}
+                >
+                  Cerrar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* DIÁLOGO: GESTIÓN DE PLANES */}
-      <dialog
-        ref={planesDialogRef}
-        className="m-auto w-[min(94vw,52rem)] rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60 shadow-2xl"
-        aria-labelledby="gestion-planes-titulo"
-        data-testid="gestion-planes-dialog"
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
-            <div>
-              <h2 id="gestion-planes-titulo" className="text-xl font-black">
-                Planes de Membresía &amp; Precios
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Configuración de aranceles por actividad (Funcional, Boxeo, Rutinas) y períodos (Mensual, Trimestral, Semestral, Anual).
-              </p>
+      <Dialog open={planesAbierto} onOpenChange={cambiarPlanes}>
+        <DialogContent
+          forceMount
+          layout="sections"
+          size="xl"
+          fullOnMobile
+          aria-labelledby="gestion-planes-titulo"
+          data-testid="gestion-planes-dialog"
+        >
+          <DialogHeader>
+            <DialogTitle id="gestion-planes-titulo">Planes de Membresía &amp; Precios</DialogTitle>
+            <DialogDescription className="s-t-sec">
+              Configuración de aranceles por actividad (Funcional, Boxeo, Rutinas) y períodos (Mensual, Trimestral, Semestral, Anual).
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogBody className="space-y-4">
+            <div className="flex justify-end">
+              <Button type="button" onClick={abrirModalCrearPlan} data-testid="btn-crear-plan">
+                <Plus className="s-ic s-ic-16" />
+                Crear Nuevo Plan
+              </Button>
             </div>
-            <Button
-              type="button"
-              onClick={abrirModalCrearPlan}
-              data-testid="btn-crear-plan"
-              className="min-h-[44px] gap-1.5 font-bold bg-primary text-primary-foreground shadow-xs"
+
+            {/* Aviso regla vigencia futura */}
+            <Alert
+              variant="warning"
+              role="note"
+              icon={<AlertTriangle className="s-ic s-ic-16" />}
+              data-testid="aviso-vigencia-futura-banner"
             >
-              <span>➕</span> Crear Nuevo Plan
-            </Button>
-          </div>
+              <p className="s-aviso__titulo">Regla de vigencia futura</p>
+              <p className="s-aviso__desc">{AVISO_VIGENCIA_FUTURA}</p>
+            </Alert>
 
-          {/* Aviso regla vigencia futura */}
-          <div
-            className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-1"
-            data-testid="aviso-vigencia-futura-banner"
-          >
-            <p className="font-bold flex items-center gap-1.5">
-              <span>⚠️</span> Regla de vigencia futura
-            </p>
-            <p>
-              {AVISO_VIGENCIA_FUTURA}
-            </p>
-          </div>
-
-          {/* Tabla de planes */}
-          <div className="max-h-[50vh] overflow-y-auto rounded-xl border border-border/70">
-            <table className="w-full text-left text-xs" data-testid="planes-table">
-              <thead className="sticky top-0 bg-secondary/80 backdrop-blur-xs text-muted-foreground font-semibold border-b border-border/60">
-                <tr>
-                  <th className="p-3">Plan</th>
-                  <th className="p-3">Actividad</th>
-                  <th className="p-3">Duración</th>
-                  <th className="p-3">Límite</th>
-                  <th className="p-3">Precio Vigente</th>
-                  <th className="p-3">Vigencia</th>
-                  <th className="p-3 text-right">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40">
-                {planesActivos.map((p) => (
-                  <tr key={p.id} className="hover:bg-muted/40 transition-colors" data-testid={`plan-row-${p.id}`}>
-                    <td className="p-3 font-bold text-foreground">
-                      <div>{p.nombre}</div>
-                      {p.notas && (
-                        <div className="text-[11px] text-muted-foreground font-normal italic mt-0.5">
-                          📝 {p.notas}
+            {/* Tabla de planes */}
+            <Card className="overflow-hidden">
+              <Table compact stacked embedded data-testid="planes-table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Plan</TableHead>
+                    <TableHead>Actividad</TableHead>
+                    <TableHead>Duración</TableHead>
+                    <TableHead>Límite</TableHead>
+                    <TableHead>Precio Vigente</TableHead>
+                    <TableHead>Vigencia</TableHead>
+                    <TableHead className="text-right">Acción</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {planesActivos.map((p) => (
+                    <TableRow key={p.id} data-testid={`plan-row-${p.id}`}>
+                      <TableCell className="s-tabla__principal">
+                        <div className="s-t-strong text-foreground">{p.nombre}</div>
+                        {p.notas && (
+                          <div className="s-t-sec text-muted-foreground flex items-center gap-1">
+                            <FileText className="s-ic s-ic-16 shrink-0" />
+                            <span>{p.notas}</span>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell data-rot="Actividad">
+                        <Badge variant="neutral">{formatearActividadPlan(p.actividad_tipo)}</Badge>
+                      </TableCell>
+                      <TableCell data-rot="Duración">
+                        <Badge variant="outline">{formatearDuracionPlan(p.duracion_meses)}</Badge>
+                      </TableCell>
+                      <TableCell data-rot="Límite" className="s-t-body text-muted-foreground">
+                        {p.limite_semanal ? `${p.limite_semanal}x/sem` : "Pase Libre"}
+                      </TableCell>
+                      <TableCell data-rot="Precio Vigente" className="s-t-num text-foreground">
+                        {formatearDinero(p.precio)}
+                      </TableCell>
+                      <TableCell data-rot="Vigencia" className="s-t-body text-muted-foreground">
+                        {p.vigente_desde ? `Desde ${formatearFecha(p.vigente_desde)}` : "Actual"}
+                      </TableCell>
+                      <TableCell className="s-tabla__accion text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => abrirModalEditarPlan(p)}
+                            data-testid={`btn-editar-plan-${p.id}`}
+                          >
+                            Modificar
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive-soft"
+                            onClick={() => abrirModalEliminarPlan(p)}
+                            data-testid={`btn-eliminar-plan-${p.id}`}
+                          >
+                            Eliminar
+                          </Button>
                         </div>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      <span className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground">
-                        {formatearActividadPlan(p.actividad_tipo)}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <span className="rounded-md bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-bold">
-                        {formatearDuracionPlan(p.duracion_meses)}
-                      </span>
-                    </td>
-                    <td className="p-3 text-muted-foreground">
-                      {p.limite_semanal ? `${p.limite_semanal}x/sem` : "Pase Libre"}
-                    </td>
-                    <td className="p-3 font-black text-foreground tabular-nums">
-                      {formatearDinero(p.precio)}
-                    </td>
-                    <td className="p-3 text-muted-foreground">
-                      {p.vigente_desde ? `Desde ${formatearFecha(p.vigente_desde)}` : "Actual"}
-                    </td>
-                    <td className="p-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => abrirModalEditarPlan(p)}
-                          data-testid={`btn-editar-plan-${p.id}`}
-                          className="min-h-[36px] px-2.5 text-xs font-semibold hover:border-primary"
-                        >
-                          Modificar
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => abrirModalEliminarPlan(p)}
-                          data-testid={`btn-eliminar-plan-${p.id}`}
-                          className="min-h-[36px] px-2.5 text-xs font-semibold text-danger-soft-foreground border-danger-soft-border hover:bg-danger-soft hover:text-danger-soft-foreground rounded-lg"
-                        >
-                          Eliminar
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+          </DialogBody>
 
-          <div className="flex justify-end pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => planesDialogRef.current?.close()}
-              className="min-h-[44px]"
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => cambiarPlanes(false)}>
               Cerrar
             </Button>
-          </div>
-        </div>
-      </dialog>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* DIÁLOGO: CREAR O MODIFICAR PLAN */}
-      <dialog
-        ref={planFormDialogRef}
-        className="m-auto w-[min(92vw,30rem)] rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60 shadow-2xl"
-        aria-labelledby="plan-form-titulo"
-        data-testid="plan-form-dialog"
-      >
-        <form onSubmit={handleGuardarPlan} className="space-y-4">
-          <h2 id="plan-form-titulo" className="text-lg font-black">
-            {planEnEdicion ? `Modificar Plan: ${planEnEdicion.nombre}` : "Crear Nuevo Plan de Membresía"}
-          </h2>
+      <Dialog open={planFormAbierto} onOpenChange={cambiarPlanForm}>
+        <DialogContent
+          forceMount
+          layout="sections"
+          size="md"
+          fullOnMobile
+          aria-labelledby="plan-form-titulo"
+          data-testid="plan-form-dialog"
+        >
+          <DialogHeader>
+            <DialogTitle id="plan-form-titulo">
+              {planEnEdicion ? `Modificar Plan: ${planEnEdicion.nombre}` : "Crear Nuevo Plan de Membresía"}
+            </DialogTitle>
+          </DialogHeader>
 
-          {/* Cartel de aviso de vigencia futura */}
-          <div
-            className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-1"
-            data-testid="aviso-vigencia-futura"
-          >
-            <p className="font-bold flex items-center gap-1.5">
-              <span>⚠️</span> Regla de vigencia futura
-            </p>
-            <p>
-              El nuevo precio solo se aplicará a cuotas generadas a partir de la fecha de vigencia. <strong>No altera pagos ya cobrados ni cuotas vencidas.</strong>
-            </p>
-          </div>
-
-          {/* Nombre */}
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Nombre del Plan
-            <input
-              type="text"
-              required
-              value={planNombre}
-              onChange={(e) => setPlanNombre(e.target.value)}
-              placeholder="Ej: Funcional Trimestral, Boxeo 3x, Rutinas Anual"
-              className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="input-plan-nombre"
-            />
-          </label>
-
-          {/* Actividad / Disciplina */}
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Actividad / Disciplina
-            <select
-              value={planActividad}
-              onChange={(e) => {
-                const act = e.target.value as ActividadPlanOpcion;
-                setPlanActividad(act);
-                if (act === "RUTINAS") {
-                  setPlanLimiteSemanal(null);
-                }
-              }}
-              className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="select-plan-actividad"
-            >
-              <option value="FUNCIONAL">Funcional</option>
-              <option value="BOXEO">Boxeo</option>
-              <option value="RUTINAS">Rutinas Online (Asesoría)</option>
-              <option value="FUNCIONAL_BOXEO">Funcional + Boxeo (Pase Libre 2 actividades)</option>
-            </select>
-          </label>
-
-          {/* Duración (Mensual, Trimestral, Semestral, Anual) */}
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Duración del Plan
-            <select
-              value={planDuracion}
-              onChange={(e) => setPlanDuracion(Number(e.target.value) as 1 | 3 | 6 | 12)}
-              className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="select-plan-duracion"
-            >
-              <option value={1}>Mensual (1 mes)</option>
-              <option value={3}>Trimestral (3 meses)</option>
-              <option value={6}>Semestral (6 meses)</option>
-              <option value={12}>Anual (12 meses)</option>
-            </select>
-          </label>
-
-          {/* Límite semanal de clases */}
-          {planActividad === "RUTINAS" ? (
-            <div className="space-y-1.5 text-sm font-semibold text-muted-foreground" data-testid="limite-semanal-no-aplica">
-              <span>Límite Semanal de Clases</span>
-              <div className="w-full rounded-xl border border-dashed border-border bg-muted/40 p-2.5 text-sm font-medium text-muted-foreground flex items-center justify-between">
-                <span>No aplica (Rutinas Online / Asesoría)</span>
-                <span className="text-[11px] bg-secondary px-2 py-0.5 rounded text-foreground font-bold">100% Online</span>
-              </div>
-            </div>
-          ) : (
-            <label className="block space-y-1.5 text-sm font-semibold">
-              Límite Semanal de Clases
-              <select
-                value={planLimiteSemanal === null ? "LIBRE" : String(planLimiteSemanal)}
-                onChange={(e) => setPlanLimiteSemanal(e.target.value === "LIBRE" ? null : Number(e.target.value))}
-                className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-                data-testid="select-plan-limite"
+          <form onSubmit={handleGuardarPlan} className="contents">
+            <DialogBody className="space-y-4">
+              {/* Cartel de aviso de vigencia futura */}
+              <Alert
+                variant="warning"
+                role="note"
+                icon={<AlertTriangle className="s-ic s-ic-16" />}
+                data-testid="aviso-vigencia-futura"
               >
-                <option value="LIBRE">Pase Libre (sin límite semanal)</option>
-                <option value="1">1 vez por semana</option>
-                <option value="2">2 veces por semana</option>
-                <option value="3">3 veces por semana</option>
-                <option value="4">4 veces por semana</option>
-                <option value="5">5 veces por semana</option>
-              </select>
-            </label>
-          )}
+                <p className="s-aviso__titulo">Regla de vigencia futura</p>
+                <p className="s-aviso__desc">
+                  El nuevo precio solo se aplicará a cuotas generadas a partir de la fecha de vigencia. <strong>No altera pagos ya cobrados ni cuotas vencidas.</strong>
+                </p>
+              </Alert>
 
-          {/* Precio */}
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Precio de Lista ($ ARS)
-            <input
-              type="number"
-              required
-              min="0"
-              step="any"
-              value={planPrecio}
-              onChange={(e) => setPlanPrecio(Number(e.target.value))}
-              className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-bold tabular-nums focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="input-plan-precio"
-            />
-            <span className="block text-[11px] text-muted-foreground">
-              Permite $0 para planes corporativos CORPO, becas o convenios.
-            </span>
-          </label>
+              {/* Nombre */}
+              <Field label="Nombre del Plan">
+                <Input
+                  type="text"
+                  required
+                  value={planNombre}
+                  onChange={(e) => setPlanNombre(e.target.value)}
+                  placeholder="Ej: Funcional Trimestral, Boxeo 3x, Rutinas Anual"
+                  data-testid="input-plan-nombre"
+                />
+              </Field>
 
-          {/* Notas / Observaciones opcionales */}
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Notas / Observaciones (opcional)
-            <textarea
-              rows={2}
-              value={planNotas}
-              onChange={(e) => setPlanNotas(e.target.value)}
-              placeholder="Ej: Convenio empresa Tech Corp, beca deportiva, acuerdo $0"
-              className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary resize-none"
-              data-testid="input-plan-notas"
-            />
-          </label>
+              {/* Actividad / Disciplina */}
+              <Field label="Actividad / Disciplina">
+                <Select
+                  value={planActividad}
+                  onChange={(e) => {
+                    const act = e.target.value as ActividadPlanOpcion;
+                    setPlanActividad(act);
+                    if (act === "RUTINAS") {
+                      setPlanLimiteSemanal(null);
+                    }
+                  }}
+                  data-testid="select-plan-actividad"
+                  options={[
+                    { value: "FUNCIONAL", label: "Funcional" },
+                    { value: "BOXEO", label: "Boxeo" },
+                    { value: "RUTINAS", label: "Rutinas Online (Asesoría)" },
+                    { value: "FUNCIONAL_BOXEO", label: "Funcional + Boxeo (Pase Libre 2 actividades)" },
+                  ]}
+                />
+              </Field>
 
-          {/* Fecha de vigencia futura */}
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Fecha de Vigencia Futura
-            <input
-              type="date"
-              required
-              min={fechaMinimaManana}
-              value={planFechaVigencia}
-              onChange={(e) => {
-                setPlanFechaVigencia(e.target.value);
-                setErrorFechaVigencia(null);
-              }}
-              className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-bold tabular-nums focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="input-plan-fecha-vigencia"
-            />
-            <span className="block text-[11px] text-muted-foreground">
-              Solo se aceptan fechas posteriores a hoy (mínimo: {formatearFecha(fechaMinimaManana)}).
-            </span>
-          </label>
+              {/* Duración (Mensual, Trimestral, Semestral, Anual) */}
+              <Field label="Duración del Plan">
+                <Select
+                  value={String(planDuracion)}
+                  onChange={(e) => setPlanDuracion(Number(e.target.value) as 1 | 3 | 6 | 12)}
+                  data-testid="select-plan-duracion"
+                  options={[
+                    { value: "1", label: "Mensual (1 mes)" },
+                    { value: "3", label: "Trimestral (3 meses)" },
+                    { value: "6", label: "Semestral (6 meses)" },
+                    { value: "12", label: "Anual (12 meses)" },
+                  ]}
+                />
+              </Field>
 
-          {errorFechaVigencia && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
-              data-testid="error-plan-fecha-vigencia"
-            >
-              {errorFechaVigencia}
-            </div>
-          )}
+              {/* Límite semanal de clases */}
+              {planActividad === "RUTINAS" ? (
+                <div className="s-field" data-testid="limite-semanal-no-aplica">
+                  <span className="s-field__rotulo">Límite Semanal de Clases</span>
+                  <div className="s-bloque flex items-center justify-between gap-2">
+                    <span className="s-t-body text-muted-foreground">No aplica (Rutinas Online / Asesoría)</span>
+                    <Badge variant="neutral">100% Online</Badge>
+                  </div>
+                </div>
+              ) : (
+                <Field label="Límite Semanal de Clases">
+                  <Select
+                    value={planLimiteSemanal === null ? "LIBRE" : String(planLimiteSemanal)}
+                    onChange={(e) => setPlanLimiteSemanal(e.target.value === "LIBRE" ? null : Number(e.target.value))}
+                    data-testid="select-plan-limite"
+                    options={[
+                      { value: "LIBRE", label: "Pase Libre (sin límite semanal)" },
+                      { value: "1", label: "1 vez por semana" },
+                      { value: "2", label: "2 veces por semana" },
+                      { value: "3", label: "3 veces por semana" },
+                      { value: "4", label: "4 veces por semana" },
+                      { value: "5", label: "5 veces por semana" },
+                    ]}
+                  />
+                </Field>
+              )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => planFormDialogRef.current?.close()}
-              data-testid="btn-cancelar-plan"
-              className="min-h-[44px]"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              data-testid="btn-guardar-plan"
-              className="min-h-[44px] font-bold bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Guardar Plan
-            </Button>
-          </div>
-        </form>
-      </dialog>
+              {/* Precio */}
+              <Field
+                label="Precio de Lista ($ ARS)"
+                help="Permite $0 para planes corporativos CORPO, becas o convenios."
+              >
+                <Input
+                  type="number"
+                  variant="numeric"
+                  required
+                  min="0"
+                  step="any"
+                  value={planPrecio}
+                  onChange={(e) => setPlanPrecio(Number(e.target.value))}
+                  data-testid="input-plan-precio"
+                />
+              </Field>
+
+              {/* Notas / Observaciones opcionales */}
+              <Field label="Notas / Observaciones (opcional)">
+                <Textarea
+                  rows={2}
+                  value={planNotas}
+                  onChange={(e) => setPlanNotas(e.target.value)}
+                  placeholder="Ej: Convenio empresa Tech Corp, beca deportiva, acuerdo $0"
+                  data-testid="input-plan-notas"
+                />
+              </Field>
+
+              {/* Fecha de vigencia futura */}
+              <Field
+                label="Fecha de Vigencia Futura"
+                help={`Solo se aceptan fechas posteriores a hoy (mínimo: ${formatearFecha(fechaMinimaManana)}).`}
+              >
+                <Input
+                  type="date"
+                  required
+                  min={fechaMinimaManana}
+                  value={planFechaVigencia}
+                  onChange={(e) => {
+                    setPlanFechaVigencia(e.target.value);
+                    setErrorFechaVigencia(null);
+                  }}
+                  data-testid="input-plan-fecha-vigencia"
+                />
+              </Field>
+
+              {errorFechaVigencia && (
+                <Alert
+                  variant="destructive"
+                  icon={<AlertCircle className="s-ic s-ic-16" />}
+                  data-testid="error-plan-fecha-vigencia"
+                >
+                  {errorFechaVigencia}
+                </Alert>
+              )}
+            </DialogBody>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => cambiarPlanForm(false)}
+                data-testid="btn-cancelar-plan"
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" data-testid="btn-guardar-plan">
+                Guardar Plan
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* DIÁLOGO: CONFIRMAR ELIMINACIÓN DE PLAN (GOZS-420) */}
-      <dialog
-        ref={eliminarPlanDialogRef}
-        className="m-auto w-[min(92vw,28rem)] rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60 shadow-2xl"
-        aria-labelledby="eliminar-plan-titulo"
-        aria-describedby="eliminar-plan-descripcion"
-        data-testid="dialog-eliminar-plan"
-      >
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 id="eliminar-plan-titulo" className="text-lg font-black text-foreground">
+      <Dialog open={eliminarPlanAbierto} onOpenChange={(abierto) => !abierto && cerrarModalEliminarPlan()}>
+        <DialogContent
+          forceMount
+          role="alertdialog"
+          layout="sections"
+          size="sm"
+          aria-labelledby="eliminar-plan-titulo"
+          aria-describedby="eliminar-plan-descripcion"
+          data-testid="dialog-eliminar-plan"
+        >
+          <DialogHeader>
+            <DialogTitle id="eliminar-plan-titulo">
               {planParaEliminar
                 ? `¿Estás seguro de eliminar el plan ${planParaEliminar.nombre}?`
                 : "¿Estás seguro de eliminar el plan?"}
-            </h2>
-            <p id="eliminar-plan-descripcion" className="text-xs text-muted-foreground">
+            </DialogTitle>
+            <DialogDescription id="eliminar-plan-descripcion">
               {planTieneAlumnosActivos
                 ? "Este plan no puede ser eliminado mientras tenga alumnos con contrataciones activas."
                 : "Esta acción desactivará el plan del catálogo y ya no estará disponible para nuevas asignaciones."}
-            </p>
-          </div>
+            </DialogDescription>
+          </DialogHeader>
 
-          {planTieneAlumnosActivos && (
-            <div
-              className="rounded-xl border border-danger-soft-border bg-danger-soft p-3 text-xs font-semibold text-danger-soft-foreground"
-              role="alert"
-              data-testid="alerta-plan-con-contrataciones"
-            >
-              ⚠️ No es posible eliminar el plan porque cuenta con alumnos con contrataciones activas.
-            </div>
+          {(planTieneAlumnosActivos || errorEliminarPlan) && (
+            <DialogBody className="space-y-3">
+              {planTieneAlumnosActivos && (
+                <Alert
+                  variant="destructive"
+                  icon={<AlertTriangle className="s-ic s-ic-16" />}
+                  data-testid="alerta-plan-con-contrataciones"
+                >
+                  No es posible eliminar el plan porque cuenta con alumnos con contrataciones activas.
+                </Alert>
+              )}
+
+              {errorEliminarPlan && (
+                <Alert
+                  variant="destructive"
+                  icon={<AlertTriangle className="s-ic s-ic-16" />}
+                  data-testid="alerta-error-eliminar-plan"
+                >
+                  {errorEliminarPlan}
+                </Alert>
+              )}
+            </DialogBody>
           )}
 
-          {errorEliminarPlan && (
-            <div
-              className="rounded-xl border border-danger-soft-border bg-danger-soft p-3 text-xs font-semibold text-danger-soft-foreground"
-              role="alert"
-              data-testid="alerta-error-eliminar-plan"
-            >
-              {errorEliminarPlan}
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
               onClick={cerrarModalEliminarPlan}
               data-testid="btn-cancelar-eliminar-plan"
-              className="min-h-[40px] rounded-lg"
             >
               Cancelar
             </Button>
             <Button
               type="button"
               variant="destructive"
+              loading={eliminandoPlan}
               disabled={planTieneAlumnosActivos || eliminandoPlan}
               onClick={handleConfirmarEliminarPlan}
               data-testid="btn-confirmar-eliminar-plan"
-              className="min-h-[40px] rounded-lg bg-danger-soft text-danger-soft-foreground border border-danger-soft-border hover:brightness-95 disabled:opacity-50"
             >
               {eliminandoPlan ? "Eliminando..." : "Eliminar"}
             </Button>
-          </div>
-        </div>
-      </dialog>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* DIÁLOGO: KPI ANUAL DE INGRESOS (Enero a Diciembre y desagregado por actividad) */}
-      <dialog
-        ref={kpiAnualDialogRef}
-        open={kpiAnualAbierto}
-        className="m-auto w-[min(96vw,56rem)] max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60 shadow-2xl"
-        aria-labelledby="kpi-anual-titulo"
-        data-testid="kpi-anual-dialog"
-      >
-        {kpiAnualAbierto && (
-          <div className="space-y-6" data-testid="kpi-anual-contenedor">
-            {/* Header del modal */}
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/60 pb-4">
-              <div>
+      <Dialog open={kpiAnualAbierto} onOpenChange={cambiarKpiAnual}>
+        <DialogContent
+          layout="sections"
+          size="lg"
+          fullOnMobile
+          aria-labelledby="kpi-anual-titulo"
+          data-testid="kpi-anual-dialog"
+          closeLabel="Cerrar KPI anual"
+          closeTestId="btn-cerrar-kpi-anual"
+        >
+          {kpiAnualAbierto && (
+            <>
+              <DialogHeader>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-black text-sm">
-                    $
-                  </span>
-                  <h2
-                    id="kpi-anual-titulo"
-                    className="text-xl font-black tracking-tight"
-                    data-testid="kpi-anual-titulo"
-                  >
+                  <DollarSign className="s-ic s-ic-24 text-muted-foreground shrink-0" />
+                  <DialogTitle id="kpi-anual-titulo" data-testid="kpi-anual-titulo">
                     KPI Ingresos Anuales ({kpiAnualResultado.anio})
-                  </h2>
+                  </DialogTitle>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <DialogDescription className="s-t-sec">
                   Ingresos cobrados de enero a diciembre y desagregado por actividad (funcional, boxeo, rutinas)
-                </p>
-              </div>
+                </DialogDescription>
+              </DialogHeader>
 
-              <div className="flex items-center gap-4">
-                <div className="text-right">
-                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                    Total Facturado
-                  </span>
-                  <span
-                    className="text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums"
-                    data-testid="kpi-anual-total"
-                  >
+              <DialogBody className="space-y-6" data-testid="kpi-anual-contenedor">
+                <div>
+                  <span className="s-t-label text-muted-foreground block">Total Facturado</span>
+                  <span className="s-t-metric text-foreground" data-testid="kpi-anual-total">
                     {formatearDinero(kpiAnualResultado.totalAnual)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setKpiAnualAbierto(false)}
-                  className="rounded-full p-2 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors cursor-pointer"
-                  data-testid="btn-cerrar-kpi-anual"
-                  aria-label="Cerrar KPI anual"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
 
-            {/* Selector de Filtro por Actividad */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-secondary/30 rounded-2xl p-3 border border-border/60">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-muted-foreground">
-                  Filtrar por actividad:
-                </span>
-                <div
-                  className="flex flex-wrap items-center gap-1.5"
-                  role="group"
-                  aria-label="Filtro de actividades anual"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarFiltroActividad("TODAS")}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                      filtroActividad === "TODAS"
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                    data-testid="filtro-actividad-todas"
-                  >
-                    Todas ({formatearDinero(kpiAnualResultado.totalAnual)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarFiltroActividad("FUNCIONAL")}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                      filtroActividad === "FUNCIONAL"
-                        ? "bg-emerald-600 text-white shadow-xs"
-                        : "bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                    data-testid="filtro-actividad-funcional"
-                  >
-                    Funcional ({formatearDinero(kpiAnualResultado.desagregadoAnual.funcional)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarFiltroActividad("BOXEO")}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                      filtroActividad === "BOXEO"
-                        ? "bg-amber-600 text-white shadow-xs"
-                        : "bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                    data-testid="filtro-actividad-boxeo"
-                  >
-                    <span data-testid="filtro-actividad-box" className="sr-only">Box</span>
-                    Boxeo ({formatearDinero(kpiAnualResultado.desagregadoAnual.boxeo)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCambiarFiltroActividad("RUTINAS")}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
-                      filtroActividad === "RUTINAS"
-                        ? "bg-sky-600 text-white shadow-xs"
-                        : "bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                    data-testid="filtro-actividad-rutinas"
-                  >
-                    <span data-testid="filtro-actividad-rutina" className="sr-only">Rutinas</span>
-                    Rutinas ({formatearDinero(kpiAnualResultado.desagregadoAnual.rutinas)})
-                  </button>
-                </div>
-              </div>
-
-              {/* Select nativo accesible sincronizado */}
-              <select
-                value={filtroActividad}
-                onChange={(e) => handleCambiarFiltroActividad(e.target.value as any)}
-                className="h-8 rounded-lg border border-border bg-background px-2 text-xs font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
-                data-testid="select-filtro-actividad"
-                aria-label="Seleccionar actividad"
-              >
-                <option value="TODAS">Todas las actividades</option>
-                <option value="FUNCIONAL">Funcional</option>
-                <option value="BOXEO">Boxeo</option>
-                <option value="RUTINAS">Rutinas online</option>
-              </select>
-            </div>
-
-            {/* Grilla de Enero a Diciembre (12 meses) */}
-            <div
-              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3"
-              data-testid="kpi-anual-meses"
-            >
-              {kpiAnualResultado.meses.map((mes) => {
-                const maxIngreso = Math.max(...kpiAnualResultado.meses.map((m) => m.ingresos), 1);
-                const porcentaje = Math.round((mes.ingresos / maxIngreso) * 100);
-
-                return (
-                  <div
-                    key={mes.mesNumero}
-                    className="rounded-2xl border border-border/70 bg-card/60 p-3 flex flex-col justify-between transition-all hover:border-primary/40 hover:bg-card shadow-2xs"
-                    data-testid={`kpi-mes-${mes.mesNumero}`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-muted-foreground font-semibold">
-                        <span className="font-bold text-foreground" data-testid={`kpi-mes-${mes.mesNombre.toLowerCase()}`}>
-                          {mes.mesNombre}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground uppercase" data-testid={`kpi-mes-${mes.mesClave}`}>
-                          {mes.mesCorto}
-                        </span>
-                      </div>
-                      <p
-                        className="mt-2 text-base font-black tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums"
-                        data-testid={`kpi-ingreso-${mes.mesClave}`}
-                      >
-                        {formatearDinero(mes.ingresos)}
-                      </p>
-                    </div>
-
-                    <div
-                      className="mt-3 space-y-1.5 pt-2 border-t border-border/40 text-[10px] text-muted-foreground"
-                      data-testid={`kpi-desagregado-${mes.mesClave}`}
-                    >
-                      <div className="flex justify-between items-center">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">Func:</span>
-                        <span className="tabular-nums font-semibold">
-                          {formatearDinero(mes.desagregado.funcional)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-amber-600 dark:text-amber-400 font-medium">Box:</span>
-                        <span className="tabular-nums font-semibold">
-                          {formatearDinero(mes.desagregado.boxeo)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-sky-600 dark:text-sky-400 font-medium">Rut:</span>
-                        <span className="tabular-nums font-semibold">
-                          {formatearDinero(mes.desagregado.rutinas)}
-                        </span>
-                      </div>
-
-                      {/* Mini barra de progreso relativa */}
-                      <div className="w-full bg-secondary rounded-full h-1 mt-1 overflow-hidden">
-                        <div
-                          className="bg-emerald-500 h-1 rounded-full transition-all"
-                          style={{ width: `${porcentaje}%` }}
-                        />
-                      </div>
-                    </div>
+                {/* Selector de Filtro por Actividad */}
+                <div className="s-bloque flex flex-wrap items-center gap-3">
+                  <span className="s-t-sec text-muted-foreground">Filtrar por actividad:</span>
+                  <div className="hidden sm:block max-w-full overflow-x-auto">
+                    <Segmented<ActividadKpi>
+                      aria-label="Filtro de actividades anual"
+                      value={filtroActividad}
+                      onChange={handleCambiarFiltroActividad}
+                      options={[
+                        {
+                          value: "TODAS",
+                          label: `Todas (${formatearDinero(kpiAnualResultado.totalAnual)})`,
+                          testId: "filtro-actividad-todas",
+                        },
+                        {
+                          value: "FUNCIONAL",
+                          icon: <span className="s-dot s-dot--funcional" aria-hidden="true" />,
+                          label: `Funcional (${formatearDinero(kpiAnualResultado.desagregadoAnual.funcional)})`,
+                          testId: "filtro-actividad-funcional",
+                        },
+                        {
+                          value: "BOXEO",
+                          icon: <span className="s-dot s-dot--boxeo" aria-hidden="true" />,
+                          label: (
+                            <>
+                              <span data-testid="filtro-actividad-box" className="sr-only">Box</span>
+                              Boxeo ({formatearDinero(kpiAnualResultado.desagregadoAnual.boxeo)})
+                            </>
+                          ),
+                          testId: "filtro-actividad-boxeo",
+                        },
+                        {
+                          value: "RUTINAS",
+                          icon: <span className="s-dot s-dot--rutinas" aria-hidden="true" />,
+                          label: (
+                            <>
+                              <span data-testid="filtro-actividad-rutina" className="sr-only">Rutinas</span>
+                              Rutinas ({formatearDinero(kpiAnualResultado.desagregadoAnual.rutinas)})
+                            </>
+                          ),
+                          testId: "filtro-actividad-rutinas",
+                        },
+                      ]}
+                    />
                   </div>
-                );
-              })}
-            </div>
 
-            {/* Desglose resumido por actividad al pie */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-              <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-3.5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block">
-                    Total Funcional
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    Clases presenciales
-                  </span>
+                  {/* Select nativo accesible sincronizado (celular) */}
+                  <div className="sm:hidden w-full">
+                    <Select
+                      size="sm"
+                      value={filtroActividad}
+                      onChange={(e) => handleCambiarFiltroActividad(e.target.value as ActividadKpi)}
+                      data-testid="select-filtro-actividad"
+                      aria-label="Seleccionar actividad"
+                      options={[
+                        { value: "TODAS", label: "Todas las actividades" },
+                        { value: "FUNCIONAL", label: "Funcional" },
+                        { value: "BOXEO", label: "Boxeo" },
+                        { value: "RUTINAS", label: "Rutinas online" },
+                      ]}
+                    />
+                  </div>
                 </div>
-                <span
-                  className="text-lg font-black text-emerald-700 dark:text-emerald-300 tabular-nums"
-                  data-testid="total-actividad-funcional"
-                >
-                  {formatearDinero(kpiAnualResultado.desagregadoAnual.funcional)}
-                </span>
-              </div>
 
-              <div className="rounded-2xl bg-amber-500/10 border border-amber-500/20 p-3.5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-amber-800 dark:text-amber-300 block">
-                    Total Boxeo
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    Clases presenciales
-                  </span>
+                {/* Grilla de Enero a Diciembre (12 meses) */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="kpi-anual-meses">
+                  {kpiAnualResultado.meses.map((mes) => {
+                    const maxIngreso = Math.max(...kpiAnualResultado.meses.map((m) => m.ingresos), 1);
+                    const porcentaje = Math.round((mes.ingresos / maxIngreso) * 100);
+
+                    return (
+                      <Card
+                        key={mes.mesNumero}
+                        className="s-card__cuerpo flex flex-col justify-between gap-3"
+                        data-testid={`kpi-mes-${mes.mesNumero}`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="s-t-strong text-foreground" data-testid={`kpi-mes-${mes.mesNombre.toLowerCase()}`}>
+                              {mes.mesNombre}
+                            </span>
+                            <span className="s-t-label text-subtle-foreground" data-testid={`kpi-mes-${mes.mesClave}`}>
+                              {mes.mesCorto}
+                            </span>
+                          </div>
+                          <p className="mt-2 s-t-num-lg text-foreground" data-testid={`kpi-ingreso-${mes.mesClave}`}>
+                            {formatearDinero(mes.ingresos)}
+                          </p>
+                        </div>
+
+                        <div className="space-y-1 pt-2 border-t border-border" data-testid={`kpi-desagregado-${mes.mesClave}`}>
+                          <div className="flex justify-between items-center gap-2 s-t-sec">
+                            <span className="flex items-center gap-1 text-muted-foreground">
+                              <span className="s-dot s-dot--funcional" aria-hidden="true" />
+                              Func:
+                            </span>
+                            <span className="tabular-nums text-foreground">
+                              {formatearDinero(mes.desagregado.funcional)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center gap-2 s-t-sec">
+                            <span className="flex items-center gap-1 text-muted-foreground">
+                              <span className="s-dot s-dot--boxeo" aria-hidden="true" />
+                              Box:
+                            </span>
+                            <span className="tabular-nums text-foreground">
+                              {formatearDinero(mes.desagregado.boxeo)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center gap-2 s-t-sec">
+                            <span className="flex items-center gap-1 text-muted-foreground">
+                              <span className="s-dot s-dot--rutinas" aria-hidden="true" />
+                              Rut:
+                            </span>
+                            <span className="tabular-nums text-foreground">
+                              {formatearDinero(mes.desagregado.rutinas)}
+                            </span>
+                          </div>
+
+                          {/* Mini barra de progreso relativa */}
+                          <Progress
+                            value={porcentaje}
+                            aria-label={`${mes.mesNombre}: ${porcentaje}% del mes de mayor ingreso`}
+                          />
+                        </div>
+                      </Card>
+                    );
+                  })}
                 </div>
-                <span
-                  className="text-lg font-black text-amber-700 dark:text-amber-300 tabular-nums"
-                  data-testid="total-actividad-boxeo"
-                >
-                  <span data-testid="total-actividad-box" className="sr-only">Box</span>
-                  {formatearDinero(kpiAnualResultado.desagregadoAnual.boxeo)}
-                </span>
-              </div>
 
-              <div className="rounded-2xl bg-sky-500/10 border border-sky-500/20 p-3.5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-sky-800 dark:text-sky-300 block">
-                    Total Rutinas
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    Asesoría y entrenamiento online
-                  </span>
+                {/* Desglose resumido por actividad al pie */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Card className="s-card__cuerpo flex items-center justify-between gap-2">
+                    <div>
+                      <span className="s-t-strong text-foreground flex items-center gap-2">
+                        <span className="s-dot s-dot--funcional" aria-hidden="true" />
+                        Total Funcional
+                      </span>
+                      <span className="s-t-sec text-muted-foreground">Clases presenciales</span>
+                    </div>
+                    <span className="s-t-metric-sm text-foreground" data-testid="total-actividad-funcional">
+                      {formatearDinero(kpiAnualResultado.desagregadoAnual.funcional)}
+                    </span>
+                  </Card>
+
+                  <Card className="s-card__cuerpo flex items-center justify-between gap-2">
+                    <div>
+                      <span className="s-t-strong text-foreground flex items-center gap-2">
+                        <span className="s-dot s-dot--boxeo" aria-hidden="true" />
+                        Total Boxeo
+                      </span>
+                      <span className="s-t-sec text-muted-foreground">Clases presenciales</span>
+                    </div>
+                    <span className="s-t-metric-sm text-foreground" data-testid="total-actividad-boxeo">
+                      <span data-testid="total-actividad-box" className="sr-only">Box</span>
+                      {formatearDinero(kpiAnualResultado.desagregadoAnual.boxeo)}
+                    </span>
+                  </Card>
+
+                  <Card className="s-card__cuerpo flex items-center justify-between gap-2">
+                    <div>
+                      <span className="s-t-strong text-foreground flex items-center gap-2">
+                        <span className="s-dot s-dot--rutinas" aria-hidden="true" />
+                        Total Rutinas
+                      </span>
+                      <span className="s-t-sec text-muted-foreground">Asesoría y entrenamiento online</span>
+                    </div>
+                    <span className="s-t-metric-sm text-foreground" data-testid="total-actividad-rutinas">
+                      <span data-testid="total-actividad-rutina" className="sr-only">Rutina</span>
+                      {formatearDinero(kpiAnualResultado.desagregadoAnual.rutinas)}
+                    </span>
+                  </Card>
                 </div>
-                <span
-                  className="text-lg font-black text-sky-700 dark:text-sky-300 tabular-nums"
-                  data-testid="total-actividad-rutinas"
+              </DialogBody>
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  onClick={() => cambiarKpiAnual(false)}
+                  data-testid="btn-cerrar-modal-kpi-anual"
                 >
-                  <span data-testid="total-actividad-rutina" className="sr-only">Rutina</span>
-                  {formatearDinero(kpiAnualResultado.desagregadoAnual.rutinas)}
-                </span>
-              </div>
-            </div>
+                  Cerrar
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
-            {/* Botón cerrar modal */}
-            <div className="flex justify-end pt-2">
-              <Button
-                type="button"
-                onClick={() => setKpiAnualAbierto(false)}
-                className="rounded-xl px-6"
-                data-testid="btn-cerrar-modal-kpi-anual"
-              >
-                Cerrar
-              </Button>
-            </div>
-          </div>
-        )}
-      </dialog>
-
-      {/* Drawer lateral de Historial de Cobros y Pagos del Alumno (GOZS-350) */}
+      {/* Panel lateral de Historial de Cobros y Pagos del Alumno (GOZS-350) */}
       <HistorialCobrosDrawer
         isOpen={historialDrawerOpen}
         onClose={cerrarHistorial}
@@ -2314,7 +2305,7 @@ export function CobrosPanel({
       {alumnoParaAsignar && (
         <ModalAsignarPlan
           abierto={Boolean(alumnoParaAsignar)}
-          onCerrar={() => setAlumnoParaAsignar(null)}
+          onCerrar={cerrarAsignarPlan}
           alumnoId={alumnoParaAsignar.alumnoId}
           alumnoNombre={alumnoParaAsignar.alumnoNombre}
           planesDisponibles={planesActivos}

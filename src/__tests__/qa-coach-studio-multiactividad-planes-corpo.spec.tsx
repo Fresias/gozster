@@ -250,7 +250,8 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
       });
       expect(badge0.label).toBe("CORPO: $0");
       expect(badge0.esGratis).toBe(true);
-      expect(badge0.className).toContain("cyan");
+      // Studio v3 (C15, GOZS-1222): plan sin costo → neutro.
+      expect(badge0.className).toContain("neutral-soft");
 
       // Badge Al día
       const badgeAlDia = derivarBadgePlan({
@@ -261,7 +262,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
       });
       expect(badgeAlDia.label).toBe("Pase Libre: Al día");
       expect(badgeAlDia.esGratis).toBe(false);
-      expect(badgeAlDia.className).toContain("emerald");
+      expect(badgeAlDia.className).toContain("success-soft");
 
       // Badge Vencida
       const badgeVencida = derivarBadgePlan({
@@ -271,7 +272,7 @@ describe("GOZS-362: Coach Studio: Alta de Planes $0 con Notas, Asignación Multi
         esAlDia: false,
       });
       expect(badgeVencida.label).toBe("Funcional 2x: Vencida");
-      expect(badgeVencida.className).toContain("rose");
+      expect(badgeVencida.className).toContain("danger-soft");
     });
   });
 });

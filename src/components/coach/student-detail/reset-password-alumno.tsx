@@ -4,6 +4,8 @@ import * as React from "react";
 import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import { Check, Copy } from "@/components/ui/icons";
 
 /** Respuesta 200 de la Edge Function `resetear-password-alumno`. */
 interface ResetExitoso {
@@ -84,10 +86,10 @@ export function ResetPasswordPanel({
   const quien = nombre ? nombre : "el alumno";
 
   return (
-    <div data-testid="reset-password-alumno" className="space-y-3 rounded-xl border border-border bg-background p-3.5">
+    <div data-testid="reset-password-alumno" className="s-bloque s-bloque--borde space-y-3">
       <div>
-        <h3 className="text-sm font-bold text-foreground">Contraseña del alumno</h3>
-        <p className="text-xs text-muted-foreground">
+        <h3 className="s-t-strong text-foreground">Contraseña del alumno</h3>
+        <p className="s-t-sec text-muted-foreground">
           Si {quien} olvidó su contraseña, generá una temporal y compartísela.
         </p>
       </div>
@@ -95,19 +97,14 @@ export function ResetPasswordPanel({
       {(estado.fase === "inicial" || estado.fase === "error") && (
         <>
           {estado.fase === "error" && (
-            <div
-              role="alert"
-              data-testid="reset-password-error"
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
-            >
+            <Alert variant="destructive" role="alert" data-testid="reset-password-error">
               {estado.error}
-            </div>
+            </Alert>
           )}
           <Button
             type="button"
             variant="outline"
             onClick={onPedir}
-            className="min-h-11 text-xs"
             data-testid="btn-resetear-password"
           >
             Resetear contraseña
@@ -116,13 +113,14 @@ export function ResetPasswordPanel({
       )}
 
       {(estado.fase === "confirmando" || estado.fase === "cargando") && (
-        <div
+        <Alert
+          variant="warning"
           role="alertdialog"
           aria-labelledby="reset-password-confirm-title"
           data-testid="reset-password-confirmacion"
-          className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3"
+          className="space-y-3"
         >
-          <p id="reset-password-confirm-title" className="text-xs font-medium text-foreground">
+          <p id="reset-password-confirm-title" className="s-t-strong m-0 text-foreground">
             ¿Resetear la contraseña de {quien}? Su contraseña actual dejará de funcionar.
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -131,7 +129,6 @@ export function ResetPasswordPanel({
               variant="outline"
               onClick={onCancelar}
               disabled={estado.fase === "cargando"}
-              className="min-h-11 text-xs"
               data-testid="reset-password-cancelar"
             >
               Cancelar
@@ -141,35 +138,31 @@ export function ResetPasswordPanel({
               variant="destructive"
               onClick={onConfirmar}
               disabled={estado.fase === "cargando"}
-              className="min-h-11 text-xs"
               data-testid="reset-password-confirmar"
             >
               {estado.fase === "cargando" ? "Reseteando..." : "Sí, resetear"}
             </Button>
           </div>
-        </div>
+        </Alert>
       )}
 
       {estado.fase === "exito" && (
         <div data-testid="reset-password-exito" className="space-y-3">
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
-          >
+          <Alert variant="success" role="status">
             {estado.mensaje}
-          </div>
-          <div className="rounded-xl border border-border bg-card p-3.5">
-            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          </Alert>
+          <div className="s-bloque">
+            <p className="s-t-label m-0 text-subtle-foreground">
               Contraseña temporal
             </p>
             <p
-              className="select-all break-all font-mono text-sm font-semibold text-foreground"
+              className="s-t-num select-all break-all text-foreground"
               data-testid="reset-password-temporal"
             >
               {estado.passwordTemporal}
             </p>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="s-t-sec text-muted-foreground">
             Se muestra una sola vez. En su próximo ingreso, {quien} deberá elegir una contraseña nueva.
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -177,15 +170,14 @@ export function ResetPasswordPanel({
               type="button"
               variant="outline"
               onClick={onCopiar}
-              className="min-h-11 text-xs"
               data-testid="reset-password-copiar"
             >
-              {copiado ? "✓ Contraseña copiada" : "📋 Copiar contraseña"}
+              {copiado ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : <Copy className="s-ic s-ic-16" aria-hidden="true" />}
+              {copiado ? "Contraseña copiada" : "Copiar contraseña"}
             </Button>
             <Button
               type="button"
               onClick={onOcultar}
-              className="min-h-11 text-xs"
               data-testid="reset-password-listo"
             >
               Listo, ocultar

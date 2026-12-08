@@ -113,7 +113,7 @@ export function derivarBadgePlan(params: {
     return {
       label: `${nombreCorto}: $0`,
       tooltip: `${nombrePlan} (Convenio $0)`,
-      className: "border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300",
+      className: "border-neutral-soft-border bg-neutral-soft text-neutral-soft-foreground",
       esGratis: true,
     };
   }
@@ -122,7 +122,7 @@ export function derivarBadgePlan(params: {
     return {
       label: `${nombreCorto}: Al día`,
       tooltip: `${nombrePlan} (Cuota al día)`,
-      className: "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+      className: "border-success-soft-border bg-success-soft text-success-soft-foreground",
       esGratis: false,
     };
   }
@@ -130,7 +130,7 @@ export function derivarBadgePlan(params: {
   return {
     label: `${nombreCorto}: Vencida`,
     tooltip: `${nombrePlan} (Cuota vencida / pendiente)`,
-    className: "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300",
+    className: "border-danger-soft-border bg-danger-soft text-danger-soft-foreground",
     esGratis: false,
   };
 }

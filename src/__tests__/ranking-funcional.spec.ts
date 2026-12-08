@@ -582,8 +582,8 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       expect(html).toContain("data-testid=\"save-pr-btn-demo-alumno-01-lucas\"");
       expect(html).toContain("data-state=\"guardado\"");
       expect(html).toContain("Guardado");
-      expect(html).toContain("bg-emerald-600/15");
-      expect(html).toContain("text-emerald-800");
+      // Studio v3 (M12): el estado «hecho» lo marca la variante del botón, no una clase de color
+      expect(html).toMatch(/data-hecho="true"[^>]*data-testid="save-pr-btn-demo-alumno-01-lucas"|data-testid="save-pr-btn-demo-alumno-01-lucas"[^>]*data-hecho="true"/);
     });
 
     it("GIVEN las tablas de clasificación de atletas, THEN el ordenamiento se calcula por ratio relativo de fuerza y las columnas son accesibles por teclado", () => {
@@ -644,15 +644,13 @@ describe("FE Studio: Ranking Funcional Relativo al Peso Corporal (GOZS-262 / GH 
       // Verificar uso estricto de tokens neutros con alto contraste (zinc-100 / zinc-900 en claro, zinc-800 / zinc-100 en oscuro)
       // Contraste modo claro: #18181b (zinc-900) sobre #f4f4f5 (zinc-100) = 15.2:1 (>> 4.5:1 WCAG AA)
       // Contraste modo oscuro: #f4f4f5 (zinc-100) sobre #27272a (zinc-800) = 12.6:1 (>> 4.5:1 WCAG AA)
-      expect(chipMasculinoHtml).toContain("bg-zinc-100");
-      expect(chipMasculinoHtml).toContain("text-zinc-900");
-      expect(chipMasculinoHtml).toContain("dark:bg-zinc-800");
-      expect(chipMasculinoHtml).toContain("dark:text-zinc-100");
+      expect(chipMasculinoHtml).toContain("bg-neutral-soft");
+      expect(chipMasculinoHtml).toContain("text-neutral-soft-foreground");
+      expect(chipMasculinoHtml).not.toContain("dark:");
 
-      expect(chipFemeninoHtml).toContain("bg-zinc-100");
-      expect(chipFemeninoHtml).toContain("text-zinc-900");
-      expect(chipFemeninoHtml).toContain("dark:bg-zinc-800");
-      expect(chipFemeninoHtml).toContain("dark:text-zinc-100");
+      expect(chipFemeninoHtml).toContain("bg-neutral-soft");
+      expect(chipFemeninoHtml).toContain("text-neutral-soft-foreground");
+      expect(chipFemeninoHtml).not.toContain("dark:");
 
       // Render completo de la vista: verificar ausencia de fondos pastel en cabeceras de tarjetas
       const viewHtml = renderToString(

@@ -292,7 +292,7 @@ describe("GOZS-149: Athlete App motivo del cambio de día (chips + vista coach)"
     it("HistoricalLoadsDrawer incluye el bloque y testid para la línea discreta de cambio de día", () => {
       expect(drawerCode).toContain('data-testid="sesion-cambio-dia-info"');
       expect(drawerCode).toContain("formatCambioDia(");
-      expect(drawerCode).toContain("text-amber-700");
+      expect(drawerCode).toContain("text-warning-soft-foreground");
     });
   });
 });

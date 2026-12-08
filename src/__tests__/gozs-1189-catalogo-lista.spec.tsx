@@ -38,6 +38,8 @@ describe("GOZS-1189 lista del catálogo del constructor", () => {
     const html = render([ej], "pectoral");
     expect(html).not.toContain("catalog-empty-state");
     expect(html).toContain("<span>Press de Banca Plano</span>");
-    expect(html).toContain('<span aria-hidden="true">🎬</span>');
+    // Studio v3 (I4, I8): el 🎬 pasa al ícono Clapperboard del juego, oculto al lector.
+    expect(html).not.toContain("🎬");
+    expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
   });
 });

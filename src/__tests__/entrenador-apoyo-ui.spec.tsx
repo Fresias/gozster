@@ -608,7 +608,7 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
   });
 
   describe("5. Texto RLS obsoleto actualizado en student-detail.tsx", () => {
-    it("GIVEN src/components/coach/student-detail.tsx THEN ya no menciona entrenador_alumnos y refleja profesor_asignado_id / entrenador de apoyo", () => {
+    it("GIVEN src/components/coach/student-detail.tsx THEN ya no menciona entrenador_alumnos, refleja responsable / entrenador de apoyo y no muestra nombres internos", () => {
       const sourcePath = path.resolve(
         process.cwd(),
         "src/components/coach/student-detail.tsx",
@@ -621,14 +621,16 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       );
       expect(htmlSinApoyo).not.toContain("entrenador_alumnos");
       expect(htmlSinApoyo).toContain('data-testid="student-vinculo-rls"');
-      expect(htmlSinApoyo).toContain("profesor_asignado_id");
+      expect(htmlSinApoyo).toContain("Responsable asignado");
+      expect(htmlSinApoyo).not.toContain("profesor_asignado_id");
 
       const htmlConApoyo = renderToStaticMarkup(
         <StudentDetail
           {...crearPropsStudentDetail(crearAlumno({ profesor_apoyo_id: APOYO_ID }))}
         />,
       );
-      expect(htmlConApoyo).toContain("profesor_asignado_id y entrenador de apoyo");
+      expect(htmlConApoyo).toContain("Responsable y entrenador de apoyo asignados");
+      expect(htmlConApoyo).not.toContain("profesor_asignado_id");
     });
   });
 });

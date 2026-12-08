@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { useAthleteStore } from "@/store/use-athlete-store";
-import { Check, ChevronLeft, Dumbbell, Pencil, Timer } from "@/components/athlete/icons";
+import { ArrowRight, Check, ChevronLeft, Dumbbell, Pencil, Timer } from "@/components/athlete/icons";
 import type { NivelVistaAlumno } from "@/types/database.types";
+import { ATHLETE_THEME_COLOR_DARK } from "@/components/athlete/athlete-theme-button";
+import { useColorBarraSistema } from "@/components/athlete/use-color-barra-sistema";
 
 /**
  * Onboarding de primera vez del alumno (Athlete v7 · FE-11, 4 pasos).
@@ -88,6 +90,14 @@ export function OnboardingAlumno({
   // Evita el flash/hydration-mismatch: el estado persistido sólo se conoce en cliente.
   const [montado, setMontado] = React.useState(false);
   const [paso, setPaso] = React.useState<PasoOnboarding>(1);
+  // Dirección del último cambio de paso: la usa el CSS para el eje compartido X.
+  const [navPaso, setNavPaso] = React.useState<{ paso: PasoOnboarding; dir: "none" | "fwd" | "back" }>({
+    paso,
+    dir: "none",
+  });
+  if (navPaso.paso !== paso) {
+    setNavPaso({ paso, dir: paso > navPaso.paso ? "fwd" : "back" });
+  }
   const [vistaSel, setVistaSel] = React.useState<NivelVistaAlumno>(vistaRecomendadaCoach);
   const [timerSel, setTimerSel] = React.useState(true);
 
@@ -164,7 +174,10 @@ export function OnboardingAlumno({
     setPaso(3);
   }, [guardarNombrePreferido, nombreInput, sexoInput, pesoInput, planAlumno]);
 
-  if (!montado || onboardingCompletado || (!nombreAlumno && planAlumno === null)) return null;
+  const visible = montado && !onboardingCompletado && !(!nombreAlumno && planAlumno === null);
+  useColorBarraSistema(ATHLETE_THEME_COLOR_DARK, visible && paso === 1);
+
+  if (!visible) return null;
 
   const saludo = primerNombre ? `Hola, ${primerNombre}.` : "Hola.";
 
@@ -181,17 +194,20 @@ export function OnboardingAlumno({
           G
         </div>
         <div className="a-dk-in">
-          <div className="flex items-center justify-between">
-            <span className="a-t-label">Paso 1 de 4</span>
-            <button type="button" className="a-link a-dk-link" onClick={saltar}>
-              Saltar
-            </button>
-          </div>
+          <img src="/brand/gozs-logo-blanco.png" alt="" className="a-logo a-dk-logo" />
           <div className="a-grow" />
+          <div className="a-dk-paso">
+            <span className="a-t-label">Paso 1 de 4</span>
+            <span className="a-sp" aria-hidden="true">
+              {PASOS_BARRA.map((i) => (
+                <i key={i} className={i <= 1 ? "a-on" : undefined} />
+              ))}
+            </span>
+          </div>
           <h1 className="a-t-dxl" data-testid="onboarding-titulo">
-            {saludo}
+            <span className="a-ln">{saludo}</span>
             <br />
-            <span className="a-muted">
+            <span className="a-ln a-muted">
               {tieneRutina ? "Tu plan ya está listo." : "Tu coach está preparando tu rutina."}
             </span>
           </h1>
@@ -234,6 +250,10 @@ export function OnboardingAlumno({
           </div>
           <button type="button" className="a-btn a-dk-btn" onClick={() => setPaso(2)}>
             Empezar
+            <ArrowRight width={18} height={18} className="a-i" />
+          </button>
+          <button type="button" className="a-link a-dk-link a-dk-saltar" onClick={saltar}>
+            Saltar
           </button>
         </div>
       </div>
@@ -246,6 +266,7 @@ export function OnboardingAlumno({
       aria-modal="true"
       aria-label="Bienvenida a GOZSter"
       className="a-onb-wrap"
+      data-dir={navPaso.dir}
     >
       <div className="a-scroll">
         <div className="a-view">
@@ -274,7 +295,7 @@ export function OnboardingAlumno({
               <p className="a-t-sec a-muted m-0">
                 Hasta 30 caracteres. Si lo dejás vacío, usamos tu primer nombre.
               </p>
-              <p className="a-t-label a-muted m-0" data-testid="onboarding-sexo-peso-ayuda">
+              <p className="a-nota a-t-sec" data-testid="onboarding-sexo-peso-ayuda">
                 Opcional · Tu sexo y peso corporal sirven para ubicarte en el ranking de fuerza
                 relativa (carga ÷ peso corporal). Sin estos datos no aparecés en el ranking. Solo los
                 ve tu coach.

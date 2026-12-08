@@ -2,7 +2,21 @@
 
 import * as React from "react";
 import type { EstadoConversacion, Perfil } from "@/types/database.types";
+import { Alert } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ChipButton } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { ListRow } from "@/components/ui/list-row";
+import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   AVAILABLE_COACH_SENDERS,
   STAFF_COACH_FELIX,
@@ -12,7 +26,17 @@ import {
 } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { X, Check, CloudOff, Timer, Search } from "@/components/coach/icons";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  CheckCheck,
+  CheckCircle,
+  CloudOff,
+  MessageSquare,
+  Timer,
+  X,
+} from "@/components/ui/icons";
 
 export interface ChatFabProps {
   alumno: Perfil | null;
@@ -46,6 +70,7 @@ export function ChatFab({
     sendMessage,
     transferirConversacion,
     markAsRead,
+    cargarMensajesConversacion,
     chatSyncError,
     syncWithSupabase,
   } = useChatStore();
@@ -114,6 +139,18 @@ export function ChatFab({
     ? getConversation(currentAlumnoId, currentAlumno?.nombre_completo)
     : null;
   const chatMessages = conversation?.mensajes || [];
+  // GOZS-1256: el scroll al final sigue al último mensaje, no a la cantidad (al pedir anteriores no salta).
+  const ultimoMensajeId = chatMessages.at(-1)?.id ?? null;
+  const [cargandoAnteriores, setCargandoAnteriores] = React.useState(false);
+  const verAnteriores = async () => {
+    if (!currentAlumnoId || cargandoAnteriores) return;
+    setCargandoAnteriores(true);
+    try {
+      await cargarMensajesConversacion(currentAlumnoId, { anteriores: true });
+    } finally {
+      setCargandoAnteriores(false);
+    }
+  };
 
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
@@ -121,7 +158,7 @@ export function ChatFab({
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       markAsRead(currentAlumnoId, "STAFF");
     }
-  }, [isOpen, viewMode, chatMessages.length, currentAlumnoId, markAsRead]);
+  }, [isOpen, viewMode, ultimoMensajeId, currentAlumnoId, markAsRead]);
 
   // Totales de no leídos y pendientes para los filtros
   const unreadTotal = React.useMemo(() => {
@@ -290,304 +327,279 @@ export function ChatFab({
     }
   };
 
-  if (!isOpen) return null;
-
   // Aviso de error de sincronización con reintento; no oculta los mensajes cacheados.
   const syncErrorBanner = chatSyncError ? (
-    <div
-      role="alert"
+    <Alert
+      variant="destructive"
       data-testid="coach-chat-sync-error"
-      className="flex items-center justify-between gap-2 border-b border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] text-foreground"
+      icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+      className="flex items-center gap-2 border-x-0 border-t-0 s-t-sec"
     >
-      <span>{chatSyncError}</span>
+      <span className="min-w-0 flex-1">{chatSyncError}</span>
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className="min-h-9 shrink-0"
         data-testid="coach-chat-sync-retry"
         onClick={() => void syncWithSupabase(currentAlumnoId || undefined)}
       >
         Reintentar
       </Button>
-    </div>
+    </Alert>
   ) : null;
 
-  return (
-    <div
-      id="coach-chat-drawer"
-      data-testid="coach-chat-drawer"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="chat-drawer-title"
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col border-l border-border bg-card text-card-foreground shadow-[-8px_0_24px_rgb(0_0_0_/_0.08)] transition-all"
+  // Aviso «Modo Offline» (K12 de advertencia, compacto). Es estado, no alerta: sin rol.
+  const offlineBanner = !isOnline ? (
+    <Alert
+      variant="warning"
+      role={undefined}
+      icon={<CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
+      className="flex items-center gap-2 border-x-0 border-t-0 s-t-sec"
     >
-      {viewMode === "inbox" || !currentAlumno ? (
-        /* ========================================================================= */
-        /* VISTA 1: INBOX GENERAL DE CHATS (Master)                                  */
-        /* ========================================================================= */
-        <div className="flex h-full flex-col">
-          {/* Header del Inbox */}
-          <div className="flex flex-col border-b border-border p-3.5 gap-2.5 bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3
-                  id="chat-drawer-title"
-                  data-testid="chat-inbox-title"
-                  className="text-sm font-semibold text-foreground flex items-center gap-2"
-                >
-                  <span>Inbox de Chats</span>
-                  {unreadTotal > 0 && (
-                    <span
-                      data-testid="chat-inbox-unread-count-badge"
-                      className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-bold text-destructive border border-destructive/20"
-                    >
-                      {unreadTotal} sin leer
-                    </span>
-                  )}
-                </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  Bandeja unificada de conversaciones activas
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar chat"
-                className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+      <span className="min-w-0 flex-1">
+        Modo Offline: los mensajes se enviarán al reconectar
+      </span>
+      <span className="s-t-strong">Cola activa</span>
+    </Alert>
+  ) : null;
 
-            {/* Buscador de conversaciones */}
-            <div className="relative">
-              <Search
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
+  const closeButton = (
+    <IconButton onClick={onToggle} aria-label="Cerrar chat" className="shrink-0">
+      <X className="s-ic s-ic-20" aria-hidden="true" />
+    </IconButton>
+  );
+
+  return (
+    <Sheet
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onToggle();
+      }}
+    >
+      <SheetContent
+        side="right"
+        modal={false}
+        hideClose
+        layout="sections"
+        id="coach-chat-drawer"
+        data-testid="coach-chat-drawer"
+        aria-labelledby="chat-drawer-title"
+      >
+        {viewMode === "inbox" || !currentAlumno ? (
+          /* ========================================================================= */
+          /* VISTA 1: INBOX GENERAL DE CHATS (Master)                                  */
+          /* ========================================================================= */
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* Header del Inbox */}
+            <div className="flex flex-col gap-3 border-b border-border p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2
+                    id="chat-drawer-title"
+                    data-testid="chat-inbox-title"
+                    className="s-t-title flex flex-wrap items-center gap-2 text-foreground"
+                  >
+                    <span>Inbox de Chats</span>
+                    {unreadTotal > 0 && (
+                      <Badge
+                        variant="destructive"
+                        data-testid="chat-inbox-unread-count-badge"
+                        className="tabular-nums"
+                      >
+                        {unreadTotal} sin leer
+                      </Badge>
+                    )}
+                  </h2>
+                  <p className="s-t-sec text-muted-foreground">
+                    Bandeja unificada de conversaciones activas
+                  </p>
+                </div>
+                {closeButton}
+              </div>
+
+              {/* Buscador de conversaciones */}
+              <SearchInput
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery("")}
                 placeholder="Buscar conversación..."
+                aria-label="Buscar conversación"
                 data-testid="chat-inbox-search"
-                className="min-h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  aria-label="Limpiar búsqueda"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
+
+              {/* Barra de Filtros: Todos / Nuevos / Pendientes (sin Molestias) */}
+              <div
+                className="flex items-center gap-2 overflow-x-auto"
+                data-testid="coach-chat-filter-bar"
+              >
+                {(["TODOS", "NUEVOS", "PENDIENTES"] as const).map((filter) => {
+                  const isActive = activeFilter === filter;
+                  let count = 0;
+                  if (filter === "NUEVOS") count = unreadTotal;
+                  if (filter === "PENDIENTES") count = pendientesTotal;
+
+                  return (
+                    <ChipButton
+                      key={filter}
+                      pressed={isActive}
+                      onClick={() => setActiveFilter(filter)}
+                      className="shrink-0"
+                      data-testid={`chat-filter-${filter.toLowerCase()}`}
+                    >
+                      {filter === "TODOS" && "Todos"}
+                      {filter === "NUEVOS" && `Nuevos (${count})`}
+                      {filter === "PENDIENTES" && `Pendientes (${count})`}
+                    </ChipButton>
+                  );
+                })}
+              </div>
+            </div>
+
+            {syncErrorBanner}
+
+            {/* Banner offline */}
+            {offlineBanner}
+
+            {/* Lista de conversaciones activas */}
+            <div
+              data-testid="chat-inbox-list"
+              className="min-h-0 flex-1 overflow-y-auto p-2"
+            >
+              {inboxItems.length === 0 ? (
+                <EmptyState
+                  size="compact"
+                  bordered={false}
+                  icon={<MessageSquare className="s-ic s-ic-24" aria-hidden="true" />}
+                  title="No se encontraron conversaciones"
+                />
+              ) : (
+                inboxItems.map(({ alumno: a, lastMsg, unread, estado }) => (
+                  <ListRow
+                    key={a.id}
+                    size="double"
+                    onClick={() => handleSelectConversation(a)}
+                    data-testid={`chat-inbox-item-${a.id}`}
+                    leading={
+                      <Avatar size="md" aria-hidden="true">
+                        <AvatarFallback>{a.nombre_completo.slice(0, 2).toUpperCase()}</AvatarFallback>
+                      </Avatar>
+                    }
+                    title={<span className="block truncate">{a.nombre_completo}</span>}
+                    detail={
+                      <span className="block truncate">
+                        {lastMsg?.contenido || "Sin mensajes previos"}
+                      </span>
+                    }
+                    meta={lastMsg?.hora ? <span className="tabular-nums">{lastMsg.hora}</span> : undefined}
+                    trailing={
+                      unread > 0 || estado === "PENDIENTE" ? (
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          {unread > 0 && (
+                            <span
+                              data-testid={`unread-badge-${a.id}`}
+                              className="s-contador s-contador--alerta"
+                            >
+                              {unread}
+                            </span>
+                          )}
+                          {estado === "PENDIENTE" && (
+                            <StatusBadge variant="warning" size="sm">
+                              Pendiente
+                            </StatusBadge>
+                          )}
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                ))
               )}
             </div>
-
-            {/* Barra de Filtros: Todos / Nuevos / Pendientes (sin Molestias) */}
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto pt-1 text-[11px]"
-              data-testid="coach-chat-filter-bar"
-            >
-              {(["TODOS", "NUEVOS", "PENDIENTES"] as const).map((filter) => {
-                const isActive = activeFilter === filter;
-                let count = 0;
-                if (filter === "NUEVOS") count = unreadTotal;
-                if (filter === "PENDIENTES") count = pendientesTotal;
-
-                return (
-                  <button
-                    key={filter}
-                    type="button"
-                    onClick={() => setActiveFilter(filter)}
-                    className={`min-h-7 px-3 py-1 rounded-full text-[11px] font-semibold transition-all touch-manipulation cursor-pointer ${
-                      isActive
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "bg-secondary/70 text-secondary-foreground hover:bg-secondary"
-                    }`}
-                    data-testid={`chat-filter-${filter.toLowerCase()}`}
-                  >
-                    {filter === "TODOS" && "Todos"}
-                    {filter === "NUEVOS" && `Nuevos (${count})`}
-                    {filter === "PENDIENTES" && `Pendientes (${count})`}
-                  </button>
-                );
-              })}
-            </div>
           </div>
-
-          {syncErrorBanner}
-
-          {/* Banner offline */}
-          {!isOnline && (
-            <div className="bg-amber-500/10 border-b border-amber-500/30 px-3 py-1.5 text-[11px] text-amber-300 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5">
-                <CloudOff className="h-3.5 w-3.5 text-amber-300 inline" aria-hidden="true" />{" "}
-                Modo Offline: los mensajes se enviarán al reconectar
-              </span>
-              <span className="font-semibold text-[10px]">Cola activa</span>
-            </div>
-          )}
-
-          {/* Lista de conversaciones activas */}
-          <div
-            data-testid="chat-inbox-list"
-            className="flex-1 overflow-y-auto divide-y divide-border/40"
-          >
-            {inboxItems.length === 0 ? (
-              <div className="py-12 text-center text-xs text-muted-foreground">
-                No se encontraron conversaciones
-              </div>
-            ) : (
-              inboxItems.map(({ alumno: a, lastMsg, unread, estado }) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => handleSelectConversation(a)}
-                  data-testid={`chat-inbox-item-${a.id}`}
-                  className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
-                >
-                  {/* Avatar con iniciales */}
-                  <div
-                    className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary ring-1 ring-primary/20 select-none"
-                    aria-hidden="true"
-                  >
-                    {a.nombre_completo.slice(0, 2).toUpperCase()}
-                  </div>
-
-                  {/* Detalles */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                      <span className="font-semibold text-xs text-foreground truncate">
-                        {a.nombre_completo}
-                      </span>
-                      {lastMsg?.hora && (
-                        <span className="text-[10px] text-muted-foreground shrink-0">
-                          {lastMsg.hora}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground truncate line-clamp-1">
-                      {lastMsg?.contenido || "Sin mensajes previos"}
-                    </p>
-                  </div>
-
-                  {/* Badges de no leído y estado */}
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    {unread > 0 && (
-                      <span
-                        data-testid={`unread-badge-${a.id}`}
-                        className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground"
-                      >
-                        {unread}
-                      </span>
-                    )}
-                    {estado === "PENDIENTE" && (
-                      <span className="rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1.5 py-0.2 text-[9px] font-bold uppercase">
-                        Pendiente
-                      </span>
-                    )}
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-      ) : (
-        /* ========================================================================= */
-        /* VISTA 2: CONVERSACIÓN CON EL ALUMNO (Detail)                              */
-        /* (Modo simplificado si fue directo, enfocado en mensajería)                */
-        /* ========================================================================= */
-        <div className="flex h-full flex-col">
-          {/* Header de conversación */}
-          <div className="flex flex-col border-b border-border p-3.5 gap-2 bg-card">
-            <div className="flex items-center justify-between">
-              <div>
-                <button
-                  type="button"
-                  onClick={handleBackToInbox}
-                  data-testid="chat-back-to-conversations"
-                  data-test-back="chat-back-to-inbox"
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  ← Volver a chats
-                </button>
-                <h3
-                  id="chat-drawer-title"
-                  className="text-sm font-semibold text-foreground flex items-center gap-2"
-                >
-                  <span>Chat con {currentAlumno.nombre_completo}</span>
-                  <span className="rounded-full bg-neutral-soft px-2 py-0.5 text-[10px] font-medium text-neutral-soft-foreground border border-neutral-soft-border">
-                    Staff Compartido
-                  </span>
-                </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  Hilo de equipo sincronizado en tiempo real
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label="Cerrar chat"
-                className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* En modo NO simplificado (si entra desde Inbox), permite gestionar responsable */}
-            {!isDirectMode && (
-              <>
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50 text-[11px]">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-muted-foreground font-medium">
-                      Responsable:
-                    </span>
-                    <span
-                      className="rounded bg-primary/10 px-2 py-0.5 font-bold text-primary"
-                      data-testid="chat-responsable-badge"
-                    >
-                      {conversation?.responsable_nombre || "Coach Principal"}
-                    </span>
-                    <span
-                      className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase"
-                      data-testid="chat-estado-badge"
-                    >
-                      {conversation?.estado || "ABIERTA"}
-                    </span>
-                  </div>
-                  <button
+        ) : (
+          /* ========================================================================= */
+          /* VISTA 2: CONVERSACIÓN CON EL ALUMNO (Detail)                              */
+          /* (Modo simplificado si fue directo, enfocado en mensajería)                */
+          /* ========================================================================= */
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* Header de conversación */}
+            <div className="flex flex-col gap-3 border-b border-border p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <Button
                     type="button"
-                    onClick={() => setIsTransferOpen(!isTransferOpen)}
-                    className="text-[11px] font-semibold text-primary hover:underline hover:text-primary/80 touch-manipulation min-h-7 cursor-pointer"
-                    data-testid="toggle-transfer-btn"
+                    variant="link"
+                    size="sm"
+                    onClick={handleBackToInbox}
+                    data-testid="chat-back-to-conversations"
+                    data-test-back="chat-back-to-inbox"
                   >
-                    {isTransferOpen ? "Cerrar" : "Transferir"}
-                  </button>
+                    <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
+                    Volver a chats
+                  </Button>
+                  <h2
+                    id="chat-drawer-title"
+                    className="s-t-title flex min-w-0 items-center gap-2 text-foreground"
+                  >
+                    <span className="truncate">Chat con {currentAlumno.nombre_completo}</span>
+                    <Badge variant="neutral" className="shrink-0">
+                      Staff Compartido
+                    </Badge>
+                  </h2>
+                  <p className="s-t-sec text-muted-foreground">
+                    Hilo de equipo sincronizado en tiempo real
+                  </p>
                 </div>
+                {closeButton}
+              </div>
 
-                {isTransferOpen && (
-                  <div
-                    className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5 text-xs animate-in fade-in-50"
-                    data-testid="transfer-panel"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-foreground">
-                        Transferir conversación (RPC)
+              {/* En modo NO simplificado (si entra desde Inbox), permite gestionar responsable */}
+              {!isDirectMode && (
+                <>
+                  <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="s-t-sec text-muted-foreground">
+                        Responsable:
                       </span>
-                      <span className="text-[10px] text-muted-foreground">
-                        Actualiza RLS y auditoría
-                      </span>
+                      <Badge variant="neutral" data-testid="chat-responsable-badge">
+                        {conversation?.responsable_nombre || "Coach Principal"}
+                      </Badge>
+                      <StatusBadge variant="neutral" size="sm" data-testid="chat-estado-badge">
+                        {conversation?.estado || "ABIERTA"}
+                      </StatusBadge>
                     </div>
-                    <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-medium text-muted-foreground">
-                        Nuevo Responsable:
-                        <select
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      onClick={() => setIsTransferOpen(!isTransferOpen)}
+                      aria-expanded={isTransferOpen}
+                      aria-controls="coach-chat-transfer-panel"
+                      data-testid="toggle-transfer-btn"
+                    >
+                      {isTransferOpen ? "Cerrar" : "Transferir"}
+                    </Button>
+                  </div>
+
+                  {isTransferOpen && (
+                    <div
+                      id="coach-chat-transfer-panel"
+                      className="s-bloque grid gap-3"
+                      data-testid="transfer-panel"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="s-t-strong text-foreground">
+                          Transferir conversación
+                        </span>
+                        <span className="s-t-sec text-subtle-foreground">
+                          Queda registrado en el historial de cambios
+                        </span>
+                      </div>
+                      <Field label="Nuevo Responsable:" htmlFor="coach-chat-transfer-target">
+                        <Select
+                          id="coach-chat-transfer-target"
+                          size="sm"
                           value={transferTargetCoachId}
                           onChange={(e) => setTransferTargetCoachId(e.target.value)}
-                          className="mt-1 min-h-8 w-full rounded border border-input bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           data-testid="transfer-target-select"
                         >
                           {transferCoachOptions.map((c) => (
@@ -595,27 +607,27 @@ export function ChatFab({
                               {c.nombre} ({c.rol})
                             </option>
                           ))}
-                        </select>
-                      </label>
-                      <label className="text-[10px] font-medium text-muted-foreground">
-                        Motivo de transferencia:
-                        <input
+                        </Select>
+                      </Field>
+                      <Field label="Motivo de transferencia:" htmlFor="coach-chat-transfer-motivo">
+                        <Input
+                          id="coach-chat-transfer-motivo"
                           type="text"
+                          size="sm"
                           value={transferMotivo}
                           onChange={(e) => setTransferMotivo(e.target.value)}
                           placeholder="Ej.: Reasignación por especialidad técnica / guardia"
-                          className="mt-1 min-h-8 w-full rounded border border-input bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           data-testid="transfer-motivo-input"
                         />
-                      </label>
-                      <div className="flex items-center justify-between pt-1">
+                      </Field>
+                      <div>
                         <Button
                           type="button"
                           size="sm"
                           variant="default"
-                          className="min-h-8 px-3 text-xs font-semibold"
                           onClick={handleTransferir}
                           disabled={isTransferring}
+                          loading={isTransferring}
                           data-testid="confirm-transfer-btn"
                         >
                           {isTransferring
@@ -625,207 +637,202 @@ export function ChatFab({
                       </div>
                       {transferSuccessMsg && (
                         <p
-                          className="text-[10px] text-emerald-400 font-semibold inline-flex items-center gap-1"
+                          className="s-msj s-msj--ok"
                           data-testid="transfer-success-msg"
                         >
-                          <Check className="h-3 w-3 inline" aria-hidden="true" />{" "}
+                          <CheckCircle className="s-ic s-ic-16" aria-hidden="true" />
                           {transferSuccessMsg}
                         </p>
                       )}
                       {transferErrorMsg && (
                         <p
-                          className="text-[10px] text-destructive font-semibold inline-flex items-center gap-1"
+                          className="s-msj s-msj--error"
                           data-testid="transfer-error-msg"
                         >
-                          <X className="h-3 w-3 inline" aria-hidden="true" />{" "}
+                          <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
                           {transferErrorMsg}
                         </p>
                       )}
                     </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {syncErrorBanner}
-
-          {/* Banner offline */}
-          {!isOnline && (
-            <div className="bg-amber-500/10 border-b border-amber-500/30 px-3 py-1.5 text-[11px] text-amber-300 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5">
-                <CloudOff className="h-3.5 w-3.5 text-amber-300 inline" aria-hidden="true" />{" "}
-                Modo Offline: los mensajes se enviarán al reconectar
-              </span>
-              <span className="font-semibold text-[10px]">Cola activa</span>
+                  )}
+                </>
+              )}
             </div>
-          )}
 
-          {/* Messages body */}
-          <div
-            className="flex-1 space-y-3 overflow-y-auto p-3 text-xs"
-            data-testid="coach-chat-messages-container"
-          >
-            {chatMessages.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                No hay mensajes previos en este hilo. ¡Sé el primero en escribir!
-              </div>
-            ) : (
-              chatMessages.map((msg) => (
-                <div key={msg.id}>
-                  {msg.es_staff ? (
-                    /* Mensaje emitido por un miembro del staff de entrenadores */
-                    <div
-                      className="flex flex-col items-end"
-                      data-testid={`staff-message-${msg.id}`}
+            {syncErrorBanner}
+
+            {/* Banner offline */}
+            {offlineBanner}
+
+            {/* Messages body */}
+            <div
+              className="s-chat-hilo min-h-0 flex-1 overflow-y-auto"
+              data-testid="coach-chat-messages-container"
+            >
+              {chatMessages.length === 0 ? (
+                <EmptyState
+                  size="compact"
+                  bordered={false}
+                  icon={<MessageSquare className="s-ic s-ic-24" aria-hidden="true" />}
+                  title="No hay mensajes previos en este hilo. ¡Sé el primero en escribir!"
+                />
+              ) : (
+                <>
+                  {conversation?.hayMasMensajes && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={verAnteriores}
+                      disabled={cargandoAnteriores}
+                      className="self-center"
+                      data-testid="coach-chat-ver-anteriores"
                     >
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span
-                          className="text-[11px] font-semibold text-primary"
-                          data-testid={`staff-author-${msg.id}`}
-                        >
-                          {msg.remitente_nombre}
-                        </span>
-                        <span className="rounded bg-primary/20 px-1 py-0.2 text-[9px] font-bold text-primary uppercase">
-                          Staff
-                        </span>
-                        <span
-                          className="text-[9px] text-muted-foreground"
-                          title="Rol: Staff Coach"
-                        >
-                          (Coach)
-                        </span>
-                      </div>
-
-                      <div className="flex items-end gap-1.5 max-w-[90%]">
-                        <div className="rounded-2xl rounded-tr-none px-3.5 py-2.5 bg-primary text-primary-foreground shadow-sm">
-                          <p className="text-xs leading-relaxed">{msg.contenido}</p>
-                        </div>
-                        <div
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/25 text-[11px] font-bold text-primary ring-2 ring-primary/40 select-none"
-                          title={msg.remitente_nombre}
-                          aria-label={`Avatar de ${msg.remitente_nombre}`}
-                        >
-                          {msg.remitente_nombre.charAt(0)}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-muted-foreground mr-9">
-                        {msg.requiere_lectura_inicio && (
+                      {cargandoAnteriores ? "Cargando…" : "Ver anteriores"}
+                    </Button>
+                  )}
+                  {chatMessages.map((msg) => (
+                  <div key={msg.id} className="flex flex-col">
+                    {msg.es_staff ? (
+                      /* Mensaje emitido por un miembro del staff de entrenadores */
+                      <div
+                        className="flex flex-col items-end gap-1"
+                        data-testid={`staff-message-${msg.id}`}
+                      >
+                        <div className="flex items-center gap-2">
                           <span
-                            className="rounded bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold text-primary"
-                            data-testid={`msg-push-badge-${msg.id}`}
+                            className="s-t-sec text-foreground"
+                            data-testid={`staff-author-${msg.id}`}
                           >
-                            Aviso inicio
+                            {msg.remitente_nombre}
                           </span>
-                        )}
-                        <span data-testid={`msg-timestamp-${msg.id}`}>
+                          <Badge variant="neutral">Staff</Badge>
+                          <span
+                            className="s-t-sec text-subtle-foreground"
+                            title="Rol: Staff Coach"
+                          >
+                            (Coach)
+                          </span>
+                        </div>
+
+                        <div className="flex w-full items-end justify-end gap-2">
+                          <p className="s-burbuja s-burbuja--propia">{msg.contenido}</p>
+                          <Avatar
+                            size="sm"
+                            title={msg.remitente_nombre}
+                            aria-label={`Avatar de ${msg.remitente_nombre}`}
+                            role="img"
+                          >
+                            <AvatarFallback>{msg.remitente_nombre.charAt(0)}</AvatarFallback>
+                          </Avatar>
+                        </div>
+
+                        <div className="s-t-sec mr-8 flex items-center gap-2 tabular-nums text-subtle-foreground">
+                          {msg.requiere_lectura_inicio && (
+                            <Badge variant="neutral" data-testid={`msg-push-badge-${msg.id}`}>
+                              Aviso inicio
+                            </Badge>
+                          )}
+                          <span data-testid={`msg-timestamp-${msg.id}`}>
+                            {msg.hora}
+                          </span>
+                          {msg.estado_envio === "pendiente" ? (
+                            <span className="inline-flex items-center gap-1 text-warning-soft-foreground">
+                              <Timer className="s-ic s-ic-16" aria-hidden="true" />
+                              Pendiente
+                            </span>
+                          ) : (
+                            <span
+                              data-testid={`msg-read-receipt-${msg.id}`}
+                              data-acuse={msg.leido ? "leido" : "enviado"}
+                              role="img"
+                              aria-label={msg.leido ? "Leído por el alumno" : "Enviado"}
+                              title={msg.leido ? "Leído por el alumno" : "Enviado (no leído aún)"}
+                              className={
+                                msg.leido
+                                  ? "inline-flex text-foreground"
+                                  : "inline-flex text-subtle-foreground"
+                              }
+                            >
+                              {msg.leido ? (
+                                <CheckCheck className="s-ic s-ic-16" aria-hidden="true" />
+                              ) : (
+                                <Check className="s-ic s-ic-16" aria-hidden="true" />
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      /* Mensaje emitido por el alumno */
+                      <div
+                        className="flex flex-col items-start gap-1"
+                        data-testid={`athlete-message-${msg.id}`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="s-t-sec text-muted-foreground">
+                            {msg.remitente_nombre}
+                          </span>
+                          <Badge variant="neutral">Atleta</Badge>
+                        </div>
+
+                        <div className="flex w-full items-start gap-2">
+                          <Avatar
+                            size="sm"
+                            title={msg.remitente_nombre}
+                            aria-label={`Avatar de ${msg.remitente_nombre}`}
+                            role="img"
+                          >
+                            <AvatarFallback>{msg.remitente_nombre.charAt(0)}</AvatarFallback>
+                          </Avatar>
+                          <p className="s-burbuja s-burbuja--ajena">{msg.contenido}</p>
+                        </div>
+
+                        <span className="s-t-sec ml-8 tabular-nums text-subtle-foreground">
                           {msg.hora}
                         </span>
-                        {msg.estado_envio === "pendiente" ? (
-                          <span className="text-amber-400 font-semibold inline-flex items-center gap-1">
-                            <Timer className="h-3 w-3 inline" aria-hidden="true" />{" "}
-                            Pendiente
-                          </span>
-                        ) : (
-                          <span
-                            data-testid={`msg-read-receipt-${msg.id}`}
-                            aria-label={msg.leido ? "Leído por el alumno" : "Enviado"}
-                            title={msg.leido ? "Leído por el alumno" : "Enviado (no leído aún)"}
-                            className={
-                              msg.leido
-                                ? "font-bold text-primary"
-                                : "font-medium text-muted-foreground"
-                            }
-                          >
-                            {msg.leido ? "✓✓" : "✓"}
-                          </span>
-                        )}
                       </div>
-                    </div>
-                  ) : (
-                    /* Mensaje emitido por el alumno */
-                    <div
-                      className="flex flex-col items-start"
-                      data-testid={`athlete-message-${msg.id}`}
-                    >
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-[11px] font-semibold text-muted-foreground">
-                          {msg.remitente_nombre}
-                        </span>
-                        <span className="rounded bg-secondary px-1 py-0.2 text-[9px] font-medium text-muted-foreground">
-                          Atleta
-                        </span>
-                      </div>
-
-                      <div className="flex items-start gap-1.5 max-w-[90%]">
-                        <div
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-bold text-secondary-foreground ring-1 ring-border select-none"
-                          title={msg.remitente_nombre}
-                          aria-label={`Avatar de ${msg.remitente_nombre}`}
-                        >
-                          {msg.remitente_nombre.charAt(0)}
-                        </div>
-                        <div className="rounded-2xl rounded-tl-none px-3.5 py-2.5 bg-secondary text-secondary-foreground border border-border/40 shadow-sm">
-                          <p className="text-xs leading-relaxed">{msg.contenido}</p>
-                        </div>
-                      </div>
-
-                      <span className="mt-0.5 text-[10px] text-muted-foreground ml-9">
-                        {msg.hora}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Formulario de envío ergonómico con toggle de Push en inicio */}
-          <form
-            onSubmit={handleSend}
-            className="flex flex-col gap-2 border-t border-border p-3 bg-card/60"
-          >
-            <label
-              htmlFor="coach-chat-push-checkbox"
-              className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer select-none min-h-7"
-              data-testid="coach-chat-push-toggle"
-            >
-              <input
-                id="coach-chat-push-checkbox"
-                type="checkbox"
-                checked={pushOnHome}
-                onChange={(e) => setPushOnHome(e.target.checked)}
-                data-testid="coach-chat-push-checkbox"
-                className="size-4 rounded border-input accent-primary cursor-pointer"
-              />
-              <span className="font-medium text-foreground">
-                Pushear aviso al inicio
-              </span>
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder={`Responder como ${activeCoachSender.nombre}...`}
-                className="min-h-11 flex-1 rounded-md border border-input bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                data-testid="coach-chat-input"
-              />
-              <Button
-                type="submit"
-                size="sm"
-                variant="default"
-                className="min-h-11 px-4 text-xs font-semibold cursor-pointer"
-                data-testid="coach-chat-send-btn"
-              >
-                Enviar
-              </Button>
+                    )}
+                  </div>
+                  ))}
+                </>
+              )}
+              <div ref={messagesEndRef} />
             </div>
-          </form>
-        </div>
-      )}
-    </div>
+
+            {/* Formulario de envío ergonómico con toggle de Push en inicio */}
+            <form onSubmit={handleSend} className="s-chat-redacta flex-col items-stretch">
+              <div data-testid="coach-chat-push-toggle" className="s-t-sec">
+                <Checkbox
+                  id="coach-chat-push-checkbox"
+                  checked={pushOnHome}
+                  onChange={(e) => setPushOnHome(e.target.checked)}
+                  data-testid="coach-chat-push-checkbox"
+                  label="Pushear aviso al inicio"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder={`Responder como ${activeCoachSender.nombre}...`}
+                  aria-label="Mensaje"
+                  className="min-w-0 flex-1"
+                  data-testid="coach-chat-input"
+                />
+                <Button
+                  type="submit"
+                  variant="default"
+                  data-testid="coach-chat-send-btn"
+                >
+                  Enviar
+                </Button>
+              </div>
+            </form>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

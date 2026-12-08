@@ -470,17 +470,7 @@ export function useLiveWorkout() {
 
   const { syncError, clearSyncError, isOnline, pendingEvents } = useOfflineQueueStore();
 
-  // Avisar con toast cuando se pierde la señal durante la sesión
-  const prevOnlineRef = React.useRef(isOnline);
-  React.useEffect(() => {
-    if (prevOnlineRef.current && !isOnline) {
-      setToastSesion({
-        mensaje: "Sin señal. Seguí entrenando: las series quedan en el teléfono.",
-        tipo: "neutral",
-      });
-    }
-    prevOnlineRef.current = isOnline;
-  }, [isOnline, setToastSesion]);
+  // La pérdida de señal se avisa en el encabezado (IndicadorEstadoRed), sin aviso flotante.
 
   // "La última vez": se descarga al abrir la sesión y al volver la conexión
   React.useEffect(() => {

@@ -22,7 +22,7 @@ describe("GOZS-131 / GOZS-380: tabla de alumnos colapsable, abierta por defecto 
   });
 
   it("el header colapsable existe, con contador del total y aria-expanded", () => {
-    expect(view).toMatch(/<button[^>]*onClick=\{\(\) => setIsAlumnosExpanded/);
+    expect(view).toMatch(/<Button[^>]*onClick=\{\(\) => setIsAlumnosExpanded/);
     expect(view).toContain("aria-expanded={isAlumnosExpanded}");
     // Objetivo Inicio.html: el título "Alumnos" abre la toolbar; el total vive en el chip "Todos {n}"
     expect(view).toContain('aria-controls="directorio-alumnos-body"');
@@ -30,7 +30,8 @@ describe("GOZS-131 / GOZS-380: tabla de alumnos colapsable, abierta por defecto 
   });
 
   it("la card envolvente aplica siempre", () => {
-    expect(view).toContain('className="rounded-xl border border-border bg-card overflow-hidden"');
+    // K4 (GOZS-1222): la tarjeta del directorio es `Card`.
+    expect(view).toMatch(/<Card\s+id="alumnos-directory"/);
   });
 
   it("el título interno 'Alumnos' del cuadro no se duplica", () => {

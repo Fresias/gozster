@@ -49,6 +49,42 @@ function getNestedValue(row, colPath) {
   return cur;
 }
 
+function splitTopLevelCommas(str) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (ch === "," && depth === 0) {
+      parts.push(str.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(str.slice(start));
+  return parts.map((s) => s.trim()).filter(Boolean);
+}
+
+function getHoyArgentinaIso() {
+  if (typeof fixtures.fecha_referencia === "string" && /^\d{4}-\d{2}-\d{2}/.test(fixtures.fecha_referencia)) {
+    return fixtures.fecha_referencia.slice(0, 10);
+  }
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function parseListCondition(inner) {
+  return inner
+    .split(",")
+    .map((s) => s.trim().replace(/^"|"$/g, ""))
+    .filter(Boolean);
+}
+
 function matchesCondition(actual, cond) {
   if (cond === "is.null") return actual === null || actual === undefined;
   if (cond === "not.is.null") return actual !== null && actual !== undefined;
@@ -59,6 +95,11 @@ function matchesCondition(actual, cond) {
     const numA = Number(actual);
     const numT = Number(target);
     if (!Number.isNaN(numA) && !Number.isNaN(numT) && target !== "") return numA >= numT;
+    if (target.includes("T")) {
+      const tsA = Date.parse(String(actual ?? ""));
+      const tsT = Date.parse(target);
+      if (!Number.isNaN(tsA) && !Number.isNaN(tsT)) return tsA >= tsT;
+    }
     return String(actual ?? "") >= target;
   }
   if (cond.startsWith("lte.")) {
@@ -66,6 +107,11 @@ function matchesCondition(actual, cond) {
     const numA = Number(actual);
     const numT = Number(target);
     if (!Number.isNaN(numA) && !Number.isNaN(numT) && target !== "") return numA <= numT;
+    if (target.includes("T")) {
+      const tsA = Date.parse(String(actual ?? ""));
+      const tsT = Date.parse(target);
+      if (!Number.isNaN(tsA) && !Number.isNaN(tsT)) return tsA <= tsT;
+    }
     return String(actual ?? "") <= target;
   }
   if (cond.startsWith("lt.")) {
@@ -86,21 +132,204 @@ function matchesCondition(actual, cond) {
     return String(actual ?? "") > target;
   }
   if (cond.startsWith("in.(") && cond.endsWith(")")) {
-    const list = cond
-      .slice(4, -1)
-      .split(",")
-      .map((s) => s.trim().replace(/^"|"$/g, ""))
-      .filter(Boolean);
+    const list = parseListCondition(cond.slice(4, -1));
     return list.includes(String(actual));
+  }
+  if (cond.startsWith("not.in.(") && cond.endsWith(")")) {
+    const list = parseListCondition(cond.slice(8, -1));
+    return !list.includes(String(actual));
+  }
+  if (cond.startsWith("ilike.") || cond.startsWith("like.")) {
+    const caseInsensitive = cond.startsWith("ilike.");
+    const pattern = cond.slice(caseInsensitive ? 6 : 5);
+    const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".");
+    const re = new RegExp(`^${escaped}$`, caseInsensitive ? "i" : "");
+    return re.test(String(actual ?? ""));
   }
   return true;
 }
 
-function applyPostgrestQuery(tabla, rawRows, searchParams) {
+function buildActivePerfilRow(activeUser) {
+  return {
+    id: activeUser.id,
+    email: activeUser.email ?? USER.email,
+    nombre_completo: "Coach E2E",
+    rol: fixtures.rol || "ENTRENADOR",
+    ...(fixtures.perfil || {}),
+  };
+}
+
+function getAllPerfiles(activeUser) {
+  const byId = new Map();
+  const activeRow = buildActivePerfilRow(activeUser);
+  const addRow = (r) => {
+    if (!r || !r.id) return;
+    const prev = byId.get(r.id);
+    byId.set(r.id, prev ? { ...prev, ...r } : { ...r });
+  };
+  if (Array.isArray(fixtures.perfiles)) {
+    for (const p of fixtures.perfiles) addRow(p);
+  }
+  if (Array.isArray(fixtures.staff)) {
+    for (const s of fixtures.staff) addRow(s);
+  }
+  if (Array.isArray(fixtures.alumnos)) {
+    for (const a of fixtures.alumnos) addRow({ rol: "ALUMNO", ...a });
+  }
+  // El perfil del usuario autenticado mantiene prioridad sobre overrides explícitos de fixtures.perfil/rol.
+  const existingActive = byId.get(activeRow.id);
+  byId.set(activeRow.id, existingActive ? { ...existingActive, ...activeRow } : activeRow);
+  return Array.from(byId.values());
+}
+
+function deriveDolorActivo(activeUser) {
+  if (Array.isArray(fixtures.v_dolor_activo)) return fixtures.v_dolor_activo;
+  if (!Array.isArray(fixtures.alumno_historial_dolor)) return null;
+  const perfilesMap = new Map(getAllPerfiles(activeUser).map((p) => [p.id, p]));
+  const ejerciciosMap = new Map(
+    (Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : []).map((e) => [e.id, e]),
+  );
+  return fixtures.alumno_historial_dolor
+    .filter((h) => String(h.estado || "PENDIENTE").toUpperCase() !== "RESUELTO")
+    .map((h) => {
+      const p = perfilesMap.get(h.alumno_id);
+      const ej = ejerciciosMap.get(h.ejercicio_id);
+      const eva = Number(h.eva ?? 5);
+      const esAlarma = Boolean(h.es_sintoma_alarma) || h.severidad === "CRITICA";
+      const nivel = esAlarma || eva >= 7 ? "alto" : eva >= 4 ? "medio" : "bajo";
+      return {
+        id: h.id,
+        alumno_id: h.alumno_id,
+        alumno_nombre: h.alumno_nombre ?? p?.nombre_completo ?? null,
+        alumno_email: h.alumno_email ?? p?.email ?? null,
+        ejercicio_id: h.ejercicio_id ?? null,
+        ejercicio_nombre: h.ejercicio_nombre ?? ej?.nombre ?? null,
+        zona_articular: h.zona_articular,
+        eva,
+        severidad: h.severidad ?? (eva >= 7 ? "AGUDO" : eva >= 4 ? "MODERADO" : "LEVE"),
+        nivel: h.nivel ?? nivel,
+        estado: h.estado ?? "PENDIENTE",
+        estado_recuperacion: h.estado_recuperacion ?? "ACTIVO",
+        momento_aparicion: h.momento_aparicion ?? null,
+        es_sintoma_alarma: Boolean(h.es_sintoma_alarma),
+        sintomas_alarma: Array.isArray(h.sintomas_alarma) ? h.sintomas_alarma : [],
+        notas_alumno: h.notas_alumno ?? null,
+        notas_profesor: h.notas_profesor ?? null,
+        fecha_reporte: h.fecha_reporte ?? getHoyArgentinaIso(),
+        created_at: h.created_at ?? new Date().toISOString(),
+        updated_at: h.updated_at ?? new Date().toISOString(),
+      };
+    });
+}
+
+function deriveEstadoAlumno() {
+  if (Array.isArray(fixtures.v_estado_alumno)) return fixtures.v_estado_alumno;
+  if (!Array.isArray(fixtures.alumnos) || !Array.isArray(fixtures.contrataciones)) return null;
+
+  const hoy = getHoyArgentinaIso();
+  const hoyMs = Date.parse(`${hoy}T00:00:00Z`);
+  const cobros = Array.isArray(fixtures.cobros) ? fixtures.cobros : [];
+
+  const refPorAlumno = new Map();
+  const contratacionesOrdenadas = [...fixtures.contrataciones].sort((a, b) => {
+    const byFin = String(b.fecha_fin ?? "").localeCompare(String(a.fecha_fin ?? ""));
+    if (byFin !== 0) return byFin;
+    return String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+  });
+  for (const c of contratacionesOrdenadas) {
+    if (c?.alumno_id && !refPorAlumno.has(c.alumno_id)) {
+      refPorAlumno.set(c.alumno_id, c);
+    }
+  }
+
+  const deudaPorAlumno = new Map();
+  for (const cb of cobros) {
+    if (!cb?.alumno_id || cb.estado === "PAGADO") continue;
+    const venc = String(cb.fecha_vencimiento ?? "").slice(0, 10);
+    if (venc && venc < hoy) {
+      const prev = deudaPorAlumno.get(cb.alumno_id) ?? { count: 0, min: venc };
+      prev.count += 1;
+      if (venc < prev.min) prev.min = venc;
+      deudaPorAlumno.set(cb.alumno_id, prev);
+    }
+  }
+
+  return fixtures.alumnos.map((p) => {
+    const r = refPorAlumno.get(p.id) ?? null;
+    const d = deudaPorAlumno.get(p.id) ?? null;
+    const cobrosVencidos = d?.count ?? 0;
+    const fechaFin = r?.fecha_fin ? String(r.fecha_fin).slice(0, 10) : null;
+    const diasAviso = Number(r?.dias_aviso_previo ?? 5);
+    let estado = "AL_DIA";
+    if (!r) {
+      estado = "SIN_CONTRATACION";
+    } else if (r.estado === "EN_PAUSA") {
+      estado = "EN_PAUSA";
+    } else if (cobrosVencidos > 0 || r.estado === "VENCIDA" || (fechaFin && fechaFin < hoy)) {
+      estado = "VENCIDA";
+    } else if (r.estado === "PENDIENTE_RENOVACION") {
+      estado = "PENDIENTE";
+    } else if (fechaFin) {
+      const diffDias = Math.round((Date.parse(`${fechaFin}T00:00:00Z`) - hoyMs) / 86_400_000);
+      if (diffDias <= diasAviso) estado = "POR_VENCER";
+    }
+    return {
+      alumno_id: p.id,
+      profesor_asignado_id: p.profesor_asignado_id ?? null,
+      contratacion_id: r?.id ?? null,
+      estado_contratacion: r?.estado ?? null,
+      fecha_vencimiento: fechaFin,
+      cobros_vencidos: cobrosVencidos,
+      primer_vencimiento_impago: d?.min ?? null,
+      estado,
+      al_dia: estado === "AL_DIA" || estado === "POR_VENCER",
+    };
+  });
+}
+
+function derivePrs() {
+  if (Array.isArray(fixtures.v_prs)) return fixtures.v_prs;
+  if (!Array.isArray(fixtures.registro_series) || !Array.isArray(fixtures.registro_sesiones)) return null;
+  const sesionesMap = new Map(fixtures.registro_sesiones.map((s) => [s.id, s]));
+  const bestByKey = new Map();
+  for (const rs of fixtures.registro_series) {
+    if (!rs?.completada) continue;
+    const peso = Number(rs.peso_kg ?? 0);
+    const reps = Number(rs.reps_hechas ?? 0);
+    if (peso <= 0 || reps <= 0) continue;
+    if (rs.set_type === "WARMUP" || rs.set_type === "W") continue;
+    const ses = sesionesMap.get(rs.sesion_id);
+    if (!ses?.alumno_id) continue;
+    const fecha = String(ses.fecha ?? "").slice(0, 10);
+    const key = `${ses.alumno_id}::${rs.ejercicio_id}`;
+    const candidate = {
+      alumno_id: ses.alumno_id,
+      ejercicio_id: rs.ejercicio_id,
+      peso_kg: peso,
+      reps,
+      fecha,
+      serie_id: rs.id,
+    };
+    const prev = bestByKey.get(key);
+    if (
+      !prev ||
+      candidate.peso_kg > prev.peso_kg ||
+      (candidate.peso_kg === prev.peso_kg && candidate.reps > prev.reps) ||
+      (candidate.peso_kg === prev.peso_kg && candidate.reps === prev.reps && candidate.fecha < prev.fecha)
+    ) {
+      bestByKey.set(key, candidate);
+    }
+  }
+  return Array.from(bestByKey.values());
+}
+
+function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHeader) {
   let rows = rawRows.map((r) => ({ ...r }));
   const select = searchParams.get("select") || "*";
+  const allPerfiles = activeUser ? getAllPerfiles(activeUser) : [];
+  const perfilesMap = new Map(allPerfiles.map((p) => [p.id, p]));
 
-  // Joins usados por la app del alumno
+  // Joins usados por Coach Studio y la app del alumno
   if (tabla === "registro_series") {
     const sesiones = Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : [];
     const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
@@ -122,12 +351,70 @@ function applyPostgrestQuery(tabla, rawRows, searchParams) {
         return { ...r, ejercicios: ej ? { id: ej.id, nombre: ej.nombre } : null };
       });
     }
+  } else if (tabla === "registro_sesiones" && select.includes("registro_series")) {
+    const series = Array.isArray(fixtures.registro_series) ? fixtures.registro_series : [];
+    const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
+    const joinEjercicios = select.includes("ejercicios(");
+    rows = rows.map((ses) => {
+      const sesSeries = series
+        .filter((s) => s.sesion_id === ses.id)
+        .map((s) => {
+          if (!joinEjercicios) return { ...s };
+          const ej = ejercicios.find((e) => e.id === s.ejercicio_id) || null;
+          return { ...s, ejercicios: ej ? { id: ej.id, nombre: ej.nombre } : null };
+        });
+      return { ...ses, registro_series: sesSeries };
+    });
   } else if (tabla === "conversaciones" && select.includes("mensajes")) {
     const mensajes = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
     rows = rows.map((c) => ({
       ...c,
       mensajes: mensajes.filter((m) => m.conversacion_id === c.id),
     }));
+  } else if (tabla === "reservas" && select.includes("perfiles")) {
+    rows = rows.map((r) => {
+      const p = perfilesMap.get(r.alumno_id) || null;
+      const nombre = p?.nombre_completo ?? r.alumno_nombre ?? null;
+      return {
+        ...r,
+        perfiles: nombre ? { id: p?.id ?? r.alumno_id, nombre_completo: nombre } : null,
+      };
+    });
+  } else if (tabla === "clases_profesores" && select.includes("perfiles")) {
+    rows = rows.map((cp) => {
+      const p = perfilesMap.get(cp.profesor_id) || null;
+      const nombre = p?.nombre_completo ?? cp.profesor_nombre ?? null;
+      return {
+        ...cp,
+        perfiles: nombre ? { id: p?.id ?? cp.profesor_id, nombre_completo: nombre } : null,
+      };
+    });
+  } else if (tabla === "auditoria_cambios" && select.includes("perfiles")) {
+    rows = rows.map((row) => {
+      const p = perfilesMap.get(row.autorizado_por) || null;
+      const autor = p ? { nombre_completo: p.nombre_completo ?? null } : row.autor ?? null;
+      return { ...row, autor, perfiles: autor };
+    });
+  } else if (tabla === "alumno_historial_dolor") {
+    const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
+    if (select.includes("perfiles")) {
+      rows = rows.map((h) => {
+        const p = perfilesMap.get(h.alumno_id) || null;
+        return {
+          ...h,
+          perfiles: p ? { id: p.id, nombre_completo: p.nombre_completo } : null,
+        };
+      });
+    }
+    if (select.includes("ejercicios(")) {
+      rows = rows.map((h) => {
+        const ej = ejercicios.find((e) => e.id === h.ejercicio_id) || null;
+        return {
+          ...h,
+          ejercicios: ej ? { id: ej.id, nombre: ej.nombre } : null,
+        };
+      });
+    }
   }
 
   // Filtros
@@ -136,7 +423,7 @@ function applyPostgrestQuery(tabla, rawRows, searchParams) {
       continue;
     }
     if (key === "or" && value.startsWith("(") && value.endsWith(")")) {
-      const clauses = value.slice(1, -1).split(",");
+      const clauses = splitTopLevelCommas(value.slice(1, -1));
       rows = rows.filter((row) =>
         clauses.some((clause) => {
           const dotIdx = clause.indexOf(".");
@@ -151,28 +438,59 @@ function applyPostgrestQuery(tabla, rawRows, searchParams) {
     rows = rows.filter((row) => matchesCondition(getNestedValue(row, key), value));
   }
 
-  // Ordenamiento
+  // Ordenamiento (soporta múltiples columnas separadas por coma)
   const orderParam = searchParams.get("order");
   if (orderParam) {
-    const first = orderParam.split(",")[0] || "";
-    const parts = first.split(".");
-    const dir = parts[parts.length - 1] === "desc" ? -1 : 1;
-    const colRaw = parts.slice(0, -1).join(".");
-    const col = colRaw.replace(/^(\w+)\((\w+)\)$/, "$1.$2");
+    const specs = orderParam
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((item) => {
+        const parts = item.split(".");
+        const dirToken = parts[parts.length - 1];
+        const hasDir = dirToken === "asc" || dirToken === "desc";
+        const dir = dirToken === "desc" ? -1 : 1;
+        const colRaw = (hasDir ? parts.slice(0, -1) : parts).join(".");
+        const col = colRaw.replace(/^(\w+)\((\w+)\)$/, "$1.$2");
+        return { col, dir };
+      });
     rows.sort((a, b) => {
-      const va = getNestedValue(a, col);
-      const vb = getNestedValue(b, col);
-      if (va == null && vb == null) return 0;
-      if (va == null) return 1;
-      if (vb == null) return -1;
-      if (typeof va === "number" && typeof vb === "number") return (va - vb) * dir;
-      return String(va).localeCompare(String(vb)) * dir;
+      for (const { col, dir } of specs) {
+        const va = getNestedValue(a, col);
+        const vb = getNestedValue(b, col);
+        if (va == null && vb == null) continue;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        if (typeof va === "number" && typeof vb === "number") {
+          if (va !== vb) return (va - vb) * dir;
+          continue;
+        }
+        const cmp = String(va).localeCompare(String(vb)) * dir;
+        if (cmp !== 0) return cmp;
+      }
+      return 0;
     });
+  }
+
+  const offsetParam = Number(searchParams.get("offset"));
+  if (!Number.isNaN(offsetParam) && offsetParam > 0) {
+    rows = rows.slice(offsetParam);
   }
 
   const limitParam = Number(searchParams.get("limit"));
   if (!Number.isNaN(limitParam) && limitParam > 0) {
     rows = rows.slice(0, limitParam);
+  }
+
+  if (typeof rangeHeader === "string") {
+    const match = rangeHeader.match(/^(\d+)-(\d+)$/);
+    if (match) {
+      const from = Number(match[1]);
+      const to = Number(match[2]);
+      if (!Number.isNaN(from) && !Number.isNaN(to) && to >= from) {
+        rows = rows.slice(from, to + 1);
+      }
+    }
   }
 
   return rows;
@@ -318,7 +636,268 @@ http
         return send(200, fixtures.kpis_negocio);
       }
       if (rpcName === "actualizar_estado_dolor") {
-        return send(200, fixtures.actualizar_estado_dolor ?? { ok: true });
+        const reporteId = body?.p_reporte_id;
+        const nuevoEstado = typeof body?.p_nuevo_estado === "string" ? body.p_nuevo_estado.trim().toUpperCase() : null;
+        const nota = typeof body?.p_nota === "string" && body.p_nota.trim() ? body.p_nota.trim() : null;
+        const ahoraIso = new Date().toISOString();
+        let updatedRow = null;
+        if (Array.isArray(fixtures.alumno_historial_dolor) && reporteId) {
+          for (const h of fixtures.alumno_historial_dolor) {
+            if (h.id === reporteId) {
+              if (nuevoEstado) h.estado = nuevoEstado;
+              if (nota !== null) h.notas_profesor = nota;
+              h.updated_at = ahoraIso;
+              updatedRow = { ...h };
+            }
+          }
+        }
+        if (Array.isArray(fixtures.v_dolor_activo) && reporteId) {
+          for (const d of fixtures.v_dolor_activo) {
+            if (d.id === reporteId) {
+              if (nuevoEstado) d.estado = nuevoEstado;
+              if (nota !== null) d.notas_profesor = nota;
+              d.updated_at = ahoraIso;
+              if (!updatedRow) updatedRow = { ...d };
+            }
+          }
+        }
+        return send(200, fixtures.actualizar_estado_dolor ?? updatedRow ?? { ok: true });
+      }
+      if (rpcName === "registrar_pago") {
+        const cobroId = body?.p_cobro_id;
+        const monto = Number(body?.p_monto ?? 0);
+        const metodoRaw = String(body?.p_metodo ?? "").toUpperCase();
+        const metodo = metodoRaw === "MERCADO_PAGO" ? "PASARELA_ONLINE" : metodoRaw;
+        if (!["TRANSFERENCIA", "EFECTIVO", "PASARELA_ONLINE", "OTRO"].includes(metodo)) {
+          return send(400, { code: "22023", message: "Método de pago inválido" });
+        }
+        if (!(monto > 0)) {
+          return send(400, { code: "22023", message: "El monto debe ser mayor a 0" });
+        }
+        const ahoraIso = new Date().toISOString();
+        const nota = typeof body?.p_nota === "string" && body.p_nota.trim() ? body.p_nota.trim() : null;
+        if (!Array.isArray(fixtures.cobros)) fixtures.cobros = [];
+        const cobro = fixtures.cobros.find((c) => c.id === cobroId);
+        if (!cobro) {
+          return send(404, { code: "P0002", message: "Cobro no encontrado" });
+        }
+        const montoLista = Number(cobro.monto ?? monto);
+        cobro.estado = "PAGADO";
+        cobro.monto = monto;
+        if (nota !== null) cobro.notas = nota;
+        cobro.updated_at = ahoraIso;
+        if (!Array.isArray(fixtures.pagos)) fixtures.pagos = [];
+        fixtures.pagos.unshift({
+          id: crypto.randomUUID(),
+          contratacion_id: cobro.contratacion_id,
+          alumno_id: cobro.alumno_id,
+          monto,
+          monto_lista: montoLista,
+          monto_cobrado: monto,
+          medio_pago: metodo,
+          estado: "CONFIRMADO",
+          nota,
+          confirmado_at: ahoraIso,
+          created_at: ahoraIso,
+          updated_at: ahoraIso,
+        });
+        return send(200, cobro);
+      }
+      if (
+        rpcName === "asignar_suscripcion_y_cobro" &&
+        (Array.isArray(fixtures.cobros) || Array.isArray(fixtures.planes_membresia))
+      ) {
+        const ahoraIso = new Date().toISOString();
+        const hoy = getHoyArgentinaIso();
+        const alumnoId = body?.p_alumno_id;
+        const planId = body?.p_plan_id ?? null;
+        const plan = (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).find(
+          (p) => p.id === planId,
+        );
+        const monto = Number(body?.p_monto ?? plan?.precio ?? 25000);
+        const pagado = Boolean(body?.p_pagado);
+        const medio = String(body?.p_medio_pago ?? "TRANSFERENCIA").toUpperCase();
+        const concepto = body?.p_concepto ?? plan?.nombre ?? "Membresía";
+        const contratacionId = crypto.randomUUID();
+        const cobroId = crypto.randomUUID();
+        const pagoId = pagado ? crypto.randomUUID() : null;
+        const finDate = new Date(`${hoy}T12:00:00Z`);
+        finDate.setUTCMonth(finDate.getUTCMonth() + Number(plan?.duracion_meses ?? 1));
+        const fechaFin = finDate.toISOString().slice(0, 10);
+
+        if (!Array.isArray(fixtures.contrataciones)) fixtures.contrataciones = [];
+        fixtures.contrataciones.unshift({
+          id: contratacionId,
+          alumno_id: alumnoId,
+          tipo_servicio: body?.p_actividad === "RUTINAS" ? "ASESORIA_ONLINE" : "PRESENCIAL",
+          plan_membresia_id: planId,
+          actividad: body?.p_actividad ?? null,
+          dia_vencimiento: Number(hoy.slice(8, 10)) || 10,
+          fecha_inicio: hoy,
+          fecha_fin: fechaFin,
+          estado: "VIGENTE",
+          dias_aviso_previo: 5,
+          precio_pactado: monto,
+          created_at: ahoraIso,
+          updated_at: ahoraIso,
+        });
+        if (!Array.isArray(fixtures.cobros)) fixtures.cobros = [];
+        fixtures.cobros.unshift({
+          id: cobroId,
+          contratacion_id: contratacionId,
+          alumno_id: alumnoId,
+          monto,
+          fecha_vencimiento: fechaFin,
+          estado: pagado ? "PAGADO" : "PENDIENTE",
+          concepto,
+          notas: body?.p_nota ?? null,
+          created_at: ahoraIso,
+          updated_at: ahoraIso,
+        });
+        if (pagado) {
+          if (!Array.isArray(fixtures.pagos)) fixtures.pagos = [];
+          fixtures.pagos.unshift({
+            id: pagoId,
+            contratacion_id: contratacionId,
+            alumno_id: alumnoId,
+            monto,
+            monto_lista: monto,
+            monto_cobrado: monto,
+            medio_pago: medio === "MERCADO_PAGO" ? "PASARELA_ONLINE" : medio,
+            estado: "CONFIRMADO",
+            nota: body?.p_nota ?? null,
+            confirmado_at: ahoraIso,
+            created_at: ahoraIso,
+            updated_at: ahoraIso,
+          });
+        }
+        return send(200, [
+          {
+            contratacion_id: contratacionId,
+            cobro_id: cobroId,
+            pago_id: pagoId,
+            estado_cobro: pagado ? "PAGADO" : "PENDIENTE",
+            monto,
+            concepto,
+          },
+        ]);
+      }
+      if (rpcName === "cancelar_clase_con_aviso") {
+        const claseId = body?.p_clase_id;
+        const motivo = typeof body?.p_motivo === "string" && body.p_motivo.trim() ? body.p_motivo.trim() : null;
+        const ahoraIso = new Date().toISOString();
+        if (!Array.isArray(fixtures.clases)) fixtures.clases = [];
+        const clase = fixtures.clases.find((c) => c.id === claseId);
+        if (!clase) return send(404, { code: "P0002", message: "Clase no encontrada" });
+        clase.estado = "CANCELADA";
+        clase.motivo_cancelacion = motivo;
+        clase.updated_at = ahoraIso;
+        return send(200, clase);
+      }
+      if (rpcName === "reactivar_clase") {
+        const claseId = body?.p_clase_id;
+        const ahoraIso = new Date().toISOString();
+        if (!Array.isArray(fixtures.clases)) fixtures.clases = [];
+        const clase = fixtures.clases.find((c) => c.id === claseId);
+        if (!clase) return send(404, { code: "P0002", message: "Clase no encontrada" });
+        clase.estado = "PROGRAMADA";
+        clase.motivo_cancelacion = null;
+        clase.updated_at = ahoraIso;
+        return send(200, clase);
+      }
+      if (rpcName === "eliminar_clase_vacia") {
+        const claseId = body?.p_clase_id;
+        if (Array.isArray(fixtures.clases)) {
+          fixtures.clases = fixtures.clases.filter((c) => c.id !== claseId);
+        }
+        return send(200, { ok: true });
+      }
+      if (rpcName === "anotar_alumno_coach") {
+        const ahoraIso = new Date().toISOString();
+        const reservaId = crypto.randomUUID();
+        if (!Array.isArray(fixtures.reservas)) fixtures.reservas = [];
+        fixtures.reservas.push({
+          id: reservaId,
+          clase_id: body?.p_clase_id,
+          alumno_id: body?.p_alumno_id,
+          estado: "ANOTADO",
+          created_at: ahoraIso,
+          updated_at: ahoraIso,
+        });
+        return send(200, [{ reserva_id: reservaId, requiere_confirmacion: false, advertencia: null }]);
+      }
+      if (rpcName === "quitar_reserva_coach") {
+        const reservaId = body?.p_reserva_id;
+        if (Array.isArray(fixtures.reservas)) {
+          fixtures.reservas = fixtures.reservas.filter((r) => r.id !== reservaId);
+        }
+        return send(200, { ok: true });
+      }
+      if (rpcName === "marcar_ausente") {
+        const reservaId = body?.p_reserva_id;
+        const ahoraIso = new Date().toISOString();
+        if (Array.isArray(fixtures.reservas)) {
+          const r = fixtures.reservas.find((item) => item.id === reservaId);
+          if (r) {
+            r.estado = "AUSENTE";
+            r.updated_at = ahoraIso;
+            return send(200, r);
+          }
+        }
+        return send(200, { ok: true });
+      }
+      if (rpcName === "crear_clases_agenda") {
+        const ahoraIso = new Date().toISOString();
+        const entradas = Array.isArray(body?.p_clases) ? body.p_clases : body ? [body] : [];
+        if (!Array.isArray(fixtures.clases)) fixtures.clases = [];
+        const creadas = entradas.map((c) => ({
+          id: crypto.randomUUID(),
+          horario_id: c.horario_id ?? null,
+          actividad: c.actividad ?? "FUNCIONAL",
+          inicio: c.inicio ?? ahoraIso,
+          duracion_minutos: Number(c.duracion_minutos ?? 60),
+          capacidad: c.capacidad ?? null,
+          estado: "PROGRAMADA",
+          motivo_cancelacion: null,
+          created_at: ahoraIso,
+          updated_at: ahoraIso,
+        }));
+        fixtures.clases.push(...creadas);
+        return send(200, creadas);
+      }
+      if (rpcName === "listar_entrenadores_staff") {
+        if (Array.isArray(fixtures.entrenadores_staff)) {
+          return send(200, fixtures.entrenadores_staff);
+        }
+        const staffRows = getAllPerfiles(activeUser)
+          .filter((p) => p.rol === "ADMIN" || p.rol === "ENTRENADOR")
+          .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
+        return send(200, staffRows);
+      }
+      if (rpcName === "feriados_en_rango" && Array.isArray(fixtures.feriados)) {
+        const desde = typeof body?.p_desde === "string" ? body.p_desde : null;
+        const hasta = typeof body?.p_hasta === "string" ? body.p_hasta : null;
+        const filtrados = fixtures.feriados.filter((f) => {
+          const fecha = typeof f?.fecha === "string" ? f.fecha : "";
+          if (desde && fecha < desde) return false;
+          if (hasta && fecha > hasta) return false;
+          return true;
+        });
+        return send(200, filtrados);
+      }
+      if (rpcName === "registrar_marca_funcional") {
+        const ahoraIso = new Date().toISOString();
+        if (!Array.isArray(fixtures.v_prs)) fixtures.v_prs = [];
+        const entry = {
+          alumno_id: body?.p_alumno_id,
+          ejercicio_id: body?.p_ejercicio_id,
+          peso_kg: Number(body?.p_peso_kg ?? 0),
+          reps: Number(body?.p_reps ?? 1),
+          fecha: body?.p_fecha ?? getHoyArgentinaIso(),
+          serie_id: crypto.randomUUID(),
+        };
+        fixtures.v_prs.push(entry);
+        return send(200, { ...entry, created_at: ahoraIso });
       }
       if (rpcName === "actualizar_nombre_preferido") {
         const rawNombre = typeof body?.p_nombre === "string" ? body.p_nombre.trim() : "";
@@ -407,38 +986,100 @@ http
       return send(200, {});
     }
 
-    // Perfiles (soporta id del stub coach o del usuario fixture)
+    const single = String(req.headers.accept || "").includes("pgrst.object");
+    const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : undefined;
+
+    // Perfiles (soporta id del stub coach, staff y alumnos bajo filtrado PostgREST completo)
     if (pathname === "/rest/v1/perfiles") {
+      if (req.method === "GET" && fallosTabla.perfiles) {
+        return send(fallosTabla.perfiles, { code: "PGRST000", message: "Fallo forzado en perfiles" });
+      }
       if (req.method === "PATCH") {
         const rawBuf = await readRawBody(req);
         const body = tryParseJson(rawBuf) || {};
         llamadas.push({ method: req.method, path: pathname, query: parsedUrl.search, body, ts: new Date().toISOString() });
+        const hasFilter = Array.from(parsedUrl.searchParams.keys()).some(
+          (k) => !["select", "order", "limit", "offset", "on_conflict"].includes(k),
+        );
+        if (hasFilter) {
+          const allRows = getAllPerfiles(activeUser);
+          const matches = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader);
+          const matchIds = new Set(matches.map((m) => m.id));
+          const updated = [];
+          if (matchIds.has(activeUser.id)) {
+            fixtures.perfil = { ...(fixtures.perfil || {}), ...body };
+          }
+          if (Array.isArray(fixtures.alumnos)) {
+            fixtures.alumnos = fixtures.alumnos.map((a) => {
+              if (!matchIds.has(a.id)) return a;
+              const next = { ...a, ...body, updated_at: new Date().toISOString() };
+              updated.push(next);
+              return next;
+            });
+          }
+          if (Array.isArray(fixtures.staff)) {
+            fixtures.staff = fixtures.staff.map((s) => {
+              if (!matchIds.has(s.id)) return s;
+              const next = { ...s, ...body, updated_at: new Date().toISOString() };
+              updated.push(next);
+              return next;
+            });
+          }
+          if (updated.length === 0 && matchIds.has(activeUser.id)) {
+            updated.push(buildActivePerfilRow(activeUser));
+          }
+          return send(200, single ? updated[0] ?? {} : updated);
+        }
         if (fixtures.perfil) Object.assign(fixtures.perfil, body);
         if (Array.isArray(fixtures.alumnos) && fixtures.alumnos[0]) Object.assign(fixtures.alumnos[0], body);
         return send(200, fixtures.perfil ? [fixtures.perfil] : []);
       }
-      const row = { id: activeUser.id, rol: fixtures.rol || "ENTRENADOR", ...(fixtures.perfil || {}) };
-      if (reqUrl.includes(`id=eq.${row.id}`) || reqUrl.includes(`id=eq.${USER.id}`)) {
-        return send(200, [row]);
+
+      const activeRow = buildActivePerfilRow(activeUser);
+      if (
+        (reqUrl.includes(`id=eq.${activeRow.id}`) || reqUrl.includes(`id=eq.${USER.id}`)) &&
+        !parsedUrl.searchParams.has("rol") &&
+        !parsedUrl.searchParams.has("or")
+      ) {
+        const merged = getAllPerfiles(activeUser).find((p) => p.id === activeRow.id) ?? activeRow;
+        return send(200, single ? merged : [merged]);
       }
-      return send(200, reqUrl.includes("rol=eq.ALUMNO") ? fixtures.alumnos ?? [] : []);
+
+      const allRows = getAllPerfiles(activeUser);
+      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader);
+      if (single) {
+        if (result.length === 0) {
+          return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });
+        }
+        return send(200, result[0]);
+      }
+      return send(200, result);
     }
 
-    // Tablas PostgREST genéricas
+    // Tablas PostgREST genéricas y vistas derivadas
     const tabla = pathname.match(/^\/rest\/v1\/(\w+)$/)?.[1];
-    const single = String(req.headers.accept || "").includes("pgrst.object");
 
     if (req.method === "GET" && tabla && fallosTabla[tabla]) {
       return send(fallosTabla[tabla], { code: "PGRST000", message: `Fallo forzado en ${tabla}` });
     }
 
-    if (req.method === "GET" && tabla && Array.isArray(fixtures[tabla])) {
-      const result = applyPostgrestQuery(tabla, fixtures[tabla], parsedUrl.searchParams);
-      if (single) {
-        if (result.length === 0) return send(406, { message: "no rows" });
-        return send(200, result[0]);
+    if (req.method === "GET" && tabla) {
+      let sourceRows = Array.isArray(fixtures[tabla]) ? fixtures[tabla] : null;
+      if (sourceRows === null) {
+        if (tabla === "v_dolor_activo") sourceRows = deriveDolorActivo(activeUser);
+        else if (tabla === "v_estado_alumno") sourceRows = deriveEstadoAlumno();
+        else if (tabla === "v_prs") sourceRows = derivePrs();
       }
-      return send(200, result);
+      if (Array.isArray(sourceRows)) {
+        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader);
+        if (single) {
+          if (result.length === 0) {
+            return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });
+          }
+          return send(200, result[0]);
+        }
+        return send(200, result);
+      }
     }
 
     if ((req.method === "POST" || req.method === "PATCH" || req.method === "PUT" || req.method === "DELETE") && pathname.startsWith("/rest/v1/")) {
@@ -483,7 +1124,7 @@ http
       }
 
       if (tabla && req.method === "PATCH" && body && typeof body === "object" && Array.isArray(fixtures[tabla])) {
-        const matches = applyPostgrestQuery(tabla, fixtures[tabla], parsedUrl.searchParams);
+        const matches = applyPostgrestQuery(tabla, fixtures[tabla], parsedUrl.searchParams, activeUser, rangeHeader);
         const matchIds = new Set(matches.map((m) => m.id));
         const updated = [];
         fixtures[tabla] = fixtures[tabla].map((row) => {
@@ -496,10 +1137,20 @@ http
         });
         return send(200, single ? updated[0] ?? {} : updated);
       }
+
+      if (tabla && req.method === "DELETE" && Array.isArray(fixtures[tabla])) {
+        const matches = applyPostgrestQuery(tabla, fixtures[tabla], parsedUrl.searchParams, activeUser, rangeHeader);
+        const matchIds = new Set(matches.map((m) => m.id));
+        fixtures[tabla] = fixtures[tabla].filter((row) => !matchIds.has(row.id));
+        return send(200, matches);
+      }
     }
 
     if (pathname.startsWith("/rest/v1/")) {
-      return send(single ? 406 : 200, single ? { message: "no rows" } : []);
+      return send(
+        single ? 406 : 200,
+        single ? { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" } : [],
+      );
     }
 
     return send(200, {});

@@ -402,7 +402,7 @@
   height: 23px;
   border-radius: 50%;
   background: var(--a-fg-2);
-  transition: transform 0.15s;
+  transition: transform var(--a-mo-conmuta-corta);
 }
 
 .theme-athlete[data-v7] .a-sw2[aria-checked="true"] {

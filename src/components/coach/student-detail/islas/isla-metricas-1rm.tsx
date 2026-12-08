@@ -1,10 +1,10 @@
 import * as React from "react";
-import { cn } from "@/lib/utils";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp } from "@/components/coach/icons";
-import { HelpCircle } from "@/components/ui/icons";
+import { Collapsible } from "@/components/ui/collapsible";
+import { IconButton } from "@/components/ui/icon-button";
+import { ArrowDown, ArrowUp, HelpCircle } from "@/components/ui/icons";
 import {
   Tooltip,
   TooltipTrigger,
@@ -54,7 +54,6 @@ interface SparklineSvgProps {
   height?: number;
   padding?: number;
   unit?: string;
-  variant?: "primary" | "emerald" | "amber";
   label: string;
   testId?: string;
 }
@@ -65,7 +64,6 @@ function SparklineSvg({
   height = 44,
   padding = 8,
   unit = "kg",
-  variant = "primary",
   label,
   testId,
 }: SparklineSvgProps) {
@@ -92,42 +90,21 @@ function SparklineSvg({
   const lastPoint = points[points.length - 1]!;
   const areaPoints = `${firstPoint.x},${height - padding} ${polylinePoints} ${lastPoint.x},${height - padding}`;
 
-  const strokeClass =
-    variant === "emerald"
-      ? "stroke-success"
-      : variant === "amber"
-      ? "stroke-warning"
-      : "stroke-primary";
-
-  const fillClass =
-    variant === "emerald"
-      ? "fill-success/10"
-      : variant === "amber"
-      ? "fill-warning/10"
-      : "fill-primary/10";
-
-  const dotClass =
-    variant === "emerald"
-      ? "fill-success"
-      : variant === "amber"
-      ? "fill-warning"
-      : "fill-primary";
-
   return (
     <svg
       role="img"
       aria-label={`${label}: de ${firstPoint.val} ${unit} a ${lastPoint.val} ${unit}`}
       viewBox={`0 0 ${width} ${height}`}
-      className="w-full h-11 overflow-visible select-none"
+      className="h-11 w-full select-none overflow-visible"
       data-testid={testId}
     >
       <title>{label}</title>
       <desc>{`${label}: valores entre ${min} ${unit} y ${max} ${unit}`}</desc>
-      <polygon points={areaPoints} className={fillClass} />
+      <polygon points={areaPoints} className="fill-primary" fillOpacity={0.12} />
       <polyline
         fill="none"
         points={polylinePoints}
-        className={cn(strokeClass, "stroke-2")}
+        className="stroke-primary stroke-2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -137,7 +114,7 @@ function SparklineSvg({
           cx={p.x}
           cy={p.y}
           r="3"
-          className={cn(dotClass, "stroke-card stroke-2")}
+          className="fill-primary stroke-card stroke-2"
         />
       ))}
     </svg>
@@ -349,6 +326,7 @@ export function IslaMetricas1RM({
     };
   }, [historialCargas]);
 
+  const [formulasOpen, setFormulasOpen] = React.useState(true);
   const esAdvertenciaProgresion = total > 0 && enProgresion < total;
   const hay1RM = maxEpley > 0;
   const fmtKg = (n: number) => `${String(Math.round(n * 10) / 10).replace(".", ",")} kg`;
@@ -383,7 +361,6 @@ export function IslaMetricas1RM({
         id="metricas_1rm"
         dataTestId="isla-metricas-1rm"
         title="Fuerza y progreso"
-        icon={<TrendingUp className="h-4 w-4 text-primary" aria-label="Métricas" />}
         badge={
           total > 0 ? (
             <Badge
@@ -418,7 +395,7 @@ export function IslaMetricas1RM({
         canMoveLeft={canMoveLeft}
         canMoveRight={canMoveRight}
         compactSummary={
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <div className="flex items-center justify-between">
             <span>
               {hay1RM ? `1RM estimado: ${fmtKg(maxEpley)} (${ejercicioLider})` : "Sin series registradas"} ·{" "}
               {enProgresion} de {total} en progresión
@@ -428,68 +405,69 @@ export function IslaMetricas1RM({
       >
         <div className="grid gap-6 p-4 sm:grid-cols-2">
           {/* Columna izquierda: 1RM estimado del ejercicio líder (Epley) + sparkline por sesión */}
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <p className="m-0 text-[13px] text-neutral-soft-foreground">
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="s-t-label m-0 text-subtle-foreground">
               1RM estimado{hay1RM ? ` · ${ejercicioLider}` : ""}
             </p>
             <div
               data-testid="metricas-1rm-epley"
-              className="text-[32px] font-semibold leading-tight tracking-[-0.02em] tabular-nums text-foreground"
+              className="s-t-metric text-foreground"
             >
               {hay1RM ? fmtKg(maxEpley) : "—"}
             </div>
 
             {/* "Fórmula Epley · ver detalle": detalle de ambas fórmulas (P06) */}
-            <details className="group text-xs text-neutral-soft-foreground">
-              <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer w-fit hover:text-foreground">
-                Fórmula Epley · <span className="underline underline-offset-2">ver detalle</span>
-              </summary>
-              <div className="mt-2 w-full max-w-[280px] space-y-2 rounded-lg border border-border bg-popover p-3 text-foreground">
+            <Collapsible
+              open={formulasOpen}
+              onOpenChange={setFormulasOpen}
+              title={<span className="s-t-sec text-muted-foreground">Fórmula Epley · ver detalle</span>}
+            >
+              <div className="s-bloque w-full max-w-[280px] space-y-2 text-foreground">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="m-0 text-xs font-medium">Fórmula de Epley · {hay1RM ? fmtKg(maxEpley) : "—"}</p>
-                    <p className="m-0 font-mono text-xs text-neutral-soft-foreground">1RM = Peso × (1 + Reps / 30)</p>
+                    <p className="s-t-strong m-0">Fórmula de Epley · {hay1RM ? fmtKg(maxEpley) : "—"}</p>
+                    <p className="s-t-code m-0 text-muted-foreground">1RM = Peso × (1 + Reps / 30)</p>
                   </div>
                   <Tooltip open={tooltipOpen}>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
                         aria-label="Ayuda fórmula Epley"
                         data-testid="help-icon-epley"
-                        className="rounded p-0.5 text-muted-foreground hover:text-foreground"
                       >
-                        <HelpCircle className="h-3.5 w-3.5" />
-                      </button>
+                        <HelpCircle className="s-ic s-ic-16" aria-hidden="true" />
+                      </IconButton>
                     </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-[240px] text-xs">
+                    <TooltipContent side="top" className="max-w-[240px]">
                       Variables aplicadas: Peso levantado (kg) y repeticiones realizadas (Reps).
                     </TooltipContent>
                   </Tooltip>
                 </div>
                 <div data-testid="metricas-1rm-brzycki" className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="m-0 text-xs font-medium">Fórmula de Brzycki · {maxBrzycki > 0 ? fmtKg(maxBrzycki) : "—"}</p>
-                    <p className="m-0 font-mono text-xs text-neutral-soft-foreground">1RM = Peso × (36 / (37 - Reps))</p>
+                    <p className="s-t-strong m-0">Fórmula de Brzycki · {maxBrzycki > 0 ? fmtKg(maxBrzycki) : "—"}</p>
+                    <p className="s-t-code m-0 text-muted-foreground">1RM = Peso × (36 / (37 - Reps))</p>
                   </div>
                   <Tooltip open={tooltipOpen}>
                     <TooltipTrigger asChild>
-                      <button
-                        type="button"
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
                         aria-label="Ayuda fórmula Brzycki"
                         data-testid="help-icon-brzycki"
-                        className="rounded p-0.5 text-muted-foreground hover:text-foreground"
                       >
-                        <HelpCircle className="h-3.5 w-3.5" />
-                      </button>
+                        <HelpCircle className="s-ic s-ic-16" aria-hidden="true" />
+                      </IconButton>
                     </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-[240px] text-xs">
+                    <TooltipContent side="top" className="max-w-[240px]">
                       Variables aplicadas: Peso levantado (kg) y repeticiones realizadas (Reps &lt; 37).
                     </TooltipContent>
                   </Tooltip>
                 </div>
-                <p className="m-0 text-xs text-muted-foreground">Se muestra Epley.</p>
+                <p className="s-t-sec m-0 text-subtle-foreground">Se muestra Epley.</p>
               </div>
-            </details>
+            </Collapsible>
 
             {serie1RM.length >= 2 && (
               <div className="mt-2 max-w-[240px] text-foreground">
@@ -497,13 +475,12 @@ export function IslaMetricas1RM({
                   data={serie1RM}
                   label={`1RM Epley por sesión · ${ejercicioLider}`}
                   testId="sparkline-1rm-sesiones"
-                  variant="primary"
                 />
               </div>
             )}
 
             {pesoCorporalActual ? (
-              <p data-testid="evolucion-peso-corporal" className="m-0 mt-1 text-[13px] text-muted-foreground">
+              <p data-testid="evolucion-peso-corporal" className="s-t-sec m-0 mt-1 tabular-nums text-muted-foreground">
                 Peso corporal · {fmtKg(pesoCorporalActual)}
               </p>
             ) : null}
@@ -512,7 +489,7 @@ export function IslaMetricas1RM({
           {/* Columna derecha: progresión por ejercicio clave (inicio → actual y % de cambio) */}
           <ul className="m-0 flex list-none flex-col divide-y divide-border p-0" aria-label="Progresión de cargas por ejercicio">
             {ejerciciosClave.length === 0 ? (
-              <li className="py-3 text-sm text-muted-foreground">Sin cargas registradas en los últimos 2 meses.</li>
+              <li className="s-t-body py-3 text-muted-foreground">Sin cargas registradas en los últimos 2 meses.</li>
             ) : (
               ejerciciosClave.map((ej, idx) => {
                 const sube = ej.cambioPct > 0;
@@ -521,18 +498,20 @@ export function IslaMetricas1RM({
                   <li
                     key={ej.ejercicioNombre || idx}
                     data-testid={`ejercicio-prog-${idx}`}
-                    className="flex items-center gap-3 py-2.5"
+                    className="flex items-center gap-3 py-3"
                     title={`${ej.gananciaKg > 0 ? "+" : ""}${ej.gananciaKg} kg en 2 meses`}
                   >
-                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{ej.nombre}</span>
-                    <span className="font-mono text-[13px] text-neutral-soft-foreground tabular-nums whitespace-nowrap">
-                      {String(ej.inicioKg).replace(".", ",")} → {String(ej.actualKg).replace(".", ",")} kg
+                    <span className="s-t-body min-w-0 flex-1 truncate text-foreground">{ej.nombre}</span>
+                    <span className="s-t-num whitespace-nowrap text-muted-foreground">
+                      {String(ej.inicioKg).replace(".", ",")} {"\u2192"} {String(ej.actualKg).replace(".", ",")} kg
                     </span>
                     <Badge
                       variant={sube ? "success" : baja ? "destructive" : "secondary"}
                       className="min-w-[60px] justify-center tabular-nums"
                     >
-                      {sube ? "↑ " : baja ? "↓ " : ""}
+                      {sube ? <ArrowUp className="s-ic s-ic-16" aria-hidden="true" /> : null}
+                      {baja ? <ArrowDown className="s-ic s-ic-16" aria-hidden="true" /> : null}
+                      <span className="s-sr">{sube ? "Sube " : baja ? "Baja " : ""}</span>
                       {Math.abs(Math.round(ej.cambioPct))}%
                     </Badge>
                   </li>

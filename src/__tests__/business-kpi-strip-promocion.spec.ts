@@ -159,7 +159,7 @@ describe("GOZS-137: Conectar la franja de KPIs a datos reales (promoción)", () 
 
       expect(html).toContain("$15.000");
       // Chip de variación muestra "—"
-      expect(html).toMatch(/<span[^>]*bg-foreground\/\[0\.06\][^>]*>—<\/span>/);
+      expect(html).toMatch(/<span[^>]*data-testid="kpi-ingresos-variacion"[^>]*>—<\/span>/);
     });
 
     it("GIVEN esperada = 0 THEN el KPI de cobranza no existe (GOZS-238)", () => {

@@ -130,7 +130,10 @@ describe("GOZS-24 / Issue #40: Bimodal Theme (Modo Día Suave & Modo Noche Pulid
       expect(globalsContent).toContain("--border: 240 5.9% 90%");    // #E4E4E7
       expect(globalsContent).toContain("--success: 142 76% 36%");    // #16A34A
       expect(globalsContent).toContain("--warning: 32 95% 44%");     // #D97706
-      expect(globalsContent).toContain(".theme-athlete");
+      // Athlete (GOZS-1238): los tokens de día viven en .theme-athlete[data-v7]
+      const v7 = fs.readFileSync(path.resolve(__dirname, "../app/(athlete)/athlete/v7/01-tokens-base.css"), "utf-8");
+      expect(v7).toContain(".theme-athlete[data-v7]");
+      expect(v7).toContain("--primary: 240 10% 3.9%;");
     });
 
     it("valida que globals.css contiene los valores exactos aprobados para MODO NOCHE (.dark)", () => {
@@ -145,7 +148,12 @@ describe("GOZS-24 / Issue #40: Bimodal Theme (Modo Día Suave & Modo Noche Pulid
       expect(globalsContent).toContain("--border: 240 3.7% 15.9%");
       expect(globalsContent).toContain("--success: 158 64% 52%");    // #34D399 Menta
       expect(globalsContent).toContain("--warning: 45 93% 47%");     // #FBBF24 Dorado
-      expect(globalsContent).toContain(".dark .theme-athlete");
+      // Athlete (GOZS-1238): tokens de noche en .dark .theme-athlete[data-v7]
+      const v7 = fs.readFileSync(path.resolve(__dirname, "../app/(athlete)/athlete/v7/01-tokens-base.css"), "utf-8");
+      expect(v7).toContain(".dark .theme-athlete[data-v7]");
+      expect(v7).toContain("--primary: 0 0% 98%;");
+      expect(v7).toContain("--primary-foreground: 240 10% 3.9%;");
+      expect(globalsContent).not.toContain("--primary: 199 89% 48%");
     });
   });
 

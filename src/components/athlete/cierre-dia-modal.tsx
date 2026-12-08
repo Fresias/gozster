@@ -6,6 +6,8 @@ import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
 import { nombreParaSaludo } from "@/lib/athlete/nombre";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { ATHLETE_THEME_COLOR_DARK } from "@/components/athlete/athlete-theme-button";
+import { useColorBarraSistema } from "@/components/athlete/use-color-barra-sistema";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -87,6 +89,8 @@ export function CierreDiaModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
+
+  useColorBarraSistema(ATHLETE_THEME_COLOR_DARK, isOpen);
 
   if (!isOpen) return null;
 

@@ -1,0 +1,278 @@
+/* Studio v3 · 05 · Ventanas
+   K9 Diálogo · K10 Panel lateral y hoja inferior · K11 Menú, popover, tooltip
+   K13 Aviso flotante · K14 Confirmación · K21 Proceso por pasos · K28 Buscador
+   Entradas y salidas: mismos valores que athlete v7.2 (M2, M3, M4, M10, M19).
+   La salida se dispara con [data-saliendo] (hook usePresencia). */
+
+/* ───────── Velo (E2). Anima su color, no la opacidad ───────── */
+.theme-studio[data-v3] .s-velo {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center;
+  padding: 24px;
+  background: var(--s-velo);
+  animation: s-velo-entra var(--s-mo-efecto-lento);
+  overscroll-behavior: contain;
+}
+.theme-studio[data-v3] .s-velo[data-saliendo] {
+  pointer-events: none;
+  animation: s-velo-sale var(--s-d-velo-sale) linear forwards;
+}
+
+/* ───────── K9 Diálogo centrado (M3) ───────── */
+.theme-studio[data-v3] .s-dialogo {
+  display: flex; flex-direction: column;
+  width: 100%; max-width: 560px; max-height: min(88vh, 860px);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-r-lg);
+  background: var(--s-surface-dialog);
+  color: var(--s-fg);
+  box-shadow: var(--s-elev-3);
+  overflow: hidden;
+  animation: s-dialogo-entra var(--s-mo-espacial);
+}
+.theme-studio[data-v3] .s-dialogo--chico { max-width: 400px; }
+.theme-studio[data-v3] .s-dialogo--grande { max-width: 720px; }
+.theme-studio[data-v3] .s-dialogo--ancho { max-width: 960px; }
+.theme-studio[data-v3] .s-dialogo--trabajo { max-width: 1200px; height: min(92vh, 960px); max-height: none; }
+/* K9 sobre <dialog> nativo abierto con showModal() (K0 c): el velo es ::backdrop */
+.theme-studio[data-v3] dialog.s-dialogo { padding: 0; margin: auto; }
+.theme-studio[data-v3] dialog.s-dialogo:not([open]) { display: none; }
+.theme-studio[data-v3] dialog.s-dialogo::backdrop { background: var(--s-velo); animation: s-fade var(--s-mo-efecto-lento) both; }
+.theme-studio[data-v3] dialog.s-dialogo[data-saliendo] { animation: s-dialogo-sale var(--s-d-ventana-sale) var(--s-ease-sale) forwards; }
+.theme-studio[data-v3] dialog.s-dialogo[data-saliendo]::backdrop { animation: s-fade var(--s-mo-sale) reverse forwards; }
+/* K49 ventana de proceso: cabecera, pasos y pie fijos; solo el cuerpo se desplaza */
+.theme-studio[data-v3] .s-dialogo--proceso .s-dialogo__pasos { flex: none; padding: 0 24px 16px; border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-dialogo--proceso .s-dialogo__cuerpo { flex: 1; min-height: 0; overflow-y: auto; container-type: inline-size; }
+.theme-studio[data-v3] .s-dialogo--proceso .s-dialogo__pie { flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.theme-studio[data-v3] .s-velo[data-saliendo] .s-dialogo {
+  animation: s-dialogo-sale var(--s-d-ventana-sale) var(--s-ease-sale) forwards;
+}
+.theme-studio[data-v3] .s-dialogo__cab {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 20px 20px 16px 24px;
+  flex: none;
+}
+.theme-studio[data-v3] .s-dialogo__desc { margin-top: 4px; font-size: 0.875rem; line-height: 1.25rem; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-dialogo__cuerpo {
+  display: grid; gap: 20px; align-content: start;
+  padding: 4px 24px 24px;
+  overflow-y: auto; overscroll-behavior: contain;
+  flex: 1 1 auto;
+}
+.theme-studio[data-v3] .s-dialogo__pie {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--s-line-soft);
+  background: var(--s-surface-dialog);
+  flex: none;
+}
+.theme-studio[data-v3] .s-dialogo__pie--entre { justify-content: space-between; }
+/* El cuerpo marca con una línea que hay contenido debajo del encabezado al hacer scroll */
+.theme-studio[data-v3] .s-dialogo__cuerpo[data-scroll="true"] { box-shadow: inset 0 1px 0 var(--s-line-soft); }
+
+/* ───────── K10 Panel lateral (≥ 768) (M4) ───────── */
+.theme-studio[data-v3] .s-velo--lado { place-items: stretch end; padding: 0; }
+.theme-studio[data-v3] .s-panel {
+  display: flex; flex-direction: column;
+  width: min(400px, 100vw); height: 100%;
+  border-left: 1px solid var(--s-line);
+  border-radius: var(--s-r-lg) 0 0 var(--s-r-lg);
+  background: var(--s-surface-dialog);
+  color: var(--s-fg);
+  /* la segunda sombra prolonga la superficie para que el rebote no deje ver el velo */
+  box-shadow: var(--s-elev-3), 64px 0 0 0 var(--s-surface-dialog);
+  animation: s-panel-entra var(--s-mo-espacial);
+}
+.theme-studio[data-v3] .s-panel--ancho { width: min(560px, 100vw); }
+.theme-studio[data-v3] .s-velo[data-saliendo] .s-panel { animation: s-panel-sale var(--s-mo-sale) forwards; }
+/* K10 acoplado sin velo (`Sheet modal={false}`, chat de L10): la página de atrás sigue usable */
+.theme-studio[data-v3] .s-velo--sin,
+.theme-studio[data-v3] .s-velo--sin[data-saliendo] { background: transparent; pointer-events: none; animation: none; }
+.theme-studio[data-v3] .s-velo--sin > .s-panel { pointer-events: auto; }
+/* K10 con cabecera, cuerpo y pie propios (`Sheet layout="sections"`): el panel no se desplaza entero */
+.theme-studio[data-v3] .s-panel--secciones { padding: 0; overflow: hidden; }
+
+/* ───────── Bajo 768: diálogo y panel pasan a hoja inferior (R2) ───────── */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-velo,
+  .theme-studio[data-v3] .s-velo--lado { place-items: end stretch; padding: 0; }
+  .theme-studio[data-v3] .s-dialogo,
+  .theme-studio[data-v3] .s-panel {
+    width: 100%; max-width: none; height: auto; max-height: 92dvh;
+    border: 0; border-top: 1px solid var(--s-line);
+    border-radius: var(--s-r-lg) var(--s-r-lg) 0 0;
+    box-shadow: var(--s-elev-3), 0 64px 0 0 var(--s-surface-dialog);
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: s-hoja-entra var(--s-mo-espacial);
+  }
+  .theme-studio[data-v3] .s-dialogo--completa { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-velo[data-saliendo] .s-dialogo,
+  .theme-studio[data-v3] .s-velo[data-saliendo] .s-panel { animation: s-hoja-sale var(--s-mo-sale) forwards; }
+  .theme-studio[data-v3] .s-dialogo__cab { padding: 16px 12px 12px 16px; }
+  .theme-studio[data-v3] .s-dialogo__cuerpo { padding: 4px 16px 16px; }
+  .theme-studio[data-v3] .s-dialogo__pie { padding: 12px 16px; }
+  .theme-studio[data-v3] .s-dialogo__pie > .s-btn { flex: 1 1 0; }
+  /* Agarre: indica que es una hoja */
+  .theme-studio[data-v3] .s-dialogo::before,
+  .theme-studio[data-v3] .s-panel::before {
+    content: ""; align-self: center; flex: none;
+    width: 32px; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--s-plata);
+  }
+  .theme-studio[data-v3] .s-dialogo--completa::before { display: none; }
+  /* El panel con secciones ocupa la pantalla entera (cabecera, lista y redacción fijas) */
+  .theme-studio[data-v3] .s-panel--secciones { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-panel--secciones::before { display: none; }
+}
+
+/* ───────── K11 Menú y popover (M2) ───────── */
+.theme-studio[data-v3] .s-menu {
+  z-index: 70;
+  min-width: 200px; max-width: 320px;
+  padding: 6px;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-r-md);
+  background: var(--s-surface-menu);
+  color: var(--s-fg);
+  box-shadow: var(--s-elev-2);
+  transform-origin: var(--s-origen, top right);
+  animation: s-menu-entra var(--s-mo-espacial-rapido);
+  transition: width var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-menu[data-saliendo] { pointer-events: none; animation: s-menu-sale var(--s-mo-menu-sale) forwards; }
+.theme-studio[data-v3] .s-menu__item {
+  position: relative; isolation: isolate;
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: var(--s-h-md); padding: 0 10px;
+  border: 0; border-radius: var(--s-r-sm);
+  background: transparent; color: var(--s-fg);
+  font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-menu__item > .s-ic { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-menu__item:hover,
+.theme-studio[data-v3] .s-menu__item:focus-visible,
+.theme-studio[data-v3] .s-menu__item[data-activo="true"] { background: var(--s-sel-soft); outline: none; }
+.theme-studio[data-v3] .s-menu__item--peligro,
+.theme-studio[data-v3] .s-menu__item--peligro > .s-ic { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-menu__item--peligro:hover { background: var(--s-error-bg); }
+.theme-studio[data-v3] .s-menu__item[aria-disabled="true"] { opacity: var(--s-deshabilitado); pointer-events: none; }
+.theme-studio[data-v3] .s-menu__atajo { margin-left: auto; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-menu__rotulo { padding: 8px 10px 4px; font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-menu__sep { height: 1px; margin: 6px -6px; background: var(--s-line-soft); }
+.theme-studio[data-v3] .s-popover { padding: 16px; max-width: 360px; }
+.theme-studio[data-v3] .s-menu[hidden],
+.theme-studio[data-v3] .s-popover[hidden] { display: none; }
+
+/* Tooltip: solo efecto (es chico y frecuente) */
+.theme-studio[data-v3] .s-tip {
+  z-index: 80;
+  max-width: 240px; padding: 6px 8px;
+  border-radius: var(--s-r-xs);
+  background: var(--s-fg); color: var(--s-fg-inv);
+  font-size: 0.75rem; line-height: 1rem; font-weight: 500;
+  box-shadow: var(--s-elev-2);
+  pointer-events: none;
+  animation: s-fade var(--s-mo-efecto-rapido) var(--s-ret-tip) backwards;
+}
+
+/* ───────── Sobre los componentes de `src/components/ui/` (K0 h) ─────────
+   `Dialog` y `Sheet` dibujan un <dialog> nativo que hace de velo y, adentro, la ventana. */
+.theme-studio[data-v3] dialog.s-velo {
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  justify-content: normal; align-content: normal; /* la rejilla ocupa todo el velo: la ventana mide por su `max-width` */
+  -webkit-backdrop-filter: none; backdrop-filter: none; /* E2: velo sin desenfoque */
+}
+.theme-studio[data-v3] dialog.s-velo:not([open]) { display: none; }
+.theme-studio[data-v3] dialog.s-velo::backdrop { background: transparent; }
+/* La ventana se ubica por la rejilla del velo, no con `fixed` */
+.theme-studio[data-v3] .s-velo > .s-dialogo,
+.theme-studio[data-v3] .s-velo > .s-panel { position: relative; inset: auto; margin: 0; }
+/* `Sheet` hacia otro lado (no se usa en Studio): el velo no ubica nada */
+.theme-studio[data-v3] .s-velo--suelto { display: block; padding: 0; }
+/* Contenido libre (la composición anterior a v3): relleno y scroll en la ventana entera */
+.theme-studio[data-v3] .s-dialogo--libre { display: block; padding: 24px; overflow-y: auto; overscroll-behavior: contain; }
+.theme-studio[data-v3] .s-panel--libre { padding: 24px; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-dialogo--libre,
+  .theme-studio[data-v3] .s-panel--libre { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+}
+.theme-studio[data-v3] .s-dialogo__titulo { font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; letter-spacing: -0.01em; color: var(--s-fg); }
+.theme-studio[data-v3] .s-dialogo__cab--col { flex-direction: column; justify-content: flex-start; gap: 0; padding-right: 56px; }
+.theme-studio[data-v3] .s-dialogo .s-dialogo__cerrar { position: absolute; top: 12px; right: 12px; z-index: 1; }
+.theme-studio[data-v3] .s-panel .s-panel__cerrar { position: absolute; top: 0; right: 0; z-index: 1; }
+/* Menú centrado sobre su disparador (`-translate-x-1/2`): entra y sale solo con opacidad, para no pisar esa traslación */
+.theme-studio[data-v3] .s-menu[data-alinea="center"] { animation-name: s-fade; }
+.theme-studio[data-v3] .s-menu[data-alinea="center"][data-saliendo] { animation: s-fade var(--s-mo-menu-sale) reverse forwards; }
+.theme-studio[data-v3] .s-menu[data-alinea="start"] { --s-origen: top left; }
+.theme-studio[data-v3] .s-menu__item--sangria { padding-left: 32px; }
+.theme-studio[data-v3] .s-tip { border: 0; }
+
+/* ───────── K13 Aviso flotante (M10) ───────── */
+.theme-studio[data-v3] .s-toasts {
+  position: fixed; z-index: 90; right: 24px; bottom: 24px;
+  display: grid; gap: 8px; justify-items: end;
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-toasts { left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); justify-items: stretch; }
+}
+.theme-studio[data-v3] .s-toast {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 48px; max-width: 420px; padding: 8px 8px 8px 16px;
+  border-radius: var(--s-r-md);
+  background: var(--s-fg); color: var(--s-fg-inv);
+  font-size: 0.875rem; font-weight: 500;
+  box-shadow: var(--s-elev-3);
+  transform-origin: 100% 100%;
+  animation: s-toast-entra var(--s-mo-espacial);
+}
+.theme-studio[data-v3] .s-toast[data-saliendo] { animation: s-toast-sale var(--s-d-ventana-sale) var(--s-ease-sale) forwards; }
+.theme-studio[data-v3] .s-toast > .s-ic { flex: none; }
+.theme-studio[data-v3] .s-toast--ok > .s-ic { color: #5FD3B0; animation: s-pop var(--s-mo-espacial-rapido) var(--s-ret-icono-aviso) backwards; }
+.theme-studio[data-v3] .s-toast--error > .s-ic { color: #F87171; }
+.dark .theme-studio[data-v3] .s-toast--ok > .s-ic { color: #00664A; }
+.dark .theme-studio[data-v3] .s-toast--error > .s-ic { color: #B91C1C; }
+.theme-studio[data-v3] .s-toast__accion {
+  margin-left: auto; height: 32px; padding: 0 12px; border: 0; border-radius: var(--s-r-full);
+  background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* ───────── K14 Confirmación ───────── */
+.theme-studio[data-v3] .s-confirma__ic {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--s-error-bg); color: var(--s-error-fg); margin-bottom: 12px;
+}
+.theme-studio[data-v3] .s-confirma__ic--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
+
+/* ───────── K21 Proceso por pasos (M19) ───────── */
+.theme-studio[data-v3] .s-pasos { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.theme-studio[data-v3] .s-paso { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--s-fg-3); font-size: 0.875rem; font-weight: 500; }
+.theme-studio[data-v3] .s-paso__n {
+  display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--s-line-control); background: var(--s-surface);
+  font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600;
+  transition: background-color var(--s-mo-efecto), border-color var(--s-mo-efecto), color var(--s-mo-efecto), transform var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-paso[aria-current="step"] { color: var(--s-fg); font-weight: 600; }
+.theme-studio[data-v3] .s-paso[aria-current="step"] .s-paso__n { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); transform: scale(1.08); }
+.theme-studio[data-v3] .s-paso[data-hecho="true"] { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-paso[data-hecho="true"] .s-paso__n { background: var(--s-ok); border-color: var(--s-ok); color: var(--s-ok-on); }
+.theme-studio[data-v3] .s-paso__linea { flex: 1 1 24px; height: 2px; min-width: 16px; border-radius: 1px; background: var(--s-line-soft); overflow: hidden; }
+.theme-studio[data-v3] .s-paso__linea::after { content: ""; display: block; height: 100%; background: var(--s-ok); transform: scaleX(0); transform-origin: left; transition: transform var(--s-mo-espacial); }
+.theme-studio[data-v3] .s-paso[data-hecho="true"] + .s-paso__linea::after { transform: scaleX(1); }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-paso:not([aria-current="step"]) .s-paso__txt { display: none; } }
+/* El contenido del paso entra sobre el eje X; hacia atrás, en sentido contrario */
+.theme-studio[data-v3] .s-paso-vista { animation: s-eje-x var(--s-mo-pagina) backwards; }
+.theme-studio[data-v3] .s-paso-vista[data-dir="atras"] { --s-dx: calc(var(--s-mo-eje) * -1); }
+
+/* ───────── K28 Buscador (⌘K) ───────── */
+.theme-studio[data-v3] .s-velo--arriba { place-items: start center; padding-top: 12vh; }
+.theme-studio[data-v3] .s-busca { max-width: 640px; }
+.theme-studio[data-v3] .s-busca__campo {
+  display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px;
+  border-bottom: 1px solid var(--s-line-soft);
+}
+.theme-studio[data-v3] .s-busca__campo input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--s-fg); font: inherit; font-size: 1rem; }
+.theme-studio[data-v3] .s-busca__lista { max-height: 50vh; overflow-y: auto; padding: 6px; }

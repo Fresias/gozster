@@ -2,11 +2,26 @@
 
 import * as React from "react";
 import type { Ejercicio } from "@/types/database.types";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Chip, ChipButton } from "@/components/ui/chip";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { AlertTriangle, ArrowRightLeft, Check, Lock } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
+import { ListRow } from "@/components/ui/list-row";
+import { SearchInput } from "@/components/ui/search-input";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
-import { TriangleAlert, X, Lock, Check, ArrowRightLeft } from "@/components/coach/icons";
+import { useVolverFoco } from "./use-volver-foco";
 
 export interface QuickSwapModalProps {
   isOpen: boolean;
@@ -76,6 +91,7 @@ export function QuickSwapModal({
   React.useEffect(() => {
     setSwapError(null);
   }, [isOpen]);
+  useVolverFoco(isOpen);
 
   // Determinar sugerencias biomecánicas clasificadas según ejercicio o zona articular
   const isLowerBody =
@@ -254,8 +270,6 @@ export function QuickSwapModal({
         )
       : [];
 
-  if (!isOpen) return null;
-
   const handleConfirmSwap = async (alt: BiomechanicalAlternative) => {
     setSwapError(null);
     setIsSubmitting(true);
@@ -294,276 +308,215 @@ export function QuickSwapModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="quick-swap-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in-0"
-      data-testid="quick-swap-modal"
-    >
-      <div className="relative w-full max-w-3xl rounded-2xl border border-destructive/40 bg-card p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-        {/* Header con botón de cierre */}
-        <div className="flex items-start justify-between gap-3 border-b border-border/80 pb-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-destructive/15 text-destructive border border-destructive/30">
-              <TriangleAlert className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <h3
-                id="quick-swap-title"
-                className="text-base sm:text-lg font-black tracking-tight text-foreground flex items-center gap-2 flex-wrap"
-              >
-                <span>Sustituir Ejercicio por Molestia Articular (Exclusivo Coach)</span>
-                <Badge className="bg-amber-500 text-slate-950 font-bold text-[10px]">
-                  Registro Inmutable
-                </Badge>
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Atleta: <strong className="text-foreground">{alumnoNombre}</strong> • Reemplazo para{" "}
-                <strong>toda la rutina vigente</strong>
-              </p>
+    <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        layout="sections"
+        size="lg"
+        fullOnMobile
+        aria-labelledby="quick-swap-title"
+        data-testid="quick-swap-modal"
+      >
+        <DialogHeader>
+          <DialogTitle id="quick-swap-title" className="flex flex-wrap items-center gap-2">
+            <AlertTriangle className="s-ic s-ic-24 s-c-error" aria-hidden="true" />
+            <span>Sustituir Ejercicio por Molestia Articular (Exclusivo Coach)</span>
+            <Chip variant="warning">Registro Inmutable</Chip>
+          </DialogTitle>
+          <DialogDescription>
+            Atleta: <strong className="s-t-strong text-foreground">{alumnoNombre}</strong> · Reemplazo para{" "}
+            <strong className="s-t-strong">toda la rutina vigente</strong>
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogBody className="space-y-4">
+          {swapError && (
+            <Alert variant="destructive" data-testid="quick-swap-error">
+              {swapError}
+            </Alert>
+          )}
+
+          {/* Tarjeta del Ejercicio con Reporte de Dolor */}
+          <div className="s-bloque space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="s-t-label s-c-error">Movimiento Lesivo Reportado</span>
+              {zona && <Chip variant="error">Zona: {zona}</Chip>}
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
-            aria-label="Cerrar modal"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
-
-        {swapError && (
-          <p
-            role="alert"
-            data-testid="quick-swap-error"
-            className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-medium text-destructive"
-          >
-            {swapError}
-          </p>
-        )}
-
-        {/* Tarjeta del Ejercicio con Reporte de Dolor */}
-        <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-destructive uppercase tracking-wider text-[11px]">
-              Movimiento Lesivo Reportado
-            </span>
-            {zona && (
-              <span className="px-2 py-0.5 rounded-full bg-destructive/20 text-destructive text-[10px] font-bold border border-destructive/30">
-                Zona: {zona}
-              </span>
+            <p className="s-t-strong text-foreground">{ejercicioActual}</p>
+            {dolorDetalle && (
+              <p className="s-t-sec text-muted-foreground">&ldquo;{dolorDetalle}&rdquo;</p>
             )}
           </div>
-          <p className="text-sm font-bold text-foreground">{ejercicioActual}</p>
-          {dolorDetalle && (
-            <p className="text-xs text-foreground/80 italic font-medium">
-              &ldquo;{dolorDetalle}&rdquo;
-            </p>
-          )}
-        </div>
 
-        {/* AVISO TÉCNICO BIOMECÁNICO OBLIGATORIO */}
-        <div
-          className="rounded-xl border-2 border-amber-500/50 bg-amber-500/10 p-4 text-xs space-y-1.5"
-          data-testid="biomechanical-safety-notice"
-        >
-          <div className="flex items-center gap-2 font-bold text-xs uppercase tracking-wider text-amber-500">
-            <TriangleAlert className="h-4 w-4 text-amber-500 inline" aria-hidden="true" />
-            <span>Aviso de Seguridad Biomecánica para el Entrenador</span>
-          </div>
-          <p className="font-bold text-foreground text-xs leading-relaxed">
-            La similitud biomecánica no garantiza seguridad automática ante una lesión.
-          </p>
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
-            Evalúa la respuesta individual del atleta, historial de dolor y restricciones articulares
-            antes de prescribir la alternativa.
-          </p>
-        </div>
+          {/* AVISO TÉCNICO BIOMECÁNICO OBLIGATORIO */}
+          <Alert
+            variant="warning"
+            role="note"
+            icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+            data-testid="biomechanical-safety-notice"
+          >
+            <AlertTitle>Aviso de Seguridad Biomecánica para el Entrenador</AlertTitle>
+            <AlertDescription>
+              <p className="s-t-strong">
+                La similitud biomecánica no garantiza seguridad automática ante una lesión.
+              </p>
+              <p>
+                Evalúa la respuesta individual del atleta, historial de dolor y restricciones articulares
+                antes de prescribir la alternativa.
+              </p>
+            </AlertDescription>
+          </Alert>
 
-        {/* Motivo de la Sustitución (Trazabilidad obligatoria) */}
-        <div className="space-y-1.5">
-          <label htmlFor="swap-motive-input" className="text-xs font-bold text-foreground block">
-            Motivo de la Sustitución (Registro en Ficha Histórica):
-          </label>
-          <input
-            id="swap-motive-input"
-            type="text"
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-            placeholder="Describe el motivo clínico/biomecánico del reemplazo..."
-            className="w-full min-h-10 rounded-xl border border-input bg-background px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            data-testid="swap-motive-input"
-          />
-          {/* Chips de motivos comunes */}
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {PRESET_MOTIVOS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => setMotivo(chip)}
-                className={`text-[10px] px-2 py-1 rounded-md border transition-colors ${
-                  motivo === chip
-                    ? "bg-primary text-primary-foreground border-primary font-bold"
-                    : "bg-secondary/40 text-muted-foreground border-border/60 hover:bg-secondary"
-                }`}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Buscador de Alternativas */}
-        <div className="space-y-1.5">
-          <label htmlFor="quick-swap-search" className="text-xs font-bold text-foreground">
-            Biblioteca Biomecánica de Alternativas Clasificadas:
-          </label>
-          <input
-            id="quick-swap-search"
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar por patrón, equipamiento, músculo o nombre..."
-            className="w-full min-h-10 rounded-xl border border-input bg-secondary/40 px-3.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            data-testid="quick-swap-search-input"
-          />
-        </div>
-
-        {/* Lista de Alternativas Biomecánicas Clasificadas */}
-        <div className="space-y-3" data-testid="alternatives-catalog-list">
-          {filteredAlternatives.map((alt) => (
-            <div
-              key={alt.nombre}
-              className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border border-border/80 bg-secondary/20 hover:border-emerald-500/40 hover:bg-emerald-500/5 transition-all"
-              data-testid={`alternative-card-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
-            >
-              <div className="space-y-2 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-black text-foreground">
-                    {alt.nombre}
-                  </span>
-                  <Badge variant="outline" className="text-[10px] border-primary/40 text-primary font-bold">
-                    {alt.patron_movimiento}
-                  </Badge>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-secondary border border-border/60 text-muted-foreground font-semibold">
-                    Equipamiento: {alt.equipamiento}
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-secondary border border-border/60 text-muted-foreground font-semibold">
-                    Exigencia: {alt.nivel_exigencia}
-                  </span>
-                </div>
-
-                <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                  {alt.ventaja}
-                </p>
-
-                {/* Explicación Técnica Visible */}
-                <div className="text-[11px] text-muted-foreground space-y-1">
-                  <p className="leading-relaxed">
-                    <strong className="text-foreground/90">Fundamento técnico:</strong>{" "}
-                    {alt.explicacion_tecnica}
-                  </p>
-                </div>
-
-                {/* Restricciones Articulares */}
-                {alt.restricciones_articulares.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider">
-                      Protege ante:
-                    </span>
-                    {alt.restricciones_articulares.map((res) => (
-                      <span
-                        key={res}
-                        className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20 inline-flex items-center gap-1"
-                      >
-                        <Check className="h-2.5 w-2.5 inline text-emerald-500" aria-hidden="true" /> {res}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Botón de Sustitución en 1-Toque */}
-              <Button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => handleConfirmSwap(alt)}
-                className="min-h-12 w-full md:w-auto px-4 text-xs font-black bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl shadow-xs shrink-0 active:scale-95 transition-transform"
-                data-testid={`confirm-swap-btn-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
-              >
-                {isSubmitting ? (
-                  "Sustituyendo..."
-                ) : (
-                  <span className="inline-flex items-center gap-1.5">
-                    <ArrowRightLeft className="h-3.5 w-3.5 inline" aria-hidden="true" />
-                    Sustituir en 1-Toque
-                  </span>
-                )}
-              </Button>
-            </div>
-          ))}
-
-          {/* Resultados de búsqueda en catálogo general */}
-          {catalogMatches.length > 0 && (
-            <div className="pt-2 border-t border-border/60 space-y-2">
-              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
-                Resultados generales de la biblioteca ({catalogMatches.length})
-              </span>
-              {catalogMatches.slice(0, 4).map((cat) => (
-                <div
-                  key={cat.id}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-border/60 bg-card text-xs"
-                >
-                  <span className="font-semibold text-foreground">{cat.nombre}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={isSubmitting}
-                    onClick={() =>
-                      handleConfirmSwap({
-                        nombre: cat.nombre,
-                        musculos: cat.musculos_principales.join(", "),
-                        patron_movimiento: "Catálogo General",
-                        equipamiento: "Gimnasio",
-                        nivel_exigencia: "Moderada",
-                        restricciones_articulares: [],
-                        ventaja: "Alternativa seleccionada del catálogo",
-                        descripcion: cat.comentario || "",
-                        explicacion_tecnica: "Sustitución personalizada directa del catálogo.",
-                      })
-                    }
-                    className="min-h-10 text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground"
-                  >
-                    Elegir
-                  </Button>
-                </div>
+          {/* Motivo de la Sustitución (Trazabilidad obligatoria) */}
+          <div className="space-y-2">
+            <Field label="Motivo de la Sustitución (Registro en Ficha Histórica):" htmlFor="swap-motive-input">
+              <Input
+                id="swap-motive-input"
+                type="text"
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Describe el motivo clínico/biomecánico del reemplazo..."
+                data-testid="swap-motive-input"
+              />
+            </Field>
+            {/* Fichas de motivos comunes */}
+            <div className="flex flex-wrap gap-1.5">
+              {PRESET_MOTIVOS.map((chip) => (
+                <ChipButton key={chip} pressed={motivo === chip} onClick={() => setMotivo(chip)}>
+                  {chip}
+                </ChipButton>
               ))}
             </div>
-          )}
-        </div>
+          </div>
 
-        {/* Footer con recordatorio de inmutabilidad */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-3 border-t border-border/60 text-xs text-muted-foreground">
-          <p className="text-[11px] inline-flex items-center gap-1">
-            <Lock className="h-3.5 w-3.5 text-primary inline" aria-hidden="true" />
+          {/* Buscador de Alternativas */}
+          <Field label="Biblioteca Biomecánica de Alternativas Clasificadas:" htmlFor="quick-swap-search">
+            <SearchInput
+              id="quick-swap-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery("")}
+              placeholder="Buscar por patrón, equipamiento, músculo o nombre..."
+              data-testid="quick-swap-search-input"
+            />
+          </Field>
+
+          {/* Lista de Alternativas Biomecánicas Clasificadas */}
+          <div className="space-y-3" data-testid="alternatives-catalog-list">
+            {filteredAlternatives.map((alt) => (
+              <div
+                key={alt.nombre}
+                className="s-bloque s-cambia flex flex-col justify-between gap-3 md:flex-row md:items-center"
+                data-testid={`alternative-card-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
+              >
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="s-t-bs text-foreground">{alt.nombre}</span>
+                    <Chip variant="outline">{alt.patron_movimiento}</Chip>
+                    <Chip>Equipamiento: {alt.equipamiento}</Chip>
+                    <Chip>Exigencia: {alt.nivel_exigencia}</Chip>
+                  </div>
+
+                  <p className="s-t-strong s-c-ok">{alt.ventaja}</p>
+
+                  {/* Explicación Técnica Visible */}
+                  <p className="s-t-sec text-muted-foreground">
+                    <strong className="text-foreground">Fundamento técnico:</strong>{" "}
+                    {alt.explicacion_tecnica}
+                  </p>
+
+                  {/* Restricciones Articulares */}
+                  {alt.restricciones_articulares.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="s-t-label text-subtle-foreground">Protege ante:</span>
+                      {alt.restricciones_articulares.map((res) => (
+                        <Chip
+                          key={res}
+                          variant="success"
+                          icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
+                        >
+                          {res}
+                        </Chip>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Botón de Sustitución en 1-Toque (K1 lg: 40 px con mouse, 48 con dedo) */}
+                <Button
+                  size="lg"
+                  loading={isSubmitting}
+                  onClick={() => handleConfirmSwap(alt)}
+                  className="w-full shrink-0 md:w-auto"
+                  data-testid={`confirm-swap-btn-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
+                >
+                  {isSubmitting ? (
+                    "Sustituyendo..."
+                  ) : (
+                    <>
+                      <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                      Sustituir en 1-Toque
+                    </>
+                  )}
+                </Button>
+              </div>
+            ))}
+
+            {/* Resultados de búsqueda en catálogo general */}
+            {catalogMatches.length > 0 && (
+              <div className="space-y-2 border-t border-border pt-2">
+                <span className="s-t-label block text-muted-foreground">
+                  Resultados generales de la biblioteca ({catalogMatches.length})
+                </span>
+                {catalogMatches.slice(0, 4).map((cat) => (
+                  <ListRow
+                    key={cat.id}
+                    as="div"
+                    size="compact"
+                    title={cat.nombre}
+                    trailing={
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() =>
+                          handleConfirmSwap({
+                            nombre: cat.nombre,
+                            musculos: cat.musculos_principales.join(", "),
+                            patron_movimiento: "Catálogo General",
+                            equipamiento: "Gimnasio",
+                            nivel_exigencia: "Moderada",
+                            restricciones_articulares: [],
+                            ventaja: "Alternativa seleccionada del catálogo",
+                            descripcion: cat.comentario || "",
+                            explicacion_tecnica: "Sustitución personalizada directa del catálogo.",
+                          })
+                        }
+                      >
+                        Elegir
+                      </Button>
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </DialogBody>
+
+        {/* Pie con recordatorio de inmutabilidad */}
+        <DialogFooter className="s-dialogo__pie--entre">
+          <p className="s-t-sec inline-flex items-center gap-1.5 text-muted-foreground">
+            <Lock className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
             <span>
-              <strong>Inmutabilidad garantizada:</strong> Las sesiones y series finalizadas
+              <strong className="text-foreground">Inmutabilidad garantizada:</strong> Las sesiones y series finalizadas
               previamente no serán alteradas.
             </span>
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            className="min-h-10 px-5 text-xs font-semibold w-full sm:w-auto"
-          >
+          <Button variant="secondary" onClick={onClose}>
             Cancelar
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

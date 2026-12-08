@@ -51,11 +51,7 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
       };
       useAthleteStore.setState({ currentSession: sesionHoy, ultimaVez: {}, marcas: {} });
 
-      vi.spyOn(supabase, "from").mockImplementation((() => {
-        const cadena: Record<string, unknown> = {};
-        for (const m of ["select", "eq", "gte", "or", "order", "limit"]) cadena[m] = () => cadena;
-        cadena.then = (ok: (r: unknown) => unknown) =>
-          ok({
+      vi.spyOn(supabase, "rpc").mockImplementation((async () => ({
             data: [
               // Serie ya guardada de la sesión actual -> debe ignorarse
               {
@@ -67,7 +63,7 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
                 rpe_real: null,
                 completada: true,
                 set_type: "NORMAL",
-                registro_sesiones: { fecha: "2026-11-24T18:00:00-03:00" },
+                fecha: "2026-11-24T18:00:00-03:00",
               },
               // Sesión completada más temprano el mismo día -> debe contarse en ultimaVez y marcas
               {
@@ -79,13 +75,11 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
                 rpe_real: null,
                 completada: true,
                 set_type: "NORMAL",
-                registro_sesiones: { fecha: "2026-11-24T10:00:00-03:00" },
+                fecha: "2026-11-24T10:00:00-03:00",
               },
             ],
             error: null,
-          });
-        return cadena;
-      }) as never);
+          })) as never);
 
       await useAthleteStore.getState().cargarUltimaVez();
 

@@ -50,7 +50,7 @@ describe("GOZS-398: Coach Studio - Sheet Lateral de Registro de Pago y Actualiza
       expect(html).toContain("<dialog");
       expect(html).toContain('role="dialog"');
       expect(html).toContain('data-testid="registrar-pago-dialog"');
-      expect(html).toContain("slide-in-from-right");
+      expect(html).toContain("s-panel s-panel--libre");
 
       // 2. Título y encabezado accesible
       expect(html).toContain("Registrar Pago de Cuota");

@@ -68,7 +68,7 @@ export function getRutinaVigenciaInfo(
   if (!fechaOPlan) {
     return {
       color: "RED",
-      pillColorClass: "bg-rose-500",
+      pillColorClass: "bg-destructive",
       tooltip: "Sin rutina asignada (vencida)",
       diffDays: null,
     };
@@ -80,7 +80,7 @@ export function getRutinaVigenciaInfo(
     if (!dateValue) {
       return {
         color: "RED",
-        pillColorClass: "bg-rose-500",
+        pillColorClass: "bg-destructive",
         tooltip: "Sin rutina asignada (vencida)",
         diffDays: null,
       };
@@ -93,7 +93,7 @@ export function getRutinaVigenciaInfo(
   if (Number.isNaN(inicio.getTime())) {
     return {
       color: "RED",
-      pillColorClass: "bg-rose-500",
+      pillColorClass: "bg-destructive",
       tooltip: "Fecha de rutina inválida (vencida)",
       diffDays: null,
     };
@@ -107,7 +107,7 @@ export function getRutinaVigenciaInfo(
     const displayDays = Math.max(0, diffDays);
     return {
       color: "GREEN",
-      pillColorClass: "bg-emerald-500",
+      pillColorClass: "bg-success",
       tooltip: `Rutina vigente (0-15 días: ${displayDays}d)`,
       diffDays: displayDays,
     };
@@ -116,7 +116,7 @@ export function getRutinaVigenciaInfo(
   if (diffDays <= 21) {
     return {
       color: "YELLOW",
-      pillColorClass: "bg-amber-500",
+      pillColorClass: "bg-warning",
       tooltip: `Rutina por renovar (16-21 días: ${diffDays}d)`,
       diffDays,
     };
@@ -124,7 +124,7 @@ export function getRutinaVigenciaInfo(
 
   return {
     color: "RED",
-    pillColorClass: "bg-rose-500",
+    pillColorClass: "bg-destructive",
     tooltip: `Rutina vencida (22+ días: ${diffDays}d)`,
     diffDays,
   };

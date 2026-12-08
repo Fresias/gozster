@@ -7,6 +7,7 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRankingStore } from "@/store/use-ranking-store";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
+import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 
 type ScopedStore = {
   setState: (state: never, replace: true) => void;
@@ -209,6 +210,8 @@ export async function cerrarSesion() {
       // ignore
     }
   }
+
+  olvidarIdentidadAlumno();
 
   // 1. Invoca supabase.auth.signOut()
   await client.auth.signOut().catch(() => {});

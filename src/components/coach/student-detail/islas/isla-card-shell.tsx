@@ -1,6 +1,6 @@
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronUp } from "@/components/coach/icons";
+import { IconButton } from "@/components/ui/icon-button";
+import { ChevronDown, GripVertical, Maximize2, Minus, Plus } from "@/components/ui/icons";
 
 export interface IslaCardShellProps {
   id: string;
@@ -93,150 +93,115 @@ export function IslaCardShell({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`group relative rounded-xl border bg-card text-card-foreground shadow-none transition-colors ${
+      className={`s-card group relative text-card-foreground ${
         isDragTarget
-          ? "border-primary ring-2 ring-primary/40 bg-primary/5"
+          ? "border-2 border-primary bg-accent"
           : isCanvasMode
-          ? "border-dashed border-subtle-foreground/60 cursor-grab active:cursor-grabbing"
+          ? "border-dashed border-input cursor-grab active:cursor-grabbing"
           : "border-border"
       } ${className}`}
     >
-      {/* Drop Zone Visual Indicator */}
+      {/* Barra de inserción del destino de arrastre (M15, sin pulso) */}
       {isDragTarget && (
         <div
           data-testid={`isla-drop-zone-${id}`}
-          className="absolute inset-x-0 -top-2 h-1 rounded bg-primary animate-pulse"
+          className="absolute inset-x-0 -top-2 h-0.5 rounded-full bg-primary"
         />
       )}
 
-      {/* Cabezal de la Isla */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3 gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Cabezal de la isla */}
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
           {isCanvasMode && (
-            <button
-              type="button"
+            <IconButton
+              variant="ghost"
+              size="sm"
               aria-label={`Arrastrar isla ${title}`}
               data-testid={`drag-handle-${id}`}
               title="Arrastrar isla o usar flechas del teclado para reordenar"
               onKeyDown={handleHandleKeyDown}
-              className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors shrink-0"
+              className="shrink-0"
             >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="9" cy="12" r="1" />
-                <circle cx="9" cy="5" r="1" />
-                <circle cx="9" cy="19" r="1" />
-                <circle cx="15" cy="12" r="1" />
-                <circle cx="15" cy="5" r="1" />
-                <circle cx="15" cy="19" r="1" />
-              </svg>
-            </button>
+              <GripVertical className="s-ic s-ic-20" aria-hidden="true" />
+            </IconButton>
           )}
 
-          {/* Título en sentence case + meta 13 px (sin ícono delante del título) */}
-          <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
-            <h3 className="text-[15px] leading-[20px] font-semibold text-foreground truncate">
-              {title}
-            </h3>
-            {meta && (
-              <span className="text-[13px] text-muted-foreground shrink-0">
-                {meta}
-              </span>
-            )}
+          <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+            <h2 className="s-t-bs truncate text-foreground">{title}</h2>
+            {meta && <span className="s-t-sec shrink-0 tabular-nums text-subtle-foreground">{meta}</span>}
             {badge && <div className="shrink-0 self-center">{badge}</div>}
           </div>
         </div>
 
-        {/* Acciones del Cabezal: Badge + Resize en Personalizar + Chevron a la derecha */}
-        <div className="flex items-center gap-1.5 shrink-0">
-
+        {/* Acciones del cabezal: ancho en Personalizar + colapso */}
+        <div className="flex shrink-0 items-center gap-2">
           {isCanvasMode && isSharedRow && onResizeWidth && (
-            <div className="flex items-center gap-0.5 rounded-md border border-border bg-background px-1 py-0.5">
-              <button
-                type="button"
+            <div className="s-grupo-btn items-center gap-1 border border-input px-1">
+              <IconButton
+                variant="ghost"
+                size="sm"
                 onClick={() => onResizeWidth(-5)}
                 disabled={(currentWidth ?? 50) <= 25}
                 data-testid={`resize-dec-${id}`}
-                className="h-5 w-4 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                aria-label="Reducir ancho en la fila (-5%)"
                 title="Reducir ancho en la fila (-5%)"
               >
-                -
-              </button>
-              <span className="font-mono text-xs font-medium text-foreground tabular-nums px-0.5 select-none">
-                {currentWidth ?? 50}%
-              </span>
-              <button
-                type="button"
+                <Minus className="s-ic s-ic-16" aria-hidden="true" />
+              </IconButton>
+              <span className="s-t-num select-none px-1 text-foreground">{currentWidth ?? 50}%</span>
+              <IconButton
+                variant="ghost"
+                size="sm"
                 onClick={() => onResizeWidth(+5)}
                 disabled={(currentWidth ?? 50) >= 75}
                 data-testid={`resize-inc-${id}`}
-                className="h-5 w-4 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                aria-label="Aumentar ancho en la fila (+5%)"
                 title="Aumentar ancho en la fila (+5%)"
               >
-                +
-              </button>
+                <Plus className="s-ic s-ic-16" aria-hidden="true" />
+              </IconButton>
               {onSeparateRow && (
-                <button
-                  type="button"
+                <IconButton
+                  variant="ghost"
+                  size="sm"
                   onClick={onSeparateRow}
                   data-testid={`separate-row-${id}`}
-                  className="ml-1 text-xs text-muted-foreground hover:text-foreground font-medium cursor-pointer"
+                  aria-label="Expandir a fila propia completa (100%)"
                   title="Expandir a fila propia completa (100%)"
                 >
-                  ⤢
-                </button>
+                  <Maximize2 className="s-ic s-ic-16" aria-hidden="true" />
+                </IconButton>
               )}
             </div>
           )}
 
-          {/* Botón de Colapso Explícito */}
-          <Button
-            type="button"
+          <IconButton
             variant="ghost"
-            size="icon"
+            size="sm"
             onClick={onToggleCollapse}
             aria-label={isCollapsed ? `Expandir isla ${title}` : `Colapsar isla ${title}`}
+            aria-expanded={!isCollapsed}
             data-testid={`collapse-btn-${id}`}
-            className="size-8 rounded-lg p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
             title={isCollapsed ? "Expandir isla" : "Colapsar isla"}
           >
-            {isCollapsed ? (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            )}
-          </Button>
+            <ChevronDown
+              className={`s-ic s-ic-20 ${isCollapsed ? "" : "rotate-180"}`}
+              aria-hidden="true"
+            />
+          </IconButton>
         </div>
       </div>
 
-      {/* Resumen Compacto cuando está colapsada (sin desmontar estado) */}
+      {/* Resumen compacto cuando está colapsada (sin desmontar estado) */}
       <div
-        className={`px-3 py-2 text-xs text-muted-foreground bg-muted/10 transition-all ${
-          isCollapsed ? "block" : "hidden"
-        }`}
+        className={`s-t-sec bg-muted px-4 py-2 text-muted-foreground ${isCollapsed ? "block" : "hidden"}`}
         data-testid={`isla-collapsed-summary-${id}`}
       >
-        {compactSummary || (
-          <span className="italic">Isla colapsada — hacé clic para ver detalles.</span>
-        )}
+        {compactSummary || <span>Isla colapsada — hacé clic para ver detalles.</span>}
       </div>
 
-      {/* Cuerpo principal de la Isla */}
-      <div
-        className={`transition-all duration-200 ${
-          isCollapsed ? "hidden" : "block"
-        }`}
-      >
-        {children}
-      </div>
+      {/* Cuerpo principal: queda montado al plegar */}
+      <div className={isCollapsed ? "hidden" : "block"}>{children}</div>
     </div>
   );
 }
