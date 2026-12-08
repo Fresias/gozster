@@ -198,13 +198,14 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
       expect(html).toContain("text-warning-soft-foreground");
     });
 
-    it("GIVEN CoachDashboardView THEN alertas secundarias (offline, estancamiento) usan text-amber-800 dark:text-amber-300", () => {
+    it("GIVEN CoachDashboardView THEN la alerta de estancamiento usa el rol de advertencia suave (Studio v3, C3)", () => {
       const estancados = [{ alumnoId: "demo-alumno-01-lucas", diasSinPR: 42 }];
       const html = renderToStaticMarkup(
         <CoachDashboardView estancados={estancados} />,
       );
 
-      expect(html).toContain("text-amber-800 dark:text-amber-300");
+      expect(html).toContain("s-aviso--aviso");
+      expect(html).toContain("text-warning-soft-foreground");
     });
   });
 });
