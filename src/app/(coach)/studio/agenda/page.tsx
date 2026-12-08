@@ -1,26 +1,20 @@
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { createClient } from "@/lib/supabase/server";
+import { opcionesAuthDataset, resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import { fetchAlumnosParaAgenda } from "@/services/alumnos-service";
 import type { Perfil } from "@/types/database.types";
 
 export const dynamic = "force-dynamic";
 
-const ROLES_VALIDOS = new Set(["ADMIN", "ENTRENADOR", "ALUMNO"]);
-
 export default async function StudioAgendaPage() {
   const supabase = await createClient();
-  const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-  const user = authUser?.data?.user ?? null;
+  const identidad = await resolverIdentidadStudio(supabase);
 
   let alumnosDisponibles: Perfil[] = [];
   let initialError: string | null = null;
 
-  if (user) {
-    const rawRol = (user.app_metadata as Record<string, unknown> | undefined)?.rol;
-    const normalizedRol = typeof rawRol === "string" ? rawRol.trim().toUpperCase() : "";
-    const authOptions = ROLES_VALIDOS.has(normalizedRol)
-      ? { userId: user.id, userRol: normalizedRol }
-      : { userId: user.id };
+  if (identidad.userId) {
+    const authOptions = opcionesAuthDataset(identidad);
 
     // GOZS-1256: clases, reservas y clases_profesores las pide una sola vez el navegador, con el
     // rango visible (`cargarAgenda`). El servidor solo trae los alumnos.
