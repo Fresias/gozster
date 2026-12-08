@@ -3,6 +3,8 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
+import { ArrowRightLeft, Flag } from "@/components/ui/icons";
 import {
   getDemoCriticalAlerts,
   persistAlertEstado,
@@ -11,10 +13,10 @@ import {
 } from "@/components/coach/critical-alerts-data";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 
-const ESTADOS: { value: AlertaEstado; label: string; active: string }[] = [
-  { value: "PENDIENTE", label: "Pendiente", active: "bg-amber-500 text-slate-950" },
-  { value: "ATENDIDO", label: "Atendido", active: "bg-blue-600 text-white" },
-  { value: "CERRADO", label: "Cerrado", active: "bg-emerald-600 text-white" },
+const ESTADOS: { value: AlertaEstado; label: string }[] = [
+  { value: "PENDIENTE", label: "Pendiente" },
+  { value: "ATENDIDO", label: "Atendido" },
+  { value: "CERRADO", label: "Cerrado" },
 ];
 
 const isPendiente = (a: CriticalAlert) => (a.estado || "PENDIENTE") === "PENDIENTE";
@@ -56,12 +58,12 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
 
   return (
     <section
-      className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 space-y-3"
+      className="s-card space-y-3 border border-danger-soft-border bg-danger-soft p-4"
       data-testid="student-pain-alerts"
     >
-      <h3 className="text-sm font-bold text-foreground">Alertas de dolor</h3>
+      <h3 className="s-t-strong text-foreground">Alertas de dolor</h3>
       {errorMsg && (
-        <p role="alert" className="text-xs text-danger-soft-foreground font-medium">
+        <p role="alert" className="s-t-sec text-danger-soft-foreground">
           {errorMsg}
         </p>
       )}
@@ -72,72 +74,58 @@ export function StudentPainAlerts({ alumnoId, onQuickSwap }: StudentPainAlertsPr
           return (
             <div
               key={alert.id}
-              className={`flex flex-col gap-3 p-3.5 rounded-xl border text-xs ${
-                isCritical ? "border-destructive/50 bg-destructive/15" : "border-border/80 bg-card"
+              className={`s-bloque s-bloque--borde s-t-sec flex flex-col gap-3 ${
+                isCritical ? "border-danger-soft-border bg-card" : "border-border bg-card"
               }`}
               data-testid={`student-pain-alert-${alert.id}`}
             >
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-semibold text-foreground/90">
+                <span className="s-t-strong text-foreground">
                   {alert.ejercicioNombre} (Serie {alert.setNumber})
                 </span>
                 {alert.zona && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-secondary text-secondary-foreground border border-border/60">
-                    {alert.zona}
-                  </span>
+                  <Badge variant="neutral">{alert.zona}</Badge>
                 )}
                 {alert.severidad && (
-                  <Badge variant={isCritical ? "destructive" : "secondary"} className="text-[10px] px-2 py-0.5 font-bold">
+                  <Badge variant={isCritical ? "destructive" : "secondary"}>
                     Dolor {alert.severidad}
                   </Badge>
                 )}
-                <span className="text-[10px] text-muted-foreground">{alert.fecha}</span>
+                <span className="s-t-sec tabular-nums text-subtle-foreground">{alert.fecha}</span>
               </div>
 
-              <p className="text-xs text-foreground/90 font-medium leading-relaxed">{alert.detalle}</p>
+              <p className="s-t-body text-foreground">{alert.detalle}</p>
 
               {alert.sintomasAlarma && alert.sintomasAlarma.length > 0 && (
-                <div className="p-1.5 rounded-lg bg-destructive/10 border border-destructive/20 text-[11px] text-destructive font-bold flex items-center gap-1.5 flex-wrap">
-                  <span>🚩 Síntomas de Alarma:</span>
-                  <span className="font-semibold">{alert.sintomasAlarma.join(", ")}</span>
+                <div className="s-t-sec flex flex-wrap items-center gap-2 s-bloque bg-danger-soft text-danger-soft-foreground">
+                  <Flag className="s-ic s-ic-16" aria-hidden="true" />
+                  <span className="s-t-strong">Síntomas de Alarma:</span>
+                  <span>{alert.sintomasAlarma.join(", ")}</span>
                 </div>
               )}
 
               <div className="flex items-center gap-2 flex-wrap">
                 {onQuickSwap && (
                   <Button
-                    type="button"
-                    size="sm"
+                    variant="default"
                     onClick={() => onQuickSwap(alert)}
-                    className="min-h-11 text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 rounded-lg gap-1"
                     data-testid={`student-quick-swap-btn-${alert.id}`}
                   >
-                    🔄 Sustituir Ejercicio
+                    <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                    Sustituir Ejercicio
                   </Button>
                 )}
-                <div
-                  className="flex items-center gap-1 bg-secondary/40 p-1 rounded-lg border border-border/60"
-                  role="group"
+                <Segmented<AlertaEstado>
+                  size="md"
                   aria-label="Estado de la alerta"
-                >
-                  {ESTADOS.map((e) => {
-                    const selected = estado === e.value || (e.value === "CERRADO" && estado === "RESUELTO");
-                    return (
-                      <button
-                        key={e.value}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => handleUpdateStatus(alert.id, e.value)}
-                        className={`min-h-11 px-3 text-[11px] rounded font-bold transition-all ${
-                          selected ? e.active : "text-muted-foreground hover:text-foreground"
-                        }`}
-                        data-testid={`student-status-btn-${e.value.toLowerCase()}-${alert.id}`}
-                      >
-                        {e.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                  value={(estado === "RESUELTO" ? "CERRADO" : estado) as AlertaEstado}
+                  onChange={(v) => handleUpdateStatus(alert.id, v)}
+                  options={ESTADOS.map((e) => ({
+                    value: e.value,
+                    label: e.label,
+                    testId: `student-status-btn-${e.value.toLowerCase()}-${alert.id}`,
+                  }))}
+                />
               </div>
             </div>
           );

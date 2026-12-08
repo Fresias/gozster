@@ -27,11 +27,12 @@ describe("GOZS-126 & GOZS-407 (FIX-04 / P07): Alertas de dolor, vocabulario EVA 
     expect(section).toContain("Number(isPendiente(b)) - Number(isPendiente(a))");
   });
 
-  it("ofrece Sustituir ejercicio (callback opcional) y estados con botones min-h-11", () => {
+  it("ofrece Sustituir ejercicio (callback opcional) y estados con Segmented (44 px con dedo lo resuelve el componente)", () => {
     expect(section).toContain("onQuickSwap?: (alert: CriticalAlert) => void");
     expect(section).toContain("Sustituir Ejercicio");
     expect(section).toContain("persistAlertEstado");
-    expect(section.match(/min-h-11/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(section).toContain("<Segmented");
+    expect(section).toContain("<Button");
     for (const l of ["Pendiente", "Atendido", "Cerrado"]) expect(section).toContain(l);
   });
 

@@ -63,9 +63,9 @@ describe("GOZS-396: IslaMetricas1RM - Telemetría de Cargas y 1RM Epley/Brzycki"
 
       // Variaciones porcentuales de rendimiento (+/- %)
       // Objetivo Ficha.html: badge "↑ n%" / "↓ n%" (redondeado) y la ganancia en kg en el title de la fila
-      expect(container.textContent).toContain("↑ 11%");
-      expect(container.textContent).toContain("↑ 10%");
-      expect(container.textContent).toContain("↓ 7%");
+      expect(container.textContent).toContain("Sube 11%");
+      expect(container.textContent).toContain("Sube 10%");
+      expect(container.textContent).toContain("Baja 7%");
 
       // Ganancia en kg (+/-)
       expect(container.innerHTML).toContain('title="+10 kg en 2 meses"');

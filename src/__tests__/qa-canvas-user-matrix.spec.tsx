@@ -122,8 +122,8 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       expect(html).toContain('data-testid="drag-handle-timeline"');
-      expect(html).toContain("size-8");
-      expect(html).toContain("border-dashed border-subtle-foreground/60");
+      expect(html).toContain("s-icon-btn s-icon-btn--sm");
+      expect(html).toContain("border-dashed border-input");
     });
 
     it("1.3 La última isla en modo Personalizar expone su drag-handle sin flechas visibles", () => {
@@ -189,7 +189,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       expect(html).toContain('data-testid="separate-row-shared-elem"');
-      expect(html).toContain("⤢");
+      expect(html).toContain('aria-label="Expandir a fila propia completa (100%)"');
     });
   });
 
@@ -237,8 +237,8 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       );
 
       expect(html).toContain('data-testid="isla-drop-zone-drop-target-sample"');
-      expect(html).toContain("animate-pulse");
-      expect(html).toContain("ring-primary/40");
+      expect(html).not.toContain("animate-pulse");
+      expect(html).toContain("border-2 border-primary bg-accent");
     });
 
     it("2.3 En reposo (isDragTarget=false), la zona visual de drop no se renderiza en el DOM", () => {
@@ -390,7 +390,7 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
         </IslaCardShell>
       );
 
-      expect(html).toContain("border-dashed border-subtle-foreground/60");
+      expect(html).toContain("border-dashed border-input");
       expect(html).toContain("cursor-grab");
       expect(html).toContain('data-testid="drag-handle-canvas-active-check"');
     });
