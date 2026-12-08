@@ -3,24 +3,43 @@
 import * as React from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import {
+  AlertTriangle,
   Calendar,
   Check,
-  CheckSquare,
   Copy,
   CreditCard,
   Dumbbell,
   Flame,
-  MessageSquare,
   Smartphone,
-  Square,
   Target,
   Timer,
-  TriangleAlert,
   UserPlus,
+  WhatsApp,
   X,
-} from "@/components/coach/icons";
+} from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/browser";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip, ChipButton } from "@/components/ui/chip";
+import { CopyField } from "@/components/ui/copy-field";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
+import { Stepper, type StepStatus } from "@/components/ui/stepper";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
@@ -409,7 +428,7 @@ export function aplicarResultadoPostAlta(
   };
 }
 
-/** Resumen del alta exitosa: credenciales, avisos de persistencia parcial y lo confirmado. */
+/** Resumen del alta exitosa: credenciales, avisos de persistencia parcial y lo confirmado (K49 · resultado). */
 export function AltaExitosaResumen({
   alta,
   children,
@@ -420,85 +439,77 @@ export function AltaExitosaResumen({
   const advertencias = alta.advertencias ?? [];
   const mensaje = resolverMensajeAlta(alta.mensaje);
   return (
-    <div
-      className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 p-4 pb-6 sm:p-5"
-      data-testid="alta-alumno-success"
-    >
-      <div
+    <div className="s-resultado" data-testid="alta-alumno-success">
+      <Alert
+        variant="success"
         role="status"
-        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+        icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
+        className="w-full text-left"
       >
         {mensaje}
-      </div>
+      </Alert>
 
       {/* Credenciales temporales */}
-      <div className="space-y-2 rounded-xl border border-border bg-background p-3.5">
-        <div>
-          <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-            Email
-          </p>
-          <p className="select-all break-all text-sm font-semibold text-foreground">
-            {alta.email}
-          </p>
+      <div className="s-bloque grid gap-3">
+        <div className="grid gap-1">
+          <p className="s-t-label text-subtle-foreground">Email</p>
+          <CopyField value={alta.email} copyLabel="Copiar email" data-testid="alta-copiar-email" />
         </div>
-        <div>
-          <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-            Contraseña temporal
-          </p>
-          <p className="select-all break-all font-mono text-sm font-semibold text-foreground">
-            {alta.password_temporal}
-          </p>
+        <div className="grid gap-1">
+          <p className="s-t-label text-subtle-foreground">Contraseña temporal</p>
+          <CopyField
+            value={alta.password_temporal}
+            copyLabel="Copiar contraseña temporal"
+            data-testid="alta-copiar-password"
+          />
         </div>
       </div>
 
       {/* Persistencia parcial (G12): la cuenta existe, pero algunos datos no se guardaron */}
       {advertencias.length > 0 && (
-        <div
-          role="alert"
+        <Alert
+          variant="warning"
           data-testid="alta-alumno-advertencias"
-          className="space-y-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-700 dark:text-amber-300"
+          icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+          className="w-full text-left"
         >
-          <p className="font-semibold">La cuenta se creó, pero quedaron datos sin guardar:</p>
-          <ul className="list-disc space-y-0.5 pl-4">
+          <p className="s-t-strong">La cuenta se creó, pero quedaron datos sin guardar:</p>
+          <ul className="list-disc space-y-1 pl-4">
             {advertencias.map((a) => (
               <li key={a}>{a}</li>
             ))}
           </ul>
           <p>Podés completarlos desde la ficha del alumno.</p>
-        </div>
+        </Alert>
       )}
 
       {/* Resumen de Actividades Configuradas */}
       {alta.actividades && alta.actividades.length > 0 && (
-        <div className="rounded-xl border border-border bg-background p-3.5 space-y-2" data-testid="alta-success-actividades">
-          <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-            Actividades habilitadas
-          </p>
+        <div className="s-bloque grid gap-2" data-testid="alta-success-actividades">
+          <p className="s-t-label text-subtle-foreground">Actividades habilitadas</p>
           <div className="flex flex-wrap gap-2">
             {alta.actividades.map((a) => (
-              <span
+              <Chip
                 key={a.actividad}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2.5 py-1 text-xs font-medium text-foreground"
+                variant="neutral"
+                icon={
+                  a.actividad === "FUNCIONAL" ? (
+                    <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
+                  ) : a.actividad === "BOXEO" ? (
+                    <Flame className="s-ic s-ic-16" aria-hidden="true" />
+                  ) : (
+                    <Smartphone className="s-ic s-ic-16" aria-hidden="true" />
+                  )
+                }
               >
-                {a.actividad === "FUNCIONAL" ? (
-                  <Dumbbell className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                ) : a.actividad === "BOXEO" ? (
-                  <Flame className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                ) : (
-                  <Smartphone className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                )}
-                <span>
-                  {a.actividad === "FUNCIONAL"
-                    ? "Funcional"
-                    : a.actividad === "BOXEO"
-                    ? "Boxeo"
-                    : "Rutinas online"}
-                </span>
-                <span className="text-muted-foreground">·</span>
-                <span className="font-semibold text-primary">
-                  {a.pase_libre ? "Pase libre" : `${a.veces_por_semana}x/sem`}
-                </span>
-              </span>
+                {a.actividad === "FUNCIONAL"
+                  ? "Funcional"
+                  : a.actividad === "BOXEO"
+                  ? "Boxeo"
+                  : "Rutinas online"}
+                {" · "}
+                {a.pase_libre ? "Pase libre" : `${a.veces_por_semana}x/sem`}
+              </Chip>
             ))}
           </div>
         </div>
@@ -506,23 +517,13 @@ export function AltaExitosaResumen({
 
       {/* Resumen de Clases Fijas Asignadas */}
       {alta.clases_fijas && alta.clases_fijas.length > 0 && (
-        <div className="rounded-xl border border-border bg-background p-3.5 space-y-2" data-testid="alta-success-clases-fijas">
-          <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-            Clases fijas vinculadas
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="s-bloque grid gap-2" data-testid="alta-success-clases-fijas">
+          <p className="s-t-label text-subtle-foreground">Clases fijas vinculadas</p>
+          <div className="flex flex-wrap gap-2">
             {alta.clases_fijas.map((cf) => (
-              <div
-                key={cf.id}
-                className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs font-medium text-foreground"
-              >
-                <span className="font-semibold text-primary">
-                  {cf.dia_nombre} {cf.hora_inicio} hs
-                </span>
-                <span className="text-[11px] text-muted-foreground uppercase">
-                  {cf.actividad === "FUNCIONAL" ? "Funcional" : "Boxeo"}
-                </span>
-              </div>
+              <Chip key={cf.id} variant="neutral">
+                {cf.dia_nombre} {cf.hora_inicio} hs · {cf.actividad === "FUNCIONAL" ? "Funcional" : "Boxeo"}
+              </Chip>
             ))}
           </div>
         </div>
@@ -530,42 +531,34 @@ export function AltaExitosaResumen({
 
       {/* Resumen de Cobro Inicial (GOZS-351) */}
       {alta.cobro_inicial && (
-        <div className="rounded-xl border border-border bg-background p-3.5 space-y-1.5" data-testid="alta-success-cobro">
-          <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-            Cobro inicial registrado
-          </p>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold text-foreground">
-                ${alta.cobro_inicial.monto.toLocaleString("es-AR")}
+        <div className="s-bloque grid gap-2" data-testid="alta-success-cobro">
+          <p className="s-t-label text-subtle-foreground">Cobro inicial registrado</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="s-t-num-lg text-foreground">
+              ${alta.cobro_inicial.monto.toLocaleString("es-AR")}
+              <span className="s-t-sec text-muted-foreground">
+                {" "}· {alta.cobro_inicial.medio_pago === "EFECTIVO" ? "Efectivo" : "Transferencia"}
               </span>
-              <span className="text-xs text-muted-foreground">
-                · {alta.cobro_inicial.medio_pago === "EFECTIVO" ? "Efectivo" : "Transferencia"}
-              </span>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full ${
-                alta.cobro_inicial.pagado
-                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                  : "bg-amber-500/20 text-amber-400 border border-amber-500/40"
-              }`}
-            >
-              {alta.cobro_inicial.pagado ? (
-                <>
-                  <Check className="h-3 w-3" aria-hidden="true" />
-                  Liquidado
-                </>
-              ) : (
-                <>
-                  <Timer className="h-3 w-3" aria-hidden="true" />
-                  Pendiente
-                </>
-              )}
-            </span>
+            </p>
+            {alta.cobro_inicial.pagado ? (
+              <StatusBadge
+                variant="success"
+                icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
+              >
+                Liquidado
+              </StatusBadge>
+            ) : (
+              <StatusBadge
+                variant="warning"
+                icon={<Timer className="s-ic s-ic-16" aria-hidden="true" />}
+              >
+                Pendiente
+              </StatusBadge>
+            )}
           </div>
           {alta.cobro_inicial.nota && (
-            <p className="text-[11px] text-muted-foreground italic">
-              "{alta.cobro_inicial.nota}"
+            <p className="s-t-sec text-muted-foreground">
+              &quot;{alta.cobro_inicial.nota}&quot;
             </p>
           )}
         </div>
@@ -576,6 +569,45 @@ export function AltaExitosaResumen({
   );
 }
 
+/** Actividades del alta: datos de presentación; los `data-testid` son los de siempre. */
+const ACTIVIDADES_ALTA = [
+  {
+    tipo: "FUNCIONAL",
+    nombre: "Funcional",
+    Icono: Dumbbell,
+    maxVeces: 6,
+    testId: "alta-actividad-FUNCIONAL",
+    cardTestId: "card-actividad-FUNCIONAL",
+    paseLibreTestId: "alta-frecuencia-paselibre-FUNCIONAL",
+    vecesTestId: "alta-frecuencia-veces-FUNCIONAL-",
+  },
+  {
+    tipo: "BOXEO",
+    nombre: "Boxeo",
+    Icono: Flame,
+    maxVeces: 5,
+    testId: "alta-actividad-BOXEO",
+    cardTestId: "card-actividad-BOXEO",
+    paseLibreTestId: "alta-frecuencia-paselibre-BOXEO",
+    vecesTestId: "alta-frecuencia-veces-BOXEO-",
+  },
+  {
+    tipo: "RUTINAS",
+    nombre: "Rutinas Online",
+    Icono: Smartphone,
+    maxVeces: 7,
+    testId: "alta-actividad-RUTINAS",
+    cardTestId: "card-actividad-RUTINAS",
+    paseLibreTestId: "alta-frecuencia-paselibre-RUTINAS",
+    vecesTestId: "alta-frecuencia-veces-RUTINAS-",
+  },
+] as const;
+
+/** Secciones del alta (K21 en modo índice). El nombre accesible de cada paso es el título de su sección. */
+const SECCION_DATOS = "alta-seccion-datos";
+const SECCION_ACTIVIDADES = "alta-seccion-actividades";
+const SECCION_CLASES = "alta-seccion-clases";
+const SECCION_COBRO = "alta-seccion-cobro";
 export function InviteStudentModal({
   isOpen,
   onClose,
@@ -723,6 +755,13 @@ export function InviteStudentModal({
     );
   };
 
+  // El foco inicial es el email (como antes con `autoFocus`): el diálogo se abre después de montar.
+  React.useEffect(() => {
+    if (isOpen && !alta) emailInputRef.current?.focus();
+  }, [isOpen, alta]);
+
+  // Paso «actual» del índice: la sección que está a la vista (solo presentación).
+  const [pasoActual, setPasoActual] = React.useState<string>(SECCION_DATOS);
   if (!isOpen) return null;
 
   const emailLimpio = email.trim().toLowerCase();
@@ -886,726 +925,538 @@ export function InviteStudentModal({
       })()
     : "#";
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="alta-alumno-modal-title"
-      data-testid="alta-alumno-dialog"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-    >
-      <div
-        data-testid="alta-alumno-sheet"
-        className="flex w-full max-w-xl max-h-[92dvh] flex-col overflow-hidden rounded-t-3xl border-t border-x border-border bg-card text-card-foreground shadow-2xl sm:rounded-xl sm:border"
-      >
-        {/* Handle móvil para bottom sheet */}
-        <div
-          aria-hidden="true"
-          data-testid="alta-sheet-handle"
-          className="mx-auto mt-2.5 mb-0.5 h-1.5 w-10 shrink-0 rounded-full bg-input sm:hidden"
-        />
 
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5 shrink-0">
-          <div>
-            <h2
-              id="alta-alumno-modal-title"
-              className="flex items-center gap-2 text-lg font-bold tracking-tight text-foreground"
-            >
-              <UserPlus className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /> Alta de alumno
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+  const pasosDelIndice: { id: string; titulo: string; falta: boolean }[] = [
+    { id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido },
+    { id: SECCION_ACTIVIDADES, titulo: "Actividades y Frecuencia Semanal", falta: false },
+    ...(horariosFiltrados.length > 0
+      ? [{ id: SECCION_CLASES, titulo: "Clases Fijas Semanales", falta: false }]
+      : []),
+    { id: SECCION_COBRO, titulo: "Cobro Inicial & Suscripción", falta: !montoValido },
+  ];
+
+  const estadoDelPaso = (id: string, index: number, falta: boolean): StepStatus => {
+    if (falta) return "incomplete";
+    const actual = pasosDelIndice.findIndex((p) => p.id === pasoActual);
+    if (index === actual) return "current";
+    return index < actual ? "done" : "pending";
+  };
+
+  const irASeccion = (id: string) => {
+    const reducir =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reducir ? "auto" : "smooth", block: "start" });
+    setPasoActual(id);
+  };
+
+  const alDesplazar = (ev: React.UIEvent<HTMLElement>) => {
+    const arriba = ev.currentTarget.getBoundingClientRect().top;
+    let visible = pasosDelIndice[0]?.id ?? SECCION_DATOS;
+    for (const p of pasosDelIndice) {
+      const el = document.getElementById(p.id);
+      if (el && el.getBoundingClientRect().top - arriba <= 96) visible = p.id;
+    }
+    if (visible !== pasoActual) setPasoActual(visible);
+  };
+
+  return (
+    <Dialog
+      open={isOpen}
+      onOpenChange={(abierto) => {
+        if (!abierto) handleClose();
+      }}
+    >
+      <DialogContent
+        layout="sections"
+        size="md"
+        dismissible={false}
+        hideClose
+        className="s-dialogo--proceso"
+        aria-labelledby="alta-alumno-modal-title"
+        data-testid="alta-alumno-dialog"
+      >
+        <div data-testid="alta-alumno-sheet" className="flex min-h-0 flex-1 flex-col">
+          {/* La manija de la hoja inferior la dibuja el diálogo; este elemento conserva su `data-testid`. */}
+          <span aria-hidden="true" data-testid="alta-sheet-handle" className="hidden" />
+
+          <DialogHeader>
+            <DialogTitle id="alta-alumno-modal-title" className="flex items-center gap-2">
+              <UserPlus className="s-ic s-ic-24 shrink-0" aria-hidden="true" /> Alta de alumno
+            </DialogTitle>
+            <DialogDescription>
               {alta
                 ? "Cuenta creada con acceso inmediato. Compartí las credenciales."
                 : "Creá la cuenta al instante, configurá actividades y vinculá sus clases fijas."}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+            </DialogDescription>
+          </DialogHeader>
+          <IconButton
             onClick={handleClose}
+            disabled={loading}
             aria-label="Cerrar alta de alumno"
-            className="min-h-12 min-w-12 sm:min-h-11 sm:min-w-11 text-xs touch-manipulation select-none"
+            className="s-dialogo__cerrar"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
+            <X className="s-ic s-ic-20" aria-hidden="true" />
+          </IconButton>
 
-        {alta ? (
-          /* Tarjeta de contingencia y resumen */
-          <>
-            <AltaExitosaResumen alta={alta}>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCopiar}
-                  className="min-h-12 gap-1.5 text-xs touch-manipulation select-none"
-                  data-testid="alta-alumno-copiar"
-                >
-                  {copiado ? (
-                    <>
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      Credenciales copiadas
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                      Copiar credenciales
-                    </>
+          {alta ? (
+            /* Tarjeta de contingencia y resumen */
+            <>
+              <DialogBody>
+                <AltaExitosaResumen alta={alta}>
+                  <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleCopiar}
+                      data-testid="alta-alumno-copiar"
+                    >
+                      {copiado ? (
+                        <>
+                          <Check className="s-ic s-ic-16" aria-hidden="true" />
+                          Credenciales copiadas
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="s-ic s-ic-16" aria-hidden="true" />
+                          Copiar credenciales
+                        </>
+                      )}
+                    </Button>
+                    {/* Botón dibujado como enlace (L10 §4.9): `Button` solo dibuja `<button>` */}
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="alta-alumno-whatsapp"
+                      className="s-btn s-btn--contorno"
+                    >
+                      <WhatsApp className="s-ic s-ic-16" aria-hidden="true" />
+                      Enviar por WhatsApp
+                    </a>
+                  </div>
+
+                  {error && (
+                    <Alert
+                      variant="destructive"
+                      icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+                      className="w-full text-left"
+                    >
+                      {error}
+                    </Alert>
                   )}
+                </AltaExitosaResumen>
+              </DialogBody>
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={reset} disabled={loading}>
+                  Dar de alta a otro
                 </Button>
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="alta-alumno-whatsapp"
-                  className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-bold text-white transition-all hover:bg-[#1da851] active:scale-[0.98] touch-manipulation select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                  Enviar por WhatsApp
-                </a>
-              </div>
-
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
-                >
-                  {error}
-                </div>
-              )}
-            </AltaExitosaResumen>
-
-            <div className="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-card/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-3.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={reset}
-                className="min-h-12 sm:min-h-11 text-xs touch-manipulation select-none"
-              >
-                Dar de alta a otro
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleClose}
-                className="min-h-12 sm:min-h-11 text-xs touch-manipulation select-none"
-              >
-                Listo
-              </Button>
-            </div>
-          </>
-        ) : (
-          /* Formulario de alta completa con actividades, frecuencia y clases fijas */
-          <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col overflow-hidden" noValidate>
-            <div
-              data-testid="alta-modal-body"
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 p-4 pb-6 sm:p-5"
-            >
-            {/* 1. Datos personales */}
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label htmlFor="alta-email" className="block text-xs font-semibold text-foreground">
-                  Email <span className="text-destructive">*</span>
-                </label>
-                <input
-                  ref={emailInputRef}
-                  id="alta-email"
-                  name="email"
-                  data-testid="alta-email"
-                  type="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  required
-                  autoFocus
-                  value={email}
-                  onChange={(ev) => setEmail(ev.target.value)}
-                  placeholder="alumno@email.com"
-                  className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
+                <Button type="button" onClick={handleClose} disabled={loading}>
+                  Listo
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            /* Formulario de alta completa con actividades, frecuencia y clases fijas */
+            <>
+              <div className="s-dialogo__pasos">
+                <Stepper
+                  mode="index"
+                  aria-label="Pasos del alta"
+                  data-testid="alta-pasos"
+                  current={pasoActual}
+                  steps={pasosDelIndice.map((p, i) => ({
+                    id: p.id,
+                    label: <span className="s-sr">{p.titulo}</span>,
+                    status: estadoDelPaso(p.id, i, p.falta),
+                  }))}
+                  onStepSelect={(id, ev) => {
+                    ev.preventDefault();
+                    irASeccion(id);
+                  }}
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-nombre" className="block text-xs font-semibold text-foreground">
-                    Nombre completo <span className="font-normal text-muted-foreground">(opcional)</span>
-                  </label>
-                  <input
-                    id="alta-nombre"
-                    name="nombre_completo"
-                    data-testid="alta-nombre"
-                    type="text"
-                    value={nombreCompleto}
-                    onChange={(ev) => setNombreCompleto(ev.target.value)}
-                    placeholder="Ej. Juan Pérez"
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-telefono" className="block text-xs font-semibold text-foreground">
-                    Teléfono <span className="font-normal text-muted-foreground">(opcional, para WhatsApp)</span>
-                  </label>
-                  <input
-                    id="alta-telefono"
-                    name="telefono"
-                    data-testid="alta-telefono"
-                    type="tel"
-                    inputMode="tel"
-                    value={telefono}
-                    onChange={(ev) => setTelefono(ev.target.value)}
-                    placeholder="+54 9 11 ..."
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              {/* Sexo Biológico y Peso Corporal Aproximado */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-sexo" className="block text-xs font-semibold text-foreground">
-                    Sexo Biológico <span className="text-destructive">*</span>
-                  </label>
-                  <select
-                    id="alta-sexo"
-                    name="sexo"
-                    data-testid="alta-sexo"
-                    required
-                    value={sexo}
-                    onChange={(ev) => setSexo(ev.target.value as "F" | "M")}
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                  >
-                    <option value="F">Femenino</option>
-                    <option value="M">Masculino</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-peso" className="block text-xs font-semibold text-foreground">
-                    Peso Corporal Aproximado (kg)
-                  </label>
-                  <input
-                    id="alta-peso"
-                    name="peso_corporal_kg"
-                    data-testid="alta-peso"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.1"
-                    min="20"
-                    max="300"
-                    value={pesoCorporalKg}
-                    onChange={(ev) => setPesoCorporalKg(ev.target.value)}
-                    placeholder="Ej. 65"
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 2. Actividades y frecuencia semanal */}
-            <div className="space-y-2.5 pt-2 border-t border-border">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                  <Target className="h-4 w-4 text-primary" aria-hidden="true" /> Actividades y Frecuencia Semanal
-                </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  Elegí las disciplinas que realizará el alumno y definí su frecuencia o pase libre.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                {/* Funcional */}
-                <div
-                  className={`rounded-xl border p-3 transition-colors ${
-                    actividades.FUNCIONAL.habilitada
-                      ? "border-primary/50 bg-primary/5"
-                      : "border-border bg-background opacity-75"
-                  }`}
-                  data-testid="card-actividad-FUNCIONAL"
-                >
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="actividad-funcional"
-                      className="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer"
-                    >
-                      <input
-                        id="actividad-funcional"
-                        type="checkbox"
-                        checked={actividades.FUNCIONAL.habilitada}
-                        onChange={() => toggleActividad("FUNCIONAL")}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
-                        data-testid="alta-actividad-FUNCIONAL"
-                      />
-                      <span className="inline-flex items-center gap-1.5">
-                        <Dumbbell className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        Funcional
-                      </span>
-                    </label>
-                    {actividades.FUNCIONAL.habilitada && (
-                      <span className="text-[11px] font-semibold text-primary">
-                        {actividades.FUNCIONAL.pase_libre
-                          ? "Pase libre"
-                          : `${actividades.FUNCIONAL.veces_por_semana}x/semana`}
-                      </span>
-                    )}
-                  </div>
-
-                  {actividades.FUNCIONAL.habilitada && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/50">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={actividades.FUNCIONAL.pase_libre ? "default" : "outline"}
-                        onClick={() => setFrecuenciaPaseLibre("FUNCIONAL", !actividades.FUNCIONAL.pase_libre)}
-                        className="min-h-10 gap-1 text-xs px-2.5 touch-manipulation select-none"
-                        data-testid="alta-frecuencia-paselibre-FUNCIONAL"
-                      >
-                        {actividades.FUNCIONAL.pase_libre && (
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        Pase libre
-                      </Button>
-                      <span className="text-[11px] text-muted-foreground px-1">o</span>
-                      {[1, 2, 3, 4, 5, 6].map((veces) => (
-                        <Button
-                          key={veces}
-                          type="button"
-                          size="sm"
-                          variant={
-                            !actividades.FUNCIONAL.pase_libre &&
-                            actividades.FUNCIONAL.veces_por_semana === veces
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => setFrecuenciaVeces("FUNCIONAL", veces)}
-                          className="min-h-10 min-w-9 text-xs px-2 touch-manipulation select-none"
-                          data-testid={`alta-frecuencia-veces-FUNCIONAL-${veces}`}
-                        >
-                          {veces}x
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Boxeo */}
-                <div
-                  className={`rounded-xl border p-3 transition-colors ${
-                    actividades.BOXEO.habilitada
-                      ? "border-primary/50 bg-primary/5"
-                      : "border-border bg-background opacity-75"
-                  }`}
-                  data-testid="card-actividad-BOXEO"
-                >
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="actividad-boxeo"
-                      className="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer"
-                    >
-                      <input
-                        id="actividad-boxeo"
-                        type="checkbox"
-                        checked={actividades.BOXEO.habilitada}
-                        onChange={() => toggleActividad("BOXEO")}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
-                        data-testid="alta-actividad-BOXEO"
-                      />
-                      <span className="inline-flex items-center gap-1.5">
-                        <Flame className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        Boxeo
-                      </span>
-                    </label>
-                    {actividades.BOXEO.habilitada && (
-                      <span className="text-[11px] font-semibold text-primary">
-                        {actividades.BOXEO.pase_libre
-                          ? "Pase libre"
-                          : `${actividades.BOXEO.veces_por_semana}x/semana`}
-                      </span>
-                    )}
-                  </div>
-
-                  {actividades.BOXEO.habilitada && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/50">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={actividades.BOXEO.pase_libre ? "default" : "outline"}
-                        onClick={() => setFrecuenciaPaseLibre("BOXEO", !actividades.BOXEO.pase_libre)}
-                        className="min-h-10 gap-1 text-xs px-2.5 touch-manipulation select-none"
-                        data-testid="alta-frecuencia-paselibre-BOXEO"
-                      >
-                        {actividades.BOXEO.pase_libre && (
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        Pase libre
-                      </Button>
-                      <span className="text-[11px] text-muted-foreground px-1">o</span>
-                      {[1, 2, 3, 4, 5].map((veces) => (
-                        <Button
-                          key={veces}
-                          type="button"
-                          size="sm"
-                          variant={
-                            !actividades.BOXEO.pase_libre &&
-                            actividades.BOXEO.veces_por_semana === veces
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => setFrecuenciaVeces("BOXEO", veces)}
-                          className="min-h-10 min-w-9 text-xs px-2 touch-manipulation select-none"
-                          data-testid={`alta-frecuencia-veces-BOXEO-${veces}`}
-                        >
-                          {veces}x
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Rutinas Online */}
-                <div
-                  className={`rounded-xl border p-3 transition-colors ${
-                    actividades.RUTINAS.habilitada
-                      ? "border-primary/50 bg-primary/5"
-                      : "border-border bg-background opacity-75"
-                  }`}
-                  data-testid="card-actividad-RUTINAS"
-                >
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="actividad-rutinas"
-                      className="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer"
-                    >
-                      <input
-                        id="actividad-rutinas"
-                        type="checkbox"
-                        checked={actividades.RUTINAS.habilitada}
-                        onChange={() => toggleActividad("RUTINAS")}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
-                        data-testid="alta-actividad-RUTINAS"
-                      />
-                      <span className="inline-flex items-center gap-1.5">
-                        <Smartphone className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                        Rutinas Online
-                      </span>
-                    </label>
-                    {actividades.RUTINAS.habilitada && (
-                      <span className="text-[11px] font-semibold text-primary">
-                        {actividades.RUTINAS.pase_libre
-                          ? "Pase libre"
-                          : `${actividades.RUTINAS.veces_por_semana}x/semana`}
-                      </span>
-                    )}
-                  </div>
-
-                  {actividades.RUTINAS.habilitada && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/50">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={actividades.RUTINAS.pase_libre ? "default" : "outline"}
-                        onClick={() => setFrecuenciaPaseLibre("RUTINAS", !actividades.RUTINAS.pase_libre)}
-                        className="min-h-10 gap-1 text-xs px-2.5 touch-manipulation select-none"
-                        data-testid="alta-frecuencia-paselibre-RUTINAS"
-                      >
-                        {actividades.RUTINAS.pase_libre && (
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        Pase libre
-                      </Button>
-                      <span className="text-[11px] text-muted-foreground px-1">o</span>
-                      {[1, 2, 3, 4, 5, 6, 7].map((veces) => (
-                        <Button
-                          key={veces}
-                          type="button"
-                          size="sm"
-                          variant={
-                            !actividades.RUTINAS.pase_libre &&
-                            actividades.RUTINAS.veces_por_semana === veces
-                              ? "default"
-                              : "outline"
-                          }
-                          onClick={() => setFrecuenciaVeces("RUTINAS", veces)}
-                          className="min-h-10 min-w-9 text-xs px-2 touch-manipulation select-none"
-                          data-testid={`alta-frecuencia-veces-RUTINAS-${veces}`}
-                        >
-                          {veces}x
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Clases Fijas Semanales */}
-            {horariosFiltrados.length > 0 && (
-              <div className="space-y-2.5 pt-2 border-t border-border">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Calendar className="h-4 w-4 text-primary" aria-hidden="true" /> Clases Fijas Semanales
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground">
-                      Vinculá las clases recurrentes que el alumno tendrá fijas con acceso inmediato.
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-secondary text-foreground">
-                    {clasesFijasSeleccionadas.length} seleccionada(s)
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto overscroll-contain pr-1">
-                  {horariosFiltrados.map((h) => {
-                    const isSelected = clasesFijasSeleccionadas.includes(h.id);
-                    return (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => toggleClaseFija(h.id)}
-                        className={`flex min-h-12 sm:min-h-11 items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-all active:scale-[0.98] touch-manipulation select-none ${
-                          isSelected
-                            ? "border-primary bg-primary/10 text-primary font-bold shadow-xs"
-                            : "border-border bg-background text-foreground hover:bg-secondary/40"
-                        }`}
-                        data-testid={`alta-clase-fija-${h.id}`}
-                      >
-                        <div className="flex items-center gap-2">
-                          {isSelected ? (
-                            <CheckSquare className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                          ) : (
-                            <Square className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          )}
-                          <div>
-                            <p className="font-semibold leading-tight">
-                              {h.dia_nombre} {h.hora_inicio} hs
-                            </p>
-                            <p className="text-[10px] text-muted-foreground uppercase">
-                              {h.actividad === "FUNCIONAL" ? "Funcional" : "Boxeo"}
-                            </p>
-                          </div>
-                        </div>
-                        {isSelected && (
-                          <span className="text-[10px] font-bold text-primary uppercase">
-                            Fija
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 4. Cobro Inicial & Suscripción (GOZS-351) */}
-            <div className="space-y-3 pt-2 border-t border-border" data-testid="seccion-cobro-inicial">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                  <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" /> Cobro Inicial & Suscripción
-                </h3>
-                <p className="text-[11px] text-muted-foreground">
-                  Definí el arancel de suscripción y si el alumno ingresa con su cuota liquidada o pendiente.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-monto-suscripcion" className="block text-xs font-semibold text-foreground">
-                    Arancel mensual / Suscripción ($) <span className="text-destructive" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    ref={montoInputRef}
-                    id="alta-monto-suscripcion"
-                    name="monto_suscripcion"
-                    data-testid="alta-monto-suscripcion"
-                    type="number"
-                    inputMode="numeric"
-                    enterKeyHint="done"
-                    min="0"
-                    step="100"
-                    required
-                    aria-required="true"
-                    aria-invalid={!montoValido}
-                    aria-describedby={!montoValido ? "alta-monto-suscripcion-ayuda" : undefined}
-                    value={montoSuscripcion}
-                    onChange={(ev) => {
-                      setMontoEditadoManual(true);
-                      setMontoSuscripcion(ev.target.value);
-                    }}
-                    placeholder="Ingresá un monto"
-                    className={`min-h-12 w-full rounded-xl border bg-background px-3.5 text-base sm:text-sm font-mono tabular-nums text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary ${
-                      !montoValido ? "border-amber-500/60" : "border-input"
-                    }`}
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-0.5" data-testid="alta-monto-chips">
-                    {CHIPS_ARANCEL_RAPIDO.map((chip) => {
-                      const activo = montoSuscripcion.trim() === chip.valor;
-                      return (
-                        <button
-                          key={chip.valor}
-                          type="button"
-                          data-testid={chip.testId}
-                          aria-pressed={activo}
-                          onClick={() => {
-                            setMontoEditadoManual(true);
-                            setMontoSuscripcion(chip.valor);
-                          }}
-                          className={`min-h-10 sm:min-h-8 rounded-full border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer touch-manipulation select-none active:scale-[0.97] ${
-                            activo
-                              ? "border-primary bg-primary/10 text-primary"
-                              : "border-border bg-secondary text-foreground hover:border-primary/60"
-                          }`}
-                        >
-                          {chip.etiqueta}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {!montoValido && (
-                    <p
-                      id="alta-monto-suscripcion-ayuda"
-                      data-testid="alta-monto-obligatorio-hint"
-                      className="text-[11px] font-medium text-amber-600 dark:text-amber-400"
-                    >
-                      El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo/becado).
-                    </p>
-                  )}
-                  {planSugerido.precio !== null && (
-                    <p className="text-[11px] text-muted-foreground">
-                      Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-estado-pago" className="block text-xs font-semibold text-foreground">
-                    Estado de cuota inicial
-                  </label>
-                  <div className="grid grid-cols-2 gap-1 rounded-xl border border-input bg-secondary/30 p-1 items-center">
-                    <button
-                      type="button"
-                      data-testid="alta-pago-pendiente"
-                      aria-pressed={!pagoInicialRealizado}
-                      onClick={() => setPagoInicialRealizado(false)}
-                      className={`min-h-12 sm:min-h-10 rounded-lg px-2 text-xs font-bold transition-all cursor-pointer touch-manipulation select-none active:scale-[0.97] ${
-                        !pagoInicialRealizado
-                          ? "bg-amber-500 text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Pendiente de cobro
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="alta-pago-realizado"
-                      aria-pressed={pagoInicialRealizado}
-                      onClick={() => setPagoInicialRealizado(true)}
-                      className={`min-h-12 sm:min-h-10 rounded-lg px-2 text-xs font-bold transition-all cursor-pointer touch-manipulation select-none active:scale-[0.97] ${
-                        pagoInicialRealizado
-                          ? "bg-emerald-600 text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Pagó<span className="sr-only"> Liquidado</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-medio-pago" className="block text-xs font-semibold text-foreground">
-                    Medio de pago
-                  </label>
-                  <select
-                    id="alta-medio-pago"
-                    name="medio_pago"
-                    data-testid="alta-medio-pago"
-                    value={medioPagoInicial}
-                    onChange={(ev) => setMedioPagoInicial(ev.target.value as "TRANSFERENCIA" | "EFECTIVO")}
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                  >
-                    <option value="TRANSFERENCIA">Transferencia Bancaria</option>
-                    <option value="EFECTIVO">Efectivo</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="alta-nota-pago" className="block text-xs font-semibold text-foreground">
-                    Nota o acuerdo de pago <span className="font-normal text-muted-foreground">(opcional)</span>
-                  </label>
-                  <input
-                    id="alta-nota-pago"
-                    name="nota_pago"
-                    data-testid="alta-nota-pago"
-                    type="text"
-                    value={notaPagoInicial}
-                    onChange={(ev) => setNotaPagoInicial(ev.target.value)}
-                    placeholder="Ej. Promoción inicio / Pagó en recepción"
-                    className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+              <form
+                onSubmit={handleSubmit}
+                className="flex min-h-0 flex-1 flex-col"
+                noValidate
               >
-                {error}
-              </div>
-            )}
-            </div>
+                <DialogBody data-testid="alta-modal-body" onScroll={alDesplazar}>
+                  {/* 1. Datos personales */}
+                  <section
+                    id={SECCION_DATOS}
+                    aria-label="Datos personales"
+                    className="s-bloque s-bloque--borde grid gap-4"
+                  >
+                    <div className="s-form s-form--2">
+                      <Field label="Email" htmlFor="alta-email" required className="s-form__ancho">
+                        <Input
+                          ref={emailInputRef}
+                          id="alta-email"
+                          name="email"
+                          data-testid="alta-email"
+                          type="email"
+                          inputMode="email"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          required
+                          value={email}
+                          onChange={(ev) => setEmail(ev.target.value)}
+                          placeholder="alumno@email.com"
+                        />
+                      </Field>
 
-            {/* Footer sticky fuera del scroll con safe-area y aviso accionable */}
-            <div
-              data-testid="alta-modal-footer"
-              className="shrink-0 space-y-2.5 border-t border-border bg-card/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-3.5"
-            >
-              {primerCampoFaltante && (
-                <button
-                  type="button"
-                  data-testid="alta-footer-faltantes-btn"
-                  data-target-field={primerCampoFaltante.id}
-                  onClick={() => enfocarCampoFaltante(primerCampoFaltante.id)}
-                  className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-warning-soft-border bg-warning-soft px-3 py-2 text-left text-xs font-semibold text-warning-soft-foreground transition-all cursor-pointer touch-manipulation select-none active:scale-[0.98]"
-                >
-                  <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    Falta completar:{" "}
-                    <strong>{camposFaltantes.map((c) => c.label).join(", ")}</strong>
-                  </span>
-                </button>
-              )}
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleClose}
-                  className="min-h-12 sm:min-h-11 text-xs touch-manipulation select-none"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={loading || !esValido || !montoValido}
-                  className="min-h-12 gap-1.5 text-xs touch-manipulation select-none"
-                  data-testid="invite-student-submit"
-                >
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  {loading ? "Dando de alta..." : "Dar de alta"}
-                </Button>
-              </div>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+                      <Field label="Nombre completo" htmlFor="alta-nombre" optional>
+                        <Input
+                          id="alta-nombre"
+                          name="nombre_completo"
+                          data-testid="alta-nombre"
+                          type="text"
+                          value={nombreCompleto}
+                          onChange={(ev) => setNombreCompleto(ev.target.value)}
+                          placeholder="Ej. Juan Pérez"
+                        />
+                      </Field>
+
+                      <Field
+                        label="Teléfono"
+                        htmlFor="alta-telefono"
+                        optional
+                        optionalLabel="(opcional, para WhatsApp)"
+                      >
+                        <Input
+                          id="alta-telefono"
+                          name="telefono"
+                          data-testid="alta-telefono"
+                          type="tel"
+                          inputMode="tel"
+                          value={telefono}
+                          onChange={(ev) => setTelefono(ev.target.value)}
+                          placeholder="+54 9 11 ..."
+                        />
+                      </Field>
+
+                      {/* Sexo Biológico y Peso Corporal Aproximado */}
+                      <Field label="Sexo Biológico" htmlFor="alta-sexo" required>
+                        <Select
+                          id="alta-sexo"
+                          name="sexo"
+                          data-testid="alta-sexo"
+                          required
+                          value={sexo}
+                          onChange={(ev) => setSexo(ev.target.value as "F" | "M")}
+                        >
+                          <option value="F">Femenino</option>
+                          <option value="M">Masculino</option>
+                        </Select>
+                      </Field>
+
+                      <Field label="Peso Corporal Aproximado (kg)" htmlFor="alta-peso">
+                        <Input
+                          id="alta-peso"
+                          name="peso_corporal_kg"
+                          data-testid="alta-peso"
+                          type="number"
+                          inputMode="decimal"
+                          step="0.1"
+                          min="20"
+                          max="300"
+                          value={pesoCorporalKg}
+                          onChange={(ev) => setPesoCorporalKg(ev.target.value)}
+                          placeholder="Ej. 65"
+                        />
+                      </Field>
+                    </div>
+                  </section>
+
+                  {/* 2. Actividades y frecuencia semanal */}
+                  <section id={SECCION_ACTIVIDADES} className="s-bloque s-bloque--borde grid gap-3">
+                    <div>
+                      <h3 className="s-bloque__tit">
+                        <Target className="s-ic s-ic-20" aria-hidden="true" /> Actividades y Frecuencia Semanal
+                      </h3>
+                      <p className="s-t-sec text-muted-foreground">
+                        Elegí las disciplinas que realizará el alumno y definí su frecuencia o pase libre.
+                      </p>
+                    </div>
+
+                    <div className="grid gap-2">
+                      {ACTIVIDADES_ALTA.map((def) => {
+                        const cfg = actividades[def.tipo];
+                        return (
+                          <div key={def.tipo} data-testid={def.cardTestId} className="s-opciones">
+                            <OptionCard
+                              type="checkbox"
+                              checked={cfg.habilitada}
+                              onChange={() => toggleActividad(def.tipo)}
+                              data-testid={def.testId}
+                              title={
+                                <span className="inline-flex items-center gap-2">
+                                  <def.Icono className="s-ic s-ic-16" aria-hidden="true" />
+                                  {def.nombre}
+                                </span>
+                              }
+                              description={
+                                cfg.habilitada
+                                  ? cfg.pase_libre
+                                    ? "Pase libre"
+                                    : `${cfg.veces_por_semana}x/semana`
+                                  : undefined
+                              }
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <ChipButton
+                                  pressed={cfg.pase_libre}
+                                  icon={
+                                    cfg.pase_libre ? (
+                                      <Check className="s-ic s-ic-16" aria-hidden="true" />
+                                    ) : undefined
+                                  }
+                                  onClick={() => setFrecuenciaPaseLibre(def.tipo, !cfg.pase_libre)}
+                                  data-testid={def.paseLibreTestId}
+                                >
+                                  Pase libre
+                                </ChipButton>
+                                <span className="s-t-sec text-muted-foreground">o</span>
+                                {Array.from({ length: def.maxVeces }, (_, i) => i + 1).map((veces) => (
+                                  <ChipButton
+                                    key={veces}
+                                    pressed={!cfg.pase_libre && cfg.veces_por_semana === veces}
+                                    onClick={() => setFrecuenciaVeces(def.tipo, veces)}
+                                    data-testid={`${def.vecesTestId}${veces}`}
+                                  >
+                                    {veces}x
+                                  </ChipButton>
+                                ))}
+                              </div>
+                            </OptionCard>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  {/* 3. Clases Fijas Semanales */}
+                  {horariosFiltrados.length > 0 && (
+                    <section id={SECCION_CLASES} className="s-bloque s-bloque--borde grid gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="s-bloque__tit">
+                            <Calendar className="s-ic s-ic-20" aria-hidden="true" /> Clases Fijas Semanales
+                          </h3>
+                          <p className="s-t-sec text-muted-foreground">
+                            Vinculá las clases recurrentes que el alumno tendrá fijas con acceso inmediato.
+                          </p>
+                        </div>
+                        <Badge variant="neutral" className="shrink-0 tabular-nums">
+                          {clasesFijasSeleccionadas.length} seleccionada(s)
+                        </Badge>
+                      </div>
+
+                      <OptionCardGroup type="checkbox" columns={2} aria-label="Clases fijas semanales">
+                        {horariosFiltrados.map((h) => (
+                          <OptionCard
+                            key={h.id}
+                            type="checkbox"
+                            checked={clasesFijasSeleccionadas.includes(h.id)}
+                            onChange={() => toggleClaseFija(h.id)}
+                            data-testid={`alta-clase-fija-${h.id}`}
+                            title={`${h.dia_nombre} ${h.hora_inicio} hs`}
+                            description={h.actividad === "FUNCIONAL" ? "Funcional" : "Boxeo"}
+                          />
+                        ))}
+                      </OptionCardGroup>
+                    </section>
+                  )}
+
+                  {/* 4. Cobro Inicial & Suscripción (GOZS-351) */}
+                  <section
+                    id={SECCION_COBRO}
+                    className="s-bloque s-bloque--borde grid gap-4"
+                    data-testid="seccion-cobro-inicial"
+                  >
+                    <div>
+                      <h3 className="s-bloque__tit">
+                        <CreditCard className="s-ic s-ic-20" aria-hidden="true" /> Cobro Inicial & Suscripción
+                      </h3>
+                      <p className="s-t-sec text-muted-foreground">
+                        Definí el arancel de suscripción y si el alumno ingresa con su cuota liquidada o pendiente.
+                      </p>
+                    </div>
+
+                    <div className="s-form s-form--2">
+                      <div className="grid content-start gap-2">
+                        <Field
+                          label="Arancel mensual / Suscripción ($)"
+                          htmlFor="alta-monto-suscripcion"
+                          required
+                          pending={!montoValido}
+                        >
+                          <Input
+                            ref={montoInputRef}
+                            id="alta-monto-suscripcion"
+                            name="monto_suscripcion"
+                            data-testid="alta-monto-suscripcion"
+                            type="number"
+                            variant="numeric"
+                            inputMode="numeric"
+                            enterKeyHint="done"
+                            min="0"
+                            step="100"
+                            required
+                            aria-required="true"
+                            aria-invalid={!montoValido}
+                            aria-describedby={!montoValido ? "alta-monto-suscripcion-ayuda" : undefined}
+                            value={montoSuscripcion}
+                            onChange={(ev) => {
+                              setMontoEditadoManual(true);
+                              setMontoSuscripcion(ev.target.value);
+                            }}
+                            placeholder="Ingresá un monto"
+                          />
+                        </Field>
+                        <div className="flex flex-wrap gap-2" data-testid="alta-monto-chips">
+                          {CHIPS_ARANCEL_RAPIDO.map((chip) => (
+                            <ChipButton
+                              key={chip.valor}
+                              data-testid={chip.testId}
+                              pressed={montoSuscripcion.trim() === chip.valor}
+                              onClick={() => {
+                                setMontoEditadoManual(true);
+                                setMontoSuscripcion(chip.valor);
+                              }}
+                            >
+                              {chip.etiqueta}
+                            </ChipButton>
+                          ))}
+                        </div>
+                        {!montoValido && (
+                          <p
+                            id="alta-monto-suscripcion-ayuda"
+                            data-testid="alta-monto-obligatorio-hint"
+                            className="s-msj s-msj--aviso"
+                          >
+                            El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo/becado).
+                          </p>
+                        )}
+                        {planSugerido.precio !== null && (
+                          <p className="s-t-sec text-subtle-foreground">
+                            Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="s-field">
+                        <span id="alta-estado-pago-rotulo" className="s-field__rotulo">
+                          Estado de cuota inicial
+                        </span>
+                        <Segmented
+                          size="lg"
+                          aria-label="Estado de cuota inicial"
+                          value={pagoInicialRealizado ? "pagado" : "pendiente"}
+                          onChange={(v) => setPagoInicialRealizado(v === "pagado")}
+                          options={[
+                            {
+                              value: "pendiente",
+                              label: "Pendiente de cobro",
+                              testId: "alta-pago-pendiente",
+                            },
+                            {
+                              value: "pagado",
+                              label: (
+                                <>
+                                  Pagó<span className="s-sr"> Liquidado</span>
+                                </>
+                              ),
+                              testId: "alta-pago-realizado",
+                            },
+                          ]}
+                        />
+                      </div>
+
+                      <Field label="Medio de pago" htmlFor="alta-medio-pago">
+                        <Select
+                          id="alta-medio-pago"
+                          name="medio_pago"
+                          data-testid="alta-medio-pago"
+                          value={medioPagoInicial}
+                          onChange={(ev) =>
+                            setMedioPagoInicial(ev.target.value as "TRANSFERENCIA" | "EFECTIVO")
+                          }
+                        >
+                          <option value="TRANSFERENCIA">Transferencia Bancaria</option>
+                          <option value="EFECTIVO">Efectivo</option>
+                        </Select>
+                      </Field>
+
+                      <Field label="Nota o acuerdo de pago" htmlFor="alta-nota-pago" optional>
+                        <Input
+                          id="alta-nota-pago"
+                          name="nota_pago"
+                          data-testid="alta-nota-pago"
+                          type="text"
+                          value={notaPagoInicial}
+                          onChange={(ev) => setNotaPagoInicial(ev.target.value)}
+                          placeholder="Ej. Promoción inicio / Pagó en recepción"
+                        />
+                      </Field>
+                    </div>
+                  </section>
+                </DialogBody>
+
+                {/* Pie fijo fuera del scroll: aviso accionable, error del envío y acciones */}
+                <DialogFooter data-testid="alta-modal-footer" className="flex-wrap">
+                  {error && (
+                    <Alert
+                      variant="destructive"
+                      icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+                      className="w-full"
+                    >
+                      {error}
+                    </Alert>
+                  )}
+                  {primerCampoFaltante && (
+                    <Alert
+                      variant="warning"
+                      role="status"
+                      icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+                      className="w-full"
+                    >
+                      <span className="block min-w-0">
+                        <Button
+                          type="button"
+                          variant="link"
+                          data-testid="alta-footer-faltantes-btn"
+                          data-target-field={primerCampoFaltante.id}
+                          onClick={() => enfocarCampoFaltante(primerCampoFaltante.id)}
+                        >
+                          Falta completar:{" "}
+                          <strong>{camposFaltantes.map((c) => c.label).join(", ")}</strong>
+                        </Button>
+                      </span>
+                    </Alert>
+                  )}
+                  <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    loading={loading}
+                    disabled={loading || !esValido || !montoValido}
+                    data-testid="invite-student-submit"
+                  >
+                    <Check className="s-ic s-ic-16" aria-hidden="true" />
+                    {loading ? "Dando de alta..." : "Dar de alta"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

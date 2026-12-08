@@ -107,11 +107,41 @@ export const SheetContent = React.forwardRef<
     forceMount?: boolean;
     /** Studio v3 (K10): 560 px en lugar de 400. */
     wide?: boolean;
+    /**
+     * Studio v3 (K10, L10 §9): `false` = panel acoplado sin velo. Se abre con `show()`: la página de
+     * atrás sigue usable y el clic afuera no lo cierra. Escape y el foco atrapado se conservan.
+     */
+    modal?: boolean;
+    /** Studio v3: no dibuja el botón de cierre propio; la pantalla trae el suyo. */
+    hideClose?: boolean;
     /** Studio v3 (K10): nombre accesible y `data-testid` del botón de cierre propio del panel. */
     closeLabel?: string;
     closeTestId?: string;
+    /**
+     * Studio v3 (K10): `free` (por defecto) es la composición de siempre, con relleno y scroll en el
+     * panel entero. `sections` deja el panel sin relleno para cabecera, cuerpo con scroll y pie propios.
+     */
+    layout?: "free" | "sections";
   }
->(({ className, side = "right", forceMount = false, wide = false, closeLabel = "Cerrar", closeTestId, children, ...props }, ref) => {
+>((
+  {
+    className,
+    side = "right",
+    forceMount = false,
+    wide = false,
+    modal = true,
+    hideClose = false,
+    closeLabel = "Cerrar",
+    closeTestId,
+    layout = "free",
+    children,
+    // El rol y el nombre accesible son de la ventana: van al <dialog>, no al panel de adentro.
+    "aria-labelledby": ariaLabelledBy,
+    "aria-label": ariaLabel,
+    ...props
+  },
+  ref,
+) => {
   const { open: abierto, setOpen, triggerRef } = useSheet();
   const presencia = usePresencia(abierto ? true : null, SALIDA);
   /** Abierto o saliendo. Sin movimiento (o en servidor) coincide con `abierto`. */
@@ -124,6 +154,9 @@ export const SheetContent = React.forwardRef<
     else if (ref) (ref as React.MutableRefObject<HTMLDialogElement | null>).current = node;
   };
 
+  /** Lo que tenía el foco al abrir: vuelve ahí al cerrar aunque no se haya usado `SheetTrigger`. */
+  const focoPrevioRef = React.useRef<HTMLElement | null>(null);
+
   // Sync open state with HTML5 <dialog>
   React.useEffect(() => {
     const dialogEl = dialogRef.current;
@@ -131,9 +164,12 @@ export const SheetContent = React.forwardRef<
 
     if (open) {
       if (!dialogEl.open) {
-        if (typeof dialogEl.showModal === "function") {
+        const activo = document.activeElement;
+        if (activo instanceof HTMLElement && !dialogEl.contains(activo)) focoPrevioRef.current = activo;
+        const abrir = modal ? dialogEl.showModal : dialogEl.show;
+        if (typeof abrir === "function") {
           try {
-            dialogEl.showModal();
+            abrir.call(dialogEl);
           } catch {
             dialogEl.setAttribute("open", "");
           }
@@ -160,7 +196,30 @@ export const SheetContent = React.forwardRef<
         }
       }
     }
+  }, [open, modal]);
+
+  // Al cerrar, el foco vuelve a lo que lo tenía al abrir (si sigue en la página y nadie lo movió).
+  // Va con `open` (no `abierto`): mientras sale, un <dialog> modal sigue abierto y lo de afuera es inerte.
+  React.useEffect(() => {
+    if (open) return;
+    const previo = focoPrevioRef.current;
+    focoPrevioRef.current = null;
+    if (!previo || !previo.isConnected) return;
+    const activo = document.activeElement;
+    if (!activo || activo === document.body || dialogRef.current?.contains(activo)) previo.focus();
   }, [open]);
+
+  // Si quien lo usa lo desmonta estando abierto (`if (!isOpen) return null`), no hay salida: el foco vuelve igual.
+  React.useEffect(
+    () => () => {
+      const previo = focoPrevioRef.current;
+      focoPrevioRef.current = null;
+      if (!previo || !previo.isConnected) return;
+      const activo = document.activeElement;
+      if (!activo || activo === document.body) previo.focus();
+    },
+    [],
+  );
 
   // Handle Escape key
   const handleCancel = (e: React.SyntheticEvent<HTMLDialogElement, Event>) => {
@@ -207,7 +266,7 @@ export const SheetContent = React.forwardRef<
   };
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
-    if (e.target === dialogRef.current) {
+    if (modal && e.target === dialogRef.current) {
       setOpen(false);
     }
   };
@@ -216,12 +275,15 @@ export const SheetContent = React.forwardRef<
 
   // El panel v3 (hoja inferior bajo 768 px) está resuelto para el lado derecho, el único que usa Studio.
   const v3 = side === "right";
+  const secciones = layout === "sections";
 
   return (
     <dialog
       ref={handleDialogRef}
       role="dialog"
-      aria-modal="true"
+      aria-modal={modal ? "true" : undefined}
+      aria-labelledby={ariaLabelledBy}
+      aria-label={ariaLabel}
       onCancel={handleCancel}
       onKeyDown={handleKeyDown}
       onClick={handleBackdropClick}
@@ -230,29 +292,34 @@ export const SheetContent = React.forwardRef<
         "fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none border-0 p-0 backdrop-blur-sm text-foreground",
         !open && "hidden",
         v3 ? "s-velo s-velo--lado" : "s-velo s-velo--suelto",
+        !modal && "s-velo--sin",
       )}
     >
       <div
         className={cn(
-          "fixed z-50 bg-background text-foreground p-6 transition ease-in-out border-border overflow-y-auto flex flex-col justify-between",
+          "fixed z-50 bg-background text-foreground transition ease-in-out border-border flex flex-col",
+          secciones ? "overflow-hidden" : "p-6 overflow-y-auto justify-between",
           sideClasses[side],
-          v3 && "s-panel s-panel--libre",
+          v3 && "s-panel",
+          v3 && (secciones ? "s-panel--secciones" : "s-panel--libre"),
           v3 && wide && "s-panel--ancho",
           className,
         )}
         {...props}
       >
-        <div className="relative">
+        <div className={secciones ? "relative flex min-h-0 flex-1 flex-col" : "relative"}>
           {children}
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label={closeLabel}
-            data-testid={closeTestId}
-            className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-panel__cerrar"
-          >
-            <X className="h-4 w-4 s-ic s-ic-16" />
-          </button>
+          {hideClose ? null : (
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label={closeLabel}
+              data-testid={closeTestId}
+              className="absolute right-0 top-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-icon-btn s-icon-btn--sm s-panel__cerrar"
+            >
+              <X className="h-4 w-4 s-ic s-ic-16" />
+            </button>
+          )}
         </div>
       </div>
     </dialog>
