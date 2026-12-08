@@ -49,7 +49,7 @@ const money = (n: number) => `$${pesos.format(n)}`;
  * ámbito; dentro, `s-kpi` pone radio 16, relleno 16 y elevación 1.
  */
 function KpiCard({
-  testId,
+  "data-testid": testId,
   label,
   periodo,
   valueTestId,
@@ -58,7 +58,7 @@ function KpiCard({
   onClick,
   children,
 }: {
-  testId: string;
+  "data-testid": string;
   label: string;
   periodo: React.ReactNode;
   valueTestId?: string;
@@ -274,7 +274,7 @@ export function BusinessKpiStrip({
     >
       {/* 1. Tarjeta 'Cobrado' (con por cobrar y cuotas) */}
       <KpiCard
-        testId="kpi-ingresos"
+        data-testid="kpi-ingresos"
         label="Cobrado"
         periodo={mesBadge}
         valueTestId="kpi-cobrado"
@@ -347,7 +347,7 @@ export function BusinessKpiStrip({
 
       {/* 2. Tarjeta 'Alumnos al día' (con altas/bajas del período) */}
       <KpiCard
-        testId="kpi-activos"
+        data-testid="kpi-activos"
         label="Alumnos al día"
         periodo="hoy"
         valueTestId="kpi-alumnos-al-dia"
@@ -364,7 +364,7 @@ export function BusinessKpiStrip({
       </KpiCard>
 
       {/* 3. Tarjeta 'Sin rutina' */}
-      <KpiCard testId="kpi-sin-rutina" label="Sin rutina" periodo="hoy" value={error ? "—" : sinRutina} error={error}>
+      <KpiCard data-testid="kpi-sin-rutina" label="Sin rutina" periodo="hoy" value={error ? "—" : sinRutina} error={error}>
         {error ? (
           <LineaError onRetry={onRetry} />
         ) : (
@@ -391,7 +391,7 @@ export function BusinessKpiStrip({
 
       {/* 4. Tarjeta 'Sin entrenar +7 días' */}
       <KpiCard
-        testId="kpi-sin-entrenar"
+        data-testid="kpi-sin-entrenar"
         label="Sin entrenar"
         periodo="+7 días"
         value={error ? "—" : sinEntrenarTotal}
