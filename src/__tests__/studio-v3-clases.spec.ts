@@ -35,6 +35,13 @@ const archivos = fs
   .filter((f) => f.endsWith(".tsx"))
   .sort();
 
+/** Fase 2 (armazón, K59): los archivos de L01 que no están en `ui/` también escriben clases `s-*`. */
+const ARMAZON = [
+  "src/components/coach/studio-shell.tsx",
+  "src/app/(coach)/studio/loading.tsx",
+  "src/app/(coach)/studio/error.tsx",
+];
+
 describe("Studio v3 · Fase 1 · Clases s-* de los componentes", () => {
   const definidas = clasesDefinidas();
 
@@ -55,6 +62,14 @@ describe("Studio v3 · Fase 1 · Clases s-* de los componentes", () => {
     // `s-btn--${variante}` esconde la clase de esta prueba y del buscador: se usa una tabla de variantes.
     const armadas = src.match(/(?<![\w-])s-[a-z0-9_-]*\$\{/g) ?? [];
     expect(armadas, `clases armadas con plantilla (${archivo})`).toEqual([]);
+  });
+
+  it.each(ARMAZON)("%s (armazón) solo usa clases s-* que existen en las hojas", (archivo) => {
+    const src = fs.readFileSync(path.join(process.cwd(), archivo), "utf8");
+    const usadas = new Set(literales(src).flatMap((l) => l.match(CLASE) ?? []));
+    expect(usadas.size, `el armazón no escribe clases s-* (${archivo})`).toBeGreaterThan(0);
+    const faltan = [...usadas].filter((c) => !definidas.has(c)).sort();
+    expect(faltan, `clases sin regla en las hojas (${archivo})`).toEqual([]);
   });
 
   it("al menos 40 componentes de ui/ ya emiten clases s-*", () => {
