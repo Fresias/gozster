@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 export type E2EEnv = Record<string, string | undefined>;
@@ -41,7 +41,13 @@ export function hasMatchingStubBuild(nextDir: string, stubOrigin: string): boole
     if (!containsExactOrigin(routesManifest, stubOrigin)) return false;
 
     const middlewareBundle = readFileSync(middlewarePath, "utf8");
-    return containsExactOrigin(middlewareBundle, stubOrigin);
+    if (containsExactOrigin(middlewareBundle, stubOrigin)) return true;
+    // Next 16 (Turbopack): `server/middleware.js` es un cargador mínimo; el código del proxy vive en `server/chunks`.
+    const chunksDir = path.join(nextDir, "server", "chunks");
+    if (!existsSync(chunksDir)) return false;
+    return readdirSync(chunksDir).some(
+      (f) => f.endsWith(".js") && containsExactOrigin(readFileSync(path.join(chunksDir, f), "utf8"), stubOrigin),
+    );
   } catch {
     return false;
   }
@@ -189,7 +195,7 @@ export interface EnsureStubBuildResult {
 }
 
 function defaultRunBuild({ nextBin, cwd, env }: { nextBin: string; cwd: string; env: E2EEnv }): void {
-  execFileSync(process.execPath, [nextBin, "build", "--no-lint"], {
+  execFileSync(process.execPath, [nextBin, "build"], {
     cwd,
     env: env as NodeJS.ProcessEnv,
     stdio: "inherit",
