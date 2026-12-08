@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:shards": "tsx tests/e2e/run-shards.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -46,3 +46,4 @@ mynter-*.json
 # Playwright
 /test-results/
 /playwright-report/
+/.e2e-shards/
