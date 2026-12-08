@@ -136,7 +136,7 @@
   transition: transform var(--s-mo-espacial-rapido), color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido);
 }
 .theme-studio[data-v3] .s-icon-btn--sm { width: var(--s-h-sm); height: var(--s-h-sm); }
-.theme-studio[data-v3] .s-icon-btn--contorno { border-color: var(--s-line); background: var(--s-surface); color: var(--s-fg); }
+.theme-studio[data-v3] .s-icon-btn--contorno { border-color: var(--s-line-control); background: var(--s-surface); color: var(--s-fg); }
 .theme-studio[data-v3] .s-icon-btn--redondo { border-radius: var(--s-r-full); }
 .theme-studio[data-v3] .s-icon-btn:active:not([disabled]) { transform: scale(0.92); transition-duration: var(--s-d-presion); }
 .theme-studio[data-v3] .s-icon-btn[aria-pressed="true"],
@@ -313,7 +313,7 @@
 /* Chip de filtro o seleccionable */
 .theme-studio[data-v3] .s-chip--accion {
   height: var(--s-h-sm); padding: 0 12px; overflow: hidden; cursor: pointer;
-  background: var(--s-surface); border-color: var(--s-line); color: var(--s-fg);
+  background: var(--s-surface); border-color: var(--s-line-control); color: var(--s-fg);
   font: inherit; font-size: 0.875rem; font-weight: 500;
   transition: background-color var(--s-mo-efecto-rapido), color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido), transform var(--s-mo-espacial-rapido);
 }
