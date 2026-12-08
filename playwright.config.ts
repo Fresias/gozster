@@ -89,6 +89,8 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
       {
         command: useStartServer ? `npx next start -p ${app.port}` : `npx next dev -p ${app.port}`,
         url: `${app.origin}/login`,
+        // Sharding (GOZS-1287): cada shard corre `next start` sobre su propia copia de `.next`.
+        cwd: env.E2E_NEXT_DIR?.trim() || undefined,
         reuseExistingServer,
         timeout: useStartServer ? 60_000 : 180_000,
         env: {
@@ -108,7 +110,7 @@ const defaultStub = resolveStubEndpoint(process.env);
 applyPlaywrightWorkerEnvDefaults(defaultStub.origin, process.env);
 ensureStubBuildForStartServer({
   stubOrigin: defaultStub.origin,
-  repoRoot: typeof __dirname !== "undefined" ? __dirname : process.cwd(),
+  repoRoot: process.env.E2E_NEXT_DIR?.trim() || (typeof __dirname !== "undefined" ? __dirname : process.cwd()),
 });
 
 export default createPlaywrightConfig(process.env);

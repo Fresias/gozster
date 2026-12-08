@@ -57,7 +57,7 @@ function vigilarConsola(page: Page): string[] {
     if (m.type() !== "error") return;
     const t = m.text();
     // El stub no sirve recursos opcionales ni Realtime (WebSocket): ruido del entorno, no del producto.
-    if (/Failed to load resource|WebSocket connection to 'ws:\/\/localhost:54321/i.test(t)) return;
+    if (/Failed to load resource|WebSocket connection to 'ws:\/\/localhost:\d+/i.test(t)) return;
     errores.push(`console.error: ${t}`);
   });
   return errores;
