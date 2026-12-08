@@ -6,7 +6,12 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dumbbell, ArrowRightLeft, LinkIcon } from "@/components/coach/icons";
+import { IconButton } from "@/components/ui/icon-button";
+import { Segmented } from "@/components/ui/segmented";
+import { ChipButton } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
@@ -308,7 +313,6 @@ export function IslaRoutineWorkbench({
       id="routine_workbench"
       dataTestId="isla-routine-workbench"
       title="Rutina"
-      icon={<Dumbbell className="h-4 w-4 text-primary" aria-label="Rutina" />}
       meta={rutinaActiva ? rutinaActiva.nombre : "Sin rutina activa"}
       badge={
         rutinaActiva ? (
@@ -339,10 +343,10 @@ export function IslaRoutineWorkbench({
       canMoveLeft={canMoveLeft}
       canMoveRight={canMoveRight}
       compactSummary={
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center justify-between">
           <span>
             {rutinaActiva
-              ? `${rutinaActiva.nombre} • ${currentPlanDias.length} días configurados`
+              ? `${rutinaActiva.nombre} · ${currentPlanDias.length} días configurados`
               : "Sin rutina activa"}
           </span>
         </div>
@@ -350,61 +354,26 @@ export function IslaRoutineWorkbench({
     >
       <div className="p-4 space-y-4">
         {/* Estructura de pestañas accesibles: Actual, Historial, Registros */}
-        <div
-          role="tablist"
+        <Segmented
+          size="md"
           aria-label="Pestañas de la rutina del alumno"
-          className="inline-flex max-w-full rounded-lg bg-muted p-[3px] gap-0.5 overflow-x-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={normalizedTab === "actual"}
-            onClick={() => handleTabSelect("actual")}
-            className={`rounded-md h-[30px] px-3 text-center text-[13px] whitespace-nowrap transition-all cursor-pointer ${
-              normalizedTab === "actual"
-                ? "bg-background text-foreground font-medium shadow-xs"
-                : "text-neutral-soft-foreground hover:text-foreground"
-            }`}
-          >
-            Rutina actual
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={normalizedTab === "historial"}
-            onClick={() => handleTabSelect("historial")}
-            className={`rounded-md h-[30px] px-3 text-center text-[13px] whitespace-nowrap transition-all cursor-pointer ${
-              normalizedTab === "historial"
-                ? "bg-background text-foreground font-medium shadow-xs"
-                : "text-neutral-soft-foreground hover:text-foreground"
-            }`}
-          >
-            Historial ({historialCount})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={normalizedTab === "registros"}
-            onClick={() => handleTabSelect("registros")}
-            data-testid="tab-registros-sesiones"
-            className={`rounded-md h-[30px] px-3 text-center text-[13px] whitespace-nowrap transition-all cursor-pointer ${
-              normalizedTab === "registros"
-                ? "bg-background text-foreground font-medium shadow-xs"
-                : "text-neutral-soft-foreground hover:text-foreground"
-            }`}
-          >
-            Registros ({registrosCount})
-          </button>
-        </div>
+          value={normalizedTab}
+          onChange={(tab) => handleTabSelect(tab)}
+          options={[
+            { value: "actual", label: "Rutina actual" },
+            { value: "historial", label: `Historial (${historialCount})` },
+            { value: "registros", label: `Registros (${registrosCount})`, testId: "tab-registros-sesiones" },
+          ]}
+        />
 
         {/* CONTENIDO TAB 1: Rutina Actual */}
         {normalizedTab === "actual" && (
-          <div className="space-y-3.5" data-testid="workbench-actual-panel">
+          <div className="space-y-4" data-testid="workbench-actual-panel">
             {rutinaActiva ? (
               <>
                 {/* Chips de selección rápida de días */}
                 {currentPlanDias.length === 0 ? (
-                  <p className="text-xs text-muted-foreground py-2">
+                  <p className="s-t-sec py-2 text-muted-foreground">
                     Sin días configurados en este plan.
                   </p>
                 ) : (
@@ -416,23 +385,18 @@ export function IslaRoutineWorkbench({
                     {currentPlanDias.map((dia) => {
                       const isSelected = activeDiaId === dia.id;
                       return (
-                        <button
+                        <ChipButton
                           key={dia.id}
-                          type="button"
                           role="tab"
                           aria-selected={isSelected}
-                          aria-pressed={isSelected}
+                          pressed={isSelected}
                           aria-label={dia.nombre}
                           data-testid="workbench-day-chip"
                           onClick={() => handleSelectDia(dia.id)}
-                          className={`whitespace-nowrap h-8 px-3 rounded-full border text-[13px] transition-colors cursor-pointer ${
-                            isSelected
-                              ? "bg-foreground text-background border-foreground"
-                              : "bg-background text-neutral-soft-foreground border-border hover:bg-muted"
-                          }`}
+                          className="whitespace-nowrap"
                         >
                           <span data-testid="workbench-day-accordion">{dia.nombre}</span>
-                        </button>
+                        </ChipButton>
                       );
                     })}
                   </div>
@@ -440,109 +404,99 @@ export function IslaRoutineWorkbench({
 
                 {/* Micro-tabla de ejercicios */}
                 {ejerciciosDelDia.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
-                    Sin ejercicios configurados en este día.
-                  </div>
+                  <EmptyState size="compact" bordered={false} title="Sin ejercicios configurados en este día." />
                 ) : (
-                  <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className="w-full text-left text-sm border-collapse">
-                      <thead className="text-xs font-normal text-neutral-soft-foreground border-b border-border">
-                        <tr>
-                          <th className="h-10 px-3 font-normal">Ejercicio</th>
-                          <th className="h-10 px-3 font-normal whitespace-nowrap">Series × reps</th>
-                          <th className="h-10 px-3 font-normal whitespace-nowrap">Última carga</th>
-                          <th className="h-10 px-3 font-normal whitespace-nowrap">Descanso</th>
-                          <th className="h-10 px-3 font-normal whitespace-nowrap">RPE</th>
-                          <th className="h-10 px-3 font-normal text-right">
+                  <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Ejercicio</TableHead>
+                          <TableHead className="whitespace-nowrap">Series × reps</TableHead>
+                          <TableHead className="whitespace-nowrap">Última carga</TableHead>
+                          <TableHead className="whitespace-nowrap">Descanso</TableHead>
+                          <TableHead className="whitespace-nowrap">RPE</TableHead>
+                          <TableHead className="text-right">
                             <span className="sr-only">Acciones</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {ejerciciosDelDia.map((item, idx) => {
                           const ejercicioInfo = ejerciciosCatalogo.find((e) => e.id === item.ejercicio_id);
                           const painAlert = getExercisePainAlert(item, ejercicioInfo);
                           const hasPain = Boolean(painAlert);
 
                           return (
-                            <tr
+                            <TableRow
                               key={item.id || `ej-${idx}`}
                               data-testid="workbench-exercise-row"
-                              className={`transition-colors ${
-                                hasPain
-                                  ? "bg-warning-soft"
-                                  : "hover:bg-muted/40"
-                              }`}
+                              className={hasPain ? "bg-warning-soft" : undefined}
                             >
-                              <td className="py-2.5 px-3 align-middle min-w-[200px]">
-                                <div className="space-y-0.5">
+                              <TableCell className="min-w-[200px]">
+                                <div className="space-y-1">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-foreground">
+                                    <span className="s-t-strong text-foreground">
                                       {ejercicioInfo?.nombre ?? "Ejercicio personalizado"}
                                     </span>
                                     {item.es_superserie && (
                                       <span
                                         data-testid="workbench-superserie-connector"
-                                        className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-0.5 text-xs text-neutral-soft-foreground"
+                                        className="s-chip s-chip--tinta"
                                       >
-                                        <LinkIcon className="h-3 w-3 inline" aria-hidden="true" /> Superserie G{item.grupo_superserie}
+                                        <LinkIcon className="s-ic s-ic-16" aria-hidden="true" /> Superserie G{item.grupo_superserie}
                                       </span>
                                     )}
                                   </div>
                                   {(hasPain || item.notas) && (
-                                    <p className="m-0 text-xs text-neutral-soft-foreground">
+                                    <p className="s-t-sec m-0 text-muted-foreground">
                                       {[hasPain && painAlert?.zona ? `Dolor de ${painAlert.zona.toLowerCase()} activo` : null, item.notas]
                                         .filter(Boolean)
                                         .join(" · ")}
                                     </p>
                                   )}
                                 </div>
-                              </td>
-                              <td className="py-2.5 px-3 align-middle font-mono text-[13px] whitespace-nowrap text-foreground">
+                              </TableCell>
+                              <TableCell className="s-t-num whitespace-nowrap text-foreground">
                                 {item.series} × {item.repeticiones}
-                              </td>
-                              <td className="py-2.5 px-3 align-middle font-mono text-[13px] whitespace-nowrap text-foreground">
+                              </TableCell>
+                              <TableCell className="s-t-num whitespace-nowrap text-foreground">
                                 {getUltimaCarga(item, ejercicioInfo, historialCargas)}
-                              </td>
-                              <td className="py-2.5 px-3 align-middle font-mono text-[13px] whitespace-nowrap text-foreground">
+                              </TableCell>
+                              <TableCell className="s-t-num whitespace-nowrap text-foreground">
                                 {formatDescanso(item.descanso_segundos)}
-                              </td>
-                              <td className="py-2.5 px-3 align-middle font-mono whitespace-nowrap">
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
                                 {item.rpe_objetivo ? (
-                                  <span className="font-mono text-[13px] text-foreground">
+                                  <span className="s-t-num text-foreground">
                                     {formatRPE(item.rpe_objetivo)}
                                   </span>
                                 ) : (
                                   <span className="text-muted-foreground">—</span>
                                 )}
-                              </td>
-                              <td className="py-2.5 px-3 align-middle text-right whitespace-nowrap">
-                                <Button
-                                  type="button"
+                              </TableCell>
+                              <TableCell className="text-right whitespace-nowrap">
+                                <IconButton
                                   variant="ghost"
                                   size="sm"
                                   data-testid="workbench-quick-swap-btn"
                                   aria-label={`Cambiar ejercicio ${ejercicioInfo?.nombre || ""}`}
                                   onClick={() => handleOpenQuickSwap(item, ejercicioInfo, painAlert)}
-                                  className="h-8 w-8 p-0 text-neutral-soft-foreground hover:text-foreground hover:bg-muted"
                                 >
-                                  <ArrowRightLeft className="h-4 w-4 inline" aria-hidden="true" />
-                                </Button>
-                              </td>
-                            </tr>
+                                  <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                                </IconButton>
+                              </TableCell>
+                            </TableRow>
                           );
                         })}
-                      </tbody>
-                    </table>
-                  </div>
+                      </TableBody>
+                    </Table>
                 )}
 
                 {/* Nota del coach y estado de dolor */}
                 {(rutinaActiva.comentarios || hasAnyPainInPlan) && (
-                  <p className="m-0 text-[13px] text-neutral-soft-foreground">
+                  <p className="s-t-body m-0 text-muted-foreground">
                     {rutinaActiva.comentarios && (
                       <>
-                        <span className="font-medium text-foreground">Nota del coach:</span> {rutinaActiva.comentarios}
+                        <span className="s-t-strong text-foreground">Nota del coach:</span> {rutinaActiva.comentarios}
                       </>
                     )}
                     {hasAnyPainInPlan && " La fila resaltada tiene una alerta de dolor activa."}
@@ -550,9 +504,7 @@ export function IslaRoutineWorkbench({
                 )}
               </>
             ) : (
-              <div className="rounded-lg border border-dashed border-border/80 p-6 text-center text-xs text-muted-foreground">
-                El alumno no cuenta con una rutina activa actualmente.
-              </div>
+              <EmptyState size="compact" bordered={false} title="El alumno no cuenta con una rutina activa actualmente." />
             )}
           </div>
         )}
@@ -570,23 +522,21 @@ export function IslaRoutineWorkbench({
                   historialPlanes.map((plan) => (
                     <div
                       key={plan.id}
-                      className="p-3 rounded-lg border border-border/60 bg-secondary/15 flex items-center justify-between text-xs"
+                      className="s-bloque flex items-center justify-between gap-2"
                     >
                       <div>
-                        <span className="font-semibold text-foreground">{plan.nombre}</span>
-                        <p className="text-xs text-muted-foreground">
+                        <span className="s-t-strong text-foreground">{plan.nombre}</span>
+                        <p className="s-t-sec text-subtle-foreground">
                           Creado el {new Date(plan.created_at).toLocaleDateString("es-AR")}
                         </p>
                       </div>
-                      <Badge variant="outline" className="text-xs">
+                      <Badge variant="outline">
                         {plan.estado}
                       </Badge>
                     </div>
                   ))
                 ) : (
-                  <div className="rounded-lg border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
-                    Sin historial de planes previos.
-                  </div>
+                  <EmptyState size="compact" bordered={false} title="Sin historial de planes previos." />
                 )}
               </div>
             )}
@@ -606,11 +556,11 @@ export function IslaRoutineWorkbench({
                   historialCargas.slice(0, 10).map((entry, idx) => (
                     <div
                       key={idx}
-                      className="p-3 rounded-lg border border-border/60 bg-secondary/15 flex items-center justify-between text-xs"
+                      className="s-bloque flex items-center justify-between gap-2"
                     >
                       <div>
-                        <span className="font-semibold text-foreground">{entry.sesion.fecha}</span>
-                        <p className="text-xs text-muted-foreground">
+                        <span className="s-t-strong tabular-nums text-foreground">{entry.sesion.fecha}</span>
+                        <p className="s-t-sec text-subtle-foreground">
                           {entry.series.length} series registradas
                         </p>
                       </div>
@@ -620,7 +570,6 @@ export function IslaRoutineWorkbench({
                           variant="outline"
                           size="sm"
                           onClick={onOpenHistoricalLoads}
-                          className="h-7 text-xs"
                         >
                           Ver Cargas
                         </Button>
@@ -628,9 +577,7 @@ export function IslaRoutineWorkbench({
                     </div>
                   ))
                 ) : (
-                  <div className="rounded-lg border border-dashed border-border/70 p-6 text-center text-xs text-muted-foreground">
-                    Sin registros de sesiones cargados.
-                  </div>
+                  <EmptyState size="compact" bordered={false} title="Sin registros de sesiones cargados." />
                 )}
               </div>
             )}
