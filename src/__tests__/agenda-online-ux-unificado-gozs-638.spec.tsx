@@ -85,7 +85,8 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(html).toContain('data-testid="edit-class-dialog"');
       expect(html).toContain('data-testid="edit-class-submit"');
       expect(html).toContain("Listo · Guardar cambios");
-      expect(html).toContain("s-dialogo--libre");
+      // Studio v3 (L06): «Editar clase» usa el diálogo por secciones; el cuerpo (s-dialogo__cuerpo) tiene scroll propio.
+      expect(html).toContain("s-dialogo__cuerpo");
     });
 
     it("actualizarClase persiste en Supabase public.clases, emite aviso 'Clase actualizada' y propaga error real si PostgREST falla", async () => {
