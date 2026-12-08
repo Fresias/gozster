@@ -33,7 +33,7 @@ describe("GOZS-242: Semáforo de vigencia de rutina (verde 0-15, amarillo 16-21,
 
       const info = getRutinaVigenciaInfo(hace15Dias, baseNow);
       expect(info.color).toBe("GREEN");
-      expect(info.pillColorClass).toBe("bg-emerald-500");
+      expect(info.pillColorClass).toBe("bg-success");
       expect(info.tooltip).toContain("Rutina vigente (0-15 días: 15d)");
     });
 
@@ -43,7 +43,7 @@ describe("GOZS-242: Semáforo de vigencia de rutina (verde 0-15, amarillo 16-21,
 
       const info = getRutinaVigenciaInfo(hace16Dias, baseNow);
       expect(info.color).toBe("YELLOW");
-      expect(info.pillColorClass).toBe("bg-amber-500");
+      expect(info.pillColorClass).toBe("bg-warning");
       expect(info.tooltip).toContain("Rutina por renovar (16-21 días: 16d)");
     });
 
@@ -53,7 +53,7 @@ describe("GOZS-242: Semáforo de vigencia de rutina (verde 0-15, amarillo 16-21,
 
       const info = getRutinaVigenciaInfo(hace21Dias, baseNow);
       expect(info.color).toBe("YELLOW");
-      expect(info.pillColorClass).toBe("bg-amber-500");
+      expect(info.pillColorClass).toBe("bg-warning");
       expect(info.tooltip).toContain("Rutina por renovar (16-21 días: 21d)");
     });
 
@@ -63,7 +63,7 @@ describe("GOZS-242: Semáforo de vigencia de rutina (verde 0-15, amarillo 16-21,
 
       const info = getRutinaVigenciaInfo(hace22Dias, baseNow);
       expect(info.color).toBe("RED");
-      expect(info.pillColorClass).toBe("bg-rose-500");
+      expect(info.pillColorClass).toBe("bg-destructive");
       expect(info.tooltip).toContain("Rutina vencida (22+ días: 22d)");
     });
   });
@@ -104,7 +104,7 @@ describe("GOZS-242: Semáforo de vigencia de rutina (verde 0-15, amarillo 16-21,
 
       const infoNull = getRutinaVigenciaInfo(null, baseNow);
       expect(infoNull.color).toBe("RED");
-      expect(infoNull.pillColorClass).toBe("bg-rose-500");
+      expect(infoNull.pillColorClass).toBe("bg-destructive");
       expect(infoNull.tooltip).toBe("Sin rutina asignada (vencida)");
 
       const infoInvalida = getRutinaVigenciaInfo("fecha-invalida", baseNow);
