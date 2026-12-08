@@ -207,10 +207,9 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
 
       // Verificación de CTA amplio accesible
       expect(html).toContain('data-testid="add-another-exercise-btn"');
-      expect(html).toContain("+ Añadir otro ejercicio");
-      expect(html).toContain("border-dashed");
-      expect(html).toContain("rounded-lg");
-      expect(html).toContain("min-h-11");
+      expect(html).toContain("Añadir otro ejercicio");
+      // Studio v3 (K1): contorno, a todo el ancho y alto lg por variante del componente
+      expect(html).toMatch(/<button[^>]*class="[^"]*s-btn--contorno[^"]*s-btn--lg[^"]*s-btn--bloque[^"]*"[^>]*data-testid="add-another-exercise-btn"/);
       assertNoDemoLiteralsInLiveMode(html);
     });
   });
@@ -269,7 +268,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       expect(html).toContain("Calentamiento / Aproximación: no computa para el tonelaje acumulado ni récords 1RM");
       expect(html).toContain('data-testid="btn-tipo-serie-warmup-er-ss-1"');
       expect(html).toContain('data-testid="badge-tipo-serie-er-ss-1"');
-      expect(html).toContain("bg-warning-soft");
+      expect(html).toContain("s-chip--aviso");
     });
 
     it("GIVEN un payload preparado para guardar_rutina THEN propaga tipo_serie WARMUP a todos los ejercicios del mismo grupo_superserie", () => {

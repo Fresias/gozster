@@ -46,6 +46,7 @@ export function ChatFab({
     sendMessage,
     transferirConversacion,
     markAsRead,
+    cargarMensajesConversacion,
     chatSyncError,
     syncWithSupabase,
   } = useChatStore();
@@ -114,6 +115,18 @@ export function ChatFab({
     ? getConversation(currentAlumnoId, currentAlumno?.nombre_completo)
     : null;
   const chatMessages = conversation?.mensajes || [];
+  // GOZS-1256: el scroll al final sigue al último mensaje, no a la cantidad (al pedir anteriores no salta).
+  const ultimoMensajeId = chatMessages.at(-1)?.id ?? null;
+  const [cargandoAnteriores, setCargandoAnteriores] = React.useState(false);
+  const verAnteriores = async () => {
+    if (!currentAlumnoId || cargandoAnteriores) return;
+    setCargandoAnteriores(true);
+    try {
+      await cargarMensajesConversacion(currentAlumnoId, { anteriores: true });
+    } finally {
+      setCargandoAnteriores(false);
+    }
+  };
 
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
@@ -121,7 +134,7 @@ export function ChatFab({
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       markAsRead(currentAlumnoId, "STAFF");
     }
-  }, [isOpen, viewMode, chatMessages.length, currentAlumnoId, markAsRead]);
+  }, [isOpen, viewMode, ultimoMensajeId, currentAlumnoId, markAsRead]);
 
   // Totales de no leídos y pendientes para los filtros
   const unreadTotal = React.useMemo(() => {
@@ -671,7 +684,21 @@ export function ChatFab({
                 No hay mensajes previos en este hilo. ¡Sé el primero en escribir!
               </div>
             ) : (
-              chatMessages.map((msg) => (
+              <>
+              {conversation?.hayMasMensajes && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={verAnteriores}
+                  disabled={cargandoAnteriores}
+                  className="mx-auto flex min-h-11 text-xs text-muted-foreground"
+                  data-testid="coach-chat-ver-anteriores"
+                >
+                  {cargandoAnteriores ? "Cargando…" : "Ver anteriores"}
+                </Button>
+              )}
+              {chatMessages.map((msg) => (
                 <div key={msg.id}>
                   {msg.es_staff ? (
                     /* Mensaje emitido por un miembro del staff de entrenadores */
@@ -777,7 +804,8 @@ export function ChatFab({
                     </div>
                   )}
                 </div>
-              ))
+              ))}
+              </>
             )}
             <div ref={messagesEndRef} />
           </div>

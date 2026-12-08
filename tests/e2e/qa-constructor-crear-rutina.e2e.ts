@@ -224,6 +224,8 @@ async function agregarDesdeCatalogo(page: Page, info: TestInfo, carga: Carga) {
   if (!encontrado) await tipear(buscador, carga.nombre);
   await fila.first().getByRole("button", { name: "Agregar", exact: true }).click();
   await expect(tarjetas(page).last()).toHaveText(carga.nombre);
+  // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
+  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
 }
 
 async function completarEjercicio(page: Page, i: number, carga: Carga) {
@@ -273,7 +275,7 @@ async function recorrido(page: Page, info: TestInfo) {
   // 2-4. Cuatro días, 5 ejercicios cada uno, con todos los campos.
   for (const [d, dia] of RUTINA.dias.entries()) {
     if (d === 0) await m.getByTestId("add-first-day-btn").click();
-    else await m.getByRole("button", { name: "+ Agregar Día" }).click();
+    else await m.getByTestId("add-day-btn").click();
     await tipear(m.getByTestId("day-name-input"), dia.nombre);
     if (d === 0) {
       // El placeholder promete búsqueda por músculo.
@@ -283,7 +285,7 @@ async function recorrido(page: Page, info: TestInfo) {
       await expect(buscador).toHaveValue("pectoral");
       const porMusculo = await page.getByText("Press de Banca Plano", { exact: true }).isVisible();
       await chequeoBug(page, info, "bug-busqueda-por-musculo", porMusculo, 'buscar "pectoral" debería listar ejercicios de pectoral');
-      await page.locator("h3", { hasText: "Catálogo Maestro" }).locator("..").getByRole("button", { name: "✕" }).click();
+      await page.getByRole("dialog", { name: /Catálogo Maestro/ }).getByRole("button", { name: "Cerrar", exact: true }).click();
     }
     for (const [i, carga] of dia.ejercicios.entries()) {
       await agregarDesdeCatalogo(page, info, carga);

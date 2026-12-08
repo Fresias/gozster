@@ -152,31 +152,6 @@
   "src/components/coach/retention-kpi-cards.tsx": {
     "textoArbitrario": 3
   },
-  "src/components/coach/routine-builder/routine-builder-modal.tsx": {
-    "paletaFija": 22,
-    "blancoNegro": 3,
-    "darkDeColor": 2,
-    "tokenConOpacidad": 38,
-    "textoArbitrario": 23,
-    "emojiOCaracter": 19,
-    "controlAMano": 36,
-    "ventanaAMano": 2,
-    "claseSinEstilo": 10,
-    "sombraFueraDeEscala": 4
-  },
-  "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": {
-    "paletaFija": 9,
-    "blancoNegro": 3,
-    "darkDeColor": 5,
-    "tokenConOpacidad": 31,
-    "textoArbitrario": 15,
-    "fontBlack": 2,
-    "emojiOCaracter": 1,
-    "controlAMano": 26,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 6,
-    "sombraFueraDeEscala": 2
-  },
   "src/components/coach/student-card.tsx": {
     "paletaFija": 4,
     "tokenConOpacidad": 8,
