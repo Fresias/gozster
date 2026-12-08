@@ -93,7 +93,7 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
       expect(modalSrc).toContain('perfilUpdate.peso_corporal_kg = pesoNum');
     });
 
-    it("GIVEN invite-student-modal.tsx WHEN está abierto THEN renderiza los inputs ergonómicos (min-h-12)", () => {
+    it("GIVEN invite-student-modal.tsx WHEN está abierto THEN renderiza los campos del catálogo (alto táctil por componente)", () => {
       const html = renderToStaticMarkup(
         <InviteStudentModal
           isOpen={true}
@@ -105,7 +105,9 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
       expect(html).toContain('data-testid="alta-peso"');
       expect(html).toContain("Femenino");
       expect(html).toContain("Masculino");
-      expect(html).toContain("min-h-12");
+      // Studio v3 (S2): el alto de 48 px con dedo lo da `s-input` / `s-select`, no un literal por instancia
+      expect(html).toMatch(/<input(?=[^>]*data-testid="alta-peso")(?=[^>]*class="[^"]*s-input)/);
+      expect(html).toMatch(/<select(?=[^>]*data-testid="alta-sexo")(?=[^>]*class="[^"]*s-select)/);
     });
   });
 
