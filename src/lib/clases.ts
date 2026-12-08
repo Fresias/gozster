@@ -89,6 +89,34 @@ export function semanaEnCurso(fecha: Date = new Date()): { inicio: Date; fin: Da
   return { inicio, fin: new Date(finExclusivo.getTime() - 1) };
 }
 
+/** Rango visible de la Agenda (ISO): [desde, hasta). GOZS-1256. */
+export interface RangoAgenda {
+  desde: string;
+  hasta: string;
+}
+
+/**
+ * Margen hacia atrás para pedir clases por `inicio`: una clase que empieza antes del rango y
+ * termina dentro también se muestra. Las clases duran horas; 24 h cubre cualquier duración real.
+ */
+export const MARGEN_INICIO_CLASE_MS = 24 * 3_600_000;
+
+/** Cota inferior de `inicio` para la consulta del rango (desde − margen). */
+export function inicioMinimoConsultaAgenda(rango: RangoAgenda): string {
+  return new Date(Date.parse(rango.desde) - MARGEN_INICIO_CLASE_MS).toISOString();
+}
+
+/** La clase solapa [desde, hasta): empieza antes de `hasta` y termina después de `desde`. */
+export function claseSolapaRango(
+  clase: { inicio: string; duracion_minutos: number | null },
+  rango: RangoAgenda,
+): boolean {
+  const inicio = Date.parse(clase.inicio);
+  const fin = inicio + (clase.duracion_minutos ?? 0) * 60_000;
+  const desde = Date.parse(rango.desde);
+  return inicio < Date.parse(rango.hasta) && (inicio >= desde || fin > desde);
+}
+
 /**
  * GOZS-1254: rango de `clases.inicio` que pide la app del alumno, en hora del gimnasio.
  * Cubre lo que muestran Inicio (semana en curso y próxima clase reservada), Clases (semana y mes)

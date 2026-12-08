@@ -1752,7 +1752,9 @@ export function StudentDetail({
                 Mensajes en Hilo
               </p>
               <p className="mt-1 text-sm font-bold text-foreground">
-                {chatConv.mensajes.length} mensajes
+                {chatConv.unreadCount > 0
+                  ? `${chatConv.unreadCount} sin leer`
+                  : "Al día"}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {chatConv.unreadCount > 0 ? (

@@ -377,7 +377,9 @@ describe("GOZS-761: Biblioteca de rutinas en 2 vistas (Mis plantillas / Comparti
 
       // En modo solo lectura no aparecen botones de guardar ni eliminar el original
       const constructorText = container.textContent ?? "";
-      expect(constructorText).not.toContain("✓ Guardar");
+      // Studio v3 (I8): el «✓» pasa a ícono; la ausencia del botón se prueba por su data-testid (si no, este «no contiene» pasaría siempre)
+      expect(queryByTestId("save-routine-to-supabase-btn")).toBeNull();
+      expect(queryByTestId("save-routine-as-new-btn")).toBeNull();
       expect(constructorText).not.toContain("Guardar como nueva versión");
 
       // Duplicar a mis plantillas crea copia editable propia y vuelve a "Mis plantillas"

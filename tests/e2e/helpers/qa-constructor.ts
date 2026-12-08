@@ -445,6 +445,8 @@ export async function agregar(page: Page, dia: Dia, x: Ej) {
   dia.ejercicios.push({ ...x });
   const i = dia.ejercicios.length - 1;
   await expect(tarjetas(page).nth(i)).toHaveText(x.nombre);
+  // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
+  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
   await editar(page, dia, x.nombre, x);
 }
 

@@ -304,7 +304,12 @@ describe("GOZS-360: Constructor de Rutinas (Parser Piramidal, Rango, Dropset, Pr
       expect(html).toContain('data-testid="medicion-tiempo-er-1"');
       expect(html).toContain('data-testid="unilateral-toggle-er-1"');
       expect(html).toContain('data-testid="unilateral-toggle-er-2"');
-      expect(html).toContain("⚡ Unilateral");
+      // Studio v3 (I8): el «⚡» sale del texto; el estado lo lleva aria-pressed y el ícono Check
+      const fichas = html.match(/<button[^>]*data-testid="unilateral-toggle-er-\d"[^>]*>[\s\S]*?<\/button>/g) ?? [];
+      const activa = fichas.find((f) => f.includes('aria-pressed="true"'));
+      expect(activa).toBeTruthy();
+      expect(activa).toContain("Unilateral");
+      expect(html).not.toContain("⚡");
     });
 
     it("serializa tipo_medicion, tiempo_objetivo_segundos y es_unilateral en el payload", () => {
