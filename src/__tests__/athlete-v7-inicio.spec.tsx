@@ -455,10 +455,12 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     } as any);
     const fromSpy = vi.spyOn(supabase, "from").mockImplementation((table: string) => {
       if (table === "clases") {
-        return {
-          select: () => ({
-            order: async () => ({
-              data: [
+        // GOZS-1254: clases filtradas por rango de `inicio`.
+        const rango: any = {
+          gte: () => rango,
+          lt: () => rango,
+          order: async () => ({
+            data: [
                 {
                   id: claseId,
                   horario_id: null,
@@ -472,10 +474,10 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
                   updated_at: "2026-11-20T10:00:00Z",
                 },
               ],
-              error: null,
-            }),
+            error: null,
           }),
-        } as any;
+        };
+        return { select: () => rango } as any;
       }
       if (table === "reservas") {
         return {
