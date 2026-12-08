@@ -3,6 +3,7 @@ import type { MolestiaSesion } from "@/lib/athlete/molestias";
 import { esUuid } from "@/lib/athlete/uuid";
 import type { ConsentimientoDatosPendiente } from "@/lib/legal/consentimiento-datos";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { crearBackoff } from "@/lib/sync-backoff";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { useAthleteStore } from "../use-athlete-store";
@@ -27,7 +28,7 @@ export async function registrarErrorMolestiaApp(
 ): Promise<boolean> {
   if (!supabase) return false;
   try {
-    const authUser = (await supabase.auth.getUser())?.data?.user?.id;
+    const authUser = (await obtenerIdentidadAlumno(supabase)).userId;
     const usuarioId = authUser || (esUuid(studentId) ? studentId : null);
     if (!usuarioId) return false;
     await supabase.from("errores_app").insert({

@@ -251,8 +251,8 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
       // En WhatsAppTemplateModal: botones de acción con min-h-12 (48px)
       expect(whatsappContent).toContain("min-h-12");
 
-      // En QuickSwapModal: botón de sustituir y opciones con min-h-12
-      expect(quickSwapContent).toContain("min-h-12");
+      // Studio v3 (K1, S2): el botón de sustituir es `lg` (48 px con dedo, por --target-*).
+      expect(quickSwapContent).toContain('size="lg"');
     });
 
     it("comprueba separación táctil mínima entre botones de acción rápida de al menos 8px", () => {
