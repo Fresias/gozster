@@ -297,7 +297,12 @@ export async function fetchLiveDatasetFromSupabase(
       .map((a) => a.id)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
 
-    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
+    // GOZS-1256: días y ejercicios en rutina anidados en la lectura de planes (antes 2 tandas más en fila).
+    const planesQuery = client
+      .from("planes_entrenamiento")
+      .select(
+        `${PLANES_DATASET_COLUMNS}, dias_rutina(${DIAS_RUTINA_DATASET_COLUMNS}, ejercicios_en_rutina(${EJERCICIOS_EN_RUTINA_DATASET_COLUMNS}))`,
+      );
     let planesPromise: Promise<{ data: unknown; error: unknown }>;
     if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
       planesPromise = (planesQuery as any)
@@ -375,50 +380,33 @@ export async function fetchLiveDatasetFromSupabase(
     if (planesFallo) {
       console.warn("Aviso cargando rutinas de Supabase:", planesFallo.code ?? "", planesFallo.message ?? "");
     }
-    const planes = planesFallo ? [] : (planesRes.data as PlanEntrenamiento[]) || [];
-    const planIds = planes
-      .map((p) => p.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    type PlanAnidado = PlanEntrenamiento & {
+      dias_rutina?: (DiaRutina & { ejercicios_en_rutina?: EjercicioEnRutina[] | null })[] | null;
+    };
+    const planesAnidados = planesFallo ? [] : (planesRes.data as PlanAnidado[]) || [];
+    const planes: PlanEntrenamiento[] = [];
+    const dias: DiaRutina[] = [];
+    const ejerciciosEnRutina: EjercicioEnRutina[] = [];
+    for (const { dias_rutina, ...plan } of planesAnidados) {
+      planes.push(plan as PlanEntrenamiento);
+      for (const { ejercicios_en_rutina, ...dia } of dias_rutina ?? []) {
+        dias.push(dia as DiaRutina);
+        ejerciciosEnRutina.push(...(ejercicios_en_rutina ?? []));
+      }
+    }
+    dias.sort((a, b) => a.orden - b.orden);
+    ejerciciosEnRutina.sort((a, b) => a.orden - b.orden);
 
     const ejerciciosFallo = ejerciciosRes?.error as { code?: string; message?: string } | null | undefined;
     if (ejerciciosFallo) {
       console.warn("Aviso cargando catálogo de ejercicios de Supabase:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
     }
 
-    let diasRes: { data: unknown; error: unknown };
-    if (planIds.length === 0 && currentUserId) {
-      diasRes = { data: [], error: null };
-    } else {
-      const diasQuery = client.from("dias_rutina").select(DIAS_RUTINA_DATASET_COLUMNS);
-      diasRes =
-        planIds.length > 0 && typeof (diasQuery as any).in === "function"
-          ? await (diasQuery as any).in("plan_id", planIds).order("orden", { ascending: true })
-          : await (diasQuery as any).order("orden", { ascending: true });
-    }
-
-    const dias = (diasRes.data as DiaRutina[]) || [];
-    const diaIds = dias
-      .map((d) => d.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-
-    let ejRutinaRes: { data: unknown; error: unknown };
-    if (diaIds.length === 0 && currentUserId) {
-      ejRutinaRes = { data: [], error: null };
-    } else {
-      const ejRutinaQuery = client
-        .from("ejercicios_en_rutina")
-        .select(EJERCICIOS_EN_RUTINA_DATASET_COLUMNS);
-      ejRutinaRes =
-        diaIds.length > 0 && typeof (ejRutinaQuery as any).in === "function"
-          ? await (ejRutinaQuery as any).in("dia_id", diaIds).order("orden", { ascending: true })
-          : await (ejRutinaQuery as any).order("orden", { ascending: true });
-    }
-
     return {
       alumnos,
       planes,
       dias,
-      ejerciciosEnRutina: (ejRutinaRes.data as EjercicioEnRutina[]) || [],
+      ejerciciosEnRutina,
       ejercicios: ejerciciosFallo ? [] : (ejerciciosRes.data as Ejercicio[]) || [],
       ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
       datasetError: null,

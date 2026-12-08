@@ -246,12 +246,94 @@ describe("GOZS-1256 · Inicio: v_dolor_activo y obtener_kpis_negocio 1 vez por c
     const { unmount } = render(
       <CoachStudioView initialDataset={dataset} userRole="ENTRENADOR" userId="00000000-0000-4000-8000-00000000c0ac" />,
     );
-    // Hidratación del store con el dataset SSR (setTimeout 0 → isLiveDatabase: true) y re-render.
+    // Hidratación del store con el dataset SSR (setTimeout 0 → isLiveDatabase: true) y re-render;
+    // después se vacían las microtareas de los efectos re-ejecutados antes de contar.
     await vi.waitFor(() => expect(useCoachStudioStore.getState().isLiveDatabase).toBe(true));
-    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => expect(red.estado.rpc.some(([n]) => n === "obtener_kpis_negocio")).toBe(true));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
 
     expect(llamadasA("v_dolor_activo")).toHaveLength(1);
     expect(red.estado.rpc.filter(([n]) => n === "obtener_kpis_negocio")).toHaveLength(1);
     unmount();
+  });
+});
+
+describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 3 tandas en fila", () => {
+  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → (perfil, alumnos, estancados) → 9 lecturas con días anidados", async () => {
+    // Simulador de red por tandas: cada petición queda pendiente; cuando no se lanza nada más,
+    // se resuelven todas las pendientes juntas (1 tanda = 1 ida y vuelta en fila).
+    let tanda = 1;
+    let pendientes: Array<() => void> = [];
+    const log: Array<{ quien: string; tanda: number }> = [];
+    const pedir = (quien: string, valor: unknown) => {
+      log.push({ quien, tanda });
+      return new Promise<unknown>((res) => pendientes.push(() => res(valor)));
+    };
+    const coachId = "00000000-0000-4000-8000-00000000c0ac";
+    const builder = (tabla: string): any => {
+      let select = "";
+      let sola = false;
+      const b: any = new Proxy(
+        {},
+        {
+          get(_t, prop) {
+            if (prop === "then") {
+              const dato =
+                tabla === "perfiles" && sola
+                  ? { rol: "ENTRENADOR", nombre_completo: "Coach" }
+                  : tabla === "perfiles"
+                    ? [{ id: "a1", nombre_completo: "Ana" }]
+                    : [];
+              const p = pedir(`${tabla}${sola ? "#propio" : ""}:${select}`, { data: dato, error: null });
+              return p.then.bind(p);
+            }
+            return (...args: unknown[]) => {
+              if (prop === "select") select = String(args[0]);
+              if (prop === "maybeSingle") sola = true;
+              return b;
+            };
+          },
+        },
+      );
+      return b;
+    };
+    const servidor = {
+      auth: {
+        getUser: () =>
+          pedir("getUser", { data: { user: { id: coachId, app_metadata: { rol: "ENTRENADOR" } } }, error: null }),
+      },
+      from: (t: string) => builder(t),
+      rpc: (n: string) => pedir(`rpc:${n}`, { data: [], error: null }),
+    };
+    vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => servidor }));
+    vi.doMock("@/components/coach/coach-studio-view", () => ({ CoachStudioView: () => null }));
+    vi.stubGlobal("React", React); // page.tsx usa JSX sin importar React (runtime clásico en vitest)
+    vi.resetModules();
+    const { default: CoachStudioPage } = await import("@/app/(coach)/studio/page");
+
+    let terminado = false;
+    const render = Promise.resolve(CoachStudioPage({})).finally(() => {
+      terminado = true;
+    });
+    while (!terminado) {
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+      if (pendientes.length === 0) continue;
+      const lote = pendientes;
+      pendientes = [];
+      tanda += 1;
+      lote.forEach((resolver) => resolver());
+    }
+    const el = (await render) as React.ReactElement<{ userRole: string; coachName: string }>;
+
+    expect(el.props.userRole).toBe("ENTRENADOR");
+    expect(el.props.coachName).toBe("Coach");
+    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(3);
+    expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(2);
+    expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);
+    expect(log.some((l) => l.quien.startsWith("registro_series"))).toBe(false);
+    expect(log.find((l) => l.quien === "rpc:obtener_alumnos_estancados")?.tanda).toBe(2);
+    vi.doUnmock("@/lib/supabase/server");
+    vi.doUnmock("@/components/coach/coach-studio-view");
+    vi.unstubAllGlobals();
   });
 });
