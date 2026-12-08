@@ -120,12 +120,25 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos - Diagrama de Sankey Reactiv
   });
 
   describe("Criterio 3: Filtro de período en Ingresos y reactividad Bézier", () => {
-    it("GIVEN el selector de período THEN ofrece opciones 'Noviembre 2026' y 'Q4 FY26'", () => {
-      const html = renderToString(React.createElement(StudioSankeyView, {}));
+    const AHORA = new Date(2027, 1, 10); // 10 feb 2027, fecha inyectada
+
+    it("GIVEN una fecha inyectada THEN el mes y el trimestre salen del calendario es-AR, sin texto fijo", () => {
+      const kpis: KpisNegocio = { ...DEMO_KPIS_NEGOCIO, cobrado: 100, ingresos_ultimos_6_meses: [50, 60, 70, 80, 90, 100] };
+      const html = renderToString(React.createElement(StudioSankeyView, { kpis, ahora: AHORA }));
       expect(html).toContain('data-testid="filter-periodo-mes"');
       expect(html).toContain('data-testid="filter-periodo-trimestre"');
-      expect(html).toContain("Noviembre 2026");
-      expect(html).toContain("Q4 FY26");
+      expect(html).toContain("Febrero 2027");
+      expect(html).toContain("T1 2027");
+      expect(html).not.toContain("Noviembre 2026");
+      expect(html).not.toContain("Q4 FY26");
+    });
+
+    it("GIVEN menos de 3 meses de historia THEN no hay opción de trimestre", () => {
+      const kpis: KpisNegocio = { ...DEMO_KPIS_NEGOCIO, cobrado: 100, ingresos_ultimos_6_meses: [50, 100] };
+      const html = renderToString(React.createElement(StudioSankeyView, { kpis, ahora: AHORA }));
+      expect(html).toContain('data-testid="filter-periodo-mes"');
+      expect(html).not.toContain('data-testid="filter-periodo-trimestre"');
+      expect(viewSource).not.toContain("2.77");
     });
 
     it("GIVEN el componente en código WHEN se inspecciona THEN las cintas Bézier calculan coordenadas dinámicas según el período", () => {
