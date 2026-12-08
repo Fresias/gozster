@@ -43,6 +43,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // `*.dev.tsx` (p. ej. la galería en src/app/dev/galeria) solo existe fuera de producción.
+  pageExtensions: isDev ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"],
   // Router Cache: 30 min para rutas estáticas ("use client" en /athlete/* y /studio/documentacion)
   // manteniendo dynamic: 0 para evitar datos obsoletos en Coach Studio.
   experimental: {
