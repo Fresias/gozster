@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { AlertTriangle } from "@/components/ui/icons";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 
@@ -27,36 +28,29 @@ export default function StudioError({ error, reset }: StudioErrorProps) {
   return (
     <main
       data-testid="studio-error-boundary"
-      className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center"
+      className="s-error-ruta"
       role="alert"
       aria-live="assertive"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-border/80 bg-card p-6 sm:p-8 shadow-sm space-y-5">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <AlertTriangle className="s-ic s-ic-24 h-6 w-6" />
-        </div>
+      {/* L01-P15 · K16 en tono de error dentro de K4 */}
+      <Card>
+        <span className="s-error-ruta__ic">
+          <AlertTriangle className="s-ic s-ic-24" />
+        </span>
 
-        <div className="space-y-2">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground font-outfit">
-            No pudimos cargar la vista
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Ocurrió un error al cargar el contenido de Coach Studio. Podés volver a intentarlo ahora.
-          </p>
-        </div>
+        <h2 className="s-t-title text-foreground">No pudimos cargar la vista</h2>
+        <p className="s-t-body s-error-ruta__texto">
+          Ocurrió un error al cargar el contenido de Coach Studio. Podés volver a intentarlo ahora.
+        </p>
 
-        <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
-          <Button
-            type="button"
-            size="default"
-            onClick={() => reset()}
-            className="w-full sm:w-auto min-w-[140px]"
-            data-testid="studio-error-retry-btn"
-          >
-            Reintentar
-          </Button>
-        </div>
-      </div>
+        <Button
+          type="button"
+          onClick={() => reset()}
+          data-testid="studio-error-retry-btn"
+        >
+          Reintentar
+        </Button>
+      </Card>
     </main>
   );
 }

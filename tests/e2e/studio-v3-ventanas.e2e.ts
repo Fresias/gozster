@@ -99,9 +99,10 @@ test.describe("@multi-viewport Studio v3 · ventanas", () => {
   test("DropdownMenu: abre dentro de la pantalla, con la superficie de menú, y Escape lo cierra", async ({ page, viewport }) => {
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio/rutinas");
-    const disparador = page.locator('[aria-haspopup="menu"]').first();
+    // Un menú de la página: el de cuenta del armazón también es `DropdownMenu` y queda montado (K0 d).
+    const disparador = page.locator('main [aria-haspopup="menu"]').first();
     await disparador.click();
-    const menu = page.locator('[role="menu"].s-menu');
+    const menu = page.locator('main [role="menu"].s-menu');
     await expect(menu).toBeVisible();
     await expect.poll(() => menu.evaluate((el) => el.getAnimations().length)).toBe(0);
     const caja = (await menu.boundingBox())!;
