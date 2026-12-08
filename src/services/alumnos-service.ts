@@ -528,7 +528,8 @@ function aplanarDias(diasAnidados: DiaAnidado[]) {
       if (ejercicio && !ejercicios.has(ejercicio.id)) ejercicios.set(ejercicio.id, ejercicio);
     }
   }
-  // Mismo orden que la lectura anterior (`order=orden` sobre todos los días); sort estable.
+  // Mismo orden que la lectura anterior aunque PostgREST no respete el orden anidado; sort estable.
+  dias.sort((a, b) => a.orden - b.orden);
   ejerciciosEnRutina.sort((a, b) => a.orden - b.orden);
   return { dias, ejerciciosEnRutina, ejercicios: [...ejercicios.values()] };
 }

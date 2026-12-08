@@ -161,6 +161,43 @@ describe("GOZS-1255: fetchPlanAlumno en una sola lectura", () => {
     expect(await fetchPlanAlumno(B, clientePlanFalso(datos).client)).toBeNull();
   });
 
+  it("arma la lectura anidada con el filtro, el orden y el límite de las tablas anidadas", async () => {
+    const { client, consultas } = clientePlanFalso(tablas());
+    await fetchPlanAlumno(A, client);
+    expect(consultas).toHaveLength(1);
+    const [c] = consultas;
+    expect(c!.tabla).toBe("perfiles");
+    expect(c!.select).toBe(
+      "*, planes:planes_entrenamiento!alumno_id(*), activo:planes_entrenamiento!alumno_id(id, dias_rutina(*, ejercicios_en_rutina(*, ejercicios(*))))",
+    );
+    expect(c!.eq).toEqual([
+      ["id", A],
+      ["activo.estado", "ACTIVO"],
+    ]);
+    expect(c!.order).toEqual([
+      { col: "created_at", asc: false, tabla: "planes" },
+      { col: "created_at", asc: false, tabla: "activo" },
+      { col: "orden", asc: true, tabla: "activo.dias_rutina" },
+    ]);
+    expect(c!.limit).toEqual([{ n: 1, tabla: "activo" }]);
+  });
+
+  it("ordena días y ejercicios por `orden` aunque PostgREST los devuelva desordenados", async () => {
+    const datos = tablas();
+    // El fixture ya tiene d-2 antes que d-1; un cliente que ignora los order anidados los devuelve así.
+    datos.ejercicios_en_rutina = [...datos.ejercicios_en_rutina!].reverse();
+    const { client } = clientePlanFalso(datos);
+    const sinOrdenAnidado = { ...client, from: (tabla: string) => {
+      const q = client.from(tabla);
+      const order = q.order;
+      q.order = (col: string, o?: { referencedTable?: string }) => (o?.referencedTable === "activo.dias_rutina" ? q : order(col, o));
+      return q;
+    } };
+    const plan = await fetchPlanAlumno(A, sinOrdenAnidado);
+    expect(plan!.dias.map((d) => d.id)).toEqual(["d-1", "d-2"]);
+    expect(plan!.ejerciciosEnRutina.map((e) => e.orden)).toEqual([1, 1, 2, 2, 3]);
+  });
+
   it("no llama a auth.getUser(): la identidad la resuelve el que llama", async () => {
     const { client, peticiones } = clientePlanFalso(tablas());
     const getUser = vi.spyOn(client.auth, "getUser");
