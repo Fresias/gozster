@@ -45,11 +45,6 @@
     "radioArbitrario": 1,
     "sombraFueraDeEscala": 1
   },
-  "src/components/coach/auditoria-cambios-panel.tsx": {
-    "tokenConOpacidad": 3,
-    "emojiOCaracter": 1,
-    "controlAMano": 3
-  },
   "src/components/coach/business-kpi-strip.tsx": {
     "tokenConOpacidad": 1,
     "textoArbitrario": 14,
@@ -83,14 +78,6 @@
     "controlAMano": 40,
     "claseSinEstilo": 5
   },
-  "src/components/coach/coach-dashboard-view.tsx": {
-    "paletaFija": 11,
-    "darkDeColor": 2,
-    "tokenConOpacidad": 3,
-    "emojiOCaracter": 2,
-    "controlAMano": 3,
-    "sombraFueraDeEscala": 2
-  },
   "src/components/coach/coach-studio-view.tsx": {
     "paletaFija": 26,
     "darkDeColor": 1,
@@ -120,14 +107,6 @@
     "emojiOCaracter": 2,
     "controlAMano": 2,
     "sombraFueraDeEscala": 1
-  },
-  "src/components/coach/documentacion/documentacion-view.tsx": {
-    "paletaFija": 4,
-    "darkDeColor": 1,
-    "tokenConOpacidad": 11,
-    "fontBlack": 6,
-    "emojiOCaracter": 1,
-    "controlAMano": 1
   },
   "src/components/coach/ejercicios-library-tab.tsx": {
     "paletaFija": 18,
@@ -196,17 +175,6 @@
     "textoArbitrario": 4,
     "controlAMano": 2
   },
-  "src/components/coach/progressive-overload-feed.tsx": {
-    "paletaFija": 16,
-    "blancoNegro": 1,
-    "darkDeColor": 7,
-    "tokenConOpacidad": 10,
-    "textoArbitrario": 8,
-    "fontBlack": 4,
-    "emojiOCaracter": 8,
-    "controlAMano": 5,
-    "sombraFueraDeEscala": 2
-  },
   "src/components/coach/quick-swap-modal.tsx": {
     "paletaFija": 15,
     "darkDeColor": 2,
@@ -217,17 +185,6 @@
     "controlAMano": 4,
     "ventanaAMano": 1,
     "claseSinEstilo": 3,
-    "sombraFueraDeEscala": 1
-  },
-  "src/components/coach/ranking-funcional.tsx": {
-    "paletaFija": 32,
-    "darkDeColor": 7,
-    "tokenConOpacidad": 34,
-    "textoArbitrario": 20,
-    "fontBlack": 4,
-    "emojiOCaracter": 31,
-    "controlAMano": 18,
-    "claseSinEstilo": 6,
     "sombraFueraDeEscala": 1
   },
   "src/components/coach/retention-kpi-cards.tsx": {
@@ -360,32 +317,6 @@
     "textoArbitrario": 6,
     "emojiOCaracter": 2,
     "controlAMano": 1
-  },
-  "src/components/coach/studio-sankey-modal.tsx": {
-    "paletaFija": 28,
-    "blancoNegro": 1,
-    "colorLiteral": 54,
-    "darkDeColor": 6,
-    "tokenConOpacidad": 13,
-    "textoArbitrario": 18,
-    "fontBlack": 3,
-    "emojiOCaracter": 10,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 6,
-    "sombraFueraDeEscala": 2
-  },
-  "src/components/coach/studio-sankey-view.tsx": {
-    "paletaFija": 77,
-    "blancoNegro": 6,
-    "colorLiteral": 59,
-    "darkDeColor": 21,
-    "tokenConOpacidad": 36,
-    "textoArbitrario": 24,
-    "fontBlack": 11,
-    "emojiOCaracter": 13,
-    "controlAMano": 10,
-    "claseSinEstilo": 17,
-    "sombraFueraDeEscala": 1
   },
   "src/components/coach/whatsapp-template-modal.tsx": {
     "paletaFija": 21,
