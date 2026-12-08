@@ -81,7 +81,7 @@ La marca en producto es **tinta, plata y tres colores de estado**. El color no d
 
 - Cada ámbito redefine adentro los tokens de shadcn (`--background`, `--primary`…), así que las utilidades que ya los usan toman el sistema sin tocar componentes. Fuera del ámbito no hay ninguna regla.
 - **Un token de Studio que tiene par en athlete vale lo mismo.** No es una intención: lo comprueba `src/__tests__/studio-v3-base.spec.ts`, que compara los dos juegos de día y de noche. Las diferencias son las de §4.4 y ninguna más.
-- **El Azul Atlántico (`#2563EB`) y el cian de noche dejan de ser color de marca.** El bloque `.theme-athlete` de `globals.css` que los define sigue en el código, tapado por `[data-v7]`; retirarlo es una tarea aparte.
+- **El Azul Atlántico (`#2563EB`) y el cian de noche dejan de ser color de marca.** Las variables de color del bloque `.theme-athlete` de `globals.css` que los definían ya se retiraron (GOZS-1238).
 - **Isotipo:** cuadrado de tinta con la «G» (`32×32 px`), «GOZSter» en `14/600` y el nombre del producto en `12 px` secundario. Sin azul.
 
 ### 4.2 Paleta compartida
