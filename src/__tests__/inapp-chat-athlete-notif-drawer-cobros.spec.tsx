@@ -305,7 +305,8 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
       expect(html).toContain('data-testid="historial-cobros-lista"');
       expect(html).toContain("Pase Libre (Funcional + Boxeo)");
       expect(html).toContain("Actividad: FUNCIONAL_BOXEO");
-      expect(html).toContain("✓ Pagado");
+      expect(html).toContain("s-chip--ok");
+      expect(html).toContain("Pagado");
 
       // Monto cobrado vs Lista y distintivo de descuento "N"
       expect(html).toContain("$32.000");
