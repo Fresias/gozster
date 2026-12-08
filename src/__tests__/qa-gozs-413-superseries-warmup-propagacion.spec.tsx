@@ -150,7 +150,8 @@ describe("GOZS-413: Superseries: Propagación de Warmup en bloque y tooltip expl
       );
 
       const expectedTooltip = "Calentamiento / Aproximación: no computa para el tonelaje acumulado ni récords 1RM";
-      expect(html).toContain(`title="${expectedTooltip}"`);
+      // Studio v3 (K11): el `title` nativo pasa a Tooltip; el texto sigue en el nombre accesible del botón
+      expect(html).toContain(`aria-label="Warmup: ${expectedTooltip}"`);
       expect(html).toContain('data-testid="btn-tipo-serie-warmup-er-1"');
       expect(html).toContain('data-testid="btn-tipo-serie-warmup-er-3"');
     });
@@ -172,13 +173,13 @@ describe("GOZS-413: Superseries: Propagación de Warmup en bloque y tooltip expl
       // Badge Warmup renderizado para er-1 y er-2
       expect(html).toContain('data-testid="badge-tipo-serie-er-1"');
       expect(html).toContain('data-testid="badge-tipo-serie-er-2"');
-      expect(html).toContain("bg-warning-soft");
-      expect(html).toContain("text-warning-soft-foreground");
-      expect(html).toContain("border-warning-soft-border");
+      // Studio v3 (K7): la ficha en advertencia suave es la variante `warning` de `Chip` (`s-chip--aviso`)
+      expect(html).toMatch(/<span[^>]*class="[^"]*s-chip--aviso[^"]*"[^>]*data-testid="badge-tipo-serie-er-1"/);
+      expect(html).toMatch(/<span[^>]*class="[^"]*s-chip--aviso[^"]*"[^>]*data-testid="badge-tipo-serie-er-2"/);
       expect(html).toContain("Warmup");
 
-      // Botón Warmup seleccionado para er-1 con tokens de diseño
-      expect(html).toContain("bg-warning-soft text-warning-soft-foreground border-warning-soft-border");
+      // Botón Warmup seleccionado para er-1: ficha seleccionable con el rol de advertencia
+      expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*class="[^"]*s-chip--aviso[^"]*"[^>]*data-testid="btn-tipo-serie-warmup-er-1"/);
     });
   });
 
