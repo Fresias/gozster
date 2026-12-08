@@ -60,6 +60,12 @@
   .theme-studio[data-v3] .s-btn--enlace { min-height: 44px; }
   .theme-studio[data-v3] .s-seg__op { min-height: 44px; }
 }
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-btn--enlace {
+    min-height: var(--s-h-sm);
+    min-width: var(--s-h-sm);
+  }
+}
 
 /* Capa de estado: 8 % hover · 10 % presionado, sobre el color del contenido */
 .theme-studio[data-v3] .s-btn::after,
@@ -357,6 +363,10 @@
 .theme-studio[data-v3] .s-seg__op[aria-pressed="true"] { color: var(--s-fg); font-weight: 600; }
 .theme-studio[data-v3] .s-seg__op[aria-selected="true"]::before,
 .theme-studio[data-v3] .s-seg__op[aria-pressed="true"]::before { opacity: 1; transform: scaleX(1); }
+@media (pointer: coarse) {
+  /* R3: con dedo la pastilla del segmentado cumple el mínimo táctil de 44 px */
+  .theme-studio[data-v3] .s-seg__op { height: auto; min-height: 44px; }
+}
 
 .theme-studio[data-v3] .s-tabs {
   display: flex;

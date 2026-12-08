@@ -47,6 +47,9 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { Clase, Perfil } from "@/types/database.types";
 
+// GOZS-1254: la app del alumno filtra `clases` por rango de `inicio` antes de ordenar.
+const conRango = (q: any) => Object.assign(q, { gte: () => q, lt: () => q });
+
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
 
@@ -85,7 +88,8 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       expect(html).toContain('data-testid="edit-class-dialog"');
       expect(html).toContain('data-testid="edit-class-submit"');
       expect(html).toContain("Listo · Guardar cambios");
-      expect(html).toContain("s-dialogo--libre");
+      // Studio v3 (L06): «Editar clase» usa el diálogo por secciones; el cuerpo (s-dialogo__cuerpo) tiene scroll propio.
+      expect(html).toContain("s-dialogo__cuerpo");
     });
 
     it("actualizarClase persiste en Supabase public.clases, emite aviso 'Clase actualizada' y propaga error real si PostgREST falla", async () => {
@@ -502,7 +506,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       vi.spyOn(supabase, "from").mockImplementation((table: string) => {
         if (table === "clases") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: async () => ({
                 data: [
                   {
@@ -624,7 +628,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
       vi.spyOn(supabase, "from").mockImplementation((table: string) => {
         if (table === "clases") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: async () => ({
                 data: [
                   {

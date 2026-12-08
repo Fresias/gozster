@@ -440,11 +440,13 @@ export async function agregar(page: Page, dia: Dia, x: Ej) {
   const m = builder(page);
   await m.getByTestId("open-exercise-catalog-btn").click();
   await tipear(page.getByPlaceholder("Buscar ejercicio por nombre o músculo..."), x.nombre);
-  await page.locator("div.rounded-lg", { has: page.getByText(x.nombre, { exact: true }) }).first()
-    .getByRole("button", { name: "+ Agregar" }).click();
+  await page.locator("div.s-fila", { has: page.getByText(x.nombre, { exact: true }) }).first()
+    .getByRole("button", { name: "Agregar", exact: true }).click();
   dia.ejercicios.push({ ...x });
   const i = dia.ejercicios.length - 1;
   await expect(tarjetas(page).nth(i)).toHaveText(x.nombre);
+  // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
+  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
   await editar(page, dia, x.nombre, x);
 }
 

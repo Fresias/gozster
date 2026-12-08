@@ -217,7 +217,8 @@ describe("Vistas y detalles de alumnos (#113 / GH #122)", () => {
   it("Coach Studio: ocupación, ausente en un toque condicionado al inicio y cancelación con motivo", () => {
     expect(agenda).toContain('data-testid="mark-absent-btn"');
     expect(agenda).toContain("claseIniciada");
-    expect(agenda).toContain("min-h-11");
+    // Studio v3 (L06): el alto táctil lo da el componente (K1, 44 px con pointer: coarse); el grupo es s-asist.
+    expect(agenda).toContain("s-asist");
     expect(agenda).toContain("cupos");
     expect(agenda).toContain("minLength={MOTIVO_MINIMO}");
     expect(agenda).toContain("<dialog");

@@ -17,18 +17,12 @@ const sesionHoy: LiveWorkoutSession = {
   ],
 };
 
+// GOZS-1255: "la última vez" del día es 1 sola RPC; responde las filas de todos los ejercicios pedidos.
 function mockConsulta(respuestas: Record<string, unknown[]>) {
-  return vi.spyOn(supabase, "from").mockImplementation((() => {
-    let ejercicioId = "";
-    const cadena: Record<string, unknown> = {};
-    for (const m of ["select", "gte", "or", "lt", "order", "limit"]) cadena[m] = () => cadena;
-    cadena.eq = (col: string, v: string) => {
-      if (col === "ejercicio_id") ejercicioId = v;
-      return cadena;
-    };
-    cadena.then = (ok: (r: unknown) => unknown) => ok({ data: respuestas[ejercicioId] ?? [], error: null });
-    return cadena;
-  }) as never);
+  return vi.spyOn(supabase, "rpc").mockImplementation((async (_fn: string, args: { p_ejercicio_ids: string[] }) => ({
+    data: args.p_ejercicio_ids.flatMap((id) => respuestas[id] ?? []),
+    error: null,
+  })) as never);
 }
 
 const fila = (peso_kg: number, reps_hechas: number, fecha: string) => ({
@@ -40,7 +34,7 @@ const fila = (peso_kg: number, reps_hechas: number, fecha: string) => ({
   rpe_real: null,
   completada: true,
   set_type: "NORMAL",
-  registro_sesiones: { fecha },
+  fecha,
 });
 
 describe("marcas (store, GOZS-161 §3.3 / §3.5)", () => {
@@ -68,11 +62,11 @@ describe("marcas (store, GOZS-161 §3.3 / §3.5)", () => {
     const guardado = { ejercicio_id: SENTADILLA, frontera: [{ peso_kg: 80, reps_hechas: 6, fecha: "2026-10-12T13:00:00Z" }], max_peso_kg: 80, max_epley_kg: 96 };
     useAthleteStore.setState({ marcas: { [SENTADILLA]: guardado } });
     useOfflineQueueStore.setState({ isOnline: false });
-    const from = vi.spyOn(supabase, "from");
+    const rpc = vi.spyOn(supabase, "rpc");
 
     await useAthleteStore.getState().cargarUltimaVez();
 
-    expect(from).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
     expect(useAthleteStore.getState().marcas[SENTADILLA]).toEqual(guardado);
   });
 

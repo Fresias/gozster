@@ -3,7 +3,8 @@ import type { PlanEntrenamiento } from "@/types/database.types";
 
 // GOZS-297: biblioteca /studio/rutinas contra el stub. El SSR lee las fixtures del stub;
 // las llamadas del navegador (RPC, errores_app, recarga) se interceptan con page.route.
-const STUB = "http://localhost:54321";
+const STUB = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const COACH = "00000000-0000-4000-8000-000000000001";
 const ANA = "00000000-0000-4000-8000-0000000000a1";
 const BRUNO = "00000000-0000-4000-8000-0000000000b2";
@@ -49,7 +50,7 @@ async function abrirBiblioteca(page: Page) {
   await page.request.put(`${STUB}/__e2e/fixtures`, { data: { alumnos: ALUMNOS, planes_entrenamiento: [PLANTILLA, ANA_VIEJA] } });
   await page.request.put(`${STUB}/__e2e/fallos`, { data: { planes_entrenamiento: 500 } });
   await page.context().addCookies([
-    { name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: "http://localhost:3100" },
+    { name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: APP },
   ]);
   await page.route("**/rest/v1/perfiles?*", (route) => {
     const url = decodeURIComponent(route.request().url());

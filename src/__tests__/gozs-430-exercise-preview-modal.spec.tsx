@@ -74,10 +74,13 @@ describe("GOZS-430: ExercisePreviewModal en el constructor", () => {
     fireEvent.click(ui.getByTestId("close-exercise-preview-btn"));
     expect(ui.queryByTestId("exercise-preview-modal")).toBeNull();
     open();
-    fireEvent.keyDown(ui.getByTestId("exercise-preview-modal"), { key: "Escape" });
+    // Studio v3 (K9): Escape y velo los atiende el propio <dialog>; el data-testid queda en la caja de adentro.
+    // El constructor flotante también es un <dialog>: se apunta al de la vista previa.
+    const ventana = () => ui.getAllByRole("dialog").at(-1)!;
+    fireEvent.keyDown(ventana(), { key: "Escape" });
     expect(ui.queryByTestId("exercise-preview-modal")).toBeNull();
     open();
-    fireEvent.click(ui.getByTestId("exercise-preview-modal"));
+    fireEvent.click(ventana());
     expect(ui.queryByTestId("exercise-preview-modal")).toBeNull();
     expect(ui.queryByTestId("exercise-preview-iframe")).toBeNull();
   });

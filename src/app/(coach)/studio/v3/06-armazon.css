@@ -81,12 +81,16 @@
   .theme-studio[data-v3] .s-lado { padding-left: 8px; padding-right: 8px; }
   .theme-studio[data-v3] .s-nav { padding: 0 10px; }
 }
-@media (pointer: coarse) and (max-width: 1023px) {
-  .theme-studio[data-v3] .s-lado { padding-left: 6px; padding-right: 6px; }
-  .theme-studio[data-v3] .s-lado__marca { padding: 0; height: 44px; justify-content: center; }
-  .theme-studio[data-v3] .s-lado__marca > a { min-width: 44px; min-height: 44px; justify-content: center; }
-  .theme-studio[data-v3] .s-lado__marca > a > .s-lado__nombre { display: none; }
-  .theme-studio[data-v3] .s-nav { min-width: 44px; min-height: 44px; height: 44px; padding: 0; justify-content: center; }
+/* R3: en tablet con puntero táctil, el riel de 56 px garantiza controles ≥ 44 × 44 px sin ensanchar el riel */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-nav { min-height: 44px; }
+  .theme-studio[data-v3] .s-lado__marca > a { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 1023px) and (pointer: coarse) {
+  .theme-studio[data-v3] .s-lado { padding-left: 4px; padding-right: 4px; }
+  .theme-studio[data-v3] .s-lado__marca { padding: 0; height: auto; min-height: 44px; }
+  .theme-studio[data-v3] .s-lado__marca > a { width: 100%; padding-left: 7px; }
+  .theme-studio[data-v3] .s-nav { padding: 0 13px; }
 }
 /* Solo íconos; los textos se funden, no saltan */
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__txt,

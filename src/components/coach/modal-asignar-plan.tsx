@@ -1,6 +1,23 @@
 import * as React from "react";
-import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ChipButton } from "@/components/ui/chip";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { AlertCircle } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
+import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
 import { type PlanMembresiaConVigencia } from "@/lib/planes";
 import type { ActividadAlumno } from "@/types/database.types";
 
@@ -35,8 +52,6 @@ export function ModalAsignarPlan({
   tienePlanesActivos = false,
   onConfirmar,
 }: ModalAsignarPlanProps) {
-  const dialogRef = React.useRef<HTMLDialogElement>(null);
-
   const planesActivos = React.useMemo(
     () => planesDisponibles.filter((p) => p.activo !== false),
     [planesDisponibles],
@@ -74,14 +89,9 @@ export function ModalAsignarPlan({
     return planPorAct ? planPorAct.precio : null;
   }, [planSeleccionado, planSeleccionadoId, planesActivos, actividadDirecta]);
 
-  // Sincronizar apertura/cierre nativo del <dialog>
+  // Al abrir, reinicia el formulario (la ventana la maneja `Dialog`).
   React.useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
     if (abierto) {
-      if (!dialog.open) {
-        dialog.showModal?.();
-      }
       if (
         planesActivos.length > 0 &&
         planSeleccionadoId !== ACTIVIDAD_DIRECTA_ID &&
@@ -95,10 +105,6 @@ export function ModalAsignarPlan({
       setPagado(false);
       setMedioPago("TRANSFERENCIA");
       setError(null);
-    } else {
-      if (dialog.open) {
-        dialog.close?.();
-      }
     }
   }, [abierto, planesActivos, planSeleccionadoId]);
 
@@ -193,297 +199,238 @@ export function ModalAsignarPlan({
     }
   };
 
-  if (!abierto) return null;
-
   const esActividadDirecta = planSeleccionadoId === ACTIVIDAD_DIRECTA_ID || !planSeleccionado;
 
+  const etiquetaActividadPlan = (act: string | null | undefined) =>
+    act === "RUTINAS"
+      ? "Rutinas Online (Asesoría)"
+      : act === "FUNCIONAL_BOXEO"
+      ? "Pase Libre (Funcional + Boxeo)"
+      : act ?? "General";
+
   return (
-    <dialog
-      ref={dialogRef}
-      onClose={onCerrar}
-      data-testid="modal-asignar-plan"
-      className="m-auto w-full max-w-lg rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
-    >
-      <div className="border-b border-border p-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-bold text-foreground">
-              Asignar Plan o Actividad
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Alumno: <strong className="text-foreground">{alumnoNombre}</strong>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onCerrar}
-            className="text-muted-foreground hover:text-foreground text-sm font-bold px-2 py-1 rounded-md cursor-pointer"
-            aria-label="Cerrar modal"
-          >
-            ✕
-          </button>
-        </div>
-      </div>
+    <Dialog open={abierto} onOpenChange={(siguiente) => !siguiente && onCerrar()}>
+      <DialogContent
+        layout="sections"
+        size="md"
+        fullOnMobile
+        data-testid="modal-asignar-plan"
+        aria-labelledby="modal-asignar-plan-titulo"
+        closeLabel="Cerrar modal"
+      >
+        <DialogHeader>
+          <DialogTitle id="modal-asignar-plan-titulo">Asignar Plan o Actividad</DialogTitle>
+          <DialogDescription className="s-t-sec">
+            Alumno: <strong className="s-t-strong text-foreground">{alumnoNombre}</strong>
+          </DialogDescription>
+        </DialogHeader>
 
-      <form onSubmit={handleSubmit} className="p-5 space-y-4">
-        {/* Selector de Plan o Actividad adicional */}
-        <label className="block space-y-1.5 text-sm font-semibold">
-          Seleccionar Plan o Actividad
-          <select
-            value={planSeleccionadoId}
-            onChange={(e) => handleSeleccionPlan(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-            data-testid="select-plan-asignar"
-            required
-          >
-            {planesActivos.map((plan) => (
-              <option key={plan.id} value={plan.id}>
-                {plan.nombre} — {plan.precio === 0 ? "CORPO $0" : `$${plan.precio.toLocaleString("es-AR")}`} (
-                {plan.actividad_tipo ?? "General"})
-              </option>
-            ))}
-            <option value={ACTIVIDAD_DIRECTA_ID}>
-              + Actividad puntual / adicional (Boxeo, Funcional o Rutina)
-            </option>
-          </select>
-        </label>
+        <form onSubmit={handleSubmit} className="contents">
+          <DialogBody className="space-y-4">
+            {/* Selector de Plan o Actividad adicional */}
+            <Field label="Seleccionar Plan o Actividad">
+              <Select
+                value={planSeleccionadoId}
+                onChange={(e) => handleSeleccionPlan(e.target.value)}
+                data-testid="select-plan-asignar"
+                required
+                options={[
+                  ...planesActivos.map((plan) => ({
+                    value: plan.id,
+                    label: `${plan.nombre} — ${
+                      plan.precio === 0 ? "CORPO $0" : `$${plan.precio.toLocaleString("es-AR")}`
+                    } (${plan.actividad_tipo ?? "General"})`,
+                  })),
+                  {
+                    value: ACTIVIDAD_DIRECTA_ID,
+                    label: "+ Actividad puntual / adicional (Boxeo, Funcional o Rutina)",
+                  },
+                ]}
+              />
+            </Field>
 
-        {esActividadDirecta && (
-          <div className="space-y-1.5" data-testid="selector-actividad-directa">
-            <span className="text-xs font-semibold text-muted-foreground block">
-              Actividad
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {(["BOXEO", "FUNCIONAL", "RUTINAS"] as ActividadAlumno[]).map((act) => (
-                <button
-                  key={act}
-                  type="button"
-                  onClick={() => handleSeleccionActividadDirecta(act)}
-                  data-testid={`btn-actividad-directa-${act}`}
-                  className={`min-h-10 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    actividadDirecta === act
-                      ? "border-primary bg-primary/10 text-foreground"
-                      : "border-border bg-background text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {act === "BOXEO" ? "Boxeo" : act === "FUNCIONAL" ? "Funcional" : "Rutinas"}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Detalle visual del plan seleccionado */}
-        {planSeleccionado && !esActividadDirecta && (
-          <div
-            className="rounded-xl border border-border/80 bg-secondary/40 p-3.5 space-y-2 text-xs"
-            data-testid="preview-plan-seleccionado"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-sm text-foreground">
-                {planSeleccionado.nombre}
-              </span>
-              <Badge
-                variant={planSeleccionado.precio === 0 ? "default" : "outline"}
-                className="font-bold"
-              >
-                {planSeleccionado.precio === 0
-                  ? "Convenio $0"
-                  : `$${planSeleccionado.precio.toLocaleString("es-AR")}/mes`}
-              </Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-muted-foreground text-[11px]">
-              <div>
-                <span className="block font-medium">Actividad:</span>
-                <span className="font-semibold text-foreground">
-                  {planSeleccionado.actividad_tipo === "RUTINAS"
-                    ? "Rutinas Online (Asesoría)"
-                    : planSeleccionado.actividad_tipo === "FUNCIONAL_BOXEO"
-                    ? "Pase Libre (Funcional + Boxeo)"
-                    : planSeleccionado.actividad_tipo ?? "General"}
+            {esActividadDirecta && (
+              <div className="s-field" data-testid="selector-actividad-directa">
+                <span className="s-field__rotulo" id="modal-asignar-plan-actividad">
+                  Actividad
                 </span>
+                <Segmented<ActividadAlumno>
+                  aria-label="Actividad"
+                  value={actividadDirecta}
+                  onChange={handleSeleccionActividadDirecta}
+                  options={(["BOXEO", "FUNCIONAL", "RUTINAS"] as ActividadAlumno[]).map((act) => ({
+                    value: act,
+                    label: act === "BOXEO" ? "Boxeo" : act === "FUNCIONAL" ? "Funcional" : "Rutinas",
+                    testId: `btn-actividad-directa-${act}`,
+                  }))}
+                />
               </div>
-              <div>
-                <span className="block font-medium">Límite semanal:</span>
-                <span className="font-semibold text-foreground">
-                  {planSeleccionado.actividad_tipo === "RUTINAS"
-                    ? "No aplica (Online)"
-                    : planSeleccionado.limite_semanal
-                    ? `${planSeleccionado.limite_semanal} clases/sem`
-                    : "Pase Libre"}
-                </span>
+            )}
+
+            {/* Detalle visual del plan seleccionado */}
+            {planSeleccionado && !esActividadDirecta && (
+              <div className="s-bloque space-y-2" data-testid="preview-plan-seleccionado">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="s-t-strong text-foreground">{planSeleccionado.nombre}</span>
+                  <Badge variant={planSeleccionado.precio === 0 ? "default" : "outline"}>
+                    {planSeleccionado.precio === 0
+                      ? "Convenio $0"
+                      : `$${planSeleccionado.precio.toLocaleString("es-AR")}/mes`}
+                  </Badge>
+                </div>
+                <dl className="grid grid-cols-2 gap-2">
+                  <div>
+                    <dt className="s-t-sec text-muted-foreground">Actividad:</dt>
+                    <dd className="s-t-body text-foreground">
+                      {etiquetaActividadPlan(planSeleccionado.actividad_tipo)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="s-t-sec text-muted-foreground">Límite semanal:</dt>
+                    <dd className="s-t-body text-foreground">
+                      {planSeleccionado.actividad_tipo === "RUTINAS"
+                        ? "No aplica (Online)"
+                        : planSeleccionado.limite_semanal
+                        ? `${planSeleccionado.limite_semanal} clases/sem`
+                        : "Pase Libre"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            {/* Precio editable + Estado de cobro (Pendiente vs Pagó) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field
+                label="Monto a cobrar ($)"
+                help={
+                  precioEstandar !== null
+                    ? `(estándar: $${precioEstandar.toLocaleString("es-AR")})`
+                    : undefined
+                }
+              >
+                <Input
+                  type="number"
+                  variant="numeric"
+                  min={0}
+                  step="100"
+                  value={montoEditable}
+                  onChange={(e) => {
+                    setMontoEditadoManual(true);
+                    setMontoEditable(e.target.value);
+                  }}
+                  placeholder="Ingresá un monto"
+                  data-testid="input-asignar-monto"
+                  required
+                />
+              </Field>
+
+              <div className="s-field">
+                <span className="s-field__rotulo">Estado del cobro</span>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Estado del cobro">
+                  <ChipButton
+                    onClick={() => setPagado(false)}
+                    data-testid="toggle-asignar-pendiente"
+                    pressed={!pagado}
+                  >
+                    Pendiente de cobro
+                  </ChipButton>
+                  <ChipButton
+                    onClick={() => setPagado(true)}
+                    data-testid="toggle-asignar-pago"
+                    pressed={pagado}
+                  >
+                    Pagó
+                  </ChipButton>
+                </div>
               </div>
             </div>
-          </div>
-        )}
 
-        {/* Precio editable + Estado de cobro (Pendiente vs Pagó) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block space-y-1.5 text-sm font-semibold">
-            <span>
-              Monto a cobrar ($){" "}
-              {precioEstandar !== null && (
-                <span className="text-[11px] font-normal text-muted-foreground">
-                  (estándar: ${precioEstandar.toLocaleString("es-AR")})
+            {pagado && (
+              <Field label="Medio de pago">
+                <Select
+                  value={medioPago}
+                  onChange={(e) => setMedioPago(e.target.value as "TRANSFERENCIA" | "EFECTIVO")}
+                  data-testid="select-asignar-medio-pago"
+                  options={[
+                    { value: "TRANSFERENCIA", label: "Transferencia" },
+                    { value: "EFECTIVO", label: "Efectivo" },
+                  ]}
+                />
+              </Field>
+            )}
+
+            {/* Modo de asignación (Multiactividad vs Reemplazo) */}
+            {tienePlanesActivos && (
+              <div className="space-y-2" data-testid="seccion-modo-asignacion">
+                <span className="s-t-label text-muted-foreground block" id="modal-asignar-plan-modo">
+                  Tipo de Asignación (Multiactividad)
                 </span>
-              )}
-            </span>
-            <input
-              type="number"
-              min={0}
-              step="100"
-              value={montoEditable}
-              onChange={(e) => {
-                setMontoEditadoManual(true);
-                setMontoEditable(e.target.value);
-              }}
-              placeholder="Ingresá un monto"
-              className="w-full min-h-11 rounded-xl border border-border bg-background px-3 py-2 text-sm font-mono font-semibold focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="input-asignar-monto"
-              required
-            />
-          </label>
+                <OptionCardGroup aria-labelledby="modal-asignar-plan-modo">
+                  <OptionCard
+                    name="modo-asignacion"
+                    checked={esAdicional}
+                    onChange={() => setEsAdicional(true)}
+                    data-testid="radio-plan-adicional"
+                    title="Vincular como plan adicional (Multiactividad)"
+                    description="Mantiene activos sus planes actuales y suma este cobro adicional (ej. sumar Boxeo a Funcional)."
+                  />
+                  <OptionCard
+                    name="modo-asignacion"
+                    checked={!esAdicional}
+                    onChange={() => setEsAdicional(false)}
+                    data-testid="radio-plan-reemplazar"
+                    title="Reemplazar plan principal existente"
+                    description="Actualiza la membresía principal del atleta hacia el nuevo plan seleccionado."
+                  />
+                </OptionCardGroup>
+              </div>
+            )}
 
-          <div className="space-y-1.5">
-            <span className="block text-sm font-semibold">Estado del cobro</span>
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-secondary/30 p-1 min-h-11 items-center">
-              <button
-                type="button"
-                onClick={() => setPagado(false)}
-                data-testid="toggle-asignar-pendiente"
-                aria-pressed={!pagado}
-                className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  !pagado
-                    ? "bg-foreground text-background shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Pendiente de cobro
-              </button>
-              <button
-                type="button"
-                onClick={() => setPagado(true)}
-                data-testid="toggle-asignar-pago"
-                aria-pressed={pagado}
-                className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  pagado
-                    ? "bg-foreground text-background shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Pagó
-              </button>
-            </div>
-          </div>
-        </div>
+            {/* Notas / Observaciones opcionales */}
+            <Field label="Notas / Observaciones de la Asignación">
+              <Input
+                type="text"
+                value={notas}
+                onChange={(e) => setNotas(e.target.value)}
+                placeholder="Ej: Mitad de mes, diferencia por sumar Boxeo, convenio $0"
+                data-testid="input-asignar-notas"
+              />
+            </Field>
 
-        {pagado && (
-          <label className="block space-y-1.5 text-sm font-semibold">
-            Medio de pago
-            <select
-              value={medioPago}
-              onChange={(e) => setMedioPago(e.target.value as "TRANSFERENCIA" | "EFECTIVO")}
-              className="w-full min-h-11 rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-              data-testid="select-asignar-medio-pago"
+            {error && (
+              <Alert
+                variant="destructive"
+                role="alert"
+                icon={<AlertCircle className="s-ic s-ic-16" />}
+                data-testid="error-asignar-plan"
+              >
+                {error}
+              </Alert>
+            )}
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onCerrar}
+              disabled={guardando}
+              data-testid="btn-cancelar-asignar-plan"
             >
-              <option value="TRANSFERENCIA">Transferencia</option>
-              <option value="EFECTIVO">Efectivo</option>
-            </select>
-          </label>
-        )}
-
-        {/* Modo de asignación (Multiactividad vs Reemplazo) */}
-        {tienePlanesActivos && (
-          <div className="space-y-2 pt-1" data-testid="seccion-modo-asignacion">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
-              Tipo de Asignación (Multiactividad)
-            </span>
-            <div className="space-y-2">
-              <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 cursor-pointer hover:bg-secondary/30 transition-colors">
-                <input
-                  type="radio"
-                  name="modo-asignacion"
-                  checked={esAdicional}
-                  onChange={() => setEsAdicional(true)}
-                  className="mt-0.5 text-primary focus:ring-primary"
-                  data-testid="radio-plan-adicional"
-                />
-                <div className="text-xs">
-                  <span className="font-bold text-foreground block">
-                    Vincular como plan adicional (Multiactividad)
-                  </span>
-                  <span className="text-muted-foreground block text-[11px] mt-0.5">
-                    Mantiene activos sus planes actuales y suma este cobro adicional (ej. sumar Boxeo a Funcional).
-                  </span>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-2.5 rounded-xl border border-border p-3 cursor-pointer hover:bg-secondary/30 transition-colors">
-                <input
-                  type="radio"
-                  name="modo-asignacion"
-                  checked={!esAdicional}
-                  onChange={() => setEsAdicional(false)}
-                  className="mt-0.5 text-primary focus:ring-primary"
-                  data-testid="radio-plan-reemplazar"
-                />
-                <div className="text-xs">
-                  <span className="font-bold text-foreground block">
-                    Reemplazar plan principal existente
-                  </span>
-                  <span className="text-muted-foreground block text-[11px] mt-0.5">
-                    Actualiza la membresía principal del atleta hacia el nuevo plan seleccionado.
-                  </span>
-                </div>
-              </label>
-            </div>
-          </div>
-        )}
-
-        {/* Notas / Observaciones opcionales */}
-        <label className="block space-y-1.5 text-sm font-semibold">
-          Notas / Observaciones de la Asignación
-          <input
-            type="text"
-            value={notas}
-            onChange={(e) => setNotas(e.target.value)}
-            placeholder="Ej: Mitad de mes, diferencia por sumar Boxeo, convenio $0"
-            className="w-full rounded-xl border border-border bg-background p-2.5 text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary"
-            data-testid="input-asignar-notas"
-          />
-        </label>
-
-        {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
-            data-testid="error-asignar-plan"
-          >
-            {error}
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2 pt-3 border-t border-border">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCerrar}
-            disabled={guardando}
-            data-testid="btn-cancelar-asignar-plan"
-            className="min-h-[44px]"
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="submit"
-            disabled={guardando || !montoValido}
-            data-testid="btn-confirmar-asignar-plan"
-            className="min-h-[44px] font-bold bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            {guardando ? "Vinculando..." : esAdicional ? "Vincular Plan Adicional" : "Guardar Cambio de Plan"}
-          </Button>
-        </div>
-      </form>
-    </dialog>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              loading={guardando}
+              disabled={guardando || !montoValido}
+              data-testid="btn-confirmar-asignar-plan"
+            >
+              {guardando ? "Vinculando..." : esAdicional ? "Vincular Plan Adicional" : "Guardar Cambio de Plan"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
