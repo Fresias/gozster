@@ -1425,16 +1425,18 @@ export function InviteStudentModal({
                       icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
                       className="w-full"
                     >
-                      <Button
-                        type="button"
-                        variant="link"
-                        data-testid="alta-footer-faltantes-btn"
-                        data-target-field={primerCampoFaltante.id}
-                        onClick={() => enfocarCampoFaltante(primerCampoFaltante.id)}
-                      >
-                        Falta completar:{" "}
-                        <strong>{camposFaltantes.map((c) => c.label).join(", ")}</strong>
-                      </Button>
+                      <span className="block min-w-0">
+                        <Button
+                          type="button"
+                          variant="link"
+                          data-testid="alta-footer-faltantes-btn"
+                          data-target-field={primerCampoFaltante.id}
+                          onClick={() => enfocarCampoFaltante(primerCampoFaltante.id)}
+                        >
+                          Falta completar:{" "}
+                          <strong>{camposFaltantes.map((c) => c.label).join(", ")}</strong>
+                        </Button>
+                      </span>
                     </Alert>
                   )}
                   <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
