@@ -12,6 +12,7 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import { getStorageUser } from "@/lib/user-storage";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
@@ -256,13 +257,10 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     let falloDeRed = !estaOnline;
 
     if (estaOnline) {
-      try {
-        const res = await client.auth.getUser();
-        userId = res.data?.user?.id ?? null;
-        if (!userId && esErrorRedAuth(res.error)) {
-          falloDeRed = true;
-        }
-      } catch {
+      // Única validación en vivo de la carga (GOZS-1254): el resto reutiliza esta identidad.
+      const res = await obtenerIdentidadAlumno(client, { revalidar: true });
+      userId = res.userId;
+      if (!userId && (res.excepcion || esErrorRedAuth(res.error))) {
         falloDeRed = true;
       }
     }
@@ -302,9 +300,9 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
   let userId = getStorageUser();
   if (!userId) {
     try {
-      const { data } = await createClient().auth.getUser();
-      if (data.user) {
-        userId = data.user.id;
+      const { userId: authId } = await obtenerIdentidadAlumno(createClient());
+      if (authId) {
+        userId = authId;
         // Solo activar/rehidratar storage si el store en memoria todavía está sin inicializar
         // (p. ej. tras un F5 offline donde activarYSincronizarAlAbrir no pudo correr).
         const { planAlumno, currentSession, consentimientoDatosPendiente } =
@@ -406,14 +404,11 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
         setAuthUserId(storedUser);
         return;
       }
-      void createClient()
-        .auth.getUser()
-        .then(({ data }) => {
-          if (active && data?.user?.id) {
-            setAuthUserId(data.user.id);
-          }
-        })
-        .catch(() => {});
+      void obtenerIdentidadAlumno(createClient()).then(({ userId }) => {
+        if (active && userId) {
+          setAuthUserId(userId);
+        }
+      });
     });
     return () => {
       active = false;

@@ -4,6 +4,7 @@ import * as React from "react";
 import { DEFAULT_ATHLETE_ID, useAthleteStore } from "@/store/use-athlete-store";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { MembershipExpiredNotice } from "@/components/athlete/membership-paywall";
 import { LiveWorkout } from "@/components/athlete/live-workout";
 import { RutinaDelDia } from "@/components/athlete/rutina-del-dia";
@@ -26,14 +27,11 @@ export default function AthleteAppPage() {
   React.useEffect(() => {
     if (authUserId) return;
     let active = true;
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => {
-        if (active && data?.user?.id) {
-          setAuthUserId(data.user.id);
-        }
-      })
-      .catch(() => {});
+    void obtenerIdentidadAlumno(createClient()).then(({ userId }) => {
+      if (active && userId) {
+        setAuthUserId(userId);
+      }
+    });
     return () => {
       active = false;
     };

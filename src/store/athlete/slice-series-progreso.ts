@@ -268,32 +268,16 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
       const alumnoId = resolvedAlumnoId && esUuid(resolvedAlumnoId) ? resolvedAlumnoId : null;
       set({ cargandoUltimaVez: true });
       try {
-        const filas = await Promise.all(
-          ids.map(async (id) => {
-            let q = supabase
-              .from("registro_series")
-              .select(
-                "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha)",
-              )
-              .eq("ejercicio_id", id)
-              .eq("completada", true)
-              .gte("reps_hechas", 1)
-              .or("set_type.is.null,set_type.neq.WARMUP");
-            if (alumnoId) q = q.eq("registro_sesiones.alumno_id", alumnoId);
-            const { data, error } = await q.order("registro_sesiones(fecha)", { ascending: false }).limit(50);
-            if (error || !data) return null;
-            const series: SerieHistorica[] = data
-              .map(({ registro_sesiones, ...s }) => ({
-                ...s,
-                fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
-              }))
-              .filter((s) => s.sesion_id !== session.id);
-            return [id, ultimaVezDeEjercicio(series, id), marcasDeEjercicio(series, id)] as const;
-          }),
-        );
-        const validas = filas.filter((f) => f !== null);
-        const nuevas = Object.fromEntries(validas.map(([id, ultima]) => [id, ultima]));
-        const nuevasMarcas = Object.fromEntries(validas.map(([id, , m]) => [id, m]));
+        // GOZS-1255: 1 sola lectura para todo el día (las 50 series más recientes de cada ejercicio).
+        const { data, error } = await supabase.rpc("series_recientes_por_ejercicio", {
+          p_ejercicio_ids: ids,
+          ...(alumnoId ? { p_alumno_id: alumnoId } : {}),
+          p_limite: 50,
+        });
+        if (error || !data) throw error ?? new Error("series_recientes_por_ejercicio sin datos");
+        const series = (data as SerieHistorica[]).filter((s) => s.sesion_id !== session.id);
+        const nuevas = Object.fromEntries(ids.map((id) => [id, ultimaVezDeEjercicio(series, id)]));
+        const nuevasMarcas = Object.fromEntries(ids.map((id) => [id, marcasDeEjercicio(series, id)]));
         set((s) => ({
           ultimaVez: { ...s.ultimaVez, ...nuevas },
           marcas: { ...s.marcas, ...nuevasMarcas },

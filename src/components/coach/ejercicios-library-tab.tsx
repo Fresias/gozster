@@ -1,9 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Chip, ChipButton } from "@/components/ui/chip";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -20,6 +24,13 @@ import {
   extractYouTubeVideoId,
   getYouTubeThumbnailUrl,
 } from "@/lib/youtube";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
+import { Textarea } from "@/components/ui/textarea";
+import { VideoFrame } from "@/components/ui/video-frame";
 import { createClient } from "@/lib/supabase/browser";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import {
@@ -31,6 +42,7 @@ import {
   Play,
   AlertTriangle,
   Loader2,
+  X,
 } from "@/components/ui/icons";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 
@@ -346,73 +358,55 @@ export function EjerciciosLibraryTab({
 
   return (
     <div className="space-y-4" data-testid="ejercicios-library-tab">
-      {/* Barra de Filtros: Búsqueda y Chips de Grupos Musculares */}
+      {/* Barra de Filtros: Búsqueda y Fichas de Grupos Musculares */}
       <div
         className="flex flex-col gap-3 border-b border-border pb-4"
         data-testid="ejercicios-filters-container"
       >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Chips de filtro por grupo muscular */}
-          <div className="w-full sm:w-auto overflow-x-auto touch-pan-x overscroll-x-contain py-0.5">
+          {/* Fichas de filtro por grupo muscular (R6: se desplazan dentro de su contenedor) */}
+          <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
             <div
-              className="inline-flex h-9 w-max min-w-full sm:min-w-0 sm:w-auto items-center justify-start gap-1 p-1 rounded-lg bg-secondary/60 text-muted-foreground"
+              className="flex w-max items-center gap-1.5"
               data-testid="ejercicios-musculo-filter"
             >
               {GRUPOS_MUSCULARES_CATALOGO.map((grupo) => {
                 const isSelected = grupoMuscular === grupo;
                 const slug = tagToSlug(grupo);
                 return (
-                  <button
+                  <ChipButton
                     key={grupo}
-                    type="button"
                     onClick={() => setGrupoMuscular(grupo)}
                     data-testid={`filtro-musculo-${slug}`}
-                    aria-pressed={isSelected}
-                    className={`h-7 px-3 text-[13px] font-medium shrink-0 rounded-md transition-colors ${
-                      isSelected
-                        ? "bg-background text-foreground font-semibold shadow-xs"
-                        : "hover:bg-background/50 hover:text-foreground"
-                    }`}
+                    pressed={isSelected}
                   >
                     {grupo}
-                  </button>
+                  </ChipButton>
                 );
               })}
-              <button
-                type="button"
+              <ChipButton
                 onClick={() => setSoloBarra((v) => !v)}
                 data-testid="filtro-barra"
-                aria-pressed={soloBarra}
-                className={`h-7 px-3 text-[13px] font-medium shrink-0 rounded-md transition-colors ${
-                  soloBarra
-                    ? "bg-background text-foreground font-semibold shadow-xs"
-                    : "hover:bg-background/50 hover:text-foreground"
-                }`}
+                pressed={soloBarra}
               >
                 Barra
-              </button>
+              </ChipButton>
             </div>
           </div>
 
           {/* Búsqueda y botón de acción */}
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative w-full sm:w-64">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-              <input
-                type="text"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar por nombre o músculo..."
-                data-testid="search-ejercicios-input"
-                className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </div>
-            <Button
-              className="h-9 px-3.5 text-sm font-medium shrink-0"
-              onClick={handleOpenCreate}
-              data-testid="btn-nuevo-ejercicio"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
+            <SearchInput
+              className="w-full sm:w-64"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              onClear={() => setBusqueda("")}
+              placeholder="Buscar por nombre o músculo..."
+              aria-label="Buscar ejercicios"
+              data-testid="search-ejercicios-input"
+            />
+            <Button className="shrink-0" onClick={handleOpenCreate} data-testid="btn-nuevo-ejercicio">
+              <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nuevo Ejercicio
             </Button>
           </div>
@@ -421,79 +415,66 @@ export function EjerciciosLibraryTab({
 
       {/* Listado de Ejercicios */}
       {ejerciciosError && ejercicios.length === 0 ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-8 text-center"
-          data-testid="ejercicios-load-error"
-        >
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/15 text-rose-300">
-            <AlertTriangle className="h-6 w-6" />
-          </div>
-          <h3 className="text-base font-semibold text-foreground">
-            No se pudo cargar la biblioteca de ejercicios
-          </h3>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            {ejerciciosError} Revisá tu conexión e intentá de nuevo.
-          </p>
+        <div role="alert" className="s-vacio" data-testid="ejercicios-load-error">
+          <span className="s-vacio__ic s-c-error">
+            <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
+          </span>
+          <h3 className="s-vacio__titulo">No se pudo cargar la biblioteca de ejercicios</h3>
+          <p className="s-vacio__texto">{ejerciciosError} Revisá tu conexión e intentá de nuevo.</p>
           {onRecargar && (
-            <div className="mt-4 flex justify-center">
+            <div className="s-vacio__accion">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => void handleReintentar()}
-                disabled={reintentando}
-                aria-busy={reintentando}
+                loading={reintentando}
                 data-testid="btn-reintentar-carga-ejercicios"
               >
-                {reintentando && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                {reintentando && <Loader2 className="s-ic s-ic-16 animate-spin" aria-hidden="true" />}
                 {reintentando ? "Reintentando…" : "Reintentar"}
               </Button>
             </div>
           )}
         </div>
       ) : filteredEjercicios.length === 0 ? (
-        <div
-          className="rounded-xl border border-dashed border-border p-8 text-center"
-          data-testid="empty-state-ejercicios"
-        >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground mb-3">
-            <Search className="h-6 w-6" />
-          </div>
-          <h3 className="text-base font-semibold text-foreground">
-            No se encontraron ejercicios
-          </h3>
-          <p className="mt-1 text-sm text-muted-foreground max-w-sm mx-auto">
-            {busqueda || grupoMuscular !== "Todos" || soloBarra
+        <EmptyState
+          icon={<Search className="s-ic s-ic-24" aria-hidden="true" />}
+          title="No se encontraron ejercicios"
+          description={
+            busqueda || grupoMuscular !== "Todos" || soloBarra
               ? "No hay ejercicios que coincidan con los filtros aplicados. Podés limpiar la búsqueda o cambiar de grupo muscular."
-              : "Todavía no hay ejercicios en el catálogo maestro. Podés comenzar agregando el primero."}
-          </p>
-          <div className="mt-4 flex justify-center gap-2">
-            {(busqueda || grupoMuscular !== "Todos" || soloBarra) && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setBusqueda("");
-                  setGrupoMuscular("Todos");
-                  setSoloBarra(false);
-                }}
-                data-testid="btn-limpiar-filtros-ejercicios"
-              >
-                Limpiar filtros
+              : "Todavía no hay ejercicios en el catálogo maestro. Podés comenzar agregando el primero."
+          }
+          action={
+            <div className="flex justify-center gap-2">
+              {(busqueda || grupoMuscular !== "Todos" || soloBarra) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setBusqueda("");
+                    setGrupoMuscular("Todos");
+                    setSoloBarra(false);
+                  }}
+                  data-testid="btn-limpiar-filtros-ejercicios"
+                >
+                  Limpiar filtros
+                </Button>
+              )}
+              <Button size="sm" onClick={handleOpenCreate} data-testid="btn-crear-primer-ejercicio">
+                <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                Nuevo Ejercicio
               </Button>
-            )}
-            <Button size="sm" onClick={handleOpenCreate} data-testid="btn-crear-primer-ejercicio">
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Nuevo Ejercicio
-            </Button>
-          </div>
-        </div>
+            </div>
+          }
+          data-testid="empty-state-ejercicios"
+        />
       ) : (
-        <div className="flex flex-col lg:flex-row items-start gap-5">
+        <div className="s-maestro">
           {/* Lista de ejercicios */}
-          <div className="flex-1 w-full min-w-0">
+          <div className="w-full min-w-0">
             <div
-              className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3.5"
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3"
               data-testid="ejercicios-list"
               onMouseLeave={handleListMouseLeave}
             >
@@ -503,91 +484,69 @@ export function EjerciciosLibraryTab({
                 const isSelectedInPreview = activePreview?.id === ej.id;
 
                 return (
-                  <div
+                  <Card
                     key={ej.id}
+                    selected={isSelectedInPreview}
                     data-testid={`ejercicio-card-${ej.id}`}
                     onMouseEnter={() => handleCardMouseEnter(ej)}
                     onMouseLeave={() => handleCardMouseLeave(ej)}
-                    className={`flex flex-col justify-between rounded-xl border p-4 transition-all ${
-                      isSelectedInPreview
-                        ? "border-primary/60 bg-card shadow-sm ring-1 ring-primary/20"
-                        : "border-border bg-card hover:border-border/80"
-                    }`}
+                    className="s-cambia flex flex-col justify-between p-4"
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-2.5">
-                        <h4
-                          data-testid={`ejercicio-nombre-${ej.id}`}
-                          className="text-base font-bold text-foreground leading-snug tracking-tight"
-                        >
+                      <div className="mb-2.5 flex items-start justify-between gap-2">
+                        <h4 data-testid={`ejercicio-nombre-${ej.id}`} className="s-t-bs text-foreground">
                           {ej.nombre}
                         </h4>
                         {cantEnUso > 0 && (
-                          <span
+                          <Chip
                             data-testid={`ejercicio-uso-${ej.id}`}
-                            className="inline-flex items-center shrink-0 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
+                            className="shrink-0"
                             title={`En uso en ${cantEnUso} rutina(s)`}
                           >
                             En {cantEnUso} {cantEnUso === 1 ? "rutina" : "rutinas"}
-                          </span>
+                          </Chip>
                         )}
                       </div>
 
-                      {/* Badges de músculos */}
+                      {/* Fichas de músculos */}
                       <div
-                        className="flex flex-wrap items-center gap-1 mb-2.5"
+                        className="mb-2.5 flex flex-wrap items-center gap-1"
                         data-testid={`ejercicio-musculos-${ej.id}`}
                       >
                         {(ej.musculos_principales || []).map((m, idx) => (
-                          <span
-                            key={idx}
-                            className="inline-flex items-center rounded-md border border-border/60 bg-secondary/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-                          >
-                            {m}
-                          </span>
+                          <Chip key={idx}>{m}</Chip>
                         ))}
                         {ej.usa_barra === true && (
-                          <span
-                            className="inline-flex items-center rounded-md border border-border/60 bg-secondary/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-                            data-testid={`ejercicio-barra-${ej.id}`}
-                          >
-                            Barra
-                          </span>
+                          <Chip data-testid={`ejercicio-barra-${ej.id}`}>Barra</Chip>
                         )}
                         {(ej.musculos_secundarios || []).map((m, idx) => (
-                          <span
-                            key={`sec-${idx}`}
-                            className="inline-flex items-center rounded-md border border-border/30 bg-secondary/25 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/75"
-                          >
+                          <Chip key={`sec-${idx}`} variant="outline">
                             {m}
-                          </span>
+                          </Chip>
                         ))}
                       </div>
 
                       {/* Comentario o descripción */}
                       {ej.comentario && (
-                        <p className="text-xs text-muted-foreground line-clamp-2 mb-3">
-                          {ej.comentario}
-                        </p>
+                        <p className="s-t-sec mb-3 line-clamp-2 text-muted-foreground">{ej.comentario}</p>
                       )}
                     </div>
 
                     {/* Pie con Video y Acciones */}
-                    <div className="flex items-center justify-between pt-3 border-t border-border/60 mt-2 gap-2">
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-3">
                       <div>
                         {tieneVideo ? (
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-xs font-medium text-primary hover:text-primary hover:bg-primary/10 gap-1.5"
                             onClick={() => setVideoPreviewEjercicio(ej)}
                             data-testid={`btn-preview-video-${ej.id}`}
                           >
-                            <Video className="h-3.5 w-3.5" />
+                            <Video className="s-ic s-ic-16" aria-hidden="true" />
                             Video YouTube
                           </Button>
                         ) : (
-                          <span className="text-[11px] text-muted-foreground">Sin video</span>
+                          <span className="s-t-sec text-subtle-foreground">Sin video</span>
                         )}
                       </div>
 
@@ -595,165 +554,141 @@ export function EjerciciosLibraryTab({
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-7 px-2 text-xs font-medium"
                           onClick={() => handleOpenEdit(ej)}
                           data-testid={`btn-editar-ejercicio-${ej.id}`}
                           aria-label={`Editar ejercicio ${ej.nombre}`}
                         >
-                          <Pencil className="h-3 w-3 mr-1" />
+                          <Pencil className="s-ic s-ic-16" aria-hidden="true" />
                           Editar
                         </Button>
                         <Button
-                          variant="ghost"
+                          variant="destructive-soft"
                           size="sm"
-                          className="h-7 px-2 text-xs font-medium text-destructive hover:text-destructive hover:bg-destructive/10"
                           onClick={() => handleOpenDelete(ej)}
                           data-testid={`btn-eliminar-ejercicio-${ej.id}`}
                           aria-label={`Eliminar ejercicio ${ej.nombre}`}
                         >
-                          <Trash2 className="h-3 w-3 mr-1" />
+                          <Trash2 className="s-ic s-ic-16" aria-hidden="true" />
                           Eliminar
                         </Button>
                       </div>
                     </div>
-                  </div>
+                  </Card>
                 );
               })}
             </div>
           </div>
 
-          {/* Panel fijo / sticky de Video Preview (Desktop Master-Detail) */}
+          {/* Panel fijo de Video Preview (maestro–detalle desde 1024) */}
           <aside
-            className="hidden lg:block w-80 xl:w-96 shrink-0 sticky top-4"
+            className="sticky top-4 hidden lg:block"
             data-testid="video-preview-sidebar"
             aria-label="Panel de previsualización de video"
           >
             {activePreview ? (
-              <div
-                className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3"
+              <Card
+                key={activePreview.id}
+                className="s-cambia space-y-3 p-4"
                 data-testid="video-preview-active-content"
               >
-                <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
-                    <Video className="h-4 w-4" />
+                <div className="flex items-center justify-between border-b border-border pb-2.5">
+                  <div className="s-t-label flex items-center gap-1.5 text-muted-foreground">
+                    <Video className="s-ic s-ic-16" aria-hidden="true" />
                     <span>Vista previa técnica</span>
                   </div>
                   {isPlayingInPanel && (
-                    <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <Chip variant="success" dot>
                       Reproduciendo
-                    </span>
+                    </Chip>
                   )}
                 </div>
 
                 <div>
-                  <h3
-                    data-testid="video-preview-title"
-                    className="text-base font-bold text-foreground leading-snug line-clamp-1"
-                  >
+                  <h3 data-testid="video-preview-title" className="s-t-bs line-clamp-1 text-foreground">
                     {activePreview.nombre}
                   </h3>
-                  <div
-                    className="flex flex-wrap gap-1 mt-1.5"
-                    data-testid="video-preview-muscles"
-                  >
+                  <div className="mt-1.5 flex flex-wrap gap-1" data-testid="video-preview-muscles">
                     {(activePreview.musculos_principales || []).map((m, idx) => (
-                      <span
-                        key={`prev-p-${idx}`}
-                        className="rounded-md border border-border/60 bg-secondary/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                      >
-                        {m}
-                      </span>
+                      <Chip key={`prev-p-${idx}`}>{m}</Chip>
                     ))}
                     {(activePreview.musculos_secundarios || []).map((m, idx) => (
-                      <span
-                        key={`prev-s-${idx}`}
-                        className="rounded-md border border-border/30 bg-secondary/25 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground/75"
-                      >
+                      <Chip key={`prev-s-${idx}`} variant="outline">
                         {m}
-                      </span>
+                      </Chip>
                     ))}
                   </div>
                 </div>
 
-                {/* Visor Multimedia */}
-                <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border/80 bg-black shadow-xs">
-                  {isPlayingInPanel && activePreview.url_video ? (
-                    <>
-                      <iframe
-                        src={getYouTubeEmbedUrl(activePreview.url_video)!}
-                        title={`Video de técnica para ${activePreview.nombre}`}
-                        className="absolute inset-0 h-full w-full border-0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                        data-testid="video-preview-iframe"
-                      />
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => {
-                          setIsPlayingInPanel(false);
-                          setPinnedEjercicio(null);
-                        }}
-                        className="absolute top-2 right-2 h-6 px-2 text-[10px] font-medium shadow-md opacity-90 hover:opacity-100 z-10"
-                        data-testid="btn-stop-preview-video"
-                      >
-                        Detener
-                      </Button>
-                    </>
-                  ) : activeThumbnailUrl ? (
-                    <div className="relative h-full w-full group">
-                      <img
-                        src={activeThumbnailUrl}
-                        alt={`Portada de video para ${activePreview.nombre}`}
-                        className="h-full w-full object-cover"
-                        data-testid="video-preview-thumbnail"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPinnedEjercicio(activePreview);
-                          setIsPlayingInPanel(true);
-                        }}
-                        className="absolute inset-0 flex items-center justify-center bg-black/30 hover:bg-black/50 transition-colors cursor-pointer"
-                        data-testid="btn-play-preview-video"
-                        aria-label={`Reproducir video de ${activePreview.nombre}`}
-                      >
-                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/95 text-primary-foreground shadow-lg group-hover:scale-110 group-hover:bg-primary transition-transform">
-                          <Play className="h-5 w-5 ml-0.5 fill-current" />
-                        </div>
-                      </button>
-                      <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs flex items-center gap-1">
-                        <Video className="h-3 w-3" /> Clic para reproducir
+                {/* Visor Multimedia (K51) */}
+                {isPlayingInPanel && activePreview.url_video ? (
+                  <VideoFrame>
+                    <iframe
+                      src={getYouTubeEmbedUrl(activePreview.url_video)!}
+                      title={`Video de técnica para ${activePreview.nombre}`}
+                      className="absolute inset-0 h-full w-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      data-testid="video-preview-iframe"
+                    />
+                    <IconButton
+                      variant="outline"
+                      onClick={() => {
+                        setIsPlayingInPanel(false);
+                        setPinnedEjercicio(null);
+                      }}
+                      className="s-video__detener"
+                      aria-label="Detener"
+                      data-testid="btn-stop-preview-video"
+                    >
+                      <X className="s-ic s-ic-16" aria-hidden="true" />
+                    </IconButton>
+                  </VideoFrame>
+                ) : activeThumbnailUrl ? (
+                  <VideoFrame
+                    caption={
+                      <span className="inline-flex items-center gap-1">
+                        <Video className="s-ic s-ic-16" aria-hidden="true" /> Clic para reproducir
                       </span>
-                    </div>
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-                      Sin video disponible
-                    </div>
-                  )}
-                </div>
+                    }
+                  >
+                    <img
+                      src={activeThumbnailUrl}
+                      alt={`Portada de video para ${activePreview.nombre}`}
+                      className="h-full w-full object-cover"
+                      data-testid="video-preview-thumbnail"
+                    />
+                    <IconButton
+                      shape="round"
+                      onClick={() => {
+                        setPinnedEjercicio(activePreview);
+                        setIsPlayingInPanel(true);
+                      }}
+                      className="s-video__play"
+                      data-testid="btn-play-preview-video"
+                      aria-label={`Reproducir video de ${activePreview.nombre}`}
+                    >
+                      <Play className="s-ic s-ic-24" aria-hidden="true" />
+                    </IconButton>
+                  </VideoFrame>
+                ) : (
+                  <VideoFrame empty emptyText="Sin video disponible" />
+                )}
 
                 {/* Biomecánica principal */}
                 {activePreview.comentario && (
-                  <div
-                    className="rounded-lg border border-border/60 bg-secondary/30 p-2.5 text-xs text-muted-foreground space-y-1"
-                    data-testid="video-preview-comentario"
-                  >
-                    <span className="font-semibold text-foreground text-[11px] uppercase tracking-wider block">
-                      Biomecánica y ejecución
-                    </span>
-                    <p className="line-clamp-4 leading-relaxed whitespace-pre-line">
+                  <div className="s-bloque space-y-1" data-testid="video-preview-comentario">
+                    <span className="s-t-label block text-foreground">Biomecánica y ejecución</span>
+                    <p className="s-t-sec line-clamp-4 whitespace-pre-line text-muted-foreground">
                       {activePreview.comentario}
                     </p>
                   </div>
                 )}
 
                 {/* Acciones del preview */}
-                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-border/50">
+                <div className="flex items-center justify-end gap-1.5 border-t border-border pt-2">
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 px-2.5 text-xs font-medium"
                     onClick={() => setVideoPreviewEjercicio(activePreview)}
                     data-testid="btn-expand-modal-preview"
                   >
@@ -762,40 +697,30 @@ export function EjerciciosLibraryTab({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 px-2.5 text-xs font-medium"
                     onClick={() => handleOpenEdit(activePreview)}
                     data-testid="btn-edit-from-preview"
                   >
-                    <Pencil className="h-3 w-3 mr-1" />
+                    <Pencil className="s-ic s-ic-16" aria-hidden="true" />
                     Editar
                   </Button>
                 </div>
-              </div>
+              </Card>
             ) : (
-              <div
-                className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3"
-                data-testid="video-preview-sidebar-container"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground border-b border-border/60 pb-2.5">
-                  <Video className="h-4 w-4 text-primary" />
+              <Card className="space-y-3 p-4" data-testid="video-preview-sidebar-container">
+                <div className="s-t-label flex items-center gap-1.5 border-b border-border pb-2.5 text-muted-foreground">
+                  <Video className="s-ic s-ic-16" aria-hidden="true" />
                   <span>Vista previa de técnica</span>
                 </div>
 
-                <div
-                  className="rounded-lg border border-dashed border-border bg-secondary/20 p-6 text-center space-y-2"
+                <EmptyState
+                  size="compact"
+                  bordered={false}
+                  icon={<Video className="s-ic s-ic-24" aria-hidden="true" />}
+                  title="Explorador de Video"
+                  description="Pasa el cursor sobre cualquier ejercicio con video para ver su portada en HD y biomecánica sin salir del catálogo."
                   data-testid="video-preview-empty-state"
-                >
-                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-secondary/60 text-muted-foreground">
-                    <Video className="h-5 w-5" />
-                  </div>
-                  <p className="text-sm font-semibold text-foreground">
-                    Explorador de Video
-                  </p>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Pasa el cursor sobre cualquier ejercicio con video para ver su portada en HD y biomecánica sin salir del catálogo.
-                  </p>
-                </div>
-              </div>
+                />
+              </Card>
             )}
           </aside>
         </div>
@@ -803,8 +728,8 @@ export function EjerciciosLibraryTab({
 
       {/* Diálogo Accesible para Crear o Editar Ejercicio */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md" data-testid="dialog-ejercicio">
-          <form onSubmit={handleSaveEjercicio}>
+        <DialogContent layout="sections" data-testid="dialog-ejercicio">
+          <form onSubmit={handleSaveEjercicio} className="contents">
             <DialogHeader>
               <DialogTitle data-testid="dialog-ejercicio-title">
                 {editingEjercicio ? "Editar Ejercicio" : "Nuevo Ejercicio"}
@@ -814,15 +739,9 @@ export function EjerciciosLibraryTab({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-3.5 py-2">
-              <div>
-                <label
-                  htmlFor="ejercicio-nombre"
-                  className="block text-xs font-semibold text-foreground mb-1"
-                >
-                  Nombre del ejercicio *
-                </label>
-                <input
+            <DialogBody className="space-y-4">
+              <Field label="Nombre del ejercicio *" htmlFor="ejercicio-nombre">
+                <Input
                   id="ejercicio-nombre"
                   type="text"
                   required
@@ -830,15 +749,11 @@ export function EjerciciosLibraryTab({
                   onChange={(e) => setNombre(e.target.value)}
                   placeholder="Ej. Press Banca Plano, Sentadilla con Barra..."
                   data-testid="input-ejercicio-nombre"
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <span
-                  id="ejercicio-musculos-label"
-                  className="block text-xs font-semibold text-foreground mb-1"
-                >
+              <div className="s-field">
+                <span id="ejercicio-musculos-label" className="s-field__rotulo">
                   Músculos principales
                 </span>
                 <div
@@ -850,113 +765,79 @@ export function EjerciciosLibraryTab({
                   {GRUPOS_MUSCULARES_CATALOGO.filter((g) => g !== "Todos").map((grupo) => {
                     const activo = musculos.includes(grupo);
                     return (
-                      <button
+                      <ChipButton
                         key={grupo}
-                        type="button"
-                        aria-pressed={activo}
+                        pressed={activo}
                         data-testid={`chip-musculo-${tagToSlug(grupo)}`}
                         onClick={() =>
                           setMusculos((prev) =>
                             prev.includes(grupo) ? prev.filter((m) => m !== grupo) : [...prev, grupo],
                           )
                         }
-                        className={`h-10 px-4 rounded-full border text-sm font-medium transition-colors ${
-                          activo
-                            ? "bg-primary text-primary-foreground border-primary"
-                            : "bg-background text-foreground border-border hover:bg-secondary"
-                        }`}
                       >
                         {grupo}
-                      </button>
+                      </ChipButton>
                     );
                   })}
-                  <button
-                    type="button"
-                    aria-pressed={usaBarra}
+                  <ChipButton
+                    pressed={usaBarra}
                     aria-label="Usa barra libre"
                     data-testid="chip-usa-barra"
                     onClick={() => setUsaBarra((v) => !v)}
-                    className={`h-10 px-4 rounded-full border text-sm font-medium transition-colors ${
-                      usaBarra
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-foreground border-border hover:bg-secondary"
-                    }`}
                   >
                     Barra
-                  </button>
+                  </ChipButton>
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="ejercicio-musculos-sec"
-                  className="block text-xs font-semibold text-foreground mb-1"
-                >
-                  Músculos secundarios (opcional)
-                </label>
-                <input
+              <Field label="Músculos secundarios (opcional)" htmlFor="ejercicio-musculos-sec">
+                <Input
                   id="ejercicio-musculos-sec"
                   type="text"
                   value={musculosSecundarios}
                   onChange={(e) => setMusculosSecundarios(e.target.value)}
                   placeholder="Ej. Core, Serrato anterior"
                   data-testid="input-ejercicio-musculos-secundarios"
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label
-                  htmlFor="ejercicio-video"
-                  className="block text-xs font-semibold text-foreground mb-1"
-                >
-                  URL de Video (YouTube)
-                </label>
-                <input
+              <Field
+                label="URL de Video (YouTube)"
+                htmlFor="ejercicio-video"
+                success={
+                  urlVideo && extractYouTubeVideoId(urlVideo)
+                    ? "Video válido de YouTube detectado"
+                    : undefined
+                }
+              >
+                <Input
                   id="ejercicio-video"
                   type="url"
                   value={urlVideo}
                   onChange={(e) => setUrlVideo(e.target.value)}
                   placeholder="https://www.youtube.com/watch?v=..."
                   data-testid="input-ejercicio-video"
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                 />
-                {urlVideo && extractYouTubeVideoId(urlVideo) && (
-                  <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                    ✓ Video válido de YouTube detectado
-                  </p>
-                )}
-              </div>
+              </Field>
 
-              <div>
-                <label
-                  htmlFor="ejercicio-comentarios"
-                  className="block text-xs font-semibold text-foreground mb-1"
-                >
-                  Comentarios / Indicaciones técnicas
-                </label>
-                <textarea
+              <Field label="Comentarios / Indicaciones técnicas" htmlFor="ejercicio-comentarios">
+                <Textarea
                   id="ejercicio-comentarios"
                   rows={3}
                   value={comentario}
                   onChange={(e) => setComentario(e.target.value)}
                   placeholder="Recomendaciones de ejecución, rango de movimiento, postura..."
                   data-testid="input-ejercicio-comentarios"
-                  className="w-full rounded-lg border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
                 />
-              </div>
+              </Field>
 
-              {formError && (
-                <p role="alert" className="text-xs text-destructive font-medium">
-                  {formError}
-                </p>
-              )}
-            </div>
+              {formError && <Alert variant="destructive">{formError}</Alert>}
+            </DialogBody>
 
             <DialogFooter>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={() => setDialogOpen(false)}
                 disabled={isSubmitting}
               >
@@ -965,7 +846,8 @@ export function EjerciciosLibraryTab({
               <Button
                 type="submit"
                 onClick={() => handleSaveEjercicio()}
-                disabled={!nombre.trim() || isSubmitting}
+                disabled={!nombre.trim()}
+                loading={isSubmitting}
                 data-testid="btn-guardar-ejercicio"
               >
                 {isSubmitting ? "Guardando..." : "Guardar ejercicio"}
@@ -977,7 +859,7 @@ export function EjerciciosLibraryTab({
 
       {/* Diálogo de Confirmación para Eliminar Ejercicio */}
       <Dialog open={deleteDialogOpen} onOpenChange={handleDeleteDialogOpenChange}>
-        <DialogContent className="max-w-md" data-testid="modal-confirmar-eliminar-ejercicio">
+        <DialogContent layout="sections" size="sm" data-testid="modal-confirmar-eliminar-ejercicio">
           <DialogHeader>
             <DialogTitle data-testid="dialog-eliminar-title">
               ¿Eliminar ejercicio del catálogo?
@@ -987,47 +869,37 @@ export function EjerciciosLibraryTab({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="py-2">
+          <DialogBody className="space-y-2">
             {deletingEnUsoCount > 0 ? (
-              <div
-                role="alert"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/15 p-3 text-xs text-amber-300 space-y-1"
+              <Alert
+                variant="warning"
+                icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
                 data-testid="alerta-ejercicio-en-uso"
               >
-                <div className="flex items-center gap-1.5 font-bold text-amber-200">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-                  <span>Ejercicio en uso ({deletingEnUsoCount} {deletingEnUsoCount === 1 ? "instancia" : "instancias"} en rutinas)</span>
-                </div>
-                <p>
+                <AlertTitle>
+                  Ejercicio en uso ({deletingEnUsoCount} {deletingEnUsoCount === 1 ? "instancia" : "instancias"} en rutinas)
+                </AlertTitle>
+                <AlertDescription>
                   No se puede eliminar este ejercicio porque forma parte de planes de entrenamiento configurados. Desvinculalo primero de las rutinas antes de removerlo del catálogo maestro.
-                </p>
-              </div>
+                </AlertDescription>
+              </Alert>
             ) : (
-              <p className="text-xs text-muted-foreground">
+              <p className="s-t-body text-muted-foreground">
                 Esta acción eliminará permanentemente el ejercicio del catálogo maestro.
               </p>
             )}
             {deleteError && (
-              <p
-                role="alert"
-                className="mt-2 text-xs text-destructive font-medium"
-                data-testid="ejercicios-delete-error"
-              >
+              <Alert variant="destructive" data-testid="ejercicios-delete-error">
                 {deleteError}
-              </p>
+              </Alert>
             )}
-          </div>
+          </DialogBody>
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleDeleteDialogOpenChange(false)}
-            >
+            <Button variant="secondary" onClick={() => handleDeleteDialogOpenChange(false)}>
               Cancelar
             </Button>
             <Button
-              type="button"
               variant="destructive"
               disabled={deletingEnUsoCount > 0}
               onClick={handleConfirmarEliminar}
@@ -1044,39 +916,31 @@ export function EjerciciosLibraryTab({
         open={Boolean(videoPreviewEjercicio)}
         onOpenChange={(open) => !open && setVideoPreviewEjercicio(null)}
       >
-        <DialogContent className="max-w-lg p-4" data-testid="modal-video-preview">
-          <DialogHeader className="mb-2">
-            <DialogTitle className="text-sm font-semibold">
-              {videoPreviewEjercicio?.nombre}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Vista previa del video técnico
-            </DialogDescription>
+        <DialogContent layout="sections" data-testid="modal-video-preview">
+          <DialogHeader>
+            <DialogTitle>{videoPreviewEjercicio?.nombre}</DialogTitle>
+            <DialogDescription>Vista previa del video técnico</DialogDescription>
           </DialogHeader>
 
-          {videoPreviewEjercicio && getYouTubeEmbedUrl(videoPreviewEjercicio.url_video) ? (
-            <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
-              <iframe
-                src={getYouTubeEmbedUrl(videoPreviewEjercicio.url_video)!}
-                title={`Video de técnica para ${videoPreviewEjercicio.nombre}`}
-                className="h-full w-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                data-testid="youtube-preview-iframe"
-              />
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground py-4 text-center">
-              No hay una URL válida de YouTube para este ejercicio.
-            </p>
-          )}
+          <DialogBody>
+            {videoPreviewEjercicio && getYouTubeEmbedUrl(videoPreviewEjercicio.url_video) ? (
+              <VideoFrame>
+                <iframe
+                  src={getYouTubeEmbedUrl(videoPreviewEjercicio.url_video)!}
+                  title={`Video de técnica para ${videoPreviewEjercicio.nombre}`}
+                  className="h-full w-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  data-testid="youtube-preview-iframe"
+                />
+              </VideoFrame>
+            ) : (
+              <VideoFrame empty emptyText="No hay una URL válida de YouTube para este ejercicio." />
+            )}
+          </DialogBody>
 
-          <DialogFooter className="mt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setVideoPreviewEjercicio(null)}
-            >
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setVideoPreviewEjercicio(null)}>
               Cerrar
             </Button>
           </DialogFooter>

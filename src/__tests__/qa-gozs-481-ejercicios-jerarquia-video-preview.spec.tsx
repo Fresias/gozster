@@ -88,8 +88,8 @@ describe("GOZS-481: Jerarquía Visual en Biblioteca de Ejercicios", () => {
     const titleBanca = getByTestId("ejercicio-nombre-ej-banca");
     expect(titleBanca.textContent).toBe("Press de Banca Plano con Barra");
     // Jerarquía visual primaria dominante
-    expect(titleBanca.className).toContain("text-base");
-    expect(titleBanca.className).toContain("font-bold");
+    // Studio v3 (T2): título de tarjeta = s-t-bs (16/22, 600), en tinta.
+    expect(titleBanca.className).toContain("s-t-bs");
     expect(titleBanca.className).toContain("text-foreground");
 
     // Metadatos musculares atenuados

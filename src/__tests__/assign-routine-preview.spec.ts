@@ -235,8 +235,9 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
       expect(html).toContain('aria-modal="true"');
       expect(html).toContain('aria-labelledby="assign-routine-preview-title"');
 
-      // Botón Continuar con min-h-11 (44px)
-      expect(html).toContain("min-h-11");
+      // Studio v3 (K9, K1): ventana del sistema con tamaño por propiedad; el alto táctil lo da el botón.
+      expect(html).toContain("s-dialogo--grande");
+      expect(html).toContain("s-btn");
     });
   });
 

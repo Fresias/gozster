@@ -5,6 +5,7 @@ import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
 import { CONSENT_VERSION, type ConsentimientoDatosPendiente, esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
 import { calculateEpley1RM } from "@/lib/strength-metrics";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { getStorageUser } from "@/lib/user-storage";
 import type { AlumnoCuestionarioInicial } from "@/types/database.types";
 import { useOfflineQueueStore } from "../use-offline-queue";
@@ -90,12 +91,7 @@ export const crearSlicePerfil = (set: AthleteSet, get: AthleteGet) =>
 
           let uid = userIdOverride ?? getStorageUser();
           if (!uid && typeof supabase?.auth?.getUser === "function") {
-            try {
-              const { data } = await supabase.auth.getUser();
-              uid = data?.user?.id ?? null;
-            } catch {
-              uid = null;
-            }
+            uid = (await obtenerIdentidadAlumno(supabase)).userId;
           }
 
           if (!uid || !esUuid(uid)) {
