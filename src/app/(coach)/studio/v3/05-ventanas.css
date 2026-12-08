@@ -85,6 +85,12 @@
 }
 .theme-studio[data-v3] .s-panel--ancho { width: min(560px, 100vw); }
 .theme-studio[data-v3] .s-velo[data-saliendo] .s-panel { animation: s-panel-sale var(--s-mo-sale) forwards; }
+/* K10 acoplado sin velo (`Sheet modal={false}`, chat de L10): la página de atrás sigue usable */
+.theme-studio[data-v3] .s-velo--sin,
+.theme-studio[data-v3] .s-velo--sin[data-saliendo] { background: transparent; pointer-events: none; animation: none; }
+.theme-studio[data-v3] .s-velo--sin > .s-panel { pointer-events: auto; }
+/* K10 con cabecera, cuerpo y pie propios (`Sheet layout="sections"`): el panel no se desplaza entero */
+.theme-studio[data-v3] .s-panel--secciones { padding: 0; overflow: hidden; }
 
 /* ───────── Bajo 768: diálogo y panel pasan a hoja inferior (R2) ───────── */
 @media (max-width: 767px) {
@@ -113,6 +119,9 @@
     width: 32px; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--s-plata);
   }
   .theme-studio[data-v3] .s-dialogo--completa::before { display: none; }
+  /* El panel con secciones ocupa la pantalla entera (cabecera, lista y redacción fijas) */
+  .theme-studio[data-v3] .s-panel--secciones { height: 100dvh; max-height: none; border-radius: 0; }
+  .theme-studio[data-v3] .s-panel--secciones::before { display: none; }
 }
 
 /* ───────── K11 Menú y popover (M2) ───────── */
@@ -187,7 +196,7 @@
 }
 .theme-studio[data-v3] .s-dialogo__titulo { font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; letter-spacing: -0.01em; color: var(--s-fg); }
 .theme-studio[data-v3] .s-dialogo__cab--col { flex-direction: column; justify-content: flex-start; gap: 0; padding-right: 56px; }
-.theme-studio[data-v3] .s-dialogo > .s-dialogo__cerrar { position: absolute; top: 12px; right: 12px; z-index: 1; }
+.theme-studio[data-v3] .s-dialogo .s-dialogo__cerrar { position: absolute; top: 12px; right: 12px; z-index: 1; }
 .theme-studio[data-v3] .s-panel .s-panel__cerrar { position: absolute; top: 0; right: 0; z-index: 1; }
 /* Menú centrado sobre su disparador (`-translate-x-1/2`): entra y sale solo con opacidad, para no pisar esa traslación */
 .theme-studio[data-v3] .s-menu[data-alinea="center"] { animation-name: s-fade; }

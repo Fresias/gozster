@@ -27,15 +27,6 @@
     "emojiOCaracter": 4,
     "controlAMano": 6
   },
-  "src/components/coach/chat-fab.tsx": {
-    "paletaFija": 13,
-    "tokenConOpacidad": 20,
-    "textoArbitrario": 35,
-    "emojiOCaracter": 4,
-    "controlAMano": 12,
-    "claseSinEstilo": 2,
-    "sombraFueraDeEscala": 4
-  },
   "src/components/coach/clases-hoy-atajos-chat.tsx": {
     "textoArbitrario": 7,
     "controlAMano": 1
@@ -67,19 +58,6 @@
     "controlAMano": 1,
     "ventanaAMano": 1,
     "sombraFueraDeEscala": 2
-  },
-  "src/components/coach/invite-student-modal.tsx": {
-    "paletaFija": 19,
-    "blancoNegro": 4,
-    "colorLiteral": 2,
-    "darkDeColor": 3,
-    "tokenConOpacidad": 23,
-    "textoArbitrario": 21,
-    "cursiva": 1,
-    "controlAMano": 16,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 11,
-    "sombraFueraDeEscala": 1
   },
   "src/components/coach/para-revisar-hoy.tsx": {
     "paletaFija": 9,
@@ -173,19 +151,6 @@
     "textoArbitrario": 6,
     "emojiOCaracter": 2,
     "controlAMano": 1
-  },
-  "src/components/coach/whatsapp-template-modal.tsx": {
-    "paletaFija": 21,
-    "blancoNegro": 1,
-    "darkDeColor": 4,
-    "tokenConOpacidad": 8,
-    "textoArbitrario": 1,
-    "fontBlack": 1,
-    "emojiOCaracter": 7,
-    "controlAMano": 1,
-    "ventanaAMano": 1,
-    "claseSinEstilo": 4,
-    "sombraFueraDeEscala": 1
   },
   "src/components/ui/alert.tsx": {
     "tokenConOpacidad": 1
