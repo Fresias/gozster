@@ -326,7 +326,7 @@ export function IslaMetricas1RM({
     };
   }, [historialCargas]);
 
-  const [formulasOpen, setFormulasOpen] = React.useState(true);
+  const [formulasOpen, setFormulasOpen] = React.useState(false);
   const esAdvertenciaProgresion = total > 0 && enProgresion < total;
   const hay1RM = maxEpley > 0;
   const fmtKg = (n: number) => `${String(Math.round(n * 10) / 10).replace(".", ",")} kg`;
@@ -422,11 +422,11 @@ export function IslaMetricas1RM({
               onOpenChange={setFormulasOpen}
               title={<span className="s-t-sec text-muted-foreground">Fórmula Epley · ver detalle</span>}
             >
-              <div className="s-bloque w-full max-w-[280px] space-y-2 text-foreground">
+              <div className="s-bloque w-full max-w-[340px] space-y-2 text-foreground">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <p className="s-t-strong m-0">Fórmula de Epley · {hay1RM ? fmtKg(maxEpley) : "—"}</p>
-                    <p className="s-t-code m-0 text-muted-foreground">1RM = Peso × (1 + Reps / 30)</p>
+                    <p className="s-t-code m-0 whitespace-nowrap text-muted-foreground">1RM = Peso × (1 + Reps / 30)</p>
                   </div>
                   <Tooltip open={tooltipOpen}>
                     <TooltipTrigger asChild>
@@ -470,17 +470,32 @@ export function IslaMetricas1RM({
             </Collapsible>
 
             {serie1RM.length >= 2 && (
-              <div className="mt-2 max-w-[240px] text-foreground">
-                <SparklineSvg
-                  data={serie1RM}
-                  label={`1RM Epley por sesión · ${ejercicioLider}`}
-                  testId="sparkline-1rm-sesiones"
-                />
+              <div className="mt-2 max-w-[280px] text-foreground" data-testid="grafico-1rm-sesiones">
+                <div className="flex items-stretch gap-2">
+                  <div
+                    className="s-t-sec flex flex-col justify-between tabular-nums text-subtle-foreground"
+                    aria-hidden="true"
+                    data-testid="eje-y-1rm"
+                  >
+                    <span>{fmtKg(Math.max(...serie1RM))}</span>
+                    <span>{fmtKg(Math.min(...serie1RM))}</span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <SparklineSvg
+                      data={serie1RM}
+                      label={`1RM Epley por sesión · ${ejercicioLider}`}
+                      testId="sparkline-1rm-sesiones"
+                    />
+                  </div>
+                </div>
+                <p className="s-t-sec m-0 mt-1 text-right text-subtle-foreground" data-testid="eje-x-1rm">
+                  Sesiones (últimas {serie1RM.length})
+                </p>
               </div>
             )}
 
             {pesoCorporalActual ? (
-              <p data-testid="evolucion-peso-corporal" className="s-t-sec m-0 mt-1 tabular-nums text-muted-foreground">
+              <p data-testid="evolucion-peso-corporal" className="s-t-sec m-0 mt-3 tabular-nums text-muted-foreground">
                 Peso corporal · {fmtKg(pesoCorporalActual)}
               </p>
             ) : null}
