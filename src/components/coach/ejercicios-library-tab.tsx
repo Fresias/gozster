@@ -156,7 +156,7 @@ export function EjerciciosLibraryTab({
     }
   };
 
-  // Sincronizar trigger externo para 'Nuevo Ejercicio'
+  // Sincronizar trigger externo para 'Nuevo ejercicio'
   React.useEffect(() => {
     if (isNuevoOpen) {
       handleOpenCreate();
@@ -407,7 +407,7 @@ export function EjerciciosLibraryTab({
             />
             <Button className="shrink-0" onClick={handleOpenCreate} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              Nuevo Ejercicio
+              Nuevo ejercicio
             </Button>
           </div>
         </div>
@@ -463,7 +463,7 @@ export function EjerciciosLibraryTab({
               )}
               <Button size="sm" onClick={handleOpenCreate} data-testid="btn-crear-primer-ejercicio">
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                Nuevo Ejercicio
+                Nuevo ejercicio
               </Button>
             </div>
           }
@@ -726,13 +726,13 @@ export function EjerciciosLibraryTab({
         </div>
       )}
 
-      {/* Diálogo Accesible para Crear o Editar Ejercicio */}
+      {/* Diálogo Accesible para Crear o Editar ejercicio */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent layout="sections" data-testid="dialog-ejercicio">
           <form onSubmit={handleSaveEjercicio} className="contents">
             <DialogHeader>
               <DialogTitle data-testid="dialog-ejercicio-title">
-                {editingEjercicio ? "Editar Ejercicio" : "Nuevo Ejercicio"}
+                {editingEjercicio ? "Editar ejercicio" : "Nuevo ejercicio"}
               </DialogTitle>
               <DialogDescription>
                 Completá los datos del ejercicio para el catálogo maestro de rutinas.

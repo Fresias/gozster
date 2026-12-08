@@ -332,7 +332,7 @@ export function BusinessKpiStrip({
                     : `${sube ? "sube" : "baja"} ${Math.abs(variacion)}% vs ${kpis.ingresos_mes_anterior_label}`}
                 </span>
               )}
-              <span className="sr-only">Ver flujo Sankey</span>
+              <span className="sr-only">Ver flujo de ingresos</span>
             </div>
 
             {visibles.length > 0 && (

@@ -1141,7 +1141,7 @@ export function InviteStudentModal({
                       </Field>
 
                       {/* Sexo Biológico y Peso Corporal Aproximado */}
-                      <Field label="Sexo Biológico" htmlFor="alta-sexo" required>
+                      <Field label="Sexo biológico" htmlFor="alta-sexo" required>
                         <Select
                           id="alta-sexo"
                           name="sexo"
