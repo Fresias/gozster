@@ -952,10 +952,10 @@ export function RutinasLibrary({
                 </div>
 
                 {/* Filtros: Búsqueda y Chips de Objetivos */}
-                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-center">
                   {/* Buscador reactivo */}
                   <SearchInput
-                    className="w-full md:w-80"
+                    className="w-full md:w-72"
                     type="search"
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
@@ -966,7 +966,7 @@ export function RutinasLibrary({
                   />
 
                   {/* Filtro por objetivo (objetivo Rutinas.html: selector "Todos los objetivos") */}
-                  <div data-testid="rutinas-tags-filter">
+                  <div className="shrink-0" data-testid="rutinas-tags-filter">
                     <Select
                       value={selectedTag || "Todos"}
                       onChange={(e) => setSelectedTag(e.target.value)}
