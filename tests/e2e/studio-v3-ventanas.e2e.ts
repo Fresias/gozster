@@ -113,3 +113,21 @@ test.describe("@multi-viewport Studio v3 · ventanas", () => {
     await expect(menu).toBeHidden();
   });
 });
+
+test.describe("Studio v3 · Alta de alumno (GOZS-1289)", () => {
+  test("Escape cierra la ventana desde un campo y desde la X, y el foco vuelve al disparador", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    const disparador = page.getByTestId("open-invite-student-btn");
+    const ventana = page.getByTestId("alta-alumno-dialog");
+
+    for (const foco of [page.getByLabel(/email/i).first(), page.getByRole("button", { name: "Cerrar alta de alumno" })]) {
+      await disparador.click();
+      await expect(ventana).toBeVisible();
+      await foco.focus();
+      await page.keyboard.press("Escape");
+      await expect(ventana).toBeHidden();
+      await expect(disparador).toBeFocused();
+    }
+  });
+});
