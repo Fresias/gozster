@@ -1,10 +1,10 @@
 {
   "candidate_id": "c1-base-merge-approvals",
-  "probe_branch": "probe/c1-base-merge-approvals-mxekggwo",
+  "probe_branch": "probe/c1-base-merge-approvals-mxen5388",
   "probe_cmd": "npx vitest run harness-kit/tests/merge-check-base-merge.spec.ts harness-kit/tests/merge-check-risk.spec.ts harness-kit/tests/merge-check-freeze.spec.ts harness-kit/tests/merge-check-gh-buffer.spec.ts",
   "passed": true,
   "exit_code": 0,
-  "duration_ms": 4473,
+  "duration_ms": 3573,
   "tests": {
     "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER openLedgerWindow: abierta entre after.start y start + durationDays, sin closed_at": "passed",
     "harness-kit/tests/merge-check-freeze.spec.ts::GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER GIVEN ventana abierta WHEN la PR toca harness-kit/ sin harness-exception THEN falla con freeze": "passed",
@@ -20,6 +20,9 @@
     "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa: un commit normal después de A no arrastra las aprobaciones": "passed",
     "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa: un merge de develop con código nuevo en un componente no arrastra las aprobaciones": "passed",
     "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa: un merge cuyo segundo padre no está en la base no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa QA r1: git merge -s ours develop que revierte un fix de la base no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa QA r1: merge de un commit viejo de la base que revierte un fix no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base un merge que vuelve un cambio del PR al contenido de la base conserva las aprobaciones (no agrega nada sin revisar)": "passed",
     "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base CHANGES_REQUESTED o DISMISSED después de A anulan la aprobación, igual que hoy": "passed",
     "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base fail-closed: si un dato es desconocido o falla, solo cuenta el head": "passed",
     "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base githubApprovalGit: padres del PR y compare de GitHub (tope de 300 archivos = desconocido)": "passed",
@@ -42,17 +45,23 @@
   "target_components": [
     "scripts"
   ],
-  "timestamp": "2026-12-08T10:38:40.338Z",
-  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/merge-check-risk.spec.ts (9 tests) 10ms\n ✓  unit  harness-kit/tests/merge-check-base-merge.spec.ts (9 tests) 11ms\n ✓  unit  harness-kit/tests/merge-check-gh-buffer.spec.ts (6 tests) 195ms\n ✓  harness  harness-kit/tests/merge-check-freeze.spec.ts (8 tests) 333ms\n   ✓ GOZS-1138: congelamiento del arnés durante una ventana abierta del LEDGER > CLI: el merge-check lee el LEDGER de la base y bloquea con freeze  325ms\n\n Test Files  4 passed (4)\n      Tests  32 passed (32)\n   Start at  07:38:39\n   Duration  889ms (transform 215ms, setup 0ms, collect 488ms, tests 548ms, environment 1ms, prepare 488ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-base-merge-approvals-mxekgi0h.json\n",
-  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/merge-check-base-merge.spec.ts harness-kit/tests/merge-check-risk.spec.ts harness-kit/tests/merge-check-freeze.spec.ts harness-kit/tests/merge-check-gh-buffer.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-base-merge-approvals-mxekgi0h.json\n",
+  "timestamp": "2026-12-08T11:53:46.963Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/merge-check-risk.spec.ts (9 tests) 7ms\n ✓  unit  harness-kit/tests/merge-check-base-merge.spec.ts (12 tests) 8ms\n ✓  unit  harness-kit/tests/merge-check-gh-buffer.spec.ts (6 tests) 120ms\n ✓  harness  harness-kit/tests/merge-check-freeze.spec.ts (8 tests) 147ms\n\n Test Files  4 passed (4)\n      Tests  35 passed (35)\n   Start at  08:53:46\n   Duration  612ms (transform 198ms, setup 0ms, collect 456ms, tests 281ms, environment 0ms, prepare 453ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-base-merge-approvals-mxen541j.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/merge-check-base-merge.spec.ts harness-kit/tests/merge-check-risk.spec.ts harness-kit/tests/merge-check-freeze.spec.ts harness-kit/tests/merge-check-gh-buffer.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-base-merge-approvals-mxen541j.json\n",
   "files_touched": [
     "harness-kit/core/scripts/harness-merge-check.mjs",
     "harness-kit/tests/merge-check-base-merge.spec.ts",
+    "harness/experience/GOZS-1271.jsonl",
+    "harness/experience/probes/GOZS-1271/baseline.json",
+    "harness/experience/probes/GOZS-1271/c1-base-merge-approvals.json",
     "harness/project.json"
   ],
   "in_scope_files": [
     "harness-kit/core/scripts/harness-merge-check.mjs",
     "harness-kit/tests/merge-check-base-merge.spec.ts",
+    "harness/experience/GOZS-1271.jsonl",
+    "harness/experience/probes/GOZS-1271/baseline.json",
+    "harness/experience/probes/GOZS-1271/c1-base-merge-approvals.json",
     "harness/project.json"
   ],
   "out_of_scope_files": [],
