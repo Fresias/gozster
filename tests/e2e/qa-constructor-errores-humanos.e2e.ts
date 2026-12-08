@@ -233,7 +233,7 @@ const irABiblioteca = async (page: Page) => {
 const items = (page: Page) => page.getByTestId("rutina-item");
 const nombrePlan = (page: Page) => builder(page).locator("label:has-text('Nombre de la Rutina') + input");
 const comentariosPlan = (page: Page) => builder(page).locator("label:has-text('Comentarios Globales') + input");
-const errorVisible = (page: Page) => builder(page).locator("p.text-destructive");
+const errorVisible = (page: Page) => builder(page).getByTestId("save-routine-error");
 const btnGuardar = (page: Page) => builder(page).getByTestId("save-routine-to-supabase-btn");
 const campo = (page: Page, testid: string, i = 0) => builder(page).getByTestId(testid).nth(i);
 
@@ -259,6 +259,8 @@ async function agregarEjercicio(page: Page, nombre: string, tap = false) {
   const agregarBtn = page.locator("div.s-fila", { has: page.getByText(nombre, { exact: true }) }).first().getByRole("button", { name: "Agregar", exact: true });
   await (tap ? agregarBtn.tap() : agregarBtn.click());
   await expect(tarjetas(page).last()).toHaveText(nombre);
+  // La ventana del catálogo se cierra con salida animada: hasta que se desmonta sigue siendo modal.
+  await expect(page.getByRole("dialog", { name: /Catálogo Maestro/ })).toBeHidden();
 }
 
 async function cargar(page: Page, i: number, v: { series?: string; reps?: string; descanso?: string; rpe?: string; notas?: string }) {
@@ -391,7 +393,7 @@ test.describe("GOZS-307: QA humano — errores humanos, inputs absurdos, red y m
 
     await tipear(nombrePlan(page), "Faltantes QA");
     await tipear(builder(page).getByTestId("day-name-input"), "");
-    await builder(page).getByRole("button", { name: "+ Agregar Día" }).click();
+    await builder(page).getByTestId("add-day-btn").click();
     await expect(builder(page).getByTestId("day-name-input")).toHaveValue("Día 2");
     const r = await guardar(page);
     const p = ctx.db.planes_entrenamiento[0];

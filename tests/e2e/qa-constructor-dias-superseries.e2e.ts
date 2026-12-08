@@ -11,7 +11,7 @@ import {
 
 const tabsDias = (page: Page) => builder(page).getByRole("button", { name: /\(\d+\)$/ });
 const botonSs = (page: Page, dia: Dia, nombre: string) =>
-  tarjeta(page, indice(dia, nombre)).getByRole("button", { name: /^(\+ Superserie|✓ Superserie A|Cerrar circuito)$/ });
+  tarjeta(page, indice(dia, nombre)).locator('[data-testid^="superserie-toggle-"]');
 const etiqueta = (page: Page, dia: Dia, nombre: string) => etiquetaSs(page, indice(dia, nombre));
 const ej = (dia: Dia, nombre: string) => dia.ejercicios[indice(dia, nombre)]!;
 
@@ -22,7 +22,7 @@ const gruposPartidos = (claves: (string | number | null | undefined)[]) =>
 
 /** "+ Superserie" sobre un ejercicio suelto abre un circuito nuevo: lo que se agregue del catálogo entra en él. */
 async function abrirCircuito(page: Page, dia: Dia, nombre: string, clave: string) {
-  await expect(botonSs(page, dia, nombre)).toHaveText("+ Superserie");
+  await expect(botonSs(page, dia, nombre)).toHaveText("Superserie");
   await botonSs(page, dia, nombre).click();
   ej(dia, nombre).ss = clave;
   await expect(botonSs(page, dia, nombre)).toHaveText("Cerrar circuito");
@@ -36,7 +36,7 @@ async function agregarAlCircuito(page: Page, dia: Dia, x: Ej, cabeza: string) {
 
 async function cerrarCircuito(page: Page, dia: Dia, nombre: string) {
   await botonSs(page, dia, nombre).click();
-  await expect(botonSs(page, dia, nombre)).toHaveText("✓ Superserie A");
+  await expect(botonSs(page, dia, nombre)).toHaveText("Superserie A");
   await expect(builder(page).getByRole("button", { name: "Cerrar circuito" })).toHaveCount(0);
 }
 
@@ -47,10 +47,10 @@ async function soltar(page: Page, dia: Dia, nombre: string) {
     await btn.click();
     await expect(btn).not.toHaveText("Cerrar circuito");
   }
-  if ((await btn.textContent())?.trim() !== "+ Superserie") {
+  if ((await btn.textContent())?.trim() !== "Superserie") {
     await btn.click();
   }
-  await expect(btn).toHaveText("+ Superserie");
+  await expect(btn).toHaveText("Superserie");
   expect(await etiqueta(page, dia, nombre), `${nombre} vuelve a ser un ejercicio suelto`).toBeNull();
   delete ej(dia, nombre).ss;
 }
@@ -119,7 +119,7 @@ async function recorrido(page: Page, info: TestInfo) {
 
   // 2. Días: agrega uno, lo renombra con tildes y emoji y lo llena; agrega otro que queda vacío; renombra el Día 2.
   await expect(m.getByRole("button", { name: /duplicar/i }), "no existe 'duplicar día' (no se prueba)").toHaveCount(0);
-  await m.getByRole("button", { name: "+ Agregar Día" }).click();
+  await m.getByTestId("add-day-btn").click();
   const d5: Dia = { nombre: "Día 5", ejercicios: [] };
   rutina.push(d5);
   await expect(m.getByTestId("day-name-input")).toHaveValue("Día 5");
@@ -127,7 +127,7 @@ async function recorrido(page: Page, info: TestInfo) {
   await tipear(m.getByTestId("day-name-input"), d5.nombre);
   await agregar(page, d5, e("Curl de Bíceps", "3", "10/12", "60", "8", "Codos pegados al torso"));
   await agregar(page, d5, e("Hip Thrust", "4", "8/12", "120", "8.5", "Pausa arriba"));
-  await m.getByRole("button", { name: "+ Agregar Día" }).click();
+  await m.getByTestId("add-day-btn").click();
   const d6: Dia = { nombre: "Día 6: Movilidad (opcional) ñandú", ejercicios: [] };
   rutina.push(d6);
   await tipear(m.getByTestId("day-name-input"), d6.nombre);
