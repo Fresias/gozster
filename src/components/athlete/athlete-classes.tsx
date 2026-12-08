@@ -329,7 +329,7 @@ export function AthleteClasses() {
             <button
               type="button"
               className="a-btn"
-              onClick={() => void cargarClasesAlumno()}
+              onClick={() => void cargarClasesAlumno({ forzar: true })}
               disabled={cargando}
               data-testid="clases-reintentar"
             >
