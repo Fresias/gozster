@@ -65,30 +65,40 @@ export function countApprovals(reviews, owner, head = null) {
 
 /**
  * GOZS-1271: commits whose reviews still count on `head`. Walks back by first parent while every step is a
- * merge of the base branch: two parents, the second reachable from the base, and no file that differs from both
- * parents (what the merge wrote itself) outside `allowed`. The first commit that is not such a merge stops the walk.
- * `git` answers the facts: parents(sha) → [sha], isBaseAncestor(sha) → bool, changed(from, to) → [path] | null
- * (null = unknown, e.g. truncated). Any doubt or error stops the walk (fail-closed: only `head` counts).
+ * merge of the base branch (two parents, the second reachable from the base); a non-merge stops the walk.
+ * A commit A on that chain keeps its reviews only if the PR's net patch did not change since A: every file in
+ * patch(head) (head vs its merge-base with the base) is in `allowed`, or was in patch(A) with the same blob and
+ * the base did not touch it between both merge-bases. So a merge can neither add code nor revert base fixes
+ * (`-s ours`, merging an old base commit) without a new review; dropping a PR change back to base content is allowed.
+ * `git` answers the facts: parents(sha) → [sha], isBaseAncestor(sha) → bool,
+ * patch(sha) → { mergeBase, files: { path: blob | "removed" } } | null, changed(from, to) → [path] | null.
+ * null = unknown (e.g. truncated). Any doubt or error drops the commit (fail-closed: `head` always counts).
  */
 export function approvalHeads(head, git, allowed = []) {
   const heads = [head];
   if (!head || !git) return heads;
-  const ok = new Set(allowed.map((p) => String(p).replace(/\\/g, "/")));
-  let sha = head;
+  const norm = (p) => String(p).replace(/\\/g, "/");
+  const ok = new Set(allowed.map(norm));
   try {
+    const chain = [];
+    let sha = head;
     for (let i = 0; i < 50; i++) {
       const parents = git.parents(sha) || [];
-      if (parents.length !== 2) break;
-      const [p1, p2] = parents;
-      if (!git.isBaseAncestor(p2)) break;
-      const fromP1 = git.changed(p1, sha);
-      const fromP2 = git.changed(p2, sha);
-      if (!Array.isArray(fromP1) || !Array.isArray(fromP2)) break;
-      const fromBase = new Set(fromP2.map((p) => String(p).replace(/\\/g, "/")));
-      const own = fromP1.map((p) => String(p).replace(/\\/g, "/")).filter((p) => fromBase.has(p));
-      if (own.some((p) => !ok.has(p))) break;
-      heads.push(p1);
-      sha = p1;
+      if (parents.length !== 2 || !git.isBaseAncestor(parents[1])) break;
+      chain.push((sha = parents[0]));
+    }
+    if (chain.length === 0) return heads;
+    const ph = git.patch(head);
+    if (!ph) return heads;
+    for (const a of chain) {
+      const pa = git.patch(a);
+      if (!pa) continue;
+      const baseMoved = pa.mergeBase === ph.mergeBase ? [] : git.changed(pa.mergeBase, ph.mergeBase);
+      if (!Array.isArray(baseMoved)) continue;
+      const moved = new Set(baseMoved.map(norm));
+      const approved = new Map(Object.entries(pa.files).map(([f, b]) => [norm(f), b]));
+      const same = Object.entries(ph.files).every(([f, b]) => ok.has(norm(f)) || (approved.get(norm(f)) === b && !moved.has(norm(f))));
+      if (same) heads.push(a);
     }
   } catch {}
   return heads;
@@ -99,12 +109,26 @@ export function githubApprovalGit(runGh, pr) {
   const commits = parseJsonArrays(runGh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${pr.number}/commits?per_page=100`]));
   const parents = new Map(commits.map((c) => [c.sha, (c.parents || []).map((p) => p.sha)]));
   const compare = (a, b) => JSON.parse(runGh(["api", `repos/{owner}/{repo}/compare/${a}...${b}`]));
+  const files = (c) => (Array.isArray(c.files) && c.files.length < 300 ? c.files : null);
   return {
     parents: (sha) => parents.get(sha) || [],
     isBaseAncestor: (sha) => ["identical", "ahead"].includes(compare(sha, pr.baseRefName).status),
+    patch: (sha) => {
+      const c = compare(pr.baseRefName, sha);
+      const list = files(c);
+      const mergeBase = c.merge_base_commit?.sha;
+      if (!list || !mergeBase) return null;
+      const out = {};
+      for (const f of list) {
+        out[f.filename] = f.status === "removed" ? "removed" : f.sha;
+        if (f.previous_filename) out[f.previous_filename] = "removed";
+      }
+      return { mergeBase, files: out };
+    },
     changed: (a, b) => {
-      const files = compare(a, b).files;
-      return Array.isArray(files) && files.length < 300 ? files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) : null;
+      const c = compare(a, b);
+      const list = files(c);
+      return list && ["identical", "ahead"].includes(c.status) ? list.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)) : null;
     },
   };
 }

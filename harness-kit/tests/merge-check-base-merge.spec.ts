@@ -18,8 +18,23 @@ const diff = (a: string, b: string) => {
   const [ta, tb] = [commits[a]!.tree, commits[b]!.tree];
   return [...new Set([...Object.keys(ta), ...Object.keys(tb)])].filter((f) => ta[f] !== tb[f]);
 };
+// La base es lineal: baseOrder guarda sus commits en orden; merge-base = el último commit de la base alcanzable.
 const baseShas = new Set<string>();
-const git = { parents: (s: string) => commits[s]?.parents ?? [], isBaseAncestor: (s: string) => baseShas.has(s), changed: diff };
+const baseOrder: string[] = [];
+const ancestors = (sha: string, seen = new Set<string>()): Set<string> => {
+  if (seen.has(sha)) return seen;
+  seen.add(sha);
+  for (const p of commits[sha]?.parents ?? []) ancestors(p, seen);
+  return seen;
+};
+const patch = (sha: string) => {
+  const anc = ancestors(sha);
+  const mergeBase = [...baseOrder].reverse().find((b) => anc.has(b))!;
+  const tree = commits[sha]!.tree;
+  return { mergeBase, files: Object.fromEntries(diff(mergeBase, sha).map((f) => [f, tree[f] ?? "removed"])) };
+};
+const git = { parents: (s: string) => commits[s]?.parents ?? [], isBaseAncestor: (s: string) => baseShas.has(s), changed: diff, patch };
+const base = (...shas: string[]) => shas.forEach((s) => (baseShas.add(s), baseOrder.push(s)));
 
 const DEUDA = "src/__tests__/fixtures/studio-v3-deuda-base.json";
 const LOTES = "src/__tests__/helpers/studio-v3-deuda.ts";
@@ -29,7 +44,7 @@ const OTRO = "src/components/coach/otro.tsx";
 // develop: D0 → D1 (otro lote entra: cambia OTRO, la deuda y LOTES_LISTOS)
 const D0 = commit("d0", [], { [COMP]: "v0", [OTRO]: "o0", [DEUDA]: "b0", [LOTES]: "l0" });
 const D1 = commit("d1", [D0], { [COMP]: "v0", [OTRO]: "o1", [DEUDA]: "b1", [LOTES]: "l1" });
-baseShas.add(D0).add(D1);
+base(D0, D1);
 // PR: A cambia el componente, la deuda y LOTES_LISTOS (aprobado sobre A)
 const A = commit("a", [D0], { [COMP]: "v1", [OTRO]: "o0", [DEUDA]: "bA", [LOTES]: "lA" });
 // B: merge limpio de develop (sin diff propio: el componente queda como en A y OTRO como en develop)
@@ -45,6 +60,20 @@ const X = commit("x", [D0], { [COMP]: "v0", [OTRO]: "ox", [DEUDA]: "b0", [LOTES]
 const B4 = commit("b4", [A, X], { [COMP]: "v1", [OTRO]: "ox", [DEUDA]: "bA", [LOTES]: "lA" });
 // B5: merge limpio de develop encima de C (el commit normal corta la cadena)
 const B5 = commit("b5", [C, D1], { [COMP]: "v2", [OTRO]: "o1", [DEUDA]: "b1", [LOTES]: "l1" });
+
+// QA ronda 1/2: merges que revierten un fix de la base (RLS) que A no tocó.
+const RLS = "supabase/migrations/20261210000000_rls.sql";
+const E0 = commit("e0", [], { [COMP]: "v0", [RLS]: "sin-politica" });
+const E1 = commit("e1", [E0], { [COMP]: "v0", [RLS]: "con-politica" });
+base(E0, E1);
+const AE = commit("ae", [E0], { [COMP]: "v1", [RLS]: "sin-politica" });
+// M: git merge -s ours develop (se queda con la versión de AE en un archivo que AE no tocó)
+const M = commit("m", [AE, E1], { [COMP]: "v1", [RLS]: "sin-politica" });
+// A2: merge limpio de develop; M2: merge de un commit viejo de la base que vuelve a la versión de E0
+const A2 = commit("a2", [AE, E1], { [COMP]: "v1", [RLS]: "con-politica" });
+const M2 = commit("m2", [A2, E0], { [COMP]: "v1", [RLS]: "sin-politica" });
+// R: merge de develop que descarta el cambio del PR (vuelve a contenido de la base): no agrega nada sin revisar
+const R = commit("r", [A, D1], { [COMP]: "v0", [OTRO]: "o1", [DEUDA]: "b1", [LOTES]: "l1" });
 
 const qa = (commit_id: string, body = "APPROVED - suite en verde") => ({ user: { login: "AgentsMultica" }, state: "COMMENTED", body, commit_id });
 const qa2 = (commit_id: string) => ({ ...qa(commit_id), user: { login: "qa-eng-claude" } });
@@ -101,6 +130,20 @@ describe("GOZS-1271: las aprobaciones sobreviven a merges de la rama base", () =
     expect(riskErrors(B4, approvedOnA)).toHaveLength(2);
   });
 
+  it("trampa QA r1: git merge -s ours develop que revierte un fix de la base no arrastra las aprobaciones", () => {
+    expect(approvalHeads(M, git, allowed)).toEqual([M]);
+    expect(approvalHeads(M, git, [])).toEqual([M]);
+  });
+
+  it("trampa QA r1: merge de un commit viejo de la base que revierte un fix no arrastra las aprobaciones", () => {
+    expect(approvalHeads(A2, git, allowed)).toEqual([A2, AE]);
+    expect(approvalHeads(M2, git, allowed)).toEqual([M2]);
+  });
+
+  it("un merge que vuelve un cambio del PR al contenido de la base conserva las aprobaciones (no agrega nada sin revisar)", () => {
+    expect(approvalHeads(R, git, allowed)).toEqual([R, A]);
+  });
+
   it("CHANGES_REQUESTED o DISMISSED después de A anulan la aprobación, igual que hoy", () => {
     expect(riskErrors(B, [...approvedOnA, qa(A, "CHANGES_REQUESTED - falta test")])).toEqual([
       "risk: nivel high requiere 2 review(s) APPROVED de agentes (@qa-eng + qa-eng-claude); hay 0.",
@@ -112,6 +155,7 @@ describe("GOZS-1271: las aprobaciones sobreviven a merges de la rama base", () =
   it("fail-closed: si un dato es desconocido o falla, solo cuenta el head", () => {
     expect(approvalHeads(B, { ...git, changed: () => null }, allowed)).toEqual([B]);
     expect(approvalHeads(B, { ...git, isBaseAncestor: () => { throw new Error("api"); } }, allowed)).toEqual([B]);
+    expect(approvalHeads(B, { ...git, patch: () => null }, allowed)).toEqual([B]);
     expect(approvalHeads(B, null, allowed)).toEqual([B]);
   });
 
@@ -125,6 +169,14 @@ describe("GOZS-1271: las aprobaciones sobreviven a merges de la rama base", () =
       if (url.endsWith("/compare/x...develop")) return JSON.stringify({ status: "diverged" });
       if (url.endsWith("/compare/a...b")) return JSON.stringify({ status: "ahead", files: [{ filename: OTRO }, { filename: "n.ts", previous_filename: "v.ts" }] });
       if (url.endsWith("/compare/d1...b")) return JSON.stringify({ status: "ahead", files: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}` })) });
+      if (url.endsWith("/compare/x...b")) return JSON.stringify({ status: "diverged", files: [] });
+      if (url.endsWith("/compare/develop...a")) {
+        return JSON.stringify({
+          merge_base_commit: { sha: "d0" },
+          files: [{ filename: COMP, status: "modified", sha: "blob1" }, { filename: "n.ts", status: "renamed", sha: "blob2", previous_filename: "v.ts" }, { filename: "z.ts", status: "removed", sha: "old" }],
+        });
+      }
+      if (url.endsWith("/compare/develop...b")) return JSON.stringify({ merge_base_commit: { sha: "d1" }, files: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}`, sha: "s" })) });
       throw new Error(`unexpected ${url}`);
     };
     const g = githubApprovalGit(runGh, { number: 7, baseRefName: "develop" });
@@ -134,6 +186,9 @@ describe("GOZS-1271: las aprobaciones sobreviven a merges de la rama base", () =
     expect(g.isBaseAncestor("x")).toBe(false);
     expect(g.changed("a", "b")).toEqual([OTRO, "n.ts", "v.ts"]);
     expect(g.changed("d1", "b")).toBeNull();
+    expect(g.changed("x", "b")).toBeNull();
+    expect(g.patch("a")).toEqual({ mergeBase: "d0", files: { [COMP]: "blob1", "n.ts": "blob2", "v.ts": "removed", "z.ts": "removed" } });
+    expect(g.patch("b")).toBeNull();
     expect(approvalHeads("b", g, allowed)).toEqual(["b"]);
   });
 });
