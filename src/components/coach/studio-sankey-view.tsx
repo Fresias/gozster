@@ -215,7 +215,7 @@ export function StudioSankeyView({
   const isLegacyInitialData = initialData !== undefined;
   const kpis: KpisNegocio = (propKpis as KpisNegocio) ?? crearKpisNegocioVacios();
   const fecha = ahora ?? new Date();
-  const etiquetaMes = capitalizar(fecha.toLocaleDateString("es-AR", { month: "long", year: "numeric" }));
+  const etiquetaMes = capitalizar(fecha.toLocaleDateString("es-AR", { month: "long" })) + " " + fecha.getFullYear();
   const etiquetaTrimestre = `T${Math.floor(fecha.getMonth() / 3) + 1} ${fecha.getFullYear()}`;
 
   // El trimestre solo existe con 3 meses reales de historia y cobrado > 0; nunca se extrapola.
