@@ -1,1 +1,3 @@
-export { default, dynamic } from "../dashboard/page";
+export { default } from "../dashboard/page";
+
+export const dynamic = "force-dynamic";
