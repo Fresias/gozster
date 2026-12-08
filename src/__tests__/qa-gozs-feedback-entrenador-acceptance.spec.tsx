@@ -456,7 +456,9 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       );
 
       expect(html).toContain(`Chat con ${alumno.nombre_completo}`);
-      expect(html).toContain("← Volver a chats");
+      // Studio v3 (L10 §9, I8): ícono ArrowLeft + «Volver a chats», sin el carácter.
+      expect(html).toContain("Volver a chats");
+      expect(html).not.toContain("← Volver a chats");
       expect(html).not.toContain('data-testid="coach-chat-filter-bar"');
       expect(html).not.toContain("Responder como:");
       assertNoDemoLiteralsInLiveMode(html);
