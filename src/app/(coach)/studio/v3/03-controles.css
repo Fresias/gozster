@@ -257,6 +257,23 @@
 .theme-studio[data-v3] .s-radio:checked::after { transform: scale(1); }
 .theme-studio[data-v3] .s-check:disabled,
 .theme-studio[data-v3] .s-radio:disabled { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+/* Con el dedo, la casilla mide 44 × 44 de área tocable y dibuja 18 × 18; el margen negativo conserva el layout. */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-check,
+  .theme-studio[data-v3] .s-radio {
+    position: relative; width: 44px; height: 44px; margin: -13px; border: 0; background: transparent;
+  }
+  .theme-studio[data-v3] .s-check::before,
+  .theme-studio[data-v3] .s-radio::before {
+    content: ""; position: absolute; inset: 13px; box-sizing: border-box;
+    border: 1.5px solid var(--s-line-control); border-radius: inherit; background: var(--s-surface);
+    transition: background-color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido);
+  }
+  .theme-studio[data-v3] .s-check:checked,
+  .theme-studio[data-v3] .s-radio:checked { background: transparent; }
+  .theme-studio[data-v3] .s-check:checked::before,
+  .theme-studio[data-v3] .s-radio:checked::before { background: var(--s-primary); border-color: var(--s-primary); }
+}
 .theme-studio[data-v3] .s-opcion { display: inline-flex; align-items: center; gap: 8px; min-height: var(--s-h-sm); cursor: pointer; font-size: 0.875rem; }
 
 .theme-studio[data-v3] .s-switch {
@@ -316,6 +333,10 @@
   background: var(--s-surface); border-color: var(--s-line-control); color: var(--s-fg);
   font: inherit; font-size: 0.875rem; font-weight: 500;
   transition: background-color var(--s-mo-efecto-rapido), color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido), transform var(--s-mo-espacial-rapido);
+}
+/* Con el dedo, el chip también cumple 44 px de ancho (números sueltos: 1, 2, 3…) */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-chip--accion { min-width: 44px; justify-content: center; }
 }
 .theme-studio[data-v3] .s-chip--accion[aria-pressed="true"],
 .theme-studio[data-v3] .s-chip--accion[aria-selected="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }

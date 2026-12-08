@@ -246,6 +246,10 @@ export function CoachStudioView({
         });
         useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
         setHydratedDataset(initialDataset);
+        // GOZS-1276: el SSR de Inicio no trae días/ejercicios; la ficha y el constructor los leen del store.
+        if (initialDataset.arbolRutinasPendiente) {
+          void useCoachStudioStore.getState().cargarArbolRutinas();
+        }
       }, 0);
       return () => clearTimeout(timer);
     } else {

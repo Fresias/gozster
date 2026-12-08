@@ -139,6 +139,10 @@ export function CoachDashboardView({
         });
         useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
         setHydratedDataset(initialDataset);
+        // GOZS-1276: el SSR del Dashboard no trae días; el historial de cargas los lee del store.
+        if (initialDataset.arbolRutinasPendiente) {
+          void useCoachStudioStore.getState().cargarArbolRutinas();
+        }
       }, 0);
       return () => clearTimeout(timer);
     } else {

@@ -1,5 +1,6 @@
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { createClient } from "@/lib/supabase/server";
+import { resolverIdentidadStudio, resolverRolStudio } from "@/lib/supabase/studio-identity";
 import { fetchCobrosDatasetFromSupabase, type CobrosSupabaseDataset } from "@/services/cobros-service";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
@@ -9,19 +10,9 @@ export const dynamic = "force-dynamic";
 
 export default async function CobrosPage() {
   const supabase = await createClient();
-  const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-
-  let userRole: string = "ENTRENADOR";
-  if (authUser?.data?.user) {
-    const { data: perfil } = await supabase
-      .from("perfiles")
-      .select("rol")
-      .eq("id", authUser.data.user.id)
-      .maybeSingle();
-    if (perfil?.rol) {
-      userRole = perfil.rol;
-    }
-  }
+  // GOZS-1276: identidad y rol del JWT; perfiles.rol solo si la sesión no trae app_metadata.rol.
+  const identidad = await resolverIdentidadStudio(supabase);
+  const userRole: string = (await resolverRolStudio(supabase, identidad)) ?? "ENTRENADOR";
 
   let dataset: CobrosSupabaseDataset = {
     cobros: [],
@@ -46,8 +37,8 @@ export default async function CobrosPage() {
   const errores: string[] = [];
   const mensaje = (e: unknown) => (e instanceof Error ? e.message : "error de red");
 
-  if (authUser?.data?.user) {
-    const viewer = { userId: authUser.data.user.id, rol: userRole };
+  if (identidad.userId) {
+    const viewer = { userId: identidad.userId, rol: userRole };
     const [cobrosRes, perfilesRes, kpisRes] = await Promise.all([
       fetchCobrosDatasetFromSupabase(supabase).catch((e: unknown) => {
         errores.push(`No se pudieron cargar los cobros: ${mensaje(e)}`);
@@ -82,7 +73,7 @@ export default async function CobrosPage() {
       initialPerfiles={perfiles}
       kpis={kpis}
       isLiveMode={true}
-      currentUserId={authUser?.data?.user?.id ?? null}
+      currentUserId={identidad.userId}
       userRole={userRole}
       initialError={errores.length > 0 ? `${errores.join(". ")}.` : null}
     />

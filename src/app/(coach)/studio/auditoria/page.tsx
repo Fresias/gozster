@@ -1,5 +1,6 @@
 import { AuditoriaCambiosPanel } from "@/components/coach/auditoria-cambios-panel";
 import { createClient } from "@/lib/supabase/server";
+import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import {
   listarAuditoriaCambios,
   normalizarFiltroAuditoria,
@@ -17,11 +18,11 @@ export default async function StudioAuditoriaPage({
 }) {
   const filtro = normalizarFiltroAuditoria(await searchParams);
   const supabase = await createClient();
-  const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const { userId } = await resolverIdentidadStudio(supabase);
 
   let registros: RegistroAuditoria[] = [];
   let error: string | null = null;
-  if (authUser?.data?.user) {
+  if (userId) {
     try {
       registros = await listarAuditoriaCambios(supabase, filtro);
     } catch (e) {
