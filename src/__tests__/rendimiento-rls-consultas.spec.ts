@@ -247,9 +247,25 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
             { id: alu1, nombre_completo: "Ana", rol: "ALUMNO", profesor_asignado_id: coachId },
             { id: alu2, nombre_completo: "Beto", rol: "ALUMNO", profesor_asignado_id: coachId },
           ],
-          planes_entrenamiento: [{ id: plan1, alumno_id: alu1, profesor_id: coachId, nombre: "Plan A", estado: "ACTIVO" }],
-          dias_rutina: [{ id: dia1, plan_id: plan1, nombre: "Día 1", orden: 1 }],
-          ejercicios_en_rutina: [{ id: "er-1", dia_id: dia1, ejercicio_id: "ej-1", orden: 1 }],
+          // GOZS-1256: días y ejercicios en rutina llegan anidados en el plan.
+          planes_entrenamiento: [
+            {
+              id: plan1,
+              alumno_id: alu1,
+              profesor_id: coachId,
+              nombre: "Plan A",
+              estado: "ACTIVO",
+              dias_rutina: [
+                {
+                  id: dia1,
+                  plan_id: plan1,
+                  nombre: "Día 1",
+                  orden: 1,
+                  ejercicios_en_rutina: [{ id: "er-1", dia_id: dia1, ejercicio_id: "ej-1", orden: 1 }],
+                },
+              ],
+            },
+          ],
           ejercicios: [{ id: "ej-1", nombre: "Sentadilla" }],
           alumno_actividades: [{ id: "aa-1", alumno_id: alu1, actividad: "FUNCIONAL" }],
           contrataciones: [{ id: "ct-1", alumno_id: alu1, estado: "VIGENTE" }],
@@ -264,6 +280,8 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
       expect(dataset.planes).toHaveLength(1);
       expect(dataset.dias).toHaveLength(1);
       expect(dataset.ejerciciosEnRutina).toHaveLength(1);
+      expect(dataset.planes[0]).not.toHaveProperty("dias_rutina");
+      expect(dataset.dias[0]).not.toHaveProperty("ejercicios_en_rutina");
 
       // Ninguna consulta usa select("*")
       for (const call of calls) {
@@ -290,9 +308,11 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
         args: [`alumno_id.is.null,profesor_id.eq.${coachId},alumno_id.in.(${alu1},${alu2})`],
       });
 
+      // Días y ejercicios en rutina anidados en los planes del coach (GOZS-1256): sin lecturas aparte.
+      expect(byTable("planes_entrenamiento").select).toContain("dias_rutina(");
+      expect(byTable("planes_entrenamiento").select).toContain("ejercicios_en_rutina(");
+      expect(calls.some((c) => c.table === "dias_rutina" || c.table === "ejercicios_en_rutina")).toBe(false);
       // Tablas dependientes filtradas por IDs relacionados
-      expect(byTable("dias_rutina").filters).toContainEqual({ op: "in", args: ["plan_id", [plan1]] });
-      expect(byTable("ejercicios_en_rutina").filters).toContainEqual({ op: "in", args: ["dia_id", [dia1]] });
       expect(byTable("alumno_actividades").filters).toContainEqual({ op: "in", args: ["alumno_id", [alu1, alu2]] });
       expect(byTable("contrataciones").filters).toContainEqual({ op: "in", args: ["alumno_id", [alu1, alu2]] });
       expect(byTable("cobros").filters).toContainEqual({ op: "in", args: ["alumno_id", [alu1, alu2]] });
