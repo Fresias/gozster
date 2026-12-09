@@ -1,0 +1,86 @@
+/* Studio v3 · 13 · Transiciones de vista
+   Va en src/app/(coach)/studio/v3/ y se importa en studio-v3.css después de 12 y antes de 09
+   (09-movimiento-reducido.css tiene que seguir siendo el último).
+
+   Reglas de este archivo:
+   · Las capas (diálogo, hoja, menú, toast) NO pasan por acá: siguen en 05-ventanas.css + usePresencia.
+   · Lo que sale, sale rápido y primero; lo que entra, entra después y más lento.
+   · El armazón (barra lateral, encabezado) no participa: queda quieto.
+   · Las clases s-vt-* las pone React desde <ViewTransition enter|exit|update|share="…">. */
+
+/* ───────── 1. Tokens que la transición puede leer ─────────
+   Los tokens de 01-tokens-base.css viven en .theme-studio[data-v3] (un div). Los pseudo-elementos
+   ::view-transition-* cuelgan de <html> y NO los heredan (medido). Por eso se declaran acá, en la raíz,
+   solo cuando Studio está montado. */
+:root:has(.theme-studio[data-v3]) {
+  /* Decisión D2: la transición de vista no se multiplica por --s-mo-escala. Cambiar a 1.3 si se decide lo contrario. */
+  --s-vt-escala: 1;
+  --s-vt-sale: calc(150ms * var(--s-vt-escala));       /* lo viejo se va */
+  --s-vt-entra: calc(450ms * var(--s-vt-escala));      /* lo nuevo llega */
+  --s-vt-retardo: calc(130ms * var(--s-vt-escala));    /* espera a que lo viejo casi no esté */
+  --s-vt-paso: calc(40ms * var(--s-vt-escala));        /* cascada entre bloques */
+  --s-vt-mueve: calc(500ms * var(--s-vt-escala));      /* elemento compartido que viaja */
+  --s-vt-revela: calc(400ms * var(--s-vt-escala));     /* esqueleto → contenido */
+  --s-vt-eje: 40px;                                    /* desplazamiento lista ↔ detalle */
+  --s-vt-sube: 16px;                                   /* desplazamiento al cambiar de sección */
+  --s-vt-ease-entra: cubic-bezier(0.05, 0.7, 0.1, 1);  /* = --s-ease-entra */
+  --s-vt-ease-sale: cubic-bezier(0.3, 0, 0.8, 0.15);   /* = --s-ease-sale */
+  --s-vt-resorte: cubic-bezier(0.38, 1.21, 0.22, 1);   /* = curva de --s-mo-espacial */
+  --s-vt-dx: var(--s-vt-eje);
+
+  /* El documento entero no se captura: sin esto la barra y el encabezado hacen un fundido de 250 ms en cada cambio. */
+  view-transition-name: none;
+}
+
+/* El encabezado fijo se captura aparte: sin esto, la página que entra se pinta por encima de él mientras dura
+   la transición (medido en la app: los grupos con nombre quedan arriba de todo lo que no lo tiene). */
+.theme-studio[data-v3] .s-cab { view-transition-name: s-vt-cab; }
+::view-transition-group(s-vt-cab) { animation: none; z-index: 1; }
+::view-transition-old(s-vt-cab) { display: none; }
+::view-transition-new(s-vt-cab) { animation: none; }
+
+/* Mientras dura, los clics pasan a la página (que ya es la nueva). */
+:root:has(.theme-studio[data-v3])::view-transition { pointer-events: none; }
+
+/* Dirección: la declara quien navega con addTransitionType / transitionTypes. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-sale),
+:root:has(.theme-studio[data-v3]):active-view-transition-type(atras) { --s-vt-dx: calc(var(--s-vt-eje) * -1); }
+
+@keyframes s-vt-sale-y   { to   { opacity: 0; transform: translateY(-8px); } }
+@keyframes s-vt-entra-y  { from { opacity: 0; transform: translateY(var(--s-vt-sube)); } }
+@keyframes s-vt-sale-x   { to   { opacity: 0; transform: translateX(calc(var(--s-vt-dx) * -1)); } }
+@keyframes s-vt-entra-x  { from { opacity: 0; transform: translateX(var(--s-vt-dx)); } }
+@keyframes s-vt-funde-sale  { to   { opacity: 0; } }
+@keyframes s-vt-funde-entra { from { opacity: 0; } }
+
+/* ───────── 2. Cambio de sección (barra lateral) ───────── */
+::view-transition-old(.s-vt-pagina) { animation: s-vt-sale-y var(--s-vt-sale) var(--s-vt-ease-sale) both; }
+::view-transition-new(.s-vt-pagina) { animation: s-vt-entra-y var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-retardo) both; }
+
+/* ───────── 3. Esqueleto → contenido (misma caja, cambia lo de adentro) ───────── */
+::view-transition-group(.s-vt-revela) { animation-duration: var(--s-vt-revela); animation-timing-function: var(--s-vt-ease-entra); }
+::view-transition-old(.s-vt-revela) { animation: s-vt-funde-sale var(--s-vt-sale) linear both; }
+::view-transition-new(.s-vt-revela) { animation: s-vt-funde-entra var(--s-vt-revela) var(--s-vt-ease-entra) calc(var(--s-vt-sale) * 0.66) both; }
+
+/* ───────── 4. Lista ↔ detalle (alumnos → ficha y volver) ───────── */
+::view-transition-old(.s-vt-detalle) { animation: s-vt-sale-x var(--s-vt-sale) var(--s-vt-ease-sale) both; }
+::view-transition-new(.s-vt-detalle) { animation: s-vt-entra-x var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-retardo) both; }
+/* Cascada: hasta 4 pasos después del primero. Más de 5 bloques escalonados se lee como lentitud. */
+::view-transition-new(.s-vt-r1) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso)); }
+::view-transition-new(.s-vt-r2) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 2); }
+::view-transition-new(.s-vt-r3) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 3); }
+::view-transition-new(.s-vt-r4) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 4); }
+
+/* ───────── 5. Elemento compartido (avatar y nombre que viajan de la fila a la ficha) ───────── */
+::view-transition-group(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); animation-timing-function: var(--s-vt-resorte); }
+::view-transition-old(.s-vt-compartido),
+::view-transition-new(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); }
+
+/* ───────── 6. La cascada M5 de 08-movimiento.css no se suma a la transición ─────────
+   Donde hay transiciones de vista, la entrada de la página ya la hace el punto 2. */
+@supports (view-transition-name: none) {
+  .theme-studio[data-v3] .s-pagina > * { animation: none; }
+}
+
+/* ───────── 7. Reducir movimiento ─────────
+   Vive en 09-movimiento-reducido.css (contrato: cero animaciones; 09 es siempre la última hoja). */

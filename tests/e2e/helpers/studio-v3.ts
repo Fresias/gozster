@@ -145,15 +145,56 @@ export async function desbordeHorizontal(page: Page): Promise<number> {
   );
 }
 
-/** Animaciones y transiciones vivas en el documento, con su nombre y el elemento que las lleva. */
+/**
+ * Animaciones y transiciones vivas en el documento, con su nombre y el elemento que las lleva.
+ * D7 (opción A): se ignoran solo las que están `finished` Y cuelgan de un pseudo-elemento
+ * `::view-transition*` (el navegador las deja residuales tras una transición de vista).
+ * Una `finished` fuera de `::view-transition*`, o una de `::view-transition*` que sigue
+ * corriendo, se cuenta.
+ */
 export async function animacionesVivas(page: Page): Promise<string[]> {
   return page.evaluate(() =>
-    document.getAnimations().map((a) => {
-      const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
-      const nombre =
-        (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "animación";
-      return `${nombre} @ ${el?.tagName.toLowerCase() ?? "?"}${el?.id ? `#${el.id}` : ""}`;
-    }),
+    document
+      .getAnimations()
+      .filter((a) => {
+        const pseudo = (a.effect as KeyframeEffect | null)?.pseudoElement ?? "";
+        return !(a.playState === "finished" && pseudo.startsWith("::view-transition"));
+      })
+      .map((a) => {
+        const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
+        const nombre =
+          (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "animación";
+        return `${nombre} @ ${el?.tagName.toLowerCase() ?? "?"}${el?.id ? `#${el.id}` : ""}`;
+      }),
+  );
+}
+
+/** Una animación `::view-transition*` leída del navegador (getAnimations), no del CSS. */
+export interface AnimacionVT {
+  pseudo: string;
+  nombre: string;
+  duracion: number;
+  retardo: number;
+  easing: string;
+}
+
+/** Animaciones de pseudo-elementos `::view-transition*` vivas o terminadas, con su curva real. */
+export async function animacionesTransicionVista(page: Page): Promise<AnimacionVT[]> {
+  return page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => ((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith("::view-transition"))
+      .map((a) => {
+        const e = a.effect as KeyframeEffect;
+        const t = e.getComputedTiming();
+        return {
+          pseudo: e.pseudoElement ?? "",
+          nombre: (a as CSSAnimation).animationName ?? "",
+          duracion: Number(t.duration),
+          retardo: Number(t.delay),
+          easing: String(e.getKeyframes()[0]?.easing ?? "linear"),
+        };
+      }),
   );
 }
 
@@ -320,4 +361,80 @@ export async function medirPresionado(page: Page, selector: string) {
   await page.mouse.up();
   await page.mouse.move(2, 2);
   return { sobre: selector, reposo, presionado, transicion, cambia: JSON.stringify(reposo) !== JSON.stringify(presionado) };
+}
+
+/** Caja (x, y, ancho, alto, opacidad) de un elemento en un instante. */
+export interface CajaMedida {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacidad: string;
+  transform: string;
+}
+
+export interface CambioDeSeccion {
+  animaciones: AnimacionVT[];
+  /** Muestras de la barra lateral y del encabezado `.s-cab` visible, tomadas cuadro a cuadro mientras dura. */
+  lado: CajaMedida[];
+  cab: CajaMedida[];
+}
+
+/**
+ * Hace clic en el enlace de la barra lateral y, dentro de la misma evaluación (sin viajes de ida y vuelta
+ * que se pierdan la transición), muestrea la barra y el encabezado cuadro a cuadro durante `ventanaMs`
+ * y lee con getAnimations() las animaciones de `::view-transition*`.
+ */
+export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 1200): Promise<CambioDeSeccion> {
+  return page.evaluate(
+    async ({ href: destino, ventana }) => {
+      const caja = (el: Element | null): CajaMedida => {
+        const r = el?.getBoundingClientRect();
+        const cs = el ? getComputedStyle(el) : null;
+        return {
+          x: r?.x ?? NaN,
+          y: r?.y ?? NaN,
+          w: r?.width ?? NaN,
+          h: r?.height ?? NaN,
+          opacidad: cs?.opacity ?? "",
+          transform: cs?.transform ?? "",
+        };
+      };
+      const cabVisible = () =>
+        Array.from(document.querySelectorAll(".s-cab")).find((e) => (e as HTMLElement).offsetParent !== null) ?? null;
+      const lado: CajaMedida[] = [];
+      const cab: CajaMedida[] = [];
+      const vistas = new Map<string, AnimacionVT>();
+      const leer = () => {
+        for (const a of document.getAnimations()) {
+          const e = a.effect as KeyframeEffect | null;
+          const pseudo = e?.pseudoElement ?? "";
+          if (!e || !pseudo.startsWith("::view-transition")) continue;
+          const t = e.getComputedTiming();
+          const nombre = (a as CSSAnimation).animationName ?? "";
+          vistas.set(`${pseudo}|${nombre}`, {
+            pseudo,
+            nombre,
+            duracion: Number(t.duration),
+            retardo: Number(t.delay),
+            easing: String(e.getKeyframes()[0]?.easing ?? "linear"),
+          });
+        }
+      };
+      // Barra lateral desde 768 px; por debajo, la barra inferior. Se mide la que esté visible.
+      const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find(
+        (e) => getComputedStyle(e).display !== "none",
+      )!;
+      (barra.querySelector(`a[href="${destino}"]`) as HTMLElement).click();
+      const fin = performance.now() + ventana;
+      while (performance.now() < fin) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        lado.push(caja(barra));
+        cab.push(caja(cabVisible()));
+        leer();
+      }
+      return { animaciones: Array.from(vistas.values()), lado, cab };
+    },
+    { href, ventana: ventanaMs },
+  );
 }
