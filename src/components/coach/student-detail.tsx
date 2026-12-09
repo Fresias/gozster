@@ -3127,12 +3127,14 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                getPaymentBadge(
-                  alumno.estado_membresia === "ACTIVA" && !estadoPagoInfo.pago
-                    ? tienePlanComercialReal
-                      ? "PENDIENTE"
-                      : "INACTIVA"
-                    : alumno.estado_membresia,
+                alumno.estado_membresia === "ACTIVA" && !estadoPagoInfo.pago ? (
+                  tienePlanComercialReal ? (
+                    getPaymentBadge("PENDIENTE")
+                  ) : (
+                    <Badge variant="secondary">Sin plan</Badge>
+                  )
+                ) : (
+                  getPaymentBadge(alumno.estado_membresia)
                 )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
