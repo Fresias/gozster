@@ -2613,13 +2613,12 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         }
       });
 
-      it("evaluar_vencimientos_contrataciones: anon, alumno y coach → 42501; ADMIN y service_role autorizados", async () => {
+      it("evaluar_vencimientos_contrataciones: anon y todo authenticated (incl. ADMIN, GOZS-1369) → 42501; service_role autorizado", async () => {
         const sql = `SELECT * FROM public.evaluar_vencimientos_contrataciones()`;
         expect(await codigo(como("anon", null, sql))).toBe("42501");
-        for (const sub of [A1, A2, C1, C_AJENO10]) {
+        for (const sub of [A1, A2, C1, C_AJENO10, ADMIN]) {
           expect(await codigo(como("authenticated", sub, sql)), `${sub}`).toBe("42501");
         }
-        expect(await codigo(como("authenticated", ADMIN, sql))).toBe("OK");
         expect(await codigo(como("service_role", null, sql))).toBe("OK");
         expect(await codigo(como("service_role", null, `SELECT public.purgar_push_cola() AS r`))).toBe("OK");
         expect(await codigo(como("service_role", null, `SELECT public.job_diario_contrataciones() AS r`))).toBe("OK");
