@@ -54,7 +54,7 @@ import {
   derivarLabelsActividadAlumno,
   obtenerActividadesAlumno,
 } from "@/lib/alumno-actividades";
-import { ActivityLabels } from "@/components/coach/activity-labels";
+import { ActivityLabels, ActivityLabelsLegend } from "@/components/coach/activity-labels";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -929,7 +929,7 @@ export function CoachStudioView({
       accessorKey: "nombre_completo",
       mobile: "title",
       header: "Alumno",
-      headerClassName: "h-10 px-4 text-left font-medium w-64",
+      headerClassName: "h-10 px-4 text-left font-medium w-80",
       className: `${rowPaddingClass} px-4`,
       sortable: true,
       cell: ({ row: alumno }) => {
@@ -1497,8 +1497,9 @@ export function CoachStudioView({
             </div>
 
             {/* Acciones de Cabecera: Segmented Periodo + Alta de Alumno (P02) */}
-            <div className="hidden sm:flex items-center gap-3">
-              <div className="flex items-center" data-testid="periodo-selector-container">
+            {/* Bajo sm el período sigue oculto, pero el alta se ve (GOZS-1282). */}
+            <div className="flex items-center gap-3">
+              <div className="hidden sm:flex items-center" data-testid="periodo-selector-container">
                 <Segmented<TipoRangoPeriodo>
                   data-testid="selector-periodo"
                   value={tipoPeriodo}
@@ -1859,6 +1860,8 @@ export function CoachStudioView({
                   emptyTitle="Sin alumnos encontrados"
                   emptyDescription="No hay alumnos con los filtros seleccionados."
                 />
+                {/* Leyenda de las letras de actividad (GOZS-1282) */}
+                <ActivityLabelsLegend className="px-4 pb-3 md:px-1" />
               </div>
             )}
           </Card>

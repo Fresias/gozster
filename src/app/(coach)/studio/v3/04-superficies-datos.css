@@ -151,7 +151,8 @@
 .theme-studio[data-v3] .s-avatar--lg { width: 48px; height: 48px; font-size: 1rem; }
 .theme-studio[data-v3] .s-avatar--xl { width: 72px; height: 72px; font-size: 1.5rem; }
 .theme-studio[data-v3] .s-avatares { display: inline-flex; }
-.theme-studio[data-v3] .s-avatares > .s-avatar { box-shadow: 0 0 0 2px var(--s-surface); margin-left: -6px; }
+/* Solape de 2 px: con el anillo de 2 px la segunda inicial queda entera (GOZS-1282). */
+.theme-studio[data-v3] .s-avatares > .s-avatar { box-shadow: 0 0 0 2px var(--s-surface); margin-left: -2px; }
 .theme-studio[data-v3] .s-avatares > .s-avatar:first-child { margin-left: 0; }
 
 /* ───────── K12 Aviso en línea y banda de página ───────── */

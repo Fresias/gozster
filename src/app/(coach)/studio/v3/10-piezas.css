@@ -116,7 +116,7 @@
 .theme-studio[data-v3] .s-avatares { display: inline-flex; align-items: center; }
 .theme-studio[data-v3] .s-avatares > .s-avatar { width: 28px; height: 28px; font-size: 0.75rem; letter-spacing: -0.02em; }
 .theme-studio[data-v3] .s-avatares > * { box-shadow: 0 0 0 2px var(--s-surface); }
-.theme-studio[data-v3] .s-avatares > * + * { margin-left: -4px; }
+.theme-studio[data-v3] .s-avatares > * + * { margin-left: -2px; }
 .theme-studio[data-v3] .s-avatares__mas { display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--s-r-full); background: var(--s-surface-2); font-size: 0.75rem; font-weight: 600; color: var(--s-fg-2); }
 
 /* ───────── K43 Isla (tarjeta plegable y reordenable) y riel plegado ───────── */

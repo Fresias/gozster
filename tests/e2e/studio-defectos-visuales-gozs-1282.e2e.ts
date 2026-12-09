@@ -1,0 +1,157 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
+
+/**
+ * GOZS-1282 · Defectos visuales menores de Studio (Inicio, Rutinas, Cobros, Ingresos).
+ * Cada prueba mide lo que se ve en el navegador: texto recortado, solapes y saltos de línea.
+ * Las de escritorio corren en `desktop` (1440); las `@mobile`, en `mobile` (390, táctil).
+ */
+
+/** Texto del elemento que no se ve: recortado por su propia caja o por un ancestro con `overflow`. */
+async function textoRecortado(el: Locator): Promise<boolean> {
+  return el.evaluate((nodo) => {
+    if (nodo.scrollWidth > nodo.clientWidth + 1) return true;
+    const rango = document.createRange();
+    rango.selectNodeContents(nodo);
+    const texto = rango.getBoundingClientRect();
+    for (let p = nodo.parentElement; p; p = p.parentElement) {
+      const estilo = getComputedStyle(p);
+      if (estilo.overflowX === "visible" && estilo.overflow === "visible") continue;
+      const caja = p.getBoundingClientRect();
+      if (texto.left < caja.left - 1 || texto.right > caja.right + 1) return true;
+    }
+    return false;
+  });
+}
+
+/** Separadores «·» que quedan al final de una línea (el texto que sigue arranca en la línea de abajo). */
+async function separadoresColgando(contenedor: Locator): Promise<string[]> {
+  return contenedor.evaluate((raiz) => {
+    const colgando: string[] = [];
+    for (const tarjeta of Array.from(raiz.children)) {
+      const letras: { c: string; top: number; bottom: number }[] = [];
+      const recorrido = document.createTreeWalker(tarjeta, NodeFilter.SHOW_TEXT);
+      for (let n = recorrido.nextNode(); n; n = recorrido.nextNode()) {
+        const padre = n.parentElement;
+        if (!padre || padre.closest(".sr-only") || !padre.getClientRects().length) continue;
+        const texto = n.textContent ?? "";
+        for (let i = 0; i < texto.length; i++) {
+          if (!texto[i]!.trim()) continue;
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 1);
+          const caja = r.getBoundingClientRect();
+          if (caja.width === 0 && caja.height === 0) continue;
+          letras.push({ c: texto[i]!, top: caja.top, bottom: caja.bottom });
+        }
+      }
+      letras.forEach((l, i) => {
+        if (l.c !== "·") return;
+        const siguiente = letras[i + 1];
+        if (!siguiente || siguiente.top >= l.bottom - 2) colgando.push((tarjeta.textContent ?? "").trim());
+      });
+    }
+    return colgando;
+  });
+}
+
+async function abrirInicio(page: Page) {
+  await prepararStudio(page, "light");
+  await abrirStudio(page, "/studio");
+}
+
+test.describe("GOZS-1282 · Studio a 1440", () => {
+  test("Inicio: los nombres del directorio se ven enteros", async ({ page }) => {
+    await abrirInicio(page);
+    const nombres = page.locator("#directorio-alumnos-body .s-persona__nombre");
+    await expect(nombres.first()).toBeVisible();
+    const cortados: string[] = [];
+    for (const nombre of await nombres.all()) {
+      if (await textoRecortado(nombre)) cortados.push((await nombre.textContent()) ?? "");
+    }
+    expect(cortados, "nombres truncados con la columna Rutina sobrada").toEqual([]);
+  });
+
+  test("Inicio: los avatares apilados muestran las iniciales enteras", async ({ page }) => {
+    await abrirInicio(page);
+    const pila = page.getByTestId("seccion-sin-entrenar").locator(".s-avatares");
+    await expect(pila).toBeVisible();
+    const tapadas = await pila.evaluate((el) => {
+      const avatares = Array.from(el.children) as HTMLElement[];
+      const problemas: string[] = [];
+      avatares.forEach((av, i) => {
+        const siguiente = avatares[i + 1];
+        if (!siguiente) return;
+        const rango = document.createRange();
+        rango.selectNodeContents(av);
+        const letras = rango.getBoundingClientRect();
+        // El de la derecha pinta encima: su anillo (box-shadow) ocupa 2 px por fuera de su caja.
+        const anillo = parseFloat(getComputedStyle(siguiente).boxShadow.match(/(\d+(?:\.\d+)?)px\s*$/)?.[1] ?? "0");
+        const borde = siguiente.getBoundingClientRect().left - anillo;
+        if (letras.right > borde) problemas.push(`${av.textContent}: ${letras.right.toFixed(1)} > ${borde.toFixed(1)}`);
+      });
+      return problemas;
+    });
+    expect(tapadas).toEqual([]);
+  });
+
+  test("Inicio: las letras B/F/P tienen leyenda visible", async ({ page }) => {
+    await abrirInicio(page);
+    await expect(page.getByTestId("activity-label-P").first()).toBeVisible();
+    const leyenda = page.getByTestId("activity-labels-leyenda");
+    await expect(leyenda).toBeVisible();
+    await expect(leyenda).toHaveText(/B\s*Boxeo/);
+    await expect(leyenda).toHaveText(/F\s*Funcional/);
+    await expect(leyenda).toHaveText(/P\s*Rutina asignada/);
+  });
+
+  test("Rutinas: todas las pestañas de filtro entran sin cortarse", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio/rutinas");
+    const tira = page.getByTestId("rutinas-sub-tabs");
+    await expect(page.getByTestId("tab-archivadas")).toBeVisible();
+    const desborde = await tira.evaluate((el) => {
+      const cont = el.closest(".s-desplaza") as HTMLElement;
+      return cont.scrollWidth - cont.clientWidth;
+    });
+    expect(desborde, "la fila de filtros se desplaza sin indicio").toBeLessThanOrEqual(1);
+    expect(await textoRecortado(page.getByTestId("tab-archivadas"))).toBe(false);
+  });
+
+  test("Ingresos: «Detalle contable» se ve completo y la cabecera sigue el patrón de Studio", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio/ingresos");
+    const columna = page.getByRole("columnheader", { name: "Detalle Contable" });
+    await expect(columna).toBeVisible();
+    expect(await textoRecortado(columna)).toBe(false);
+    const celdas = page.getByTestId("sankey-accessible-table").locator("tbody tr td:last-child");
+    for (const celda of await celdas.all()) {
+      expect(await textoRecortado(celda), (await celda.textContent()) ?? "").toBe(false);
+    }
+    // Barra superior con el nombre de la sección y una sola miga (ninguna dentro de la página).
+    await expect(page.locator("header.s-cab--escritorio .s-cab__titulo")).toHaveText("Ingresos");
+    await expect(page.locator("main nav[aria-label='Breadcrumb']")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "Flujo de facturación y cobranza" })).toBeVisible();
+  });
+});
+
+test.describe("GOZS-1282 · Studio a 390 @mobile", () => {
+  test("Inicio: «Alta de alumno» se ve y se puede tocar", async ({ page }) => {
+    await abrirInicio(page);
+    const alta = page.getByTestId("open-invite-student-btn");
+    await expect(alta).toBeVisible();
+    await expect(alta).toBeInViewport();
+    const caja = (await alta.boundingBox())!;
+    expect(caja.height).toBeGreaterThanOrEqual(44);
+    await alta.tap();
+    await expect(page.getByRole("dialog", { name: "Alta de alumno" })).toBeVisible();
+  });
+
+  test("Cobros: ningún separador queda colgando al final de línea", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio/cobros");
+    const kpis = page.getByTestId("cobros-kpis");
+    await expect(kpis.getByTestId("btn-abrir-kpi-anual")).toBeVisible();
+    expect(await separadoresColgando(kpis)).toEqual([]);
+  });
+});
