@@ -3,6 +3,7 @@ import { resetBackoffMolestias, useAthleteStore } from "@/store/use-athlete-stor
 import { useChatStore } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRankingStore } from "@/store/use-ranking-store";
@@ -21,6 +22,7 @@ const stores: ScopedStore[] = [
   useRankingStore,
   useClasesStore,
   useCobrosStore,
+  useConsentimientoStore,
   useCoachStudioStore,
 ] as unknown as ScopedStore[];
 

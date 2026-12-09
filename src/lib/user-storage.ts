@@ -3,6 +3,7 @@ import type { StateStorage } from "zustand/middleware";
 /** Stores del alumno y del coach cuya persistencia se aísla por usuario. */
 export const USER_SCOPED_STORE_NAMES = [
   "gozster-athlete-store",
+  "gozster-consentimiento",
   "gozster-chat-store",
   "gozster-offline-queue",
   "gozster-ranking-store",

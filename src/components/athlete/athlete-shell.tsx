@@ -15,6 +15,7 @@ import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
 import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
@@ -272,6 +273,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
       }
       await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       await useAthleteStore.getState().sincronizarOnboardingPendiente();
+      await useConsentimientoStore.getState().sincronizar();
       if (userId) {
         await useAthleteStore.getState().flushMolestiasPendientes();
         await useAthleteStore.getState().cargarMolestiasDeSesion();
@@ -306,6 +308,7 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
   const flushPromise = flushQueue();
   void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
   void useAthleteStore.getState().sincronizarOnboardingPendiente();
+  void useConsentimientoStore.getState().sincronizar();
   if (userId) {
     await useAthleteStore.getState().sincronizarVideosPendientes(userId);
   }
@@ -411,6 +414,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       }
       void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       void useAthleteStore.getState().sincronizarOnboardingPendiente();
+      void useConsentimientoStore.getState().sincronizar();
       void useAthleteStore
         .getState()
         .flushMolestiasPendientes()

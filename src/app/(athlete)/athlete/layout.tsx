@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { AthleteShell } from "@/components/athlete/athlete-shell";
 import { AthleteSessionNavigator } from "@/components/athlete/athlete-session-navigator";
 import { FondoGenerativo } from "@/components/athlete/fondo-generativo";
+import { ConsentimientoGate } from "@/components/athlete/consentimiento-gate";
 import { OnboardingAlumno } from "@/components/athlete/onboarding-alumno";
 import "./athlete-v7.css";
 
@@ -43,6 +44,8 @@ export default function AthleteAppLayout({
       {/* Onboarding de primera vez (GOZS-145): se monta en el layout, no en page.tsx,
           para no chocar con el sub-issue del Inicio. Se auto-oculta si ya se completó. */}
       <OnboardingAlumno />
+      {/* GOZS-1117: consentimiento de datos, bloqueante también para alumnos con onboarding hecho. */}
+      <ConsentimientoGate />
       <AthleteSessionNavigator />
       <AthleteShell>{children}</AthleteShell>
     </div>

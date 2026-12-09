@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
+import { consentimientoVigente, useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { nivelMolestia, type NivelMolestia } from "@/lib/athlete/molestias";
 
 export interface PainReportData {
@@ -121,6 +122,7 @@ export function PainReportModal({
   const [sintomasAlarma, setSintomasAlarma] = React.useState<string[]>([]);
   const [notasAlumno, setNotasAlumno] = React.useState<string>("");
 
+  const saludPermitida = useConsentimientoStore((s) => !(consentimientoVigente(s) && !s.aceptaDatosSalud));
   const fallbackExId = ejercicios?.[0]?.id ?? "";
   const sheetRef = React.useRef<HTMLDivElement | null>(null);
   const titleRef = React.useRef<HTMLHeadingElement | null>(null);
@@ -206,6 +208,43 @@ export function PainReportModal({
   }, [isOpen, cerrarHoja]);
 
   if (!isOpen) return null;
+
+  // GOZS-1117: sin consentimiento de datos de salud no se registran molestias (Ley 25.326 art. 7).
+  if (!saludPermitida) {
+    return (
+      <div
+        className="a-sheet-wrap justify-center"
+        data-testid="pain-report-modal"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) cerrarHoja();
+        }}
+      >
+        <div ref={sheetRef} className="a-sheet" role="dialog" aria-modal="true" aria-labelledby="pain-report-title">
+          <h2 id="pain-report-title" ref={titleRef} className="a-t-h" tabIndex={-1}>
+            Tengo una molestia
+          </h2>
+          <p className="a-t-sec a-muted" data-testid="pain-consent-nota">
+            No aceptaste el tratamiento de datos de salud, por eso no podemos registrar molestias ni avisar a tu
+            coach. Podés habilitarlo cuando quieras.
+          </p>
+          <button
+            type="button"
+            className="a-btn"
+            data-testid="pain-consent-habilitar"
+            onClick={() => {
+              useConsentimientoStore.getState().reabrir();
+              cerrarHoja();
+            }}
+          >
+            Habilitar datos de salud
+          </button>
+          <button type="button" className="a-btn" onClick={cerrarHoja}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const nivel = nivelMolestia(intensidad, sintomasAlarma);
   const severidad: "LEVE" | "MODERADO" | "AGUDO" =
