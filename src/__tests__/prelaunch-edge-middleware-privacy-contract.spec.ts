@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { createServerClient } from "@supabase/ssr";
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 import { GET as callbackGET } from "@/app/auth/callback/route";
 import {
   crearHandler as crearAlta,
