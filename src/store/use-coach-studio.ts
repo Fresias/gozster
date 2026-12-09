@@ -25,7 +25,12 @@ import {
 } from "@/lib/alumno-actividades";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
-import { fetchEstadosAlumno, fetchLiveDatasetFromSupabase, type EstadoAlumno } from "@/services/alumnos-service";
+import {
+  fetchEstadosAlumno,
+  fetchHistorialCargasAlumno,
+  fetchLiveDatasetFromSupabase,
+  type EstadoAlumno,
+} from "@/services/alumnos-service";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -132,6 +137,7 @@ interface CoachStudioState {
 
   // Actions
   selectAlumno: (alumnoId: string | null) => void;
+  cargarHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
   setChatAlumnoId: (alumnoId: string | null) => void;
   setActiveTab: (tab: CoachStudioTab) => void;
   setHistoricalLoadsOpen: (open: boolean) => void;
@@ -299,12 +305,26 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }
     },
 
-    selectAlumno: (alumnoId) =>
+    selectAlumno: (alumnoId) => {
       set({
         selectedAlumnoId: alumnoId,
         activeTab: "rutina_actual",
         isHistoricalLoadsOpen: false,
-      }),
+      });
+      if (alumnoId && get().isLiveDatabase) void get().cargarHistorialCargasAlumno(alumnoId);
+    },
+
+    // GOZS-1095 B1: la ficha leía historialCargas, que en modo live nunca se hidrataba
+    // desde Supabase (sesiones 0, Registros 0, 1RM —). Si la lectura falla se conserva lo previo.
+    cargarHistorialCargasAlumno: async (alumnoId) => {
+      try {
+        const historial = await fetchHistorialCargasAlumno(alumnoId);
+        if (!historial) return;
+        set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
+      } catch {
+        // Sin red o cliente no disponible: la ficha conserva lo que ya tenía.
+      }
+    },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
 

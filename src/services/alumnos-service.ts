@@ -15,7 +15,10 @@ import type {
   PlanCompartido,
   PlanEntrenamiento,
   PlanMembresia,
+  RegistroSerie,
+  RegistroSesion,
 } from "@/types/database.types";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -582,6 +585,40 @@ export async function fetchSesionesRecientesAlumno(
           Boolean(r && typeof r.id === "string" && typeof r.fecha === "string"),
       )
       .map((r) => ({ id: r.id, dia_id: r.dia_id ?? null, fecha: r.fecha }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Historial de cargas del alumno para la ficha del coach (GOZS-1095 B1): sesiones
+ * COMPLETADAS (más reciente primero) con sus series y el nombre del ejercicio.
+ * RLS (`es_entrenador_de`) limita la lectura a alumnos del coach. Devuelve `null` si
+ * falla la lectura, para que quien llama conserve lo que ya tenía.
+ */
+export async function fetchHistorialCargasAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<HistoricalLoadEntry[] | null> {
+  try {
+    if (!alumnoId) return null;
+    const { data, error } = await client
+      .from("registro_sesiones")
+      .select("*, registro_series(*, ejercicios(nombre))")
+      .eq("alumno_id", alumnoId)
+      .eq("estado", "COMPLETADA")
+      .order("fecha", { ascending: false })
+      .limit(200);
+    if (error || !Array.isArray(data)) return null;
+    return (data as any[]).map(({ registro_series, ...sesion }) => ({
+      sesion: sesion as RegistroSesion,
+      series: ((registro_series ?? []) as any[])
+        .map(({ ejercicios, ...serie }) => ({
+          ...(serie as RegistroSerie),
+          ejercicioNombre: ejercicios?.nombre ?? "Ejercicio",
+        }))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.numero_serie - b.numero_serie),
+    }));
   } catch {
     return null;
   }
