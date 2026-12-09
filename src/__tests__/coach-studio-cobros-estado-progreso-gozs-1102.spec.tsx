@@ -180,7 +180,7 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
     // A-N1: tabs estrictamente disjuntos
     expect(textoTestId(html, "filtro-vencidos-btn")).toBe("Vencidos 0");
     expect(textoTestId(html, "filtro-pendientes-btn")).toBe("Por vencer 1");
-    expect(html).toContain("1 cuotas próximas a vencer");
+    expect(html).toContain("1 cuota próxima a vencer");
 
     // A-N1: paridad exacta de HTML entre SSR (TZ=UTC) y CSR (TZ=America/Argentina/Buenos_Aires) — cero React #418
     const prevTz = process.env.TZ;
@@ -298,7 +298,7 @@ describe("GOZS-1102 (B-N1 + A-N1): /studio/cobros KPIs de entrenador, TZ Argenti
     const htmlTodos = renderToStaticMarkup(<CobrosPanel isLiveMode={true} />);
     expect(textoTestId(htmlTodos, "filtro-vencidos-btn")).toBe("Vencidos 1");
     expect(textoTestId(htmlTodos, "filtro-pendientes-btn")).toBe("Por vencer 1");
-    expect(htmlTodos).toContain("1 cuotas próximas a vencer");
+    expect(htmlTodos).toContain("1 cuota próxima a vencer");
 
     const htmlVencidos = renderToStaticMarkup(
       <CobrosPanel isLiveMode={true} initialFiltroEstado="VENCIDOS" />,

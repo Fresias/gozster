@@ -16,6 +16,8 @@ import {
 } from "@/components/coach/critical-alerts-data";
 import { useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { ChevronRight } from "@/components/ui/icons";
+import { ZONA_GIMNASIO } from "@/lib/clases";
+import { diasCalendarioAr } from "@/lib/fecha-relativa-ar";
 
 export interface ItemRevisarMolestia {
   id: string;
@@ -41,28 +43,30 @@ export interface ParaRevisarHoyProps {
   className?: string;
 }
 
-const MS_DIA = 24 * 60 * 60 * 1000;
-
-/** "Hoy, 10:45" · "Ayer, 18:30" · "Hace 5 días"; si la fecha no es ISO se devuelve tal cual. */
+/** "Hoy, 10:45" · "Ayer, 18:30" · "Hace 5 días" en días de calendario ART; si la fecha no es ISO se devuelve tal cual. */
 export function tiempoRelativo(fecha: string | undefined, ahora: Date = new Date()): string {
   if (!fecha) return "Hoy";
-  const d = new Date(fecha);
-  if (Number.isNaN(d.getTime()) || !/\d{4}-\d{2}-\d{2}/.test(fecha)) return fecha;
-  const inicioDia = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const dias = Math.round((inicioDia(ahora) - inicioDia(d)) / MS_DIA);
+  if (!/\d{4}-\d{2}-\d{2}/.test(fecha)) return fecha;
+  const dias = diasCalendarioAr(fecha, ahora);
+  if (dias === null) return fecha;
   const hora = fecha.includes("T")
-    ? d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false })
+    ? new Date(fecha).toLocaleTimeString("es-AR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: ZONA_GIMNASIO,
+      })
     : null;
   if (dias <= 0) return hora ? `Hoy, ${hora}` : "Hoy";
   if (dias === 1) return hora ? `Ayer, ${hora}` : "Ayer";
   return `Hace ${dias} días`;
 }
 
-function diasDesde(fecha: string | undefined, ahora: Date = new Date()): number | null {
+/** Días de calendario ART desde el vencimiento (0 = vence hoy, 1 = venció ayer). */
+export function diasDesde(fecha: string | undefined, ahora: Date = new Date()): number | null {
   if (!fecha) return null;
-  const d = new Date(fecha.includes("T") ? fecha : `${fecha}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  return Math.max(0, Math.floor((ahora.getTime() - d.getTime()) / MS_DIA));
+  const dias = diasCalendarioAr(fecha.length > 10 && !fecha.includes("T") ? fecha.slice(0, 10) : fecha, ahora);
+  return dias === null ? null : Math.max(0, dias);
 }
 
 interface ItemFilaRevisar {

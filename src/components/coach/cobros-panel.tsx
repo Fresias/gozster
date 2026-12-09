@@ -123,6 +123,11 @@ export function formatearFechaHoraPagoAr(iso: string): string {
   }).format(f);
 }
 
+/** "1 pago" · "2 pagos": singular solo para exactamente 1. */
+export function pluralAr(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
 export function diasRelativosAr(fechaStr: string, hoyIso: string): string {
   if (!fechaStr) return "";
   const f = new Date(`${fechaStr.slice(0, 10)}T12:00:00Z`);
@@ -1057,7 +1062,7 @@ export function CobrosPanel({
             {formatearDinero(cobradoValor)}
           </p>
           <p className="m-0 flex flex-wrap items-center gap-x-1 text-[13px] text-neutral-soft-foreground">
-            <span>{cobros.filter((c) => c.estado === "PAGADO").length} pagos este mes ·</span>
+            <span>{pluralAr(cobros.filter((c) => c.estado === "PAGADO").length, "pago", "pagos")} este mes ·</span>
             <button
               type="button"
               onClick={() => setKpiAnualAbierto(true)}
@@ -1081,7 +1086,7 @@ export function CobrosPanel({
             {formatearDinero(porCobrarValor)}
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground">
-            {cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length} cuotas próximas a vencer
+            {pluralAr(cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length, "cuota próxima", "cuotas próximas")} a vencer
           </p>
         </div>
 
@@ -1110,7 +1115,7 @@ export function CobrosPanel({
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground" suppressHydrationWarning>
             {cobros.filter((c) => c.estado === "PAGADO").length} de {cobros.length} contratos pagos ·{" "}
-            {alumnosAlDiaValor} alumnos al día
+            {pluralAr(alumnosAlDiaValor, "alumno", "alumnos")} al día
           </p>
         </div>
       </div>

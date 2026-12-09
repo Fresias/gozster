@@ -23,9 +23,11 @@ export function RetentionKpiCards({
   onAssignPlanClick,
   className,
 }: RetentionKpiCardsProps) {
+  // "Con membresía vigente" = alumnos al día (GOZS-1109 B-2): mismo número que Inicio, el
+  // directorio y Cobros. No cuenta a los alumnos sin plan, con cuota pendiente ni vencida.
   const cantActivasValor =
     kpis !== undefined
-      ? (kpis.cantActivas ?? kpis.alumnos_activos ?? metricas.cantActivas)
+      ? (kpis.alumnos_al_dia ?? kpis.alumnosAlDia ?? kpis.cantActivas ?? kpis.alumnos_activos ?? metricas.cantActivas)
       : metricas.cantActivas;
 
   return (

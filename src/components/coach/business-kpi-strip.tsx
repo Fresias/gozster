@@ -7,6 +7,7 @@ import {
   type KpisNegocioDatos,
   type TipoRangoPeriodo,
 } from "@/lib/kpis-negocio";
+import { etiquetaMesCortoAr } from "@/lib/fecha-relativa-ar";
 
 export interface BusinessKpiStripProps {
   kpis?: KpisNegocio | KpisNegocioDatos;
@@ -209,7 +210,7 @@ export function BusinessKpiStrip({
       >
         <Header
           label="Cobrado"
-          badge={periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : "nov"}
+          badge={periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : etiquetaMesCortoAr()}
         />
         <div
           className="mt-1.5 text-xl leading-7 sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground"
