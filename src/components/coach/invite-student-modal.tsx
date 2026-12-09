@@ -328,6 +328,15 @@ export function aplicarResultadoPostAlta(
   };
 }
 
+const LOGIN_URL_FIJA = "https://gozster.vercel.app/login";
+
+/** Reemplaza la URL de login fija de la Edge Function por el origen actual (sin redesplegarla). */
+export function mensajeConOrigenActual(alta: Pick<AltaExitosa, "mensaje" | "email_enviado">): string {
+  if (alta.email_enviado) return alta.mensaje;
+  const origen = globalThis.window?.location?.origin || "https://gozster.vercel.app";
+  return alta.mensaje.split(LOGIN_URL_FIJA).join(`${origen}/login`);
+}
+
 /** Resumen del alta exitosa: credenciales, avisos de persistencia parcial y lo confirmado. */
 export function AltaExitosaResumen({
   alta,
@@ -343,7 +352,7 @@ export function AltaExitosaResumen({
         role="status"
         className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
       >
-        {alta.mensaje}
+        {mensajeConOrigenActual(alta)}
       </div>
 
       {/* Credenciales temporales */}
@@ -1245,6 +1254,7 @@ export function InviteStudentModal({
                 <div className="space-y-1.5">
                   <label htmlFor="alta-monto-suscripcion" className="block text-xs font-semibold text-foreground">
                     Arancel mensual / Suscripción ($)
+                    <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>
                   </label>
                   <input
                     id="alta-monto-suscripcion"
@@ -1253,6 +1263,10 @@ export function InviteStudentModal({
                     type="number"
                     min="0"
                     step="100"
+                    required
+                    aria-required="true"
+                    aria-invalid={!montoValido}
+                    aria-describedby={!montoValido ? "alta-monto-suscripcion-error" : undefined}
                     value={montoSuscripcion}
                     onChange={(ev) => {
                       setMontoEditadoManual(true);
@@ -1261,6 +1275,15 @@ export function InviteStudentModal({
                     placeholder="Ingresá un monto"
                     className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-mono text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
                   />
+                  {!montoValido && (
+                    <p
+                      id="alta-monto-suscripcion-error"
+                      data-testid="alta-monto-suscripcion-error"
+                      className="text-[11px] font-medium text-destructive"
+                    >
+                      El arancel es obligatorio para dar de alta. Ingresá 0 si el alumno es becado.
+                    </p>
+                  )}
                   {planSugerido.precio !== null && (
                     <p className="text-[11px] text-muted-foreground">
                       Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
