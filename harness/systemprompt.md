@@ -1,13 +1,13 @@
-# GOZSter — System Prompt & Guidelines
+# GOZSter — Agentes
 
-## Product Vision & Architecture
-GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) con Supabase, Zustand y Next.js 15.
+**Coach Studio** (web) y **Athlete App** (PWA offline-first) sobre Next.js 15, Zustand y Supabase.
 
-## Verified Commands & Gate
-- `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
+## Comandos y gate
+- `npm ci`, `npm run dev`.
 - Gate: `npm run typecheck && npm run build && npm test`.
 
-## Governance & Roles
-- Squad: @backend-eng, @frontend-eng, @qa-eng, @UI/UX & Art Director (diseño). Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
-- Flujo `develop` → `main`: PRs a `develop` (`gozster-dev`); `main` solo promociones y harness (`--base main`, `@Fresias`).
-- PR/commits: AgentsMultica (no persona) → review @qa-eng (`review-selection.md`) → approve @Fresias → merge del PM (verde).
+## Squad y flujo
+- Squad: @fullstack-eng (implementa cada issue completo), @qa-eng (revisa) y @UI/UX & Art Director (diseño; no toca producción).
+- Ramas `<tipo>/<n>-<slug>` con el ID de Multica (`GOZS-<n>`); el issue de GitHub va como `Refs #<gh>`. Commits convencionales.
+- Flujo `develop` → `main`: los PR de producto van a `develop` (`gozster-dev`); a `main` solo promociones y arnés (`--base main`).
+- Orden: PR de AgentsMultica → @qa-eng (`review-selection.md`) → aprobación de @Fresias → merge del PM con CI en verde.

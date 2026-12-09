@@ -42,17 +42,18 @@ describe("GOZS-1302: AGENTS.md renderizado", () => {
 
   it("GIVEN AGENTS.md WHEN se lee THEN no exige multica-ctx/multica-post y deja el CLI directo como camino normal", () => {
     expect(agents).not.toMatch(/Use `multica-ctx\.mjs`/);
-    expect(agents).toContain("direct `multica` is fine");
-    expect(agents).toMatch(/multica-post\.mjs` optional/);
+    // GOZS-1366: CLI directo con cotas; los wrappers ya no se nombran en AGENTS.md.
+    expect(agents).toMatch(/## CLI de Multica[\s\S]*--limit` ≤ 15/);
+    expect(agents).not.toContain("multica-post.mjs");
   });
 
   it("GIVEN AGENTS.md WHEN se lee THEN el gate sellado corre una sola vez, no en crudo antes (F3)", () => {
-    expect(agents).toContain("Gate once, sealed");
+    expect(agents).toContain("El gate sellado corre una vez");
     expect(agents).not.toContain("Run project gate before declaring task done");
   });
 
   it("GIVEN una corrida desatendida THEN Ask First pide comentar al PM y seguir con lo independiente (F12)", () => {
-    expect(agents).toMatch(/## Ask First[\s\S]*Unattended: ask the PM in a comment; continue/);
+    expect(agents).toMatch(/## Consultar antes[\s\S]*En corridas desatendidas, preguntá al PM en un comentario y seguí/);
   });
 });
 

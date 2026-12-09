@@ -631,7 +631,7 @@ describe("C2 (GOZS-84): cada `rule:` citado en AGENTS.md existe en algún rules.
     }
 
     const agents = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8");
-    const cited = [...agents.matchAll(/\(rules?: ([^)]*)\)/g)].flatMap((m) =>
+    const cited = [...agents.matchAll(/\((?:rules?|reglas?): ([^)]*)\)/g)].flatMap((m) =>
       [...(m[1] ?? "").matchAll(/`([^`]+)`/g)].map((r) => r[1] as string),
     );
     expect(cited.length).toBeGreaterThan(0);

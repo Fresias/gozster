@@ -1,17 +1,15 @@
-# GOZSter Local Guardrails
+# GOZSter
 
-## Database & UI Contracts
-- supabase/migrations/: append-only (`db.append-only`), idempotent, RLS, version > main/PRs; new tables: backup-restore-gozs.mjs + restaurar_filas_respaldo.
-- Zero "Mynter" (ADR-005); zero demo data (`assertNoDemoLiteralsInLiveMode`); keep old `data-testid`.
-- Sheets (`useAtraparFocoEnHoja`): `Shift+Tab` first/title→last; capture trigger if `!sheet.contains(activeElement)` (StrictMode).
-- E2E: `E2E_STUB_URL` alt port if Windows blocks 54321; `page.screenshot({ scale: "css" })` on high-DPI.
-- PWA: SW prod-only; `sw.js` skips `/api/`, `/auth/`, `/rest/`, Supabase/cross-origin; iOS: `other` `apple-mobile-web-app-capable`.
+## Contratos
+- Cero "Mynter" (ADR-005) y cero datos demo en modo real (`assertNoDemoLiteralsInLiveMode`); los `data-testid` existentes se mantienen (los usan los E2E).
+- RPC: `DEFAULT NULL` en SQL es un parámetro opcional en TS. Modales: `isSaving` atómico y submit deshabilitado al guardar (evita envíos dobles).
+- Specs SSR (React 19): mockeá los hooks de Zustand con `getState()`; sin `typeof window` en componentes.
+- Reglas por ruta en `.claude/rules/` (fuente: `harness/rules/`), cargadas al tocar esos archivos: migraciones (`db.append-only`), E2E, PWA y hojas.
 
-## QA & Review Rounds
-- **QA CHANGES_REQUESTED:** r1/2 → `in_progress` + blocker comment (round N/2) @assignee, QA `todo` until `in_review`; r2/2 → `blocked` + @Gabriel summary.
-- SSR specs (React 19): mock Zustand hooks to `getState()` in the spec; no `typeof window` in components.
+## Revisión de QA
+- `CHANGES_REQUESTED` ronda 1/2: `in_progress` y comentario del bloqueo (ronda N/2) al asignado; QA en `todo` hasta `in_review`. Ronda 2/2: `blocked` y resumen para Gabriel.
 
-## Harness² Flow (guard + merge check)
-- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lesson+gate+seal+PR); rama con ID de Multica (`Refs #<gh>`).
-- Harness: `chore/<n>-harness-<slug>` (PM), PPC (`harness-probe`→`harness-compose --task <ISSUE>`; no hand-edit), `harness-authorized` (`Fresias`; push revokes).
-- UTF-8 no BOM; PS: no backticks/`Set-Content` (Write/Edit).
+## Flujo del arnés
+- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lección, gate, sello y PR); rama con ID de Multica (`Refs #<gh>`).
+- Arnés: rama `chore/<n>-harness-<slug>` (PM), por PPC (`harness-probe` → `harness-compose --task GOZS-<n>`), sin editar a mano los generados; etiqueta `harness-authorized` de @Fresias (un push la revoca).
+- UTF-8 sin BOM; en PowerShell, Write/Edit en vez de backticks o `Set-Content`, que cambian el encoding.

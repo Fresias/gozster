@@ -297,22 +297,22 @@ describe("GOZS-995: CI job condicional e2e-smoke sin acciones de terceros", () =
   });
 });
 
-describe("GOZS-995: skill agnóstica verify sin autotrigger", () => {
-  it("GIVEN harness-render.mjs --check THEN .claude y .agents coinciden, está en harness.lock y no agrega caracteres a AGENTS.md", () => {
+describe("GOZS-995/GOZS-1366: skill agnóstica verify con autotrigger", () => {
+  it("GIVEN harness-render.mjs --check THEN .claude y .agents coinciden, está en harness.lock y AGENTS.md la lista dentro del presupuesto", () => {
     const coreSkill = readFileSync(path.join(kitDir, "core", "skills", "verify", "SKILL.md"), "utf8");
     const claudeSkill = readFileSync(path.join(repoRoot, ".claude", "skills", "verify", "SKILL.md"), "utf8");
     const agentsSkill = readFileSync(path.join(repoRoot, ".agents", "skills", "verify", "SKILL.md"), "utf8");
     const lock = JSON.parse(readFileSync(path.join(repoRoot, "harness", "harness.lock"), "utf8"));
     const agentsMd = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
 
-    expect(coreSkill).not.toMatch(/^autotrigger:/m);
+    expect(coreSkill).toMatch(/^autotrigger: .+$/m);
     expect(coreSkill.toLowerCase()).not.toContain("gozster");
     expect(claudeSkill).toBe(coreSkill);
     expect(agentsSkill).toBe(coreSkill);
     expect(lock.artifacts[".claude/skills/verify/SKILL.md"]).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(lock.artifacts[".agents/skills/verify/SKILL.md"]).toMatch(/^sha256:[a-f0-9]{64}$/);
 
-    expect(agentsMd).not.toContain("load the verify skill");
+    expect(agentsMd).toMatch(/^- Cuando .+, cargá la skill verify\.$/m);
     expect(agentsMd.length).toBeLessThanOrEqual(5250);
     expect(agentsMd.split("\n").length).toBeLessThan(150);
 

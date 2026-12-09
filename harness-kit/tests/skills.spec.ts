@@ -28,11 +28,11 @@ describe("autotriggers en AGENTS.md", () => {
   const agents = readFileSync(path.join(repo, "AGENTS.md"), "utf8");
 
   it("declara el autotrigger de gozster-domain", () => {
-    expect(agents).toMatch(/^- When .+, load the gozster-domain skill\.$/m);
+    expect(agents).toMatch(/^- Cuando .+, cargá la skill gozster-domain\.$/m);
   });
 
   it("declara el autotrigger de harness-bootstrap", () => {
-    expect(agents).toMatch(/^- When .+, load the harness-bootstrap skill\.$/m);
+    expect(agents).toMatch(/^- Cuando .+, cargá la skill harness-bootstrap\.$/m);
   });
 });
 
@@ -64,7 +64,7 @@ describe("harness-bootstrap (core)", () => {
     expect(() => run(renderPath, [overlay])).not.toThrow();
     expect(() => run(renderPath, ["--check", overlay])).not.toThrow();
     expect(readFileSync(path.join(tmp, "AGENTS.md"), "utf8")).toContain(
-      "- When demo terms appear, load the demo-domain skill.",
+      "- Cuando demo terms appear, cargá la skill demo-domain.",
     );
     expect(readFileSync(path.join(tmp, ".claude", "skills", "demo-domain", "SKILL.md"), "utf8")).toContain(
       "name: demo-domain",
