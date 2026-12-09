@@ -258,5 +258,23 @@ describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (G
       // Regresa a la pantalla de inicio del atleta (/athlete)
       expect(useAthleteStore.getState().diaActivoId).toBeNull();
     });
+
+    it("GOZS-1097 C5: 'Volver al inicio' descarta la navegación a /athlete/historial", async () => {
+      const { useAthleteStore } = await import("@/store/use-athlete-store");
+      const { readFileSync } = await import("node:fs");
+      const src = readFileSync("src/components/athlete/cierre-dia-modal.tsx", "utf8");
+      expect(src).toContain("consumirNavegacionHistorialToast()");
+      useAthleteStore.setState({
+        toastSesion: { mensaje: "Sesión guardada en tu historial", tipo: "ok", irAHistorial: true },
+      });
+      useAthleteStore.getState().consumirNavegacionHistorialToast();
+      expect(useAthleteStore.getState().toastSesion?.irAHistorial).toBe(false);
+    });
+
+    it("GOZS-1097 C6: 'Hacer otro día' solo se muestra con más de 1 día en el plan", async () => {
+      const { readFileSync } = await import("node:fs");
+      const src = readFileSync("src/components/athlete/inicio-mis-dias.tsx", "utf8");
+      expect(src).toMatch(/diasItems\.length > 1 && \(\s*<button[^>]*\s+type="button"\s+onClick=\{\(\) => handleOpenOtherDay\(\)\}/);
+    });
   });
 });

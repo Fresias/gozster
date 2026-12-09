@@ -911,6 +911,15 @@ export function InicioMisDias() {
           {bannerMensajeNoLeido}
           {tarjetaRecordatorioPeso}
           {tarjetaFeedbackPostClase}
+          <section className="a-card a-state" data-testid="inicio-clases-sin-rutina">
+            <span className="a-ic">
+              <ClipboardList width={24} height={24} className="a-i" />
+            </span>
+            <h2 className="a-t-title">Tu entrenador está preparando tu rutina</h2>
+            <p className="a-t-sec">
+              Todavía no tenés una rutina asignada. Mientras tanto, podés reservar tus clases.
+            </p>
+          </section>
           {tarjetaClaseReservada ?? (
             <section
               aria-label="Próxima clase"
@@ -1087,6 +1096,7 @@ export function InicioMisDias() {
             </span>
           </button>
 
+          {diasItems.length > 1 && (
           <button
             type="button"
             onClick={() => handleOpenOtherDay()}
@@ -1096,6 +1106,7 @@ export function InicioMisDias() {
             <ArrowRightLeft width={16} height={16} className="a-i" />
             <span>Hacer otro día</span>
           </button>
+          )}
         </section>
       )}
 

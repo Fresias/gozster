@@ -123,6 +123,35 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
       expect(onboardingCode).not.toMatch(/🎬|🏆|#[0-9a-fA-F]{6}/);
     });
 
+    it("GOZS-1097 C4: sin rutina asignada Paso 1 no promete 'Tu plan ya está listo' y Paso 2 precarga sexo y peso del alta", () => {
+      const plan = {
+        alumnos: [{ id: "a1", nombre_completo: "Lucía Fernández", peso_corporal_kg: 75, sexo: "F" }],
+        dias: [],
+        planes: [],
+        ejerciciosEnRutina: [],
+      };
+      useAthleteStore.setState({ planAlumno: plan as never });
+      const { container, getByText } = render(<OnboardingAlumno />);
+      expect(container.textContent).not.toContain("Tu plan ya está listo");
+      expect(container.textContent).not.toContain("te armó");
+      expect(container.textContent).toContain("preparando tu rutina");
+      fireEvent.click(getByText("Empezar"));
+      expect((container.querySelector("#onb-peso-in") as HTMLInputElement).value).toBe("75");
+      expect((container.querySelector("#onb-sexo-in") as HTMLSelectElement).value).toBe("F");
+    });
+
+    it("GOZS-1097 C4: con rutina asignada Paso 1 sigue diciendo 'Tu plan ya está listo'", () => {
+      const plan = {
+        alumnos: [{ id: "a1", nombre_completo: "Lucía Fernández" }],
+        dias: [{ id: "d1" }],
+        planes: [],
+        ejerciciosEnRutina: [],
+      };
+      useAthleteStore.setState({ planAlumno: plan as never });
+      const { container } = render(<OnboardingAlumno />);
+      expect(container.textContent).toContain("Tu plan ya está listo");
+    });
+
     it("no renderiza cuando onboardingCompletado es true", () => {
       useAthleteStore.setState({ onboardingCompletado: true });
       const html = renderToStaticMarkup(<OnboardingAlumno nombreAlumno="Lucía Fernández" />);

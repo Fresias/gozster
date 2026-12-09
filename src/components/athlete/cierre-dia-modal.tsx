@@ -136,6 +136,9 @@ export function CierreDiaModal({
   const handleActionVolver = () => {
     if (onVolverInicio) {
       onVolverInicio();
+      // "Volver al inicio" aterriza en /athlete: descarta la navegación a /athlete/historial
+      // que el host arma con el toast de sesión guardada (el navegador la consumiría luego).
+      useAthleteStore.getState().consumirNavegacionHistorialToast();
     } else {
       onClose();
     }

@@ -100,8 +100,28 @@ export function OnboardingAlumno({
 
   const [nombreInput, setNombreInput] = React.useState(nombreInicial);
   const [nombreTocado, setNombreTocado] = React.useState(false);
-  const [sexoInput, setSexoInput] = React.useState<"" | "F" | "M">("");
-  const [pesoInput, setPesoInput] = React.useState("");
+  const perfilAlumno = planAlumno?.alumnos?.[0];
+  const sexoPerfil = perfilAlumno?.sexo === "F" || perfilAlumno?.sexo === "M" ? perfilAlumno.sexo : "";
+  const pesoPerfil =
+    typeof perfilAlumno?.peso_corporal_kg === "number" && perfilAlumno.peso_corporal_kg > 0
+      ? String(perfilAlumno.peso_corporal_kg)
+      : "";
+  const [sexoInput, setSexoInput] = React.useState<"" | "F" | "M">(sexoPerfil);
+  const [pesoInput, setPesoInput] = React.useState(pesoPerfil);
+  const [sexoTocado, setSexoTocado] = React.useState(false);
+  const [pesoTocado, setPesoTocado] = React.useState(false);
+
+  // Precarga lo que el coach cargó en el alta (llega con la hidratación) si el alumno no editó.
+  React.useEffect(() => {
+    if (!sexoTocado) setSexoInput(sexoPerfil);
+  }, [sexoPerfil, sexoTocado]);
+  React.useEffect(() => {
+    if (!pesoTocado) setPesoInput(pesoPerfil);
+  }, [pesoPerfil, pesoTocado]);
+
+  // Sin rutina asignada no prometemos un plan que todavía no existe.
+  const sinRutina =
+    planAlumno !== null && (planAlumno?.dias?.length ?? 0) === 0 && !(cantidadDias && cantidadDias > 0);
 
   React.useEffect(() => {
     setMontado(true);
@@ -176,10 +196,14 @@ export function OnboardingAlumno({
           <h1 className="a-t-dxl" data-testid="onboarding-titulo">
             {saludo}
             <br />
-            <span className="a-muted">Tu plan ya está listo.</span>
+            <span className="a-muted">
+              {sinRutina ? "Tu coach está preparando tu rutina." : "Tu plan ya está listo."}
+            </span>
           </h1>
           <p className="a-t-body a-muted m-0">
-            {nombreCoach ? (
+            {sinRutina ? (
+              "Todavía no tenés una rutina asignada: apenas tu coach la cargue la vas a ver en el inicio. "
+            ) : nombreCoach ? (
               <>
                 Tu coach <b>{nombreCoach}</b> te armó
                 {typeof cantidadDias === "number" ? ` un plan de ${cantidadDias} días.` : " tu plan."}{" "}
@@ -268,7 +292,10 @@ export function OnboardingAlumno({
                 data-testid="onboarding-sexo"
                 className="a-fin a-t-body"
                 value={sexoInput}
-                onChange={(e) => setSexoInput(e.target.value as "" | "F" | "M")}
+                onChange={(e) => {
+                  setSexoTocado(true);
+                  setSexoInput(e.target.value as "" | "F" | "M");
+                }}
               >
                 <option value="">Prefiero no decirlo</option>
                 <option value="F">Femenino</option>
@@ -288,7 +315,10 @@ export function OnboardingAlumno({
                 step="0.1"
                 placeholder="Ej: 70.5"
                 value={pesoInput}
-                onChange={(e) => setPesoInput(e.target.value)}
+                onChange={(e) => {
+                  setPesoTocado(true);
+                  setPesoInput(e.target.value);
+                }}
               />
               <div className="a-grow" />
               <button type="button" className="a-btn" onClick={continuarNombre}>

@@ -5,6 +5,7 @@ import { Check, X } from "@/components/athlete/icons";
 import { useChatStore } from "@/store/use-chat-store";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
+import { useCerrarOverlayConAtras } from "@/components/athlete/use-cerrar-overlay-con-atras";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   getPushSubscriptionStatus,
@@ -170,6 +171,9 @@ export function AthleteChat({
       triggerRef.current?.focus();
     };
   }, [isOpen, setAthleteChatOpen]);
+
+  const cerrarChat = React.useCallback(() => setAthleteChatOpen(false), [setAthleteChatOpen]);
+  useCerrarOverlayConAtras(isOpen, cerrarChat);
 
   // Auto-scroll al final al abrir o enviar y marca mensajes del staff como leídos
   React.useEffect(() => {

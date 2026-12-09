@@ -17,6 +17,7 @@ import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { CuestionarioInicial } from "@/components/athlete/cuestionario-inicial";
 import { CorregirSerieSheet } from "@/components/athlete/corregir-serie-sheet";
+import { useCerrarOverlayConAtras } from "@/components/athlete/use-cerrar-overlay-con-atras";
 import {
   ExercisePreviewCard,
   crearControlLongPress,
@@ -168,6 +169,7 @@ export function RutinaDelDia() {
   }, [isSettingsOpen, nombrePreferido, fullNameForGreeting]);
 
   useAtraparFocoEnHoja(isSettingsOpen, settingsSheetRef, settingsTitleRef, closeSettings);
+  useCerrarOverlayConAtras(isSettingsOpen, closeSettings);
 
   React.useEffect(() => {
     return () => {
