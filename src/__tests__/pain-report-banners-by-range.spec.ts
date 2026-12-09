@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as React from "react";
@@ -35,6 +36,9 @@ function crearMolestiaBase(overrides: Partial<MolestiaSesion> = {}): MolestiaSes
     ...overrides,
   };
 }
+
+// GOZS-1117: registrar molestias exige consentimiento de datos de salud.
+beforeEach(conConsentimientoSalud);
 
 describe("FE App: Avisos de molestia por nivel y heredados v7 (FE-08)", () => {
   beforeEach(() => {

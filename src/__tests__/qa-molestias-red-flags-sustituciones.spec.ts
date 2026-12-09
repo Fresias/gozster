@@ -1,4 +1,5 @@
 ﻿import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
@@ -104,6 +105,9 @@ function queryAs<T>(rol: RolDB, sub: string | null, sql: string, params: unknown
 
 const readSourceFile = (relativePath: string) =>
   fs.readFileSync(path.resolve(__dirname, relativePath), "utf-8");
+
+// GOZS-1117: registrar molestias exige consentimiento de datos de salud.
+beforeEach(conConsentimientoSalud);
 
 describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Sustituciones Trazables (#67 / PR #71)", () => {
   beforeAll(async () => {

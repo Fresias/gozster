@@ -82,6 +82,14 @@ import {
 } from "@/lib/athlete/molestias";
 import { getStorageUser } from "@/lib/user-storage";
 import {
+  CONSENT_VERSION,
+  filaDesdeRegistro,
+  puedeRegistrarDatosSalud,
+  registroDesdeFila,
+  type FilaConsentimiento,
+  type RegistroConsentimiento,
+} from "@/lib/consentimiento";
+import {
   extensionDeArchivoVideo,
   normalizarEnlaceVideo,
   validarArchivoVideo,
@@ -217,6 +225,12 @@ interface AthleteStoreState {
   // Preferencias del onboarding de primera vez (GOZS-145 / GH #548).
   onboardingCompletado: boolean;
   onboardingCompletadoPendiente: boolean;
+  // Consentimiento de datos (GOZS-1117): último registro conocido y aceptación offline por sincronizar.
+  consentimientoDatos: RegistroConsentimiento | null;
+  consentimientoPendiente: RegistroConsentimiento | null;
+  /** Reabre la pantalla de consentimiento (p. ej. para habilitar datos de salud). No se persiste. */
+  consentimientoAbierto: boolean;
+  setConsentimientoAbierto: (abierto: boolean) => void;
   mostrarTimerDescanso: boolean;
   // Estado del Inicio Mis días (GOZS-147 + GOZS-149) y shell v7 (FE-02)
   diaActivoId: string | null;
@@ -331,6 +345,14 @@ interface AthleteStoreState {
   setOnboardingCompletado: (completado: boolean) => void;
   completarOnboarding: () => Promise<{ success: boolean; offline?: boolean; error?: string }>;
   sincronizarOnboardingPendiente: () => Promise<boolean>;
+  /** Registra la aceptación localmente (entra a la app aunque esté offline) y la encola para el servidor. */
+  aceptarConsentimiento: (opciones: { aceptaDatosSalud: boolean; userAgent?: string | null }) => Promise<{
+    success: boolean;
+    offline?: boolean;
+  }>;
+  sincronizarConsentimientoPendiente: () => Promise<boolean>;
+  /** Trae del servidor el último consentimiento de la versión vigente. `false` si no pudo consultarlo. */
+  cargarConsentimiento: () => Promise<boolean>;
   setMostrarTimerDescanso: (mostrar: boolean) => void;
   setCuestionarioInicial: (data: AlumnoCuestionarioInicial | null) => void;
   saveCuestionarioInicial: (
@@ -788,6 +810,43 @@ const backoffMolestias = crearBackoff(
 export const resetBackoffMolestias = () => backoffMolestias.reset();
 let activeSyncNombrePromise: Promise<boolean> | null = null;
 let activeSyncOnboardingPromise: Promise<boolean> | null = null;
+let activeSyncConsentimientoPromise: Promise<boolean> | null = null;
+
+async function resolverUsuarioConsentimiento(): Promise<string | null> {
+  const local = getStorageUser();
+  if (local) return local;
+  const { data } = await supabase.auth.getUser();
+  return data.user?.id ?? null;
+}
+
+/** Inserta la aceptación encolada con su `aceptado_at` original. El id del cliente hace idempotente el reintento. */
+async function enviarConsentimientoPendiente(
+  get: () => AthleteStoreState,
+  set: (partial: Partial<AthleteStoreState>) => void,
+): Promise<boolean> {
+  const pendiente = get().consentimientoPendiente;
+  if (!pendiente) return false;
+  try {
+    const userId = await resolverUsuarioConsentimiento();
+    if (!userId) return false;
+    const { error } = await supabase
+      .from("consentimientos_datos")
+      .insert(filaDesdeRegistro(pendiente, userId) as never);
+    // 23505: la fila ya llegó en un intento anterior cuya respuesta se perdió.
+    if (error && error.code !== "23505") {
+      console.warn("Aviso guardando consentimiento en Supabase (queda pendiente):", error.message);
+      return false;
+    }
+    if (get().consentimientoPendiente?.id === pendiente.id) set({ consentimientoPendiente: null });
+    return true;
+  } catch (err: unknown) {
+    console.warn(
+      "Excepción guardando consentimiento (queda pendiente offline):",
+      err instanceof Error ? err.message : err,
+    );
+    return false;
+  }
+}
 
 const PERMANENT_NOMBRE_RPC_CODES = new Set(["22001", "42501", "23514"]);
 
@@ -1162,6 +1221,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
       cuestionarioInicial: null,
       onboardingCompletado: false,
       onboardingCompletadoPendiente: false,
+      consentimientoDatos: null,
+      consentimientoPendiente: null,
+      consentimientoAbierto: false,
+      setConsentimientoAbierto: (abierto) => set({ consentimientoAbierto: abierto }),
       mostrarTimerDescanso: true,
       diaActivoId: null,
       sessionStartedAt: null,
@@ -1571,6 +1634,54 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
         return activeSyncOnboardingPromise;
       },
+      aceptarConsentimiento: async ({ aceptaDatosSalud, userAgent }) => {
+        const registro: RegistroConsentimiento = {
+          id: nuevoUuid(),
+          version: CONSENT_VERSION,
+          aceptaTratamiento: true,
+          aceptaDatosSalud,
+          aceptadoAt: new Date().toISOString(),
+          userAgent: userAgent ? userAgent.slice(0, 512) : null,
+        };
+        set({ consentimientoDatos: registro, consentimientoPendiente: registro, consentimientoAbierto: false });
+        if (!useOfflineQueueStore.getState().isOnline) {
+          return { success: true, offline: true };
+        }
+        const ok = await get().sincronizarConsentimientoPendiente();
+        return ok ? { success: true } : { success: true, offline: true };
+      },
+      sincronizarConsentimientoPendiente: async () => {
+        if (activeSyncConsentimientoPromise) return activeSyncConsentimientoPromise;
+        if (!get().consentimientoPendiente || !useOfflineQueueStore.getState().isOnline) {
+          return false;
+        }
+        activeSyncConsentimientoPromise = enviarConsentimientoPendiente(get, set).finally(() => {
+          activeSyncConsentimientoPromise = null;
+        });
+        return activeSyncConsentimientoPromise;
+      },
+      cargarConsentimiento: async () => {
+        if (!useOfflineQueueStore.getState().isOnline) return false;
+        try {
+          const userId = await resolverUsuarioConsentimiento();
+          if (!userId) return false;
+          const { data, error } = await supabase
+            .from("consentimientos_datos")
+            .select("id, version, acepta_tratamiento, acepta_datos_salud, aceptado_at, user_agent, revocado_at")
+            .eq("user_id", userId)
+            .eq("version", CONSENT_VERSION)
+            .order("aceptado_at", { ascending: false })
+            .limit(1);
+          if (error) return false;
+          // Una aceptación local sin sincronizar es más reciente que lo que diga el servidor.
+          if (get().consentimientoPendiente) return true;
+          const fila = (data as FilaConsentimiento[] | null)?.[0] ?? null;
+          set({ consentimientoDatos: registroDesdeFila(fila) });
+          return true;
+        } catch {
+          return false;
+        }
+      },
       setMostrarTimerDescanso: (mostrar) =>
         set({ mostrarTimerDescanso: mostrar }),
       setCuestionarioInicial: (data) => set({ cuestionarioInicial: data }),
@@ -1753,6 +1864,10 @@ export const useAthleteStore = create<AthleteStoreState>()(
 
       reportarMolestia: async (datos) => {
         const state = get();
+        // GOZS-1117: sin consentimiento de datos de salud no se registra ninguna molestia.
+        if (!puedeRegistrarDatosSalud(state.consentimientoDatos)) {
+          throw new Error("Sin consentimiento para registrar datos de salud.");
+        }
         const sintomas = Array.isArray(datos.sintomas) ? datos.sintomas : [];
         const nivel = nivelMolestia(datos.eva, sintomas);
         const notasLimpias = datos.notas?.trim() ? datos.notas.trim() : null;
@@ -3725,6 +3840,8 @@ export const useAthleteStore = create<AthleteStoreState>()(
         cuestionarioInicial: state.cuestionarioInicial,
         onboardingCompletado: state.onboardingCompletado,
         onboardingCompletadoPendiente: state.onboardingCompletadoPendiente,
+        consentimientoDatos: state.consentimientoDatos,
+        consentimientoPendiente: state.consentimientoPendiente,
         mostrarTimerDescanso: state.mostrarTimerDescanso,
         sessionStartedAt: state.sessionStartedAt,
         sesionesCompletadas: state.sesionesCompletadas,

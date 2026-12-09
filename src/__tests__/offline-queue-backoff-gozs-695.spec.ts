@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 import { useOfflineQueueStore, SYNC_REINTENTOS_AGOTADOS_MSG } from "@/store/use-offline-queue";
 import { MOLESTIA_ENVIO_ERROR_MSG, useAthleteStore } from "@/store/use-athlete-store";
 import { supabase } from "@/lib/supabase/client";
@@ -28,6 +29,9 @@ const setEvent = (id: string) => ({
 async function avanzarIntento(intento: number) {
   await vi.advanceTimersByTimeAsync(delayBackoff(intento));
 }
+
+// GOZS-1117: registrar molestias exige consentimiento de datos de salud.
+beforeEach(conConsentimientoSalud);
 
 describe("GOZS-695 · backoff", () => {
   beforeEach(() => vi.useFakeTimers());

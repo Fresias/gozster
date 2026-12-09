@@ -272,6 +272,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
       }
       await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       await useAthleteStore.getState().sincronizarOnboardingPendiente();
+      await useAthleteStore.getState().sincronizarConsentimientoPendiente();
       if (userId) {
         await useAthleteStore.getState().flushMolestiasPendientes();
         await useAthleteStore.getState().cargarMolestiasDeSesion();
@@ -306,6 +307,7 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
   const flushPromise = flushQueue();
   void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
   void useAthleteStore.getState().sincronizarOnboardingPendiente();
+  void useAthleteStore.getState().sincronizarConsentimientoPendiente();
   if (userId) {
     await useAthleteStore.getState().sincronizarVideosPendientes(userId);
   }
@@ -411,6 +413,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       }
       void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       void useAthleteStore.getState().sincronizarOnboardingPendiente();
+      void useAthleteStore.getState().sincronizarConsentimientoPendiente();
       void useAthleteStore
         .getState()
         .flushMolestiasPendientes()

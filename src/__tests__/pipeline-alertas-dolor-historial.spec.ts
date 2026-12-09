@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 import {
   fetchCriticalAlerts,
   getDemoCriticalAlerts,
@@ -21,6 +22,9 @@ vi.mock("@/lib/supabase/client", async () => {
   const { createSupabaseClientMock } = await import("./helpers/supabase-client-mock");
   return { supabase: createSupabaseClientMock() };
 });
+
+// GOZS-1117: registrar molestias exige consentimiento de datos de salud.
+beforeEach(conConsentimientoSalud);
 
 describe("GOZS-348: Pipeline Reactivo de Alertas de Dolor en Dashboard (Fix Caso Facundo)", () => {
   beforeEach(() => {

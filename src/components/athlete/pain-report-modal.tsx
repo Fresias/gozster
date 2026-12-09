@@ -3,6 +3,8 @@
 import * as React from "react";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
 import { nivelMolestia, type NivelMolestia } from "@/lib/athlete/molestias";
+import { puedeRegistrarDatosSalud } from "@/lib/consentimiento";
+import { useAthleteStore } from "@/store/use-athlete-store";
 
 export interface PainReportData {
   exerciseId?: string;
@@ -122,6 +124,9 @@ export function PainReportModal({
   const [notasAlumno, setNotasAlumno] = React.useState<string>("");
 
   const fallbackExId = ejercicios?.[0]?.id ?? "";
+  // GOZS-1117: sin consentimiento de datos de salud la hoja explica cómo habilitarlo y no envía nada.
+  const saludHabilitada = useAthleteStore((s) => puedeRegistrarDatosSalud(s.consentimientoDatos));
+  const setConsentimientoAbierto = useAthleteStore((s) => s.setConsentimientoAbierto);
   const sheetRef = React.useRef<HTMLDivElement | null>(null);
   const titleRef = React.useRef<HTMLHeadingElement | null>(null);
   const disparadorRef = React.useRef<HTMLElement | null>(null);
@@ -218,6 +223,7 @@ export function PainReportModal({
   };
 
   const handleConfirm = () => {
+    if (!saludHabilitada) return;
     const chosen = ejerciciosList.find((e) => e.id === selectedExId) ?? ejerciciosList[0];
     const resolvedExerciseId = chosen?.id || exerciseId;
     const resolvedEjercicioId = chosen?.ejercicio_id || ejercicioId || resolvedExerciseId;
@@ -275,6 +281,23 @@ export function PainReportModal({
           </button>
         </div>
 
+        {!saludHabilitada ? (
+          <div className="a-card a-t-body flex flex-col gap-3 p-4" data-testid="pain-sin-consentimiento-salud">
+            <p className="m-0">
+              No aceptaste el tratamiento de tus datos de salud, así que no podemos registrar molestias ni
+              avisarle a tu coach para que ajuste la carga. Si sentís dolor, frená y avisale en persona.
+            </p>
+            <button
+              type="button"
+              className="a-link self-start"
+              onClick={() => setConsentimientoAbierto(true)}
+              data-testid="pain-habilitar-datos-salud"
+            >
+              Habilitar datos de salud
+            </button>
+          </div>
+        ) : (
+        <>
         <label className="a-t-label a-muted" htmlFor="molEx">
           Ejercicio
         </label>
@@ -392,11 +415,14 @@ export function PainReportModal({
           className="a-fin a-t-body"
           data-testid="pain-notes-input"
         />
+        </>
+        )}
 
         <button
           type="button"
           className="a-btn a-danger a-gym"
           onClick={handleConfirm}
+          disabled={!saludHabilitada}
           data-testid="submit-pain-report-btn"
         >
           Avisar a mi coach

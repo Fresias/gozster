@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { useAthleteStore } from "@/store/use-athlete-store";
@@ -8,6 +9,9 @@ import { ejercicioBloqueado } from "@/lib/athlete/molestias";
 
 const readSource = (relPath: string) =>
   fs.readFileSync(path.resolve(__dirname, relPath), "utf-8");
+
+// GOZS-1117: registrar molestias exige consentimiento de datos de salud.
+beforeEach(conConsentimientoSalud);
 
 describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones Trazables (Issue #67 / GOZS-42)", () => {
   beforeEach(() => {

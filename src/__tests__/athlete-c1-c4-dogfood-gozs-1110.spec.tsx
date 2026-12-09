@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 
 const { mockGetUser, mockGetSession, mockSignOut } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
@@ -232,6 +233,7 @@ describe("GOZS-1110 (Dogfood C3 C-1..C-4, Refs #851)", () => {
     });
 
     it("PainReportModal conserva los 3 momento-btn-* dentro de .a-chips y los 4 red-flag-checkbox-* dentro de .a-checks label", () => {
+      conConsentimientoSalud(); // GOZS-1117: sin consentimiento de salud la hoja no muestra el formulario.
       const html = renderToStaticMarkup(
         <PainReportModal isOpen onClose={() => {}} onSavePainReport={() => {}} />,
       );

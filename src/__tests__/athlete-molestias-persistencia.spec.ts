@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
+import { conConsentimientoSalud } from "@/test-utils/consentimiento";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -65,6 +66,9 @@ function como<T>(rol: Rol, sub: string | null, sql: string, params: unknown[] = 
     return tx.query<T>(sql, params);
   });
 }
+
+// GOZS-1117: registrar molestias exige consentimiento de datos de salud.
+beforeEach(conConsentimientoSalud);
 
 describe("BE-02 CP1 · Migración y RPC registrar_molestia (PGlite)", () => {
   beforeAll(async () => {
