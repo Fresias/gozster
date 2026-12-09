@@ -277,6 +277,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"consentimientos_datos": {
+                  Row: {
+                    "acepta_datos_salud": boolean,"acepta_tratamiento": boolean,"aceptado_at": string,"id": string,"revocado_at": string | null,"user_agent": string | null,"user_id": string,"version": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acepta_datos_salud": boolean,"acepta_tratamiento": boolean,"aceptado_at"?: string,"id"?: string,"revocado_at"?: string | null,"user_agent"?: string | null,"user_id"?: string,"version": string
+                  }
+                  Update: {
+                    "acepta_datos_salud"?: boolean,"acepta_tratamiento"?: boolean,"aceptado_at"?: string,"id"?: string,"revocado_at"?: string | null,"user_agent"?: string | null,"user_id"?: string,"version"?: string
+                  }
+                  Relationships: [
+
+                  ]
                 },"contrataciones": {
                   Row: {
                     "actividad": string | null,"alumno_id": string,"created_at": string,"dia_vencimiento": number,"dias_aviso_previo": number,"estado": string,"fecha_fin": string,"fecha_inicio": string,"id": string,"plan_membresia_id": string | null,"precio_pactado": number | null,"tipo_servicio": string,"updated_at": string
