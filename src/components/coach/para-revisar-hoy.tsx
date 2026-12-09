@@ -1,5 +1,7 @@
 "use client";
 
+import { diasCalendarioAr } from "@/lib/fecha-relativa";
+import { ZONA_GIMNASIO } from "@/lib/clases";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -41,17 +43,14 @@ export interface ParaRevisarHoyProps {
   className?: string;
 }
 
-const MS_DIA = 24 * 60 * 60 * 1000;
-
 /** "Hoy, 10:45" · "Ayer, 18:30" · "Hace 5 días"; si la fecha no es ISO se devuelve tal cual. */
 export function tiempoRelativo(fecha: string | undefined, ahora: Date = new Date()): string {
   if (!fecha) return "Hoy";
   const d = new Date(fecha);
   if (Number.isNaN(d.getTime()) || !/\d{4}-\d{2}-\d{2}/.test(fecha)) return fecha;
-  const inicioDia = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const dias = Math.round((inicioDia(ahora) - inicioDia(d)) / MS_DIA);
+  const dias = diasCalendarioAr(fecha.includes("T") ? d : fecha.slice(0, 10), ahora) ?? 0;
   const hora = fecha.includes("T")
-    ? d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false })
+    ? d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ZONA_GIMNASIO })
     : null;
   if (dias <= 0) return hora ? `Hoy, ${hora}` : "Hoy";
   if (dias === 1) return hora ? `Ayer, ${hora}` : "Ayer";
@@ -59,10 +58,8 @@ export function tiempoRelativo(fecha: string | undefined, ahora: Date = new Date
 }
 
 function diasDesde(fecha: string | undefined, ahora: Date = new Date()): number | null {
-  if (!fecha) return null;
-  const d = new Date(fecha.includes("T") ? fecha : `${fecha}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  return Math.max(0, Math.floor((ahora.getTime() - d.getTime()) / MS_DIA));
+  const dias = diasCalendarioAr(fecha, ahora);
+  return dias === null ? null : Math.max(0, dias);
 }
 
 interface ItemFilaRevisar {

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { diasCalendarioAr } from "@/lib/fecha-relativa";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -1141,10 +1142,7 @@ export function CoachStudioView({
         let textoRecencia = "—";
 
         if (alumno.ultimo_entreno_at) {
-          const diffDays = Math.floor(
-            (Date.now() - new Date(alumno.ultimo_entreno_at).getTime()) /
-              (1000 * 60 * 60 * 24),
-          );
+          const diffDays = Math.max(0, diasCalendarioAr(alumno.ultimo_entreno_at) ?? 0);
           if (diffDays < 7) {
             recenciaDotColor = "bg-emerald-500";
             textoRecencia = diffDays === 0 ? "Hoy" : diffDays === 1 ? "Ayer" : `Hace ${diffDays} días`;
@@ -1168,7 +1166,7 @@ export function CoachStudioView({
             .sort()
             .pop();
           if (ultimaFecha) {
-            const diffDays = Math.max(0, Math.floor((Date.now() - new Date(ultimaFecha).getTime()) / (1000 * 60 * 60 * 24)));
+            const diffDays = Math.max(0, diasCalendarioAr(ultimaFecha) ?? 0);
             textoRecencia = diffDays === 0 ? "Hoy" : diffDays === 1 ? "Ayer" : `Hace ${diffDays} días`;
             recenciaTooltip = `Último entreno: ${textoRecencia.toLowerCase()}`;
             recenciaDotColor = diffDays < 7 ? "bg-emerald-500" : diffDays <= 14 ? "bg-amber-500" : "bg-rose-500";

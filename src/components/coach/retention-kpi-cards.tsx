@@ -45,7 +45,7 @@ export function RetentionKpiCards({
           >
             {cantActivasValor}
           </span>
-          <span className="text-[13px] text-muted-foreground">con membresía vigente</span>
+          <span className="text-[13px] text-muted-foreground">en cartera activa</span>
         </p>
       </div>
 
