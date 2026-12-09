@@ -370,7 +370,7 @@ export function EjercicioActivo() {
     tiempoSegundos: ej.tiempo_objetivo_segundos ?? tiempoObjetivo,
     esUnilateral: esUni,
   });
-  const rpeObjetivo = !esTiempo ? rpeObjetivoPrescrito(ej.rpe_objetivo) : null;
+  const rpeObjetivo = !esTiempo && typeof ej.rpe_objetivo === "number" ? rpeObjetivoPrescrito(ej.rpe_objetivo) : null;
 
   const pesoWarn = Boolean(atypicalPrompt);
 
