@@ -183,6 +183,9 @@ export function findNextExerciseInWorkout(
   return { nextExerciseId: null, shouldTransition: false };
 }
 
+/** Ventana del candado de registro: absorbe el doble click/tap sin frenar el ritmo real entre series. */
+export const REGISTRO_LOCK_MS = 700;
+
 export interface OpcionesPrecargaSerie {
   targetReps?: number;
   rmHistorico?: number | null;
@@ -428,6 +431,29 @@ export function useLiveWorkout() {
   const [isFinishing, setIsFinishing] = React.useState(false);
   const finishingRef = React.useRef(false);
   const [workoutFinished, setWorkoutFinished] = React.useState(false);
+
+  // Candado atómico de registro (GOZS-1096 B3): un doble click rápido registra exactamente 1 serie.
+  // El ref corta la segunda llamada aunque llegue antes del re-render; isSaving deshabilita el botón.
+  const registroLockRef = React.useRef(false);
+  const registroLockTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isSaving, setIsSaving] = React.useState(false);
+  const tomarCandadoRegistro = (): boolean => {
+    if (registroLockRef.current) return false;
+    registroLockRef.current = true;
+    setIsSaving(true);
+    registroLockTimerRef.current = setTimeout(() => {
+      registroLockRef.current = false;
+      registroLockTimerRef.current = null;
+      setIsSaving(false);
+    }, REGISTRO_LOCK_MS);
+    return true;
+  };
+  React.useEffect(
+    () => () => {
+      if (registroLockTimerRef.current) clearTimeout(registroLockTimerRef.current);
+    },
+    [],
+  );
 
   // Guardas de plausibilidad (GOZS-200 / GH #794)
   const [plausibilityError, setPlausibilityError] = React.useState<string | null>(null);
@@ -852,7 +878,7 @@ export function useLiveWorkout() {
     confirmarAtipica = false,
     override?: { pesoKg: number; reps: number },
   ) => {
-    if (!currentExercise || !currentSet || ejercicioEstaBloqueado) return;
+    if (!currentExercise || !currentSet || ejercicioEstaBloqueado || registroLockRef.current) return;
     setPlausibilityError(null);
 
     const num = currentSet.numero_serie;
@@ -868,6 +894,7 @@ export function useLiveWorkout() {
     if (!override && !checkPlausibilityBeforeRegister(peso, reps, confirmarAtipica)) {
       return;
     }
+    if (!tomarCandadoRegistro()) return;
 
     if (override) {
       updateSetField(currentExercise.id, num, "peso_kg", peso);
@@ -992,7 +1019,7 @@ export function useLiveWorkout() {
     par: { D: UniEntry; I: UniEntry },
     confirmarAtipica = false,
   ) => {
-    if (!currentExercise || !currentSet || ejercicioEstaBloqueado) return;
+    if (!currentExercise || !currentSet || ejercicioEstaBloqueado || registroLockRef.current) return;
     setPlausibilityError(null);
 
     const pesoRefMax = Math.max(par.D.kg, par.I.kg);
@@ -1035,6 +1062,7 @@ export function useLiveWorkout() {
     >,
     confirmarAtipica = false,
   ) => {
+    if (registroLockRef.current) return;
     setPlausibilityError(null);
     const pendientes = grupoEjercicios.filter((ex) => {
       if (ejercicioBloqueado(ex.id, currentSession.molestias ?? [])) return false;
@@ -1072,6 +1100,7 @@ export function useLiveWorkout() {
         return;
       }
     }
+    if (!tomarCandadoRegistro()) return;
 
     setAtypicalPrompt(null);
     const esAtipica = confirmarAtipica ? pendingAtipicaAlConfirmarRef.current : false;
@@ -1472,6 +1501,7 @@ export function useLiveWorkout() {
     tiempoObjetivo,
     ejecutarTransicionVisual,
     handleRegistrarSerie,
+    isSaving,
     handleRegistrarUnilateral,
     handleRegistrarParUnilateral,
     handleRegistrarVueltaSuperserie,

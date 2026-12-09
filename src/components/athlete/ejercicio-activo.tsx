@@ -41,6 +41,7 @@ import {
   useLiveWorkout,
   etiquetaGrupoSuperserie,
   findNextExerciseInWorkout,
+  obtenerRpeExplicitoParaSerie,
 } from "@/components/athlete/use-live-workout";
 
 export { findNextExerciseInWorkout };
@@ -174,6 +175,7 @@ export function EjercicioActivo() {
     sugerencia,
     seriesTocadas,
     handleRegistrarSerie,
+    isSaving,
     handleRegistrarParUnilateral,
     handleRegistrarVueltaSuperserie,
     handleAdjustPeso,
@@ -205,6 +207,9 @@ export function EjercicioActivo() {
   const [barra, setBarra] = React.useState("olimpica");
   const [barraKg, setBarraKg] = React.useState(20);
   const [pesoDraft, setPesoDraft] = React.useState<string | null>(null);
+  const [repsDraft, setRepsDraft] = React.useState<string | null>(null);
+  // Peso editable en tarjetas de Superserie; clave `${vuelta}|${item.id}|${lado}` para no arrastrar drafts entre vueltas.
+  const [ssPesoDraft, setSsPesoDraft] = React.useState<Record<string, string | null>>({});
   const [barraDraft, setBarraDraft] = React.useState<string | null>(null);
   const [segundos, setSegundos] = React.useState<number>(() =>
     sessionStartedAt ? Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)) : 0,
@@ -218,6 +223,7 @@ export function EjercicioActivo() {
 
   React.useEffect(() => {
     setPesoDraft(null);
+    setRepsDraft(null);
     setUniIzqDraft(null);
     if (serie) {
       setUniIzqKg(serie.peso_kg);
@@ -358,7 +364,16 @@ export function EjercicioActivo() {
     tiempoSegundos: ej.tiempo_objetivo_segundos ?? tiempoObjetivo,
     esUnilateral: esUni,
   });
-  const rpeObjetivo = !esTiempo && typeof ej.rpe_objetivo === "number" ? ej.rpe_objetivo : null;
+  // GOZS-1096 B4: solo el RPE que el coach prescribió; nunca el fallback `|| 8` de la carga de sesión.
+  const rpeObjetivo = !esTiempo ? obtenerRpeExplicitoParaSerie(ej, serie?.numero_serie ?? 1) : null;
+
+  // GOZS-1096 B3: un campo vaciado bloquea el registro (no se guarda en silencio el valor precargado).
+  const vacio = (d: string | null | undefined) => d != null && d.trim() === "";
+  const camposSerieVacios =
+    !esTiempo && (vacio(pesoDraft) || vacio(repsDraft) || (esUni && uniSplit && vacio(uniIzqDraft)));
+  const camposSSVacios =
+    esCicloSS &&
+    Object.entries(ssPesoDraft).some(([k, d]) => k.startsWith(`${vueltaActivaSS}|`) && vacio(d));
 
   const pesoWarn = Boolean(atypicalPrompt);
 
@@ -685,6 +700,45 @@ export function EjercicioActivo() {
                 }));
               };
 
+              // GOZS-1096 C2: peso editable con coma decimal (82,5) en lugar de texto plano.
+              type LadoSS = "U" | "D" | "I";
+              const claveSS = (lado: LadoSS) => `${vueltaActivaSS}|${item.id}|${lado}`;
+              const limpiarDraftSS = (lado: LadoSS) =>
+                setSsPesoDraft((p) => ({ ...p, [claveSS(lado)]: null }));
+              const setPesoSS = (lado: LadoSS, v: number) => {
+                if (!itemSet) return;
+                if (lado === "I") {
+                  updateIzq("kg", v);
+                  return;
+                }
+                marcarSerieSSTocada();
+                updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, v));
+              };
+              const inputPesoSS = (lado: LadoSS, kg: number, ariaLabel: string) => {
+                const clave = claveSS(lado);
+                return (
+                  <>
+                    <input
+                      className="a-mini-input"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      aria-label={ariaLabel}
+                      data-testid={`ss-peso-input-${item.id}${lado === "U" ? "" : `-${lado}`}`}
+                      value={ssPesoDraft[clave] ?? fmtAr.format(kg)}
+                      onFocus={() => setSsPesoDraft((p) => ({ ...p, [clave]: fmtAr.format(kg) }))}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setSsPesoDraft((p) => ({ ...p, [clave]: next }));
+                        if (next.trim() !== "") setPesoSS(lado, parsearPesoDecimal(next));
+                      }}
+                      onBlur={() => setSsPesoDraft((p) => ({ ...p, [clave]: vacio(p[clave]) ? "" : null }))}
+                    />
+                    <span className="a-mini-unit">kg</span>
+                  </>
+                );
+              };
+
               return (
                 <div key={item.id} className="a-ss-ex-block" data-testid={`ss-cycle-item-${item.id}`}>
                   <span
@@ -764,19 +818,19 @@ export function EjercicioActivo() {
                                     disabled={itemSet.peso_kg <= 0}
                                     aria-label={`Restar ${fmtAr.format(pasoPeso)} kg derecha`}
                                     onClick={() => {
+                                      limpiarDraftSS("D");
                                       marcarSerieSSTocada();
                                       updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso));
                                     }}
                                   >
                                     −
                                   </button>
-                                  <span className="a-mini-val">
-                                    {fmtAr.format(itemSet.peso_kg)} <small>kg</small>
-                                  </span>
+                                  {inputPesoSS("D", itemSet.peso_kg, `Peso derecha en kilogramos, ${item.nombre}`)}
                                   <button
                                     type="button"
                                     aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg derecha`}
                                     onClick={() => {
+                                      limpiarDraftSS("D");
                                       marcarSerieSSTocada();
                                       updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso);
                                     }}
@@ -821,17 +875,21 @@ export function EjercicioActivo() {
                                     type="button"
                                     disabled={izqVals.kg <= 0}
                                     aria-label={`Restar ${fmtAr.format(pasoPeso)} kg izquierda`}
-                                    onClick={() => updateIzq("kg", izqVals.kg - pasoPeso)}
+                                    onClick={() => {
+                                      limpiarDraftSS("I");
+                                      updateIzq("kg", izqVals.kg - pasoPeso);
+                                    }}
                                   >
                                     −
                                   </button>
-                                  <span className="a-mini-val">
-                                    {fmtAr.format(izqVals.kg)} <small>kg</small>
-                                  </span>
+                                  {inputPesoSS("I", izqVals.kg, `Peso izquierda en kilogramos, ${item.nombre}`)}
                                   <button
                                     type="button"
                                     aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg izquierda`}
-                                    onClick={() => updateIzq("kg", izqVals.kg + pasoPeso)}
+                                    onClick={() => {
+                                      limpiarDraftSS("I");
+                                      updateIzq("kg", izqVals.kg + pasoPeso);
+                                    }}
                                   >
                                     +
                                   </button>
@@ -868,19 +926,19 @@ export function EjercicioActivo() {
                                   disabled={itemSet.peso_kg <= 0}
                                   aria-label={`Restar ${fmtAr.format(pasoPeso)} kg en ${item.nombre}`}
                                   onClick={() => {
+                                    limpiarDraftSS("U");
                                     marcarSerieSSTocada();
                                     updateSetField(item.id, itemSet.numero_serie, "peso_kg", Math.max(0, itemSet.peso_kg - pasoPeso));
                                   }}
                                 >
                                   −
                                 </button>
-                                <span className="a-mini-val">
-                                  {fmtAr.format(itemSet.peso_kg)} <small>kg</small>
-                                </span>
+                                {inputPesoSS("U", itemSet.peso_kg, `Peso en kilogramos, ${item.nombre}`)}
                                 <button
                                   type="button"
                                   aria-label={`Sumar ${fmtAr.format(pasoPeso)} kg en ${item.nombre}`}
                                   onClick={() => {
+                                    limpiarDraftSS("U");
                                     marcarSerieSSTocada();
                                     updateSetField(item.id, itemSet.numero_serie, "peso_kg", itemSet.peso_kg + pasoPeso);
                                   }}
@@ -1008,9 +1066,11 @@ export function EjercicioActivo() {
           <button
             type="button"
             className="a-btn a-gym a-pill"
-            disabled={ejercicioEstaBloqueado}
+            disabled={ejercicioEstaBloqueado || isSaving || camposSSVacios}
+            aria-describedby={camposSSVacios ? "registrar-vacio-hint" : undefined}
             data-testid="registrar-serie-btn"
             onClick={() => {
+              if (camposSSVacios) return;
               const entradas: Record<
                 string,
                 { pesoKg: number; reps: number; parUni?: { D: { kg: number; reps: number }; I: { kg: number; reps: number } } }
@@ -1040,6 +1100,11 @@ export function EjercicioActivo() {
             <Check width={18} height={18} className="a-i" />{" "}
             {`Registrar vuelta ${vueltaActivaSS} · ${ej.descanso_segundos} s`}
           </button>
+          {camposSSVacios && (
+            <small className="a-t-sec a-muted" id="registrar-vacio-hint" data-testid="registrar-vacio-hint">
+              Completá el peso para registrar.
+            </small>
+          )}
         </section>
       ) : abierta && serie ? (
         <section
@@ -1117,6 +1182,7 @@ export function EjercicioActivo() {
               data-tipo={sugerencia.tipo}
               onClick={() => {
                 setPesoDraft(null);
+                setRepsDraft(null);
                 updateSetField(ej.id, serie.numero_serie, "peso_kg", sugerencia.pesoSugerido);
                 updateSetField(ej.id, serie.numero_serie, "reps_hechas", sugerencia.repsSugeridas);
               }}
@@ -1255,9 +1321,9 @@ export function EjercicioActivo() {
                           onFocus={() => setPesoDraft(fmtAr.format(serie.peso_kg))}
                           onChange={(e) => {
                             setPesoDraft(e.target.value);
-                            handleDirectUpdatePeso(parsearPesoDecimal(e.target.value));
+                            if (e.target.value.trim() !== "") handleDirectUpdatePeso(parsearPesoDecimal(e.target.value));
                           }}
-                          onBlur={() => setPesoDraft(null)}
+                          onBlur={() => setPesoDraft((d) => (vacio(d) ? "" : null))}
                         />
                         <span className="a-mini-unit">kg</span>
                         <button
@@ -1322,9 +1388,9 @@ export function EjercicioActivo() {
                           onFocus={() => setUniIzqDraft(fmtAr.format(uniIzqKg))}
                           onChange={(e) => {
                             setUniIzqDraft(e.target.value);
-                            setUniIzqKg(parsearPesoDecimal(e.target.value));
+                            if (e.target.value.trim() !== "") setUniIzqKg(parsearPesoDecimal(e.target.value));
                           }}
-                          onBlur={() => setUniIzqDraft(null)}
+                          onBlur={() => setUniIzqDraft((d) => (vacio(d) ? "" : null))}
                         />
                         <span className="a-mini-unit">kg</span>
                         <button
@@ -1400,9 +1466,9 @@ export function EjercicioActivo() {
                         onChange={(e) => {
                           const next = e.target.value;
                           setPesoDraft(next);
-                          handleDirectUpdatePeso(parsearPesoDecimal(next));
+                          if (next.trim() !== "") handleDirectUpdatePeso(parsearPesoDecimal(next));
                         }}
-                        onBlur={() => setPesoDraft(null)}
+                        onBlur={() => setPesoDraft((d) => (vacio(d) ? "" : null))}
                       />
                       <span className="a-t-sec">kg</span>
                     </div>
@@ -1481,7 +1547,10 @@ export function EjercicioActivo() {
                 <button
                   type="button"
                   disabled={serie.reps_hechas <= 1}
-                  onClick={() => handleAdjustReps(esTiempo ? -5 : -1)}
+                  onClick={() => {
+                    setRepsDraft(null);
+                    handleAdjustReps(esTiempo ? -5 : -1);
+                  }}
                   aria-label={esTiempo ? "Restar 5 segundos" : "Restar una repetición"}
                   data-testid="reps-decrement-btn"
                 >
@@ -1491,24 +1560,30 @@ export function EjercicioActivo() {
                   <input
                     id={`reps-${ej.id}-${serie.numero_serie}`}
                     className="a-t-mi"
-                    style={{ ["--n" as string]: String(serie.reps_hechas).length }}
+                    style={{ ["--n" as string]: Math.max(1, (repsDraft ?? String(serie.reps_hechas)).length) }}
                     type="text"
                     inputMode="numeric"
                     min="0"
                     max="100"
                     autoComplete="off"
                     aria-label={esTiempo ? "Tiempo en segundos" : "Cantidad de repeticiones"}
-                    value={serie.reps_hechas}
+                    data-testid="reps-input"
+                    value={repsDraft ?? String(serie.reps_hechas)}
                     onChange={(e) => {
-                      const v = parseInt(e.target.value.replace(/\D/g, ""), 10);
-                      handleDirectUpdateReps(Number.isNaN(v) ? 0 : v);
+                      const digits = e.target.value.replace(/\D/g, "");
+                      setRepsDraft(digits);
+                      if (digits !== "") handleDirectUpdateReps(parseInt(digits, 10));
                     }}
+                    onBlur={() => setRepsDraft((d) => (vacio(d) ? "" : null))}
                   />
                   <span className="a-t-sec">{esTiempo ? "s" : "reps"}</span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleAdjustReps(esTiempo ? 5 : 1)}
+                  onClick={() => {
+                    setRepsDraft(null);
+                    handleAdjustReps(esTiempo ? 5 : 1);
+                  }}
                   aria-label={esTiempo ? "Sumar 5 segundos" : "Sumar una repetición"}
                   data-testid="reps-increment-btn"
                 >
@@ -1643,8 +1718,10 @@ export function EjercicioActivo() {
           <button
             type="button"
             className="a-btn a-gym a-pill"
-            disabled={ejercicioEstaBloqueado}
+            disabled={ejercicioEstaBloqueado || isSaving || camposSerieVacios}
+            aria-describedby={camposSerieVacios ? "registrar-vacio-hint" : undefined}
             onClick={() => {
+              if (camposSerieVacios) return;
               if (esUni) {
                 const par = uniSplit
                   ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }
@@ -1663,6 +1740,11 @@ export function EjercicioActivo() {
                 ? `Registrar drop ${serie.numero_serie}`
                 : `Registrar serie ${serie.numero_serie}`}
           </button>
+          {camposSerieVacios && (
+            <small className="a-t-sec a-muted" id="registrar-vacio-hint" data-testid="registrar-vacio-hint">
+              Completá peso y repeticiones para registrar.
+            </small>
+          )}
         </section>
       ) : (
         <section className="a-card a-donecard">

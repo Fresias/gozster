@@ -4231,3 +4231,36 @@ html.a-lp-activo * {
   display: grid;
   gap: 10px;
 }
+
+/* GOZS-1096 C3: en táctil (pointer: coarse) los controles de registro miden >= 48×48 px
+   (steppers −/+ de Superserie y unilateral 36×36, pill SS 39×28, controles de registro 44px). */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-vid-btn,
+  .theme-athlete[data-v7] .a-tool.a-tool-pain {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-barkg input {
+    min-height: 48px;
+  }
+}
