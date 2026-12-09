@@ -534,9 +534,12 @@ export function CoachStudioView({
   const { clasesHoy: clasesHoyInicio } = useClasesDeHoy({ isLiveMode: isLiveInicio });
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
 
-  // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
+  // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244).
+  // `esLive` es un booleano estable: el callback no cambia de identidad si solo cambia cuál de las dos
+  // condiciones lo vuelve verdadero, así la carga fría pide la vista 1 vez (GOZS-1256).
+  const esLive = Boolean(store.isLiveDatabase || hasInitialData);
   const cargarMolestias = React.useCallback(async () => {
-    if (!(store.isLiveDatabase || hasInitialData)) return;
+    if (!esLive) return;
     try {
       const supabase = createClient();
       const { data, error } = await supabase
@@ -549,31 +552,11 @@ export function CoachStudioView({
     } catch {
       // Error silencioso en modo live sin inventar datos demo
     }
-  }, [store.isLiveDatabase, hasInitialData]);
+  }, [esLive]);
 
   React.useEffect(() => {
-    let active = true;
-    if (store.isLiveDatabase || hasInitialData) {
-      async function fetchMolestiasInicial() {
-        try {
-          const supabase = createClient();
-          const { data, error } = await supabase
-            .from("v_dolor_activo")
-            .select("*")
-            .order("eva", { ascending: false });
-          if (active && data && !error) {
-            setMolestiasActivas(data as unknown as DolorActivo[]);
-          }
-        } catch {
-          // Error silencioso en modo live sin inventar datos demo
-        }
-      }
-      void fetchMolestiasInicial();
-    }
-    return () => {
-      active = false;
-    };
-  }, [store.isLiveDatabase, hasInitialData]);
+    void cargarMolestias();
+  }, [cargarMolestias]);
 
   const handleDolorEstadoChange = React.useCallback(
     async (reporteId: string, nuevoEstado: EstadoDolor) => {
@@ -589,7 +572,7 @@ export function CoachStudioView({
     const rango = rangoPeriodo(tipoPeriodo);
     setIsKpisLoading(true);
     setKpisError(false);
-    if (store.isLiveDatabase || hasInitialData) {
+    if (esLive) {
       try {
         const supabase = createClient();
         const nuevosKpis = await obtenerKpisNegocio(supabase, {
@@ -611,7 +594,7 @@ export function CoachStudioView({
     }
     setKpis(crearKpisNegocioVacios(activeRole));
     setIsKpisLoading(false);
-  }, [tipoPeriodo, activeRole, store.isLiveDatabase, hasInitialData]);
+  }, [tipoPeriodo, activeRole, esLive]);
 
   React.useEffect(() => {
     actualizarKpis();

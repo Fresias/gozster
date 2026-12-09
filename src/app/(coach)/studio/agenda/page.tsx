@@ -1,5 +1,6 @@
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { createClient } from "@/lib/supabase/server";
+import { claseTocaRango, inicioMinimoClases, rangoAgendaMes } from "@/lib/clases";
 import { fetchAlumnosParaAgenda } from "@/services/alumnos-service";
 import type { ProfesorClaseInfo, ReservaAgenda } from "@/store/use-clases-store";
 import type { Clase, Perfil } from "@/types/database.types";
@@ -13,6 +14,10 @@ export default async function StudioAgendaPage() {
   const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
   const user = authUser?.data?.user ?? null;
 
+  // Una sola lectura de la agenda, acotada a la grilla del mes en curso; el navegador no la repite.
+  const rango = rangoAgendaMes();
+  const desdeIso = inicioMinimoClases(rango).toISOString();
+  const hastaIso = rango.hasta.toISOString();
   let initialClases: Clase[] = [];
   let initialReservas: ReservaAgenda[] = [];
   const initialProfesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
@@ -27,9 +32,23 @@ export default async function StudioAgendaPage() {
       : { userId: user.id };
 
     const [clasesRes, reservasRes, profesoresRes, dataset] = await Promise.all([
-      supabase.from("clases").select("*").order("inicio", { ascending: true }),
-      supabase.from("reservas").select("*, perfiles(nombre_completo)").order("created_at", { ascending: true }),
-      supabase.from("clases_profesores").select("clase_id, profesor_id, perfiles(nombre_completo)"),
+      supabase
+        .from("clases")
+        .select("*")
+        .gte("inicio", desdeIso)
+        .lt("inicio", hastaIso)
+        .order("inicio", { ascending: true }),
+      supabase
+        .from("reservas")
+        .select("*, perfiles(nombre_completo), clases!inner(inicio)")
+        .gte("clases.inicio", desdeIso)
+        .lt("clases.inicio", hastaIso)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("clases_profesores")
+        .select("clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)")
+        .gte("clases.inicio", desdeIso)
+        .lt("clases.inicio", hastaIso),
       fetchAlumnosParaAgenda(supabase, authOptions).catch((e: unknown) => {
         initialError = `No se pudieron cargar los alumnos: ${e instanceof Error ? e.message : "error de red"}.`;
         return { alumnos: alumnosDisponibles, datasetError: null };
@@ -45,12 +64,12 @@ export default async function StudioAgendaPage() {
 
     alumnosDisponibles = dataset.alumnos;
     if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-      initialClases = clasesRes.data as Clase[];
+      initialClases = (clasesRes.data as Clase[]).filter((c) => claseTocaRango(c, rango));
     }
     if (!reservasRes.error && Array.isArray(reservasRes.data)) {
       const alumnosMap = new Map(dataset.alumnos.map((a) => [a.id, a.nombre_completo]));
       initialReservas = (reservasRes.data as any[])
-        .filter((r) => r.estado !== "CANCELADO")
+        .filter((r) => r.estado !== "CANCELADO" && initialClases.some((c) => c.id === r.clase_id))
         .map((r) => {
           const perfilJoin = Array.isArray(r.perfiles) ? r.perfiles[0] : r.perfiles;
           return {
@@ -88,6 +107,7 @@ export default async function StudioAgendaPage() {
     <ClassAgenda
       isLiveMode={true}
       initialClases={initialClases}
+      initialRango={{ desde: rango.desde.toISOString(), hasta: rango.hasta.toISOString() }}
       initialReservas={initialReservas}
       initialProfesoresPorClase={initialProfesoresPorClase}
       alumnosDisponibles={alumnosDisponibles}

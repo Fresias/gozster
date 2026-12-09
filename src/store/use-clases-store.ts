@@ -14,6 +14,10 @@ import {
   resolverActividadesHabilitadas,
   semanaEnCurso,
   rangoClasesAlumno,
+  rangoAgendaMes,
+  inicioMinimoClases,
+  claseTocaRango,
+  type RangoAgenda,
   COLUMNAS_CLASES_ALUMNO,
   validarAnotacionCoach,
   type ResumenClasesAlumno,
@@ -48,6 +52,14 @@ export const CLASES_FRESCURA_MS = 60_000;
 // En memoria (no se persiste): una recarga de la página siempre revalida una vez.
 let cargaClasesEnCurso: Promise<void> | null = null;
 let ultimaCargaClases: { userId: string; ms: number; actualizadoAt: string } | null = null;
+
+// Rango de la Agenda del coach ya leído (en memoria): moverse dentro de él no repite lecturas (GOZS-1256).
+let rangoAgendaCargado: RangoAgenda | null = null;
+
+/** El servidor ya trajo este rango: el navegador no lo vuelve a pedir. */
+export function marcarRangoAgendaCargado(rango: RangoAgenda): void {
+  rangoAgendaCargado = rango;
+}
 
 export const MSG_ERROR_CLASES = "No pudimos cargar las clases. Intentá de nuevo.";
 
@@ -229,7 +241,8 @@ interface ClasesState {
   subscribeToRealtime: (alumnoId?: string) => () => void;
   reservar: (claseId: string) => Promise<void>;
   cancelarReserva: (reservaId: string) => Promise<void>;
-  cargarAgenda: () => Promise<void>;
+  /** Con `rango`: lee ese rango si no está ya cargado. Sin argumentos: recarga el último rango (forzado). */
+  cargarAgenda: (rango?: RangoAgenda) => Promise<void>;
   marcarAusente: (reservaId: string) => Promise<void>;
   cancelarClase: (claseId: string, motivo: string, pushearInicio?: boolean) => Promise<boolean>;
   eliminarClase: (claseId: string) => Promise<boolean>;
@@ -1048,8 +1061,20 @@ export const useClasesStore = create<ClasesState>()(
         });
       },
 
-      cargarAgenda: async () => {
+      cargarAgenda: async (rangoPedido?: RangoAgenda) => {
         const { inicio } = semanaEnCurso();
+        if (
+          rangoPedido &&
+          rangoAgendaCargado &&
+          rangoPedido.desde.getTime() >= rangoAgendaCargado.desde.getTime() &&
+          rangoPedido.hasta.getTime() <= rangoAgendaCargado.hasta.getTime()
+        ) {
+          return;
+        }
+        const testAhora = get().testAhora;
+        const rango = rangoPedido ?? rangoAgendaCargado ?? rangoAgendaMes(testAhora ? new Date(testAhora) : new Date());
+        const desdeIso = inicioMinimoClases(rango).toISOString();
+        const hastaIso = rango.hasta.toISOString();
         const isOnline = useOfflineQueueStore.getState().isOnline;
 
         if (isOnline && typeof supabase?.from === "function") {
@@ -1058,33 +1083,45 @@ export const useClasesStore = create<ClasesState>()(
             set({ cargando: true });
             try {
               const [clasesRes, reservasJoinRes, fijasJoinRes, profesoresJoinRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
+                supabase
+                  .from("clases")
+                  .select("*")
+                  .gte("inicio", desdeIso)
+                  .lt("inicio", hastaIso)
+                  .order("inicio", { ascending: true }),
                 supabase
                   .from("reservas")
-                  .select("*, perfiles(nombre_completo)")
+                  .select("*, perfiles(nombre_completo), clases!inner(inicio)")
+                  .gte("clases.inicio", desdeIso)
+                  .lt("clases.inicio", hastaIso)
                   .order("created_at", { ascending: true }),
                 supabase
                   .from("clases_fijas")
                   .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)"),
                 supabase
                   .from("clases_profesores")
-                  .select("clase_id, profesor_id, perfiles(nombre_completo)"),
+                  .select("clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)")
+                  .gte("clases.inicio", desdeIso)
+                  .lt("clases.inicio", hastaIso),
               ]);
 
               if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-                const clasesReales = clasesRes.data as Clase[];
+                // El borde cuenta: la clase que empieza antes del rango y termina dentro se conserva.
+                const clasesReales = (clasesRes.data as Clase[]).filter((c) => claseTocaRango(c, rango));
+                const idsClases = new Set(clasesReales.map((c) => c.id));
 
                 let reservasData = reservasJoinRes.data as any[] | null;
                 if (reservasJoinRes.error) {
                   const fallbackRes = await supabase
                     .from("reservas")
                     .select("*")
+                    .in("clase_id", [...idsClases])
                     .order("created_at", { ascending: true });
                   reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
                 }
 
                 const agendaReservasReales: ReservaAgenda[] = (reservasData ?? [])
-                  .filter((r) => r.estado !== "CANCELADO")
+                  .filter((r) => r.estado !== "CANCELADO" && idsClases.has(r.clase_id))
                   .map((r) => ({
                     id: r.id,
                     clase_id: r.clase_id,
@@ -1139,7 +1176,7 @@ export const useClasesStore = create<ClasesState>()(
                 const profesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
                 if (profesoresJoinRes && !profesoresJoinRes.error && Array.isArray(profesoresJoinRes.data)) {
                   for (const row of profesoresJoinRes.data as any[]) {
-                    if (!row?.clase_id || !row?.profesor_id) continue;
+                    if (!row?.clase_id || !row?.profesor_id || !idsClases.has(row.clase_id)) continue;
                     const perfilJoin = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles;
                     const nombre =
                       perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo.trim()
@@ -1153,6 +1190,7 @@ export const useClasesStore = create<ClasesState>()(
                   }
                 }
 
+                rangoAgendaCargado = rango;
                 set({
                   semanaInicio: inicio.toISOString(),
                   clases: clasesReales,

@@ -14,7 +14,7 @@ function crearCliente(tablas: Record<string, Res>, extra: Record<string, unknown
       const builder: any = {
         then: (ok: (r: Res) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res).then(ok, ko),
       };
-      for (const m of ["select", "or", "eq", "in", "order", "maybeSingle"]) builder[m] = () => builder;
+      for (const m of ["select", "or", "eq", "in", "gte", "lt", "order", "maybeSingle"]) builder[m] = () => builder;
       return builder;
     },
     rpc: vi.fn().mockResolvedValue({ data: [], error: null }),

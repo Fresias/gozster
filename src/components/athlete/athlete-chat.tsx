@@ -172,6 +172,15 @@ export function AthleteChat({
     };
   }, [isOpen, setAthleteChatOpen]);
 
+  // Los mensajes se piden al abrir el chat, paginados (GOZS-1256).
+  const mensajesSinCargar = conversation ? conversation.cursorMensajes === undefined : false;
+  const hayMensajesAnteriores = Boolean(conversation?.cursorMensajes);
+  React.useEffect(() => {
+    if (isOpen && effectiveAthleteId && mensajesSinCargar) {
+      void useChatStore.getState().cargarMensajes(effectiveAthleteId);
+    }
+  }, [isOpen, effectiveAthleteId, mensajesSinCargar]);
+
   // Auto-scroll al final al abrir o enviar y marca mensajes del staff como leídos
   React.useEffect(() => {
     if (isOpen && effectiveAthleteId) {
@@ -292,6 +301,17 @@ export function AthleteChat({
         )}
 
         <div className="a-msgs" data-testid="athlete-chat-messages-container" aria-live="polite">
+          {hayMensajesAnteriores ? (
+            <button
+              type="button"
+              className="a-t-sec a-muted"
+              style={{ minHeight: 44, textDecoration: "underline" }}
+              data-testid="athlete-chat-load-older"
+              onClick={() => void useChatStore.getState().cargarMensajes(effectiveAthleteId, true)}
+            >
+              Ver mensajes anteriores
+            </button>
+          ) : null}
           {messages.length === 0 ? (
             <p className="a-t-sec a-muted" style={{ textAlign: "center" }}>
               Comunícate directamente con el equipo GOZS.

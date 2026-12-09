@@ -325,59 +325,49 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       (supabase.auth as any).getUser = vi.fn().mockResolvedValue({
         data: { user: { id: profId } },
       });
+      // Lecturas acotadas al rango (GOZS-1256): el builder acepta select/gte/lt/order/in y resuelve igual.
+      const lectura = (res: { data: unknown; error: null }) => {
+        const builder: any = {
+          then: (ok: (r: typeof res) => unknown, ko?: (e: unknown) => unknown) =>
+            Promise.resolve(res).then(ok, ko),
+        };
+        for (const m of ["select", "gte", "lt", "order", "in"]) builder[m] = () => builder;
+        return builder;
+      };
       (supabase as any).from = vi.fn((table: string) => {
         if (table === "clases") {
-          return {
-            select: () => ({
-              order: () =>
-                Promise.resolve({
-                  data: [
-                    {
-                      id: claseId,
-                      horario_id: null,
-                      actividad: "FUNCIONAL",
-                      inicio: "2026-11-22T18:00:00Z",
-                      duracion_minutos: 60,
-                      capacidad: 10,
-                      estado: "PROGRAMADA",
-                      motivo_cancelacion: null,
-                      notas_coach: null,
-                      created_at: "2026-11-20T00:00:00Z",
-                      updated_at: "2026-11-20T00:00:00Z",
-                    },
-                  ],
-                  error: null,
-                }),
-            }),
-          };
-        }
-        if (table === "reservas") {
-          return {
-            select: () => ({
-              order: () =>
-                Promise.resolve({
-                  data: [],
-                  error: null,
-                }),
-            }),
-          };
+          return lectura({
+            data: [
+              {
+                id: claseId,
+                horario_id: null,
+                actividad: "FUNCIONAL",
+                inicio: new Date().toISOString(),
+                duracion_minutos: 60,
+                capacidad: 10,
+                estado: "PROGRAMADA",
+                motivo_cancelacion: null,
+                notas_coach: null,
+                created_at: "2026-11-20T00:00:00Z",
+                updated_at: "2026-11-20T00:00:00Z",
+              },
+            ],
+            error: null,
+          });
         }
         if (table === "clases_profesores") {
-          return {
-            select: () =>
-              Promise.resolve({
-                data: [
-                  {
-                    clase_id: claseId,
-                    profesor_id: profId,
-                    perfiles: { nombre_completo: "Coach Asignado Dev" },
-                  },
-                ],
-                error: null,
-              }),
-          };
+          return lectura({
+            data: [
+              {
+                clase_id: claseId,
+                profesor_id: profId,
+                perfiles: { nombre_completo: "Coach Asignado Dev" },
+              },
+            ],
+            error: null,
+          });
         }
-        return { select: () => Promise.resolve({ data: [], error: null }) };
+        return lectura({ data: [], error: null });
       });
 
       await useClasesStore.getState().cargarAgenda();

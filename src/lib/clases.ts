@@ -107,6 +107,45 @@ export function rangoClasesAlumno(ahora: Date = new Date()): { desde: Date; hast
   };
 }
 
+export interface RangoAgenda {
+  desde: Date;
+  /** Exclusivo. */
+  hasta: Date;
+}
+
+/** Una clase empieza como máximo este tiempo antes de tocar el rango y aún lo cruza (tope de duración). */
+export const MARGEN_CLASE_MS = 24 * 3_600_000;
+
+/**
+ * GOZS-1256: rango que lee la Agenda del coach, en hora del gimnasio: la grilla completa del mes de
+ * `fecha` (lunes de la semana del día 1 hasta el lunes posterior a la semana del último día).
+ * Cubre las vistas día, semana y mes de ese mes sin releer. `hasta` es exclusivo.
+ */
+export function rangoAgendaMes(fecha: Date = new Date()): RangoAgenda {
+  const p = partesLocales(fecha);
+  const primero = medianocheLocal(p.anio, p.mes, 1);
+  const ultimo = medianocheLocal(p.anio, p.mes, new Date(Date.UTC(p.anio, p.mes, 0)).getUTCDate());
+  return {
+    desde: semanaEnCurso(primero).inicio,
+    hasta: new Date(semanaEnCurso(ultimo).fin.getTime() + 1),
+  };
+}
+
+/** Cota inferior de `clases.inicio` para traer también las clases que empiezan antes del rango y lo cruzan. */
+export function inicioMinimoClases(rango: RangoAgenda): Date {
+  return new Date(rango.desde.getTime() - MARGEN_CLASE_MS);
+}
+
+/** La clase toca el rango: empieza antes del fin y termina después del inicio (el borde cuenta). */
+export function claseTocaRango(
+  clase: { inicio: string; duracion_minutos: number },
+  rango: RangoAgenda,
+): boolean {
+  const ini = new Date(clase.inicio).getTime();
+  const fin = ini + clase.duracion_minutos * 60_000;
+  return ini < rango.hasta.getTime() && fin > rango.desde.getTime();
+}
+
 /** Columnas de `clases` que usa la app del alumno (sin `select=*`). */
 export const COLUMNAS_CLASES_ALUMNO =
   "id,actividad,inicio,duracion_minutos,capacidad,estado,motivo_cancelacion,nota,horario_id" as const;

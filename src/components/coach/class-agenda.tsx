@@ -32,12 +32,14 @@ import {
   detectarSolapes,
   diasDeLaSemana,
   diasDelMes,
+  rangoAgendaMes,
   horaLocal,
   ocupaCupo,
   resumirSensacionesClase,
 } from "@/lib/clases";
 import { cargarFeriados, type FeriadosPorDia } from "@/lib/feriados";
 import {
+  marcarRangoAgendaCargado,
   useClasesStore,
   type ProfesorClaseInfo,
   type ReservaAgenda,
@@ -267,6 +269,8 @@ export function ClaseBlock({
 
 export interface ClassAgendaProps {
   clases?: Clase[];
+  /** Rango (ISO, `hasta` exclusivo) que el servidor ya leyó para `initialClases`: el navegador no lo repite. */
+  initialRango?: { desde: string; hasta: string };
   initialClases?: Clase[];
   initialReservas?: ReservaAgenda[];
   initialProfesoresPorClase?: Record<string, ProfesorClaseInfo[]>;
@@ -286,6 +290,7 @@ export interface ClassAgendaProps {
 export function ClassAgenda({
   clases: clasesProp,
   initialClases,
+  initialRango,
   initialReservas,
   initialProfesoresPorClase,
   alumnosDisponibles,
@@ -345,6 +350,9 @@ export function ClassAgenda({
 
   React.useEffect(() => {
     if (!initialClases && !initialReservas && !initialProfesoresPorClase) return;
+    if (initialRango) {
+      marcarRangoAgendaCargado({ desde: new Date(initialRango.desde), hasta: new Date(initialRango.hasta) });
+    }
     useClasesStore.setState((state) => ({
       clases: state.clases.length > 0 ? state.clases : (initialClases ?? state.clases),
       agendaReservas:
@@ -356,7 +364,7 @@ export function ClassAgenda({
           ? state.profesoresPorClase
           : (initialProfesoresPorClase ?? state.profesoresPorClase),
     }));
-  }, [initialClases, initialReservas, initialProfesoresPorClase]);
+  }, [initialClases, initialReservas, initialProfesoresPorClase, initialRango]);
 
   const testAhoraMs = React.useMemo(() => {
     if (!testAhora) return null;
@@ -503,9 +511,12 @@ export function ClassAgenda({
     }
   };
 
+  // Lectura acotada a la grilla del mes visible; si el servidor ya la trajo (o ya se leyó) no se repite.
+  const claveMesVisible = claveDia(rangoAgendaMes(fechaBase).desde);
   React.useEffect(() => {
-    void cargarAgenda();
-  }, [cargarAgenda]);
+    void cargarAgenda(rangoAgendaMes(fechaBase));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cambia al cambiar de mes
+  }, [cargarAgenda, claveMesVisible]);
 
   React.useEffect(() => {
     return subscribeToRealtime();

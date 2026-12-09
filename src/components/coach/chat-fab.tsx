@@ -115,6 +115,15 @@ export function ChatFab({
     : null;
   const chatMessages = conversation?.mensajes || [];
 
+  // Los mensajes se piden al abrir la conversación, paginados (GOZS-1256).
+  const mensajesSinCargar = conversation ? conversation.cursorMensajes === undefined : false;
+  const hayMensajesAnteriores = Boolean(conversation?.cursorMensajes);
+  React.useEffect(() => {
+    if (isOpen && viewMode === "chat" && currentAlumnoId && mensajesSinCargar) {
+      void useChatStore.getState().cargarMensajes(currentAlumnoId);
+    }
+  }, [isOpen, viewMode, currentAlumnoId, mensajesSinCargar]);
+
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
     if (isOpen && viewMode === "chat" && currentAlumnoId) {
@@ -666,6 +675,16 @@ export function ChatFab({
             className="flex-1 space-y-3 overflow-y-auto p-3 text-xs"
             data-testid="coach-chat-messages-container"
           >
+            {hayMensajesAnteriores && currentAlumnoId ? (
+              <button
+                type="button"
+                className="mx-auto block min-h-11 rounded-md px-3 text-xs text-muted-foreground underline"
+                data-testid="coach-chat-load-older"
+                onClick={() => void useChatStore.getState().cargarMensajes(currentAlumnoId, true)}
+              >
+                Ver mensajes anteriores
+              </button>
+            ) : null}
             {chatMessages.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 No hay mensajes previos en este hilo. ¡Sé el primero en escribir!

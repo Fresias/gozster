@@ -650,7 +650,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
         }
         if (table === "reservas") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: async () => ({
                 data: [
                   {
@@ -684,7 +684,10 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
             }),
           } as any;
         }
-        return { select: async () => ({ data: [], error: null }) } as any;
+        // clases_profesores (y el resto): lectura acotada por rango, resuelve vacía.
+        return {
+          select: () => conRango({ then: (ok: any) => Promise.resolve({ data: [], error: null }).then(ok) }),
+        } as any;
       });
 
       await useClasesStore.getState().cargarAgenda();
