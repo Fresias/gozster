@@ -69,6 +69,7 @@ import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-se
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ZONA_GIMNASIO } from "@/lib/clases";
+import { tieneDeudaReal } from "@/components/coach/estado-cuota";
 
 /**
  * "Jueves 3 de diciembre" en hora del gimnasio. Zona fija para que el SSR (UTC en
@@ -373,9 +374,12 @@ export function CoachStudioView({
     return isAlDia;
   }, [estadoAlumnoPorId]);
 
+  // "Pago pendiente" = deuda real (GOZS-1102 · B-N2): nunca "Sin plan" ni "En pausa".
   const esCuotaVencida = React.useCallback((alumno: Perfil): boolean => {
-    return !esCuotaAlDia(alumno);
-  }, [esCuotaAlDia]);
+    if (estadoAlumnoPorId) return tieneDeudaReal(estadoAlumnoPorId.get(alumno.id));
+    if (alumno.estado_membresia === "PENDIENTE" || alumno.estado_membresia === "VENCIDA") return true;
+    return alumno.estado_membresia === "ACTIVA" && Boolean(alumno.fecha_vencimiento_cuota) && !esCuotaAlDia(alumno);
+  }, [estadoAlumnoPorId, esCuotaAlDia]);
   const router = useRouter();
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);

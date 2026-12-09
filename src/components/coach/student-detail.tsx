@@ -88,6 +88,7 @@ import {
   formatearDinero,
 } from "@/lib/alumno-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
+import { badgeEstadoPagoHeader } from "@/components/coach/estado-cuota";
 import {
   esEntrenadorDeApoyo,
   puedeGestionarEntrenadorApoyo,
@@ -588,21 +589,6 @@ export function StudentDetail({
       setErrorNivelVista("No se pudo guardar, intentá de nuevo");
     } finally {
       setIsUpdatingNivel(false);
-    }
-  };
-
-  const getPaymentBadge = (estado: Perfil["estado_membresia"]) => {
-    switch (estado) {
-      case "ACTIVA":
-        return <Badge variant="success">Al día</Badge>;
-      case "PENDIENTE":
-        return <Badge variant="warning">Pago pendiente</Badge>;
-      case "INACTIVA":
-        return <Badge variant="secondary">Inactivo</Badge>;
-      case "BAJA":
-        return <Badge variant="destructive">Baja</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
     }
   };
 
@@ -3132,7 +3118,19 @@ export function StudentDetail({
                 sinPlanComercialReal ? (
                   <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>
                 ) : (
-                  getPaymentBadge(alumno.estado_membresia)
+                  (() => {
+                    // GOZS-1102 (B-N2): misma fuente que la isla Membresía, nunca "Al día" con cuota impaga.
+                    const badge = badgeEstadoPagoHeader({
+                      sinPlan: false,
+                      estadoMembresia: alumno.estado_membresia,
+                      estadoPago: estadoPagoInfo,
+                    });
+                    return (
+                      <Badge variant={badge.variante} data-testid="badge-estado-pago-header">
+                        {badge.etiqueta}
+                      </Badge>
+                    );
+                  })()
                 )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">

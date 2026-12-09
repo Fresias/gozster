@@ -22,7 +22,6 @@ import {
   AVISO_VIGENCIA_FUTURA,
   formatearActividadPlan,
   formatearDuracionPlan,
-  getMananaFechaString,
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { HistorialCobrosDrawer } from "@/components/coach/historial-cobros-drawer";
@@ -49,6 +48,16 @@ import {
 import { MoreHorizontal, Search } from "@/components/ui/icons";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import {
+  esCobroPorVencer,
+  esCobroVencido,
+  fechaCortaPago,
+  fechaHoraPago,
+  hoyIsoGimnasio,
+  mananaIsoGimnasio,
+  resolverKpisCobros,
+  tituloMesGimnasio,
+} from "@/components/coach/cobros-fechas";
 
 export interface CobrosPanelProps {
   initialKpiAnualAbierto?: boolean;
@@ -231,7 +240,7 @@ export function CobrosPanel({
   // Modal rápido de asignación / cambio de plan desde la tabla de cobros
   const [alumnoParaAsignar, setAlumnoParaAsignar] = React.useState<CobroItem | null>(null);
 
-  const fechaMinimaManana = React.useMemo(() => getMananaFechaString(), []);
+  const fechaMinimaManana = React.useMemo(() => mananaIsoGimnasio(), []);
 
   const abrirModalGestionPlanes = () => {
     planesDialogRef.current?.showModal();
@@ -245,7 +254,7 @@ export function CobrosPanel({
     setPlanLimiteSemanal(null);
     setPlanPrecio(30000);
     setPlanNotas("");
-    setPlanFechaVigencia(getMananaFechaString());
+    setPlanFechaVigencia(mananaIsoGimnasio());
     setErrorFechaVigencia(null);
     planFormDialogRef.current?.showModal();
   };
@@ -260,14 +269,14 @@ export function CobrosPanel({
     setPlanLimiteSemanal(act === "RUTINAS" ? null : plan.limite_semanal);
     setPlanPrecio(plan.precio);
     setPlanNotas(plan.notas ?? "");
-    setPlanFechaVigencia(getMananaFechaString());
+    setPlanFechaVigencia(mananaIsoGimnasio());
     setErrorFechaVigencia(null);
     planFormDialogRef.current?.showModal();
   };
 
   const handleGuardarPlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validacion = validarVigenciaFutura(planFechaVigencia);
+    const validacion = validarVigenciaFutura(planFechaVigencia, hoyIsoGimnasio());
     if (!validacion.valida) {
       setErrorFechaVigencia(validacion.error ?? "La fecha de vigencia debe ser posterior a hoy.");
       return;
@@ -318,7 +327,7 @@ export function CobrosPanel({
     return initialItem?.monto ?? 0;
   });
   const [pagoMedio, setPagoMedio] = React.useState<"TRANSFERENCIA" | "EFECTIVO" | "">("TRANSFERENCIA");
-  const [pagoFecha, setPagoFecha] = React.useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [pagoFecha, setPagoFecha] = React.useState<string>(() => hoyIsoGimnasio());
   const [pagoNotas, setPagoNotas] = React.useState("");
   const [formEnviado, setFormEnviado] = React.useState(false);
   const ultimoTriggerRef = React.useRef<HTMLElement | null>(null);
@@ -476,42 +485,22 @@ export function CobrosPanel({
       cobrosConDescuento,
     };
   }, [storeIsLiveMode, mappedInitial, metricas]);
-  const cobradoValor =
-    (propKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
-    (propKpis ? optimisticCobradoDelta : 0);
-  const porCobrarValor = Math.max(
-    0,
-    (propKpis ? (propKpis.porCobrar ?? 0) : kpis.cobranzaPendiente) -
-      (propKpis ? optimisticPorCobrarDelta : 0)
-  );
-  const vencidoValor = Math.max(
-    0,
-    (propKpis ? (propKpis.vencido ?? 0) : kpis.cobranzaVencida) -
-      (propKpis ? optimisticVencidoDelta : 0)
-  );
-  const tasaCobroPctValor = propKpis
-    ? Math.round(
-        (((propKpis.cobrado ?? 0) + optimisticCobradoDelta) /
-          Math.max(
-            1,
-            (propKpis.cobrado ?? 0) +
-              optimisticCobradoDelta +
-              Math.max(0, (propKpis.porCobrar ?? 0) - optimisticPorCobrarDelta) +
-              Math.max(0, (propKpis.vencido ?? 0) - optimisticVencidoDelta)
-          )) *
-          100
-      )
-    : kpis.tasaCobranzaPct;
-  const alumnosAlDiaValor =
-    (propKpis ? (propKpis.alumnos_al_dia ?? propKpis.alumnosAlDia ?? 0) : kpis.alumnosAlDia) +
-    (propKpis ? optimisticAlumnosAlDiaDelta : 0);
-  const alumnosMorososValor = Math.max(
-    0,
-    (propKpis ? (propKpis.alumnos_morosos ?? propKpis.alumnosMorosos ?? 0) : kpis.alumnosMorosos) -
-      (propKpis ? optimisticAlumnosMorososDelta : 0)
-  );
+  const {
+    cobrado: cobradoValor,
+    porCobrar: porCobrarValor,
+    vencido: vencidoValor,
+    tasaCobroPct: tasaCobroPctValor,
+    alumnosAlDia: alumnosAlDiaValor,
+    alumnosMorosos: alumnosMorososValor,
+  } = resolverKpisCobros(propKpis, kpis, {
+    cobrado: optimisticCobradoDelta,
+    porCobrar: optimisticPorCobrarDelta,
+    vencido: optimisticVencidoDelta,
+    alumnosAlDia: optimisticAlumnosAlDiaDelta,
+    alumnosMorosos: optimisticAlumnosMorososDelta,
+  });
 
-  const hoyIso = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const hoyIso = React.useMemo(() => hoyIsoGimnasio(), []);
 
   const cobrosConDescuento = React.useMemo(() => {
     return cobros.filter(
@@ -526,13 +515,8 @@ export function CobrosPanel({
   const cobrosFiltrados = React.useMemo(() => {
     return ultimaSuscripcionPorContrato(cobros).filter((c) => {
       // Filtro de estado
-      if (filtroEstado === "PENDIENTES" && c.estado !== "PENDIENTE") return false;
-      if (filtroEstado === "VENCIDOS") {
-        const esVencido =
-          c.estado === "VENCIDO" ||
-          (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO");
-        if (!esVencido) return false;
-      }
+      if (filtroEstado === "PENDIENTES" && !esCobroPorVencer(c, hoyIso)) return false;
+      if (filtroEstado === "VENCIDOS" && !esCobroVencido(c, hoyIso)) return false;
       if (filtroEstado === "PAGADOS" && c.estado !== "PAGADO") return false;
       if (filtroEstado === "DESCUENTOS") {
         const tieneDesc =
@@ -559,9 +543,7 @@ export function CobrosPanel({
   }, [cobros, filtroEstado, busqueda, hoyIso]);
 
   const cobrosOrdenados = React.useMemo(() => {
-    const esVencido = (c: CobroItem) =>
-      c.estado === "VENCIDO" ||
-      (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO");
+    const esVencido = (c: CobroItem) => esCobroVencido(c, hoyIso);
 
     return [...cobrosFiltrados].sort((a, b) => {
       const aVencido = esVencido(a);
@@ -591,7 +573,7 @@ export function CobrosPanel({
     setCobroSeleccionado(item);
     setPagoMonto(item.monto);
     setPagoMedio("TRANSFERENCIA");
-    setPagoFecha(new Date().toISOString().slice(0, 10));
+    setPagoFecha(hoyIsoGimnasio());
     setPagoNotas(item.notaDescuento || "");
     setFormEnviado(false);
     setSheetPagoAbierto(true);
@@ -716,12 +698,6 @@ export function CobrosPanel({
     return dias === -1 ? "ayer" : `hace ${Math.abs(dias)} días`;
   };
 
-  const fechaCortaPago = (iso: string) => {
-    const f = new Date(iso);
-    if (Number.isNaN(f.getTime())) return iso;
-    return `${f.getDate()} ${f.toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}`;
-  };
-
   // Columnas del objetivo Cobros.html: Alumno · Plan · Vence · Monto · Estado · Último pago · acciones
   const columns: ColumnDef<CobroItem>[] = React.useMemo(
     () => [
@@ -794,7 +770,7 @@ export function CobrosPanel({
         sortable: true,
         cell: ({ row }) => {
           const esPagado = row.estado === "PAGADO";
-          const esVencido = row.estado === "VENCIDO";
+          const esVencido = esCobroVencido(row, hoyIso);
           return (
             <StatusBadge
               variant={esPagado ? "success" : esVencido ? "destructive" : "warning"}
@@ -902,7 +878,7 @@ export function CobrosPanel({
         },
       },
     ],
-    [accionEnCurso],
+    [accionEnCurso, hoyIso],
   );
 
   return (
@@ -914,10 +890,7 @@ export function CobrosPanel({
             Cobros
           </h1>
           <p className="m-0 text-sm text-neutral-soft-foreground" suppressHydrationWarning>
-            {(() => {
-              const t = new Date().toLocaleDateString("es-AR", { month: "long", year: "numeric" });
-              return t.charAt(0).toUpperCase() + t.slice(1);
-            })()}{" "}
+            {tituloMesGimnasio()}{" "}
             · recibos internos, no fiscales.
           </p>
         </div>
@@ -1026,7 +999,7 @@ export function CobrosPanel({
             {formatearDinero(porCobrarValor)}
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground">
-            {cobros.filter((c) => c.estado === "PENDIENTE").length} cuotas próximas a vencer
+            {cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length} cuotas próximas a vencer
           </p>
         </div>
 
@@ -1198,13 +1171,13 @@ export function CobrosPanel({
                   {
                     key: "VENCIDOS",
                     label: "Vencidos",
-                    count: cobros.filter((c) => c.estado === "VENCIDO" || (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO")).length,
+                    count: cobros.filter((c) => esCobroVencido(c, hoyIso)).length,
                     testId: "filtro-vencidos-btn",
                   },
                   {
                     key: "PENDIENTES",
                     label: "Por vencer",
-                    count: cobros.filter((c) => c.estado === "PENDIENTE").length,
+                    count: cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length,
                     testId: "filtro-pendientes-btn",
                   },
                   {
@@ -1516,7 +1489,7 @@ export function CobrosPanel({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Fecha y Hora:</span>
                 <span className="tabular-nums">
-                  {new Date(comprobanteActivo.fechaPago).toLocaleString("es-AR")}
+                  {fechaHoraPago(comprobanteActivo.fechaPago)}
                 </span>
               </div>
               <div className="flex justify-between">
