@@ -25,7 +25,12 @@ import {
 } from "@/lib/alumno-actividades";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
-import { fetchEstadosAlumno, fetchLiveDatasetFromSupabase, type EstadoAlumno } from "@/services/alumnos-service";
+import {
+  fetchEstadosAlumno,
+  fetchHistorialCargasAlumno,
+  fetchLiveDatasetFromSupabase,
+  type EstadoAlumno,
+} from "@/services/alumnos-service";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -129,6 +134,8 @@ interface CoachStudioState {
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
   planesError: string | null;
   loadLiveSupabaseData: () => Promise<void>;
+  /** Hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series (solo en vivo). */
+  cargarHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
 
   // Actions
   selectAlumno: (alumnoId: string | null) => void;
@@ -240,6 +247,9 @@ interface CoachStudioState {
   ) => AlertaSobrecargaProgresiva[];
 }
 
+/** Lecturas de historial en curso por alumno: evita duplicar la consulta en re-renders. */
+const historialEnVuelo = new Set<string>();
+
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
     alumnos: [],
@@ -299,12 +309,29 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }
     },
 
-    selectAlumno: (alumnoId) =>
+    cargarHistorialCargasAlumno: async (alumnoId) => {
+      if (!alumnoId || !get().isLiveDatabase || historialEnVuelo.has(alumnoId)) return;
+      historialEnVuelo.add(alumnoId);
+      try {
+        const historial = await fetchHistorialCargasAlumno(alumnoId);
+        // null = lectura fallida: se conserva lo previo. Un recarga del dataset pudo
+        // salir de vivo mientras tanto; solo se escribe si seguimos en vivo.
+        if (historial && get().isLiveDatabase) {
+          set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
+        }
+      } finally {
+        historialEnVuelo.delete(alumnoId);
+      }
+    },
+
+    selectAlumno: (alumnoId) => {
       set({
         selectedAlumnoId: alumnoId,
         activeTab: "rutina_actual",
         isHistoricalLoadsOpen: false,
-      }),
+      });
+      if (alumnoId) void get().cargarHistorialCargasAlumno(alumnoId);
+    },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
 

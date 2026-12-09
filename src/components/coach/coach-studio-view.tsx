@@ -691,6 +691,14 @@ export function CoachStudioView({
     return planesAlumno.length > 0 ? planesAlumno : getPlanesAlumnoCronologico(selectedAlumno.id);
   }, [selectedAlumno, planes, getPlanesAlumnoCronologico]);
   const historialCargas = selectedAlumno ? getHistorialCargas(selectedAlumno.id) : [];
+  // GOZS-1095 B1: la ficha abierta por URL o tras recargar el dataset (que vacía
+  // historialCargas) relee sesiones y series del alumno desde Supabase.
+  const historialAlumnoCargado = currentSelectedId ? currentSelectedId in (store.historialCargas ?? {}) : true;
+  React.useEffect(() => {
+    if (currentSelectedId && store.isLiveDatabase && !historialAlumnoCargado) {
+      void useCoachStudioStore.getState().cargarHistorialCargasAlumno?.(currentSelectedId);
+    }
+  }, [currentSelectedId, store.isLiveDatabase, historialAlumnoCargado]);
   const contratacionAlumno = selectedAlumno
     ? getContratacionAlumno(selectedAlumno)
     : null;

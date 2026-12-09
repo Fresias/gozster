@@ -15,7 +15,10 @@ import type {
   PlanCompartido,
   PlanEntrenamiento,
   PlanMembresia,
+  RegistroSerie,
+  RegistroSesion,
 } from "@/types/database.types";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -582,6 +585,49 @@ export async function fetchSesionesRecientesAlumno(
           Boolean(r && typeof r.id === "string" && typeof r.fecha === "string"),
       )
       .map((r) => ({ id: r.id, dia_id: r.dia_id ?? null, fecha: r.fecha }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Historial de sesiones completadas + series del alumno para la ficha del coach (GOZS-1095 B1).
+ * RLS (`es_entrenador_de`) limita a alumnos propios o de apoyo. Más reciente primero.
+ * Devuelve `null` si falla alguna lectura: quien llama conserva lo que tenía.
+ */
+export async function fetchHistorialCargasAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<HistoricalLoadEntry[] | null> {
+  try {
+    if (!alumnoId) return null;
+    const sesionesRes = await client
+      .from("registro_sesiones")
+      .select("*")
+      .eq("alumno_id", alumnoId)
+      .eq("estado", "COMPLETADA")
+      .order("fecha", { ascending: false })
+      .limit(100);
+    if (sesionesRes.error || !Array.isArray(sesionesRes.data)) return null;
+    const sesiones = sesionesRes.data as RegistroSesion[];
+    if (sesiones.length === 0) return [];
+
+    const seriesRes = await client
+      .from("registro_series")
+      .select("*, ejercicios(nombre)")
+      .in("sesion_id", sesiones.map((s) => s.id))
+      .eq("completada", true)
+      .order("numero_serie", { ascending: true });
+    if (seriesRes.error || !Array.isArray(seriesRes.data)) return null;
+
+    const porSesion = new Map<string, HistoricalLoadEntry["series"]>();
+    for (const fila of seriesRes.data as (RegistroSerie & { ejercicios?: { nombre: string | null } | null })[]) {
+      const { ejercicios, ...serie } = fila;
+      const lista = porSesion.get(serie.sesion_id) ?? [];
+      lista.push({ ...serie, ejercicioNombre: ejercicios?.nombre || "Ejercicio" });
+      porSesion.set(serie.sesion_id, lista);
+    }
+    return sesiones.map((sesion) => ({ sesion, series: porSesion.get(sesion.id) ?? [] }));
   } catch {
     return null;
   }
