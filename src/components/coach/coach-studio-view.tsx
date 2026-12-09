@@ -1,5 +1,6 @@
 "use client";
 
+import { tieneDeudaCuota } from "@/components/coach/cuota-estado";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
@@ -374,8 +375,13 @@ export function CoachStudioView({
   }, [estadoAlumnoPorId]);
 
   const esCuotaVencida = React.useCallback((alumno: Perfil): boolean => {
-    return !esCuotaAlDia(alumno);
-  }, [esCuotaAlDia]);
+    return tieneDeudaCuota(
+      estadoAlumnoPorId?.get(alumno.id),
+      alumno,
+      esCuotaAlDia(alumno),
+      Boolean(estadoAlumnoPorId),
+    );
+  }, [esCuotaAlDia, estadoAlumnoPorId]);
   const router = useRouter();
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);

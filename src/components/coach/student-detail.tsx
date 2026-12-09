@@ -82,6 +82,7 @@ import {
   type ActivityFeedItem,
 } from "@/components/coach/student-detail/islas";
 import {
+  derivarBadgeCabeceraPago,
   derivarActividadFrecuencia,
   derivarEstadoPagoAlumno,
   derivarMontoSuscripcion,
@@ -591,20 +592,6 @@ export function StudentDetail({
     }
   };
 
-  const getPaymentBadge = (estado: Perfil["estado_membresia"]) => {
-    switch (estado) {
-      case "ACTIVA":
-        return <Badge variant="success">Al día</Badge>;
-      case "PENDIENTE":
-        return <Badge variant="warning">Pago pendiente</Badge>;
-      case "INACTIVA":
-        return <Badge variant="secondary">Inactivo</Badge>;
-      case "BAJA":
-        return <Badge variant="destructive">Baja</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
-  };
 
   const getPlanBadge = (
     estado: PlanEntrenamiento["estado"],
@@ -3132,7 +3119,14 @@ export function StudentDetail({
                 sinPlanComercialReal ? (
                   <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>
                 ) : (
-                  getPaymentBadge(alumno.estado_membresia)
+                  (() => {
+                    const b = derivarBadgeCabeceraPago(estadoPagoInfo.estado, alumno.estado_membresia);
+                    return (
+                      <Badge variant={b.variant} data-testid="badge-estado-pago">
+                        {b.label}
+                      </Badge>
+                    );
+                  })()
                 )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">

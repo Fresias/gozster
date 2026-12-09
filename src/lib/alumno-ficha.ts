@@ -229,3 +229,20 @@ export function derivarMontoSuscripcion(params: {
     formateado: formatearDinero(0),
   };
 }
+
+/**
+ * Badge del encabezado de la ficha: sale de la misma fuente comercial que la
+ * isla Membresía (`derivarEstadoPagoAlumno`), nunca de `estado_membresia`
+ * a secas (mostraba "Al día" con una cuota PENDIENTE/VENCIDA). BAJA e
+ * INACTIVA del perfil se respetan.
+ */
+export function derivarBadgeCabeceraPago(
+  estado: EstadoPagoInfo["estado"],
+  estadoMembresia?: Perfil["estado_membresia"] | null,
+): { variant: "success" | "warning" | "destructive" | "secondary"; label: string } {
+  if (estadoMembresia === "BAJA") return { variant: "destructive", label: "Baja" };
+  if (estadoMembresia === "INACTIVA") return { variant: "secondary", label: "Inactivo" };
+  if (estado === "PAGADO") return { variant: "success", label: "Al día" };
+  if (estado === "VENCIDO") return { variant: "destructive", label: "Pago vencido" };
+  return { variant: "warning", label: "Pago pendiente" };
+}
