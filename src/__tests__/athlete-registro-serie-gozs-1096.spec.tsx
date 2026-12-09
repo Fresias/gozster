@@ -85,7 +85,6 @@ function montarEstado(
     onboardingCompletado: true,
     diaActivoId: "33333333-3333-4333-8333-333333333333",
     ejercicioAbiertoId: ejercicios[0]!.id,
-    selectedExerciseId: null,
     sessionStartedAt: Date.now() - 60_000,
     nivelVistaAlumno,
     vistaRecomendadaCoach: nivelVistaAlumno,
@@ -141,7 +140,7 @@ describe("GOZS-1096 · B3 campos vacíos bloquean registrar-serie-btn", () => {
     fireEvent.change(ui.getByLabelText("Peso en kilogramos"), { target: { value: "" } });
     fireEvent.blur(ui.getByLabelText("Peso en kilogramos"));
 
-    const btn = ui.getByTestId("registrar-serie-btn");
+    const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     expect(ui.getByTestId("registrar-vacio-hint").textContent).toContain("Completá peso y repeticiones");
     fireEvent.click(btn);
@@ -149,7 +148,7 @@ describe("GOZS-1096 · B3 campos vacíos bloquean registrar-serie-btn", () => {
     (btn as any).__reactProps.onClick?.({});
 
     expect(completadas()).toBe(antes);
-    expect(ui.getByLabelText("Peso en kilogramos").value).toBe("");
+    expect((ui.getByLabelText("Peso en kilogramos") as HTMLInputElement).value).toBe("");
   });
 
   it("Reps vaciadas: el botón queda deshabilitado y no registra", () => {
@@ -157,7 +156,7 @@ describe("GOZS-1096 · B3 campos vacíos bloquean registrar-serie-btn", () => {
     const antes = completadas();
     fireEvent.change(ui.getByTestId("reps-input"), { target: { value: "" } });
 
-    const btn = ui.getByTestId("registrar-serie-btn");
+    const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     fireEvent.click(btn);
     expect(completadas()).toBe(antes);
@@ -166,10 +165,10 @@ describe("GOZS-1096 · B3 campos vacíos bloquean registrar-serie-btn", () => {
   it("Al volver a completar el peso, el botón se habilita y registra el valor tipeado", () => {
     const ui = render(<EjercicioActivo />);
     fireEvent.change(ui.getByLabelText("Peso en kilogramos"), { target: { value: "" } });
-    expect(ui.getByTestId("registrar-serie-btn").disabled).toBe(true);
+    expect((ui.getByTestId("registrar-serie-btn") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(ui.getByLabelText("Peso en kilogramos"), { target: { value: "62,5" } });
 
-    const btn = ui.getByTestId("registrar-serie-btn");
+    const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
     fireEvent.click(btn);
     expect(completadas()).toBe(2);
@@ -201,7 +200,7 @@ describe("GOZS-1096 · B3 doble click registra exactamente 1 serie", () => {
     const ui = render(<EjercicioActivo />);
     const antes = completadas();
     fireEvent.click(ui.getByTestId("registrar-serie-btn"));
-    const btn = ui.getByTestId("registrar-serie-btn");
+    const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     (btn as any).__reactProps.onClick?.({});
     expect(completadas()).toBe(antes + 1);
@@ -212,7 +211,7 @@ describe("GOZS-1096 · B3 doble click registra exactamente 1 serie", () => {
     fireEvent.click(ui.getByTestId("registrar-serie-btn"));
     expect(completadas()).toBe(2);
     vi.advanceTimersByTime(REGISTRO_LOCK_MS);
-    const btn = ui.getByTestId("registrar-serie-btn");
+    const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
     (btn as any).__reactProps.onClick?.({});
     expect(completadas()).toBe(3);
@@ -273,14 +272,14 @@ describe("GOZS-1096 · C2 Superserie con peso editable y coma decimal", () => {
 
   it("El peso de cada ejercicio es un input decimal editable (no texto plano) que acepta 82,5", () => {
     const ui = render(<EjercicioActivo />);
-    const input = ui.getByTestId("ss-peso-input-ej-ssa");
+    const input = ui.getByTestId("ss-peso-input-ej-ssa") as HTMLInputElement;
     expect(input.tagName).toBe("INPUT");
     expect(input.getAttribute("inputmode")).toBe("decimal");
     expect(input.value).toBe("80");
 
     fireEvent.change(input, { target: { value: "82,5" } });
     expect(serieEnStore("ej-ssa", 1).peso_kg).toBe(82.5);
-    expect(ui.getByTestId("ss-peso-input-ej-ssa").value).toBe("82,5");
+    expect((ui.getByTestId("ss-peso-input-ej-ssa") as HTMLInputElement).value).toBe("82,5");
   });
 
   it("Registrar la vuelta guarda el peso tipeado con coma", () => {
@@ -296,7 +295,7 @@ describe("GOZS-1096 · C2 Superserie con peso editable y coma decimal", () => {
     const ui = render(<EjercicioActivo />);
     fireEvent.change(ui.getByTestId("ss-peso-input-ej-ssb"), { target: { value: "" } });
     fireEvent.blur(ui.getByTestId("ss-peso-input-ej-ssb"));
-    const btn = ui.getByTestId("registrar-serie-btn");
+    const btn = ui.getByTestId("registrar-serie-btn") as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     (btn as any).__reactProps.onClick?.({});
     expect(serieEnStore("ej-ssa", 1).completada).toBe(false);
