@@ -1019,6 +1019,11 @@ isOneToOne: false
 "actualizar_nombre_preferido":
 { Args: { "p_nombre"?: string }; Returns: string
                            },
+"alumnos_estancados":
+{ Args: { "p_ahora"?: string }; Returns: {
+              "alumno_id": string,"dias_sin_pr": number
+            }[]
+                           },
 "anotar_alumno_coach":
 { Args: { "p_alumno_id": string,"p_clase_id": string,"p_forzar"?: boolean }; Returns: {
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
@@ -1410,6 +1415,11 @@ isOneToOne: false
 "resumen_clases_alumno":
 { Args: { "p_desde"?: string }; Returns: {
               "asistencias": Json,"limite_semanal": number,"racha_semanas": number,"usadas_semana": number
+            }[]
+                           },
+"resumen_conversaciones":
+{ Args: { "p_alumno_id"?: string }; Returns: {
+              "alumno_id": string,"created_at": string,"estado": string,"id": string,"no_leidos": number,"responsable_id": string | null,"ultimo_contenido": string | null,"ultimo_created_at": string | null,"ultimo_leido": boolean | null,"ultimo_mensaje_id": string | null,"ultimo_remitente_id": string | null,"ultimo_requiere_lectura_inicio": boolean | null,"updated_at": string
             }[]
                            },
 "revocar_consentimiento_datos":
