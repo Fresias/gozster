@@ -262,11 +262,11 @@ describe("GOZS-1095 B1: sesiones y series reales en la ficha del alumno", () => 
 
   it("las islas muestran 1 sesión y 1RM estimado calculado (no '0 en total' ni '—')", () => {
     const historial = historialEsperado();
-    const timeline = renderToStaticMarkup(<IslaTimelineRibbon historialCargas={historial} />);
+    const timeline = renderToStaticMarkup(<IslaTimelineRibbon historialCargas={historial} isCollapsed={false} onToggleCollapse={vi.fn()} />);
     expect(timeline).toContain("1 en total");
     expect(timeline).not.toContain("0 en total");
 
-    const metricas = renderToStaticMarkup(<IslaMetricas1RM historialCargas={historial} />);
+    const metricas = renderToStaticMarkup(<IslaMetricas1RM historialCargas={historial} isCollapsed={false} onToggleCollapse={vi.fn()} />);
     expect(metricas).toMatch(/1RM estimado: [\d.,]+ ?kg \(Sentadilla 1095\)/);
     expect(metricas).not.toContain("Sin series registradas");
   });
