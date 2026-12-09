@@ -40,13 +40,16 @@ El deep-dive de L-003 se regenera con `--since 2026-12-07T00:00:00Z --until 2026
 
 Al cierre se reportan tres cortes con el mismo comando: la ventana completa, `--since 2026-12-09T17:19:00Z` (después del eval y del plegado F7) y, si GOZS-1366 se mergea, desde su commit de merge. La tabla del reporte "Por runtime y modelo" separa Opus 5.5 de Sonnet 5.5.
 
-**Consumo del plan Claude Max (observado, sin meta):** la telemetría del arnés no registra tokens. Se toman de Multica, por día y por modelo, para el runtime `Claude (DESKTOP-S4P202B)`:
+**Consumo de los planes (Claude Max y Gemini), una métrica más en `L-003B-targets.json`:** la telemetría del arnés no registra tokens, así que se toman de Multica (por día y por modelo) y se suman al `deep-dive.json` antes de comparar. Se espera ~90 % Claude y Gemini en casos puntuales; las dos se miden igual.
 
 ```bash
-multica runtime usage 7391cca5-8f89-45b3-9596-d55979d6ea75 --days <días de la ventana> --output json
+multica runtime usage 7391cca5-8f89-45b3-9596-d55979d6ea75 --days 8 --output json > usage-claude.json   # Claude (DESKTOP-S4P202B)
+multica runtime usage 20efa088-82d0-44d9-81b6-4247ba7cebbf --days 8 --output json > usage-gemini.json   # Antigravity (DESKTOP-S4P202B)
+node docs/harness-library/scripts/plan-usage.mjs <deep-dive de L-003> --since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z usage-*.json
+node docs/harness-library/scripts/plan-usage.mjs <deep-dive de L-003B> --since <inicio> --until <fin> usage-*.json
 ```
 
-Se reportan tokens de output y de cache read por modelo y por día, y tokens de output por sesión (dividido por las sesiones del deep-dive). El costo sale en 0 porque es suscripción. Las veces que se llegó al límite del plan no quedan registradas: se anotan a mano en este archivo, con fecha y hora, cuando pasan.
+Después se corre `harness-telemetry.mjs --compare` como arriba. Los días que la ventana cubre en parte se prorratean por horas. El costo sale en 0 porque son suscripciones. Las veces que se llegó al límite del plan no quedan registradas: se anotan a mano en este archivo, con fecha y hora, cuando pasan.
 
 ### Límites alcanzados del plan Max
 
