@@ -225,7 +225,6 @@ describe("GOZS-1106: Ficha del alumno (student-detail.tsx) — inputs 16px y bot
     vi.clearAllMocks();
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
-      selectedAlumnoId: alumnoMock.id,
       chatAlumnoId: null,
       isChatOpen: false,
     });

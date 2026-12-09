@@ -123,7 +123,6 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
     useAthleteStore.getState().setStopProtocolActive(false);
 
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       sustituciones: [],
       toast: null,
     });

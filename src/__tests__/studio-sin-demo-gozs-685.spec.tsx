@@ -62,7 +62,6 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       contrataciones: [],
       alumnoActividades: [],
       isLiveDatabase: false,
-      selectedAlumnoId: null,
     });
     useCobrosStore.setState({
       cobros: [],

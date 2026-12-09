@@ -22,7 +22,6 @@ describe("Stage 2: Frontend & Mobile UI - Molestias, Red Flags y Sustituciones T
     useAthleteStore.getState().setStopProtocolActive(false);
 
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       sustituciones: [],
       toast: null,
     });

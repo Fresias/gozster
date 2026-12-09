@@ -81,7 +81,6 @@ describe("GOZS-1244: Ficha de alumno conectada a v_dolor_activo en modo live", (
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
       isLiveDatabase: true,
-      selectedAlumnoId: ALUMNA_ID,
       chatAlumnoId: null,
       isChatOpen: false,
     });

@@ -26,7 +26,6 @@ describe("Coach Studio Mobile-First & Routine Cloning Suite (Issue #10 / GOZS-7)
     });
 
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,
@@ -69,9 +68,6 @@ describe("Coach Studio Mobile-First & Routine Cloning Suite (Issue #10 / GOZS-7)
       store.setCurrentPage(2);
       expect(useCoachStudioStore.getState().currentPage).toBe(2);
 
-      store.selectAlumno(store.alumnos[0]!.id);
-      expect(useCoachStudioStore.getState().selectedAlumnoId).toBe(store.alumnos[0]!.id);
-      expect(useCoachStudioStore.getState().getSelectedAlumno()?.id).toBe(store.alumnos[0]!.id);
     });
   });
 

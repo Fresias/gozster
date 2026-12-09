@@ -4,6 +4,7 @@ import { obtenerMetricasRetencionRpc, type MetricasRetencionRpc } from "@/servic
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -104,10 +105,8 @@ export function CoachDashboardView({
     toast,
     isHistoricalLoadsOpen,
     isChatOpen,
-    selectedAlumnoId,
     chatAlumnoId,
     dismissToast,
-    selectAlumno,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
@@ -115,7 +114,6 @@ export function CoachDashboardView({
     getAlertasSobrecargaProgresiva,
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
-    getSelectedAlumno,
     getHistorialCargasAlumno,
     loadLiveSupabaseData,
     filtroActividad,
@@ -215,8 +213,10 @@ export function CoachDashboardView({
     return !planActivo;
   });
 
-  const selectedAlumno = getSelectedAlumno();
-  const historialCargas = selectedAlumno ? getHistorialCargasAlumno(selectedAlumno.id) : [];
+  // Alumno del panel de cargas históricas: estado local de esta pantalla (GOZS-1297: ya no es la ficha del store).
+  const [alumnoCargasId, setAlumnoCargasId] = React.useState<string | null>(null);
+  const alumnoCargas = alumnoCargasId ? alumnos.find((a) => a.id === alumnoCargasId) ?? null : null;
+  const historialCargas = alumnoCargas ? getHistorialCargasAlumno(alumnoCargas.id) : [];
   const chatAlumno = React.useMemo(() => {
     if (chatAlumnoId) {
       return alumnos.find((a) => a.id === chatAlumnoId) ?? null;
@@ -225,13 +225,13 @@ export function CoachDashboardView({
   }, [chatAlumnoId, alumnos]);
 
   const handleOpenHistoricalLoadsFor = (alumnoId: string) => {
-    selectAlumno(alumnoId);
+    setAlumnoCargasId(alumnoId);
     setHistoricalLoadsOpen(true);
   };
 
+  // GOZS-1297: la ficha vive en la URL; se llega con el tipo de transición de entrada.
   const handleSelectAlumno = (alumnoId: string) => {
-    selectAlumno(alumnoId);
-    router.push("/studio");
+    router.push(rutaFichaAlumno(alumnoId), { transitionTypes: [TIPO_FICHA_ENTRA] });
   };
 
   const handleAssignPlan = async (alumnoId: string) => {
@@ -394,7 +394,7 @@ export function CoachDashboardView({
       <HistoricalLoadsDrawer
         isOpen={isHistoricalLoadsOpen}
         onClose={() => setHistoricalLoadsOpen(false)}
-        alumno={selectedAlumno}
+        alumno={alumnoCargas}
         historial={historialCargas}
       />
 
@@ -405,7 +405,7 @@ export function CoachDashboardView({
         onToggle={() => {
           if (isChatOpen) {
             setChatAlumnoId(null);
-            useChatStore.getState().setSelectedAlumnoId(null);
+            useChatStore.getState().setAlumnoConversacionId(null);
           }
           setChatOpen(!isChatOpen);
         }}

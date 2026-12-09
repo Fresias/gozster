@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   usePathname: () => "/studio/dashboard",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));

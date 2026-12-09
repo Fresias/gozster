@@ -74,7 +74,6 @@ describe("QA Verification Suite — Historial y Progreso (GOZS-158 / F1–F6)", 
     useAthleteStore.getState().stopTimer();
 
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,

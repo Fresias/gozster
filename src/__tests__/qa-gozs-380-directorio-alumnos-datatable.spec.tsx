@@ -6,6 +6,7 @@ import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { DEMO_GIMNASIO } from "@/__tests__/fixtures/coach-demo-dataset";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),

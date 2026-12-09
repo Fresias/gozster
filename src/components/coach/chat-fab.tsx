@@ -263,7 +263,7 @@ export function ChatFab({
     setSelectedInboxAlumno(targetAlumno);
     setViewMode("chat");
     setPushOnHome(false);
-    useChatStore.getState().setSelectedAlumnoId(targetAlumno.id);
+    useChatStore.getState().setAlumnoConversacionId(targetAlumno.id);
     markAsRead(targetAlumno.id, "STAFF");
   };
 
@@ -272,7 +272,7 @@ export function ChatFab({
     setSelectedInboxAlumno(null);
     setPushOnHome(false);
     useCoachStudioStore.getState().setChatAlumnoId(null);
-    useChatStore.getState().setSelectedAlumnoId(null);
+    useChatStore.getState().setAlumnoConversacionId(null);
   };
 
   const handleSend = (e: React.FormEvent) => {

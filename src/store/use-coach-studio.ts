@@ -114,7 +114,6 @@ interface CoachStudioState {
   alumnoActividades: AlumnoActividad[];
   filtroActividad: FiltroActividad;
 
-  selectedAlumnoId: string | null;
   chatAlumnoId: string | null;
   activeTab: CoachStudioTab;
   isHistoricalLoadsOpen: boolean;
@@ -141,7 +140,6 @@ interface CoachStudioState {
   cargarArbolRutinas: () => Promise<void>;
 
   // Actions
-  selectAlumno: (alumnoId: string | null) => void;
   setChatAlumnoId: (alumnoId: string | null) => void;
   setActiveTab: (tab: CoachStudioTab) => void;
   setHistoricalLoadsOpen: (open: boolean) => void;
@@ -224,7 +222,6 @@ interface CoachStudioState {
   }) => Promise<SustitucionEjercicio>;
 
   // Getters & RPCs
-  getSelectedAlumno: () => Perfil | null;
   getPlanesAlumno: (alumnoId: string) => PlanEntrenamiento[];
   getPlanesAlumnoCronologico: (alumnoId: string) => PlanEntrenamiento[];
   getRutinaActivaAlumno: (alumnoId: string) => PlanEntrenamiento | null;
@@ -263,7 +260,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     filtroActividad: "TODAS",
     sustituciones: [],
 
-    selectedAlumnoId: null,
     chatAlumnoId: null,
     activeTab: "rutina_actual",
     isHistoricalLoadsOpen: false,
@@ -299,7 +295,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           sustituciones: [],
           isLiveDatabase: true,
           isLoading: false,
-          selectedAlumnoId: null,
           datasetError: dataset.datasetError ?? null,
           planesError: dataset.planesError ?? null,
         });
@@ -324,13 +319,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set({ dias: arbol.dias, ejerciciosEnRutina: arbol.ejerciciosEnRutina });
     },
 
-    selectAlumno: (alumnoId) =>
-      set({
-        selectedAlumnoId: alumnoId,
-        activeTab: "rutina_actual",
-        isHistoricalLoadsOpen: false,
-      }),
-
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
 
     setActiveTab: (activeTab) => set({ activeTab }),
@@ -346,7 +334,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ isWhatsAppEnabled: !state.isWhatsAppEnabled })),
 
     openChatForAlumno: (alumnoId) => {
-      useChatStore.getState().setSelectedAlumnoId(alumnoId);
+      useChatStore.getState().setAlumnoConversacionId(alumnoId);
       set({ chatAlumnoId: alumnoId, isChatOpen: true });
     },
 
@@ -364,12 +352,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     setInviteModalOpen: (isInviteModalOpen) => set({ isInviteModalOpen }),
 
     dismissToast: () => set({ toast: null }),
-
-    getSelectedAlumno: () => {
-      const { alumnos, selectedAlumnoId } = get();
-      if (!selectedAlumnoId) return null;
-      return alumnos.find((a) => a.id === selectedAlumnoId) ?? null;
-    },
 
     getPlanesAlumno: (alumnoId) => {
       const { planes } = get();

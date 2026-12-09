@@ -304,7 +304,6 @@ export function CobrosPanel({
   };
 
   const router = useRouter();
-  const selectAlumno = useCoachStudioStore((s) => s.selectAlumno);
   const contratacionesStudio = useCoachStudioStore((s) => s.contrataciones);
 
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
@@ -835,7 +834,6 @@ export function CobrosPanel({
   const [historialDrawerOpen, setHistorialDrawerOpen] = React.useState(false);
 
   const verHistorial = (alumnoId: string) => {
-    selectAlumno(alumnoId);
     setHistorialAlumnoId(alumnoId);
     setHistorialDrawerOpen(true);
   };
