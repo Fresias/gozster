@@ -18,7 +18,7 @@ import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
 import { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 import {
   crearHandler,
   generarPasswordTemporal,

@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { middleware, config as middlewareConfig } from "@/middleware";
+import { proxy as middleware, config as middlewareConfig } from "@/proxy";
 import { fetchLiveDatasetFromSupabase, fetchPlanAlumno } from "@/services/alumnos-service";
 import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import {
@@ -768,7 +768,7 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       const athleteShellPath = path.resolve(__dirname, "../components/athlete/athlete-shell.tsx");
       const modeSwitcherPath = path.resolve(__dirname, "../components/navigation/mode-switcher.tsx");
       const useRolActualPath = path.resolve(__dirname, "../lib/use-rol-actual.ts");
-      const middlewarePath = path.resolve(__dirname, "../middleware.ts");
+      const middlewarePath = path.resolve(__dirname, "../proxy.ts");
 
       const studioContent = fs.readFileSync(studioShellPath, "utf-8");
       const athleteContent = fs.readFileSync(athleteShellPath, "utf-8");

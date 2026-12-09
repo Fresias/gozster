@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
