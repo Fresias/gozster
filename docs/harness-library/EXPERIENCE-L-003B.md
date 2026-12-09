@@ -25,6 +25,8 @@ Ya aplicado fuera del repo antes de la ventana: `thinking_level: medium` en los 
 
 **Caveat (GOZS-1366, dentro de la ventana):** desde el commit de merge en `main` (fija la hora), `AGENTS.md` queda en español y más corto (87 → 83 líneas), con `fullstack-eng` en el roster, sin `multica-ctx`/`multica-post`, con `verify` en la lista de skills y con las reglas de migraciones, E2E, PWA y hojas en `.claude/rules/` (se cargan solo al tocar esos archivos). Las reglas del guard y sus modos no cambian. Al medir, separar las sesiones de antes y después de ese commit.
 
+**Caveat (GOZS-1304/GOZS-1305, plegado F7 dentro de la ventana):** desde `2026-12-09T17:19Z` backend-eng (default del runtime) y frontend-eng (Sonnet 5.5) pasan a `fullstack-eng` (Opus 5.5). `fullstack-eng` hace el trabajo de los dos: una issue que en L-003 eran 2 sesiones (backend y luego frontend) ahora es 1. Por eso las métricas por sesión (llamadas p50, verificaciones completas) no se comparan 1 a 1 con L-003; al cierre se reportan también por issue (sesiones de backend + frontend de la misma issue en L-003 contra la sesión de `fullstack-eng`). Las metas declaradas no cambian. Además, las corridas del eval F7 (ramas `eval/*`) cayeron entre `03:55:47Z` y `17:19Z` del 2026-12-09, y la telemetría no registra rama ni agente para filtrarlas.
+
 Los límites de seguridad siguen en `enforce` (`rm -rf`, `reset --hard`, `force-push`, `worktree`, `.env`, polling).
 
 ## Comandos de medición
@@ -35,6 +37,22 @@ node harness-kit/core/scripts/harness-telemetry.mjs --deep --since <inicio> --un
 ```
 
 El deep-dive de L-003 se regenera con `--since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z`.
+
+Al cierre se reportan tres cortes con el mismo comando: la ventana completa, `--since 2026-12-09T17:19:00Z` (después del eval y del plegado F7) y, si GOZS-1366 se mergea, desde su commit de merge. La tabla del reporte "Por runtime y modelo" separa Opus 5.5 de Sonnet 5.5.
+
+**Consumo del plan Claude Max (observado, sin meta):** la telemetría del arnés no registra tokens. Se toman de Multica, por día y por modelo, para el runtime `Claude (DESKTOP-S4P202B)`:
+
+```bash
+multica runtime usage 7391cca5-8f89-45b3-9596-d55979d6ea75 --days <días de la ventana> --output json
+```
+
+Se reportan tokens de output y de cache read por modelo y por día, y tokens de output por sesión (dividido por las sesiones del deep-dive). El costo sale en 0 porque es suscripción. Las veces que se llegó al límite del plan no quedan registradas: se anotan a mano en este archivo, con fecha y hora, cuando pasan.
+
+### Límites alcanzados del plan Max
+
+| Fecha y hora (UTC) | Modelo | Qué se cortó |
+|---|---|---|
+| — | — | — |
 
 ## Resultados
 
