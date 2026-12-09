@@ -21,7 +21,7 @@ describe("GOZS-1302 F10: reglas de direccionamiento en observe", () => {
       ["gh pr view 12 --json state", "gh.prefer-pr-status"],
       ["gh pr checks 12", "gh.prefer-pr-status"],
       ["multica agent list --output json", "multica.agent-list"],
-    ]) {
+    ] as const) {
       const res = evaluateRules(shell(command, session), { repoRoot });
       expect(res, command).toMatchObject({ allowed: true, observe: true, ruleId: rule });
     }
@@ -31,7 +31,7 @@ describe("GOZS-1302 F10: reglas de direccionamiento en observe", () => {
     for (const [command, rule] of [
       ["git push --force origin main", "git.force-push"],
       ["git reset --hard HEAD~1", "git.reset-hard"],
-    ]) {
+    ] as const) {
       expect(evaluateRules(shell(command), { repoRoot }), command).toMatchObject({ allowed: false, ruleId: rule });
     }
   });
