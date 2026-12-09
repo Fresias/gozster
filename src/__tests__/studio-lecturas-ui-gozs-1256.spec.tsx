@@ -107,7 +107,11 @@ describe("GOZS-1256 · Inicio: dedupe en frío", () => {
   it("GIVEN /studio en frío THEN v_dolor_activo y obtener_kpis_negocio se piden 1 vez cada una", async () => {
     const { CoachStudioView } = await import("@/components/coach/coach-studio-view");
     useCoachStudioStore.setState({ isLiveDatabase: false });
-    const flush = () => new Promise((r) => setTimeout(r, 0));
+    // Sin sleeps: se espera a que lleguen las lecturas y luego se cede el hilo unas veces para detectar repeticiones.
+    const flush = async () => {
+      await vi.waitFor(() => expect(rpcsDe("obtener_kpis_negocio").length).toBeGreaterThan(0));
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+    };
     {
       render(
         <CoachStudioView
