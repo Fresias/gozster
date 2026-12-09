@@ -36,6 +36,8 @@ import { calcularSeriesAproximacion, esEjercicioAislamiento } from "@/lib/aproxi
 import { formatearCarga, formatearFechaCorta, serieDeReferencia } from "@/lib/historial-ejercicio";
 import { motivoSugerencia, partesTitulo } from "@/lib/sugerencia-carga";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
+import { aceptaDatosSaludVigente } from "@/lib/legal/consentimiento";
 import { formatearCronometroSesion } from "@/lib/athlete/sesion-vigencia";
 import { calcularProgresoVueltasSuperserie } from "@/lib/superserie-vueltas";
 import {
@@ -245,6 +247,8 @@ export function EjercicioActivo() {
     nombrePreferido,
   } = useLiveWorkout();
 
+  const saludBloqueada = useConsentimientoStore((s) => s.verificado && !aceptaDatosSaludVigente(s));
+  const pedirHabilitarSalud = useConsentimientoStore((s) => s.pedirHabilitarSalud);
   const adjuntarVideoASerie = useAthleteStore((s) => s.adjuntarVideoASerie);
   const quitarVideoDeSerie = useAthleteStore((s) => s.quitarVideoDeSerie);
   const reintentarVideoDeSerie = useAthleteStore((s) => s.reintentarVideoDeSerie);
@@ -522,6 +526,7 @@ export function EjercicioActivo() {
             <button
               type="button"
               className="a-tool a-tool-pain"
+              disabled={saludBloqueada}
               aria-label="Tengo una molestia"
               title="Reportar molestia"
               data-testid={`exercise-pain-report-btn-${ej.id}`}
@@ -539,6 +544,15 @@ export function EjercicioActivo() {
           )}
         </div>
       </div>
+
+      {saludBloqueada && !ejercicioEstaBloqueado && (
+        <p className="a-t-label" role="note" data-testid={`exercise-pain-consent-note-${ej.id}`}>
+          Reportar molestias está desactivado: no aceptaste el uso de datos de salud.{" "}
+          <button type="button" className="a-link" onClick={pedirHabilitarSalud}>
+            Habilitarlo
+          </button>
+        </p>
+      )}
 
       <div className="a-ex-head" data-testid={`single-exercise-container-${ej.id}`}>
         <div className="a-ex-head-top">

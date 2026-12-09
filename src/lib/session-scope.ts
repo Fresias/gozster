@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/browser";
 import { resetBackoffMolestias, useAthleteStore } from "@/store/use-athlete-store";
 import { useChatStore } from "@/store/use-chat-store";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -16,6 +17,7 @@ type ScopedStore = {
 
 const stores: ScopedStore[] = [
   useAthleteStore,
+  useConsentimientoStore,
   useChatStore,
   useOfflineQueueStore,
   useRankingStore,

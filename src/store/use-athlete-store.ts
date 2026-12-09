@@ -105,6 +105,8 @@ import {
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
+import { aceptaDatosSaludVigente } from "@/lib/legal/consentimiento";
 
 
 export interface ReportarMolestiaInput {
@@ -1752,6 +1754,11 @@ export const useAthleteStore = create<AthleteStoreState>()(
       },
 
       reportarMolestia: async (datos) => {
+        // GOZS-1117: sin consentimiento de datos de salud no se escribe nada en molestias_sesion.
+        const consentimiento = useConsentimientoStore.getState();
+        if (consentimiento.verificado && !aceptaDatosSaludVigente(consentimiento)) {
+          throw new Error("Datos de salud no consentidos");
+        }
         const state = get();
         const sintomas = Array.isArray(datos.sintomas) ? datos.sintomas : [];
         const nivel = nivelMolestia(datos.eva, sintomas);

@@ -9,6 +9,7 @@ import {
   repararSesionesNoUuid,
   useAthleteStore,
 } from "@/store/use-athlete-store";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import { getStorageUser } from "@/lib/user-storage";
@@ -266,12 +267,14 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
       await activarUsuarioStorage(userId);
     }
     alActivar?.();
+    await useConsentimientoStore.getState().cargarDelServidor();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
         await useOfflineQueueStore.getState().flushQueue();
       }
       await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       await useAthleteStore.getState().sincronizarOnboardingPendiente();
+      await useConsentimientoStore.getState().sincronizarPendiente();
       if (userId) {
         await useAthleteStore.getState().flushMolestiasPendientes();
         await useAthleteStore.getState().cargarMolestiasDeSesion();
@@ -306,6 +309,7 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
   const flushPromise = flushQueue();
   void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
   void useAthleteStore.getState().sincronizarOnboardingPendiente();
+  void useConsentimientoStore.getState().sincronizarPendiente();
   if (userId) {
     await useAthleteStore.getState().sincronizarVideosPendientes(userId);
   }
@@ -411,6 +415,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
       }
       void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
       void useAthleteStore.getState().sincronizarOnboardingPendiente();
+      void useConsentimientoStore.getState().sincronizarPendiente();
       void useAthleteStore
         .getState()
         .flushMolestiasPendientes()
