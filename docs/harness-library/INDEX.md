@@ -79,3 +79,4 @@ node harness-kit/core/scripts/harness-telemetry.mjs ruta/al/events.jsonl --json
 - [`EXPERIENCE-L-001.md`](./EXPERIENCE-L-001.md) — línea base real de 7 días del harness endurecido (`completed`).
 - [`EXPERIENCE-L-002.md`](./EXPERIENCE-L-002.md) — menos llamadas y menos fricción en el arnés (`blocked`, apertura en `GOZS-791`).
 - [`EXPERIENCE-L-003.md`](./EXPERIENCE-L-003.md) y [`L-003-targets.json`](./L-003-targets.json) — eficiencia, verificación mecánica y memoria del arnés (`completed`, ventana 2026-12-07T00:00Z → 2026-12-09T00:24Z con cierre anticipado en `GOZS-1301`; hipótesis refutada).
+- [`EXPERIENCE-L-003B.md`](./EXPERIENCE-L-003B.md) y [`L-003B-targets.json`](./L-003B-targets.json) — unhobbling del arnés (`blocked` hasta el merge de `GOZS-1302` y la reinstalación de claude-code; metas registradas antes del inicio).

@@ -550,7 +550,8 @@ describe("Integración tool_guidance + harness-tools + AGENTS.md (GOZS-772)", ()
 
   it("AGENTS.md reduce su tamaño tras condensar tool_guidance.md manteniendo presupuesto <= 8000 y < 150 líneas", () => {
     const agents = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
-    expect(agents.length).toBeLessThanOrEqual(5200);
+    // GOZS-1302: +F12 (Ask First en corridas desatendidas); mismo presupuesto que claim-check y bloque5 (5.250).
+    expect(agents.length).toBeLessThanOrEqual(5250);
     expect(agents.split("\n").length).toBeLessThan(150);
     expect(agents).toContain("harness-tools");
     expect(agents).toContain("multica-ctx.mjs");

@@ -177,7 +177,8 @@ describe("harness-render: carga y validación de contratos", () => {
   describe("GOZS-767: Invariantes de docs/harness-library/LEDGER.json", () => {
     const ledgerLibraryDir = path.resolve(here, "..", "..", "docs", "harness-library");
     const ledgerPath = path.join(ledgerLibraryDir, "LEDGER.json");
-    const LEDGER_ID_RE = /^L-(\d{3})$/;
+    // GOZS-1302: un sufijo en mayúscula relanza una ventana (L-003B va después de L-003).
+    const LEDGER_ID_RE = /^L-(\d{3})([A-Z]?)$/;
     const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
     const ALLOWED_STATUSES = new Set(["blocked", "completed"]);
     const MS_PER_DAY = 86_400_000;
@@ -215,6 +216,7 @@ describe("harness-render: carga y validación de contratos", () => {
 
       const seenIds = new Set<string>();
       let prevIdNum = -1;
+      let prevSuffix = "";
       const resolvedLibraryDir = path.resolve(libraryDir);
 
       for (let idx = 0; idx < ledger.entries.length; idx++) {
@@ -238,10 +240,12 @@ describe("harness-render: carga y validación de contratos", () => {
             seenIds.add(entryId);
           }
           const idNum = Number(idMatch[1]);
-          if (prevIdNum >= 0 && idNum <= prevIdNum) {
-            errors.push(`${label}: 'id' fuera de orden creciente (previo L-${String(prevIdNum).padStart(3, "0")})`);
+          const suffix = idMatch[2] ?? "";
+          if (prevIdNum >= 0 && (idNum < prevIdNum || (idNum === prevIdNum && suffix <= prevSuffix))) {
+            errors.push(`${label}: 'id' fuera de orden creciente (previo L-${String(prevIdNum).padStart(3, "0")}${prevSuffix})`);
           }
           prevIdNum = idNum;
+          prevSuffix = suffix;
         }
 
         if (!isNonEmptyString(entry.title)) {
@@ -409,6 +413,36 @@ describe("harness-render: carga y validación de contratos", () => {
           ],
         };
         expect(() => assertValidLedger(extended, tmpDir)).not.toThrow();
+      });
+    });
+
+    it("GOZS-1302: GIVEN L-003B registrada WHEN corre el test THEN es válida, blocked con start_condition y metas antes de after.start", () => {
+      const ledger = loadRealLedger();
+      const entry = ledger.entries.find((e) => e.id === "L-003B") as Record<string, any> | undefined;
+      expect(entry).toBeDefined();
+      expect(() => assertValidLedger(ledger, ledgerLibraryDir)).not.toThrow();
+      expect(entry!.status).toBe("blocked");
+      expect(String(entry!.start_condition)).toMatch(/GOZS-1302/);
+      expect(entry!.window?.after?.start).toBeUndefined();
+      const targets = JSON.parse(readFileSync(path.join(ledgerLibraryDir, entry!.targets), "utf8"));
+      const goals = Object.fromEntries(
+        targets.metrics.filter((m: any) => m.target.type !== "observe").map((m: any) => [m.id, m.target.value]),
+      );
+      expect(goals).toEqual({ ship_p90: 300000, c4_claude_code: 1.0, full_verif_ge3_pct: 10, calls_p50_claude_code: 24 });
+    });
+
+    it("GOZS-1302: GIVEN un sufijo fuera de orden (L-003A después de L-003B) WHEN corre el test THEN falla", () => {
+      const ledger = loadRealLedger();
+      const existingFiles = ledger.entries.map((e) => String(e.experience));
+      withTempLibrary([...existingFiles, "EXPERIENCE-L-003A.md"], (tmpDir) => {
+        const bad = {
+          ...ledger,
+          entries: [
+            ...ledger.entries,
+            { id: "L-003A", title: "t", status: "blocked", hypothesis: "h", start_condition: "s", experience: "EXPERIENCE-L-003A.md" },
+          ],
+        };
+        expect(() => assertValidLedger(bad, tmpDir)).toThrow(/L-003A.*fuera de orden/);
       });
     });
 
