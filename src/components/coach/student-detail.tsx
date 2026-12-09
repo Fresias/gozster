@@ -1777,7 +1777,7 @@ export function StudentDetail({
                       {
                         day: "numeric",
                         month: "long",
-                        year: "numeric",
+                        year: "numeric", timeZone: "America/Argentina/Buenos_Aires",
                       },
                     )}
                   </p>
@@ -1999,7 +1999,7 @@ export function StudentDetail({
                   const fechaSust = new Date(sust.created_at).toLocaleDateString("es-AR", {
                     day: "2-digit",
                     month: "short",
-                    year: "numeric",
+                    year: "numeric", timeZone: "America/Argentina/Buenos_Aires",
                     hour: "2-digit",
                     minute: "2-digit",
                   });
@@ -2061,7 +2061,7 @@ export function StudentDetail({
                   {
                     day: "numeric",
                     month: "short",
-                    year: "numeric",
+                    year: "numeric", timeZone: "America/Argentina/Buenos_Aires",
                   },
                 );
 
@@ -2204,7 +2204,7 @@ export function StudentDetail({
                     weekday: "short",
                     day: "2-digit",
                     month: "short",
-                    year: "numeric",
+                    year: "numeric", timeZone: "America/Argentina/Buenos_Aires",
                   });
                   return (
                     <Card key={entry.sesion.id || `ses-${idx}`} className="border-border">
@@ -3127,7 +3127,13 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                getPaymentBadge(alumno.estado_membresia)
+                getPaymentBadge(
+                  alumno.estado_membresia === "ACTIVA" && !estadoPagoInfo.pago
+                    ? tienePlanComercialReal
+                      ? "PENDIENTE"
+                      : "INACTIVA"
+                    : alumno.estado_membresia,
+                )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
@@ -3141,7 +3147,7 @@ export function StudentDetail({
                 {alumno.email ?? "Sin email"} · alumno desde{" "}
                 {new Date(alumno.created_at).toLocaleDateString("es-AR", {
                   month: "short",
-                  year: "numeric",
+                  year: "numeric", timeZone: "America/Argentina/Buenos_Aires",
                 })}
               </span>
             </div>

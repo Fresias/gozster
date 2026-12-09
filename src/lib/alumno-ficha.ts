@@ -174,15 +174,7 @@ export function derivarEstadoPagoAlumno(params: {
     };
   }
 
-  if (contratacion?.estado === "VIGENTE" || alumno?.estado_membresia === "ACTIVA") {
-    return {
-      pago: true,
-      estado: "PAGADO",
-      etiquetaPrincipal: "Pagó",
-      etiquetaDetalle: "Al día",
-    };
-  }
-
+  // Contratación vigente o membresía ACTIVA sin cobro pagado NO implica "Al día" (GOZS-1095 B2).
   return {
     pago: false,
     estado: "PENDIENTE",
