@@ -5,25 +5,25 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 
 ## Verified Commands & Gate
 - `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
-- Gate (lo corre `harness-ship`/`harness-gate.sh`, una vez): `npm run typecheck && npm run build && npm test`.
+- Gate: `npm run typecheck && npm run build && npm test`.
 
 ## Governance & Roles
 - Squad: @backend-eng, @frontend-eng, @qa-eng, @UI/UX & Art Director (diseño). Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
 - Flujo `develop` → `main`: PRs a `develop` (`gozster-dev`); `main` solo promociones y harness (`--base main`, `@Fresias`).
-- PR/commits: AgentsMultica (no persona) → review @qa-eng (+ qa-eng-claude en riesgo alto; `review-selection.md`) → approve @Fresias → merge del PM (verde).
+- PR/commits: AgentsMultica (no persona) → review @qa-eng (`review-selection.md`) → approve @Fresias → merge del PM (verde).
 
 # Core Guardrails (Invariants)
 
 ## Always
 - Read file before editing; understand context first.
 - Surgical, minimal changes strictly scoped to task (Karpathy).
-- Gate runs once, sealed, before declaring done or opening PR (zero stale claims): via `harness-ship` (or `harness-gate.sh` without PR), never raw first; while iterating run only affected specs.
+- Gate once, sealed (`harness-ship`), before done/PR; never raw first.
 - Never mask flakes with `sleep`/`waitForTimeout`/`retries` or `.skip`/`.only`/`.todo` (use `// harness-allow: <reason>`).
 
 ## Ask First
 - Adding external dependency to manifest (Ponytail).
 - Modifying public APIs or schemas outside stated scope.
-- Unattended run (nobody answers live): comment the question to the PM and continue with work that does not depend on the answer.
+- Unattended: ask the PM in a comment; continue independent work.
 
 ## Never (Enforced by Guard)
 - Guard blocks destructive commands, secrets, bloatware, unbounded reads, harness tampering, and unsealed PRs — returning `ruleId` and recommended action (rules: `git.force-push`, `fs.env-leak`, `fs.bloatware`, `read.oversize`, `fs.protected`, `pr.requires-seal`).
@@ -79,7 +79,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 
 # Multica CLI Guidance
 
-- **CLI:** the direct `multica` CLI is fine (`multica-ctx.mjs` / `multica-post.mjs` in `harness-tools` are optional); bounds stay: `--limit <=15`, `--project` on search, scan roots then expand one thread, no `2>&1` with JSON.
+- **CLI:** direct `multica` is fine; `multica-ctx.mjs`/`multica-post.mjs` optional; `--limit <=15`, `--project` on search, no `2>&1` with JSON.
 - **multi-stage:** `sub-issue.md.tmpl` (escenario trampa) + `--pr-auto-complete off`.
 - **Native queue:** Hand off once (native queue); no repeated mentions, sleeps, or polls; condition wakeups only.
 - **Terminal states:** Max 2 retries → `blocked`; no-action wakeups end without comment.
