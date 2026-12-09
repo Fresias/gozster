@@ -8,6 +8,7 @@ export const USER_SCOPED_STORE_NAMES = [
   "gozster-ranking-store",
   "gozster-clases",
   "gozster-cobros",
+  "gozster-consentimiento",
 ] as const;
 
 let currentUserId: string | null = null;

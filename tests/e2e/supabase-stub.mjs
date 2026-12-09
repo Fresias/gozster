@@ -432,6 +432,24 @@ http
       return send(fallosTabla[tabla], { code: "PGRST000", message: `Fallo forzado en ${tabla}` });
     }
 
+    // GOZS-1117: sin fixture explícito, el alumno ya aceptó la versión pedida (no bloquea otros E2E).
+    // Un spec que quiera ver la pantalla de consentimiento siembra `consentimientos_datos: []`.
+    if (req.method === "GET" && tabla === "consentimientos_datos" && !Array.isArray(fixtures[tabla])) {
+      const q = parsedUrl.searchParams;
+      return send(200, [
+        {
+          id: "c0000000-0000-4000-8000-000000000001",
+          user_id: (q.get("user_id") || "").replace(/^eq\./, ""),
+          version: (q.get("version") || "").replace(/^eq\./, ""),
+          acepta_tratamiento: true,
+          acepta_datos_salud: true,
+          aceptado_at: "2026-12-01T00:00:00.000Z",
+          user_agent: null,
+          revocado_at: null,
+        },
+      ]);
+    }
+
     if (req.method === "GET" && tabla && Array.isArray(fixtures[tabla])) {
       const result = applyPostgrestQuery(tabla, fixtures[tabla], parsedUrl.searchParams);
       if (single) {

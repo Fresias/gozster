@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import type { TemaContraste } from "./contraste";
+import { CONSENT_VERSION } from "../../../src/lib/legal/consentimiento";
 
 // Lista de pantallas de referencia de Athlete v7 (antes leída de docs/athlete-v7/referencia/capturar.mjs, retirado en GOZS-972).
 export const PANTALLAS: string[] = [
@@ -109,16 +110,39 @@ export async function prepararEntorno(page: Page, opts: PrepararOpciones) {
   };
 
   await page.addInitScript(
-    ({ tema, userId, storeJson }) => {
+    ({ tema, userId, storeJson, consentVersion }) => {
       try {
         window.localStorage.setItem("gozster-theme", tema);
         window.sessionStorage.setItem("gozster-fondo-semilla", "3");
         window.localStorage.setItem(`gozster-athlete-store:${userId}`, storeJson);
+        // GOZS-1117: consentimiento ya aceptado, para que abrir sin señal no muestre la pantalla.
+        window.localStorage.setItem(
+          `gozster-consentimiento:${userId}`,
+          JSON.stringify({
+            state: {
+              registro: {
+                id: "c0000000-0000-4000-8000-000000000001",
+                version: consentVersion,
+                aceptaTratamiento: true,
+                aceptaDatosSalud: true,
+                aceptadoAt: "2026-12-01T00:00:00.000Z",
+                userAgent: null,
+              },
+              pendiente: false,
+            },
+            version: 0,
+          }),
+        );
       } catch {
         // ignore
       }
     },
-    { tema: opts.tema, userId: LUCIA_ID, storeJson: JSON.stringify(athleteStoreSeed) },
+    {
+      tema: opts.tema,
+      userId: LUCIA_ID,
+      storeJson: JSON.stringify(athleteStoreSeed),
+      consentVersion: CONSENT_VERSION,
+    },
   );
 
   if (opts.offline) {

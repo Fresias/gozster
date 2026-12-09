@@ -4,6 +4,7 @@ import { useChatStore } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRankingStore } from "@/store/use-ranking-store";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
@@ -22,6 +23,7 @@ const stores: ScopedStore[] = [
   useClasesStore,
   useCobrosStore,
   useCoachStudioStore,
+  useConsentimientoStore,
 ] as unknown as ScopedStore[];
 
 export function resetStores() {

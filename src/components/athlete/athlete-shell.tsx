@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
 import { cn } from "@/lib/utils";
 import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
@@ -265,6 +266,8 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     if (userId) {
       await activarUsuarioStorage(userId);
     }
+    // GOZS-1117: resolver el consentimiento con el storage del usuario ya rehidratado.
+    await useConsentimientoStore.getState().verificar({ online: !falloDeRed });
     alActivar?.();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
@@ -280,6 +283,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
   } catch {
     // Silencioso en modo offline o sin sesión
+    useConsentimientoStore.setState({ verificado: true });
     alActivar?.();
   }
 }
@@ -304,6 +308,7 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
     }
   }
   const flushPromise = flushQueue();
+  void useConsentimientoStore.getState().sincronizarPendiente();
   void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
   void useAthleteStore.getState().sincronizarOnboardingPendiente();
   if (userId) {

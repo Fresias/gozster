@@ -102,6 +102,7 @@ export const TABLAS = [
     nombre: "planes_compartidos",
     fks: { plan_id: "planes_entrenamiento", profesor_id: "perfiles", compartido_por: "perfiles" },
   },
+  { nombre: "consentimientos_datos", fks: {} },
 ];
 
 /** JSON estable: claves ordenadas, para que el hash no dependa del orden de columnas. */

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
 import { nivelMolestia, type NivelMolestia } from "@/lib/athlete/molestias";
+import { selectAceptaDatosSalud, useConsentimientoStore } from "@/store/use-consentimiento-store";
 
 export interface PainReportData {
   exerciseId?: string;
@@ -122,6 +123,9 @@ export function PainReportModal({
   const [notasAlumno, setNotasAlumno] = React.useState<string>("");
 
   const fallbackExId = ejercicios?.[0]?.id ?? "";
+  // GOZS-1117: sin consentimiento de datos de salud no se registran molestias.
+  const aceptaDatosSalud = useConsentimientoStore(selectAceptaDatosSalud);
+  const reabrirConsentimiento = useConsentimientoStore((s) => s.reabrir);
   const sheetRef = React.useRef<HTMLDivElement | null>(null);
   const titleRef = React.useRef<HTMLHeadingElement | null>(null);
   const disparadorRef = React.useRef<HTMLElement | null>(null);
@@ -206,6 +210,55 @@ export function PainReportModal({
   }, [isOpen, cerrarHoja]);
 
   if (!isOpen) return null;
+
+  if (!aceptaDatosSalud) {
+    return (
+      <div
+        className="a-sheet-wrap justify-center"
+        data-testid="pain-report-modal"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) cerrarHoja();
+        }}
+      >
+        <div
+          ref={sheetRef}
+          className="a-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pain-report-title"
+          data-testid="pain-report-sin-consentimiento"
+        >
+          <div className="a-sh-h">
+            <h2 id="pain-report-title" ref={titleRef} className="a-t-h" tabIndex={-1}>
+              Tengo una molestia
+            </h2>
+            <button type="button" className="a-icon-btn" onClick={cerrarHoja} aria-label="Cerrar">
+              <X width={18} height={18} className="a-i" />
+            </button>
+          </div>
+          <p className="a-t-body m-0">
+            Para avisarle a tu coach de una molestia necesitamos tu consentimiento para tratar datos
+            de salud. Es voluntario: si no lo das, tu coach no ve molestias ni ajusta la carga por
+            ellas. Si te duele, frená y avisale en persona.
+          </p>
+          <a href="/legal/privacidad" target="_blank" rel="noopener" className="a-link a-t-bs">
+            Cómo tratamos tus datos
+          </a>
+          <button
+            type="button"
+            className="a-btn"
+            data-testid="pain-habilitar-datos-salud"
+            onClick={() => {
+              cerrarHoja();
+              reabrirConsentimiento();
+            }}
+          >
+            Habilitar datos de salud
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const nivel = nivelMolestia(intensidad, sintomasAlarma);
   const severidad: "LEVE" | "MODERADO" | "AGUDO" =

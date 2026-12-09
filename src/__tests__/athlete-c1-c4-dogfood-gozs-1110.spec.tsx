@@ -61,6 +61,16 @@ vi.mock("@/store/use-clases-store", async (importOriginal) => {
   return { ...mod, useClasesStore: hook };
 });
 
+vi.mock("@/store/use-consentimiento-store", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/store/use-consentimiento-store")>();
+  const hook = Object.assign(
+    (sel?: (s: any) => unknown) =>
+      sel ? sel(mod.useConsentimientoStore.getState()) : mod.useConsentimientoStore.getState(),
+    mod.useConsentimientoStore,
+  );
+  return { ...mod, useConsentimientoStore: hook };
+});
+
 vi.mock("@/store/use-offline-queue", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/store/use-offline-queue")>();
   const hook = Object.assign(
@@ -89,6 +99,8 @@ import {
 import { setStorageUser } from "@/lib/user-storage";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { useConsentimientoStore } from "@/store/use-consentimiento-store";
+import { CONSENT_VERSION } from "@/lib/legal/consentimiento";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
 const ALUMNO_UUID = "11111111-1111-4111-8111-111111111111";
@@ -232,6 +244,17 @@ describe("GOZS-1110 (Dogfood C3 C-1..C-4, Refs #851)", () => {
     });
 
     it("PainReportModal conserva los 3 momento-btn-* dentro de .a-chips y los 4 red-flag-checkbox-* dentro de .a-checks label", () => {
+      // GOZS-1117: el formulario de molestia solo se muestra con consentimiento de datos de salud.
+      useConsentimientoStore.setState({
+        registro: {
+          id: "c0000000-0000-4000-8000-000000000001",
+          version: CONSENT_VERSION,
+          aceptaTratamiento: true,
+          aceptaDatosSalud: true,
+          aceptadoAt: "2026-12-01T00:00:00.000Z",
+          userAgent: null,
+        },
+      });
       const html = renderToStaticMarkup(
         <PainReportModal isOpen onClose={() => {}} onSavePainReport={() => {}} />,
       );
