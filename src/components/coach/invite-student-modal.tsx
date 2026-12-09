@@ -6,7 +6,10 @@ import { createClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { asignarSuscripcionYCobro } from "@/services/cobros-service";
+import {
+  asignarSuscripcionYCobro,
+  type AsignarSuscripcionYCobroParams,
+} from "@/services/cobros-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
@@ -92,6 +95,25 @@ function mensajePorStatus(status: number, serverMsg?: string): string {
   }
 }
 
+const ORIGEN_PRODUCCION = "https://gozster.vercel.app";
+
+/** Origen de la app donde corre el Coach Studio (fallback: producción). */
+export function origenActual(): string {
+  return typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : ORIGEN_PRODUCCION;
+}
+
+/**
+ * Mensaje del banner de alta exitosa. La Edge Function `alta-alumno-directa`
+ * trae el login de producción fijo cuando no envió el email: se reemplaza por
+ * el origen actual (preview, develop) sin redesplegar la función (GOZS-1098).
+ */
+export function mensajeAltaConOrigen(alta: Pick<AltaExitosa, "mensaje" | "email_enviado">, origen: string): string {
+  if (alta.email_enviado) return alta.mensaje;
+  return alta.mensaje.split(`${ORIGEN_PRODUCCION}/login`).join(`${origen}/login`);
+}
+
 /** Arma el mensaje de WhatsApp con las credenciales, actividades y clases fijas listas para pegar al alumno. */
 export function mensajeWhatsApp(
   alta: AltaExitosa,
@@ -99,8 +121,7 @@ export function mensajeWhatsApp(
   actividades: ActividadConfiguracion[] = [],
   clasesFijas: HorarioClaseDisponible[] = [],
 ): string {
-  const loginUrl =
-    typeof window !== "undefined" ? `${window.location.origin}/login` : "https://gozster.vercel.app/login";
+  const loginUrl = `${origenActual()}/login`;
   const saludo = nombre ? `Hola ${nombre}!` : "Hola!";
   const lineas = [
     saludo,
@@ -167,6 +188,32 @@ export interface ResultadoPostAlta {
 
 function nombreActividad(act: ActividadTipo): string {
   return act === "FUNCIONAL" ? "Funcional" : act === "BOXEO" ? "Boxeo" : "Rutinas Online";
+}
+
+/**
+ * Parámetros de `asignar_suscripcion_y_cobro` para el cobro inicial del alta.
+ * Con varias actividades y sin plan viajan plan y actividad en null junto al
+ * monto: la RPC crea una contratación multiactividad (GOZS-1094).
+ */
+export function armarParamsSuscripcionAlta(d: DatosPostAlta): AsignarSuscripcionYCobroParams {
+  const actividadPrincipal = d.actividades[0] ?? null;
+  return {
+    alumnoId: d.alumnoId,
+    planId: d.planId,
+    actividad: d.actividades.length > 1 ? null : (actividadPrincipal?.actividad ?? null),
+    monto: d.monto,
+    pagado: d.pagado,
+    medioPago: d.medioPago,
+    esAdicional: false,
+    concepto:
+      d.planNombre ??
+      (d.actividades.length > 0
+        ? d.actividades.map((a) => nombreActividad(a.actividad)).join(" + ")
+        : "Rutinas Online"),
+    nota: d.nota,
+    vecesPorSemana: actividadPrincipal?.veces_por_semana ?? null,
+    paseLibre: d.actividades.length > 1 || Boolean(actividadPrincipal?.pase_libre),
+  };
 }
 
 /**
@@ -263,26 +310,7 @@ export async function persistirDatosPostAlta(
     };
     try {
       if (esUuid(d.alumnoId)) {
-        const resRpc = await asignarSuscripcionYCobro(
-          {
-            alumnoId: d.alumnoId,
-            planId: d.planId,
-            actividad: d.actividades.length > 1 ? null : (actividadPrincipal?.actividad ?? null),
-            monto: d.monto,
-            pagado: d.pagado,
-            medioPago: d.medioPago,
-            esAdicional: false,
-            concepto:
-              d.planNombre ??
-              (d.actividades.length > 0
-                ? d.actividades.map((a) => nombreActividad(a.actividad)).join(" + ")
-                : "Rutinas Online"),
-            nota: d.nota,
-            vecesPorSemana: actividadPrincipal?.veces_por_semana ?? null,
-            paseLibre: d.actividades.length > 1 || Boolean(actividadPrincipal?.pase_libre),
-          },
-          supabase,
-        );
+        const resRpc = await asignarSuscripcionYCobro(armarParamsSuscripcionAlta(d), supabase);
         cobroRegistrado = true;
         // El cobro ya está en la base: refrescar la caché local es secundario.
         try {
@@ -343,7 +371,7 @@ export function AltaExitosaResumen({
         role="status"
         className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
       >
-        {alta.mensaje}
+        {mensajeAltaConOrigen(alta, origenActual())}
       </div>
 
       {/* Credenciales temporales */}
@@ -1244,7 +1272,9 @@ export function InviteStudentModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label htmlFor="alta-monto-suscripcion" className="block text-xs font-semibold text-foreground">
-                    Arancel mensual / Suscripción ($)
+                    Arancel mensual / Suscripción ($){" "}
+                    <span aria-hidden="true" className="text-destructive">*</span>
+                    <span className="sr-only">(obligatorio)</span>
                   </label>
                   <input
                     id="alta-monto-suscripcion"
@@ -1253,6 +1283,10 @@ export function InviteStudentModal({
                     type="number"
                     min="0"
                     step="100"
+                    required
+                    aria-required="true"
+                    aria-invalid={!montoValido}
+                    aria-describedby={!montoValido ? "alta-monto-ayuda" : undefined}
                     value={montoSuscripcion}
                     onChange={(ev) => {
                       setMontoEditadoManual(true);
@@ -1261,6 +1295,15 @@ export function InviteStudentModal({
                     placeholder="Ingresá un monto"
                     className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-mono text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
                   />
+                  {!montoValido && (
+                    <p
+                      id="alta-monto-ayuda"
+                      data-testid="alta-monto-ayuda"
+                      className="text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                    >
+                      El arancel es obligatorio para habilitar «Dar de alta». Ingresá un monto en pesos (0 si el alumno está becado).
+                    </p>
+                  )}
                   {planSugerido.precio !== null && (
                     <p className="text-[11px] text-muted-foreground">
                       Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
