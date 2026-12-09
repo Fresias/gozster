@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +33,7 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
   return { ...mod, useOfflineQueueStore: hook };
 });
 
-import { EjercicioActivo, discosPorLado, parsearPesoDecimal } from "@/components/athlete/ejercicio-activo";
+import { EjercicioActivo, discosPorLado, hayCampoVacio, parsearPesoDecimal, rpeObjetivoPrescrito } from "@/components/athlete/ejercicio-activo";
 import { RestTimer } from "@/components/athlete/rest-timer";
 import { resolverPasoUnilateral, useLiveWorkout } from "@/components/athlete/use-live-workout";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
@@ -278,5 +279,66 @@ describe("Athlete v7 · FE-05 Pantalla del ejercicio", () => {
       mensaje: "Terminó el descanso. A la serie.",
       tipo: "ok",
     });
+  });
+  it("GOZS-1096 B3: Peso o Reps vacíos bloquean el registro (hayCampoVacio) y el botón sale disabled", () => {
+    expect(hayCampoVacio("", "7")).toBe(true);
+    expect(hayCampoVacio("62,5", "")).toBe(true);
+    expect(hayCampoVacio("  ", null)).toBe(true);
+    expect(hayCampoVacio(null, null)).toBe(false);
+    expect(hayCampoVacio("0", "7")).toBe(false);
+    const html = renderToStaticMarkup(<EjercicioActivo />);
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*data-testid="registrar-serie-btn"/);
+  });
+
+  it("GOZS-1096 B3: doble click rápido en Serie 2 registra exactamente 1 serie", () => {
+    const base = useAthleteStore.getState().currentSession;
+    const sesion = structuredClone(base);
+    sesion.ejercicios[0]!.series[0]!.completada = true; // la Serie 2 queda activa
+    useAthleteStore.setState({ currentSession: sesion });
+    let hookApi!: ReturnType<typeof useLiveWorkout>;
+    function HookProbe() {
+      hookApi = useLiveWorkout();
+      return null;
+    }
+    renderToStaticMarkup(<HookProbe />);
+    const hechas = () =>
+      useAthleteStore.getState().currentSession.ejercicios[0]!.series.filter((x) => x.completada).length;
+    const antes = hechas();
+    hookApi.handleDirectUpdatePeso(60);
+    hookApi.handleDirectUpdateReps(6);
+    const registrar = hookApi.handleRegistrarSerie; // closure viejo: simula 2 clicks antes de re-render
+    registrar(false);
+    registrar(false);
+    expect(hechas() - antes).toBe(1);
+  });
+
+  it("GOZS-1096 B4: sin rpe_objetivo no se muestra 'RPE objetivo 8' en vista Técnica", () => {
+    expect(rpeObjetivoPrescrito(null)).toBeNull();
+    expect(rpeObjetivoPrescrito("")).toBeNull();
+    expect(rpeObjetivoPrescrito(0)).toBeNull();
+    expect(rpeObjetivoPrescrito(8)).toBe(8);
+    const sesion = structuredClone(SESION_BASE);
+    (sesion.ejercicios[0] as { rpe_objetivo: unknown }).rpe_objetivo = null;
+    useAthleteStore.setState({ currentSession: sesion, nivelVistaAlumno: "TECNICA" });
+    const html = renderToStaticMarkup(<EjercicioActivo />);
+    expect(html).toContain('data-testid="vista-tecnica"');
+    expect(html).not.toContain("RPE objetivo");
+    expect(html).not.toContain("prescrito por tu coach");
+  });
+
+  it("GOZS-1096 C2/C3: Superserie tiene input decimal de peso y CSS coarse >= 48px", () => {
+    const sesion = structuredClone(SESION_BASE);
+    sesion.ejercicios.forEach((e) => {
+      (e as { es_superserie?: boolean; grupo_superserie?: number }).es_superserie = true;
+      (e as { grupo_superserie?: number }).grupo_superserie = 1;
+    });
+    useAthleteStore.setState({ currentSession: sesion });
+    const html = renderToStaticMarkup(<EjercicioActivo />);
+    expect(html).toMatch(/data-testid="ss-peso-input-ej-sq"[^>]*/);
+    expect(html).toMatch(/inputMode="decimal"[^>]*aria-label="Peso en kilogramos de Sentadilla con barra"/);
+    const css = fs.readFileSync("src/app/(athlete)/athlete/athlete-v7.css", "utf8");
+    const coarse = css.slice(css.lastIndexOf("@media (pointer: coarse)"));
+    expect(coarse).toMatch(/\.a-mini-step button[^}]*width: 48px;[^}]*height: 48px/);
+    expect(coarse).toMatch(/\.a-ss-pill[^}]*min-width: 48px;[^}]*min-height: 48px/);
   });
 });

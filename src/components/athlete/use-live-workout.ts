@@ -427,6 +427,9 @@ export function useLiveWorkout() {
   // Estado para terminar entrenamiento
   const [isFinishing, setIsFinishing] = React.useState(false);
   const finishingRef = React.useRef(false);
+  // Candado atómico de registro (GOZS-1096 B3): clave de la serie ya registrada; un doble click
+  // con el closure viejo repite la misma clave y se ignora.
+  const registroSerieLockRef = React.useRef<string | null>(null);
   const [workoutFinished, setWorkoutFinished] = React.useState(false);
 
   // Guardas de plausibilidad (GOZS-200 / GH #794)
@@ -868,6 +871,10 @@ export function useLiveWorkout() {
     if (!override && !checkPlausibilityBeforeRegister(peso, reps, confirmarAtipica)) {
       return;
     }
+
+    const lockKey = `${currentExercise.id}-${num}`;
+    if (registroSerieLockRef.current === lockKey) return;
+    registroSerieLockRef.current = lockKey;
 
     if (override) {
       updateSetField(currentExercise.id, num, "peso_kg", peso);

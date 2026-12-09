@@ -4231,3 +4231,31 @@ html.a-lp-activo * {
   display: grid;
   gap: 10px;
 }
+
+/* GOZS-1096 C2/C3: objetivos táctiles >= 48x48 en Superseries y registro (pointer: coarse). */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input {
+    min-height: 48px;
+    min-width: 48px;
+    font-size: 1rem;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-stepper button,
+  .theme-athlete[data-v7] .a-val .a-t-mi,
+  .theme-athlete[data-v7] .a-btn.a-gym {
+    min-width: 48px;
+    min-height: 48px;
+  }
+}
