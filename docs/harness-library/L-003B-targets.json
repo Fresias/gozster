@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "baselineLabel": "L-003",
+  "candidateLabel": "L-003B",
+  "metrics": [
+    {
+      "id": "ship_p90",
+      "label": "harness-ship p90",
+      "runtime": "(todas)",
+      "unit": "ms",
+      "path": [
+        "gate",
+        "harness-ship.mjs",
+        "durationMs",
+        "p90"
+      ],
+      "target": {
+        "type": "max",
+        "value": 300000,
+        "strict": true
+      },
+      "note": "L-003: 529 s (n=179 llamadas en 49 sesiones). El sello en sí dio p90 243 s; el p90 sube por gates apilados (F3/F4)."
+    },
+    {
+      "id": "c4_claude_code",
+      "label": "Bloqueos comparables C4 de claude-code",
+      "runtime": "claude-code",
+      "path": [
+        "comparableBlocks",
+        "byRuntime",
+        "claude-code",
+        "perSession"
+      ],
+      "target": {
+        "type": "max",
+        "value": 1
+      },
+      "note": "L-003: 2,00 (109 sesiones). shell.native-read, gh.prefer-pr-status y multica.agent-list pasan a observe (F10)."
+    },
+    {
+      "id": "full_verif_ge3_pct",
+      "label": "Sesiones con 3 o más verificaciones completas (gate o suite completa), % de las que corren al menos una",
+      "runtime": "(todas)",
+      "unit": "%",
+      "path": [
+        "gate",
+        "fullVerifications",
+        "ge3Pct"
+      ],
+      "target": {
+        "type": "max",
+        "value": 10
+      },
+      "note": "L-003 recalculado con la métrica de GOZS-1302: 30,7 % (23 de 75); la auditoría estimó 32 %."
+    },
+    {
+      "id": "full_verif_ge3_pct_claude_code",
+      "label": "Sesiones con 3 o más verificaciones completas — claude-code",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "gate",
+        "fullVerifications",
+        "byRuntime",
+        "claude-code",
+        "ge3Pct"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "L-003: 35,1 % (20 de 57)."
+    },
+    {
+      "id": "calls_p50_claude_code",
+      "label": "Llamadas por sesión p50 — claude-code",
+      "runtime": "claude-code",
+      "path": [
+        "sessions",
+        "claude-code",
+        "calls",
+        "p50"
+      ],
+      "target": {
+        "type": "max",
+        "value": 24
+      },
+      "note": "L-003: 28; L-002: 24."
+    },
+    {
+      "id": "c4_total",
+      "label": "Bloqueos comparables C4 (todas)",
+      "runtime": "(todas)",
+      "path": [
+        "comparableBlocks",
+        "perSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "L-003: 2,41. Antigravity queda observada (22 sesiones en L-003)."
+    },
+    {
+      "id": "git_repo_rewire",
+      "label": "Bloqueos git.repo-rewire",
+      "runtime": "(todas)",
+      "path": [
+        "blocks",
+        "git.repo-rewire",
+        "blocks"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Sin regresión esperada (L-003: 7). Límite de seguridad que se queda en enforce."
+    },
+    {
+      "id": "rm_rf",
+      "label": "Bloqueos shell.rm-rf",
+      "runtime": "(todas)",
+      "path": [
+        "blocks",
+        "shell.rm-rf",
+        "blocks"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Límite de seguridad que se queda en enforce (L-003: 19)."
+    }
+  ]
+}

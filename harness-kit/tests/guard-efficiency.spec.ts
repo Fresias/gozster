@@ -83,10 +83,9 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
     expect(write.ruleId).not.toBe("multica.prefer-ctx");
   });
 
-  it("GIVEN rules.json del repo (GOZS-1129: promovidas a enforce) THEN ambas bloquean", () => {
+  it("GIVEN rules.json del repo (GOZS-1302: agent-list vuelve a observe; prefer-ctx sigue en enforce) THEN solo prefer-ctx bloquea", () => {
     const a = evaluateRules(shell("multica agent list"), { repoRoot });
-    expect(a).toMatchObject({ allowed: false, ruleId: "multica.agent-list" });
-    expect(a.observe).toBeUndefined();
+    expect(a).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
     const b = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot });
     expect(b).toMatchObject({ allowed: false, ruleId: "multica.prefer-ctx" });
     expect(b.reason).toContain("--batch");
@@ -161,10 +160,11 @@ describe("GOZS-993 commit 3: shell.native-read en PreToolUse (solo Claude Code)"
     expect(pre("cat src/a.ts", { session: sid("nr-observe") }).allowed).toBe(false);
   });
 
-  it("GIVEN rules.json del repo (GOZS-1129: promovida a enforce) THEN bloquea solo la primera lectura pura de la sesión", () => {
+  it("GIVEN rules.json del repo (GOZS-1302: vuelve a observe) THEN ninguna lectura pura de la sesión se bloquea", () => {
     const session = sid("nr-default");
-    expect(pre("cat src/a.ts", { session, rules: withModes({}) })).toMatchObject({ allowed: false, ruleId: "shell.native-read" });
-    expect(pre("cat src/a.ts", { session, rules: withModes({}) }).ruleId).not.toBe("shell.native-read");
+    for (let i = 0; i < 2; i++) {
+      expect(pre("cat src/a.ts", { session, rules: withModes({}) })).toMatchObject({ allowed: true, observe: true, ruleId: "shell.native-read" });
+    }
   });
 });
 
@@ -199,8 +199,9 @@ describe("GOZS-993 commit 4: gh.prefer-pr-status (posición de comando)", () => 
     expect(evaluateRules(shell("gh pr checks 1; sleep 30"), { repoRoot, rules }).ruleId).toBe("shell.polling");
   });
 
-  it("GIVEN rules.json del repo (GOZS-1129: promovida a enforce) THEN bloquea y apunta a --body/--files", () => {
-    const res = evaluateRules(shell("gh pr view 1 --json body"), { repoRoot });
+  it("GIVEN rules.json del repo (GOZS-1302: vuelve a observe) THEN solo registra; en enforce apunta a --body/--files", () => {
+    expect(evaluateRules(shell("gh pr view 1 --json body"), { repoRoot })).toMatchObject({ allowed: true, observe: true, ruleId: "gh.prefer-pr-status" });
+    const res = evaluateRules(shell("gh pr view 1 --json body"), { repoRoot, rules });
     expect(res).toMatchObject({ allowed: false, ruleId: "gh.prefer-pr-status" });
     expect(res.reason).toContain("--body");
   });
@@ -231,11 +232,11 @@ describe("GOZS-1129 (8): remediate.workdir-abs retirada (Claude Code pide rutas 
 describe("GOZS-993: cada intervención se activa/desactiva de forma independiente (AC)", () => {
   const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
 
-  it("GIVEN rules.json (GOZS-1129) THEN solo shell.redundant-cd sigue en observe; las otras 4 están en enforce", () => {
+  it("GIVEN rules.json (GOZS-1302) THEN solo multica.prefer-ctx sigue en enforce; las otras 4 están en observe", () => {
     const loaded = loadRules({ repoRoot }) as Array<{ id: string; mode?: string }>;
     for (const id of ids) {
       expect(loaded.some((r) => r.id === id), id).toBe(true);
-      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(id === "shell.redundant-cd" ? "observe" : undefined);
+      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(id === "multica.prefer-ctx" ? undefined : "observe");
     }
   });
 
