@@ -7,9 +7,11 @@ import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { supabase } from "@/lib/supabase/client";
 import * as alumnosService from "@/services/alumnos-service";
 
+const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/athlete/historial",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
 vi.mock("@/lib/supabase/browser", () => ({
@@ -64,6 +66,7 @@ vi.mock("@/store/use-chat-store", async (importOriginal) => {
 });
 
 import { AthleteShell } from "@/components/athlete/athlete-shell";
+import { AthleteSessionNavigator } from "@/components/athlete/athlete-session-navigator";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { OnboardingAlumno } from "@/components/athlete/onboarding-alumno";
 import { useAthleteStore } from "@/store/use-athlete-store";
@@ -246,6 +249,118 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
         "utf8",
       );
       expect(shellCode).toContain("sincronizarOnboardingPendiente");
+    });
+  });
+
+  describe("GOZS-1097 · C4: onboarding honesto sin rutina y precarga de Paso 2", () => {
+    const alumnoAlta = {
+      id: "11111111-1111-4111-8111-111111111197",
+      email: "nuevo@gozster.test",
+      nombre_completo: "Martina Gómez",
+      rol: "ALUMNO",
+      estado_membresia: "ACTIVA",
+      profesor_asignado_id: null,
+      fecha_baja: null,
+      created_at: "2026-11-01T00:00:00Z",
+      updated_at: "2026-11-01T00:00:00Z",
+      onboarding_completado: false,
+      peso_corporal_kg: 75,
+      sexo: "F",
+    } as any;
+    const sinRutina = {
+      alumnos: [alumnoAlta],
+      planes: [],
+      dias: [],
+      ejerciciosEnRutina: [],
+      ejercicios: [],
+    };
+
+    it("GIVEN alumno recién dado de alta con Peso 75 y sin rutina WHEN recorre el onboarding THEN Paso 1 no promete 'Tu plan ya está listo' y Paso 2 precarga 75 y el sexo", () => {
+      useAthleteStore.setState({ planAlumno: sinRutina });
+      const { container, getByRole, getByTestId } = render(<OnboardingAlumno />);
+
+      expect(container.textContent).toContain("Hola, Martina.");
+      expect(container.textContent).not.toContain("Tu plan ya está listo");
+      expect(container.textContent).not.toContain("te armó");
+      expect(getByTestId("onboarding-intro").textContent).toContain(
+        "Tu entrenador todavía está preparando tu rutina",
+      );
+
+      fireEvent.click(getByRole("button", { name: "Empezar" }));
+      expect((getByTestId("onboarding-peso") as HTMLInputElement).value).toBe("75");
+      expect((getByTestId("onboarding-sexo") as HTMLSelectElement).value).toBe("F");
+    });
+
+    it("GIVEN valores precargados sin cambios WHEN continúa THEN no reescribe perfiles", async () => {
+      const from = vi.spyOn(supabase, "from");
+      useAthleteStore.setState({ planAlumno: sinRutina });
+      const { getByRole, getByText } = render(<OnboardingAlumno />);
+      fireEvent.click(getByRole("button", { name: "Empezar" }));
+      fireEvent.click(getByRole("button", { name: "Continuar" }));
+      expect(getByText("¿Cómo querés ver tus ejercicios?")).toBeTruthy();
+      await Promise.resolve();
+      expect(from).not.toHaveBeenCalledWith("perfiles");
+    });
+
+    it("GIVEN alumno con rutina asignada THEN Paso 1 mantiene 'Tu plan ya está listo.'", () => {
+      useAthleteStore.setState({
+        planAlumno: {
+          ...sinRutina,
+          planes: [{ id: "plan-1", alumno_id: alumnoAlta.id, estado: "ACTIVO" } as any],
+          dias: [{ id: "d1", plan_id: "plan-1", orden: 1, nombre: "DÍA 1" } as any],
+        },
+      });
+      const { container } = render(<OnboardingAlumno nombreCoach="Facu" cantidadDias={3} />);
+      expect(container.textContent).toContain("Tu plan ya está listo.");
+      expect(container.textContent).toContain("te armó un plan de 3 días.");
+    });
+
+    it("GIVEN alumno sin sexo ni peso cargados THEN Paso 2 los muestra vacíos", () => {
+      useAthleteStore.setState({
+        planAlumno: {
+          ...sinRutina,
+          alumnos: [{ ...alumnoAlta, peso_corporal_kg: null, sexo: null }],
+        },
+      });
+      const { getByRole, getByTestId } = render(<OnboardingAlumno />);
+      fireEvent.click(getByRole("button", { name: "Empezar" }));
+      expect((getByTestId("onboarding-peso") as HTMLInputElement).value).toBe("");
+      expect((getByTestId("onboarding-sexo") as HTMLSelectElement).value).toBe("");
+    });
+  });
+
+  describe("GOZS-1097 · C5: 'Volver al inicio' se queda en /athlete", () => {
+    it("GIVEN una sesión recién completada WHEN pulsa 'Volver al inicio' THEN no navega a /athlete/historial y conserva el toast", () => {
+      routerPush.mockClear();
+      const onVolverInicio = vi.fn(() => {
+        // Lo mismo que hacen ejercicio-activo.tsx y rutina-del-dia.tsx al volver.
+        useAthleteStore.getState().volverAlInicio();
+        useAthleteStore.getState().setToastSesion({
+          mensaje: "Sesión guardada en tu historial",
+          tipo: "ok",
+          irAHistorial: true,
+        });
+      });
+      const { getByTestId } = render(
+        <CierreDiaModal
+          isOpen
+          onClose={vi.fn()}
+          onVolverInicio={onVolverInicio}
+          tonelajeKg={0}
+          seriesCompletadas={3}
+          totalSeries={3}
+        />,
+      );
+      fireEvent.click(getByTestId("cierre-dia-volver-athlete-btn"));
+
+      expect(onVolverInicio).toHaveBeenCalledTimes(1);
+      expect(useAthleteStore.getState().diaActivoId).toBeNull();
+      expect(useAthleteStore.getState().toastSesion?.mensaje).toBe("Sesión guardada en tu historial");
+      expect(useAthleteStore.getState().toastSesion?.irAHistorial).toBe(false);
+
+      // El navegador del shell monta con el estado posterior al click: no salta a historial.
+      render(<AthleteSessionNavigator />);
+      expect(routerPush).not.toHaveBeenCalledWith("/athlete/historial");
     });
   });
 

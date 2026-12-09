@@ -922,4 +922,73 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     expect(htmlLibre).toContain("Pase libre");
     expect(htmlLibre).not.toContain("clases esta semana");
   });
+
+  describe("GOZS-1097 · C4/C6: inicio sin rutina y plan de un solo día", () => {
+    it("GIVEN un plan con 1 único día WHEN se renderiza /athlete THEN no aparece 'Hacer otro día'", () => {
+      useAthleteStore.setState({
+        planAlumno: {
+          ...PLAN_BASE,
+          dias: PLAN_BASE.dias.filter((d) => d.id === "d1"),
+          ejerciciosEnRutina: PLAN_BASE.ejerciciosEnRutina.filter((er) => er.dia_id === "d1"),
+        },
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="heroe-te-toca-hoy"');
+      expect(html).toContain("Empezar Día 1");
+      expect(html).not.toContain('data-testid="hacer-otro-dia-btn"');
+      expect(html).not.toContain("Hacer otro día");
+    });
+
+    it("GIVEN un plan con 2+ días THEN sigue ofreciendo 'Hacer otro día'", () => {
+      useAthleteStore.setState({ planAlumno: PLAN_BASE });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="hacer-otro-dia-btn"');
+    });
+
+    it("GIVEN alumno sin rutina y sin clases THEN el inicio explica que su entrenador está preparando la rutina", () => {
+      useAthleteStore.setState({
+        planAlumno: { ...PLAN_BASE, planes: [], dias: [], ejerciciosEnRutina: [] },
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-sin-plan"');
+      expect(html).toContain('data-testid="sin-plan-rutina-en-preparacion"');
+      expect(html).toContain("Tu entrenador está preparando tu rutina");
+    });
+
+    it("GIVEN alumno con clases y Rutina online sin rutina asignada THEN 'TUS CLASES' explica que la rutina está en preparación", () => {
+      useAthleteStore.setState({
+        planAlumno: { ...PLAN_BASE, planes: [], dias: [], ejerciciosEnRutina: [] },
+      });
+      useClasesStore.setState({
+        testAhora: "2026-11-20T12:00:00-03:00",
+        actividadesHabilitadas: ["FUNCIONAL"],
+        actividadesAlumno: [
+          { alumno_id: "al-1", actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false } as any,
+          { alumno_id: "al-1", actividad: "RUTINAS", veces_por_semana: null, pase_libre: false } as any,
+        ],
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-clases"');
+      expect(html).toContain('data-testid="clases-rutina-en-preparacion"');
+      expect(html).toContain("Tu rutina está en preparación");
+      // Sigue mostrando el CTA de clases: la explicación se suma, no lo reemplaza.
+      expect(html).toContain('data-testid="reservar-proxima-clase-cta"');
+    });
+
+    it("GIVEN alumno solo de clases (sin Rutina online) THEN no promete una rutina", () => {
+      useAthleteStore.setState({
+        planAlumno: { ...PLAN_BASE, planes: [], dias: [], ejerciciosEnRutina: [] },
+      });
+      useClasesStore.setState({
+        testAhora: "2026-11-20T12:00:00-03:00",
+        actividadesHabilitadas: ["FUNCIONAL"],
+        actividadesAlumno: [
+          { alumno_id: "al-1", actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false } as any,
+        ],
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-clases"');
+      expect(html).not.toContain('data-testid="clases-rutina-en-preparacion"');
+    });
+  });
 });

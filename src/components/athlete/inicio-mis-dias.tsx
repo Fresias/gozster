@@ -900,6 +900,8 @@ export function InicioMisDias() {
 
     if (resumenClasesInicio.tieneMembresiaClases) {
       const { usadas, limite } = resumenClasesInicio;
+      // C4: si además contrató rutina online, el inicio explica que todavía se la están armando.
+      const esperaRutina = actividadesAlumno.some((a) => a.actividad === "RUTINAS");
       return (
         <div className="a-view a-anim" data-testid="inicio-clases">
           <div className="a-hello" data-testid="inicio-clases-cabecera">
@@ -909,6 +911,30 @@ export function InicioMisDias() {
             )}
           </div>
           {bannerMensajeNoLeido}
+          {esperaRutina && (
+            <section
+              className="a-card a-state"
+              role="status"
+              data-testid="clases-rutina-en-preparacion"
+            >
+              <span className="a-ic">
+                <ClipboardList width={24} height={24} className="a-i" />
+              </span>
+              <h2 className="a-t-title">Tu rutina está en preparación</h2>
+              <p className="a-t-sec">
+                Tu entrenador todavía no te asignó la rutina. Cuando esté lista, la vas a ver acá.
+                Mientras, podés reservar tus clases o escribirle.
+              </p>
+              <button
+                type="button"
+                className="a-btn"
+                onClick={() => setAthleteChatOpen(true)}
+                data-testid="clases-rutina-chat-btn"
+              >
+                Escribirle al coach
+              </button>
+            </section>
+          )}
           {tarjetaRecordatorioPeso}
           {tarjetaFeedbackPostClase}
           {tarjetaClaseReservada ?? (
@@ -973,8 +999,9 @@ export function InicioMisDias() {
             <ClipboardList width={24} height={24} className="a-i" />
           </span>
           <h2 className="a-t-title">Todavía no tenés un plan</h2>
-          <p className="a-t-sec">
-            Tu coach te lo va a asignar pronto. Mientras, podés escribirle.
+          <p className="a-t-sec" data-testid="sin-plan-rutina-en-preparacion">
+            Tu entrenador está preparando tu rutina. Cuando la asigne, la vas a ver acá. Mientras,
+            podés escribirle.
           </p>
           <button
             type="button"
@@ -1087,15 +1114,18 @@ export function InicioMisDias() {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleOpenOtherDay()}
-            className="a-btn a-hero-ghost"
-            data-testid="hacer-otro-dia-btn"
-          >
-            <ArrowRightLeft width={16} height={16} className="a-i" />
-            <span>Hacer otro día</span>
-          </button>
+          {/* C6: con un plan de 1 solo día no hay otro día para elegir. */}
+          {diasItems.length > 1 && (
+            <button
+              type="button"
+              onClick={() => handleOpenOtherDay()}
+              className="a-btn a-hero-ghost"
+              data-testid="hacer-otro-dia-btn"
+            >
+              <ArrowRightLeft width={16} height={16} className="a-i" />
+              <span>Hacer otro día</span>
+            </button>
+          )}
         </section>
       )}
 

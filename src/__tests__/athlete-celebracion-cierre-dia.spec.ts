@@ -258,5 +258,25 @@ describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (G
       // Regresa a la pantalla de inicio del atleta (/athlete)
       expect(useAthleteStore.getState().diaActivoId).toBeNull();
     });
+
+    it("GOZS-1097 · C5: 'Volver al inicio' consume el salto a /athlete/historial del toast y conserva el mensaje", () => {
+      // El botón del modal descarta la navegación pendiente a historial tras onVolverInicio.
+      expect(cierreDiaModalCode).toMatch(
+        /onVolverInicio\(\);\s*(?:\/\/[^\n]*\n\s*)*useAthleteStore\.getState\(\)\.consumirNavegacionHistorialToast\(\);/,
+      );
+      expect(cierreDiaModalCode).not.toContain('"/athlete/historial"');
+
+      useAthleteStore.getState().setToastSesion({
+        mensaje: "Sesión guardada en tu historial",
+        tipo: "ok",
+        irAHistorial: true,
+      });
+      useAthleteStore.getState().consumirNavegacionHistorialToast();
+      expect(useAthleteStore.getState().toastSesion).toEqual({
+        mensaje: "Sesión guardada en tu historial",
+        tipo: "ok",
+        irAHistorial: false,
+      });
+    });
   });
 });

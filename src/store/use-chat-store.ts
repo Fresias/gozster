@@ -849,8 +849,10 @@ export const useChatStore = create<ChatStoreState>()(
     {
       name: "gozster-chat-store",
       storage: createJSONStorage(() => userScopedStorage),
-      // El error de sincronización es efímero: nunca se persiste.
-      partialize: ({ chatSyncError: _chatSyncError, ...rest }) => rest,
+      // El error de sincronización y el drawer abierto son efímeros: nunca se persisten
+      // (un drawer restaurado abierto al volver a la app intercepta toques, C5).
+      partialize: ({ chatSyncError: _chatSyncError, isAthleteChatOpen: _isAthleteChatOpen, ...rest }) =>
+        rest,
     },
   ),
 );

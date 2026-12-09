@@ -136,6 +136,10 @@ export function CierreDiaModal({
   const handleActionVolver = () => {
     if (onVolverInicio) {
       onVolverInicio();
+      // C5: "Volver al inicio" se queda en `/athlete`. El toast "Sesión guardada en tu historial"
+      // se conserva, pero se consume su salto a `/athlete/historial` (AthleteSessionNavigator)
+      // en el mismo evento, antes de que el navegador llegue a verlo.
+      useAthleteStore.getState().consumirNavegacionHistorialToast();
     } else {
       onClose();
     }

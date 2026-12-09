@@ -174,8 +174,10 @@ test.describe("@mobile Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () =
       false,
     );
 
+    // GOZS-1097 · C5: "Volver al inicio" se queda en /athlete (no salta a historial).
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/athlete$/);
     await expect(page.getByTestId("toast-sesion")).toContainText("Sesión guardada en tu historial");
   });
 });

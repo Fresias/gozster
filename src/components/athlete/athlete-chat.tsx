@@ -6,6 +6,7 @@ import { useChatStore } from "@/store/use-chat-store";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import {
   getPushSubscriptionStatus,
   pushHabilitado,
@@ -170,6 +171,10 @@ export function AthleteChat({
       triggerRef.current?.focus();
     };
   }, [isOpen, setAthleteChatOpen]);
+
+  // Atrás del navegador cierra el drawer sin salir de `/athlete` (C5).
+  const cerrarChat = React.useCallback(() => setAthleteChatOpen(false), [setAthleteChatOpen]);
+  useCerrarConAtras(isOpen, cerrarChat);
 
   // Auto-scroll al final al abrir o enviar y marca mensajes del staff como leídos
   React.useEffect(() => {
