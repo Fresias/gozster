@@ -32,6 +32,7 @@ import type { ValidacionCorreccion } from "@/components/athlete/corregir-serie-s
 import { playRestTimerAlert, triggerHapticVibration } from "@/lib/sound";
 import { parseDefaultReps, parseRepRange, parseTargetRpe } from "@/lib/routine-helpers";
 import { isWarmup } from "@/lib/serie-tipo";
+import { crearCandadoRegistro, type CandadoRegistro } from "@/lib/athlete/registro-serie";
 
 /** "Biserie A1" (2 ejercicios) o "Circuito A1 · 3 ejercicios" (3 o más). */
 export function etiquetaGrupoSuperserie(
@@ -427,6 +428,20 @@ export function useLiveWorkout() {
   // Estado para terminar entrenamiento
   const [isFinishing, setIsFinishing] = React.useState(false);
   const finishingRef = React.useRef(false);
+
+  // Candado atómico del registro de serie (GOZS-1096 B3): un doble click rápido registra 1 sola serie.
+  const [isSaving, setIsSaving] = React.useState(false);
+  const candadoRegistroRef = React.useRef<CandadoRegistro | null>(null);
+  const registroHechoRef = React.useRef(false);
+  // Devuelve si la acción llegó a completar alguna serie; si no (aviso atípico, primer lado), el candado se libera.
+  const conRegistro = (accion: () => void): boolean => {
+    registroHechoRef.current = false;
+    accion();
+    return registroHechoRef.current;
+  };
+  if (!candadoRegistroRef.current) {
+    candadoRegistroRef.current = crearCandadoRegistro({ alCambiar: setIsSaving });
+  }
   const [workoutFinished, setWorkoutFinished] = React.useState(false);
 
   // Guardas de plausibilidad (GOZS-200 / GH #794)
@@ -883,6 +898,7 @@ export function useLiveWorkout() {
 
     const isLastSetOfWorkout = completedSetsCount + 1 === totalSets && totalSets > 0;
 
+    registroHechoRef.current = true;
     completeSet(currentExercise.id, num, esAtipica);
     triggerHapticVibration(30);
     if (!esAtipica) {
@@ -1108,6 +1124,7 @@ export function useLiveWorkout() {
       const serieCandidata = { peso_kg: peso, reps_hechas: reps, set_type: st.set_type, atipica: esAtipica };
       const resultado = esNuevoRecord(serieCandidata, marcas[ejId] ?? null);
 
+      registroHechoRef.current = true;
       completeSet(ex.id, roundNumber, esAtipica);
       if (!esAtipica) {
         registrarSerieEnMarcas(ejId, serieCandidata);
@@ -1471,10 +1488,19 @@ export function useLiveWorkout() {
     seriesTocadas,
     tiempoObjetivo,
     ejecutarTransicionVisual,
-    handleRegistrarSerie,
-    handleRegistrarUnilateral,
-    handleRegistrarParUnilateral,
-    handleRegistrarVueltaSuperserie,
+    isSaving,
+    handleRegistrarSerie: (...args: Parameters<typeof handleRegistrarSerie>) => {
+      candadoRegistroRef.current!.ejecutar(() => conRegistro(() => handleRegistrarSerie(...args)));
+    },
+    handleRegistrarUnilateral: (...args: Parameters<typeof handleRegistrarUnilateral>) => {
+      candadoRegistroRef.current!.ejecutar(() => conRegistro(() => handleRegistrarUnilateral(...args)));
+    },
+    handleRegistrarParUnilateral: (...args: Parameters<typeof handleRegistrarParUnilateral>) => {
+      candadoRegistroRef.current!.ejecutar(() => conRegistro(() => handleRegistrarParUnilateral(...args)));
+    },
+    handleRegistrarVueltaSuperserie: (...args: Parameters<typeof handleRegistrarVueltaSuperserie>) => {
+      candadoRegistroRef.current!.ejecutar(() => conRegistro(() => handleRegistrarVueltaSuperserie(...args)));
+    },
     handleAdjustPeso,
     handleAdjustReps,
     handleDirectUpdatePeso,

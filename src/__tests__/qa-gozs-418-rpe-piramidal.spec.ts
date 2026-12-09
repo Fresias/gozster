@@ -99,7 +99,8 @@ describe("GOZS-418: Motor de Cargas - RPE Piramidal Escalonado con Guiones", () 
       );
       expect(useLiveWorkoutCode).toContain("parseTargetRpe");
       expect(ejercicioActivoCode).toContain('data-testid="rpe-prescribed-badge"');
-      expect(ejercicioActivoCode).toContain('typeof ej.rpe_objetivo === "number"');
+      // GOZS-1096 B4: el RPE visible sale de la prescripción explícita (sin el fallback 8 del store).
+      expect(ejercicioActivoCode).toContain("obtenerRpeExplicitoParaSerie(ej, serie?.numero_serie ?? 1)");
       expect(ejercicioActivoCode).toContain("fmtAr.format(rpeObjetivo)");
       expect(ejercicioActivoCode).toContain("prescrito por tu coach");
     });

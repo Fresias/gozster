@@ -1985,6 +1985,24 @@ html.a-lp-activo * {
   outline: none;
 }
 
+/* Peso editable en la tarjeta de Superserie (GOZS-1096 C2): input + unidad en línea. */
+.theme-athlete[data-v7] .a-mini-val.a-mini-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.theme-athlete[data-v7] .a-mini-val.a-mini-edit .a-mini-input {
+  flex: 1;
+  border-radius: 8px;
+}
+
+.theme-athlete[data-v7] .a-mini-val.a-mini-edit .a-mini-input:focus-visible {
+  outline: 2px solid var(--a-fg);
+  outline-offset: 1px;
+}
+
 .theme-athlete[data-v7] .a-ex-head {
   display: grid;
   gap: 8px;
@@ -4230,4 +4248,34 @@ html.a-lp-activo * {
 .theme-athlete[data-v7] .a-fold-sub {
   display: grid;
   gap: 10px;
+}
+
+/* GOZS-1096 C3: en pantallas táctiles, steppers de Superserie, pill SS y controles de registro >= 48×48 px. */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step button {
+    width: 48px;
+    height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-seg button,
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini,
+  .theme-athlete[data-v7] .a-logged .a-acts .a-mini,
+  .theme-athlete[data-v7] .a-barkg input {
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-vid-btn {
+    width: 48px;
+    height: 48px;
+  }
 }
