@@ -46,7 +46,7 @@ function espiarConsentimientos(opts: { filas?: unknown[]; errorInsert?: Resultad
   const inserts: Array<Record<string, unknown>> = [];
   const original = supabase.from.bind(supabase);
   const spy = vi.spyOn(supabase, "from").mockImplementation(((tabla: string) => {
-    if (tabla !== "consentimientos_datos") return original(tabla);
+    if (tabla !== "consentimientos_datos") return original(tabla as never);
     const result: Resultado = { data: opts.filas ?? [], error: null };
     const builder: Record<string, unknown> = {};
     const chain = () => builder;
