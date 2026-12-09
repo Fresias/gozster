@@ -328,6 +328,21 @@ export function aplicarResultadoPostAlta(
   };
 }
 
+const ORIGEN_PRODUCCION = "https://gozster.vercel.app";
+
+/**
+ * La Edge Function `alta-alumno-directa` arma `mensaje` con la URL de login de
+ * producción fija; la reemplaza por la del origen actual (preview, local) para
+ * que el coach comparta el link correcto sin redesplegar la función.
+ */
+export function mensajeAltaConOrigenActual(
+  mensaje: string,
+  origen: string | undefined = globalThis.location?.origin,
+): string {
+  const base = origen && origen !== "null" ? origen : ORIGEN_PRODUCCION;
+  return mensaje.split(`${ORIGEN_PRODUCCION}/login`).join(`${base}/login`);
+}
+
 /** Resumen del alta exitosa: credenciales, avisos de persistencia parcial y lo confirmado. */
 export function AltaExitosaResumen({
   alta,
@@ -343,7 +358,7 @@ export function AltaExitosaResumen({
         role="status"
         className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
       >
-        {alta.mensaje}
+        {mensajeAltaConOrigenActual(alta.mensaje)}
       </div>
 
       {/* Credenciales temporales */}
@@ -1245,6 +1260,8 @@ export function InviteStudentModal({
                 <div className="space-y-1.5">
                   <label htmlFor="alta-monto-suscripcion" className="block text-xs font-semibold text-foreground">
                     Arancel mensual / Suscripción ($)
+                    <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>
+                    <span className="sr-only"> (obligatorio)</span>
                   </label>
                   <input
                     id="alta-monto-suscripcion"
@@ -1253,6 +1270,9 @@ export function InviteStudentModal({
                     type="number"
                     min="0"
                     step="100"
+                    aria-required="true"
+                    aria-invalid={!montoValido}
+                    aria-describedby={montoValido ? undefined : "alta-monto-suscripcion-ayuda"}
                     value={montoSuscripcion}
                     onChange={(ev) => {
                       setMontoEditadoManual(true);
@@ -1261,6 +1281,17 @@ export function InviteStudentModal({
                     placeholder="Ingresá un monto"
                     className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-mono text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
                   />
+                  {!montoValido && (
+                    <p
+                      id="alta-monto-suscripcion-ayuda"
+                      data-testid="alta-monto-suscripcion-ayuda"
+                      className="text-[11px] font-medium text-destructive"
+                    >
+                      {montoSuscripcion.trim() === ""
+                        ? "El arancel es obligatorio para dar de alta. Ingresá 0 si el alumno está becado."
+                        : "Ingresá un arancel válido (0 o más). Usá 0 si el alumno está becado."}
+                    </p>
+                  )}
                   {planSugerido.precio !== null && (
                     <p className="text-[11px] text-muted-foreground">
                       Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
