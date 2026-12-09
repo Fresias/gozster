@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { derivarEstadoPagoAlumno } from "@/lib/alumno-ficha";
-import type { Perfil, Contratacion } from "@/types/database";
+import type { Perfil, Contratacion } from "@/types/database.types";
 import { IslaAdministrativa } from "@/components/coach/student-detail/islas/isla-administrativa";
 import { IslaTimelineRibbon } from "@/components/coach/student-detail/islas/isla-timeline-ribbon";
 import type { HistoricalLoadEntry } from "@/types/historial";
