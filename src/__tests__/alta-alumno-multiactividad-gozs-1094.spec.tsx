@@ -158,16 +158,16 @@ describe("GOZS-1094 A1: alta con Funcional + Rutinas Online sin plan persiste co
       [ALUMNO],
     );
     expect(cobros.rows).toHaveLength(1);
-    expect(Number(cobros.rows[0].monto)).toBe(50000);
-    expect(cobros.rows[0].estado).toBe("PENDIENTE");
-    expect(cobros.rows[0].concepto).toBe("Funcional + Rutinas Online");
+    expect(Number(cobros.rows[0]!.monto)).toBe(50000);
+    expect(cobros.rows[0]!.estado).toBe("PENDIENTE");
+    expect(cobros.rows[0]!.concepto).toBe("Funcional + Rutinas Online");
 
     const contr = await db.query<{ estado: string; actividad: string | null; tipo_servicio: string; precio_pactado: string; plan_membresia_id: string | null }>(
       `SELECT estado, actividad, tipo_servicio, precio_pactado, plan_membresia_id FROM public.contrataciones WHERE id = $1`,
-      [cobros.rows[0].contratacion_id],
+      [cobros.rows[0]!.contratacion_id],
     );
-    expect(contr.rows[0]).toMatchObject({ estado: "VIGENTE", actividad: null, tipo_servicio: "PRESENCIAL", plan_membresia_id: null });
-    expect(Number(contr.rows[0].precio_pactado)).toBe(50000);
+    expect(contr.rows[0]!).toMatchObject({ estado: "VIGENTE", actividad: null, tipo_servicio: "PRESENCIAL", plan_membresia_id: null });
+    expect(Number(contr.rows[0]!.precio_pactado)).toBe(50000);
 
     // La RPC no pisa las actividades que el alta ya sincronizó.
     const acts = await db.query<{ actividad: string; veces_por_semana: number | null; pase_libre: boolean }>(
