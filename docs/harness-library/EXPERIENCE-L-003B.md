@@ -1,6 +1,7 @@
 # L-003B — Unhobbling del arnés (GOZS-1300 / GOZS-1302)
 
-- **Estado:** `blocked` hasta abrir la ventana. Cambios del arnés en `GOZS-1302`; cierre anticipado de L-003 en `GOZS-1301`.
+- **Estado:** `blocked` (ventana abierta en `GOZS-1304`; medición y cierre al terminar la ventana). Cambios del arnés en `GOZS-1302`; cierre anticipado de L-003 en `GOZS-1301`.
+- **Ventana:** `2026-12-09T03:55:47Z` → `2026-12-16T03:55:47Z` (7 días corridos). PR de `GOZS-1302` mergeado en `main` (`88e2addc`) e instalador de claude-code reinstalado desde ese commit con `--check` en código 0 en `DESKTOP-S4P202B`.
 - **Hipótesis:** con las reglas de direccionamiento en `observe` y el gate sellado corriendo una sola vez, claude-code baja a ship p90 < 300 s, C4 ≤ 1,0, sesiones con 3 o más verificaciones completas ≤ 10 % y llamadas por sesión p50 ≤ 24, sin aflojar los límites de seguridad.
 - **Línea base (L-003, 2,02 días):** ship p90 529 s · C4 claude-code 2,00 · sesiones con 3 o más verificaciones completas 30,7 % (claude-code 35,1 %) · llamadas p50 claude-code 28.
 - **Metas:** [`L-003B-targets.json`](./L-003B-targets.json), registradas en `LEDGER.json` antes de `after.start`. Antigravity queda como observada.

@@ -423,7 +423,10 @@ describe("harness-render: carga y validación de contratos", () => {
       expect(() => assertValidLedger(ledger, ledgerLibraryDir)).not.toThrow();
       expect(entry!.status).toBe("blocked");
       expect(String(entry!.start_condition)).toMatch(/GOZS-1302/);
-      expect(entry!.window?.after?.start).toBeUndefined();
+      // GOZS-1304: la ventana se abre después del merge de GOZS-1302; las metas siguen registradas antes de after.start.
+      expect(entry!.closed_at).toBeUndefined();
+      expect(entry!.window?.after?.start).toBe("2026-12-09T03:55:47Z");
+      expect(entry!.window?.durationDays).toBe(7);
       const targets = JSON.parse(readFileSync(path.join(ledgerLibraryDir, entry!.targets), "utf8"));
       const goals = Object.fromEntries(
         targets.metrics.filter((m: any) => m.target.type !== "observe").map((m: any) => [m.id, m.target.value]),
