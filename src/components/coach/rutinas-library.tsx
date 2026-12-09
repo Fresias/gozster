@@ -911,7 +911,8 @@ export function RutinasLibrary({
               className="flex flex-col gap-3 border-b border-border pb-4"
               data-testid="rutinas-filters-container"
             >
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              {/* Si pestañas y filtros no entran en una fila, los filtros bajan a la siguiente (GOZS-1282). */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 {/* Selectores de pestañas */}
                 <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
                   <TabsList variant="segmented" data-testid="rutinas-sub-tabs">

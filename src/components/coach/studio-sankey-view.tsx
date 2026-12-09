@@ -365,13 +365,12 @@ export function StudioSankeyView({
   const dotSerie = (clase: string) => <span className={`s-dot ${clase}`} aria-hidden="true" />;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6" data-testid="studio-sankey-view">
+    // Mismo contenedor que el resto de Studio: el relleno lo pone `main.s-pagina` (GOZS-1282).
+    <div className="space-y-6" data-testid="studio-sankey-view">
       {errorCarga && <AvisoErrorIngresos mensaje={errorCarga} onReintentar={onReintentar} />}
 
+      {/* Sin migas propias: la barra superior ya nombra la sección, como en el resto de Studio (GOZS-1282). */}
       <PageHeader
-        className="[@media(pointer:coarse)]:[&_.s-migas_a]:inline-flex [@media(pointer:coarse)]:[&_.s-migas_a]:min-h-11 [@media(pointer:coarse)]:[&_.s-migas_a]:items-center"
-        linkComponent={Link}
-        breadcrumbs={[{ label: "Coach Studio", href: "/studio" }, { label: "Flujo de Ingresos" }]}
         context={<Chip variant="outline">{isTrimestre ? `${etiquetaTrimestre} · Trimestre` : `${etiquetaMes} · Mes en curso`}</Chip>}
         title="Flujo de facturación y cobranza"
         description="Cuánto facturás, cuánto cobrás y cuánto está vencido, en un solo vistazo."

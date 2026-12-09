@@ -1162,8 +1162,9 @@ export function CobrosPanel({
           valueTestId="kpi-ingresos-mes"
           value={<span suppressHydrationWarning>{formatearDinero(cobradoValor)}</span>}
           subtitle={
-            <span className="flex flex-wrap items-center gap-x-1">
-              <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes ·</span>
+            // Sin «·» entre el texto y el enlace: al partirse, el separador quedaba colgando (GOZS-1282).
+            <span className="flex flex-wrap items-center gap-x-2">
+              <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes</span>
               <Button
                 type="button"
                 variant="link"

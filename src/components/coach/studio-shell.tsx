@@ -138,6 +138,7 @@ export function StudioShell({
   const isCobrosActive = pathname === "/studio/cobros";
   const isDocumentacionActive = pathname === "/studio/documentacion";
   const isAuditoriaActive = pathname === "/studio/auditoria";
+  const isIngresosActive = pathname === "/studio/ingresos";
   const isAthleteActive = pathname?.startsWith("/athlete");
 
   const store = useCoachStudioStore();
@@ -330,6 +331,7 @@ export function StudioShell({
     if (isCobrosActive) return "Cobros";
     if (isDashboardActive) return "Métricas";
     if (isDocumentacionActive) return "Documentación";
+    if (isIngresosActive) return "Ingresos";
     return "Studio";
   }, [
     isStudioActive,
@@ -340,6 +342,7 @@ export function StudioShell({
     isCobrosActive,
     isDashboardActive,
     isDocumentacionActive,
+    isIngresosActive,
   ]);
 
   const userName = userEmail ? userEmail.split("@")[0] : "Entrenador";
