@@ -153,7 +153,7 @@ function mapearMensaje(
 
 interface ChatStoreState {
   conversations: Record<string, ChatConversation>;
-  selectedAlumnoId: string | null;
+  alumnoConversacionId: string | null;
   activeCoachSender: ChatSender;
   staffCoaches: ChatSender[];
   isAthleteChatOpen: boolean;
@@ -163,7 +163,7 @@ interface ChatStoreState {
   // Actions
   setAthleteChatOpen: (open: boolean) => void;
   setActiveCoachSender: (sender: ChatSender) => void;
-  setSelectedAlumnoId: (alumnoId: string | null) => void;
+  setAlumnoConversacionId: (alumnoId: string | null) => void;
   loadStaffCoaches: () => Promise<void>;
   getConversation: (alumnoId: string, alumnoNombre?: string) => ChatConversation;
   sendMessage: (params: {
@@ -274,7 +274,7 @@ export const useChatStore = create<ChatStoreState>()(
 
       return {
       conversations: {},
-      selectedAlumnoId: null,
+      alumnoConversacionId: null,
       activeCoachSender: STAFF_COACH_PRINCIPAL,
       staffCoaches: [],
       isAthleteChatOpen: false,
@@ -284,12 +284,12 @@ export const useChatStore = create<ChatStoreState>()(
 
       setActiveCoachSender: (activeCoachSender) => set({ activeCoachSender }),
 
-      setSelectedAlumnoId: (selectedAlumnoId) => {
-        set({ selectedAlumnoId });
+      setAlumnoConversacionId: (alumnoConversacionId) => {
+        set({ alumnoConversacionId });
         // GOZS-1256: la bandeja trae solo el resumen; al abrir la conversación se piden sus mensajes.
-        const conv = selectedAlumnoId ? get().conversations[selectedAlumnoId] : undefined;
-        if (selectedAlumnoId && conv && conv.mensajesCargados === false && isUuid(conv.id)) {
-          void get().cargarMensajesConversacion(selectedAlumnoId);
+        const conv = alumnoConversacionId ? get().conversations[alumnoConversacionId] : undefined;
+        if (alumnoConversacionId && conv && conv.mensajesCargados === false && isUuid(conv.id)) {
+          void get().cargarMensajesConversacion(alumnoConversacionId);
         }
       },
 
@@ -1061,7 +1061,7 @@ export const useChatStore = create<ChatStoreState>()(
       resetToDefaults: () => {
         set({
           conversations: {},
-          selectedAlumnoId: null,
+          alumnoConversacionId: null,
           activeCoachSender: STAFF_COACH_PRINCIPAL,
           isAthleteChatOpen: false,
           chatSyncError: null,

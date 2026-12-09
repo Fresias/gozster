@@ -13,6 +13,7 @@ import {
 } from "@/test-utils/no-demo-literals";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),

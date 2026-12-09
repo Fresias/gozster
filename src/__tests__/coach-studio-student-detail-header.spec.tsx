@@ -41,7 +41,6 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
     vi.clearAllMocks();
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
-      selectedAlumnoId: alumnoMock.id,
       chatAlumnoId: null,
       isChatOpen: false,
     });
@@ -91,7 +90,7 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
 
       expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
       expect(useCoachStudioStore.getState().chatAlumnoId).toBe(alumnoMock.id);
-      expect(useChatStore.getState().selectedAlumnoId).toBe(alumnoMock.id);
+      expect(useChatStore.getState().alumnoConversacionId).toBe(alumnoMock.id);
 
       openChatForAlumnoSpy.mockRestore();
     });

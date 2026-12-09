@@ -34,6 +34,7 @@ import { OptionCardGroup, OptionCard } from "@/components/ui/option-card";
 import { SettingRow } from "@/components/ui/setting-row";
 import { IconButton } from "@/components/ui/icon-button";
 import * as React from "react";
+import { ViewTransition } from "react";
 import type {
   AlumnoCuestionarioInicial,
   Contratacion,
@@ -3207,18 +3208,21 @@ export function StudentDetail({
             <span>Volver</span>
           </Button>
 
-          <Avatar className="h-12 w-12 shrink-0" data-testid="student-avatar">
-            <AvatarFallback
-              className="bg-muted text-foreground font-semibold text-sm"
-              aria-label={alumno.nombre_completo}
-            >
-              {alumno.nombre_completo
-                .split(" ")
-                .map((p) => p[0])
-                .slice(0, 2)
-                .join("")}
-            </AvatarFallback>
-          </Avatar>
+          {/* GOZS-1297: mismo `name` que el avatar de la fila del directorio (coach-studio-view.tsx): viaja al abrir. */}
+          <ViewTransition name={`alumno-avatar-${alumno.id}`} share="s-vt-compartido" default="none">
+            <Avatar className="h-12 w-12 shrink-0" data-testid="student-avatar">
+              <AvatarFallback
+                className="bg-muted text-foreground font-semibold text-sm"
+                aria-label={alumno.nombre_completo}
+              >
+                {alumno.nombre_completo
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")}
+              </AvatarFallback>
+            </Avatar>
+          </ViewTransition>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

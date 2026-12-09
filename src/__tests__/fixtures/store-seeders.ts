@@ -433,7 +433,6 @@ export function seedCoachStudioStore(): void {
         created_at: "2026-10-18T14:30:00Z",
       },
     ],
-    selectedAlumnoId: null,
     chatAlumnoId: null,
     activeTab: "rutina_actual",
     isHistoricalLoadsOpen: false,

@@ -3,7 +3,10 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
+}));
 
 vi.mock("@/store/use-cobros-store", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/store/use-cobros-store")>();

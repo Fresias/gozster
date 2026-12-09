@@ -9,6 +9,7 @@ import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
 import { StudioShell } from "@/components/coach/studio-shell";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   usePathname: () => "/studio",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
@@ -114,7 +115,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
 
     it("GIVEN columna atleta THEN botón de alumno incluye clase min-h-target", () => {
       // K29 (GOZS-1222): la celda del alumno es una fila accionable `ListRow` (botón en el DOM).
-      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(\) => selectAlumno\(alumno\.id\)\}/);
+      expect(viewSource).toMatch(/<ListRow\s+onClick=\{\(\) => abrirFichaEnUrl\(alumno\.id\)\}/);
     });
 
     it("GIVEN columna alertas THEN contenedor usa md:min-w-[130px] md:max-w-[190px]", () => {

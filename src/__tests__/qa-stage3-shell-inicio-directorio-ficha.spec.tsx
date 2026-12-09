@@ -120,7 +120,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     useChatStore.getState().resetToDefaults();
     seedCobrosStore();
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       chatAlumnoId: null,
       isChatOpen: false,
       alumnos: DEMO_GIMNASIO.alumnos as any,
@@ -187,7 +186,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       expect(shellSource).toContain('key.toLowerCase() === "k"');
       expect(shellSource).toContain("e.metaKey || e.ctrlKey");
       expect(shellSource).toContain("searchInputRef.current?.focus()");
-      expect(shellSource).toContain("selectAlumno");
+      expect(shellSource).toContain("abrirFichaEnUrl");
       expect(shellSource).toContain('e.key === "Enter"');
     });
 

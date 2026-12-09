@@ -99,7 +99,7 @@ describe("GOZS-1256 · Chat: bandeja por resumen y mensajes paginados al abrir",
   });
 
   beforeEach(() => {
-    useChatStore.setState({ conversations: {}, selectedAlumnoId: null, chatSyncError: null, staffCoaches: [] });
+    useChatStore.setState({ conversations: {}, alumnoConversacionId: null, chatSyncError: null, staffCoaches: [] });
     red.estado.respuestasRpc.listar_conversaciones_resumen = [
       {
         id: CONV,
@@ -140,7 +140,7 @@ describe("GOZS-1256 · Chat: bandeja por resumen y mensajes paginados al abrir",
       return mensaje(i, i % 2 === 1, !(i % 2 === 1 && i >= 100));
     });
 
-    useChatStore.getState().setSelectedAlumnoId(ALUMNO);
+    useChatStore.getState().setAlumnoConversacionId(ALUMNO);
     await vi.waitFor(() => expect(useChatStore.getState().conversations[ALUMNO]?.mensajesCargados).toBe(true));
 
     const pedidos = llamadasA("mensajes");

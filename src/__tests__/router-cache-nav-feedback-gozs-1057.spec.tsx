@@ -45,6 +45,7 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   usePathname: () => mockPathname,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
@@ -88,7 +89,6 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
     mockPathname = "/studio";
     mockPendingHref = null;
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       alumnos: [],
     });
   });

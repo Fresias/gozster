@@ -77,7 +77,6 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
     mockPush.mockClear();
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       chatAlumnoId: null,
       isChatOpen: false,
       isWhatsAppEnabled: false,
@@ -105,7 +104,7 @@ describe("GOZS-350: In-App Chat en Fila de Alumno, Notificación al Loguear en A
 
       expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
       expect(useCoachStudioStore.getState().chatAlumnoId).toBe(alumnoId);
-      expect(useChatStore.getState().selectedAlumnoId).toBe(alumnoId);
+      expect(useChatStore.getState().alumnoConversacionId).toBe(alumnoId);
     });
 
     it("THEN ChatFab renderiza el drawer interactivo (data-testid='coach-chat-drawer') con el nombre del alumno", () => {

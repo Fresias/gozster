@@ -4,7 +4,8 @@ import * as React from "react";
 import { ViewTransition } from "react";
 import { createPortal } from "react-dom";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
 import { cerrarSesion } from "@/lib/session-scope";
@@ -143,8 +144,9 @@ export function StudioShell({
   const store = useCoachStudioStore();
   const conversations = useChatStore((s) => s.conversations);
   const { isOnline, setOnlineStatus } = useOfflineQueueStore();
-  const selectedAlumnoId = store.selectedAlumnoId;
-  const selectAlumno = store.selectAlumno;
+  // GOZS-1297: la ficha abierta sale de la URL (`/studio?alumno=<id>`), igual que en CoachStudioView.
+  const searchParams = useSearchParams();
+  const idAlumnoUrl = isStudioActive ? searchParams.get(PARAM_ALUMNO) : null;
   const setChatOpen = store.setChatOpen;
   const isChatOpen = store.isChatOpen;
   const chatAlumnoId = store.chatAlumnoId;
@@ -306,13 +308,39 @@ export function StudioShell({
   }, []);
 
   const handleSelectAlumno = (alumno: Perfil) => {
-    selectAlumno(alumno.id);
-    if (pathname !== "/studio") {
-      router.push("/studio");
+    // En /studio la ficha se abre sin ir al servidor; desde otra sección se navega con el tipo de transición.
+    if (isStudioActive) {
+      abrirFichaEnUrl(alumno.id);
+    } else {
+      router.push(rutaFichaAlumno(alumno.id), { transitionTypes: [TIPO_FICHA_ENTRA] });
     }
     setSearchQuery("");
     setIsSearchOpen(false);
     searchInputRef.current?.blur();
+  };
+
+  /** Inicio: con la ficha abierta en /studio se cierra en el lugar (sin ir al servidor y con la transición de salida). */
+  const irAInicio = (e: React.MouseEvent) => {
+    if (idAlumnoUrl) {
+      e.preventDefault();
+      cerrarFichaEnUrl();
+    }
+  };
+
+  /** Alumnos: cierra la ficha si está abierta y lleva al directorio (expandido) de /studio. */
+  const irAAlumnos = (e: React.MouseEvent) => {
+    if (idAlumnoUrl) {
+      e.preventDefault();
+      cerrarFichaEnUrl();
+    }
+    window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
+    if (isStudioActive && !idAlumnoUrl) {
+      const el = document.getElementById("alumnos-directory");
+      if (el) {
+        e.preventDefault();
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
   };
 
   const handleOpenAltaAlumno = () => {
@@ -323,7 +351,7 @@ export function StudioShell({
   };
 
   const sectionTitle = React.useMemo(() => {
-    if (isStudioActive) return selectedAlumnoId ? "Alumnos" : "Inicio";
+    if (isStudioActive) return idAlumnoUrl ? "Alumnos" : "Inicio";
     if (isRutinasActive) return "Rutinas";
     if (isAgendaActive) return "Agenda";
     if (isRankingActive) return "Ranking";
@@ -333,7 +361,7 @@ export function StudioShell({
     return "Studio";
   }, [
     isStudioActive,
-    selectedAlumnoId,
+    idAlumnoUrl,
     isRutinasActive,
     isAgendaActive,
     isRankingActive,
@@ -345,8 +373,8 @@ export function StudioShell({
   const userName = userEmail ? userEmail.split("@")[0] : "Entrenador";
   const userInitials = (userName || "GO").slice(0, 2).toUpperCase();
   const selectedAlumno = React.useMemo(
-    () => alumnosList.find((a) => a.id === selectedAlumnoId) || null,
-    [alumnosList, selectedAlumnoId]
+    () => (idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) || null : null),
+    [alumnosList, idAlumnoUrl]
   );
   const activeChatAlumno = React.useMemo(
     () => alumnosList.find((a) => a.id === chatAlumnoId) || null,
@@ -466,9 +494,9 @@ export function StudioShell({
                 <Link
                   href="/studio"
                   prefetch={false}
-                  onClick={() => selectAlumno(null)}
+                  onClick={irAInicio}
                   aria-label="Inicio"
-                  aria-current={isStudioActive && !selectedAlumnoId ? "page" : undefined}
+                  aria-current={isStudioActive && !idAlumnoUrl ? "page" : undefined}
                   className={navClase}
                 >
                   <StudioNavLinkIcon icon={Home} className="s-ic s-ic-20" />
@@ -488,21 +516,9 @@ export function StudioShell({
                 <Link
                   href="/studio#alumnos-directory"
                   prefetch={false}
-                  onClick={(e) => {
-                    selectAlumno(null);
-                    if (typeof window !== "undefined") {
-                      window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
-                      if (window.location.pathname === "/studio" || window.location.pathname === "/studio/") {
-                        const el = document.getElementById("alumnos-directory");
-                        if (el) {
-                          e.preventDefault();
-                          el.scrollIntoView({ behavior: "smooth", block: "start" });
-                        }
-                      }
-                    }
-                  }}
+                  onClick={irAAlumnos}
                   aria-label="Alumnos"
-                  aria-current={isStudioActive && selectedAlumnoId ? "page" : undefined}
+                  aria-current={isStudioActive && idAlumnoUrl ? "page" : undefined}
                   className={navClase}
                 >
                   <StudioNavLinkIcon icon={Users} className="s-ic s-ic-20" />
@@ -777,7 +793,7 @@ export function StudioShell({
           <div className="s-cab__titulo">
             {isStudioActive && selectedAlumno ? (
               <nav aria-label="Breadcrumb" className="s-migas">
-                <Button variant="link" size="sm" onClick={() => selectAlumno(null)}>
+                <Button variant="link" size="sm" onClick={cerrarFichaEnUrl}>
                   Alumnos
                 </Button>
                 <ChevronRight className="s-ic s-ic-16 s-c-3" aria-hidden="true" />
@@ -861,7 +877,7 @@ export function StudioShell({
               onClick={() => {
                 if (!isChatOpen) {
                   store.setChatAlumnoId(null);
-                  useChatStore.getState().setSelectedAlumnoId(null);
+                  useChatStore.getState().setAlumnoConversacionId(null);
                 }
                 setChatOpen(!isChatOpen);
               }}
@@ -964,7 +980,7 @@ export function StudioShell({
           onToggle={() => {
             if (isChatOpen) {
               store.setChatAlumnoId(null);
-              useChatStore.getState().setSelectedAlumnoId(null);
+              useChatStore.getState().setAlumnoConversacionId(null);
             }
             setChatOpen(!isChatOpen);
           }}
@@ -982,8 +998,8 @@ export function StudioShell({
           <Link
             href="/studio"
             prefetch={false}
-            aria-current={isStudioActive && !selectedAlumnoId ? "page" : undefined}
-            onClick={() => selectAlumno(null)}
+            aria-current={isStudioActive && !idAlumnoUrl ? "page" : undefined}
+            onClick={irAInicio}
             className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Inicio"
           >
@@ -997,20 +1013,8 @@ export function StudioShell({
           <Link
             href="/studio#alumnos-directory"
             prefetch={false}
-            aria-current={isStudioActive && selectedAlumnoId ? "page" : undefined}
-            onClick={(e) => {
-              selectAlumno(null);
-              if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
-                if (window.location.pathname === "/studio" || window.location.pathname === "/studio/") {
-                  const el = document.getElementById("alumnos-directory");
-                  if (el) {
-                    e.preventDefault();
-                    el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }
-                }
-              }
-            }}
+            aria-current={isStudioActive && idAlumnoUrl ? "page" : undefined}
+            onClick={irAAlumnos}
             className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Alumnos"
           >

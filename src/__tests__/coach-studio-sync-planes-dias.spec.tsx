@@ -2,10 +2,12 @@ import * as React from "react";
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
+// GOZS-1297: la ficha abierta sale de `?alumno=` en la URL.
+const url = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/studio",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => url.params,
 }));
 
 vi.mock("@/store/use-coach-studio", async (importOriginal) => {
@@ -32,7 +34,6 @@ import type {
 describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha de Alumno con Dataset Canónico", () => {
   beforeEach(() => {
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       chatAlumnoId: null,
       activeTab: "rutina_actual",
       isLiveDatabase: false,
@@ -170,10 +171,10 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
     };
 
     it("GIVEN initialDataset con alumno, plan activo y 4 días WHEN el coach abre la ficha THEN la isla muestra los 4 días con sus ejercicios y no 'Sin días configurados'", () => {
+      url.params = new URLSearchParams("alumno=alumno-test-01");
       const html = renderToStaticMarkup(
         <CoachStudioView
           initialDataset={initialDataset}
-          initialSelectedAlumnoId="alumno-test-01"
         />
       );
 
@@ -210,10 +211,10 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
     });
 
     it("GIVEN store poblado sin initialDataset WHEN se abre la ficha de Lucas THEN todos los días y planes coinciden con el fixture canónico", () => {
+      url.params = new URLSearchParams("alumno=demo-alumno-01-lucas");
       const html = renderToStaticMarkup(
         <CoachStudioView
           initialDataset={null}
-          initialSelectedAlumnoId="demo-alumno-01-lucas"
         />
       );
 
@@ -229,10 +230,10 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
     });
 
     it("GIVEN store poblado sin initialDataset WHEN se abre la ficha de Cecilia THEN la isla de rutina muestra sus 4 días configurados", () => {
+      url.params = new URLSearchParams("alumno=demo-alumno-02-cecilia");
       const html = renderToStaticMarkup(
         <CoachStudioView
           initialDataset={null}
-          initialSelectedAlumnoId="demo-alumno-02-cecilia"
         />
       );
 

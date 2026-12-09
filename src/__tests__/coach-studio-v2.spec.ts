@@ -120,7 +120,6 @@ describe("QA Verification Suite - Coach Studio v2 (Issue #43 / GOZS-28)", () => 
     });
 
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,
