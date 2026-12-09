@@ -41,6 +41,7 @@ import {
   useLiveWorkout,
   etiquetaGrupoSuperserie,
   findNextExerciseInWorkout,
+  obtenerRpeExplicitoParaSerie,
 } from "@/components/athlete/use-live-workout";
 
 export { findNextExerciseInWorkout };
@@ -60,6 +61,28 @@ const DISCOS = [25, 20, 15, 10, 5, 2.5, 1.25];
 export function parsearPesoDecimal(raw: string): number {
   const v = parseFloat(raw.trim().replace(",", "."));
   return Number.isFinite(v) && v >= 0 ? v : 0;
+}
+
+/** GOZS-1096 B3: un campo numérico vacío ("") bloquea el registro (nunca se reusa el valor previo en silencio). */
+export function entradaVacia(draft: string | null | undefined): boolean {
+  return draft !== null && draft !== undefined && draft.trim() === "";
+}
+
+/** GOZS-1096 B3: ventana (ms) en la que un segundo click sobre "Registrar" se descarta. */
+export const VENTANA_DOBLE_CLICK_MS = 700;
+
+/**
+ * Candado atómico de registro: devuelve true (y toma el candado) solo si pasó la ventana desde el último registro.
+ * Se resuelve con un ref síncrono, así el segundo click del doble click no avanza a la serie siguiente.
+ */
+export function tomarCandadoRegistro(
+  ref: { current: number },
+  ahora: number = Date.now(),
+  ventanaMs: number = VENTANA_DOBLE_CLICK_MS,
+): boolean {
+  if (ahora - ref.current < ventanaMs) return false;
+  ref.current = ahora;
+  return true;
 }
 
 /** Discos por lado para una carga total y el peso de la barra (D-21). */
@@ -205,6 +228,9 @@ export function EjercicioActivo() {
   const [barra, setBarra] = React.useState("olimpica");
   const [barraKg, setBarraKg] = React.useState(20);
   const [pesoDraft, setPesoDraft] = React.useState<string | null>(null);
+  const [repsDraft, setRepsDraft] = React.useState<string | null>(null);
+  const [ssPesoDraft, setSsPesoDraft] = React.useState<Record<string, string>>({});
+  const ultimoRegistroRef = React.useRef(0);
   const [barraDraft, setBarraDraft] = React.useState<string | null>(null);
   const [segundos, setSegundos] = React.useState<number>(() =>
     sessionStartedAt ? Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)) : 0,
@@ -218,6 +244,8 @@ export function EjercicioActivo() {
 
   React.useEffect(() => {
     setPesoDraft(null);
+    setRepsDraft(null);
+    setSsPesoDraft({});
     setUniIzqDraft(null);
     if (serie) {
       setUniIzqKg(serie.peso_kg);
@@ -325,6 +353,12 @@ export function EjercicioActivo() {
   const refUltima = ultima && serie ? serieDeReferencia(ultima, serie.numero_serie) : null;
   const abierta = esCicloSS ? vueltaActivaSS !== null && !isAllWorkoutCompleted : Boolean(serie && !completas && !isAllWorkoutCompleted);
 
+  // GOZS-1096 B4: solo el RPE prescripto por el coach; el `|| 8` de loadStudentSession nunca se muestra.
+  const rpeExplicito = obtenerRpeExplicitoParaSerie(ej, serie?.numero_serie ?? 1);
+  const rpeObjetivo = !esTiempo ? rpeExplicito : null;
+  const registroVacio = entradaVacia(pesoDraft) || entradaVacia(repsDraft);
+  const ssPesoVacio = Object.values(ssPesoDraft).some((v) => entradaVacia(v));
+
   // Aproximación en línea, calculada desde el peso de trabajo (D-20).
   const pesoTrabajo = ej.series.find((s) => !isWarmup(s.set_type))?.peso_kg || serie?.peso_kg || 0;
   const hayW = ej.series.some((s) => isWarmup(s.set_type));
@@ -341,7 +375,7 @@ export function EjercicioActivo() {
     !aproxSaltada[ej.id];
   const filasAprox = mostrarAprox
     ? calcularSeriesAproximacion(pesoTrabajo, {
-        rpeObjetivo: typeof ej.rpe_objetivo === "number" ? ej.rpe_objetivo : undefined,
+        rpeObjetivo: rpeExplicito ?? undefined,
         repeticionesObjetivo: ej.repeticiones_objetivo,
         pesoBarraKg: 20,
       })
@@ -358,7 +392,6 @@ export function EjercicioActivo() {
     tiempoSegundos: ej.tiempo_objetivo_segundos ?? tiempoObjetivo,
     esUnilateral: esUni,
   });
-  const rpeObjetivo = !esTiempo && typeof ej.rpe_objetivo === "number" ? ej.rpe_objetivo : null;
 
   const pesoWarn = Boolean(atypicalPrompt);
 
@@ -685,6 +718,34 @@ export function EjercicioActivo() {
                 }));
               };
 
+              const pesoInputSS = (key: string, valor: number, onValor: (v: number) => void, label: string) => (
+                <>
+                  <input
+                    className="a-mini-input a-ss-peso"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-label={label}
+                    data-testid={`ss-peso-input-${key}`}
+                    size={5}
+                    value={ssPesoDraft[key] ?? fmtAr.format(valor)}
+                    onFocus={() => setSsPesoDraft((p) => ({ ...p, [key]: fmtAr.format(valor) }))}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setSsPesoDraft((p) => ({ ...p, [key]: next }));
+                      if (next.trim() !== "") onValor(parsearPesoDecimal(next));
+                    }}
+                    onBlur={() =>
+                      setSsPesoDraft((p) => {
+                        const { [key]: _omit, ...resto } = p;
+                        return resto;
+                      })
+                    }
+                  />{" "}
+                  <small>kg</small>
+                </>
+              );
+
               return (
                 <div key={item.id} className="a-ss-ex-block" data-testid={`ss-cycle-item-${item.id}`}>
                   <span
@@ -771,7 +832,7 @@ export function EjercicioActivo() {
                                     −
                                   </button>
                                   <span className="a-mini-val">
-                                    {fmtAr.format(itemSet.peso_kg)} <small>kg</small>
+                                    {pesoInputSS(`${item.id}-D`, itemSet.peso_kg, (v) => { marcarSerieSSTocada(); updateSetField(item.id, itemSet.numero_serie, "peso_kg", v); }, "Peso derecha en kilogramos")}
                                   </span>
                                   <button
                                     type="button"
@@ -826,7 +887,7 @@ export function EjercicioActivo() {
                                     −
                                   </button>
                                   <span className="a-mini-val">
-                                    {fmtAr.format(izqVals.kg)} <small>kg</small>
+                                    {pesoInputSS(`${item.id}-I`, izqVals.kg, (v) => updateIzq("kg", v), "Peso izquierda en kilogramos")}
                                   </span>
                                   <button
                                     type="button"
@@ -875,7 +936,7 @@ export function EjercicioActivo() {
                                   −
                                 </button>
                                 <span className="a-mini-val">
-                                  {fmtAr.format(itemSet.peso_kg)} <small>kg</small>
+                                  {pesoInputSS(item.id, itemSet.peso_kg, (v) => { marcarSerieSSTocada(); updateSetField(item.id, itemSet.numero_serie, "peso_kg", v); }, `Peso en kilogramos de ${item.nombre}`)}
                                 </span>
                                 <button
                                   type="button"
@@ -1008,9 +1069,10 @@ export function EjercicioActivo() {
           <button
             type="button"
             className="a-btn a-gym a-pill"
-            disabled={ejercicioEstaBloqueado}
+            disabled={ejercicioEstaBloqueado || ssPesoVacio}
             data-testid="registrar-serie-btn"
             onClick={() => {
+              if (ssPesoVacio || !tomarCandadoRegistro(ultimoRegistroRef)) return;
               const entradas: Record<
                 string,
                 { pesoKg: number; reps: number; parUni?: { D: { kg: number; reps: number }; I: { kg: number; reps: number } } }
@@ -1498,11 +1560,15 @@ export function EjercicioActivo() {
                     max="100"
                     autoComplete="off"
                     aria-label={esTiempo ? "Tiempo en segundos" : "Cantidad de repeticiones"}
-                    value={serie.reps_hechas}
+                    value={repsDraft ?? serie.reps_hechas}
+                    onFocus={() => setRepsDraft(String(serie.reps_hechas))}
                     onChange={(e) => {
-                      const v = parseInt(e.target.value.replace(/\D/g, ""), 10);
-                      handleDirectUpdateReps(Number.isNaN(v) ? 0 : v);
+                      const raw = e.target.value.replace(/\D/g, "");
+                      setRepsDraft(raw);
+                      if (raw === "") return;
+                      handleDirectUpdateReps(parseInt(raw, 10));
                     }}
+                    onBlur={() => setRepsDraft(null)}
                   />
                   <span className="a-t-sec">{esTiempo ? "s" : "reps"}</span>
                 </div>
@@ -1643,8 +1709,9 @@ export function EjercicioActivo() {
           <button
             type="button"
             className="a-btn a-gym a-pill"
-            disabled={ejercicioEstaBloqueado}
+            disabled={ejercicioEstaBloqueado || registroVacio}
             onClick={() => {
+              if (registroVacio || !tomarCandadoRegistro(ultimoRegistroRef)) return;
               if (esUni) {
                 const par = uniSplit
                   ? { D: { kg: serie.peso_kg, reps: serie.reps_hechas }, I: { kg: uniIzqKg, reps: uniIzqReps } }

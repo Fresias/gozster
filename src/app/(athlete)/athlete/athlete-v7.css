@@ -4231,3 +4231,41 @@ html.a-lp-activo * {
   display: grid;
   gap: 10px;
 }
+
+/* GOZS-1096 C2+C3: superseries táctiles. En puntero grueso, todo control de registro llega a >= 48x48 px. */
+@media (pointer: coarse) {
+  .theme-athlete[data-v7] .a-mini-step {
+    min-height: 54px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-step button {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input,
+  .theme-athlete[data-v7] .a-mini-val {
+    min-height: 48px;
+    line-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-mini-input.a-ss-peso {
+    width: 5ch;
+    flex: 1;
+  }
+
+  .theme-athlete[data-v7] .a-ss-pill {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .theme-athlete[data-v7] .a-btn.a-gym,
+  .theme-athlete[data-v7] .a-stepper button,
+  .theme-athlete[data-v7] .a-seg-compact button,
+  .theme-athlete[data-v7] .a-kgwarn .a-mini {
+    min-width: 48px;
+    min-height: 48px;
+  }
+}
