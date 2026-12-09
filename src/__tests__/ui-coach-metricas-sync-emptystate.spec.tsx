@@ -23,12 +23,12 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
       expect(html).toContain('data-testid="retention-executive-banner"');
       expect(html).toContain('data-testid="kpi-cant-activas"');
 
-      // Verifica que el número coincide exactamente con DEMO_KPIS_NEGOCIO (32)
-      expect(html).toContain(`>${DEMO_KPIS_NEGOCIO.alumnos_activos}<`);
+      // GOZS-1109 B-2: "con membresía vigente" muestra alumnos al día (mismo número que Inicio y Cobros)
+      expect(html).toContain(`>${DEMO_KPIS_NEGOCIO.alumnos_al_dia}<`);
       expect(DEMO_KPIS_NEGOCIO.cantActivas).toBe(DEMO_KPIS_NEGOCIO.alumnos_activos);
     });
 
-    it("GIVEN un objeto custom de KpisNegocio WHEN se inyecta en CoachDashboardView THEN el indicador refleja exactamente cantActivas / alumnos_activos", () => {
+    it("GIVEN un objeto custom de KpisNegocio WHEN se inyecta en CoachDashboardView THEN el indicador refleja exactamente alumnos_al_dia (GOZS-1109)", () => {
       const customKpis: KpisNegocio = {
         cobrado: 950000,
         porCobrar: 120000,
@@ -58,7 +58,7 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
 
       const html = renderToStaticMarkup(<CoachDashboardView kpis={customKpis} />);
 
-      expect(html).toContain(">48<");
+      expect(html).toContain(">42<");
     });
 
     it("GIVEN RetentionKpiCards con kpis prop THEN cantActivasValor prioriza la fuente de verdad KpisNegocio", () => {
@@ -70,8 +70,10 @@ describe("GOZS-401: Coach Studio: Vista de Métricas - Unificación de Alumnos a
 
       const kpisProp: KpisNegocio = {
         ...DEMO_KPIS_NEGOCIO,
-        alumnos_activos: 35,
-        cantActivas: 35,
+        alumnos_activos: 40,
+        cantActivas: 40,
+        alumnos_al_dia: 35,
+        alumnosAlDia: 35,
       };
 
       const html = renderToStaticMarkup(
