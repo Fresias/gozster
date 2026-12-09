@@ -21,8 +21,8 @@ export function isHarnessPath(rel) {
   return /^(harness|harness-kit|\.github|\.claude|\.agents|\.gemini|\.opencode)\//.test(p) || /^(AGENTS|CLAUDE)\.md$/.test(p);
 }
 
-/** GOZS-1165: approvals per risk level. owner = GitHub review APPROVED by authorizers.owner; agents = reviews whose body starts with APPROVED. */
-export const RISK_APPROVALS = { low: { owner: false, agents: 1 }, medium: { owner: true, agents: 1 }, high: { owner: true, agents: 2 } };
+/** GOZS-1165: approvals per risk level. owner = GitHub review APPROVED by authorizers.owner; agents = reviews whose body starts with APPROVED. GOZS-1373: high = @qa-eng + owner (qa-eng-claude archivado). */
+export const RISK_APPROVALS = { low: { owner: false, agents: 1 }, medium: { owner: true, agents: 1 }, high: { owner: true, agents: 1 } };
 const RISK_ORDER = ["low", "medium", "high"];
 
 /** Risk level from changed paths (highest wins); a `risk:<level>` label can raise it, never lower it. */
@@ -626,7 +626,7 @@ export function evaluateMerge({ pr, project, lessonText, baseLessonText = null, 
     risk = classifyRisk(files, labels, project.risk);
     const need = RISK_APPROVALS[risk];
     const got = countApprovals(pr.reviews, project.authorizers?.owner, pr.approvalHeads || pr.headRefOid || null);
-    if (got.agents < need.agents) errors.push(`risk: nivel ${risk} requiere ${need.agents} review(s) APPROVED de agentes${need.agents > 1 ? " (@qa-eng + qa-eng-claude)" : " (@qa-eng)"}; hay ${got.agents}.`);
+    if (got.agents < need.agents) errors.push(`risk: nivel ${risk} requiere ${need.agents} review(s) APPROVED de agentes (@qa-eng); hay ${got.agents}.`);
     if (need.owner && !got.ownerApproved) errors.push(`risk: nivel ${risk} requiere la aprobación de @${project.authorizers?.owner} en GitHub.`);
   }
 
