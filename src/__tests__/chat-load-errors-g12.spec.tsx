@@ -87,14 +87,19 @@ function conversacionCacheada(): ChatConversation {
   };
 }
 
-/** Simula `supabase.from(...).select(...)[.eq(...)]` resolviendo `result` (o rechazando). */
-function mockFromSelect(result: { data: unknown; error: unknown } | Error) {
+/** GOZS-1256: simula la RPC `resumen_conversaciones` resolviendo `result` (o rechazando). */
+function mockResumenRpc(result: { data: unknown; error: unknown } | Error) {
   const settle = () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result));
+  return vi.spyOn(supabase, "rpc").mockImplementation((() => settle()) as any);
+}
+
+/** Simula la página de `mensajes` (select → eq → order → order → limit) con `filas`. */
+function mockPaginaMensajes(filas: unknown[]) {
   const builder: any = {
-    eq: () => builder,
-    then: (onOk: any, onErr: any) => settle().then(onOk, onErr),
+    then: (onOk: any, onErr: any) => Promise.resolve({ data: filas, error: null }).then(onOk, onErr),
   };
-  return vi.spyOn(supabase, "from").mockReturnValue({ select: () => builder } as any);
+  for (const m of ["select", "eq", "or", "order", "limit"]) builder[m] = () => builder;
+  return vi.spyOn(supabase, "from").mockReturnValue(builder);
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -111,7 +116,7 @@ afterEach(() => {
 
 describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
   it("GIVEN error de PostgREST THEN registra chatSyncError humano y preserva caché + pendientes", async () => {
-    mockFromSelect({ data: null, error: { message: RAW_SQL, code: "42P01" } });
+    mockResumenRpc({ data: null, error: { message: RAW_SQL, code: "42P01" } });
     await useChatStore.getState().syncWithSupabase(ALUMNO_ID);
 
     const st = useChatStore.getState();
@@ -122,7 +127,7 @@ describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
   });
 
   it("GIVEN falla de red (rechazo) THEN no crashea y registra chatSyncError", async () => {
-    mockFromSelect(new Error("TypeError: Failed to fetch at stack.js:1:1"));
+    mockResumenRpc(new Error("TypeError: Failed to fetch at stack.js:1:1"));
     await expect(useChatStore.getState().syncWithSupabase()).resolves.toBeUndefined();
 
     const st = useChatStore.getState();
@@ -141,7 +146,7 @@ describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
 
   it("GIVEN recuperación con data = [] (base vacía) THEN limpia el error sin inyectar datos demo", async () => {
     useChatStore.setState({ conversations: {}, chatSyncError: "No pudimos actualizar el chat." });
-    mockFromSelect({ data: [], error: null });
+    mockResumenRpc({ data: [], error: null });
     await useChatStore.getState().syncWithSupabase(ALUMNO_ID);
 
     const st = useChatStore.getState();
@@ -154,7 +159,7 @@ describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
       chatSyncError: "No pudimos actualizar el chat.",
       staffCoaches: [{ id: COACH_REAL_ID, nombre: "Entrenadora Real", rol: "ENTRENADOR", esStaff: true }],
     });
-    mockFromSelect({
+    mockResumenRpc({
       data: [
         {
           id: CONV_ID,
@@ -163,21 +168,18 @@ describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
           estado: "ABIERTA",
           created_at: "2026-11-27T10:00:00.000Z",
           updated_at: "2026-11-28T10:00:00.000Z",
-          mensajes: [
-            {
-              id: "m-srv-1",
-              conversacion_id: CONV_ID,
-              remitente_id: COACH_REAL_ID,
-              contenido: "Hola desde el staff",
-              leido: false,
-              requiere_lectura_inicio: false,
-              created_at: "2026-11-28T09:00:00.000Z",
-            },
-          ],
+          no_leidos: 0,
+          ultimo_mensaje_id: "m-srv-1",
+          ultimo_remitente_id: COACH_REAL_ID,
+          ultimo_contenido: "Hola desde el staff",
+          ultimo_leido: false,
+          ultimo_requiere_lectura_inicio: false,
+          ultimo_created_at: "2026-11-28T09:00:00.000Z",
         },
       ],
       error: null,
     });
+    mockPaginaMensajes([]);
     await useChatStore.getState().syncWithSupabase(ALUMNO_ID);
 
     const st = useChatStore.getState();

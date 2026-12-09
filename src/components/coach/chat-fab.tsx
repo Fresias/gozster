@@ -48,6 +48,7 @@ export function ChatFab({
     markAsRead,
     chatSyncError,
     syncWithSupabase,
+    cargarMensajes,
   } = useChatStore();
 
   const { isOnline } = useOfflineQueueStore();
@@ -114,6 +115,14 @@ export function ChatFab({
     ? getConversation(currentAlumnoId, currentAlumno?.nombre_completo)
     : null;
   const chatMessages = conversation?.mensajes || [];
+  const hayMensajesAnteriores = Boolean(conversation?.cursorAnteriores);
+
+  // GOZS-1256: los mensajes de una conversación se piden al abrirla (primera página), no en la lista.
+  React.useEffect(() => {
+    if (isOpen && viewMode === "chat" && currentAlumnoId && isLive) {
+      void cargarMensajes(currentAlumnoId);
+    }
+  }, [isOpen, viewMode, currentAlumnoId, isLive, cargarMensajes, conversation?.id]);
 
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
@@ -666,6 +675,18 @@ export function ChatFab({
             className="flex-1 space-y-3 overflow-y-auto p-3 text-xs"
             data-testid="coach-chat-messages-container"
           >
+            {hayMensajesAnteriores && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="chat-cargar-anteriores"
+                onClick={() => void cargarMensajes(currentAlumnoId, { anteriores: true })}
+                className="mx-auto flex"
+              >
+                Cargar mensajes anteriores
+              </Button>
+            )}
             {chatMessages.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 No hay mensajes previos en este hilo. ¡Sé el primero en escribir!

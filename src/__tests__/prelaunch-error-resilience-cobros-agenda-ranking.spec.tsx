@@ -125,14 +125,19 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
 });
 
 describe("GOZS-904 · Agenda: errores de carga con Reintentar", () => {
-  it("GIVEN fallo SSR en clases/reservas/clases_profesores THEN la página pasa initialError a ClassAgenda", async () => {
-    mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "reservas caídas" } } });
-    const el = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el.props.initialError).toBe("No se pudo cargar la agenda: reservas caídas.");
-
-    mocks.serverClient = crearCliente({ clases_profesores: { data: null, error: { message: "profes caídos" } } });
-    const el2 = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el2.props.initialError).toBe("No se pudo cargar la agenda: profes caídos.");
+  it("GIVEN la página de Agenda THEN el servidor no lee clases/reservas/clases_profesores (los lee el navegador, acotados al rango)", async () => {
+    const tablasLeidas: string[] = [];
+    const cliente = crearCliente({});
+    const from = cliente.from.bind(cliente);
+    cliente.from = (tabla: string) => {
+      tablasLeidas.push(tabla);
+      return from(tabla);
+    };
+    mocks.serverClient = cliente;
+    const el = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null; initialClases?: unknown }>;
+    expect(el.props.initialError).toBeNull();
+    expect(el.props.initialClases).toBeUndefined();
+    expect(tablasLeidas.filter((t) => ["clases", "reservas", "clases_profesores", "clases_fijas"].includes(t))).toEqual([]);
   });
 
   it("GIVEN fetchLiveDatasetFromSupabase rechaza THEN initialError se informa sin romper la página", async () => {

@@ -5,6 +5,12 @@ import { supabase } from "@/lib/supabase/client";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import {
+  fetchMensajesConversacion,
+  fetchResumenConversaciones,
+  type CursorMensajes,
+  type MensajeChatFila,
+} from "@/services/chat-service";
 
 export interface ChatSender {
   id: string;
@@ -41,6 +47,8 @@ export interface ChatConversation {
   responsable_id?: string | null;
   responsable_nombre?: string | null;
   estado?: EstadoConversacion;
+  /** GOZS-1256: cursor para pedir mensajes anteriores; null = no hay más; undefined = aún sin cargar. */
+  cursorAnteriores?: CursorMensajes | null;
 }
 
 export const STAFF_COACH_PRINCIPAL: ChatSender = {
@@ -86,6 +94,52 @@ const formatHora = (isoDate: string): string => {
 const CHAT_SYNC_ERROR_MESSAGE =
   "No pudimos actualizar el chat. Revisá tu conexión e intentá de nuevo.";
 
+// GOZS-1256: estado de sesión (no se persiste): conversaciones cuya primera página ya se pidió y
+// lecturas en curso. Evita repetir la petición al reabrir o re-renderizar.
+const primeraPaginaPedida = new Set<string>();
+const lecturasEnCurso = new Set<string>();
+
+/** Fila de `mensajes` (o último mensaje del resumen) → ChatMessage de la UI. */
+const filaAChatMessage = (
+  m: MensajeChatFila,
+  alumnoId: string,
+  staffCoaches: ChatSender[],
+  existing?: ChatConversation,
+): ChatMessage => {
+  const senderCoach =
+    staffCoaches.find((coach) => coach.id === m.remitente_id) ||
+    AVAILABLE_COACH_SENDERS.find((coach) => coach.id === m.remitente_id);
+  const esStaff = m.remitente_id !== alumnoId;
+  return {
+    id: m.id,
+    conversacion_id: m.conversacion_id,
+    remitente_id: m.remitente_id,
+    remitente_nombre: senderCoach
+      ? (senderCoach as any).nombre_completo || (senderCoach as any).nombre
+      : existing?.mensajes.find((x) => x.id === m.id)?.remitente_nombre ||
+        (esStaff ? "Coach" : existing?.alumno_nombre || "Atleta"),
+    remitente_rol: (esStaff ? "ENTRENADOR" : "ALUMNO") as "ENTRENADOR" | "ALUMNO",
+    contenido: m.contenido,
+    leido: Boolean(m.leido),
+    requiere_lectura_inicio: Boolean(m.requiere_lectura_inicio),
+    created_at: m.created_at,
+    hora: formatHora(m.created_at),
+    es_staff: esStaff,
+    estado_envio: "enviado" as const,
+  };
+};
+
+/** Une mensajes por id (gana el nuevo), ordenados por fecha; conserva los pendientes locales. */
+const unirMensajes = (actuales: ChatMessage[], nuevos: ChatMessage[]): ChatMessage[] => {
+  const porId = new Map<string, ChatMessage>();
+  for (const m of actuales) porId.set(m.id, m);
+  for (const m of nuevos) {
+    const previo = porId.get(m.id);
+    porId.set(m.id, previo && previo.estado_envio === "pendiente" ? m : { ...previo, ...m });
+  }
+  return Array.from(porId.values()).sort((a, b) => a.created_at.localeCompare(b.created_at));
+};
+
 interface ChatStoreState {
   conversations: Record<string, ChatConversation>;
   selectedAlumnoId: string | null;
@@ -118,6 +172,11 @@ interface ChatStoreState {
     nuevoEstado: EstadoConversacion,
   ) => Promise<void>;
   syncWithSupabase: (alumnoId?: string) => Promise<void>;
+  /**
+   * GOZS-1256: mensajes de una conversación, de a una página. Sin `anteriores` pide la más reciente
+   * (una sola vez); con `anteriores` pide la página previa al cursor.
+   */
+  cargarMensajes: (alumnoId: string, opciones?: { anteriores?: boolean }) => Promise<void>;
   subscribeToRealtime: (alumnoId?: string) => () => void;
   markAsRead: (alumnoId: string, readerRole?: "ALUMNO" | "STAFF") => void;
   getUnreadStaffCount: (alumnoId?: string) => number;
@@ -515,34 +574,15 @@ export const useChatStore = create<ChatStoreState>()(
 
       syncWithSupabase: async (alumnoId?: string) => {
         try {
-          let query = supabase.from("conversaciones").select(`
-              id,
-              alumno_id,
-              responsable_id,
-              estado,
-              created_at,
-              updated_at,
-              mensajes (
-                id,
-                conversacion_id,
-                remitente_id,
-                contenido,
-                leido,
-                requiere_lectura_inicio,
-                created_at
-              )
-            `);
-
-          if (alumnoId && isUuid(alumnoId)) {
-            query = query.eq("alumno_id", alumnoId);
-          }
-
-          const { data, error } = await query;
-          if (error) {
+          // GOZS-1256: 1 RPC con la lista (último mensaje + no leídos); los mensajes se piden al abrir.
+          const data = await fetchResumenConversaciones(
+            alumnoId && isUuid(alumnoId) ? alumnoId : undefined,
+          );
+          if (data === null) {
             set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
             return;
           }
-          if (!data || data.length === 0) {
+          if (data.length === 0) {
             if (get().chatSyncError !== null) set({ chatSyncError: null });
             return;
           }
@@ -554,42 +594,33 @@ export const useChatStore = create<ChatStoreState>()(
               const responsable =
                 state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
                 AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
-              const msgs: ChatMessage[] = (c.mensajes || [])
-                .map((m: any) => {
-                  const senderCoach =
-                    state.staffCoaches.find((coach) => coach.id === m.remitente_id) ||
-                    AVAILABLE_COACH_SENDERS.find(
-                      (coach) => coach.id === m.remitente_id,
-                    );
-                  const esStaff = m.remitente_id !== c.alumno_id;
-                  return {
-                    id: m.id,
-                    conversacion_id: m.conversacion_id,
-                    remitente_id: m.remitente_id,
-                    remitente_nombre: senderCoach
-                      ? (senderCoach as any).nombre_completo ||
-                        (senderCoach as any).nombre
-                      : existing?.mensajes.find((x) => x.id === m.id)
-                          ?.remitente_nombre ||
-                        (esStaff ? "Coach" : existing?.alumno_nombre || "Atleta"),
-                    remitente_rol: (esStaff ? "ENTRENADOR" : "ALUMNO") as "ENTRENADOR" | "ALUMNO",
-                    contenido: m.contenido,
-                    leido: Boolean(m.leido),
-                    requiere_lectura_inicio: Boolean(m.requiere_lectura_inicio),
-                    created_at: m.created_at,
-                    hora: formatHora(m.created_at),
-                    es_staff: esStaff,
-                    estado_envio: "enviado" as const,
-                  };
-                })
-                .sort((a: ChatMessage, b: ChatMessage) =>
-                  a.created_at.localeCompare(b.created_at),
-                );
+              const ultimo: ChatMessage[] =
+                c.ultimo_mensaje_id && c.ultimo_remitente_id && c.ultimo_created_at
+                  ? [
+                      filaAChatMessage(
+                        {
+                          id: c.ultimo_mensaje_id,
+                          conversacion_id: c.id,
+                          remitente_id: c.ultimo_remitente_id,
+                          contenido: c.ultimo_contenido ?? "",
+                          leido: Boolean(c.ultimo_leido),
+                          requiere_lectura_inicio: Boolean(c.ultimo_requiere_lectura_inicio),
+                          created_at: c.ultimo_created_at,
+                        },
+                        c.alumno_id,
+                        state.staffCoaches,
+                        existing,
+                      ),
+                    ]
+                  : [];
 
               const pendingLocal = (existing?.mensajes || []).filter(
-                (m) => m.estado_envio === "pendiente" && !msgs.some((s) => s.id === m.id),
+                (m) => m.estado_envio === "pendiente" && !ultimo.some((s) => s.id === m.id),
               );
-              const mergedMsgs = [...msgs, ...pendingLocal];
+              // Lo ya cargado se conserva; el último mensaje del resumen lo actualiza o lo agrega.
+              const mergedMsgs = unirMensajes(existing?.mensajes || [], ultimo).concat(
+                pendingLocal.filter((p) => !(existing?.mensajes || []).some((m) => m.id === p.id)),
+              );
 
               nextConversations[c.alumno_id] = {
                 id: c.id,
@@ -603,15 +634,64 @@ export const useChatStore = create<ChatStoreState>()(
                     (responsable as any).nombre
                   : null,
                 estado: (c.estado as EstadoConversacion) || "ABIERTA",
-                mensajes: mergedMsgs.length > 0 ? mergedMsgs : existing?.mensajes || [],
-                unreadCount: mergedMsgs.filter((m) => !m.leido && !m.es_staff).length,
+                mensajes: mergedMsgs,
+                // Los no leídos vienen de la RPC (todos, no solo los cargados).
+                unreadCount: Number(c.no_leidos) || 0,
+                cursorAnteriores: existing?.cursorAnteriores,
               };
             }
             return { conversations: nextConversations, chatSyncError: null };
           });
+
+          // Vista del alumno: su conversación es una sola; trae su primera página.
+          if (alumnoId && isUuid(alumnoId) && get().conversations[alumnoId]) {
+            await get().cargarMensajes(alumnoId);
+          }
         } catch {
           // Mantener estado offline resiliente (caché y pendientes intactos) y avisar
           set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+        }
+      },
+
+      cargarMensajes: async (alumnoId: string, opciones?: { anteriores?: boolean }) => {
+        const conv = get().conversations[alumnoId];
+        if (!conv || !isUuid(conv.id) || lecturasEnCurso.has(conv.id)) return;
+        const anteriores = opciones?.anteriores === true;
+        if (anteriores ? !conv.cursorAnteriores : primeraPaginaPedida.has(conv.id)) return;
+        if (!useOfflineQueueStore.getState().isOnline) return;
+
+        lecturasEnCurso.add(conv.id);
+        try {
+          const pagina = await fetchMensajesConversacion(conv.id, {
+            antesDe: anteriores ? conv.cursorAnteriores : null,
+          });
+          if (!pagina) {
+            set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+            return;
+          }
+          if (!anteriores) primeraPaginaPedida.add(conv.id);
+          set((state) => {
+            const actual = state.conversations[alumnoId];
+            if (!actual) return state;
+            const nuevos = pagina.mensajes.map((m) =>
+              filaAChatMessage(m, alumnoId, state.staffCoaches, actual),
+            );
+            return {
+              chatSyncError: null,
+              conversations: {
+                ...state.conversations,
+                [alumnoId]: {
+                  ...actual,
+                  mensajes: unirMensajes(actual.mensajes, nuevos),
+                  cursorAnteriores: pagina.cursor,
+                },
+              },
+            };
+          });
+        } catch {
+          set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+        } finally {
+          lecturasEnCurso.delete(conv.id);
         }
       },
 

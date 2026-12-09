@@ -50,6 +50,9 @@ const STUDIO_FORBIDDEN_LITERALS = [
   "Félix",
 ];
 
+// GOZS-1256: la lectura de la agenda filtra por rango (gte/lt) sobre clases.inicio.
+const conRango = (q: any) => Object.assign(q, { gte: () => q, lt: () => q });
+
 describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reales en Agenda", () => {
   beforeEach(() => {
     useCoachStudioStore.setState({
@@ -328,7 +331,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       (supabase as any).from = vi.fn((table: string) => {
         if (table === "clases") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: () =>
                 Promise.resolve({
                   data: [
@@ -353,7 +356,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
         }
         if (table === "reservas") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: () =>
                 Promise.resolve({
                   data: [],
@@ -365,16 +368,18 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
         if (table === "clases_profesores") {
           return {
             select: () =>
-              Promise.resolve({
-                data: [
-                  {
-                    clase_id: claseId,
-                    profesor_id: profId,
-                    perfiles: { nombre_completo: "Coach Asignado Dev" },
-                  },
-                ],
-                error: null,
-              }),
+              conRango(
+                Promise.resolve({
+                  data: [
+                    {
+                      clase_id: claseId,
+                      profesor_id: profId,
+                      perfiles: { nombre_completo: "Coach Asignado Dev" },
+                    },
+                  ],
+                  error: null,
+                }),
+              ),
           };
         }
         return { select: () => Promise.resolve({ data: [], error: null }) };

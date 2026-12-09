@@ -398,34 +398,32 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
     });
 
     it("syncWithSupabase mapea requiere_lectura_inicio y distingue staff real por remitente_id !== alumno_id", async () => {
-      vi.spyOn(supabase, "from").mockReturnValueOnce({
-        select: vi.fn().mockReturnValueOnce({
-          eq: vi.fn().mockResolvedValueOnce({
-            data: [
-              {
-                id: REAL_CONV_ID,
-                alumno_id: REAL_ALUMNO_ID,
-                responsable_id: REAL_COACH_ID,
-                estado: "ABIERTA",
-                created_at: "2026-11-20T10:00:00Z",
-                updated_at: "2026-11-20T10:05:00Z",
-                mensajes: [
-                  {
-                    id: "66666666-6666-4666-8666-666666666601",
-                    conversacion_id: REAL_CONV_ID,
-                    remitente_id: REAL_COACH_ID,
-                    contenido: "Recordatorio importante",
-                    leido: false,
-                    requiere_lectura_inicio: true,
-                    created_at: "2026-11-20T10:05:00Z",
-                  },
-                ],
-              },
-            ],
-            error: null,
-          }),
-        }),
+      // GOZS-1256: la lista llega por RPC (último mensaje + no leídos); los mensajes, por página al abrir.
+      vi.spyOn(supabase, "rpc").mockResolvedValueOnce({
+        data: [
+          {
+            id: REAL_CONV_ID,
+            alumno_id: REAL_ALUMNO_ID,
+            responsable_id: REAL_COACH_ID,
+            estado: "ABIERTA",
+            created_at: "2026-11-20T10:00:00Z",
+            updated_at: "2026-11-20T10:05:00Z",
+            no_leidos: 0,
+            ultimo_mensaje_id: "66666666-6666-4666-8666-666666666601",
+            ultimo_remitente_id: REAL_COACH_ID,
+            ultimo_contenido: "Recordatorio importante",
+            ultimo_leido: false,
+            ultimo_requiere_lectura_inicio: true,
+            ultimo_created_at: "2026-11-20T10:05:00Z",
+          },
+        ],
+        error: null,
       } as any);
+      const paginaBuilder: any = {
+        then: (ok: any, ko: any) => Promise.resolve({ data: [], error: null }).then(ok, ko),
+      };
+      for (const m of ["select", "eq", "or", "order", "limit"]) paginaBuilder[m] = () => paginaBuilder;
+      vi.spyOn(supabase, "from").mockReturnValue(paginaBuilder);
 
       await useChatStore.getState().syncWithSupabase(REAL_ALUMNO_ID);
 

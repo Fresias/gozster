@@ -536,7 +536,7 @@ export function CoachStudioView({
 
   // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
   const cargarMolestias = React.useCallback(async () => {
-    if (!(store.isLiveDatabase || hasInitialData)) return;
+    if (!isLiveInicio) return;
     try {
       const supabase = createClient();
       const { data, error } = await supabase
@@ -549,31 +549,17 @@ export function CoachStudioView({
     } catch {
       // Error silencioso en modo live sin inventar datos demo
     }
-  }, [store.isLiveDatabase, hasInitialData]);
+  }, [isLiveInicio]);
 
+  // GOZS-1256: una sola lectura inicial de v_dolor_activo por carga. Depende del booleano estable
+  // `isLiveInicio` (no de store.isLiveDatabase, que cambia al hidratar) y se protege con un ref
+  // para que ni StrictMode ni un re-render repitan la misma petición.
+  const molestiasIniciales = React.useRef(false);
   React.useEffect(() => {
-    let active = true;
-    if (store.isLiveDatabase || hasInitialData) {
-      async function fetchMolestiasInicial() {
-        try {
-          const supabase = createClient();
-          const { data, error } = await supabase
-            .from("v_dolor_activo")
-            .select("*")
-            .order("eva", { ascending: false });
-          if (active && data && !error) {
-            setMolestiasActivas(data as unknown as DolorActivo[]);
-          }
-        } catch {
-          // Error silencioso en modo live sin inventar datos demo
-        }
-      }
-      void fetchMolestiasInicial();
-    }
-    return () => {
-      active = false;
-    };
-  }, [store.isLiveDatabase, hasInitialData]);
+    if (!isLiveInicio || molestiasIniciales.current) return;
+    molestiasIniciales.current = true;
+    void cargarMolestias();
+  }, [isLiveInicio, cargarMolestias]);
 
   const handleDolorEstadoChange = React.useCallback(
     async (reporteId: string, nuevoEstado: EstadoDolor) => {
@@ -589,7 +575,7 @@ export function CoachStudioView({
     const rango = rangoPeriodo(tipoPeriodo);
     setIsKpisLoading(true);
     setKpisError(false);
-    if (store.isLiveDatabase || hasInitialData) {
+    if (isLiveInicio) {
       try {
         const supabase = createClient();
         const nuevosKpis = await obtenerKpisNegocio(supabase, {
@@ -611,11 +597,17 @@ export function CoachStudioView({
     }
     setKpis(crearKpisNegocioVacios(activeRole));
     setIsKpisLoading(false);
-  }, [tipoPeriodo, activeRole, store.isLiveDatabase, hasInitialData]);
+  }, [tipoPeriodo, activeRole, isLiveInicio]);
 
+  // GOZS-1256: 1 sola petición a obtener_kpis_negocio por (período, rol, modo); cambiar de período
+  // sigue refrescando, pero re-renders/StrictMode con la misma clave no repiten la RPC.
+  const kpisClaveCargada = React.useRef<string | null>(null);
   React.useEffect(() => {
-    actualizarKpis();
-  }, [actualizarKpis]);
+    const clave = `${tipoPeriodo}|${activeRole}|${isLiveInicio}`;
+    if (kpisClaveCargada.current === clave) return;
+    kpisClaveCargada.current = clave;
+    void actualizarKpis();
+  }, [actualizarKpis, tipoPeriodo, activeRole, isLiveInicio]);
 
   // Estados para Modales de Quick Swap y WhatsApp
   const [quickSwapData, setQuickSwapData] = React.useState<{

@@ -14,6 +14,7 @@ import {
   resolverActividadesHabilitadas,
   semanaEnCurso,
   rangoClasesAlumno,
+  MARGEN_CLASE_MS,
   COLUMNAS_CLASES_ALUMNO,
   validarAnotacionCoach,
   type ResumenClasesAlumno,
@@ -191,6 +192,8 @@ interface ClasesState {
   setVista: (v: VistaAgenda) => void;
 
   semanaInicio: string | null;
+  /** Rango (ISO, `hasta` exclusivo) de la última lectura de la agenda del coach. No se persiste. */
+  rangoAgenda: { desde: string; hasta: string } | null;
   clases: Clase[];
   profesoresPorClase: Record<string, ProfesorClaseInfo[]>;
   misReservas: Reserva[];
@@ -229,7 +232,12 @@ interface ClasesState {
   subscribeToRealtime: (alumnoId?: string) => () => void;
   reservar: (claseId: string) => Promise<void>;
   cancelarReserva: (reservaId: string) => Promise<void>;
-  cargarAgenda: () => Promise<void>;
+  /**
+   * GOZS-1256: lectura única de la agenda, acotada al rango visible. Sin `desde/hasta` repite el
+   * último rango cargado (o la semana en curso). Con rango explícito ya cubierto no vuelve a pedir,
+   * salvo `forzar`.
+   */
+  cargarAgenda: (opciones?: { desde?: Date; hasta?: Date; forzar?: boolean }) => Promise<void>;
   marcarAusente: (reservaId: string) => Promise<void>;
   cancelarClase: (claseId: string, motivo: string, pushearInicio?: boolean) => Promise<boolean>;
   eliminarClase: (claseId: string) => Promise<boolean>;
@@ -286,6 +294,7 @@ export const useClasesStore = create<ClasesState>()(
       setVista: (vista) => set({ vista }),
 
       semanaInicio: null,
+      rangoAgenda: null,
       clases: [],
       profesoresPorClase: {},
       misReservas: [],
@@ -1048,9 +1057,24 @@ export const useClasesStore = create<ClasesState>()(
         });
       },
 
-      cargarAgenda: async () => {
+      cargarAgenda: async (opciones) => {
         const { inicio } = semanaEnCurso();
         const isOnline = useOfflineQueueStore.getState().isOnline;
+        const previo = get().rangoAgenda;
+        const semana = semanaEnCurso();
+        const desde = opciones?.desde ?? (previo ? new Date(previo.desde) : semana.inicio);
+        const hasta = opciones?.hasta ?? (previo ? new Date(previo.hasta) : new Date(semana.fin.getTime() + 1));
+        if (
+          opciones?.desde &&
+          !opciones.forzar &&
+          previo &&
+          new Date(previo.desde).getTime() <= desde.getTime() &&
+          new Date(previo.hasta).getTime() >= hasta.getTime()
+        ) {
+          return;
+        }
+        const desdeIso = new Date(desde.getTime() - MARGEN_CLASE_MS).toISOString();
+        const hastaIso = hasta.toISOString();
 
         if (isOnline && typeof supabase?.from === "function") {
           const userId = await getAuthenticatedUserId();
@@ -1058,27 +1082,40 @@ export const useClasesStore = create<ClasesState>()(
             set({ cargando: true });
             try {
               const [clasesRes, reservasJoinRes, fijasJoinRes, profesoresJoinRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
+                supabase
+                  .from("clases")
+                  .select("*")
+                  .gte("inicio", desdeIso)
+                  .lt("inicio", hastaIso)
+                  .order("inicio", { ascending: true }),
                 supabase
                   .from("reservas")
-                  .select("*, perfiles(nombre_completo)")
+                  .select("*, perfiles(nombre_completo), clases!inner(inicio)")
+                  .gte("clases.inicio", desdeIso)
+                  .lt("clases.inicio", hastaIso)
                   .order("created_at", { ascending: true }),
                 supabase
                   .from("clases_fijas")
                   .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)"),
                 supabase
                   .from("clases_profesores")
-                  .select("clase_id, profesor_id, perfiles(nombre_completo)"),
+                  .select("clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)")
+                  .gte("clases.inicio", desdeIso)
+                  .lt("clases.inicio", hastaIso),
               ]);
 
               if (!clasesRes.error && Array.isArray(clasesRes.data)) {
+                // La consulta ya trae el margen de MARGEN_CLASE_MS: entra la clase que empieza antes
+                // del rango y termina dentro (el borde), sin filtrar de nuevo en memoria.
                 const clasesReales = clasesRes.data as Clase[];
 
                 let reservasData = reservasJoinRes.data as any[] | null;
                 if (reservasJoinRes.error) {
                   const fallbackRes = await supabase
                     .from("reservas")
-                    .select("*")
+                    .select("*, clases!inner(inicio)")
+                    .gte("clases.inicio", desdeIso)
+                    .lt("clases.inicio", hastaIso)
                     .order("created_at", { ascending: true });
                   reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
                 }
@@ -1155,6 +1192,7 @@ export const useClasesStore = create<ClasesState>()(
 
                 set({
                   semanaInicio: inicio.toISOString(),
+                  rangoAgenda: { desde: desde.toISOString(), hasta: hasta.toISOString() },
                   clases: clasesReales,
                   profesoresPorClase,
                   agendaReservas: agendaReservasReales,

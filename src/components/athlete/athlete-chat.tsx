@@ -99,12 +99,19 @@ export function AthleteChat({
     setAthleteChatOpen,
     chatSyncError,
     syncWithSupabase,
+    cargarMensajes,
   } = useChatStore();
 
   const conversation = effectiveAthleteId
     ? getConversation(effectiveAthleteId, effectiveAthleteName)
     : null;
   const messages = conversation?.mensajes ?? [];
+  const hayMensajesAnteriores = Boolean(conversation?.cursorAnteriores);
+
+  // GOZS-1256: al abrir el chat se pide la primera página de mensajes (una sola vez por sesión).
+  React.useEffect(() => {
+    if (isOpen && effectiveAthleteId) void cargarMensajes(effectiveAthleteId);
+  }, [isOpen, effectiveAthleteId, cargarMensajes, conversation?.id]);
 
   const [pushStatus, setPushStatus] = React.useState<{
     isSubscribed: boolean;
@@ -292,6 +299,16 @@ export function AthleteChat({
         )}
 
         <div className="a-msgs" data-testid="athlete-chat-messages-container" aria-live="polite">
+          {hayMensajesAnteriores && effectiveAthleteId && (
+            <button
+              type="button"
+              data-testid="athlete-chat-cargar-anteriores"
+              onClick={() => void cargarMensajes(effectiveAthleteId, { anteriores: true })}
+              className="mx-auto block min-h-11 rounded-md border border-border px-4 py-2 text-xs font-semibold text-muted-foreground"
+            >
+              Cargar mensajes anteriores
+            </button>
+          )}
           {messages.length === 0 ? (
             <p className="a-t-sec a-muted" style={{ textAlign: "center" }}>
               Comunícate directamente con el equipo GOZS.

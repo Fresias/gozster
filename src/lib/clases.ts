@@ -107,6 +107,31 @@ export function rangoClasesAlumno(ahora: Date = new Date()): { desde: Date; hast
   };
 }
 
+/** Margen hacia atrás al pedir `clases.inicio`: una clase que empieza antes del rango pero termina dentro. */
+export const MARGEN_CLASE_MS = 24 * 3_600_000;
+
+/**
+ * GOZS-1256: rango visible de la Agenda del coach. Semana y día usan la semana (lunes a domingo) de
+ * `fechaBase`; el mes usa la grilla completa (35 o 42 celdas). `hasta` es exclusivo.
+ */
+export function rangoAgenda(
+  vista: "dia" | "semana" | "mes",
+  fechaBase: Date = new Date(),
+): { desde: Date; hasta: Date } {
+  if (vista === "mes") {
+    const celdas = diasDelMes(fechaBase);
+    const primera = celdas[0]!.clave.split("-").map(Number) as [number, number, number];
+    const ultima = celdas[celdas.length - 1]!.clave.split("-").map(Number) as [number, number, number];
+    const sig = new Date(Date.UTC(ultima[0], ultima[1] - 1, ultima[2] + 1));
+    return {
+      desde: medianocheLocal(primera[0], primera[1], primera[2]),
+      hasta: medianocheLocal(sig.getUTCFullYear(), sig.getUTCMonth() + 1, sig.getUTCDate()),
+    };
+  }
+  const { inicio, fin } = semanaEnCurso(fechaBase);
+  return { desde: inicio, hasta: new Date(fin.getTime() + 1) };
+}
+
 /** Columnas de `clases` que usa la app del alumno (sin `select=*`). */
 export const COLUMNAS_CLASES_ALUMNO =
   "id,actividad,inicio,duracion_minutos,capacidad,estado,motivo_cancelacion,nota,horario_id" as const;

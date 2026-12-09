@@ -34,6 +34,7 @@ import {
   diasDelMes,
   horaLocal,
   ocupaCupo,
+  rangoAgenda,
   resumirSensacionesClase,
 } from "@/lib/clases";
 import { cargarFeriados, type FeriadosPorDia } from "@/lib/feriados";
@@ -330,7 +331,7 @@ export function ClassAgenda({
   };
   const reintentarCarga = () => {
     cerrarError();
-    void cargarAgenda();
+    void cargarAgenda({ desde: rangoVisible.desde, hasta: rangoVisible.hasta, forzar: true });
   };
 
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
@@ -503,9 +504,15 @@ export function ClassAgenda({
     }
   };
 
+  // GOZS-1256: una sola lectura por rango visible (semana o grilla del mes). Navegar dentro de lo ya
+  // cargado no repite la petición; el store decide si el rango está cubierto.
+  const rangoVisible = React.useMemo(() => rangoAgenda(vista, fechaBase), [vista, fechaBase]);
+  const rangoVisibleKey = `${rangoVisible.desde.getTime()}-${rangoVisible.hasta.getTime()}`;
   React.useEffect(() => {
-    void cargarAgenda();
-  }, [cargarAgenda]);
+    void cargarAgenda({ desde: rangoVisible.desde, hasta: rangoVisible.hasta });
+    // rangoVisibleKey identifica el rango; los objetos Date cambian de identidad en cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargarAgenda, rangoVisibleKey]);
 
   React.useEffect(() => {
     return subscribeToRealtime();
