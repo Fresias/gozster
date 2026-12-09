@@ -328,6 +328,19 @@ export function aplicarResultadoPostAlta(
   };
 }
 
+const ORIGEN_LOGIN_FIJO = "https://gozster.vercel.app";
+
+/** La Edge Function fija el origen de producción en el mensaje; lo reemplazamos por el origen actual. */
+export function mensajeConOrigenActual(mensaje: string): string {
+  let origen = ORIGEN_LOGIN_FIJO;
+  try {
+    origen = window.location.origin || ORIGEN_LOGIN_FIJO;
+  } catch {
+    // Sin window (SSR): se conserva el origen por defecto.
+  }
+  return mensaje.split(`${ORIGEN_LOGIN_FIJO}/login`).join(`${origen}/login`);
+}
+
 /** Resumen del alta exitosa: credenciales, avisos de persistencia parcial y lo confirmado. */
 export function AltaExitosaResumen({
   alta,
@@ -343,7 +356,7 @@ export function AltaExitosaResumen({
         role="status"
         className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400"
       >
-        {alta.mensaje}
+        {alta.email_enviado ? alta.mensaje : mensajeConOrigenActual(alta.mensaje)}
       </div>
 
       {/* Credenciales temporales */}
@@ -1245,6 +1258,7 @@ export function InviteStudentModal({
                 <div className="space-y-1.5">
                   <label htmlFor="alta-monto-suscripcion" className="block text-xs font-semibold text-foreground">
                     Arancel mensual / Suscripción ($)
+                    <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>
                   </label>
                   <input
                     id="alta-monto-suscripcion"
@@ -1259,8 +1273,21 @@ export function InviteStudentModal({
                       setMontoSuscripcion(ev.target.value);
                     }}
                     placeholder="Ingresá un monto"
+                    required
+                    aria-required="true"
+                    aria-invalid={!montoValido}
+                    aria-describedby="alta-monto-suscripcion-ayuda"
                     className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm font-mono text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
                   />
+                  {!montoValido && (
+                    <p
+                      id="alta-monto-suscripcion-ayuda"
+                      data-testid="alta-monto-suscripcion-error"
+                      className="text-[11px] text-destructive"
+                    >
+                      El arancel es obligatorio para dar de alta (ingresá 0 si el alumno es becado).
+                    </p>
+                  )}
                   {planSugerido.precio !== null && (
                     <p className="text-[11px] text-muted-foreground">
                       Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
