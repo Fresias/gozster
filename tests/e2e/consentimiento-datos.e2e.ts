@@ -27,7 +27,7 @@ function sessionCookie() {
   };
 }
 
-test.describe("@smoke GOZS-1117 · consentimiento de datos", () => {
+test.describe("GOZS-1117 · consentimiento de datos", () => {
   test.afterAll(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
   });
