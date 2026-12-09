@@ -8,6 +8,7 @@ import {
   STAFF_COACH_FELIX,
   STAFF_COACH_PRINCIPAL,
   useChatStore,
+  ultimoMensajeDe,
   type ChatMessage,
 } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -48,6 +49,7 @@ export function ChatFab({
     markAsRead,
     chatSyncError,
     syncWithSupabase,
+    cargarMensajes,
   } = useChatStore();
 
   const { isOnline } = useOfflineQueueStore();
@@ -114,6 +116,26 @@ export function ChatFab({
     ? getConversation(currentAlumnoId, currentAlumno?.nombre_completo)
     : null;
   const chatMessages = conversation?.mensajes || [];
+  const mensajesCargados = conversation?.mensajesCargados;
+  const hayMasMensajes = Boolean(conversation?.hayMasMensajes);
+  const [isLoadingAnteriores, setIsLoadingAnteriores] = React.useState(false);
+
+  // GOZS-1256: la bandeja solo trae el resumen; el hilo se pide (paginado) al abrir la conversación.
+  React.useEffect(() => {
+    if (isOpen && viewMode === "chat" && currentAlumnoId && mensajesCargados === false) {
+      void cargarMensajes(currentAlumnoId);
+    }
+  }, [isOpen, viewMode, currentAlumnoId, mensajesCargados, cargarMensajes]);
+
+  const handleCargarAnteriores = async () => {
+    if (!currentAlumnoId || isLoadingAnteriores) return;
+    setIsLoadingAnteriores(true);
+    try {
+      await cargarMensajes(currentAlumnoId, { anteriores: true });
+    } finally {
+      setIsLoadingAnteriores(false);
+    }
+  };
 
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
@@ -157,8 +179,7 @@ export function ChatFab({
 
     for (const a of allAlumnos) {
       const conv = conversations[a.id];
-      const msgs = conv?.mensajes || [];
-      const lastMsg = msgs[msgs.length - 1];
+      const lastMsg = ultimoMensajeDe(conv);
       const unread = conv?.unreadCount || 0;
       const estado = conv?.estado || "ABIERTA";
       const lastTime = lastMsg ? new Date(lastMsg.created_at).getTime() : 0;
@@ -167,8 +188,7 @@ export function ChatFab({
 
     for (const [id, conv] of Object.entries(conversations)) {
       if (!map.has(id)) {
-        const msgs = conv.mensajes || [];
-        const lastMsg = msgs[msgs.length - 1];
+        const lastMsg = ultimoMensajeDe(conv);
         const unread = conv.unreadCount || 0;
         const estado = conv.estado || "ABIERTA";
         const lastTime = lastMsg ? new Date(lastMsg.created_at).getTime() : 0;
@@ -306,7 +326,12 @@ export function ChatFab({
         size="sm"
         className="min-h-9 shrink-0"
         data-testid="coach-chat-sync-retry"
-        onClick={() => void syncWithSupabase(currentAlumnoId || undefined)}
+        onClick={() => {
+          // Bandeja (resumen) y, si hay una conversación abierta, su primera página de mensajes.
+          void syncWithSupabase().then(() =>
+            currentAlumnoId ? cargarMensajes(currentAlumnoId) : undefined,
+          );
+        }}
       >
         Reintentar
       </Button>
@@ -666,7 +691,30 @@ export function ChatFab({
             className="flex-1 space-y-3 overflow-y-auto p-3 text-xs"
             data-testid="coach-chat-messages-container"
           >
-            {chatMessages.length === 0 ? (
+            {hayMasMensajes && (
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-9 text-xs"
+                  data-testid="coach-chat-cargar-anteriores"
+                  disabled={isLoadingAnteriores}
+                  onClick={() => void handleCargarAnteriores()}
+                >
+                  {isLoadingAnteriores ? "Cargando…" : "Ver mensajes anteriores"}
+                </Button>
+              </div>
+            )}
+            {chatMessages.length === 0 && mensajesCargados === false && conversation?.ultimoMensaje ? (
+              <div
+                className="py-8 text-center text-xs text-muted-foreground"
+                role="status"
+                data-testid="coach-chat-cargando-mensajes"
+              >
+                Cargando mensajes…
+              </div>
+            ) : chatMessages.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 No hay mensajes previos en este hilo. ¡Sé el primero en escribir!
               </div>

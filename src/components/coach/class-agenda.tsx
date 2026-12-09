@@ -32,6 +32,7 @@ import {
   detectarSolapes,
   diasDeLaSemana,
   diasDelMes,
+  rangoAgendaVisible,
   horaLocal,
   ocupaCupo,
   resumirSensacionesClase,
@@ -503,9 +504,14 @@ export function ClassAgenda({
     }
   };
 
+  // GOZS-1256: una sola lectura (en el navegador) acotada al rango visible; se repite al cambiar de
+  // semana o de mes. El servidor ya no pide clases/reservas para la Agenda.
+  const rangoVisible = React.useMemo(() => rangoAgendaVisible(vista, fechaBase), [vista, fechaBase]);
+  const rangoDesde = rangoVisible.desde.toISOString();
+  const rangoHasta = rangoVisible.hasta.toISOString();
   React.useEffect(() => {
-    void cargarAgenda();
-  }, [cargarAgenda]);
+    void cargarAgenda({ desde: rangoDesde, hasta: rangoHasta });
+  }, [cargarAgenda, rangoDesde, rangoHasta]);
 
   React.useEffect(() => {
     return subscribeToRealtime();

@@ -247,6 +247,11 @@ describe("GOZS-46: feat(chat-ui) - Identidad única 'GOZS' hacia el alumno, auto
           error: new Error("Network offline timeout"),
         }),
       } as any);
+      // Sin alumnoId (Studio) se pide la bandeja por RPC (GOZS-1256).
+      vi.spyOn(supabase, "rpc").mockResolvedValueOnce({
+        data: null,
+        error: new Error("Network offline timeout"),
+      } as any);
 
       await expect(
         useChatStore.getState().syncWithSupabase(),

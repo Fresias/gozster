@@ -14,6 +14,8 @@ import {
   resolverActividadesHabilitadas,
   semanaEnCurso,
   rangoClasesAlumno,
+  inicioConsultaAgenda,
+  claseEnRango,
   COLUMNAS_CLASES_ALUMNO,
   validarAnotacionCoach,
   type ResumenClasesAlumno,
@@ -66,6 +68,12 @@ export interface ClaseFijaItem {
 }
 
 export type VistaAgenda = "semana" | "dia" | "mes";
+
+/** Rango de la Agenda en ISO; `hasta` exclusivo. */
+export interface RangoAgenda {
+  desde: string;
+  hasta: string;
+}
 
 export interface CrearClasesRecurrentesInput {
   actividad: ActividadClase;
@@ -229,7 +237,13 @@ interface ClasesState {
   subscribeToRealtime: (alumnoId?: string) => () => void;
   reservar: (claseId: string) => Promise<void>;
   cancelarReserva: (reservaId: string) => Promise<void>;
-  cargarAgenda: () => Promise<void>;
+  /**
+   * Agenda de Studio acotada al rango visible (GOZS-1256). Sin `rango` repite el último pedido
+   * (o la semana en curso). Es la única lectura de clases/reservas de la Agenda: el servidor no las pide.
+   */
+  cargarAgenda: (rango?: RangoAgenda) => Promise<void>;
+  /** Último rango pedido por la Agenda (no se persiste). */
+  rangoAgenda: RangoAgenda | null;
   marcarAusente: (reservaId: string) => Promise<void>;
   cancelarClase: (claseId: string, motivo: string, pushearInicio?: boolean) => Promise<boolean>;
   eliminarClase: (claseId: string) => Promise<boolean>;
@@ -286,6 +300,7 @@ export const useClasesStore = create<ClasesState>()(
       setVista: (vista) => set({ vista }),
 
       semanaInicio: null,
+      rangoAgenda: null,
       clases: [],
       profesoresPorClase: {},
       misReservas: [],
@@ -1048,8 +1063,13 @@ export const useClasesStore = create<ClasesState>()(
         });
       },
 
-      cargarAgenda: async () => {
-        const { inicio } = semanaEnCurso();
+      cargarAgenda: async (rangoPedido) => {
+        const { inicio, fin } = semanaEnCurso();
+        const rango: RangoAgenda = rangoPedido ??
+          get().rangoAgenda ?? { desde: inicio.toISOString(), hasta: new Date(fin.getTime() + 1).toISOString() };
+        set({ rangoAgenda: rango });
+        // Una clase que empieza antes del rango y termina dentro también se ve.
+        const desdeConsulta = inicioConsultaAgenda(rango.desde);
         const isOnline = useOfflineQueueStore.getState().isOnline;
 
         if (isOnline && typeof supabase?.from === "function") {
@@ -1058,33 +1078,50 @@ export const useClasesStore = create<ClasesState>()(
             set({ cargando: true });
             try {
               const [clasesRes, reservasJoinRes, fijasJoinRes, profesoresJoinRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
+                supabase
+                  .from("clases")
+                  .select("*")
+                  .gte("inicio", desdeConsulta)
+                  .lt("inicio", rango.hasta)
+                  .order("inicio", { ascending: true }),
                 supabase
                   .from("reservas")
-                  .select("*, perfiles(nombre_completo)")
+                  .select("*, perfiles(nombre_completo), clases!inner(inicio, duracion_minutos)")
+                  .gte("clases.inicio", desdeConsulta)
+                  .lt("clases.inicio", rango.hasta)
                   .order("created_at", { ascending: true }),
                 supabase
                   .from("clases_fijas")
                   .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)"),
                 supabase
                   .from("clases_profesores")
-                  .select("clase_id, profesor_id, perfiles(nombre_completo)"),
+                  .select("clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio, duracion_minutos)")
+                  .gte("clases.inicio", desdeConsulta)
+                  .lt("clases.inicio", rango.hasta),
               ]);
 
+              // Respuesta de un rango que ya no es el visible (navegación rápida): se descarta.
+              if (get().rangoAgenda !== rango) return;
+
               if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-                const clasesReales = clasesRes.data as Clase[];
+                const clasesReales = (clasesRes.data as Clase[]).filter((c) => claseEnRango(c, rango));
+                const idsEnRango = new Set(clasesReales.map((c) => c.id));
 
                 let reservasData = reservasJoinRes.data as any[] | null;
                 if (reservasJoinRes.error) {
-                  const fallbackRes = await supabase
-                    .from("reservas")
-                    .select("*")
-                    .order("created_at", { ascending: true });
+                  const fallbackRes =
+                    idsEnRango.size > 0
+                      ? await supabase
+                          .from("reservas")
+                          .select("*")
+                          .in("clase_id", [...idsEnRango])
+                          .order("created_at", { ascending: true })
+                      : { data: [], error: null };
                   reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
                 }
 
                 const agendaReservasReales: ReservaAgenda[] = (reservasData ?? [])
-                  .filter((r) => r.estado !== "CANCELADO")
+                  .filter((r) => r.estado !== "CANCELADO" && idsEnRango.has(r.clase_id))
                   .map((r) => ({
                     id: r.id,
                     clase_id: r.clase_id,
@@ -1139,7 +1176,7 @@ export const useClasesStore = create<ClasesState>()(
                 const profesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
                 if (profesoresJoinRes && !profesoresJoinRes.error && Array.isArray(profesoresJoinRes.data)) {
                   for (const row of profesoresJoinRes.data as any[]) {
-                    if (!row?.clase_id || !row?.profesor_id) continue;
+                    if (!row?.clase_id || !row?.profesor_id || !idsEnRango.has(row.clase_id)) continue;
                     const perfilJoin = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles;
                     const nombre =
                       perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo.trim()

@@ -123,6 +123,8 @@ describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
 
   it("GIVEN falla de red (rechazo) THEN no crashea y registra chatSyncError", async () => {
     mockFromSelect(new Error("TypeError: Failed to fetch at stack.js:1:1"));
+    // Sin alumnoId (Studio) se pide la bandeja por RPC (GOZS-1256).
+    vi.spyOn(supabase, "rpc").mockRejectedValue(new Error("TypeError: Failed to fetch at stack.js:1:1"));
     await expect(useChatStore.getState().syncWithSupabase()).resolves.toBeUndefined();
 
     const st = useChatStore.getState();
@@ -216,11 +218,13 @@ describe("GOZS-923: banner de error con Reintentar en el chat", () => {
     expect(queryByTestId("athlete-chat-sync-error")).toBeNull();
   });
 
-  it("GIVEN chatSyncError en Coach Studio THEN muestra role=alert, conserva mensajes y Reintentar sincroniza", () => {
+  it("GIVEN chatSyncError en Coach Studio THEN muestra role=alert, conserva mensajes y Reintentar sincroniza", async () => {
     const syncSpy = vi.fn().mockResolvedValue(undefined);
+    const cargarSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({
       chatSyncError: "No pudimos actualizar el chat. Revisá tu conexión e intentá de nuevo.",
       syncWithSupabase: syncSpy,
+      cargarMensajes: cargarSpy,
     });
     const alumno = { id: ALUMNO_ID, nombre_completo: "Atleta Prueba" } as Perfil;
     const { getByTestId, getByText, container } = render(
@@ -232,7 +236,10 @@ describe("GOZS-923: banner de error con Reintentar en el chat", () => {
     expect(container.textContent).not.toContain("relation");
     expect(container.textContent).toContain("Mensaje en caché");
     fireEvent.click(getByText("Reintentar"));
-    expect(syncSpy).toHaveBeenCalledWith(ALUMNO_ID);
+    // GOZS-1256: Studio reintenta la bandeja (resumen) y luego la página del hilo abierto.
+    expect(syncSpy).toHaveBeenCalledWith();
+    await flush();
+    expect(cargarSpy).toHaveBeenCalledWith(ALUMNO_ID);
   });
 
   it("GIVEN chatSyncError en el Inbox del Studio THEN muestra el banner con Reintentar", async () => {

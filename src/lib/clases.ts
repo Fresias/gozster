@@ -107,6 +107,50 @@ export function rangoClasesAlumno(ahora: Date = new Date()): { desde: Date; hast
   };
 }
 
+/** Tope de `clases.duracion_minutos` (CHECK de la tabla): 8 horas. */
+export const DURACION_MAXIMA_CLASE_MIN = 480;
+
+/**
+ * GOZS-1256: rango visible de la Agenda de Studio en hora del gimnasio. Semana (y día): lunes a
+ * domingo de `fechaBase`. Mes: las semanas completas de la grilla. `hasta` es exclusivo.
+ */
+export function rangoAgendaVisible(
+  vista: "semana" | "dia" | "mes",
+  fechaBase: Date,
+): { desde: Date; hasta: Date } {
+  if (vista !== "mes") {
+    const { inicio, fin } = semanaEnCurso(fechaBase);
+    return { desde: inicio, hasta: new Date(fin.getTime() + 1) };
+  }
+  const p = partesLocales(fechaBase);
+  const primero = medianocheLocal(p.anio, p.mes, 1);
+  const ultimo = p.mes === 12 ? medianocheLocal(p.anio + 1, 1, 1) : medianocheLocal(p.anio, p.mes + 1, 1);
+  return {
+    desde: semanaEnCurso(new Date(primero.getTime() + 12 * 3_600_000)).inicio,
+    hasta: new Date(semanaEnCurso(new Date(ultimo.getTime() - 12 * 3_600_000)).fin.getTime() + 1),
+  };
+}
+
+/**
+ * Desde qué `inicio` hay que pedir para no perder una clase que empieza antes del rango y termina
+ * dentro: el comienzo del rango menos la duración máxima de una clase.
+ */
+export function inicioConsultaAgenda(desde: Date | string): string {
+  return new Date(new Date(desde).getTime() - DURACION_MAXIMA_CLASE_MIN * 60_000).toISOString();
+}
+
+/** La clase se ve en el rango si se superpone con él (incluye la que empieza antes y termina dentro). */
+export function claseEnRango(
+  clase: Pick<Clase, "inicio" | "duracion_minutos">,
+  rango: { desde: Date | string; hasta: Date | string },
+): boolean {
+  const inicio = new Date(clase.inicio).getTime();
+  const desde = new Date(rango.desde).getTime();
+  const hasta = new Date(rango.hasta).getTime();
+  const fin = inicio + Math.max(0, clase.duracion_minutos ?? 0) * 60_000;
+  return inicio < hasta && (inicio >= desde || fin > desde);
+}
+
 /** Columnas de `clases` que usa la app del alumno (sin `select=*`). */
 export const COLUMNAS_CLASES_ALUMNO =
   "id,actividad,inicio,duracion_minutos,capacidad,estado,motivo_cancelacion,nota,horario_id" as const;

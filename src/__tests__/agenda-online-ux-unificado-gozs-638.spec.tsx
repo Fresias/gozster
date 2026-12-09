@@ -650,7 +650,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
         }
         if (table === "reservas") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: async () => ({
                 data: [
                   {
@@ -684,10 +684,15 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
             }),
           } as any;
         }
-        return { select: async () => ({ data: [], error: null }) } as any;
+        // GOZS-1256: clases_profesores también se acota por la fecha de la clase (gte/lt).
+        return { select: () => conRango(Promise.resolve({ data: [], error: null })) } as any;
       });
 
-      await useClasesStore.getState().cargarAgenda();
+      // Semana del lunes 23/11/2026 (hora del gimnasio), que contiene la clase del 25/11.
+      await useClasesStore.getState().cargarAgenda({
+        desde: "2026-11-23T03:00:00.000Z",
+        hasta: "2026-11-30T03:00:00.000Z",
+      });
       const estado = useClasesStore.getState();
       expect(estado.clases).toHaveLength(1);
       expect(estado.clases[0]?.id).toBe(claseId);
