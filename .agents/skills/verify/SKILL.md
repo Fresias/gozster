@@ -1,6 +1,7 @@
 ---
 name: verify
 description: Ejecuta verificación funcional reproducible (gate del proyecto, claim-check y smoke E2E selectivo) y reporta evidencia real sin suposiciones.
+autotrigger: vas a cerrar un cambio y necesitás evidencia antes del PR
 ---
 
 # verify

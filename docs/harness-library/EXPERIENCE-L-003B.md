@@ -23,6 +23,8 @@
 
 Ya aplicado fuera del repo antes de la ventana: `thinking_level: medium` en los 7 agentes Claude, tope de 3 corridas en paralelo en el runtime Claude y agente piloto `fullstack-eng`.
 
+**Caveat (GOZS-1366, dentro de la ventana):** desde el commit de merge en `main` (fija la hora), `AGENTS.md` queda en español y más corto (87 → 83 líneas), con `fullstack-eng` en el roster, sin `multica-ctx`/`multica-post`, con `verify` en la lista de skills y con las reglas de migraciones, E2E, PWA y hojas en `.claude/rules/` (se cargan solo al tocar esos archivos). Las reglas del guard y sus modos no cambian. Al medir, separar las sesiones de antes y después de ese commit.
+
 Los límites de seguridad siguen en `enforce` (`rm -rf`, `reset --hard`, `force-push`, `worktree`, `.env`, polling).
 
 ## Comandos de medición

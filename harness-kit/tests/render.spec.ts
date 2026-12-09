@@ -96,12 +96,13 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     const agentsPath = path.join(repoRoot, "AGENTS.md");
     const content = readFileSync(agentsPath, "utf8");
 
-    const idxC1 = content.indexOf("System Prompt");
-    const idxC2Core = content.indexOf("Core Guardrails (Invariants)");
-    const idxC2Multica = content.indexOf("Multica Guardrails");
-    const idxC2Local = content.indexOf("Local Guardrails");
-    const idxC4Core = content.indexOf("Tool Guidance & Execution Rules");
-    const idxC4Multica = content.indexOf("Multica CLI Guidance");
+    // GOZS-1366: encabezados en español.
+    const idxC1 = content.indexOf("## Comandos y gate");
+    const idxC2Core = content.indexOf("\n# Límites\n");
+    const idxC2Multica = content.indexOf("\n# Multica\n");
+    const idxC2Local = content.indexOf("\n## Contratos\n");
+    const idxC4Core = content.indexOf("\n# Herramientas\n");
+    const idxC4Multica = content.indexOf("\n## CLI de Multica\n");
 
     expect(idxC1).toBeGreaterThan(-1);
     expect(idxC2Core).toBeGreaterThan(idxC1);
@@ -116,7 +117,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     const guidancePath = path.join(repoRoot, "harness-kit", "adapters", "multica", "tool_guidance.md");
     const guidance = readFileSync(guidancePath, "utf8");
     expect(guidance).toContain("--pr-auto-complete off");
-    expect(guidance).toContain("multi-stage");
+    expect(guidance).toContain("Varias etapas");
 
     const agentsPath = path.join(repoRoot, "AGENTS.md");
     const agents = readFileSync(agentsPath, "utf8");
@@ -144,8 +145,8 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
 
   it("GIVEN tool_guidance de Multica THEN especifica resiliencia de la cola nativa de squads y prohíbe polling de wakeup (GOZS-454)", () => {
     const guidance = readFileSync(path.join(repoRoot, "harness-kit", "adapters", "multica", "tool_guidance.md"), "utf8");
-    expect(guidance).toMatch(/squad queue resilience|native queue|wait in line/i);
-    expect(guidance).toMatch(/strictly no sleep, poll, or wakeup polling|no repeated mentions, sleeps, or polls/i);
+    expect(guidance).toMatch(/cola nativa/i);
+    expect(guidance).toMatch(/sin sleeps ni polling, solo wakeups por condición/i);
   });
 
   // GOZS-83 / GOZS-766 — spec §5: systemprompt → guardrails → autotriggers → memory → tool_guidance
@@ -153,17 +154,17 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
   it("AGENTS.md compone C6 autotriggers -> C3 memory -> C4 tras los guardrails y delega el catálogo de scripts a harness-tools", () => {
     const content = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
     const order = [
-      "Local Guardrails",
-      "## Skills",
-      "# LongTermMEMORY",
-      "Tool Guidance & Execution Rules",
+      "\n## Contratos\n",
+      "\n## Skills\n",
+      "\n# Memoria\n",
+      "\n# Herramientas\n",
     ].map((h) => content.indexOf(h));
 
     expect(order[0]).toBeGreaterThan(-1);
     for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]!);
 
     expect(content).not.toContain("# Helper scripts (run via bash)");
-    expect(content).toMatch(/^- When .+, load the harness-tools skill\.$/m);
+    expect(content).toMatch(/^- Cuando .+, cargá la skill harness-tools\.$/m);
     // GOZS-781: el flujo de PR en AGENTS.md es harness-ship.mjs; el detalle (learn → gate → --pr-block) vive en harness-tools.
     expect(content).toContain("harness-kit/core/scripts/harness-ship.mjs");
     const tools = readFileSync(path.join(repoRoot, "harness", "skills", "harness-tools", "SKILL.md"), "utf8");
@@ -171,7 +172,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
     expect(tools).toContain("harness-gate.sh");
     expect(tools).toContain("--pr-block");
 
-    const neverMatch = content.match(/## Never \(Enforced by Guard\)\n([\s\S]*?)\n\n#/);
+    const neverMatch = content.match(/## Lo hace cumplir el guard\n([\s\S]*?)\n\n#/);
     expect(neverMatch).not.toBeNull();
     const neverLines = neverMatch![1]!.split("\n").filter((l) => l.trim().length > 0);
     expect(neverLines).toHaveLength(1);

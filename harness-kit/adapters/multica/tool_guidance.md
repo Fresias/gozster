@@ -1,6 +1,6 @@
-# Multica CLI Guidance
+## CLI de Multica
 
-- **CLI:** direct `multica` is fine; `multica-ctx.mjs`/`multica-post.mjs` optional; `--limit <=15`, `--project` on search, no `2>&1` with JSON.
-- **multi-stage:** `sub-issue.md.tmpl` (escenario trampa) + `--pr-auto-complete off`.
-- **Native queue:** Hand off once (native queue); no repeated mentions, sleeps, or polls; condition wakeups only.
-- **Terminal states:** Max 2 retries → `blocked`; no-action wakeups end without comment.
+- **Cotas:** `--limit` ≤ 15, `--project` en las búsquedas y sin `2>&1` cuando la salida es JSON (mezclarlo hace parecer fallida una escritura exitosa).
+- **Varias etapas:** `sub-issue.md.tmpl` (escenario trampa) y `--pr-auto-complete off`.
+- **Cola nativa:** una sola asignación o mención (cada mención extra es una corrida paga); sin sleeps ni polling, solo wakeups por condición.
+- **Estados terminales:** máximo 2 reintentos y después `blocked`; un wakeup sin acción termina sin comentario.
