@@ -40,16 +40,23 @@ El deep-dive de L-003 se regenera con `--since 2026-12-07T00:00:00Z --until 2026
 
 Al cierre se reportan tres cortes con el mismo comando: la ventana completa, `--since 2026-12-09T17:19:00Z` (después del eval y del plegado F7) y, si GOZS-1366 se mergea, desde su commit de merge. La tabla del reporte "Por runtime y modelo" separa Opus 5.5 de Sonnet 5.5.
 
-**Consumo de los planes (Claude Max y Gemini), una métrica más en `L-003B-targets.json`:** la telemetría del arnés no registra tokens, así que se toman de Multica (por día y por modelo) y se suman al `deep-dive.json` antes de comparar. Se espera ~90 % Claude y Gemini en casos puntuales; las dos se miden igual.
+**Consumo de los planes (Claude Max y Gemini), una métrica más en `L-003B-targets.json`:** la telemetría del arnés no registra tokens, así que se toman de Multica (por día y por modelo) y se cargan en el `deep-dive.json` de cada ventana. Se espera ~90 % Claude y Gemini en casos puntuales; las dos se miden igual.
+
+`harness-telemetry --compare` rearma el reporte desde la telemetría y no ve `planUsage`, así que la tabla de cierre la arma `plan-usage.mjs --compare`, siempre después de generar los dos deep-dives:
 
 ```bash
-multica runtime usage 7391cca5-8f89-45b3-9596-d55979d6ea75 --days 8 --output json > usage-claude.json   # Claude (DESKTOP-S4P202B)
-multica runtime usage 20efa088-82d0-44d9-81b6-4247ba7cebbf --days 8 --output json > usage-gemini.json   # Antigravity (DESKTOP-S4P202B)
-node docs/harness-library/scripts/plan-usage.mjs <deep-dive de L-003> --since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z usage-*.json
-node docs/harness-library/scripts/plan-usage.mjs <deep-dive de L-003B> --since <inicio> --until <fin> usage-*.json
+# 1. Un deep-dive por ventana (L-003 con --since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z), cada uno en su --out.
+# 2. Un archivo de usage por runtime; --days tiene que cubrir desde el 2026-12-07.
+multica runtime usage 7391cca5-8f89-45b3-9596-d55979d6ea75 --days 12 --output json > usage-claude.json   # Claude (DESKTOP-S4P202B)
+multica runtime usage 20efa088-82d0-44d9-81b6-4247ba7cebbf --days 12 --output json > usage-gemini.json   # Antigravity (DESKTOP-S4P202B)
+# 3. planUsage en la línea base.
+node docs/harness-library/scripts/plan-usage.mjs <deep-dive de L-003> --since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z usage-claude.json usage-gemini.json
+# 4. planUsage en L-003B y tabla de cierre (deep-dive-comparison.md al lado del json), con todas las metas.
+node docs/harness-library/scripts/plan-usage.mjs <deep-dive de L-003B> --since <inicio> --until <fin> \
+  --compare <deep-dive de L-003> --targets docs/harness-library/L-003B-targets.json usage-claude.json usage-gemini.json
 ```
 
-Después se corre `harness-telemetry.mjs --compare` como arriba. Los días que la ventana cubre en parte se prorratean por horas. El costo sale en 0 porque son suscripciones. Las veces que se llegó al límite del plan no quedan registradas: se anotan a mano en este archivo, con fecha y hora, cuando pasan.
+Un archivo por runtime: si se pasan dos del mismo runtime, se suman. Los días que la ventana cubre en parte se prorratean por horas. El costo sale en 0 porque son suscripciones. Las veces que se llegó al límite del plan no quedan registradas: se anotan a mano en este archivo, con fecha y hora, cuando pasan.
 
 ### Límites alcanzados del plan Max
 
