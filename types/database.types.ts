@@ -1203,9 +1203,19 @@ isOneToOne: false
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"listar_conversaciones_chat":
+{ Args: { "p_alumno_id"?: string }; Returns: {
+              "alumno_id": string,"created_at": string,"estado": string,"id": string,"no_leidos_alumno": number,"no_leidos_staff": number,"responsable_id": string | null,"ultimo_mensaje_contenido": string | null,"ultimo_mensaje_created_at": string | null,"ultimo_mensaje_id": string | null,"ultimo_mensaje_leido": boolean | null,"ultimo_mensaje_remitente_id": string | null,"ultimo_mensaje_requiere_lectura_inicio": boolean | null,"updated_at": string
+            }[]
+                           },
 "listar_entrenadores_staff":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string,"nombre_completo": string
+            }[]
+                           },
+"listar_mensajes_conversacion":
+{ Args: { "p_antes_de"?: string,"p_antes_de_id"?: string,"p_conversacion_id": string,"p_limite"?: number }; Returns: {
+              "contenido": string,"conversacion_id": string,"created_at": string,"id": string,"leido": boolean,"remitente_id": string,"requiere_lectura_inicio": boolean
             }[]
                            },
 "marcar_ausente":
@@ -1225,6 +1235,11 @@ isOneToOne: false
       } },
 "marcar_mensajes_leidos":
 { Args: { "p_conversacion_id": string }; Returns: number
+                           },
+"obtener_alumnos_estancados":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "alumno_id": string,"dias_sin_pr": number
+            }[]
                            },
 "obtener_kpis_negocio":
 { Args: { "p_desde": string,"p_hasta": string }; Returns: {
