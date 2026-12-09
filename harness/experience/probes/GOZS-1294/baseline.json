@@ -1,0 +1,30 @@
+{
+  "candidate_id": "baseline",
+  "probe_branch": "probe/baseline-mxfac9fn",
+  "probe_cmd": "npx vitest run harness-kit/tests/merge-check-risk.spec.ts",
+  "passed": false,
+  "exit_code": 1,
+  "duration_ms": 6041,
+  "tests": {
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) clasifica por rutas reales del repo; la lección de harness-ship no cuenta": "failed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: una etiqueta risk:low sobre una migración no baja el nivel; risk:high sí lo sube": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) countApprovals: un CHANGES_REQUESTED posterior anula las aprobaciones previas": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) countApprovals: ignora reviews de agentes descartados o pendientes, de otro commit, y compara el owner sin mayúsculas": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: un push después de las aprobaciones las revoca en evaluateMerge": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN docs WHEN @qa-eng aprueba THEN no hace falta humano": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN producto WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN una migración WHEN aprueban @qa-eng y @Fresias THEN falta el segundo review de agente": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) promoción develop → main y sync main → develop quedan fuera (se rigen por el pase)": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-08T22:43:16.457Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ❯  unit  harness-kit/tests/merge-check-risk.spec.ts (9 tests | 1 failed) 18ms\n   × GOZS-1165: review según riesgo (auto / 1 / 2 revisores) > clasifica por rutas reales del repo; la lección de harness-ship no cuenta 11ms\n     → src/proxy.ts: expected 'medium' to be 'high' // Object.is equality\n   ✓ GOZS-1165: review según riesgo (auto / 1 / 2 revisores) > trampa: una etiqueta risk:low sobre una migración no baja el nivel; risk:high sí lo sube 1ms\n   ✓ GOZS-1165: review según riesgo (auto / 1 / 2 revisores) > countApprovals: un CHANGES_REQUESTED posterior anula las aprobaciones previas 1ms\n   ✓ GOZS-1165: review según riesgo (auto / 1 / 2 revisores) > countApprovals: ignora reviews de agentes descartados o pendientes, de otro commit, y compara el owner sin mayúsculas 0ms\n   ✓ GOZS-1165: review según riesgo (auto / 1 / 2 revisores) > trampa: un push después de las aprobaciones las revoca en evaluateMerge 2ms\n   ✓ GOZS-1165: review según riesgo (auto / 1 / 2 revisor",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/merge-check-risk.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-baseline-mxfacb7u.json\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL   unit  harness-kit/tests/merge-check-risk.spec.ts > GOZS-1165: review según riesgo (auto / 1 / 2 revisores) > clasifica por rutas reales del repo; la lección de harness-ship no cuenta\nAssertionError: src/proxy.ts: expected 'medium' to be 'high' // Object.is equality\n\nExpected: \"high\"\nReceived: \"medium\"\n\n ❯ harness-kit/tests/merge-check-risk.spec.ts:66:60\n     64|       \"scripts/privacy-guard.mjs\",\n     65|       \"scripts/qa-harness-audit.mjs\",\n     66|     ]) expect(classifyRisk([\"docs/x.md\", p], [], risk), p).toBe(\"high\"…\n       |                                                            ^\n     67|   });\n     68| \n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n",
+  "files_touched": [],
+  "in_scope_files": [],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}

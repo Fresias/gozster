@@ -30,6 +30,8 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
     for (const p of [
       "supabase/migrations/20261210000000_x.sql",
       "src/middleware.ts",
+      // GOZS-1294: Next 16 renombra middleware.ts a proxy.ts; los dos nombres son control de acceso
+      "src/proxy.ts",
       "src/app/auth/callback/route.ts",
       "src/lib/auth-redirect.ts",
       "src/lib/supabase/server.ts",
