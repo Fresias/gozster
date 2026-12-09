@@ -130,10 +130,11 @@ test.describe("@smoke Auth · RBAC · cambio obligatorio de contraseña (GOZS-81
       const repetir = page.locator("#force-password-confirm");
       await expect(submit).toBeDisabled();
 
-      // Largo mínimo (< 8): el submit sigue deshabilitado y la pista no marca "Largo suficiente".
-      await nueva.fill("corta1");
-      await repetir.fill("corta1");
+      // Largo mínimo (GOZS-1372: 9 < 10): el submit sigue deshabilitado y la pista pide 10.
+      await nueva.fill("Corta-9ch");
+      await repetir.fill("Corta-9ch");
       await expect(submit).toBeDisabled();
+      await expect(page.getByText("Debe tener al menos 10 caracteres.")).toBeVisible();
       await expect(page.getByText("✓ Largo suficiente")).toHaveCount(0);
 
       // No coincidencia.
