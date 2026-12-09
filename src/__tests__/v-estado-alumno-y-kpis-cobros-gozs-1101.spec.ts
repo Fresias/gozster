@@ -9,6 +9,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 //   - B-N1: obtener_kpis_negocio incorpora cobros reales PENDIENTE/VENCIDO incluyendo plan_membresia_id IS NULL.
 
 const NEW_MIGRATION = "20261204020000_v_estado_alumno_pendiente_y_kpis_cobros.sql";
+const MIGRATION_GOZS_1109 = "20261209100000_kpis_negocio_alumnos_al_dia_sin_plan.sql";
 
 const ADMIN = "00000000-0000-0000-0000-000000001101";
 const COACH = "00000000-0000-0000-0000-000000001102";
@@ -109,6 +110,8 @@ describe("GOZS-1101: v_estado_alumno con cobros PENDIENTE y obtener_kpis_negocio
     db = await crearDbMigrada();
     // Verificar idempotencia de la migración nueva
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
+    // GOZS-1109 redefine obtener_kpis_negocio (alumnos_al_dia): re-aplicarla para no probar la versión pisada.
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRATION_GOZS_1109), "utf-8"));
     await db.exec(SEED);
 
     // Alta hoy de ALU_1 y ALU_2 con arancel pactado $50.000 sin plantilla (plan_membresia_id = NULL) y p_pagado = false
@@ -186,8 +189,9 @@ describe("GOZS-1101: v_estado_alumno con cobros PENDIENTE y obtener_kpis_negocio
       expect(Number(k.cobranza_esperada)).toBe(100000);
       expect(Number(k.cobranza_vencidas_cant)).toBe(0);
       expect(Number(k.alumnos_morosos)).toBe(0);
-      // 4 alumnos activos (ALU_1, ALU_2 con cobro pendiente + ALU_SIN_CONTRATO + ALU_VENCIDO sin cobro aún) -> 2 no al día
-      expect(Number(k.alumnos_al_dia)).toBe(2);
+      // 4 alumnos activos: ALU_1 y ALU_2 con cobro pendiente; ALU_SIN_CONTRATO y ALU_VENCIDO sin contratación aún.
+      // GOZS-1109: los alumnos sin contratación no cuentan como al día -> 0.
+      expect(Number(k.alumnos_al_dia)).toBe(0);
     }
   });
 
@@ -223,7 +227,8 @@ describe("GOZS-1101: v_estado_alumno con cobros PENDIENTE y obtener_kpis_negocio
       expect(Number(k.cobranza_vencida_monto)).toBe(0);
       expect(Number(k.cobranza_pendiente_monto)).toBe(50000);
       expect(Number(k.cobranza_esperada)).toBe(100000);
-      expect(Number(k.alumnos_al_dia)).toBe(3);
+      // GOZS-1109: solo ALU_1 (pagado) está al día; los sin contratación ya no suman.
+      expect(Number(k.alumnos_al_dia)).toBe(1);
     }
   });
 
@@ -251,7 +256,8 @@ describe("GOZS-1101: v_estado_alumno con cobros PENDIENTE y obtener_kpis_negocio
     expect(Number(k.cobranza_pendiente_monto)).toBe(90000);
     expect(Number(k.cobranza_vencidas_cant)).toBe(1);
     expect(Number(k.alumnos_morosos)).toBe(1);
-    expect(Number(k.alumnos_al_dia)).toBe(2);
+    // GOZS-1109: ALU_1 al día; ALU_2 pendiente, ALU_VENCIDO vencido y ALU_SIN_CONTRATO sin plan no suman.
+    expect(Number(k.alumnos_al_dia)).toBe(1);
   });
 
   it("privacidad obtener_kpis_negocio: ENTRENADOR recibe NULL en montos; ALUMNO y anon rechazados", async () => {
