@@ -89,12 +89,10 @@ function conversacionCacheada(): ChatConversation {
 
 /** Simula `supabase.from(...).select(...)[.eq(...)]` resolviendo `result` (o rechazando). */
 function mockFromSelect(result: { data: unknown; error: unknown } | Error) {
-  const settle = () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result));
-  const builder: any = {
-    eq: () => builder,
-    then: (onOk: any, onErr: any) => settle().then(onOk, onErr),
-  };
-  return vi.spyOn(supabase, "from").mockReturnValue({ select: () => builder } as any);
+  // GOZS-1256: la lista del chat se lee con la RPC listar_conversaciones_chat (sin mensajes).
+  return vi
+    .spyOn(supabase, "rpc")
+    .mockImplementation((() => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result))) as any);
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -163,17 +161,14 @@ describe("GOZS-923: syncWithSupabase propaga errores sin perder caché", () => {
           estado: "ABIERTA",
           created_at: "2026-11-27T10:00:00.000Z",
           updated_at: "2026-11-28T10:00:00.000Z",
-          mensajes: [
-            {
-              id: "m-srv-1",
-              conversacion_id: CONV_ID,
-              remitente_id: COACH_REAL_ID,
-              contenido: "Hola desde el staff",
-              leido: false,
-              requiere_lectura_inicio: false,
-              created_at: "2026-11-28T09:00:00.000Z",
-            },
-          ],
+          ultimo_mensaje_id: "m-srv-1",
+          ultimo_mensaje_remitente_id: COACH_REAL_ID,
+          ultimo_mensaje_contenido: "Hola desde el staff",
+          ultimo_mensaje_leido: false,
+          ultimo_mensaje_requiere_lectura_inicio: false,
+          ultimo_mensaje_created_at: "2026-11-28T09:00:00.000Z",
+          no_leidos_alumno: 0,
+          no_leidos_staff: 1,
         },
       ],
       error: null,

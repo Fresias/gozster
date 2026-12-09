@@ -676,14 +676,16 @@ export function ChatFab({
             data-testid="coach-chat-messages-container"
           >
             {hayMensajesAnteriores && currentAlumnoId ? (
-              <button
+              <Button
                 type="button"
-                className="mx-auto block min-h-11 rounded-md px-3 text-xs text-muted-foreground underline"
+                variant="ghost"
+                size="sm"
+                className="mx-auto flex min-h-11 text-xs text-muted-foreground"
                 data-testid="coach-chat-load-older"
                 onClick={() => void useChatStore.getState().cargarMensajes(currentAlumnoId, true)}
               >
                 Ver mensajes anteriores
-              </button>
+              </Button>
             ) : null}
             {chatMessages.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">

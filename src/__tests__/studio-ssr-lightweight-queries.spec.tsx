@@ -92,6 +92,14 @@ function crearMockSupabase(params: {
             call.filters.push({ op: "in", args });
             return builder;
           }),
+          gte: vi.fn((...args: unknown[]) => {
+            call.filters.push({ op: "gte", args });
+            return builder;
+          }),
+          lt: vi.fn((...args: unknown[]) => {
+            call.filters.push({ op: "lt", args });
+            return builder;
+          }),
           range: vi.fn(() => Promise.resolve(resolveData())),
           order: vi.fn(() => builder),
           maybeSingle: vi.fn(() => Promise.resolve(resolveData())),
