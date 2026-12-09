@@ -246,6 +246,17 @@ describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (G
       expect(html).toContain('class="a-btn a-dk-btn"');
     });
 
+    it("C5: 'Volver al inicio' navega a /athlete y no a /athlete/historial", async () => {
+      const fsMod = await import("node:fs");
+      const pathMod = await import("node:path");
+      const nav = fsMod.readFileSync(
+        pathMod.resolve(__dirname, "../components/athlete/athlete-session-navigator.tsx"),
+        "utf8",
+      );
+      expect(nav).toContain('router.push("/athlete")');
+      expect(nav).not.toContain('router.push("/athlete/historial")');
+    });
+
     it("GIVEN un atleta completando el día en LiveWorkout, WHEN hace click en volver, THEN se limpia diaActivoId volviendo al inicio", () => {
       const diaId = "00000000-0000-4000-8000-000000000011";
       useAthleteStore.setState({ diaActivoId: diaId });

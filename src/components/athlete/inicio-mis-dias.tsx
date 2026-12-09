@@ -909,6 +909,15 @@ export function InicioMisDias() {
             )}
           </div>
           {bannerMensajeNoLeido}
+          <section className="a-card a-state" data-testid="inicio-rutina-pendiente">
+            <span className="a-ic">
+              <ClipboardList width={24} height={24} className="a-i" />
+            </span>
+            <h2 className="a-t-title">Tu rutina todavía no fue asignada</h2>
+            <p className="a-t-sec">
+              Tu entrenador la está preparando. Cuando esté lista la vas a ver acá.
+            </p>
+          </section>
           {tarjetaRecordatorioPeso}
           {tarjetaFeedbackPostClase}
           {tarjetaClaseReservada ?? (
@@ -1087,15 +1096,17 @@ export function InicioMisDias() {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleOpenOtherDay()}
-            className="a-btn a-hero-ghost"
-            data-testid="hacer-otro-dia-btn"
-          >
-            <ArrowRightLeft width={16} height={16} className="a-i" />
-            <span>Hacer otro día</span>
-          </button>
+          {diasItems.length > 1 && (
+            <button
+              type="button"
+              onClick={() => handleOpenOtherDay()}
+              className="a-btn a-hero-ghost"
+              data-testid="hacer-otro-dia-btn"
+            >
+              <ArrowRightLeft width={16} height={16} className="a-i" />
+              <span>Hacer otro día</span>
+            </button>
+          )}
         </section>
       )}
 

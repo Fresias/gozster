@@ -12,6 +12,7 @@ import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
+import { useCerrarConAtras } from "@/lib/athlete/use-cerrar-con-atras";
 import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 
@@ -285,6 +286,8 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const resolvedAlumnoId = authUserId || planAlumnoId || sessionStudentId || undefined;
   const { getUnreadStaffCount, isAthleteChatOpen, setAthleteChatOpen } = useChatStore();
   const unreadChatCount = getUnreadStaffCount(resolvedAlumnoId);
+  const cerrarChatAtras = React.useCallback(() => setAthleteChatOpen(false), [setAthleteChatOpen]);
+  useCerrarConAtras(isAthleteChatOpen, cerrarChatAtras);
   const reparadoRef = React.useRef(false);
   const queueSyncingCount = useOfflineQueueStore((s) => s.syncingSeriesCount);
   const isSyncingSession = useAthleteStore((s) => s.syncingSessionId !== null);

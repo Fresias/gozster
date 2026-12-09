@@ -1,5 +1,6 @@
 "use client";
 
+import { useCerrarConAtras } from "@/lib/athlete/use-cerrar-con-atras";
 import * as React from "react";
 import { type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
@@ -168,6 +169,7 @@ export function RutinaDelDia() {
   }, [isSettingsOpen, nombrePreferido, fullNameForGreeting]);
 
   useAtraparFocoEnHoja(isSettingsOpen, settingsSheetRef, settingsTitleRef, closeSettings);
+  useCerrarConAtras(isSettingsOpen, closeSettings);
 
   React.useEffect(() => {
     return () => {

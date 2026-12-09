@@ -188,6 +188,68 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
       expect(useAthleteStore.getState().onboardingCompletado).toBe(true);
     });
 
+    it("C4: sin rutina asignada el Paso 1 no promete 'Tu plan ya está listo' y el Paso 2 precarga sexo y peso del alta", () => {
+      useAthleteStore.setState({
+        planAlumno: {
+          alumnos: [
+            {
+              id: "11111111-1111-4111-8111-111111111109",
+              nombre_completo: "Gabriel Sanchez",
+              rol: "ALUMNO",
+              peso_corporal_kg: 75,
+              sexo: "M",
+              onboarding_completado: false,
+            } as any,
+          ],
+          planes: [],
+          dias: [],
+          ejerciciosEnRutina: [],
+          ejercicios: [],
+        },
+      });
+      const { container, getByRole, getByTestId } = render(<OnboardingAlumno />);
+      expect(container.textContent).not.toContain("Tu plan ya está listo");
+      expect(container.textContent).not.toContain("te armó");
+      expect(container.textContent).toContain("todavía está preparando tu rutina");
+
+      fireEvent.click(getByRole("button", { name: "Empezar" }));
+      expect((getByTestId("onboarding-peso") as HTMLInputElement).value).toBe("75");
+      expect((getByTestId("onboarding-sexo") as HTMLSelectElement).value).toBe("M");
+    });
+
+    it("C4: con rutina asignada mantiene 'Tu plan ya está listo'", () => {
+      useAthleteStore.setState({
+        planAlumno: {
+          alumnos: [{ id: "a1", nombre_completo: "Gabriel Sanchez", rol: "ALUMNO" } as any],
+          planes: [],
+          dias: [{ id: "d1", orden: 1 } as any],
+          ejerciciosEnRutina: [],
+          ejercicios: [],
+        },
+      });
+      const { container } = render(<OnboardingAlumno />);
+      expect(container.textContent).toContain("Tu plan ya está listo");
+    });
+
+    it("C4: el inicio sin rutina explica que el entrenador la está preparando", () => {
+      const inicio = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/inicio-mis-dias.tsx"),
+        "utf8",
+      );
+      expect(inicio).toContain('data-testid="inicio-rutina-pendiente"');
+      expect(inicio).toContain("Tu rutina todavía no fue asignada");
+    });
+
+    it("C6: 'Hacer otro día' solo se muestra con más de un día en el plan", () => {
+      const inicio = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/inicio-mis-dias.tsx"),
+        "utf8",
+      );
+      const idxBoton = inicio.indexOf('data-testid="hacer-otro-dia-btn"');
+      expect(idxBoton).toBeGreaterThan(0);
+      expect(inicio.slice(Math.max(0, idxBoton - 300), idxBoton)).toContain("diasItems.length > 1");
+    });
+
     it("cargarPlanAlumno() sincroniza onboardingCompletado desde perfiles.onboarding_completado y limpia defaultSession sin días (GH #548)", async () => {
       const fetchSpy = vi.spyOn(alumnosService, "fetchPlanAlumno").mockResolvedValue({
         alumnos: [
