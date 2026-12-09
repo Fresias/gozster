@@ -168,10 +168,10 @@ describe("GOZS-381: Coach Studio - Ficha de Alumno: Cabecera Limpia (Acción Pri
       expect(html).toContain(`aria-label="${alumnoMock.nombre_completo}"`);
     });
 
-    it("THEN renderiza el indicador de estado de membresía 'Al día' para estado ACTIVA", () => {
+    it("THEN (GOZS-1095 B2) un alumno ACTIVA sin cobro pagado NO muestra 'Al día' en el header", () => {
       const html = renderToStaticMarkup(<StudentDetail {...defaultProps} />);
 
-      expect(html).toContain("Al día");
+      expect(html).not.toContain("Al día");
     });
 
     it("THEN renderiza el indicador de membresía correspondiente para otros estados", () => {

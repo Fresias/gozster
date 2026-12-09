@@ -540,7 +540,8 @@ describe("QA Matrix: Todas las Interacciones y Posibilidades del Usuario en el C
       expect(html).toContain("Lucas Giménez");
       // Objetivo Ficha.html: estado en badges con texto, sin puntaje de salud en la cabecera
       expect(html).not.toContain("Salud:");
-      expect(html).toContain("Al día");
+      // GOZS-1095 B2: sin cobro pagado no se declara "Al día"
+      expect(html).not.toContain("Al día");
     });
   });
 
