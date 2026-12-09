@@ -1119,7 +1119,26 @@
       "start_condition": "Merge del PR de GOZS-1302 en origin/main y reinstalación del instalador de claude-code desde main con --check en código 0. La ventana empieza en ese momento (after.start se registra en un PR posterior de solo docs) y dura 7 días corridos. Medición: harness-telemetry.mjs --deep --since <inicio> --until <fin> --idle-min 15 --min-schema 3 --compare <deep-dive de L-003> --targets docs/harness-library/L-003B-targets.json.",
       "caveat": "Línea base aplicada fuera del repo antes de la ventana (2026-12-09 ~01:00Z): thinking_level medium en los 7 agentes Claude, tope de 3 corridas en paralelo en el runtime Claude y agente piloto fullstack-eng. Antigravity queda como observada. El eval F7 (GOZS-1304) corre durante la ventana y se reporta separado.",
       "experience": "EXPERIENCE-L-003B.md",
-      "targets": "L-003B-targets.json"
+      "targets": "L-003B-targets.json",
+      "window": {
+        "durationDays": 7,
+        "before": {
+          "start": "2026-12-07T00:00:00Z",
+          "end": "2026-12-09T00:24:41Z",
+          "durationDays": 2.02,
+          "durationHours": 48.41
+        },
+        "after": {
+          "start": "2026-12-09T03:55:47Z",
+          "end": null,
+          "plannedEnd": "2026-12-16T03:55:47Z"
+        }
+      },
+      "metrics": {
+        "before": "L-003 (ver entrada L-003; deep-dive regenerado con --since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z)",
+        "after": null
+      },
+      "notes": "Apertura en GOZS-1304: PR de GOZS-1302 mergeado en origin/main (88e2addc, #968, 2026-12-09T03:46:48Z) e instalador de claude-code reinstalado desde 88e2addc con --check en código 0 en DESKTOP-S4P202B a las 2026-12-09T03:55:47Z."
     }
   ]
 }
