@@ -575,7 +575,7 @@ export function IslaRoutineWorkbench({
                       <div>
                         <span className="font-semibold text-foreground">{plan.nombre}</span>
                         <p className="text-xs text-muted-foreground">
-                          Creado el {new Date(plan.created_at).toLocaleDateString("es-AR")}
+                          Creado el {new Date(plan.created_at).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}
                         </p>
                       </div>
                       <Badge variant="outline" className="text-xs">

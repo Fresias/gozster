@@ -169,6 +169,7 @@ export function IslaTimelineRibbon({
               ? `Última sesión: ${new Date(ultimaSesion.sesion.fecha).toLocaleDateString("es-AR", {
                   day: "2-digit",
                   month: "short",
+                  timeZone: "America/Argentina/Buenos_Aires",
                 })}${
                   ultimaSeriePico
                     ? ` • ${ultimaSeriePico.ejercicioNombre} ${ultimaSeriePico.peso_kg} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
@@ -200,8 +201,9 @@ export function IslaTimelineRibbon({
               .reverse()
               .map(({ entry, index }) => {
                 const fecha = new Date(entry.sesion.fecha);
-                const fechaCorta = `${String(fecha.getDate()).padStart(2, "0")} ${fecha
-                  .toLocaleDateString("es-AR", { month: "short" })
+                const tz = "America/Argentina/Buenos_Aires";
+                const fechaCorta = `${fecha.toLocaleDateString("es-AR", { day: "2-digit", timeZone: tz })} ${fecha
+                  .toLocaleDateString("es-AR", { month: "short", timeZone: tz })
                   .replace(".", "")}`;
                 const seriePico = entry.series?.length
                   ? [...entry.series].sort((a, b) => b.peso_kg - a.peso_kg)[0]

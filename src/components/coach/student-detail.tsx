@@ -3127,7 +3127,17 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                getPaymentBadge(alumno.estado_membresia)
+                alumno.estado_membresia === "ACTIVA" && !estadoPagoInfo.pago ? (
+                  !tienePlanComercialReal ? (
+                    <Badge variant="outline" data-testid="badge-header-sin-plan">Sin plan</Badge>
+                  ) : estadoPagoInfo.estado === "VENCIDO" ? (
+                    <Badge variant="destructive">Vencido</Badge>
+                  ) : (
+                    <Badge variant="warning">Pago pendiente</Badge>
+                  )
+                ) : (
+                  getPaymentBadge(alumno.estado_membresia)
+                )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
@@ -3142,6 +3152,7 @@ export function StudentDetail({
                 {new Date(alumno.created_at).toLocaleDateString("es-AR", {
                   month: "short",
                   year: "numeric",
+                  timeZone: "America/Argentina/Buenos_Aires",
                 })}
               </span>
             </div>
