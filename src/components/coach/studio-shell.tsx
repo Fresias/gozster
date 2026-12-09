@@ -107,6 +107,30 @@ function EstadoConexion({ isOnline }: { isOnline: boolean }) {
   );
 }
 
+function LeerFichaUrl({ children }: { children: (idAlumnoUrl: string | null) => React.ReactNode }) {
+  return <>{children(useSearchParams().get(PARAM_ALUMNO))}</>;
+}
+
+/**
+ * GOZS-1297 · Lo que depende de la ficha abierta (`?alumno=`) se renderiza con esto. Solo `/studio` (ruta
+ * dinámica) lee la URL; en las demás secciones no se llama a useSearchParams, así su prerender estático
+ * no cae a render en cliente.
+ */
+function ConFichaUrl({
+  enStudio,
+  children,
+}: {
+  enStudio: boolean;
+  children: (idAlumnoUrl: string | null) => React.ReactNode;
+}) {
+  if (!enStudio) return <>{children(null)}</>;
+  return (
+    <React.Suspense fallback={children(null)}>
+      <LeerFichaUrl>{children}</LeerFichaUrl>
+    </React.Suspense>
+  );
+}
+
 /** Ancho de escritorio (≥ 1 024 px): entre 768 y 1 023 la barra es riel aunque el estado diga «expandida». */
 function suscribirAncho(cambio: () => void) {
   const mq = window.matchMedia("(min-width: 1024px)");
@@ -144,9 +168,9 @@ export function StudioShell({
   const store = useCoachStudioStore();
   const conversations = useChatStore((s) => s.conversations);
   const { isOnline, setOnlineStatus } = useOfflineQueueStore();
-  // GOZS-1297: la ficha abierta sale de la URL (`/studio?alumno=<id>`), igual que en CoachStudioView.
-  const searchParams = useSearchParams();
-  const idAlumnoUrl = isStudioActive ? searchParams.get(PARAM_ALUMNO) : null;
+  // GOZS-1297: la ficha abierta sale de la URL (`/studio?alumno=<id>`). Se lee con <ConFichaUrl> solo en
+  // /studio; al hacer clic, de window.location.
+  const fichaAbierta = () => isStudioActive && new URLSearchParams(window.location.search).has(PARAM_ALUMNO);
   const setChatOpen = store.setChatOpen;
   const isChatOpen = store.isChatOpen;
   const chatAlumnoId = store.chatAlumnoId;
@@ -321,7 +345,7 @@ export function StudioShell({
 
   /** Inicio: con la ficha abierta en /studio se cierra en el lugar (sin ir al servidor y con la transición de salida). */
   const irAInicio = (e: React.MouseEvent) => {
-    if (idAlumnoUrl) {
+    if (fichaAbierta()) {
       e.preventDefault();
       cerrarFichaEnUrl();
     }
@@ -329,12 +353,13 @@ export function StudioShell({
 
   /** Alumnos: cierra la ficha si está abierta y lleva al directorio (expandido) de /studio. */
   const irAAlumnos = (e: React.MouseEvent) => {
-    if (idAlumnoUrl) {
+    const conFicha = fichaAbierta();
+    if (conFicha) {
       e.preventDefault();
       cerrarFichaEnUrl();
     }
     window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
-    if (isStudioActive && !idAlumnoUrl) {
+    if (isStudioActive && !conFicha) {
       const el = document.getElementById("alumnos-directory");
       if (el) {
         e.preventDefault();
@@ -351,7 +376,7 @@ export function StudioShell({
   };
 
   const sectionTitle = React.useMemo(() => {
-    if (isStudioActive) return idAlumnoUrl ? "Alumnos" : "Inicio";
+    if (isStudioActive) return "Inicio";
     if (isRutinasActive) return "Rutinas";
     if (isAgendaActive) return "Agenda";
     if (isRankingActive) return "Ranking";
@@ -361,7 +386,6 @@ export function StudioShell({
     return "Studio";
   }, [
     isStudioActive,
-    idAlumnoUrl,
     isRutinasActive,
     isAgendaActive,
     isRankingActive,
@@ -372,10 +396,6 @@ export function StudioShell({
 
   const userName = userEmail ? userEmail.split("@")[0] : "Entrenador";
   const userInitials = (userName || "GO").slice(0, 2).toUpperCase();
-  const selectedAlumno = React.useMemo(
-    () => (idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) || null : null),
-    [alumnosList, idAlumnoUrl]
-  );
   const activeChatAlumno = React.useMemo(
     () => alumnosList.find((a) => a.id === chatAlumnoId) || null,
     [alumnosList, chatAlumnoId]
@@ -489,6 +509,8 @@ export function StudioShell({
             )}
 
             {/* 1.1 Inicio */}
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
@@ -509,8 +531,12 @@ export function StudioShell({
                 </TooltipContent>
               )}
             </Tooltip>
+              )}
+            </ConFichaUrl>
 
             {/* 1.2 Alumnos */}
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
@@ -536,6 +562,8 @@ export function StudioShell({
                 </TooltipContent>
               )}
             </Tooltip>
+              )}
+            </ConFichaUrl>
 
             {/* 1.3 Rutinas */}
             <Tooltip>
@@ -791,7 +819,10 @@ export function StudioShell({
           data-scroll={conScroll ? "true" : undefined}
         >
           <div className="s-cab__titulo">
-            {isStudioActive && selectedAlumno ? (
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => {
+                const selectedAlumno = idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) ?? null : null;
+                return selectedAlumno ? (
               <nav aria-label="Breadcrumb" className="s-migas">
                 <Button variant="link" size="sm" onClick={cerrarFichaEnUrl}>
                   Alumnos
@@ -802,8 +833,10 @@ export function StudioShell({
                 </span>
               </nav>
             ) : (
-              <p className="s-t-strong">{sectionTitle}</p>
-            )}
+              <p className="s-t-strong">{idAlumnoUrl ? "Alumnos" : sectionTitle}</p>
+            );
+              }}
+            </ConFichaUrl>
           </div>
 
           <div className="s-cab__fin">
@@ -911,7 +944,9 @@ export function StudioShell({
         >
           <div className="s-cab__titulo">
             <span className="s-lado__logo">G</span>
-            <span className="s-t-strong">{sectionTitle}</span>
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => <span className="s-t-strong">{idAlumnoUrl ? "Alumnos" : sectionTitle}</span>}
+            </ConFichaUrl>
           </div>
 
           <div className="s-cab__fin">
@@ -995,6 +1030,8 @@ export function StudioShell({
       >
         <div className="grid h-16 grid-cols-5">
           {/* 1. Inicio */}
+          <ConFichaUrl enStudio={isStudioActive}>
+            {(idAlumnoUrl) => (
           <Link
             href="/studio"
             prefetch={false}
@@ -1008,8 +1045,12 @@ export function StudioShell({
             </span>
             <span>Inicio</span>
           </Link>
+            )}
+          </ConFichaUrl>
 
           {/* 2. Alumnos */}
+          <ConFichaUrl enStudio={isStudioActive}>
+            {(idAlumnoUrl) => (
           <Link
             href="/studio#alumnos-directory"
             prefetch={false}
@@ -1023,6 +1064,8 @@ export function StudioShell({
             </span>
             <span>Alumnos</span>
           </Link>
+            )}
+          </ConFichaUrl>
 
           {/* 3. Agenda */}
           <Link
