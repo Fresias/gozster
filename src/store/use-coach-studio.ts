@@ -25,7 +25,12 @@ import {
 } from "@/lib/alumno-actividades";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
-import { fetchEstadosAlumno, fetchLiveDatasetFromSupabase, type EstadoAlumno } from "@/services/alumnos-service";
+import {
+  fetchEstadosAlumno,
+  fetchHistorialCargasAlumno,
+  fetchLiveDatasetFromSupabase,
+  type EstadoAlumno,
+} from "@/services/alumnos-service";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -129,6 +134,8 @@ interface CoachStudioState {
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
   planesError: string | null;
   loadLiveSupabaseData: () => Promise<void>;
+  /** Lee de Supabase las sesiones y series del alumno para su ficha (GOZS-1095). */
+  cargarHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
 
   // Actions
   selectAlumno: (alumnoId: string | null) => void;
@@ -297,6 +304,15 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       } else {
         set({ isLoading: false });
       }
+    },
+
+    cargarHistorialCargasAlumno: async (alumnoId) => {
+      const historial = await fetchHistorialCargasAlumno(alumnoId);
+      // Si la lectura falla se conserva lo que ya había (sin pisar con vacío).
+      if (!historial) return;
+      set((state) => ({
+        historialCargas: { ...state.historialCargas, [alumnoId]: historial },
+      }));
     },
 
     selectAlumno: (alumnoId) =>

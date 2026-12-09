@@ -55,6 +55,7 @@ import {
   ESTADO_CONTRATACION_LABEL,
   computeAnchoredRenewalDate,
   derivarContratacionDesdePerfil,
+  esContratacionDerivada,
   derivarEstadoContratacion,
   toDateOnly,
 } from "@/lib/contrataciones";
@@ -83,6 +84,8 @@ import {
 } from "@/components/coach/student-detail/islas";
 import {
   derivarActividadFrecuencia,
+  contarSeriesRegistradas,
+  derivarBadgeMembresiaFicha,
   derivarEstadoPagoAlumno,
   derivarMontoSuscripcion,
   formatearDinero,
@@ -591,21 +594,6 @@ export function StudentDetail({
     }
   };
 
-  const getPaymentBadge = (estado: Perfil["estado_membresia"]) => {
-    switch (estado) {
-      case "ACTIVA":
-        return <Badge variant="success">Al día</Badge>;
-      case "PENDIENTE":
-        return <Badge variant="warning">Pago pendiente</Badge>;
-      case "INACTIVA":
-        return <Badge variant="secondary">Inactivo</Badge>;
-      case "BAJA":
-        return <Badge variant="destructive">Baja</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
-  };
-
   const getPlanBadge = (
     estado: PlanEntrenamiento["estado"],
     fechaFin?: string | null,
@@ -742,8 +730,13 @@ export function StudentDetail({
     return [];
   }, [contratacionesRealesAlumno, contratacionProp, isLiveDatabase, alumno.id, contratacion]);
 
+  // GOZS-1095: la contratación derivada del perfil (sin fila en `contrataciones`) no es un
+  // plan real; con datos en vivo contarla mostraba "Al día · Pagado" a alumnos "Sin plan".
+  const contratacionPropEsPlan = Boolean(
+    contratacionProp && (!isLiveStudent || !esContratacionDerivada(contratacionProp)),
+  );
   const tienePlanComercialReal = Boolean(
-    cobroItem || contratacionProp || contratacionesRealesAlumno.length > 0,
+    cobroItem || contratacionPropEsPlan || contratacionesRealesAlumno.length > 0,
   );
 
   const labelsActividad = React.useMemo(() => {
@@ -781,8 +774,17 @@ export function StudentDetail({
       contratacion,
       alumno,
       pagoRegistradoEnSesion,
+      sinPlan: !tienePlanComercialReal && isLiveStudent,
     });
-  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion]);
+  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, tienePlanComercialReal, isLiveStudent]);
+
+  // Header alineado con la isla Membresía (GOZS-1095). Fuera de datos en vivo se mantiene
+  // la contratación derivada del perfil como hasta ahora.
+  const badgeMembresia = derivarBadgeMembresiaFicha({
+    estadoMembresia: alumno.estado_membresia,
+    tienePlanComercial: tienePlanComercialReal || !isLiveStudent,
+    estadoPago: estadoPagoInfo.estado,
+  });
 
   const montoSuscripcion = React.useMemo(() => {
     return derivarMontoSuscripcion({
@@ -1753,7 +1755,7 @@ export function StudentDetail({
           }`}
           data-testid="tab-registros-sesiones"
         >
-          Registros ({effectiveHistorialCargas.length})
+          Registros ({contarSeriesRegistradas(effectiveHistorialCargas)})
         </button>
       </div>
 
@@ -2318,6 +2320,8 @@ export function StudentDetail({
                 <p className="text-xs text-muted-foreground">
                   {estadoPagoInfo.pago
                     ? "Cuota vigente al día"
+                    : !tienePlanComercialReal && isLiveStudent
+                    ? "Sin cobros ni suscripción activa"
                     : estadoPagoInfo.estado === "VENCIDO"
                     ? "Cuota vencida impaga"
                     : "Esperando confirmación de cobro"}
@@ -3127,7 +3131,9 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                getPaymentBadge(alumno.estado_membresia)
+                <Badge variant={badgeMembresia.variant} data-testid="badge-membresia-header">
+                  {badgeMembresia.texto}
+                </Badge>
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo

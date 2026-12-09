@@ -68,6 +68,7 @@ import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-ap
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { useHidratado } from "@/lib/use-hidratado";
 
 // Contract strings for studio-layout-testeo:
 // grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]
@@ -101,7 +102,11 @@ export function CoachStudioView({
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
   const coachFirstName = (coachName ?? "").trim().split(" ")[0];
 
+  // GOZS-1095 (A2): la fecha depende de la zona horaria; el servidor (UTC) y el navegador
+  // (Argentina) difieren de noche y la hidratación fallaba (#418). Se arma tras hidratar.
+  const hidratado = useHidratado();
   const fechaSaludo = React.useMemo(() => {
+    if (!hidratado) return "Hoy";
     try {
       const now = new Date();
       const diaSemana = now.toLocaleDateString("es-AR", { weekday: "long" });
@@ -112,7 +117,7 @@ export function CoachStudioView({
     } catch {
       return "Hoy";
     }
-  }, []);
+  }, [hidratado]);
 
   // Coherencia relacional: el estado proviene siempre del servidor o del store real (sin datasets sintéticos).
   const hasInitialData = Boolean(initialDataset);
@@ -691,6 +696,17 @@ export function CoachStudioView({
     return planesAlumno.length > 0 ? planesAlumno : getPlanesAlumnoCronologico(selectedAlumno.id);
   }, [selectedAlumno, planes, getPlanesAlumnoCronologico]);
   const historialCargas = selectedAlumno ? getHistorialCargas(selectedAlumno.id) : [];
+
+  // GOZS-1095: la ficha lee sesiones y series reales del alumno. Espera a que el dataset
+  // en vivo esté en el store (si no, la hidratación inicial pisaría el historial recién leído).
+  const cargarHistorialCargasAlumno = store.cargarHistorialCargasAlumno;
+  const datasetEnStore = hasInitialData ? useHydratedStore : store.isLiveDatabase;
+  const selectedAlumnoIdFicha = selectedAlumno?.id ?? null;
+  React.useEffect(() => {
+    if (!datasetEnStore || !selectedAlumnoIdFicha) return;
+    void cargarHistorialCargasAlumno(selectedAlumnoIdFicha);
+  }, [datasetEnStore, selectedAlumnoIdFicha, cargarHistorialCargasAlumno]);
+
   const contratacionAlumno = selectedAlumno
     ? getContratacionAlumno(selectedAlumno)
     : null;

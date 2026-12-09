@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { contarSeriesRegistradas } from "@/lib/alumno-ficha";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -300,7 +301,8 @@ export function IslaRoutineWorkbench({
   };
 
   const historialCount = historialPlanes?.length ?? 0;
-  const registrosCount = historialCargas?.length ?? 0;
+  // Registros = series cargadas (GOZS-1095); las sesiones se cuentan en "Últimas sesiones".
+  const registrosCount = contarSeriesRegistradas(historialCargas);
   const diasRestantes = rutinaActiva ? calcularDiasRestantes(rutinaActiva.fecha_fin) : null;
 
   return (

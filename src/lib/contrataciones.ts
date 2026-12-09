@@ -73,6 +73,16 @@ export function derivarEstadoContratacion(
   return "VIGENTE";
 }
 
+const PREFIJO_CONTRATACION_DERIVADA = "contratacion-derivada-";
+
+/**
+ * true si la contratación salió de `derivarContratacionDesdePerfil` (no hay fila real en
+ * `contrataciones`): no prueba que el alumno tenga plan ni cobro pagado (GOZS-1095).
+ */
+export function esContratacionDerivada(contratacion: Pick<Contratacion, "id"> | null | undefined): boolean {
+  return Boolean(contratacion?.id?.startsWith(PREFIJO_CONTRATACION_DERIVADA));
+}
+
 /**
  * Construye una contratación "en vivo" a partir del perfil del alumno cuando el
  * backend todavía no entregó una fila dedicada. Mantiene el contrato de tipos y
@@ -106,7 +116,7 @@ export function derivarContratacionDesdePerfil(
     .slice(0, 10);
 
   return {
-    id: `contratacion-derivada-${alumno.id}`,
+    id: `${PREFIJO_CONTRATACION_DERIVADA}${alumno.id}`,
     alumno_id: alumno.id,
     tipo_servicio: "ASESORIA_ONLINE",
     estado,

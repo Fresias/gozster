@@ -1,5 +1,6 @@
 import type { Contratacion, Perfil, PlanEntrenamiento, PlanMembresia } from "@/types/database.types";
 import type { CobroItem } from "@/store/use-cobros-store";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 export interface ActividadFrecuenciaInfo {
   tipo: "FUNCIONAL" | "BOXEO" | "PASE_LIBRE" | "RUTINA";
@@ -118,8 +119,10 @@ export function derivarEstadoPagoAlumno(params: {
   contratacion?: Contratacion | null;
   alumno?: Perfil | null;
   pagoRegistradoEnSesion?: boolean;
+  /** Sin contratación ni cobro reales (GOZS-1095): nunca se infiere "Pagó" desde el perfil. */
+  sinPlan?: boolean;
 }): EstadoPagoInfo {
-  const { cobroItem, contratacion, alumno, pagoRegistradoEnSesion } = params;
+  const { cobroItem, contratacion, alumno, pagoRegistradoEnSesion, sinPlan } = params;
 
   if (pagoRegistradoEnSesion) {
     return {
@@ -127,6 +130,15 @@ export function derivarEstadoPagoAlumno(params: {
       estado: "PAGADO",
       etiquetaPrincipal: "Pagó",
       etiquetaDetalle: "Al día",
+    };
+  }
+
+  if (sinPlan && !cobroItem) {
+    return {
+      pago: false,
+      estado: "PENDIENTE",
+      etiquetaPrincipal: "No pagó",
+      etiquetaDetalle: "Sin plan",
     };
   }
 
@@ -191,6 +203,30 @@ export function derivarEstadoPagoAlumno(params: {
   };
 }
 
+export interface BadgeMembresiaFicha {
+  texto: "Al día" | "Pago pendiente" | "Vencida" | "Sin plan" | "Inactivo" | "Baja";
+  variant: "success" | "warning" | "destructive" | "secondary" | "outline";
+}
+
+/**
+ * Badge de membresía del header de la ficha (GOZS-1095). Sale de los mismos datos que la
+ * isla Membresía (contrataciones/cobros), no de `perfiles.estado_membresia`, cuyo default
+ * `ACTIVA` mostraba "Al día" a alumnos sin ningún cobro pagado.
+ */
+export function derivarBadgeMembresiaFicha(params: {
+  estadoMembresia?: Perfil["estado_membresia"] | null;
+  tienePlanComercial: boolean;
+  estadoPago: EstadoPagoInfo["estado"];
+}): BadgeMembresiaFicha {
+  const { estadoMembresia, tienePlanComercial, estadoPago } = params;
+  if (estadoMembresia === "BAJA") return { texto: "Baja", variant: "destructive" };
+  if (estadoMembresia === "INACTIVA") return { texto: "Inactivo", variant: "secondary" };
+  if (!tienePlanComercial) return { texto: "Sin plan", variant: "outline" };
+  if (estadoPago === "PAGADO") return { texto: "Al día", variant: "success" };
+  if (estadoPago === "VENCIDO") return { texto: "Vencida", variant: "destructive" };
+  return { texto: "Pago pendiente", variant: "warning" };
+}
+
 export function derivarMontoSuscripcion(params: {
   cobroItem?: CobroItem | null;
   contratacion?: Contratacion | null;
@@ -228,4 +264,9 @@ export function derivarMontoSuscripcion(params: {
     monto: 0,
     formateado: formatearDinero(0),
   };
+}
+
+/** Series registradas en el historial de la ficha: el contador "Registros (N)" (GOZS-1095). */
+export function contarSeriesRegistradas(historial: HistoricalLoadEntry[] | null | undefined): number {
+  return (historial ?? []).reduce((total, entry) => total + (entry.series?.length ?? 0), 0);
 }

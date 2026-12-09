@@ -15,7 +15,10 @@ import type {
   PlanCompartido,
   PlanEntrenamiento,
   PlanMembresia,
+  RegistroSerie,
+  RegistroSesion,
 } from "@/types/database.types";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -582,6 +585,63 @@ export async function fetchSesionesRecientesAlumno(
           Boolean(r && typeof r.id === "string" && typeof r.fecha === "string"),
       )
       .map((r) => ({ id: r.id, dia_id: r.dia_id ?? null, fecha: r.fecha }));
+  } catch {
+    return null;
+  }
+}
+
+/** Sesiones que trae la ficha del coach: mismo tope que /athlete/historial. */
+export const HISTORIAL_FICHA_MAX_SESIONES = 100;
+const HISTORIAL_FICHA_PAGINA_SERIES = 1000;
+
+/**
+ * Historial de cargas de un alumno para la ficha del Coach (GOZS-1095): sesiones de
+ * `registro_sesiones` con sus series de `registro_series` y el nombre del ejercicio.
+ * RLS (`es_entrenador_de`) limita la lectura a los alumnos del coach. Mismo criterio que
+ * `/athlete/historial` (todas las sesiones del alumno, más recientes primero), así ambas
+ * vistas cuentan igual. Devuelve `null` si falla una lectura: quien llama conserva lo previo.
+ */
+export async function fetchHistorialCargasAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<HistoricalLoadEntry[] | null> {
+  if (!alumnoId) return null;
+  try {
+    const { data: sesiones, error: sesErr } = await client
+      .from("registro_sesiones")
+      .select("*")
+      .eq("alumno_id", alumnoId)
+      .order("fecha", { ascending: false })
+      .limit(HISTORIAL_FICHA_MAX_SESIONES);
+    if (sesErr || !Array.isArray(sesiones)) return null;
+    if (sesiones.length === 0) return [];
+
+    const sesionIds = sesiones.map((s) => s.id);
+    const series: (RegistroSerie & { ejercicios?: { nombre?: string | null } | null })[] = [];
+    // PostgREST corta en 1000 filas: se pagina para no perder series de sesiones viejas.
+    for (let desde = 0; ; desde += HISTORIAL_FICHA_PAGINA_SERIES) {
+      const { data, error } = await client
+        .from("registro_series")
+        .select("*, ejercicios(nombre)")
+        .in("sesion_id", sesionIds)
+        .order("id")
+        .range(desde, desde + HISTORIAL_FICHA_PAGINA_SERIES - 1);
+      if (error || !Array.isArray(data)) return null;
+      series.push(...(data as typeof series));
+      if (data.length < HISTORIAL_FICHA_PAGINA_SERIES) break;
+    }
+
+    const porSesion = new Map<string, HistoricalLoadEntry["series"]>();
+    for (const { ejercicios, ...serie } of series) {
+      const lista = porSesion.get(serie.sesion_id) ?? [];
+      lista.push({ ...serie, ejercicioNombre: ejercicios?.nombre || "Ejercicio" });
+      porSesion.set(serie.sesion_id, lista);
+    }
+    return (sesiones as RegistroSesion[]).map((sesion) => ({
+      sesion,
+      // Mismo orden que /athlete/historial.
+      series: (porSesion.get(sesion.id) ?? []).sort((a, b) => a.numero_serie - b.numero_serie),
+    }));
   } catch {
     return null;
   }
