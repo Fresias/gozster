@@ -17,12 +17,13 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 ## Always
 - Read file before editing; understand context first.
 - Surgical, minimal changes strictly scoped to task (Karpathy).
-- Run project gate before declaring task done or opening PR (zero stale claims).
+- Gate once, sealed (`harness-ship`), before done/PR; never raw first.
 - Never mask flakes with `sleep`/`waitForTimeout`/`retries` or `.skip`/`.only`/`.todo` (use `// harness-allow: <reason>`).
 
 ## Ask First
 - Adding external dependency to manifest (Ponytail).
 - Modifying public APIs or schemas outside stated scope.
+- Unattended: ask the PM in a comment; continue independent work.
 
 ## Never (Enforced by Guard)
 - Guard blocks destructive commands, secrets, bloatware, unbounded reads, harness tampering, and unsealed PRs — returning `ruleId` and recommended action (rules: `git.force-push`, `fs.env-leak`, `fs.bloatware`, `read.oversize`, `fs.protected`, `pr.requires-seal`).
@@ -78,7 +79,7 @@ GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) co
 
 # Multica CLI Guidance
 
-- **CLI (`harness-tools` skill):** Use `multica-ctx.mjs` / `multica-post.mjs`; `--limit <=15`, `--project` on search, no `2>&1` with JSON.
+- **CLI:** direct `multica` is fine; `multica-ctx.mjs`/`multica-post.mjs` optional; `--limit <=15`, `--project` on search, no `2>&1` with JSON.
 - **multi-stage:** `sub-issue.md.tmpl` (escenario trampa) + `--pr-auto-complete off`.
 - **Native queue:** Hand off once (native queue); no repeated mentions, sleeps, or polls; condition wakeups only.
 - **Terminal states:** Max 2 retries → `blocked`; no-action wakeups end without comment.

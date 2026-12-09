@@ -2802,6 +2802,25 @@ export function analyzeDeep(rawEvents, options = {}) {
       gateMinSec,
       upperBound: gateUpperBound,
     };
+    // GOZS-1302 (L-003B): verificación completa = gate (harness-gate / harness-ship con gate) o suite completa
+    // (npm test / npx vitest sin filtro). Sesiones con >= 3 sobre las sesiones con al menos una, por runtime.
+    const isFullVerificationEv = (e) =>
+      !e._block &&
+      (isGateRunEv(e) ||
+        (e._segs || []).some((x) => /^(npm|pnpm|yarn) (test|run test)$/.test(x) || x === "npx vitest (suite completa)"));
+    const fullVerif = (list) => {
+      const counts = list.map((s) => s.actions.filter(isFullVerificationEv).length).filter((n) => n > 0);
+      const ge3 = counts.filter((n) => n >= 3).length;
+      return { sessions: counts.length, ge3, ge3Pct: counts.length ? Math.round((ge3 / counts.length) * 1000) / 10 : null };
+    };
+    const fullVerifByRuntime = {};
+    for (const rt of [...new Set(S.map((s) => s.runtime).filter(Boolean))].sort()) {
+      fullVerifByRuntime[rt] = fullVerif(S.filter((s) => s.runtime === rt));
+    }
+    jr.fullVerifications = { ...fullVerif(S), byRuntime: fullVerifByRuntime };
+    P(
+      `- Sesiones con 3 o más verificaciones completas (gate o suite completa): **${jr.fullVerifications.ge3}** de ${jr.fullVerifications.sessions} con al menos una (${jr.fullVerifications.ge3Pct ?? "–"} %).`,
+    );
     J.gate = jr;
   });
 

@@ -40,9 +40,10 @@ describe("GOZS-1131 (1): gate fail-fast typecheck → build → test", () => {
     }
   });
 
-  it("GIVEN el template de sub-issues THEN usa el gate del proyecto (sin el alias lint)", () => {
+  it("GIVEN el template de sub-issues THEN remite el gate a AGENTS.md sin copiarlo (GOZS-1302 F6) ni usar el alias lint", () => {
     const tmpl = readFileSync(path.join(kitDir, "core", "templates", "sub-issue.md.tmpl"), "utf8");
-    expect(tmpl).toContain(project.gate);
+    expect(tmpl).not.toContain(project.gate);
+    expect(tmpl).toContain("Rama, gate y límites del arnés: `AGENTS.md`");
     expect(tmpl).not.toContain("npm run lint");
   });
 });

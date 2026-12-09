@@ -114,7 +114,10 @@ describe("sub-issue.md.tmpl (PM GOZSter template)", () => {
     expect(content).toContain("Asignado a");
     expect(content).toContain("Restricciones");
     expect(content).toContain("Aplicar Ponytail y Karpathy");
-    expect(content).toContain("Contrato Harness");
+    // GOZS-1302 (F6): sin el bloque duplicado de AGENTS.md ni la rama feature/<#>.
+    expect(content).not.toContain("Contrato Harness");
+    expect(content).not.toContain("feature/<#>");
+    expect(content).toContain("AGENTS.md");
     expect(content).toContain("--pr-auto-complete off");
   });
 

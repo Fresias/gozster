@@ -184,6 +184,17 @@ describe("GOZS-781: harness-ship.mjs", () => {
     expect(st.commits).toEqual([]);
   });
 
+  it("GOZS-1302 (F3): GIVEN un commit con sello válido y la lección ya commiteada WHEN corre harness-ship THEN no vuelve a correr el gate completo", async () => {
+    const { st, deps, out } = fakeEnv();
+    st.sealHead = st.head;
+    const res = await main(["--title", "chore: ship", "--body-file", BODY], deps);
+    expect(res.exitCode).toBe(0);
+    expect(st.commits).toEqual([]);
+    expect(st.calls.some((c) => c.startsWith("BASH harness-gate.sh --base"))).toBe(false);
+    expect(out.join("\n")).toContain("Sello vigente para HEAD");
+    expect(st.calls.filter((c) => c.startsWith("gh pr create"))).toHaveLength(1);
+  });
+
   it("GIVEN harness-ship corrido dos veces seguidas THEN no duplica la lección ni el bloque y el gate corre una sola vez", async () => {
     const { st, deps } = fakeEnv();
     expect((await main(ARGS, deps)).exitCode).toBe(0);

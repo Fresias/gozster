@@ -21,7 +21,7 @@ Skill agnóstica para verificar cambios con evidencia mecánica real antes de ab
    - Cambios que tocan `e2e_paths` → además se ejecuta la capa selectiva `e2e-smoke` después del build.
    - Cambios fuera de `e2e_paths` → `0 s` de overhead E2E (`e2e-smoke: "skipped"`).
 3. **Iteración rápida:** durante el desarrollo, ejecuta únicamente el spec afectado (`npx vitest run <ruta/al/spec.ts>`).
-4. **Verificación final y sello:** ejecuta el gate completo desde la raíz del repo:
+4. **Verificación final y sello (una sola vez):** si vas a abrir o actualizar una PR, `harness-ship.mjs` corre el gate después de commitear la lección; no lo corras antes por tu cuenta, porque el commit de la lección invalida ese sello y el gate se repite. Sin PR, commiteá todo (lección incluida) y ejecutá el gate desde la raíz del repo:
 
    ```bash
    bash harness-kit/core/scripts/harness-gate.sh --base origin/<base>
