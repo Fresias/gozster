@@ -3,7 +3,7 @@ import { FIXTURE_BASE, prepararEntorno, STUB_URL } from "./helpers/athlete-v7-re
 
 // GOZS-1117 · consentimiento de datos (Ley 25.326): ruta pública y gate bloqueante en Athlete App.
 
-test.describe("@smoke GOZS-1117 · consentimiento de datos", () => {
+test.describe("GOZS-1117 · consentimiento de datos", () => {
   test("un visitante sin sesión abre /legal/privacidad: 200, sin redirect a login", async ({ page }) => {
     await page.context().clearCookies();
     const res = await page.goto("/legal/privacidad");

@@ -76,8 +76,6 @@ function registro(parcial: Partial<RegistroConsentimiento> = {}): RegistroConsen
 /** El renderer de test solo propaga `checked` vía change. */
 const marcar = (el: HTMLElement) => fireEvent.change(el, { target: { value: "on", checked: true } });
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
-
 beforeEach(() => {
   setStorageUser(ALUMNO);
   useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [] });
@@ -209,15 +207,12 @@ describe("GOZS-1117 · gate de consentimiento en Athlete App", () => {
     await vi.waitFor(() => expect(container.innerHTML).toContain("consentimiento-gate"));
     marcar(getByTestId("consentimiento-check-tratamiento"));
     fireEvent.click(getByTestId("consentimiento-aceptar"));
-    await flush();
 
     const local = useAthleteStore.getState().consentimientoDatos;
     expect(consentimientoVigente(local)).toBe(true); // entra a la app
     expect(useAthleteStore.getState().consentimientoPendiente?.id).toBe(local?.id);
     expect(inserts).toHaveLength(0);
 
-    // Pasa el tiempo antes de recuperar la señal.
-    await new Promise((r) => setTimeout(r, 20));
     useOfflineQueueStore.setState({ isOnline: true });
     await expect(useAthleteStore.getState().sincronizarConsentimientoPendiente()).resolves.toBe(true);
 
