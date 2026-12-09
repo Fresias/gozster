@@ -300,7 +300,8 @@ export function IslaRoutineWorkbench({
   };
 
   const historialCount = historialPlanes?.length ?? 0;
-  const registrosCount = historialCargas?.length ?? 0;
+  // GOZS-1095: "Registros" cuenta series registradas (4 series = 4 registros), no sesiones.
+  const registrosCount = (historialCargas ?? []).reduce((total, entry) => total + entry.series.length, 0);
   const diasRestantes = rutinaActiva ? calcularDiasRestantes(rutinaActiva.fecha_fin) : null;
 
   return (

@@ -15,7 +15,10 @@ import type {
   PlanCompartido,
   PlanEntrenamiento,
   PlanMembresia,
+  RegistroSerie,
+  RegistroSesion,
 } from "@/types/database.types";
+import type { HistoricalLoadEntry } from "@/types/historial";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -582,6 +585,57 @@ export async function fetchSesionesRecientesAlumno(
           Boolean(r && typeof r.id === "string" && typeof r.fecha === "string"),
       )
       .map((r) => ({ id: r.id, dia_id: r.dia_id ?? null, fecha: r.fecha }));
+  } catch {
+    return null;
+  }
+}
+
+type SerieConEjercicio = RegistroSerie & { ejercicios?: { nombre: string | null } | null };
+
+/**
+ * Historial de cargas de un alumno para la ficha del Coach (GOZS-1095):
+ * `registro_sesiones` + `registro_series` (con nombre de ejercicio) leídos con el
+ * cliente del coach (RLS `*_select_alumno_o_entrenador`). Sin filtro por `estado`:
+ * una sesión sincronizada cuenta aunque siga EN_CURSO; se descartan solo las
+ * sesiones EN_CURSO vacías (fantasma). Devuelve `null` si falla la lectura.
+ */
+export async function fetchHistorialCargasAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<HistoricalLoadEntry[] | null> {
+  try {
+    if (!alumnoId) return null;
+    const sesionesRes = await client
+      .from("registro_sesiones")
+      .select("*")
+      .eq("alumno_id", alumnoId)
+      .order("fecha", { ascending: false })
+      .limit(100);
+    if (sesionesRes.error || !Array.isArray(sesionesRes.data)) return null;
+    const sesiones = sesionesRes.data as RegistroSesion[];
+    if (sesiones.length === 0) return [];
+
+    const seriesRes = await client
+      .from("registro_series")
+      .select("*, ejercicios(nombre)")
+      .in(
+        "sesion_id",
+        sesiones.map((s) => s.id),
+      )
+      .order("numero_serie", { ascending: true });
+    if (seriesRes.error || !Array.isArray(seriesRes.data)) return null;
+
+    const seriesPorSesion = new Map<string, HistoricalLoadEntry["series"]>();
+    for (const fila of seriesRes.data as unknown as SerieConEjercicio[]) {
+      const { ejercicios, ...serie } = fila;
+      const lista = seriesPorSesion.get(serie.sesion_id) ?? [];
+      lista.push({ ...serie, ejercicioNombre: ejercicios?.nombre ?? "Ejercicio" });
+      seriesPorSesion.set(serie.sesion_id, lista);
+    }
+
+    return sesiones
+      .map((sesion) => ({ sesion, series: seriesPorSesion.get(sesion.id) ?? [] }))
+      .filter((entry) => entry.series.length > 0 || entry.sesion.estado !== "EN_CURSO");
   } catch {
     return null;
   }

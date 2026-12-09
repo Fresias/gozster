@@ -84,6 +84,7 @@ import {
 import {
   derivarActividadFrecuencia,
   derivarEstadoPagoAlumno,
+  esContratacionDerivada,
   derivarMontoSuscripcion,
   formatearDinero,
 } from "@/lib/alumno-ficha";
@@ -382,6 +383,11 @@ export function StudentDetail({
   const effectiveHistorialCargas = React.useMemo(() => {
     return historialCargas && historialCargas.length > 0 ? historialCargas : [];
   }, [historialCargas]);
+  // GOZS-1095: "Registros" cuenta series registradas, no sesiones.
+  const totalSeriesRegistradas = React.useMemo(
+    () => effectiveHistorialCargas.reduce((total, entry) => total + entry.series.length, 0),
+    [effectiveHistorialCargas],
+  );
 
   // Feed de actividad con datos del alumno (sin eventos de ejemplo): sesiones registradas + dolor reportado
   const activityFeedItems = React.useMemo<ActivityFeedItem[]>(() => {
@@ -606,6 +612,36 @@ export function StudentDetail({
     }
   };
 
+  // Badge del header en vivo: deriva de estadoPagoInfo (no de perfiles.estado_membresia).
+  const getEstadoPagoBadge = () => {
+    if (estadoPagoInfo.sinPlan) {
+      return (
+        <Badge variant="outline" data-testid="badge-estado-pago">
+          Sin plan
+        </Badge>
+      );
+    }
+    if (estadoPagoInfo.pago) {
+      return (
+        <Badge variant="success" data-testid="badge-estado-pago">
+          Al día
+        </Badge>
+      );
+    }
+    if (estadoPagoInfo.estado === "VENCIDO") {
+      return (
+        <Badge variant="destructive" data-testid="badge-estado-pago">
+          Vencida
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="warning" data-testid="badge-estado-pago">
+        {estadoPagoInfo.etiquetaDetalle === "En pausa" ? "En pausa" : "Pago pendiente"}
+      </Badge>
+    );
+  };
+
   const getPlanBadge = (
     estado: PlanEntrenamiento["estado"],
     fechaFin?: string | null,
@@ -742,9 +778,6 @@ export function StudentDetail({
     return [];
   }, [contratacionesRealesAlumno, contratacionProp, isLiveDatabase, alumno.id, contratacion]);
 
-  const tienePlanComercialReal = Boolean(
-    cobroItem || contratacionProp || contratacionesRealesAlumno.length > 0,
-  );
 
   const labelsActividad = React.useMemo(() => {
     const planesActivosAlumno = [
@@ -775,14 +808,30 @@ export function StudentDetail({
     });
   }, [contratacion, rutinaActiva, cobroItem]);
 
+  // GOZS-1095 (B2): misma fuente que el directorio (v_estado_alumno); en vivo no se
+  // infiere "pagado" del perfil ni de la contratación derivada.
+  const estadosAlumnoStudio = useCoachStudioStore((s) => s.estadosAlumno);
+  const estadoAlumnoFila = React.useMemo(
+    () => estadosAlumnoStudio?.find((e) => e.alumno_id === alumno.id) ?? null,
+    [estadosAlumnoStudio, alumno.id],
+  );
+
   const estadoPagoInfo = React.useMemo(() => {
     return derivarEstadoPagoAlumno({
       cobroItem,
       contratacion,
       alumno,
       pagoRegistradoEnSesion,
+      estadoAlumno: estadoAlumnoFila,
+      soloDatosReales: isLiveDatabase,
     });
-  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion]);
+  }, [cobroItem, contratacion, alumno, pagoRegistradoEnSesion, estadoAlumnoFila, isLiveDatabase]);
+
+  const contratacionPropReal =
+    contratacionProp && !(isLiveDatabase && esContratacionDerivada(contratacionProp));
+  const tienePlanComercialReal =
+    !estadoPagoInfo.sinPlan &&
+    Boolean(cobroItem || contratacionPropReal || contratacionesRealesAlumno.length > 0);
 
   const montoSuscripcion = React.useMemo(() => {
     return derivarMontoSuscripcion({
@@ -1753,7 +1802,7 @@ export function StudentDetail({
           }`}
           data-testid="tab-registros-sesiones"
         >
-          Registros ({effectiveHistorialCargas.length})
+          Registros ({totalSeriesRegistradas})
         </button>
       </div>
 
@@ -3127,7 +3176,11 @@ export function StudentDetail({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
-                getPaymentBadge(alumno.estado_membresia)
+                isLiveDatabase ? (
+                  getEstadoPagoBadge()
+                ) : (
+                  getPaymentBadge(alumno.estado_membresia)
+                )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo

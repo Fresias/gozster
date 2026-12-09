@@ -30,6 +30,7 @@ import { useChatStore } from "@/store/use-chat-store";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import { useClasesDeHoy } from "@/components/coach/clases-hoy-atajos-chat";
+import { useHidratado } from "@/lib/use-hidratado";
 import {
   type DolorActivo,
   etiquetaNivelDolor,
@@ -100,8 +101,11 @@ export function CoachStudioView({
   const store = useCoachStudioStore();
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
   const coachFirstName = (coachName ?? "").trim().split(" ")[0];
+  // GOZS-1095 (A2): la fecha local (zona horaria del navegador) se muestra recién después de
+  // hidratar; el servidor corre en UTC y entre las 21 y las 24 h de AR el día no coincide (React #418).
+  const hidratado = useHidratado();
 
-  const fechaSaludo = React.useMemo(() => {
+  const fechaSaludoLocal = React.useMemo(() => {
     try {
       const now = new Date();
       const diaSemana = now.toLocaleDateString("es-AR", { weekday: "long" });
@@ -116,6 +120,7 @@ export function CoachStudioView({
 
   // Coherencia relacional: el estado proviene siempre del servidor o del store real (sin datasets sintéticos).
   const hasInitialData = Boolean(initialDataset);
+  const fechaSaludo = hidratado ? fechaSaludoLocal : "Hoy";
   const isLiveInicio = store.isLiveDatabase || hasInitialData;
   const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
     undefined,
@@ -290,13 +295,7 @@ export function CoachStudioView({
     if (initialEstado) {
       return getFilterFromEstadoParam(initialEstado);
     }
-    if (typeof window !== "undefined" && window.location?.search) {
-      const params = new URLSearchParams(window.location.search);
-      const estadoParam = params.get("estado");
-      if (estadoParam) {
-        return getFilterFromEstadoParam(estadoParam);
-      }
-    }
+    // El efecto de abajo sincroniza con window.location tras hidratar (A2).
     return "ALL";
   });
 
@@ -691,6 +690,14 @@ export function CoachStudioView({
     return planesAlumno.length > 0 ? planesAlumno : getPlanesAlumnoCronologico(selectedAlumno.id);
   }, [selectedAlumno, planes, getPlanesAlumnoCronologico]);
   const historialCargas = selectedAlumno ? getHistorialCargas(selectedAlumno.id) : [];
+  // GOZS-1095 (B1): la ficha lee sesiones y series reales del alumno al abrirse.
+  const selectedAlumnoIdParaHistorial = selectedAlumno?.id ?? null;
+  const isLiveDatabase = store.isLiveDatabase;
+  const cargarHistorialCargasAlumno = store.cargarHistorialCargasAlumno;
+  React.useEffect(() => {
+    if (!selectedAlumnoIdParaHistorial || !isLiveDatabase) return;
+    void cargarHistorialCargasAlumno(selectedAlumnoIdParaHistorial);
+  }, [selectedAlumnoIdParaHistorial, isLiveDatabase, cargarHistorialCargasAlumno]);
   const contratacionAlumno = selectedAlumno
     ? getContratacionAlumno(selectedAlumno)
     : null;
