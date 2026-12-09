@@ -97,6 +97,10 @@ export async function fetchCobrosDatasetFromSupabase(
 
 /**
  * Invoca la RPC transaccional `asignar_suscripcion_y_cobro` en Supabase.
+ *
+ * Sin `planId` ni `actividad` (alta con 2+ actividades), `monto` es obligatorio:
+ * la RPC crea contratación y cobro y no toca `alumno_actividades`, que el
+ * llamador guarda aparte. Sin plan, actividad ni monto, la RPC rechaza (22023).
  */
 export async function asignarSuscripcionYCobro(
   params: AsignarSuscripcionYCobroParams,
