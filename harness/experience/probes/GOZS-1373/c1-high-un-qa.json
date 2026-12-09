@@ -1,0 +1,52 @@
+{
+  "candidate_id": "c1-high-un-qa",
+  "probe_branch": "probe/c1-high-un-qa-mxgjp335",
+  "probe_cmd": "npx vitest run harness-kit/tests/merge-check-risk.spec.ts harness-kit/tests/merge-check-base-merge.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 3873,
+  "tests": {
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base la lista cerrada de archivos regenerables vive en harness/project.json": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base merge de develop sin diff propio: cuenta las aprobaciones de A": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base merge de develop que regenera la base de deuda y LOTES_LISTOS: las aprobaciones siguen valiendo": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa: un commit normal después de A no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa: un merge de develop con código nuevo en un componente no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa: un merge cuyo segundo padre no está en la base no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa QA r1: git merge -s ours develop que revierte un fix de la base no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base trampa QA r1: merge de un commit viejo de la base que revierte un fix no arrastra las aprobaciones": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base un merge que vuelve un cambio del PR al contenido de la base conserva las aprobaciones (no agrega nada sin revisar)": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base CHANGES_REQUESTED o DISMISSED después de A anulan la aprobación, igual que hoy": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base fail-closed: si un dato es desconocido o falla, solo cuenta el head": "passed",
+    "harness-kit/tests/merge-check-base-merge.spec.ts::GOZS-1271: las aprobaciones sobreviven a merges de la rama base githubApprovalGit: padres del PR y compare de GitHub (tope de 300 archivos = desconocido)": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) clasifica por rutas reales del repo; la lección de harness-ship no cuenta": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: una etiqueta risk:low sobre una migración no baja el nivel; risk:high sí lo sube": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) countApprovals: un CHANGES_REQUESTED posterior anula las aprobaciones previas": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) countApprovals: ignora reviews de agentes descartados o pendientes, de otro commit, y compara el owner sin mayúsculas": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: un push después de las aprobaciones las revoca en evaluateMerge": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN docs WHEN @qa-eng aprueba THEN no hace falta humano": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN producto WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN una migración WHEN aprueban @qa-eng y @Fresias THEN alcanza (GOZS-1373)": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) GIVEN harness WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) trampa: en riesgo alto un CHANGES_REQUESTED posterior de @qa-eng sigue anulando": "passed",
+    "harness-kit/tests/merge-check-risk.spec.ts::GOZS-1165: review según riesgo (auto / 1 / 2 revisores) promoción develop → main y sync main → develop quedan fuera (se rigen por el pase)": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-09T19:52:54.267Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/merge-check-risk.spec.ts (11 tests) 8ms\n ✓  unit  harness-kit/tests/merge-check-base-merge.spec.ts (12 tests) 8ms\n\n Test Files  2 passed (2)\n      Tests  23 passed (23)\n   Start at  16:52:53\n   Duration  490ms (transform 96ms, setup 0ms, collect 209ms, tests 16ms, environment 0ms, prepare 252ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-high-un-qa-mxgjp417.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/merge-check-risk.spec.ts harness-kit/tests/merge-check-base-merge.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-high-un-qa-mxgjp417.json\n",
+  "files_touched": [
+    "harness-kit/core/scripts/harness-merge-check.mjs",
+    "harness-kit/tests/merge-check-base-merge.spec.ts",
+    "harness-kit/tests/merge-check-risk.spec.ts"
+  ],
+  "in_scope_files": [
+    "harness-kit/core/scripts/harness-merge-check.mjs",
+    "harness-kit/tests/merge-check-base-merge.spec.ts",
+    "harness-kit/tests/merge-check-risk.spec.ts"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
