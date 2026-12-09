@@ -1,7 +1,7 @@
 ---
 name: harness-tools
 description: Catálogo de scripts del arnés y guía operativa de herramientas (el listado de scripts se inyecta automáticamente al renderizar).
-autotrigger: you need harness helper scripts or CLI tool guides
+autotrigger: necesitás los scripts del arnés o guías de CLI
 ---
 
 # harness-tools

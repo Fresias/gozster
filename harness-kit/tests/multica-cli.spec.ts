@@ -554,8 +554,9 @@ describe("Integración tool_guidance + harness-tools + AGENTS.md (GOZS-772)", ()
     expect(agents.length).toBeLessThanOrEqual(5250);
     expect(agents.split("\n").length).toBeLessThan(150);
     expect(agents).toContain("harness-tools");
-    expect(agents).toContain("multica-ctx.mjs");
-    expect(agents).toContain("multica-post.mjs");
+    // GOZS-1366: los wrappers siguen en la skill harness-tools, no en AGENTS.md.
+    expect(agents).not.toContain("multica-ctx.mjs");
+    expect(agents).not.toContain("multica-post.mjs");
   });
 });
 

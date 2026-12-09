@@ -126,6 +126,63 @@
         "type": "observe"
       },
       "note": "Límite de seguridad que se queda en enforce (L-003: 19)."
+    },
+    {
+      "id": "plan_output_tokens_per_session",
+      "label": "Tokens de output por sesión (todos los planes)",
+      "runtime": "(todas)",
+      "path": [
+        "planUsage",
+        "(todas)",
+        "outputTokensPerSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, prorrateados por horas). Agregada el 2026-12-09 dentro de la ventana, a pedido de Gabriel: observada, sin meta."
+    },
+    {
+      "id": "plan_output_tokens_per_session_claude",
+      "label": "Tokens de output por sesión — Claude Max",
+      "runtime": "claude-code",
+      "path": [
+        "planUsage",
+        "claude-code",
+        "outputTokensPerSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, prorrateados por horas). Agregada el 2026-12-09 dentro de la ventana, a pedido de Gabriel: observada, sin meta."
+    },
+    {
+      "id": "plan_share_pct_claude",
+      "label": "Participación de Claude Max en los tokens de output",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "planUsage",
+        "claude-code",
+        "sharePct"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Referencia de Gabriel: ~90 % Claude, Gemini en casos puntuales. Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, prorrateados por horas). Agregada el 2026-12-09 dentro de la ventana, a pedido de Gabriel: observada, sin meta."
+    },
+    {
+      "id": "plan_output_tokens_per_session_gemini",
+      "label": "Tokens de output por sesión — Gemini (antigravity)",
+      "runtime": "antigravity",
+      "path": [
+        "planUsage",
+        "antigravity",
+        "outputTokensPerSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, prorrateados por horas). Agregada el 2026-12-09 dentro de la ventana, a pedido de Gabriel: observada, sin meta."
     }
   ]
 }

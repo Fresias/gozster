@@ -103,7 +103,7 @@ describe("Harness²: 8-Component Architecture", () => {
     expect(agents).toContain("System Prompt");
 
     // Componente 2: Guardrails (Core Invariants + Soft Local)
-    expect(agents).toContain("Core Guardrails (Invariants)");
+    expect(agents).toContain("# Límites");
     expect(agents).toContain("Local Guardrails");
 
     // Componente 3: Memory & Experience Library
@@ -116,7 +116,7 @@ describe("Harness²: 8-Component Architecture", () => {
     expect(agents).toContain("Bounded reads on large db tables");
 
     // Componente 6: Skills
-    expect(agents).toContain("- When domain operation required, load the domain-skill skill.");
+    expect(agents).toContain("- Cuando domain operation required, cargá la skill domain-skill.");
 
     // Componente 7: Scripts locales en el catálogo de la skill harness-tools (no en AGENTS.md)
     expect(agents).not.toContain("# Helper scripts (run via bash)");

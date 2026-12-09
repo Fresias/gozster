@@ -1,7 +1,7 @@
 ---
 name: gozster-domain
 description: Mapa de las fuentes de verdad del dominio GOZSter (entrenamiento, contratación, chat, molestias). Indica dónde leer; no duplica reglas.
-autotrigger: a task touches training domain terms (planes, días de rutina, ejercicios en rutina, superseries, sesiones, series, 1RM, RPE) or business rules
+autotrigger: la tarea toca términos del dominio de entrenamiento (planes, días de rutina, ejercicios en rutina, superseries, sesiones, series, 1RM, RPE) o reglas de negocio
 ---
 
 # gozster-domain
