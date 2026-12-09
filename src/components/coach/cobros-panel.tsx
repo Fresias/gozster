@@ -49,6 +49,14 @@ import {
 import { MoreHorizontal, Search } from "@/components/ui/icons";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import {
+  esCobroPorVencer,
+  esCobroVencido,
+  fechaCortaPagoAR,
+  fechaHoraAR,
+  hoyIsoAR,
+  tituloMesAR,
+} from "@/components/coach/cobros-fechas";
 
 export interface CobrosPanelProps {
   initialKpiAnualAbierto?: boolean;
@@ -77,7 +85,7 @@ export function CobrosPanel({
   initialSheetPagoOpen,
   initialCobroSeleccionado,
   initialRowMenuOpen,
-  kpis: propKpis,
+  kpis: propKpisRaw,
   initialDataset,
   initialPerfiles,
   isLiveMode = false,
@@ -85,6 +93,8 @@ export function CobrosPanel({
   userRole = null,
   initialError = null,
 }: CobrosPanelProps = {}): React.JSX.Element {
+  // ENTRENADOR recibe montos null: se usan los KPIs locales derivados de sus cobros visibles.
+  const propKpis = propKpisRaw && propKpisRaw.cobrado !== null ? propKpisRaw : undefined;
   const {
     cobros: storeCobros,
     planes: storePlanes,
@@ -318,7 +328,7 @@ export function CobrosPanel({
     return initialItem?.monto ?? 0;
   });
   const [pagoMedio, setPagoMedio] = React.useState<"TRANSFERENCIA" | "EFECTIVO" | "">("TRANSFERENCIA");
-  const [pagoFecha, setPagoFecha] = React.useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [pagoFecha, setPagoFecha] = React.useState<string>(() => hoyIsoAR());
   const [pagoNotas, setPagoNotas] = React.useState("");
   const [formEnviado, setFormEnviado] = React.useState(false);
   const ultimoTriggerRef = React.useRef<HTMLElement | null>(null);
@@ -511,7 +521,7 @@ export function CobrosPanel({
       (propKpis ? optimisticAlumnosMorososDelta : 0)
   );
 
-  const hoyIso = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const hoyIso = React.useMemo(() => hoyIsoAR(), []);
 
   const cobrosConDescuento = React.useMemo(() => {
     return cobros.filter(
@@ -526,13 +536,8 @@ export function CobrosPanel({
   const cobrosFiltrados = React.useMemo(() => {
     return ultimaSuscripcionPorContrato(cobros).filter((c) => {
       // Filtro de estado
-      if (filtroEstado === "PENDIENTES" && c.estado !== "PENDIENTE") return false;
-      if (filtroEstado === "VENCIDOS") {
-        const esVencido =
-          c.estado === "VENCIDO" ||
-          (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO");
-        if (!esVencido) return false;
-      }
+      if (filtroEstado === "PENDIENTES" && !esCobroPorVencer(c, hoyIso)) return false;
+      if (filtroEstado === "VENCIDOS" && !esCobroVencido(c, hoyIso)) return false;
       if (filtroEstado === "PAGADOS" && c.estado !== "PAGADO") return false;
       if (filtroEstado === "DESCUENTOS") {
         const tieneDesc =
@@ -559,9 +564,7 @@ export function CobrosPanel({
   }, [cobros, filtroEstado, busqueda, hoyIso]);
 
   const cobrosOrdenados = React.useMemo(() => {
-    const esVencido = (c: CobroItem) =>
-      c.estado === "VENCIDO" ||
-      (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO");
+    const esVencido = (c: CobroItem) => esCobroVencido(c, hoyIso);
 
     return [...cobrosFiltrados].sort((a, b) => {
       const aVencido = esVencido(a);
@@ -591,7 +594,7 @@ export function CobrosPanel({
     setCobroSeleccionado(item);
     setPagoMonto(item.monto);
     setPagoMedio("TRANSFERENCIA");
-    setPagoFecha(new Date().toISOString().slice(0, 10));
+    setPagoFecha(hoyIsoAR());
     setPagoNotas(item.notaDescuento || "");
     setFormEnviado(false);
     setSheetPagoAbierto(true);
@@ -717,9 +720,7 @@ export function CobrosPanel({
   };
 
   const fechaCortaPago = (iso: string) => {
-    const f = new Date(iso);
-    if (Number.isNaN(f.getTime())) return iso;
-    return `${f.getDate()} ${f.toLocaleDateString("es-AR", { month: "short" }).replace(".", "")}`;
+    return fechaCortaPagoAR(iso);
   };
 
   // Columnas del objetivo Cobros.html: Alumno · Plan · Vence · Monto · Estado · Último pago · acciones
@@ -914,10 +915,7 @@ export function CobrosPanel({
             Cobros
           </h1>
           <p className="m-0 text-sm text-neutral-soft-foreground" suppressHydrationWarning>
-            {(() => {
-              const t = new Date().toLocaleDateString("es-AR", { month: "long", year: "numeric" });
-              return t.charAt(0).toUpperCase() + t.slice(1);
-            })()}{" "}
+            {tituloMesAR()}{" "}
             · recibos internos, no fiscales.
           </p>
         </div>
@@ -1198,13 +1196,13 @@ export function CobrosPanel({
                   {
                     key: "VENCIDOS",
                     label: "Vencidos",
-                    count: cobros.filter((c) => c.estado === "VENCIDO" || (Boolean(c.fechaVencimiento) && c.fechaVencimiento < hoyIso && c.estado !== "PAGADO")).length,
+                    count: cobros.filter((c) => esCobroVencido(c, hoyIso)).length,
                     testId: "filtro-vencidos-btn",
                   },
                   {
                     key: "PENDIENTES",
                     label: "Por vencer",
-                    count: cobros.filter((c) => c.estado === "PENDIENTE").length,
+                    count: cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length,
                     testId: "filtro-pendientes-btn",
                   },
                   {
@@ -1516,7 +1514,7 @@ export function CobrosPanel({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Fecha y Hora:</span>
                 <span className="tabular-nums">
-                  {new Date(comprobanteActivo.fechaPago).toLocaleString("es-AR")}
+                  {fechaHoraAR(comprobanteActivo.fechaPago)}
                 </span>
               </div>
               <div className="flex justify-between">

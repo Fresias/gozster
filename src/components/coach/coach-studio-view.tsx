@@ -374,8 +374,13 @@ export function CoachStudioView({
   }, [estadoAlumnoPorId]);
 
   const esCuotaVencida = React.useCallback((alumno: Perfil): boolean => {
+    // Solo deuda real: nunca SIN_CONTRATACION ("Sin plan") ni EN_PAUSA.
+    if (estadoAlumnoPorId) {
+      const estado = estadoAlumnoPorId.get(alumno.id)?.estado;
+      return estado === "PENDIENTE" || estado === "VENCIDA";
+    }
     return !esCuotaAlDia(alumno);
-  }, [esCuotaAlDia]);
+  }, [esCuotaAlDia, estadoAlumnoPorId]);
   const router = useRouter();
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);

@@ -3131,6 +3131,10 @@ export function StudentDetail({
               {puedeVerFinanzas ? (
                 sinPlanComercialReal ? (
                   <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>
+                ) : !estadoPagoInfo.pago && estadoPagoInfo.estado === "VENCIDO" ? (
+                  <Badge variant="destructive" data-testid="badge-pago-vencido">Cuota vencida</Badge>
+                ) : !estadoPagoInfo.pago && estadoPagoInfo.estado === "PENDIENTE" ? (
+                  <Badge variant="warning" data-testid="badge-pago-pendiente">Pago pendiente</Badge>
                 ) : (
                   getPaymentBadge(alumno.estado_membresia)
                 )

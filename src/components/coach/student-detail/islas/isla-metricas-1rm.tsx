@@ -17,6 +17,66 @@ import {
   type ProgresionEjercicio,
 } from "@/lib/progresion";
 
+/**
+ * Agrupa por ejercicio real (ejercicio_id o nombre) las series del historial.
+ * Nunca inventa ejercicios ausentes. Devuelve hasta `max` ejercicios.
+ */
+export function agruparProgresionReal(
+  historialCargas: HistoricalLoadEntry[] | undefined,
+  max = 6,
+): ProgresionEjercicio[] {
+  if (!Array.isArray(historialCargas)) return [];
+  const asc = [...historialCargas].sort(
+    (a, b) =>
+      new Date(a.sesion?.fecha || (a as any).fecha || 0).getTime() -
+      new Date(b.sesion?.fecha || (b as any).fecha || 0).getTime(),
+  );
+  const grupos = new Map<
+    string,
+    { nombre: string; series: { peso_kg: number; reps_hechas: number }[] }
+  >();
+  for (const entry of asc) {
+    if (!Array.isArray(entry.series)) continue;
+    for (const s of entry.series) {
+      const nombre = String(s.ejercicioNombre || (s as any).ejercicio_nombre || "").trim();
+      const clave = String((s as any).ejercicio_id ?? "") || nombre.toLowerCase();
+      if (!clave || !nombre) continue;
+      const peso = s.peso_kg ?? (s as any).peso ?? 0;
+      const reps = s.reps_hechas ?? (s as any).reps ?? 1;
+      if (!(peso > 0)) continue;
+      const g = grupos.get(clave) ?? { nombre, series: [] };
+      g.series.push({ peso_kg: peso, reps_hechas: reps });
+      grupos.set(clave, g);
+    }
+  }
+  return [...grupos.values()]
+    .sort((a, b) => b.series.length - a.series.length)
+    .slice(0, max)
+    .map(({ nombre, series }) => {
+      const primera = series[0]!;
+      const ultima = series[series.length - 1]!;
+      const ganancia = Math.round((ultima.peso_kg - primera.peso_kg) * 10) / 10;
+      const cambioPct =
+        primera.peso_kg > 0
+          ? Math.round(((ultima.peso_kg - primera.peso_kg) / primera.peso_kg) * 100)
+          : 0;
+      return {
+        nombre,
+        ejercicioNombre: nombre,
+        inicioKg: primera.peso_kg,
+        inicioReps: primera.reps_hechas,
+        inicio1RM: estimar1RM(primera.peso_kg, primera.reps_hechas, "epley"),
+        actualKg: ultima.peso_kg,
+        actualReps: ultima.reps_hechas,
+        actual1RM: estimar1RM(ultima.peso_kg, ultima.reps_hechas, "epley"),
+        gananciaKg: ganancia,
+        cambioPct,
+        tendencia: ganancia > 0 ? "sube" : ganancia < 0 ? "baja" : "mantiene",
+        enProgresion: ganancia > 0,
+      } as ProgresionEjercicio;
+    });
+}
+
 export interface IslaMetricas1RMProps {
   historialCargas?: HistoricalLoadEntry[];
   pesoCorporalActual?: number | null;
@@ -236,69 +296,8 @@ export function IslaMetricas1RM({
       }
     }
 
-    // Fallbacks si no hay microciclos dispersos suficientes (> 7 días) o registros vacíos
-    const targetNames = [
-      "Press de Banca Plano",
-      "Sentadilla Trasera",
-      "Peso Muerto Convencional",
-      "Press Militar de Pie",
-    ];
-
-    const ascEntries = Array.isArray(historialCargas)
-      ? [...historialCargas].sort(
-          (a, b) =>
-            new Date(a.sesion?.fecha || (a as any).fecha || 0).getTime() -
-            new Date(b.sesion?.fecha || (b as any).fecha || 0).getTime()
-        )
-      : [];
-
-    const list: Array<ProgresionEjercicio | null> = targetNames.map((target) => {
-      const seriesList: { fecha: string; peso_kg: number; reps_hechas: number }[] = [];
-      ascEntries.forEach((entry) => {
-        if (Array.isArray(entry.series)) {
-          entry.series.forEach((s) => {
-            const nombreSerie = s.ejercicioNombre || (s as any).ejercicio_nombre || "";
-            if (
-              nombreSerie.toLowerCase().includes(target.toLowerCase().split(" ")[0]!) ||
-              target.toLowerCase().includes(nombreSerie.toLowerCase())
-            ) {
-              seriesList.push({
-                fecha: entry.sesion?.fecha || (entry as any).fecha || "",
-                peso_kg: s.peso_kg ?? (s as any).peso ?? 0,
-                reps_hechas: s.reps_hechas ?? (s as any).reps ?? 1,
-              });
-            }
-          });
-        }
-      });
-
-      if (seriesList.length === 0) return null;
-
-      const primera = seriesList[0]!;
-      const ultima = seriesList[seriesList.length - 1]!;
-      const ganancia = Math.round((ultima.peso_kg - primera.peso_kg) * 10) / 10;
-      const progreso =
-        primera.peso_kg > 0
-          ? Math.round(((ultima.peso_kg - primera.peso_kg) / primera.peso_kg) * 100)
-          : 0;
-
-      return {
-        nombre: target.replace(" Convencional", "").replace(" de Pie", ""),
-        ejercicioNombre: target,
-        inicioKg: primera.peso_kg,
-        inicioReps: primera.reps_hechas,
-        inicio1RM: estimar1RM(primera.peso_kg, primera.reps_hechas, "epley"),
-        actualKg: ultima.peso_kg,
-        actualReps: ultima.reps_hechas,
-        actual1RM: estimar1RM(ultima.peso_kg, ultima.reps_hechas, "epley"),
-        gananciaKg: ganancia,
-        cambioPct: progreso,
-        tendencia: ganancia > 0 ? "sube" : ganancia < 0 ? "baja" : "mantiene",
-        enProgresion: ganancia > 0,
-      };
-    });
-
-    const conDatos = list.filter((e): e is ProgresionEjercicio => e !== null);
+    // Fallback: agrupa solo los ejercicios realmente presentes en el historial.
+    const conDatos = agruparProgresionReal(historialCargas);
     const enProg = conDatos.filter((e) => e.enProgresion).length;
     return {
       ejerciciosClave: conDatos,
