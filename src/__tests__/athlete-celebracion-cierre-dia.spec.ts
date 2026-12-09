@@ -6,6 +6,7 @@ import * as path from "path";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { CierreDiaModal, type RecordSesionItem } from "@/components/athlete/cierre-dia-modal";
+import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (GOZS-174 / GH #180)", () => {
   const ejercicioActivoPath = path.resolve(__dirname, "../components/athlete/ejercicio-activo.tsx");
@@ -257,6 +258,35 @@ describe("Athlete App: Pantalla de Celebración y Estímulo de Cierre de Día (G
 
       // Regresa a la pantalla de inicio del atleta (/athlete)
       expect(useAthleteStore.getState().diaActivoId).toBeNull();
+    });
+
+    it("GIVEN una sesión recién completada WHEN el atleta pulsa 'Volver al inicio' THEN queda en /athlete: se muestra el toast pero no se pide navegar a /athlete/historial (GOZS-1097 · C5)", () => {
+      useAthleteStore.setState({ diaActivoId: "00000000-0000-4000-8000-000000000011" });
+      const ui = render(
+        React.createElement(CierreDiaModal, {
+          isOpen: true,
+          onClose: () => {},
+          onVolverInicio: () => {
+            useAthleteStore.getState().volverAlInicio();
+            useAthleteStore.getState().setToastSesion({
+              mensaje: "Sesión guardada en tu historial",
+              tipo: "ok",
+              irAHistorial: true,
+            });
+          },
+          tonelajeKg: 14250,
+          seriesCompletadas: 26,
+          totalSeries: 26,
+        }),
+      );
+
+      fireEvent.click(ui.getByTestId("cierre-dia-volver-athlete-btn"));
+
+      const state = useAthleteStore.getState();
+      expect(state.diaActivoId).toBeNull();
+      expect(state.toastSesion?.mensaje).toBe("Sesión guardada en tu historial");
+      // AthleteSessionNavigator solo hace router.push("/athlete/historial") si irAHistorial es true.
+      expect(state.toastSesion?.irAHistorial).toBe(false);
     });
   });
 });

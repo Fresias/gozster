@@ -922,4 +922,111 @@ describe("Athlete v7 · FE-03 Inicio y sus estados", () => {
     expect(htmlLibre).toContain("Pase libre");
     expect(htmlLibre).not.toContain("clases esta semana");
   });
+
+  describe("GOZS-1097 · C6: 'Hacer otro día' solo con más de 1 día", () => {
+    it("GIVEN un plan con 1 único día WHEN se renderiza /athlete THEN no aparece 'Hacer otro día'", () => {
+      useAthleteStore.setState({
+        planAlumno: {
+          ...PLAN_BASE,
+          dias: [PLAN_BASE.dias[0]!],
+          ejerciciosEnRutina: PLAN_BASE.ejerciciosEnRutina.filter((er) => er.dia_id === "d1"),
+        },
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain("Empezar Día 1");
+      expect(html).not.toContain('data-testid="hacer-otro-dia-btn"');
+      expect(html).not.toContain("Hacer otro día");
+    });
+
+    it("GIVEN un plan con 2 o más días THEN 'Hacer otro día' sigue disponible", () => {
+      useAthleteStore.setState({
+        planAlumno: { ...PLAN_BASE, dias: PLAN_BASE.dias.slice(0, 2) },
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="hacer-otro-dia-btn"');
+      expect(html).toContain("Hacer otro día");
+    });
+  });
+
+  describe("GOZS-1097 · C4: inicio honesto sin rutina asignada", () => {
+    const SIN_RUTINA: LiveSupabaseDataset = {
+      ...PLAN_BASE,
+      planes: [],
+      dias: [],
+      ejerciciosEnRutina: [],
+    };
+    const FUNCIONAL = {
+      id: "cont-f",
+      alumno_id: "al-1",
+      plan_membresia_id: "pm-f",
+      actividad: "FUNCIONAL",
+      tipo_servicio: "PRESENCIAL",
+      estado: "ACTIVA",
+      fecha_inicio: "2026-11-01",
+      fecha_fin: "2026-12-31",
+    } as any;
+    const RUTINAS = {
+      ...FUNCIONAL,
+      id: "cont-r",
+      plan_membresia_id: null,
+      actividad: "RUTINAS",
+      tipo_servicio: "ASESORIA_ONLINE",
+    } as any;
+
+    it("GIVEN alumno con Funcional + Rutinas Online sin rutina asignada WHEN entra al inicio THEN explica que su entrenador está preparando la rutina, además de TUS CLASES", () => {
+      useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+      useClasesStore.setState({
+        testAhora: "2026-11-20T12:00:00-03:00",
+        membresia: FUNCIONAL,
+        contratacionesAlumno: [FUNCIONAL, RUTINAS],
+        actividadesHabilitadas: ["FUNCIONAL"],
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-clases"');
+      expect(html).toContain('data-testid="inicio-rutina-en-preparacion"');
+      expect(html).toContain("Tu entrenador está preparando tu rutina");
+      expect(html).toContain("Todavía no tenés una rutina asignada");
+      // La tarjeta va antes de "Sin reserva próxima": es lo primero que lee el alumno.
+      expect(html.indexOf("inicio-rutina-en-preparacion")).toBeLessThan(
+        html.indexOf("Sin reserva próxima"),
+      );
+    });
+
+    it("también reconoce Rutinas Online desde alumno_actividades", () => {
+      useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+      useClasesStore.setState({
+        testAhora: "2026-11-20T12:00:00-03:00",
+        membresia: FUNCIONAL,
+        contratacionesAlumno: [FUNCIONAL],
+        actividadesAlumno: [
+          { alumno_id: "al-1", actividad: "FUNCIONAL" },
+          { alumno_id: "al-1", actividad: "RUTINAS" },
+        ] as any,
+        actividadesHabilitadas: ["FUNCIONAL"],
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-rutina-en-preparacion"');
+    });
+
+    it("GIVEN alumno solo de clases (sin Rutinas Online) THEN no le promete una rutina", () => {
+      useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+      useClasesStore.setState({
+        testAhora: "2026-11-20T12:00:00-03:00",
+        membresia: FUNCIONAL,
+        contratacionesAlumno: [FUNCIONAL],
+        actividadesHabilitadas: ["FUNCIONAL"],
+      });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-clases"');
+      expect(html).not.toContain('data-testid="inicio-rutina-en-preparacion"');
+    });
+
+    it("GIVEN alumno sin clases ni rutina THEN el estado vacío explica que su entrenador está preparando la rutina", () => {
+      useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+      const html = renderToStaticMarkup(<InicioMisDias />);
+      expect(html).toContain('data-testid="inicio-sin-plan"');
+      expect(html).toContain('data-testid="inicio-sin-plan-explicacion"');
+      expect(html).toContain("Tu entrenador está preparando tu rutina");
+    });
+  });
 });

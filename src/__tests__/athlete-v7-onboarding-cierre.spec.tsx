@@ -7,9 +7,10 @@ import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { supabase } from "@/lib/supabase/client";
 import * as alumnosService from "@/services/alumnos-service";
 
+const routerPush = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => "/athlete/historial",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
 vi.mock("@/lib/supabase/browser", () => ({
@@ -64,6 +65,9 @@ vi.mock("@/store/use-chat-store", async (importOriginal) => {
 });
 
 import { AthleteShell } from "@/components/athlete/athlete-shell";
+import { AthleteSessionNavigator } from "@/components/athlete/athlete-session-navigator";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
+import { useChatStore } from "@/store/use-chat-store";
 import { CierreDiaModal } from "@/components/athlete/cierre-dia-modal";
 import { OnboardingAlumno } from "@/components/athlete/onboarding-alumno";
 import { useAthleteStore } from "@/store/use-athlete-store";
@@ -170,7 +174,7 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
       fireEvent.click(getByRole("button", { name: "Empezar" }));
       fireEvent.click(getByRole("button", { name: "Continuar" }));
       fireEvent.click(getByRole("button", { name: /Continuar con/i }));
-      fireEvent.click(getByRole("button", { name: "Listo, ver mis días" }));
+      fireEvent.click(getByRole("button", { name: "Listo, ir al inicio" }));
 
       await vi.waitFor(() => {
         expect(rpc).toHaveBeenCalledWith("completar_onboarding_alumno");
@@ -246,6 +250,103 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
         "utf8",
       );
       expect(shellCode).toContain("sincronizarOnboardingPendiente");
+    });
+
+    describe("GOZS-1097 · C4: onboarding honesto y Paso 2 precargado", () => {
+      const ALUMNO_ALTA = {
+        id: "11111111-1111-4111-8111-111111111109",
+        email: "gabriel@gozster.test",
+        nombre_completo: "Gabriel Sanchez",
+        rol: "ALUMNO",
+        estado_membresia: "ACTIVA",
+        profesor_asignado_id: null,
+        fecha_baja: null,
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-11-01T00:00:00Z",
+        onboarding_completado: false,
+        peso_corporal_kg: 75,
+        sexo: "M",
+      } as any;
+      const SIN_RUTINA = {
+        alumnos: [ALUMNO_ALTA],
+        planes: [],
+        dias: [],
+        ejerciciosEnRutina: [],
+        ejercicios: [],
+      };
+      const CON_RUTINA = {
+        ...SIN_RUTINA,
+        planes: [{ id: "plan-1", alumno_id: ALUMNO_ALTA.id, estado: "ACTIVO" } as any],
+        dias: [
+          { id: "d1", plan_id: "plan-1", orden: 1, nombre: "DÍA 1" } as any,
+          { id: "d2", plan_id: "plan-1", orden: 2, nombre: "DÍA 2" } as any,
+        ],
+      };
+
+      it("GIVEN alumno recién dado de alta con Peso 75 y sin rutina WHEN recorre el onboarding THEN Paso 1 no promete 'Tu plan ya está listo' y Paso 2 precarga 75", () => {
+        useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+        const ui = render(<OnboardingAlumno />);
+
+        const paso1 = ui.container.textContent ?? "";
+        expect(paso1).toContain("Hola, Gabriel.");
+        expect(paso1).not.toContain("Tu plan ya está listo");
+        expect(paso1).not.toContain("te armó");
+        expect(ui.getByTestId("onboarding-bienvenida-texto").textContent).toContain(
+          "Tu coach está preparando tu rutina.",
+        );
+
+        fireEvent.click(ui.getByRole("button", { name: "Empezar" }));
+        expect((ui.getByTestId("onboarding-peso") as HTMLInputElement).value).toBe("75");
+        expect((ui.getByTestId("onboarding-sexo") as HTMLSelectElement).value).toBe("M");
+      });
+
+      it("con nombreCoach y sin rutina dice que el coach la está preparando (no que ya la armó)", () => {
+        useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+        const ui = render(<OnboardingAlumno nombreCoach="Martín" />);
+        const texto = ui.getByTestId("onboarding-bienvenida-texto").textContent ?? "";
+        expect(texto).toContain("Tu coach Martín está preparando tu rutina.");
+        expect(texto).not.toContain("te armó");
+      });
+
+      it("GIVEN alumno con rutina asignada THEN Paso 1 mantiene 'Tu plan ya está listo' y el cierre 'Listo, ver mis días'", () => {
+        useAthleteStore.setState({ planAlumno: CON_RUTINA });
+        const ui = render(<OnboardingAlumno />);
+        expect(ui.container.textContent).toContain("Tu plan ya está listo.");
+        expect(ui.container.textContent).toContain("Tu coach te armó tu plan.");
+        fireEvent.click(ui.getByRole("button", { name: "Empezar" }));
+        fireEvent.click(ui.getByRole("button", { name: "Continuar" }));
+        fireEvent.click(ui.getByRole("button", { name: /Continuar con/i }));
+        expect(ui.getByRole("button", { name: "Listo, ver mis días" })).toBeTruthy();
+      });
+
+      it("precarga solo lo que cargó el coach: sin sexo ni peso, Paso 2 queda vacío", () => {
+        useAthleteStore.setState({
+          planAlumno: {
+            ...SIN_RUTINA,
+            alumnos: [{ ...ALUMNO_ALTA, peso_corporal_kg: null, sexo: null }],
+          },
+        });
+        const ui = render(<OnboardingAlumno />);
+        fireEvent.click(ui.getByRole("button", { name: "Empezar" }));
+        expect((ui.getByTestId("onboarding-peso") as HTMLInputElement).value).toBe("");
+        expect((ui.getByTestId("onboarding-sexo") as HTMLSelectElement).value).toBe("");
+      });
+
+      it("Continuar con los valores precargados sin cambios no reescribe perfiles; si el alumno corrige el peso, se guarda solo el peso", async () => {
+        const from = vi.spyOn(supabase, "from");
+        useAthleteStore.setState({ planAlumno: SIN_RUTINA });
+        const ui = render(<OnboardingAlumno />);
+        fireEvent.click(ui.getByRole("button", { name: "Empezar" }));
+        fireEvent.click(ui.getByRole("button", { name: "Continuar" }));
+        await Promise.resolve();
+        await new Promise((r) => setTimeout(r, 0));
+        expect(from).not.toHaveBeenCalledWith("perfiles");
+
+        fireEvent.click(ui.getByRole("button", { name: "Paso anterior" }));
+        fireEvent.change(ui.getByTestId("onboarding-peso"), { target: { value: "76.5" } });
+        fireEvent.click(ui.getByRole("button", { name: "Continuar" }));
+        await vi.waitFor(() => expect(from).toHaveBeenCalledWith("perfiles"));
+      });
     });
   });
 
@@ -482,6 +583,186 @@ describe("Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () => {
       expect(html).not.toContain("60.1667");
       expect(html).toContain("14 reps");
       expect(html).not.toContain("0 kg × 14");
+    });
+  });
+
+  describe("GOZS-1097 · C5: 'Volver al inicio' queda en /athlete", () => {
+    beforeEach(() => {
+      routerPush.mockClear();
+    });
+
+    it("GIVEN una sesión recién completada WHEN el atleta pulsa 'Volver al inicio' THEN no navega a /athlete/historial y el toast se mantiene", () => {
+      // Mismo callback que rutina-del-dia / ejercicio-activo: vuelve al inicio y pide toast con irAHistorial.
+      const onVolverInicio = vi.fn(() => {
+        useAthleteStore.getState().volverAlInicio();
+        useAthleteStore.getState().setToastSesion({
+          mensaje: "Sesión guardada en tu historial",
+          tipo: "ok",
+          irAHistorial: true,
+        });
+      });
+      useAthleteStore.setState({ diaActivoId: "d1", cierreAbierto: true });
+
+      const ui = render(
+        <>
+          <AthleteSessionNavigator />
+          <CierreDiaModal
+            isOpen={true}
+            onClose={() => {}}
+            onVolverInicio={onVolverInicio}
+            tonelajeKg={1000}
+            seriesCompletadas={10}
+            totalSeries={10}
+          />
+        </>,
+      );
+      fireEvent.click(ui.getByTestId("cierre-dia-volver-athlete-btn"));
+
+      expect(onVolverInicio).toHaveBeenCalledTimes(1);
+      expect(routerPush).not.toHaveBeenCalledWith("/athlete/historial");
+      const state = useAthleteStore.getState();
+      expect(state.diaActivoId).toBeNull();
+      expect(state.toastSesion?.mensaje).toBe("Sesión guardada en tu historial");
+      expect(state.toastSesion?.irAHistorial).toBe(false);
+    });
+
+    it("sin onVolverInicio, 'Volver al inicio' cierra el modal", () => {
+      const onClose = vi.fn();
+      const ui = render(
+        <CierreDiaModal isOpen={true} onClose={onClose} tonelajeKg={0} seriesCompletadas={0} totalSeries={0} />,
+      );
+      fireEvent.click(ui.getByTestId("cierre-dia-volver-athlete-btn"));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("GOZS-1097 · C5: botón Atrás cierra Configuración / Chat sin abandonar /athlete", () => {
+    function Overlay({ abierto, cerrar }: { abierto: boolean; cerrar: () => void }) {
+      useCerrarConAtras(abierto, cerrar);
+      return abierto ? <div role="dialog" data-testid="overlay" /> : null;
+    }
+    function Host({ onCerrar }: { onCerrar?: () => void }) {
+      const [abierto, setAbierto] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setAbierto(true)}>
+            abrir
+          </button>
+          <button type="button" onClick={() => setAbierto(false)}>
+            cerrar con X
+          </button>
+          <Overlay
+            abierto={abierto}
+            cerrar={() => {
+              onCerrar?.();
+              setAbierto(false);
+            }}
+          />
+        </>
+      );
+    }
+
+    // Entorno `node`: historial mínimo con la semántica del navegador (back() asíncrono + popstate).
+    function crearVentanaFalsa() {
+      const ventana = new EventTarget() as EventTarget & Record<string, unknown>;
+      const entradas: { state: unknown; url: string }[] = [{ state: null, url: "/athlete" }];
+      let indice = 0;
+      const history = {
+        get length() {
+          return entradas.length;
+        },
+        get state() {
+          return entradas[indice]!.state;
+        },
+        pushState(state: unknown, _t: string, url?: string) {
+          entradas.splice(indice + 1);
+          entradas.push({ state, url: url ?? entradas[indice]!.url });
+          indice += 1;
+        },
+        replaceState(state: unknown, _t: string, url?: string) {
+          entradas[indice] = { state, url: url ?? entradas[indice]!.url };
+        },
+        back() {
+          setTimeout(() => {
+            if (indice === 0) return;
+            indice -= 1;
+            ventana.dispatchEvent(new Event("popstate"));
+          }, 0);
+        },
+      };
+      Object.assign(ventana, {
+        history,
+        location: {
+          get pathname() {
+            return entradas[indice]!.url;
+          },
+        },
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      });
+      return ventana as unknown as Window;
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal("window", crearVentanaFalsa());
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("GIVEN el overlay abierto en /athlete WHEN el atleta pulsa Atrás THEN se cierra y sigue en /athlete", async () => {
+      const onCerrar = vi.fn();
+      const ui = render(<Host onCerrar={onCerrar} />);
+      const largoInicial = window.history.length;
+
+      fireEvent.click(ui.getByText("abrir"));
+      expect(ui.getByTestId("overlay")).toBeTruthy();
+      expect(window.history.length).toBe(largoInicial + 1);
+
+      window.history.back();
+      await vi.waitFor(() => expect(onCerrar).toHaveBeenCalledTimes(1));
+      expect(ui.queryByTestId("overlay")).toBeNull();
+      expect(window.location.pathname).toBe("/athlete");
+    });
+
+    it("cerrar con la X retira la entrada de historial: el siguiente Atrás no queda muerto ni reabre", async () => {
+      const onCerrar = vi.fn();
+      const ui = render(<Host onCerrar={onCerrar} />);
+      fireEvent.click(ui.getByText("abrir"));
+      const marca = (window.history.state as Record<string, unknown> | null)?.__gozsOverlay;
+      expect(marca).toBeTruthy();
+
+      fireEvent.click(ui.getByText("cerrar con X"));
+      expect(ui.queryByTestId("overlay")).toBeNull();
+      await vi.waitFor(() =>
+        expect((window.history.state as Record<string, unknown> | null)?.__gozsOverlay).toBeUndefined(),
+      );
+      expect(onCerrar).not.toHaveBeenCalled();
+      expect(window.location.pathname).toBe("/athlete");
+    });
+
+    it("Configuración (rutina-del-dia) y el chat (athlete-chat) usan useCerrarConAtras", () => {
+      const rutina = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx"),
+        "utf8",
+      );
+      const chat = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/athlete-chat.tsx"),
+        "utf8",
+      );
+      expect(rutina).toContain("useCerrarConAtras(isSettingsOpen, closeSettings)");
+      expect(chat).toContain("useCerrarConAtras(isOpen, cerrarChat)");
+    });
+
+    it("el drawer del chat no se persiste abierto: al volver a /athlete no tapa el Inicio", () => {
+      const partialize = useChatStore.persist.getOptions().partialize!;
+      const persistido = partialize({ ...useChatStore.getState(), isAthleteChatOpen: true }) as Record<
+        string,
+        unknown
+      >;
+      expect(persistido).not.toHaveProperty("isAthleteChatOpen");
+      expect(persistido).not.toHaveProperty("chatSyncError");
     });
   });
 

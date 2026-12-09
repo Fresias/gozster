@@ -139,6 +139,10 @@ export function CierreDiaModal({
     } else {
       onClose();
     }
+    // "Volver al inicio" deja al atleta en /athlete (GOZS-1097 · C5): el toast "Sesión guardada
+    // en tu historial" se muestra, pero se anula la redirección automática a /athlete/historial
+    // que dispara `irAHistorial` en AthleteSessionNavigator.
+    useAthleteStore.getState().consumirNavegacionHistorialToast();
   };
 
   return (

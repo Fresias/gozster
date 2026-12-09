@@ -445,7 +445,7 @@ export const RECETAS_SESION: Record<string, RecetaRunner> = {
   "toast-sesion": async (page, tema) => {
     await RECETAS_SESION.cierre!(page, tema);
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("toast-sesion")).toBeVisible();
   },
 };

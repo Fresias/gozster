@@ -115,7 +115,7 @@ test.describe("@mobile Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () =
     expect(rpcCall?.body?.p_nombre).toBe("Lu");
   });
 
-  test("cierre muestra pantalla oscura sin ranking y al volver al inicio navega a Historial con toast-sesion", async ({
+  test("cierre muestra pantalla oscura sin ranking y 'Volver al inicio' queda en /athlete con toast-sesion (GOZS-1097)", async ({
     page,
   }) => {
     await page.request.put(`${STUB_URL}/__e2e/fixtures`, { data: FIXTURE_BASE });
@@ -175,7 +175,9 @@ test.describe("@mobile Athlete v7 · FE-11 Onboarding de 4 pasos y cierre", () =
     );
 
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
-    await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("toast-sesion")).toContainText("Sesión guardada en tu historial");
+    expect(new URL(page.url()).pathname).toBe("/athlete");
+    await expect(page.getByTestId("historial-sesiones-container")).toHaveCount(0);
   });
 });

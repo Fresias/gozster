@@ -99,9 +99,7 @@ async function entrenarDia1YVolver(page: Page) {
   await expect(page.getByTestId("cierre-dia-estado-chip")).toHaveAttribute("data-estado", "lista", { timeout: 10_000 });
   await page.getByTestId("cierre-dia-volver-athlete-btn").click();
   await expect(page.getByTestId("cierre-dia-modal")).toHaveCount(0);
-  // La app navega sola a Historial tras guardar: volver a Inicio por la barra inferior.
-  await page.waitForURL(/\/athlete\/historial/, { timeout: 15_000 });
-  await page.getByTestId("nav-inferior").locator('a[href="/athlete"]').dispatchEvent("click"); // el overlay de Next dev intercepta el puntero
+  // "Volver al inicio" deja al atleta en /athlete (GOZS-1097).
   await expect(page.getByTestId("heroe-te-toca-hoy")).toBeVisible({ timeout: 15_000 });
 }
 

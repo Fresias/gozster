@@ -820,6 +820,26 @@ export function InicioMisDias() {
     </section>
   ) : null;
 
+  // GOZS-1097 · C4: alumno con "Rutinas Online" contratada pero todavía sin rutina asignada.
+  const tieneRutinaContratada =
+    actividadesAlumno.some((a) => a.actividad === "RUTINAS") ||
+    contratacionesAlumno.some(
+      (c) =>
+        c.estado !== "VENCIDA" && (c.actividad === "RUTINAS" || c.tipo_servicio === "ASESORIA_ONLINE"),
+    );
+
+  const tarjetaRutinaEnPreparacion = (
+    <section className="a-card a-state" role="status" data-testid="inicio-rutina-en-preparacion">
+      <span className="a-ic">
+        <ClipboardList width={24} height={24} className="a-i" />
+      </span>
+      <h2 className="a-t-title">Tu entrenador está preparando tu rutina</h2>
+      <p className="a-t-sec">
+        Todavía no tenés una rutina asignada. Cuando tu coach te la asigne, la vas a ver acá.
+      </p>
+    </section>
+  );
+
   const toastBanner = toastState ? (
     <div
       role="status"
@@ -908,6 +928,7 @@ export function InicioMisDias() {
               <IndicadorRachaSemanas semanas={rachaClases} diamantes={diamantesRacha} />
             )}
           </div>
+          {tieneRutinaContratada && tarjetaRutinaEnPreparacion}
           {bannerMensajeNoLeido}
           {tarjetaRecordatorioPeso}
           {tarjetaFeedbackPostClase}
@@ -973,8 +994,9 @@ export function InicioMisDias() {
             <ClipboardList width={24} height={24} className="a-i" />
           </span>
           <h2 className="a-t-title">Todavía no tenés un plan</h2>
-          <p className="a-t-sec">
-            Tu coach te lo va a asignar pronto. Mientras, podés escribirle.
+          <p className="a-t-sec" data-testid="inicio-sin-plan-explicacion">
+            Tu entrenador está preparando tu rutina. Cuando te la asigne, la vas a ver acá.
+            Mientras, podés escribirle.
           </p>
           <button
             type="button"
@@ -1087,15 +1109,18 @@ export function InicioMisDias() {
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleOpenOtherDay()}
-            className="a-btn a-hero-ghost"
-            data-testid="hacer-otro-dia-btn"
-          >
-            <ArrowRightLeft width={16} height={16} className="a-i" />
-            <span>Hacer otro día</span>
-          </button>
+          {/* GOZS-1097 · C6: con un plan de 1 solo día no hay otro día para elegir. */}
+          {diasItems.length > 1 && (
+            <button
+              type="button"
+              onClick={() => handleOpenOtherDay()}
+              className="a-btn a-hero-ghost"
+              data-testid="hacer-otro-dia-btn"
+            >
+              <ArrowRightLeft width={16} height={16} className="a-i" />
+              <span>Hacer otro día</span>
+            </button>
+          )}
         </section>
       )}
 

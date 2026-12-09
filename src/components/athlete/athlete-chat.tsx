@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check, X } from "@/components/athlete/icons";
 import { useChatStore } from "@/store/use-chat-store";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { getStorageUser } from "@/lib/user-storage";
 import { createClient } from "@/lib/supabase/browser";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -101,6 +102,9 @@ export function AthleteChat({
     chatSyncError,
     syncWithSupabase,
   } = useChatStore();
+
+  const cerrarChat = React.useCallback(() => setAthleteChatOpen(false), [setAthleteChatOpen]);
+  useCerrarConAtras(isOpen, cerrarChat);
 
   const conversation = effectiveAthleteId
     ? getConversation(effectiveAthleteId, effectiveAthleteName)

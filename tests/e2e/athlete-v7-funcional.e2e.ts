@@ -927,8 +927,10 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await expect(cardCierre).toBeVisible();
     const estCierre = await estilo(cardCierre);
 
-    // Volver -> Historial -> chip PR
+    // Volver -> Inicio (GOZS-1097) -> Historial por la barra inferior -> chip PR
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("nav-inferior").locator('a[href="/athlete/historial"]').click();
     await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 15_000 });
     const chipHist = page.getByTestId("chip-pr").first();
     await expect(chipHist).toBeVisible();
