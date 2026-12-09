@@ -117,7 +117,8 @@ describe("QA #113: reservas de clases (PGlite)", () => {
       for (const fn of r.rows) {
         expect(fn.args).toEqual(FIRMAS[fn.proname]);
         expect(fn.args.some((a) => /alumno|usuario|user|perfil/i.test(a))).toBe(false);
-        expect(fn.secdef).toBe(true);
+        // GOZS-1369: cancelar_clase es INVOKER; delega en cancelar_clase_con_aviso (DEFINER, valida al profesor).
+        expect(fn.secdef).toBe(fn.proname !== "cancelar_clase");
         expect(fn.config).toContain("search_path=public");
       }
     });
