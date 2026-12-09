@@ -27,6 +27,9 @@ export function RetentionKpiCards({
     kpis !== undefined
       ? (kpis.cantActivas ?? kpis.alumnos_activos ?? metricas.cantActivas)
       : metricas.cantActivas;
+  // "Membresía vigente" = misma fuente que los alumnos al día de Inicio, cobros y directorio (v_estado_alumno vía RPC):
+  // no cuenta alumnos Sin plan, con cuota Vencida ni Pendiente de cobro.
+  const alDiaValor = kpis !== undefined ? (kpis.alumnosAlDia ?? kpis.alumnos_al_dia ?? null) : null;
 
   return (
     <div
@@ -45,7 +48,19 @@ export function RetentionKpiCards({
           >
             {cantActivasValor}
           </span>
-          <span className="text-[13px] text-muted-foreground">con membresía vigente</span>
+          <span className="text-[13px] text-muted-foreground">
+            {alDiaValor === null ? (
+              "en la cartera"
+            ) : (
+              <>
+                en la cartera ·{" "}
+                <span data-testid="kpi-membresia-vigente" className="tabular-nums font-medium text-foreground">
+                  {alDiaValor}
+                </span>{" "}
+                con membresía vigente
+              </>
+            )}
+          </span>
         </p>
       </div>
 

@@ -371,11 +371,11 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     await irACobrosEsperandoHidratacion(page);
     const cobrosKpis = page.getByTestId("cobros-kpis");
     const textoCobros = await cobrosKpis.innerText();
-    const alDiaCobros = Number(textoCobros.match(/(\d+)\s+alumnos al día/i)?.[1] ?? "NaN");
+    const alDiaCobros = Number(textoCobros.match(/(\d+)\s+alumnos? al día/i)?.[1] ?? "NaN");
 
-    // 4. Métricas (/studio/dashboard): KPI de atletas con membresía vigente (al día)
+    // 4. Métricas (/studio/dashboard): KPI de atletas con membresía vigente (al día, GOZS-1109 B-2)
     await page.goto("/studio/dashboard");
-    const kpiMetricasLoc = page.getByTestId("kpi-cant-activas");
+    const kpiMetricasLoc = page.getByTestId("kpi-membresia-vigente");
     await expect(kpiMetricasLoc).toBeVisible({ timeout: 60_000 });
     const alDiaMetricas = Number((await kpiMetricasLoc.innerText()).trim());
 

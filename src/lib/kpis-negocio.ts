@@ -93,6 +93,16 @@ export function rangoPeriodo(
   };
 }
 
+/** Mes corto del instante en hora argentina ("dic" el 04/12, también a las 23:59 ART). */
+export function etiquetaMesCortoAr(fecha: Date = new Date()): string {
+  return new Intl.DateTimeFormat("es-AR", {
+    month: "short",
+    timeZone: "America/Argentina/Buenos_Aires",
+  })
+    .format(fecha)
+    .replace(/\.$/, "");
+}
+
 /**
  * Valida si el rol tiene visibilidad de montos monetarios (solo ADMIN).
  */

@@ -95,6 +95,26 @@ export function claveDia(fecha: Date | string): string {
   return `${p.anio}-${String(p.mes).padStart(2, "0")}-${String(p.dia).padStart(2, "0")}`;
 }
 
+/**
+ * Días de calendario en hora argentina entre `fecha` y `ahora` (0 = hoy, 1 = ayer, negativo = futuro).
+ * Una fecha sin hora ("YYYY-MM-DD") se toma como día civil del gimnasio; un instante ISO se
+ * convierte a Buenos Aires antes de comparar. `null` si la fecha no es válida.
+ */
+export function diasCalendarioAr(fecha: string | Date | null | undefined, ahora: Date = new Date()): number | null {
+  if (!fecha) return null;
+  let clave: string;
+  if (typeof fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    clave = fecha;
+  } else {
+    const d = new Date(fecha);
+    if (Number.isNaN(d.getTime())) return null;
+    clave = claveDia(d);
+  }
+  const desde = Date.parse(`${clave}T00:00:00Z`);
+  const hasta = Date.parse(`${claveDia(ahora)}T00:00:00Z`);
+  return Math.round((hasta - desde) / 86_400_000);
+}
+
 export interface DiaSemana {
   clave: string;
   etiqueta: string;
