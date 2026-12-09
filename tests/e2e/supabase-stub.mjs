@@ -417,6 +417,17 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     }
   }
 
+  // GOZS-1256: la Agenda filtra reservas y clases_profesores por `clases.inicio` (clases!inner).
+  if ((tabla === "reservas" || tabla === "clases_profesores") && select.includes("clases!inner")) {
+    const clases = Array.isArray(fixtures.clases) ? fixtures.clases : [];
+    rows = rows
+      .map((r) => {
+        const c = clases.find((x) => x.id === r.clase_id) || null;
+        return { ...r, clases: c ? { inicio: c.inicio } : null };
+      })
+      .filter((r) => r.clases !== null);
+  }
+
   // Filtros
   for (const [key, value] of searchParams.entries()) {
     if (key === "select" || key === "order" || key === "limit" || key === "offset" || key === "on_conflict") {
@@ -632,6 +643,39 @@ http
         ts: new Date().toISOString(),
       });
 
+      // GOZS-1256: lista del chat del staff (último mensaje + no leídos) y estancados agregados.
+      if (rpcName === "listar_conversaciones_resumen") {
+        const convs = Array.isArray(fixtures.conversaciones) ? fixtures.conversaciones : [];
+        const mensajes = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
+        return send(
+          200,
+          convs.map((c) => {
+            const propios = mensajes
+              .filter((m) => m.conversacion_id === c.id)
+              .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+            const u = propios[propios.length - 1] || null;
+            return {
+              id: c.id,
+              alumno_id: c.alumno_id,
+              responsable_id: c.responsable_id ?? null,
+              estado: c.estado ?? "ABIERTA",
+              created_at: c.created_at,
+              updated_at: c.updated_at,
+              ultimo_mensaje_id: u?.id ?? null,
+              ultimo_remitente_id: u?.remitente_id ?? null,
+              ultimo_contenido: u?.contenido ?? null,
+              ultimo_leido: u ? Boolean(u.leido) : null,
+              ultimo_requiere_lectura_inicio: u ? Boolean(u.requiere_lectura_inicio) : null,
+              ultimo_created_at: u?.created_at ?? null,
+              no_leidos: propios.filter((m) => !m.leido && m.remitente_id === c.alumno_id).length,
+              total_mensajes: propios.length,
+            };
+          }),
+        );
+      }
+      if (rpcName === "obtener_alumnos_estancados") {
+        return send(200, Array.isArray(fixtures.alumnos_estancados) ? fixtures.alumnos_estancados : []);
+      }
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
         return send(200, fixtures.kpis_negocio);
       }

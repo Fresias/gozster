@@ -650,7 +650,7 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
         }
         if (table === "reservas") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: async () => ({
                 data: [
                   {
@@ -684,10 +684,14 @@ describe("GOZS-638: Agenda Online Real, recurrencia, des-cancelar, Listo unifica
             }),
           } as any;
         }
-        return { select: async () => ({ data: [], error: null }) } as any;
+        return { select: () => conRango(Promise.resolve({ data: [], error: null })) } as any;
       });
 
-      await useClasesStore.getState().cargarAgenda();
+      // GOZS-1256: la Agenda se pide acotada al rango visible (semana del 23/11).
+      await useClasesStore.getState().cargarAgenda({
+        desde: "2026-11-23T03:00:00.000Z",
+        hasta: "2026-11-30T03:00:00.000Z",
+      });
       const estado = useClasesStore.getState();
       expect(estado.clases).toHaveLength(1);
       expect(estado.clases[0]?.id).toBe(claseId);

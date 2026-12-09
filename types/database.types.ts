@@ -1203,6 +1203,11 @@ isOneToOne: false
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"listar_conversaciones_resumen":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "alumno_id": string,"created_at": string,"estado": string,"id": string,"no_leidos": number,"responsable_id": string,"total_mensajes": number,"ultimo_contenido": string,"ultimo_created_at": string,"ultimo_leido": boolean,"ultimo_mensaje_id": string,"ultimo_remitente_id": string,"ultimo_requiere_lectura_inicio": boolean,"updated_at": string
+            }[]
+                           },
 "listar_entrenadores_staff":
 { Args: Record<PropertyKey, never>; Returns: {
               "id": string,"nombre_completo": string
@@ -1225,6 +1230,11 @@ isOneToOne: false
       } },
 "marcar_mensajes_leidos":
 { Args: { "p_conversacion_id": string }; Returns: number
+                           },
+"obtener_alumnos_estancados":
+{ Args: { "p_ahora"?: string }; Returns: {
+              "alumno_id": string,"dias_sin_pr": number
+            }[]
                            },
 "obtener_kpis_negocio":
 { Args: { "p_desde": string,"p_hasta": string }; Returns: {

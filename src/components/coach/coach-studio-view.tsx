@@ -534,46 +534,35 @@ export function CoachStudioView({
   const { clasesHoy: clasesHoyInicio } = useClasesDeHoy({ isLiveMode: isLiveInicio });
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
 
-  // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
-  const cargarMolestias = React.useCallback(async () => {
-    if (!(store.isLiveDatabase || hasInitialData)) return;
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("v_dolor_activo")
-        .select("*")
-        .order("eva", { ascending: false });
-      if (data && !error) {
-        setMolestiasActivas(data as unknown as DolorActivo[]);
+  // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244).
+  // Depende de `isLiveInicio` (no de `store.isLiveDatabase`): con dataset SSR ya es true desde el
+  // primer render, y la hidratación del store (false → true) no vuelve a disparar la consulta (GOZS-1256).
+  const cargarMolestias = React.useCallback(
+    async (isActive: () => boolean = () => true) => {
+      if (!isLiveInicio) return;
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from("v_dolor_activo")
+          .select("*")
+          .order("eva", { ascending: false });
+        if (isActive() && data && !error) {
+          setMolestiasActivas(data as unknown as DolorActivo[]);
+        }
+      } catch {
+        // Error silencioso en modo live sin inventar datos demo
       }
-    } catch {
-      // Error silencioso en modo live sin inventar datos demo
-    }
-  }, [store.isLiveDatabase, hasInitialData]);
+    },
+    [isLiveInicio],
+  );
 
   React.useEffect(() => {
     let active = true;
-    if (store.isLiveDatabase || hasInitialData) {
-      async function fetchMolestiasInicial() {
-        try {
-          const supabase = createClient();
-          const { data, error } = await supabase
-            .from("v_dolor_activo")
-            .select("*")
-            .order("eva", { ascending: false });
-          if (active && data && !error) {
-            setMolestiasActivas(data as unknown as DolorActivo[]);
-          }
-        } catch {
-          // Error silencioso en modo live sin inventar datos demo
-        }
-      }
-      void fetchMolestiasInicial();
-    }
+    void cargarMolestias(() => active);
     return () => {
       active = false;
     };
-  }, [store.isLiveDatabase, hasInitialData]);
+  }, [cargarMolestias]);
 
   const handleDolorEstadoChange = React.useCallback(
     async (reporteId: string, nuevoEstado: EstadoDolor) => {
@@ -589,7 +578,7 @@ export function CoachStudioView({
     const rango = rangoPeriodo(tipoPeriodo);
     setIsKpisLoading(true);
     setKpisError(false);
-    if (store.isLiveDatabase || hasInitialData) {
+    if (isLiveInicio) {
       try {
         const supabase = createClient();
         const nuevosKpis = await obtenerKpisNegocio(supabase, {
@@ -611,7 +600,7 @@ export function CoachStudioView({
     }
     setKpis(crearKpisNegocioVacios(activeRole));
     setIsKpisLoading(false);
-  }, [tipoPeriodo, activeRole, store.isLiveDatabase, hasInitialData]);
+  }, [tipoPeriodo, activeRole, isLiveInicio]);
 
   React.useEffect(() => {
     actualizarKpis();

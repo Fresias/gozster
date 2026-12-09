@@ -13,6 +13,8 @@ import {
   ocupaCupo,
   resolverActividadesHabilitadas,
   semanaEnCurso,
+  MARGEN_SOLAPE_AGENDA_MS,
+  claseSolapaRango,
   rangoClasesAlumno,
   COLUMNAS_CLASES_ALUMNO,
   validarAnotacionCoach,
@@ -186,11 +188,18 @@ export interface ProfesorClaseInfo {
   nombre_completo: string;
 }
 
+export interface RangoAgenda {
+  desde: string;
+  hasta: string;
+}
+
 interface ClasesState {
   vista: VistaAgenda;
   setVista: (v: VistaAgenda) => void;
 
   semanaInicio: string | null;
+  /** Rango [desde, hasta) ISO de la última lectura de la Agenda del coach (GOZS-1256). */
+  rangoAgenda: RangoAgenda | null;
   clases: Clase[];
   profesoresPorClase: Record<string, ProfesorClaseInfo[]>;
   misReservas: Reserva[];
@@ -229,7 +238,11 @@ interface ClasesState {
   subscribeToRealtime: (alumnoId?: string) => () => void;
   reservar: (claseId: string) => Promise<void>;
   cancelarReserva: (reservaId: string) => Promise<void>;
-  cargarAgenda: () => Promise<void>;
+  /**
+   * Agenda del coach acotada al rango visible (GOZS-1256). Sin rango reusa el último pedido
+   * (o la semana en curso). Solo trae clases que se superponen con el rango y sus reservas/profesores.
+   */
+  cargarAgenda: (rango?: RangoAgenda) => Promise<void>;
   marcarAusente: (reservaId: string) => Promise<void>;
   cancelarClase: (claseId: string, motivo: string, pushearInicio?: boolean) => Promise<boolean>;
   eliminarClase: (claseId: string) => Promise<boolean>;
@@ -286,6 +299,7 @@ export const useClasesStore = create<ClasesState>()(
       setVista: (vista) => set({ vista }),
 
       semanaInicio: null,
+      rangoAgenda: null,
       clases: [],
       profesoresPorClase: {},
       misReservas: [],
@@ -1048,8 +1062,12 @@ export const useClasesStore = create<ClasesState>()(
         });
       },
 
-      cargarAgenda: async () => {
-        const { inicio } = semanaEnCurso();
+      cargarAgenda: async (rangoPedido) => {
+        const { inicio, fin } = semanaEnCurso();
+        const rango: RangoAgenda = rangoPedido ??
+          get().rangoAgenda ?? { desde: inicio.toISOString(), hasta: new Date(fin.getTime() + 1).toISOString() };
+        // Margen hacia atrás para clases que empiezan antes del rango y terminan dentro.
+        const desdeConMargen = new Date(Date.parse(rango.desde) - MARGEN_SOLAPE_AGENDA_MS).toISOString();
         const isOnline = useOfflineQueueStore.getState().isOnline;
 
         if (isOnline && typeof supabase?.from === "function") {
@@ -1057,34 +1075,52 @@ export const useClasesStore = create<ClasesState>()(
           if (userId) {
             set({ cargando: true });
             try {
+              // clases, reservas y clases_profesores filtradas por `clases.inicio` en el rango (GOZS-1256).
               const [clasesRes, reservasJoinRes, fijasJoinRes, profesoresJoinRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
+                supabase
+                  .from("clases")
+                  .select("*")
+                  .gte("inicio", desdeConMargen)
+                  .lt("inicio", rango.hasta)
+                  .order("inicio", { ascending: true }),
                 supabase
                   .from("reservas")
-                  .select("*, perfiles(nombre_completo)")
+                  .select("*, perfiles(nombre_completo), clases!inner(inicio)")
+                  .gte("clases.inicio", desdeConMargen)
+                  .lt("clases.inicio", rango.hasta)
                   .order("created_at", { ascending: true }),
                 supabase
                   .from("clases_fijas")
                   .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)"),
                 supabase
                   .from("clases_profesores")
-                  .select("clase_id, profesor_id, perfiles(nombre_completo)"),
+                  .select("clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)")
+                  .gte("clases.inicio", desdeConMargen)
+                  .lt("clases.inicio", rango.hasta),
               ]);
 
               if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-                const clasesReales = clasesRes.data as Clase[];
+                const clasesReales = (clasesRes.data as Clase[]).filter((c) =>
+                  claseSolapaRango(c, rango.desde, rango.hasta),
+                );
+                const idsEnRango = new Set(clasesReales.map((c) => c.id));
 
+                // GOZS-904/1256: un fallo de reservas o profesores se informa (antes lo hacía el SSR).
+                let falloParcial: string | null = profesoresJoinRes?.error?.message ?? null;
                 let reservasData = reservasJoinRes.data as any[] | null;
                 if (reservasJoinRes.error) {
                   const fallbackRes = await supabase
                     .from("reservas")
-                    .select("*")
+                    .select("*, clases!inner(inicio)")
+                    .gte("clases.inicio", desdeConMargen)
+                    .lt("clases.inicio", rango.hasta)
                     .order("created_at", { ascending: true });
                   reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
+                  if (fallbackRes.error) falloParcial = fallbackRes.error.message || reservasJoinRes.error.message;
                 }
 
                 const agendaReservasReales: ReservaAgenda[] = (reservasData ?? [])
-                  .filter((r) => r.estado !== "CANCELADO")
+                  .filter((r) => r.estado !== "CANCELADO" && idsEnRango.has(r.clase_id))
                   .map((r) => ({
                     id: r.id,
                     clase_id: r.clase_id,
@@ -1139,7 +1175,7 @@ export const useClasesStore = create<ClasesState>()(
                 const profesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
                 if (profesoresJoinRes && !profesoresJoinRes.error && Array.isArray(profesoresJoinRes.data)) {
                   for (const row of profesoresJoinRes.data as any[]) {
-                    if (!row?.clase_id || !row?.profesor_id) continue;
+                    if (!row?.clase_id || !row?.profesor_id || !idsEnRango.has(row.clase_id)) continue;
                     const perfilJoin = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles;
                     const nombre =
                       perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo.trim()
@@ -1155,6 +1191,7 @@ export const useClasesStore = create<ClasesState>()(
 
                 set({
                   semanaInicio: inicio.toISOString(),
+                  rangoAgenda: rango,
                   clases: clasesReales,
                   profesoresPorClase,
                   agendaReservas: agendaReservasReales,
@@ -1163,7 +1200,7 @@ export const useClasesStore = create<ClasesState>()(
                   feedbacksPorReserva,
                   actualizadoAt: new Date().toISOString(),
                   cargando: false,
-                  error: null,
+                  error: falloParcial ? `No se pudo cargar la agenda: ${falloParcial}.` : null,
                 });
                 return;
               }

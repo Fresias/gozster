@@ -107,6 +107,39 @@ export function rangoClasesAlumno(ahora: Date = new Date()): { desde: Date; hast
   };
 }
 
+/**
+ * GOZS-1256: margen hacia atrás al pedir la Agenda del coach. Una clase que empieza antes del rango
+ * visible y termina dentro tiene `inicio` < `desde`; PostgREST no puede filtrar por
+ * `inicio + duracion_minutos`, así que se pide desde `desde - margen` y se filtra el solape en
+ * memoria (`claseSolapaRango`). Ninguna clase dura más de un día.
+ */
+export const MARGEN_SOLAPE_AGENDA_MS = 24 * 60 * 60 * 1000;
+
+/** Rango [desde, hasta) en hora del gimnasio para días "YYYY-MM-DD" visibles (primer y último día, inclusive). */
+export function rangoAgendaDias(primerDia: string, ultimoDia: string): { desde: Date; hasta: Date } {
+  const [a1, m1, d1] = primerDia.split("-").map(Number) as [number, number, number];
+  const [a2, m2, d2] = ultimoDia.split("-").map(Number) as [number, number, number];
+  const siguiente = new Date(Date.UTC(a2, m2 - 1, d2 + 1));
+  return {
+    desde: medianocheLocal(a1, m1, d1),
+    hasta: medianocheLocal(siguiente.getUTCFullYear(), siguiente.getUTCMonth() + 1, siguiente.getUTCDate()),
+  };
+}
+
+/** true si la clase se superpone con [desde, hasta): empieza antes de `hasta` y termina después de `desde`. */
+export function claseSolapaRango(
+  clase: { inicio: string; duracion_minutos?: number | null },
+  desde: Date | string,
+  hasta: Date | string,
+): boolean {
+  const inicio = Date.parse(clase.inicio);
+  if (!Number.isFinite(inicio)) return false;
+  const fin = inicio + Math.max(0, Number(clase.duracion_minutos) || 0) * 60_000;
+  const desdeMs = new Date(desde).getTime();
+  const hastaMs = new Date(hasta).getTime();
+  return inicio < hastaMs && (fin > desdeMs || inicio >= desdeMs);
+}
+
 /** Columnas de `clases` que usa la app del alumno (sin `select=*`). */
 export const COLUMNAS_CLASES_ALUMNO =
   "id,actividad,inicio,duracion_minutos,capacidad,estado,motivo_cancelacion,nota,horario_id" as const;

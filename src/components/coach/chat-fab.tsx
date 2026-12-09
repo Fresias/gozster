@@ -48,6 +48,7 @@ export function ChatFab({
     markAsRead,
     chatSyncError,
     syncWithSupabase,
+    cargarMensajesConversacion,
   } = useChatStore();
 
   const { isOnline } = useOfflineQueueStore();
@@ -114,14 +115,38 @@ export function ChatFab({
     ? getConversation(currentAlumnoId, currentAlumno?.nombre_completo)
     : null;
   const chatMessages = conversation?.mensajes || [];
+  const ultimoMensajeId = chatMessages[chatMessages.length - 1]?.id;
 
-  // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
+  // Mensajes de la conversación: se piden al abrirla, paginados (GOZS-1256). La lista del
+  // inbox solo trae el último mensaje y los no leídos.
+  const conversationId = conversation?.id;
+  const mensajesCargados = Boolean(conversation?.mensajesCargados);
+  const hayMensajesAnteriores = Boolean(conversation?.hayMensajesAnteriores);
+  const [cargandoAnteriores, setCargandoAnteriores] = React.useState(false);
+  React.useEffect(() => {
+    if (!isLive || !isOpen || viewMode !== "chat" || !currentAlumnoId || !conversationId) return;
+    if (mensajesCargados) return;
+    void cargarMensajesConversacion(currentAlumnoId);
+  }, [isLive, isOpen, viewMode, currentAlumnoId, conversationId, mensajesCargados, cargarMensajesConversacion]);
+
+  const cargarAnteriores = async () => {
+    if (!currentAlumnoId || cargandoAnteriores) return;
+    setCargandoAnteriores(true);
+    try {
+      await cargarMensajesConversacion(currentAlumnoId, { anteriores: true });
+    } finally {
+      setCargandoAnteriores(false);
+    }
+  };
+
+  // Auto-scroll al final ante un mensaje nuevo (no al cargar anteriores) y marcar los del alumno
+  // como leídos (visto unidireccional)
   React.useEffect(() => {
     if (isOpen && viewMode === "chat" && currentAlumnoId) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       markAsRead(currentAlumnoId, "STAFF");
     }
-  }, [isOpen, viewMode, chatMessages.length, currentAlumnoId, markAsRead]);
+  }, [isOpen, viewMode, ultimoMensajeId, currentAlumnoId, markAsRead]);
 
   // Totales de no leídos y pendientes para los filtros
   const unreadTotal = React.useMemo(() => {
@@ -666,6 +691,21 @@ export function ChatFab({
             className="flex-1 space-y-3 overflow-y-auto p-3 text-xs"
             data-testid="coach-chat-messages-container"
           >
+            {hayMensajesAnteriores && (
+              <div className="flex justify-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-9"
+                  data-testid="coach-chat-cargar-anteriores"
+                  disabled={cargandoAnteriores}
+                  onClick={() => void cargarAnteriores()}
+                >
+                  {cargandoAnteriores ? "Cargando…" : "Ver mensajes anteriores"}
+                </Button>
+              </div>
+            )}
             {chatMessages.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 No hay mensajes previos en este hilo. ¡Sé el primero en escribir!

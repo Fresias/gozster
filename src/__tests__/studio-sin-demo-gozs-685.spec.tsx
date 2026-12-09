@@ -50,6 +50,10 @@ const STUDIO_FORBIDDEN_LITERALS = [
   "Félix",
 ];
 
+// GOZS-1256: la Agenda filtra por rango (gte/lt) antes de ordenar.
+const conRango = <T extends object>(q: T) =>
+  Object.assign(q, { gte: () => q, lt: () => q }) as T & { gte: () => T; lt: () => T };
+
 describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reales en Agenda", () => {
   beforeEach(() => {
     useCoachStudioStore.setState({
@@ -328,7 +332,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       (supabase as any).from = vi.fn((table: string) => {
         if (table === "clases") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: () =>
                 Promise.resolve({
                   data: [
@@ -353,7 +357,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
         }
         if (table === "reservas") {
           return {
-            select: () => ({
+            select: () => conRango({
               order: () =>
                 Promise.resolve({
                   data: [],
@@ -365,7 +369,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
         if (table === "clases_profesores") {
           return {
             select: () =>
-              Promise.resolve({
+              conRango(Promise.resolve({
                 data: [
                   {
                     clase_id: claseId,
@@ -374,13 +378,17 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
                   },
                 ],
                 error: null,
-              }),
+              })),
           };
         }
         return { select: () => Promise.resolve({ data: [], error: null }) };
       });
 
-      await useClasesStore.getState().cargarAgenda();
+      // GOZS-1256: lectura acotada al rango visible (semana del 16/11 al 22/11 incluido).
+      await useClasesStore.getState().cargarAgenda({
+        desde: "2026-11-16T03:00:00.000Z",
+        hasta: "2026-11-23T03:00:00.000Z",
+      });
       const profes = useClasesStore.getState().profesoresPorClase[claseId] ?? [];
       expect(profes).toHaveLength(1);
       expect(profes[0]?.nombre_completo).toBe("Coach Asignado Dev");

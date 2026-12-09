@@ -14,7 +14,7 @@ function crearCliente(tablas: Record<string, Res>, extra: Record<string, unknown
       const builder: any = {
         then: (ok: (r: Res) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res).then(ok, ko),
       };
-      for (const m of ["select", "or", "eq", "in", "order", "maybeSingle"]) builder[m] = () => builder;
+      for (const m of ["select", "or", "eq", "in", "order", "maybeSingle", "gte", "lt"]) builder[m] = () => builder;
       return builder;
     },
     rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
@@ -125,14 +125,23 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
 });
 
 describe("GOZS-904 · Agenda: errores de carga con Reintentar", () => {
-  it("GIVEN fallo SSR en clases/reservas/clases_profesores THEN la página pasa initialError a ClassAgenda", async () => {
-    mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "reservas caídas" } } });
-    const el = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el.props.initialError).toBe("No se pudo cargar la agenda: reservas caídas.");
+  it("GIVEN fallo en clases/reservas/clases_profesores THEN cargarAgenda expone el error (GOZS-1256: ya no lo lee el SSR)", async () => {
+    const rango = { desde: "2026-11-23T03:00:00.000Z", hasta: "2026-11-30T03:00:00.000Z" };
+    mocks.browserClient = crearCliente({ reservas: { data: null, error: { message: "reservas caídas" } } });
+    await useClasesStore.getState().cargarAgenda(rango);
+    expect(useClasesStore.getState().error).toBe("No se pudo cargar la agenda: reservas caídas.");
 
-    mocks.serverClient = crearCliente({ clases_profesores: { data: null, error: { message: "profes caídos" } } });
-    const el2 = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el2.props.initialError).toBe("No se pudo cargar la agenda: profes caídos.");
+    mocks.browserClient = crearCliente({ clases_profesores: { data: null, error: { message: "profes caídos" } } });
+    await useClasesStore.getState().cargarAgenda(rango);
+    expect(useClasesStore.getState().error).toBe("No se pudo cargar la agenda: profes caídos.");
+
+    // El servidor no repite la lectura: solo resuelve los alumnos para anotar.
+    const fromSpy = vi.spyOn(mocks.serverClient, "from");
+    await StudioAgendaPage();
+    const tablasSsr = fromSpy.mock.calls.map((c) => c[0]);
+    expect(tablasSsr).not.toContain("clases");
+    expect(tablasSsr).not.toContain("reservas");
+    expect(tablasSsr).not.toContain("clases_profesores");
   });
 
   it("GIVEN fetchLiveDatasetFromSupabase rechaza THEN initialError se informa sin romper la página", async () => {

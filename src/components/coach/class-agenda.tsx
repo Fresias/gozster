@@ -32,6 +32,7 @@ import {
   detectarSolapes,
   diasDeLaSemana,
   diasDelMes,
+  rangoAgendaDias,
   horaLocal,
   ocupaCupo,
   resumirSensacionesClase,
@@ -504,15 +505,22 @@ export function ClassAgenda({
   };
 
   React.useEffect(() => {
-    void cargarAgenda();
-  }, [cargarAgenda]);
-
-  React.useEffect(() => {
     return subscribeToRealtime();
   }, [subscribeToRealtime]);
 
   const diasSemana = React.useMemo(() => diasDeLaSemana(fechaBase), [fechaBase]);
   const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
+
+  // GOZS-1256: la Agenda se lee una sola vez, en el navegador, acotada al rango visible
+  // (grilla del mes en vista mes; la semana en vista semana y día). Cambiar de período vuelve a pedir.
+  const diasVisibles = vista === "mes" ? diasMes : diasSemana;
+  const primerDiaVisible = diasVisibles[0]?.clave;
+  const ultimoDiaVisible = diasVisibles[diasVisibles.length - 1]?.clave;
+  React.useEffect(() => {
+    if (!primerDiaVisible || !ultimoDiaVisible) return;
+    const { desde, hasta } = rangoAgendaDias(primerDiaVisible, ultimoDiaVisible);
+    void cargarAgenda({ desde: desde.toISOString(), hasta: hasta.toISOString() });
+  }, [cargarAgenda, primerDiaVisible, ultimoDiaVisible]);
   const aniosVisiblesKey = React.useMemo(() => {
     const anios = new Set<number>();
     const visibles = vista === "mes" ? diasMes : diasSemana;

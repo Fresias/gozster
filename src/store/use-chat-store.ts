@@ -41,7 +41,23 @@ export interface ChatConversation {
   responsable_id?: string | null;
   responsable_nombre?: string | null;
   estado?: EstadoConversacion;
+  /** Total de mensajes en el servidor (resumen del staff, GOZS-1256); puede superar `mensajes.length`. */
+  totalMensajes?: number;
+  /** true cuando ya se pidió la primera página de mensajes de esta conversación. */
+  mensajesCargados?: boolean;
+  /** true si quedan mensajes más viejos sin pedir (paginación hacia atrás). */
+  hayMensajesAnteriores?: boolean;
 }
+
+/** Tamaño de página al abrir una conversación del staff (GOZS-1256). */
+export const MENSAJES_POR_PAGINA = 30;
+
+const MENSAJE_COLUMNAS =
+  "id, conversacion_id, remitente_id, contenido, leido, requiere_lectura_inicio, created_at";
+
+/** 1 si el mensaje cuenta como no leído por el staff (mensaje del alumno sin leer). */
+const cuentaNoLeido = (m: Pick<ChatMessage, "leido" | "es_staff">): number =>
+  !m.leido && !m.es_staff ? 1 : 0;
 
 export const STAFF_COACH_PRINCIPAL: ChatSender = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -86,6 +102,115 @@ const formatHora = (isoDate: string): string => {
 const CHAT_SYNC_ERROR_MESSAGE =
   "No pudimos actualizar el chat. Revisá tu conexión e intentá de nuevo.";
 
+interface MensajeServidor {
+  id: string;
+  conversacion_id: string;
+  remitente_id: string;
+  contenido: string;
+  leido: boolean | null;
+  requiere_lectura_inicio: boolean | null;
+  created_at: string;
+}
+
+/** Fila de `mensajes` → ChatMessage, con el mismo criterio de remitente que la sincronización. */
+function mapearMensajeServidor(
+  m: MensajeServidor,
+  conv: Pick<ChatConversation, "alumno_id" | "alumno_nombre" | "mensajes"> | undefined,
+  staffCoaches: ChatSender[],
+  alumnoId: string = conv?.alumno_id ?? "",
+): ChatMessage {
+  const senderCoach =
+    staffCoaches.find((coach) => coach.id === m.remitente_id) ||
+    AVAILABLE_COACH_SENDERS.find((coach) => coach.id === m.remitente_id);
+  const esStaff = m.remitente_id !== alumnoId;
+  return {
+    id: m.id,
+    conversacion_id: m.conversacion_id,
+    remitente_id: m.remitente_id,
+    remitente_nombre: senderCoach
+      ? (senderCoach as any).nombre_completo || (senderCoach as any).nombre
+      : conv?.mensajes.find((x) => x.id === m.id)?.remitente_nombre ||
+        (esStaff ? "Coach" : conv?.alumno_nombre || "Atleta"),
+    remitente_rol: esStaff ? "ENTRENADOR" : "ALUMNO",
+    contenido: m.contenido,
+    leido: Boolean(m.leido),
+    requiere_lectura_inicio: Boolean(m.requiere_lectura_inicio),
+    created_at: m.created_at,
+    hora: formatHora(m.created_at),
+    es_staff: esStaff,
+    estado_envio: "enviado",
+  };
+}
+
+/**
+ * Lista del chat del staff en 1 llamada (GOZS-1256): cada conversación con su último mensaje,
+ * los no leídos y el total, sin bajar los mensajes de todas. RLS decide qué conversaciones ve.
+ * Conserva los mensajes ya cargados de cada conversación y los pendientes de envío.
+ */
+async function sincronizarResumenStaff(): Promise<void> {
+  const { setState, getState } = useChatStore;
+  try {
+    const { data, error } = await supabase.rpc("listar_conversaciones_resumen");
+    if (error) {
+      setState({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+      return;
+    }
+    if (!Array.isArray(data) || data.length === 0) {
+      if (getState().chatSyncError !== null) setState({ chatSyncError: null });
+      return;
+    }
+    setState((state) => {
+      const nextConversations = { ...state.conversations };
+      for (const c of data) {
+        const existing = nextConversations[c.alumno_id];
+        const responsable =
+          state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
+          AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
+        const ultimo = c.ultimo_mensaje_id
+          ? mapearMensajeServidor(
+              {
+                id: c.ultimo_mensaje_id,
+                conversacion_id: c.id,
+                remitente_id: c.ultimo_remitente_id,
+                contenido: c.ultimo_contenido,
+                leido: c.ultimo_leido,
+                requiere_lectura_inicio: c.ultimo_requiere_lectura_inicio,
+                created_at: c.ultimo_created_at,
+              },
+              existing,
+              state.staffCoaches,
+              c.alumno_id,
+            )
+          : null;
+        const previos = (existing?.mensajes ?? []).filter((m) => m.id !== ultimo?.id);
+        const mensajes = (ultimo ? [...previos, ultimo] : previos).sort((a, b) =>
+          a.created_at.localeCompare(b.created_at),
+        );
+        nextConversations[c.alumno_id] = {
+          ...existing,
+          id: c.id,
+          alumno_id: c.alumno_id,
+          alumno_nombre: existing?.alumno_nombre || "Atleta",
+          created_at: c.created_at,
+          updated_at: c.updated_at,
+          responsable_id: c.responsable_id,
+          responsable_nombre: responsable
+            ? (responsable as any).nombre_completo || (responsable as any).nombre
+            : null,
+          estado: (c.estado as EstadoConversacion) || "ABIERTA",
+          mensajes,
+          unreadCount: Number(c.no_leidos) || 0,
+          totalMensajes: Number(c.total_mensajes) || 0,
+        };
+      }
+      return { conversations: nextConversations, chatSyncError: null };
+    });
+  } catch {
+    // Mantener estado offline resiliente (caché y pendientes intactos) y avisar
+    setState({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+  }
+}
+
 interface ChatStoreState {
   conversations: Record<string, ChatConversation>;
   selectedAlumnoId: string | null;
@@ -118,6 +243,14 @@ interface ChatStoreState {
     nuevoEstado: EstadoConversacion,
   ) => Promise<void>;
   syncWithSupabase: (alumnoId?: string) => Promise<void>;
+  /**
+   * Mensajes de una conversación, paginados (más nuevos primero). `anteriores` pide la página
+   * previa al mensaje más viejo ya cargado.
+   */
+  cargarMensajesConversacion: (
+    alumnoId: string,
+    opciones?: { anteriores?: boolean },
+  ) => Promise<void>;
   subscribeToRealtime: (alumnoId?: string) => () => void;
   markAsRead: (alumnoId: string, readerRole?: "ALUMNO" | "STAFF") => void;
   getUnreadStaffCount: (alumnoId?: string) => number;
@@ -514,6 +647,12 @@ export const useChatStore = create<ChatStoreState>()(
       },
 
       syncWithSupabase: async (alumnoId?: string) => {
+        // Studio (sin alumno): solo la lista con el último mensaje y los no leídos (GOZS-1256).
+        // Los mensajes de cada conversación se piden al abrirla (cargarMensajesConversacion).
+        if (!alumnoId) {
+          await sincronizarResumenStaff();
+          return;
+        }
         try {
           let query = supabase.from("conversaciones").select(`
               id,
@@ -533,7 +672,7 @@ export const useChatStore = create<ChatStoreState>()(
               )
             `);
 
-          if (alumnoId && isUuid(alumnoId)) {
+          if (isUuid(alumnoId)) {
             query = query.eq("alumno_id", alumnoId);
           }
 
@@ -615,6 +754,58 @@ export const useChatStore = create<ChatStoreState>()(
         }
       },
 
+      cargarMensajesConversacion: async (alumnoId, opciones) => {
+        const conv = get().conversations[alumnoId];
+        if (!conv || !isUuid(conv.id)) return;
+        const anteriores = Boolean(opciones?.anteriores);
+        const masViejo = anteriores
+          ? conv.mensajes.find((m) => m.estado_envio !== "pendiente" && isUuid(m.id))
+          : undefined;
+        if (anteriores && !masViejo) return;
+        try {
+          let query = supabase
+            .from("mensajes")
+            .select(MENSAJE_COLUMNAS)
+            .eq("conversacion_id", conv.id);
+          if (masViejo) {
+            query = query.lt("created_at", masViejo.created_at);
+          }
+          const { data, error } = await query
+            .order("created_at", { ascending: false })
+            .limit(MENSAJES_POR_PAGINA);
+          if (error || !Array.isArray(data)) {
+            set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+            return;
+          }
+          set((state) => {
+            const current = state.conversations[alumnoId];
+            if (!current) return state;
+            const pagina = data.map((m: any) =>
+              mapearMensajeServidor(m, current, state.staffCoaches),
+            );
+            const ids = new Set(pagina.map((m) => m.id));
+            const conservados = current.mensajes.filter((m) => !ids.has(m.id));
+            const mensajes = [...pagina, ...conservados].sort((a, b) =>
+              a.created_at.localeCompare(b.created_at),
+            );
+            return {
+              chatSyncError: null,
+              conversations: {
+                ...state.conversations,
+                [alumnoId]: {
+                  ...current,
+                  mensajes,
+                  mensajesCargados: true,
+                  hayMensajesAnteriores: data.length === MENSAJES_POR_PAGINA,
+                },
+              },
+            };
+          });
+        } catch {
+          set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
+        }
+      },
+
       subscribeToRealtime: (alumnoId?: string) => {
         if (typeof supabase?.channel !== "function") return () => {};
         const channelName = alumnoId ? `chat-mensajes-${alumnoId}` : "chat-mensajes-studio";
@@ -688,6 +879,15 @@ export const useChatStore = create<ChatStoreState>()(
                         idx === optimisticIdx ? realtimeMsg : m,
                       )
                     : [...targetConv.mensajes, realtimeMsg];
+                // Conteo incremental: en Studio la conversación puede tener solo una página cargada
+                // y el total de no leídos viene del resumen del servidor (GOZS-1256).
+                const reemplazado = optimisticIdx >= 0 ? targetConv.mensajes[optimisticIdx] : null;
+                const unreadCount = Math.max(
+                  0,
+                  (targetConv.unreadCount || 0) +
+                    cuentaNoLeido(realtimeMsg) -
+                    (reemplazado ? cuentaNoLeido(reemplazado) : 0),
+                );
 
                 return {
                   conversations: {
@@ -696,7 +896,11 @@ export const useChatStore = create<ChatStoreState>()(
                       ...targetConv,
                       updated_at: row.created_at || targetConv.updated_at,
                       mensajes: nextMsgs,
-                      unreadCount: nextMsgs.filter((m) => !m.leido && !m.es_staff).length,
+                      unreadCount,
+                      totalMensajes:
+                        targetConv.totalMensajes !== undefined && !reemplazado
+                          ? targetConv.totalMensajes + 1
+                          : targetConv.totalMensajes,
                     },
                   },
                 };
@@ -727,6 +931,7 @@ export const useChatStore = create<ChatStoreState>()(
                 if (!matchEntry) return state;
 
                 const [keyAlumnoId, conv] = matchEntry;
+                const previo = conv.mensajes.find((m) => m.id === row.id);
                 const nextMsgs = conv.mensajes.map((m) =>
                   m.id === row.id
                     ? {
@@ -747,7 +952,15 @@ export const useChatStore = create<ChatStoreState>()(
                     [keyAlumnoId]: {
                       ...conv,
                       mensajes: nextMsgs,
-                      unreadCount: nextMsgs.filter((m) => !m.leido && !m.es_staff).length,
+                      // Solo cambia si el mensaje está cargado; si no, el resumen manda.
+                      unreadCount: previo
+                        ? Math.max(
+                            0,
+                            (conv.unreadCount || 0) -
+                              cuentaNoLeido(previo) +
+                              cuentaNoLeido(nextMsgs.find((m) => m.id === row.id) ?? previo),
+                          )
+                        : conv.unreadCount,
                     },
                   },
                 };
@@ -774,9 +987,10 @@ export const useChatStore = create<ChatStoreState>()(
           return true;
         };
 
-        const hadUnreadTarget = convBefore.mensajes.some(
-          (m) => shouldMark(m) && !m.leido,
-        );
+        // En Studio puede haber no leídos fuera de la página cargada: el resumen los cuenta.
+        const hadUnreadTarget =
+          convBefore.mensajes.some((m) => shouldMark(m) && !m.leido) ||
+          (readerRole === "STAFF" && (convBefore.unreadCount || 0) > 0);
 
         set((state) => {
           const currentConv = state.conversations[alumnoId];
