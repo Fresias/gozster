@@ -769,11 +769,11 @@
       "closed_at": "2026-12-09T00:24:41Z",
       "hypothesis": "Con el arnés de L-003 (SessionStart después del checkout, reglas de eficiencia en enforce, gate más rápido, guard con FPs corregidos) el gate baja a p90 < 300 s y la fricción del guard se mantiene acotada (C4 total ≤ 1,5; C4 núcleo ≤ 0,40) sin empeorar cbfe ni TTFE de Antigravity respecto de L-002.",
       "start_condition": "7 días corridos desde 2026-12-07T00:00:00Z (21:00 ART del 06-dic), con L-003-targets.json registrado antes del inicio en el PR de GOZS-1133 y ambos instaladores (claude-code y antigravity) reinstalados desde main (f76d6ac4) con --check en código 0 en DESKTOP-S4P202B. Arnés congelado (harness/, harness-kit/, hooks y briefs) hasta after.start + 7 d, impuesto por harness-merge-check (GOZS-1138); excepciones solo con label harness-exception y línea `exception:` en el PR, a copiar en caveat al cierre.",
-      "caveat": "Los modelos de los agentes pueden cambiar durante la ventana (decisión de Gabriel, GOZS-1146): cada cambio se registra en GOZS-1163 y el reporte separa métricas por runtime y modelo. c4_core, proxy de tokens y recuperación de reglas promovidas no tienen ruta en deep-dive.json: se calculan al cierre con los scripts de GOZS-1150 (offlineBaselines). C4 excluye las reglas nuevas de L-003 (excluded.newRules). Medición con --min-schema 3. Cierre anticipado (GOZS-1301, decisión de Gabriel en GOZS-1300): ventana after de 2,02 días de 7; las métricas son parciales. El campo de modelo en la telemetría existe solo desde 2026-12-05, así que no hay desglose por modelo en L-002. Excepciones con harness-exception durante la ventana: #939 (GOZS-1271, merge-check conserva aprobaciones con merges de la base) y #961 (GOZS-1294, riesgo alto para src/(middleware|proxy).ts).",
+      "caveat": "Los modelos de los agentes pueden cambiar durante la ventana (decisión de Gabriel, GOZS-1146): cada cambio se registra en GOZS-1163 y el reporte separa métricas por runtime y modelo. c4_core, proxy de tokens y recuperación de reglas promovidas no tienen ruta en deep-dive.json: se calculan al cierre con los scripts de GOZS-1150 (offlineBaselines). C4 excluye las reglas nuevas de L-003 (excluded.newRules). Medición con --min-schema 3. Cierre anticipado (GOZS-1301, decisión de Gabriel en GOZS-1300): ventana after de 2,02 días de 7; las métricas son parciales. El campo de modelo en la telemetría existe solo desde 2026-12-05, así que no hay desglose por modelo en L-002. Excepciones con harness-exception durante la ventana: #939 (GOZS-1271, merge-check conserva aprobaciones con merges de la base) y #961 (GOZS-1294, riesgo alto para src/(middleware|proxy).ts). Cierre anticipado (GOZS-1301, decisión de Gabriel en GOZS-1300): ventana after de 2,02 días de 7; las métricas son parciales. window.durationDays = 5 corresponde a la ventana before (L-002, 5,45 días; invariante GOZS-767); la ventana planeada de after era de 7 días (plannedEnd) y la real está en window.after.durationDays.El campo de modelo en la telemetría existe solo desde 2026-12-05, así que no hay desglose por modelo en L-002. Excepciones con harness-exception durante la ventana: #939 (GOZS-1271, merge-check conserva aprobaciones con merges de la base) y #961 (GOZS-1294, riesgo alto para src/(middleware|proxy).ts).",
       "experience": "EXPERIENCE-L-003.md",
       "targets": "L-003-targets.json",
       "window": {
-        "durationDays": 7,
+        "durationDays": 5,
         "before": {
           "start": "2026-11-24T18:18:00Z",
           "end": "2026-11-30T05:07:01Z",
@@ -790,7 +790,88 @@
         }
       },
       "metrics": {
-        "before": "L-002 (ver entrada L-002 y líneas base v2.2 de GOZS-1150/GOZS-1169)",
+        "before": {
+          "source": "L-002 metrics.after (5,45 días, --min-schema 3); líneas base v2.2 de GOZS-1150/GOZS-1169 en L-003-targets.json",
+          "totalEvents": 20976,
+          "totalActions": 10439,
+          "postEvents": 10537,
+          "totalSessions": 230,
+          "blocksPerSession": 0.45,
+          "comparableBlocks": {
+            "total": 95,
+            "perSession": 0.41
+          },
+          "byRuntime": {
+            "antigravity": {
+              "events": 13521,
+              "sessions": 110,
+              "callsP50": 53,
+              "callsBeforeFirstEditP50": 27,
+              "timeToFirstEditMsP50": 292176,
+              "blocksByRule": {
+                "read.oversize": 29,
+                "harness.authorized-only": 7,
+                "shell.polling": 3,
+                "shell.rm-rf": 3,
+                "pr.requires-seal": 3,
+                "git.branch-force-delete": 2,
+                "git.repo-rewire": 1,
+                "fs.protected": 1,
+                "git.force-push": 1
+              }
+            },
+            "claude-code": {
+              "events": 7455,
+              "sessions": 120,
+              "callsP50": 24,
+              "callsBeforeFirstEditP50": 10,
+              "timeToFirstEditMsP50": 106819.5,
+              "blocksByRule": {
+                "git.repo-rewire": 10,
+                "shell.env-leak": 8,
+                "read.oversize": 8,
+                "harness.authorized-only": 7,
+                "pr.requires-seal": 5,
+                "shell.polling": 5,
+                "shell.oversize-cat": 4,
+                "shell.rm-rf": 2,
+                "git.force-push": 2,
+                "fs.protected": 1,
+                "read.guard-installed": 1,
+                "multica.daemon-protect": 1
+              }
+            }
+          },
+          "blocksByRule": {
+            "read.oversize": 37,
+            "harness.authorized-only": 14,
+            "git.repo-rewire": 11,
+            "shell.env-leak": 8,
+            "pr.requires-seal": 8,
+            "shell.polling": 8,
+            "shell.rm-rf": 5,
+            "shell.oversize-cat": 4,
+            "git.force-push": 3,
+            "git.branch-force-delete": 2,
+            "fs.protected": 2,
+            "read.guard-installed": 1,
+            "multica.daemon-protect": 1
+          },
+          "timeToFirstEditMs": {
+            "count": 171,
+            "median": 189198,
+            "p90": 513635
+          },
+          "callsBeforeFirstEdit": {
+            "count": 171,
+            "p50": 19,
+            "p90": 44
+          },
+          "callsPerSessionP50": 36,
+          "gate": {
+            "shipDurationMsP90": 276396.5
+          }
+        },
         "after": {
           "source": "harness-telemetry.mjs --deep --since 2026-12-07T00:00:00Z --until 2026-12-09T00:24:41Z --idle-min 15 --min-schema 3 --compare <L-002 deep-dive regenerado> --targets docs/harness-library/L-003-targets.json (GOZS-1301)",
           "totalEvents": 14453,
