@@ -606,6 +606,22 @@ export function StudentDetail({
     }
   };
 
+  // GOZS-1102 B-N2: el header usa la misma fuente comercial que la isla Membresía
+  // (cobro/contratación reales), no `estado_membresia` del perfil.
+  const getHeaderPaymentBadge = () => {
+    if (alumno.estado_membresia === "INACTIVA" || alumno.estado_membresia === "BAJA") {
+      return getPaymentBadge(alumno.estado_membresia);
+    }
+    switch (estadoPagoInfo.estado) {
+      case "PAGADO":
+        return <Badge variant="success" data-testid="badge-estado-pago">Al día</Badge>;
+      case "VENCIDO":
+        return <Badge variant="destructive" data-testid="badge-estado-pago">Cuota vencida</Badge>;
+      default:
+        return <Badge variant="warning" data-testid="badge-estado-pago">Pago pendiente</Badge>;
+    }
+  };
+
   const getPlanBadge = (
     estado: PlanEntrenamiento["estado"],
     fechaFin?: string | null,
@@ -3132,7 +3148,7 @@ export function StudentDetail({
                 sinPlanComercialReal ? (
                   <Badge variant="outline" data-testid="badge-sin-plan">Sin plan</Badge>
                 ) : (
-                  getPaymentBadge(alumno.estado_membresia)
+                  getHeaderPaymentBadge()
                 )
               ) : (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">

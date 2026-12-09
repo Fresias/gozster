@@ -373,9 +373,14 @@ export function CoachStudioView({
     return isAlDia;
   }, [estadoAlumnoPorId]);
 
+  // "Pago pendiente" = deuda real (cuota PENDIENTE o VENCIDA). Nunca "Sin plan" ni "En pausa".
   const esCuotaVencida = React.useCallback((alumno: Perfil): boolean => {
+    if (estadoAlumnoPorId) {
+      const estado = estadoAlumnoPorId.get(alumno.id)?.estado;
+      return estado === "PENDIENTE" || estado === "VENCIDA";
+    }
     return !esCuotaAlDia(alumno);
-  }, [esCuotaAlDia]);
+  }, [estadoAlumnoPorId, esCuotaAlDia]);
   const router = useRouter();
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);

@@ -165,7 +165,8 @@ describe("GOZS-694: fuente única para alumno al día", () => {
 
       expect(textoTestId(html, "kpi-alumnos-al-dia")).toBe("1 de 3");
       expect(textoTestId(html, "chip-filtro-al-dia")).toBe("Al día 1");
-      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 2");
+      // GOZS-1102 B-N2: "Sin plan" no es deuda, no entra en "Pago pendiente".
+      expect(textoTestId(html, "chip-filtro-pago-pendiente")).toBe("Pago pendiente 0");
       expect(badgesCuota(html).sort()).toEqual(["Al día", "Sin plan", "Sin plan"]);
     });
 

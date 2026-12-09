@@ -236,14 +236,8 @@ export function IslaMetricas1RM({
       }
     }
 
-    // Fallbacks si no hay microciclos dispersos suficientes (> 7 días) o registros vacíos
-    const targetNames = [
-      "Press de Banca Plano",
-      "Sentadilla Trasera",
-      "Peso Muerto Convencional",
-      "Press Militar de Pie",
-    ];
-
+    // Fallback sin microciclos suficientes: agrupa los ejercicios realmente registrados
+    // (por ejercicio_id o nombre exacto). Nunca inventa ejercicios ausentes (GOZS-1102 B-N3).
     const ascEntries = Array.isArray(historialCargas)
       ? [...historialCargas].sort(
           (a, b) =>
@@ -252,26 +246,30 @@ export function IslaMetricas1RM({
         )
       : [];
 
-    const list: Array<ProgresionEjercicio | null> = targetNames.map((target) => {
-      const seriesList: { fecha: string; peso_kg: number; reps_hechas: number }[] = [];
-      ascEntries.forEach((entry) => {
-        if (Array.isArray(entry.series)) {
-          entry.series.forEach((s) => {
-            const nombreSerie = s.ejercicioNombre || (s as any).ejercicio_nombre || "";
-            if (
-              nombreSerie.toLowerCase().includes(target.toLowerCase().split(" ")[0]!) ||
-              target.toLowerCase().includes(nombreSerie.toLowerCase())
-            ) {
-              seriesList.push({
-                fecha: entry.sesion?.fecha || (entry as any).fecha || "",
-                peso_kg: s.peso_kg ?? (s as any).peso ?? 0,
-                reps_hechas: s.reps_hechas ?? (s as any).reps ?? 1,
-              });
-            }
-          });
-        }
+    const grupos = new Map<
+      string,
+      { nombre: string; series: { fecha: string; peso_kg: number; reps_hechas: number }[] }
+    >();
+    ascEntries.forEach((entry) => {
+      if (!Array.isArray(entry.series)) return;
+      entry.series.forEach((s) => {
+        const nombreSerie = String(s.ejercicioNombre || (s as any).ejercicio_nombre || "").trim();
+        const id = String((s as any).ejercicio_id || (s as any).ejercicioId || nombreSerie.toLowerCase());
+        if (!nombreSerie || !id) return;
+        const grupo = grupos.get(id) ?? { nombre: nombreSerie, series: [] };
+        grupo.series.push({
+          fecha: entry.sesion?.fecha || (entry as any).fecha || "",
+          peso_kg: s.peso_kg ?? (s as any).peso ?? 0,
+          reps_hechas: s.reps_hechas ?? (s as any).reps ?? 1,
+        });
+        grupos.set(id, grupo);
       });
+    });
 
+    const MAX_EJERCICIOS_FALLBACK = 6;
+    const list: Array<ProgresionEjercicio | null> = [...grupos.values()]
+      .slice(0, MAX_EJERCICIOS_FALLBACK)
+      .map(({ nombre, series: seriesList }) => {
       if (seriesList.length === 0) return null;
 
       const primera = seriesList[0]!;
@@ -283,8 +281,8 @@ export function IslaMetricas1RM({
           : 0;
 
       return {
-        nombre: target.replace(" Convencional", "").replace(" de Pie", ""),
-        ejercicioNombre: target,
+        nombre,
+        ejercicioNombre: nombre,
         inicioKg: primera.peso_kg,
         inicioReps: primera.reps_hechas,
         inicio1RM: estimar1RM(primera.peso_kg, primera.reps_hechas, "epley"),
