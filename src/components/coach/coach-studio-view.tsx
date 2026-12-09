@@ -69,6 +69,7 @@ import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-se
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { diasDesdeAr, recenciaAr } from "@/lib/fecha-relativa";
 
 /**
  * "Jueves 3 de diciembre" en hora del gimnasio. Zona fija para que el SSR (UTC en
@@ -1141,13 +1142,10 @@ export function CoachStudioView({
         let textoRecencia = "—";
 
         if (alumno.ultimo_entreno_at) {
-          const diffDays = Math.floor(
-            (Date.now() - new Date(alumno.ultimo_entreno_at).getTime()) /
-              (1000 * 60 * 60 * 24),
-          );
+          const diffDays = Math.max(0, diasDesdeAr(alumno.ultimo_entreno_at));
           if (diffDays < 7) {
             recenciaDotColor = "bg-emerald-500";
-            textoRecencia = diffDays === 0 ? "Hoy" : diffDays === 1 ? "Ayer" : `Hace ${diffDays} días`;
+            textoRecencia = recenciaAr(diffDays);
             recenciaTooltip =
               diffDays === 0
                 ? "Último entreno: hoy (< 7 días)"
@@ -1168,8 +1166,8 @@ export function CoachStudioView({
             .sort()
             .pop();
           if (ultimaFecha) {
-            const diffDays = Math.max(0, Math.floor((Date.now() - new Date(ultimaFecha).getTime()) / (1000 * 60 * 60 * 24)));
-            textoRecencia = diffDays === 0 ? "Hoy" : diffDays === 1 ? "Ayer" : `Hace ${diffDays} días`;
+            const diffDays = Math.max(0, diasDesdeAr(ultimaFecha));
+            textoRecencia = recenciaAr(diffDays);
             recenciaTooltip = `Último entreno: ${textoRecencia.toLowerCase()}`;
             recenciaDotColor = diffDays < 7 ? "bg-emerald-500" : diffDays <= 14 ? "bg-amber-500" : "bg-rose-500";
           }

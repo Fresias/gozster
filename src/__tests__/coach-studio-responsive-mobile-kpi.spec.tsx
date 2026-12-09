@@ -184,7 +184,7 @@ describe("GOZS-496: Coach Studio - Directorio mobile + barra inferior + indicado
       expect(html).toContain('data-testid="kpi-cant-activas"');
       expect(html).toContain(">25<");
       expect(html).toContain("Alumnos activos");
-      expect(html).toContain("con membresía vigente");
+      expect(html).toContain("en cartera activa");
       expect(html).toContain("3</span> sin rutina");
       expect(html).toContain("Asignar rutina");
       expect(html).toContain("border-warning-soft-border bg-warning-soft");

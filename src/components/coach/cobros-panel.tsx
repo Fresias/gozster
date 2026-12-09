@@ -49,6 +49,7 @@ import { MoreHorizontal, Search } from "@/components/ui/icons";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { plural } from "@/lib/fecha-relativa";
 
 export function esCobroVencido(
   c: Pick<CobroItem, "estado" | "fechaVencimiento">,
@@ -583,6 +584,8 @@ export function CobrosPanel({
           100
       )
     : kpis.tasaCobranzaPct;
+  const pagosMes = cobros.filter((c) => c.estado === "PAGADO").length;
+  const porVencerN = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
   const alumnosAlDiaValor =
     (usarPropKpis ? (propKpis.alumnos_al_dia ?? propKpis.alumnosAlDia ?? 0) : kpis.alumnosAlDia) +
     (usarPropKpis ? optimisticAlumnosAlDiaDelta : 0);
@@ -1057,7 +1060,7 @@ export function CobrosPanel({
             {formatearDinero(cobradoValor)}
           </p>
           <p className="m-0 flex flex-wrap items-center gap-x-1 text-[13px] text-neutral-soft-foreground">
-            <span>{cobros.filter((c) => c.estado === "PAGADO").length} pagos este mes ·</span>
+            <span>{pagosMes} {plural(pagosMes, "pago", "pagos")} este mes ·</span>
             <button
               type="button"
               onClick={() => setKpiAnualAbierto(true)}
@@ -1081,7 +1084,7 @@ export function CobrosPanel({
             {formatearDinero(porCobrarValor)}
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground">
-            {cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length} cuotas próximas a vencer
+            {porVencerN} {plural(porVencerN, "cuota próxima", "cuotas próximas")} a vencer
           </p>
         </div>
 
@@ -1109,8 +1112,8 @@ export function CobrosPanel({
             {tasaCobroPctValor}%
           </p>
           <p className="m-0 text-[13px] text-neutral-soft-foreground" suppressHydrationWarning>
-            {cobros.filter((c) => c.estado === "PAGADO").length} de {cobros.length} contratos pagos ·{" "}
-            {alumnosAlDiaValor} alumnos al día
+            {pagosMes} de {cobros.length} contratos pagos ·{" "}
+            {alumnosAlDiaValor} {plural(alumnosAlDiaValor, "alumno", "alumnos")} al día
           </p>
         </div>
       </div>

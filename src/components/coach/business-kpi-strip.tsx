@@ -1,4 +1,5 @@
 import * as React from "react";
+import { mesCortoAr } from "@/lib/fecha-relativa";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import {
   crearKpisNegocioVacios,
@@ -209,7 +210,7 @@ export function BusinessKpiStrip({
       >
         <Header
           label="Cobrado"
-          badge={periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : "nov"}
+          badge={periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : mesCortoAr()}
         />
         <div
           className="mt-1.5 text-xl leading-7 sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground"
