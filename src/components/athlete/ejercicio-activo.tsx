@@ -355,7 +355,7 @@ export function EjercicioActivo() {
 
   // GOZS-1096 B4: solo el RPE prescripto por el coach; el `|| 8` de loadStudentSession nunca se muestra.
   const rpeExplicito = obtenerRpeExplicitoParaSerie(ej, serie?.numero_serie ?? 1);
-  const rpeObjetivo = !esTiempo ? rpeExplicito : null;
+  const rpeObjetivo = !esTiempo && typeof ej.rpe_objetivo === "number" ? rpeExplicito : null;
   const registroVacio = entradaVacia(pesoDraft) || entradaVacia(repsDraft);
   const ssPesoVacio = Object.values(ssPesoDraft).some((v) => entradaVacia(v));
 
