@@ -221,7 +221,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     // La ficha sale entera (un solo grupo), sin retardo; los bloques no se nombran fuera de `ficha-entra`.
     const salidas = m.piezas.filter((p) => p.pseudo.startsWith("::view-transition-old(") && p.animacion === "s-vt-sale-x");
     expect(salidas.length, `la ficha sale · piezas: ${JSON.stringify(m.piezas.map((p) => p.pseudo))}`).toBe(1);
-    expect(salidas[0].retardo, "salida sin cascada").toBe(0);
+    expect(salidas[0]?.retardo, "salida sin cascada").toBe(0);
     expect(m.piezas.some((p) => p.pseudo.includes("(ficha-"))).toBe(false);
     expect(m.nombres, "ningún bloque con nombre al salir").toEqual({});
   });
