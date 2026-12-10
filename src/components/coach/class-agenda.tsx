@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -72,6 +73,7 @@ import {
   resumirSensacionesClase,
 } from "@/lib/clases";
 import { cargarFeriados, type FeriadosPorDia } from "@/lib/feriados";
+import { cambiarPanel, PANEL_AL_LADO } from "@/lib/transicion-panel";
 import {
   useClasesStore,
   type ProfesorClaseInfo,
@@ -757,6 +759,23 @@ export function ClassAgenda({
 
   const [guardandoNota, setGuardandoNota] = React.useState(false);
 
+  // GOZS-1378 (fila 16): si el panel de detalle ya está al lado de la grilla, elegir otra clase lo cambia en
+  // su lugar con la transición `panel` (ficha 07). Si no se ve al lado (pantalla angosta), abre la hoja.
+  const elegirClase = (id: string, vistaPanel: "semana" | "dia", aplicarExtra?: () => void) => {
+    const panelAlLado =
+      !sheetDetalleAbierto && seleccionada !== null && window.matchMedia?.(PANEL_AL_LADO[vistaPanel])?.matches;
+    if (panelAlLado) {
+      cambiarPanel(() => {
+        setClaseId(id);
+        aplicarExtra?.();
+      });
+      return;
+    }
+    setClaseId(id);
+    aplicarExtra?.();
+    setSheetDetalleAbierto(true);
+  };
+
   const claseIniciada = seleccionada
     ? new Date(seleccionada.inicio).getTime() <= ahoraMs
     : false;
@@ -1383,11 +1402,7 @@ export function ClassAgenda({
                                 vista="semana"
                                 top={topPx}
                                 height={heightPx}
-                                onSelect={(id) => {
-                                  setClaseId(id);
-                                  setDia(claveDia(c.inicio));
-                                  setSheetDetalleAbierto(true);
-                                }}
+                                onSelect={(id) => elegirClase(id, "semana", () => setDia(claveDia(c.inicio)))}
                                 onEdit={(clase) => abrirDialogoEditar(clase)}
                               />
                             );
@@ -1410,6 +1425,8 @@ export function ClassAgenda({
 
           {/* Panel de detalle de la clase seleccionada en vista semanal (cuando el Sheet no está desplegado) */}
           {!sheetDetalleAbierto && seleccionada && (
+            // GOZS-1378: un panel por clase; al cambiar de clase el viejo y el nuevo comparten nombre (ficha 07).
+            <ViewTransition key={seleccionada.id} name="s-vt-agenda-panel" share="s-vt-panel" default="none">
             <div className="min-w-0 xl:sticky xl:top-20">
               {renderDetalleClase(
                 seleccionada,
@@ -1431,6 +1448,7 @@ export function ClassAgenda({
                 }
               )}
             </div>
+            </ViewTransition>
           )}
         </div>
       )}
@@ -1543,10 +1561,7 @@ export function ClassAgenda({
                             vista="dia"
                             top={topPx}
                             height={heightPx}
-                            onSelect={(id) => {
-                              setClaseId(id);
-                              setSheetDetalleAbierto(true);
-                            }}
+                            onSelect={(id) => elegirClase(id, "dia")}
                             onEdit={(clase) => abrirDialogoEditar(clase)}
                           />
                         );
@@ -1566,7 +1581,9 @@ export function ClassAgenda({
 
             {/* Panel de detalle/gestión existente a la derecha */}
             {!sheetDetalleAbierto && seleccionada ? (
-              renderDetalleClase(
+              <ViewTransition key={seleccionada.id} name="s-vt-agenda-panel" share="s-vt-panel" default="none">
+              <div className="min-w-0">
+              {renderDetalleClase(
                 seleccionada,
                 anotados,
                 claseIniciada,
@@ -1584,7 +1601,9 @@ export function ClassAgenda({
                   onGuardarNota: handleGuardarNota,
                   guardandoNota,
                 }
-              )
+              )}
+              </div>
+              </ViewTransition>
             ) : !seleccionada ? (
               <EmptyState
                 icon={<Calendar className="s-ic s-ic-24 h-6 w-6" aria-hidden="true" />}

@@ -32,7 +32,9 @@ test.describe("GOZS-947 · Estado útil de pantallas de Studio desde el stub", (
     await expect(sheetPago).toBeHidden();
   });
 
-  test("Agenda muestra los 10 bloques semanales y abre el panel lateral (Sheet) de detalle", async ({ page }) => {
+  // GOZS-1378: a 1440 el panel de detalle ya está al lado de la grilla, así que elegir una clase lo cambia en su
+  // lugar (transición `panel`) en vez de abrir la hoja. La hoja sigue en pantallas angostas (ver su e2e).
+  test("Agenda muestra los 10 bloques semanales y el detalle de la clase elegida en el panel lateral", async ({ page }) => {
     await prepararStudio(page);
     await abrirStudio(page, "/studio/agenda");
 
@@ -46,8 +48,9 @@ test.describe("GOZS-947 · Estado útil de pantallas de Studio desde el stub", (
       .first();
     await claseConInscriptos.click();
 
-    await expect(page.getByTestId("class-detail-sheet")).toBeVisible();
+    await expect(page.getByTestId("class-detail-sheet")).toBeHidden();
     await expect(page.getByTestId("class-detail")).toBeVisible();
+    await expect(claseConInscriptos).toHaveAttribute("aria-pressed", "true");
   });
 
   test("Ficha de alumno con historia carga sesiones/series (1RM + sparkline) y anamnesis desde el stub", async ({
