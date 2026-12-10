@@ -226,8 +226,8 @@ export function StudioShell({
   const [capas, setCapas] = React.useState<HTMLElement | null>(null);
   React.useEffect(() => {
     setCapas(document.getElementById("s-capas"));
-    // GOZS-1384: sin clases o tipos de transición, mejor cambiar sin animar que mezclar las dos páginas.
-    desactivarTransicionesSinSoporte(document, CSS);
+    // GOZS-1384: sin clases o tipos de transición, o en WebKit, mejor cambiar sin animar que mezclar las dos páginas.
+    desactivarTransicionesSinSoporte(document, CSS, navigator.userAgent);
   }, []);
 
   // Riel: plegada por el usuario (≥ 1 024) o siempre entre 768 y 1 023.

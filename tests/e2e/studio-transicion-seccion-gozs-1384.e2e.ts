@@ -12,11 +12,13 @@ import {
 /**
  * GOZS-1384 · Al cambiar de sección (Inicio ↔ Agenda) la página vieja y la nueva no se ven a la vez.
  *
- * Corre en Chromium (`desktop`) y en WebKit con emulación de iPhone (`webkit-iphone`). Lo que cuenta es lo que
- * ve el usuario: con la transición corriendo en vivo se mide en píxeles cuánto se ve el título viejo y el nuevo
- * (titulosDuranteElCambio). Además, en Chromium, la grabación pausada de a 8 ms de la opacidad calculada de cada
- * captura. En WebKit esa grabación no sirve: getAnimations lista old/new para nombres sin imagen, y lo que se pinta
- * puede ser el documento vivo, no las capturas.
+ * Chromium (`desktop`): lo que cuenta es lo que ve el usuario. Con la transición corriendo en vivo se mide en
+ * píxeles cuánto se ve el título viejo y el nuevo (titulosDuranteElCambio), y además se graba de a 8 ms la opacidad
+ * calculada de cada captura.
+ *
+ * WebKit (`webkit-iphone`): Studio no anima (lib/transicion-soporte.ts). En el iPhone las dos páginas se ven
+ * superpuestas y el WebKit de Playwright en Windows no pinta las imágenes ::view-transition-new, así que acá no hay
+ * cómo medir una transición en WebKit. Lo que se prueba es que no arranca ninguna y que la sección cambia igual.
  */
 
 const clicEn = (href: string) => `
@@ -51,7 +53,7 @@ for (const [desde, hasta] of [
   ["/studio", "/studio/agenda"],
   ["/studio/agenda", "/studio"],
 ] as const) {
-  test(`@webkit cambio de sección ${desde} → ${hasta}: en pantalla nunca se ven los dos títulos por encima de 0,1`, async ({ page }) => {
+  test(`cambio de sección ${desde} → ${hasta}: en pantalla nunca se ven los dos títulos por encima de 0,1`, async ({ page }) => {
     await registrarTransiciones(page);
     await prepararStudio(page, "dark");
     await abrirStudio(page, desde);
@@ -83,7 +85,7 @@ for (const [desde, hasta] of [
   });
 }
 
-test("@webkit trampa: con la regla de la página anulada, la grabación detecta la mezcla", async ({ page }) => {
+test("trampa: con la regla de la página anulada, la grabación detecta la mezcla", async ({ page }) => {
   await registrarTransiciones(page);
   await prepararStudio(page, "dark");
   await abrirStudio(page, "/studio");
@@ -95,6 +97,36 @@ test("@webkit trampa: con la regla de la página anulada, la grabación detecta 
   // Fundido por defecto (250 ms, plus-lighter): lo viejo y lo nuevo a media opacidad en el mismo cuadro.
   expect(cuadrosMezclados(g).length).toBeGreaterThan(5);
 });
+
+for (const [desde, hasta] of [
+  ["/studio", "/studio/agenda"],
+  ["/studio/agenda", "/studio"],
+] as const) {
+  test(`@webkit cambio de sección ${desde} → ${hasta}: en WebKit sin transición de vista; en Chromium, con`, async ({ page, browserName }) => {
+    await registrarTransiciones(page);
+    await prepararStudio(page, "dark");
+    await abrirStudio(page, desde);
+    const antes = await titulo(page).textContent();
+
+    const arrancadas = await page.evaluate(async (codigo) => {
+      const w = window as unknown as { __vtLista: ViewTransition[] };
+      const n = w.__vtLista.length;
+      new Function(codigo)();
+      const limite = performance.now() + 2000;
+      while (w.__vtLista.length === n && performance.now() < limite) await new Promise((r) => requestAnimationFrame(r));
+      return w.__vtLista.length - n;
+    }, clicEn(hasta));
+
+    await expect(titulo(page)).not.toHaveText(antes ?? "");
+    if (browserName === "webkit") {
+      expect(arrancadas, "WebKit: ninguna transición de vista").toBe(0);
+      const pseudos = await page.evaluate(() => document.getAnimations().filter((a) => ((a.effect as KeyframeEffect).pseudoElement ?? "").startsWith("::view-transition")).length);
+      expect(pseudos).toBe(0);
+    } else {
+      expect(arrancadas, "Chromium: la transición de sección sigue").toBeGreaterThan(0);
+    }
+  });
+}
 
 test("@webkit sin soporte de view-transition-class: la sección cambia sin transición", async ({ page }) => {
   await page.addInitScript(() => {
@@ -169,14 +201,14 @@ const QUITAR_CAPTURA_RAIZ = `
   }
 `;
 
-test("@webkit la raíz se captura quieta: React no la deja en `none` ni oculta su grupo", async ({ page }) => {
+test("la raíz se captura quieta: React no la deja en `none` ni oculta su grupo", async ({ page }) => {
   await registrarTransiciones(page);
   await prepararStudio(page, "dark");
   await abrirStudio(page, "/studio");
   expect(await raizDuranteLaTransicion(page, clicEn("/studio/agenda"))).toEqual({ nombre: "root", opacidadGrupo: "1" });
 });
 
-test("@webkit trampa: sin la regla de la raíz, React la deja sin capturar", async ({ page }) => {
+test("trampa: sin la regla de la raíz, React la deja sin capturar", async ({ page }) => {
   await registrarTransiciones(page);
   await prepararStudio(page, "dark");
   await abrirStudio(page, "/studio");
