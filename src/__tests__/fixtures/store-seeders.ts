@@ -434,7 +434,6 @@ export function seedCoachStudioStore(): void {
       },
     ],
     chatAlumnoId: null,
-    activeTab: "rutina_actual",
     isHistoricalLoadsOpen: false,
     isChatOpen: false,
     isWhatsAppEnabled: false,

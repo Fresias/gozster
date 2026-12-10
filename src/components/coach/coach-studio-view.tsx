@@ -5,7 +5,7 @@ import { ViewTransition } from "react";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado } from "@/lib/ficha-en-url";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { Segmented } from "@/components/ui/segmented";
@@ -189,7 +189,6 @@ export function CoachStudioView({
 
   const {
     chatAlumnoId,
-    activeTab,
     isHistoricalLoadsOpen,
     isChatOpen,
     isWhatsAppEnabled,
@@ -199,7 +198,6 @@ export function CoachStudioView({
     itemsPerPage,
     openChatForAlumno,
     setWhatsAppEnabled,
-    setActiveTab,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
@@ -449,15 +447,17 @@ export function CoachStudioView({
   // Scroll en el mismo commit que el cambio (antes de la captura nueva): arriba al abrir la ficha,
   // donde estaba la lista al volver. Un avatar fuera de pantalla no viaja. Al abrir otra ficha,
   // la pestaña y el panel de cargas vuelven al estado inicial (lo que antes hacía selectAlumno).
+  // GOZS-1376: la pestaña de la ficha es estado de React (no del store): un set de Zustand no entra en la
+  // Transition y la pestaña cambiaría sin animar. El cambio lo envuelve <Segmented> en startTransition.
+  const [activeTab, setActiveTab] = React.useState<CoachStudioTab>("rutina_actual");
   const idAlumnoPrevioRef = React.useRef(idAlumnoUrl);
   React.useLayoutEffect(() => {
     if (idAlumnoPrevioRef.current === idAlumnoUrl) return;
     idAlumnoPrevioRef.current = idAlumnoUrl;
     window.scrollTo(0, idAlumnoUrl ? 0 : scrollListaGuardado());
-    const { activeTab: tabActual, isHistoricalLoadsOpen: cargasAbiertas } = useCoachStudioStore.getState();
-    if (tabActual !== "rutina_actual") setActiveTab("rutina_actual");
-    if (cargasAbiertas) setHistoricalLoadsOpen(false);
-  }, [idAlumnoUrl, setActiveTab, setHistoricalLoadsOpen]);
+    setActiveTab("rutina_actual");
+    if (useCoachStudioStore.getState().isHistoricalLoadsOpen) setHistoricalLoadsOpen(false);
+  }, [idAlumnoUrl, setHistoricalLoadsOpen]);
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
   const [isSankeyModalOpen, setIsSankeyModalOpen] = React.useState(false);

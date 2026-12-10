@@ -115,7 +115,6 @@ interface CoachStudioState {
   filtroActividad: FiltroActividad;
 
   chatAlumnoId: string | null;
-  activeTab: CoachStudioTab;
   isHistoricalLoadsOpen: boolean;
   isChatOpen: boolean;
   isWhatsAppEnabled: boolean;
@@ -141,7 +140,6 @@ interface CoachStudioState {
 
   // Actions
   setChatAlumnoId: (alumnoId: string | null) => void;
-  setActiveTab: (tab: CoachStudioTab) => void;
   setHistoricalLoadsOpen: (open: boolean) => void;
   setChatOpen: (open: boolean) => void;
   setWhatsAppEnabled: (enabled: boolean) => void;
@@ -261,7 +259,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     sustituciones: [],
 
     chatAlumnoId: null,
-    activeTab: "rutina_actual",
     isHistoricalLoadsOpen: false,
     isChatOpen: false,
     isWhatsAppEnabled: false,
@@ -320,8 +317,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
-
-    setActiveTab: (activeTab) => set({ activeTab }),
 
     setHistoricalLoadsOpen: (isHistoricalLoadsOpen) =>
       set({ isHistoricalLoadsOpen }),

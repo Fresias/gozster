@@ -1,5 +1,7 @@
 import * as React from "react";
+import { ViewTransition } from "react";
 import { cn } from "@/lib/utils";
+import { cambiarConDireccion, nombreVt, TIPO_SEGMENTADO } from "@/lib/transicion-pestana";
 
 export interface SegmentedOption<T extends string = string> {
   value: T;
@@ -49,6 +51,8 @@ export function Segmented<T extends string = string>({
   "data-testid": dataTestId,
 }: SegmentedProps<T>) {
   const containerRef = React.useRef<HTMLDivElement>(null);
+  // GOZS-1376 (fila 17): nombre único por control para la pastilla que viaja y para sus etiquetas.
+  const idVt = nombreVt(React.useId());
 
   const normalizedOptions: SegmentedOption<T>[] = React.useMemo(() => {
     return options.map((opt) => {
@@ -58,6 +62,17 @@ export function Segmented<T extends string = string>({
       return opt;
     });
   }, [options]);
+
+  // El cambio va en una Transition con su dirección (adelante/atras según el orden de las opciones).
+  const cambiar = (nuevo: T) => {
+    cambiarConDireccion(
+      normalizedOptions.map((opt) => opt.value),
+      value,
+      nuevo,
+      () => onChange(nuevo),
+      TIPO_SEGMENTADO,
+    );
+  };
 
   const enabledOptions = React.useMemo(
     () => normalizedOptions.filter((opt) => !opt.disabled && !disabled),
@@ -87,7 +102,7 @@ export function Segmented<T extends string = string>({
     if (targetIndex >= 0 && targetIndex < enabledOptions.length) {
       const targetOption = enabledOptions[targetIndex];
       if (targetOption) {
-        onChange(targetOption.value);
+        cambiar(targetOption.value);
         // Focus the target button
         const targetBtn = containerRef.current?.querySelector<HTMLButtonElement>(
           `[data-value="${targetOption.value}"]`,
@@ -111,7 +126,7 @@ export function Segmented<T extends string = string>({
         className,
       )}
     >
-      {normalizedOptions.map((option) => {
+      {normalizedOptions.map((option, indice) => {
         const isSelected = option.value === value;
         const isOptionDisabled = disabled || option.disabled;
 
@@ -130,7 +145,7 @@ export function Segmented<T extends string = string>({
             disabled={isOptionDisabled}
             onClick={() => {
               if (!isOptionDisabled && option.value !== value) {
-                onChange(option.value);
+                cambiar(option.value);
               }
             }}
             onKeyDown={(e) => handleKeyDown(e, option.value)}
@@ -145,9 +160,19 @@ export function Segmented<T extends string = string>({
               isOptionDisabled && "opacity-40 cursor-not-allowed pointer-events-none",
             )}
           >
-            {option.icon && <span className="mr-1.5 shrink-0">{option.icon}</span>}
-            <span>{option.label}</span>
-            {option.badge && <span className="ml-1.5 shrink-0">{option.badge}</span>}
+            {isSelected && (
+              <ViewTransition name={`vt-pastilla-${idVt}`} share="s-vt-pastilla" default="none">
+                <span className="s-seg__pastilla" aria-hidden="true" />
+              </ViewTransition>
+            )}
+            <span
+              className="s-seg__etq inline-flex items-center"
+              style={{ "--s-vt-etq": `vt-etq-${idVt}-${indice}` } as React.CSSProperties}
+            >
+              {option.icon && <span className="mr-1.5 shrink-0">{option.icon}</span>}
+              <span>{option.label}</span>
+              {option.badge && <span className="ml-1.5 shrink-0">{option.badge}</span>}
+            </span>
           </button>
         );
       })}

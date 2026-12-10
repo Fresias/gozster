@@ -27,6 +27,11 @@
   --s-vt-ease-sale: cubic-bezier(0.3, 0, 0.8, 0.15);   /* = --s-ease-sale */
   --s-vt-resorte: cubic-bezier(0.38, 1.21, 0.22, 1);   /* = curva de --s-mo-espacial */
   --s-vt-dx: var(--s-vt-eje);
+  /* GOZS-1376 · pestañas y segmentado (fichas 02, 09 y 20 de ANIMACIONES.md) */
+  --s-vt-pestana-sale: calc(200ms * var(--s-vt-escala));    /* el panel de pestaña se va */
+  --s-vt-pestana-retardo: calc(100ms * var(--s-vt-escala)); /* el panel nuevo espera */
+  --s-vt-pastilla: calc(350ms * var(--s-vt-escala));        /* pastilla o tinta que viaja */
+  --s-vt-resorte-rapido: cubic-bezier(0.42, 1.67, 0.21, 0.9); /* = curva de --s-mo-espacial-rapido */
 
   /* El documento entero no se captura: sin esto la barra y el encabezado hacen un fundido de 250 ms en cada cambio. */
   view-transition-name: none;
@@ -52,6 +57,7 @@
 @keyframes s-vt-entra-x  { from { opacity: 0; transform: translateX(var(--s-vt-dx)); } }
 @keyframes s-vt-funde-sale  { to   { opacity: 0; } }
 @keyframes s-vt-funde-entra { from { opacity: 0; } }
+@keyframes s-vt-entra-y-s  { from { opacity: 0; transform: translateY(10px); } }
 
 /* ───────── 2. Cambio de sección (barra lateral) ───────── */
 ::view-transition-old(.s-vt-pagina) { animation: s-vt-sale-y var(--s-vt-sale) var(--s-vt-ease-sale) both; }
@@ -89,10 +95,33 @@
 ::view-transition-old(.s-vt-compartido),
 ::view-transition-new(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); }
 
+/* ───────── 5b. Pestañas y control segmentado (GOZS-1376) ─────────
+   El cambio va en startTransition + addTransitionType("adelante" | "atras") (lib/transicion-pestana.ts);
+   «atras» invierte --s-vt-dx arriba. Ficha 02: el panel sale 200 ms y entra 450 ms desde los 100 ms por X. */
+::view-transition-old(.s-vt-pestana) { animation: s-vt-sale-x var(--s-vt-pestana-sale) var(--s-vt-ease-sale) both; }
+::view-transition-new(.s-vt-pestana) { animation: s-vt-entra-x var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-pestana-retardo) both; }
+/* Ficha 20 (pestañas de la ficha del alumno): lo viejo se funde en 150 ms; lo nuevo sube 10 px, 400 ms desde los 100 ms. */
+::view-transition-old(.s-vt-pestana-ficha) { animation: s-vt-funde-sale var(--s-vt-sale) linear both; }
+::view-transition-new(.s-vt-pestana-ficha) { animation: s-vt-entra-y-s var(--s-vt-revela) var(--s-vt-ease-entra) var(--s-vt-pestana-retardo) both; }
+/* Fichas 02, 09 y 20: la pastilla (o la tinta) viaja a la opción nueva, 350 ms con resorte rápido. */
+::view-transition-group(.s-vt-pastilla),
+::view-transition-old(.s-vt-pastilla),
+::view-transition-new(.s-vt-pastilla) { animation-duration: var(--s-vt-pastilla); animation-timing-function: var(--s-vt-resorte-rapido); }
+/* Los grupos se apilan en el orden de la captura vieja: al volver a una opción anterior, la pastilla quedaría
+   encima de la etiqueta a la que va. Debajo de los demás grupos, como en la página. */
+::view-transition-group(.s-vt-pastilla) { z-index: -1; }
+/* Las etiquetas del control que cambia se capturan aparte: si no, la pastilla (que se pinta por encima de lo
+   que no tiene nombre) las taparía mientras viaja. Solo las del control cuya pastilla tiene nombre (lo pone React). */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(segmentado) .s-seg:has(.s-seg__pastilla[style*="view-transition-name"]) .s-seg__etq {
+  view-transition-name: var(--s-vt-etq);
+}
+
 /* ───────── 6. La cascada M5 de 08-movimiento.css no se suma a la transición ─────────
    Donde hay transiciones de vista, la entrada de la página ya la hace el punto 2. */
 @supports (view-transition-name: none) {
   .theme-studio[data-v3] .s-pagina > * { animation: none; }
+  /* Idem para el panel de pestaña: lo anima el punto 5b. */
+  .theme-studio[data-v3] .s-tab-panel { animation: none; }
 }
 
 /* ───────── 7. Reducir movimiento ─────────

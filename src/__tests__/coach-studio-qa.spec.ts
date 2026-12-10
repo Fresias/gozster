@@ -20,7 +20,6 @@ describe("QA Verification & Mathematical Rigor - Coach Studio (GOZS-7 / Issue #1
     });
 
     useCoachStudioStore.setState({
-      activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,
       toast: null,

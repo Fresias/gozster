@@ -26,7 +26,6 @@ describe("Coach Studio Mobile-First & Routine Cloning Suite (Issue #10 / GOZS-7)
     });
 
     useCoachStudioStore.setState({
-      activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,
       toast: null,
