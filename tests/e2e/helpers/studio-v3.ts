@@ -438,3 +438,94 @@ export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 120
     { href, ventana: ventanaMs },
   );
 }
+
+/** Un cuadro de la transición: opacidad de cada `::view-transition-old/new(...)` en ese instante. */
+export interface CuadroVT {
+  ms: number;
+  viejo: Record<string, number>;
+  nuevo: Record<string, number>;
+}
+
+export interface GrabacionVT {
+  /** Transiciones de vista que arrancaron (las que el navegador aceptó). */
+  transiciones: number;
+  cuadros: CuadroVT[];
+}
+
+/**
+ * GOZS-1384 · Deja registradas las transiciones de vista que arranca la página (React llama a
+ * `document.startViewTransition`). Va antes de `page.goto`. Si Studio la desactiva por falta de soporte
+ * (lib/transicion-soporte.ts), la propia del documento tapa a esta y no se registra nada.
+ */
+export async function registrarTransiciones(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __vtLista?: ViewTransition[] };
+    w.__vtLista = [];
+    const original = Document.prototype.startViewTransition;
+    if (typeof original !== "function") return;
+    Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof original>) {
+      const t = original.apply(this, args);
+      w.__vtLista!.push(t);
+      return t;
+    } as typeof original;
+  });
+}
+
+/**
+ * GOZS-1384 · Graba cuadro a cuadro la próxima transición de vista que dispare `accion` (código que corre en
+ * la página). La transición se pausa al estar lista y se avanza de a `pasoMs` hasta `hastaMs`: los cuadros no
+ * dependen de lo rápida que sea la máquina. Requiere `registrarTransiciones` antes de abrir la página.
+ * `excluir` deja afuera grupos por nombre (por ejemplo el encabezado `s-vt-cab`, que no cambia).
+ */
+export async function grabarTransicion(
+  page: Page,
+  accion: string,
+  { pasoMs = 8, hastaMs = 800, excluir = ["s-vt-cab"] }: { pasoMs?: number; hastaMs?: number; excluir?: string[] } = {},
+): Promise<GrabacionVT> {
+  return page.evaluate(
+    async ({ accion: codigo, paso, hasta, fuera }) => {
+      const w = window as unknown as { __vtLista: ViewTransition[] };
+      const antes = w.__vtLista.length;
+      new Function(codigo)();
+      const limite = performance.now() + 3000;
+      while (w.__vtLista.length === antes && performance.now() < limite) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      }
+      if (w.__vtLista.length === antes) return { transiciones: 0, cuadros: [] };
+      const t = w.__vtLista[w.__vtLista.length - 1]!;
+      try {
+        await t.ready;
+      } catch {
+        return { transiciones: w.__vtLista.length - antes, cuadros: [] };
+      }
+      const nombre = (pseudo: string) => pseudo.slice(pseudo.indexOf("(") + 1, -1);
+      const imagenes = document
+        .getAnimations()
+        .filter((a) => /^::view-transition-(old|new)\(/.test((a.effect as KeyframeEffect).pseudoElement ?? ""))
+        .filter((a) => !fuera.includes(nombre((a.effect as KeyframeEffect).pseudoElement!)));
+      const todas = document.getAnimations().filter((a) => ((a.effect as KeyframeEffect).pseudoElement ?? "").startsWith("::view-transition"));
+      todas.forEach((a) => a.pause());
+      const cuadros: CuadroVT[] = [];
+      for (let ms = 0; ms <= hasta; ms += paso) {
+        todas.forEach((a) => (a.currentTime = ms));
+        const cuadro: CuadroVT = { ms, viejo: {}, nuevo: {} };
+        for (const a of imagenes) {
+          const pseudo = (a.effect as KeyframeEffect).pseudoElement!;
+          const op = Number(getComputedStyle(document.documentElement, pseudo).opacity);
+          (pseudo.startsWith("::view-transition-old(") ? cuadro.viejo : cuadro.nuevo)[nombre(pseudo)] = op;
+        }
+        cuadros.push(cuadro);
+      }
+      todas.forEach((a) => a.finish());
+      await t.finished.catch(() => null);
+      return { transiciones: w.__vtLista.length - antes, cuadros };
+    },
+    { accion, paso: pasoMs, hasta: hastaMs, fuera: excluir },
+  );
+}
+
+/** Cuadros donde lo viejo y lo nuevo se ven a la vez por encima de `umbral` (máximo de cada lado). */
+export function cuadrosMezclados(g: GrabacionVT, umbral = 0.1): CuadroVT[] {
+  const max = (o: Record<string, number>) => Math.max(0, ...Object.values(o));
+  return g.cuadros.filter((c) => max(c.viejo) > umbral && max(c.nuevo) > umbral);
+}

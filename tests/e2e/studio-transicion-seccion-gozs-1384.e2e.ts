@@ -1,0 +1,113 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  abrirStudio,
+  cuadrosMezclados,
+  grabarTransicion,
+  prepararStudio,
+  registrarTransiciones,
+  type GrabacionVT,
+} from "./helpers/studio-v3";
+
+/**
+ * GOZS-1384 · Al cambiar de sección (Inicio ↔ Agenda) la página vieja y la nueva no se ven a la vez.
+ *
+ * Corre en Chromium (`desktop`) y en WebKit con emulación de iPhone (`webkit-iphone`). La transición se
+ * pausa y se avanza de a 8 ms: en ningún cuadro la captura vieja y la nueva pasan 0,1 de opacidad a la vez.
+ */
+
+const clicEn = (href: string) => `
+  const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find((e) => getComputedStyle(e).display !== "none");
+  barra.querySelector('a[href="${href}"]').click();
+`;
+
+const titulo = (page: Page) => page.locator("main h1").first();
+
+/** Anula la regla de la página, como si el navegador no la aplicara: queda el fundido por defecto. */
+const ANULAR_REGLA_PAGINA = `
+  for (const hoja of Array.from(document.styleSheets)) {
+    let reglas;
+    try { reglas = hoja.cssRules; } catch { continue; }
+    for (let i = reglas.length - 1; i >= 0; i--) {
+      if ((reglas[i].selectorText ?? "").includes(".s-vt-pagina")) hoja.deleteRule(i);
+    }
+  }
+`;
+
+const max = (o: Record<string, number>) => Math.max(0, ...Object.values(o));
+
+/** La grabación tiene que mostrar la salida y la entrada: si no, no prueba nada. */
+function esGrabacionCompleta(g: GrabacionVT) {
+  expect(g.transiciones, "la navegación arranca una transición de vista").toBeGreaterThan(0);
+  expect(g.cuadros.length).toBeGreaterThan(50);
+  expect(max(g.cuadros[0]!.viejo), "al empezar se ve la página vieja").toBeGreaterThan(0.9);
+  expect(max(g.cuadros.at(-1)!.nuevo), "al terminar se ve la página nueva").toBeGreaterThan(0.9);
+}
+
+for (const [desde, hasta] of [
+  ["/studio", "/studio/agenda"],
+  ["/studio/agenda", "/studio"],
+] as const) {
+  test(`@webkit cambio de sección ${desde} → ${hasta}: ningún cuadro con las dos páginas por encima de 0,1`, async ({ page }) => {
+    await registrarTransiciones(page);
+    await prepararStudio(page, "dark");
+    await abrirStudio(page, desde);
+    const antes = await titulo(page).textContent();
+
+    const g = await grabarTransicion(page, clicEn(hasta));
+
+    esGrabacionCompleta(g);
+    expect(cuadrosMezclados(g)).toEqual([]);
+    await expect(titulo(page)).not.toHaveText(antes ?? "");
+  });
+}
+
+test("@webkit trampa: con la regla de la página anulada, la grabación detecta la mezcla", async ({ page }) => {
+  await registrarTransiciones(page);
+  await prepararStudio(page, "dark");
+  await abrirStudio(page, "/studio");
+  await page.evaluate(ANULAR_REGLA_PAGINA);
+
+  const g = await grabarTransicion(page, clicEn("/studio/agenda"));
+
+  esGrabacionCompleta(g);
+  // Fundido por defecto (250 ms, plus-lighter): lo viejo y lo nuevo a media opacidad en el mismo cuadro.
+  expect(cuadrosMezclados(g).length).toBeGreaterThan(5);
+});
+
+test("@webkit sin soporte de view-transition-class: la sección cambia sin transición", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = CSS.supports.bind(CSS);
+    CSS.supports = ((...args: [string, string?]) =>
+      String(args[0]).includes("view-transition-class") ? false : original(...(args as [string, string])))  as typeof CSS.supports;
+  });
+  await registrarTransiciones(page);
+  await prepararStudio(page, "dark");
+  await abrirStudio(page, "/studio");
+  const antes = await titulo(page).textContent();
+
+  const g = await grabarTransicion(page, clicEn("/studio/agenda"));
+
+  expect(g).toEqual({ transiciones: 0, cuadros: [] });
+  await expect(titulo(page)).not.toHaveText(antes ?? "");
+  const vivas = await page.evaluate(() =>
+    document.getAnimations().filter((a) => ((a.effect as KeyframeEffect).pseudoElement ?? "").startsWith("::view-transition")).length,
+  );
+  expect(vivas).toBe(0);
+});
+
+test("@webkit sin soporte de :active-view-transition-type: la sección cambia sin transición", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = CSS.supports.bind(CSS);
+    CSS.supports = ((...args: [string, string?]) =>
+      String(args[0]).includes("active-view-transition-type") ? false : original(...(args as [string, string]))) as typeof CSS.supports;
+  });
+  await registrarTransiciones(page);
+  await prepararStudio(page, "dark");
+  await abrirStudio(page, "/studio/agenda");
+  const antes = await titulo(page).textContent();
+
+  const g = await grabarTransicion(page, clicEn("/studio"));
+
+  expect(g).toEqual({ transiciones: 0, cuadros: [] });
+  await expect(titulo(page)).not.toHaveText(antes ?? "");
+});

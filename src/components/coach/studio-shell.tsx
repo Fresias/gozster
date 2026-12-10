@@ -5,6 +5,7 @@ import { ViewTransition } from "react";
 import { createPortal } from "react-dom";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
@@ -221,6 +222,8 @@ export function StudioShell({
   const [capas, setCapas] = React.useState<HTMLElement | null>(null);
   React.useEffect(() => {
     setCapas(document.getElementById("s-capas"));
+    // GOZS-1384: sin clases o tipos de transición, mejor cambiar sin animar que mezclar las dos páginas.
+    desactivarTransicionesSinSoporte(document, CSS);
   }, []);
 
   // Riel: plegada por el usuario (≥ 1 024) o siempre entre 768 y 1 023.

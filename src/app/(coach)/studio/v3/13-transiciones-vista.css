@@ -71,9 +71,12 @@
 @keyframes s-vt-funde-entra { from { opacity: 0; } }
 @keyframes s-vt-entra-y-s  { from { opacity: 0; transform: translateY(10px); } }
 
-/* ───────── 2. Cambio de sección (barra lateral) ───────── */
+/* ───────── 2. Cambio de sección (barra lateral) ─────────
+   GOZS-1384: lo nuevo entra cuando lo viejo terminó de irse (retardo = --s-vt-sale). Con 130 ms, entre los
+   134 y los 146 ms las dos páginas pasaban 0,1 de opacidad a la vez (pico 0,23 cada una): «Entra» sube muy rápido
+   al principio y «Sale» todavía no llegó a cero. */
 ::view-transition-old(.s-vt-pagina) { animation: s-vt-sale-y var(--s-vt-sale) var(--s-vt-ease-sale) both; }
-::view-transition-new(.s-vt-pagina) { animation: s-vt-entra-y var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-retardo) both; }
+::view-transition-new(.s-vt-pagina) { animation: s-vt-entra-y var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-sale) both; }
 
 /* ───────── 3. Esqueleto → contenido (misma caja, cambia lo de adentro) ───────── */
 ::view-transition-group(.s-vt-revela) { animation-duration: var(--s-vt-revela); animation-timing-function: var(--s-vt-ease-entra); }
