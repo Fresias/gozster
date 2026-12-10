@@ -111,3 +111,54 @@ test("@webkit sin soporte de :active-view-transition-type: la sección cambia si
   expect(g).toEqual({ transiciones: 0, cuadros: [] });
   await expect(titulo(page)).not.toHaveText(antes ?? "");
 });
+
+/**
+ * Estado de la raíz con la transición pausada: si <html> no se captura, WebKit pinta el documento vivo (la página
+ * nueva, nítida) debajo de la transición. Es lo que se ve en las capturas del iPhone.
+ */
+async function raizDuranteLaTransicion(page: Page, accion: string) {
+  return page.evaluate(async (codigo) => {
+    const w = window as unknown as { __vtLista: ViewTransition[] };
+    const antes = w.__vtLista.length;
+    new Function(codigo)();
+    while (w.__vtLista.length === antes) await new Promise((r) => requestAnimationFrame(r));
+    const t = w.__vtLista.at(-1)!;
+    await t.ready;
+    const vt = document.getAnimations().filter((a) => ((a.effect as KeyframeEffect).pseudoElement ?? "").startsWith("::view-transition"));
+    vt.forEach((a) => a.pause());
+    const html = document.documentElement;
+    const r = {
+      nombre: getComputedStyle(html).getPropertyValue("view-transition-name").trim(),
+      opacidadGrupo: getComputedStyle(html, "::view-transition-group(root)").opacity,
+    };
+    vt.forEach((a) => a.finish());
+    await t.finished.catch(() => null);
+    return r;
+  }, accion);
+}
+
+const QUITAR_CAPTURA_RAIZ = `
+  for (const hoja of Array.from(document.styleSheets)) {
+    let reglas;
+    try { reglas = hoja.cssRules; } catch { continue; }
+    for (let i = reglas.length - 1; i >= 0; i--) {
+      if ((reglas[i].cssText ?? "").includes("view-transition-name: root")) hoja.deleteRule(i);
+    }
+  }
+`;
+
+test("@webkit la raíz se captura quieta: React no la deja en `none` ni oculta su grupo", async ({ page }) => {
+  await registrarTransiciones(page);
+  await prepararStudio(page, "dark");
+  await abrirStudio(page, "/studio");
+  expect(await raizDuranteLaTransicion(page, clicEn("/studio/agenda"))).toEqual({ nombre: "root", opacidadGrupo: "1" });
+});
+
+test("@webkit trampa: sin la regla de la raíz, React la deja sin capturar", async ({ page }) => {
+  await registrarTransiciones(page);
+  await prepararStudio(page, "dark");
+  await abrirStudio(page, "/studio");
+  await page.evaluate(QUITAR_CAPTURA_RAIZ);
+  const r = await raizDuranteLaTransicion(page, clicEn("/studio/agenda"));
+  expect(r.nombre).toBe("none");
+});

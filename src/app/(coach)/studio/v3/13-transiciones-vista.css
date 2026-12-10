@@ -45,8 +45,6 @@
   /* GOZS-1379 · alta: formulario → resultado (ficha 14) */
   --s-vt-caja-entra: calc(250ms * var(--s-vt-escala));      /* el resultado aparece cuando el formulario ya se fue */
 
-  /* El documento entero no se captura: sin esto la barra y el encabezado hacen un fundido de 250 ms en cada cambio. */
-  view-transition-name: none;
 }
 
 /* El encabezado fijo se captura aparte: sin esto, la página que entra se pinta por encima de él mientras dura
@@ -55,6 +53,17 @@
 ::view-transition-group(s-vt-cab) { animation: none; z-index: 1; }
 ::view-transition-old(s-vt-cab) { display: none; }
 ::view-transition-new(s-vt-cab) { animation: none; }
+
+/* GOZS-1384 · El documento SÍ se captura (grupo root), pero queda quieto: sin el fundido de 250 ms de la barra y el
+   encabezado, que era lo que evitaba el view-transition-name: none de antes. Con la raíz sin capturar, WebKit pinta
+   el documento vivo debajo de la transición, incluida la página nueva con su nombre: se ve nítida desde el primer
+   cuadro, debajo de la vieja que se va (las capturas de Gabriel; medido en WebKit con una página mínima, Chromium la
+   oculta). `!important` porque React, cuando nada fuera de los límites con nombre cambia, escribe en línea
+   `view-transition-name: none` en <html> y anima ::view-transition-group(root) a opacidad 0. */
+:root:has(.theme-studio[data-v3]) { view-transition-name: root !important; }
+:root:has(.theme-studio[data-v3])::view-transition-group(root) { animation: none; opacity: 1 !important; }
+:root:has(.theme-studio[data-v3])::view-transition-new(root) { animation: none; }
+:root:has(.theme-studio[data-v3])::view-transition-old(root) { display: none; }
 
 /* Mientras dura, los clics pasan a la página (que ya es la nueva). */
 :root:has(.theme-studio[data-v3])::view-transition { pointer-events: none; }
