@@ -11,6 +11,8 @@ import { addTransitionType, startTransition } from "react";
 export const PARAM_ALUMNO = "alumno";
 export const TIPO_FICHA_ENTRA = "ficha-entra";
 export const TIPO_FICHA_SALE = "ficha-sale";
+/** GOZS-1375 · Un dato de la ficha que llega después (esqueleto → contenido). El límite de la página no anima. */
+export const TIPO_REVELA = "revela";
 
 /** Ruta de la ficha de un alumno, para llegar desde otra sección. */
 export function rutaFichaAlumno(id: string): string {

@@ -963,7 +963,10 @@ export function CoachStudioView({
             }
             title={
               <span className="flex items-center gap-1.5 min-w-0">
-                <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
+                {/* GOZS-1375 (fila 8): el nombre viaja a la ficha (mismo `name` que el <h1> de student-detail.tsx). */}
+                <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
+                  <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
+                </ViewTransition>
                 {esEntrenadorDeApoyo(alumno, viewerPermisos) && (
                   <StatusBadge variant="neutral" size="sm" data-testid={`badge-apoyo-tabla-${alumno.id}`} className="shrink-0">
                     Apoyo
@@ -1861,8 +1864,9 @@ export function CoachStudioView({
         </div>
         </ViewTransition>
       ) : (
-        /* Ficha del Alumno View */
-        <ViewTransition key="ficha" enter="s-vt-detalle" exit="s-vt-detalle" default="none">
+        /* Ficha del Alumno View · GOZS-1375: la entrada la hacen los bloques de StudentDetail en cascada
+           (nombres por CSS durante `ficha-entra`); este límite solo anima la salida, entera y sin cascada. */
+        <ViewTransition key="ficha" enter="none" exit="s-vt-detalle" default="none">
         <div>
         <StudentDetail
           alumno={selectedAlumno}

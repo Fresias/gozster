@@ -1000,7 +1000,8 @@ export function StudioShell({
           enter="s-vt-pagina"
           exit="s-vt-pagina"
           // Dentro de una misma sección el límite de afuera no anima; `update` anima loading.tsx → página.
-          update={{ "ficha-entra": "none", "ficha-sale": "none", default: "s-vt-revela" }}
+          // GOZS-1375: un dato de la ficha que llega después (`revela`) lo anima su propio límite, no la página.
+          update={{ "ficha-entra": "none", "ficha-sale": "none", revela: "none", default: "s-vt-revela" }}
           default="none"
         >
           <main className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">

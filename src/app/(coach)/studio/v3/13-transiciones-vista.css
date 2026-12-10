@@ -71,6 +71,17 @@
 ::view-transition-new(.s-vt-r3) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 3); }
 ::view-transition-new(.s-vt-r4) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 4); }
 
+/* Cascada de la ficha (GOZS-1375, ficha 17): cabecera → sesiones → primera isla izquierda → primera derecha → resto.
+   Los bloques llevan data-vt-cascada (0–4) y su nombre en --s-vt-bloque (student-detail.tsx). Se nombran solo durante
+   `ficha-entra`: las islas viven dentro de las columnas de la grilla y un <ViewTransition> debajo de un elemento del
+   DOM no dispara `enter`. La salida no escalona: la ficha sale entera con su límite. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada] { view-transition-name: var(--s-vt-bloque); }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="0"] { view-transition-class: s-vt-detalle; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="1"] { view-transition-class: s-vt-detalle s-vt-r1; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="2"] { view-transition-class: s-vt-detalle s-vt-r2; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="3"] { view-transition-class: s-vt-detalle s-vt-r3; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="4"] { view-transition-class: s-vt-detalle s-vt-r4; }
+
 /* ───────── 5. Elemento compartido (avatar y nombre que viajan de la fila a la ficha) ───────── */
 ::view-transition-group(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); animation-timing-function: var(--s-vt-resorte); }
 ::view-transition-old(.s-vt-compartido),

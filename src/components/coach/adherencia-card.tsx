@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -181,6 +182,9 @@ export function AdherenciaCard({ estado, data, onReintentar }: AdherenciaCardPro
     estado === "listo" && data ? badgeAdherencia(data.diasSinEntrenar, data.nuncaEntreno) : null;
 
   return (
+    // GOZS-1375 (fila 12): esqueleto → dato con `s-vt-revela`, solo en la Transition de tipo `revela`
+    // (la abre quien carga el dato). El alto del esqueleto está reservado (P21) para que no salte.
+    <ViewTransition update={{ revela: "s-vt-revela", default: "none" }} default="none">
     <Card data-testid="adherencia-card">
       <CardContent className="space-y-3 p-4 lg:p-5">
         <div className="flex items-start justify-between gap-4">
@@ -217,5 +221,6 @@ export function AdherenciaCard({ estado, data, onReintentar }: AdherenciaCardPro
         {estado === "listo" && data && !data.nuncaEntreno && <Leyenda />}
       </CardContent>
     </Card>
+    </ViewTransition>
   );
 }
