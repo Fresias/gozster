@@ -217,7 +217,9 @@ describe("GOZS-872: columna usa_barra en public.ejercicios", () => {
     }
 
     // Re-aplicar seed_gozs.sql tras invertir usa_barra valida el ON CONFLICT (nombre) DO UPDATE SET usa_barra = EXCLUDED.usa_barra
-    await db.exec(`UPDATE public.ejercicios SET usa_barra = NOT usa_barra`);
+    // Solo los ejercicios que cubre seed_gozs.sql: los de las plantillas genéricas (GOZS-1381) vienen de una migración.
+    await db.exec(`UPDATE public.ejercicios SET usa_barra = NOT usa_barra
+      WHERE nombre NOT IN ('Prensa de Piernas', 'Jalón al Pecho', 'Press de Pecho en Máquina', 'Remo en Máquina', 'Plancha')`);
     await db.exec(seedGozsSql);
     const trasReaplicar = await db.query<{ nombre: string }>(
       `SELECT nombre FROM public.ejercicios WHERE usa_barra = true`
