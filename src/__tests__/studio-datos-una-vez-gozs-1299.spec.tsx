@@ -141,10 +141,16 @@ describe("GOZS-1299 · Studio hidrata el dataset una sola vez", () => {
     await vaciar();
     expect(vista.container.textContent).toContain("Fuerza base");
 
-    vista.rerender(ui(<InicioStudio />));
-    await vaciar();
-    await new Promise((r) => setTimeout(r, 5)); // deja correr la hidratación diferida de la vista (setTimeout 0)
-    await vaciar();
+    // La vista hidrata en un setTimeout(0): con timers falsos se corre ese timer y no una espera fija.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      vista.rerender(ui(<InicioStudio />));
+      await vaciar();
+      vi.runOnlyPendingTimers();
+      await vaciar();
+    } finally {
+      vi.useRealTimers();
+    }
 
     expect(useCoachStudioStore.getState().alumnos.map((a) => a.nombre_completo)).toEqual(["Ana Torres", "Bruno Díaz"]);
     expect(vista.container.textContent).toContain("Bruno Díaz");
