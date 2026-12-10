@@ -38,6 +38,10 @@
   --s-vt-filtro-retardo: calc(120ms * var(--s-vt-escala));  /* las que llegan esperan */
   --s-vt-visor-entra: calc(300ms * var(--s-vt-escala));     /* el destino del visor aparece */
   --s-vt-visor-retardo: calc(100ms * var(--s-vt-escala));
+  /* GOZS-1378 · ficha 07 (panel de la Agenda): lo viejo se funde, lo nuevo sube */
+  --s-vt-panel-sale: calc(120ms * var(--s-vt-escala));
+  --s-vt-panel-entra: calc(350ms * var(--s-vt-escala));
+  --s-vt-panel-retardo: calc(80ms * var(--s-vt-escala));
 
   /* El documento entero no se captura: sin esto la barra y el encabezado hacen un fundido de 250 ms en cada cambio. */
   view-transition-name: none;
@@ -171,6 +175,13 @@
    (05-ventanas.css) y la caja no llega a capturarse. Solo mientras dura el tipo `visor`. */
 :root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .theme-studio[data-v3] dialog.s-velo:not([open]):has(> .s-visor[data-vt-visor]) { display: flex; }
 :root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-velo[data-saliendo]:has(> .s-visor) { display: none; }
+
+/* ───────── 5e. Panel de detalle de la Agenda (GOZS-1378) ─────────
+   Elegir otra clase (tipo `panel`): el panel viejo y el nuevo comparten nombre. Ficha 07: el grupo usa el
+   movimiento por defecto (250 ms, ease); lo viejo se funde en 120 ms lineal y lo nuevo sube 10 px, 350 ms
+   desde los 80 ms con «Entra». */
+::view-transition-old(.s-vt-panel) { animation: s-vt-funde-sale var(--s-vt-panel-sale) linear both; }
+::view-transition-new(.s-vt-panel) { animation: s-vt-entra-y-s var(--s-vt-panel-entra) var(--s-vt-ease-entra) var(--s-vt-panel-retardo) both; }
 
 /* ───────── 6. La cascada M5 de 08-movimiento.css no se suma a la transición ─────────
    Donde hay transiciones de vista, la entrada de la página ya la hace el punto 2. */
