@@ -93,7 +93,8 @@ export function TabsTrigger({
   // en la lista (adelante a la derecha, atras a la izquierda).
   const elegir = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!ctx) return;
-    const lista = e.currentTarget.closest('[role="tablist"]');
+    // Sin DOM real (dobles de prueba) no hay orden: la dirección cae en `adelante`.
+    const lista = e.currentTarget?.closest?.('[role="tablist"]');
     const orden = Array.from(lista?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []).map(
       (tab) => tab.dataset.value ?? "",
     );
