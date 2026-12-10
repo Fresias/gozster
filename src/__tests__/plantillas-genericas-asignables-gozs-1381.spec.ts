@@ -133,6 +133,29 @@ describe("GOZS-1381 · base: las plantillas genéricas existen y son asignables"
     expect(alumno.rows).toEqual([]);
   });
 
+  it("RLS: un entrenador no puede editar ni borrar las genéricas (ni sus días ni sus ejercicios)", async () => {
+    const intentar = async (sql: string) => {
+      try {
+        return (await como(COACH, sql)).affectedRows ?? 0;
+      } catch {
+        return 0; // un rechazo de permisos también cuenta como «no se tocó nada»
+      }
+    };
+    expect(await intentar(`UPDATE public.planes_entrenamiento SET nombre = 'x' WHERE id = '${PLANTILLA_ADAPTACION_ID}'`)).toBe(0);
+    expect(await intentar(`DELETE FROM public.planes_entrenamiento WHERE id = '${PLANTILLA_ADAPTACION_ID}'`)).toBe(0);
+    expect(await intentar(`UPDATE public.dias_rutina SET nombre = 'x' WHERE plan_id = '${PLANTILLA_ADAPTACION_ID}'`)).toBe(0);
+    expect(await intentar(`DELETE FROM public.ejercicios_en_rutina WHERE dia_id IN
+      (SELECT id FROM public.dias_rutina WHERE plan_id = '${PLANTILLA_ADAPTACION_ID}')`)).toBe(0);
+
+    const intacta = await db.query<{ nombre: string; eer: number }>(
+      `SELECT p.nombre, (SELECT count(*)::int FROM public.ejercicios_en_rutina e
+                           JOIN public.dias_rutina d ON d.id = e.dia_id WHERE d.plan_id = p.id) AS eer
+         FROM public.planes_entrenamiento p WHERE p.id = $1`,
+      [PLANTILLA_ADAPTACION_ID],
+    );
+    expect(intacta.rows[0]).toEqual({ nombre: "Adaptación - Primer día de gimnasio", eer: 5 });
+  });
+
   it("(trampa) si una plantilla no tiene fila, la RPC deja de informarla", async () => {
     await db.exec(`DELETE FROM public.planes_entrenamiento WHERE id = '${PLANTILLA_TORSO_ID}'`);
     const r = await como<{ id: string }>(COACH, `SELECT id FROM public.plantillas_genericas_disponibles() AS id`);
