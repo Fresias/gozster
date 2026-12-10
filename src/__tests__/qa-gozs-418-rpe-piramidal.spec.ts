@@ -216,7 +216,7 @@ describe("GOZS-418: Motor de Cargas - RPE Piramidal Escalonado con Guiones", () 
       expect(err).toBeNull();
 
       const res = await db.query<{ rpe_objetivo: string }>(
-        `SELECT rpe_objetivo FROM public.ejercicios_en_rutina WHERE repeticiones = '10'`
+        `SELECT rpe_objetivo FROM public.ejercicios_en_rutina WHERE repeticiones = '10' AND ejercicio_id = '${EJ}'`
       );
       expect(res.rows[0]?.rpe_objetivo).toBe("8.5");
     });

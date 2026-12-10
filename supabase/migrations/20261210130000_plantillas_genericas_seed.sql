@@ -19,11 +19,12 @@
 -- ---------------------------------------------------------------------------
 INSERT INTO public.ejercicios (nombre, comentario, musculos_principales, musculos_secundarios)
 VALUES
-  ('Prensa de Piernas', 'Pies al ancho de hombros, rango cómodo y control en la bajada.', ARRAY['Cuádriceps', 'Glúteos'], ARRAY['Isquiotibiales']),
-  ('Jalón al Pecho', 'Agarre prono algo más ancho que hombros; llevar la barra a la clavícula.', ARRAY['Dorsales'], ARRAY['Bíceps']),
-  ('Press de Pecho en Máquina', 'Espalda apoyada, empujar sin bloquear codos.', ARRAY['Pectorales'], ARRAY['Tríceps', 'Deltoides anterior']),
-  ('Remo en Máquina', 'Pecho apoyado, juntar escápulas al final del recorrido.', ARRAY['Dorsales', 'Romboides'], ARRAY['Bíceps']),
-  ('Plancha', 'Cuerpo en línea recta, abdomen activo, respiración continua.', ARRAY['Core'], ARRAY['Glúteos'])
+  -- Etiquetas canónicas del catálogo (GOZS-425): Pecho, Espalda, Piernas, Hombros, Brazos, Core.
+  ('Prensa de Piernas', 'Pies al ancho de hombros, rango cómodo y control en la bajada.', ARRAY['Piernas'], ARRAY[]::text[]),
+  ('Jalón al Pecho', 'Agarre prono algo más ancho que hombros; llevar la barra a la clavícula.', ARRAY['Espalda'], ARRAY['Brazos']),
+  ('Press de Pecho en Máquina', 'Espalda apoyada, empujar sin bloquear codos.', ARRAY['Pecho'], ARRAY['Brazos', 'Hombros']),
+  ('Remo en Máquina', 'Pecho apoyado, juntar escápulas al final del recorrido.', ARRAY['Espalda'], ARRAY['Brazos']),
+  ('Plancha', 'Cuerpo en línea recta, abdomen activo, respiración continua.', ARRAY['Core'], ARRAY[]::text[])
 ON CONFLICT (nombre) DO NOTHING;
 
 INSERT INTO public.planes_entrenamiento (id, profesor_id, alumno_id, nombre, estado, tipo, comentarios)
