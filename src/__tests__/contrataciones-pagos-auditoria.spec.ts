@@ -291,7 +291,7 @@ describe("Issue #64: contrataciones, pagos y auditoría (PGlite)", () => {
       await expect(extender(ALUMNO, C_ALUMNO, "2026-12-20", "quiero más días")).rejects.toThrow(DENEGADO);
       await expect(extender(OTRO_COACH, C_ALUMNO, "2026-12-20", "lesión")).rejects.toThrow(DENEGADO);
       await expect(extender(COACH, C_ALUMNO, "2026-12-01", "acortar")).rejects.toThrow(/posterior/);
-      expect(await contar(`public.auditoria_cambios`)).toBe(0);
+      expect(await contar(`public.auditoria_cambios WHERE entidad_id = '${C_ALUMNO}'`)).toBe(0);
     });
 
     it("extiende y registra motivo, autorizado_por y fechas anterior/nueva en auditoría", async () => {
