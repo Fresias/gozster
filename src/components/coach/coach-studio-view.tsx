@@ -466,6 +466,10 @@ export function CoachStudioView({
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
   const isInviteModalOpen = store.isInviteModalOpen;
   const setIsInviteModalOpen = store.setInviteModalOpen;
+  // GOZS-1379 (fila 19, M11): la fila del alumno recién dado de alta entra con `[data-nuevo]` al cerrar el diálogo
+  // (antes quedaría tapada por el velo). Con varias altas seguidas, se marca la última.
+  const altaPendienteRef = React.useRef<string | null>(null);
+  const [alumnoNuevoId, setAlumnoNuevoId] = React.useState<string | null>(null);
   const [localIsBuilderOpen, setLocalIsBuilderOpen] = React.useState(false);
 
   // Selector de período reactivo ('semana', 'mes', 'trimestre') y KPIs únicos (GOZS-379)
@@ -1848,6 +1852,7 @@ export function CoachStudioView({
                   pageSize={15}
                   showPagination={true}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
+                  rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
                   tableClassName="border-collapse"
                   headerRowClassName="border-b border-border text-xs font-medium text-muted-foreground"
@@ -1955,8 +1960,15 @@ export function CoachStudioView({
       {/* Modal "Alta de alumno": alta directa + tarjeta de contingencia + recarga de alumnos */}
       <InviteStudentModal
         isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-        onInvited={() => loadLiveSupabaseData()}
+        onClose={() => {
+          setIsInviteModalOpen(false);
+          if (altaPendienteRef.current) setAlumnoNuevoId(altaPendienteRef.current);
+          altaPendienteRef.current = null;
+        }}
+        onInvited={(alumnoId) => {
+          if (alumnoId) altaPendienteRef.current = alumnoId;
+          return loadLiveSupabaseData();
+        }}
       />
 
       {/* Constructor Visual de Rutinas Drag & Drop + Superseries */}

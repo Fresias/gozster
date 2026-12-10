@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition, addTransitionType } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import {
   AlertTriangle,
@@ -81,8 +82,11 @@ export const HORARIOS_PREDETERMINADOS: HorarioClaseDisponible[] = [
 export interface InviteStudentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Se invoca tras un alta exitosa (201) para recargar la lista de alumnos del entrenador. */
-  onInvited: () => void | Promise<void>;
+  /**
+   * Se invoca tras un alta exitosa (201) para recargar la lista de alumnos del entrenador. Recibe el id del alumno
+   * creado (si la función lo devolvió) para que la lista marque la fila nueva (M11, GOZS-1379 fila 19).
+   */
+  onInvited: (alumnoId?: string) => void | Promise<void>;
   /** Horarios disponibles para seleccionar clases fijas (opcional) */
   horariosDisponibles?: HorarioClaseDisponible[];
 }
@@ -885,14 +889,18 @@ export function InviteStudentModal({
             cobroRegistrado: false,
           };
 
-      setAlta(
-        aplicarResultadoPostAlta(
-          { ...data, sexo, peso_corporal_kg: pesoNum && !isNaN(pesoNum) ? pesoNum : null },
-          datosPostAlta,
-          resultado,
-        ),
+      const altaLista = aplicarResultadoPostAlta(
+        { ...data, sexo, peso_corporal_kg: pesoNum && !isNaN(pesoNum) ? pesoNum : null },
+        datosPostAlta,
+        resultado,
       );
-      await onInvited();
+      // GOZS-1379 (fila 18): el paso a «resultado» llega después de varios `await`. Fuera de una Transition el
+      // contenido cambiaría sin animación; con el tipo `alta-ok` la caja pasa del formulario al resultado (ficha 14).
+      React.startTransition(() => {
+        addTransitionType("alta-ok");
+        setAlta(altaLista);
+      });
+      await onInvited(data.alumno_id || undefined);
     } catch {
       setError("No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez.");
     } finally {
@@ -978,7 +986,10 @@ export function InviteStudentModal({
         aria-labelledby="alta-alumno-modal-title"
         data-testid="alta-alumno-dialog"
       >
-        <div data-testid="alta-alumno-sheet" className="flex min-h-0 flex-1 flex-col">
+        {/* GOZS-1379 (fila 18, receta 8): el límite está en el contenido porque el diálogo no se toca (D10).
+            Solo anima en `alta-ok`; ese tipo le pasa el nombre a la caja (`data-vt-caja`, 13-transiciones-vista.css). */}
+        <ViewTransition update={{ "alta-ok": "s-vt-caja", default: "none" }} default="none">
+        <div data-testid="alta-alumno-sheet" data-vt-caja="" className="flex min-h-0 flex-1 flex-col">
           {/* La manija de la hoja inferior la dibuja el diálogo; este elemento conserva su `data-testid`. */}
           <span aria-hidden="true" data-testid="alta-sheet-handle" className="hidden" />
 
@@ -1457,6 +1468,7 @@ export function InviteStudentModal({
             </>
           )}
         </div>
+        </ViewTransition>
       </DialogContent>
     </Dialog>
   );
