@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { abrirStudio, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
+import { abrirStudio, cambiarDeSeccion, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
 
 /**
  * GOZS-1380 · Lo que seguía fallando en la re-medición de la fase 4 (GOZS-1291).
@@ -159,9 +159,25 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
         }),
       );
 
-    await abrirStudio(page, "/studio");
+    // El residual solo aparece después de una transición de vista: se cuentan las que arranca la página y se
+    // fuerza una con un cambio de sección (barra lateral) antes de medir, para que la regresión se vea siempre.
+    await page.addInitScript(() => {
+      const proto = Document.prototype as unknown as { startViewTransition?: (...a: unknown[]) => unknown };
+      const original = proto.startViewTransition;
+      const w = window as unknown as { __vt1380: number };
+      w.__vt1380 = 0;
+      if (typeof original !== "function") return;
+      proto.startViewTransition = function (this: Document, ...args: unknown[]) {
+        w.__vt1380++;
+        return original.apply(this, args);
+      };
+    });
+    await abrirStudio(page, "/studio/rutinas");
+    await cambiarDeSeccion(page, "/studio");
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
-    expect.soft(await vivas(), "/studio en reposo").toEqual([]);
+    expect(await page.evaluate(() => (window as unknown as { __vt1380: number }).__vt1380)).toBeGreaterThan(0);
+    // La limpieza corre cuando la transición termina; sin el arreglo el residual no se va nunca.
+    await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
 
     await page.getByRole("button", { name: "Menú de cuenta" }).first().click();
     await expect(page.locator(".s-menu:visible").first()).toBeVisible();

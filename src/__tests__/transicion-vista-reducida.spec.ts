@@ -24,17 +24,18 @@ function animacion(pseudoElement: string | null, playState = "finished"): Animac
 function entorno(reduce: boolean) {
   let animaciones: AnimacionFalsa[] = [];
   let activa = false;
-  let terminar: () => void = () => {};
+  let terminar: () => Promise<void> = () => Promise.resolve();
   const startViewTransition = vi.fn(() => {
     activa = true;
     // React crea sus animaciones de 0 ms sobre la raíz durante la transición.
     animaciones.push(animacion("::view-transition-group(root)"), animacion("::view-transition"));
-    const finished = new Promise<void>((r) => {
-      terminar = () => {
-        activa = false;
-        r();
-      };
-    });
+    let resolver: () => void = () => {};
+    const finished = new Promise<void>((r) => (resolver = r));
+    terminar = () => {
+      activa = false;
+      resolver();
+      return finished;
+    };
     return { finished, ready: Promise.resolve(), updateCallbackDone: Promise.resolve(), skipTransition: () => {} };
   });
   const proto = { startViewTransition };
@@ -65,7 +66,11 @@ function entorno(reduce: boolean) {
   };
 }
 
-const esperarMicrotareas = () => new Promise((r) => setTimeout(r, 0));
+/** Termina la transición y espera a que corra el `.finally` que limpia (registrado antes que este `await`). */
+async function terminarYEsperar(e: { terminar: () => Promise<void> }): Promise<void> {
+  await e.terminar();
+  await Promise.resolve();
+}
 
 describe("limpiarTransicionesVistaSiReduce (GOZS-1380)", () => {
   it("con reducir movimiento, al terminar la transición no queda ninguna animación de ::view-transition", async () => {
@@ -74,8 +79,7 @@ describe("limpiarTransicionesVistaSiReduce (GOZS-1380)", () => {
     e.doc.startViewTransition({ update: () => {}, types: ["ficha-entra"] });
     expect(e.startViewTransition).toHaveBeenCalledWith({ update: expect.any(Function), types: ["ficha-entra"] });
     expect(e.vivas()).toBe(2);
-    e.terminar();
-    await esperarMicrotareas();
+    await terminarYEsperar(e);
     expect(e.vivas()).toBe(0);
     quitar();
   });
@@ -88,8 +92,7 @@ describe("limpiarTransicionesVistaSiReduce (GOZS-1380)", () => {
     e.doc.startViewTransition();
     // En curso: aunque se limpie a mano, no se toca nada.
     expect(cancelarResidualesTransicionVista(e.doc)).toBe(0);
-    e.terminar();
-    await esperarMicrotareas();
+    await terminarYEsperar(e);
     expect((e.doc.getAnimations() as unknown as AnimacionFalsa[]).map((a) => a.effect.pseudoElement)).toEqual([
       null,
       "::view-transition-new(x)",
@@ -101,8 +104,7 @@ describe("limpiarTransicionesVistaSiReduce (GOZS-1380)", () => {
     limpiarTransicionesVistaSiReduce(e.doc, e.win);
     expect(Object.prototype.hasOwnProperty.call(e.doc, "startViewTransition")).toBe(false);
     e.doc.startViewTransition();
-    e.terminar();
-    await esperarMicrotareas();
+    await terminarYEsperar(e);
     expect(e.vivas()).toBe(2);
   });
 
@@ -110,8 +112,7 @@ describe("limpiarTransicionesVistaSiReduce (GOZS-1380)", () => {
     const e = entorno(false);
     const quitar = limpiarTransicionesVistaSiReduce(e.doc, e.win);
     e.doc.startViewTransition();
-    e.terminar();
-    await esperarMicrotareas();
+    await terminarYEsperar(e);
     expect(e.vivas()).toBe(2);
 
     e.cambiarPreferencia(true);
