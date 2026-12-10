@@ -129,23 +129,25 @@ describe("GOZS-705: seed de producción sin personas e idempotente", () => {
       return r.rows[0]!;
     };
 
+    // GOZS-1381: las migraciones siembran las 3 plantillas genéricas de Studio (5 ejercicios sin video,
+    // 3 planes globales, 3 días y 12 ejercicios en rutina). El resto lo aporta este seed.
     const antes = await contar();
-    expect(antes.ejercicios).toBe(0);
-    expect(antes.plantillas).toBe(0);
+    expect(antes.ejercicios).toBe(5);
+    expect(antes.plantillas).toBe(3);
     expect(antes.feriados).toBe(0);
 
     await db.exec(seedSql);
 
     const primeraPasada = await contar();
     expect(primeraPasada).toEqual({
-      ejercicios: 89,
+      ejercicios: 89 + 5,
       ejercicios_con_video: 86,
-      ejercicios_sin_video: 3,
+      ejercicios_sin_video: 3 + 5,
       ejercicios_con_creador: 0,
-      plantillas: 3,
+      plantillas: 3 + 3,
       planes_con_persona: 0,
-      dias: 7,
-      ejercicios_rutina: 37,
+      dias: 7 + 3,
+      ejercicios_rutina: 37 + 12,
       tempo_cero: 0,
       feriados: 35,
       feriados_2026: 19,
@@ -156,14 +158,17 @@ describe("GOZS-705: seed de producción sin personas e idempotente", () => {
       sesiones: 0,
       series: 0,
       usa_barra_true: 11,
-      usa_barra_false: 78,
+      usa_barra_false: 78 + 5,
     });
 
     const nombresPlantillas = await db.query<{ nombre: string }>(
       "SELECT nombre FROM public.planes_entrenamiento ORDER BY nombre"
     );
     expect(nombresPlantillas.rows.map((r) => r.nombre)).toEqual([
+      "Adaptación - Primer día de gimnasio",
       "Adaptación-3 días",
+      "Fuerza e Hipertrofia - Piernas y Core",
+      "Fuerza e Hipertrofia - Torso (Empuje y Tracción)",
       "GABI POPURRÍ",
       "Mantenimiento",
     ]);
