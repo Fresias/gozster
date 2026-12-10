@@ -34,7 +34,7 @@ import { OptionCardGroup, OptionCard } from "@/components/ui/option-card";
 import { SettingRow } from "@/components/ui/setting-row";
 import { IconButton } from "@/components/ui/icon-button";
 import * as React from "react";
-import { ViewTransition } from "react";
+import { ViewTransition, addTransitionType } from "react";
 import type {
   AlumnoCuestionarioInicial,
   Contratacion,
@@ -171,6 +171,23 @@ export interface StudentDetailProps {
   ) => Promise<{ ok: boolean; error?: string }>;
   initialConfirmFinancieroOpen?: boolean;
 }
+
+/**
+ * GOZS-1375 · Cascada de entrada de la ficha (13-transiciones-vista.css §4b). Solo durante `ficha-entra`
+ * cada bloque toma su propio `view-transition-name` (`--s-vt-bloque`) y su paso (`data-vt-cascada`):
+ * cabecera 0 → últimas sesiones 1 → rutina 2 → salud 3 → el resto 4. Se hace por CSS y no con un
+ * <ViewTransition> por bloque porque los bloques viven dentro de la grilla y de un <div> que entra con
+ * la ficha: un límite anidado debajo de un nodo que se inserta no dispara `enter`.
+ */
+function bloqueCascada(bloque: string, paso: 0 | 1 | 2 | 3 | 4) {
+  return {
+    "data-vt-cascada": paso,
+    style: { "--s-vt-bloque": `s-vt-ficha-${bloque}` } as React.CSSProperties,
+  };
+}
+
+/** GOZS-1375 · Tipo de la Transition con la que se revela un dato diferido de la ficha. */
+export const TIPO_REVELA = "revela";
 
 export function StudentDetail({
   alumno,
@@ -609,6 +626,15 @@ export function StudentDetail({
 
   React.useEffect(() => {
     let isMounted = true;
+    // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
+    // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
+    function revelarAdherencia(data: Adherencia | null, estado: EstadoAdherencia) {
+      React.startTransition(() => {
+        addTransitionType(TIPO_REVELA);
+        if (data) setAdherencia(data);
+        setEstadoAdherencia(estado);
+      });
+    }
     async function cargarAdherencia() {
       setEstadoAdherencia("cargando");
       try {
@@ -616,8 +642,7 @@ export function StudentDetail({
           if (isMounted) {
             const fallbackSesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
             const primeraSes = fallbackSesiones[fallbackSesiones.length - 1]?.fecha ?? null;
-            setAdherencia(armarAdherencia(fallbackSesiones, new Date(), objetivoAdherencia, primeraSes));
-            setEstadoAdherencia("listo");
+            revelarAdherencia(armarAdherencia(fallbackSesiones, new Date(), objetivoAdherencia, primeraSes), "listo");
           }
           return;
         }
@@ -645,10 +670,9 @@ export function StudentDetail({
         }
         const primeraSesion =
           (primera.data?.[0] as { fecha: string } | undefined)?.fecha ?? (sesiones[sesiones.length - 1]?.fecha ?? null);
-        setAdherencia(armarAdherencia(sesiones, new Date(), objetivoAdherencia, primeraSesion));
-        setEstadoAdherencia("listo");
+        revelarAdherencia(armarAdherencia(sesiones, new Date(), objetivoAdherencia, primeraSesion), "listo");
       } catch {
-        if (isMounted) setEstadoAdherencia("error");
+        if (isMounted) revelarAdherencia(null, "error");
       }
     }
     cargarAdherencia();
@@ -1577,11 +1601,14 @@ export function StudentDetail({
   );
 
   const adherenciaNode = (
-    <AdherenciaCard
+    // GOZS-1375: esqueleto (alto reservado, h-44) → dato con `s-vt-revela` cuando llega en una Transition `revela`.
+    <ViewTransition update="s-vt-revela" default="none">
+      <AdherenciaCard
         estado={estadoAdherencia}
         data={adherencia}
         onReintentar={() => setRecargaAdherencia((n) => n + 1)}
       />
+    </ViewTransition>
   );
 
   const cuestionarioNode = (
@@ -3195,6 +3222,7 @@ export function StudentDetail({
       <div
         data-testid="student-detail-header"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5"
+        {...bloqueCascada("cabecera", 0)}
       >
         <div className="flex min-w-0 items-center gap-4">
           {/* En móvil no hay breadcrumb en la topbar: el regreso vive acá */}
@@ -3226,9 +3254,12 @@ export function StudentDetail({
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="s-t-d m-0">
-                {alumno.nombre_completo}
-              </h1>
+              {/* GOZS-1375: mismo `name` que el nombre de la fila del directorio: viaja al abrir. */}
+              <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
+                <h1 className="s-t-d m-0">
+                  {alumno.nombre_completo}
+                </h1>
+              </ViewTransition>
               <ActivityLabels labels={labelsActividad} />
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
@@ -3435,7 +3466,7 @@ export function StudentDetail({
       >
         {/* Upper Timeline Ribbon (Sesiones) */}
         {visibleIslands["timeline"] !== false && (
-          <div data-testid="canvas-row-timeline" className="w-full min-w-0">
+          <div data-testid="canvas-row-timeline" className="w-full min-w-0" {...bloqueCascada("timeline", 1)}>
             {renderIsland("timeline", 0, 1)}
           </div>
         )}
@@ -3453,7 +3484,7 @@ export function StudentDetail({
             {layoutColumns.left
               .filter((id) => visibleIslands[id] !== false)
               .map((id, index, arr) => (
-                <div key={id} className="w-full min-w-0">
+                <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 2 : 4)}>
                   {renderIsland(id, index, arr.length)}
                 </div>
               ))}
@@ -3467,7 +3498,7 @@ export function StudentDetail({
             {layoutColumns.right
               .filter((id) => visibleIslands[id] !== false)
               .map((id, index, arr) => (
-                <div key={id} className="w-full min-w-0">
+                <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 3 : 4)}>
                   {renderIsland(id, index, arr.length)}
                 </div>
               ))}

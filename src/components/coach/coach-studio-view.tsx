@@ -963,7 +963,10 @@ export function CoachStudioView({
             }
             title={
               <span className="flex items-center gap-1.5 min-w-0">
-                <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
+                {/* GOZS-1375: el nombre viaja a la ficha como el avatar (mismo `name` que el <h1> de student-detail.tsx). */}
+                <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
+                  <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
+                </ViewTransition>
                 {esEntrenadorDeApoyo(alumno, viewerPermisos) && (
                   <StatusBadge variant="neutral" size="sm" data-testid={`badge-apoyo-tabla-${alumno.id}`} className="shrink-0">
                     Apoyo

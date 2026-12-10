@@ -71,6 +71,19 @@
 ::view-transition-new(.s-vt-r3) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 3); }
 ::view-transition-new(.s-vt-r4) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 4); }
 
+/* ───────── 4b. Cascada de bloques de la ficha (GOZS-1375) ─────────
+   Solo al entrar (`ficha-entra`): cada bloque marcado con data-vt-cascada se captura aparte con el nombre
+   de --s-vt-bloque (lo pone student-detail.tsx) y entra con su paso: cabecera 130 ms → sesiones 170 →
+   rutina 210 → salud 250 → el resto 290. Al salir no tienen nombre: la ficha se va entera (sin cascada). */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada] {
+  view-transition-name: var(--s-vt-bloque);
+}
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="0"] { view-transition-class: s-vt-detalle; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="1"] { view-transition-class: s-vt-detalle s-vt-r1; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="2"] { view-transition-class: s-vt-detalle s-vt-r2; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="3"] { view-transition-class: s-vt-detalle s-vt-r3; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="4"] { view-transition-class: s-vt-detalle s-vt-r4; }
+
 /* ───────── 5. Elemento compartido (avatar y nombre que viajan de la fila a la ficha) ───────── */
 ::view-transition-group(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); animation-timing-function: var(--s-vt-resorte); }
 ::view-transition-old(.s-vt-compartido),
