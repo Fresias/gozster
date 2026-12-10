@@ -116,9 +116,16 @@ interface TransicionRegistrada {
   /** "lista" si `ready` se cumplió; "saltada" si se rechazó (skipTransition o una transición nueva la cortó). */
   estado: "pendiente" | "lista" | "saltada";
   terminada: boolean;
+  /**
+   * Otra transición empezó mientras esta seguía corriendo. El navegador salta la anterior, pero `ready` ya
+   * pudo haberse cumplido y `finished` se cumple igual: por eso se marca aparte.
+   */
+  cortada: boolean;
+  /** ms entre el pedido y `finished` (una transición cortada termina antes de que acabe su animación). */
+  duracionMs: number;
 }
 
-/** Envuelve document.startViewTransition para registrar cada transición, sus tipos y si se saltó. */
+/** Envuelve document.startViewTransition para registrar cada transición, sus tipos y si se saltó o la cortaron. */
 async function registrarTransiciones(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as { __vtLog: TransicionRegistrada[] };
@@ -126,8 +133,10 @@ async function registrarTransiciones(page: Page): Promise<void> {
     const original = document.startViewTransition?.bind(document);
     if (!original) return;
     (document as unknown as { startViewTransition: unknown }).startViewTransition = (arg: unknown) => {
+      for (const previa of w.__vtLog) if (!previa.terminada) previa.cortada = true;
+      const inicio = performance.now();
       const vt = original(arg as never);
-      const reg: TransicionRegistrada = { tipos: [], estado: "pendiente", terminada: false };
+      const reg: TransicionRegistrada = { tipos: [], estado: "pendiente", terminada: false, cortada: false, duracionMs: 0 };
       w.__vtLog.push(reg);
       const tipos = (vt as unknown as { types?: Set<string> }).types;
       reg.tipos = tipos ? [...tipos] : [];
@@ -142,6 +151,7 @@ async function registrarTransiciones(page: Page): Promise<void> {
       );
       vt.finished.finally(() => {
         reg.terminada = true;
+        reg.duracionMs = performance.now() - inicio;
       });
       return vt;
     };
@@ -294,6 +304,9 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     const transicionEntra = entra[0]!;
     expect(transicionEntra.estado, "la transición de entrada no se saltó").toBe("lista");
     expect(transicionEntra.terminada).toBe(true);
+    // Ninguna otra transición la cortó y duró al menos lo que dura la cascada (290 + 450 = 740 ms, ficha 17).
+    expect(transicionEntra.cortada, `otra transición cortó \`ficha-entra\`: ${JSON.stringify(log)}`).toBe(false);
+    expect(transicionEntra.duracionMs, "la entrada corre la cascada completa").toBeGreaterThanOrEqual(740);
     // La cascada salió entera: los siete bloques con su retardo.
     for (const [nombre, retardo] of CASCADA) {
       const p = pieza(m, "new", nombre);
