@@ -136,7 +136,8 @@
 
 .theme-athlete[data-v7] .a-uni-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* GOZS-1284: kg y reps van lado a lado solo si cada stepper tiene 12rem; si no (D/I a 360 px), se apilan. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 8px;
 }
 
@@ -164,8 +165,13 @@
   box-shadow: var(--a-elev-1);
 }
 
+/* GOZS-1284: valor y unidad comparten la fila; el campo mide lo que el número ("147,5") y la unidad no se sale. */
 .theme-athlete[data-v7] .a-mini-val {
   flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
   text-align: center;
   font: 700 0.85rem/1.1 var(--a-f-mono), "Geist Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -177,7 +183,14 @@
 .theme-athlete[data-v7] .a-mini-unit {
   font-size: 0.68rem;
   font-weight: 500;
-  color: var(--a-fg-3);
+  flex: none;
+  /* GOZS-1284: --a-fg-3 sobre --a-surface-2 da 4,4:1 en tema claro; --a-fg-2 supera 4,5:1 en ambos temas. */
+  color: var(--a-fg-2);
+}
+
+.theme-athlete[data-v7] .a-mini-val > .a-mini-input {
+  flex: 0 1 6ch;
+  width: 6ch;
 }
 
 .theme-athlete[data-v7] .a-mini-input {
