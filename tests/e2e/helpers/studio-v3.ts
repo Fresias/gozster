@@ -438,3 +438,219 @@ export async function cambiarDeSeccion(page: Page, href: string, ventanaMs = 120
     { href, ventana: ventanaMs },
   );
 }
+
+/** Un cuadro de la transición: opacidad de cada `::view-transition-old/new(...)` en ese instante. */
+export interface CuadroVT {
+  ms: number;
+  viejo: Record<string, number>;
+  nuevo: Record<string, number>;
+}
+
+export interface GrabacionVT {
+  /** Transiciones de vista que arrancaron (las que el navegador aceptó). */
+  transiciones: number;
+  cuadros: CuadroVT[];
+}
+
+/**
+ * GOZS-1384 · Deja registradas las transiciones de vista que arranca la página (React llama a
+ * `document.startViewTransition`). Va antes de `page.goto`. Si Studio la desactiva por falta de soporte
+ * (lib/transicion-soporte.ts), la propia del documento tapa a esta y no se registra nada.
+ */
+export async function registrarTransiciones(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __vtLista?: ViewTransition[]; __vtActivas?: number };
+    w.__vtLista = [];
+    w.__vtActivas = 0;
+    const original = Document.prototype.startViewTransition;
+    if (typeof original !== "function") return;
+    Document.prototype.startViewTransition = function (this: Document, ...args: Parameters<typeof original>) {
+      const t = original.apply(this, args);
+      w.__vtLista!.push(t);
+      w.__vtActivas! += 1;
+      void t.finished.catch(() => null).finally(() => (w.__vtActivas! -= 1));
+      return t;
+    } as typeof original;
+  });
+}
+
+/**
+ * GOZS-1384 · Graba cuadro a cuadro la próxima transición de vista que dispare `accion` (código que corre en
+ * la página). La transición se pausa al estar lista y se avanza de a `pasoMs` hasta `hastaMs`: los cuadros no
+ * dependen de lo rápida que sea la máquina. Requiere `registrarTransiciones` antes de abrir la página.
+ * `excluir` deja afuera grupos por nombre (por ejemplo el encabezado `s-vt-cab`, que no cambia).
+ */
+export async function grabarTransicion(
+  page: Page,
+  accion: string,
+  { pasoMs = 8, hastaMs = 800, excluir = ["s-vt-cab"] }: { pasoMs?: number; hastaMs?: number; excluir?: string[] } = {},
+): Promise<GrabacionVT> {
+  return page.evaluate(
+    async ({ accion: codigo, paso, hasta, fuera }) => {
+      const w = window as unknown as { __vtLista: ViewTransition[] };
+      const antes = w.__vtLista.length;
+      new Function(codigo)();
+      const limite = performance.now() + 3000;
+      while (w.__vtLista.length === antes && performance.now() < limite) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      }
+      if (w.__vtLista.length === antes) return { transiciones: 0, cuadros: [] };
+      const t = w.__vtLista[w.__vtLista.length - 1]!;
+      try {
+        await t.ready;
+      } catch {
+        return { transiciones: w.__vtLista.length - antes, cuadros: [] };
+      }
+      const nombre = (pseudo: string) => pseudo.slice(pseudo.indexOf("(") + 1, -1);
+      const imagenes = document
+        .getAnimations()
+        .filter((a) => /^::view-transition-(old|new)\(/.test((a.effect as KeyframeEffect).pseudoElement ?? ""))
+        .filter((a) => !fuera.includes(nombre((a.effect as KeyframeEffect).pseudoElement!)));
+      const todas = document.getAnimations().filter((a) => ((a.effect as KeyframeEffect).pseudoElement ?? "").startsWith("::view-transition"));
+      todas.forEach((a) => a.pause());
+      const cuadros: CuadroVT[] = [];
+      for (let ms = 0; ms <= hasta; ms += paso) {
+        todas.forEach((a) => (a.currentTime = ms));
+        const cuadro: CuadroVT = { ms, viejo: {}, nuevo: {} };
+        for (const a of imagenes) {
+          const pseudo = (a.effect as KeyframeEffect).pseudoElement!;
+          const op = Number(getComputedStyle(document.documentElement, pseudo).opacity);
+          (pseudo.startsWith("::view-transition-old(") ? cuadro.viejo : cuadro.nuevo)[nombre(pseudo)] = op;
+        }
+        cuadros.push(cuadro);
+      }
+      todas.forEach((a) => a.finish());
+      await t.finished.catch(() => null);
+      return { transiciones: w.__vtLista.length - antes, cuadros };
+    },
+    { accion, paso: pasoMs, hasta: hastaMs, fuera: excluir },
+  );
+}
+
+/** Cuadros donde lo viejo y lo nuevo se ven a la vez por encima de `umbral` (máximo de cada lado). */
+export function cuadrosMezclados(g: GrabacionVT, umbral = 0.1): CuadroVT[] {
+  const max = (o: Record<string, number>) => Math.max(0, ...Object.values(o));
+  return g.cuadros.filter((c) => max(c.viejo) > umbral && max(c.nuevo) > umbral);
+}
+
+/** Cuánto se ve el título de la página vieja y el de la nueva en una captura (0 = nada, 1 = como en reposo). */
+export interface TitulosVisibles {
+  /** Momento de la captura (ms desde que la transición está lista; salida 0–2 s, entrada 2–4 s). */
+  ms: number;
+  viejo: number;
+  nuevo: number;
+}
+
+/**
+ * GOZS-1384 · Mide en PÍXELES lo que ve el usuario al cambiar de sección, con la transición corriendo en vivo
+ * (sin pausar). Los tokens se alargan (salida 2 s; la entrada arranca a los 2 s y dura 2 s) y los keyframes de la
+ * página quedan solo con opacidad, para que el título no se desplace y las máscaras coincidan.
+ * Máscaras: píxeles donde solo el título viejo tiene tinta («solo viejo») y donde solo el nuevo («solo nuevo»),
+ * tomados de una captura de cada página en reposo. En cada cuadro, la tinta sobre cada máscara relativa a la de
+ * reposo es cuánto se ve cada título. No usa getComputedStyle de los pseudo: WebKit lista animaciones de
+ * `::view-transition-old/new(...)` para nombres que no tienen imagen, y la opacidad calculada no dice qué se pinta.
+ */
+export async function titulosDuranteElCambio(page: Page, href: string, momentos: number[]): Promise<TitulosVisibles[]> {
+  const caja = await page.locator("main h1").first().boundingBox();
+  if (!caja) throw new Error("sin título");
+  const vw = page.viewportSize()!.width;
+  // Solo la banda del título: la barra (su ítem activo cambia en vivo) y los botones de cada página quedan afuera.
+  const x = Math.max(0, caja.x - 4);
+  const clip = { x, y: Math.max(0, caja.y - 6), width: Math.min(vw - x, 420), height: caja.height + 12 };
+  // En reposo: ninguna transición de vista en curso (al abrir puede quedar la de loading.tsx → página) y sin
+  // animaciones en los elementos de la página. Sin document.getAnimations() mientras corre una transición: en WebKit
+  // esa llamada durante una transición con elementos que salen tira abajo la pestaña (lo mismo que react#35336).
+  const enReposo = async () => {
+    await page
+      .waitForFunction(() => {
+        const w = window as unknown as { __vtActivas?: number };
+        const main = document.querySelector("main");
+        return w.__vtActivas === 0 && !!main && !main.getAnimations({ subtree: true }).some((a) => a.playState === "running");
+      }, undefined, { timeout: 15_000 })
+      .catch((e) => {
+        throw new Error("titulosDuranteElCambio: la página no queda en reposo (¿falta registrarTransiciones?). " + e);
+      });
+    return page.screenshot({ clip, scale: "css", animations: "allow" });
+  };
+  const refViejo = await enReposo();
+
+  await page.addStyleTag({
+    content: `:root:has(.theme-studio[data-v3]) { --s-vt-sale: 2000ms !important; --s-vt-entra: 2000ms !important; }
+      @keyframes s-vt-sale-y { to { opacity: 0; } } @keyframes s-vt-entra-y { from { opacity: 0; } }`,
+  });
+  // Reloj: desde que la transición está lista (ready), con performance.now().
+  await page.evaluate(async (destino) => {
+    const w = window as unknown as { __vtLista: ViewTransition[]; __vtCero?: number };
+    const antes = w.__vtLista.length;
+    const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find((e) => getComputedStyle(e).display !== "none")!;
+    (barra.querySelector(`a[href="${destino}"]`) as HTMLElement).click();
+    while (w.__vtLista.length === antes) await new Promise((r) => requestAnimationFrame(r));
+    await w.__vtLista.at(-1)!.ready;
+    w.__vtCero = performance.now();
+  }, href);
+
+  const reloj = () => page.evaluate(() => performance.now() - (window as unknown as { __vtCero: number }).__vtCero);
+  const cuadros: { ms: number; png: Buffer }[] = [];
+  for (const m of momentos) {
+    await page.waitForFunction((objetivo) => performance.now() - (window as unknown as { __vtCero: number }).__vtCero >= objetivo, m);
+    const antes = await reloj();
+    const png = await page.screenshot({ clip, scale: "css", animations: "allow" });
+    const despues = await reloj();
+    cuadros.push({ ms: Math.round((antes + despues) / 2), png });
+  }
+  const refNuevo = await enReposo();
+
+  const lienzo = await page.context().newPage();
+  try {
+    return await lienzo.evaluate(
+      async ({ viejo, nuevo, frames }) => {
+        const luz = async (b64: string) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width;
+          c.height = img.height;
+          const ctx = c.getContext("2d")!;
+          ctx.drawImage(img, 0, 0);
+          const d = ctx.getImageData(0, 0, c.width, c.height).data;
+          const l = new Float32Array(d.length / 4);
+          for (let i = 0; i < l.length; i++) l[i] = 0.2126 * d[i * 4]! + 0.7152 * d[i * 4 + 1]! + 0.0722 * d[i * 4 + 2]!;
+          return l;
+        };
+        const lv = await luz(viejo);
+        const ln = await luz(nuevo);
+        const fondo = Array.from(lv).sort((a, b) => a - b)[Math.floor(lv.length / 2)]!;
+        const tinta = (l: Float32Array, i: number) => Math.abs(l[i]! - fondo);
+        const soloViejo: number[] = [];
+        const soloNuevo: number[] = [];
+        for (let i = 0; i < lv.length; i++) {
+          if (tinta(lv, i) > 60 && tinta(ln, i) < 12) soloViejo.push(i);
+          if (tinta(ln, i) > 60 && tinta(lv, i) < 12) soloNuevo.push(i);
+        }
+        const cuanto = (l: Float32Array, ref: Float32Array, mascara: number[]) => {
+          let f = 0;
+          let r = 0;
+          for (const i of mascara) {
+            f += tinta(l, i);
+            r += tinta(ref, i);
+          }
+          return r ? f / r : 0;
+        };
+        const out = [];
+        for (const fr of frames) {
+          const l = await luz(fr.png);
+          out.push({ ms: fr.ms, viejo: cuanto(l, lv, soloViejo), nuevo: cuanto(l, ln, soloNuevo) });
+        }
+        return out;
+      },
+      {
+        viejo: refViejo.toString("base64"),
+        nuevo: refNuevo.toString("base64"),
+        frames: cuadros.map((c) => ({ ms: c.ms, png: c.png.toString("base64") })),
+      },
+    );
+  } finally {
+    await lienzo.close();
+  }
+}

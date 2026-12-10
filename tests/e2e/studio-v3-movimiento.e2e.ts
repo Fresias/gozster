@@ -115,7 +115,7 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     expect(norm(texto.transicion.curva)).toBe((await token(page, "--s-ease-std")).curva);
   });
 
-  test("cambio de sección: lo viejo sale en 150 ms y lo nuevo entra en 450 ms con 130 ms de retardo; el armazón no se mueve", async ({ page }) => {
+  test("cambio de sección: lo viejo sale en 150 ms y lo nuevo entra en 450 ms cuando lo viejo ya se fue (150 ms de retardo, GOZS-1384); el armazón no se mueve", async ({ page }) => {
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio/rutinas");
     // D2: la transición de vista no se multiplica por la escala de Studio.
@@ -134,7 +134,7 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
     expect(sale!.retardo).toBe(0);
     expect(norm(sale!.easing)).toBe("cubic-bezier(0.3,0,0.8,0.15)");
     expect(entra!.duracion).toBeCloseTo(450, 1);
-    expect(entra!.retardo).toBeCloseTo(130, 1);
+    expect(entra!.retardo).toBeCloseTo(150, 1);
     expect(norm(entra!.easing)).toBe("cubic-bezier(0.05,0.7,0.1,1)");
     // La barra lateral y el encabezado ni se mueven ni se funden en ningún cuadro.
     expect(lado.length).toBeGreaterThan(5);

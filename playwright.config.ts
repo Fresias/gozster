@@ -78,6 +78,9 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
       // Recorrido de demo del Coach Studio (GOZS-206) y suite de regresión visual multi-viewport (GOZS-388)
       { name: "desktop-1366", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 768 } } },
       { name: "tablet", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["iPad (gen 7)"], defaultBrowserType: "chromium", viewport: { width: 768, height: 1024 } } },
+      // GOZS-1384: transiciones de vista en WebKit con emulación de iPhone (`npx playwright install webkit`).
+      // bypassCSP: WebKit no acepta ws://localhost del stub bajo `connect-src http://localhost:…` (en producción es wss://).
+      { name: "webkit-iphone", grep: /@webkit\b/, use: { ...devices["iPhone 13"], bypassCSP: true } },
     ],
     webServer: [
       {
