@@ -42,6 +42,8 @@
   --s-vt-panel-sale: calc(120ms * var(--s-vt-escala));
   --s-vt-panel-entra: calc(350ms * var(--s-vt-escala));
   --s-vt-panel-retardo: calc(80ms * var(--s-vt-escala));
+  /* GOZS-1379 · alta: formulario → resultado (ficha 14) */
+  --s-vt-caja-entra: calc(250ms * var(--s-vt-escala));      /* el resultado aparece cuando el formulario ya se fue */
 
   /* El documento entero no se captura: sin esto la barra y el encabezado hacen un fundido de 250 ms en cada cambio. */
   view-transition-name: none;
@@ -182,6 +184,35 @@
    desde los 80 ms con «Entra». */
 ::view-transition-old(.s-vt-panel) { animation: s-vt-funde-sale var(--s-vt-panel-sale) linear both; }
 ::view-transition-new(.s-vt-panel) { animation: s-vt-entra-y-s var(--s-vt-panel-entra) var(--s-vt-ease-entra) var(--s-vt-panel-retardo) both; }
+
+/* ───────── 5f. Alta: formulario → resultado (GOZS-1379, ficha 14 y receta 8) ─────────
+   El límite <ViewTransition update> envuelve el contenido del diálogo (data-vt-caja) porque dialog.tsx no se toca
+   (D10). En `alta-ok` se capturan dos grupos:
+   · el marco (.s-dialogo: borde, fondo y sombra) cambia de alto 500 ms con «Entra» y no se funde: si se fundiera
+     con el contenido, a los 150 ms la caja quedaría transparente sobre la página;
+   · el contenido (recortado al alto que va tomando la caja) se funde: lo viejo 150 ms, lo nuevo 250 ms desde los 150.
+   Si se capturara solo el contenido, el marco saltaría al alto nuevo y lo viejo asomaría sobre el velo. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(alta-ok) .s-dialogo:has(> [data-vt-caja]) {
+  view-transition-name: s-vt-caja-marco;
+  view-transition-class: s-vt-caja-marco;
+}
+/* Nombre fijo en vez del que genera React, para poder escribir el marco y el contenido por separado. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(alta-ok) [data-vt-caja] {
+  view-transition-name: s-vt-caja !important;
+  view-transition-class: s-vt-caja !important;
+}
+/* Con un diálogo abierto, ningún otro grupo con nombre puede quedar por encima del velo: el encabezado (que en el
+   resto de las transiciones se captura aparte) queda debajo, en la página. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(alta-ok) .s-cab { view-transition-name: none; }
+::view-transition-group(.s-vt-caja-marco),
+::view-transition-group(.s-vt-caja) { animation-duration: var(--s-vt-mueve); animation-timing-function: var(--s-vt-ease-entra); }
+::view-transition-old(.s-vt-caja-marco) { display: none; }
+::view-transition-new(.s-vt-caja-marco) { animation: none; height: 100%; }
+::view-transition-group(.s-vt-caja) { overflow: clip; }
+::view-transition-old(.s-vt-caja),
+::view-transition-new(.s-vt-caja) { height: 100%; object-fit: none; object-position: top center; }
+::view-transition-old(.s-vt-caja) { animation: s-vt-funde-sale var(--s-vt-sale) linear both; }
+::view-transition-new(.s-vt-caja) { animation: s-vt-funde-entra var(--s-vt-caja-entra) linear var(--s-vt-sale) both; }
 
 /* ───────── 6. La cascada M5 de 08-movimiento.css no se suma a la transición ─────────
    Donde hay transiciones de vista, la entrada de la página ya la hace el punto 2. */
