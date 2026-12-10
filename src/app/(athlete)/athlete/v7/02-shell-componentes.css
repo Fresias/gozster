@@ -393,9 +393,10 @@ html.a-lp-activo * {
   border-radius: var(--md-sys-shape-corner-full);
 }
 
+/* GOZS-1285: par tonal ok-fg/ok-bg (6,2:1 claro, 8:1 oscuro); blanco sobre --a-ok-ic daba 3,42:1. */
 .theme-athlete[data-v7] .a-btn[data-just-logged="true"] {
-  background: var(--a-ok-ic);
-  color: var(--a-ok-on);
+  background: var(--a-ok-fg);
+  color: var(--a-ok-bg);
   pointer-events: none;
 }
 
