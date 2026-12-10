@@ -2,6 +2,7 @@ import * as React from "react";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { mesCortoAr } from "@/lib/fechas-ar";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ArrowRight } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import {
@@ -39,6 +40,11 @@ export interface BusinessKpiStripProps {
   totalAlumnos?: number;
   /** Control explícito de visibilidad de montos */
   puedeVer?: boolean;
+  /**
+   * GOZS-1389: todavía no hay KPIs (primera carga de la sesión). Las cifras que dependen de `kpis` se
+   * muestran como hueco en vez de un 0 que se confunda con el cero real.
+   */
+  cargando?: boolean;
 }
 
 const pesos = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
@@ -108,6 +114,16 @@ function KpiCard({
   );
 }
 
+/** GOZS-1389: hueco de la cifra mientras no hay dato (nunca un número). */
+function CifraCargando() {
+  return (
+    <>
+      <Skeleton shape="metric" className="h-8 w-24" data-testid="kpi-cargando" />
+      <span className="sr-only">Cargando</span>
+    </>
+  );
+}
+
 /** P04: línea de error con ícono y «Reintentar» como enlace (K1). */
 function LineaError({ onRetry }: { onRetry?: () => void }) {
   return (
@@ -161,8 +177,10 @@ export function BusinessKpiStrip({
   onRetry,
   totalAlumnos,
   puedeVer: propPuedeVer,
+  cargando: propCargando = false,
 }: BusinessKpiStripProps) {
   const error = propError;
+  const cargando = propCargando && !error;
   const kpis: KpisNegocio | KpisNegocioDatos = propKpis ?? crearKpisNegocioVacios(rol ?? "ADMIN");
 
   const puedeVer =
@@ -279,15 +297,21 @@ export function BusinessKpiStrip({
         periodo={mesBadge}
         valueTestId="kpi-cobrado"
         value={
-          <span data-testid="kpi-ingresos-total">
-            {error ? "—" : !puedeVer ? "—" : money(cobradoMonto)}
-          </span>
+          cargando && puedeVer ? (
+            <CifraCargando />
+          ) : (
+            <span data-testid="kpi-ingresos-total">
+              {error ? "—" : !puedeVer ? "—" : money(cobradoMonto)}
+            </span>
+          )
         }
         error={error}
         onClick={onIngresosClick}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
+        ) : cargando ? (
+          <Skeleton shape="text" />
         ) : (
           <>
             {puedeVer && (
@@ -356,6 +380,8 @@ export function BusinessKpiStrip({
       >
         {error ? (
           <LineaError onRetry={onRetry} />
+        ) : cargando ? (
+          <Skeleton shape="text" />
         ) : (
           <p className="s-t-sec text-xs text-muted-foreground">
             +{altas} altas, −{bajas} {bajas === 1 ? "baja" : "bajas"} este mes
@@ -394,12 +420,14 @@ export function BusinessKpiStrip({
         data-testid="kpi-sin-entrenar"
         label="Sin entrenar"
         periodo="+7 días"
-        value={error ? "—" : sinEntrenarTotal}
+        value={error ? "—" : cargando ? <CifraCargando /> : sinEntrenarTotal}
         error={error}
         onClick={onSinEntrenarClick}
       >
         {error ? (
           <LineaError onRetry={onRetry} />
+        ) : cargando ? (
+          <Skeleton shape="text" />
         ) : (
           <p className="s-t-sec inline-flex items-center gap-1 text-xs text-muted-foreground">
             {sinEntrenarAlDia !== undefined ? (
