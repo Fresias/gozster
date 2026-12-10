@@ -63,6 +63,7 @@ import {
   History,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
+import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";
 
 /** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
@@ -182,6 +183,9 @@ export function StudioShell({
       0
     );
   }, [conversations]);
+
+  // GOZS-1380: con «reducir movimiento», las transiciones de vista no dejan animaciones residuales en <html>.
+  React.useEffect(() => limpiarTransicionesVistaSiReduce(document, window), []);
 
   React.useEffect(() => {
     setOnlineStatus(navigator.onLine);

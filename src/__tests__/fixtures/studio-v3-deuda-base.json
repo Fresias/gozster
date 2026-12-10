@@ -29,7 +29,7 @@
   "src/components/ui/days-strip.tsx": {
     "paletaFija": 5,
     "darkDeColor": 1,
-    "tokenConOpacidad": 4,
+    "tokenConOpacidad": 3,
     "fontBlack": 1,
     "sombraFueraDeEscala": 1
   },

@@ -3342,7 +3342,7 @@ export function StudentDetail({
             onOpenChange={onHeaderMenuOpenChange}
           >
             <DropdownMenuTrigger
-              className="inline-flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-lg border border-border bg-transparent text-foreground hover:bg-muted cursor-pointer"
+              className="inline-flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-lg border border-[color:var(--s-line-control,hsl(var(--border)))] bg-transparent text-foreground hover:bg-muted cursor-pointer"
               aria-label={`Más acciones para ${alumno.nombre_completo}`}
               data-testid="student-header-menu-trigger"
             >

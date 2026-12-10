@@ -98,6 +98,9 @@
 .theme-studio[data-v3] .s-tabla th[aria-sort="descending"] .s-tabla__orden,
 .theme-studio[data-v3] .s-tabla__orden[aria-sort="ascending"],
 .theme-studio[data-v3] .s-tabla__orden[aria-sort="descending"] { color: var(--s-fg); }
+/* GOZS-1380: el ícono de orden inactivo (DataTable le pone opacity-50) queda opaco para llegar a 3:1;
+   activo e inactivo se distinguen por la forma de la flecha. */
+.theme-studio[data-v3] .s-tabla__orden svg { opacity: 1; }
 .theme-studio[data-v3] .s-tabla__orden .s-ic { transition: transform var(--s-mo-espacial-rapido); }
 .theme-studio[data-v3] .s-tabla__orden[aria-sort="descending"] .s-ic { transform: rotate(180deg); }
 @media (pointer: coarse) {
