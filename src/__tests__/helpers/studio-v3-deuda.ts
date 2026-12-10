@@ -58,7 +58,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
-  "src/app/(coach)/studio/loading.tsx": "L01",
+  "src/app/(coach)/studio/cargando.tsx": "L01",
   "src/app/(coach)/studio/error.tsx": "L01",
   // L02 · Inicio y directorio
   "src/app/(coach)/studio/page.tsx": "L02",

@@ -5,6 +5,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 /**
  * L01-P14 · Carga de ruta (K15, M8). Dentro del ámbito el brillo de cada `Skeleton` reemplaza al
  * pulso del bloque entero (`s-carga`); `animate-pulse` queda como base fuera de Studio v3.
+ * GOZS-1299: ya no es `loading.tsx` (que se interponía en cada cambio de sección: dos transiciones);
+ * es el respaldo del Suspense del layout mientras llega el dataset en la primera carga.
  */
 export default function StudioLoading() {
   return (

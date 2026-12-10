@@ -43,6 +43,7 @@ import {
   tagToSlug,
 } from "@/lib/rutinas-biblioteca";
 import { fetchLiveDatasetFromSupabase, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import { useDatasetVivo } from "@/components/coach/studio-datos";
 import {
   activarRutina,
   archivarRutina,
@@ -64,7 +65,8 @@ export function RutinasLibrary({
   initialDataset: LiveSupabaseDataset;
   defaultSubTab?: SubTabBiblioteca;
 }) {
-  const [dataset, setDataset] = React.useState(initialDataset);
+  // GOZS-1299: dentro de Studio lee y escribe el dataset compartido (sobrevive al cambio de sección).
+  const [dataset, setDataset] = useDatasetVivo(initialDataset);
   const [activeMainTab, setActiveMainTab] = React.useState<"biblioteca" | "ejercicios" | "constructor">("biblioteca");
   const [isNuevoEjercicioOpen, setIsNuevoEjercicioOpen] = React.useState(false);
   const [builder, setBuilder] = React.useState<{

@@ -22,7 +22,7 @@ import {
   fetchAlumnosYEjerciciosParaRanking,
   fetchLiveDatasetFromSupabase,
 } from "@/services/alumnos-service";
-import CoachStudioPage from "@/app/(coach)/studio/page";
+import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
@@ -239,12 +239,12 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(res.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
   });
 
-  it("CoachStudioPage y CoachDashboardPage resuelven auth.getUser() y perfiles.rol una sola vez por render SSR", async () => {
+  it("Datos de Studio (layout, GOZS-1299) y CoachDashboardPage resuelven auth.getUser() y perfiles.rol una sola vez por render SSR", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
 
     const studioMock = crearMockSupabase({ userId: coachId, rol: "ENTRENADOR" });
     serverClient.current = studioMock.client;
-    await CoachStudioPage({});
+    await cargarDatosStudio();
     expect(studioMock.getUser).toHaveBeenCalledTimes(1);
     expect(
       studioMock.calls.filter(
@@ -261,7 +261,7 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     ).toHaveLength(1);
   });
 
-  it("StudioAgendaPage NO consulta cobros, contrataciones, dias_rutina, ejercicios_en_rutina ni repite auth.getUser()", async () => {
+  it("StudioAgendaPage no consulta nada en el servidor (GOZS-1299: los alumnos salen del dataset del layout)", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
     const { client, calls, getUser, rpc } = crearMockSupabase({
       userId: coachId,
@@ -273,14 +273,11 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     });
     serverClient.current = client;
 
-    await StudioAgendaPage();
+    StudioAgendaPage();
 
-    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(getUser).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
-    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "ejercicios"]) {
-      expect(calls.some((c) => c.table === prohibida)).toBe(false);
-    }
-    expect(calls.filter((c) => c.table === "perfiles")).toHaveLength(1);
+    expect(calls).toEqual([]);
   });
 
   it("StudioRankingFuncionalPage NO consulta cobros, contrataciones, dias_rutina, ejercicios_en_rutina ni repite auth.getUser()", async () => {

@@ -8,6 +8,7 @@ import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
 import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
@@ -54,8 +55,9 @@ export function CoachDashboardView({
   const hasInitialData = Boolean(initialDataset);
   const isLive = hasInitialData || store.isLiveDatabase;
   const kpis: KpisNegocio = propKpis ?? crearKpisNegocioVacios();
-  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
-    undefined,
+  // GOZS-1299: si el layout ya volcó este dataset a los stores, se lee el store desde el primer render.
+  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(() =>
+    datasetYaHidratado(initialDataset) ? initialDataset ?? undefined : undefined,
   );
   const useHydratedStore = hasInitialData && hydratedDataset === initialDataset && store.isLiveDatabase;
 
@@ -123,24 +125,10 @@ export function CoachDashboardView({
   React.useEffect(() => {
     if (initialDataset) {
       const timer = setTimeout(() => {
-        useCoachStudioStore.setState({
-          alumnos: initialDataset.alumnos,
-          planes: initialDataset.planes,
-          dias: initialDataset.dias,
-          ejerciciosEnRutina: initialDataset.ejerciciosEnRutina,
-          ejercicios: initialDataset.ejercicios,
-          contrataciones: initialDataset.contrataciones || [],
-          alumnoActividades: initialDataset.alumnoActividades || [],
-          historialCargas: {},
-          sustituciones: [],
-          isLiveDatabase: true,
-        });
-        useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
+        // GOZS-1299: una sola vez por dataset; volver a Métricas no pisa el store con la foto del layout.
+        // GOZS-1276: el árbol días lo pide `hidratarStudioUnaVez` (el historial de cargas lo lee del store).
+        hidratarStudioUnaVez(initialDataset);
         setHydratedDataset(initialDataset);
-        // GOZS-1276: el SSR del Dashboard no trae días; el historial de cargas los lee del store.
-        if (initialDataset.arbolRutinasPendiente) {
-          void useCoachStudioStore.getState().cargarArbolRutinas();
-        }
       }, 0);
       return () => clearTimeout(timer);
     } else {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // GOZS-1276: el SSR de /studio resuelve la identidad con getClaims() (sin viaje a Auth), Inicio y
 // Dashboard no leen el árbol días → ejercicios y Rutinas lo trae anidado en una sola lectura.
+// GOZS-1299: esa carga la hace una sola vez el layout (`cargarDatosStudio`); las páginas no leen el dataset.
 // El cliente simulado resuelve cada petición en un macrotask y anota su "tanda": 1 + la tanda más
 // alta ya resuelta cuando se emitió. Peticiones en paralelo comparten tanda; en fila, la suman.
 
@@ -24,8 +25,9 @@ vi.mock("@/lib/kpis-negocio", async (importOriginal) => {
   };
 });
 
-import { fetchArbolRutinas, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import { fetchArbolRutinas, fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachStudioPage from "@/app/(coach)/studio/page";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioRutinasPage from "@/app/(coach)/studio/rutinas/page";
@@ -128,16 +130,14 @@ function crearCliente(opts: {
 const CLAIMS_COACH = { sub: COACH, app_metadata: { rol: "entrenador" } };
 const tocaArbol = (ps: Peticion[]) =>
   ps.filter((p) => p.tabla === "dias_rutina" || p.tabla === "ejercicios_en_rutina" || p.select.includes("dias_rutina("));
-const datasetDe = (el: unknown) => (el as { props: { initialDataset: LiveSupabaseDataset } }).props.initialDataset;
-
-describe("GOZS-1276 · Inicio (/studio): getClaims y ≤ 2 tandas", () => {
+describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("GIVEN claims con sub y app_metadata.rol WHEN renderiza THEN no llama getUser, ≤ 2 tandas y sin árbol de rutinas", async () => {
     const { client, peticiones, getClaims, getUser } = crearCliente({ claims: CLAIMS_COACH });
     clientes.server = client;
 
-    const el = await CoachStudioPage({});
+    const datos = await cargarDatosStudio();
 
     expect(getClaims).toHaveBeenCalledTimes(1);
     expect(getUser).not.toHaveBeenCalled();
@@ -148,72 +148,84 @@ describe("GOZS-1276 · Inicio (/studio): getClaims y ≤ 2 tandas", () => {
     expect(alumnos?.ops.find(([n]) => n === "or")?.[1][0]).toBe(
       `profesor_asignado_id.eq.${COACH},profesor_apoyo_id.eq.${COACH}`,
     );
-    const ds = datasetDe(el);
+    const ds = datos.dataset;
     expect(ds.arbolRutinasPendiente).toBe(true);
     expect(ds.planes.map((p) => p.id)).toEqual([PLAN_A, PLAN_B]);
     expect(ds.dias).toEqual([]);
-    expect((el as any).props.userId).toBe(COACH);
-    expect((el as any).props.userRole).toBe("ENTRENADOR");
+    expect(datos.userId).toBe(COACH);
+    expect(datos.userRole).toBe("ENTRENADOR");
   });
 
   it("GIVEN claims sin app_metadata.rol WHEN renderiza THEN lee perfiles.rol (sin getUser) antes del dataset", async () => {
     const { client, peticiones, getUser } = crearCliente({ claims: { sub: COACH } });
     clientes.server = client;
 
-    const el = await CoachStudioPage({});
+    const datos = await cargarDatosStudio();
 
     expect(getUser).not.toHaveBeenCalled();
     expect(peticiones.find((p) => p.tabla === "perfiles" && p.select === "rol, nombre_completo")?.tanda).toBe(1);
-    expect((el as any).props.userRole).toBe("ENTRENADOR");
+    expect(datos.userRole).toBe("ENTRENADOR");
   });
 
   it("GIVEN getClaims devuelve error WHEN renderiza THEN cae a getUser como respaldo", async () => {
     const { client, getUser } = crearCliente({ claims: null, claimsError: new Error("jwks") });
     clientes.server = client;
 
-    const el = await CoachStudioPage({});
+    const datos = await cargarDatosStudio();
 
     expect(getUser).toHaveBeenCalledTimes(1);
-    expect((el as any).props.userId).toBe(COACH);
+    expect(datos.userId).toBe(COACH);
   });
 
   it("GIVEN un cliente sin getClaims WHEN renderiza THEN usa getUser", async () => {
     const { client, getUser } = crearCliente({ sinGetClaims: true });
     clientes.server = client;
 
-    await CoachStudioPage({});
+    await cargarDatosStudio();
 
     expect(getUser).toHaveBeenCalledTimes(1);
   });
 });
 
+describe("GOZS-1299 · Inicio y Rutinas no leen la base (el dataset es del layout)", () => {
+  it("GIVEN el layout ya cargó WHEN se renderiza Inicio o Rutinas THEN ninguna petición", async () => {
+    const { client, peticiones, getClaims, getUser } = crearCliente({ claims: CLAIMS_COACH });
+    clientes.server = client;
+
+    await CoachStudioPage({ searchParams: Promise.resolve({ estado: "activos" }) });
+    StudioRutinasPage();
+
+    expect(peticiones).toEqual([]);
+    expect(getClaims).not.toHaveBeenCalled();
+    expect(getUser).not.toHaveBeenCalled();
+  });
+});
+
 describe("GOZS-1276 · Dashboard: sin árbol de rutinas ni getUser", () => {
-  it("GIVEN claims de coach WHEN renderiza THEN no consulta dias_rutina ni ejercicios_en_rutina", async () => {
+  it("GIVEN claims de coach WHEN renderiza THEN no consulta el dataset (GOZS-1299: solo KPIs)", async () => {
     const { client, peticiones, getUser } = crearCliente({ claims: CLAIMS_COACH });
     clientes.server = client;
 
-    const el = await CoachDashboardPage();
+    await CoachDashboardPage();
 
     expect(getUser).not.toHaveBeenCalled();
     expect(peticiones.some((p) => p.tabla === "perfiles" && p.select === "rol")).toBe(false);
     expect(tocaArbol(peticiones)).toEqual([]);
-    expect(datasetDe(el).arbolRutinasPendiente).toBe(true);
+    expect(peticiones).toEqual([]);
   });
 });
 
-describe("GOZS-1276 · Rutinas: árbol plan → días → ejercicios en una lectura anidada", () => {
-  it("GIVEN claims de coach WHEN renderiza THEN una sola lectura de planes con el árbol y los mismos datos aplanados", async () => {
+describe("GOZS-1276 · Dataset completo: árbol plan → días → ejercicios en una lectura anidada", () => {
+  it("GIVEN claims de coach WHEN se pide con árbol THEN una sola lectura de planes con el árbol y los mismos datos aplanados", async () => {
     const { client, peticiones, getUser } = crearCliente({ claims: CLAIMS_COACH });
-    clientes.server = client;
 
-    const el = await StudioRutinasPage();
+    const ds = await fetchLiveDatasetFromSupabase(client as never, { userId: COACH, userRol: "ENTRENADOR" });
 
     expect(getUser).not.toHaveBeenCalled();
     expect(peticiones.some((p) => p.tabla === "perfiles" && p.select.includes("rol") && !p.select.includes(","))).toBe(false);
     const arbol = tocaArbol(peticiones);
     expect(arbol).toHaveLength(1);
     expect(arbol[0]!.tabla).toBe("planes_entrenamiento");
-    const ds = datasetDe(el);
     expect(ds.arbolRutinasPendiente).toBeUndefined();
     expect(ds.dias.map((d) => d.id)).toEqual(["d-a1", "d-b1", "d-a2"]);
     expect(ds.ejerciciosEnRutina.map((e) => e.id)).toEqual(["x3", "x1", "x2"]);
@@ -223,8 +235,7 @@ describe("GOZS-1276 · Rutinas: árbol plan → días → ejercicios en una lect
 describe("GOZS-1276 · fetchArbolRutinas y carga diferida del store", () => {
   it("devuelve el mismo árbol que la lectura anidada de Rutinas, en una lectura por lote", async () => {
     const { client: anidado } = crearCliente({ claims: CLAIMS_COACH });
-    clientes.server = anidado;
-    const rutinas = datasetDe(await StudioRutinasPage());
+    const rutinas = await fetchLiveDatasetFromSupabase(anidado as never, { userId: COACH, userRol: "ENTRENADOR" });
 
     const { client, peticiones } = crearCliente({});
     const arbol = await fetchArbolRutinas([PLAN_A, PLAN_B, PLAN_A], client);
