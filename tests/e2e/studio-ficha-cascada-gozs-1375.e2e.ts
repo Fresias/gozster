@@ -25,16 +25,34 @@ interface Pieza {
 interface Medida {
   tipos: string[];
   piezas: Pieza[];
+  /** `view-transition-name` que tuvieron, durante la ventana, la tarjeta de adherencia y el <main> de la página. */
+  nombres: { tarjeta: string[]; pagina: string[] };
 }
 
 const TIPOS = ["ficha-entra", "ficha-sale", "revela"];
+
+/** Bloques de la ficha con el layout por defecto y su retardo de entrada (ficha 17). */
+const CASCADA: Array<[string, number]> = [
+  ["s-vt-ficha-cabecera", 130],
+  ["s-vt-ficha-timeline", 170],
+  ["s-vt-ficha-routine_workbench", 210],
+  ["s-vt-ficha-salud_anamnesis", 250],
+  ["s-vt-ficha-metricas_1rm", 290],
+  ["s-vt-ficha-activity_feed", 290],
+  ["s-vt-ficha-administracion", 290],
+];
 
 /** Muestrea `ventanaMs`: tipos activos y la primera lectura de cada animación de `::view-transition-*`. */
 async function empezarMuestreo(page: Page, ventanaMs = 1500): Promise<void> {
   await page.evaluate(
     ({ ventana, tiposPosibles }) => {
-      const w = window as unknown as { __vt1375?: { tipos: string[]; piezas: unknown[]; fin: boolean } };
-      const medida = { tipos: [] as string[], piezas: [] as unknown[], fin: false };
+      const w = window as unknown as { __vt1375?: { tipos: string[]; piezas: unknown[]; nombres: unknown; fin: boolean } };
+      const medida = { tipos: [] as string[], piezas: [] as unknown[], nombres: { tarjeta: [] as string[], pagina: [] as string[] }, fin: false };
+      const nombreDe = (sel: string, en: string[]) => {
+        const el = document.querySelector(sel);
+        const n = el ? getComputedStyle(el).viewTransitionName : "none";
+        if (n && n !== "none" && !en.includes(n)) en.push(n);
+      };
       w.__vt1375 = medida;
       const tipos = new Set<string>();
       const piezas = new Map<string, unknown>();
@@ -63,6 +81,8 @@ async function empezarMuestreo(page: Page, ventanaMs = 1500): Promise<void> {
             easing: String(e!.getKeyframes()[0]?.easing ?? "linear"),
           });
         }
+        nombreDe('[data-testid="adherencia-card"]', medida.nombres.tarjeta);
+        nombreDe("main.s-pagina", medida.nombres.pagina);
         if (performance.now() < fin) {
           requestAnimationFrame(cuadro);
         } else {
@@ -81,7 +101,7 @@ async function terminarMuestreo(page: Page): Promise<Medida> {
   await page.waitForFunction(() => (window as unknown as { __vt1375?: { fin: boolean } }).__vt1375?.fin === true);
   return page.evaluate(() => {
     const m = (window as unknown as { __vt1375: Medida }).__vt1375;
-    return { tipos: m.tipos, piezas: m.piezas };
+    return { tipos: m.tipos, piezas: m.piezas, nombres: m.nombres };
   });
 }
 
@@ -89,6 +109,43 @@ async function medir(page: Page, accion: () => Promise<void>, ventanaMs?: number
   await empezarMuestreo(page, ventanaMs);
   await accion();
   return terminarMuestreo(page);
+}
+
+interface TransicionRegistrada {
+  tipos: string[];
+  /** "lista" si `ready` se cumplió; "saltada" si se rechazó (skipTransition o una transición nueva la cortó). */
+  estado: "pendiente" | "lista" | "saltada";
+  terminada: boolean;
+}
+
+/** Envuelve document.startViewTransition para registrar cada transición, sus tipos y si se saltó. */
+async function registrarTransiciones(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __vtLog: TransicionRegistrada[] };
+    w.__vtLog = [];
+    const original = document.startViewTransition?.bind(document);
+    if (!original) return;
+    (document as unknown as { startViewTransition: unknown }).startViewTransition = (arg: unknown) => {
+      const vt = original(arg as never);
+      const reg: TransicionRegistrada = { tipos: [], estado: "pendiente", terminada: false };
+      w.__vtLog.push(reg);
+      const tipos = (vt as unknown as { types?: Set<string> }).types;
+      reg.tipos = tipos ? [...tipos] : [];
+      vt.ready.then(
+        () => {
+          reg.estado = "lista";
+          reg.tipos = tipos ? [...tipos] : reg.tipos;
+        },
+        () => {
+          reg.estado = "saltada";
+        },
+      );
+      vt.finished.finally(() => {
+        reg.terminada = true;
+      });
+      return vt;
+    };
+  });
 }
 
 async function abrirDirectorio(page: Page): Promise<StudioFixturesBundle> {
@@ -108,7 +165,7 @@ function pieza(m: Medida, parte: "group" | "old" | "new", nombre: string): Pieza
   return p!;
 }
 
-test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", () => {
+test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido @smoke", () => {
   test("al abrir desde la fila: avatar y nombre viajan (500 ms, resorte) y los bloques entran en cascada 130/170/210/250/290 ms", async ({ page }) => {
     const { ids } = await abrirDirectorio(page);
     const fila = filaDe(page, "Cecilia Godoy");
@@ -126,16 +183,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     }
 
     // Fila 11: cada bloque entra por el eje X, 450 ms con «Entra», con su retardo.
-    const cascada: Array<[string, number]> = [
-      ["s-vt-ficha-cabecera", 130],
-      ["s-vt-ficha-timeline", 170],
-      ["s-vt-ficha-routine_workbench", 210],
-      ["s-vt-ficha-salud_anamnesis", 250],
-      ["s-vt-ficha-metricas_1rm", 290],
-      ["s-vt-ficha-activity_feed", 290],
-      ["s-vt-ficha-administracion", 290],
-    ];
-    for (const [nombre, retardo] of cascada) {
+    for (const [nombre, retardo] of CASCADA) {
       const p = pieza(m, "new", nombre);
       expect(p.nombre, nombre).toBe("s-vt-entra-x");
       expect(p.duracion, nombre).toBe(450);
@@ -189,18 +237,72 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     await expect(page.getByTestId("adherencia-cargando")).toHaveCount(0);
 
     expect(m.tipos).toEqual(["revela"]);
+    // El par old/new tiene que ser el del límite de la tarjeta (el nombre que React le pone mientras dura).
+    expect(m.nombres.tarjeta, "la tarjeta de adherencia se captura como grupo propio").toHaveLength(1);
+    const tarjeta = m.nombres.tarjeta[0] ?? "";
     // Ficha 18: lo viejo se funde en 150 ms; lo nuevo entra en 400 ms con «Entra».
-    const nuevo = m.piezas.find((p) => p.pseudo.startsWith("::view-transition-new(") && p.nombre === "s-vt-funde-entra");
-    const viejo = m.piezas.find((p) => p.pseudo.startsWith("::view-transition-old(") && p.nombre === "s-vt-funde-sale");
-    expect(nuevo, JSON.stringify(m.piezas)).toBeTruthy();
-    expect(viejo, JSON.stringify(m.piezas)).toBeTruthy();
-    expect(nuevo!.duracion).toBe(400);
+    const nuevo = pieza(m, "new", tarjeta);
+    const viejo = pieza(m, "old", tarjeta);
+    expect(nuevo.nombre).toBe("s-vt-funde-entra");
+    expect(nuevo.duracion).toBe(400);
     // 100 ms en la ficha; el CSS lo deriva de la salida (150 × 0,66 = 99).
-    expect(Math.abs(nuevo!.retardo - 100)).toBeLessThanOrEqual(1);
-    expect(nuevo!.easing).toBe(ENTRA);
-    expect(viejo!.duracion).toBe(150);
-    // La página (límite del armazón) no anima con el dato.
-    expect(m.piezas.filter((p) => p.pseudo.includes("(s-vt-ficha-") || p.nombre.endsWith("-y")).map((p) => p.pseudo)).toEqual([]);
+    expect(Math.abs(nuevo.retardo - 100)).toBeLessThanOrEqual(1);
+    expect(nuevo.easing).toBe(ENTRA);
+    expect(viejo.nombre).toBe("s-vt-funde-sale");
+    expect(viejo.duracion).toBe(150);
+    // La página no anima: el <main> del armazón no recibe nombre y no hay otra pieza que la de la tarjeta
+    // (fuera de `::view-transition` y `group(root)`, que pone el navegador en 0 ms). Sin `revela: "none"` en
+    // studio-shell.tsx el <main> toma nombre y este bloque falla.
+    expect(m.nombres.pagina, "el límite de la página no participa").toEqual([]);
+    const ajenas = m.piezas.filter(
+      (p) => !p.pseudo.endsWith(`(${tarjeta})`) && p.pseudo !== "::view-transition" && p.pseudo !== "::view-transition-group(root)",
+    );
+    expect(ajenas.map((p) => `${p.pseudo}|${p.nombre}`)).toEqual([]);
+  });
+
+  test("si la adherencia llega en medio de `ficha-entra`, la cascada termina completa y después se revela", async ({ page }) => {
+    await registrarTransiciones(page);
+    await abrirDirectorio(page);
+
+    const retenidas: Route[] = [];
+    let soltar = false;
+    await page.route(/\/rest\/v1\/registro_sesiones\?.*select=fecha/, (route) => {
+      if (soltar) return route.continue();
+      retenidas.push(route);
+    });
+    await page.evaluate(() => {
+      (window as unknown as { __vtLog: unknown[] }).__vtLog.length = 0;
+    });
+
+    // El dato se suelta cuando la cascada ya está corriendo (con red real llega en cualquier punto de 0–740 ms).
+    const m = await medir(
+      page,
+      async () => {
+        await filaDe(page, "Cecilia Godoy").click();
+        await page.waitForFunction(() => document.documentElement.matches(":active-view-transition-type(ficha-entra)"));
+        await expect.poll(() => retenidas.length).toBeGreaterThan(0);
+        soltar = true;
+        for (const r of retenidas.splice(0)) await r.continue();
+      },
+      2500,
+    );
+    await expect(page.getByTestId("student-detail-header")).toContainText("Cecilia Godoy");
+
+    const log = await page.evaluate(() => (window as unknown as { __vtLog: TransicionRegistrada[] }).__vtLog);
+    const entra = log.filter((t) => t.tipos.includes("ficha-entra"));
+    expect(entra, JSON.stringify(log)).toHaveLength(1);
+    const transicionEntra = entra[0]!;
+    expect(transicionEntra.estado, "la transición de entrada no se saltó").toBe("lista");
+    expect(transicionEntra.terminada).toBe(true);
+    // La cascada salió entera: los siete bloques con su retardo.
+    for (const [nombre, retardo] of CASCADA) {
+      const p = pieza(m, "new", nombre);
+      expect(Math.round(p.retardo), nombre).toBe(retardo);
+    }
+    // El dato no cortó la entrada: ninguna transición quedó saltada, y si React abrió una `revela`, fue después.
+    expect(log.filter((t) => t.estado === "saltada"), JSON.stringify(log)).toEqual([]);
+    const iRevela = log.findIndex((t) => t.tipos.includes("revela"));
+    if (iRevela !== -1) expect(iRevela).toBeGreaterThan(log.indexOf(transicionEntra));
   });
 
   test("con reducir movimiento la ficha entra sin ninguna animación de transición de vista", async ({ page }) => {
