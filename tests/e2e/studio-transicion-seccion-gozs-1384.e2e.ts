@@ -5,14 +5,18 @@ import {
   grabarTransicion,
   prepararStudio,
   registrarTransiciones,
+  titulosDuranteElCambio,
   type GrabacionVT,
 } from "./helpers/studio-v3";
 
 /**
  * GOZS-1384 · Al cambiar de sección (Inicio ↔ Agenda) la página vieja y la nueva no se ven a la vez.
  *
- * Corre en Chromium (`desktop`) y en WebKit con emulación de iPhone (`webkit-iphone`). La transición se
- * pausa y se avanza de a 8 ms: en ningún cuadro la captura vieja y la nueva pasan 0,1 de opacidad a la vez.
+ * Corre en Chromium (`desktop`) y en WebKit con emulación de iPhone (`webkit-iphone`). Lo que cuenta es lo que
+ * ve el usuario: con la transición corriendo en vivo se mide en píxeles cuánto se ve el título viejo y el nuevo
+ * (titulosDuranteElCambio). Además, en Chromium, la grabación pausada de a 8 ms de la opacidad calculada de cada
+ * captura. En WebKit esa grabación no sirve: getAnimations lista old/new para nombres sin imagen, y lo que se pinta
+ * puede ser el documento vivo, no las capturas.
  */
 
 const clicEn = (href: string) => `
@@ -47,17 +51,35 @@ for (const [desde, hasta] of [
   ["/studio", "/studio/agenda"],
   ["/studio/agenda", "/studio"],
 ] as const) {
-  test(`@webkit cambio de sección ${desde} → ${hasta}: ningún cuadro con las dos páginas por encima de 0,1`, async ({ page }) => {
+  test(`@webkit cambio de sección ${desde} → ${hasta}: en pantalla nunca se ven los dos títulos por encima de 0,1`, async ({ page }) => {
     await registrarTransiciones(page);
     await prepararStudio(page, "dark");
     await abrirStudio(page, desde);
     const antes = await titulo(page).textContent();
 
+    // Salida: 0–2 s. Entrada: 2–4 s (tokens alargados por el helper).
+    const cuadros = await titulosDuranteElCambio(page, hasta, [300, 900, 1500, 2600, 3200, 3700]);
+
+    const salida = cuadros.filter((c) => c.ms < 2000);
+    const entrada = cuadros.filter((c) => c.ms >= 2000);
+    expect(salida.length, "cuadros de la salida").toBeGreaterThanOrEqual(3);
+    expect(entrada.length, "cuadros de la entrada").toBeGreaterThanOrEqual(2);
+    expect(salida[0]!.viejo, "al empezar la salida se ve el título viejo").toBeGreaterThan(0.5);
+    for (const c of salida) expect(c.nuevo, `${c.ms} ms: el título nuevo no se ve mientras sale el viejo`).toBeLessThan(0.1);
+    for (const c of entrada) expect(c.viejo, `${c.ms} ms: el título viejo ya no se ve mientras entra el nuevo`).toBeLessThan(0.1);
+    expect(cuadros.filter((c) => c.viejo > 0.1 && c.nuevo > 0.1)).toEqual([]);
+    await expect(titulo(page)).not.toHaveText(antes ?? "");
+  });
+
+  test(`cambio de sección ${desde} → ${hasta}: grabación de 8 ms sin cuadros con las dos capturas por encima de 0,1 (Chromium)`, async ({ page }) => {
+    await registrarTransiciones(page);
+    await prepararStudio(page, "dark");
+    await abrirStudio(page, desde);
+
     const g = await grabarTransicion(page, clicEn(hasta));
 
     esGrabacionCompleta(g);
     expect(cuadrosMezclados(g)).toEqual([]);
-    await expect(titulo(page)).not.toHaveText(antes ?? "");
   });
 }
 
