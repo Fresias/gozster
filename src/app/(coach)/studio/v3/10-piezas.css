@@ -93,7 +93,7 @@
 /* ───────── K37 Grupo de botones unido ───────── */
 .theme-studio[data-v3] .s-grupo-btn { display: inline-flex; border: 1px solid var(--s-line-control); border-radius: var(--s-r-full); overflow: hidden; }
 .theme-studio[data-v3] .s-grupo-btn > * { display: grid; place-items: center; height: calc(var(--s-h-md) - 2px); min-width: var(--s-h-md); padding: 0 12px; border: 0; background: transparent; color: var(--s-fg); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
-.theme-studio[data-v3] .s-grupo-btn > * + * { border-left: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-grupo-btn > * + * { border-left: 1px solid var(--s-line-control); } /* GOZS-1380: separador ≥ 3:1 */
 @media (hover: hover) and (pointer: fine) { .theme-studio[data-v3] .s-grupo-btn > *:hover { background: var(--s-surface-2); } }
 
 /* ───────── K38 Contador y punto ───────── */
@@ -185,7 +185,7 @@
 /* ───────── K52 Agenda ───────── */
 .theme-studio[data-v3] .s-agenda { --s-ag-riel: 56px; --s-ag-hora: 72px; --s-ag-hueco: 36px; border: 1px solid var(--s-line); border-radius: var(--s-r-md); background: var(--s-surface); overflow: auto; }
 .theme-studio[data-v3] .s-agenda__cab { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: var(--s-ag-riel) repeat(var(--s-ag-cols, 7), minmax(96px, 1fr)); height: 56px; background: var(--s-surface); border-bottom: 1px solid var(--s-line-soft); }
-.theme-studio[data-v3] .s-agenda__dia { display: grid; align-content: center; justify-items: center; gap: 2px; border-left: 1px solid var(--s-line-soft); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda__dia { display: grid; align-content: center; justify-items: center; gap: 2px; border-left: 1px solid var(--s-line-control); border-color: var(--s-line-control); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-agenda__dia b { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--s-r-full); font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.875rem; font-weight: 600; color: var(--s-fg); }
 .theme-studio[data-v3] .s-agenda__dia[aria-current="date"] b { background: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-agenda__dia[data-feriado="true"] { background-image: var(--s-trama); }
@@ -194,7 +194,9 @@
 .theme-studio[data-v3] .s-agenda__celda { height: var(--s-ag-hora); border-left: 1px solid var(--s-line-soft); border-top: 1px solid var(--s-line-soft); }
 .theme-studio[data-v3] .s-agenda__celda[data-hoy="true"] { background: var(--s-agenda-hoy); }
 .theme-studio[data-v3] .s-agenda__celda[data-inactivo="true"] { background: var(--s-agenda-inactivo); }
-.theme-studio[data-v3] .s-agenda__hueco { grid-column: 1 / -1; height: var(--s-ag-hueco); display: flex; align-items: center; padding-left: calc(var(--s-ag-riel) + 12px); background-image: var(--s-trama); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-agenda__hueco { grid-column: 1 / -1; height: var(--s-ag-hueco); display: flex; align-items: center; padding-left: calc(var(--s-ag-riel) + 12px); background-image: var(--s-trama); border-color: var(--s-line-control); font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+/* GOZS-1380: con dedo el hueco mide 44 px. Va en la variable porque la regla de arriba pisa cualquier clase de alto. */
+@media (pointer: coarse) { .theme-studio[data-v3] .s-agenda { --s-ag-hueco: 44px; } }
 .theme-studio[data-v3] .s-agenda__ahora { position: absolute; left: var(--s-ag-riel); right: 0; height: 2px; background: var(--s-error); pointer-events: none; }
 .theme-studio[data-v3] .s-agenda-bloque {
   --s-act: var(--s-fg-3);

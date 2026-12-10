@@ -1326,7 +1326,7 @@ export function ClassAgenda({
                           key={`gap-${slot.gap.inicio}`}
                           onClick={() => toggleGap(slot.gap.inicio)}
                           aria-expanded={false}
-                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
                         >
                           <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           <span className="s-t-code ml-2 tabular-nums">
@@ -1504,7 +1504,7 @@ export function ClassAgenda({
                           key={`dia-gap-${slot.gap.inicio}`}
                           onClick={() => toggleGap(slot.gap.inicio)}
                           aria-expanded={false}
-                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
                         >
                           <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           <span className="s-t-code ml-2 tabular-nums">
