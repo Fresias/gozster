@@ -1,14 +1,15 @@
-# Core Guardrails (Invariants)
+# Límites
 
-## Always
-- Read file before editing; understand context first.
-- Surgical, minimal changes strictly scoped to task (Karpathy).
-- Run project gate before declaring task done or opening PR (zero stale claims).
-- Never mask flakes with `sleep`/`waitForTimeout`/`retries` or `.skip`/`.only`/`.todo` (use `// harness-allow: <reason>`).
+## Siempre
+- Leé el archivo antes de editarlo, para no romper lo que no se ve en el diff.
+- Cambios mínimos y acotados a la tarea (Karpathy): un diff chico se revisa y se revierte fácil.
+- El gate sellado corre una vez (`harness-ship`, o `harness-gate.sh` sin PR); correrlo antes en crudo duplica minutos sin sumar evidencia.
+- Un test inestable no se tapa con `sleep`/`waitForTimeout`/`retries` ni `.skip`/`.only`/`.todo`: esconde el bug (excepción: `// harness-allow: <motivo>`).
 
-## Ask First
-- Adding external dependency to manifest (Ponytail).
-- Modifying public APIs or schemas outside stated scope.
+## Consultar antes
+- Agregar una dependencia externa al manifiesto (Ponytail).
+- Cambiar APIs públicas o esquemas fuera del alcance.
+- En corridas desatendidas, preguntá al PM en un comentario y seguí con lo que no dependa de la respuesta.
 
-## Never (Enforced by Guard)
-- Guard blocks destructive commands, secrets, bloatware, unbounded reads, harness tampering, and unsealed PRs — returning `ruleId` and recommended action (rules: `git.force-push`, `fs.env-leak`, `fs.bloatware`, `read.oversize`, `fs.protected`, `pr.requires-seal`).
+## Lo hace cumplir el guard
+- El guard bloquea comandos destructivos, secretos, bloatware, lecturas sin cota, cambios al arnés y PRs sin sello, con `ruleId` y acción sugerida (reglas: `git.force-push`, `fs.env-leak`, `fs.bloatware`, `read.oversize`, `fs.protected`, `pr.requires-seal`).

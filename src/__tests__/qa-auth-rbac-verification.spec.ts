@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { middleware, config as middlewareConfig } from "@/middleware";
+import { proxy as middleware, config as middlewareConfig } from "@/proxy";
 import { fetchLiveDatasetFromSupabase, fetchPlanAlumno } from "@/services/alumnos-service";
 import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import {
@@ -13,6 +13,8 @@ import {
   type VolumeBlock,
 } from "@/lib/strength-metrics";
 import { FunctionsHttpError } from "@supabase/supabase-js";
+import { guardarPasswordInvitacion } from "@/app/invitacion/guardar-password";
+import { validarLargoPassword } from "@/lib/password-policy";
 
 // Mock @supabase/ssr for middleware testing
 vi.mock("@supabase/ssr", () => {
@@ -498,8 +500,10 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       const content = fs.readFileSync(pagePath, "utf-8");
 
       expect(content).toContain('export const dynamic = "force-dynamic"');
-      expect(content).toContain("await createClient()");
-      expect(content).toContain("fetchLiveDatasetFromSupabase(supabase,");
+      // GOZS-1299: el dataset lo carga una vez el layout de Studio con el cliente de servidor autenticado.
+      const datos = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-datos-servidor.tsx"), "utf-8");
+      expect(datos).toContain("await createClient()");
+      expect(datos).toContain("fetchLiveDatasetFromSupabase(supabase,");
     });
 
     it("GOZS-339: carga de rutina activa 'GABI AGOSTO' (3 días + antebrazos) para 94.gabriel.sanchez@gmail.com (ADMIN)", async () => {
@@ -569,13 +573,11 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
   // 3. PRUEBAS DE ACEPTACIÓN DE INVITACIÓN (/invitacion)
   // ==========================================================================
   describe("3. Flujo de Aceptación de Invitación y Cambio de Contraseña", () => {
-    it("debe validar que la contraseña cumpla con una longitud mínima de 8 caracteres", () => {
-      const isValidPassword = (p: string) => p.length >= 8;
-
-      expect(isValidPassword("")).toBe(false);
-      expect(isValidPassword("1234567")).toBe(false);
-      expect(isValidPassword("12345678")).toBe(true);
-      expect(isValidPassword("PasswordSegura2026!")).toBe(true);
+    it("GOZS-1372: valida el mínimo de 10 caracteres que exige Supabase Auth", () => {
+      expect(validarLargoPassword("")).toMatch(/al menos 10 caracteres/);
+      expect(validarLargoPassword("123456789")).toMatch(/al menos 10 caracteres/);
+      expect(validarLargoPassword("1234567890")).toBeNull();
+      expect(validarLargoPassword("PasswordSegura2026!")).toBeNull();
     });
 
     it("debe rechazar contraseñas que no coincidan en la confirmación", () => {
@@ -629,9 +631,20 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       const content = fs.readFileSync(invitacionPath, "utf-8");
 
       expect(content).toContain("exchangeCodeForSession");
-      expect(content).toContain("supabase.auth.updateUser");
+      expect(content).toContain("guardarPasswordInvitacion");
       expect(content).toContain('window.location.assign("/athlete")');
-      expect(content).toContain("MIN_PASSWORD = 8");
+    });
+
+    it("GOZS-1372: la invitación rechaza 9 caracteres sin llamar a Supabase y acepta 10", async () => {
+      const updateUser = vi.fn(async () => ({ data: { user: { id: "u-1" } }, error: null }));
+      const supabase = { auth: { updateUser } } as never;
+
+      const corta = await guardarPasswordInvitacion(supabase, "Abcdefg1!", "Abcdefg1!");
+      expect(corta).toEqual({ ok: false, error: expect.stringMatching(/al menos 10 caracteres/) });
+      expect(updateUser).not.toHaveBeenCalled();
+
+      expect(await guardarPasswordInvitacion(supabase, "Abcdefgh1!", "Abcdefgh1!")).toEqual({ ok: true });
+      expect(updateUser).toHaveBeenCalledWith({ password: "Abcdefgh1!" });
     });
   });
 
@@ -768,7 +781,7 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       const athleteShellPath = path.resolve(__dirname, "../components/athlete/athlete-shell.tsx");
       const modeSwitcherPath = path.resolve(__dirname, "../components/navigation/mode-switcher.tsx");
       const useRolActualPath = path.resolve(__dirname, "../lib/use-rol-actual.ts");
-      const middlewarePath = path.resolve(__dirname, "../middleware.ts");
+      const middlewarePath = path.resolve(__dirname, "../proxy.ts");
 
       const studioContent = fs.readFileSync(studioShellPath, "utf-8");
       const athleteContent = fs.readFileSync(athleteShellPath, "utf-8");

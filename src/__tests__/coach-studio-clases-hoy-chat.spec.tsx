@@ -49,7 +49,6 @@ describe("GOZS-393: Coach Studio: Vista Inicio - Bloque 'Clases de hoy' y Atajos
       testAhora: "2026-11-06T12:00:00Z",
     });
     useChatStore.setState({
-      selectedAlumnoId: null,
     });
     useCoachStudioStore.setState({
       chatAlumnoId: null,
@@ -133,7 +132,7 @@ describe("GOZS-393: Coach Studio: Vista Inicio - Bloque 'Clases de hoy' y Atajos
 
     useCoachStudioStore.getState().openChatForAlumno(targetAlumnoId);
 
-    expect(useChatStore.getState().selectedAlumnoId).toBe(targetAlumnoId);
+    expect(useChatStore.getState().alumnoConversacionId).toBe(targetAlumnoId);
     expect(useCoachStudioStore.getState().chatAlumnoId).toBe(targetAlumnoId);
     expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
   });

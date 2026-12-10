@@ -13,6 +13,11 @@
 .theme-studio[data-v3] .s-paso[data-estado="falta"] .s-paso__n { border-color: var(--s-aviso); background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
 .theme-studio[data-v3] .s-paso[data-estado="omitido"] .s-paso__n { border-style: dashed; }
 .theme-studio[data-v3] .s-paso__enlace { display: flex; align-items: center; gap: 8px; min-width: 0; border-radius: var(--s-r-xs); color: inherit; text-decoration: none; }
+/* Con dedo: objetivo de 44 px o más (GOZS-1290). Con mouse no cambia. */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-paso__enlace { min-height: 44px; min-width: 44px; }
+  .theme-studio[data-v3] .s-chip--accion { min-width: 44px; }
+}
 
 /* K22 · el esqueleto de carga ocupa el lienzo */
 .theme-studio[data-v3] .s-graf__lienzo > .s-esq { min-height: inherit; }

@@ -603,8 +603,8 @@ ${block}`);
 
   it("GIVEN otros comandos gh THEN no se exige sello", () => {
     expect(evaluateRules({ kind: "shell", command: "gh pr list --state open" }, { repoRoot: noSealDir }).allowed).toBe(true);
-    // GOZS-1129: `gh pr view` no pide sello; lo deriva gh.prefer-pr-status (enforce) a harness-pr-status.
-    expect(evaluateRules({ kind: "shell", command: "gh pr view 12" }, { repoRoot: noSealDir }).ruleId).toBe("gh.prefer-pr-status");
+    // GOZS-1302 (L-003B): `gh pr view` no pide sello y gh.prefer-pr-status solo observa.
+    expect(evaluateRules({ kind: "shell", command: "gh pr view 12" }, { repoRoot: noSealDir })).toMatchObject({ allowed: true, observe: true, ruleId: "gh.prefer-pr-status" });
   });
 
   it("GOZS-791 A3: GIVEN menciones literales o heredocs de gh pr create/merge THEN no dispara pr.requires-seal ni pr.merge-check", () => {
@@ -631,7 +631,7 @@ describe("C2 (GOZS-84): cada `rule:` citado en AGENTS.md existe en algún rules.
     }
 
     const agents = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8");
-    const cited = [...agents.matchAll(/\(rules?: ([^)]*)\)/g)].flatMap((m) =>
+    const cited = [...agents.matchAll(/\((?:rules?|reglas?): ([^)]*)\)/g)].flatMap((m) =>
       [...(m[1] ?? "").matchAll(/`([^`]+)`/g)].map((r) => r[1] as string),
     );
     expect(cited.length).toBeGreaterThan(0);

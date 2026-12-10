@@ -260,6 +260,33 @@ describe("GOZS-791 B1–B8: filtros, wrappers, rutas absolutas, cwd perdido, esp
     expect(report.json.gate._prCreatingSessions.gateRuns.p50).toBe(1);
   });
 
+  it("GOZS-1302: gate.fullVerifications cuenta sesiones con 3 o más gates o suites completas, por runtime", () => {
+    const t0 = Date.parse("2026-11-24T17:30:00.000Z");
+    const ev = (i: number, session: string, runtime: string, cmd: string, decision = "allow") => ({
+      ts: new Date(t0 + i * 1_000).toISOString(), session, runtime, phase: "pre", kind: "shell", tool: "Bash", decision, cmd, cwd: "<repo>", id: `fv${i}`,
+      ...(decision === "block" ? { rule: "shell.premature-full-test" } : {}),
+    });
+    const evs = [
+      // a: 3 verificaciones completas (gate + npm test + vitest sin filtro); el spec acotado no cuenta
+      ev(0, "a", "claude-code", "bash harness-kit/core/scripts/harness-gate.sh --base origin/main"),
+      ev(1, "a", "claude-code", "npm test"),
+      ev(2, "a", "claude-code", "npx vitest run"),
+      ev(3, "a", "claude-code", "npx vitest run src/a.spec.ts"),
+      // b: 1 completa y 2 bloqueadas (no cuentan)
+      ev(4, "b", "claude-code", "npm test"),
+      ev(5, "b", "claude-code", "npm test", "block"),
+      ev(6, "b", "claude-code", "npm test", "block"),
+      // c: antigravity con 1
+      ev(7, "c", "antigravity", "bash harness-kit/core/scripts/harness-gate.sh"),
+      // d: sin verificaciones completas (fuera del denominador)
+      ev(8, "d", "claude-code", "git status"),
+    ];
+    const fv = analyzeDeep(evs, { ledgerPath: null }).json.gate.fullVerifications;
+    expect(fv).toMatchObject({ sessions: 3, ge3: 1, ge3Pct: 33.3 });
+    expect(fv.byRuntime["claude-code"]).toEqual({ sessions: 2, ge3: 1, ge3Pct: 50 });
+    expect(fv.byRuntime.antigravity).toEqual({ sessions: 1, ge3: 0, ge3Pct: 0 });
+  });
+
   it("B4, B5, B6, B7 y B8: rutas absolutas (<repo> y <workdir>), cwd perdido, esperas activas, pr.requires-seal dividido y búsqueda↔lectura", () => {
     const t0 = Date.parse("2026-11-24T18:00:00.000Z");
     const ts = (ms: number) => new Date(t0 + ms).toISOString();

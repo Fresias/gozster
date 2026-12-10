@@ -14,7 +14,8 @@
   .theme-studio[data-v3],
   .theme-studio[data-v3] *,
   .theme-studio[data-v3] *::before,
-  .theme-studio[data-v3] *::after {
+  .theme-studio[data-v3] *::after,
+  .theme-studio[data-v3] dialog::backdrop {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
@@ -57,4 +58,12 @@
 
   /* Esqueleto: color plano */
   .theme-studio[data-v3] .s-esq { background: var(--s-surface-2); }
+
+  /* Transiciones de vista (13): ninguna animación. Los ::view-transition-* cuelgan de <html>,
+     fuera de .theme-studio, así que la regla de arriba no los alcanza. */
+  :root:has(.theme-studio[data-v3])::view-transition-group(*),
+  :root:has(.theme-studio[data-v3])::view-transition-old(*),
+  :root:has(.theme-studio[data-v3])::view-transition-new(*) { animation: none !important; }
+  /* Sin animación quedarían las dos capturas superpuestas un cuadro: se muestra solo la nueva. */
+  :root:has(.theme-studio[data-v3])::view-transition-old(*) { display: none; }
 }

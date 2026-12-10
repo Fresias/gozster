@@ -12,10 +12,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
+import { guardarPasswordInvitacion } from "./guardar-password";
 
 type Estado = "verificando" | "listo" | "invalido" | "guardado";
-
-const MIN_PASSWORD = 8;
 
 export default function InvitacionPage() {
   const [estado, setEstado] = React.useState<Estado>("verificando");
@@ -78,22 +78,12 @@ export default function InvitacionPage() {
     e.preventDefault();
     setError(null);
 
-    if (password.length < MIN_PASSWORD) {
-      setError(`La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.`);
-      return;
-    }
-    if (password !== confirm) {
-      setError("Las contraseñas no coinciden.");
-      return;
-    }
-
     setSaving(true);
     try {
-      const supabase = createClient();
-      const { error: updateError } = await supabase.auth.updateUser({ password });
+      const result = await guardarPasswordInvitacion(createClient(), password, confirm);
 
-      if (updateError) {
-        setError("No pudimos guardar tu contraseña. El enlace pudo haber expirado; pedí una nueva invitación.");
+      if (!result.ok) {
+        setError(result.error);
         setSaving(false);
         return;
       }
@@ -166,7 +156,7 @@ export default function InvitacionPage() {
                     required
                     value={password}
                     onChange={(ev) => setPassword(ev.target.value)}
-                    placeholder="Mínimo 8 caracteres"
+                    placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
                     className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>

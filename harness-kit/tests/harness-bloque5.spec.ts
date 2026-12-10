@@ -154,7 +154,7 @@ describe("GOZS-991 #1: harness-checklist.mjs + umbral 6.800 chars LF en harness-
       JSON.stringify({ name: "warntest", runtimes: ["antigravity"], gate: "npm test" }, null, 2),
     );
     writeFileSync(path.join(overlay, "systemprompt.md"), "# WarnTest\n\nSystem prompt.\n");
-    writeFileSync(path.join(overlay, "guardrails.local.md"), `# Local Guardrails\n\n${"a".repeat(5200)}\n`);
+    writeFileSync(path.join(overlay, "guardrails.local.md"), `# Local Guardrails\n\n${"a".repeat(5100)}\n`);
 
     const renderRes = await runNodeAsync(renderScript, [overlay]);
     expect(renderRes.code).toBe(0);

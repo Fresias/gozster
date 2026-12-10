@@ -98,7 +98,7 @@ vi.mock("@/store/use-chat-store", async (importOriginal) => {
 });
 
 import { createServerClient } from "@supabase/ssr";
-import { config as middlewareConfig, middleware } from "@/middleware";
+import { config as middlewareConfig, proxy as middleware } from "@/proxy";
 import PrivacidadPage from "@/app/legal/privacidad/page";
 import { ConsentimientoDatosGate } from "@/components/athlete/consentimiento-datos-gate";
 import { OnboardingAlumno } from "@/components/athlete/onboarding-alumno";

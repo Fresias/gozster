@@ -13,6 +13,7 @@ import {
   ACCIONES_AUDITADAS,
   ENTIDADES_AUDITADAS,
   LIMITE_AUDITORIA,
+  nombreCampoLegible,
   resumirCambio,
   type FiltroAuditoria,
   type RegistroAuditoria,
@@ -122,7 +123,7 @@ export function AuditoriaCambiosPanel({
                   {campos.length > 0 && (
                     <DescriptionList className="mt-2">
                       {campos.map((c) => (
-                        <DescriptionItem key={c.campo} label={`${c.campo}:`}>
+                        <DescriptionItem key={c.campo} label={`${nombreCampoLegible(c.campo)}:`}>
                           <span className="break-all">{`${c.antes} ${FLECHA_DATO} ${c.despues}`}</span>
                         </DescriptionItem>
                       ))}

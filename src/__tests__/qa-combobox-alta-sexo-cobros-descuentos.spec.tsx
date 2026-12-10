@@ -75,7 +75,7 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
     it("GIVEN invite-student-modal.tsx THEN contiene los campos de sexo biológico y peso corporal con sus testids", () => {
       expect(modalSrc).toContain('data-testid="alta-sexo"');
       expect(modalSrc).toContain('data-testid="alta-peso"');
-      expect(modalSrc).toContain("Sexo Biológico");
+      expect(modalSrc).toContain("Sexo biológico");
       expect(modalSrc).toContain("Peso Corporal Aproximado (kg)");
     });
 

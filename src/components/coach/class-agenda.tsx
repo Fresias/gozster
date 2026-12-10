@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -72,6 +73,7 @@ import {
   resumirSensacionesClase,
 } from "@/lib/clases";
 import { cargarFeriados, type FeriadosPorDia } from "@/lib/feriados";
+import { cambiarPanel, PANEL_AL_LADO } from "@/lib/transicion-panel";
 import {
   useClasesStore,
   type ProfesorClaseInfo,
@@ -238,7 +240,8 @@ export function ClaseBlock({
         aria-pressed={activa && !cancelada}
         aria-label={`${NOMBRE_ACTIVIDAD[clase.actividad]}, ${horaLocal(clase.inicio)}, ${ocupados} de ${capacidad ?? "sin límite"} cupos${cancelada ? ", Cancelada" : ""}`}
         data-estado={estado}
-        className={`s-agenda-bloque ${
+        title={`${NOMBRE_ACTIVIDAD[clase.actividad]} · ${horaLocal(clase.inicio)} · ${capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}${cancelada ? " · Cancelada" : ""}`}
+        className={`s-agenda-bloque ${vista === "semana" ? "s-agenda-bloque--semana" : ""} ${
           clase.actividad === "FUNCIONAL" ? "s-agenda-bloque--funcional" : "s-agenda-bloque--boxeo"
         } h-full rounded-lg border px-2 py-1 text-left ${colorClasses}`}
         data-testid="class-block-card"
@@ -755,6 +758,23 @@ export function ClassAgenda({
   const solapesDia = React.useMemo(() => detectarSolapes(delDia), [delDia]);
 
   const [guardandoNota, setGuardandoNota] = React.useState(false);
+
+  // GOZS-1378 (fila 16): si el panel de detalle ya está al lado de la grilla, elegir otra clase lo cambia en
+  // su lugar con la transición `panel` (ficha 07). Si no se ve al lado (pantalla angosta), abre la hoja.
+  const elegirClase = (id: string, vistaPanel: "semana" | "dia", aplicarExtra?: () => void) => {
+    const panelAlLado =
+      !sheetDetalleAbierto && seleccionada !== null && window.matchMedia?.(PANEL_AL_LADO[vistaPanel])?.matches;
+    if (panelAlLado) {
+      cambiarPanel(() => {
+        setClaseId(id);
+        aplicarExtra?.();
+      });
+      return;
+    }
+    setClaseId(id);
+    aplicarExtra?.();
+    setSheetDetalleAbierto(true);
+  };
 
   const claseIniciada = seleccionada
     ? new Date(seleccionada.inicio).getTime() <= ahoraMs
@@ -1306,7 +1326,7 @@ export function ClassAgenda({
                           key={`gap-${slot.gap.inicio}`}
                           onClick={() => toggleGap(slot.gap.inicio)}
                           aria-expanded={false}
-                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
                         >
                           <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           <span className="s-t-code ml-2 tabular-nums">
@@ -1382,11 +1402,7 @@ export function ClassAgenda({
                                 vista="semana"
                                 top={topPx}
                                 height={heightPx}
-                                onSelect={(id) => {
-                                  setClaseId(id);
-                                  setDia(claveDia(c.inicio));
-                                  setSheetDetalleAbierto(true);
-                                }}
+                                onSelect={(id) => elegirClase(id, "semana", () => setDia(claveDia(c.inicio)))}
                                 onEdit={(clase) => abrirDialogoEditar(clase)}
                               />
                             );
@@ -1409,6 +1425,8 @@ export function ClassAgenda({
 
           {/* Panel de detalle de la clase seleccionada en vista semanal (cuando el Sheet no está desplegado) */}
           {!sheetDetalleAbierto && seleccionada && (
+            // GOZS-1378: un panel por clase; al cambiar de clase el viejo y el nuevo comparten nombre (ficha 07).
+            <ViewTransition key={seleccionada.id} name="s-vt-agenda-panel" share="s-vt-panel" default="none">
             <div className="min-w-0 xl:sticky xl:top-20">
               {renderDetalleClase(
                 seleccionada,
@@ -1430,6 +1448,7 @@ export function ClassAgenda({
                 }
               )}
             </div>
+            </ViewTransition>
           )}
         </div>
       )}
@@ -1485,7 +1504,7 @@ export function ClassAgenda({
                           key={`dia-gap-${slot.gap.inicio}`}
                           onClick={() => toggleGap(slot.gap.inicio)}
                           aria-expanded={false}
-                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
                         >
                           <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           <span className="s-t-code ml-2 tabular-nums">
@@ -1542,10 +1561,7 @@ export function ClassAgenda({
                             vista="dia"
                             top={topPx}
                             height={heightPx}
-                            onSelect={(id) => {
-                              setClaseId(id);
-                              setSheetDetalleAbierto(true);
-                            }}
+                            onSelect={(id) => elegirClase(id, "dia")}
                             onEdit={(clase) => abrirDialogoEditar(clase)}
                           />
                         );
@@ -1565,7 +1581,9 @@ export function ClassAgenda({
 
             {/* Panel de detalle/gestión existente a la derecha */}
             {!sheetDetalleAbierto && seleccionada ? (
-              renderDetalleClase(
+              <ViewTransition key={seleccionada.id} name="s-vt-agenda-panel" share="s-vt-panel" default="none">
+              <div className="min-w-0">
+              {renderDetalleClase(
                 seleccionada,
                 anotados,
                 claseIniciada,
@@ -1583,7 +1601,9 @@ export function ClassAgenda({
                   onGuardarNota: handleGuardarNota,
                   guardandoNota,
                 }
-              )
+              )}
+              </div>
+              </ViewTransition>
             ) : !seleccionada ? (
               <EmptyState
                 icon={<Calendar className="s-ic s-ic-24 h-6 w-6" aria-hidden="true" />}

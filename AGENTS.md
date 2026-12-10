@@ -1,86 +1,83 @@
-# GOZSter — System Prompt & Guidelines
+# GOZSter — Agentes
 
-## Product Vision & Architecture
-GOZSter: **Coach Studio** (Desktop/Web) y **Athlete App** (PWA/Offline-First) con Supabase, Zustand y Next.js 15.
+**Coach Studio** (web) y **Athlete App** (PWA offline-first) sobre Next.js 15, Zustand y Supabase.
 
-## Verified Commands & Gate
-- `npm ci`, `npm run dev`, `npm run build`, `npm run typecheck`, `npm test`, `npx vitest run`.
+## Comandos y gate
+- `npm ci`, `npm run dev`.
 - Gate: `npm run typecheck && npm run build && npm test`.
 
-## Governance & Roles
-- Squad: @backend-eng, @frontend-eng, @qa-eng, @UI/UX & Art Director (diseño). Ramas `<tipo>/<n>-<slug>`: `<n>` = ID de Multica (`GOZS-<n>`, no `#` GH; `Refs #<gh>`). Commits convencionales.
-- Flujo `develop` → `main`: PRs a `develop` (`gozster-dev`); `main` solo promociones y harness (`--base main`, `@Fresias`).
-- PR/commits: AgentsMultica (no persona) → review @qa-eng (`review-selection.md`) → approve @Fresias → merge del PM (verde).
+## Squad y flujo
+- Squad: @fullstack-eng (implementa cada issue completo), @qa-eng (revisa) y @UI/UX & Art Director (diseño; no toca producción).
+- Ramas `<tipo>/<n>-<slug>` con el ID de Multica (`GOZS-<n>`); el issue de GitHub va como `Refs #<gh>`. Commits convencionales.
+- Flujo `develop` → `main`: los PR de producto van a `develop` (`gozster-dev`); a `main` solo promociones y arnés (`--base main`).
+- Orden: PR de AgentsMultica → @qa-eng (`review-selection.md`) → aprobación de @Fresias → merge del PM con CI en verde.
 
-# Core Guardrails (Invariants)
+# Límites
 
-## Always
-- Read file before editing; understand context first.
-- Surgical, minimal changes strictly scoped to task (Karpathy).
-- Run project gate before declaring task done or opening PR (zero stale claims).
-- Never mask flakes with `sleep`/`waitForTimeout`/`retries` or `.skip`/`.only`/`.todo` (use `// harness-allow: <reason>`).
+## Siempre
+- Leé el archivo antes de editarlo, para no romper lo que no se ve en el diff.
+- Cambios mínimos y acotados a la tarea (Karpathy): un diff chico se revisa y se revierte fácil.
+- El gate sellado corre una vez (`harness-ship`, o `harness-gate.sh` sin PR); correrlo antes en crudo duplica minutos sin sumar evidencia.
+- Un test inestable no se tapa con `sleep`/`waitForTimeout`/`retries` ni `.skip`/`.only`/`.todo`: esconde el bug (excepción: `// harness-allow: <motivo>`).
 
-## Ask First
-- Adding external dependency to manifest (Ponytail).
-- Modifying public APIs or schemas outside stated scope.
+## Consultar antes
+- Agregar una dependencia externa al manifiesto (Ponytail).
+- Cambiar APIs públicas o esquemas fuera del alcance.
+- En corridas desatendidas, preguntá al PM en un comentario y seguí con lo que no dependa de la respuesta.
 
-## Never (Enforced by Guard)
-- Guard blocks destructive commands, secrets, bloatware, unbounded reads, harness tampering, and unsealed PRs — returning `ruleId` and recommended action (rules: `git.force-push`, `fs.env-leak`, `fs.bloatware`, `read.oversize`, `fs.protected`, `pr.requires-seal`).
+## Lo hace cumplir el guard
+- El guard bloquea comandos destructivos, secretos, bloatware, lecturas sin cota, cambios al arnés y PRs sin sello, con `ruleId` y acción sugerida (reglas: `git.force-push`, `fs.env-leak`, `fs.bloatware`, `read.oversize`, `fs.protected`, `pr.requires-seal`).
 
-# Multica Guardrails
+# Multica
 
-## Invariants
-- **Daemon protection:** Never kill `multica` by name. Check `multica daemon status --output json`; kill child PID only (`multica.daemon-protect`).
-- **Foreground blocking:** Never exit turn "standing by"; run work synchronously in blocking calls.
-- **Windows comment encoding:** Comments go to UTF-8 file in workdir, post via `--content-file`, delete on success.
+- El brief de Multica ya cubre issues, comentarios (`--content-file`), primer plano y el daemon (`multica.daemon-protect`).
 
-# GOZSter Local Guardrails
+# GOZSter
 
-## Database & UI Contracts
-- supabase/migrations/: append-only (`db.append-only`), idempotent, RLS, version > main/PRs; new tables: backup-restore-gozs.mjs + restaurar_filas_respaldo.
-- Zero "Mynter" (ADR-005); zero demo data (`assertNoDemoLiteralsInLiveMode`); keep old `data-testid`.
-- Sheets (`useAtraparFocoEnHoja`): `Shift+Tab` first/title→last; capture trigger if `!sheet.contains(activeElement)` (StrictMode).
-- E2E: `E2E_STUB_URL` alt port if Windows blocks 54321; `page.screenshot({ scale: "css" })` on high-DPI.
-- PWA: SW prod-only; `sw.js` skips `/api/`, `/auth/`, `/rest/`, Supabase/cross-origin; iOS: `other` `apple-mobile-web-app-capable`.
+## Contratos
+- Cero "Mynter" (ADR-005) y cero datos demo en modo real (`assertNoDemoLiteralsInLiveMode`); los `data-testid` existentes se mantienen (los usan los E2E).
+- RPC: `DEFAULT NULL` en SQL es un parámetro opcional en TS. Modales: `isSaving` atómico y submit deshabilitado al guardar (evita envíos dobles).
+- Specs SSR (React 19): mockeá los hooks de Zustand con `getState()`; sin `typeof window` en componentes.
+- Reglas por ruta en `.claude/rules/` (fuente: `harness/rules/`), cargadas al tocar esos archivos: migraciones (`db.append-only`), E2E, PWA y hojas.
 
-## QA & Review Rounds
-- **QA CHANGES_REQUESTED:** r1/2 → `in_progress` + blocker comment (round N/2) @assignee, QA `todo` until `in_review`; r2/2 → `blocked` + @Gabriel summary.
-- SSR specs (React 19): mock Zustand hooks to `getState()` in the spec; no `typeof window` in components.
+## Revisión de QA
+- `CHANGES_REQUESTED` ronda 1/2: `in_progress` y comentario del bloqueo (ronda N/2) al asignado; QA en `todo` hasta `in_review`. Ronda 2/2: `blocked` y resumen para Gabriel.
 
-## Harness² Flow (guard + merge check)
-- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lesson+gate+seal+PR); rama con ID de Multica (`Refs #<gh>`).
-- Harness: `chore/<n>-harness-<slug>` (PM), PPC (`harness-probe`→`harness-compose --task <ISSUE>`; no hand-edit), `harness-authorized` (`Fresias`; push revokes).
-- UTF-8 no BOM; PS: no backticks/`Set-Content` (Write/Edit).
+## Flujo del arnés
+- PR: `node harness-kit/core/scripts/harness-ship.mjs` (lección, gate, sello y PR); rama con ID de Multica (`Refs #<gh>`).
+- Arnés: rama `chore/<n>-harness-<slug>` (PM), por PPC (`harness-probe` → `harness-compose --task GOZS-<n>`), sin editar a mano los generados; etiqueta `harness-authorized` de @Fresias (un push la revoca).
+- UTF-8 sin BOM; en PowerShell, Write/Edit en vez de backticks o `Set-Content`, que cambian el encoding.
 
 ## Skills
 
-- When the repository has no harness/project.json or the user asks to set up the harness, load the harness-bootstrap skill.
-- When a task touches training domain terms (planes, días de rutina, ejercicios en rutina, superseries, sesiones, series, 1RM, RPE) or business rules, load the gozster-domain skill.
-- When you need harness helper scripts or CLI tool guides, load the harness-tools skill.
+- Cuando el repo no tiene harness/project.json o te piden armar el arnés, cargá la skill harness-bootstrap.
+- Cuando vas a cerrar un cambio y necesitás evidencia antes del PR, cargá la skill verify.
+- Cuando la tarea toca términos del dominio de entrenamiento (planes, días de rutina, ejercicios en rutina, superseries, sesiones, series, 1RM, RPE) o reglas de negocio, cargá la skill gozster-domain.
+- Cuando necesitás los scripts del arnés o guías de CLI, cargá la skill harness-tools.
 
-# LongTermMEMORY
+# Memoria
 
-- [verified 2026-11-08 | src: GOZS-428] Lessons: `harness/experience/<ISSUE>.jsonl`; search first: `rg -n <term> harness/experience`.
+- [verified 2026-11-08 | src: GOZS-428] Lecciones en `harness/experience/<ISSUE>.jsonl`: buscá ahí antes de empezar.
 
-- [verified 2026-11-09 | src: PPC] Rutas de memoria son escribibles y rechazan .. y %2e.
+- [verified 2026-11-09 | src: PPC] Las rutas de memoria son escribibles y rechazan `..` y `%2e`.
 
-# Tool Guidance & Execution Rules
+# Herramientas
 
-## File Exploration & Editing
-- **Scan-before-read:** Claude Code: `Grep`/`Read`; else `rg -n`.
-- **Bounded reading:** Files >300 lines require `offset`+`limit` (≤200) or `StartLine`+`EndLine` (≤300).
+- **Buscar antes de leer:** `Grep`/`Glob` y después `Read` (en otros runtimes, `rg -n`).
+- **Lectura acotada:** más de 300 líneas, con `offset`+`limit` (≤ 200) o `StartLine`+`EndLine` (≤ 300) (`read.oversize`).
 - **Al empezar (si no llegó `[harness SessionStart]`):** `node harness-kit/core/scripts/harness-context.mjs` (una vez).
-- **Quiet git:** `git diff --stat`, `git status -s`.
+- **Git en silencio:** `git diff --stat`, `git status -s`.
+- **Tests mientras iterás:** solo el spec afectado (`npx vitest run <ruta>`); la suite completa la corre el gate.
+- **Sin trampas en tests:** no saltees tests ni aflojes aserciones; lo que falla se arregla o se reporta.
 
-## Test & Gate Workflow
-- **Iterative development:** Run ONLY affected test file (`npx vitest run <path/to/spec.ts>`).
-- **Zero stale claims:** Never skip tests, mark `.skip`/`.todo`, or relax assertions.
+## CLI de Multica
 
-# Multica CLI Guidance
+- **Cotas:** `--limit` ≤ 15, `--project` en las búsquedas y sin `2>&1` cuando la salida es JSON (mezclarlo hace parecer fallida una escritura exitosa).
+- **Varias etapas:** `sub-issue.md.tmpl` (escenario trampa) y `--pr-auto-complete off`.
+- **Cola nativa:** una sola asignación o mención (cada mención extra es una corrida paga); sin sleeps ni polling, solo wakeups por condición.
+- **Estados terminales:** máximo 2 reintentos y después `blocked`; un wakeup sin acción termina sin comentario.
 
-- **CLI (`harness-tools` skill):** Use `multica-ctx.mjs` / `multica-post.mjs`; `--limit <=15`, `--project` on search, no `2>&1` with JSON.
-- **multi-stage:** `sub-issue.md.tmpl` (escenario trampa) + `--pr-auto-complete off`.
-- **Native queue:** Hand off once (native queue); no repeated mentions, sleeps, or polls; condition wakeups only.
-- **Terminal states:** Max 2 retries → `blocked`; no-action wakeups end without comment.
+# Subagentes
 
-- **RPCs:** SQL `DEFAULT NULL` = TS opcional. **Modales:** isSaving atómico + submit deshabilitado.
+- `schema-inspector`: antes de una migración, RLS o RPC, para ver el esquema vigente sin leer todas las migraciones.
+- `trace-auditor`: cuando un test falla con un log largo, para obtener archivo:línea sin volcar el log.

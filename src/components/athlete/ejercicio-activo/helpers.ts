@@ -31,8 +31,6 @@ export function draftRepsInvalido(draft: string | null | undefined): boolean {
   return parsearRepsEntero(draft) === null;
 }
 
-/** Duración del estado visual de serie guardada en esmeralda (GOZS-1105). */
-export const DURACION_FEEDBACK_SERIE_MS = 450;
 
 /** Un campo de peso/reps borrado por el atleta (draft "") bloquea el registro (GOZS-1096 B3). */
 export function campoVacio(draft: string | null | undefined): boolean {
@@ -41,6 +39,12 @@ export function campoVacio(draft: string | null | undefined): boolean {
 
 /** Ventana del candado de registro: absorbe el doble click/tap sin registrar 2 series (GOZS-1096 B3). */
 export const VENTANA_CANDADO_REGISTRO_MS = 600;
+
+/**
+ * Duración del estado visual de serie guardada (GOZS-1105). Igual a la ventana del candado (GOZS-1285):
+ * si el rótulo «Registrar serie N» vuelve antes de que venza el candado, ese toque se pierde sin aviso.
+ */
+export const DURACION_FEEDBACK_SERIE_MS = VENTANA_CANDADO_REGISTRO_MS;
 
 /**
  * Candado atómico de registro: la primera acción corre y las siguientes dentro de la ventana se descartan.

@@ -4,9 +4,11 @@ import { obtenerMetricasRetencionRpc, type MetricasRetencionRpc } from "@/servic
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { RetentionKpiCards } from "@/components/coach/retention-kpi-cards";
 import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
@@ -53,8 +55,9 @@ export function CoachDashboardView({
   const hasInitialData = Boolean(initialDataset);
   const isLive = hasInitialData || store.isLiveDatabase;
   const kpis: KpisNegocio = propKpis ?? crearKpisNegocioVacios();
-  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
-    undefined,
+  // GOZS-1299: si el layout ya volcó este dataset a los stores, se lee el store desde el primer render.
+  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(() =>
+    datasetYaHidratado(initialDataset) ? initialDataset ?? undefined : undefined,
   );
   const useHydratedStore = hasInitialData && hydratedDataset === initialDataset && store.isLiveDatabase;
 
@@ -104,10 +107,8 @@ export function CoachDashboardView({
     toast,
     isHistoricalLoadsOpen,
     isChatOpen,
-    selectedAlumnoId,
     chatAlumnoId,
     dismissToast,
-    selectAlumno,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
@@ -115,7 +116,6 @@ export function CoachDashboardView({
     getAlertasSobrecargaProgresiva,
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
-    getSelectedAlumno,
     getHistorialCargasAlumno,
     loadLiveSupabaseData,
     filtroActividad,
@@ -125,19 +125,9 @@ export function CoachDashboardView({
   React.useEffect(() => {
     if (initialDataset) {
       const timer = setTimeout(() => {
-        useCoachStudioStore.setState({
-          alumnos: initialDataset.alumnos,
-          planes: initialDataset.planes,
-          dias: initialDataset.dias,
-          ejerciciosEnRutina: initialDataset.ejerciciosEnRutina,
-          ejercicios: initialDataset.ejercicios,
-          contrataciones: initialDataset.contrataciones || [],
-          alumnoActividades: initialDataset.alumnoActividades || [],
-          historialCargas: {},
-          sustituciones: [],
-          isLiveDatabase: true,
-        });
-        useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
+        // GOZS-1299: una sola vez por dataset; volver a Métricas no pisa el store con la foto del layout.
+        // GOZS-1276: el árbol días lo pide `hidratarStudioUnaVez` (el historial de cargas lo lee del store).
+        hidratarStudioUnaVez(initialDataset);
         setHydratedDataset(initialDataset);
       }, 0);
       return () => clearTimeout(timer);
@@ -211,8 +201,10 @@ export function CoachDashboardView({
     return !planActivo;
   });
 
-  const selectedAlumno = getSelectedAlumno();
-  const historialCargas = selectedAlumno ? getHistorialCargasAlumno(selectedAlumno.id) : [];
+  // Alumno del panel de cargas históricas: estado local de esta pantalla (GOZS-1297: ya no es la ficha del store).
+  const [alumnoCargasId, setAlumnoCargasId] = React.useState<string | null>(null);
+  const alumnoCargas = alumnoCargasId ? alumnos.find((a) => a.id === alumnoCargasId) ?? null : null;
+  const historialCargas = alumnoCargas ? getHistorialCargasAlumno(alumnoCargas.id) : [];
   const chatAlumno = React.useMemo(() => {
     if (chatAlumnoId) {
       return alumnos.find((a) => a.id === chatAlumnoId) ?? null;
@@ -221,13 +213,13 @@ export function CoachDashboardView({
   }, [chatAlumnoId, alumnos]);
 
   const handleOpenHistoricalLoadsFor = (alumnoId: string) => {
-    selectAlumno(alumnoId);
+    setAlumnoCargasId(alumnoId);
     setHistoricalLoadsOpen(true);
   };
 
+  // GOZS-1297: la ficha vive en la URL; se llega con el tipo de transición de entrada.
   const handleSelectAlumno = (alumnoId: string) => {
-    selectAlumno(alumnoId);
-    router.push("/studio");
+    router.push(rutaFichaAlumno(alumnoId), { transitionTypes: [TIPO_FICHA_ENTRA] });
   };
 
   const handleAssignPlan = async (alumnoId: string) => {
@@ -390,7 +382,7 @@ export function CoachDashboardView({
       <HistoricalLoadsDrawer
         isOpen={isHistoricalLoadsOpen}
         onClose={() => setHistoricalLoadsOpen(false)}
-        alumno={selectedAlumno}
+        alumno={alumnoCargas}
         historial={historialCargas}
       />
 
@@ -401,7 +393,7 @@ export function CoachDashboardView({
         onToggle={() => {
           if (isChatOpen) {
             setChatAlumnoId(null);
-            useChatStore.getState().setSelectedAlumnoId(null);
+            useChatStore.getState().setAlumnoConversacionId(null);
           }
           setChatOpen(!isChatOpen);
         }}

@@ -30,6 +30,8 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
     for (const p of [
       "supabase/migrations/20261210000000_x.sql",
       "src/middleware.ts",
+      // GOZS-1294: Next 16 renombra middleware.ts a proxy.ts; los dos nombres son control de acceso
+      "src/proxy.ts",
       "src/app/auth/callback/route.ts",
       "src/lib/auth-redirect.ts",
       "src/lib/supabase/server.ts",
@@ -103,10 +105,20 @@ describe("GOZS-1165: review según riesgo (auto / 1 / 2 revisores)", () => {
     expect(riskErrors(["src/app/page.tsx", lesson], [qa(), owner()])).toEqual([]);
   });
 
-  it("GIVEN una migración WHEN aprueban @qa-eng y @Fresias THEN falta el segundo review de agente", () => {
+  it("GIVEN una migración WHEN aprueban @qa-eng y @Fresias THEN alcanza (GOZS-1373)", () => {
     const paths = ["supabase/migrations/20261210000000_x.sql", lesson];
-    expect(riskErrors(paths, [qa(), owner()])).toEqual([expect.stringContaining("requiere 2 review(s) APPROVED")]);
-    expect(riskErrors(paths, [qa(), qa("APPROVED (qa-eng-claude)"), owner()])).toEqual([]);
+    expect(riskErrors(paths, [qa(), owner()])).toEqual([]);
+  });
+
+  it("GIVEN harness WHEN solo aprueba @qa-eng THEN falta la aprobación de @Fresias", () => {
+    expect(riskErrors(["harness/project.json", lesson], [qa()])).toEqual(["risk: nivel high requiere la aprobación de @Fresias en GitHub."]);
+  });
+
+  it("trampa: en riesgo alto un CHANGES_REQUESTED posterior de @qa-eng sigue anulando", () => {
+    const paths = ["supabase/migrations/20261210000000_x.sql", lesson];
+    expect(riskErrors(paths, [qa(), owner(), qa("CHANGES_REQUESTED - falta test")])).toEqual([
+      "risk: nivel high requiere 1 review(s) APPROVED de agentes (@qa-eng); hay 0.",
+    ]);
   });
 
   it("promoción develop → main y sync main → develop quedan fuera (se rigen por el pase)", () => {

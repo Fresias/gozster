@@ -116,7 +116,7 @@
 .theme-studio[data-v3] .s-avatares { display: inline-flex; align-items: center; }
 .theme-studio[data-v3] .s-avatares > .s-avatar { width: 28px; height: 28px; font-size: 0.75rem; letter-spacing: -0.02em; }
 .theme-studio[data-v3] .s-avatares > * { box-shadow: 0 0 0 2px var(--s-surface); }
-.theme-studio[data-v3] .s-avatares > * + * { margin-left: -4px; }
+.theme-studio[data-v3] .s-avatares > * + * { margin-left: -2px; }
 .theme-studio[data-v3] .s-avatares__mas { display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--s-r-full); background: var(--s-surface-2); font-size: 0.75rem; font-weight: 600; color: var(--s-fg-2); }
 
 /* ───────── K43 Isla (tarjeta plegable y reordenable) y riel plegado ───────── */
@@ -211,7 +211,14 @@
 .theme-studio[data-v3] .s-agenda-bloque:active { transform: scale(0.98); }
 .theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"], .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
 .theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-agenda-bloque__det, .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-agenda-bloque__det { color: inherit; opacity: 0.8; }
-.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-ic-btn, .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-ic-btn { color: inherit; }
+.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-icon-btn, .theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-icon-btn { color: var(--s-on-primary); }
+/* Semana (GOZS-1279): columnas de ~100 px. El título usa todo el ancho, la ocupación va en sans tabular y el lápiz
+   se superpone arriba a la derecha; aparece con puntero, foco o selección (con táctil ya está oculto). */
+.theme-studio[data-v3] .s-agenda-bloque--semana .s-agenda-bloque__det { font-family: inherit; font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-agenda-bloque--semana .s-agenda-bloque__editar { position: absolute; top: 2px; right: 2px; background: inherit; opacity: 0; transition: opacity var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-agenda-bloque--semana:hover .s-agenda-bloque__editar,
+.theme-studio[data-v3] .s-agenda-bloque--semana:focus-within .s-agenda-bloque__editar,
+.theme-studio[data-v3] .s-agenda-bloque--semana[aria-pressed="true"] .s-agenda-bloque__editar { opacity: 1; }
 @media (pointer: coarse) { .theme-studio[data-v3] .s-agenda-bloque .s-agenda-bloque__editar { display: none; } }
 .theme-studio[data-v3] .s-agenda-bloque[data-estado="pasada"] { background: transparent; color: var(--s-fg-2); }
 .theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] { background: transparent; border-style: dashed; color: var(--s-fg-3); }

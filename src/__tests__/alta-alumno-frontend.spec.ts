@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(),
@@ -69,8 +69,8 @@ describe("GOZS-35: Primer login y cambio obligatorio (force-password-change.tsx)
     expect(content).toContain('.from("perfiles")');
   });
 
-  it("exige mínimo 8 caracteres, confirmación y permite mostrar/ocultar", () => {
-    expect(content).toContain("MIN_LEN = 8");
+  // GOZS-1372: el mínimo (10, compartido) se verifica renderizado en password-minimo-10-gozs-1372.spec.tsx.
+  it("exige confirmación y permite mostrar/ocultar", () => {
     expect(content).toContain("password === confirm");
     expect(content).toContain("showPassword");
   });

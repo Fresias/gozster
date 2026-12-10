@@ -183,12 +183,12 @@ export function ClasesHoyAtajosChat({
           data-testid="seccion-sin-entrenar"
           className="s-card__pie mt-auto px-4 py-3 border-t border-border flex items-center gap-2"
         >
-          <div className="s-avatares flex -space-x-1.5">
+          <div className="s-avatares flex">
             {listaAlumnosSinEntrenar.slice(0, 3).map((a) => (
               <span
                 key={a.id}
                 title={a.nombreCompleto}
-                className="s-avatar s-avatar--sm inline-flex size-6 items-center justify-center rounded-full bg-muted border-2 border-card text-xs font-semibold text-foreground"
+                className="s-avatar s-avatar--sm inline-flex items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
               >
                 {getInitials(a.nombreCompleto)}
               </span>

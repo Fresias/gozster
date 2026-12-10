@@ -1,7 +1,7 @@
 ---
 name: harness-bootstrap
 description: Crea el overlay `harness/` de un repo que aún no lo tiene (harness.json, project.json y, opcional, una skill de dominio) y valida el render.
-autotrigger: the repository has no harness/project.json or the user asks to set up the harness
+autotrigger: el repo no tiene harness/project.json o te piden armar el arnés
 ---
 
 # harness-bootstrap

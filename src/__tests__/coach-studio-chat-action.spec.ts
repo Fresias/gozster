@@ -38,7 +38,6 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
     useOfflineQueueStore.getState().clearQueue();
     useOfflineQueueStore.getState().setOnlineStatus(true);
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       chatAlumnoId: null,
       isChatOpen: false,
       isWhatsAppEnabled: false,
@@ -63,7 +62,7 @@ describe("GOZS-244: FE Studio - Botón de mensaje por la app (chat) en acciones 
 
       expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
       expect(useCoachStudioStore.getState().chatAlumnoId).toBe(alumnoId);
-      expect(useChatStore.getState().selectedAlumnoId).toBe(alumnoId);
+      expect(useChatStore.getState().alumnoConversacionId).toBe(alumnoId);
     });
 
     it("THEN el mensaje enviado por el coach llega reactivamente al alumno en su app", () => {

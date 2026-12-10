@@ -81,7 +81,6 @@ describe("GOZS-1244: Ficha de alumno conectada a v_dolor_activo en modo live", (
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
       isLiveDatabase: true,
-      selectedAlumnoId: ALUMNA_ID,
       chatAlumnoId: null,
       isChatOpen: false,
     });
@@ -289,8 +288,8 @@ describe("GOZS-1244: Ficha de alumno conectada a v_dolor_activo en modo live", (
     });
   });
 
-  describe("IslaMetricas1RM: detalle Epley y Brzycki visible por defecto", () => {
-    it("renderiza <details open> para que metricas-1rm-brzycki e íconos de ayuda sean visibles al abrir la ficha", () => {
+  describe("IslaMetricas1RM: detalle Epley y Brzycki cerrado por defecto", () => {
+    it("arranca cerrado (GOZS-1281) pero conserva Epley y Brzycki en el DOM", () => {
       const html = renderToStaticMarkup(
         <IslaMetricas1RM
           historialCargas={[
@@ -312,7 +311,7 @@ describe("GOZS-1244: Ficha de alumno conectada a v_dolor_activo en modo live", (
         />,
       );
 
-      expect(html).toContain('data-abierto="true"');
+      expect(html).not.toContain('data-abierto="true"');
       expect(html).toContain('data-testid="metricas-1rm-epley"');
       expect(html).toContain('data-testid="metricas-1rm-brzycki"');
       expect(html).toContain('data-testid="help-icon-epley"');

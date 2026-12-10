@@ -28,8 +28,6 @@ describe("QA Formal Audit: Studio Analytics, Progressive Overload & Edge Cases (
       alumnos: JSON.parse(JSON.stringify(MOCK_ALUMNOS)),
       planes: JSON.parse(JSON.stringify(MOCK_PLANES)),
       historialCargas: JSON.parse(JSON.stringify(MOCK_HISTORIAL_CARGAS)),
-      selectedAlumnoId: null,
-      activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,
       toast: null,

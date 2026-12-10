@@ -58,9 +58,10 @@ export default defineConfig({
       // Overrides a host-global service-role key so no test builds a real admin client (GOZS-1134).
       SUPABASE_SERVICE_ROLE_KEY: "",
     },
-    // GOZS-547: 4 workers avoided onTaskUpdate RPC timeouts. GOZS-1131: 8 on machines with >= 10 cores
-    // (full suite 167 s -> 100 s on 16 cores, no timeouts); 4-core CI runners stay at 4.
-    maxWorkers: Math.min(8, Math.max(4, os.availableParallelism() - 2)),
+    // GOZS-547/GOZS-1303: more than 4 workers trips "Timeout calling onTaskUpdate" on the 16-core
+    // Windows desktop once several agent runs share it (GOZS-1131's 8 workers regressed at ~6,000
+    // tests). 4 on every host: 4-core CI runners already ran with 4, so CI is unchanged.
+    maxWorkers: Math.min(4, os.availableParallelism()),
     testTimeout: 30000,
     hookTimeout: 120000,
     teardownTimeout: 60000,

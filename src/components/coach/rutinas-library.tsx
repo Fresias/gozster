@@ -43,6 +43,7 @@ import {
   tagToSlug,
 } from "@/lib/rutinas-biblioteca";
 import { fetchLiveDatasetFromSupabase, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import { useDatasetVivo } from "@/components/coach/studio-datos";
 import {
   activarRutina,
   archivarRutina,
@@ -64,7 +65,8 @@ export function RutinasLibrary({
   initialDataset: LiveSupabaseDataset;
   defaultSubTab?: SubTabBiblioteca;
 }) {
-  const [dataset, setDataset] = React.useState(initialDataset);
+  // GOZS-1299: dentro de Studio lee y escribe el dataset compartido (sobrevive al cambio de sección).
+  const [dataset, setDataset] = useDatasetVivo(initialDataset);
   const [activeMainTab, setActiveMainTab] = React.useState<"biblioteca" | "ejercicios" | "constructor">("biblioteca");
   const [isNuevoEjercicioOpen, setIsNuevoEjercicioOpen] = React.useState(false);
   const [builder, setBuilder] = React.useState<{
@@ -858,7 +860,7 @@ export function RutinasLibrary({
           ) : activeMainTab === "ejercicios" ? (
             <Button onClick={() => setIsNuevoEjercicioOpen(true)} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              Nuevo Ejercicio
+              Nuevo ejercicio
             </Button>
           ) : undefined
         }
@@ -895,7 +897,7 @@ export function RutinasLibrary({
             value="constructor"
             data-testid="tab-constructor-visual"
           >
-            Constructor Visual
+            Constructor visual
           </TabsTrigger>
         </TabsList>
         </div>
@@ -911,7 +913,8 @@ export function RutinasLibrary({
               className="flex flex-col gap-3 border-b border-border pb-4"
               data-testid="rutinas-filters-container"
             >
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              {/* Si pestañas y filtros no entran en una fila, los filtros bajan a la siguiente (GOZS-1282). */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 {/* Selectores de pestañas */}
                 <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
                   <TabsList variant="segmented" data-testid="rutinas-sub-tabs">

@@ -1,6 +1,7 @@
 import * as React from "react";
 import localFont from "next/font/local";
 import { StudioShell } from "@/components/coach/studio-shell";
+import { StudioDatos } from "@/components/coach/studio-datos-servidor";
 import "./studio-v3.css";
 
 // Las mismas tres fuentes locales que usa athlete (no se mueven ni se duplican).
@@ -37,7 +38,10 @@ export default function CoachStudioLayout({
       data-motion="base"
       data-v3=""
     >
-      <StudioShell isLiveMode>{children}</StudioShell>
+      <StudioShell isLiveMode>
+        {/* GOZS-1299: el dataset se pide una vez; el layout no lo espera (lo esperan las secciones que lo usan). */}
+        <StudioDatos>{children}</StudioDatos>
+      </StudioShell>
     </div>
   );
 }

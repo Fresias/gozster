@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/navigation";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useRouter, useSearchParams } from "next/navigation";
+import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado } from "@/lib/ficha-en-url";
+import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { Segmented } from "@/components/ui/segmented";
@@ -54,7 +56,7 @@ import {
   derivarLabelsActividadAlumno,
   obtenerActividadesAlumno,
 } from "@/lib/alumno-actividades";
-import { ActivityLabels } from "@/components/coach/activity-labels";
+import { ActivityLabels, ActivityLabelsLegend } from "@/components/coach/activity-labels";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -84,6 +86,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Toast } from "@/components/ui/toast";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
 
@@ -119,7 +122,6 @@ export function CoachStudioView({
   initialDataset,
   estancados = [],
   initialAlumnosExpanded = true,
-  initialSelectedAlumnoId = null,
   userRole = null,
   userId = null,
   initialEstado = null,
@@ -129,7 +131,6 @@ export function CoachStudioView({
   initialDataset?: LiveSupabaseDataset | null;
   estancados?: AlumnoEstancado[];
   initialAlumnosExpanded?: boolean;
-  initialSelectedAlumnoId?: string | null;
   userRole?: string | null;
   userId?: string | null;
   initialEstado?: string | null;
@@ -144,8 +145,9 @@ export function CoachStudioView({
   // Coherencia relacional: el estado proviene siempre del servidor o del store real (sin datasets sintéticos).
   const hasInitialData = Boolean(initialDataset);
   const isLiveInicio = store.isLiveDatabase || hasInitialData;
-  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
-    undefined,
+  // GOZS-1299: si el layout ya volcó este dataset a los stores, se lee el store desde el primer render.
+  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(() =>
+    datasetYaHidratado(initialDataset) ? initialDataset ?? undefined : undefined,
   );
   const useHydratedStore = hasInitialData && hydratedDataset === initialDataset && store.isLiveDatabase;
 
@@ -188,9 +190,7 @@ export function CoachStudioView({
     : store.ejercicios;
 
   const {
-    selectedAlumnoId,
     chatAlumnoId,
-    activeTab,
     isHistoricalLoadsOpen,
     isChatOpen,
     isWhatsAppEnabled,
@@ -198,10 +198,8 @@ export function CoachStudioView({
     toast,
     currentPage,
     itemsPerPage,
-    selectAlumno,
     openChatForAlumno,
     setWhatsAppEnabled,
-    setActiveTab,
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
@@ -213,7 +211,6 @@ export function CoachStudioView({
     asignarPlanDesdePlantilla,
     isLoading,
     loadLiveSupabaseData,
-    getSelectedAlumno,
     getPlanesAlumnoCronologico,
     getRutinaActivaAlumno,
     getContratacionAlumno,
@@ -229,22 +226,9 @@ export function CoachStudioView({
   React.useEffect(() => {
     if (hasInitialData && initialDataset) {
       const timer = setTimeout(() => {
-        useCoachStudioStore.setState({
-          alumnos: initialDataset.alumnos || [],
-          planes: initialDataset.planes || [],
-          dias: initialDataset.dias || [],
-          ejerciciosEnRutina: initialDataset.ejerciciosEnRutina || [],
-          ejercicios: initialDataset.ejercicios || [],
-          contrataciones: initialDataset.contrataciones || [],
-          estadosAlumno: initialDataset.estadosAlumno,
-          alumnoActividades: initialDataset.alumnoActividades || [],
-          historialCargas: {},
-          sustituciones: [],
-          isLiveDatabase: true,
-          datasetError: initialDataset.datasetError ?? null,
-          planesError: initialDataset.planesError ?? null,
-        });
-        useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
+        // GOZS-1299: una sola vez por dataset; volver a Inicio no pisa el store con la foto del layout.
+        // GOZS-1276: el árbol días/ejercicios lo pide `hidratarStudioUnaVez` (la ficha lo lee del store).
+        hidratarStudioUnaVez(initialDataset);
         setHydratedDataset(initialDataset);
       }, 0);
       return () => clearTimeout(timer);
@@ -313,40 +297,18 @@ export function CoachStudioView({
     [],
   );
 
+  // GOZS-1297: la URL se lee con useSearchParams (Next la sincroniza con pushState, replaceState y «Atrás»).
+  const searchParams = useSearchParams();
+  const estadoUrl = searchParams.get("estado");
   const [paymentFilter, setPaymentFilter] = React.useState<
     "ALL" | "ACTIVA" | "PENDIENTE" | "NUEVOS"
-  >(() => {
-    if (initialEstado) {
-      return getFilterFromEstadoParam(initialEstado);
-    }
-    if (typeof window !== "undefined" && window.location?.search) {
-      const params = new URLSearchParams(window.location.search);
-      const estadoParam = params.get("estado");
-      if (estadoParam) {
-        return getFilterFromEstadoParam(estadoParam);
-      }
-    }
-    return "ALL";
-  });
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const estadoParam = params.get("estado");
-    if (estadoParam) {
-      const mapped = getFilterFromEstadoParam(estadoParam);
-      setPaymentFilter((prev) => (prev !== mapped ? mapped : prev));
-    }
-
-    const handlePopState = () => {
-      const currentParams = new URLSearchParams(window.location.search);
-      const currentEstado = currentParams.get("estado");
-      setPaymentFilter(getFilterFromEstadoParam(currentEstado));
-    };
-
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [getFilterFromEstadoParam]);
+  >(() => getFilterFromEstadoParam(initialEstado ?? estadoUrl));
+  // Si `?estado=` cambia después (Atrás/Adelante del navegador), el filtro lo sigue.
+  const [estadoUrlVisto, setEstadoUrlVisto] = React.useState(estadoUrl);
+  if (estadoUrlVisto !== estadoUrl) {
+    setEstadoUrlVisto(estadoUrl);
+    setPaymentFilter(getFilterFromEstadoParam(estadoUrl));
+  }
 
   const handlePaymentFilterChange = (filter: "ALL" | "ACTIVA" | "PENDIENTE" | "NUEVOS") => {
     setPaymentFilter(filter);
@@ -465,6 +427,22 @@ export function CoachStudioView({
     return estado === "PENDIENTE" || estado === "VENCIDA";
   }, [resolverEstadoCuota]);
   const router = useRouter();
+  // GOZS-1297: la ficha abierta sale de `?alumno=` (no del store), para que <ViewTransition> anime la entrada.
+  const idAlumnoUrl = searchParams.get(PARAM_ALUMNO);
+  // Scroll en el mismo commit que el cambio (antes de la captura nueva): arriba al abrir la ficha,
+  // donde estaba la lista al volver. Un avatar fuera de pantalla no viaja. Al abrir otra ficha,
+  // la pestaña y el panel de cargas vuelven al estado inicial (lo que antes hacía selectAlumno).
+  // GOZS-1376: la pestaña de la ficha es estado de React (no del store): un set de Zustand no entra en la
+  // Transition y la pestaña cambiaría sin animar. El cambio lo envuelve <Segmented> en startTransition.
+  const [activeTab, setActiveTab] = React.useState<CoachStudioTab>("rutina_actual");
+  const idAlumnoPrevioRef = React.useRef(idAlumnoUrl);
+  React.useLayoutEffect(() => {
+    if (idAlumnoPrevioRef.current === idAlumnoUrl) return;
+    idAlumnoPrevioRef.current = idAlumnoUrl;
+    window.scrollTo(0, idAlumnoUrl ? 0 : scrollListaGuardado());
+    setActiveTab("rutina_actual");
+    if (useCoachStudioStore.getState().isHistoricalLoadsOpen) setHistoricalLoadsOpen(false);
+  }, [idAlumnoUrl, setHistoricalLoadsOpen]);
   const [sinEntrenarFilter, setSinEntrenarFilter] = React.useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
   const [isSankeyModalOpen, setIsSankeyModalOpen] = React.useState(false);
@@ -473,6 +451,10 @@ export function CoachStudioView({
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
   const isInviteModalOpen = store.isInviteModalOpen;
   const setIsInviteModalOpen = store.setInviteModalOpen;
+  // GOZS-1379 (fila 19, M11): la fila del alumno recién dado de alta entra con `[data-nuevo]` al cerrar el diálogo
+  // (antes quedaría tapada por el velo). Con varias altas seguidas, se marca la última.
+  const altaPendienteRef = React.useRef<string | null>(null);
+  const [alumnoNuevoId, setAlumnoNuevoId] = React.useState<string | null>(null);
   const [localIsBuilderOpen, setLocalIsBuilderOpen] = React.useState(false);
 
   // Selector de período reactivo ('semana', 'mes', 'trimestre') y KPIs únicos (GOZS-379)
@@ -778,9 +760,8 @@ export function CoachStudioView({
     currentPage * itemsPerPage,
   );
 
-  const currentSelectedId = selectedAlumnoId ?? initialSelectedAlumnoId;
-  const selectedAlumno = currentSelectedId
-    ? alumnos.find((a) => a.id === currentSelectedId) ?? getSelectedAlumno()
+  const selectedAlumno = idAlumnoUrl
+    ? alumnos.find((a) => a.id === idAlumnoUrl) ?? store.alumnos.find((a) => a.id === idAlumnoUrl) ?? null
     : null;
   const dolorActivoAlumno = React.useMemo(
     () =>
@@ -815,11 +796,11 @@ export function CoachStudioView({
   }, [selectedAlumno, planes, getPlanesAlumnoCronologico]);
   const historialCargas = selectedAlumno ? getHistorialCargas(selectedAlumno.id) : [];
   // GOZS-1095 (B1): la ficha lee sesiones/series reales del alumno al abrirse.
-  const selectedAlumnoIdLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
+  const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
   React.useEffect(() => {
-    if (selectedAlumnoIdLive) void loadHistorialCargasAlumno(selectedAlumnoIdLive);
-  }, [selectedAlumnoIdLive, loadHistorialCargasAlumno]);
+    if (idAlumnoFichaLive) void loadHistorialCargasAlumno(idAlumnoFichaLive);
+  }, [idAlumnoFichaLive, loadHistorialCargasAlumno]);
   // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
   // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
   const contratacionAlumno = selectedAlumno
@@ -925,7 +906,7 @@ export function CoachStudioView({
       accessorKey: "nombre_completo",
       mobile: "title",
       header: "Alumno",
-      headerClassName: "h-10 px-4 text-left font-medium w-64",
+      headerClassName: "h-10 px-4 text-left font-medium w-80",
       className: `${rowPaddingClass} px-4`,
       sortable: true,
       cell: ({ row: alumno }) => {
@@ -957,18 +938,24 @@ export function CoachStudioView({
         return (
           // K29: la celda principal es una fila accionable (sigue siendo un `<button>` en el DOM).
           <ListRow
-            onClick={() => selectAlumno(alumno.id)}
+            onClick={() => abrirFichaEnUrl(alumno.id)}
             aria-label={`Ver ficha de ${alumno.nombre_completo}`}
             size="compact"
             className="flex items-center gap-3 text-left w-full"
             leading={
-              <span className="s-avatar inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
-                {getInitials(alumno.nombre_completo)}
-              </span>
+              // GOZS-1297: el avatar viaja de la fila a la ficha (mismo `name` en student-detail.tsx).
+              <ViewTransition name={`alumno-avatar-${alumno.id}`} share="s-vt-compartido" default="none">
+                <span className="s-avatar inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
+                  {getInitials(alumno.nombre_completo)}
+                </span>
+              </ViewTransition>
             }
             title={
               <span className="flex items-center gap-1.5 min-w-0">
-                <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
+                {/* GOZS-1375: el nombre viaja a la ficha como el avatar (mismo `name` que el <h1> de student-detail.tsx). */}
+                <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
+                  <span className="s-persona__nombre truncate text-sm font-semibold text-foreground">{alumno.nombre_completo}</span>
+                </ViewTransition>
                 {esEntrenadorDeApoyo(alumno, viewerPermisos) && (
                   <StatusBadge variant="neutral" size="sm" data-testid={`badge-apoyo-tabla-${alumno.id}`} className="shrink-0">
                     Apoyo
@@ -1334,7 +1321,7 @@ export function CoachStudioView({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48 z-50">
                 <DropdownMenuItem
-                  onClick={() => selectAlumno(alumno.id)}
+                  onClick={() => abrirFichaEnUrl(alumno.id)}
                   data-testid={`btn-ver-ficha-${alumno.id}`}
                   title="Ver ficha"
                   aria-label={`Ver ficha de ${alumno.nombre_completo}`}
@@ -1354,7 +1341,7 @@ export function CoachStudioView({
                   <span>Enviar mensaje</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => selectAlumno(alumno.id)}
+                  onClick={() => abrirFichaEnUrl(alumno.id)}
                   data-testid={`btn-editar-datos-${alumno.id}`}
                   title="Editar datos"
                   aria-label={`Editar datos de ${alumno.nombre_completo}`}
@@ -1395,7 +1382,6 @@ export function CoachStudioView({
     },
   ], [
     estancadosMap,
-    selectAlumno,
     esAlumnoNuevo,
     store.alumnoActividades,
     store.contrataciones,
@@ -1466,8 +1452,10 @@ export function CoachStudioView({
         </div>
       )}
 
-      {/* Main view switcher */}
+      {/* Main view switcher · GOZS-1297: un <ViewTransition> por rama, en el punto de montaje (con un
+          <div> por encima no dispara). Lista ↔ ficha por el eje X (`s-vt-detalle`, --s-vt-eje). */}
       {!selectedAlumno ? (
+        <ViewTransition key="lista" enter="s-vt-detalle" exit="s-vt-detalle" default="none">
         <div className="w-full max-w-[1280px] mx-auto space-y-6">
           {/* Header de Coach Studio (08 §4.1, 09 P02): Saludo H1 + Segmented + Alta de Alumno */}
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -1493,8 +1481,9 @@ export function CoachStudioView({
             </div>
 
             {/* Acciones de Cabecera: Segmented Periodo + Alta de Alumno (P02) */}
-            <div className="hidden sm:flex items-center gap-3">
-              <div className="flex items-center" data-testid="periodo-selector-container">
+            {/* Bajo sm el período sigue oculto, pero el alta se ve (GOZS-1282). */}
+            <div className="flex items-center gap-3">
+              <div className="hidden sm:flex items-center" data-testid="periodo-selector-container">
                 <Segmented<TipoRangoPeriodo>
                   data-testid="selector-periodo"
                   value={tipoPeriodo}
@@ -1563,7 +1552,7 @@ export function CoachStudioView({
                 molestias={isLiveInicio ? molestiasActivas : undefined}
                 cuotasVencidas={cuotasVencidasInicio}
                 isLiveMode={isLiveInicio}
-                onSelectAlumno={(id) => selectAlumno(id)}
+                onSelectAlumno={(id) => abrirFichaEnUrl(id)}
                 onGestionarCobro={() => router.push("/studio/cobros")}
                 onTotalChange={setTotalParaRevisar}
               />
@@ -1847,7 +1836,8 @@ export function CoachStudioView({
                   data={filteredAlumnos}
                   pageSize={15}
                   showPagination={true}
-                  onRowClick={(alumno) => selectAlumno(alumno.id)}
+                  onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
+                  rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
                   tableClassName="border-collapse"
                   headerRowClassName="border-b border-border text-xs font-medium text-muted-foreground"
@@ -1855,19 +1845,24 @@ export function CoachStudioView({
                   emptyTitle="Sin alumnos encontrados"
                   emptyDescription="No hay alumnos con los filtros seleccionados."
                 />
+                {/* Leyenda de las letras de actividad (GOZS-1282) */}
+                <ActivityLabelsLegend className="px-4 pb-3 md:px-1" />
               </div>
             )}
           </Card>
           </div>
         </div>
+        </ViewTransition>
       ) : (
         /* Ficha del Alumno View */
+        <ViewTransition key="ficha" enter="s-vt-detalle" exit="s-vt-detalle" default="none">
+        <div>
         <StudentDetail
           alumno={selectedAlumno}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           onBack={() => {
-            selectAlumno(null);
+            cerrarFichaEnUrl();
             void cargarMolestias();
           }}
           rutinaActiva={activePlan}
@@ -1892,6 +1887,8 @@ export function CoachStudioView({
           onDolorEstadoChange={handleDolorEstadoChange}
           onQuickSwap={handleOpenQuickSwapFromAlert}
         />
+        </div>
+        </ViewTransition>
       )}
 
       {/* Modal de Sustitución Rápida ante Dolor (Quick Swap) */}
@@ -1927,7 +1924,7 @@ export function CoachStudioView({
         onClose={() => setIsAssignModalOpen(false)}
         alumnosSinPlan={alumnosSinPlan}
         onAssignPlan={handleAssignPlan}
-        onSelectAlumno={(id) => selectAlumno(id)}
+        onSelectAlumno={(id) => abrirFichaEnUrl(id)}
         onOpenAssignRoutine={(alumno) => {
           setIsAssignModalOpen(false);
           setAssignRoutineTarget(alumno);
@@ -1948,8 +1945,15 @@ export function CoachStudioView({
       {/* Modal "Alta de alumno": alta directa + tarjeta de contingencia + recarga de alumnos */}
       <InviteStudentModal
         isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-        onInvited={() => loadLiveSupabaseData()}
+        onClose={() => {
+          setIsInviteModalOpen(false);
+          if (altaPendienteRef.current) setAlumnoNuevoId(altaPendienteRef.current);
+          altaPendienteRef.current = null;
+        }}
+        onInvited={(alumnoId) => {
+          if (alumnoId) altaPendienteRef.current = alumnoId;
+          return loadLiveSupabaseData();
+        }}
       />
 
       {/* Constructor Visual de Rutinas Drag & Drop + Superseries */}
@@ -1957,7 +1961,7 @@ export function CoachStudioView({
         isOpen={isBuilderModalVisible}
         onClose={handleCloseBuilderModal}
         catalogoEjercicios={ejercicios}
-        alumnoId={selectedAlumnoId || undefined}
+        alumnoId={selectedAlumno?.id}
         alumnoNombre={selectedAlumno?.nombre_completo || "Plantilla Maestra"}
         planInicial={activePlan}
         diasIniciales={dias}
@@ -2008,7 +2012,7 @@ export function CoachStudioView({
         onToggle={() => {
           if (isChatOpen) {
             setChatAlumnoId(null);
-            useChatStore.getState().setSelectedAlumnoId(null);
+            useChatStore.getState().setAlumnoConversacionId(null);
           }
           setChatOpen(!isChatOpen);
         }}

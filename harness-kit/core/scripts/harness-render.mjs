@@ -290,7 +290,7 @@ if (isComponentEnabled("scripts")) {
       content: injectHelperScripts(existingToolsSkill.content, generatedScriptsBlock),
     });
   } else {
-    const defaultAutotrigger = "you need harness helper scripts or CLI tool guides";
+    const defaultAutotrigger = "necesitás los scripts del arnés o guías de CLI";
     skillMap.set("harness-tools", {
       name: "harness-tools",
       autotrigger: defaultAutotrigger,
@@ -308,7 +308,7 @@ if (isComponentEnabled("scripts")) {
 const skills = isComponentEnabled("skills") ? Array.from(skillMap.values()) : [];
 const autotriggers = skills
   .filter((s) => s.autotrigger)
-  .map((s) => `- When ${s.autotrigger}, load the ${s.name} skill.`);
+  .map((s) => `- Cuando ${s.autotrigger}, cargá la skill ${s.name}.`);
 const skillsSection = autotriggers.length ? `## Skills\n\n${autotriggers.join("\n")}` : null;
 
 // C3: LongTermMEMORY. Todo bullet debe ser un hecho `[verified <fecha> | src: <fuente>]`.
@@ -607,6 +607,21 @@ const skillDirs = [
 for (const skill of skills) {
   for (const dir of skillDirs) {
     generatedArtifacts.set(`${dir}/${skill.name}/SKILL.md`, skill.content);
+  }
+}
+
+// 3a. Reglas por ruta de Claude Code: harness/rules/<n>.md -> .claude/rules/<n>.md (GOZS-1366).
+// Cada regla declara `paths:` en el frontmatter; Claude Code la carga solo al tocar archivos que coinciden,
+// así AGENTS.md no carga en cada sesión reglas que valen para una sola carpeta.
+const overlayRulesDir = path.join(overlayDir, "rules");
+if (runtimes.has("claude-code") && existsSync(overlayRulesDir)) {
+  for (const f of readdirSync(overlayRulesDir).filter((n) => n.endsWith(".md")).sort()) {
+    const content = readFileSafe(path.join(overlayRulesDir, f));
+    const fm = content.match(/^---\n([\s\S]*?)\n---\n/);
+    if (!fm || !/^paths:\s*\n(?:[ \t]+- \S.*\n?)+/m.test(fm[1] + "\n")) {
+      fail(`harness/rules/${f}: falta el frontmatter con una lista paths: (sin paths la regla se cargaría siempre)`);
+    }
+    generatedArtifacts.set(`.claude/rules/${f}`, content);
   }
 }
 

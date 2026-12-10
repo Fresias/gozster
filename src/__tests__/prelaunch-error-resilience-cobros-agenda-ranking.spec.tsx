@@ -63,6 +63,8 @@ import { MiProgreso } from "@/components/athlete/mi-progreso";
 import { RankingFuncional } from "@/components/coach/ranking-funcional";
 import CobrosPage from "@/app/(coach)/studio/cobros/page";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
+import { StudioDatosProvider } from "@/components/coach/studio-datos";
+import { AgendaStudio } from "@/components/coach/studio-secciones";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useClasesStore } from "@/store/use-clases-store";
@@ -128,20 +130,36 @@ describe("GOZS-904 · Agenda: errores de carga con Reintentar", () => {
   it("GIVEN la página de Agenda THEN no lee clases/reservas/clases_profesores en el servidor (las pide el navegador por rango, GOZS-1256)", async () => {
     mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "reservas caídas" } } });
     const desdeSpy = vi.spyOn(mocks.serverClient, "from");
-    const el = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null; initialClases?: unknown }>;
-    const tablas = desdeSpy.mock.calls.map(([t]) => t);
-    expect(tablas).not.toContain("clases");
-    expect(tablas).not.toContain("reservas");
-    expect(tablas).not.toContain("clases_profesores");
-    expect(el.props.initialClases).toBeUndefined();
-    expect(el.props.initialError ?? null).toBeNull();
+    StudioAgendaPage();
+    // GOZS-1299: tampoco lee alumnos; salen del dataset que el layout trajo una vez.
+    expect(desdeSpy).not.toHaveBeenCalled();
+    expect(mocks.fetchLive).not.toHaveBeenCalled();
   });
 
-  it("GIVEN fetchLiveDatasetFromSupabase rechaza THEN initialError se informa sin romper la página", async () => {
-    mocks.fetchLive = vi.fn().mockRejectedValue(new Error("red"));
-    const el = (await StudioAgendaPage()) as React.ReactElement<{ initialError?: string | null; alumnosDisponibles?: unknown[] }>;
-    expect(el.props.initialError).toContain("No se pudieron cargar los alumnos: red");
-    expect(el.props.alumnosDisponibles).toEqual([]);
+  it("GIVEN el dataset del layout trae datasetError THEN la Agenda lo informa con role=alert sin romper la página", () => {
+    useClasesStore.setState({
+      cargarAgenda: vi.fn().mockResolvedValue(undefined),
+      subscribeToRealtime: () => () => {},
+      error: null,
+      aviso: null,
+      cargando: false,
+    });
+    const dataset = {
+      alumnos: [],
+      planes: [],
+      dias: [],
+      ejerciciosEnRutina: [],
+      ejercicios: [],
+      datasetError: "No se pudieron cargar los alumnos: error de conexión.",
+    };
+    const { getByTestId } = render(
+      <StudioDatosProvider datos={{ coachName: "", userRole: "ENTRENADOR", userId: null, dataset, estancados: [] }}>
+        <AgendaStudio />
+      </StudioDatosProvider>,
+    );
+    const alerta = getByTestId("agenda-error-alert");
+    expect(alerta.getAttribute("role")).toBe("alert");
+    expect(alerta.textContent).toContain("No se pudieron cargar los alumnos: error de conexión.");
   });
 
   it("GIVEN initialError THEN ClassAgenda muestra role=alert y Reintentar recarga la agenda", () => {

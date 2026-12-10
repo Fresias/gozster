@@ -60,6 +60,8 @@ export interface DataTableProps<TData> {
   rowClassName?: string | ((row: TData, index: number) => string);
   paginationClassName?: string;
   onRowClick?: (row: TData) => void;
+  /** M11: la fila que el usuario acaba de crear entra con `[data-nuevo="true"]` (08-movimiento.css). */
+  rowNuevo?: (row: TData) => boolean;
   tableTestId?: string;
   rowTestId?: string | ((row: TData, index: number) => string);
   isMobile?: boolean;
@@ -96,6 +98,7 @@ export function DataTable<TData>({
   rowClassName,
   paginationClassName,
   onRowClick,
+  rowNuevo,
   tableTestId,
   rowTestId,
   isMobile: isMobileProp,
@@ -210,6 +213,7 @@ export function DataTable<TData>({
           {paginatedData.map((row, rowIdx) => (
             <li
               key={rowIdx}
+              data-nuevo={rowNuevo?.(row) ? "true" : undefined}
               onClick={() => onRowClick?.(row)}
               className={cn("space-y-2 px-4 py-3", onRowClick && "cursor-pointer active:bg-muted/60")}
             >
@@ -312,6 +316,7 @@ export function DataTable<TData>({
                         ? rowTestId(row, rowIdx)
                         : rowTestId
                     }
+                    data-nuevo={rowNuevo?.(row) ? "true" : undefined}
                     onClick={() => onRowClick?.(row)}
                     className={cn(
                       onRowClick && "cursor-pointer hover:bg-muted/60 transition-colors",

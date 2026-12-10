@@ -1,7 +1,7 @@
 ---
 name: harness-tools
 description: Catálogo de scripts del arnés y guía operativa de herramientas (el listado de scripts se inyecta automáticamente al renderizar).
-autotrigger: you need harness helper scripts or CLI tool guides
+autotrigger: necesitás los scripts del arnés o guías de CLI
 ---
 
 # harness-tools
@@ -15,7 +15,7 @@ Catálogo auto-generado de scripts del arnés (`harness-kit/core/scripts/` y `ha
 
 ## Multica
 
-Usa los wrappers acotados en `harness-kit/adapters/multica/scripts/` en lugar de encadenar múltiples llamadas crudas al CLI (resuelven `MULTICA_CLI_PATH` o `multica` en `PATH` y nunca mezclan `stderr` con `stdout`):
+El CLI directo de `multica` (como lo indica el brief de Multica) es el camino normal. Los wrappers de `harness-kit/adapters/multica/scripts/` son **opcionales**: sirven cuando conviene juntar varias lecturas en una llamada (resuelven `MULTICA_CLI_PATH` o `multica` en `PATH` y nunca mezclan `stderr` con `stdout`). Las cotas de abajo valen igual con o sin wrapper.
 
 ### Leer contexto en una sola invocación (`multica-ctx.mjs`)
 - **Contexto de un issue (≤ 120 líneas):**

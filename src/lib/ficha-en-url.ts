@@ -1,0 +1,55 @@
+import { addTransitionType, startTransition } from "react";
+
+/**
+ * GOZS-1297 · La ficha del alumno vive en la URL (`/studio?alumno=<id>`), no en el store.
+ *
+ * Dentro de `/studio` se abre y se cierra con `history.pushState` dentro de una Transition:
+ * no va al servidor (Next sincroniza `useSearchParams` sin pedir nada) y React anima el cambio
+ * con `<ViewTransition>`. Desde otra sección se llega con `router.push(rutaFichaAlumno(id), { transitionTypes })`.
+ * Un cambio síncrono (estado de store) montaría la ficha antes que la transición y no habría animación.
+ */
+export const PARAM_ALUMNO = "alumno";
+export const TIPO_FICHA_ENTRA = "ficha-entra";
+export const TIPO_FICHA_SALE = "ficha-sale";
+
+/** Ruta de la ficha de un alumno, para llegar desde otra sección. */
+export function rutaFichaAlumno(id: string): string {
+  return `/studio?${PARAM_ALUMNO}=${encodeURIComponent(id)}`;
+}
+
+/** Scroll de la lista en el momento de abrir la ficha: se restaura al volver. */
+let scrollLista = 0;
+export function scrollListaGuardado(): number {
+  return scrollLista;
+}
+
+function navegar(url: URL, tipo: string) {
+  startTransition(() => {
+    addTransitionType(tipo);
+    window.history.pushState(null, "", url.pathname + url.search);
+  });
+}
+
+/**
+ * Abre la ficha estando en `/studio`. Conserva los otros parámetros (`?estado=`) para volver a la
+ * lista como estaba. Si la ficha de ese alumno ya está abierta no hace nada: la fila del directorio
+ * dispara dos manejadores por clic y el segundo no tiene que apilar otra entrada en el historial.
+ */
+export function abrirFichaEnUrl(id: string): void {
+  const url = new URL(window.location.href);
+  const actual = url.searchParams.get(PARAM_ALUMNO);
+  if (actual === id) return;
+  if (!actual) scrollLista = window.scrollY;
+  url.searchParams.set(PARAM_ALUMNO, id);
+  url.hash = "";
+  navegar(url, TIPO_FICHA_ENTRA);
+}
+
+/** Cierra la ficha y vuelve a la lista de `/studio` con sus filtros. */
+export function cerrarFichaEnUrl(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(PARAM_ALUMNO)) return;
+  url.searchParams.delete(PARAM_ALUMNO);
+  url.hash = "";
+  navegar(url, TIPO_FICHA_SALE);
+}

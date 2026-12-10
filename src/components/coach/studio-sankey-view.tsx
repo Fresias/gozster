@@ -32,6 +32,8 @@ export interface StudioSankeyViewProps {
   errorCarga?: string | null;
   /** Reintento opcional; por defecto `router.refresh()`. */
   onReintentar?: () => void;
+  /** Fecha de referencia (inyectable en pruebas); por defecto, ahora. */
+  ahora?: Date;
 }
 
 type FilterKey = "ALL" | "COBRADO" | "PENDIENTE" | "POR_COBRAR" | "VENCIDO" | "PRESENCIAL" | "ONLINE";
@@ -194,12 +196,17 @@ function FilaFlujo({ testId, etapa, concepto, canal, monto, pct, detalle, tono, 
   );
 }
 
+function capitalizar(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export function StudioSankeyView({
   initialData,
   kpis: propKpis,
   isLiveMode = false,
   errorCarga = null,
   onReintentar,
+  ahora,
 }: StudioSankeyViewProps) {
   const [selectedFilter, setSelectedFilter] = React.useState<FilterKey>("ALL");
   const [activeNode, setActiveNode] = React.useState<string | null>(null);
@@ -207,17 +214,20 @@ export function StudioSankeyView({
 
   const isLegacyInitialData = initialData !== undefined;
   const kpis: KpisNegocio = (propKpis as KpisNegocio) ?? crearKpisNegocioVacios();
-  const isTrimestre = periodo === "trimestre";
+  const fecha = ahora ?? new Date();
+  const etiquetaMes = capitalizar(fecha.toLocaleDateString("es-AR", { month: "long" })) + " " + fecha.getFullYear();
+  const etiquetaTrimestre = `T${Math.floor(fecha.getMonth() / 3) + 1} ${fecha.getFullYear()}`;
 
-  // Factor de escala según período seleccionado (Mes actual vs Q4 FY26 derivado de histórico o dataset)
+  // El trimestre solo existe con 3 meses reales de historia y cobrado > 0; nunca se extrapola.
+  const historia = kpis.ingresos_ultimos_6_meses;
+  const hayTrimestre = !isLegacyInitialData && !!historia && historia.length >= 3 && !!kpis.cobrado && kpis.cobrado > 0;
+  const isTrimestre = periodo === "trimestre" && hayTrimestre;
+
+  // Factor de escala: suma de los 3 meses reales sobre el cobrado del mes en curso
   const qFactor = React.useMemo(() => {
-    if (!isTrimestre) return 1;
-    if (kpis.ingresos_ultimos_6_meses && kpis.ingresos_ultimos_6_meses.length >= 3 && kpis.cobrado) {
-      const qCobrado = kpis.ingresos_ultimos_6_meses.slice(-3).reduce((acc, v) => acc + v, 0);
-      return qCobrado / kpis.cobrado;
-    }
-    return 2.77;
-  }, [isTrimestre, kpis]);
+    if (!isTrimestre || !historia || !kpis.cobrado) return 1;
+    return historia.slice(-3).reduce((acc, v) => acc + v, 0) / kpis.cobrado;
+  }, [isTrimestre, historia, kpis.cobrado]);
 
   // Cálculos según la fuente de datos
   // En modo canónico (KpisNegocio), se garantiza la identidad contable:
@@ -238,7 +248,7 @@ export function StudioSankeyView({
     tieneDesgloseMora,
   } = React.useMemo(() => {
     if (isLegacyInitialData && initialData) {
-      const scale = isTrimestre ? 1.25 : 1;
+      const scale = 1;
       const pot = Math.round(initialData.potencialTotal * scale);
       const cob = Math.round(initialData.efectivoCobrado.total * scale);
       const pen = Math.round(initialData.potencialPendiente.total * scale);
@@ -355,16 +365,15 @@ export function StudioSankeyView({
   const dotSerie = (clase: string) => <span className={`s-dot ${clase}`} aria-hidden="true" />;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6" data-testid="studio-sankey-view">
+    // Mismo contenedor que el resto de Studio: el relleno lo pone `main.s-pagina` (GOZS-1282).
+    <div className="space-y-6" data-testid="studio-sankey-view">
       {errorCarga && <AvisoErrorIngresos mensaje={errorCarga} onReintentar={onReintentar} />}
 
+      {/* Sin migas propias: la barra superior ya nombra la sección, como en el resto de Studio (GOZS-1282). */}
       <PageHeader
-        className="[@media(pointer:coarse)]:[&_.s-migas_a]:inline-flex [@media(pointer:coarse)]:[&_.s-migas_a]:min-h-11 [@media(pointer:coarse)]:[&_.s-migas_a]:items-center"
-        linkComponent={Link}
-        breadcrumbs={[{ label: "Coach Studio", href: "/studio" }, { label: "Flujo de Ingresos" }]}
-        context={<Chip variant="outline">{isTrimestre ? "Q4 FY26 · Trimestre" : "Noviembre 2026 · Mes en curso"}</Chip>}
-        title="Flujo de Facturación & Cobranza"
-        description="Mapeo interactivo de facturación potencial, efectividad de cobranza y mora conectado a KpisNegocio."
+        context={<Chip variant="outline">{isTrimestre ? `${etiquetaTrimestre} · Trimestre` : `${etiquetaMes} · Mes en curso`}</Chip>}
+        title="Flujo de facturación y cobranza"
+        description="Cuánto facturás, cuánto cobrás y cuánto está vencido, en un solo vistazo."
         actions={
           <>
             <Segmented
@@ -374,8 +383,8 @@ export function StudioSankeyView({
               value={periodo}
               onChange={setPeriodo}
               options={[
-                { value: "mes", label: "Noviembre 2026" },
-                { value: "trimestre", label: "Q4 FY26" },
+                { value: "mes", label: etiquetaMes },
+                ...(hayTrimestre ? [{ value: "trimestre" as const, label: etiquetaTrimestre }] : []),
               ]}
             />
             <Link href="/studio" className="s-btn s-btn--contorno">
@@ -522,7 +531,7 @@ export function StudioSankeyView({
               viewBox="0 0 960 420"
               className="w-full h-auto max-h-[480px] select-none"
               role="img"
-              aria-label="Diagrama de Sankey interactivo de facturación y cobranza"
+              aria-label="Diagrama de flujo de facturación y cobranza"
               data-testid="sankey-diagram"
             >
               <defs>
@@ -763,10 +772,10 @@ export function StudioSankeyView({
               <span>Desglose numérico del flujo de ingresos</span>
             </h2>
             <p className="s-t-sec">
-              Datos contables tabulados equivalentes al diagrama de Sankey para lectores de pantalla y navegación por teclado.
+              Los mismos datos del diagrama, en tabla, para leerlos con lector de pantalla o con el teclado.
             </p>
           </div>
-          <Chip variant="outline">Fuente: KpisNegocio</Chip>
+          <Chip variant="outline">Fuente: datos del negocio</Chip>
         </div>
 
         <div tabIndex={0} role="region" aria-labelledby="sankey-table-heading" className="rounded-lg">
@@ -869,11 +878,11 @@ export function StudioSankeyView({
       <Card className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4">
         <div className="flex items-center gap-2 s-t-sec">
           <span className="s-dot s-dot--ok" aria-hidden="true" />
-          <span>Datos sincronizados con la fuente única de verdad KpisNegocio.</span>
+          <span>Datos sincronizados con tus cobros y membresías.</span>
         </div>
 
         <Link href="/studio/cobros" className="s-btn s-btn--primario">
-          <span>Gestionar Cobros y Deudores</span>
+          <span>Gestionar cobros y deudores</span>
           <ChevronRight className="s-ic s-ic-16" aria-hidden="true" />
         </Link>
       </Card>
