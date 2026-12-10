@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { addTransitionType, ViewTransition } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { VideoFrame } from "@/components/ui/video-frame";
 import { createClient } from "@/lib/supabase/browser";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
+import { nombreVt } from "@/lib/transicion-pestana";
 import {
   Search,
   Plus,
@@ -63,6 +65,24 @@ const MSG_ERROR_GUARDAR =
   "No pudimos guardar el ejercicio. Revisá tu conexión e intentá de nuevo.";
 const MSG_ERROR_ELIMINAR =
   "No pudimos eliminar el ejercicio. Revisá tu conexión e intentá de nuevo o cancelá.";
+
+/**
+ * GOZS-1377 (F3, filas 14 y 15): tipos de transición de vista de la Biblioteca.
+ * `filtro`: las tarjetas que quedan se reacomodan y las que se van salen (ficha 03).
+ * `visor`: la tarjeta y su nombre viajan al visor de técnica y vuelven (fichas 04 y 05).
+ * Los dos cambios van en `startTransition` sobre estado de React: un store de Zustand no animaría.
+ */
+export const TIPO_FILTRO = "filtro";
+export const TIPO_VISOR = "visor";
+/** Solo el filtro anima las tarjetas: al cambiar de pestaña o de sección quedan quietas. */
+const VT_FILTRO = { [TIPO_FILTRO]: "s-vt-filtro", default: "none" } as const;
+
+function cambiarFiltro(aplicar: () => void) {
+  React.startTransition(() => {
+    addTransitionType(TIPO_FILTRO);
+    aplicar();
+  });
+}
 
 function parseMusculosInput(input: string): string[] {
   if (!input) return [];
@@ -120,6 +140,22 @@ export function EjerciciosLibraryTab({
 
   // Estado del Diálogo de Preview de Video (Modal manual / mobile)
   const [videoPreviewEjercicio, setVideoPreviewEjercicio] = React.useState<Ejercicio | null>(null);
+  /** Tarjeta de la que salió el visor: a ella vuelve al cerrar (fila 15). */
+  const [heroId, setHeroId] = React.useState<string | null>(null);
+  const abrirVisor = (ej: Ejercicio) => {
+    // Fuera de la Transition: la captura vieja ya tiene que ver la tarjeta marcada.
+    setHeroId(ej.id);
+    React.startTransition(() => {
+      addTransitionType(TIPO_VISOR);
+      setVideoPreviewEjercicio(ej);
+    });
+  };
+  const cerrarVisor = () => {
+    React.startTransition(() => {
+      addTransitionType(TIPO_VISOR);
+      setVideoPreviewEjercicio(null);
+    });
+  };
 
   // Estado del Panel Fijo de Video Preview con Hover (Master-Detail desktop)
   const [hoveredVideoEjercicio, setHoveredVideoEjercicio] = React.useState<Ejercicio | null>(null);
@@ -376,7 +412,7 @@ export function EjerciciosLibraryTab({
                 return (
                   <ChipButton
                     key={grupo}
-                    onClick={() => setGrupoMuscular(grupo)}
+                    onClick={() => cambiarFiltro(() => setGrupoMuscular(grupo))}
                     data-testid={`filtro-musculo-${slug}`}
                     pressed={isSelected}
                   >
@@ -385,7 +421,7 @@ export function EjerciciosLibraryTab({
                 );
               })}
               <ChipButton
-                onClick={() => setSoloBarra((v) => !v)}
+                onClick={() => cambiarFiltro(() => setSoloBarra((v) => !v))}
                 data-testid="filtro-barra"
                 pressed={soloBarra}
               >
@@ -451,11 +487,13 @@ export function EjerciciosLibraryTab({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    setBusqueda("");
-                    setGrupoMuscular("Todos");
-                    setSoloBarra(false);
-                  }}
+                  onClick={() =>
+                    cambiarFiltro(() => {
+                      setBusqueda("");
+                      setGrupoMuscular("Todos");
+                      setSoloBarra(false);
+                    })
+                  }
                   data-testid="btn-limpiar-filtros-ejercicios"
                 >
                   Limpiar filtros
@@ -483,20 +521,33 @@ export function EjerciciosLibraryTab({
                 const tieneVideo = Boolean(ej.url_video && extractYouTubeVideoId(ej.url_video));
                 const isSelectedInPreview = activePreview?.id === ej.id;
 
+                const enVisor = videoPreviewEjercicio?.id === ej.id;
+                const nombre = (
+                  <h4 data-testid={`ejercicio-nombre-${ej.id}`} className="s-t-bs text-foreground">
+                    {ej.nombre}
+                  </h4>
+                );
+
                 return (
+                  <ViewTransition key={ej.id} enter={VT_FILTRO} exit={VT_FILTRO} update={VT_FILTRO} default="none">
                   <Card
-                    key={ej.id}
                     selected={isSelectedInPreview}
                     data-testid={`ejercicio-card-${ej.id}`}
+                    data-vt-visor={heroId === ej.id && !videoPreviewEjercicio ? "" : undefined}
                     onMouseEnter={() => handleCardMouseEnter(ej)}
                     onMouseLeave={() => handleCardMouseLeave(ej)}
                     className="s-cambia flex flex-col justify-between p-4"
                   >
                     <div>
                       <div className="mb-2.5 flex items-start justify-between gap-2">
-                        <h4 data-testid={`ejercicio-nombre-${ej.id}`} className="s-t-bs text-foreground">
-                          {ej.nombre}
-                        </h4>
+                        {/* Fila 15: mientras el visor está abierto el nombre vive allá; al cerrar vuelve acá. */}
+                        {enVisor ? (
+                          nombre
+                        ) : (
+                          <ViewTransition name={`ej-nombre-${nombreVt(ej.id)}`} share="s-vt-compartido" default="none">
+                            {nombre}
+                          </ViewTransition>
+                        )}
                         {cantEnUso > 0 && (
                           <Chip
                             data-testid={`ejercicio-uso-${ej.id}`}
@@ -539,7 +590,7 @@ export function EjerciciosLibraryTab({
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setVideoPreviewEjercicio(ej)}
+                            onClick={() => abrirVisor(ej)}
                             data-testid={`btn-preview-video-${ej.id}`}
                           >
                             <Video className="s-ic s-ic-16" aria-hidden="true" />
@@ -574,6 +625,7 @@ export function EjerciciosLibraryTab({
                       </div>
                     </div>
                   </Card>
+                  </ViewTransition>
                 );
               })}
             </div>
@@ -689,7 +741,7 @@ export function EjerciciosLibraryTab({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => setVideoPreviewEjercicio(activePreview)}
+                    onClick={() => abrirVisor(activePreview)}
                     data-testid="btn-expand-modal-preview"
                   >
                     Ampliar visor
@@ -914,11 +966,26 @@ export function EjerciciosLibraryTab({
       {/* Modal Preview de Video YouTube */}
       <Dialog
         open={Boolean(videoPreviewEjercicio)}
-        onOpenChange={(open) => !open && setVideoPreviewEjercicio(null)}
+        onOpenChange={(open) => !open && cerrarVisor()}
       >
-        <DialogContent layout="sections" data-testid="modal-video-preview">
+        <DialogContent
+          layout="sections"
+          className="s-visor"
+          data-vt-visor={videoPreviewEjercicio ? "" : undefined}
+          data-testid="modal-video-preview"
+        >
           <DialogHeader>
-            <DialogTitle>{videoPreviewEjercicio?.nombre}</DialogTitle>
+            {videoPreviewEjercicio ? (
+              <ViewTransition
+                name={`ej-nombre-${nombreVt(videoPreviewEjercicio.id)}`}
+                share="s-vt-compartido"
+                default="none"
+              >
+                <DialogTitle data-testid="visor-tecnica-titulo">{videoPreviewEjercicio.nombre}</DialogTitle>
+              </ViewTransition>
+            ) : (
+              <DialogTitle />
+            )}
             <DialogDescription>Vista previa del video técnico</DialogDescription>
           </DialogHeader>
 
@@ -940,7 +1007,7 @@ export function EjerciciosLibraryTab({
           </DialogBody>
 
           <DialogFooter>
-            <Button variant="secondary" onClick={() => setVideoPreviewEjercicio(null)}>
+            <Button variant="secondary" onClick={cerrarVisor}>
               Cerrar
             </Button>
           </DialogFooter>
