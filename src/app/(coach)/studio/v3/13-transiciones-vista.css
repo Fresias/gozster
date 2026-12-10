@@ -32,6 +32,12 @@
   --s-vt-pestana-retardo: calc(100ms * var(--s-vt-escala)); /* el panel nuevo espera */
   --s-vt-pastilla: calc(350ms * var(--s-vt-escala));        /* pastilla o tinta que viaja */
   --s-vt-resorte-rapido: cubic-bezier(0.42, 1.67, 0.21, 0.9); /* = curva de --s-mo-espacial-rapido */
+  /* GOZS-1377 · filtro de la Biblioteca y tarjeta → visor (fichas 03, 04 y 05 de ANIMACIONES.md) */
+  --s-vt-filtro: calc(450ms * var(--s-vt-escala));          /* las tarjetas que quedan se reacomodan */
+  --s-vt-filtro-sale: calc(200ms * var(--s-vt-escala));     /* las que se van */
+  --s-vt-filtro-retardo: calc(120ms * var(--s-vt-escala));  /* las que llegan esperan */
+  --s-vt-visor-entra: calc(300ms * var(--s-vt-escala));     /* el destino del visor aparece */
+  --s-vt-visor-retardo: calc(100ms * var(--s-vt-escala));
 
   /* El documento entero no se captura: sin esto la barra y el encabezado hacen un fundido de 250 ms en cada cambio. */
   view-transition-name: none;
@@ -115,6 +121,56 @@
 :root:has(.theme-studio[data-v3]):active-view-transition-type(segmentado) .s-seg:has(.s-seg__pastilla[style*="view-transition-name"]) .s-seg__etq {
   view-transition-name: var(--s-vt-etq);
 }
+
+/* ───────── 5c. Filtro de lista (GOZS-1377, ficha 03) ─────────
+   Cada tarjeta es un <ViewTransition key={id}> que solo anima con el tipo `filtro` (ejercicios-library-tab.tsx).
+   Las que quedan se reacomodan 450 ms con resorte (el fundido de la UA hereda el tiempo del grupo); las que se
+   van salen en 200 ms achicándose; las que llegan entran 400 ms desde los 120 ms. */
+@keyframes s-vt-sale-s  { to   { opacity: 0; transform: scale(0.9); } }
+@keyframes s-vt-entra-s { from { opacity: 0; transform: scale(0.9); } }
+::view-transition-group(.s-vt-filtro) { animation-duration: var(--s-vt-filtro); animation-timing-function: var(--s-vt-resorte); }
+:root:has(.theme-studio[data-v3])::view-transition-old(.s-vt-filtro):only-child { animation: s-vt-sale-s var(--s-vt-filtro-sale) var(--s-vt-ease-sale) both; }
+:root:has(.theme-studio[data-v3])::view-transition-new(.s-vt-filtro):only-child { animation: s-vt-entra-s var(--s-vt-revela) var(--s-vt-ease-entra) var(--s-vt-filtro-retardo) both; }
+/* La entrada M4 de la tarjeta (s-cambia) no se suma a la de la transición. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(filtro) .s-cambia { animation: none; }
+
+/* ───────── 5d. Tarjeta → visor de técnica y vuelta (GOZS-1377, fichas 04 y 05) ─────────
+   Con el tipo `visor`, la tarjeta de origen y la caja del visor llevan el mismo nombre (data-vt-visor; nunca
+   están las dos marcadas a la vez) y viajan 500 ms con resorte; el nombre del ejercicio viaja aparte con
+   s-vt-compartido (punto 5). Lo viejo se funde en 150 ms; lo nuevo, 300 ms desde los 100 ms. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) [data-vt-visor] { view-transition-name: s-vt-visor; }
+/* El grupo lleva la superficie de la ventana mientras viaja: lo viejo se va antes de que lo nuevo aparezca y, sin
+   fondo, a mitad de camino solo se vería el nombre. Los tokens de superficie no llegan acá (punto 1): van los de
+   01-tokens-base.css (--s-surface-dialog, --s-r-lg, --s-elev-3), en claro y en oscuro. */
+:root:has(.theme-studio[data-v3]) {
+  --s-vt-visor-fondo: #FFFFFF;
+  --s-vt-visor-sombra: 0 6px 14px 4px rgba(9, 9, 11, 0.1), 0 2px 4px rgba(9, 9, 11, 0.12);
+}
+:root.dark:has(.theme-studio[data-v3]) {
+  --s-vt-visor-fondo: #1F1F23;
+  --s-vt-visor-sombra: 0 8px 18px 6px rgba(0, 0, 0, 0.45), 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+::view-transition-group(s-vt-visor) {
+  animation-duration: var(--s-vt-mueve);
+  animation-timing-function: var(--s-vt-resorte);
+  overflow: clip;
+  border-radius: 24px;
+  background: var(--s-vt-visor-fondo);
+  box-shadow: var(--s-vt-visor-sombra);
+}
+::view-transition-old(s-vt-visor) { animation-duration: var(--s-vt-sale); animation-timing-function: var(--s-vt-resorte); }
+::view-transition-new(s-vt-visor) {
+  animation-duration: var(--s-vt-visor-entra);
+  animation-delay: var(--s-vt-visor-retardo);
+  animation-timing-function: var(--s-vt-resorte);
+}
+/* La caja que viaja es la entrada del visor: su animación de capa (05-ventanas.css) no se suma. Al cerrar, el
+   diálogo que sigue montado mientras sale no se dibuja: lo que vuelve a la tarjeta es la captura. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-visor { animation: none; }
+/* showModal() corre en un efecto, después de la captura nueva: sin esto el <dialog> todavía cerrado está oculto
+   (05-ventanas.css) y la caja no llega a capturarse. Solo mientras dura el tipo `visor`. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .theme-studio[data-v3] dialog.s-velo:not([open]):has(> .s-visor[data-vt-visor]) { display: flex; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-velo[data-saliendo]:has(> .s-visor) { display: none; }
 
 /* ───────── 6. La cascada M5 de 08-movimiento.css no se suma a la transición ─────────
    Donde hay transiciones de vista, la entrada de la página ya la hace el punto 2. */
