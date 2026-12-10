@@ -1262,6 +1262,9 @@ isOneToOne: false
 "plan_compartido_conmigo":
 { Args: { "p_plan_id": string }; Returns: boolean
                            },
+"plantillas_genericas_disponibles":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
 "precio_vigente":
 { Args: { "p_fecha": string,"p_plan_id": string }; Returns: number
                            },
