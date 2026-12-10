@@ -964,8 +964,12 @@ export const RECETAS_CLASES: Record<string, RecetaRunner> = {
   },
   "cls-cupo": async (page, tema) => {
     await RECETAS_CLASES.cls!(page, tema);
+    // Cada reserva se confirma antes de la siguiente: si no, el 2.º clic cae en el botón de la 1.ª
+    // («Reservando…» → «Cancelar») y abre el diálogo de cancelación que tapa la tira de días.
     await page.getByTestId("book-class-btn").first().click();
+    await expect(page.getByTestId("cancel-booking-btn")).toHaveCount(1);
     await page.getByTestId("book-class-btn").first().click();
+    await expect(page.getByTestId("cancel-booking-btn")).toHaveCount(2);
     await page.getByTestId("days-strip").getByRole("button", { name: /Mié/i }).click();
     await expect(page.getByTestId("attempt-limit-class-btn").first()).toBeDisabled();
   },
