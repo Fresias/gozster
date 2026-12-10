@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
 }));
 
@@ -359,7 +360,6 @@ describe("GOZS-1102 (B-N2): coherencia 'Pendiente' / 'Sin plan' en /studio y hea
       contrataciones: [],
       estadosAlumno: undefined,
       isLiveDatabase: true,
-      selectedAlumnoId: null,
     });
   });
 
@@ -447,7 +447,6 @@ describe("GOZS-1102 (B-N2): coherencia 'Pendiente' / 'Sin plan' en /studio y hea
     });
     useCoachStudioStore.setState({
       isLiveDatabase: true,
-      selectedAlumnoId: ALUMNO_PENDIENTE_ID,
       estadosAlumno: [
         { alumno_id: ALUMNO_PENDIENTE_ID, estado: "AL_DIA", al_dia: true, fecha_vencimiento: "2026-12-31", cobros_vencidos: 0 } as EstadoAlumno,
       ],

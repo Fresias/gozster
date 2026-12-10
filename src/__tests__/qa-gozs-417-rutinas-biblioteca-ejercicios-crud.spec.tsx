@@ -192,7 +192,7 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
 
       const tabConstructor = getByTestId("tab-constructor-visual");
       expect(tabConstructor).toBeTruthy();
-      expect(tabConstructor.textContent).toContain("Constructor Visual");
+      expect(tabConstructor.textContent).toContain("Constructor visual");
     });
   });
 
@@ -270,7 +270,7 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
 
       // Diálogo abierto
       expect(getByTestId("dialog-ejercicio")).toBeTruthy();
-      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Nuevo Ejercicio");
+      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Nuevo ejercicio");
 
       // Campos del formulario
       expect(getByTestId("input-ejercicio-nombre")).toBeTruthy();
@@ -335,7 +335,7 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
       const btnEdit = getByTestId("btn-editar-ejercicio-ej-press-banca");
       fireEvent.click(btnEdit);
 
-      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Editar Ejercicio");
+      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Editar ejercicio");
       const inputNombre = getByTestId("input-ejercicio-nombre") as any;
       expect(inputNombre.value).toBe("Press de Banca Plano con Barra");
 

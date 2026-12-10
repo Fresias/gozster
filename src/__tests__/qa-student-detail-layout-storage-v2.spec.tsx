@@ -47,7 +47,6 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
     vi.clearAllMocks();
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
-      selectedAlumnoId: alumnoMock.id,
     });
   });
 
@@ -214,7 +213,7 @@ describe("GOZS-395: Ficha de Alumno - Layout 2 Columnas Balanceado y Migración 
       );
 
       expect(htmlCanvas).toContain('data-testid="drag-handle-test-reposo"');
-      expect(htmlCanvas).toContain("border-dashed border-subtle-foreground/60");
+      expect(htmlCanvas).toContain("border-dashed border-input");
     });
   });
 

@@ -1,6 +1,6 @@
 // <CabeceraEntreno> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
-import { ArrowLeft, ClipboardList, TriangleAlert, Video } from "@/components/athlete/icons";
+import { ChevronLeft, ClipboardList, TriangleAlert, Video } from "@/components/athlete/icons";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
 export function CabeceraEntreno({ vm }: { vm: EjercicioActivoVM }) {
@@ -17,7 +17,7 @@ export function CabeceraEntreno({ vm }: { vm: EjercicioActivoVM }) {
         aria-label={`Volver a ${cleanDiaTitle || "la rutina"}`}
         data-testid="volver-a-rutina-btn"
       >
-        <ArrowLeft width={18} height={18} className="a-i" /> {cleanDiaTitle || "Rutina"}
+        <ChevronLeft width={18} height={18} className="a-i" /> {cleanDiaTitle || "Rutina"}
       </button>
       <div className="a-tools">
         {tieneNotas && (

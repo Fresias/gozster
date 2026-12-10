@@ -1,12 +1,47 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Calendar,
+  Check,
+  CheckCircle,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+  CloudOff,
+  Copy,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trophy,
+  UserPlus,
+  Users,
+  WhatsApp,
+  X,
+} from "@/components/ui/icons";
 import Link from "next/link";
+import { AgendaDia, AgendaHueco, AgendaMesDia } from "@/components/ui/agenda";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup, ButtonGroupItem } from "@/components/ui/button-group";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Chip, ChipButton } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { OptionCard } from "@/components/ui/option-card";
+import { Progress } from "@/components/ui/progress";
+import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -20,7 +55,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { COLOR_ACTIVIDAD, DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
+import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
 import {
   ETIQUETA_SENSACION,
   MAX_LARGO_NOTA_CLASE,
@@ -48,6 +83,13 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { ActividadClase, Clase, Perfil, SensacionClase } from "@/types/database.types";
 
 const MOTIVO_MINIMO = 5;
+
+/** `data-testid` de las opciones del segmentado de vistas (se conservan literales). */
+const VISTA_TESTID = {
+  dia: "view-day-btn",
+  semana: "view-week-btn",
+  mes: "view-month-btn",
+} as const;
 
 const MESES = [
   "Enero",
@@ -150,17 +192,17 @@ export function ClaseBlock({
 
   let colorClasses = "";
 
-  // Objetivo Agenda.html: Funcional gris, Boxeo naranja suave, seleccionada en negro, cancelada punteada
+  // Objetivo Agenda.html: Funcional gris, Boxeo naranja suave, seleccionada en negro, cancelada punteada.
+  // Studio v3 (K52): el aspecto lo da `s-agenda-bloque`; estas utilidades quedan de base fuera del ámbito.
   if (activa && !cancelada) {
     colorClasses = "bg-foreground text-background border-foreground";
   } else if (cancelada) {
-    colorClasses = "bg-card border-dashed border-subtle-foreground/60 text-muted-foreground";
+    colorClasses = "bg-card border-dashed border-input text-muted-foreground";
   } else if (clase.actividad === "FUNCIONAL") {
     colorClasses = "bg-act-funcional-bg text-foreground border-act-funcional-border";
   } else {
     colorClasses = "bg-act-boxeo-bg text-foreground border-act-boxeo-border";
   }
-  if (finalizada && !activa) colorClasses += " opacity-70";
 
   let leftStyle = "4px";
   let widthStyle = "calc(100% - 8px)";
@@ -170,97 +212,100 @@ export function ClaseBlock({
     widthStyle = `calc(${colAncho}% - 4px)`;
   }
 
+  const estado = cancelada ? "cancelada" : finalizada && !activa ? "pasada" : undefined;
+
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelect(clase.id)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(clase.id);
-        }
-      }}
-      aria-haspopup="dialog"
-      aria-label={`${NOMBRE_ACTIVIDAD[clase.actividad]}, ${horaLocal(clase.inicio)}, ${ocupados} de ${capacidad ?? "sin límite"} cupos${cancelada ? ", Cancelada" : ""}`}
-      className={`absolute rounded-lg border overflow-hidden px-2 py-1.5 text-left transition-colors z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-        activa ? "z-20" : ""
-      } ${colorClasses}`}
+      className={`absolute ${activa ? "z-20" : "z-10"}`}
       style={{
         top: `${top}px`,
         height: `${Math.max(44, height)}px`,
         left: leftStyle,
         width: widthStyle,
       }}
-      data-testid="class-block-card"
     >
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(clase.id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(clase.id);
+          }
+        }}
+        aria-haspopup="dialog"
+        aria-pressed={activa && !cancelada}
+        aria-label={`${NOMBRE_ACTIVIDAD[clase.actividad]}, ${horaLocal(clase.inicio)}, ${ocupados} de ${capacidad ?? "sin límite"} cupos${cancelada ? ", Cancelada" : ""}`}
+        data-estado={estado}
+        title={`${NOMBRE_ACTIVIDAD[clase.actividad]} · ${horaLocal(clase.inicio)} · ${capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}${cancelada ? " · Cancelada" : ""}`}
+        className={`s-agenda-bloque ${vista === "semana" ? "s-agenda-bloque--semana" : ""} ${
+          clase.actividad === "FUNCIONAL" ? "s-agenda-bloque--funcional" : "s-agenda-bloque--boxeo"
+        } h-full rounded-lg border px-2 py-1 text-left ${colorClasses}`}
+        data-testid="class-block-card"
+      >
+        {/* Línea 1 */}
+        <div className="flex min-w-0 items-center justify-between gap-1">
+          <span className={`s-agenda-bloque__tit truncate text-sm ${cancelada ? "line-through" : ""}`}>
+            {NOMBRE_ACTIVIDAD[clase.actividad]}
+          </span>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {llena && <Chip variant={activa ? "neutral" : "ink"}>Llena</Chip>}
+            {sobrecupo && <Chip variant="warning">+{ocupados - capacidad!}</Chip>}
+            {!cancelada &&
+              (vista === "dia" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEdit?.(clase);
+                  }}
+                  data-testid="edit-class-grid-btn"
+                >
+                  Editar clase
+                </Button>
+              ) : (
+                <IconButton
+                  size="sm"
+                  className="s-agenda-bloque__editar"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEdit?.(clase);
+                  }}
+                  aria-label="Editar clase"
+                  data-testid="edit-class-grid-btn"
+                >
+                  <Pencil className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                </IconButton>
+              ))}
+          </div>
+        </div>
 
-      {/* Línea 1 */}
-      <div className="flex items-center justify-between gap-1">
-        <span
-          className={`text-[13px] font-medium truncate ${
-            cancelada ? "line-through text-muted-foreground" : ""
-          }`}
-        >
-          {NOMBRE_ACTIVIDAD[clase.actividad]}
-        </span>
-        <div className="ml-auto flex items-center gap-1 shrink-0">
-          {llena && (
-            <span className="rounded bg-foreground px-1 text-[10px] font-semibold text-background">
-              Llena
+        {/* Línea 2 */}
+        <div className="s-agenda-bloque__det truncate text-xs">
+          {cancelada ? (
+            <span>Cancelada</span>
+          ) : (
+            <span className="tabular-nums">
+              {horaLocal(clase.inicio)} ·{" "}
+              {capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}
             </span>
-          )}
-          {sobrecupo && (
-            <span className="rounded bg-amber-400 px-1 font-mono text-[10px] font-semibold text-amber-950">
-              +{ocupados - capacidad!}
-            </span>
-          )}
-          {!cancelada && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit?.(clase);
-              }}
-              title="Editar clase"
-              aria-label="Editar clase"
-              data-testid="edit-class-grid-btn"
-              className="rounded px-1.5 py-0.5 text-[10px] font-medium border border-border/60 bg-background/80 hover:bg-muted text-foreground transition-colors cursor-pointer"
-            >
-              Editar clase
-            </button>
           )}
         </div>
-      </div>
 
-      {/* Línea 2 */}
-      <div className="text-xs leading-tight truncate">
-        {cancelada ? (
-          <span className="text-muted-foreground">Cancelada</span>
-        ) : (
-          <span className={activa ? "opacity-70" : "text-neutral-soft-foreground"}>
-            {horaLocal(clase.inicio)} ·{" "}
-            {capacidad !== null ? `${ocupados}/${capacidad}` : `${ocupados} anotados`}
-          </span>
+        {/* Línea 3 (Solo en Vista Día) */}
+        {vista === "dia" && capacidad !== null && !cancelada && (
+          <Progress
+            value={ocupados}
+            max={Math.max(capacidad, 1)}
+            tone={ocupados > capacidad ? "warning" : "default"}
+            inverted={activa}
+            aria-hidden="true"
+            data-testid="class-block-capacity-bar"
+          />
         )}
       </div>
-
-      {/* Línea 3 (Solo en Vista Día) */}
-      {vista === "dia" && capacidad !== null && !cancelada && (
-        <div
-          className="mt-1 h-1.5 w-full rounded-full bg-secondary/80 overflow-hidden"
-          aria-hidden="true"
-        >
-          <div
-            className={`h-full rounded-full transition-all ${
-              ocupados > capacidad ? "bg-amber-500" : "bg-primary"
-            }`}
-            style={{
-              width: `${Math.min(100, (ocupados / capacidad) * 100)}%`,
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 }
@@ -330,7 +375,7 @@ export function ClassAgenda({
   };
   const reintentarCarga = () => {
     cerrarError();
-    void cargarAgenda();
+    void cargarAgenda(useClasesStore.getState().rangoAgenda ?? undefined);
   };
 
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
@@ -358,14 +403,16 @@ export function ClassAgenda({
     }));
   }, [initialClases, initialReservas, initialProfesoresPorClase]);
 
-  const ahoraMs = testAhora ? new Date(testAhora).getTime() : Date.now();
+  const testAhoraMs = React.useMemo(() => {
+    if (!testAhora) return null;
+    const ms = new Date(testAhora).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }, [testAhora]);
+  const ahoraMs = testAhoraMs ?? Date.now();
   const hoy = claveDia(new Date(ahoraMs));
 
   const [fechaBase, setFechaBase] = React.useState<Date>(() => new Date(ahoraMs));
   const [feriados, setFeriados] = React.useState<FeriadosPorDia>({});
-  React.useEffect(() => {
-    cargarFeriados(new Date(ahoraMs).getFullYear()).then(setFeriados).catch(() => {});
-  }, [ahoraMs]);
   const [dia, setDia] = React.useState(hoy);
   const [claseId, setClaseId] = React.useState<string | null>(initialClaseId ?? null);
   const [sheetDetalleAbierto, setSheetDetalleAbierto] = React.useState<boolean>(
@@ -502,14 +549,79 @@ export function ClassAgenda({
   };
 
   React.useEffect(() => {
-    void cargarAgenda();
-  }, [cargarAgenda]);
-
-  React.useEffect(() => {
     return subscribeToRealtime();
   }, [subscribeToRealtime]);
 
   const diasSemana = React.useMemo(() => diasDeLaSemana(fechaBase), [fechaBase]);
+  const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
+
+  // GOZS-1256: la lectura se acota al rango visible (mes o semana) y se repite al navegar. Es la
+  // única lectura de clases/reservas: el servidor ya no las pide.
+  const diasVisibles = vista === "mes" ? diasMes : diasSemana;
+  const claveDesde = diasVisibles[0]?.clave;
+  const claveHasta = diasVisibles.at(-1)?.clave;
+  React.useEffect(() => {
+    if (!claveDesde || !claveHasta) {
+      void cargarAgenda();
+      return;
+    }
+    const siguiente = new Date(`${claveHasta}T12:00:00-03:00`);
+    siguiente.setDate(siguiente.getDate() + 1);
+    void cargarAgenda({
+      desde: new Date(`${claveDesde}T00:00:00-03:00`).toISOString(),
+      hasta: new Date(`${claveDia(siguiente)}T00:00:00-03:00`).toISOString(),
+    });
+  }, [cargarAgenda, claveDesde, claveHasta]);
+  const aniosVisiblesKey = React.useMemo(() => {
+    const anios = new Set<number>();
+    const visibles = vista === "mes" ? diasMes : diasSemana;
+    for (const d of visibles) {
+      const anio = Number(d.clave.slice(0, 4));
+      if (Number.isInteger(anio)) anios.add(anio);
+    }
+    const anioDia = Number(dia.slice(0, 4));
+    if (Number.isInteger(anioDia)) anios.add(anioDia);
+    return Array.from(anios)
+      .sort((a, b) => a - b)
+      .join(",");
+  }, [vista, diasMes, diasSemana, dia]);
+
+  React.useEffect(() => {
+    let cancelado = false;
+    const anios = aniosVisiblesKey
+      .split(",")
+      .map(Number)
+      .filter((anio) => Number.isInteger(anio) && anio > 0);
+    if (anios.length === 0) return;
+
+    Promise.all(anios.map((anio) => cargarFeriados(anio)))
+      .then((resultados) => {
+        if (cancelado) return;
+        setFeriados((prev) => {
+          let cambiado = false;
+          const next: FeriadosPorDia = { ...prev };
+          for (const mapa of resultados) {
+            for (const [fecha, feriado] of Object.entries(mapa)) {
+              const actual = next[fecha];
+              if (
+                !actual ||
+                actual.nombre !== feriado.nombre ||
+                actual.hay_clases !== feriado.hay_clases
+              ) {
+                next[fecha] = feriado;
+                cambiado = true;
+              }
+            }
+          }
+          return cambiado ? next : prev;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelado = true;
+    };
+  }, [aniosVisiblesKey]);
   const lunesDate = React.useMemo(
     () => new Date(diasSemana[0]?.clave + "T12:00:00-03:00"),
     [diasSemana]
@@ -545,9 +657,10 @@ export function ClassAgenda({
   );
 
   const irAHoy = React.useCallback(() => {
-    setFechaBase(new Date(ahoraMs));
-    setDia(hoy);
-  }, [ahoraMs, hoy]);
+    const instante = testAhoraMs !== null ? new Date(testAhoraMs) : new Date();
+    setFechaBase(instante);
+    setDia(claveDia(instante));
+  }, [testAhoraMs]);
 
   // Atajos de teclado (Sección 4)
   React.useEffect(() => {
@@ -596,7 +709,7 @@ export function ClassAgenda({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [irAHoy, navegarFecha, setVista]);
+  }, [irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
 
   // Clases relevantes para la semana y para el día
   const setClavesSemana = React.useMemo(
@@ -892,8 +1005,6 @@ export function ClassAgenda({
     [horaMin, gaps, expandedGaps]
   );
 
-  const diasMes = React.useMemo(() => diasDelMes(fechaBase), [fechaBase]);
-
   const headerTitulo = React.useMemo(() => {
     if (vista === "mes") {
       return `${MESES[fechaBase.getMonth()]} ${fechaBase.getFullYear()}`;
@@ -933,10 +1044,10 @@ export function ClassAgenda({
       {/* Cabecera del calendario (Sección 4) */}
       <header className="flex flex-wrap items-end justify-between gap-4" suppressHydrationWarning>
         <div className="flex flex-col gap-1">
-          <h1 id="agenda-titulo" className="m-0 text-2xl font-semibold tracking-[-0.02em] text-foreground capitalize">
+          <h1 id="agenda-titulo" className="s-t-d m-0 capitalize text-foreground">
             {headerTitulo}
           </h1>
-          <p className="m-0 text-sm text-neutral-soft-foreground">{headerSubtitulo}</p>
+          <p className="s-t-body m-0 text-muted-foreground">{headerSubtitulo}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -945,84 +1056,47 @@ export function ClassAgenda({
             role="group"
             aria-label="Navegación temporal y selector de semana"
             data-testid="week-selector"
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-2"
           >
-            <div className="inline-flex h-9 overflow-hidden rounded-lg border border-border bg-card">
-              <button
-                type="button"
+            <ButtonGroup aria-label="Navegación temporal">
+              <ButtonGroupItem
                 onClick={() => navegarFecha(-1)}
-                className="flex w-9 items-center justify-center text-neutral-soft-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                 aria-label={vista === "semana" ? "Semana anterior" : vista === "dia" ? "Día anterior" : "Mes anterior"}
-                title="Anterior (←)"
+                aria-keyshortcuts="ArrowLeft"
                 data-testid="prev-week-btn"
               >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
+                <ChevronLeft className="s-ic s-ic-20 h-5 w-5" aria-hidden="true" />
+              </ButtonGroupItem>
+              <ButtonGroupItem
                 onClick={irAHoy}
                 data-testid="today-btn"
                 aria-label="Ir a la fecha de hoy"
-                className="border-x border-border px-3.5 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+                aria-keyshortcuts="T"
               >
                 Hoy
-              </button>
-              <button
-                type="button"
+              </ButtonGroupItem>
+              <ButtonGroupItem
                 onClick={() => navegarFecha(1)}
-                className="flex w-9 items-center justify-center text-neutral-soft-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                 aria-label={vista === "semana" ? "Semana siguiente" : vista === "dia" ? "Día siguiente" : "Mes siguiente"}
-                title="Siguiente (→)"
+                aria-keyshortcuts="ArrowRight"
                 data-testid="next-week-btn"
               >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+                <ChevronRight className="s-ic s-ic-20 h-5 w-5" aria-hidden="true" />
+              </ButtonGroupItem>
+            </ButtonGroup>
           </div>
 
           {/* Segmented Día/Semana/Mes */}
-          <div
-            className="inline-flex h-9 items-center rounded-lg bg-muted p-[3px] gap-0.5"
-            role="group"
+          <Segmented<VistaAgenda>
+            value={vista}
+            onChange={setVista}
             aria-label="Vistas de agenda"
-          >
-            <button
-              type="button"
-              onClick={() => setVista("dia")}
-              className={`h-[30px] rounded-md px-3 text-[13px] transition-all cursor-pointer ${
-                vista === "dia"
-                  ? "bg-card text-foreground font-medium shadow-xs"
-                  : "text-neutral-soft-foreground hover:text-foreground"
-              }`}
-              data-testid="view-day-btn"
-            >
-              Día
-            </button>
-            <button
-              type="button"
-              onClick={() => setVista("semana")}
-              className={`h-[30px] rounded-md px-3 text-[13px] transition-all cursor-pointer ${
-                vista === "semana"
-                  ? "bg-card text-foreground font-medium shadow-xs"
-                  : "text-neutral-soft-foreground hover:text-foreground"
-              }`}
-              data-testid="view-week-btn"
-            >
-              Semana
-            </button>
-            <button
-              type="button"
-              onClick={() => setVista("mes")}
-              className={`h-[30px] rounded-md px-3 text-[13px] transition-all cursor-pointer ${
-                vista === "mes"
-                  ? "bg-card text-foreground font-medium shadow-xs"
-                  : "text-neutral-soft-foreground hover:text-foreground"
-              }`}
-              data-testid="view-month-btn"
-            >
-              Mes
-            </button>
-          </div>
+            options={[
+              { value: "dia", label: "Día", testId: VISTA_TESTID.dia },
+              { value: "semana", label: "Semana", testId: VISTA_TESTID.semana },
+              { value: "mes", label: "Mes", testId: VISTA_TESTID.mes },
+            ]}
+          />
 
           {/* CTA Crear Clase */}
           <Button
@@ -1040,316 +1114,299 @@ export function ClassAgenda({
               setCrearErrorLocal(null);
               createDialogRef.current?.showModal();
             }}
-            className="h-9 px-3.5 text-sm font-medium"
-            size="sm"
             data-testid="create-class-btn"
           >
+            <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Nueva clase
           </Button>
           {!isOnline && (
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+            <Chip variant="warning" icon={<CloudOff className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}>
               Sin conexión · agenda guardada
-            </span>
+            </Chip>
           )}
         </div>
       </header>
 
       {!isOnline && (
-        <div
+        <Alert
           role="status"
-          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm font-medium text-amber-800 dark:text-amber-300"
+          variant="warning"
+          icon={<CloudOff className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
           data-testid="agenda-offline-banner"
         >
           Estás sin señal (Modo Offline). Podés ver la agenda guardada; para crear, editar, cancelar o anotar alumnos esperá a volver a estar en verde (Online).
-        </div>
+        </Alert>
       )}
 
       {/* Alertas */}
       {errorVisible && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300"
+        <Alert
+          variant="destructive"
+          icon={<AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
           data-testid="agenda-error-alert"
         >
-          <span>{errorVisible}</span>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={reintentarCarga}
-              disabled={cargando}
-              className="min-h-11 rounded-lg border border-rose-500/40 px-3 font-semibold disabled:opacity-60"
-              data-testid="agenda-error-reintentar"
-            >
-              Reintentar
-            </button>
-            <button type="button" onClick={cerrarError} className="min-h-8 px-1 font-bold" aria-label="Cerrar aviso">
-              ✕
-            </button>
+          <div className="flex items-start justify-between gap-3">
+            <span>{errorVisible}</span>
+            <div className="s-aviso__acciones flex shrink-0 items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={reintentarCarga}
+                disabled={cargando}
+                data-testid="agenda-error-reintentar"
+              >
+                Reintentar
+              </Button>
+              <IconButton size="sm" onClick={cerrarError} aria-label="Cerrar aviso">
+                <X className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+              </IconButton>
+            </div>
           </div>
-        </div>
+        </Alert>
       )}
 
       {aviso && (
-        <div
+        <Alert
           role="status"
-          className="flex items-start justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"
+          variant="success"
+          icon={<CheckCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
           data-testid="agenda-aviso-alert"
         >
-          <span>{aviso}</span>
-          <button type="button" onClick={limpiarMensajes} className="min-h-8 px-1 font-bold" aria-label="Cerrar aviso">
-            ✕
-          </button>
-        </div>
+          <div className="flex items-start justify-between gap-3">
+            <span>{aviso}</span>
+            <IconButton size="sm" onClick={limpiarMensajes} aria-label="Cerrar aviso">
+              <X className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            </IconButton>
+          </div>
+        </Alert>
       )}
 
       {/* VISTA MES */}
       {vista === "mes" && (
-        <div className="rounded-2xl border border-border/80 bg-card p-5 space-y-4" data-testid="month-calendar-grid">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold">Calendario Mensual</h2>
-            <span className="text-xs text-muted-foreground">
+        <Card className="space-y-4 p-5" data-testid="month-calendar-grid">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="s-t-bs m-0">Calendario Mensual</h2>
+            <span className="s-t-sec text-subtle-foreground">
               Selecciona un día para ver sus clases en detalle.
             </span>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-bold text-muted-foreground pb-2 border-b border-border/60">
-            <span>Lun</span>
-            <span>Mar</span>
-            <span>Mié</span>
-            <span>Jue</span>
-            <span>Vie</span>
-            <span>Sáb</span>
-            <span>Dom</span>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1 sm:gap-2">
+          <div className="s-mes grid grid-cols-7">
+            {["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((rot) => (
+              <span key={rot} className="s-mes__rot">
+                {rot}
+              </span>
+            ))}
             {diasMes.map((d) => {
               const clasesDia = clases.filter((c) => claveDia(c.inicio) === d.clave);
               const esSeleccionado = dia === d.clave;
               const feriado = feriados[d.clave];
               return (
-                <button
+                <AgendaMesDia
                   key={d.clave}
-                  type="button"
-                  title={feriado?.nombre}
                   onClick={() => {
                     setDia(d.clave);
                     setClaseId(null);
                     setVista("semana");
                   }}
-                  className={`min-h-20 sm:min-h-24 rounded-xl border p-2 text-left transition-all flex flex-col justify-between ${
-                    esSeleccionado
-                      ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                      : d.esHoy
-                        ? "border-sky-500/60 bg-sky-500/5 font-bold"
-                        : feriado
-                          ? "border-red-500/60 bg-red-500/10"
-                          : d.esMesActual
-                          ? "border-border/60 bg-card hover:border-primary/40 hover:bg-secondary/40"
-                          : "border-transparent bg-secondary/20 text-muted-foreground opacity-50"
-                  }`}
+                  hoy={d.esHoy}
+                  seleccionado={esSeleccionado}
+                  feriado={Boolean(feriado)}
+                  fueraDelMes={!d.esMesActual}
+                  className="min-h-20 text-left"
                   data-testid="month-day-cell"
-                  data-feriado={feriado ? "true" : undefined}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs ${d.esHoy ? "text-sky-500 font-black" : feriado ? "text-red-600 dark:text-red-400 font-black" : ""}`}>
+                  <span className="flex items-center justify-between gap-1">
+                    <b
+                      className={
+                        d.esHoy
+                          ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground tabular-nums"
+                          : "tabular-nums"
+                      }
+                    >
                       {d.numero}
-                    </span>
-                    {d.esHoy && <span className="text-[10px] text-sky-500 font-bold">Hoy</span>}
-                  </div>
+                    </b>
+                    {d.esHoy && <span className="s-t-sec text-muted-foreground">Hoy</span>}
+                  </span>
 
                   {feriado && (
-                    <span className="mt-1 block truncate text-[10px] font-bold text-red-600 dark:text-red-400">
+                    <span className="s-mes__ev text-muted-foreground">
+                      <Calendar className="s-ic s-ic-16 h-4 w-4 shrink-0" aria-hidden="true" />
                       {feriado.nombre}
                     </span>
                   )}
 
-                  {clasesDia.length > 0 && (
-                    <div className="mt-1 space-y-1">
-                      {clasesDia.slice(0, 2).map((c) => (
-                        <div
-                          key={c.id}
-                          className={`truncate rounded px-1 text-[10px] font-bold ${COLOR_ACTIVIDAD[c.actividad]}`}
-                        >
-                          {horaLocal(c.inicio)} {c.actividad}
-                        </div>
-                      ))}
-                      {clasesDia.length > 2 && (
-                        <span className="text-[9px] text-muted-foreground block text-right font-semibold">
-                          +{clasesDia.length - 2} más
-                        </span>
-                      )}
-                    </div>
+                  {clasesDia.slice(0, 2).map((c) => (
+                    <span key={c.id} className="s-mes__ev">
+                      <i
+                        className={c.actividad === "FUNCIONAL" ? "s-dot s-dot--funcional" : "s-dot s-dot--boxeo"}
+                        aria-hidden="true"
+                      />
+                      <span className="tabular-nums">{horaLocal(c.inicio)}</span> {c.actividad}
+                    </span>
+                  ))}
+                  {clasesDia.length > 2 && (
+                    <span className="s-t-sec text-subtle-foreground">+{clasesDia.length - 2} más</span>
                   )}
-                </button>
+                </AgendaMesDia>
               );
             })}
           </div>
-        </div>
+        </Card>
       )}
 
       {/* VISTA SEMANA (Sección 5: Grilla Horaria) */}
       {vista === "semana" && (
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_356px]">
-          <div className="rounded-xl border border-border bg-card overflow-hidden min-w-0">
-            {/* Header de días: LUN 26 (hoy con pill bg-primary) */}
-            <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-border">
-              <div className="h-14 border-r border-border/40" aria-hidden="true" />
-              {diasSemana.map((d) => {
-                const esHoy = d.clave === hoy;
-                const esSeleccionado = d.clave === dia;
-                const feriado = feriados[d.clave];
-                return (
-                  <button
-                    key={d.clave}
-                    type="button"
-                    title={feriado?.nombre}
-                    data-feriado={feriado ? "true" : undefined}
-                    onClick={() => setDia(d.clave)}
-                    className={`h-14 border-r last:border-r-0 border-border p-2 text-center flex flex-col items-center justify-center gap-0.5 transition-colors hover:bg-muted/40 cursor-pointer ${
-                      feriado ? "bg-red-500/10 text-red-600 dark:text-red-400" : esSeleccionado && !esHoy ? "bg-muted/40" : ""
-                    }`}
-                  >
-                    <span className="text-xs uppercase text-neutral-soft-foreground">{d.etiqueta}</span>
-                    {esHoy ? (
-                      <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-foreground px-1 text-sm font-semibold text-background">
-                        {d.numero}
-                      </span>
-                    ) : (
-                      <span className="text-sm font-semibold text-foreground">{d.numero}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Grilla horaria con slots y posicionamiento absoluto */}
+        <div
+          className={`grid items-start gap-4 ${
+            !sheetDetalleAbierto && seleccionada ? "xl:grid-cols-[minmax(0,1fr)_356px]" : ""
+          }`}
+        >
+          <Card className="s-agenda min-w-0 overflow-hidden">
+            {/* Cabecera de días y grilla dentro del mismo contenedor con desplazamiento (K52) */}
             <div className="relative overflow-x-auto">
-              <div className="grid grid-cols-[56px_repeat(7,1fr)] min-w-[700px] relative select-none">
-                {slots.map((slot) => {
-                  if (slot.tipo === "gap") {
-                    return (
-                      <React.Fragment key={`gap-${slot.gap.inicio}`}>
-                        <div className="h-[36px] border-t border-border/40 pr-1 flex flex-col justify-center text-right">
-                          <button
-                            type="button"
-                            onClick={() => toggleGap(slot.gap.inicio)}
-                            className="text-[10px] font-mono font-bold text-muted-foreground hover:text-foreground leading-tight"
-                            title="Clic para expandir horario"
-                          >
-                            +{slot.gap.count}h
-                            <span className="block text-[8px] font-sans font-normal opacity-75">
-                              sin clases
-                            </span>
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleGap(slot.gap.inicio)}
-                          className="col-span-7 h-[36px] border-t border-b border-dashed border-border bg-[repeating-linear-gradient(135deg,hsl(var(--muted))_0_6px,hsl(var(--card))_6px_12px)] flex items-center justify-center text-xs text-muted-foreground hover:bg-muted/40 transition-colors"
-                          title="Clic para ver horario completo"
-                        >
-                          <span className="font-mono text-[11px] font-semibold tracking-tight text-muted-foreground/90">
-                            + {slot.gap.count} h / sin clases (clic para expandir)
-                          </span>
-                        </button>
-                      </React.Fragment>
-                    );
-                  }
-
-                  return (
-                    <React.Fragment key={`hora-${slot.hora}`}>
-                      <div className="h-[72px] border-t border-border/40 pr-2 pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
-                        {`${String(slot.hora).padStart(2, "0")}:00`}
-                      </div>
-                      {diasSemana.map((d) => {
-                        const esHoy = d.clave === hoy;
-                        const esDomingo = d.etiqueta === "DOM";
-                        const sinClases =
-                          clasesSemana.filter((c) => claveDia(c.inicio) === d.clave).length === 0;
-
-                        return (
-                          <div
-                            key={`${d.clave}-${slot.hora}`}
-                            className={`h-[72px] border-t border-r last:border-r-0 border-border/40 ${
-                              esHoy
-                                ? "bg-primary/5"
-                                : esDomingo || sinClases
-                                  ? "bg-muted/30"
-                                  : "bg-card"
-                            }`}
-                          />
-                        );
-                      })}
-                    </React.Fragment>
-                  );
-                })}
-
-                {/* Layer 2: Capa de clases absolutas y línea de ahora */}
-                <div
-                  className="absolute inset-y-0 left-[56px] right-0 pointer-events-none grid grid-cols-7"
-                  style={{ height: `${totalAlturaGrid}px` }}
-                >
+              <div className="min-w-[700px] select-none">
+                {/* Header de días: LUN 26 (hoy con pill bg-primary) */}
+                <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-border">
+                  <div className="h-14 border-r border-border" aria-hidden="true" />
                   {diasSemana.map((d) => {
                     const esHoy = d.clave === hoy;
-                    const clasesDia = clasesSemana.filter((c) => claveDia(c.inicio) === d.clave);
-                    const solapesMap = solapesSemanaPorDia.get(d.clave);
+                    const esSeleccionado = d.clave === dia;
+                    const feriado = feriados[d.clave];
+                    return (
+                      <AgendaDia
+                        key={d.clave}
+                        hoy={esHoy}
+                        seleccionado={esSeleccionado}
+                        feriado={Boolean(feriado)}
+                        onClick={() => setDia(d.clave)}
+                        className={`flex h-14 flex-col items-center justify-center gap-1 border-r border-border p-2 text-center last:border-r-0 ${
+                          esSeleccionado && !esHoy ? "bg-muted" : ""
+                        }`}
+                      >
+                        <span className="s-t-label text-subtle-foreground">{d.etiqueta}</span>
+                        {esHoy ? (
+                          <b className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-foreground px-1 text-sm font-semibold text-background">
+                            {d.numero}
+                          </b>
+                        ) : (
+                          <b className="text-sm font-semibold text-foreground">{d.numero}</b>
+                        )}
+                        {feriado && <span className="sr-only">Feriado: {feriado.nombre}</span>}
+                      </AgendaDia>
+                    );
+                  })}
+                </div>
+
+                {/* Grilla horaria con slots y posicionamiento absoluto */}
+                <div className="grid grid-cols-[56px_repeat(7,1fr)] relative">
+                  {slots.map((slot) => {
+                    if (slot.tipo === "gap") {
+                      return (
+                        <AgendaHueco
+                          key={`gap-${slot.gap.inicio}`}
+                          onClick={() => toggleGap(slot.gap.inicio)}
+                          aria-expanded={false}
+                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                        >
+                          <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                          <span className="s-t-code ml-2 tabular-nums">
+                            + {slot.gap.count} h / sin clases (clic para expandir)
+                          </span>
+                        </AgendaHueco>
+                      );
+                    }
 
                     return (
-                      <div key={`layer-${d.clave}`} className="relative h-full pointer-events-auto">
-                        {/* Línea de "ahora": solo en columna de hoy */}
-                        {esHoy && mostrarLineaAhora && (
-                          <div
-                            className="absolute left-0 right-0 z-20 pointer-events-none"
-                            style={{ top: `${topAhora}px` }}
-                          >
-                            <div className="relative w-full h-0.5 bg-primary">
-                              <div className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-primary" />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Bloques de clases del día */}
-                        {clasesDia.map((c) => {
-                          const { hora, minuto } = parseHoraMinutoLocal(c.inicio);
-                          const topPx = calcularTop(hora, minuto);
-                          const heightPx = ((c.duracion_minutos || 60) / 60) * 72;
-                          const solape = solapesMap?.get(c.id);
+                      <React.Fragment key={`hora-${slot.hora}`}>
+                        <div className="s-agenda__hora h-[72px] border-t border-border pr-2 text-right text-xs text-subtle-foreground tabular-nums">
+                          {`${String(slot.hora).padStart(2, "0")}:00`}
+                        </div>
+                        {diasSemana.map((d) => {
+                          const esHoy = d.clave === hoy;
+                          const esDomingo = d.etiqueta === "DOM";
+                          const sinClases =
+                            clasesSemana.filter((c) => claveDia(c.inicio) === d.clave).length === 0;
 
                           return (
-                            <ClaseBlock
-                              key={c.id}
-                              clase={c}
-                              ocupados={ocupacion(c.id)}
-                              activa={seleccionada?.id === c.id}
-                              ahoraMs={ahoraMs}
-                              solape={solape}
-                              vista="semana"
-                              top={topPx}
-                              height={heightPx}
-                              onSelect={(id) => {
-                                setClaseId(id);
-                                setDia(claveDia(c.inicio));
-                                setSheetDetalleAbierto(true);
-                              }}
-                              onEdit={(clase) => abrirDialogoEditar(clase)}
+                            <div
+                              key={`${d.clave}-${slot.hora}`}
+                              data-hoy={esHoy ? "true" : undefined}
+                              data-inactivo={!esHoy && (esDomingo || sinClases) ? "true" : undefined}
+                              className="s-agenda__celda h-[72px] border-t border-r border-border bg-card last:border-r-0"
                             />
                           );
                         })}
-                      </div>
+                      </React.Fragment>
                     );
                   })}
+
+                  {/* Layer 2: Capa de clases absolutas y línea de ahora */}
+                  <div
+                    className="absolute inset-y-0 left-[56px] right-0 pointer-events-none grid grid-cols-7"
+                    style={{ height: `${totalAlturaGrid}px` }}
+                  >
+                    {diasSemana.map((d) => {
+                      const esHoy = d.clave === hoy;
+                      const clasesDia = clasesSemana.filter((c) => claveDia(c.inicio) === d.clave);
+                      const solapesMap = solapesSemanaPorDia.get(d.clave);
+
+                      return (
+                        <div key={`layer-${d.clave}`} className="relative h-full pointer-events-auto">
+                          {/* Línea de "ahora": solo en columna de hoy */}
+                          {esHoy && mostrarLineaAhora && (
+                            <div
+                              className="absolute left-0 right-0 z-20 pointer-events-none"
+                              style={{ top: `${topAhora}px` }}
+                            >
+                              <div className="relative w-full h-0.5 bg-primary">
+                                <div className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-primary" />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Bloques de clases del día */}
+                          {clasesDia.map((c) => {
+                            const { hora, minuto } = parseHoraMinutoLocal(c.inicio);
+                            const topPx = calcularTop(hora, minuto);
+                            const heightPx = ((c.duracion_minutos || 60) / 60) * 72;
+                            const solape = solapesMap?.get(c.id);
+
+                            return (
+                              <ClaseBlock
+                                key={c.id}
+                                clase={c}
+                                ocupados={ocupacion(c.id)}
+                                activa={seleccionada?.id === c.id}
+                                ahoraMs={ahoraMs}
+                                solape={solape}
+                                vista="semana"
+                                top={topPx}
+                                height={heightPx}
+                                onSelect={(id) => {
+                                  setClaseId(id);
+                                  setDia(claveDia(c.inicio));
+                                  setSheetDetalleAbierto(true);
+                                }}
+                                onEdit={(clase) => abrirDialogoEditar(clase)}
+                              />
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Leyenda informativa de acotamiento dinámico (GOZS-385) */}
-            <div className="border-t border-border px-4 py-2.5 flex items-center justify-between text-xs text-neutral-soft-foreground">
+            <div className="s-t-sec flex items-center justify-between border-t border-border px-4 py-3 text-subtle-foreground">
               <span data-testid="agenda-rango-dinamico-leyenda">
                 {textoLeyenda}
               </span>
             </div>
-          </div>
+          </Card>
 
           {/* Panel de detalle de la clase seleccionada en vista semanal (cuando el Sheet no está desplegado) */}
           {!sheetDetalleAbierto && seleccionada && (
@@ -1395,24 +1452,26 @@ export function ClassAgenda({
           </div>
 
           {feriados[dia] && (
-            <p
-              className="max-w-xl rounded-xl border border-red-500/60 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-600 dark:text-red-400"
+            <Alert
+              role="note"
+              icon={<Calendar className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
+              className="max-w-xl"
               data-testid="feriado-banner"
             >
               Feriado: {feriados[dia].nombre}. Sin clases por defecto; podés agregar una clase manual.
-            </p>
+            </Alert>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)]">
+          <div className="grid items-start gap-6 lg:grid-cols-2">
             {/* Grilla horaria en 1 columna */}
-            <div className="rounded-2xl border border-border/80 bg-card overflow-hidden shadow-xs">
-              <div className="grid grid-cols-[56px_1fr] border-b border-border/80 bg-muted/20">
-                <div className="h-12 border-r border-border/40" aria-hidden="true" />
-                <div className="h-12 p-2 flex items-center justify-between px-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <Card className="s-agenda min-w-0 overflow-hidden">
+              <div className="grid grid-cols-[56px_1fr] border-b border-border bg-muted">
+                <div className="h-12 border-r border-border" aria-hidden="true" />
+                <div className="flex h-12 items-center justify-between px-4">
+                  <span className="s-t-label text-subtle-foreground">
                     {diasSemana.find((d) => d.clave === dia)?.etiqueta} {dia}
                   </span>
-                  <span className="text-xs text-muted-foreground font-semibold">
+                  <span className="s-t-sec text-subtle-foreground tabular-nums">
                     {delDia.length} clases
                   </span>
                 </div>
@@ -1423,43 +1482,28 @@ export function ClassAgenda({
                   {slots.map((slot) => {
                     if (slot.tipo === "gap") {
                       return (
-                        <React.Fragment key={`dia-gap-${slot.gap.inicio}`}>
-                          <div className="h-[36px] border-t border-border/40 pr-1 flex flex-col justify-center text-right">
-                            <button
-                              type="button"
-                              onClick={() => toggleGap(slot.gap.inicio)}
-                              className="text-[10px] font-mono font-bold text-muted-foreground hover:text-foreground leading-tight"
-                              title="Clic para expandir horario"
-                            >
-                              +{slot.gap.count}h
-                              <span className="block text-[8px] font-sans font-normal opacity-75">
-                                sin clases
-                              </span>
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => toggleGap(slot.gap.inicio)}
-                            className="h-[36px] border-t border-b border-dashed border-border bg-[repeating-linear-gradient(135deg,hsl(var(--muted))_0_6px,hsl(var(--card))_6px_12px)] flex items-center justify-center text-xs text-muted-foreground hover:bg-muted/40 transition-colors"
-                            title="Clic para ver horario completo"
-                          >
-                            <span className="font-mono text-[11px] font-semibold tracking-tight text-muted-foreground/90">
-                              + {slot.gap.count} h / sin clases (clic para expandir)
-                            </span>
-                          </button>
-                        </React.Fragment>
+                        <AgendaHueco
+                          key={`dia-gap-${slot.gap.inicio}`}
+                          onClick={() => toggleGap(slot.gap.inicio)}
+                          aria-expanded={false}
+                          className="col-span-full flex h-[36px] [@media(pointer:coarse)]:h-11 items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+                        >
+                          <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                          <span className="s-t-code ml-2 tabular-nums">
+                            + {slot.gap.count} h / sin clases (clic para expandir)
+                          </span>
+                        </AgendaHueco>
                       );
                     }
 
                     return (
                       <React.Fragment key={`dia-hora-${slot.hora}`}>
-                        <div className="h-[72px] border-t border-border/40 pr-2 pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <div className="s-agenda__hora h-[72px] border-t border-border pr-2 text-right text-xs text-subtle-foreground tabular-nums">
                           {`${String(slot.hora).padStart(2, "0")}:00`}
                         </div>
                         <div
-                          className={`h-[72px] border-t border-l border-border/40 ${
-                            dia === hoy ? "bg-primary/5" : "bg-card"
-                          }`}
+                          data-hoy={dia === hoy ? "true" : undefined}
+                          className="s-agenda__celda h-[72px] border-t border-l border-border bg-card"
                         />
                       </React.Fragment>
                     );
@@ -1513,12 +1557,12 @@ export function ClassAgenda({
               </div>
 
               {/* Leyenda informativa de acotamiento dinámico (GOZS-385) */}
-              <div className="border-t border-border px-4 py-2.5 flex items-center justify-between text-xs text-neutral-soft-foreground">
+              <div className="s-t-sec flex items-center justify-between border-t border-border px-4 py-3 text-subtle-foreground">
                 <span data-testid="agenda-dia-rango-dinamico-leyenda">
                   {textoLeyenda}
                 </span>
               </div>
-            </div>
+            </Card>
 
             {/* Panel de detalle/gestión existente a la derecha */}
             {!sheetDetalleAbierto && seleccionada ? (
@@ -1542,249 +1586,220 @@ export function ClassAgenda({
                 }
               )
             ) : !seleccionada ? (
-              <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground flex flex-col items-center justify-center space-y-3">
-                <p>No hay clases programadas para este día.</p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setCrearFecha(dia);
-                    setCrearDuracion(60);
-                    setCrearSinLimite(true);
-                    setCrearCapacidad(null);
-                    setCrearRecurrencia("UNICA");
-                    setCrearDiasSemana([diaIsoDeFecha(dia)]);
-                    setCrearFinModo("semanas");
-                    setCrearSemanas(4);
-                    setCrearFechaFin("");
-                    setCrearErrorLocal(null);
-                    createDialogRef.current?.showModal();
-                  }}
-                >
-                  + Crear clase el {dia}
-                </Button>
-              </div>
+              <EmptyState
+                icon={<Calendar className="s-ic s-ic-24 h-6 w-6" aria-hidden="true" />}
+                title="No hay clases programadas para este día."
+                size="compact"
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setCrearFecha(dia);
+                      setCrearDuracion(60);
+                      setCrearSinLimite(true);
+                      setCrearCapacidad(null);
+                      setCrearRecurrencia("UNICA");
+                      setCrearDiasSemana([diaIsoDeFecha(dia)]);
+                      setCrearFinModo("semanas");
+                      setCrearSemanas(4);
+                      setCrearFechaFin("");
+                      setCrearErrorLocal(null);
+                      createDialogRef.current?.showModal();
+                    }}
+                  >
+                    <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                    Crear clase el {dia}
+                  </Button>
+                }
+              />
             ) : null}
           </div>
         </div>
       )}
 
-      {/* DIÁLOGO: CREAR NUEVA CLASE */}
+      {/* DIÁLOGO: CREAR NUEVA CLASE (K9 medio sobre <dialog> nativo, K0 c) */}
       <dialog
         ref={createDialogRef}
-        className="m-auto w-[min(92vw,30rem)] max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60"
+        className="s-dialogo s-dialogo--completa m-auto w-full max-w-lg bg-card text-foreground"
         aria-labelledby="crear-clase-titulo"
         data-testid="create-class-dialog"
       >
-        <form onSubmit={handleCrearClase} className="space-y-4">
-          <h2 id="crear-clase-titulo" className="text-lg font-black">
-            Crear nueva clase
-          </h2>
-
-          {crearErrorLocal && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300"
-              data-testid="create-class-error"
-            >
-              {crearErrorLocal}
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label htmlFor="crear-actividad" className="text-xs font-bold text-muted-foreground">
-              Actividad
-            </label>
-            <select
-              id="crear-actividad"
-              value={crearActividad}
-              onChange={(e) => setCrearActividad(e.target.value as ActividadClase)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-              data-testid="create-class-activity"
-            >
-              <option value="FUNCIONAL">Funcional</option>
-              <option value="BOXEO">Boxeo</option>
-            </select>
+        <form onSubmit={handleCrearClase} className="contents">
+          <div className="s-dialogo__cab">
+            <h2 id="crear-clase-titulo" className="s-dialogo__titulo s-t-title m-0">
+              Crear nueva clase
+            </h2>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label htmlFor="crear-fecha" className="text-xs font-bold text-muted-foreground">
-                {crearRecurrencia === "SEMANAL" ? "Fecha de inicio" : "Fecha"}
-              </label>
-              <input
-                id="crear-fecha"
-                type="date"
-                value={crearFecha}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCrearFecha(val);
-                  if (crearRecurrencia === "SEMANAL" && crearDiasSemana.length === 0) {
-                    setCrearDiasSemana([diaIsoDeFecha(val)]);
-                  }
-                }}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                data-testid="create-class-date"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="crear-hora" className="text-xs font-bold text-muted-foreground">
-                Hora de inicio
-              </label>
-              <input
-                id="crear-hora"
-                type="time"
-                value={crearHora}
-                onChange={(e) => setCrearHora(e.target.value)}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                data-testid="create-class-time"
-                required
-              />
-            </div>
-          </div>
-
-          {/* Repetición estilo Google Calendar */}
-          <div className="space-y-2 rounded-xl border border-border/80 bg-muted/20 p-3">
-            <label htmlFor="crear-recurrencia" className="block text-xs font-bold text-muted-foreground">
-              Repetición
-            </label>
-            <select
-              id="crear-recurrencia"
-              value={crearRecurrencia}
-              onChange={(e) => {
-                const next = e.target.value as "UNICA" | "SEMANAL";
-                setCrearRecurrencia(next);
-                if (next === "SEMANAL" && crearDiasSemana.length === 0) {
-                  setCrearDiasSemana([diaIsoDeFecha(crearFecha)]);
-                }
-              }}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-              data-testid="create-class-recurrence"
-            >
-              <option value="UNICA">No se repite (única)</option>
-              <option value="SEMANAL">Semanalmente</option>
-            </select>
-
-            {crearRecurrencia === "SEMANAL" && (
-              <div className="space-y-3 pt-1" data-testid="create-recurrence-options">
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-muted-foreground">
-                    Se repite los días
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DIAS_RECURRENCIA.map((d) => {
-                      const activo = crearDiasSemana.includes(d.iso);
-                      return (
-                        <button
-                          key={d.iso}
-                          type="button"
-                          aria-pressed={activo}
-                          onClick={() => {
-                            setCrearDiasSemana((prev) => {
-                              if (prev.includes(d.iso)) {
-                                return prev.length > 1 ? prev.filter((x) => x !== d.iso) : prev;
-                              }
-                              return [...prev, d.iso].sort((a, b) => a - b);
-                            });
-                          }}
-                          data-testid={`create-recurrence-day-${d.iso}`}
-                          className={`min-h-9 min-w-9 rounded-lg border px-2 text-xs font-bold transition-colors cursor-pointer ${
-                            activo
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-muted-foreground hover:bg-muted"
-                          }`}
-                        >
-                          {d.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 items-end">
-                  <div className="space-y-1">
-                    <label htmlFor="crear-fin-modo" className="text-xs font-semibold text-muted-foreground">
-                      Finaliza
-                    </label>
-                    <select
-                      id="crear-fin-modo"
-                      value={crearFinModo}
-                      onChange={(e) => setCrearFinModo(e.target.value as "semanas" | "fecha")}
-                      className="w-full rounded-xl border border-border bg-background px-2.5 py-2 text-xs font-semibold"
-                      data-testid="create-recurrence-end-mode"
-                    >
-                      <option value="semanas">Cantidad de semanas</option>
-                      <option value="fecha">En fecha</option>
-                    </select>
-                  </div>
-
-                  {crearFinModo === "semanas" ? (
-                    <div className="space-y-1">
-                      <label htmlFor="crear-semanas" className="text-xs font-semibold text-muted-foreground">
-                        Semanas (máx. 12)
-                      </label>
-                      <input
-                        id="crear-semanas"
-                        type="number"
-                        min={1}
-                        max={12}
-                        value={crearSemanas}
-                        onChange={(e) =>
-                          setCrearSemanas(Math.max(1, Math.min(12, Number(e.target.value) || 1)))
-                        }
-                        className="w-full rounded-xl border border-border bg-background px-3 py-1.5 text-sm font-semibold"
-                        data-testid="create-recurrence-weeks"
-                        required
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <label htmlFor="crear-fecha-fin" className="text-xs font-semibold text-muted-foreground">
-                        Fecha de fin
-                      </label>
-                      <input
-                        id="crear-fecha-fin"
-                        type="date"
-                        min={crearFecha}
-                        value={crearFechaFin}
-                        onChange={(e) => setCrearFechaFin(e.target.value)}
-                        className="w-full rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
-                        data-testid="create-recurrence-end-date"
-                        required
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
+          <div className="s-dialogo__cuerpo space-y-4">
+            {crearErrorLocal && (
+              <Alert
+                variant="destructive"
+                icon={<AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
+                data-testid="create-class-error"
+              >
+                {crearErrorLocal}
+              </Alert>
             )}
-          </div>
 
-          <div className="space-y-1">
-            <label htmlFor="crear-duracion" className="text-xs font-bold text-muted-foreground">
-              Duración
-            </label>
-            <select
-              id="crear-duracion"
-              value={crearDuracion}
-              onChange={(e) => setCrearDuracion(Number(e.target.value))}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-              data-testid="create-class-duration"
-            >
-              <option value={45}>45 minutos</option>
-              <option value={60}>60 minutos (estándar)</option>
-              <option value={90}>90 minutos</option>
-            </select>
-          </div>
+            <Field label="Actividad">
+              <Select
+                id="crear-actividad"
+                value={crearActividad}
+                onChange={(e) => setCrearActividad(e.target.value as ActividadClase)}
+                data-testid="create-class-activity"
+              >
+                <option value="FUNCIONAL">Funcional</option>
+                <option value="BOXEO">Boxeo</option>
+              </Select>
+            </Field>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label htmlFor="crear-capacidad" className="text-xs font-bold text-muted-foreground">
-                Cupo flexible
-              </label>
-              <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
+            <div className="s-form s-form--2">
+              <Field label={crearRecurrencia === "SEMANAL" ? "Fecha de inicio" : "Fecha"}>
+                <Input
+                  id="crear-fecha"
+                  type="date"
+                  value={crearFecha}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCrearFecha(val);
+                    if (crearRecurrencia === "SEMANAL" && crearDiasSemana.length === 0) {
+                      setCrearDiasSemana([diaIsoDeFecha(val)]);
+                    }
+                  }}
+                  data-testid="create-class-date"
+                  required
+                />
+              </Field>
+              <Field label="Hora de inicio">
+                <Input
+                  id="crear-hora"
+                  type="time"
+                  value={crearHora}
+                  onChange={(e) => setCrearHora(e.target.value)}
+                  data-testid="create-class-time"
+                  required
+                />
+              </Field>
+            </div>
+
+            {/* Repetición estilo Google Calendar */}
+            <div className="s-bloque--borde space-y-3 rounded-lg border border-border p-4">
+              <Field label="Repetición">
+                <Select
+                  id="crear-recurrencia"
+                  value={crearRecurrencia}
+                  onChange={(e) => {
+                    const next = e.target.value as "UNICA" | "SEMANAL";
+                    setCrearRecurrencia(next);
+                    if (next === "SEMANAL" && crearDiasSemana.length === 0) {
+                      setCrearDiasSemana([diaIsoDeFecha(crearFecha)]);
+                    }
+                  }}
+                  data-testid="create-class-recurrence"
+                >
+                  <option value="UNICA">No se repite (única)</option>
+                  <option value="SEMANAL">Semanalmente</option>
+                </Select>
+              </Field>
+
+              {crearRecurrencia === "SEMANAL" && (
+                <div className="space-y-3" data-testid="create-recurrence-options">
+                  <div role="group" aria-labelledby="crear-dias-rotulo" className="s-field">
+                    <span id="crear-dias-rotulo" className="s-field__rotulo">
+                      Se repite los días
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {DIAS_RECURRENCIA.map((d) => {
+                        const activo = crearDiasSemana.includes(d.iso);
+                        return (
+                          <ChipButton
+                            key={d.iso}
+                            pressed={activo}
+                            onClick={() => {
+                              setCrearDiasSemana((prev) => {
+                                if (prev.includes(d.iso)) {
+                                  return prev.length > 1 ? prev.filter((x) => x !== d.iso) : prev;
+                                }
+                                return [...prev, d.iso].sort((a, b) => a - b);
+                              });
+                            }}
+                            data-testid={`create-recurrence-day-${d.iso}`}
+                          >
+                            {d.label}
+                          </ChipButton>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="s-form s-form--2 items-end">
+                    <Field label="Finaliza">
+                      <Select
+                        id="crear-fin-modo"
+                        value={crearFinModo}
+                        onChange={(e) => setCrearFinModo(e.target.value as "semanas" | "fecha")}
+                        data-testid="create-recurrence-end-mode"
+                      >
+                        <option value="semanas">Cantidad de semanas</option>
+                        <option value="fecha">En fecha</option>
+                      </Select>
+                    </Field>
+
+                    {crearFinModo === "semanas" ? (
+                      <Field label="Semanas (máx. 12)">
+                        <Input
+                          id="crear-semanas"
+                          type="number"
+                          variant="numeric"
+                          min={1}
+                          max={12}
+                          value={crearSemanas}
+                          onChange={(e) =>
+                            setCrearSemanas(Math.max(1, Math.min(12, Number(e.target.value) || 1)))
+                          }
+                          data-testid="create-recurrence-weeks"
+                          required
+                        />
+                      </Field>
+                    ) : (
+                      <Field label="Fecha de fin">
+                        <Input
+                          id="crear-fecha-fin"
+                          type="date"
+                          min={crearFecha}
+                          value={crearFechaFin}
+                          onChange={(e) => setCrearFechaFin(e.target.value)}
+                          data-testid="create-recurrence-end-date"
+                          required
+                        />
+                      </Field>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Field label="Duración">
+              <Select
+                id="crear-duracion"
+                value={crearDuracion}
+                onChange={(e) => setCrearDuracion(Number(e.target.value))}
+                data-testid="create-class-duration"
+              >
+                <option value={45}>45 minutos</option>
+                <option value={60}>60 minutos (estándar)</option>
+                <option value={90}>90 minutos</option>
+              </Select>
+            </Field>
+
+            <Field
+              label="Cupo flexible"
+              htmlFor="crear-capacidad"
+              labelAccessory={
+                <Checkbox
+                  label="Sin límite"
                   checked={crearSinLimite}
                   onChange={(e) => {
                     const sinLimite = e.target.checked;
@@ -1793,28 +1808,29 @@ export function ClassAgenda({
                       setCrearCapacidad(6);
                     }
                   }}
-                  className="rounded"
                   data-testid="create-class-unlimited-checkbox"
                 />
-                Sin límite
-              </label>
-            </div>
-            {!crearSinLimite && (
-              <input
-                id="crear-capacidad"
-                type="number"
-                min="1"
-                max="50"
-                value={crearCapacidad ?? 6}
-                onChange={(e) => setCrearCapacidad(Number(e.target.value))}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                data-testid="create-class-capacity"
-                required
-              />
-            )}
+              }
+            >
+              {(control) =>
+                !crearSinLimite ? (
+                  <Input
+                    {...control}
+                    type="number"
+                    variant="numeric"
+                    min="1"
+                    max="50"
+                    value={crearCapacidad ?? 6}
+                    onChange={(e) => setCrearCapacidad(Number(e.target.value))}
+                    data-testid="create-class-capacity"
+                    required
+                  />
+                ) : null
+              }
+            </Field>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="s-dialogo__pie flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -1822,7 +1838,7 @@ export function ClassAgenda({
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={creandoClase} data-testid="create-class-submit">
+            <Button type="submit" loading={creandoClase} data-testid="create-class-submit">
               {creandoClase
                 ? "Guardando..."
                 : crearRecurrencia === "SEMANAL"
@@ -1833,23 +1849,22 @@ export function ClassAgenda({
         </form>
       </dialog>
 
-      {/* DIÁLOGO: ANOTAR ALUMNO */}
+      {/* DIÁLOGO: ANOTAR ALUMNO (K9 chico sobre <dialog> nativo, K0 c) */}
       <dialog
         ref={enrollDialogRef}
-        className="m-auto w-[min(92vw,28rem)] max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60"
+        className="s-dialogo s-dialogo--chico s-dialogo--completa m-auto w-full max-w-md bg-card text-foreground"
         aria-labelledby="anotar-alumno-titulo"
         data-testid="enroll-student-dialog"
       >
-        <div className="space-y-4">
-          <h2 id="anotar-alumno-titulo" className="text-lg font-black">
+        <div className="s-dialogo__cab">
+          <h2 id="anotar-alumno-titulo" className="s-dialogo__titulo s-t-title m-0">
             Anotar alumno en la clase
           </h2>
+        </div>
 
-          <div className="space-y-1">
-            <label htmlFor="seleccionar-alumno" className="text-xs font-bold text-muted-foreground">
-              Seleccionar alumno
-            </label>
-            <select
+        <div className="s-dialogo__cuerpo space-y-4">
+          <Field label="Seleccionar alumno">
+            <Select
               id="seleccionar-alumno"
               value={alumnoSeleccionado}
               onChange={(e) => {
@@ -1875,7 +1890,6 @@ export function ClassAgenda({
                   setRequiereConfirmacion(false);
                 }
               }}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
               data-testid="enroll-student-select"
             >
               {listaAlumnos.map((a) => (
@@ -1883,46 +1897,48 @@ export function ClassAgenda({
                   {a.nombre_completo}
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
 
           {advertenciaAnotacion && (
-            <div
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300 space-y-1"
+            <Alert
+              role="status"
+              variant="warning"
+              icon={<AlertTriangle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
               data-testid="enroll-warning-banner"
             >
-              <p className="font-bold">Advertencia de suscripción / cupo:</p>
-              <p>{advertenciaAnotacion}</p>
-            </div>
+              <AlertTitle>Advertencia de suscripción / cupo:</AlertTitle>
+              <AlertDescription>{advertenciaAnotacion}</AlertDescription>
+            </Alert>
           )}
+        </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+        <div className="s-dialogo__pie flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => enrollDialogRef.current?.close()}
+          >
+            Cancelar
+          </Button>
+          {requiereConfirmacion ? (
             <Button
               type="button"
-              variant="outline"
-              onClick={() => enrollDialogRef.current?.close()}
+              variant="destructive"
+              onClick={() => void handleVerificarAnotar(true)}
+              data-testid="confirm-enroll-student-btn"
             >
-              Cancelar
+              Forzar anotación
             </Button>
-            {requiereConfirmacion ? (
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={() => void handleVerificarAnotar(true)}
-                data-testid="confirm-enroll-student-btn"
-              >
-                Forzar anotación
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                onClick={() => void handleVerificarAnotar(false)}
-                data-testid="confirm-enroll-student-btn"
-              >
-                Confirmar
-              </Button>
-            )}
-          </div>
+          ) : (
+            <Button
+              type="button"
+              onClick={() => void handleVerificarAnotar(false)}
+              data-testid="confirm-enroll-student-btn"
+            >
+              Confirmar
+            </Button>
+          )}
         </div>
       </dialog>
 
@@ -1930,17 +1946,16 @@ export function ClassAgenda({
       <Sheet open={sheetDetalleAbierto} onOpenChange={setSheetDetalleAbierto}>
         <SheetContent
           side="right"
-          className="w-full sm:max-w-lg overflow-y-auto"
           data-testid="class-detail-sheet"
           aria-labelledby="sheet-detalle-clase-titulo"
         >
           {seleccionada && (
             <div className="space-y-4">
-              <SheetHeader className="pb-2 border-b border-border/60">
-                <SheetTitle id="sheet-detalle-clase-titulo" className="text-lg font-black text-foreground">
+              <SheetHeader>
+                <SheetTitle id="sheet-detalle-clase-titulo" className="s-t-title">
                   Detalle de sesión · {NOMBRE_ACTIVIDAD[seleccionada.actividad]} ({horaLocal(seleccionada.inicio)})
                 </SheetTitle>
-                <SheetDescription className="text-xs text-muted-foreground">
+                <SheetDescription>
                   Entrenador a cargo:{" "}
                   {(profesoresPorClase[seleccionada.id]?.length ?? 0) > 0
                     ? (profesoresPorClase[seleccionada.id] ?? [])
@@ -1968,6 +1983,7 @@ export function ClassAgenda({
                   onGuardarNota: handleGuardarNota,
                   guardandoNota,
                   isLiveMode: isLiveModeProp || studioLiveDatabase,
+                  plano: true,
                   entrenadorNombre: (profesoresPorClase[seleccionada.id]?.length ?? 0) > 0
                     ? (profesoresPorClase[seleccionada.id] ?? [])
                         .map((p) => p.nombre_completo || "Entrenador asignado")
@@ -2017,16 +2033,13 @@ export function ClassAgenda({
                   };
 
                   return (
-                    <div
-                      className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3"
-                      data-testid="cancel-whatsapp-panel"
-                    >
+                    <div className="s-bloque space-y-3 rounded-lg bg-muted p-3" data-testid="cancel-whatsapp-panel">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h3 className="m-0 text-sm font-bold text-foreground">
+                          <h3 className="s-t-strong m-0 text-foreground">
                             Avisar por WhatsApp ($0/mes)
                           </h3>
-                          <p className="m-0 text-xs text-muted-foreground">
+                          <p className="s-t-sec m-0 text-muted-foreground">
                             {alumnosAfectados.length}{" "}
                             {alumnosAfectados.length === 1
                               ? "alumno afectado"
@@ -2040,20 +2053,25 @@ export function ClassAgenda({
                           size="sm"
                           onClick={handleCopiarAviso}
                           data-testid="copy-cancel-notice-btn"
-                          className="min-h-9 shrink-0 text-xs font-semibold"
+                          className="shrink-0"
                         >
+                          {avisoCopiado ? (
+                            <Check className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Copy className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                          )}
                           {avisoCopiado ? "¡Aviso copiado!" : "Copiar aviso"}
                         </Button>
                       </div>
 
                       <p
-                        className="rounded-lg border border-border bg-background/80 p-2.5 text-xs text-muted-foreground"
+                        className="s-t-sec m-0 rounded-lg border border-border bg-card p-3 text-muted-foreground"
                         data-testid="cancel-notice-preview"
                       >
                         {mensajeAviso}
                       </p>
 
-                      <ul className="divide-y divide-border/60" aria-label="Alumnos afectados por cancelación">
+                      <ul className="divide-y divide-border" aria-label="Alumnos afectados por cancelación">
                         {alumnosAfectados.map((al) => {
                           const waUrl = buildWhatsAppCancelacionUrl({
                             telefono: al.telefono,
@@ -2066,10 +2084,10 @@ export function ClassAgenda({
                               data-testid={`cancel-affected-row-${al.id}`}
                             >
                               <div className="min-w-0">
-                                <span className="block truncate text-xs font-semibold text-foreground">
+                                <span className="s-t-strong block truncate text-foreground">
                                   {al.nombre}
                                 </span>
-                                <span className="block text-[11px] text-muted-foreground">
+                                <span className="s-t-sec block text-subtle-foreground">
                                   {al.telefono || "Sin teléfono (abrir WhatsApp para elegir contacto)"}
                                 </span>
                               </div>
@@ -2078,8 +2096,9 @@ export function ClassAgenda({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 data-testid={`whatsapp-cancel-btn-${al.id}`}
-                                className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white transition-colors hover:bg-emerald-700"
+                                className="s-btn s-btn--contorno s-btn--sm inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-full border border-input px-3 text-xs font-semibold text-foreground"
                               >
+                                <WhatsApp className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                                 WhatsApp
                               </a>
                             </li>
@@ -2099,49 +2118,51 @@ export function ClassAgenda({
         <DialogContent
           forceMount
           ref={cancelDialogRef}
-          className="w-[min(92vw,28rem)]"
+          layout="sections"
+          size="sm"
+          fullOnMobile
           aria-labelledby="cancelar-clase-titulo"
           data-testid="cancel-class-dialog"
         >
-          <div className="space-y-4">
-            <DialogHeader>
-              <DialogTitle id="cancelar-clase-titulo" className="text-lg font-black">
-                {inscriptosClase.length === 0 ? "Eliminar clase" : "Cancelar clase"}
-              </DialogTitle>
-              <DialogDescription className="text-sm text-muted-foreground">
-                {inscriptosClase.length === 0
-                  ? "Esta clase no tiene alumnos inscriptos. Se eliminará de la agenda sin enviar mensajes."
-                  : "Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat."}
-              </DialogDescription>
-            </DialogHeader>
+          <DialogHeader>
+            <DialogTitle id="cancelar-clase-titulo">
+              {inscriptosClase.length === 0 ? "Eliminar clase" : "Cancelar clase"}
+            </DialogTitle>
+            <DialogDescription>
+              {inscriptosClase.length === 0
+                ? "Esta clase no tiene alumnos inscriptos. Se eliminará de la agenda sin enviar mensajes."
+                : "Al cancelar, se anularán las reservas de todos los alumnos anotados y se les notificará por chat."}
+            </DialogDescription>
+          </DialogHeader>
 
+          <DialogBody>
             {inscriptosClase.length > 0 && (
-              <div
-                className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-300"
+              <Alert
+                variant="warning"
+                icon={<AlertTriangle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
                 data-testid="cancel-affected-athletes-warning"
-                role="alert"
               >
                 Atención: {inscriptosClase.length}{" "}
                 {inscriptosClase.length === 1
                   ? "atleta inscripto se verá afectado"
                   : "atletas inscriptos se verán afectados"}{" "}
                 y recibirán aviso de cancelación.
-              </div>
+              </Alert>
             )}
 
-            <div className="space-y-1">
-              <label htmlFor="motivo-cancelacion" className="text-xs font-bold text-muted-foreground">
-                {inscriptosClase.length === 0
+            <Field
+              label={
+                inscriptosClase.length === 0
                   ? "Motivo o nota (opcional)"
-                  : `Motivo de la cancelación (mínimo ${MOTIVO_MINIMO} caracteres)`}
-              </label>
-              <textarea
+                  : `Motivo de la cancelación (mínimo ${MOTIVO_MINIMO} caracteres)`
+              }
+            >
+              <Textarea
                 id="motivo-cancelacion"
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
                 minLength={MOTIVO_MINIMO}
                 rows={3}
-                className="w-full rounded-xl border border-border bg-background p-3 text-sm focus:border-primary focus:outline-hidden"
                 placeholder={
                   inscriptosClase.length === 0
                     ? "Opcional: motivo o nota..."
@@ -2149,55 +2170,44 @@ export function ClassAgenda({
                 }
                 data-testid="cancel-class-reason"
               />
-            </div>
+            </Field>
 
             {inscriptosClase.length > 0 && (
-              <label
-                htmlFor="pushear-aviso-inicio"
-                className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/30 p-3 text-xs cursor-pointer"
-                data-testid="cancel-push-home-label"
-              >
-                <input
-                  id="pushear-aviso-inicio"
+              <div data-testid="cancel-push-home-label">
+                <OptionCard
                   type="checkbox"
+                  id="pushear-aviso-inicio"
                   checked={pushearAvisoInicio}
                   onChange={(e) => setPushearAvisoInicio(e.target.checked)}
-                  className="mt-0.5 size-4 rounded border-input accent-primary cursor-pointer"
+                  title="Pushear aviso al inicio de la app"
+                  description="Muestra la tarjeta de aviso destacada apenas el alumno abra GOZSter."
                   data-testid="cancel-push-home-checkbox"
                 />
-                <span className="space-y-0.5">
-                  <span className="block font-semibold text-foreground">
-                    Pushear aviso al inicio de la app
-                  </span>
-                  <span className="block text-muted-foreground">
-                    Muestra la tarjeta de aviso destacada apenas el alumno abra GOZSter.
-                  </span>
-                </span>
-              </label>
+              </div>
             )}
+          </DialogBody>
 
-            <DialogFooter className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setCancelDialogAbierto(false);
-                  cancelDialogRef.current?.close();
-                }}
-              >
-                Volver
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={inscriptosClase.length > 0 && motivo.trim().length < MOTIVO_MINIMO}
-                onClick={() => void confirmarCancelacion()}
-                data-testid="confirm-cancel-class-btn"
-              >
-                {inscriptosClase.length === 0 ? "Confirmar eliminación" : "Confirmar cancelación"}
-              </Button>
-            </DialogFooter>
-          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCancelDialogAbierto(false);
+                cancelDialogRef.current?.close();
+              }}
+            >
+              Volver
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={inscriptosClase.length > 0 && motivo.trim().length < MOTIVO_MINIMO}
+              onClick={() => void confirmarCancelacion()}
+              data-testid="confirm-cancel-class-btn"
+            >
+              {inscriptosClase.length === 0 ? "Confirmar eliminación" : "Confirmar cancelación"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -2205,103 +2215,87 @@ export function ClassAgenda({
       <Dialog open={editDialogAbierto} onOpenChange={setEditDialogAbierto}>
         <DialogContent
           forceMount
-          className="w-[min(92vw,28rem)] max-h-[90vh] overflow-y-auto p-6 bg-card border border-border rounded-2xl text-foreground"
+          layout="sections"
+          fullOnMobile
           data-testid="edit-class-dialog"
           aria-labelledby="editar-clase-titulo"
           aria-describedby="editar-clase-descripcion"
         >
-          <form onSubmit={handleGuardarEdicion} className="space-y-4">
+          <form onSubmit={handleGuardarEdicion} className="contents">
             <DialogHeader>
-              <DialogTitle id="editar-clase-titulo" className="text-lg font-black">
+              <DialogTitle id="editar-clase-titulo">
                 Editar clase
               </DialogTitle>
-              <DialogDescription id="editar-clase-descripcion" className="text-sm text-muted-foreground">
+              <DialogDescription id="editar-clase-descripcion">
                 Modificá la actividad, fecha, horario, duración y cupo de la clase.
               </DialogDescription>
             </DialogHeader>
 
-            {editarErrorLocal && (
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-medium text-rose-700 dark:text-rose-300"
-                data-testid="edit-class-error"
-              >
-                {editarErrorLocal}
+            <DialogBody>
+              {editarErrorLocal && (
+                <Alert
+                  variant="destructive"
+                  icon={<AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
+                  data-testid="edit-class-error"
+                >
+                  {editarErrorLocal}
+                </Alert>
+              )}
+
+              <Field label="Actividad">
+                <Select
+                  id="edit-actividad"
+                  value={editActividad}
+                  onChange={(e) => setEditActividad(e.target.value as ActividadClase)}
+                  data-testid="edit-class-activity"
+                >
+                  <option value="FUNCIONAL">Funcional</option>
+                  <option value="BOXEO">Boxeo</option>
+                </Select>
+              </Field>
+
+              <div className="s-form s-form--2">
+                <Field label="Fecha">
+                  <Input
+                    id="edit-fecha"
+                    type="date"
+                    value={editFecha}
+                    onChange={(e) => setEditFecha(e.target.value)}
+                    data-testid="edit-class-date"
+                    required
+                  />
+                </Field>
+                <Field label="Hora de inicio">
+                  <Input
+                    id="edit-hora"
+                    type="time"
+                    value={editHora}
+                    onChange={(e) => setEditHora(e.target.value)}
+                    data-testid="edit-class-time"
+                    required
+                  />
+                </Field>
               </div>
-            )}
 
-            <div className="space-y-1">
-              <label htmlFor="edit-actividad" className="text-xs font-bold text-muted-foreground">
-                Actividad
-              </label>
-              <select
-                id="edit-actividad"
-                value={editActividad}
-                onChange={(e) => setEditActividad(e.target.value as ActividadClase)}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                data-testid="edit-class-activity"
-              >
-                <option value="FUNCIONAL">Funcional</option>
-                <option value="BOXEO">Boxeo</option>
-              </select>
-            </div>
+              <Field label="Duración">
+                <Select
+                  id="edit-duracion"
+                  value={editDuracion}
+                  onChange={(e) => setEditDuracion(Number(e.target.value))}
+                  data-testid="edit-class-duration"
+                >
+                  <option value={45}>45 minutos</option>
+                  <option value={60}>60 minutos (estándar)</option>
+                  <option value={90}>90 minutos</option>
+                </Select>
+              </Field>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label htmlFor="edit-fecha" className="text-xs font-bold text-muted-foreground">
-                  Fecha
-                </label>
-                <input
-                  id="edit-fecha"
-                  type="date"
-                  value={editFecha}
-                  onChange={(e) => setEditFecha(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                  data-testid="edit-class-date"
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="edit-hora" className="text-xs font-bold text-muted-foreground">
-                  Hora de inicio
-                </label>
-                <input
-                  id="edit-hora"
-                  type="time"
-                  value={editHora}
-                  onChange={(e) => setEditHora(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                  data-testid="edit-class-time"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="edit-duracion" className="text-xs font-bold text-muted-foreground">
-                Duración
-              </label>
-              <select
-                id="edit-duracion"
-                value={editDuracion}
-                onChange={(e) => setEditDuracion(Number(e.target.value))}
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                data-testid="edit-class-duration"
-              >
-                <option value={45}>45 minutos</option>
-                <option value={60}>60 minutos (estándar)</option>
-                <option value={90}>90 minutos</option>
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor="edit-capacidad" className="text-xs font-bold text-muted-foreground">
-                  Cupo flexible
-                </label>
-                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
+              <Field
+                label="Cupo flexible"
+                htmlFor="edit-capacidad"
+                labelAccessory={
+                  <Checkbox
+                    label="Sin límite"
                     checked={editSinLimite}
                     onChange={(e) => {
                       const sinLimite = e.target.checked;
@@ -2310,28 +2304,29 @@ export function ClassAgenda({
                         setEditCapacidad(6);
                       }
                     }}
-                    className="rounded"
                     data-testid="edit-class-unlimited-checkbox"
                   />
-                  Sin límite
-                </label>
-              </div>
-              {!editSinLimite && (
-                <input
-                  id="edit-capacidad"
-                  type="number"
-                  min="1"
-                  max="50"
-                  value={editCapacidad ?? 6}
-                  onChange={(e) => setEditCapacidad(Number(e.target.value))}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-semibold"
-                  data-testid="edit-class-capacity"
-                  required
-                />
-              )}
-            </div>
+                }
+              >
+                {(control) =>
+                  !editSinLimite ? (
+                    <Input
+                      {...control}
+                      type="number"
+                      variant="numeric"
+                      min="1"
+                      max="50"
+                      value={editCapacidad ?? 6}
+                      onChange={(e) => setEditCapacidad(Number(e.target.value))}
+                      data-testid="edit-class-capacity"
+                      required
+                    />
+                  ) : null
+                }
+              </Field>
+            </DialogBody>
 
-            <DialogFooter className="flex justify-end gap-2 pt-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -2340,7 +2335,7 @@ export function ClassAgenda({
               >
                 Cancelar
               </Button>
-              <Button type="submit" disabled={guardandoEdicion} data-testid="edit-class-submit">
+              <Button type="submit" loading={guardandoEdicion} data-testid="edit-class-submit">
                 {guardandoEdicion ? "Guardando..." : "Listo · Guardar cambios"}
               </Button>
             </DialogFooter>
@@ -2359,6 +2354,8 @@ interface DetalleClaseExtras {
   guardandoNota?: boolean;
   entrenadorNombre?: string;
   isLiveMode?: boolean;
+  /** Dentro de la hoja lateral el detalle va sin marco propio (K4 plana). */
+  plano?: boolean;
 }
 
 // Subcomponente: Panel de detalle y gestión de clase seleccionada
@@ -2393,30 +2390,29 @@ function renderDetalleClase(
   const notaModificada = notaDraft.trim() !== notaActual.trim();
 
   return (
-    <div
-      className="rounded-xl border border-border bg-card p-4 space-y-4"
+    <Card
+      variant={extras?.plano ? "flat" : "default"}
+      className="space-y-4 p-4"
       data-testid="class-detail"
     >
       {/* Encabezado (objetivo Agenda.html): "Funcional · 18:00", fecha, duración y cupo */}
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="m-0 text-lg font-semibold text-foreground">
+          <h2 className="s-t-bs m-0 text-foreground">
             {NOMBRE_ACTIVIDAD[seleccionada.actividad]} · {horaLocal(seleccionada.inicio)}
           </h2>
-          {enCurso && (
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">Ahora</span>
-          )}
+          {enCurso && <Chip variant="outline">Ahora</Chip>}
           {cupoLleno && (
             <Badge variant="warning" data-testid="class-full-badge">
               Cupo lleno
             </Badge>
           )}
         </div>
-        <p className="m-0 text-[13px] text-neutral-soft-foreground">
+        <p className="s-t-body m-0 text-muted-foreground">
           {new Date(seleccionada.inicio).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })} · {seleccionada.duracion_minutos} min ·{" "}
           {capacidad !== null ? `${ocupadosCount} de ${capacidad} cupos` : "cupo libre"}
         </p>
-        <p className="m-0 text-[13px] text-neutral-soft-foreground" data-testid="class-detail-coach">
+        <p className="s-t-body m-0 text-muted-foreground" data-testid="class-detail-coach">
           Entrenador a cargo: {extras?.entrenadorNombre ?? "Sin asignar"}
         </p>
       </div>
@@ -2425,28 +2421,34 @@ function renderDetalleClase(
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="default"
-            size="sm"
             onClick={abrirAnotarAlumno}
             disabled={cupoLleno}
-            title={cupoLleno ? "Cupo lleno: no se admiten nuevas inscripciones" : undefined}
+            aria-describedby={cupoLleno ? "class-full-badge-hint" : undefined}
             data-testid="enroll-student-dialog-btn"
-            className="h-9 px-3.5 text-sm font-medium"
           >
+            <UserPlus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Anotar alumno
           </Button>
+          {cupoLleno && (
+            <span id="class-full-badge-hint" className="sr-only">
+              Cupo lleno: no se admiten nuevas inscripciones
+            </span>
+          )}
           <Button
             variant="outline"
-            size="sm"
             onClick={() => abrirDialogoEditar?.(seleccionada)}
             data-testid="edit-class-dialog-btn"
-            className="h-9 px-3.5 text-sm font-medium"
           >
+            <Pencil className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Editar clase
           </Button>
-          <Link href={`/studio/ranking-funcional?claseId=${seleccionada.id}`}>
-            <Button variant="outline" size="sm" data-testid="class-ranking-btn" className="h-9 px-3.5 text-sm font-medium">
-              Cargar récords
-            </Button>
+          <Link
+            href={`/studio/ranking-funcional?claseId=${seleccionada.id}`}
+            data-testid="class-ranking-btn"
+            className="s-btn s-btn--contorno inline-flex h-9 items-center justify-center gap-2 rounded-full border border-input px-4 text-sm font-medium text-foreground"
+          >
+            <Trophy className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+            Cargar récords
           </Link>
         </div>
       )}
@@ -2456,14 +2458,14 @@ function renderDetalleClase(
         className={capacidad !== null ? "space-y-2" : "sr-only"}
         data-testid="class-capacity-bar"
       >
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-foreground">
+        <div className="s-t-sec flex items-center justify-between gap-2">
+          <span className="text-foreground tabular-nums">
             Ocupación:{" "}
             {capacidad !== null
               ? `${ocupadosCount} / ${capacidad} cupos ocupados`
               : `${ocupadosCount} inscriptos`}
           </span>
-          <span className="font-semibold text-muted-foreground">
+          <span className="text-muted-foreground tabular-nums">
             {capacidad !== null
               ? cupoLleno
                 ? "0 disponibles · Cupo lleno"
@@ -2472,41 +2474,34 @@ function renderDetalleClase(
           </span>
         </div>
         {capacidad !== null && (
-          <div
-            className="h-2 w-full rounded-full bg-secondary overflow-hidden"
-            role="progressbar"
-            aria-valuenow={ocupadosCount}
-            aria-valuemin={0}
-            aria-valuemax={capacidad}
+          <Progress
+            value={ocupadosCount}
+            max={capacidad}
+            tone={cupoLleno ? "warning" : "default"}
+            valueText={`${porcentajeOcupacion} %`}
             aria-label="Cupos ocupados de la clase"
-          >
-            <div
-              className={`h-full rounded-full transition-all ${
-                cupoLleno ? "bg-amber-500" : "bg-primary"
-              }`}
-              style={{ width: `${porcentajeOcupacion}%` }}
-            />
-          </div>
+          />
         )}
       </div>
 
       {seleccionada.estado === "CANCELADA" && (
-        <div className="space-y-2.5">
-          <p
-            className="rounded-xl bg-secondary/60 p-3 text-sm text-rose-600 dark:text-rose-400 font-semibold"
+        <div className="space-y-3">
+          <Alert
+            role="status"
+            variant="destructive"
+            icon={<AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}
             data-testid="class-canceled-banner"
           >
             Clase cancelada
             {seleccionada.motivo_cancelacion ? `: ${seleccionada.motivo_cancelacion}` : "."}
-          </p>
+          </Alert>
           <Button
             type="button"
             variant="default"
-            size="sm"
             onClick={() => void onReactivarClase?.(seleccionada.id)}
             data-testid="reactivate-class-btn"
-            className="h-9 px-3.5 text-sm font-medium"
           >
+            <RotateCcw className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Des-cancelar clase
           </Button>
         </div>
@@ -2514,34 +2509,30 @@ function renderDetalleClase(
 
       {/* Nota opcional del coach para los alumnos */}
       {seleccionada.estado === "PROGRAMADA" && (
-        <div className="space-y-2 rounded-lg border border-border/80 bg-secondary/20 p-3" data-testid="class-detail-note-section">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor={`clase-nota-${seleccionada.id}`} className="text-xs font-semibold text-foreground">
-              Nota para los alumnos (opcional)
-            </label>
-            <span className="text-[11px] text-muted-foreground">
-              {notaDraft.length}/{MAX_LARGO_NOTA_CLASE}
-            </span>
-          </div>
-          <textarea
-            id={`clase-nota-${seleccionada.id}`}
-            rows={2}
-            maxLength={MAX_LARGO_NOTA_CLASE}
-            value={notaDraft}
-            onChange={(e) => extras?.onNotaChange?.(e.target.value)}
-            placeholder="Ej: Hoy trabajamos circuito de piernas"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            data-testid="class-note-input"
-          />
+        <div className="s-bloque space-y-3 rounded-lg bg-muted p-3" data-testid="class-detail-note-section">
+          <Field
+            label="Nota para los alumnos (opcional)"
+            counter={`${notaDraft.length}/${MAX_LARGO_NOTA_CLASE}`}
+          >
+            <Textarea
+              id={`clase-nota-${seleccionada.id}`}
+              rows={2}
+              maxLength={MAX_LARGO_NOTA_CLASE}
+              value={notaDraft}
+              onChange={(e) => extras?.onNotaChange?.(e.target.value)}
+              placeholder="Ej: Hoy trabajamos circuito de piernas"
+              data-testid="class-note-input"
+            />
+          </Field>
           <div className="flex justify-end">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={extras?.guardandoNota || !notaModificada}
+              disabled={!notaModificada}
+              loading={extras?.guardandoNota}
               onClick={() => extras?.onGuardarNota?.()}
               data-testid="save-class-note-btn"
-              className="h-8 px-3 text-xs font-medium"
             >
               {extras?.guardandoNota ? "Guardando..." : "Guardar nota"}
             </Button>
@@ -2552,12 +2543,12 @@ function renderDetalleClase(
       {/* Listado de Anotados */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="m-0 text-[13px] font-semibold">
+          <h3 className="s-t-strong m-0">
             Anotados ({anotados.length}
             {seleccionada.capacidad ? ` / ${seleccionada.capacidad}` : ""})
           </h3>
           {anotados.length > 0 && (
-            <span className="text-xs text-muted-foreground">
+            <span className="s-t-sec text-subtle-foreground">
               {anotados.filter((r) => r.estado === "ANOTADO").length} presentes
             </span>
           )}
@@ -2565,104 +2556,101 @@ function renderDetalleClase(
 
         {resumenSensaciones.total > 0 && (
           <div
-            className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/30 px-3 py-2"
+            className="s-bloque flex flex-wrap items-center gap-2 rounded-lg bg-muted p-3"
             data-testid="class-feedback-summary"
           >
-            <span className="text-xs font-medium text-foreground mr-1">
+            <span className="s-t-sec text-foreground">
               Sensaciones ({resumenSensaciones.total}):
             </span>
             {SENSACIONES_CLASE.filter((s) => resumenSensaciones.conteo[s.valor] > 0).map((s) => (
-              <span
+              <Chip
                 key={s.valor}
-                className="rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground"
+                variant="outline"
                 data-testid={`class-feedback-count-${s.valor}`}
               >
                 {s.etiqueta}: {resumenSensaciones.conteo[s.valor]}
-              </span>
+              </Chip>
             ))}
           </div>
         )}
 
         {anotados.length === 0 ? (
-          <p className="m-0 rounded-lg border border-dashed border-border p-4 text-center text-[13px] text-neutral-soft-foreground">
-            Nadie anotado todavía. Compartí el link de reserva o anotá a alguien.
-          </p>
+          <EmptyState
+            icon={<Users className="s-ic s-ic-24 h-6 w-6" aria-hidden="true" />}
+            title="Nadie anotado todavía. Compartí el link de reserva o anotá a alguien."
+            size="compact"
+          />
         ) : (
-          <ul className="divide-y divide-border/60" aria-label="Anotados">
+          <ul className="divide-y divide-border" aria-label="Anotados">
             {anotados.map((r) => {
               const sensacionAlumno =
                 r.estado === "ANOTADO" ? feedbacksMap[r.id] : undefined;
+              const ayudaAusenteId = `ausente-ayuda-${r.id}`;
               return (
               <li
                 key={r.id}
-                className="flex items-center justify-between gap-3 py-2.5"
+                className="flex items-center justify-between gap-3 py-3"
                 data-testid="student-row"
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-semibold">{r.alumno_nombre}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="s-t-strong">{r.alumno_nombre}</span>
                     {sensacionAlumno && (
-                      <span
-                        className="rounded-full border border-border bg-secondary/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
-                        data-testid="student-feedback-badge"
-                      >
+                      <Chip data-testid="student-feedback-badge">
                         {ETIQUETA_SENSACION[sensacionAlumno]}
-                      </span>
+                      </Chip>
                     )}
                   </div>
-                  <span className="text-[11px] text-muted-foreground block">{r.estado}</span>
+                  <span className="s-t-label block text-subtle-foreground">{r.estado}</span>
                 </div>
 
                 <div className="flex items-center gap-2">
                   {r.estado === "ANOTADO" ? (
                     <div
-                      className="flex rounded-xl border border-border/80 p-0.5"
+                      className="s-asist flex items-center gap-2"
                       role="group"
                       aria-label={`Asistencia de ${r.alumno_nombre}`}
                     >
-                      <span className="flex min-h-11 items-center rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white">
+                      <Chip variant="success" icon={<Check className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}>
                         Presente
-                      </span>
-                      <button
-                        type="button"
+                      </Chip>
+                      <Button
+                        variant="destructive-soft"
+                        size="sm"
                         disabled={
                           accionEnCurso === r.id ||
                           !claseIniciada
                         }
-                        title={
-                          !claseIniciada
-                            ? "Disponible solo después del inicio de la clase"
-                            : undefined
-                        }
+                        loading={accionEnCurso === r.id}
+                        aria-describedby={!claseIniciada ? ayudaAusenteId : undefined}
                         onClick={() => void marcarAusente?.(r.id)}
-                        className="min-h-11 rounded-lg px-3 text-xs font-bold text-rose-600 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed dark:text-rose-400"
                         data-testid="mark-absent-btn"
                       >
                         Ausente
-                      </button>
+                      </Button>
+                      {!claseIniciada && (
+                        <span id={ayudaAusenteId} className="sr-only">
+                          Disponible solo después del inicio de la clase
+                        </span>
+                      )}
                     </div>
                   ) : (
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-                        r.estado === "AUSENTE"
-                          ? "bg-rose-600/15 text-rose-600 dark:text-rose-400"
-                          : "bg-secondary text-muted-foreground"
-                      }`}
+                    <Chip
+                      variant={r.estado === "AUSENTE" ? "error" : "neutral"}
                       data-testid="reservation-state-badge"
                     >
                       {r.estado === "AUSENTE" ? "Ausente · consume cupo" : "Anulada"}
-                    </span>
+                    </Chip>
                   )}
 
-                  <button
-                    type="button"
-                    title="Quitar de la clase"
+                  <IconButton
+                    size="sm"
+                    aria-label="Quitar de la clase"
                     onClick={() => void quitarAnotadoCoach?.(r.id)}
-                    className="min-h-9 px-2 text-xs font-bold text-muted-foreground hover:text-destructive transition-colors"
                     data-testid="remove-reservation-btn"
                   >
-                    ✕
-                  </button>
+                    <X className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+                  </IconButton>
                 </div>
               </li>
               );
@@ -2672,15 +2660,15 @@ function renderDetalleClase(
       </div>
 
       {seleccionada.estado === "PROGRAMADA" && (
-        <button
-          type="button"
+        <Button
+          variant="destructive-soft"
+          size="sm"
           onClick={abrirDialogoCancelar}
           data-testid="cancel-class-dialog-btn"
-          className="text-[13px] text-danger-soft-foreground hover:underline cursor-pointer"
         >
           Cancelar clase
-        </button>
+        </Button>
       )}
-    </div>
+    </Card>
   );
 }

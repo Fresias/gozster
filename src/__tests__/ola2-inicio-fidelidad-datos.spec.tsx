@@ -13,6 +13,7 @@ import {
 } from "@/test-utils/no-demo-literals";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
@@ -180,7 +181,8 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
       expect(html).toContain('data-testid="chip-filtro-nuevos"');
 
       // Chip de actividad punteado
-      expect(html).toContain("+ Actividad");
+      // I8 (GOZS-1222): «+» pasa a ícono Plus en la ficha «agregar» (s-chip--agregar).
+      expect(html).toMatch(/s-chip--agregar[^>]*><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>Actividad/);
 
       // Búsqueda compacta con aria-label
       expect(html).toContain('aria-label="Buscar alumno"');

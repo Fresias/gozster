@@ -26,6 +26,7 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
 import {
+  fetchArbolRutinas,
   fetchEstadosAlumno,
   fetchHistorialCargasAlumno,
   fetchLiveDatasetFromSupabase,
@@ -113,7 +114,6 @@ interface CoachStudioState {
   alumnoActividades: AlumnoActividad[];
   filtroActividad: FiltroActividad;
 
-  selectedAlumnoId: string | null;
   chatAlumnoId: string | null;
   activeTab: CoachStudioTab;
   isHistoricalLoadsOpen: boolean;
@@ -136,9 +136,10 @@ interface CoachStudioState {
   loadLiveSupabaseData: () => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
+  cargarArbolRutinas: () => Promise<void>;
 
   // Actions
-  selectAlumno: (alumnoId: string | null) => void;
   setChatAlumnoId: (alumnoId: string | null) => void;
   setActiveTab: (tab: CoachStudioTab) => void;
   setHistoricalLoadsOpen: (open: boolean) => void;
@@ -221,7 +222,6 @@ interface CoachStudioState {
   }) => Promise<SustitucionEjercicio>;
 
   // Getters & RPCs
-  getSelectedAlumno: () => Perfil | null;
   getPlanesAlumno: (alumnoId: string) => PlanEntrenamiento[];
   getPlanesAlumnoCronologico: (alumnoId: string) => PlanEntrenamiento[];
   getRutinaActivaAlumno: (alumnoId: string) => PlanEntrenamiento | null;
@@ -260,7 +260,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     filtroActividad: "TODAS",
     sustituciones: [],
 
-    selectedAlumnoId: null,
     chatAlumnoId: null,
     activeTab: "rutina_actual",
     isHistoricalLoadsOpen: false,
@@ -296,7 +295,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           sustituciones: [],
           isLiveDatabase: true,
           isLoading: false,
-          selectedAlumnoId: null,
           datasetError: dataset.datasetError ?? null,
           planesError: dataset.planesError ?? null,
         });
@@ -313,12 +311,13 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
     },
 
-    selectAlumno: (alumnoId) =>
-      set({
-        selectedAlumnoId: alumnoId,
-        activeTab: "rutina_actual",
-        isHistoricalLoadsOpen: false,
-      }),
+    cargarArbolRutinas: async () => {
+      const planes = get().planes;
+      const arbol = await fetchArbolRutinas(planes.map((p) => p.id));
+      // Si otra carga reemplazó los planes mientras tanto, ya trajo su propio árbol.
+      if (!arbol || get().planes !== planes) return;
+      set({ dias: arbol.dias, ejerciciosEnRutina: arbol.ejerciciosEnRutina });
+    },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
 
@@ -335,7 +334,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ isWhatsAppEnabled: !state.isWhatsAppEnabled })),
 
     openChatForAlumno: (alumnoId) => {
-      useChatStore.getState().setSelectedAlumnoId(alumnoId);
+      useChatStore.getState().setAlumnoConversacionId(alumnoId);
       set({ chatAlumnoId: alumnoId, isChatOpen: true });
     },
 
@@ -353,12 +352,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     setInviteModalOpen: (isInviteModalOpen) => set({ isInviteModalOpen }),
 
     dismissToast: () => set({ toast: null }),
-
-    getSelectedAlumno: () => {
-      const { alumnos, selectedAlumnoId } = get();
-      if (!selectedAlumnoId) return null;
-      return alumnos.find((a) => a.id === selectedAlumnoId) ?? null;
-    },
 
     getPlanesAlumno: (alumnoId) => {
       const { planes } = get();

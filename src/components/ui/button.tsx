@@ -7,7 +7,9 @@ export type ButtonVariant =
   | "outline"
   | "ghost"
   | "destructive"
-  | "elevated";
+  | "elevated"
+  | "destructive-soft"
+  | "link";
 
 export type ButtonSize = "default" | "sm" | "lg" | "quick" | "touch" | "icon";
 
@@ -15,6 +17,12 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** Studio v3 (K1, M12): guardando. Marca `aria-busy`, deshabilita y conserva el ancho. */
+  loading?: boolean;
+  /** Studio v3 (K1, M12): hecho. Marca `data-hecho` para el tilde que confirma. */
+  done?: boolean;
+  /** Studio v3 (K1): ocupa el ancho disponible. */
+  block?: boolean;
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -24,7 +32,41 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost: "bg-transparent text-foreground hover:bg-muted/60 active:scale-[0.98]",
   destructive: "bg-destructive text-destructive-foreground hover:brightness-110 active:scale-[0.98]",
   elevated: "border border-border bg-card text-foreground shadow-none hover:bg-muted/60 active:scale-[0.98]",
+  "destructive-soft": "bg-danger-soft text-danger-soft-foreground hover:brightness-105 active:scale-[0.98]",
+  link: "bg-transparent text-foreground underline underline-offset-4 hover:no-underline",
 };
+
+/**
+ * Studio v3 (K0 h): el aspecto nuevo entra por clases `s-*`, que solo tienen
+ * efecto dentro de `.theme-studio[data-v3]`. Fuera de Studio (athlete, ingreso,
+ * página pública) estas clases no hacen nada y mandan las utilidades de arriba.
+ */
+const v3VariantClasses: Record<ButtonVariant, string> = {
+  default: "s-btn--primario",
+  secondary: "s-btn--secundario",
+  outline: "s-btn--contorno",
+  ghost: "s-btn--fantasma",
+  destructive: "s-btn--peligro",
+  elevated: "s-btn--contorno",
+  "destructive-soft": "s-btn--peligro-suave",
+  link: "s-btn--enlace",
+};
+
+const v3SizeClasses: Record<Exclude<ButtonSize, "icon">, string> = {
+  default: "",
+  sm: "s-btn--sm",
+  lg: "s-btn--lg",
+  quick: "s-btn--lg",
+  touch: "s-btn--lg",
+};
+
+function v3Classes(variant: ButtonVariant, size: ButtonSize, block: boolean): string {
+  if (size === "icon") {
+    const contorno = variant === "outline" || variant === "secondary" || variant === "elevated";
+    return cn("s-icon-btn", contorno && "s-icon-btn--contorno");
+  }
+  return cn("s-btn", v3VariantClasses[variant], v3SizeClasses[size], block && "s-btn--bloque");
+}
 
 const sizeClasses: Record<ButtonSize, string> = {
   default: "h-[var(--button-h)] px-3.5 text-sm",
@@ -36,15 +78,32 @@ const sizeClasses: Record<ButtonSize, string> = {
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", type = "button", ...props }, ref) => {
+  (
+    {
+      className,
+      variant = "default",
+      size = "default",
+      type = "button",
+      loading = false,
+      done = false,
+      block = false,
+      disabled,
+      ...props
+    },
+    ref,
+  ) => {
     return (
       <button
         ref={ref}
         type={type}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        data-hecho={done || undefined}
         className={cn(
           "inline-flex items-center justify-center rounded-lg font-medium transition-all duration-150 select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
           variantClasses[variant],
           sizeClasses[size],
+          v3Classes(variant, size, block),
           className,
         )}
         {...props}

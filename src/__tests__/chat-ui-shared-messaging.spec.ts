@@ -43,7 +43,6 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
     useOfflineQueueStore.getState().clearQueue();
     useOfflineQueueStore.getState().setOnlineStatus(true);
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       isChatOpen: false,
     });
   });
@@ -254,8 +253,7 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
       const coachStudio = useCoachStudioStore.getState();
       const lucasId = "a1111111-1111-4111-8111-111111111101";
 
-      // Seleccionar alumno y verificar plan activo
-      coachStudio.selectAlumno(lucasId);
+      // Plan activo del alumno (GOZS-1297: la ficha abierta vive en la URL, no en el store)
       const planActivoInicial = coachStudio.getRutinaActivaAlumno(lucasId);
       expect(planActivoInicial).toBeDefined();
 
@@ -264,12 +262,11 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
       expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
 
       // El plan seleccionado sigue intacto
-      expect(useCoachStudioStore.getState().selectedAlumnoId).toBe(lucasId);
       expect(coachStudio.getRutinaActivaAlumno(lucasId)?.id).toBe(planActivoInicial?.id);
 
       coachStudio.setChatOpen(false);
       expect(useCoachStudioStore.getState().isChatOpen).toBe(false);
-      expect(useCoachStudioStore.getState().selectedAlumnoId).toBe(lucasId);
+      expect(coachStudio.getRutinaActivaAlumno(lucasId)?.id).toBe(planActivoInicial?.id);
     });
   });
 
@@ -488,7 +485,9 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
 
       // Botón para volver al Inbox de chats
       expect(html).toContain('data-testid="chat-back-to-conversations"');
-      expect(html).toContain("← Volver a chats");
+      // Studio v3 (L10 §9, I8): la flecha es el ícono ArrowLeft; el texto queda sin el carácter.
+      expect(html).toMatch(/data-testid="chat-back-to-conversations"[^>]*><svg[\s\S]*?<\/svg>Volver a chats<\/button>/);
+      expect(html).not.toContain("← Volver a chats");
 
       // Modo simplificado: SIN barra de filtros ni selector de coach
       expect(html).not.toContain('data-testid="coach-chat-filter-bar"');
@@ -535,7 +534,7 @@ describe("Issue #19: feat(chat-ui) - Interfaz de mensajería compartida para Coa
 
       expect(useCoachStudioStore.getState().isChatOpen).toBe(true);
       expect(useCoachStudioStore.getState().chatAlumnoId).toBe(targetAlumnoId);
-      expect(useChatStore.getState().selectedAlumnoId).toBe(targetAlumnoId);
+      expect(useChatStore.getState().alumnoConversacionId).toBe(targetAlumnoId);
     });
   });
 });

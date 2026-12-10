@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { esperarEstilo } from "./helpers/estilo-v7";
 
-const STUB_URL = "http://localhost:54321";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const FIXTURE_BASE = JSON.parse(
   readFileSync(join(process.cwd(), "tests", "e2e", "fixtures", "athlete-v7.json"), "utf8"),
 );
@@ -31,7 +32,7 @@ async function prepararAthlete(page: Page, tema: "light" | "dark") {
     {
       name: "sb-localhost-auth-token",
       value: `base64-${b64url(buildSessionCookie())}`,
-      url: "http://localhost:3100",
+      url: APP_URL,
     },
   ]);
   await page.emulateMedia({ colorScheme: tema, reducedMotion: "reduce" });
@@ -97,11 +98,14 @@ test.describe("@mobile Athlete v7 · FE-01 Base visual", () => {
       // 2. Los tokens HSL de primario y la pastilla de navegación inferior heredan el scope v7 (tinta/papel, sin azul)
       const activeNavItem = page.locator("[data-testid='nav-inferior'] [aria-current='page'] .a-ni");
       await expect(activeNavItem).toBeVisible();
+      // v7.2: la pastilla del ítem activo se pinta en ::before (se abre desde el centro), no en .a-ni
       const navStyles = await activeNavItem.evaluate((el) => {
         const cs = window.getComputedStyle(el);
-        return { bg: cs.backgroundColor, color: cs.color };
+        const pastilla = window.getComputedStyle(el, "::before");
+        return { bg: pastilla.backgroundColor, opacidad: pastilla.opacity, color: cs.color };
       });
       expect(navStyles.bg).toBe(expectedPrimaryBg);
+      expect(navStyles.opacidad).toBe("1");
       expect(navStyles.color).toBe(expectedPrimaryFg);
       expect(navStyles.bg).not.toBe("rgb(37, 99, 235)");
       expect(navStyles.bg).not.toBe("rgb(14, 165, 233)");

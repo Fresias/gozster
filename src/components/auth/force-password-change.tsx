@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
+import { MIN_PASSWORD_LENGTH, MENSAJE_LARGO_MINIMO, mensajeWeakPassword } from "@/lib/password-policy";
 
 export interface ForcePasswordChangeProps {
   /** Email del alumno, sólo para mostrarlo como contexto (no editable). */
@@ -12,8 +13,6 @@ export interface ForcePasswordChangeProps {
   /** Recuperación por email: cambia los textos (no es un primer login con clave temporal). */
   recovery?: boolean;
 }
-
-const MIN_LEN = 8;
 
 export async function completeForcePasswordChange(
   supabase: ReturnType<typeof createClient>,
@@ -29,8 +28,9 @@ export async function completeForcePasswordChange(
     return {
       ok: false,
       error:
-        updateError?.message ||
-        "No se pudo actualizar la contraseña. Intentá de nuevo en unos segundos.",
+        mensajeWeakPassword(updateError) ??
+        (updateError?.message ||
+          "No se pudo actualizar la contraseña. Intentá de nuevo en unos segundos."),
     };
   }
 
@@ -79,7 +79,7 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
   const [loading, setLoading] = React.useState(false);
 
   // Validación en vivo (sin mostrar el error antes de que el usuario escriba).
-  const largoOk = password.length >= MIN_LEN;
+  const largoOk = password.length >= MIN_PASSWORD_LENGTH;
   const coincide = confirm.length > 0 && password === confirm;
   const esValido = largoOk && coincide;
 
@@ -88,7 +88,7 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
     setError(null);
 
     if (!largoOk) {
-      setError(`La contraseña debe tener al menos ${MIN_LEN} caracteres.`);
+      setError(MENSAJE_LARGO_MINIMO);
       return;
     }
     if (password !== confirm) {
@@ -156,7 +156,7 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 8 caracteres"
+                placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
                 aria-describedby="force-password-hint"
                 className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 pr-12 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
               />
@@ -174,7 +174,7 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
               id="force-password-hint"
               className={`text-xs ${largoOk ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}
             >
-              {largoOk ? "✓ Largo suficiente" : `Debe tener al menos ${MIN_LEN} caracteres.`}
+              {largoOk ? "✓ Largo suficiente" : `Debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`}
             </p>
           </div>
 

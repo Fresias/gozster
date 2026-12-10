@@ -1,18 +1,33 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export const Table = React.forwardRef<
-  HTMLTableElement,
-  React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
-    <table
-      ref={ref}
-      className={cn("w-full caption-bottom text-xs text-left", className)}
-      {...props}
-    />
-  </div>
-));
+export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
+  /** Studio v3 (K6): filas de 40 px. */
+  compact?: boolean;
+  /** Studio v3 (K6): bajo 768 px cada fila es una tarjeta (las celdas declaran `data-rot`). */
+  stacked?: boolean;
+  /** Studio v3 (K6): sin borde ni sombra, dentro de una tarjeta que ya trae barra propia. */
+  embedded?: boolean;
+}
+
+export const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, compact = false, stacked = false, embedded = false, ...props }, ref) => (
+    <div className="relative w-full overflow-auto s-tabla-marco">
+      <table
+        ref={ref}
+        className={cn(
+          "w-full caption-bottom text-xs text-left",
+          "s-tabla",
+          compact && "s-tabla--compacta",
+          stacked && "s-tabla--apila",
+          embedded && "s-tabla--incrustada",
+          className,
+        )}
+        {...props}
+      />
+    </div>
+  ),
+);
 Table.displayName = "Table";
 
 export const TableHeader = React.forwardRef<

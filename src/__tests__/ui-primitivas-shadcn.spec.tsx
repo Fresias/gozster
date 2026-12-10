@@ -169,7 +169,7 @@ describe("GOZS-376: Primitivas UI con API shadcn y Regla Ponytail", () => {
       expect(html).toContain("<dialog");
       expect(html).toContain('role="dialog"');
       expect(html).toContain("Ficha Lateral");
-      expect(html).toContain("slide-in-from-right");
+      expect(html).toContain("s-panel s-panel--libre");
     });
 
     it("GIVEN un Dialog abierto WHEN se presiona Escape THEN cierra inmediatamente y reubica el foco en el disparador", () => {
@@ -379,7 +379,7 @@ describe("GOZS-376: Primitivas UI con API shadcn y Regla Ponytail", () => {
       expect(html).toContain('role="alert"');
       expect(html).toContain("Atención requerida");
       expect(html).toContain("Hay 3 cuotas vencidas este mes.");
-      expect(html).toContain("border-amber-500/35");
+      expect(html).toContain("s-aviso--aviso");
     });
   });
 

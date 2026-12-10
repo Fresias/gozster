@@ -47,13 +47,15 @@ describe("GOZS-494: Tokens de tamaño táctil (3 capas), Button y controles púb
       expect(tailwindConfig).toContain('"target-quick": "var(--target-quick)"');
     });
 
-    it("GIVEN .dark .theme-athlete THEN contraste de texto botón primario sobre cian es >= 4.5:1", () => {
-      const globalsCss = fs.readFileSync(path.join(repoRoot, "src/app/globals.css"), "utf-8");
-      expect(globalsCss).toContain(".dark .theme-athlete { --primary: 199 89% 48%; --primary-foreground: 240 5.9% 10%; --ring: 199 89% 48%; }");
+    it("GIVEN .dark .theme-athlete[data-v7] THEN contraste de texto botón primario (tinta clara de noche) es >= 4.5:1", () => {
+      // GOZS-1238: los tokens de noche de Athlete viven en v7; globals.css ya no los define
+      const v7Css = fs.readFileSync(path.join(repoRoot, "src/app/(athlete)/athlete/v7/01-tokens-base.css"), "utf-8");
+      const bloqueNoche = v7Css.slice(v7Css.indexOf(".dark .theme-athlete[data-v7],"));
+      expect(bloqueNoche).toContain("--primary: 0 0% 98%;");
+      expect(bloqueNoche).toContain("--primary-foreground: 240 10% 3.9%;");
 
       // Cálculo matemático de contraste WCAG AA
-      // Cian 199 89% 48% -> HSL(199, 89%, 48%) -> sRGB ~ (14, 165, 233)
-      // Texto 240 5.9% 10% -> HSL(240, 5.9%, 10%) -> sRGB ~ (24, 24, 27)
+      // Primario 0 0% 98% (#FAFAFA) sobre texto 240 10% 3.9% (#09090B)
       const parseHslToRgb = (h: number, s: number, l: number): [number, number, number] => {
         s /= 100;
         l /= 100;
@@ -69,14 +71,14 @@ describe("GOZS-494: Tokens de tamaño táctil (3 capas), Button y controles púb
         return v1 * 0.2126 + v2 * 0.7152 + v3 * 0.0722;
       };
 
-      const [r1, g1, b1] = parseHslToRgb(199, 89, 48);
-      const [r2, g2, b2] = parseHslToRgb(240, 5.9, 10);
+      const [r1, g1, b1] = parseHslToRgb(0, 0, 98);
+      const [r2, g2, b2] = parseHslToRgb(240, 10, 3.9);
       const l1 = luminance(r1, g1, b1);
       const l2 = luminance(r2, g2, b2);
       const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 
       expect(ratio).toBeGreaterThanOrEqual(4.5);
-      expect(ratio).toBeCloseTo(6.22, 0.5);
+      expect(ratio).toBeGreaterThanOrEqual(15);
     });
   });
 

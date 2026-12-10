@@ -18,7 +18,7 @@ import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
 import { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 import {
   crearHandler,
   generarPasswordTemporal,
@@ -438,7 +438,8 @@ describe("GOZS-36 · Errores y robustez del alta", () => {
 // ============================================================================
 // 5b. ROBUSTEZ DEL FORMULARIO DE CAMBIO DE CLAVE (force-password-change.tsx)
 //     Edge cases de UI sin DOM: se auditan los guardas documentados en el código
-//     (mínimo 8, confirmación, baja de banderas y captura de errores de red).
+//     (confirmación, baja de banderas y captura de errores de red). El mínimo de largo
+//     se verifica renderizado en password-minimo-10-gozs-1372.spec.tsx (GOZS-1372).
 // ============================================================================
 describe("GOZS-36 · Guardas del formulario de primer login (auditoría de código)", () => {
   const fpc = fs.readFileSync(
@@ -446,8 +447,7 @@ describe("GOZS-36 · Guardas del formulario de primer login (auditoría de códi
     "utf-8",
   );
 
-  it("exige mínimo 8 caracteres y confirmación coincidente antes de enviar", () => {
-    expect(fpc).toContain("MIN_LEN = 8");
+  it("exige confirmación coincidente antes de enviar", () => {
     expect(fpc).toContain("password !== confirm");
     expect(fpc).toContain("no coinciden");
   });

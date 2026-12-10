@@ -1,0 +1,57 @@
+/* Studio v3 · 11 · Componentes base (K2, K3, K7, K13, K18, K19, K20)
+   Reglas mínimas que piden los componentes de src/components/ui y que las hojas 03–10 no traen.
+   Todo selector vive dentro del ámbito y solo usa tokens. */
+
+/* K2 · IconButton `lg` (40 px). 03 define `md` y `sm`. */
+.theme-studio[data-v3] .s-icon-btn--lg { width: var(--s-h-lg); height: var(--s-h-lg); }
+
+/* K3 · Field: fila del rótulo con accesorio o aviso de guardado, y fila de ayuda con contador. */
+.theme-studio[data-v3] .s-field__cab,
+.theme-studio[data-v3] .s-field__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-width: 0; }
+.theme-studio[data-v3] .s-field__contador { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* K3 · Casilla, radio o interruptor con su texto en línea. `s-opcion` (03) era esto, pero 10 la
+   redefine como tarjeta de opción (K30); con otro nombre el control con rótulo no sale como tarjeta. */
+.theme-studio[data-v3] .s-opcion-linea { display: inline-flex; align-items: center; gap: 8px; min-height: var(--s-h-sm); cursor: pointer; font-size: 0.875rem; line-height: 1.25rem; }
+.theme-studio[data-v3] .s-opcion-linea:has(input:disabled) { cursor: not-allowed; }
+
+/* K3 · SearchInput: el botón de limpiar va dentro del campo, donde iría la tecla. */
+.theme-studio[data-v3] .s-input-grupo > .s-input-grupo__limpiar { position: absolute; right: 2px; }
+.theme-studio[data-v3] .s-input-grupo[data-limpiable="true"] > .s-input { padding-right: calc(var(--s-h-sm) + 4px); }
+
+/* K7 · Ficha seleccionable o accionable con rol: elegida o sin conmutador toma el color del rol. */
+.theme-studio[data-v3] .s-chip--accion.s-chip--aviso[aria-pressed="true"],
+.theme-studio[data-v3] .s-chip--accion.s-chip--aviso:not([aria-pressed]) { background: var(--s-aviso-bg); border-color: var(--s-aviso); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-chip--accion.s-chip--error[aria-pressed="true"],
+.theme-studio[data-v3] .s-chip--accion.s-chip--error:not([aria-pressed]) { background: var(--s-error-bg); border-color: var(--s-error); color: var(--s-error-fg); }
+
+/* K13 · Toast: el botón de cerrar hereda el color del aviso y se va al final. */
+.theme-studio[data-v3] .s-toast > .s-toast__cerrar { margin-left: auto; color: inherit; }
+.theme-studio[data-v3] .s-toast > .s-toast__accion + .s-toast__cerrar { margin-left: 0; }
+
+/* K18 · PageHeader: fila superior con migas y ficha de contexto. */
+.theme-studio[data-v3] .s-pag-cab__sup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+
+/* K19 · Acciones masivas: los botones heredan el color de la barra (fondo de tinta). */
+.theme-studio[data-v3] .s-masiva .s-btn,
+.theme-studio[data-v3] .s-masiva .s-icon-btn { color: inherit; }
+
+/* K20 · Pagination: el selector de tamaño mide lo que su contenido, no el ancho de la fila. */
+.theme-studio[data-v3] .s-pag__nav .s-select { width: auto; }
+
+/* GOZS-1288 · contraste ≥ 3:1 en bordes de control e íconos (auditoría GOZS-1275) */
+.theme-studio[data-v3] [data-testid="theme-toggle"] { border-color: var(--s-line-control); color: var(--s-fg); }
+.theme-studio[data-v3] [data-testid="theme-toggle"] svg { color: var(--s-fg); stroke: currentColor; }
+.theme-studio[data-v3] .s-agenda-bloque { border-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-agenda-bloque[data-estado="cancelada"] { border-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-agenda-bloque[aria-pressed="true"] .s-icon-btn,
+.theme-studio[data-v3] .s-agenda-bloque[aria-selected="true"] .s-icon-btn { color: inherit; border-color: currentColor; }
+.theme-studio[data-v3] .s-agenda__dia,
+.theme-studio[data-v3] .s-agenda__hueco { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda__hueco > * , .theme-studio[data-v3] .s-agenda__hueco { text-shadow: none; }
+.theme-studio[data-v3] .s-mes__dia { border-top-color: var(--s-line-control); border-left-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-mes__dia[data-fuera="true"] { color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda__celda { border-left-color: var(--s-line-control); border-top-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-tabla__orden .s-ic,
+.theme-studio[data-v3] .s-tabla th svg,
+.theme-studio[data-v3] .s-t-label svg { color: var(--s-fg-2); stroke: currentColor; }

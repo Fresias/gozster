@@ -73,9 +73,9 @@ describe("FIX-08 / GOZS-396: IslaMetricas1RM (IslaFuerza1RM) montada con datos e
 
       // Verifica variaciones porcentuales y ganancias reales en el DOM montado
       // Objetivo Ficha.html: badge "↑ n%" / "↓ n%" (redondeado) y la ganancia en kg en el title de la fila
-      expect(container.textContent).toContain("↑ 11%");
-      expect(container.textContent).toContain("↑ 10%");
-      expect(container.textContent).toContain("↓ 7%");
+      expect(container.textContent).toContain("Sube 11%");
+      expect(container.textContent).toContain("Sube 10%");
+      expect(container.textContent).toContain("Baja 7%");
       expect(container.innerHTML).toContain('title="+10 kg en 2 meses"');
       expect(container.innerHTML).toContain('title="+12 kg en 2 meses"');
       expect(container.innerHTML).toContain('title="-10 kg en 2 meses"');

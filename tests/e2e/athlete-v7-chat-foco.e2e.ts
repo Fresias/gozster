@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const STUB_URL = "http://localhost:54321";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 const FIXTURE_BASE = JSON.parse(
   readFileSync(join(process.cwd(), "tests", "e2e", "fixtures", "athlete-v7.json"), "utf8"),
 );

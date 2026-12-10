@@ -17,7 +17,7 @@ import { DEMO_GIMNASIO, DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-dem
  * - AND se verifica que el gate completo (npm test && npm run typecheck && npm run lint && npm run build) es 100% exitoso
  */
 
-const STUB_URL = "http://localhost:54321";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 const COACH_ID = "00000000-0000-4000-8000-000000000001";
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const SESSION_COOKIE = {

@@ -53,10 +53,10 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
     });
 
     it("cumple el objetivo ergonómico táctil (>= 44px en opciones, >= 48px en submit)", () => {
-      expect(content).toContain('data-testid="invite-student-submit"');
-      expect(content).toMatch(/min-h-12[\s\S]*?invite-student-submit|invite-student-submit[\s\S]*?min-h-12/);
-      expect(content).toContain("min-h-10");
-      expect(content).toContain("min-h-11");
+      // Studio v3 (S2): los altos táctiles los dan los componentes del catálogo, sin literales por instancia
+      expect(content).toMatch(/<Button\s+type="submit"[\s\S]*?data-testid="invite-student-submit"/);
+      expect(content).toContain("<OptionCard");
+      expect(content).toContain("<ChipButton");
     });
   });
 
@@ -159,7 +159,8 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
     it("GIVEN el formulario de alta WHEN el coach completa actividades, frecuencia y clases THEN el alumno queda creado con acceso inmediato y vinculado a sus clases", () => {
       // 1. Verificación de los inputs en el componente
       expect(content).toContain('data-testid="alta-email"');
-      expect(content).toContain('data-testid="alta-actividad-FUNCIONAL"');
+      // Studio v3: las tres actividades salen de una tabla con sus data-testid de siempre
+      expect(content).toContain('testId: "alta-actividad-FUNCIONAL"');
       expect(content).toContain("alta-frecuencia-veces-FUNCIONAL-");
       expect(content).toContain('data-testid="alta-success-actividades"');
       expect(content).toContain('data-testid="alta-success-clases-fijas"');

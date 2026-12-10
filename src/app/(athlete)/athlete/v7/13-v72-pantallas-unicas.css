@@ -1,0 +1,486 @@
+/* =====================================================================
+   Athlete v7.2 (2 de 3) — Pantallas de una sola vez (consentimiento,
+   bienvenida, cierre del entrenamiento) y esqueleto de carga.
+   ===================================================================== */
+
+/* ---------- 7. Pantallas de una sola vez: consentimiento, onboarding, cierre ---------- */
+.theme-athlete[data-v7] .a-onb-wrap {
+  animation: a-fade var(--a-mo-velo);
+}
+
+.theme-athlete[data-v7] .a-onb-wrap > .a-scroll {
+  min-height: 100dvh;
+  display: flex;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-athlete[data-v7] .a-onb-wrap > .a-scroll > .a-view {
+  flex: 1;
+  min-height: 0;
+}
+
+.theme-athlete[data-v7] .a-onb-wrap .a-onb {
+  flex: 1;
+}
+
+/* Pasos 2 a 4: mismo patrón adelante/atrás que el resto de la app, en cascada */
+.theme-athlete[data-v7] .a-onb-wrap[data-dir="back"] .a-onb {
+  --a-dx: calc(var(--a-mo-eje) * -1);
+}
+
+.theme-athlete[data-v7] .a-onb-wrap:is([data-dir="fwd"], [data-dir="back"]) .a-onb > * {
+  animation: a-eje-x var(--a-mo-pantalla) backwards;
+  animation-delay: calc(var(--a-i, 0) * var(--a-mo-cascada));
+}
+
+/* El último tramo de la barra de pasos se llena al entrar */
+.theme-athlete[data-v7] .a-sp i.a-on:not(:has(+ i.a-on)) {
+  background: linear-gradient(var(--a-sp-on, var(--a-sel)), var(--a-sp-on, var(--a-sel))) left / 100% 100% no-repeat var(--a-sp-off, var(--a-surface-2));
+  animation: a-tramo var(--md-sys-motion-duration-long4) var(--md-sys-motion-easing-emphasized) calc(200 * var(--a-t)) backwards;
+}
+
+@keyframes a-tramo {
+  from {
+    background-size: 0 100%;
+  }
+}
+
+/* Nota de ayuda larga: texto de lectura, no etiqueta mono en mayúsculas */
+.theme-athlete[data-v7] .a-nota {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--a-surface-2);
+  color: var(--a-fg-2);
+  margin: 0;
+}
+
+/* Consentimiento: mismo contenedor que el onboarding y acción siempre a la vista */
+.theme-athlete[data-v7] .a-consent {
+  width: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+  min-height: 100dvh;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) var(--md-sys-measurement-space150) 0;
+}
+
+.theme-athlete[data-v7] .a-consent-doc {
+  max-height: clamp(128px, calc(100dvh - 640px), 40dvh);
+  background:
+    linear-gradient(var(--a-surface) 30%, transparent) top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--a-surface) 70%) bottom / 100% 28px no-repeat local,
+    linear-gradient(rgba(9, 9, 11, 0.12), transparent) top / 100% 10px no-repeat scroll,
+    linear-gradient(transparent, rgba(9, 9, 11, 0.12)) bottom / 100% 10px no-repeat scroll,
+    var(--a-surface);
+}
+
+.theme-athlete[data-v7] .a-consent-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  margin-inline: calc(var(--md-sys-measurement-space150) * -1);
+  padding: 12px var(--md-sys-measurement-space150) calc(16px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, var(--a-bg) 22%);
+}
+
+/* ----- Pantallas oscuras (bienvenida y cierre): base común ----- */
+.theme-athlete[data-v7] .a-dk {
+  --a-sp-on: #FAFAFA;
+  --a-sp-off: #3F3F46;
+  animation: a-fade var(--a-mo-velo);
+}
+
+.theme-athlete[data-v7] .a-dk .a-sp i {
+  background: var(--a-sp-off);
+}
+
+.theme-athlete[data-v7] .a-dk .a-sp i.a-on {
+  background-color: var(--a-sp-on);
+}
+
+/* Por defecto, todo lo que vive en .a-dk-in sube en cascada */
+.theme-athlete[data-v7] .a-dk-in > * {
+  --a-dy: 32px;
+  animation: a-sube var(--md-sys-motion-duration-long4) var(--md-sys-motion-easing-emphasized-decelerate) backwards;
+  animation-delay: calc(calc(200 * var(--a-t)) + var(--a-i, 0) * calc(80 * var(--a-t)));
+}
+
+/* La cuña barre en diagonal desde la esquina; la G de fondo aparece despacio */
+/* La cuña crece, pero nunca llega al título: su alto es una variable y el espacio flexible
+   de cada pantalla (.a-grow) reserva como mínimo ese alto. */
+.theme-athlete[data-v7] .a-dk-wedge {
+  width: 64%;
+  height: var(--a-cuna-h, 34%);
+  animation: a-cuna calc(900 * var(--a-t)) var(--md-sys-motion-easing-emphasized-decelerate) backwards;
+}
+
+@keyframes a-cuna {
+  from {
+    opacity: 0;
+    transform: translate(46%, -46%);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.theme-athlete[data-v7] .a-dk .a-bigG {
+  animation: a-g calc(1000 * var(--a-t)) var(--md-sys-motion-easing-emphasized-decelerate) calc(100 * var(--a-t)) backwards;
+}
+
+@keyframes a-g {
+  from {
+    opacity: 0;
+    transform: translate(-72px, 48px);
+  }
+}
+
+/* Entrada con resorte para piezas protagonistas */
+@keyframes a-brota {
+  from {
+    opacity: 0;
+    transform: translateY(var(--a-dy, 20px)) scale(var(--a-desde, 0.86));
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+/* ----- Paso 1 del onboarding (momento héroe, ≈1,7 s en total) ----- */
+.theme-athlete[data-v7] .a-dk-onb {
+  --a-cuna-h: clamp(148px, 25dvh, 240px);
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-in .a-grow {
+  min-height: calc(var(--a-cuna-h) - var(--a-cuna-off, 72px));
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-in {
+  gap: 16px;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 22px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-logo {
+  align-self: flex-start;
+  height: 20px;
+  animation: a-fade var(--md-sys-motion-duration-medium4) linear calc(120 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-paso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #A1A1AA;
+  animation-delay: calc(220 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-paso .a-sp {
+  flex: none;
+  width: 104px;
+}
+
+.theme-athlete[data-v7] .a-dk-paso .a-sp i.a-on:not(:has(+ i.a-on)) {
+  animation-delay: calc(620 * var(--a-t));
+}
+
+/* El título no sube en bloque: cada línea entra por separado */
+.theme-athlete[data-v7] .a-dk-onb h1 {
+  animation: none;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-ln {
+  --a-dy: 40px;
+  display: inline-block;
+  animation: a-sube var(--md-sys-motion-duration-extra-long1) var(--md-sys-motion-easing-emphasized-decelerate) calc(300 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-ln ~ .a-ln {
+  animation-delay: calc(420 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-in > p {
+  animation-delay: calc(560 * var(--a-t));
+}
+
+/* Los tres pasos dejan de ser una caja: lista abierta con ícono en contenedor tonal */
+.theme-athlete[data-v7] .a-dk-onb .a-dk-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  gap: 2px;
+  margin-top: 4px;
+  animation: none;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row {
+  --a-dx: 48px;
+  gap: 14px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-top: 0;
+  animation: a-eje-x var(--md-sys-motion-spatial-default) calc(700 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row + .a-row {
+  border-top: 0;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row:nth-child(2) {
+  animation-delay: calc(790 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row:nth-child(3) {
+  animation-delay: calc(880 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row > svg {
+  box-sizing: border-box;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 12px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: #18181B;
+  border: 1px solid #27272A;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-btn {
+  --a-dy: 24px;
+  --a-desde: 0.92;
+  margin-top: 8px;
+  animation: a-brota var(--md-sys-motion-spatial-slow) calc(1050 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-onb .a-dk-btn svg {
+  animation: a-empuja var(--md-sys-motion-spatial-default) calc(1500 * var(--a-t)) backwards;
+}
+
+@keyframes a-empuja {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+.theme-athlete[data-v7] .a-dk .a-dk-saltar {
+  align-self: center;
+  min-height: 48px;
+  margin-top: -6px;
+  padding-inline: 24px;
+  color: #A1A1AA;
+  text-decoration: none;
+  animation: a-fade var(--md-sys-motion-duration-medium4) linear calc(1250 * var(--a-t)) backwards;
+}
+
+/* Teléfonos bajos: se compacta para que «Empezar» quede a la vista sin desplazar */
+@media (max-height: 760px) {
+  .theme-athlete[data-v7] .a-dk-onb {
+    --a-cuna-h: 104px;
+    --a-cuna-off: 56px;
+  }
+
+  .theme-athlete[data-v7] .a-dk-onb .a-dk-in {
+    gap: 12px;
+    padding-top: calc(20px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .theme-athlete[data-v7] .a-dk-onb h1.a-t-dxl {
+    font-size: 2rem;
+  }
+
+  .theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row {
+    min-height: 48px;
+    padding: 2px 0;
+  }
+
+  .theme-athlete[data-v7] .a-dk-onb .a-dk-card .a-row > svg {
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+  }
+}
+
+/* ----- Cierre del entrenamiento (momento héroe, ≈1,9 s en total) ----- */
+.theme-athlete[data-v7] .a-dk-cierre {
+  --a-cuna-h: clamp(190px, 36dvh, 320px);
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-in .a-grow {
+  min-height: max(0px, calc(var(--a-cuna-h) - 204px));
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-chip {
+  --a-dy: -24px;
+  --a-desde: 0.9;
+  animation: a-brota var(--md-sys-motion-spatial-default) calc(250 * var(--a-t)) backwards;
+}
+
+/* El trofeo pasa a ser el protagonista: contenedor tonal de 96 px que brota con resorte
+   y emite un único pulso (dos anillos); el ícono entra medio latido después. */
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  background: #18181B;
+  border: 1px solid #3F3F46;
+  color: #FAFAFA;
+  margin-bottom: 6px;
+  animation: a-trofeo var(--a-mo-heroe) calc(380 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy::before,
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid #FAFAFA;
+  opacity: 0;
+  pointer-events: none;
+  animation: a-anillo calc(1100 * var(--a-t)) var(--md-sys-motion-easing-standard-decelerate) calc(760 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy::after {
+  animation-delay: calc(980 * var(--a-t));
+}
+
+@keyframes a-anillo {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes a-trofeo {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-16deg);
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy svg {
+  width: 48px;
+  height: 48px;
+  transform-origin: 50% 85%;
+  animation: a-trofeo var(--a-mo-heroe) calc(560 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-in > h1 {
+  --a-dy: 40px;
+  animation-duration: var(--md-sys-motion-duration-extra-long1);
+  animation-delay: calc(640 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-in > p {
+  animation-delay: calc(760 * var(--a-t));
+}
+
+/* Los dos mosaicos brotan de a uno; la tarjeta de racha y los PR siguen la cascada */
+.theme-athlete[data-v7] .a-dk-cierre .a-tiles {
+  animation: none;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-tile {
+  --a-dy: 24px;
+  animation: a-brota var(--md-sys-motion-spatial-default) calc(900 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-tile + .a-tile {
+  animation-delay: calc(990 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-cierre [data-testid="cierre-dia-racha-card"] {
+  animation-delay: calc(1100 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-cierre [data-testid="cierre-dia-prs-section"] {
+  animation: none;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-prc {
+  --a-dy: 24px;
+  animation: a-brota var(--md-sys-motion-spatial-default) calc(1200 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-prc + .a-prc {
+  animation-delay: calc(1290 * var(--a-t));
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-prc svg {
+  animation: a-pop var(--a-mo-heroe) calc(1450 * var(--a-t)) backwards;
+}
+
+.theme-athlete[data-v7] .a-dk-cierre .a-dk-btn {
+  --a-dy: 24px;
+  --a-desde: 0.92;
+  margin-top: 6px;
+  animation: a-brota var(--md-sys-motion-spatial-slow) calc(1350 * var(--a-t)) backwards;
+}
+
+/* Teléfonos bajos: trofeo y cuña más chicos para que «Volver al inicio» quede a la vista */
+@media (max-height: 780px) {
+  .theme-athlete[data-v7] .a-dk-cierre {
+    --a-cuna-h: 170px;
+  }
+
+  .theme-athlete[data-v7] .a-dk-cierre .a-dk-in {
+    padding-top: 28px;
+    padding-bottom: 20px;
+  }
+
+  .theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy {
+    width: 72px;
+    height: 72px;
+    border-radius: var(--md-sys-shape-corner-large);
+  }
+
+  .theme-athlete[data-v7] .a-dk-cierre .a-dk-trophy svg {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------- 8. Esqueleto de carga v7 (reemplaza animate-pulse de Tailwind) ---------- */
+/* M3: pulso sutil que recorre de arriba-izquierda a abajo-derecha */
+.theme-athlete[data-v7] .a-skel {
+  display: block;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: linear-gradient(135deg, var(--a-surface-2) 35%, var(--a-surface-l2) 50%, var(--a-surface-2) 65%) 0 0 / 400% 400%;
+  animation: a-brillo 1.6s var(--md-sys-motion-easing-standard) infinite; /* excepción funcional: esqueleto */
+}
+
+.theme-athlete[data-v7] .a-skel.a-skel-hero {
+  height: 188px;
+  border-radius: var(--md-sys-shape-corner-large);
+}
+
+.theme-athlete[data-v7] .a-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 64px;
+}
+
+@keyframes a-brillo {
+  from {
+    background-position: 100% 100%;
+  }
+  to {
+    background-position: 0 0;
+  }
+}

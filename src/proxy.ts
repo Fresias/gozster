@@ -94,7 +94,7 @@ function normalizeRol(value: unknown): string | undefined {
  * 2. Protege Coach Studio (/studio) y la Athlete App (/athlete) usando `app_metadata.rol`
  *    (0 queries a `perfiles`) con fallback zero-downtime a `perfiles.rol` para sesiones previas al backfill.
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const { pathname } = request.nextUrl;

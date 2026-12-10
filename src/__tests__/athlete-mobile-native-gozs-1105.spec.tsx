@@ -560,7 +560,9 @@ describe("GOZS-1105 · 4. Micro-feedback táctil y confirmación de serie (data-
   it("CSS aplica touch-action: manipulation, user-select: none, :active 100ms ease-out y esmeralda en data-just-logged", () => {
     expect(athleteCss).toContain("touch-action: manipulation;");
     expect(athleteCss).toContain("user-select: none;");
-    expect(athleteCss).toContain("transition: transform 100ms ease-out");
+    // GOZS-1210: el 100 ms ease-out vive en el token --a-mo-toque (feedback, no escala con el perfil)
+    expect(athleteCss).toContain("--a-mo-toque: 100ms ease-out;");
+    expect(athleteCss).toContain("transition: transform var(--a-mo-toque)");
     expect(athleteCss).toMatch(/button:active:not\(\[disabled\]\)\s*\{\s*transform:\s*scale\(0\.97\);/);
     expect(athleteCss).toMatch(/\.a-btn\[data-just-logged="true"\]\s*\{[^}]*background:\s*var\(--a-ok-fg\);/);
   });

@@ -112,53 +112,63 @@ describe("GOZS-1106: Coach Studio mobile-native — modal Alta de alumno", () =>
     expect(footerHtml).toContain("Arancel mensual ($)");
   });
 
-  it("GIVEN modal en móvil (390 px) THEN usa bottom sheet <= 92dvh con handle, overscroll-contain, footer sticky con safe-area, inputs 16px (text-base sm:text-sm) y toggles min-h-12", () => {
+  it("GIVEN modal en móvil (390 px) THEN usa la hoja inferior de K9 con manija, cuerpo con scroll propio, pie fijo con margen seguro, campos de 16 px y opciones de pago de 44 px", () => {
     const html = renderToStaticMarkup(
       <InviteStudentModal isOpen={true} onClose={vi.fn()} onInvited={vi.fn()} />,
     );
+    const css = fs.readFileSync(
+      path.resolve(__dirname, "../app/(coach)/studio/v3/05-ventanas.css"),
+      "utf8",
+    );
+    const controles = fs.readFileSync(
+      path.resolve(__dirname, "../app/(coach)/studio/v3/03-controles.css"),
+      "utf8",
+    );
 
+    // Studio v3 (L10 §9): la ventana es K9 en su variante de proceso; el corte a hoja inferior es 768 (R2)
     const dialogTag = extractElementTag(html, "alta-alumno-dialog");
-    expect(dialogTag).toContain("items-end");
-    expect(dialogTag).toContain("sm:items-center");
+    expect(dialogTag).toContain("s-dialogo");
+    expect(dialogTag).toContain("s-dialogo--proceso");
+    expect(css).toMatch(/@media \(max-width: 767px\)[\s\S]*?max-height: 92dvh/);
+    expect(css).toMatch(/border-radius: var\(--s-r-lg\) var\(--s-r-lg\) 0 0/);
 
-    const sheetTag = extractElementTag(html, "alta-alumno-sheet");
-    expect(sheetTag).toContain("max-h-[92dvh]");
-    expect(sheetTag).toContain("rounded-t-3xl");
-    expect(sheetTag).toContain("sm:rounded-xl");
-
-    const handleTag = extractElementTag(html, "alta-sheet-handle");
-    expect(handleTag).toContain("sm:hidden");
+    extractElementTag(html, "alta-alumno-sheet");
+    // La manija la dibuja el diálogo (`.s-dialogo::before`); el elemento con su data-testid sigue en el marcado
+    extractElementTag(html, "alta-sheet-handle");
+    expect(css).toMatch(/\.s-dialogo::before[\s\S]*?content: ""/);
 
     const bodyTag = extractElementTag(html, "alta-modal-body");
-    expect(bodyTag).toContain("overscroll-contain");
-    expect(bodyTag).toContain("overflow-y-auto");
+    expect(bodyTag).toContain("s-dialogo__cuerpo");
+    expect(css).toMatch(/\.s-dialogo__cuerpo \{[\s\S]*?overscroll-behavior: contain/);
+    expect(css).toMatch(/\.s-dialogo--proceso \.s-dialogo__cuerpo \{[^}]*overflow-y: auto/);
 
-    // Footer sticky fuera del cuerpo scrolleable y con env(safe-area-inset-bottom)
+    // Pie fijo fuera del cuerpo con scroll y con margen seguro inferior
     const footerTag = extractElementTag(html, "alta-modal-footer");
-    expect(footerTag).toContain("shrink-0");
-    expect(footerTag).toContain("env(safe-area-inset-bottom");
+    expect(footerTag).toContain("s-dialogo__pie");
+    expect(css).toMatch(/\.s-dialogo--proceso \.s-dialogo__pie \{[^}]*env\(safe-area-inset-bottom\)/);
 
-    // Inputs y selects del modal en text-base sm:text-sm (16px móvil anti-zoom iOS / 14px desktop)
-    for (const testId of [
-      "alta-email",
-      "alta-nombre",
-      "alta-telefono",
-      "alta-sexo",
-      "alta-peso",
-      "alta-monto-suscripcion",
-      "alta-medio-pago",
-      "alta-nota-pago",
-    ]) {
-      const tag = extractElementTag(html, testId);
-      expect(tag, `${testId} debe tener text-base`).toContain("text-base");
-      expect(tag, `${testId} debe conservar sm:text-sm`).toContain("sm:text-sm");
+    // Campos nativos: el componente da los 16 px bajo 768 (T7), ya no una clase por instancia
+    expect(controles).toMatch(/max-width: 767px[\s\S]*?\.s-input,[\s\S]*?\.s-select[\s\S]*?font-size: 1rem/);
+    for (const [testId, tag] of [
+      ["alta-email", "input"],
+      ["alta-nombre", "input"],
+      ["alta-telefono", "input"],
+      ["alta-sexo", "select"],
+      ["alta-peso", "input"],
+      ["alta-monto-suscripcion", "input"],
+      ["alta-medio-pago", "select"],
+      ["alta-nota-pago", "input"],
+    ] as const) {
+      const el = extractElementTag(html, testId);
+      expect(el, `${testId} debe ser un <${tag}> nativo`).toMatch(new RegExp(`^<${tag}\\b`));
+      expect(el, `${testId} debe usar el campo del catálogo`).toContain(tag === "input" ? "s-input" : "s-select");
     }
 
-    // Toggles Pendiente / Pagó con min-h-12 en móvil
+    // Opciones de cuota inicial: el segmentado grande da los 44 px con dedo (S2)
     const pendienteTag = extractElementTag(html, "alta-pago-pendiente");
     const pagadoTag = extractElementTag(html, "alta-pago-realizado");
-    expect(pendienteTag).toContain("min-h-12");
-    expect(pagadoTag).toContain("min-h-12");
+    expect(pendienteTag).toContain("s-seg__op");
+    expect(pagadoTag).toContain("s-seg__op");
   });
 
   it("GIVEN modal de alta y resumen exitoso THEN no contienen emojis Unicode en títulos, etiquetas ni botones", () => {
@@ -215,50 +225,47 @@ describe("GOZS-1106: Ficha del alumno (student-detail.tsx) — inputs 16px y bot
     vi.clearAllMocks();
     useChatStore.getState().resetToDefaults();
     useCoachStudioStore.setState({
-      selectedAlumnoId: alumnoMock.id,
       chatAlumnoId: null,
       isChatOpen: false,
     });
   });
 
-  it("GIVEN la ficha del alumno THEN inputs de membresía/cuotas usan text-base sm:text-xs (o sm:text-sm) y botones usan min-h-12 en móvil manteniendo densidad desktop", () => {
+  it("GIVEN la ficha del alumno THEN campos y botones usan los componentes de ui/ (el tamaño y el alto táctil los resuelve el componente, v3 T7/S2)", () => {
     const html = renderToStaticMarkup(<StudentDetail {...defaultProps} />);
 
-    // Inputs y selects de membresía/cuotas y transferencia: 16px móvil / 12px desktop
-    for (const testId of [
-      "renovacion-medio",
-      "renovacion-monto",
-      "extension-fecha",
-      "extension-motivo",
-      "input-nota-pago",
-      "student-transfer-target-select",
-      "student-transfer-motivo-input",
-    ]) {
-      const tag = extractElementTag(html, testId);
-      expect(tag, `${testId} debe tener text-base en móvil`).toContain("text-base");
-      expect(tag, `${testId} debe preservar sm:text-xs en desktop`).toContain("sm:text-xs");
-    }
-
-    // Input monto en diálogo de pago: 16px móvil / 14px desktop
-    const montoPagoTag = extractElementTag(html, "input-monto-pago");
-    expect(montoPagoTag).toContain("text-base");
-    expect(montoPagoTag).toContain("sm:text-sm");
-    expect(montoPagoTag).toContain("min-h-12");
-
-    // Botones táctiles >= 48px (min-h-12) en móvil con densidad desktop preservada
-    for (const [testId, desktopClass] of [
-      ["btn-registrar-pago", "sm:min-h-11"],
-      ["btn-asignar-nuevo-plan", "sm:h-8"],
-      ["renovacion-confirmar", "sm:min-h-11"],
-      ["extension-confirmar", "sm:min-h-11"],
-      ["btn-cancelar-pago", "sm:min-h-11"],
-      ["btn-confirmar-pago", "sm:min-h-11"],
-      ["open-student-chat-btn", "sm:min-h-9"],
-      ["student-transfer-confirm-btn", "sm:min-h-11"],
+    // Campos de membresía/cuotas y transferencia: K3 resuelve 16 px bajo 768, 14 por encima y 48 px con dedo.
+    for (const [testId, clase] of [
+      ["renovacion-medio", "s-select"],
+      ["renovacion-monto", "s-input"],
+      ["extension-fecha", "s-input"],
+      ["extension-motivo", "s-textarea"],
+      ["input-nota-pago", "s-input"],
+      ["input-monto-pago", "s-input"],
+      ["student-transfer-target-select", "s-select"],
+      ["student-transfer-motivo-input", "s-input"],
     ] as const) {
       const tag = extractElementTag(html, testId);
-      expect(tag, `${testId} debe tener min-h-12 en móvil`).toContain("min-h-12");
-      expect(tag, `${testId} debe preservar ${desktopClass} en desktop`).toContain(desktopClass);
+      expect(tag, `${testId} debe ser un componente de ui/ (${clase})`).toContain(clase);
+      expect(tag, `${testId} no fuerza tamaño de texto por clase`).not.toMatch(/text-(?:base|xs|sm)/);
+      expect(tag, `${testId} no fuerza alto por clase`).not.toMatch(/min-h-\d+/);
+    }
+
+    // Botones: K1 resuelve el alto (36 con mouse, 48 con dedo); la ficha no lo fuerza.
+    for (const testId of [
+      "btn-registrar-pago",
+      "btn-asignar-nuevo-plan",
+      "renovacion-confirmar",
+      "extension-confirmar",
+      "btn-cancelar-pago",
+      "btn-confirmar-pago",
+      "open-student-chat-btn",
+      "student-transfer-confirm-btn",
+    ]) {
+      const tag = extractElementTag(html, testId);
+      expect(tag, `${testId} debe ser un Button de ui/`).toContain("s-btn");
+      expect(tag, `${testId} no fuerza alto ni tamaño de texto por clase`).not.toMatch(
+        /(?:sm:)?(?:min-h-\d+|h-\d+|text-xs)/,
+      );
     }
   });
 });

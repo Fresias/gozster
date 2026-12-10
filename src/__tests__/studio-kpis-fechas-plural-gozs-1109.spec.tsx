@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/studio",
 }));
@@ -254,7 +255,7 @@ describe("GOZS-1109 (B-1 + B-2 + B-3 + Pluralización): coherencia en /studio, /
     expect(html).toContain('data-testid="kpi-cant-activas"');
     expect(html).toContain(">4<");
     expect(html).toContain("en cartera · 1 con membresía vigente");
-    expect(html).not.toContain(">4</span><span class=\"text-[13px] text-muted-foreground\">con membresía vigente");
+    expect(html).not.toMatch(/data-testid="kpi-membresia-vigente"[^>]*>con membresía vigente</);
   });
 
   it("B-1 + Pluralización: CobrosPanel con 1 Pagado, 1 Pendiente y 1 Vencida muestra 1 alumno al día y subtítulos en singular", () => {

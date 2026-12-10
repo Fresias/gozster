@@ -412,7 +412,7 @@
   display: grid;
   gap: 12px;
   box-shadow: var(--a-elev-3);
-  transition: border-color 180ms ease, background-color 180ms ease;
+  transition: border-color var(--a-mo-conmuta), background-color var(--a-mo-conmuta);
 }
 
 .theme-athlete[data-v7] .a-restbar[data-phase="warning"],
@@ -437,7 +437,7 @@
   height: 100%;
   border-radius: 999px;
   background: var(--a-sel);
-  transition: width 0.25s linear, background-color 180ms ease;
+  transition: width 0.25s linear, background-color var(--a-mo-conmuta); /* excepción funcional: la barra del descanso no escala */
 }
 
 .theme-athlete[data-v7] .a-restbar[data-phase="warning"] .a-rb-track i {

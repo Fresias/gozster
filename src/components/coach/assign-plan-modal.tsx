@@ -1,7 +1,20 @@
 import * as React from "react";
 import type { Perfil } from "@/types/database.types";
-import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { CheckCircle, Zap } from "@/components/ui/icons";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import type { LabelActividadItem } from "@/lib/alumno-actividades";
 
@@ -26,8 +39,6 @@ export function AssignPlanModal({
 }: AssignPlanModalProps) {
   const [loadingId, setLoadingId] = React.useState<string | null>(null);
 
-  if (!isOpen) return null;
-
   const handleAssign = async (alumno: Perfil) => {
     if (onOpenAssignRoutine) {
       onOpenAssignRoutine(alumno);
@@ -50,99 +61,73 @@ export function AssignPlanModal({
       .toUpperCase();
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="assign-plan-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm transition-opacity"
-    >
-      <div className="flex w-full max-w-lg flex-col rounded-xl border border-border bg-card text-card-foreground shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border p-4 sm:p-5">
-          <div>
-            <h2
-              id="assign-plan-modal-title"
-              className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2"
-            >
-              <span>⚡</span> Asignación Urgente de Rutina
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Alumnos con membresía al día que necesitan plan activo para entrenar.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            aria-label="Cerrar modal de asignación"
-            className="min-h-11 min-w-11 text-xs"
-          >
-            ✕
-          </Button>
-        </div>
+    <Dialog open={isOpen} onOpenChange={(abierto) => !abierto && onClose()}>
+      <DialogContent
+        layout="sections"
+        size="md"
+        fullOnMobile
+        aria-labelledby="assign-plan-modal-title"
+        closeLabel="Cerrar modal de asignación"
+      >
+        <DialogHeader>
+          <DialogTitle id="assign-plan-modal-title" className="flex items-center gap-2">
+            <Zap className="s-ic s-ic-24" />
+            Asignación Urgente de Rutina
+          </DialogTitle>
+          <DialogDescription className="s-t-sec">
+            Alumnos con membresía al día que necesitan plan activo para entrenar.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Content */}
-        <div className="max-h-[60vh] space-y-3 overflow-y-auto p-4 sm:p-5">
+        <DialogBody className="space-y-3">
           {alumnosSinPlan.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-emerald-500/30 bg-emerald-500/5 p-6 text-center">
-              <span className="text-2xl">🎉</span>
-              <h3 className="mt-2 text-sm font-semibold text-emerald-400">
-                ¡Todos los alumnos tienen plan activo!
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                No hay atletas con cuota activa pendientes de rutina.
-              </p>
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onClose}
-                  className="min-h-11 text-xs"
-                >
+            <EmptyState
+              bordered={false}
+              icon={<CheckCircle className="s-ic s-ic-24 text-success-soft-foreground" />}
+              title="¡Todos los alumnos tienen plan activo!"
+              description="No hay atletas con cuota activa pendientes de rutina."
+              action={
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>
                   Entendido
                 </Button>
-              </div>
-            </div>
+              }
+            />
           ) : (
             alumnosSinPlan.map((alumno) => (
-              <div
+              <Card
                 key={alumno.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-background/50 p-3 sm:p-4 shadow-sm"
+                className="s-card__cuerpo flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground"
-                    aria-hidden="true"
-                  >
-                    {getInitials(alumno.nombre_completo)}
-                  </div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar size="md" aria-hidden="true">
+                    <AvatarFallback>{getInitials(alumno.nombre_completo)}</AvatarFallback>
+                  </Avatar>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <h4 className="truncate text-sm font-semibold text-foreground">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="truncate s-t-strong text-foreground">
                         {alumno.nombre_completo}
-                      </h4>
+                      </h3>
                       {getLabelsAlumno && <ActivityLabels labels={getLabelsAlumno(alumno.id)} />}
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate s-t-sec text-muted-foreground">
                       {alumno.email ?? "Sin email registrado"}
                     </p>
-                    <div className="mt-1 flex items-center gap-1.5">
-                      <Badge variant="warning">Sin Plan Activo</Badge>
-                      <Badge variant="success">Cuota al día</Badge>
+                    <div className="mt-1 flex items-center gap-2">
+                      <StatusBadge variant="warning" size="sm">Sin Plan Activo</StatusBadge>
+                      <StatusBadge variant="success" size="sm">Cuota al día</StatusBadge>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-2 sm:pt-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="default"
                     size="sm"
+                    loading={loadingId === alumno.id}
                     disabled={loadingId === alumno.id}
                     onClick={() => handleAssign(alumno)}
-                    className="min-h-11 flex-1 sm:flex-none text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-black active:scale-95"
+                    className="flex-1 sm:flex-none"
                   >
                     {loadingId === alumno.id ? "Asignando..." : "Asignar Rutina"}
                   </Button>
@@ -154,29 +139,22 @@ export function AssignPlanModal({
                       onClose();
                       onSelectAlumno(alumno.id);
                     }}
-                    className="min-h-11 flex-1 sm:flex-none text-xs"
+                    className="flex-1 sm:flex-none"
                   >
                     Ver Ficha
                   </Button>
                 </div>
-              </div>
+              </Card>
             ))
           )}
-        </div>
+        </DialogBody>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end border-t border-border p-4 bg-card/60">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            className="min-h-11 text-xs"
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Cerrar
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

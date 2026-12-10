@@ -6,6 +6,7 @@ import { serieDeReferencia } from "@/lib/historial-ejercicio";
 import { parseDefaultReps, parseTargetRpe, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
 import { isWarmup, normalizeSerieTipo } from "@/lib/serie-tipo";
 import { calcular1RMHistorico, calcular1RMSerie, estimarPesoParaReps } from "@/lib/strength-metrics";
+import { supabase } from "@/lib/supabase/client";
 import { getStorageUser } from "@/lib/user-storage";
 import { fetchPlanAlumno, fetchSesionEnCursoAlumno, fetchSesionesRecientesAlumno } from "@/services/alumnos-service";
 import type { NivelVistaAlumno } from "@/types/database.types";
@@ -46,7 +47,10 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
         }
         set({ cargandoPlan: true, errorPlan: false, errorPlanSinSenal: false });
         try {
-          const plan = await fetchPlanAlumno();
+          // GOZS-1255: la identidad la resuelve el llamador, sin red (usuario activo o sesión local).
+          const alumnoId =
+            getStorageUser() ?? (await supabase.auth.getSession()).data?.session?.user?.id ?? null;
+          const plan = alumnoId ? await fetchPlanAlumno(alumnoId) : null;
           if (!plan) {
             if (!get().planAlumno) {
               const sinRed =

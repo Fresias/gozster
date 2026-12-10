@@ -139,6 +139,10 @@ describe("Issue #64: contrataciones, pagos y auditoría (PGlite)", () => {
     await aplicarMigracion(
       fs.readFileSync(path.join(MIGRATIONS_DIR, "20261123120000_unificar_vinculo_coach_alumno.sql"), "utf-8")
     );
+    // GOZS-1369: re-aplicar los grants vigentes (la migración anterior re-otorga EXECUTE a authenticated)
+    await aplicarMigracion(
+      fs.readFileSync(path.join(MIGRATIONS_DIR, "20261209190000_advisors_security_definer_y_politicas.sql"), "utf-8")
+    );
     await db.exec(SEED_CONTRATACIONES);
   }, 60_000);
 
@@ -324,17 +328,19 @@ describe("Issue #64: contrataciones, pagos y auditoría (PGlite)", () => {
   });
 
   describe("evaluar_vencimientos_contrataciones", () => {
-    it("solo ADMIN, service_role o el job sin JWT pueden ejecutarla", async () => {
-      await expect(
-        como("authenticated", COACH, `SELECT * FROM public.evaluar_vencimientos_contrataciones()`)
-      ).rejects.toThrow(/Solo un administrador/);
+    it("solo service_role o el job sin JWT pueden ejecutarla (GOZS-1369: sin EXECUTE para authenticated)", async () => {
+      for (const sub of [COACH, ADMIN]) {
+        await expect(
+          como("authenticated", sub, `SELECT * FROM public.evaluar_vencimientos_contrataciones()`)
+        ).rejects.toThrow(/permission denied/);
+      }
       await expect(
         como("anon", null, `SELECT * FROM public.evaluar_vencimientos_contrataciones()`)
       ).rejects.toThrow(/permission denied/);
     });
 
     it("marca VENCIDA al día siguiente de fecha_fin y POR_VENCER dentro del aviso, sin tocar EN_PAUSA", async () => {
-      await como("authenticated", ADMIN, `SELECT * FROM public.evaluar_vencimientos_contrataciones()`);
+      await como("service_role", null, `SELECT * FROM public.evaluar_vencimientos_contrataciones()`);
 
       expect((await contratacion(C_VENCIDA)).estado).toBe("VENCIDA");
       expect((await contratacion(C_POR_VENCER)).estado).toBe("POR_VENCER");

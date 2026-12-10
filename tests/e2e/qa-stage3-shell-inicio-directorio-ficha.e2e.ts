@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  DEMO_GIMNASIO,
-  DEMO_KPIS_NEGOCIO,
-} from "@/__tests__/fixtures/coach-demo-dataset";
+  STUDIO_COACH_ID,
+  construirFixturesStudio,
+  type StudioFixturesBundle,
+} from "./helpers/studio-fixtures";
 
 /**
  * GOZS-390: Auditoría E2E de Shell, Inicio, Directorio Abierto y Layout Ficha (UX-S, UX-I, UX-D)
@@ -16,8 +17,9 @@ import {
  * - AND se verifica que el gate completo (npm test && npm run typecheck && npm run lint && npm run build) es 100% exitoso
  */
 
-const STUB_URL = "http://localhost:54321";
-const COACH_ID = "00000000-0000-4000-8000-000000000001";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
+const COACH_ID = STUDIO_COACH_ID;
 
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const SESSION_COOKIE = {
@@ -40,26 +42,42 @@ const SESSION_COOKIE = {
   },
 };
 
-async function prepararSesionCoach(page: Page) {
+async function prepararSesionCoach(page: Page): Promise<StudioFixturesBundle> {
+  const bundle = construirFixturesStudio();
   await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
-    data: {
-      rol: "ADMIN",
-      alumnos: DEMO_GIMNASIO.alumnos,
-      planes_entrenamiento: DEMO_GIMNASIO.planes,
-      dias_rutina: DEMO_GIMNASIO.dias,
-      ejercicios_en_rutina: DEMO_GIMNASIO.ejerciciosEnRutina,
-      ejercicios: DEMO_GIMNASIO.ejercicios,
-      kpis_negocio: [DEMO_KPIS_NEGOCIO],
-    },
+    data: bundle.fixtures,
   });
 
   await page.context().addCookies([
     {
       name: "sb-localhost-auth-token",
       value: `base64-${b64url(SESSION_COOKIE)}`,
-      url: "http://localhost:3100",
+      url: APP_URL,
     },
   ]);
+
+  // Nota: /studio lee 'Clases de hoy' desde useClasesStore sin cargar agenda en frío;
+  // hidratamos el caché persistido con las mismas clases sembradas en el stub.
+  await page.addInitScript(
+    ({ clases, reservasAgenda }) => {
+      if (!window.localStorage.getItem("gozster-clases")) {
+        window.localStorage.setItem(
+          "gozster-clases",
+          JSON.stringify({
+            state: {
+              vista: "semana",
+              clases,
+              agendaReservas: reservasAgenda,
+            },
+            version: 3,
+          }),
+        );
+      }
+    },
+    { clases: bundle.clases, reservasAgenda: bundle.reservasAgenda },
+  );
+
+  return bundle;
 }
 
 async function verificarSinScrollHorizontal(page: Page) {
@@ -90,16 +108,22 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   test("1. Shell (UX-S): Navegación completa, buscador rápido ⌘K y único 'Cerrar sesión'", async ({
     page,
   }) => {
-    await prepararSesionCoach(page);
+    const bundle = await prepararSesionCoach(page);
     await page.goto("/studio");
     await page.waitForLoadState("domcontentloaded");
 
-    // A. Único botón 'Cerrar sesión' en el menú de cuenta
+    // A. Único botón 'Cerrar sesión' dentro del menú de cuenta desplegable
     const accountMenu = page.getByTestId("studio-account-menu");
     await expect(accountMenu).toBeVisible({ timeout: 45_000 });
-    const logoutBtns = page.locator('button[aria-label="Cerrar sesión"]');
+    // Studio v3 (K11, K0 i): «Cerrar sesión» es un ítem del menú de cuenta y el menú se dibuja en la capa
+    // `#s-capas`, fuera de la barra lateral (así el riel no lo recorta).
+    const logoutBtns = page.locator('[role="menuitem"][aria-label="Cerrar sesión"]');
     await expect(logoutBtns).toHaveCount(1);
-    await expect(accountMenu.getByRole("button", { name: /Cerrar sesión/i })).toBeVisible();
+    const accountTrigger = accountMenu.getByRole("button", { name: /Menú de cuenta/i });
+    await expect(accountTrigger).toHaveAttribute("aria-expanded", "false");
+    await accountTrigger.click();
+    await expect(accountTrigger).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#s-capas").getByRole("menuitem", { name: /Cerrar sesión/i })).toBeVisible();
 
     // B. Sidebar agrupado en secciones lógicas
     await expect(page.getByTestId("sidebar-routine-builder-btn")).toBeVisible();
@@ -114,7 +138,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await quickSearch.fill("Lucas");
 
     // Aparece resultado de búsqueda rápida
-    const searchResult = page.getByTestId("search-result-demo-alumno-01-lucas").first();
+    const searchResult = page.getByTestId(`search-result-${bundle.ids.lucasId}`).first();
     await expect(searchResult).toBeVisible({ timeout: 5_000 });
 
     // Presionar Enter abre la ficha de Lucas Giménez
@@ -215,23 +239,25 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(legend).toContainText("Mostrando 15 de 40");
 
     // C. Toolbar unificada: buscador en vivo
-    const searchInput = page.getByPlaceholder("Buscar atleta…");
-    await searchInput.fill("Facundo");
+    const searchInput = directorio.getByPlaceholder("Buscar alumno", { exact: true });
+    await searchInput.fill("Facundo Medina");
     await expect(directorio.locator("tbody tr")).toHaveCount(1);
     await expect(directorio).toContainText("Facundo Medina");
     await searchInput.fill("");
 
-    // D. Filtros por estado de cuota ("Al día", "Pago pendiente")
-    const btnAlDia = page.getByRole("button", { name: /Al día \(32\)/i });
+    // D. Filtros por estado de cuota ("Al día", "Todos")
+    const btnAlDia = page.getByTestId("chip-filtro-al-dia");
+    await expect(btnAlDia).toContainText(/Al día\s*32/i);
     await btnAlDia.click();
     await expect(directorio.locator("tbody tr")).toHaveCount(15);
 
-    const btnTodos = page.getByRole("button", { name: /Todos \(40\)/i });
+    const btnTodos = page.getByTestId("chip-filtro-todos");
+    await expect(btnTodos).toContainText(/Todos\s*40/i);
     await btnTodos.click();
 
     // E. Badges semánticos con texto legible
     await expect(page.getByTestId("columna-cuota-actividad").first()).toBeVisible();
-    await expect(directorio.getByText("Funcional").first()).toBeVisible();
+    await expect(directorio.locator("tbody").getByText("Funcional").first()).toBeVisible();
 
     // F. Persistencia de apertura/colapso en localStorage
     const toggleDirectorio = directorio.locator("button").first();
@@ -322,7 +348,7 @@ test.describe("GOZS-390: Auditoría E2E Mobile (390px) @mobile", () => {
     await expect(bottomNav).toBeVisible({ timeout: 45_000 });
 
     await expect(bottomNav.getByRole("link", { name: "Inicio" })).toBeVisible();
-    await expect(bottomNav.getByRole("button", { name: "Alumnos" })).toBeVisible();
+    await expect(bottomNav.getByRole("link", { name: "Alumnos" })).toBeVisible();
     await expect(bottomNav.getByRole("link", { name: "Agenda" })).toBeVisible();
     await expect(bottomNav.getByRole("button", { name: "Mensajes" })).toBeVisible();
     await expect(bottomNav.getByRole("button", { name: "Más" })).toBeVisible();
@@ -338,7 +364,7 @@ test.describe("GOZS-390: Auditoría E2E Mobile (390px) @mobile", () => {
     // D. Directorio accesible en mobile y apertura de ficha
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible();
-    const primerAlumnoBtn = directorio.locator("tbody tr button").first();
+    const primerAlumnoBtn = directorio.locator("tbody tr button, ul li button").first();
     await primerAlumnoBtn.click();
 
     // Ficha cargada en móvil sin desborde

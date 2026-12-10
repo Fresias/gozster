@@ -1,13 +1,12 @@
 import { RankingFuncional } from "@/components/coach/ranking-funcional";
 import { fetchAlumnosYEjerciciosParaRanking } from "@/services/alumnos-service";
 import { createClient } from "@/lib/supabase/server";
+import { opcionesAuthDataset, resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import type { ReservaAgenda } from "@/store/use-clases-store";
 import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
 import type { Clase, Ejercicio, Perfil, PrView, RankingPR } from "@/types/database.types";
 
 export const dynamic = "force-dynamic";
-
-const ROLES_VALIDOS = new Set(["ADMIN", "ENTRENADOR", "ALUMNO"]);
 
 export default async function StudioRankingFuncionalPage({
   searchParams,
@@ -16,8 +15,7 @@ export default async function StudioRankingFuncionalPage({
 }) {
   const params = await searchParams;
   const supabase = await createClient();
-  const authUser = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-  const user = authUser?.data?.user ?? null;
+  const identidad = await resolverIdentidadStudio(supabase);
 
   let alumnosDisponibles: Perfil[] = [];
   let ejerciciosDisponibles: Ejercicio[] = [];
@@ -26,12 +24,8 @@ export default async function StudioRankingFuncionalPage({
   let prsIniciales: RankingPR[] = [];
   let initialSyncError: string | null = null;
 
-  if (user) {
-    const rawRol = (user.app_metadata as Record<string, unknown> | undefined)?.rol;
-    const normalizedRol = typeof rawRol === "string" ? rawRol.trim().toUpperCase() : "";
-    const authOptions = ROLES_VALIDOS.has(normalizedRol)
-      ? { userId: user.id, userRol: normalizedRol }
-      : { userId: user.id };
+  if (identidad.userId) {
+    const authOptions = opcionesAuthDataset(identidad);
 
     const [initialDataset, clasesRes, reservasRes, prsRes] = await Promise.all([
       fetchAlumnosYEjerciciosParaRanking(supabase, authOptions),

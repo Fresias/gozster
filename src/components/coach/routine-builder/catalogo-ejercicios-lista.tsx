@@ -1,5 +1,8 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Clapperboard, Plus } from "@/components/ui/icons";
+import { ListRow } from "@/components/ui/list-row";
 import type { Ejercicio } from "@/types/database.types";
 
 interface CatalogoEjerciciosListaProps {
@@ -17,42 +20,38 @@ export function CatalogoEjerciciosLista({
   onAgregar,
 }: CatalogoEjerciciosListaProps) {
   return (
-    <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+    <div className="max-h-72 overflow-y-auto pr-1">
       {ejercicios.map((ej) => (
-        <div
+        <ListRow
           key={ej.id}
-          className="flex items-center justify-between p-2 rounded-lg border border-border/50 bg-secondary/10 hover:bg-secondary/30 transition-colors"
-        >
-          <div>
-            <button
-              type="button"
+          as="div"
+          title={
+            <Button
+              variant="link"
+              size="sm"
               onClick={() => onPreview(ej)}
               aria-label={`Ver técnica de ${ej.nombre}`}
-              className="font-bold text-xs text-foreground block text-left hover:underline cursor-pointer"
               data-testid={`catalog-preview-${ej.id}`}
             >
-              <span aria-hidden="true">🎬</span> <span>{ej.nombre}</span>
-            </button>
-            <span className="text-[10px] text-muted-foreground">
-              {ej.musculos_principales.join(", ")}
-            </span>
-          </div>
-          <Button
-            size="sm"
-            className="h-7 text-xs font-semibold"
-            onClick={() => onAgregar(ej)}
-          >
-            + Agregar
-          </Button>
-        </div>
+              <Clapperboard className="s-ic s-ic-16" aria-hidden="true" /> <span>{ej.nombre}</span>
+            </Button>
+          }
+          detail={ej.musculos_principales.join(", ")}
+          trailing={
+            <Button size="sm" onClick={() => onAgregar(ej)}>
+              <Plus className="s-ic s-ic-16" aria-hidden="true" />
+              Agregar
+            </Button>
+          }
+        />
       ))}
       {ejercicios.length === 0 && (
-        <p
-          className="py-6 text-center text-xs text-muted-foreground"
+        <EmptyState
+          size="compact"
+          bordered={false}
+          title={`No se encontraron ejercicios para “${busqueda}”.`}
           data-testid="catalog-empty-state"
-        >
-          No se encontraron ejercicios para “{busqueda}”.
-        </p>
+        />
       )}
     </div>
   );

@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1278-1","timestamp":"2026-12-08T17:04:04.554Z","task":"GOZS-1278","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"Etiquetas de periodo deben salir de la fecha actual inyectable; nunca extrapolar con factores fijos.","verified":true,"tags":["db","studio","ui","athlete","auth","qa","harness"]}

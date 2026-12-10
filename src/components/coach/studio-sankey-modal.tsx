@@ -1,5 +1,18 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { BarChart3 } from "@/components/ui/icons";
+import { KpiCard } from "@/components/ui/kpi-card";
 
 export interface SankeyDeudor {
   id: string;
@@ -84,576 +97,359 @@ export interface StudioSankeyModalProps {
   data?: SankeyFlowData;
 }
 
+// Colores del diagrama: salen siempre de los tokens de gráfico y de rol del sistema v3.
+const COLOR_POTENCIAL = "var(--s-graf-tinta)";
+const COLOR_COBRADO = "var(--s-ok)";
+const COLOR_PENDIENTE = "var(--s-aviso)";
+const COLOR_FUNCIONAL = "var(--s-act-funcional)";
+const COLOR_BOXEO = "var(--s-act-boxeo)";
+const COLOR_RUTINAS = "var(--s-act-rutinas)";
+const COLOR_MORA = "var(--s-error)";
+
+// Flecha de los títulos de cinta, como código para no dejar un carácter suelto en el fuente.
+const FLECHA = String.fromCharCode(0x2192);
+
+type TextoKind = "titulo" | "cifra" | "cifra-sm" | "sec";
+const TEXTO_CLASE: Record<TextoKind, string> = {
+  titulo: "s-t-strong",
+  cifra: "s-t-num-lg",
+  "cifra-sm": "s-t-num",
+  sec: "s-t-sec",
+};
+
+// Texto del diagrama con la escala del sistema (el color viaja en `color`, el SVG lo toma con currentColor).
+function Txt({ x, y, kind, children }: { x: number; y: number; kind: TextoKind; children: React.ReactNode }) {
+  return (
+    <text x={x} y={y} className={TEXTO_CLASE[kind]} fill="currentColor">
+      {children}
+    </text>
+  );
+}
+
+// Nodo del diagrama: tarjeta del sistema con una marca de color de la serie a la izquierda.
+function Nodo({
+  testId,
+  x,
+  y,
+  width,
+  height,
+  color,
+  children,
+}: {
+  testId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <g data-testid={testId} className="cursor-pointer">
+      <rect className="s-graf-nodo" x={x} y={y} width={width} height={height} />
+      <rect className="s-graf-nodo-marca" x={x} y={y} width={4} height={height} style={{ fill: color }} />
+      {children}
+    </g>
+  );
+}
+
+// Cinta del diagrama: el degradado sale de dos tokens y la opacidad de la clase del sistema.
+function Cinta({ d, gradiente, titulo }: { d: string; gradiente: string; titulo: string }) {
+  return (
+    <path d={d} fill={`url(#${gradiente})`} className="s-graf-cinta cursor-pointer">
+      <title>{titulo}</title>
+    </path>
+  );
+}
+
+function Degradado({ id, desde, hasta }: { id: string; desde: string; hasta: string }) {
+  return (
+    <linearGradient id={id} x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stopColor={desde} />
+      <stop offset="100%" stopColor={hasta} />
+    </linearGradient>
+  );
+}
+
+function FilaDesglose({ etiqueta, monto, serie, principal }: { etiqueta: string; monto: string; serie?: string; principal?: boolean }) {
+  return (
+    <div
+      className={principal ? "flex items-center justify-between" : "flex items-center justify-between pl-2 border-l-2"}
+      style={serie ? { borderColor: serie } : undefined}
+    >
+      <span className={principal ? "s-t-strong" : "s-t-sec"}>{etiqueta}</span>
+      <span className={principal ? "s-t-num" : "s-t-num text-foreground"}>{monto}</span>
+    </div>
+  );
+}
+
 export function StudioSankeyModal({
   isOpen,
   onClose,
   data = CANONICAL_SANKEY_DATA,
 }: StudioSankeyModalProps) {
-  const [hoveredNode, setHoveredNode] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const { potencialTotal, efectivoCobrado, potencialPendiente } = data;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sankey-modal-title"
-      data-testid="sankey-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm overflow-y-auto"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex w-full max-w-4xl flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-2xl my-auto overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200">
-        {/* Cabecera */}
-        <div className="flex items-center justify-between border-b border-border/80 px-5 py-4 bg-muted/20">
-          <div>
-            <h2
-              id="sankey-modal-title"
-              className="text-base sm:text-lg font-bold tracking-tight text-foreground flex items-center gap-2"
-            >
-              <span className="text-primary text-xl">🌊</span>
-              <span>Diagrama de Sankey — Flujo de Ingresos</span>
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Modelado de facturación potencial, efectivización y deudores por actividad
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            className="h-8 w-8 rounded-full p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Cerrar modal de Sankey"
-            data-testid="close-sankey-modal"
-          >
-            ✕
-          </Button>
-        </div>
+    <Dialog open={isOpen} onOpenChange={(abierto) => !abierto && onClose()}>
+      <DialogContent
+        layout="sections"
+        size="xl"
+        aria-labelledby="sankey-modal-title"
+        data-testid="sankey-modal"
+      >
+        <DialogHeader>
+          <DialogTitle id="sankey-modal-title" className="flex items-center gap-2">
+            <BarChart3 className="s-ic s-ic-20" aria-hidden="true" />
+            <span>Flujo de ingresos</span>
+          </DialogTitle>
+          <DialogDescription>
+            Modelado de facturación potencial, efectivización y deudores por actividad
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Cuerpo del Modal */}
-        <div className="p-4 sm:p-6 space-y-6 overflow-x-auto">
+        <DialogBody className="space-y-6">
           {/* Tarjetas de Resumen Rápido Superior */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-border/80 bg-background/50 p-3 shadow-xs">
-              <span className="text-[11px] font-semibold text-muted-foreground block">
-                Facturación Potencial Total
-              </span>
-              <span
-                className="text-xl font-black text-foreground tabular-nums mt-1 block"
-                data-testid="sankey-stat-potencial"
-              >
-                {money(potencialTotal)}
-              </span>
-              <span className="text-[10px] text-muted-foreground">100% de la cartera proyectada</span>
-            </div>
-
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 shadow-xs">
-              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 block">
-                Efectivo Cobrado
-              </span>
-              <span
-                className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-1 block"
-                data-testid="sankey-stat-cobrado"
-              >
-                {money(efectivoCobrado.total)}
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                {Math.round((efectivoCobrado.total / potencialTotal) * 100)}% de efectivización real
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 shadow-xs">
-              <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 block">
-                Potencial Pendiente (Deudores)
-              </span>
-              <span
-                className="text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums mt-1 block"
-                data-testid="sankey-stat-pendiente"
-              >
-                {money(potencialPendiente.total)}
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                {Math.round((potencialPendiente.total / potencialTotal) * 100)}% por cobrar en cartera
-              </span>
-            </div>
+            <KpiCard
+              compact
+              label="Facturación Potencial Total"
+              value={money(potencialTotal)}
+              valueTestId="sankey-stat-potencial"
+              subtitle="100% de la cartera proyectada"
+            />
+            <KpiCard
+              compact
+              label="Efectivo Cobrado"
+              value={money(efectivoCobrado.total)}
+              valueTestId="sankey-stat-cobrado"
+              subtitle={`${Math.round((efectivoCobrado.total / potencialTotal) * 100)}% de efectivización real`}
+            />
+            <KpiCard
+              compact
+              label="Potencial Pendiente (Deudores)"
+              value={money(potencialPendiente.total)}
+              valueTestId="sankey-stat-pendiente"
+              subtitle={`${Math.round((potencialPendiente.total / potencialTotal) * 100)}% por cobrar en cartera`}
+            />
           </div>
 
           {/* Diagrama de Sankey en SVG Nativo Liviano */}
-          <div
-            className="rounded-xl border border-border bg-background p-4 shadow-inner overflow-hidden"
-            data-testid="sankey-diagram"
-          >
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/40 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              <span>1. Origen</span>
-              <span className="text-center">2. Bifurcación Estado</span>
-              <span className="text-right">3. Desglose por Actividad</span>
+          <Card className="p-4 overflow-x-auto" data-testid="sankey-diagram">
+            <div className="min-w-[760px]">
+              <div className="flex items-center justify-between pb-2 mb-2 border-b border-border s-t-label">
+                <span>1. Origen</span>
+                <span className="text-center">2. Bifurcación Estado</span>
+                <span className="text-right">3. Desglose por Actividad</span>
+              </div>
+
+              <svg
+                viewBox="0 0 760 350"
+                className="w-full h-auto max-h-[360px] select-none"
+                role="img"
+                aria-label="Diagrama de flujo de ingresos"
+              >
+                <defs>
+                  <Degradado id="flow-potencial-cobrado" desde={COLOR_POTENCIAL} hasta={COLOR_COBRADO} />
+                  <Degradado id="flow-potencial-pendiente" desde={COLOR_POTENCIAL} hasta={COLOR_PENDIENTE} />
+                  <Degradado id="flow-cobrado-funcional" desde={COLOR_COBRADO} hasta={COLOR_FUNCIONAL} />
+                  <Degradado id="flow-cobrado-boxeo" desde={COLOR_COBRADO} hasta={COLOR_BOXEO} />
+                  <Degradado id="flow-cobrado-rutinas" desde={COLOR_COBRADO} hasta={COLOR_RUTINAS} />
+                  <Degradado id="flow-pendiente-funcional" desde={COLOR_PENDIENTE} hasta={COLOR_FUNCIONAL} />
+                  <Degradado id="flow-pendiente-boxeo" desde={COLOR_PENDIENTE} hasta={COLOR_BOXEO} />
+                  <Degradado id="flow-pendiente-rutinas" desde={COLOR_PENDIENTE} hasta={COLOR_MORA} />
+                </defs>
+
+                {/* Cintas de Flujo (Ribbons) */}
+                {/* Nivel 1 -> Nivel 2 */}
+                <Cinta
+                  d={createSankeyRibbon(175, 40, 252, 285, 40, 252)}
+                  gradiente="flow-potencial-cobrado"
+                  titulo={`Flujo: Potencial Total ${FLECHA} Efectivo Cobrado (${money(efectivoCobrado.total)})`}
+                />
+                <Cinta
+                  d={createSankeyRibbon(175, 252, 310, 285, 266, 320)}
+                  gradiente="flow-potencial-pendiente"
+                  titulo={`Flujo: Potencial Total ${FLECHA} Potencial Pendiente (${money(potencialPendiente.total)})`}
+                />
+
+                {/* Nivel 2 -> Nivel 3 (Desde Cobrado) */}
+                <Cinta
+                  d={createSankeyRibbon(445, 40, 168, 555, 40, 168)}
+                  gradiente="flow-cobrado-funcional"
+                  titulo={`Cobrado ${FLECHA} Presencial Funcional (${money(efectivoCobrado.presencial.funcional)})`}
+                />
+                <Cinta
+                  d={createSankeyRibbon(445, 168, 210, 555, 174, 216)}
+                  gradiente="flow-cobrado-boxeo"
+                  titulo={`Cobrado ${FLECHA} Presencial Boxeo (${money(efectivoCobrado.presencial.boxeo)})`}
+                />
+                <Cinta
+                  d={createSankeyRibbon(445, 210, 252, 555, 222, 260)}
+                  gradiente="flow-cobrado-rutinas"
+                  titulo={`Cobrado ${FLECHA} Online Rutinas (${money(efectivoCobrado.online.rutinas)})`}
+                />
+
+                {/* Nivel 2 -> Nivel 3 (Desde Pendiente) */}
+                <Cinta
+                  d={createSankeyRibbon(445, 266, 294, 555, 268, 290)}
+                  gradiente="flow-pendiente-funcional"
+                  titulo={`Pendiente ${FLECHA} Deudores Funcional (${money(potencialPendiente.desgloseActividad.funcional)})`}
+                />
+                <Cinta
+                  d={createSankeyRibbon(445, 294, 307, 555, 294, 305)}
+                  gradiente="flow-pendiente-boxeo"
+                  titulo={`Pendiente ${FLECHA} Deudores Boxeo (${money(potencialPendiente.desgloseActividad.boxeo)})`}
+                />
+                <Cinta
+                  d={createSankeyRibbon(445, 307, 320, 555, 309, 320)}
+                  gradiente="flow-pendiente-rutinas"
+                  titulo={`Pendiente ${FLECHA} Deudores Rutinas (${money(potencialPendiente.desgloseActividad.rutinas)})`}
+                />
+
+                {/* NODOS (Columnas de Bloques) */}
+
+                {/* Columna 1: Potencial Total */}
+                <Nodo testId="sankey-node-potencial" x={20} y={40} width={155} height={270} color={COLOR_POTENCIAL}>
+                  <Txt x={34} y={70} kind="titulo">Potencial Total</Txt>
+                  <Txt x={34} y={98} kind="cifra">{money(potencialTotal)}</Txt>
+                  <Txt x={34} y={122} kind="sec">100% Facturación</Txt>
+                  <Txt x={34} y={140} kind="sec">Cartera activa completa</Txt>
+                </Nodo>
+
+                {/* Columna 2: Efectivo Cobrado */}
+                <Nodo testId="sankey-node-cobrado" x={285} y={40} width={160} height={212} color={COLOR_COBRADO}>
+                  <Txt x={299} y={70} kind="titulo">Efectivo Cobrado</Txt>
+                  <Txt x={299} y={98} kind="cifra">{money(efectivoCobrado.total)}</Txt>
+                  <Txt x={299} y={122} kind="sec">80% del Potencial</Txt>
+                  <Txt x={299} y={142} kind="sec">Presencial + Online</Txt>
+                </Nodo>
+
+                {/* Columna 2: Potencial Pendiente */}
+                <Nodo testId="sankey-node-pendiente" x={285} y={266} width={160} height={54} color={COLOR_PENDIENTE}>
+                  <Txt x={299} y={286} kind="titulo">Potencial Pendiente</Txt>
+                  <Txt x={299} y={306} kind="cifra-sm">{money(potencialPendiente.total)}</Txt>
+                </Nodo>
+
+                {/* Columna 3: Desglose Cobrado */}
+                <Nodo testId="sankey-node-presencial-funcional" x={555} y={40} width={185} height={128} color={COLOR_FUNCIONAL}>
+                  <Txt x={569} y={65} kind="titulo">Presencial · Funcional</Txt>
+                  <Txt x={569} y={90} kind="cifra">{money(efectivoCobrado.presencial.funcional)}</Txt>
+                  <Txt x={569} y={110} kind="sec">Cuotas pagadas presenciales</Txt>
+                </Nodo>
+
+                <Nodo testId="sankey-node-presencial-boxeo" x={555} y={174} width={185} height={42} color={COLOR_BOXEO}>
+                  <Txt x={569} y={192} kind="sec">Presencial · Boxeo</Txt>
+                  <Txt x={569} y={208} kind="cifra-sm">{money(efectivoCobrado.presencial.boxeo)}</Txt>
+                </Nodo>
+
+                <Nodo testId="sankey-node-online-rutinas" x={555} y={222} width={185} height={38} color={COLOR_RUTINAS}>
+                  <Txt x={569} y={238} kind="sec">Online · Rutinas</Txt>
+                  <Txt x={569} y={253} kind="cifra-sm">{money(efectivoCobrado.online.rutinas)}</Txt>
+                </Nodo>
+
+                {/* Columna 3: Desglose Deudores Pendientes por Actividad */}
+                <Nodo testId="sankey-node-pendiente-funcional" x={555} y={268} width={185} height={22} color={COLOR_FUNCIONAL}>
+                  <Txt x={569} y={283} kind="sec">Deudores Funcional: {money(potencialPendiente.desgloseActividad.funcional)}</Txt>
+                </Nodo>
+
+                <Nodo testId="sankey-node-pendiente-boxeo" x={555} y={294} width={185} height={11} color={COLOR_BOXEO}>
+                  <Txt x={569} y={303} kind="sec">Deudores Boxeo: {money(potencialPendiente.desgloseActividad.boxeo)}</Txt>
+                </Nodo>
+
+                <Nodo testId="sankey-node-pendiente-rutinas" x={555} y={309} width={185} height={11} color={COLOR_RUTINAS}>
+                  <Txt x={569} y={318} kind="sec">Deudores Rutinas: {money(potencialPendiente.desgloseActividad.rutinas)}</Txt>
+                </Nodo>
+              </svg>
             </div>
-
-            <svg
-              viewBox="0 0 760 350"
-              className="w-full h-auto max-h-[360px] select-none"
-              role="img"
-              aria-label="Diagrama de Sankey de ingresos"
-            >
-              <defs>
-                <linearGradient id="flow-potencial-cobrado" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#6366f1" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.55" />
-                </linearGradient>
-                <linearGradient id="flow-potencial-pendiente" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#6366f1" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.55" />
-                </linearGradient>
-                <linearGradient id="flow-cobrado-funcional" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#059669" stopOpacity="0.6" />
-                </linearGradient>
-                <linearGradient id="flow-cobrado-boxeo" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#0d9488" stopOpacity="0.6" />
-                </linearGradient>
-                <linearGradient id="flow-cobrado-rutinas" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#0284c7" stopOpacity="0.6" />
-                </linearGradient>
-                <linearGradient id="flow-pendiente-funcional" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#d97706" stopOpacity="0.6" />
-                </linearGradient>
-                <linearGradient id="flow-pendiente-boxeo" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#ea580c" stopOpacity="0.6" />
-                </linearGradient>
-                <linearGradient id="flow-pendiente-rutinas" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#e11d48" stopOpacity="0.6" />
-                </linearGradient>
-              </defs>
-
-              {/* Cintas de Flujo (Ribbons) */}
-              {/* Nivel 1 -> Nivel 2 */}
-              <path
-                d={createSankeyRibbon(175, 40, 252, 285, 40, 252)}
-                fill="url(#flow-potencial-cobrado)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Flujo: Potencial Total → Efectivo Cobrado (${money(efectivoCobrado.total)})`}</title>
-              </path>
-
-              <path
-                d={createSankeyRibbon(175, 252, 310, 285, 266, 320)}
-                fill="url(#flow-potencial-pendiente)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Flujo: Potencial Total → Potencial Pendiente (${money(potencialPendiente.total)})`}</title>
-              </path>
-
-              {/* Nivel 2 -> Nivel 3 (Desde Cobrado) */}
-              <path
-                d={createSankeyRibbon(445, 40, 168, 555, 40, 168)}
-                fill="url(#flow-cobrado-funcional)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Cobrado → Presencial Funcional (${money(efectivoCobrado.presencial.funcional)})`}</title>
-              </path>
-
-              <path
-                d={createSankeyRibbon(445, 168, 210, 555, 174, 216)}
-                fill="url(#flow-cobrado-boxeo)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Cobrado → Presencial Boxeo (${money(efectivoCobrado.presencial.boxeo)})`}</title>
-              </path>
-
-              <path
-                d={createSankeyRibbon(445, 210, 252, 555, 222, 260)}
-                fill="url(#flow-cobrado-rutinas)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Cobrado → Online Rutinas (${money(efectivoCobrado.online.rutinas)})`}</title>
-              </path>
-
-              {/* Nivel 2 -> Nivel 3 (Desde Pendiente) */}
-              <path
-                d={createSankeyRibbon(445, 266, 294, 555, 268, 290)}
-                fill="url(#flow-pendiente-funcional)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Pendiente → Deudores Funcional (${money(potencialPendiente.desgloseActividad.funcional)})`}</title>
-              </path>
-
-              <path
-                d={createSankeyRibbon(445, 294, 307, 555, 294, 305)}
-                fill="url(#flow-pendiente-boxeo)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Pendiente → Deudores Boxeo (${money(potencialPendiente.desgloseActividad.boxeo)})`}</title>
-              </path>
-
-              <path
-                d={createSankeyRibbon(445, 307, 320, 555, 309, 320)}
-                fill="url(#flow-pendiente-rutinas)"
-                className="transition-opacity hover:opacity-85 cursor-pointer"
-              >
-                <title>{`Pendiente → Deudores Rutinas (${money(potencialPendiente.desgloseActividad.rutinas)})`}</title>
-              </path>
-
-              {/* NODOS (Columnas de Bloques) */}
-
-              {/* Columna 1: Potencial Total */}
-              <g
-                data-testid="sankey-node-potencial"
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredNode("potencial")}
-                onMouseLeave={() => setHoveredNode(null)}
-              >
-                <rect
-                  x="20"
-                  y="40"
-                  width="155"
-                  height="270"
-                  rx="10"
-                  fill="#1e1b4b"
-                  stroke="#6366f1"
-                  strokeWidth="2"
-                  className="transition-colors"
-                />
-                <text x="32" y="70" fill="#a5b4fc" fontSize="12" fontWeight="700">
-                  Potencial Total
-                </text>
-                <text x="32" y="98" fill="#ffffff" fontSize="20" fontWeight="900" fontFamily="monospace">
-                  {money(potencialTotal)}
-                </text>
-                <text x="32" y="122" fill="#94a3b8" fontSize="11">
-                  100% Facturación
-                </text>
-                <text x="32" y="140" fill="#64748b" fontSize="10">
-                  Cartera activa completa
-                </text>
-              </g>
-
-              {/* Columna 2: Efectivo Cobrado */}
-              <g
-                data-testid="sankey-node-cobrado"
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredNode("cobrado")}
-                onMouseLeave={() => setHoveredNode(null)}
-              >
-                <rect
-                  x="285"
-                  y="40"
-                  width="160"
-                  height="212"
-                  rx="10"
-                  fill="#064e3b"
-                  stroke="#10b981"
-                  strokeWidth="2"
-                />
-                <text x="297" y="70" fill="#6ee7b7" fontSize="12" fontWeight="700">
-                  Efectivo Cobrado
-                </text>
-                <text x="297" y="98" fill="#ffffff" fontSize="20" fontWeight="900" fontFamily="monospace">
-                  {money(efectivoCobrado.total)}
-                </text>
-                <text x="297" y="122" fill="#a7f3d0" fontSize="11">
-                  80% del Potencial
-                </text>
-                <text x="297" y="142" fill="#6ee7b7" fontSize="10">
-                  Presencial + Online
-                </text>
-              </g>
-
-              {/* Columna 2: Potencial Pendiente */}
-              <g
-                data-testid="sankey-node-pendiente"
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredNode("pendiente")}
-                onMouseLeave={() => setHoveredNode(null)}
-              >
-                <rect
-                  x="285"
-                  y="266"
-                  width="160"
-                  height="54"
-                  rx="8"
-                  fill="#451a03"
-                  stroke="#f59e0b"
-                  strokeWidth="1.5"
-                />
-                <text x="297" y="286" fill="#fde68a" fontSize="11" fontWeight="700">
-                  Potencial Pendiente
-                </text>
-                <text x="297" y="306" fill="#ffffff" fontSize="15" fontWeight="900" fontFamily="monospace">
-                  {money(potencialPendiente.total)}
-                </text>
-              </g>
-
-              {/* Columna 3: Desglose Cobrado */}
-              {/* Presencial Funcional */}
-              <g data-testid="sankey-node-presencial-funcional">
-                <rect
-                  x="555"
-                  y="40"
-                  width="185"
-                  height="128"
-                  rx="8"
-                  fill="#065f46"
-                  stroke="#34d399"
-                  strokeWidth="1.5"
-                />
-                <text x="567" y="65" fill="#a7f3d0" fontSize="11" fontWeight="700">
-                  Presencial · Funcional
-                </text>
-                <text x="567" y="90" fill="#ffffff" fontSize="16" fontWeight="900" fontFamily="monospace">
-                  {money(efectivoCobrado.presencial.funcional)}
-                </text>
-                <text x="567" y="110" fill="#6ee7b7" fontSize="10">
-                  Cuotas pagadas presenciales
-                </text>
-              </g>
-
-              {/* Presencial Boxeo */}
-              <g data-testid="sankey-node-presencial-boxeo">
-                <rect
-                  x="555"
-                  y="174"
-                  width="185"
-                  height="42"
-                  rx="6"
-                  fill="#115e59"
-                  stroke="#2dd4bf"
-                  strokeWidth="1.5"
-                />
-                <text x="567" y="192" fill="#99f6e4" fontSize="10" fontWeight="700">
-                  Presencial · Boxeo
-                </text>
-                <text x="567" y="208" fill="#ffffff" fontSize="13" fontWeight="800" fontFamily="monospace">
-                  {money(efectivoCobrado.presencial.boxeo)}
-                </text>
-              </g>
-
-              {/* Online Rutinas */}
-              <g data-testid="sankey-node-online-rutinas">
-                <rect
-                  x="555"
-                  y="222"
-                  width="185"
-                  height="38"
-                  rx="6"
-                  fill="#075985"
-                  stroke="#38bdf8"
-                  strokeWidth="1.5"
-                />
-                <text x="567" y="238" fill="#bae6fd" fontSize="10" fontWeight="700">
-                  Online · Rutinas
-                </text>
-                <text x="567" y="253" fill="#ffffff" fontSize="13" fontWeight="800" fontFamily="monospace">
-                  {money(efectivoCobrado.online.rutinas)}
-                </text>
-              </g>
-
-              {/* Columna 3: Desglose Deudores Pendientes por Actividad */}
-              {/* Deudores Funcional */}
-              <g data-testid="sankey-node-pendiente-funcional">
-                <rect
-                  x="555"
-                  y="268"
-                  width="185"
-                  height="22"
-                  rx="4"
-                  fill="#78350f"
-                  stroke="#fbbf24"
-                  strokeWidth="1"
-                />
-                <text x="563" y="283" fill="#fef3c7" fontSize="9.5" fontWeight="600">
-                  Deudores Funcional: {money(potencialPendiente.desgloseActividad.funcional)}
-                </text>
-              </g>
-
-              {/* Deudores Boxeo */}
-              <g data-testid="sankey-node-pendiente-boxeo">
-                <rect
-                  x="555"
-                  y="294"
-                  width="185"
-                  height="11"
-                  rx="3"
-                  fill="#7c2d12"
-                  stroke="#fb923c"
-                  strokeWidth="1"
-                />
-                <text x="563" y="303" fill="#ffedd5" fontSize="8.5" fontWeight="600">
-                  Deudores Boxeo: {money(potencialPendiente.desgloseActividad.boxeo)}
-                </text>
-              </g>
-
-              {/* Deudores Rutinas */}
-              <g data-testid="sankey-node-pendiente-rutinas">
-                <rect
-                  x="555"
-                  y="309"
-                  width="185"
-                  height="11"
-                  rx="3"
-                  fill="#881337"
-                  stroke="#fb7185"
-                  strokeWidth="1"
-                />
-                <text x="563" y="318" fill="#ffe4e6" fontSize="8.5" fontWeight="600">
-                  Deudores Rutinas: {money(potencialPendiente.desgloseActividad.rutinas)}
-                </text>
-              </g>
-            </svg>
-          </div>
+          </Card>
 
           {/* Bloque Detallado Inferior: Cobrado Desagregado & Deudores por Actividad */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="sankey-summary">
             {/* Bloque Cobrado Desagregado */}
-            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 inline-block" />
+            <Card className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                <span className="s-t-strong flex items-center gap-2">
+                  <span className="s-dot s-dot--ok" aria-hidden="true" />
                   Efectivo Cobrado: {money(efectivoCobrado.total)}
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  Cobranza Efectivizada
-                </span>
+                <span className="s-t-sec text-success-soft-foreground">Cobranza Efectivizada</span>
               </div>
 
-              <div className="space-y-2 text-xs">
+              <div className="space-y-2">
                 {/* Presencial */}
-                <div className="rounded-lg bg-muted/40 p-2.5 space-y-1.5">
-                  <div className="flex justify-between items-center font-bold text-foreground">
-                    <span>Presencial</span>
-                    <span className="tabular-nums">{money(efectivoCobrado.presencial.total)}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-muted-foreground text-[11px] pl-2 border-l-2 border-emerald-500/40">
-                    <span>Funcional</span>
-                    <span className="tabular-nums font-medium text-foreground">
-                      {money(efectivoCobrado.presencial.funcional)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center text-muted-foreground text-[11px] pl-2 border-l-2 border-emerald-500/40">
-                    <span>Boxeo</span>
-                    <span className="tabular-nums font-medium text-foreground">
-                      {money(efectivoCobrado.presencial.boxeo)}
-                    </span>
-                  </div>
+                <div className="rounded-lg bg-muted p-2.5 space-y-1.5">
+                  <FilaDesglose principal etiqueta="Presencial" monto={money(efectivoCobrado.presencial.total)} />
+                  <FilaDesglose etiqueta="Funcional" monto={money(efectivoCobrado.presencial.funcional)} serie={COLOR_FUNCIONAL} />
+                  <FilaDesglose etiqueta="Boxeo" monto={money(efectivoCobrado.presencial.boxeo)} serie={COLOR_BOXEO} />
                 </div>
 
                 {/* Online */}
-                <div className="rounded-lg bg-muted/40 p-2.5 space-y-1.5">
-                  <div className="flex justify-between items-center font-bold text-foreground">
-                    <span>Online</span>
-                    <span className="tabular-nums">{money(efectivoCobrado.online.total)}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-muted-foreground text-[11px] pl-2 border-l-2 border-sky-500/40">
-                    <span>Rutinas</span>
-                    <span className="tabular-nums font-medium text-foreground">
-                      {money(efectivoCobrado.online.rutinas)}
-                    </span>
-                  </div>
+                <div className="rounded-lg bg-muted p-2.5 space-y-1.5">
+                  <FilaDesglose principal etiqueta="Online" monto={money(efectivoCobrado.online.total)} />
+                  <FilaDesglose etiqueta="Rutinas" monto={money(efectivoCobrado.online.rutinas)} serie={COLOR_RUTINAS} />
                 </div>
               </div>
-            </div>
+            </Card>
 
             {/* Bloque Pendiente: Desglose de Deudores por Actividad */}
-            <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500 inline-block" />
+            <Card className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
+                <span className="s-t-strong flex items-center gap-2">
+                  <span className="s-dot s-dot--aviso" aria-hidden="true" />
                   Potencial Pendiente: {money(potencialPendiente.total)}
                 </span>
-                <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                  Desglose de Deudores
-                </span>
+                <span className="s-t-sec text-warning-soft-foreground">Desglose de Deudores</span>
               </div>
 
-              <div className="space-y-2 text-xs">
+              <div className="space-y-2">
                 {/* Desglose de deudores por actividad */}
                 <div className="grid grid-cols-3 gap-1.5 text-center">
-                  <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-1.5">
-                    <span className="text-[10px] text-muted-foreground block">Funcional</span>
-                    <span className="font-bold text-foreground text-xs tabular-nums">
-                      {money(potencialPendiente.desgloseActividad.funcional)}
-                    </span>
+                  <div className="rounded-lg bg-muted p-1.5">
+                    <span className="s-t-sec block">Funcional</span>
+                    <span className="s-t-num block">{money(potencialPendiente.desgloseActividad.funcional)}</span>
                   </div>
-                  <div className="rounded-lg bg-orange-500/10 border border-orange-500/20 p-1.5">
-                    <span className="text-[10px] text-muted-foreground block">Boxeo</span>
-                    <span className="font-bold text-foreground text-xs tabular-nums">
-                      {money(potencialPendiente.desgloseActividad.boxeo)}
-                    </span>
+                  <div className="rounded-lg bg-muted p-1.5">
+                    <span className="s-t-sec block">Boxeo</span>
+                    <span className="s-t-num block">{money(potencialPendiente.desgloseActividad.boxeo)}</span>
                   </div>
-                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/20 p-1.5">
-                    <span className="text-[10px] text-muted-foreground block">Rutinas</span>
-                    <span className="font-bold text-foreground text-xs tabular-nums">
-                      {money(potencialPendiente.desgloseActividad.rutinas)}
-                    </span>
+                  <div className="rounded-lg bg-muted p-1.5">
+                    <span className="s-t-sec block">Rutinas</span>
+                    <span className="s-t-num block">{money(potencialPendiente.desgloseActividad.rutinas)}</span>
                   </div>
                 </div>
 
                 {/* Lista de deudores */}
-                <div className="rounded-lg bg-muted/40 p-2 space-y-1">
-                  <span className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                    Atletas con saldo vencido o cuota en mora:
-                  </span>
+                <div className="rounded-lg bg-muted p-2 space-y-1">
+                  <span className="s-t-sec block mb-1">Atletas con saldo vencido o cuota en mora:</span>
                   {potencialPendiente.deudores.map((deudor) => (
-                    <div
-                      key={deudor.id}
-                      className="flex items-center justify-between py-1 px-1.5 rounded hover:bg-background/60 text-xs"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-medium text-foreground">{deudor.nombre}</span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-secondary text-muted-foreground">
+                    <div key={deudor.id} className="flex items-center justify-between gap-2 py-1 px-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="s-t-strong">{deudor.nombre}</span>
+                        <Chip variant="neutral">
                           {deudor.actividad === "RUTINAS" ? "Rutina online" : deudor.actividad}
-                        </span>
+                        </Chip>
                       </div>
                       <div className="text-right">
-                        <span className="font-bold text-foreground tabular-nums">
-                          {money(deudor.monto)}
-                        </span>
+                        <span className="s-t-num text-foreground">{money(deudor.monto)}</span>
                         {deudor.diasAtraso && (
-                          <span className="text-[10px] text-amber-500 ml-1">
-                            ({deudor.diasAtraso}d)
-                          </span>
+                          <span className="s-t-sec text-warning-soft-foreground ml-1">({deudor.diasAtraso}d)</span>
                         )}
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
-            </div>
+            </Card>
           </div>
-        </div>
+        </DialogBody>
 
-        {/* Footer */}
-        <div className="flex justify-end border-t border-border/80 px-5 py-3 bg-muted/20">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            className="text-xs font-semibold"
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} data-testid="close-sankey-modal">
             Cerrar
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

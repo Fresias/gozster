@@ -18,6 +18,13 @@
 
 - Si Gabriel no está, **no hay pase**. El rollback de aplicación (§6.1 y §6.2) lo puede hacer `@PM-GOZster`, porque solo toca GitHub/Vercel. El restore de base (§6.4) **espera a Gabriel**.
 
+**Excepción de O-8: acceso de agentes a Supabase por MCP (GOZS-1369).** Ningún agente cambia una base en caliente: todo cambio de esquema o de datos va por una migración versionada en un PR.
+
+| MCP | Agentes | Alcance |
+|---|---|---|
+| `supabase-dev` (`gozster-dev`) | `fullstack-eng` y `qa-eng` | Solo lectura (esquema, advisors, logs, consultas `SELECT`). La escritura va solo por migraciones, que aplica el deploy de `develop`. |
+| `supabase-prod` (`gozster-prod`) | Solo `PM-GOZster` | Solo lectura y **sin el grupo `database`** (no ve filas). Únicamente advisors y logs, en los pases `develop` → `main` y en los incidentes. Cualquier otro agente que necesite una lectura de prod se la pide al PM en la issue. |
+
 ## 2. Precondiciones (checklist Go/No-go)
 
 Copiar este checklist en el issue del pase y tildarlo con evidencia (link, SHA o salida de comando):

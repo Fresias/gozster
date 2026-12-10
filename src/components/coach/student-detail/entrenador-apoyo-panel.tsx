@@ -3,6 +3,11 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Field } from "@/components/ui/field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DollarSign } from "@/components/ui/icons";
 import {
   filtrarCandidatosEntrenadorApoyo,
   type CoachCandidato,
@@ -20,6 +25,12 @@ export interface EntrenadorApoyoPanelProps {
   /** Permite renderizar el diálogo de confirmación abierto en tests deterministas. */
   initialConfirmDialogOpen?: boolean;
 }
+
+const ETIQUETA_ROL: Record<CoachCandidato["rol"], string> = {
+  ENTRENADOR: "Entrenador",
+  ADMIN: "Administrador",
+  ALUMNO: "Alumno",
+};
 
 export function EntrenadorApoyoPanel({
   alumno,
@@ -41,7 +52,6 @@ export function EntrenadorApoyoPanel({
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [statusMsg, setStatusMsg] = React.useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = React.useState(initialConfirmDialogOpen);
-  const confirmDialogRef = React.useRef<HTMLDialogElement>(null);
 
   React.useEffect(() => {
     if (!selectedCoachId && candidatos.length > 0) {
@@ -67,28 +77,10 @@ export function EntrenadorApoyoPanel({
   const abrirConfirmacionFinanciera = () => {
     setErrorMsg(null);
     setConfirmOpen(true);
-    if (typeof confirmDialogRef.current?.showModal === "function") {
-      try {
-        if (!confirmDialogRef.current.open) {
-          confirmDialogRef.current.showModal();
-        }
-      } catch {
-        // En entornos sin showModal real (jsdom) el atributo open mantiene la visibilidad.
-      }
-    }
   };
 
   const cerrarConfirmacionFinanciera = () => {
     setConfirmOpen(false);
-    if (typeof confirmDialogRef.current?.close === "function") {
-      try {
-        if (confirmDialogRef.current.open) {
-          confirmDialogRef.current.close();
-        }
-      } catch {
-        // noop
-      }
-    }
   };
 
   const handleAsignar = async () => {
@@ -168,15 +160,15 @@ export function EntrenadorApoyoPanel({
 
   return (
     <div
-      className="rounded-lg border border-border bg-secondary/20 p-3.5 space-y-3"
+      className="s-bloque space-y-3"
       data-testid="entrenador-apoyo-panel"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="s-t-strong text-foreground">
             Entrenador de apoyo
-          </h4>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          </h3>
+          <p className="s-t-sec mt-1 text-muted-foreground">
             Colaboración manual sin fecha de vencimiento.
           </p>
         </div>
@@ -185,7 +177,6 @@ export function EntrenadorApoyoPanel({
             <Badge
               variant="warning"
               data-testid="badge-apoyo-acceso-financiero"
-              className="text-xs font-semibold"
             >
               Acceso financiero ($)
             </Badge>
@@ -193,13 +184,12 @@ export function EntrenadorApoyoPanel({
             <Badge
               variant="secondary"
               data-testid="badge-apoyo-solo-entrenamiento"
-              className="text-xs font-semibold"
             >
               Solo entrenamiento
             </Badge>
           )
         ) : (
-          <Badge variant="outline" data-testid="badge-sin-apoyo" className="text-xs">
+          <Badge variant="outline" data-testid="badge-sin-apoyo">
             Sin apoyo
           </Badge>
         )}
@@ -207,15 +197,15 @@ export function EntrenadorApoyoPanel({
 
       {apoyoId ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background/80 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 s-bloque s-bloque--borde">
             <div className="min-w-0">
               <p
-                className="text-sm font-semibold text-foreground truncate"
+                className="s-t-strong truncate text-foreground"
                 data-testid="entrenador-apoyo-nombre"
               >
                 {apoyoNombre}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="s-t-sec text-muted-foreground">
                 {accesoFinanciero
                   ? "Puede gestionar entrenamiento y finanzas ($) de este alumno."
                   : "Solo entrenamiento, rutinas y seguimiento (sin acceso a $)."}
@@ -225,12 +215,11 @@ export function EntrenadorApoyoPanel({
             {puedeGestionar && (
               <Button
                 type="button"
-                variant="outline"
+                variant="destructive-soft"
                 size="sm"
                 onClick={handleQuitar}
                 disabled={isSaving}
                 data-testid="btn-quitar-entrenador-apoyo"
-                className="h-9 text-xs font-semibold text-destructive hover:text-destructive"
               >
                 {isSaving ? "Guardando…" : "Dar de baja apoyo"}
               </Button>
@@ -238,18 +227,18 @@ export function EntrenadorApoyoPanel({
           </div>
 
           {puedeGestionar ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border/80 bg-background/60 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 s-bloque s-bloque--borde">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-foreground">
+                <p className="s-t-strong text-foreground">
                   Acceso financiero ($)
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="s-t-sec text-muted-foreground">
                   Permite ver y gestionar dinero, membresías, cobros y pagos de este alumno.
                 </p>
               </div>
               <Button
                 type="button"
-                variant={accesoFinanciero ? "default" : "outline"}
+                variant={accesoFinanciero ? "default" : "secondary"}
                 size="sm"
                 role="switch"
                 aria-checked={accesoFinanciero}
@@ -257,14 +246,13 @@ export function EntrenadorApoyoPanel({
                 onClick={handleToggleFinancieroClick}
                 disabled={isSaving}
                 data-testid="toggle-acceso-financiero-apoyo"
-                className="h-9 px-3 text-xs font-semibold shrink-0"
               >
                 {accesoFinanciero ? "$ Activo · Revocar" : "Habilitar acceso ($)"}
               </Button>
             </div>
           ) : esViewerApoyo ? (
             <p
-              className="text-xs text-muted-foreground"
+              className="s-t-sec text-muted-foreground"
               data-testid="aviso-rol-entrenador-apoyo"
             >
               {accesoFinanciero
@@ -276,13 +264,11 @@ export function EntrenadorApoyoPanel({
       ) : puedeGestionar ? (
         <div className="space-y-2">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <label className="flex-1 text-xs font-semibold text-muted-foreground">
-              Seleccionar entrenador de apoyo
-              <select
+            <Field label="Seleccionar entrenador de apoyo" className="flex-1">
+              <Select
                 value={selectedCoachId}
                 onChange={(e) => setSelectedCoachId(e.target.value)}
                 disabled={isSaving || candidatos.length === 0}
-                className="mt-1 min-h-10 w-full rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground"
                 data-testid="select-entrenador-apoyo"
               >
                 {candidatos.length === 0 ? (
@@ -290,124 +276,101 @@ export function EntrenadorApoyoPanel({
                 ) : (
                   candidatos.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.nombre} ({c.rol})
+                      {c.nombre} · {ETIQUETA_ROL[c.rol] ?? c.rol}
                     </option>
                   ))
                 )}
-              </select>
-            </label>
+              </Select>
+            </Field>
             <Button
-              type="button"
-              variant="outline"
-              size="sm"
+              variant="secondary"
               onClick={handleAsignar}
               disabled={isSaving || !selectedCoachId || candidatos.length === 0}
               data-testid="btn-asignar-entrenador-apoyo"
-              className="min-h-10 px-4 text-xs font-semibold shrink-0"
+              className="shrink-0"
             >
               {isSaving ? "Asignando…" : "Asignar apoyo"}
             </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="s-t-sec text-subtle-foreground">
             Se guarda con acceso financiero ($) desactivado por defecto y queda activo hasta darlo de baja manualmente.
           </p>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="s-t-sec text-muted-foreground">
           Sin entrenador de apoyo asignado.
         </p>
       )}
 
       {errorMsg && (
-        <p
-          role="alert"
-          data-testid="error-entrenador-apoyo"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs font-medium text-destructive"
-        >
+        <Alert variant="destructive" role="alert" data-testid="error-entrenador-apoyo">
           {errorMsg}
-        </p>
+        </Alert>
       )}
 
       {statusMsg && (
-        <p
-          role="status"
-          data-testid="aviso-entrenador-apoyo"
-          className="rounded-md border border-success-soft-border bg-success-soft px-2.5 py-2 text-xs font-medium text-success-soft-foreground"
-        >
+        <Alert variant="success" role="status" data-testid="aviso-entrenador-apoyo">
           {statusMsg}
-        </p>
+        </Alert>
       )}
 
-      {/* Cartel / confirmación explícita al activar Acceso financiero ($) (native <dialog>, regla Ponytail) */}
-      <dialog
-        ref={confirmDialogRef}
-        open={confirmOpen || undefined}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="dialog-acceso-financiero-titulo"
-        data-testid="dialog-confirmar-acceso-financiero"
-        onCancel={(e) => {
-          e.preventDefault();
-          if (!isSaving) cerrarConfirmacionFinanciera();
+      {/* Confirmación explícita al activar Acceso financiero ($): K9 chico con rol alertdialog */}
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={(next) => {
+          if (!next && !isSaving) cerrarConfirmacionFinanciera();
         }}
-        className="w-[min(92vw,28rem)] rounded-2xl border border-warning-soft-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60"
       >
-        {confirmOpen && (
-          <div className="p-5 space-y-4">
-            <div className="flex items-start gap-3">
-              <span
-                aria-hidden="true"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-warning-soft-border bg-warning-soft text-sm font-black text-warning-soft-foreground"
-              >
-                $
-              </span>
-              <div className="space-y-1">
-                <h3
-                  id="dialog-acceso-financiero-titulo"
-                  className="text-base font-bold text-foreground"
-                >
-                  Confirmar acceso financiero ($)
-                </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Estás por habilitar el permiso financiero ($) para{" "}
-                  <strong className="text-foreground">{apoyoNombre}</strong> sobre{" "}
-                  <strong className="text-foreground">{alumno.nombre_completo}</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-warning-soft-border bg-warning-soft/50 p-3 text-xs text-warning-soft-foreground">
-              Este entrenador podrá ver y gestionar <strong>dinero, membresías, cobros y pagos</strong>{" "}
-              de {alumno.nombre_completo} hasta que revoques este permiso o des de baja al entrenador de apoyo.
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={cerrarConfirmacionFinanciera}
-                disabled={isSaving}
-                data-testid="btn-cancelar-acceso-financiero"
-                className="min-h-10 px-4 text-xs font-semibold"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={handleConfirmarAccesoFinanciero}
-                disabled={isSaving}
-                data-testid="btn-confirmar-acceso-financiero"
-                className="min-h-10 px-4 text-xs font-semibold"
-              >
-                {isSaving ? "Habilitando…" : "Confirmar acceso ($)"}
-              </Button>
-            </div>
-          </div>
-        )}
-      </dialog>
+        <DialogContent
+          role="alertdialog"
+          size="sm"
+          aria-labelledby="dialog-acceso-financiero-titulo"
+          data-testid="dialog-confirmar-acceso-financiero"
+        >
+          <DialogHeader>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-warning-soft-border bg-warning-soft text-warning-soft-foreground"
+            >
+              <DollarSign className="s-ic s-ic-20" />
+            </span>
+            <DialogTitle id="dialog-acceso-financiero-titulo">
+              Confirmar acceso financiero ($)
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            <p className="s-t-sec m-0 text-muted-foreground">
+              Estás por habilitar el permiso financiero ($) para{" "}
+              <strong className="text-foreground">{apoyoNombre}</strong> sobre{" "}
+              <strong className="text-foreground">{alumno.nombre_completo}</strong>.
+            </p>
+            <Alert variant="warning">
+              <AlertDescription>
+                Este entrenador podrá ver y gestionar <strong>dinero, membresías, cobros y pagos</strong>{" "}
+                de {alumno.nombre_completo} hasta que revoques este permiso o des de baja al entrenador de apoyo.
+              </AlertDescription>
+            </Alert>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              onClick={cerrarConfirmacionFinanciera}
+              disabled={isSaving}
+              data-testid="btn-cancelar-acceso-financiero"
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="default"
+              onClick={handleConfirmarAccesoFinanciero}
+              disabled={isSaving}
+              data-testid="btn-confirmar-acceso-financiero"
+            >
+              {isSaving ? "Habilitando…" : "Confirmar acceso ($)"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -28,7 +28,6 @@ describe("Coach Studio Analytics & Progressive Overload Suite (Issue #18 / GOZS-
       alumnos: [...MOCK_ALUMNOS],
       planes: [...MOCK_PLANES],
       historialCargas: { ...MOCK_HISTORIAL_CARGAS },
-      selectedAlumnoId: null,
       activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,

@@ -1,5 +1,6 @@
 import * as React from "react";
 
+/** Esqueleto v7: misma silueta que Inicio (título, tarjeta héroe y lista de días). */
 export default function AthleteLoading() {
   return (
     <div
@@ -7,44 +8,20 @@ export default function AthleteLoading() {
       aria-busy="true"
       aria-label="Cargando entrenamiento"
       data-testid="athlete-loading-skeleton"
-      className="mx-auto w-full max-w-md space-y-4 px-4 py-5 animate-pulse"
+      className="a-view"
     >
       <span className="sr-only">Cargando entrenamiento</span>
-
-      {/* Encabezado de pantalla */}
-      <div className="space-y-2" aria-hidden="true">
-        <div className="h-3.5 w-24 rounded-full bg-muted" />
-        <div className="h-7 w-48 rounded-lg bg-muted" />
-      </div>
-
-      {/* Tarjeta resumen / progreso */}
-      <div
-        className="rounded-2xl border border-border/80 bg-card/70 p-4 space-y-3"
-        aria-hidden="true"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="space-y-2 flex-1">
-            <div className="h-4 w-36 rounded-md bg-muted" />
-            <div className="h-3.5 w-28 rounded-md bg-muted/60" />
-          </div>
-          <div className="h-12 w-12 shrink-0 rounded-full bg-muted" />
-        </div>
-        <div className="h-11 w-full rounded-full bg-muted/80" />
-      </div>
-
-      {/* Lista de bloques / ejercicios */}
-      <div className="space-y-3" aria-hidden="true">
+      <span className="a-skel" style={{ width: 150, height: 26 }} aria-hidden="true" />
+      <span className="a-skel a-skel-hero" aria-hidden="true" />
+      <span className="a-skel" style={{ width: 84, height: 14, marginTop: 8 }} aria-hidden="true" />
+      <div className="a-card" aria-hidden="true">
         {[0, 1, 2].map((idx) => (
-          <div
-            key={idx}
-            className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card/60 p-4"
-          >
-            <div className="h-8 w-8 shrink-0 rounded-full bg-muted" />
-            <div className="flex-1 space-y-2">
-              <div className="h-4 w-40 rounded-md bg-muted" />
-              <div className="h-3 w-24 rounded-md bg-muted/60" />
-            </div>
-            <div className="h-6 w-12 shrink-0 rounded-full bg-muted/70" />
+          <div key={idx} className="a-skel-row">
+            <span className="a-skel" style={{ width: 40, height: 40 }} />
+            <span style={{ flex: 1, display: "grid", gap: 8 }}>
+              <span className="a-skel" style={{ width: "46%", height: 14 }} />
+              <span className="a-skel" style={{ width: "64%", height: 12 }} />
+            </span>
           </div>
         ))}
       </div>

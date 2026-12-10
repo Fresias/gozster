@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1205-1","timestamp":"2026-12-07T00:53:38.034Z","task":"GOZS-1205","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"Las e2e deben leer E2E_STUB_URL/E2E_APP_URL y el fondo del ítem activo de nav vive en ::before (v7.2)","verified":true,"tags":["athlete","qa","harness"]}

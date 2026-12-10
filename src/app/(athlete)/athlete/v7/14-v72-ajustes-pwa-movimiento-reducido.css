@@ -1,0 +1,246 @@
+/* =====================================================================
+   Athlete v7.2 (3 de 3) — Ajustes de unificación, app instalada desde el
+   navegador (zona segura) y movimiento reducido.
+   ===================================================================== */
+
+/* ---------- 9. Ajustes de unificación ---------- */
+/* Reporte de molestia: zona e intensidad comparten forma con .a-opt (antes 14 px y 12 px) */
+.theme-athlete[data-v7] .a-grid2 button,
+.theme-athlete[data-v7] .a-ints button {
+  border-radius: var(--md-sys-shape-corner-medium);
+}
+
+/* Opción seleccionada: el énfasis va por dentro (antes el borde pasaba de 1.5 a 2 px y
+   movía el contenido medio píxel) */
+.theme-athlete[data-v7] .a-opt[aria-pressed="true"] {
+  border: 1.5px solid var(--a-sel-line);
+  box-shadow: inset 0 0 0 1px var(--a-sel-line);
+}
+
+/* Interruptor: la perilla viaja con resorte */
+.theme-athlete[data-v7] .a-sw2 {
+  transition: background-color var(--md-sys-motion-effects-default), border-color var(--md-sys-motion-effects-default);
+}
+
+.theme-athlete[data-v7] .a-sw2::after {
+  transition: transform var(--md-sys-motion-spatial-fast), background-color var(--md-sys-motion-effects-default);
+}
+
+/* Aire al final de las listas para que el botón de chat no tape la última fila */
+.theme-athlete[data-v7] .a-app:not(.a-has-rest):has(> .a-fab) > .a-scroll {
+  padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Aviso de confirmación: neutro, como el aviso base (M3 snackbar = superficie inversa).
+   El verde queda para estados persistentes; el dorado de récord (.a-rec) no cambia.
+   Para limitarlo a un solo aviso, usar una clase propia en lugar de .a-ok. */
+.theme-athlete[data-v7] .a-toast.a-ok {
+  background: var(--a-fg);
+  color: var(--a-bg);
+  border: 0;
+}
+
+.theme-athlete[data-v7] .a-toast.a-ok .a-tic {
+  background: color-mix(in srgb, var(--a-bg) 16%, transparent);
+  color: var(--a-bg);
+}
+
+/* Sin señal: el indicador del encabezado pasa de un ícono suelto a una píldora de tinta
+   con el avión y el texto. Reemplaza al aviso flotante «Sin señal…». El área táctil
+   sigue siendo de 48 px de alto; la píldora visible mide 36 px. */
+.theme-athlete[data-v7] .a-net-btn.a-sin {
+  position: relative;
+  isolation: isolate;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 12px;
+  color: var(--a-bg);
+  font: 600 0.8125rem/1 var(--a-f-sans), "Geist", system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.theme-athlete[data-v7] .a-net-btn.a-sin::before,
+.theme-athlete[data-v7] .a-net-btn.a-sin::after {
+  content: "";
+  position: absolute;
+  inset: 6px 0;
+  z-index: -1;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--a-fg);
+}
+
+/* Dos pulsos de atención al perder la señal; después queda quieta */
+.theme-athlete[data-v7] .a-net-btn.a-sin::after {
+  z-index: -2;
+  opacity: 0;
+  animation: a-senal calc(900 * var(--a-t)) var(--md-sys-motion-easing-standard-decelerate) calc(500 * var(--a-t)) 2 backwards;
+}
+
+@keyframes a-senal {
+  from {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3, 1.7);
+  }
+}
+
+.theme-athlete[data-v7] .a-net-btn.a-sin > svg {
+  animation: a-pop var(--md-sys-motion-spatial-default);
+}
+
+.theme-athlete[data-v7] .a-net-txt {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 6em;
+  animation: a-despliega var(--md-sys-motion-spatial-default) backwards;
+}
+
+@keyframes a-despliega {
+  from {
+    max-width: 0;
+    opacity: 0;
+  }
+}
+
+/* El aviso flotante no tapa el botón fijo de la superserie */
+.theme-athlete[data-v7] .a-app:not(.a-has-rest):has(.a-ss-sticky-cta) .a-toast {
+  bottom: calc(188px + env(safe-area-inset-bottom, 0px));
+}
+
+/* =====================================================================
+   TERCERA VUELTA · relevamiento completo de m3.material.io (385 páginas)
+   y app instalada desde el navegador («Agregar a pantalla de inicio»)
+   ===================================================================== */
+
+/* ---------- A. Zona segura inferior (iPhone sin botón de inicio) ----------
+   La barra inferior ya suma env(safe-area-inset-bottom); el botón de chat y los avisos no,
+   y en un iPhone instalado quedaban montados sobre la barra.
+   M3: «Don’t cover the navigation bar with a FAB». */
+.theme-athlete[data-v7] .a-fab {
+  bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-athlete[data-v7] .a-toast {
+  bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-athlete[data-v7] .a-app.a-has-rest .a-toast {
+  bottom: calc(210px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-athlete[data-v7] .a-app.a-no-nav .a-toast {
+  bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+}
+
+/* M3: «Snackbars should appear above FABs» · «Don’t place a snackbar in front of a FAB».
+   Con el botón de chat visible, el aviso sube por encima (98 + 56 + 12). */
+.theme-athlete[data-v7] .a-app:not(.a-has-rest, .a-no-nav):has(> .a-fab) .a-toast {
+  bottom: calc(166px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-athlete[data-v7] .a-app:not(.a-has-rest):has(.a-ss-sticky-cta) .a-toast {
+  bottom: calc(188px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Hojas: M3 pide 72dp de margen superior. Con 40 px una hoja alta quedaba
+   debajo de la hora y la batería del iPhone (la app dibuja detrás de la barra de estado). */
+.theme-athlete[data-v7] .a-sheet-wrap:not(.a-center) .a-sheet {
+  max-height: calc(100% - 72px);
+}
+
+/* ---------- B. Correcciones a la propia propuesta ---------- */
+/* El enlace «Deshacer» dentro del aviso neutro quedaba del mismo color que el fondo */
+.theme-athlete[data-v7] .a-toast .a-link {
+  color: inherit;
+}
+
+/* «Serie guardada» también marca aria-busy: ahí no va el anillo de «guardando» */
+.theme-athlete[data-v7] .a-btn[aria-busy="true"][data-just-logged]::before {
+  content: none;
+}
+
+/* M3: los indicadores circulares van de 24dp a 240dp */
+.theme-athlete[data-v7] .a-btn[aria-busy="true"]::before {
+  width: 24px;
+  height: 24px;
+  border-width: 2.5px;
+}
+
+/* ---------- C. Estado presionado en todo lo tocable ----------
+   M3: el presionado «applies to all interactive components» (+10 % del color del contenido).
+   Los botones principales ya tienen su capa; esto cubre filas, opciones, chips, segmentos y el botón de chat.
+   Se pinta con una sombra interior: no usa ::before/::after ni cambia el fondo. La racha queda afuera. */
+.theme-athlete[data-v7] button:active:not([disabled], .a-btn, .a-mini, .a-icon-btn, .a-back, .a-sw2, .a-racha-btn, .a-racha-wrap *) {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor calc(var(--a-capa-press) * 100%), transparent);
+}
+
+.theme-athlete[data-v7] .a-fab:active {
+  box-shadow: var(--a-elev-2), inset 0 0 0 100vmax color-mix(in srgb, currentColor calc(var(--a-capa-press) * 100%), transparent);
+}
+
+/* ---------- D. Interruptor M3: la perilla cambia de tamaño con el estado ----------
+   16dp apagado · 24dp encendido · 28dp al presionar (antes 23 px fija). */
+.theme-athlete[data-v7] .a-sw2::after {
+  top: 2.5px;
+  left: 2.5px;
+  width: 24px;
+  height: 24px;
+  transform: scale(0.667);
+}
+
+.theme-athlete[data-v7] .a-sw2[aria-checked="true"]::after {
+  transform: translateX(20px) scale(1);
+}
+
+.theme-athlete[data-v7] .a-sw2:active:not([disabled])::after {
+  transform: scale(1.167);
+}
+
+.theme-athlete[data-v7] .a-sw2[aria-checked="true"]:active:not([disabled])::after {
+  transform: translateX(20px) scale(1.167);
+}
+
+/* ---------- E. Contador del chat: M3 pide 4dp de relleno lateral (para «12», «99+») ---------- */
+.theme-athlete[data-v7] .a-fab b {
+  padding: 0 4px;
+}
+
+/* ---------- F. Esperas cortas ----------
+   M3: «Instant (under 200ms): Display the content immediately». El esqueleto recién
+   aparece si la carga supera los 200 ms; así no parpadea en cargas rápidas. */
+.theme-athlete[data-v7] .a-skel {
+  animation:
+    a-fade var(--md-sys-motion-duration-short3) linear 200ms backwards,
+    a-brillo 1.6s var(--md-sys-motion-easing-standard) infinite; /* excepción funcional: esqueleto */
+}
+
+/* ---------- G. Movimiento reducido ----------
+   Se mantiene el contrato de la app (parte 10 y QA-03 CP3): con «reducir movimiento»
+   no corre ninguna animación ni transición; todo aparece y cambia al instante.
+   Acá solo se quitan los cambios de forma y de escala al presionar: no son animaciones,
+   así que la regla de la parte 10 no los apaga. */
+@media (prefers-reduced-motion: reduce) {
+  /* Queda la capa de estado (cambio de color), sin forma ni escala */
+  .theme-athlete[data-v7] button:active:not([disabled]),
+  .theme-athlete[data-v7] .a-bnav a:active .a-ni {
+    transform: none;
+  }
+
+  .theme-athlete[data-v7] .a-btn:active:not([disabled]) {
+    border-radius: var(--a-r-boton);
+    transform: none;
+  }
+
+  .theme-athlete[data-v7] .a-sw2:active:not([disabled])::after {
+    transform: scale(0.667);
+  }
+
+  .theme-athlete[data-v7] .a-sw2[aria-checked="true"]:active:not([disabled])::after {
+    transform: translateX(20px) scale(1);
+  }
+}

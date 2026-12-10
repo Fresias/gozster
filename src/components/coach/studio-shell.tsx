@@ -1,8 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
+import { createPortal } from "react-dom";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
 import { cerrarSesion } from "@/lib/session-scope";
@@ -22,8 +25,20 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { BottomNavButton } from "@/components/ui/bottom-nav-button";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { ListRow } from "@/components/ui/list-row";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Home,
   Users,
@@ -39,14 +54,18 @@ import {
   Search,
   Smartphone,
   ChevronUp,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  CloudOff,
+  CornerDownLeft,
   FileText,
   History,
-  Loader2,
-  X,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import type { Perfil } from "@/types/database.types";
 
+/** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
 function StudioNavLinkIcon({
   icon: Icon,
   className,
@@ -61,13 +80,13 @@ function StudioNavLinkIcon({
       data-pending={pending ? "true" : undefined}
       aria-busy={pending ? "true" : undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center",
+        "inline-flex shrink-0 items-center justify-center s-ic-20",
         pending && "text-foreground",
       )}
     >
       {pending ? (
-        <Loader2
-          className={className}
+        <span
+          className="s-nav__espera"
           data-testid="studio-nav-pending-spinner"
           aria-hidden="true"
         />
@@ -75,6 +94,54 @@ function StudioNavLinkIcon({
         <Icon className={className} aria-hidden="true" />
       )}
     </span>
+  );
+}
+
+/** K62 · Estado de conexión: nunca solo color (con conexión `Check` implícito en el texto, sin conexión `CloudOff`). */
+function EstadoConexion({ isOnline }: { isOnline: boolean }) {
+  return (
+    <span className="s-conexion s-t-sec text-muted-foreground" data-online={isOnline ? "true" : "false"}>
+      {!isOnline && <CloudOff className="s-ic s-ic-16" aria-hidden="true" />}
+      <span className="truncate">{isOnline ? "Sincronizado" : "Sin conexión · reintentando"}</span>
+    </span>
+  );
+}
+
+function LeerFichaUrl({ children }: { children: (idAlumnoUrl: string | null) => React.ReactNode }) {
+  return <>{children(useSearchParams().get(PARAM_ALUMNO))}</>;
+}
+
+/**
+ * GOZS-1297 · Lo que depende de la ficha abierta (`?alumno=`) se renderiza con esto. Solo `/studio` (ruta
+ * dinámica) lee la URL; en las demás secciones no se llama a useSearchParams, así su prerender estático
+ * no cae a render en cliente.
+ */
+function ConFichaUrl({
+  enStudio,
+  children,
+}: {
+  enStudio: boolean;
+  children: (idAlumnoUrl: string | null) => React.ReactNode;
+}) {
+  if (!enStudio) return <>{children(null)}</>;
+  return (
+    <React.Suspense fallback={children(null)}>
+      <LeerFichaUrl>{children}</LeerFichaUrl>
+    </React.Suspense>
+  );
+}
+
+/** Ancho de escritorio (≥ 1 024 px): entre 768 y 1 023 la barra es riel aunque el estado diga «expandida». */
+function suscribirAncho(cambio: () => void) {
+  const mq = window.matchMedia("(min-width: 1024px)");
+  mq.addEventListener("change", cambio);
+  return () => mq.removeEventListener("change", cambio);
+}
+function useEsEscritorioAncho() {
+  return React.useSyncExternalStore(
+    suscribirAncho,
+    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => true,
   );
 }
 
@@ -96,13 +163,15 @@ export function StudioShell({
   const isCobrosActive = pathname === "/studio/cobros";
   const isDocumentacionActive = pathname === "/studio/documentacion";
   const isAuditoriaActive = pathname === "/studio/auditoria";
+  const isIngresosActive = pathname === "/studio/ingresos";
   const isAthleteActive = pathname?.startsWith("/athlete");
 
   const store = useCoachStudioStore();
   const conversations = useChatStore((s) => s.conversations);
   const { isOnline, setOnlineStatus } = useOfflineQueueStore();
-  const selectedAlumnoId = store.selectedAlumnoId;
-  const selectAlumno = store.selectAlumno;
+  // GOZS-1297: la ficha abierta sale de la URL (`/studio?alumno=<id>`). Se lee con <ConFichaUrl> solo en
+  // /studio; al hacer clic, de window.location.
+  const fichaAbierta = () => isStudioActive && new URLSearchParams(window.location.search).has(PARAM_ALUMNO);
   const setChatOpen = store.setChatOpen;
   const isChatOpen = store.isChatOpen;
   const chatAlumnoId = store.chatAlumnoId;
@@ -145,7 +214,45 @@ export function StudioShell({
   const [searchQuery, setSearchQuery] = React.useState("");
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
-  const accountMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const accountTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+
+  // K0 i · contenedor de capas: lo que se dibuja fuera del flujo (menú de cuenta, tooltips del riel)
+  // va ahí, así no lo recorta el `overflow` de la barra lateral.
+  const [capas, setCapas] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => {
+    setCapas(document.getElementById("s-capas"));
+  }, []);
+
+  // Riel: plegada por el usuario (≥ 1 024) o siempre entre 768 y 1 023.
+  const esEscritorioAncho = useEsEscritorioAncho();
+  const esRiel = isSidebarCollapsed || !esEscritorioAncho;
+
+  // M16 · el encabezado toma elevación cuando el contenido pasa por debajo.
+  const [conScroll, setConScroll] = React.useState(false);
+  React.useEffect(() => {
+    const medir = () => setConScroll(window.scrollY > 0);
+    medir();
+    window.addEventListener("scroll", medir, { passive: true });
+    return () => window.removeEventListener("scroll", medir);
+  }, []);
+
+  // Menú de cuenta en la capa: arriba del disparador con la barra abierta, a la derecha en el riel (P05).
+  const [posCuenta, setPosCuenta] = React.useState<{ left: number; top: number; width: number } | null>(null);
+  React.useLayoutEffect(() => {
+    if (!isAccountMenuOpen) return;
+    const ubicar = () => {
+      const r = accountTriggerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      setPosCuenta(
+        esRiel
+          ? { left: r.right + 8, top: r.bottom, width: 256 }
+          : { left: r.left, top: r.top - 8, width: r.width },
+      );
+    };
+    ubicar();
+    window.addEventListener("resize", ubicar);
+    return () => window.removeEventListener("resize", ubicar);
+  }, [isAccountMenuOpen, esRiel]);
 
   React.useEffect(() => {
     if (typeof window !== "undefined" && window.localStorage) {
@@ -225,28 +332,41 @@ export function StudioShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Click outside para cerrar menú de cuenta y buscador
-  React.useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        accountMenuRef.current &&
-        !accountMenuRef.current.contains(e.target as Node)
-      ) {
-        setIsAccountMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   const handleSelectAlumno = (alumno: Perfil) => {
-    selectAlumno(alumno.id);
-    if (pathname !== "/studio") {
-      router.push("/studio");
+    // En /studio la ficha se abre sin ir al servidor; desde otra sección se navega con el tipo de transición.
+    if (isStudioActive) {
+      abrirFichaEnUrl(alumno.id);
+    } else {
+      router.push(rutaFichaAlumno(alumno.id), { transitionTypes: [TIPO_FICHA_ENTRA] });
     }
     setSearchQuery("");
     setIsSearchOpen(false);
     searchInputRef.current?.blur();
+  };
+
+  /** Inicio: con la ficha abierta en /studio se cierra en el lugar (sin ir al servidor y con la transición de salida). */
+  const irAInicio = (e: React.MouseEvent) => {
+    if (fichaAbierta()) {
+      e.preventDefault();
+      cerrarFichaEnUrl();
+    }
+  };
+
+  /** Alumnos: cierra la ficha si está abierta y lleva al directorio (expandido) de /studio. */
+  const irAAlumnos = (e: React.MouseEvent) => {
+    const conFicha = fichaAbierta();
+    if (conFicha) {
+      e.preventDefault();
+      cerrarFichaEnUrl();
+    }
+    window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
+    if (isStudioActive && !conFicha) {
+      const el = document.getElementById("alumnos-directory");
+      if (el) {
+        e.preventDefault();
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
   };
 
   const handleOpenAltaAlumno = () => {
@@ -264,6 +384,7 @@ export function StudioShell({
     if (isCobrosActive) return "Cobros";
     if (isDashboardActive) return "Métricas";
     if (isDocumentacionActive) return "Documentación";
+    if (isIngresosActive) return "Ingresos";
     return "Studio";
   }, [
     isStudioActive,
@@ -273,162 +394,179 @@ export function StudioShell({
     isCobrosActive,
     isDashboardActive,
     isDocumentacionActive,
+    isIngresosActive,
   ]);
 
   const userName = userEmail ? userEmail.split("@")[0] : "Entrenador";
   const userInitials = (userName || "GO").slice(0, 2).toUpperCase();
-  const selectedAlumno = React.useMemo(
-    () => alumnosList.find((a) => a.id === selectedAlumnoId) || null,
-    [alumnosList, selectedAlumnoId]
-  );
   const activeChatAlumno = React.useMemo(
     () => alumnosList.find((a) => a.id === chatAlumnoId) || null,
     [alumnosList, chatAlumnoId]
   );
 
+  /** Clases de un destino de la barra lateral: pastilla de tinta en el activo (M7), ícono centrado en el riel. */
+  const navClase = isSidebarCollapsed ? "s-nav justify-center px-0" : "s-nav justify-center lg:justify-start";
+  /** Tooltip de destino: solo en el riel, donde el texto no está a la vista (P04). */
+  const conTooltip = esRiel;
+
+  const menuCuenta = (
+    <DropdownMenuContent
+      forceMount
+      align="start"
+      sideOffset={0}
+      aria-label="Opciones de cuenta"
+      style={
+        {
+          top: "auto",
+          bottom: 0,
+          width: posCuenta?.width ?? 256,
+          "--s-origen": esRiel ? "bottom left" : "bottom center",
+        } as React.CSSProperties
+      }
+    >
+      <div className="s-cuenta__id">
+        <p className="s-t-strong truncate">{userName}</p>
+        <p className="s-t-sec text-muted-foreground truncate">{userEmail || "coach@gozster.ar"}</p>
+        <EstadoConexion isOnline={isOnline} />
+      </div>
+      <DropdownMenuSeparator />
+      <div className="s-cuenta__tema">
+        <span className="s-t-body">Tema</span>
+        <ThemeToggle />
+      </div>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        variant="destructive"
+        onClick={() => void cerrarSesion()}
+        aria-label="Cerrar sesión"
+      >
+        <LogOut className="s-ic s-ic-16" aria-hidden="true" />
+        <span>Cerrar Sesión</span>
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+
   return (
     <div
       className={cn(
-        "grid min-h-dvh grid-cols-1 md:grid-cols-[56px_1fr] bg-background text-foreground transition-colors",
+        "s-app grid min-h-dvh grid-cols-1 md:grid-cols-[56px_1fr] bg-background text-foreground",
         isSidebarCollapsed ? "lg:grid-cols-[56px_1fr]" : "lg:grid-cols-[240px_1fr]"
       )}
+      data-plegada={isSidebarCollapsed ? "true" : "false"}
     >
-      {/* Sidebar Desktop (240px) y Tablet (56px colapsado con Tooltips) */}
-      <aside
-        className={cn(
-          "hidden md:flex flex-col border-r border-border bg-sidebar py-4 transition-all duration-150 overflow-x-hidden h-screen sticky top-0",
-          isSidebarCollapsed ? "w-14 px-2" : "w-14 lg:w-60 px-2 lg:px-3"
-        )}
-      >
-        {/* Cabecera del Sidebar: cuadrado 32px con G 14/700 + GOZSter 14/600 + Coach Studio 12 */}
-        <div className="flex items-center justify-between px-2 pb-4">
+      {/* K59 · Barra lateral (240 px desde 1 024, plegable a 56) y riel (56 px entre 768 y 1 023) */}
+      <aside className="s-lado hidden md:flex flex-col">
+        <div className="s-lado__marca">
           <Link
             href="/"
-            className="flex items-center gap-2.5 min-w-0"
+            className="flex items-center gap-3 min-w-0"
             title="GOZSter Coach Studio"
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-[14px]">
-              G
-            </span>
+            <span className="s-lado__logo">G</span>
             {!isSidebarCollapsed && (
-              <div className="hidden lg:flex flex-col min-w-0">
-                <span className="text-[14px] leading-tight font-semibold text-foreground truncate">
-                  GOZSter
-                </span>
-                <span className="text-xs leading-tight text-muted-foreground truncate">
-                  Coach Studio
-                </span>
-              </div>
+              <span className="s-lado__nombre">
+                <b>GOZSter</b>
+                <span>Coach Studio</span>
+              </span>
             )}
           </Link>
 
-          {/* Botón de toggle colapsar sidebar */}
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            data-testid="sidebar-toggle-btn"
-            className={cn(
-              "hidden lg:inline-flex size-8 items-center justify-center rounded-lg text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer shrink-0",
-              isSidebarCollapsed && "mx-auto"
-            )}
-            title={
-              isSidebarCollapsed
-                ? "Expandir menú de navegación"
-                : "Colapsar menú a la izquierda"
-            }
-            aria-label={
-              isSidebarCollapsed
-                ? "Expandir menú de navegación"
-                : "Colapsar menú a la izquierda"
-            }
-          >
-            <span className="font-mono text-xs">
-              {isSidebarCollapsed ? "▶" : "◀"}
-            </span>
-          </button>
+          {/* Plegar / desplegar: solo desde 1 024 px */}
+          <span className="hidden lg:contents">
+            <IconButton
+              size="sm"
+              onClick={toggleSidebar}
+              data-testid="sidebar-toggle-btn"
+              className="ml-auto"
+              title={
+                isSidebarCollapsed
+                  ? "Expandir menú de navegación"
+                  : "Colapsar menú a la izquierda"
+              }
+              aria-label={
+                isSidebarCollapsed
+                  ? "Expandir menú de navegación"
+                  : "Colapsar menú a la izquierda"
+              }
+            >
+              {isSidebarCollapsed ? (
+                <ChevronsRight className="s-ic s-ic-20" aria-hidden="true" />
+              ) : (
+                <ChevronsLeft className="s-ic s-ic-20" aria-hidden="true" />
+              )}
+            </IconButton>
+          </span>
         </div>
 
-        {/* Navegación agrupada por secciones (16px entre grupos, sentence case) */}
+        {/* Navegación agrupada por secciones */}
         <nav
           aria-label="Navegación Coach Studio"
-          className="flex-1 overflow-y-auto py-2 space-y-4 w-full"
+          className="flex-1 overflow-y-auto w-full"
         >
           {/* SECCIÓN 1: Alumnos */}
-          <div className="space-y-0.5">
+          <div className="s-lado__grupo">
             {!isSidebarCollapsed && (
-              <p className="hidden lg:block px-2 pb-1 text-xs font-normal text-subtle-foreground">
+              <p className="hidden lg:block s-lado__rotulo">
                 Alumnos
               </p>
             )}
 
             {/* 1.1 Inicio */}
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
                   href="/studio"
                   prefetch={false}
-                  onClick={() => selectAlumno(null)}
+                  onClick={irAInicio}
                   aria-label="Inicio"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isStudioActive && !selectedAlumnoId
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isStudioActive && !idAlumnoUrl ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={Home} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={Home} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Inicio</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Inicio
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Inicio
+                </TooltipContent>
+              )}
             </Tooltip>
+              )}
+            </ConFichaUrl>
 
             {/* 1.2 Alumnos */}
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
                   href="/studio#alumnos-directory"
                   prefetch={false}
-                  onClick={(e) => {
-                    selectAlumno(null);
-                    if (typeof window !== "undefined") {
-                      window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
-                      if (window.location.pathname === "/studio" || window.location.pathname === "/studio/") {
-                        const el = document.getElementById("alumnos-directory");
-                        if (el) {
-                          e.preventDefault();
-                          el.scrollIntoView({ behavior: "smooth", block: "start" });
-                        }
-                      }
-                    }
-                  }}
+                  onClick={irAAlumnos}
                   aria-label="Alumnos"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-between",
-                    isStudioActive && selectedAlumnoId
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isStudioActive && idAlumnoUrl ? "page" : undefined}
+                  className={navClase}
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <StudioNavLinkIcon icon={Users} className="h-4 w-4 shrink-0" />
-                    {!isSidebarCollapsed && <span className="hidden lg:inline">Alumnos</span>}
-                  </span>
+                  <StudioNavLinkIcon icon={Users} className="s-ic s-ic-20" />
+                  {!isSidebarCollapsed && <span className="hidden lg:inline">Alumnos</span>}
                   {!isSidebarCollapsed && alumnosList.length > 0 && (
-                    <span className="hidden lg:inline ml-auto text-xs text-subtle-foreground tabular-nums">
+                    <span className="hidden lg:inline ml-auto s-nav__n tabular-nums">
                       {alumnosList.length}
                     </span>
                   )}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Alumnos
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Alumnos
+                </TooltipContent>
+              )}
             </Tooltip>
+              )}
+            </ConFichaUrl>
 
             {/* 1.3 Rutinas */}
             <Tooltip>
@@ -438,28 +576,25 @@ export function StudioShell({
                   prefetch={false}
                   data-testid="sidebar-routine-builder-btn"
                   aria-label="Rutinas"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isRutinasActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isRutinasActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={Dumbbell} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={Dumbbell} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Rutinas</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Rutinas
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Rutinas
+                </TooltipContent>
+              )}
             </Tooltip>
           </div>
 
           {/* SECCIÓN 2: Operación */}
-          <div className="space-y-0.5">
+          <div className="s-lado__grupo">
             {!isSidebarCollapsed && (
-              <p className="hidden lg:block px-2 pb-1 text-xs font-normal text-subtle-foreground">
+              <p className="hidden lg:block s-lado__rotulo">
                 Operación
               </p>
             )}
@@ -471,21 +606,18 @@ export function StudioShell({
                   href="/studio/agenda"
                   prefetch={false}
                   aria-label="Agenda"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isAgendaActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isAgendaActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={Calendar} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={Calendar} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Agenda</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Agenda
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Agenda
+                </TooltipContent>
+              )}
             </Tooltip>
 
             {/* 2.2 Ranking */}
@@ -496,28 +628,25 @@ export function StudioShell({
                   prefetch={false}
                   data-testid="sidebar-ranking-link"
                   aria-label="Ranking"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isRankingActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isRankingActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={Trophy} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={Trophy} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Ranking</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Ranking
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Ranking
+                </TooltipContent>
+              )}
             </Tooltip>
           </div>
 
           {/* SECCIÓN 3: Negocio */}
-          <div className="space-y-0.5">
+          <div className="s-lado__grupo">
             {!isSidebarCollapsed && (
-              <p className="hidden lg:block px-2 pb-1 text-xs font-normal text-subtle-foreground">
+              <p className="hidden lg:block s-lado__rotulo">
                 Negocio
               </p>
             )}
@@ -530,31 +659,25 @@ export function StudioShell({
                   prefetch={false}
                   data-testid="sidebar-cobros-link"
                   aria-label="Cobros"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-between",
-                    isCobrosActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isCobrosActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <StudioNavLinkIcon icon={CreditCard} className="h-4 w-4 shrink-0" />
-                    {!isSidebarCollapsed && <span className="hidden lg:inline">Cobros</span>}
-                  </span>
+                  <StudioNavLinkIcon icon={CreditCard} className="s-ic s-ic-20" />
+                  {!isSidebarCollapsed && <span className="hidden lg:inline">Cobros</span>}
                   {!isSidebarCollapsed && cuotasVencidasCount > 0 && (
-                    <span
-                      className="hidden lg:inline ml-auto text-xs font-medium text-danger-soft-foreground tabular-nums"
-                      aria-label={`${cuotasVencidasCount} cuotas vencidas`}
-                    >
-                      {cuotasVencidasCount}
+                    <span className="hidden lg:inline-flex ml-auto">
+                      <Badge variant="destructive" aria-label={`${cuotasVencidasCount} cuotas vencidas`}>
+                        <span className="tabular-nums">{cuotasVencidasCount}</span>
+                      </Badge>
                     </span>
                   )}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Cobros
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Cobros
+                </TooltipContent>
+              )}
             </Tooltip>
 
             {/* 3.2 Métricas */}
@@ -565,21 +688,18 @@ export function StudioShell({
                   prefetch={false}
                   data-testid="sidebar-metricas-link"
                   aria-label="Métricas"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isDashboardActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isDashboardActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={BarChart3} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={BarChart3} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Métricas</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Métricas
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Métricas
+                </TooltipContent>
+              )}
             </Tooltip>
 
             {/* 3.3 Documentación */}
@@ -589,21 +709,18 @@ export function StudioShell({
                   href="/studio/documentacion"
                   data-testid="sidebar-documentacion-link"
                   aria-label="Documentación"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isDocumentacionActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isDocumentacionActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={FileText} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={FileText} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Documentación</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Documentación
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Documentación
+                </TooltipContent>
+              )}
             </Tooltip>
 
             {/* 3.4 Historial de cambios (auditoría, solo lectura) */}
@@ -614,174 +731,122 @@ export function StudioShell({
                   prefetch={false}
                   data-testid="sidebar-auditoria-link"
                   aria-label="Historial de cambios"
-                  className={cn(
-                    "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                    isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                    isAuditoriaActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                  )}
+                  aria-current={isAuditoriaActive ? "page" : undefined}
+                  className={navClase}
                 >
-                  <StudioNavLinkIcon icon={History} className="h-4 w-4 shrink-0" />
+                  <StudioNavLinkIcon icon={History} className="s-ic s-ic-20" />
                   {!isSidebarCollapsed && <span className="hidden lg:inline">Historial de cambios</span>}
                 </Link>
               </TooltipTrigger>
-              <TooltipContent side="right" align="center">
-                Historial de cambios
-              </TooltipContent>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Historial de cambios
+                </TooltipContent>
+              )}
             </Tooltip>
           </div>
         </nav>
 
-        {/* Pie del Sidebar: Vista del alumno + Botón de cuenta (sin tarjeta Sincronización/Cloud) */}
-        <div className="mt-auto pt-3 border-t border-border flex flex-col gap-1">
+        {/* Pie: Vista del alumno + menú de cuenta */}
+        <div className="s-lado__pie">
           <Tooltip>
             <TooltipTrigger asChild>
               <Link
                 href="/athlete"
                 aria-label="Vista del alumno"
-                className={cn(
-                  "inline-flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition-colors has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground",
-                  isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start",
-                  isAthleteActive
-                    ? "bg-muted text-foreground font-medium"
-                    : "text-neutral-soft-foreground hover:bg-muted/60 hover:text-foreground"
-                )}
+                aria-current={isAthleteActive ? "page" : undefined}
+                className={navClase}
               >
-                <StudioNavLinkIcon icon={Smartphone} className="h-4 w-4 shrink-0" />
+                <StudioNavLinkIcon icon={Smartphone} className="s-ic s-ic-20" />
                 {!isSidebarCollapsed && <span className="hidden lg:inline">Vista del alumno</span>}
               </Link>
             </TooltipTrigger>
-            <TooltipContent side="right" align="center">
-              Vista del alumno
-            </TooltipContent>
+            {conTooltip && (
+              <TooltipContent side="right" align="center">
+                Vista del alumno
+              </TooltipContent>
+            )}
           </Tooltip>
 
-          {/* MENÚ DE CUENTA CON UN ÚNICO CONTROL ACCESIBLE 'Cerrar sesión' */}
+          {/* MENÚ DE CUENTA CON UN ÚNICO CONTROL ACCESIBLE 'Cerrar sesión' (K11, montado aunque esté cerrado) */}
           <div
-            ref={accountMenuRef}
             data-testid="studio-account-menu"
             aria-label="Menú de cuenta"
-            className="relative w-full"
+            className="s-lado__cuenta relative w-full"
           >
-            <button
-              type="button"
-              onClick={() => setIsAccountMenuOpen((prev) => !prev)}
-              aria-expanded={isAccountMenuOpen}
-              aria-haspopup="true"
-              aria-label="Menú de cuenta"
-              className={cn(
-                "flex items-center gap-2.5 w-full rounded-lg p-2 hover:bg-muted transition-colors cursor-pointer text-left",
-                isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start"
-              )}
-            >
-              <Avatar className="size-7 shrink-0 bg-muted">
-                <AvatarFallback className="bg-muted text-foreground font-semibold text-xs">
-                  {userInitials}
-                </AvatarFallback>
-              </Avatar>
-              {!isSidebarCollapsed && (
-                <div className="hidden lg:block min-w-0 flex-1">
-                  <p
-                    className="text-sm font-medium text-foreground truncate leading-tight"
-                    title={userName}
-                  >
-                    {userName}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate leading-tight">
-                    {isOnline ? "Sincronizado" : "Sin conexión · reintentando"}
-                  </p>
-                </div>
-              )}
-              {!isSidebarCollapsed && (
-                <ChevronUp
-                  className={cn(
-                    "hidden lg:block h-4 w-4 text-muted-foreground shrink-0 ml-auto transition-transform",
-                    isAccountMenuOpen && "rotate-180"
-                  )}
-                />
-              )}
-            </button>
-
-            {/* Menú desplegable con el único control de Cerrar sesión */}
-            <div
-              role="menu"
-              aria-label="Opciones de cuenta"
-              className={cn(
-                "absolute z-50 rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0_/_0.08)] transition-all",
-                isSidebarCollapsed
-                  ? "left-full bottom-0 ml-2 w-64"
-                  : "left-0 right-0 bottom-full mb-2",
-                !isAccountMenuOpen && "hidden"
-              )}
-            >
-              <div className="px-2 py-1.5 mb-1">
-                <p className="text-xs font-semibold text-foreground truncate">
-                  {userName}
-                </p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {userEmail || "coach@gozster.ar"}
-                </p>
-                <span className="inline-flex items-center gap-1.5 mt-1 text-xs text-muted-foreground">
-                  {isOnline ? "Sincronizado" : "Sin conexión · reintentando"}
-                </span>
-              </div>
-              <div className="my-1.5 h-px bg-border" />
-              <div className="px-2 py-1.5 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">Tema</span>
-                <ThemeToggle />
-              </div>
-              <div className="my-1.5 h-px bg-border" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => void cerrarSesion()}
-                className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-destructive hover:bg-danger-soft rounded-lg transition-colors cursor-pointer"
-                aria-label="Cerrar sesión"
+            <DropdownMenu open={isAccountMenuOpen} onOpenChange={setIsAccountMenuOpen}>
+              <DropdownMenuTrigger
+                ref={accountTriggerRef}
+                aria-label="Menú de cuenta"
+                // El cierre por clic afuera lo resuelve el menú; el disparador no cuenta como «afuera».
+                onMouseDown={(e) => e.stopPropagation()}
+                className={cn(
+                  "s-nav s-nav--cuenta",
+                  isSidebarCollapsed ? "justify-center px-0" : "justify-center lg:justify-start"
+                )}
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span>Cerrar Sesión</span>
-              </button>
-            </div>
+                <Avatar size="md" className="shrink-0">
+                  <AvatarFallback>{userInitials}</AvatarFallback>
+                </Avatar>
+                {!isSidebarCollapsed && (
+                  <span className="hidden lg:grid min-w-0 flex-1 text-left">
+                    <span className="s-t-strong text-foreground truncate" title={userName}>
+                      {userName}
+                    </span>
+                    <EstadoConexion isOnline={isOnline} />
+                  </span>
+                )}
+                {!isSidebarCollapsed && (
+                  <ChevronUp className="hidden lg:block s-ic s-ic-16" aria-hidden="true" />
+                )}
+              </DropdownMenuTrigger>
+
+              {capas
+                ? createPortal(
+                    <div className="s-capa" style={{ left: posCuenta?.left ?? 0, top: posCuenta?.top ?? 0 }}>
+                      {menuCuenta}
+                    </div>,
+                    capas,
+                  )
+                : menuCuenta}
+            </DropdownMenu>
           </div>
         </div>
       </aside>
 
-      {/* Área Principal de Contenido + Topbar + Barra Inferior Móvil */}
-      <div className="flex flex-col min-w-0">
-        {/* Topbar Desktop (md+) h-14 border-b px-6: Nombre de página / Breadcrumb · ⌘K (280px) · Mensajes (size-9 border) · Tema (size-9 border) — sin acción primaria (P02, P09) */}
-        <header className="sticky top-0 z-30 hidden md:flex h-14 items-center justify-between border-b border-border bg-background px-6">
-          {/* Nombre de página 14/500 o Breadcrumb en ficha */}
-          <div className="flex items-center gap-2 min-w-0">
-            {isStudioActive && selectedAlumno ? (
-              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-                <button
-                  type="button"
-                  onClick={() => selectAlumno(null)}
-                  className="hover:text-foreground transition-colors"
-                >
+      {/* Columna de contenido: encabezado + página */}
+      <div className="s-main flex flex-col min-w-0">
+        {/* Encabezado de escritorio (≥ 768): nombre de sección o migas (no es h1) · ⌘K · Mensajes · Tema */}
+        <header
+          className="s-cab s-cab--escritorio sticky top-0 z-30 hidden md:flex h-14 items-center justify-between"
+          data-scroll={conScroll ? "true" : undefined}
+        >
+          <div className="s-cab__titulo">
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => {
+                const selectedAlumno = idAlumnoUrl ? alumnosList.find((a) => a.id === idAlumnoUrl) ?? null : null;
+                return selectedAlumno ? (
+              <nav aria-label="Breadcrumb" className="s-migas">
+                <Button variant="link" size="sm" onClick={cerrarFichaEnUrl}>
                   Alumnos
-                </button>
-                <span aria-hidden="true">/</span>
-                <span className="text-sm font-medium text-foreground truncate">
+                </Button>
+                <ChevronRight className="s-ic s-ic-16 s-c-3" aria-hidden="true" />
+                <span aria-current="page" className="truncate">
                   {selectedAlumno.nombre_completo}
                 </span>
               </nav>
             ) : (
-              <h1 className="text-sm font-medium text-foreground">
-                {sectionTitle}
-              </h1>
-            )}
+              <p className="s-t-strong">{idAlumnoUrl ? "Alumnos" : sectionTitle}</p>
+            );
+              }}
+            </ConFichaUrl>
           </div>
 
-          {/* Derecha: Búsqueda ⌘K (280px h-9 rounded-lg border) · Mensajes (size-9 rounded-lg border) · Tema (size-9 rounded-lg border) */}
-          <div className="flex items-center gap-2">
-            {/* Buscador ⌘K */}
-            <div className="relative w-[280px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-              <input
+          <div className="s-cab__fin">
+            {/* Buscador ⌘K (K3 SearchInput + lista en línea de K28) */}
+            <div className="s-cab__busca relative">
+              <SearchInput
                 ref={searchInputRef}
-                type="text"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -801,61 +866,54 @@ export function StudioShell({
                 }}
                 placeholder="Buscar alumno o rutina…"
                 data-testid="studio-quick-search-input"
-                className="w-[280px] h-9 pl-9 pr-12 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-colors"
                 aria-label="Buscar alumno"
                 role="combobox"
                 aria-expanded={isSearchOpen && searchResults.length > 0}
+                shortcut="⌘K"
               />
-              <kbd className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] font-mono text-muted-foreground">
-                ⌘K
-              </kbd>
 
-              {/* Menú de resultados de búsqueda */}
+              {/* Resultados de búsqueda */}
               {isSearchOpen && searchResults.length > 0 && (
                 <div
                   role="listbox"
-                  className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl border border-border bg-popover shadow-[0_8px_24px_rgb(0_0_0_/_0.08)] overflow-hidden p-1 max-h-72 overflow-y-auto"
+                  className="s-menu absolute left-0 top-full mt-1 w-80 max-h-72 overflow-y-auto"
                 >
-                  <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-                    Alumnos encontrados
-                  </div>
-                  {searchResults.map((alumno) => (
-                    <button
+                  <div className="s-menu__rotulo">Alumnos encontrados</div>
+                  {searchResults.map((alumno, i) => (
+                    <ListRow
                       key={alumno.id}
-                      type="button"
                       role="option"
                       aria-selected={false}
                       onClick={() => handleSelectAlumno(alumno)}
                       data-testid={`search-result-${alumno.id}`}
-                      className="flex items-center gap-2.5 w-full px-2.5 py-2 rounded-lg text-left text-xs hover:bg-muted transition-colors cursor-pointer"
-                    >
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground text-xs font-semibold">
-                        {alumno.nombre_completo.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium text-foreground truncate">
-                          {alumno.nombre_completo}
-                        </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {alumno.email || "Alumno"}
-                        </p>
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        Ficha ↵
-                      </span>
-                    </button>
+                      leading={
+                        <Avatar size="sm" className="shrink-0">
+                          <AvatarFallback>{alumno.nombre_completo.slice(0, 2).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                      }
+                      title={alumno.nombre_completo}
+                      detail={alumno.email || "Alumno"}
+                      meta={
+                        i === 0 ? (
+                          <span className="s-conexion">
+                            Ficha
+                            <CornerDownLeft className="s-ic s-ic-16" aria-hidden="true" />
+                          </span>
+                        ) : undefined
+                      }
+                    />
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Botón de ícono Mensajes (P09) */}
-            <button
-              type="button"
+            {/* Mensajes (K2 contorno) */}
+            <IconButton
+              variant="outline"
               onClick={() => {
                 if (!isChatOpen) {
                   store.setChatAlumnoId(null);
-                  useChatStore.getState().setSelectedAlumnoId(null);
+                  useChatStore.getState().setAlumnoConversacionId(null);
                 }
                 setChatOpen(!isChatOpen);
               }}
@@ -866,9 +924,9 @@ export function StudioShell({
                   : "Mensajes"
               }
               title="Mensajes"
-              className="relative inline-flex size-9 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors cursor-pointer"
+              className="relative"
             >
-              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              <MessageSquare className="s-ic s-ic-20" aria-hidden="true" />
               {unreadMessagesCount > 0 && (
                 <span
                   data-testid="topbar-mensajes-unread-dot"
@@ -876,27 +934,28 @@ export function StudioShell({
                   aria-hidden="true"
                 />
               )}
-            </button>
+            </IconButton>
 
             <ThemeToggle />
           </div>
         </header>
 
-        {/* Cabecera Móvil (viewports < md) */}
-        <header className="sticky top-0 z-30 md:hidden flex h-14 items-center justify-between border-b border-border bg-background px-4">
-          <div className="flex items-center gap-2">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-[14px]">
-              G
-            </span>
-            <span className="text-sm font-medium text-foreground">
-              {sectionTitle}
-            </span>
+        {/* Encabezado de celular (< 768) */}
+        <header
+          className="s-cab s-cab--movil sticky top-0 z-30 md:hidden flex h-14 items-center justify-between"
+          data-scroll={conScroll ? "true" : undefined}
+        >
+          <div className="s-cab__titulo">
+            <span className="s-lado__logo">G</span>
+            <ConFichaUrl enStudio={isStudioActive}>
+              {(idAlumnoUrl) => <span className="s-t-strong">{idAlumnoUrl ? "Alumnos" : sectionTitle}</span>}
+            </ConFichaUrl>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Buscador rápido móvil (≥ 44×44 px) */}
-            <button
-              type="button"
+          <div className="s-cab__fin">
+            {/* Buscador rápido móvil (ventana nativa: fuera de fase, L01-P09) */}
+            <IconButton
+              variant="outline"
               onClick={() => {
                 const query = window.prompt("Buscar alumno por nombre o email:");
                 if (query && query.trim()) {
@@ -918,28 +977,37 @@ export function StudioShell({
                 }
               }}
               data-testid="mobile-search-btn"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted cursor-pointer"
               aria-label="Buscar alumno"
             >
-              <Search className="h-4 w-4" />
-            </button>
+              <Search className="s-ic s-ic-20" aria-hidden="true" />
+            </IconButton>
 
-            {/* Avatar móvil que abre el Sheet 'Más' (≥ 44×44 px) */}
-            <button
-              type="button"
+            {/* Iniciales: abre la hoja «Más» */}
+            <IconButton
+              shape="round"
               onClick={() => setIsMobileMenuOpen(true)}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-xs font-semibold bg-muted text-foreground cursor-pointer"
               aria-label="Menú de navegación y cuenta"
+              className="s-t-strong"
             >
               {userInitials}
-            </button>
+            </IconButton>
           </div>
         </header>
 
-        {/* Contenido principal de la página: w-full max-w-[1280px] px-6 en todas las vistas, alineado a la izquierda (P02) */}
-        <main className="flex-1 w-full max-w-[1280px] px-6 py-6 pb-24 md:pb-8 overflow-x-hidden">
-          {children}
-        </main>
+        {/* M5 · cambio de página: `key` remonta el contenido y sus bloques entran con `s-sube` en cascada (M6) */}
+        <ViewTransition
+          key={pathname}
+          enter="s-vt-pagina"
+          exit="s-vt-pagina"
+          // Dentro de una misma sección el límite de afuera no anima; `update` anima loading.tsx → página.
+          // `revela` (GOZS-1375): un dato diferido de la ficha lo anima su propio límite, no la página entera.
+          update={{ "ficha-entra": "none", "ficha-sale": "none", revela: "none", default: "s-vt-revela" }}
+          default="none"
+        >
+          <main className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
+            {children}
+          </main>
+        </ViewTransition>
       </div>
 
       {/* Sheet de Mensajes en rutas secundarias donde CoachStudioView/CoachDashboardView no montan ChatFab */}
@@ -951,235 +1019,223 @@ export function StudioShell({
           onToggle={() => {
             if (isChatOpen) {
               store.setChatAlumnoId(null);
-              useChatStore.getState().setSelectedAlumnoId(null);
+              useChatStore.getState().setAlumnoConversacionId(null);
             }
             setChatOpen(!isChatOpen);
           }}
         />
       )}
 
-      {/* BARRA INFERIOR MÓVIL (< 768px) - 5 ítems con cajas táctiles ≥ 48×48 px y sección activa destacada */}
+      {/* BARRA INFERIOR (< 768): 5 destinos, pastilla de tinta de 56 × 32 en el activo (M7) */}
       <nav
         aria-label="Navegación inferior móvil"
         data-testid="studio-mobile-bottom-nav"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background border-t border-border pb-[env(safe-area-inset-bottom)]"
+        className="s-abajo md:hidden"
       >
         <div className="grid h-16 grid-cols-5">
           {/* 1. Inicio */}
+          <ConFichaUrl enStudio={isStudioActive}>
+            {(idAlumnoUrl) => (
           <Link
             href="/studio"
             prefetch={false}
-            aria-current={isStudioActive && !selectedAlumnoId ? "page" : undefined}
-            onClick={() => selectAlumno(null)}
-            className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation has-[[data-pending=true]]:text-foreground",
-              isStudioActive && !selectedAlumnoId
-                ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            aria-current={isStudioActive && !idAlumnoUrl ? "page" : undefined}
+            onClick={irAInicio}
+            className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Inicio"
           >
-            <StudioNavLinkIcon icon={Home} className="size-5" />
+            <span className="s-abajo__pastilla">
+              <StudioNavLinkIcon icon={Home} className="size-5 s-ic s-ic-20" />
+            </span>
             <span>Inicio</span>
           </Link>
+            )}
+          </ConFichaUrl>
 
           {/* 2. Alumnos */}
+          <ConFichaUrl enStudio={isStudioActive}>
+            {(idAlumnoUrl) => (
           <Link
             href="/studio#alumnos-directory"
             prefetch={false}
-            aria-current={isStudioActive && selectedAlumnoId ? "page" : undefined}
-            onClick={(e) => {
-              selectAlumno(null);
-              if (typeof window !== "undefined") {
-                window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
-                if (window.location.pathname === "/studio" || window.location.pathname === "/studio/") {
-                  const el = document.getElementById("alumnos-directory");
-                  if (el) {
-                    e.preventDefault();
-                    el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }
-                }
-              }
-            }}
-            className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation has-[[data-pending=true]]:text-foreground",
-              isStudioActive && selectedAlumnoId
-                ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            aria-current={isStudioActive && idAlumnoUrl ? "page" : undefined}
+            onClick={irAAlumnos}
+            className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Alumnos"
           >
-            <StudioNavLinkIcon icon={Users} className="size-5" />
+            <span className="s-abajo__pastilla">
+              <StudioNavLinkIcon icon={Users} className="size-5 s-ic s-ic-20" />
+            </span>
             <span>Alumnos</span>
           </Link>
+            )}
+          </ConFichaUrl>
 
           {/* 3. Agenda */}
           <Link
             href="/studio/agenda"
             prefetch={false}
             aria-current={isAgendaActive ? "page" : undefined}
-            className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation has-[[data-pending=true]]:text-foreground",
-              isAgendaActive
-                ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Agenda"
           >
-            <StudioNavLinkIcon icon={Calendar} className="size-5" />
+            <span className="s-abajo__pastilla">
+              <StudioNavLinkIcon icon={Calendar} className="size-5 s-ic s-ic-20" />
+            </span>
             <span>Agenda</span>
           </Link>
 
           {/* 4. Mensajes */}
-          <button
-            type="button"
+          <BottomNavButton
             onClick={() => setChatOpen(true)}
             aria-current={isChatOpen ? "page" : undefined}
-            className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation cursor-pointer",
-              isChatOpen
-                ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className="relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Mensajes"
           >
-            <MessageSquare className="size-5" aria-hidden="true" />
+            <span className="s-abajo__pastilla">
+              <MessageSquare className="size-5 s-ic s-ic-20" aria-hidden="true" />
+            </span>
             <span>Mensajes</span>
-          </button>
+          </BottomNavButton>
 
           {/* 5. Más */}
-          <button
-            type="button"
+          <BottomNavButton
             onClick={() => setIsMobileMenuOpen(true)}
             aria-current={isMobileMenuOpen ? "page" : undefined}
-            className={cn(
-              "relative flex h-full flex-col items-center justify-center gap-1 text-xs font-medium transition-colors touch-manipulation cursor-pointer",
-              isMobileMenuOpen
-                ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-full before:bg-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className="relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Más"
           >
-            <Menu className="size-5" aria-hidden="true" />
+            <span className="s-abajo__pastilla">
+              <Menu className="size-5 s-ic s-ic-20" aria-hidden="true" />
+            </span>
             <span>Más</span>
-          </button>
+          </BottomNavButton>
         </div>
       </nav>
 
-      {/* Sheet lateral/inferior 'Más' para móvil */}
+      {/* Hoja «Más» (K10: hoja inferior bajo 768) */}
       <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-        <SheetContent
-          side="bottom"
-          className="max-h-[85vh] overflow-y-auto rounded-t-2xl p-4 md:hidden bg-card"
-        >
-          <SheetHeader className="pb-3 border-b border-border">
-            <SheetTitle className="text-base font-semibold text-foreground">
-              Menú de Coach Studio
-            </SheetTitle>
+        <SheetContent side="right">
+          <SheetHeader>
+            <SheetTitle>Menú de Coach Studio</SheetTitle>
           </SheetHeader>
 
-          <div className="py-4 space-y-4">
+          <div className="s-mas">
             {/* Sección Operación */}
-            <div className="space-y-1">
-              <p className="text-xs font-normal text-subtle-foreground mb-1">
-                Operación
-              </p>
+            <div className="s-mas__grupo">
+              <p className="s-t-label">Operación</p>
               <Link
                 href="/studio/rutinas"
                 prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
+                aria-current={isRutinasActive ? "page" : undefined}
+                className="s-nav"
               >
-                <StudioNavLinkIcon icon={Dumbbell} className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={Dumbbell} className="s-ic s-ic-20" />
                 <span>Rutinas</span>
               </Link>
               <Link
                 href="/studio/ranking-funcional"
                 prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
+                aria-current={isRankingActive ? "page" : undefined}
+                className="s-nav"
               >
-                <StudioNavLinkIcon icon={Trophy} className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={Trophy} className="s-ic s-ic-20" />
                 <span>Ranking</span>
               </Link>
             </div>
 
             {/* Sección Negocio */}
-            <div className="space-y-1">
-              <p className="text-xs font-normal text-subtle-foreground mb-1">
-                Negocio
-              </p>
+            <div className="s-mas__grupo">
+              <p className="s-t-label">Negocio</p>
               <Link
                 href="/studio/cobros"
                 prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
+                aria-current={isCobrosActive ? "page" : undefined}
+                className="s-nav"
               >
-                <StudioNavLinkIcon icon={CreditCard} className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={CreditCard} className="s-ic s-ic-20" />
                 <span>Cobros</span>
               </Link>
               <Link
                 href="/studio/dashboard"
                 prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
+                aria-current={isDashboardActive ? "page" : undefined}
+                className="s-nav"
               >
-                <StudioNavLinkIcon icon={BarChart3} className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={BarChart3} className="s-ic s-ic-20" />
                 <span>Métricas</span>
               </Link>
               <Link
                 href="/studio/documentacion"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
+                aria-current={isDocumentacionActive ? "page" : undefined}
+                className="s-nav"
               >
-                <StudioNavLinkIcon icon={FileText} className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={FileText} className="s-ic s-ic-20" />
                 <span>Documentación</span>
               </Link>
               <Link
                 href="/studio/auditoria"
                 prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center min-h-11 gap-3 px-2.5 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted transition-colors has-[[data-pending=true]]:bg-muted/80"
+                aria-current={isAuditoriaActive ? "page" : undefined}
+                className="s-nav"
               >
-                <StudioNavLinkIcon icon={History} className="h-4 w-4 text-muted-foreground" />
+                <StudioNavLinkIcon icon={History} className="s-ic s-ic-20" />
                 <span>Historial de cambios</span>
               </Link>
             </div>
 
             {/* Accesos rápidos */}
-            <div className="space-y-2 pt-2 border-t border-border">
+            <div className="s-mas__acciones">
               <Button
-                variant="default"
-                size="sm"
+                size="lg"
+                block
                 onClick={() => {
                   setIsMobileMenuOpen(false);
                   handleOpenAltaAlumno();
                 }}
-                className="w-full justify-center min-h-11 text-sm font-medium"
               >
-                <Plus className="mr-1.5 h-4 w-4" />
+                <Plus className="s-ic s-ic-16" aria-hidden="true" />
                 <span>Alta de alumno</span>
               </Button>
               <Link
                 href="/athlete"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center justify-center min-h-11 gap-2 p-2.5 rounded-lg text-sm font-medium border border-border hover:bg-muted transition-colors text-muted-foreground has-[[data-pending=true]]:bg-muted/80 has-[[data-pending=true]]:text-foreground"
+                className="s-btn s-btn--contorno s-btn--lg s-btn--bloque"
               >
-                <StudioNavLinkIcon icon={Smartphone} className="h-4 w-4" />
+                <StudioNavLinkIcon icon={Smartphone} className="s-ic s-ic-16" />
                 <span>Vista del alumno</span>
               </Link>
             </div>
 
-            {/* Configuración de cuenta */}
-            <div className="pt-2 border-t border-border space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Tema visual</span>
+            {/* Cuenta: tema y cierre de sesión (bajo 768 no hay otro lugar para salir, 06-PLAN §6) */}
+            <div className="s-mas__acciones">
+              <div className="s-mas__fila">
+                <span className="s-t-body">Tema visual</span>
                 <ThemeToggle />
               </div>
+              <Button
+                variant="destructive-soft"
+                size="lg"
+                block
+                onClick={() => void cerrarSesion()}
+                aria-label="Cerrar sesión"
+              >
+                <LogOut className="s-ic s-ic-16" aria-hidden="true" />
+                <span>Cerrar Sesión</span>
+              </Button>
             </div>
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* K0 i · Contenedor de capas con el ámbito, al final del armazón */}
+      <div id="s-capas" className="theme-studio s-capas" data-v3="" data-motion="base" />
     </div>
   );
 }

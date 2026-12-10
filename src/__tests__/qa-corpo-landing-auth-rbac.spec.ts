@@ -141,7 +141,7 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
         from: vi.fn().mockReturnValue({ select: mockSelect }),
       });
 
-      const { middleware } = await import("@/middleware");
+      const { proxy: middleware } = await import("@/proxy");
       const request = new NextRequest("https://gozster.com/studio");
       const response = await middleware(request);
 
@@ -166,7 +166,7 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
         from: vi.fn().mockReturnValue({ select: mockSelect }),
       });
 
-      const { middleware } = await import("@/middleware");
+      const { proxy: middleware } = await import("@/proxy");
       const request = new NextRequest("https://gozster.com/studio");
       const response = await middleware(request);
 
@@ -193,7 +193,7 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
         from: vi.fn(),
       });
 
-      const { middleware } = await import("@/middleware");
+      const { proxy: middleware } = await import("@/proxy");
       const request = new NextRequest("https://gozster.com/studio");
       const response = await middleware(request);
 
@@ -222,7 +222,7 @@ describe("QA Suite: GOZS-338 - Auditoría E2E de Roles Cruzados, Login de Gonzal
         from: vi.fn().mockReturnValue({ select: mockSelect }),
       });
 
-      const { middleware } = await import("@/middleware");
+      const { proxy: middleware } = await import("@/proxy");
       const request = new NextRequest("https://gozster.com/athlete");
       const response = await middleware(request);
 
