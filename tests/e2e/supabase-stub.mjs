@@ -325,6 +325,37 @@ function derivePrs() {
   return Array.from(bestByKey.values());
 }
 
+// Árbol `dias_rutina(*, ejercicios_en_rutina(*, ejercicios(*)))` que pide fetchPlanAlumno (GOZS-1255).
+function anidarDiasRutina(dias) {
+  const eers = Array.isArray(fixtures.ejercicios_en_rutina) ? fixtures.ejercicios_en_rutina : [];
+  const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
+  return dias.map((d) => ({
+    ...d,
+    ejercicios_en_rutina: eers
+      .filter((er) => er.dia_id === d.id)
+      .map((er) => ({ ...er, ejercicios: ejercicios.find((e) => e.id === er.ejercicio_id) ?? null })),
+  }));
+}
+
+// Embeds `planes:planes_entrenamiento!alumno_id(*)` y `activo:...(id, dias_rutina(...))` de PLAN_ALUMNO_SELECT,
+// con el filtro `activo.estado=eq.ACTIVO`, orden created_at desc y límite 1 en `activo` (GOZS-1255).
+function anidarPlanesEnPerfil(perfil, select, searchParams) {
+  if (!select.includes("planes_entrenamiento!alumno_id")) return perfil;
+  const planes = (Array.isArray(fixtures.planes_entrenamiento) ? fixtures.planes_entrenamiento : [])
+    .filter((p) => p.alumno_id === perfil.id)
+    .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+  const out = { ...perfil, planes: planes.map((p) => ({ ...p })) };
+  if (select.includes("activo:planes_entrenamiento")) {
+    const estado = searchParams.get("activo.estado");
+    const dias = Array.isArray(fixtures.dias_rutina) ? fixtures.dias_rutina : [];
+    out.activo = planes
+      .filter((p) => !estado || matchesCondition(p.estado, estado))
+      .slice(0, 1)
+      .map((p) => ({ id: p.id, dias_rutina: anidarDiasRutina(dias.filter((d) => d.plan_id === p.id)) }));
+  }
+  return out;
+}
+
 function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHeader) {
   let rows = rawRows.map((r) => ({ ...r }));
   const select = searchParams.get("select") || "*";
@@ -332,7 +363,11 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
   const perfilesMap = new Map(allPerfiles.map((p) => [p.id, p]));
 
   // Joins usados por Coach Studio y la app del alumno
-  if (tabla === "registro_series") {
+  if (tabla === "perfiles") {
+    rows = rows.map((p) => anidarPlanesEnPerfil(p, select, searchParams));
+  } else if (tabla === "dias_rutina" && select.includes("ejercicios_en_rutina(")) {
+    rows = anidarDiasRutina(rows);
+  } else if (tabla === "registro_series") {
     const sesiones = Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : [];
     const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
     const innerSesiones = select.includes("registro_sesiones!inner");
@@ -437,6 +472,9 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
       );
       continue;
     }
+    // En PostgREST, `alias.col=...` sobre un embed 1:N filtra el embed, no la fila padre (ya resuelto al anidar).
+    const prefijo = key.split(".")[0];
+    if (key.includes(".") && rows.some((row) => Array.isArray(row[prefijo]))) continue;
     rows = rows.filter((row) => matchesCondition(getNestedValue(row, key), value));
   }
 
@@ -644,6 +682,75 @@ http
 
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
         return send(200, fixtures.kpis_negocio);
+      }
+      // Reserva del alumno activo (20261120200000_agenda_online_rpc_reactivar_recurrencia.sql), reducida a lo
+      // que usa la app: cupo, límite semanal por veces_por_semana y RETURNS TABLE (reserva_id, aviso).
+      if (rpcName === "reservar_clase") {
+        const clase = (Array.isArray(fixtures.clases) ? fixtures.clases : []).find((c) => c.id === body?.p_clase_id);
+        if (!clase) return send(400, { code: "P0002", message: "La clase no existe" });
+        if (!Array.isArray(fixtures.reservas)) fixtures.reservas = [];
+        const activas = fixtures.reservas.filter((r) => r.estado !== "CANCELADO");
+        if (clase.capacidad != null && activas.filter((r) => r.clase_id === clase.id).length >= clase.capacidad) {
+          return send(400, { code: "GZ003", message: "La clase no tiene cupo" });
+        }
+        const act = (Array.isArray(fixtures.alumno_actividades) ? fixtures.alumno_actividades : []).find(
+          (a) => a.alumno_id === activeUser.id && a.actividad === clase.actividad,
+        );
+        const limite = act && !act.pase_libre ? (act.veces_por_semana ?? null) : null;
+        const usadas = activas.filter((r) => r.alumno_id === activeUser.id).length;
+        if (limite != null && usadas >= limite) {
+          return send(400, { code: "GZ006", message: `Alcanzaste el límite semanal de ${limite} clases` });
+        }
+        const ahoraIso = new Date().toISOString();
+        const reserva = {
+          id: crypto.randomUUID(),
+          clase_id: clase.id,
+          alumno_id: activeUser.id,
+          estado: "ANOTADO",
+          created_at: ahoraIso,
+          updated_at: ahoraIso,
+        };
+        fixtures.reservas.push(reserva);
+        return send(200, [{ reserva_id: reserva.id, aviso: null }]);
+      }
+      // Misma semántica que supabase/migrations/20261207120000_series_recientes_por_ejercicio.sql (GOZS-1255).
+      if (rpcName === "series_recientes_por_ejercicio") {
+        const ids = new Set(Array.isArray(body?.p_ejercicio_ids) ? body.p_ejercicio_ids : []);
+        const alumnoId = body?.p_alumno_id ?? null;
+        const limite = Math.min(Math.max(Number(body?.p_limite ?? 50) || 50, 1), 200);
+        const sesiones = new Map(
+          (Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : []).map((s) => [s.id, s]),
+        );
+        const filas = (Array.isArray(fixtures.registro_series) ? fixtures.registro_series : [])
+          .filter((rs) => ids.has(rs.ejercicio_id) && rs.completada && Number(rs.reps_hechas) >= 1)
+          .filter((rs) => rs.set_type == null || rs.set_type !== "WARMUP")
+          .map((rs) => ({ rs, ses: sesiones.get(rs.sesion_id) }))
+          .filter(({ ses }) => ses && (!alumnoId || ses.alumno_id === alumnoId))
+          .map(({ rs, ses }) => ({
+            ejercicio_id: rs.ejercicio_id,
+            sesion_id: rs.sesion_id,
+            numero_serie: rs.numero_serie,
+            peso_kg: rs.peso_kg,
+            reps_hechas: rs.reps_hechas,
+            rpe_real: rs.rpe_real ?? null,
+            completada: rs.completada,
+            set_type: rs.set_type ?? null,
+            fecha: ses.fecha,
+          }))
+          .sort((a, b) =>
+            a.ejercicio_id === b.ejercicio_id
+              ? String(b.fecha).localeCompare(String(a.fecha))
+              : String(a.ejercicio_id).localeCompare(String(b.ejercicio_id)),
+          );
+        const porEjercicio = new Map();
+        return send(
+          200,
+          filas.filter((f) => {
+            const n = (porEjercicio.get(f.ejercicio_id) ?? 0) + 1;
+            porEjercicio.set(f.ejercicio_id, n);
+            return n <= limite;
+          }),
+        );
       }
       if (rpcName === "actualizar_estado_dolor") {
         const reporteId = body?.p_reporte_id;
@@ -1062,7 +1169,11 @@ http
         !parsedUrl.searchParams.has("rol") &&
         !parsedUrl.searchParams.has("or")
       ) {
-        const merged = getAllPerfiles(activeUser).find((p) => p.id === activeRow.id) ?? activeRow;
+        const merged = anidarPlanesEnPerfil(
+          getAllPerfiles(activeUser).find((p) => p.id === activeRow.id) ?? activeRow,
+          parsedUrl.searchParams.get("select") || "*",
+          parsedUrl.searchParams,
+        );
         return send(200, single ? merged : [merged]);
       }
 

@@ -42,6 +42,41 @@ async function auditarDesbordesEnPagina(page: Page): Promise<DesbordeReporte> {
             const root = document.querySelector(".theme-athlete") ?? document.body;
             const elementos: DesbordeElemento[] = [];
 
+            // Popovers cerrados (absolute/fixed + opacity 0, p. ej. .a-ss-popover de 260px) no se ven pero
+            // inflan el scrollWidth de sus ancestros: se sacan del layout solo durante la medición.
+            // Igual con las áreas táctiles invisibles (::before/::after absolutos, vacíos, sin fondo ni borde,
+            // p. ej. el lápiz de Historial con inset -4px, GOZS-964).
+            const ocultos: Array<[HTMLElement, string]> = [];
+            const areaTactil: HTMLElement[] = [];
+            const esAreaInvisible = (ps: CSSStyleDeclaration) =>
+              (ps.position === "absolute" || ps.position === "fixed") &&
+              (ps.content === '""' || ps.content === "''") &&
+              (ps.backgroundColor === "rgba(0, 0, 0, 0)" || ps.backgroundColor === "transparent") &&
+              ps.backgroundImage === "none" &&
+              (ps.borderStyle === "none" ||
+                [ps.borderTopWidth, ps.borderRightWidth, ps.borderBottomWidth, ps.borderLeftWidth].every(
+                  (w) => w === "0px",
+                )) &&
+              ps.boxShadow === "none";
+            for (const el of Array.from(root.querySelectorAll<HTMLElement>("*"))) {
+              const cs = window.getComputedStyle(el);
+              if ((cs.position === "absolute" || cs.position === "fixed") && cs.opacity === "0") {
+                ocultos.push([el, el.style.display]);
+                el.style.display = "none";
+              }
+              if (
+                esAreaInvisible(window.getComputedStyle(el, "::after")) ||
+                esAreaInvisible(window.getComputedStyle(el, "::before"))
+              ) {
+                el.setAttribute("data-auditoria-area-tactil", "");
+                areaTactil.push(el);
+              }
+            }
+            const estiloAuditoria = document.createElement("style");
+            estiloAuditoria.textContent =
+              "[data-auditoria-area-tactil]::before,[data-auditoria-area-tactil]::after{display:none!important}";
+            document.head.appendChild(estiloAuditoria);
+
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
             let node: Node | null = walker.currentNode;
             while (node) {
@@ -100,6 +135,9 @@ async function auditarDesbordesEnPagina(page: Page): Promise<DesbordeReporte> {
               node = walker.nextNode();
             }
 
+            for (const [el, display] of ocultos) el.style.display = display;
+            for (const el of areaTactil) el.removeAttribute("data-auditoria-area-tactil");
+            estiloAuditoria.remove();
             resolve({ docScrollWidth, innerWidth, elementos });
           });
         });
@@ -130,16 +168,21 @@ async function fijarPeso1475SiVisible(page: Page, clave: string, errores: string
     await pesoInput.fill(valor);
     await pesoInput.blur();
     await expect(pesoInput).toHaveValue(valor);
+    // Los campos compactos (.a-mini-input: Ciclo SS y D/I separado, GOZS-853/1096) usan la tipografía mono
+    // del stepper; la regla Archivo 800 es del campo grande de la tarjeta. En ambos "147,5" debe entrar.
+    const compacto = await pesoInput.evaluate((el) => el.classList.contains("a-mini-input"));
     try {
       await esperarEstilo(
         page,
-        'input[aria-label="Peso en kilogramos"]',
-        {
-          fontFamilyContains: "Archivo",
-          fontSizePx: { max: 32 },
-          fontWeight: "800",
-          scrollWidthFitsClientWidth: true,
-        },
+        'input[aria-label^="Peso en kilogramos"]',
+        compacto
+          ? { scrollWidthFitsClientWidth: true }
+          : {
+              fontFamilyContains: "Archivo",
+              fontSizePx: { max: 32 },
+              fontWeight: "800",
+              scrollWidthFitsClientWidth: true,
+            },
         { esTestId: false, descripcion: `${clave}: campo de peso con "${valor}"` },
       );
     } catch (err) {
@@ -270,7 +313,9 @@ test.describe("@mobile Athlete v7 · QA-03 CP2: Desbordes (390 y 360 px, 147,5 y
             await page.setViewportSize({ width: 360, height: 844 });
             await verificarSinDesborde(page, `${clave} @ 360px`, errores);
           } catch (err) {
-            errores.push(`${clave}: error ejecutando receta: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+            const lineas = err instanceof Error ? err.message.split("\n") : [String(err)];
+            const locator = lineas.find((l) => l.trim().startsWith("Locator:"))?.trim();
+            errores.push(`${clave}: error ejecutando receta: ${lineas[0]}${locator ? ` [${locator}]` : ""}`);
           }
         });
       }

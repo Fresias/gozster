@@ -889,10 +889,15 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
     const itemBp = page.getByTestId(`ss-cycle-item-${EJ_BP}`);
     await expect(itemBp).toContainText("Última: 45 kg × 9", { timeout: 10_000 });
+    // Peso y reps son campos editables desde GOZS-1096: se verifican por su valor.
+    // Precarga: reps = piso del rango prescrito (8-10 -> 8) y el peso de la última vez para esas reps.
+    const pesoBp = itemBp.getByTestId(`ss-peso-input-${EJ_BP}-U`);
+    const repsBp = itemBp.getByTestId(`ss-reps-input-${EJ_BP}-U`);
+    await expect(pesoBp).toHaveValue("45");
+    await expect(repsBp).toHaveValue("8");
     await itemBp.getByRole("button", { name: "Sumar 2,5 kg en Press banca plano" }).click();
-    await itemBp.getByRole("button", { name: "Restar 1 rep en Press banca plano" }).click();
-    await expect(itemBp).toContainText("47,5 kg");
-    await expect(itemBp).toContainText("8 reps");
+    await expect(pesoBp).toHaveValue("47,5");
+    await expect(repsBp).toHaveValue("8");
     await page.getByTestId("registrar-serie-btn").click();
 
     const aviso = page.getByTestId("nuevo-record-banner");
@@ -927,8 +932,10 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     await expect(cardCierre).toBeVisible();
     const estCierre = await estilo(cardCierre);
 
-    // Volver -> Historial -> chip PR
+    // Volver al inicio (se queda en /athlete, GOZS-1097) -> Historial por la nav -> chip PR
     await page.getByTestId("cierre-dia-volver-athlete-btn").click();
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("nav-inferior").getByRole("link", { name: "Historial" }).click();
     await expect(page.getByTestId("historial-sesiones-container")).toBeVisible({ timeout: 15_000 });
     const chipHist = page.getByTestId("chip-pr").first();
     await expect(chipHist).toBeVisible();
