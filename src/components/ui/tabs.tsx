@@ -118,14 +118,14 @@ export function TabsTrigger({
       {...props}
     >
       {isSelected && ctx && (
-        <ViewTransition name={`s-vt-pastilla-${ctx.idVt}`} share="s-vt-pastilla" default="none">
+        <ViewTransition name={`vt-pastilla-${ctx.idVt}`} share="s-vt-pastilla" default="none">
           <span className={segmentado ? "s-seg__pastilla" : "s-tab__tinta"} aria-hidden="true" />
         </ViewTransition>
       )}
       {segmentado ? (
         <span
           className="s-seg__etq inline-flex items-center gap-1.5"
-          style={{ "--s-vt-etq": `s-vt-etq-${ctx?.idVt ?? ""}-${nombreVt(value)}` } as React.CSSProperties}
+          style={{ "--s-vt-etq": `vt-etq-${ctx?.idVt ?? ""}-${nombreVt(value)}` } as React.CSSProperties}
         >
           {children}
         </span>

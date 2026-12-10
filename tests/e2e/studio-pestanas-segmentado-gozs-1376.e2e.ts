@@ -132,7 +132,7 @@ function conTiempo(m: Medida): Pieza[] {
 }
 
 function esperarPastilla(m: Medida): void {
-  const grupo = una(m, "group", { prefijo: "s-vt-pastilla-" });
+  const grupo = una(m, "group", { prefijo: "vt-pastilla-" });
   expect(grupo.duracion).toBe(350);
   expect(grupo.retardo).toBe(0);
   expect(grupo.easing).toBe(RESORTE_RAPIDO);
@@ -187,7 +187,7 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await expect(selector.getByRole("tab", { name: "Semana" })).toHaveAttribute("aria-selected", "true");
     expect(m.tipos.sort()).toEqual(["atras", "segmentado"]);
     esperarPastilla(m);
-    expect(piezas(m, "group", { prefijo: "s-vt-etq-" }).length, "etiquetas del segmentado por encima de la pastilla").toBe(3);
+    expect(piezas(m, "group", { prefijo: "vt-etq-" }).length, "etiquetas del segmentado por encima de la pastilla").toBe(3);
 
     await transicionQuieta(page);
     const ida = await medir(page, () => selector.getByRole("tab", { name: "Trimestre" }).click());

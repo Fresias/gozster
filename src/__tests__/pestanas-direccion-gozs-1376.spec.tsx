@@ -84,7 +84,7 @@ describe("GOZS-1376 · marcado de <Segmented> y <Tabs>", () => {
     expect(html.match(/s-seg__pastilla/g)).toHaveLength(1);
     const elegida = html.slice(html.indexOf('data-value="mes"'), html.indexOf('data-value="trimestre"'));
     expect(elegida).toContain("s-seg__pastilla");
-    const nombres = [...html.matchAll(/--s-vt-etq:(s-vt-etq-[\w-]+)/g)].map((m) => m[1]);
+    const nombres = [...html.matchAll(/--s-vt-etq:(vt-etq-[\w-]+)/g)].map((m) => m[1]);
     expect(nombres).toHaveLength(3);
     expect(new Set(nombres).size).toBe(3);
     // Se conservan los data-testid de las opciones (los usan los E2E).

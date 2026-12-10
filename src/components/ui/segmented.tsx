@@ -161,13 +161,13 @@ export function Segmented<T extends string = string>({
             )}
           >
             {isSelected && (
-              <ViewTransition name={`s-vt-pastilla-${idVt}`} share="s-vt-pastilla" default="none">
+              <ViewTransition name={`vt-pastilla-${idVt}`} share="s-vt-pastilla" default="none">
                 <span className="s-seg__pastilla" aria-hidden="true" />
               </ViewTransition>
             )}
             <span
               className="s-seg__etq inline-flex items-center"
-              style={{ "--s-vt-etq": `s-vt-etq-${idVt}-${indice}` } as React.CSSProperties}
+              style={{ "--s-vt-etq": `vt-etq-${idVt}-${indice}` } as React.CSSProperties}
             >
               {option.icon && <span className="mr-1.5 shrink-0">{option.icon}</span>}
               <span>{option.label}</span>
