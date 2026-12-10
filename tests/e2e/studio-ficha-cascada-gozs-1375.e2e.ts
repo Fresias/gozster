@@ -165,7 +165,7 @@ function pieza(m: Medida, parte: "group" | "old" | "new", nombre: string): Pieza
   return p!;
 }
 
-test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido @smoke", () => {
+test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", () => {
   test("al abrir desde la fila: avatar y nombre viajan (500 ms, resorte) y los bloques entran en cascada 130/170/210/250/290 ms", async ({ page }) => {
     const { ids } = await abrirDirectorio(page);
     const fila = filaDe(page, "Cecilia Godoy");
