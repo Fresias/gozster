@@ -500,8 +500,10 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       const content = fs.readFileSync(pagePath, "utf-8");
 
       expect(content).toContain('export const dynamic = "force-dynamic"');
-      expect(content).toContain("await createClient()");
-      expect(content).toContain("fetchLiveDatasetFromSupabase(supabase,");
+      // GOZS-1299: el dataset lo carga una vez el layout de Studio con el cliente de servidor autenticado.
+      const datos = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-datos-servidor.tsx"), "utf-8");
+      expect(datos).toContain("await createClient()");
+      expect(datos).toContain("fetchLiveDatasetFromSupabase(supabase,");
     });
 
     it("GOZS-339: carga de rutina activa 'GABI AGOSTO' (3 días + antebrazos) para 94.gabriel.sanchez@gmail.com (ADMIN)", async () => {

@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import StudioLoading from "@/app/(coach)/studio/loading";
+import StudioLoading from "@/app/(coach)/studio/cargando";
 import { assertNoDemoLiteralsInLiveMode } from "@/test-utils/no-demo-literals";
 
 const ALUMNO_ID = "11111111-1111-4111-8111-111111111111";

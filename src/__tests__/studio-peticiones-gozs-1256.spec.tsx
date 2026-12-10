@@ -309,10 +309,11 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 3 tandas en fila
     vi.doMock("@/components/coach/coach-studio-view", () => ({ CoachStudioView: () => null }));
     vi.stubGlobal("React", React); // page.tsx usa JSX sin importar React (runtime clásico en vitest)
     vi.resetModules();
-    const { default: CoachStudioPage } = await import("@/app/(coach)/studio/page");
+    // GOZS-1299: la carga de Inicio la hace una vez el layout de Studio (`cargarDatosStudio`).
+    const { cargarDatosStudio } = await import("@/components/coach/studio-datos-servidor");
 
     let terminado = false;
-    const render = Promise.resolve(CoachStudioPage({})).finally(() => {
+    const render = Promise.resolve(cargarDatosStudio()).finally(() => {
       terminado = true;
     });
     while (!terminado) {
@@ -323,10 +324,10 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 3 tandas en fila
       tanda += 1;
       lote.forEach((resolver) => resolver());
     }
-    const el = (await render) as React.ReactElement<{ userRole: string; coachName: string }>;
+    const datos = await render;
 
-    expect(el.props.userRole).toBe("ENTRENADOR");
-    expect(el.props.coachName).toBe("Coach");
+    expect(datos.userRole).toBe("ENTRENADOR");
+    expect(datos.coachName).toBe("Coach");
     expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(3);
     expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(2);
     expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);

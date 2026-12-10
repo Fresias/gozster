@@ -43,7 +43,7 @@ describe("QA Suite: GOZS-346 - Auditoría E2E de Skeletons Studio, Combobox de E
   // ==========================================================================
   describe("1. Verificación de Skeletons, Eliminación de Delay y Renombrado de Métricas (GOZS-342)", () => {
     it("GIVEN la navegación de Coach Studio WHEN se analiza loading.tsx THEN debe existir o definir un Skeleton reactivo con animate-pulse sin dependencias pesadas (Ponytail)", () => {
-      const loadingPath = path.resolve(__dirname, "../src/app/(coach)/studio/loading.tsx");
+      const loadingPath = path.resolve(__dirname, "../src/app/(coach)/studio/cargando.tsx");
       const loadingExists = fs.existsSync(loadingPath);
 
       if (loadingExists) {

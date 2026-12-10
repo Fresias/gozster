@@ -86,6 +86,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Toast } from "@/components/ui/toast";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
 
@@ -144,8 +145,9 @@ export function CoachStudioView({
   // Coherencia relacional: el estado proviene siempre del servidor o del store real (sin datasets sintéticos).
   const hasInitialData = Boolean(initialDataset);
   const isLiveInicio = store.isLiveDatabase || hasInitialData;
-  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(
-    undefined,
+  // GOZS-1299: si el layout ya volcó este dataset a los stores, se lee el store desde el primer render.
+  const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(() =>
+    datasetYaHidratado(initialDataset) ? initialDataset ?? undefined : undefined,
   );
   const useHydratedStore = hasInitialData && hydratedDataset === initialDataset && store.isLiveDatabase;
 
@@ -224,27 +226,10 @@ export function CoachStudioView({
   React.useEffect(() => {
     if (hasInitialData && initialDataset) {
       const timer = setTimeout(() => {
-        useCoachStudioStore.setState({
-          alumnos: initialDataset.alumnos || [],
-          planes: initialDataset.planes || [],
-          dias: initialDataset.dias || [],
-          ejerciciosEnRutina: initialDataset.ejerciciosEnRutina || [],
-          ejercicios: initialDataset.ejercicios || [],
-          contrataciones: initialDataset.contrataciones || [],
-          estadosAlumno: initialDataset.estadosAlumno,
-          alumnoActividades: initialDataset.alumnoActividades || [],
-          historialCargas: {},
-          sustituciones: [],
-          isLiveDatabase: true,
-          datasetError: initialDataset.datasetError ?? null,
-          planesError: initialDataset.planesError ?? null,
-        });
-        useCobrosStore.getState().hydrateFromLiveDataset(initialDataset);
+        // GOZS-1299: una sola vez por dataset; volver a Inicio no pisa el store con la foto del layout.
+        // GOZS-1276: el árbol días/ejercicios lo pide `hidratarStudioUnaVez` (la ficha lo lee del store).
+        hidratarStudioUnaVez(initialDataset);
         setHydratedDataset(initialDataset);
-        // GOZS-1276: el SSR de Inicio no trae días/ejercicios; la ficha y el constructor los leen del store.
-        if (initialDataset.arbolRutinasPendiente) {
-          void useCoachStudioStore.getState().cargarArbolRutinas();
-        }
       }, 0);
       return () => clearTimeout(timer);
     } else {

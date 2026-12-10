@@ -16,6 +16,8 @@ const USER = {
 // Fixtures opcionales por tabla (GOZS-297 / GOZS-580): PUT /__e2e/fixtures, DELETE /__e2e/fixtures.
 let fixtures = {};
 let llamadas = [];
+// GOZS-1299: toda petición a PostgREST (lecturas incluidas), para contar pedidos de datos por navegación.
+let peticiones = [];
 let forceStorageErrorStatus = null;
 // Fallos forzados de lectura por tabla (GOZS-897): PUT /__e2e/fallos {tabla: status}; GET /rest/v1/<tabla> responde ese status.
 let fallosTabla = {};
@@ -552,6 +554,14 @@ http
         keys: Array.from(storageUploads.keys()),
         entries: Object.fromEntries(storageUploads.entries()),
       });
+    }
+
+    if (pathname === "/__peticiones") {
+      if (req.method === "DELETE") peticiones = [];
+      return send(200, { peticiones });
+    }
+    if (pathname.startsWith("/rest/v1/")) {
+      peticiones.push({ method: req.method, path: pathname, query: parsedUrl.search, ts: new Date().toISOString() });
     }
 
     if (pathname === "/__llamadas") {
