@@ -129,8 +129,8 @@
 @keyframes s-vt-sale-s  { to   { opacity: 0; transform: scale(0.9); } }
 @keyframes s-vt-entra-s { from { opacity: 0; transform: scale(0.9); } }
 ::view-transition-group(.s-vt-filtro) { animation-duration: var(--s-vt-filtro); animation-timing-function: var(--s-vt-resorte); }
-::view-transition-old(.s-vt-filtro):only-child { animation: s-vt-sale-s var(--s-vt-filtro-sale) var(--s-vt-ease-sale) both; }
-::view-transition-new(.s-vt-filtro):only-child { animation: s-vt-entra-s var(--s-vt-revela) var(--s-vt-ease-entra) var(--s-vt-filtro-retardo) both; }
+:root:has(.theme-studio[data-v3])::view-transition-old(.s-vt-filtro):only-child { animation: s-vt-sale-s var(--s-vt-filtro-sale) var(--s-vt-ease-sale) both; }
+:root:has(.theme-studio[data-v3])::view-transition-new(.s-vt-filtro):only-child { animation: s-vt-entra-s var(--s-vt-revela) var(--s-vt-ease-entra) var(--s-vt-filtro-retardo) both; }
 /* La entrada M4 de la tarjeta (s-cambia) no se suma a la de la transición. */
 :root:has(.theme-studio[data-v3]):active-view-transition-type(filtro) .s-cambia { animation: none; }
 
