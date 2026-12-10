@@ -41,6 +41,8 @@ const DEFINER_EXPUESTAS = [
   "obtener_metricas_retencion",
   "obtener_o_crear_conversacion",
   "obtener_ranking_funcional_alumno",
+  // GOZS-1381: RLS oculta los planes globales; solo devuelve ids del catálogo fijo a entrenadores.
+  "plantillas_genericas_disponibles",
   "quick_swap_ejercicio",
   "quitar_clase_fija",
   "quitar_reserva_coach",

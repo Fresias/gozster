@@ -875,6 +875,17 @@ http
         fixtures.clases.push(...creadas);
         return send(200, creadas);
       }
+      // GOZS-1381: la base migrada siembra las 3 plantillas genéricas; una fixture puede simular que faltan.
+      if (rpcName === "plantillas_genericas_disponibles") {
+        if (Array.isArray(fixtures.plantillas_genericas_disponibles)) {
+          return send(200, fixtures.plantillas_genericas_disponibles);
+        }
+        return send(200, [
+          "22222222-2222-4222-8222-2222222222a1",
+          "22222222-2222-4222-8222-2222222222b2",
+          "22222222-2222-4222-8222-2222222222c3",
+        ]);
+      }
       if (rpcName === "listar_entrenadores_staff") {
         if (Array.isArray(fixtures.entrenadores_staff)) {
           return send(200, fixtures.entrenadores_staff);

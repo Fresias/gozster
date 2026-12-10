@@ -91,11 +91,12 @@ describe("G6/G8: migraciones + seed_produccion", () => {
     const segunda = await conteos();
     expect(segunda).toEqual(primera);
     // El seed no agrega personas (los perfiles que existan vienen de migraciones históricas, no del seed).
+    // GOZS-1381: la migración de plantillas genéricas suma 5 ejercicios, 3 planes, 3 días y 12 eer.
     expect(primera).toEqual({
-      ejercicios: 89,
-      planes: 3,
-      dias: 7,
-      eer: 37,
+      ejercicios: 89 + 5,
+      planes: 3 + 3,
+      dias: 7 + 3,
+      eer: 37 + 12,
       feriados: 35,
       usuarios: personasAntes.u,
       perfiles: personasAntes.p,

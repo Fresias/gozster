@@ -19,7 +19,10 @@ import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import type { Perfil } from "@/types/database.types";
 
-vi.mock("@/services/rutinas-service", () => ({ asignarRutinaAAlumno: vi.fn() }));
+vi.mock("@/services/rutinas-service", () => ({
+  asignarRutinaAAlumno: vi.fn(),
+  obtenerPlantillasGenericasDisponibles: vi.fn(),
+}));
 vi.mock("@/services/alumnos-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/alumnos-service")>()),
   fetchLiveDatasetFromSupabase: vi.fn(),
@@ -37,8 +40,13 @@ const mockAlumnoSinRutina: Perfil = {
   updated_at: "2026-01-01T10:00:00Z",
 };
 
+/** Base recién migrada: las 3 plantillas genéricas existen (GOZS-1381). */
+const TODAS_DISPONIBLES = PLANTILLAS_GENERICAS.map((p) => p.id);
+
 const renderModalHtml = (props: AssignRoutinePreviewModalProps) =>
-  renderToStaticMarkup(createElement(AssignRoutinePreviewModal, props));
+  renderToStaticMarkup(
+    createElement(AssignRoutinePreviewModal, { idsDisponibles: TODAS_DISPONIBLES, ...props }),
+  );
 
 describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con confirmación", () => {
   beforeEach(() => {

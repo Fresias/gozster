@@ -21,6 +21,7 @@ import {
   PLANTILLAS_GENERICAS,
   type PlantillaGenerica,
 } from "@/services/plantillas-genericas";
+import { obtenerPlantillasGenericasDisponibles } from "@/services/rutinas-service";
 import { useVolverFoco } from "./use-volver-foco";
 
 export interface AssignRoutinePreviewModalProps {
@@ -29,6 +30,11 @@ export interface AssignRoutinePreviewModalProps {
   alumno: Perfil | null;
   onConfirmAssign: (alumnoId: string, plantillaId: string) => Promise<void>;
   plantillas?: PlantillaGenerica[];
+  /**
+   * Ids de plantillas que existen en la base (GOZS-1381). `undefined`: el modal los consulta al
+   * abrirse; `null`: todavía cargando. Solo se ofrecen las plantillas cuyo id está en la lista.
+   */
+  idsDisponibles?: readonly string[] | null;
 }
 
 /**
@@ -44,8 +50,17 @@ export function AssignRoutinePreviewModal({
   onClose,
   alumno,
   onConfirmAssign,
-  plantillas = PLANTILLAS_GENERICAS,
+  plantillas: catalogo = PLANTILLAS_GENERICAS,
+  idsDisponibles: idsDisponiblesProp,
 }: AssignRoutinePreviewModalProps) {
+  const [idsCargados, setIdsCargados] = React.useState<readonly string[] | null>(null);
+  const idsDisponibles = idsDisponiblesProp !== undefined ? idsDisponiblesProp : idsCargados;
+  // Solo se ofrece lo que existe en la base: una plantilla sin fila da GZ010 al asignar.
+  const plantillas = React.useMemo(
+    () => (idsDisponibles ? catalogo.filter((p) => idsDisponibles.includes(p.id)) : []),
+    [catalogo, idsDisponibles],
+  );
+  const cargando = idsDisponibles === null;
   const [selectedPlantillaId, setSelectedPlantillaId] = React.useState<string>(
     plantillas[0]?.id || "",
   );
@@ -54,6 +69,18 @@ export function AssignRoutinePreviewModal({
   const [errorAsignacion, setErrorAsignacion] = React.useState<string | null>(null);
   /** M19: el paso 1 entra desde la izquierda solo cuando se vuelve desde la confirmación. */
   const [volvio, setVolvio] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isOpen || idsDisponiblesProp !== undefined) return;
+    let vigente = true;
+    setIdsCargados(null);
+    obtenerPlantillasGenericasDisponibles().then((ids) => {
+      if (vigente) setIdsCargados(ids);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [isOpen, idsDisponiblesProp]);
 
   // Sincronizar selección inicial al abrir el modal
   React.useEffect(() => {
@@ -66,8 +93,8 @@ export function AssignRoutinePreviewModal({
     }
   }, [isOpen, plantillas]);
 
-  const plantillaSeleccionada =
-    plantillas.find((p) => p.id === selectedPlantillaId) || plantillas[0] || PLANTILLAS_GENERICAS[0]!;
+  const plantillaSeleccionada: PlantillaGenerica | undefined =
+    plantillas.find((p) => p.id === selectedPlantillaId) || plantillas[0];
 
   const abierto = isOpen && alumno !== null;
   useVolverFoco(abierto);
@@ -77,9 +104,10 @@ export function AssignRoutinePreviewModal({
   const alumnoVisible = alumno ?? ultimoAlumno.current;
 
   if (!isOpen && !ultimoAlumno.current) return null;
-  if (!alumnoVisible || !plantillaSeleccionada) return null;
+  if (!alumnoVisible) return null;
 
   const handleProcederConfirmacion = () => {
+    if (!plantillaSeleccionada) return;
     setShowConfirmation(true);
   };
 
@@ -104,10 +132,8 @@ export function AssignRoutinePreviewModal({
     }
   };
 
-  const totalEjercicios = plantillaSeleccionada.dias.reduce(
-    (acc, d) => acc + d.ejercicios.length,
-    0,
-  );
+  const totalEjercicios =
+    plantillaSeleccionada?.dias.reduce((acc, d) => acc + d.ejercicios.length, 0) ?? 0;
 
   return (
     <Dialog open={abierto} onOpenChange={(o) => !o && onClose()}>
@@ -128,7 +154,7 @@ export function AssignRoutinePreviewModal({
         </DialogHeader>
 
         <DialogBody>
-          {!showConfirmation ? (
+          {!showConfirmation || !plantillaSeleccionada ? (
             /* PASO 1: SELECCIÓN Y PREVIEW DE RUTINAS GENÉRICAS */
             <div
               className={volvio ? "s-paso-vista space-y-5" : "space-y-5"}
@@ -139,6 +165,16 @@ export function AssignRoutinePreviewModal({
                 <p id="assign-routine-plantillas-rotulo" className="s-t-label text-muted-foreground">
                   Plantillas Genéricas Disponibles ({plantillas.length})
                 </p>
+                {cargando && (
+                  <p className="s-t-sec text-muted-foreground" role="status" data-testid="plantillas-genericas-cargando">
+                    Buscando plantillas disponibles…
+                  </p>
+                )}
+                {!cargando && plantillas.length === 0 && (
+                  <Alert data-testid="plantillas-genericas-vacio">
+                    No hay plantillas genéricas cargadas en esta base. Asigná una rutina desde «Mis Plantillas».
+                  </Alert>
+                )}
                 <OptionCardGroup aria-labelledby="assign-routine-plantillas-rotulo">
                   {plantillas.map((plantilla) => {
                     const isSelected = plantilla.id === selectedPlantillaId;
@@ -296,6 +332,7 @@ export function AssignRoutinePreviewModal({
               </Button>
               <Button
                 variant="default"
+                disabled={!plantillaSeleccionada}
                 onClick={handleProcederConfirmacion}
                 data-testid="btn-continuar-confirmacion"
               >
