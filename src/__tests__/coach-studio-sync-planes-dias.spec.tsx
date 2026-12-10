@@ -35,7 +35,6 @@ describe("GOZS-373: Coach Studio — Sincronización de Planes y Días en Ficha 
   beforeEach(() => {
     useCoachStudioStore.setState({
       chatAlumnoId: null,
-      activeTab: "rutina_actual",
       isLiveDatabase: false,
     });
   });

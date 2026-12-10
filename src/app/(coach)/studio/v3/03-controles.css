@@ -384,6 +384,15 @@
 .theme-studio[data-v3] .s-seg__op[aria-pressed="true"] { color: var(--s-fg); font-weight: 600; }
 .theme-studio[data-v3] .s-seg__op[aria-selected="true"]::before,
 .theme-studio[data-v3] .s-seg__op[aria-pressed="true"]::before { opacity: 1; transform: scaleX(1); }
+/* GOZS-1376: en <Segmented> y <Tabs> la pastilla y la tinta son un elemento real (no ::before/::after),
+   para que viajen con view-transition-name al cambiar de opción. */
+.theme-studio[data-v3] .s-seg__pastilla {
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  background: var(--s-surface);
+  box-shadow: var(--s-elev-1);
+}
+.theme-studio[data-v3] .s-seg__op:has(> .s-seg__pastilla)::before { content: none; }
 @media (pointer: coarse) {
   /* R3: con dedo la pastilla del segmentado cumple el mínimo táctil de 44 px */
   .theme-studio[data-v3] .s-seg__op { height: auto; min-height: 44px; }
@@ -428,6 +437,13 @@
 }
 .theme-studio[data-v3] .s-tab[aria-selected="true"] { color: var(--s-fg); font-weight: 600; }
 .theme-studio[data-v3] .s-tab[aria-selected="true"]::after { transform: scaleX(1); }
+.theme-studio[data-v3] .s-tab__tinta {
+  position: absolute; left: 12px; right: 12px; bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--s-fg);
+}
+.theme-studio[data-v3] .s-tab:has(> .s-tab__tinta)::after { content: none; }
 @media (hover: hover) and (pointer: fine) {
   .theme-studio[data-v3] .s-tab:hover:not([aria-selected="true"]),
   .theme-studio[data-v3] .s-seg__op:hover:not([aria-selected="true"]):not([aria-pressed="true"]) { color: var(--s-fg); }

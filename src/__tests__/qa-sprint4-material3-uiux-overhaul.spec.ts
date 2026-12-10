@@ -23,7 +23,6 @@ describe("QA Suite - Auditoría de Frontend, Material 3 y UI/UX Pro Max (Issue #
     useAthleteStore.getState().stopTimer();
 
     useCoachStudioStore.setState({
-      activeTab: "rutina_actual",
       isHistoricalLoadsOpen: false,
       isChatOpen: false,
       toast: null,

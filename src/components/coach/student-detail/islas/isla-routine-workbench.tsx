@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
@@ -366,8 +367,11 @@ export function IslaRoutineWorkbench({
           ]}
         />
 
+        {/* GOZS-1376 (ficha 20): al cambiar de pestaña (Transition de <Segmented>), el panel que sale se
+            funde en 150 ms y el que entra sube 10 px en 400 ms desde los 100 ms. */}
         {/* CONTENIDO TAB 1: Rutina Actual */}
         {normalizedTab === "actual" && (
+          <ViewTransition enter="s-vt-pestana-ficha" exit="s-vt-pestana-ficha" default="none">
           <div className="space-y-4" data-testid="workbench-actual-panel">
             {rutinaActiva ? (
               <>
@@ -507,10 +511,12 @@ export function IslaRoutineWorkbench({
               <EmptyState size="compact" bordered={false} title="El alumno no cuenta con una rutina activa actualmente." />
             )}
           </div>
+          </ViewTransition>
         )}
 
         {/* CONTENIDO TAB 2: Historial */}
         {normalizedTab === "historial" && (
+          <ViewTransition enter="s-vt-pestana-ficha" exit="s-vt-pestana-ficha" default="none">
           <div data-testid="workbench-historial-panel" className="space-y-4">
             {historialNode ? (
               historialNode
@@ -541,10 +547,12 @@ export function IslaRoutineWorkbench({
               </div>
             )}
           </div>
+          </ViewTransition>
         )}
 
         {/* CONTENIDO TAB 3: Registros */}
         {normalizedTab === "registros" && (
+          <ViewTransition enter="s-vt-pestana-ficha" exit="s-vt-pestana-ficha" default="none">
           <div data-testid="panel-registros-sesiones" className="space-y-4">
             {registrosNode ? (
               registrosNode
@@ -582,6 +590,7 @@ export function IslaRoutineWorkbench({
               </div>
             )}
           </div>
+          </ViewTransition>
         )}
       </div>
 
