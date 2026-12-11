@@ -54,7 +54,7 @@
 }
 .theme-studio[data-v3] .s-dialogo__desc { margin-top: 4px; font-size: 0.875rem; line-height: 1.25rem; color: var(--s-fg-2); }
 .theme-studio[data-v3] .s-dialogo__cuerpo {
-  display: grid; gap: 20px; align-content: start;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start;
   padding: 4px 24px 24px;
   overflow-y: auto; overscroll-behavior: contain;
   flex: 1 1 auto;

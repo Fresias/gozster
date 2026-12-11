@@ -561,6 +561,11 @@ export function RoutineBuilderWeeklyBoard({
     boardSoloAltoRendimiento,
   ]);
 
+  const catalogoActivosCount = React.useMemo(
+    () => catalogoEjercicios.filter((e) => !esEjercicioArchivado(e)).length,
+    [catalogoEjercicios],
+  );
+
   const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
     setDays(
       days.map((d) => ({
@@ -860,7 +865,7 @@ export function RoutineBuilderWeeklyBoard({
           data-testid="board-toggle-catalog-drawer"
         >
           <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
-          Biblioteca ({catalogoEjercicios.length})
+          Biblioteca ({catalogoActivosCount})
         </StudioButton>
       </div>
 
