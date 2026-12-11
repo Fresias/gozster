@@ -2,7 +2,7 @@ import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DatosStudio } from "@/lib/studio-datos-servidor";
+import type { DatosStudio } from "@/components/coach/studio-datos";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 
 /**
@@ -355,7 +355,7 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     vi.setSystemTime(hoy);
     useClasesStore.setState({ testAhora: hoy.toISOString() });
 
-    const { unmount } = render(<ClassAgenda alumnos={[]} />);
+    const { unmount } = render(<ClassAgenda />);
     await vi.waitFor(() => expect(contarTabla("clases")).toBe(1));
 
     // Desmontar antes de los 500 ms cancela el prefetch
@@ -368,7 +368,7 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     useClasesStore.setState({ testAhora: hoy.toISOString() });
     mocks.queries.length = 0;
 
-    const vista = render(<ClassAgenda alumnos={[]} />);
+    const vista = render(<ClassAgenda />);
     await vi.waitFor(() => expect(contarTabla("clases")).toBe(1));
     await vi.advanceTimersByTimeAsync(600);
     await vi.waitFor(() => expect(contarTabla("clases")).toBe(2));
@@ -568,7 +568,8 @@ describe("GOZS-1403 · Bloque 3: Split de rutas, next/dynamic, idle chat y desac
     let vistaAbierta: ReturnType<typeof render> | null = null;
     try {
       const syncSpy = vi.fn(async () => {});
-      useChatStore.setState({ syncWithSupabase: syncSpy as any, isChatOpen: false });
+      useCoachStudioStore.setState({ isChatOpen: false });
+      useChatStore.setState({ syncWithSupabase: syncSpy as any });
 
       vista = render(
         <StudioShell>
