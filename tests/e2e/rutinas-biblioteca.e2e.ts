@@ -184,4 +184,30 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     await page.getByRole("button", { name: "Asignar a alumno" }).click();
     await expect(page.locator("dialog[open]").getByRole("alert")).toHaveCount(0);
   });
+  // GOZS-1408 (pendiente de QA GOZS-1406): «Guardar como plantilla» subía el contador de «Mis Plantillas»
+  // pero la lista visible seguía en «De alumnos»; la plantilla nueva recién se veía al recargar.
+  test("guardar una rutina como plantilla la muestra en Mis Plantillas sin recargar", async ({ page }) => {
+    const COPIA = plan({ id: "p-ana-plantilla", nombre: "Ana Octubre (copia)", alumno_id: null, tipo: "PLANTILLA", created_at: "2026-10-30T00:00:00Z" });
+    await abrirBiblioteca(page);
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*1/);
+    await pestaña(page, "tab-de-alumnos").click();
+    const deAna = page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre" });
+    await expect(deAna).toBeVisible();
+
+    const enviado: unknown[] = [];
+    await page.route("**/rest/v1/rpc/guardar_rutina", async (route) => {
+      enviado.push(route.request().postDataJSON());
+      await page.route("**/rest/v1/planes_entrenamiento?*", (r) => r.fulfill({ json: [COPIA, PLANTILLA, ANA_VIEJA] }));
+      await route.fulfill({ json: COPIA.id });
+    });
+
+    await deAna.getByTestId("rutina-acciones-btn").click();
+    await page.getByTestId(`menu-guardar-plantilla-${ANA_VIEJA.id}`).click();
+
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*2/);
+    // Sin recargar ni tocar pestañas: la lista a la vista es «Mis Plantillas» y trae la copia.
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre (copia)" })).toBeVisible();
+    expect(enviado).toHaveLength(1);
+  });
 });
