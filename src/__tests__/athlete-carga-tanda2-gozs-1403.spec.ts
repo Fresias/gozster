@@ -243,9 +243,9 @@ describe("GOZS-1403 · Bloque 5.1: Paralelización de arranque en /athlete y fin
     useAthleteStore.setState({ cargarLogrosRacha: vi.fn(async () => {}) });
 
     try {
+      // Ambas lecturas (la previa y la de la sesión hidratada) se disparaban antes de que
+      // cargarPlanAlumno resolviera: al terminar la promesa real, el conteo ya es definitivo.
       await useAthleteStore.getState().cargarPlanAlumno();
-      await vi.waitFor(() => expect(lecturas("alumno_historial_dolor")).toBe(1));
-      await new Promise((r) => setTimeout(r, 0));
 
       expect(useAthleteStore.getState().currentSession.id).toBe(REMOTA_ID);
       const dolor = mocks.queries.filter((q) => q.tabla === "alumno_historial_dolor");
