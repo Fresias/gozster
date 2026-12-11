@@ -1,0 +1,43 @@
+{
+  "candidate_id": "c1-claim-check-paridad-ci",
+  "probe_branch": "probe/c1-claim-check-paridad-ci-mxjmmvei",
+  "probe_cmd": "npx vitest run harness-kit/tests/claim-check.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 19856,
+  "tests": {
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (unit & fixtures) parseArgs soporta --help, --json, --mode warn|error, --base y rechaza argumentos inválidos": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (unit & fixtures) isTargetTestFile incluye rutas de test y excluye harness-kit/tests/fixtures/**": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (unit & fixtures) detecta todos los patrones prohibidos del fixture violations.fixture.txt con archivo y línea exactos": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (unit & fixtures) permite excepciones auditables con motivo >= 10 chars (allowed.fixture.txt) y rechaza motivos cortos (short-allow.fixture.txt)": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (unit & fixtures) no reporta falsos positivos sobre código limpio ni comentarios puros (clean.fixture.txt)": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (unit & fixtures) regresión QA (GOZS-1012): isPureCommentLine no permite bypass con cierres */ intermedios en comentarios de bloque": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (CLI & git integration) GIVEN un diff nuevo que añade violaciones (committed, working tree y untracked) WHEN corre --mode error THEN falla en exit 1 listando archivo y línea": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (CLI & git integration) GIVEN las mismas líneas con // harness-allow: condicion de plataforma documentada WHEN corre --mode error THEN pasa exit 0 listando la excepción en stdout para QA": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (CLI & git integration) GIVEN una rama basada en develop con develop por delante de main WHEN corre sin --base THEN usa origin/develop y arroja 0 falsos positivos": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: harness-claim-check.mjs (CLI & git integration) solo escanea líneas añadidas (+): editar otra línea en un archivo con violación previa no genera falso positivo": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, ci.yml y guardrails.md harness-gate.sh paso 2d graba claim_check en .harness/complete.json y --pr-block, respeta origin/develop sin --base y no sella ante una violación (GOZS-1409)": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, ci.yml y guardrails.md harness-merge-check.mjs mantiene compatibilidad en < 2.1.0, valida claim_check si está presente y lo exige en kit_version >= 2.1.0": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, ci.yml y guardrails.md ci.yml ejecuta harness-claim-check.mjs bloqueante (--mode error, GOZS-1161) en Tests (Unit & Harness) con --base origin/${{ github.base_ref || 'develop' }} y guardrails/AGENTS respetan presupuesto": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-1409: el sello local corre claim-check igual que CI (--mode error, misma base) trampa: GIVEN la violación ya commiteada en la rama WHEN corre el sello sin --base ni variables THEN falla contra origin/develop y no sella": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-1409: el sello local corre claim-check igual que CI (--mode error, misma base) GIVEN la misma violación WHEN el sello recibe --base origin/develop (harness-ship) o HARNESS_CLAIM_CHECK_MODE=warn THEN igual falla": "passed",
+    "harness-kit/tests/claim-check.spec.ts::GOZS-1409: el sello local corre claim-check igual que CI (--mode error, misma base) GIVEN la línea con // harness-allow: <motivo> WHEN corre el sello THEN pasa y lista la excepción para QA": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-11T23:38:44.041Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/claim-check.spec.ts (16 tests) 17026ms\n   ✓ GOZS-989: harness-claim-check.mjs (CLI & git integration) > GIVEN un diff nuevo que añade violaciones (committed, working tree y untracked) WHEN corre --mode error THEN falla en exit 1 listando archivo y línea  795ms\n   ✓ GOZS-989: harness-claim-check.mjs (CLI & git integration) > GIVEN las mismas líneas con // harness-allow: condicion de plataforma documentada WHEN corre --mode error THEN pasa exit 0 listando la excepción en stdout para QA  467ms\n   ✓ GOZS-989: harness-claim-check.mjs (CLI & git integration) > GIVEN una rama basada en develop con develop por delante de main WHEN corre sin --base THEN usa origin/develop y arroja 0 falsos positivos  975ms\n   ✓ GOZS-989: harness-claim-check.mjs (CLI & git integration) > solo escanea líneas añadidas (+): editar otra línea en un archivo con violación previa no genera falso positivo  587ms\n   ✓ GOZS-989: Integración con harness-gate.sh, harness",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/claim-check.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-claim-check-paridad-ci-mxjmmw44.json\n",
+  "files_touched": [
+    "harness-kit/core/scripts/harness-gate.sh",
+    "harness-kit/tests/claim-check.spec.ts"
+  ],
+  "in_scope_files": [
+    "harness-kit/core/scripts/harness-gate.sh",
+    "harness-kit/tests/claim-check.spec.ts"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
