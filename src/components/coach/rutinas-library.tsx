@@ -43,7 +43,11 @@ import {
   TAGS_FILTRO_BIBLIOTECA,
   tagToSlug,
 } from "@/lib/rutinas-biblioteca";
-import { fetchLiveDatasetFromSupabase, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import {
+  fetchCatalogoEjercicios,
+  fetchLiveDatasetFromSupabase,
+  type LiveSupabaseDataset,
+} from "@/services/alumnos-service";
 import { useDatasetVivo } from "@/components/coach/studio-datos";
 import {
   activarRutina,
@@ -145,9 +149,25 @@ export function RutinasLibrary({
     [archivadas, selectedTag, busqueda],
   );
 
-  const recargar = async () => {
-    const fresco = await fetchLiveDatasetFromSupabase();
-    setDataset(fresco);
+  const recargar = async (conCatalogo = false) => {
+    // Guardar, asignar o archivar una rutina no cambia el catálogo de ejercicios: no se vuelve a
+    // bajar (son más de 800 filas) y se conserva el que está a la vista. Se relee solo si falta o
+    // si lo pide la Biblioteca de Ejercicios (`conCatalogo`), que es quien lo edita.
+    const pedirCatalogo = conCatalogo || dataset.ejercicios.length === 0;
+    const [fresco, catalogo] = await Promise.all([
+      fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false }),
+      pedirCatalogo ? fetchCatalogoEjercicios() : null,
+    ]);
+    if (!fresco.catalogoPendiente) {
+      setDataset(fresco);
+      return fresco;
+    }
+    setDataset((prev) => ({
+      ...fresco,
+      ejercicios: catalogo && !catalogo.error ? catalogo.ejercicios : prev.ejercicios,
+      ejerciciosError: catalogo ? catalogo.error : null,
+      catalogoPendiente: false,
+    }));
     return fresco;
   };
 
@@ -1059,6 +1079,7 @@ export function RutinasLibrary({
           <EjerciciosLibraryTab
             ejercicios={dataset.ejercicios}
             ejerciciosError={dataset.ejerciciosError}
+            cargando={dataset.catalogoPendiente === true}
             ejerciciosEnRutina={dataset.ejerciciosEnRutina}
             currentUserId={dataset.currentUserId}
             onEjercicioCreated={(nuevo) => {
@@ -1083,7 +1104,7 @@ export function RutinasLibrary({
                 ejercicios: prev.ejercicios.filter((e) => e.id !== id),
               }));
             }}
-            onRecargar={recargar}
+            onRecargar={() => recargar(true)}
           />
         </TabsContent>
 

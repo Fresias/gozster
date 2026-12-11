@@ -50,6 +50,11 @@ export interface LiveSupabaseDataset {
    * `dias` y `ejerciciosEnRutina` llegan vacíos y el cliente los pide con `fetchArbolRutinas`.
    */
   arbolRutinasPendiente?: boolean;
+  /**
+   * true si el dataset vino sin el catálogo (`incluirCatalogo: false`): `ejercicios` llega vacío y
+   * el navegador lo completa aparte (`cargarCatalogoEjercicios`), sin que viaje en cada documento.
+   */
+  catalogoPendiente?: boolean;
 }
 
 export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"];
@@ -209,6 +214,11 @@ export interface FetchDatasetAuthOptions {
 export interface FetchLiveDatasetOptions extends FetchDatasetAuthOptions {
   /** GOZS-1276: false omite `dias_rutina` / `ejercicios_en_rutina` (Inicio y Dashboard). Por defecto true. */
   incluirArbolRutinas?: boolean;
+  /**
+   * false omite el catálogo `ejercicios` (más de 800 filas): el layout de Studio y las recargas
+   * que no lo usan. El resultado lleva `catalogoPendiente`. Por defecto true.
+   */
+  incluirCatalogo?: boolean;
 }
 
 export interface AgendaAlumnosDataset {
@@ -387,6 +397,9 @@ export async function fetchLiveDatasetFromSupabase(
   options?: FetchLiveDatasetOptions,
 ): Promise<LiveSupabaseDataset> {
   const incluirArbol = options?.incluirArbolRutinas !== false;
+  const incluirCatalogo = options?.incluirCatalogo !== false;
+  // Sin catálogo pedido no hay error de catálogo que informar: lo intenta el navegador.
+  const sinCatalogo = incluirCatalogo ? {} : { catalogoPendiente: true, ejerciciosError: null };
   try {
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
     const alumnosRes = await queryAlumnosPerfiles(client, currentUserId, currentUserRol);
@@ -397,6 +410,7 @@ export async function fetchLiveDatasetFromSupabase(
         ...emptyDataset(),
         datasetError: "No se pudieron cargar los alumnos.",
         planesError: "No se pudieron cargar las rutinas.",
+        ...sinCatalogo,
       };
     }
 
@@ -473,7 +487,9 @@ export async function fetchLiveDatasetFromSupabase(
       staffRes,
     ] = await Promise.all([
       planesPromise,
-      fetchTodosLosEjercicios(client),
+      incluirCatalogo
+        ? fetchTodosLosEjercicios(client)
+        : Promise.resolve({ data: [] as Ejercicio[], error: null as unknown }),
       scopedByAlumnos("alumno_actividades", ALUMNO_ACTIVIDADES_DATASET_COLUMNS, "created_at", true),
       scopedByAlumnos("contrataciones", CONTRATACIONES_DATASET_COLUMNS, "created_at", false),
       client.from("planes_membresia").select(PLANES_MEMBRESIA_DATASET_COLUMNS).order("precio", { ascending: true }),
@@ -512,6 +528,7 @@ export async function fetchLiveDatasetFromSupabase(
       datasetError: null,
       planesError: planesFallo ? "No se pudieron cargar las rutinas." : null,
       ...(incluirArbol ? {} : { arbolRutinasPendiente: true }),
+      ...sinCatalogo,
       alumnoActividades: !alumnoActividadesRes?.error
         ? ((alumnoActividadesRes?.data as AlumnoActividad[]) || [])
         : [],
@@ -544,6 +561,7 @@ export async function fetchLiveDatasetFromSupabase(
       ejerciciosError: "No se pudo cargar la biblioteca de ejercicios: error de conexión.",
       datasetError: "No se pudieron cargar los alumnos: error de conexión.",
       planesError: "No se pudieron cargar las rutinas: error de conexión.",
+      ...sinCatalogo,
     };
   }
 }
@@ -560,6 +578,43 @@ export async function fetchEstadosAlumno(
     return !error && Array.isArray(data) ? (data as EstadoAlumno[]) : undefined;
   } catch {
     return undefined;
+  }
+}
+
+const ERROR_CATALOGO = "No se pudo cargar la biblioteca de ejercicios.";
+
+/** Catálogo completo de ejercicios, leído aparte del dataset (lo pide el navegador una vez). */
+export async function fetchCatalogoEjercicios(
+  client: SupabaseClient<Database> = supabase,
+): Promise<{ ejercicios: Ejercicio[]; error: string | null }> {
+  try {
+    const res = await fetchTodosLosEjercicios(client);
+    if (res.error || !Array.isArray(res.data)) return { ejercicios: [], error: ERROR_CATALOGO };
+    return { ejercicios: res.data, error: null };
+  } catch {
+    return { ejercicios: [], error: `${ERROR_CATALOGO.slice(0, -1)}: error de conexión.` };
+  }
+}
+
+/**
+ * Versión del catálogo visible para el usuario: cantidad de ejercicios y última modificación
+ * (`updated_at` lo mantiene un trigger), más las columnas que lee la app. Es una lectura de una
+ * fila: sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
+ */
+export async function fetchVersionCatalogoEjercicios(
+  client: SupabaseClient<Database> = supabase,
+): Promise<string | null> {
+  try {
+    const { data, count, error } = await client
+      .from("ejercicios")
+      .select("updated_at", { count: "exact" })
+      .order("updated_at", { ascending: false })
+      .limit(1);
+    if (error || typeof count !== "number") return null;
+    const ultima = (data as Array<{ updated_at?: string | null }> | null)?.[0]?.updated_at ?? "";
+    return `${EJERCICIOS_DATASET_COLUMNS.length}:${count}:${ultima}`;
+  } catch {
+    return null;
   }
 }
 

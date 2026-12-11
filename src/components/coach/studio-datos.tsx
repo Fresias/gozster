@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
-import { hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 /** GOZS-1299: lo que el layout de Studio trae una sola vez y comparten todas las secciones. */
@@ -28,7 +28,21 @@ const DatosStudioContext = React.createContext<DatosOPromesa | null>(null);
  */
 let datosLlegaron = false;
 
-export function StudioDatosProvider({ datos, children }: { datos: DatosOPromesa; children: React.ReactNode }) {
+export function StudioDatosProvider({
+  datos,
+  catalogoAparte = false,
+  children,
+}: {
+  datos: DatosOPromesa;
+  /** El dataset del layout viene sin el catálogo de ejercicios: lo lee el navegador. */
+  catalogoAparte?: boolean;
+  children: React.ReactNode;
+}) {
+  // Se empieza a leer apenas monta el armazón, en paralelo con el dataset que todavía viaja desde
+  // el servidor: así el catálogo no llega más tarde que cuando venía dentro del documento.
+  React.useEffect(() => {
+    if (catalogoAparte) void cargarCatalogoEjercicios();
+  }, [catalogoAparte]);
   // Una sola vez por dataset (misma promesa entre secciones; `router.refresh()` trae otra).
   React.useEffect(() => {
     let vigente = true;

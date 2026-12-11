@@ -24,14 +24,16 @@ export async function cargarDatosStudio(): Promise<DatosStudio> {
       ).then((r) => r.data as { rol?: string | null; nombre_completo?: string | null } | null)
     : Promise.resolve(null);
 
-  // El árbol días → ejercicios lo completa el cliente una vez después del primer render.
+  // El árbol días → ejercicios y el catálogo de ejercicios los completa el cliente una vez después
+  // del primer render: el catálogo (más de 800 filas) era el 85 % de cada documento de Studio.
+  const sinArbolNiCatalogo = { incluirArbolRutinas: false, incluirCatalogo: false } as const;
   const datasetPromise = rolClaim
-    ? fetchLiveDatasetFromSupabase(supabase, { userId, userRol: rolClaim, incluirArbolRutinas: false })
+    ? fetchLiveDatasetFromSupabase(supabase, { userId, userRol: rolClaim, ...sinArbolNiCatalogo })
     : perfilPromise.then((perfil) =>
         fetchLiveDatasetFromSupabase(supabase, {
           userId,
           userRol: perfil?.rol ?? null,
-          incluirArbolRutinas: false,
+          ...sinArbolNiCatalogo,
         }),
       );
 
@@ -57,5 +59,9 @@ export async function cargarDatosStudio(): Promise<DatosStudio> {
  * la respuesta tarda (esqueleto → página: dos transiciones); sin él, la navegación conserva la página.
  */
 export function StudioDatos({ children }: { children: React.ReactNode }) {
-  return <StudioDatosProvider datos={cargarDatosStudio()}>{children}</StudioDatosProvider>;
+  return (
+    <StudioDatosProvider datos={cargarDatosStudio()} catalogoAparte>
+      {children}
+    </StudioDatosProvider>
+  );
 }

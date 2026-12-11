@@ -815,8 +815,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         },
       }));
 
-      // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase.
-      const dataset = await fetchLiveDatasetFromSupabase();
+      // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase (sin el catálogo, que no se usa).
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
       if (dataset) useCobrosStore.getState().hydrateFromLiveDataset(dataset);
       // Si la vista no se pudo leer se conserva el estado previo (GOZS-694).
       if (dataset?.estadosAlumno) set({ estadosAlumno: dataset.estadosAlumno });
@@ -1158,7 +1158,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       plantillaId: string = PLANTILLA_ADAPTACION_ID,
     ) => {
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
-      const dataset = await fetchLiveDatasetFromSupabase();
+      // Se releen los planes y su árbol; el catálogo no cambia al asignar y no se vuelve a bajar.
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
       const nuevoPlan = dataset?.planes.find((p) => p.id === nuevoPlanId) ?? null;
       const plantilla = dataset?.planes.find((p) => p.id === plantillaId);
       if (nuevoPlan && (!nuevoPlan.tags || nuevoPlan.tags.length === 0) && plantilla?.tags && plantilla.tags.length > 0) {
