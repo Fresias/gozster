@@ -2,11 +2,13 @@
 import { normalizarRpeReal } from "@/lib/athlete/registro-series-mapper";
 import { esUuid } from "@/lib/athlete/uuid";
 import { type SerieHistorica, ultimaVezDeEjercicio } from "@/lib/historial-ejercicio";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { agregarMiProgreso, type SesionHistorica } from "@/lib/mi-progreso";
 import { agregarSerieAMarcas, marcasDeEjercicio } from "@/lib/record-ejercicio";
 import { isDropset, isWarmup, normalizeSerieTipo } from "@/lib/serie-tipo";
 import { calculateEpley1RM } from "@/lib/strength-metrics";
 import { supabase } from "@/lib/supabase/client";
+import { getStorageUser } from "@/lib/user-storage";
 import type { RegistroSerie, RegistroSesion } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { haySenal, programarFlushColaSiOnline, useOfflineQueueStore } from "../use-offline-queue";
@@ -297,14 +299,20 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
 
         let alumnoId: string | null = null;
 
-        // 1. Intentar resolver usuario autenticado de la sesión Supabase
-        try {
-          const { data: authData } = await supabase.auth.getUser();
-          if (authData?.user?.id && esUuid(authData.user.id)) {
-            alumnoId = authData.user.id;
+        // 1. Reutilizar identidad ya resuelta (storage o identidad publicada por el shell, sin GET /auth/v1/user duplicado)
+        const storageUid = getStorageUser();
+        if (storageUid && esUuid(storageUid)) {
+          alumnoId = storageUid;
+        }
+        if (!alumnoId) {
+          try {
+            const { userId } = await obtenerIdentidadAlumno(supabase);
+            if (userId && esUuid(userId)) {
+              alumnoId = userId;
+            }
+          } catch (err) {
+            console.warn("Aviso al obtener usuario autenticado para MiProgreso:", err);
           }
-        } catch (err) {
-          console.warn("Aviso al obtener usuario autenticado para MiProgreso:", err);
         }
 
         // 2. Si no hay auth, resolver desde el perfil de plan persistido
@@ -339,7 +347,7 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
             supabase
               .from("registro_series")
               .select(
-                "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id)",
+                "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id), ejercicios(nombre)",
               )
               .eq("completada", true)
               .gte("reps_hechas", 1)
@@ -357,22 +365,33 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
           // PostgREST no lanza ante HTTP 500/RLS: sin este chequeo pisaríamos la caché con vacío.
           if (seriesErr || sesionesErr) throw seriesErr ?? sesionesErr;
 
-          const series: SerieHistorica[] = (filasSeries ?? []).map(({ registro_sesiones, ...s }) => ({
-            ...s,
-            fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
-          }));
+          const nombres: Record<string, string> = {};
+          const series: SerieHistorica[] = (filasSeries ?? []).map((fila: any) => {
+            const { registro_sesiones, ejercicios, ...s } = fila;
+            const ejJoin = Array.isArray(ejercicios) ? ejercicios[0] : ejercicios;
+            if (ejJoin?.nombre && typeof s.ejercicio_id === "string") {
+              nombres[s.ejercicio_id] = ejJoin.nombre as string;
+            }
+            return {
+              ...s,
+              fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
+            };
+          });
           const sesiones: SesionHistorica[] = (filasSesiones ?? []) as unknown as SesionHistorica[];
 
-          // Nombres del catálogo para los ejercicios presentes (ADR-005: sin datos reales en código).
-          const ids = [...new Set(series.map((s) => s.ejercicio_id))];
-          let nombres: Record<string, string> = {};
-          if (ids.length > 0) {
+          // Nombres del catálogo solo si algún ejercicio no vino unido en el select (ADR-005).
+          const idsFaltantes = [...new Set(series.map((s) => s.ejercicio_id))].filter(
+            (id) => !nombres[id],
+          );
+          if (idsFaltantes.length > 0) {
             const { data: cat, error: catErr } = await supabase
               .from("ejercicios")
               .select("id, nombre")
-              .in("id", ids);
+              .in("id", idsFaltantes);
             if (catErr) throw catErr;
-            nombres = Object.fromEntries((cat ?? []).map((e) => [e.id as string, e.nombre as string]));
+            for (const e of cat ?? []) {
+              nombres[e.id as string] = e.nombre as string;
+            }
           }
 
           set({
@@ -425,9 +444,15 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
       const session = state.currentSession;
       let studentId = resolverAlumnoIdParaEscritura(state, session);
       if (!studentId || !esUuid(studentId)) {
+        const storageUid = esAlumnoRealId(getStorageUser());
+        if (storageUid && esUuid(storageUid)) {
+          studentId = storageUid;
+        }
+      }
+      if (!studentId || !esUuid(studentId)) {
         try {
-          const { data: authData } = await supabase.auth.getUser();
-          const uid = esAlumnoRealId(authData?.user?.id);
+          const { userId } = await obtenerIdentidadAlumno(supabase);
+          const uid = esAlumnoRealId(userId);
           if (uid && esUuid(uid)) {
             studentId = uid;
           }
@@ -439,9 +464,10 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
 
       set({ cargandoHistorial: true });
       try {
+        // GOZS-1403: una sola lectura anidada (mismo patrón que fetchHistorialCargasAlumno).
         const { data: sesionesData, error: sesErr } = await supabase
           .from("registro_sesiones")
-          .select("*")
+          .select("*, registro_series(*, ejercicios(id, nombre))")
           .eq("alumno_id", studentId)
           .order("fecha", { ascending: false })
           .limit(100);
@@ -453,17 +479,31 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
           return;
         }
 
-        const sesionIds = sesionesData.map((s) => s.id);
-        const { data: seriesData, error: seriesErr } = await supabase
-          .from("registro_series")
-          .select("*, ejercicios(id, nombre)")
-          .in("sesion_id", sesionIds)
-          .order("numero_serie", { ascending: true });
-        if (seriesErr) throw seriesErr;
+        const tieneSeriesAnidadas = sesionesData.every((s: any) =>
+          Array.isArray(s.registro_series),
+        );
+        let seriesData: any[];
+        if (tieneSeriesAnidadas) {
+          seriesData = sesionesData.flatMap((s: any) =>
+            [...(s.registro_series as any[])]
+              .sort((a, b) => (a.numero_serie ?? 0) - (b.numero_serie ?? 0))
+              .map((sr) => ({ ...sr, sesion_id: sr.sesion_id ?? s.id })),
+          );
+        } else {
+          const sesionIds = sesionesData.map((s) => s.id);
+          const { data: seriesRemotas, error: seriesErr } = await supabase
+            .from("registro_series")
+            .select("*, ejercicios(id, nombre)")
+            .in("sesion_id", sesionIds)
+            .order("numero_serie", { ascending: true });
+          if (seriesErr) throw seriesErr;
+          seriesData = seriesRemotas || [];
+        }
 
         const seriesPorSesion: Record<string, (RegistroSerie & { ejercicioNombre: string })[]> = {};
-        (seriesData || []).forEach((item: any) => {
-          const ejNombre = item.ejercicios?.nombre || "Ejercicio";
+        seriesData.forEach((item: any) => {
+          const ejJoin = Array.isArray(item.ejercicios) ? item.ejercicios[0] : item.ejercicios;
+          const ejNombre = ejJoin?.nombre || "Ejercicio";
           const row: RegistroSerie & { ejercicioNombre: string } = {
             id: item.id,
             sesion_id: item.sesion_id,
@@ -485,10 +525,13 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
           seriesPorSesion[item.sesion_id]!.push(row);
         });
 
-        const remotas: HistoricalLoadEntry[] = sesionesData.map((ses) => ({
-          sesion: ses as RegistroSesion,
-          series: seriesPorSesion[ses.id] || [],
-        }));
+        const remotas: HistoricalLoadEntry[] = sesionesData.map((ses: any) => {
+          const { registro_series: _anidadas, ...sesionLimpia } = ses;
+          return {
+            sesion: sesionLimpia as RegistroSesion,
+            series: seriesPorSesion[ses.id] || [],
+          };
+        });
 
         set((state) => {
           const existentes = state.historialSesiones;

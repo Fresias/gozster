@@ -402,6 +402,52 @@ export async function fetchLiveDatasetFromSupabase(
   const sinCatalogo = incluirCatalogo ? {} : { catalogoPendiente: true, ejerciciosError: null };
   try {
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
+
+    // Lecturas independientes de `alumnoIds` salen en paralelo con `perfiles` (Tanda 1) en lugar
+    // de esperar a que termine la consulta de alumnos.
+    const safePromise = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
+      Promise.resolve().then(fn).catch(() => fallback);
+
+    const planesMembresiaPromise = safePromise<{ data: unknown; error: unknown }>(
+      () =>
+        Promise.resolve(
+          client
+            .from("planes_membresia")
+            .select(PLANES_MEMBRESIA_DATASET_COLUMNS)
+            .order("precio", { ascending: true }),
+        ),
+      { data: [], error: null },
+    );
+
+    const planesCompartidosPromise: Promise<{ data: unknown; error: unknown }> =
+      currentUserRol === "ALUMNO"
+        ? Promise.resolve({ data: [], error: null })
+        : safePromise(
+            () =>
+              Promise.resolve(
+                (client as any)
+                  .from("planes_compartidos")
+                  .select(PLANES_COMPARTIDOS_DATASET_COLUMNS)
+                  .order("created_at", { ascending: false }),
+              ),
+            { data: [], error: null },
+          );
+
+    const staffPromise: Promise<{ data: unknown; error: unknown }> =
+      currentUserRol === "ALUMNO" || typeof (client as any).rpc !== "function"
+        ? Promise.resolve({ data: [], error: null })
+        : safePromise(
+            () => Promise.resolve((client as any).rpc("listar_entrenadores_staff")),
+            { data: [], error: null },
+          );
+
+    const ejerciciosPromise: Promise<{ data: Ejercicio[] | null; error: unknown }> = incluirCatalogo
+      ? safePromise(
+          () => fetchTodosLosEjercicios(client),
+          { data: [] as Ejercicio[], error: { message: "error de conexión" } as unknown },
+        )
+      : Promise.resolve({ data: [] as Ejercicio[], error: null as unknown });
+
     const alumnosRes = await queryAlumnosPerfiles(client, currentUserId, currentUserRol);
 
     if (alumnosRes.error) {
@@ -456,25 +502,6 @@ export async function fetchLiveDatasetFromSupabase(
       return (query as any).order(orderColumn, { ascending });
     };
 
-    const planesCompartidosPromise: Promise<{ data: unknown; error: unknown }> =
-      currentUserRol === "ALUMNO"
-        ? Promise.resolve({ data: [], error: null })
-        : Promise.resolve()
-            .then(() =>
-              (client as any)
-                .from("planes_compartidos")
-                .select(PLANES_COMPARTIDOS_DATASET_COLUMNS)
-                .order("created_at", { ascending: false }),
-            )
-            .catch(() => ({ data: [], error: null }));
-
-    const staffPromise: Promise<{ data: unknown; error: unknown }> =
-      currentUserRol === "ALUMNO" || typeof (client as any).rpc !== "function"
-        ? Promise.resolve({ data: [], error: null })
-        : Promise.resolve()
-            .then(() => (client as any).rpc("listar_entrenadores_staff"))
-            .catch(() => ({ data: [], error: null }));
-
     const [
       planesRes,
       ejerciciosRes,
@@ -487,12 +514,10 @@ export async function fetchLiveDatasetFromSupabase(
       staffRes,
     ] = await Promise.all([
       planesPromise,
-      incluirCatalogo
-        ? fetchTodosLosEjercicios(client)
-        : Promise.resolve({ data: [] as Ejercicio[], error: null as unknown }),
+      ejerciciosPromise,
       scopedByAlumnos("alumno_actividades", ALUMNO_ACTIVIDADES_DATASET_COLUMNS, "created_at", true),
       scopedByAlumnos("contrataciones", CONTRATACIONES_DATASET_COLUMNS, "created_at", false),
-      client.from("planes_membresia").select(PLANES_MEMBRESIA_DATASET_COLUMNS).order("precio", { ascending: true }),
+      planesMembresiaPromise,
       scopedByAlumnos("cobros", COBROS_DATASET_COLUMNS, "fecha_vencimiento", false),
       scopedByAlumnos("v_estado_alumno", ESTADO_ALUMNO_DATASET_COLUMNS, "alumno_id", true),
       planesCompartidosPromise,
@@ -642,6 +667,84 @@ export async function fetchArbolRutinas(
     return aplanarArbolRutinas(respuestas.flatMap((r) => (r.data ?? []) as unknown as DiaConEjercicios[]));
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * GOZS-1403: recarga liviana tras guardar, asignar, duplicar o archivar una rutina.
+ * Recibe `{ userId, userRol }` y `alumnoIds` del store para evitar `auth.getUser()`, `perfiles`,
+ * tablas financieras y el catálogo de ejercicios: relee únicamente `planes_entrenamiento` y, en
+ * paralelo, el árbol (`dias_rutina` + `ejercicios_en_rutina`) de los planes afectados.
+ */
+export async function fetchPlanesYArbolAfectado(
+  params: {
+    userId?: string | null;
+    userRol?: string | null;
+    alumnoIds?: string[];
+    planIdsAfectados?: string[];
+  },
+  client: SupabaseClient<Database> = supabase,
+): Promise<{
+  planes: PlanEntrenamiento[];
+  arbolAfectado?: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
+  planIdsAfectados: string[];
+  planesError: string | null;
+} | null> {
+  try {
+    const { currentUserId, currentUserRol } = await resolveAuthScope(client, {
+      userId: params.userId,
+      userRol: params.userRol,
+    });
+    const alumnoIds = (params.alumnoIds ?? []).filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    );
+    const planIdsAfectados = [
+      ...new Set(
+        (params.planIdsAfectados ?? []).filter(
+          (id): id is string => typeof id === "string" && id.length > 0,
+        ),
+      ),
+    ];
+
+    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
+    let planesPromise: Promise<{ data: unknown; error: unknown }>;
+    if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
+      planesPromise = (planesQuery as any)
+        .eq("alumno_id", currentUserId)
+        .order("created_at", { ascending: false });
+    } else if (typeof (planesQuery as any).or === "function") {
+      const scopeParts = ["alumno_id.is.null"];
+      if (currentUserId) scopeParts.push(`profesor_id.eq.${currentUserId}`);
+      if (alumnoIds.length > 0) scopeParts.push(`alumno_id.in.(${alumnoIds.join(",")})`);
+      planesPromise = (planesQuery as any)
+        .or(scopeParts.join(","))
+        .order("created_at", { ascending: false });
+    } else {
+      planesPromise = (planesQuery as any).order("created_at", { ascending: false });
+    }
+
+    const [planesRes, arbolAfectado] = await Promise.all([
+      planesPromise,
+      planIdsAfectados.length > 0 ? fetchArbolRutinas(planIdsAfectados, client) : Promise.resolve(undefined),
+    ]);
+
+    if (planesRes?.error) {
+      return {
+        planes: [],
+        arbolAfectado,
+        planIdsAfectados,
+        planesError: "No se pudieron cargar las rutinas.",
+      };
+    }
+
+    return {
+      planes: ((planesRes?.data as PlanEntrenamiento[]) ?? []),
+      arbolAfectado,
+      planIdsAfectados,
+      planesError: null,
+    };
+  } catch {
+    return null;
   }
 }
 

@@ -1,4 +1,4 @@
-import { DashboardStudio } from "@/components/coach/studio-secciones";
+import { DashboardStudio } from "@/components/coach/secciones/dashboard-studio";
 import { createClient } from "@/lib/supabase/server";
 import { resolverIdentidadStudio, resolverRolStudio } from "@/lib/supabase/studio-identity";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";

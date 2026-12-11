@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
+import { registerScopedStore } from "@/lib/session-store-registry";
 import { supabase } from "@/lib/supabase/client";
 import {
   toRegistroSerieRow,
@@ -933,3 +934,15 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
     },
   ),
 );
+
+registerScopedStore({
+  id: "offline-queue",
+  reset: () => {
+    resetBackoffCola();
+    useOfflineQueueStore.setState(useOfflineQueueStore.getInitialState(), true);
+  },
+  rehydrate: () => useOfflineQueueStore.persist.rehydrate(),
+  onAfterRehydrateOnline: (isOnline) => {
+    useOfflineQueueStore.getState().setOnlineStatus(isOnline);
+  },
+});

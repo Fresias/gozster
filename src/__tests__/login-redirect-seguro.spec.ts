@@ -142,21 +142,20 @@ describe("GOZS-816 · Integración en src/app/login/page.tsx", () => {
     "utf-8",
   );
 
-  it("sanitiza redirectTo con sanitizeRedirectTo antes de prefetch, fetch y replace", () => {
+  it("sanitiza redirectTo con sanitizeRedirectTo antes de prefetch y replace, y no dispara fetch(redirectTo) sin sesión", () => {
     expect(loginSource).toContain("sanitizeRedirectTo");
     expect(loginSource).toContain(
       'const redirectTo = sanitizeRedirectTo(searchParams.get("redirectTo"), "/studio");',
     );
     expect(loginSource).not.toContain('searchParams.get("redirectTo") || "/studio"');
+    expect(loginSource).not.toMatch(/(?<!pre)fetch\(redirectTo\)/);
 
     const sanitizePos = loginSource.indexOf("sanitizeRedirectTo(searchParams.get");
     const prefetchPos = loginSource.indexOf("router.prefetch(redirectTo)");
-    const fetchPos = loginSource.indexOf("fetch(redirectTo)");
     const replacePos = loginSource.indexOf("window.location.replace(destino)");
 
     expect(sanitizePos).toBeGreaterThan(-1);
     expect(prefetchPos).toBeGreaterThan(sanitizePos);
-    expect(fetchPos).toBeGreaterThan(sanitizePos);
     expect(replacePos).toBeGreaterThan(sanitizePos);
   });
 

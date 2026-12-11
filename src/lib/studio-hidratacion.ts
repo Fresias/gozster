@@ -6,7 +6,10 @@ import {
   sincronizarUsuarioCatalogo,
   vigilarSesionCatalogo,
 } from "@/lib/catalogo-ejercicios-cache";
-import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
+import {
+  leerUsuarioIdDesdeCookieSupabase,
+  resolverUsuarioSesionLocal,
+} from "@/lib/session-scope";
 import { supabase } from "@/lib/supabase/client";
 import {
   fetchCatalogoEjercicios,
@@ -57,13 +60,11 @@ export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
   } finally {
     volcando = false;
   }
-  // GOZS-1276: el SSR no trae días/ejercicios; se piden una vez, después del primer render.
-  if (dataset.arbolRutinasPendiente) {
-    void useCoachStudioStore.getState().cargarArbolRutinas();
-  }
+  // GOZS-1403: el árbol días/ejercicios es lazy — se pide al entrar/señalar Rutinas o abrir una ficha,
+  // no en cada carga global de Inicio/Agenda/Cobros.
   // El catálogo tampoco viaja en el documento: lo completa el navegador, una vez por pestaña.
   if (dataset.catalogoPendiente) {
-    void cargarCatalogoEjercicios();
+    void cargarCatalogoEjercicios({ userId: dataset.currentUserId });
   }
   return true;
 }
@@ -87,7 +88,10 @@ function asentarCatalogo(error: string | null): void {
  * - Sin copia, se baja y se guarda con su versión para la próxima carga.
  * Hay una sola lectura a la vez; `forzar` lo relee de la base (reintento tras un error).
  */
-export function cargarCatalogoEjercicios(opciones?: { forzar?: boolean }): Promise<void> {
+export function cargarCatalogoEjercicios(opciones?: {
+  forzar?: boolean;
+  userId?: string | null;
+}): Promise<void> {
   if (catalogoEnCurso) return catalogoEnCurso;
   const forzar = opciones?.forzar === true;
   if (!forzar && useCoachStudioStore.getState().ejercicios.length > 0) {
@@ -95,7 +99,17 @@ export function cargarCatalogoEjercicios(opciones?: { forzar?: boolean }): Promi
     return Promise.resolve();
   }
   catalogoEnCurso = (async () => {
-    const userId = await resolverUsuarioSesionLocal().catch(() => null);
+    // Resolver userId de forma síncrona (DatosStudio / store / cookie local de Supabase) antes de
+    // caer a `getSession()`, evitando el bloqueo inicial en primera carga.
+    const userIdSincrono =
+      opciones?.userId ??
+      useRestoDatasetStudio.getState().resto?.currentUserId ??
+      useCoachStudioStore.getState().currentUserId ??
+      leerUsuarioIdDesdeCookieSupabase();
+    const userId =
+      userIdSincrono && userIdSincrono.trim().length > 0
+        ? userIdSincrono.trim()
+        : await resolverUsuarioSesionLocal().catch(() => null);
     await sincronizarUsuarioCatalogo(userId);
     vigilarSesionCatalogo(supabase);
     const generacion = obtenerGeneracionCatalogo();
@@ -148,6 +162,9 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     historialCargas: {},
     sustituciones: [],
     isLiveDatabase: true,
+    currentUserId: dataset.currentUserId ?? null,
+    currentUserRol: dataset.currentUserRol ?? null,
+    arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
     datasetError: dataset.datasetError ?? null,
     planesError: dataset.planesError ?? null,
   });

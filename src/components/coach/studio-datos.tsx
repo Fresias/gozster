@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { supabase } from "@/lib/supabase/client";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -46,16 +47,20 @@ export function StudioDatosProvider({
   }, []);
   // Se empieza a leer apenas monta el armazón, en paralelo con el dataset que todavía viaja desde
   // el servidor: así el catálogo no llega más tarde que cuando venía dentro del documento.
+  const userIdInicial = !esPromesa(datos) ? datos.userId : undefined;
   React.useEffect(() => {
-    if (catalogoAparte) void cargarCatalogoEjercicios();
-  }, [catalogoAparte]);
+    if (catalogoAparte) void cargarCatalogoEjercicios({ userId: userIdInicial });
+  }, [catalogoAparte, userIdInicial]);
   // Una sola vez por dataset (misma promesa entre secciones; `router.refresh()` trae otra).
   React.useEffect(() => {
     let vigente = true;
     void Promise.resolve(datos).then((d) => {
       datosLlegaron = true;
       if (vigente) {
-        if (d.userId) vigilarSesionCatalogo(supabase, d.userId);
+        if (d.userId) {
+          publicarIdentidadValidada(supabase, d.userId);
+          vigilarSesionCatalogo(supabase, d.userId);
+        }
         hidratarStudioUnaVez(d.dataset);
       }
     });
@@ -74,6 +79,21 @@ export function useDatosStudio(): DatosStudio | null {
   const datos = React.useContext(DatosStudioContext);
   if (datos === null) return null;
   return esPromesa(datos) ? React.use(datos) : datos;
+}
+
+/**
+ * Lee el contexto de `StudioDatosProvider` sin suspender (`React.use`): sirve para secciones como
+ * Agenda cuya grilla arranca en paralelo al dataset completo del layout en carga fría.
+ */
+export function useDatosStudioSinSuspender(): {
+  enProveedor: boolean;
+  datos: DatosStudio | null;
+  promesa: Promise<DatosStudio> | null;
+} {
+  const valor = React.useContext(DatosStudioContext);
+  if (valor === null) return { enProveedor: false, datos: null, promesa: null };
+  if (esPromesa(valor)) return { enProveedor: true, datos: null, promesa: valor };
+  return { enProveedor: true, datos: valor, promesa: null };
 }
 
 /**

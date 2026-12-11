@@ -274,18 +274,29 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
     alActivar?.();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      // GOZS-1403: paralelizar consentimientos_datos, alumno_historial_dolor y sincronizaciones
+      // independientes una vez resuelta la identidad y activado el storage del usuario.
+      const tareas: Promise<unknown>[] = [
+        useAthleteStore.getState().sincronizarNombrePreferidoPendiente(),
+        useAthleteStore.getState().sincronizarOnboardingPendiente(),
+        useAthleteStore
+          .getState()
+          .sincronizarConsentimientoPendiente()
+          .then(() => useAthleteStore.getState().cargarConsentimientoDatos(userId)),
+      ];
       if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
-        await useOfflineQueueStore.getState().flushQueue();
+        tareas.push(useOfflineQueueStore.getState().flushQueue());
       }
-      await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
-      await useAthleteStore.getState().sincronizarOnboardingPendiente();
-      await useAthleteStore.getState().sincronizarConsentimientoPendiente();
-      await useAthleteStore.getState().cargarConsentimientoDatos(userId);
       if (userId) {
-        await useAthleteStore.getState().flushMolestiasPendientes();
-        await useAthleteStore.getState().cargarMolestiasDeSesion();
-        await useAthleteStore.getState().sincronizarVideosPendientes(userId);
+        tareas.push(
+          useAthleteStore
+            .getState()
+            .flushMolestiasPendientes()
+            .then(() => useAthleteStore.getState().cargarMolestiasDeSesion()),
+          useAthleteStore.getState().sincronizarVideosPendientes(userId),
+        );
       }
+      await Promise.all(tareas);
     } else {
       await useAthleteStore.getState().cargarConsentimientoDatos(userId);
     }
@@ -436,20 +447,8 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   }, [toastSesion, setToastSesion]);
 
   React.useEffect(() => {
-    const online = navigator.onLine;
-    setOnlineStatus(online);
-    if (online) {
-      if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
-        void flushQueue();
-      }
-      void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
-      void useAthleteStore.getState().sincronizarOnboardingPendiente();
-      void useAthleteStore.getState().sincronizarConsentimientoPendiente();
-      void useAthleteStore
-        .getState()
-        .flushMolestiasPendientes()
-        .then(() => useAthleteStore.getState().cargarMolestiasDeSesion());
-    }
+    setOnlineStatus(navigator.onLine);
+    // GOZS-1403: el flush y la lectura inicial de molestias corren una única vez en activarYSincronizarAlAbrir.
     const handleOnline = () => {
       setOnlineStatus(true);
       void manejarReconexionOnline(flushQueue);

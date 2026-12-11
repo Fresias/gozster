@@ -30,8 +30,10 @@ import {
   fetchEstadosAlumno,
   fetchHistorialCargasAlumno,
   fetchLiveDatasetFromSupabase,
+  fetchPlanesYArbolAfectado,
   type EstadoAlumno,
 } from "@/services/alumnos-service";
+import { registerScopedStore } from "@/lib/session-store-registry";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -128,6 +130,10 @@ interface CoachStudioState {
 
   isLoading: boolean;
   isLiveDatabase: boolean;
+  currentUserId: string | null;
+  currentUserRol: string | null;
+  /** true cuando el dataset SSR llegó sin días/ejercicios y todavía no se pidieron bajo demanda. */
+  arbolRutinasPendiente: boolean;
   /** Fallo al cargar alumnos (perfiles) o de conexión en la última carga en vivo; null si cargó bien. */
   datasetError: string | null;
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
@@ -137,6 +143,10 @@ interface CoachStudioState {
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
   /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
   cargarArbolRutinas: () => Promise<void>;
+  /** GOZS-1403: pide el árbol días/ejercicios solo si sigue pendiente (lazy al entrar/señalar Rutinas o abrir ficha). */
+  asegurarArbolRutinas: () => Promise<void>;
+  /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
+  recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
 
   // Actions
   setChatAlumnoId: (alumnoId: string | null) => void;
@@ -316,6 +326,8 @@ export function calcularMetricasRetencion({
   };
 }
 
+let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
+
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
     alumnos: [],
@@ -343,6 +355,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     isLoading: false,
     isLiveDatabase: false,
+    currentUserId: null,
+    currentUserRol: null,
+    arbolRutinasPendiente: false,
     datasetError: null,
     planesError: null,
 
@@ -366,6 +381,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           historialCargas: {},
           sustituciones: [],
           isLiveDatabase: true,
+          currentUserId: dataset.currentUserId ?? get().currentUserId,
+          currentUserRol: dataset.currentUserRol ?? get().currentUserRol,
+          arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
           isLoading: false,
           datasetError: dataset.datasetError ?? null,
           planesError: dataset.planesError ?? null,
@@ -385,10 +403,76 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     cargarArbolRutinas: async () => {
       const planes = get().planes;
-      const arbol = await fetchArbolRutinas(planes.map((p) => p.id));
-      // Si otra carga reemplazó los planes mientras tanto, ya trajo su propio árbol.
-      if (!arbol || get().planes !== planes) return;
-      set({ dias: arbol.dias, ejerciciosEnRutina: arbol.ejerciciosEnRutina });
+      if (arbolRutinasEnCurso && arbolRutinasEnCurso.planes === planes) {
+        return arbolRutinasEnCurso.promesa;
+      }
+      const promesa = (async () => {
+        const arbol = await fetchArbolRutinas(planes.map((p) => p.id));
+        // Si otra carga reemplazó los planes mientras tanto, ya trajo su propio árbol.
+        if (!arbol || get().planes !== planes) return;
+        set({
+          dias: arbol.dias,
+          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
+          arbolRutinasPendiente: false,
+        });
+      })();
+      const registro = { planes, promesa };
+      arbolRutinasEnCurso = registro;
+      void promesa.finally(() => {
+        if (arbolRutinasEnCurso === registro) arbolRutinasEnCurso = null;
+      });
+      return promesa;
+    },
+
+    asegurarArbolRutinas: async () => {
+      if (!get().arbolRutinasPendiente) return;
+      await get().cargarArbolRutinas();
+    },
+
+    recargarRutinasAfectadas: async (planIdsAfectados = []) => {
+      const state = get();
+      const res = await fetchPlanesYArbolAfectado({
+        userId: state.currentUserId,
+        userRol: state.currentUserRol,
+        alumnoIds: state.alumnos.map((a) => a.id),
+        planIdsAfectados,
+      });
+      if (!res || res.planesError) {
+        if (res?.planesError) set({ planesError: res.planesError });
+        return null;
+      }
+
+      set((prev) => {
+        const planesIdsVigentes = new Set(res.planes.map((p) => p.id));
+        const afectadosSet = new Set(res.planIdsAfectados);
+        let nextDias = prev.dias.filter(
+          (d) => planesIdsVigentes.has(d.plan_id) && (!res.arbolAfectado || !afectadosSet.has(d.plan_id)),
+        );
+        if (res.arbolAfectado) {
+          nextDias = [...nextDias, ...res.arbolAfectado.dias].sort((a, b) => a.orden - b.orden);
+        }
+        const diasVigentesIds = new Set(nextDias.map((d) => d.id));
+        const diasAfectadosIds = new Set(
+          res.arbolAfectado ? res.arbolAfectado.dias.map((d) => d.id) : [],
+        );
+        let nextEer = prev.ejerciciosEnRutina.filter(
+          (e) =>
+            diasVigentesIds.has(e.dia_id) &&
+            (!res.arbolAfectado || !diasAfectadosIds.has(e.dia_id)),
+        );
+        if (res.arbolAfectado) {
+          nextEer = [...nextEer, ...res.arbolAfectado.ejerciciosEnRutina].sort(
+            (a, b) => a.orden - b.orden,
+          );
+        }
+        return {
+          planes: res.planes,
+          dias: nextDias,
+          ejerciciosEnRutina: nextEer,
+          planesError: null,
+        };
+      });
+      return res.planes;
     },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
@@ -1410,6 +1494,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 );
 
 export const useCoachStudio = useCoachStudioStore;
+
+registerScopedStore({
+  id: "coach-studio",
+  reset: () => {
+    arbolRutinasEnCurso = null;
+    useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
+  },
+});
 
 if (typeof globalThis !== "undefined") {
   (globalThis as any).__coachStudioStore = useCoachStudioStore;

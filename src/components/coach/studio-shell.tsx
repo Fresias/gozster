@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ViewTransition } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
@@ -16,7 +17,6 @@ import {
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
-import { ChatFab } from "@/components/coach/chat-fab";
 import {
   StudioIconButton,
   StudioRail,
@@ -83,6 +83,10 @@ import {
 import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";
+
+const ChatFab = dynamic(() =>
+  import("@/components/coach/chat-fab").then((m) => m.ChatFab),
+);
 
 /** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
 function StudioNavLinkIcon({
@@ -213,19 +217,42 @@ export function StudioShell({
     };
     const handleOffline = () => setOnlineStatus(false);
 
+    // GOZS-1403: diferir el sync de badges del chat a idle para no competir con la carga inicial.
+    let cancelIdle: (() => void) | null = null;
     if (navigator.onLine) {
-      void useChatStore.getState().syncWithSupabase();
+      const syncBadges = () => {
+        void useChatStore.getState().syncWithSupabase();
+      };
+      const w = typeof window !== "undefined" ? (window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }) : null;
+      if (w && typeof w.requestIdleCallback === "function") {
+        const idleId = w.requestIdleCallback(syncBadges, { timeout: 2000 });
+        cancelIdle = () => w.cancelIdleCallback?.(idleId);
+      } else {
+        const timerId = setTimeout(syncBadges, 1200);
+        cancelIdle = () => clearTimeout(timerId);
+      }
     }
     const unsubscribeChat = useChatStore.getState().subscribeToRealtime();
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
+      cancelIdle?.();
       unsubscribeChat();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
   }, [setOnlineStatus]);
+
+  // Si el entrenador abre Mensajes antes del idle, sincronizar inmediatamente.
+  React.useEffect(() => {
+    if (isChatOpen && isOnline) {
+      void useChatStore.getState().syncWithSupabase();
+    }
+  }, [isChatOpen, isOnline]);
 
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState(false);
@@ -1287,7 +1314,7 @@ export function StudioShell({
       </div>
 
       {/* Sheet de Mensajes en rutas secundarias donde CoachStudioView/CoachDashboardView no montan ChatFab */}
-      {!isStudioActive && !isDashboardActive && (
+      {!isStudioActive && !isDashboardActive && isChatOpen && (
         <ChatFab
           alumno={activeChatAlumno}
           isLiveMode={isLiveMode || store.isLiveDatabase}

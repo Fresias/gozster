@@ -8,7 +8,7 @@ import {
   type EstadoDolor,
 } from "@/lib/dolor";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useAthleteStore } from "@/store/use-athlete-store";
+import { readLoadedAthleteSession } from "@/lib/session-store-registry";
 
 export type AlertaEstado = "PENDIENTE" | "ATENDIDO" | "RESUELTO" | "CERRADO";
 export type AlertaSeveridad = "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
@@ -130,9 +130,9 @@ export function getReactiveCriticalAlerts(): CriticalAlert[] {
     // Entorno sin Zustand o SSR
   }
 
-  // 3. Sesión activa en useAthleteStore
+  // 3. Sesión activa en useAthleteStore (solo si el store ya fue cargado en esta pestaña)
   try {
-    const session = useAthleteStore.getState().currentSession;
+    const session = readLoadedAthleteSession();
     if (session && Array.isArray(session.ejercicios)) {
       for (const ej of session.ejercicios) {
         if (!ej.series) continue;

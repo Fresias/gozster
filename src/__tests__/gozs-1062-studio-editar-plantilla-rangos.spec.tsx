@@ -10,12 +10,17 @@ vi.mock("@/lib/supabase/client", () => ({ supabase: {} }));
 
 const mocks = vi.hoisted(() => ({
   fetchLiveDatasetFromSupabase: vi.fn(),
+  fetchPlanesYArbolAfectado: vi.fn(),
   guardarRutinaComoPlantilla: vi.fn(),
 }));
 
 vi.mock("@/services/alumnos-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/alumnos-service")>();
-  return { ...actual, fetchLiveDatasetFromSupabase: mocks.fetchLiveDatasetFromSupabase };
+  return {
+    ...actual,
+    fetchLiveDatasetFromSupabase: mocks.fetchLiveDatasetFromSupabase,
+    fetchPlanesYArbolAfectado: mocks.fetchPlanesYArbolAfectado,
+  };
 });
 
 vi.mock("@/services/rutinas-service", async (importOriginal) => {
@@ -111,7 +116,11 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
   describe("Biblioteca 'De alumnos': menú …", () => {
     it("muestra 'Editar' (lápiz) y 'Guardar como plantilla'; este último clona a Mis plantillas sin tocar al alumno", async () => {
       mocks.guardarRutinaComoPlantilla.mockResolvedValue("plantilla-nueva");
-      mocks.fetchLiveDatasetFromSupabase.mockResolvedValue(buildDataset());
+      mocks.fetchPlanesYArbolAfectado.mockResolvedValue({
+        planes: [PLAN_ALUMNA],
+        dias: [],
+        ejerciciosEnRutina: [],
+      });
 
       const { getByTestId, queryByTestId, container } = render(
         <RutinasLibrary initialDataset={buildDataset()} defaultSubTab="alumnos" />,
@@ -124,11 +133,18 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
       expect(container.textContent).not.toMatch(/\bAbrir\b/);
 
       fireEvent.click(getByTestId(`menu-guardar-plantilla-${PLAN_ALUMNA.id}`));
-      // Espera el flush real (guardar → recargar → aviso), sin timers arbitrarios
+      // Espera el flush real (guardar → recarga liviana → aviso), sin timers arbitrarios
       await vi.waitFor(() => expect(container.textContent).toContain("La rutina del alumno no cambió"));
 
       expect(mocks.guardarRutinaComoPlantilla).toHaveBeenCalledWith(PLAN_ALUMNA.id, "Hipertrofia Sofía (copia)");
-      expect(mocks.fetchLiveDatasetFromSupabase).toHaveBeenCalled();
+      expect(mocks.fetchPlanesYArbolAfectado).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: COACH,
+          userRol: "ENTRENADOR",
+          planIdsAfectados: ["plantilla-nueva"],
+        }),
+      );
+      expect(mocks.fetchLiveDatasetFromSupabase).not.toHaveBeenCalled();
       expect(container.textContent).toContain("Mis plantillas");
       expect(container.textContent).toContain("La rutina del alumno no cambió");
       expect(queryByTestId(`menu-editar-${PLAN_ALUMNA.id}`)).toBeNull(); // menú cerrado tras la acción

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
+import { registerScopedStore } from "@/lib/session-store-registry";
 import { supabase } from "@/lib/supabase/client";
 import { esUuid } from "@/lib/athlete/uuid";
 import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
@@ -629,3 +630,11 @@ export const useRankingStore = create<RankingState>()(
     },
   ),
 );
+
+registerScopedStore({
+  id: "ranking",
+  reset: () => {
+    useRankingStore.setState(useRankingStore.getInitialState(), true);
+  },
+  rehydrate: () => useRankingStore.persist.rehydrate(),
+});

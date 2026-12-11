@@ -413,7 +413,10 @@ describe("GOZS-1402 · Ajuste 1.2: recargar(true) en RutinasLibrary persiste el 
     );
 
     fireEvent.click(vista.getByTestId("tab-biblioteca-ejercicios"));
-    fireEvent.click(vista.getByTestId("btn-reintentar-carga-ejercicios"));
+    const btnReintentar = await vi.waitFor(() =>
+      vista.getByTestId("btn-reintentar-carga-ejercicios"),
+    );
+    fireEvent.click(btnReintentar);
 
     await vi.waitFor(async () => {
       const guardado = await leerCatalogoGuardado(COACH);

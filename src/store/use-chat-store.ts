@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
+import { registerScopedStore } from "@/lib/session-store-registry";
 import { supabase } from "@/lib/supabase/client";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion } from "@/types/database.types";
@@ -1077,3 +1078,11 @@ export const useChatStore = create<ChatStoreState>()(
     },
   ),
 );
+
+registerScopedStore({
+  id: "chat",
+  reset: () => {
+    useChatStore.setState(useChatStore.getInitialState(), true);
+  },
+  rehydrate: () => useChatStore.persist.rehydrate(),
+});

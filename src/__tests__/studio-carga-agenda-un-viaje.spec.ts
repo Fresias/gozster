@@ -174,11 +174,19 @@ describe("Carga de Studio · Agenda: lectura compartida y fresca por rango", () 
     expect(pedidos("clases")).toBe(2);
   });
 
-  it("GIVEN el rango recién leído WHEN se pide otro rango THEN se lee; al volver al primero dentro de la ventana también (la grilla ya es de otro rango)", async () => {
+  it("GIVEN el rango recién leído WHEN se pide otro rango y se vuelve al primero dentro de 30 s THEN usa la caché multi-rango LRU sin repetir queries ni clases_fijas", async () => {
     await useClasesStore.getState().cargarAgenda(SEMANA);
     await useClasesStore.getState().cargarAgenda(SIGUIENTE);
     expect(pedidos("clases")).toBe(2);
+    expect(pedidos("clases_fijas")).toBe(1);
 
+    await useClasesStore.getState().cargarAgenda(SEMANA);
+    expect(pedidos("clases")).toBe(2);
+    expect(pedidos("clases_fijas")).toBe(1);
+    expect(useClasesStore.getState().clases.map((c) => c.id)).toEqual([CLASE]);
+
+    // Vencida la ventana de 30 s, el rango vuelve a consultarse.
+    vi.setSystemTime(Date.now() + AGENDA_FRESCURA_MS + 1);
     await useClasesStore.getState().cargarAgenda(SEMANA);
     expect(pedidos("clases")).toBe(3);
   });

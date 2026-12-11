@@ -94,6 +94,8 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import type { ActividadClase, Clase, Perfil, SensacionClase } from "@/types/database.types";
 
 const MOTIVO_MINIMO = 5;
+/** Espera de estabilización antes de precargar en segundo plano la semana siguiente en Agenda. */
+export const AGENDA_PREFETCH_STABILIZE_MS = 500;
 
 // Opciones de los selectores de vidrio de los diálogos (las mismas que los <option> de siempre).
 const OPCIONES_ACTIVIDAD = [
@@ -412,10 +414,13 @@ export function ClassAgenda({
     feedbacksPorReserva,
     testAhora: testAhoraStore,
     cargando,
+    rangoAgenda,
+    actualizadoAt,
     accionEnCurso,
     error,
     aviso,
     cargarAgenda,
+    prefetchAgendaRango,
     subscribeToRealtime,
     marcarAusente,
     cancelarClase,
@@ -429,6 +434,9 @@ export function ClassAgenda({
     limpiarMensajes,
   } = useClasesStore();
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
+  React.useEffect(() => {
+    if (initialError) setErrorInicial(initialError);
+  }, [initialError]);
   const errorVisible = error ?? errorInicial;
   const cerrarError = () => {
     setErrorInicial(null);
@@ -632,6 +640,33 @@ export function ClassAgenda({
     // Mismo rango que pide el riel al señalar Agenda (`pedirEnLaIntencion`): la lectura se comparte.
     void cargarAgenda(rangoDeClavesAgenda(claveDesde, claveHasta));
   }, [cargarAgenda, claveDesde, claveHasta]);
+
+  // Prefetch oportunista de la semana siguiente una vez estabilizada la semana visible:
+  // si el coach cambia de semana enseguida o sale de Agenda, el timer se cancela sin pedir nada.
+  React.useEffect(() => {
+    if (vista !== "semana" || !isOnline || cargando || !actualizadoAt || !claveDesde || !claveHasta) {
+      return;
+    }
+    if (typeof prefetchAgendaRango !== "function") return;
+    const rangoActual = rangoDeClavesAgenda(claveDesde, claveHasta);
+    if (
+      rangoAgenda &&
+      (rangoAgenda.desde !== rangoActual.desde || rangoAgenda.hasta !== rangoActual.hasta)
+    ) {
+      return;
+    }
+    const baseSiguiente = new Date(`${claveDesde}T12:00:00-03:00`);
+    baseSiguiente.setDate(baseSiguiente.getDate() + 7);
+    const diasSiguiente = diasDeLaSemana(baseSiguiente);
+    const sigDesde = diasSiguiente[0]?.clave;
+    const sigHasta = diasSiguiente.at(-1)?.clave;
+    if (!sigDesde || !sigHasta) return;
+    const rangoSiguiente = rangoDeClavesAgenda(sigDesde, sigHasta);
+    const timer = setTimeout(() => {
+      void prefetchAgendaRango(rangoSiguiente).catch(() => {});
+    }, AGENDA_PREFETCH_STABILIZE_MS);
+    return () => clearTimeout(timer);
+  }, [vista, isOnline, cargando, actualizadoAt, claveDesde, claveHasta, rangoAgenda, prefetchAgendaRango]);
   const aniosVisiblesKey = React.useMemo(() => {
     const anios = new Set<number>();
     const visibles = vista === "mes" ? diasMes : diasSemana;
