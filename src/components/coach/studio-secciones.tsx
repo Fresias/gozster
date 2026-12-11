@@ -49,8 +49,16 @@ function Inicio({ initialEstado }: { initialEstado?: string }) {
 }
 
 function Dashboard({ kpis, errorKpis }: { kpis: KpisNegocio; errorKpis: string | null }) {
-  const { dataset, estancados } = useDatos();
-  return <CoachDashboardView initialDataset={dataset} estancados={estancados} kpis={kpis} errorKpis={errorKpis} />;
+  const { dataset, estancados, userId } = useDatos();
+  return (
+    <CoachDashboardView
+      initialDataset={dataset}
+      estancados={estancados}
+      kpis={kpis}
+      errorKpis={errorKpis}
+      userId={userId}
+    />
+  );
 }
 
 function Rutinas() {
