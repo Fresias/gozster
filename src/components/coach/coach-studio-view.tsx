@@ -13,7 +13,6 @@ import {
   rangoPeriodo,
   obtenerKpisNegocio,
   puedeVerMontos,
-  mapearRpcAKpis,
   crearKpisNegocioVacios,
   type TipoRangoPeriodo,
   type KpisNegocio,
@@ -93,6 +92,7 @@ import {
   StudioTabs,
 } from "@/components/coach/glass";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
@@ -516,21 +516,20 @@ export function CoachStudioView({
     [viewerPermisos],
   );
 
-  const isLiveInicioKpis = isLiveInicio;
-  const [kpis, setKpis] = React.useState<KpisNegocio>(() => {
-    if (isLiveInicioKpis) {
-      return mapearRpcAKpis({ alumnos_activos: initialDataset?.alumnos?.length ?? 0 }, "oct.", userRole ?? "ENTRENADOR");
-    }
-    return crearKpisNegocioVacios(userRole ?? "ENTRENADOR");
-  });
+  // GOZS-1389: en modo real los KPIs salen del último valor conocido de la sesión (o null mientras no
+  // hay dato): nunca un 0 inicial que se confunda con el cero real. Sin modo real, estructura vacía.
+  const claveKpis = claveKpisNegocio(activeUserId, activeRole, tipoPeriodo);
+  const kpisVivos = useKpisNegocioCache((s) => s.porClave[claveKpis] ?? null);
+  const guardarKpis = useKpisNegocioCache((s) => s.guardar);
+  const kpisSinModoReal = React.useMemo(() => crearKpisNegocioVacios(activeRole), [activeRole]);
+  const kpis: KpisNegocio | null = isLiveInicio ? kpisVivos : kpisSinModoReal;
   const alumnosSinEntrenarInicio = React.useMemo(() => {
-    const ids = kpis.sin_entrenar_7d_ids ?? [];
+    const ids = kpis?.sin_entrenar_7d_ids ?? [];
     return alumnos
       .filter((a) => ids.includes(a.id))
       .map((a) => ({ id: a.id, nombreCompleto: a.nombre_completo || "Alumno" }));
-  }, [kpis.sin_entrenar_7d_ids, alumnos]);
+  }, [kpis?.sin_entrenar_7d_ids, alumnos]);
   const [kpisError, setKpisError] = React.useState(false);
-  const [isKpisLoading, setIsKpisLoading] = React.useState(false);
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>([]);
   // Fuente única de "Para revisar hoy": molestias activas + cuotas vencidas del mismo store que Cobros.
   const cuotasVencidasInicio = React.useMemo(() => {
@@ -598,32 +597,23 @@ export function CoachStudioView({
   );
 
   const actualizarKpis = React.useCallback(async () => {
-    const rango = rangoPeriodo(tipoPeriodo);
-    setIsKpisLoading(true);
     setKpisError(false);
-    if (isLiveInicio) {
-      try {
-        const supabase = createClient();
-        const nuevosKpis = await obtenerKpisNegocio(supabase, {
-          desde: rango.desde,
-          hasta: rango.hasta,
-          rol: activeRole,
-        });
-        if (nuevosKpis) {
-          setKpis(nuevosKpis);
-          setIsKpisLoading(false);
-          return;
-        }
-      } catch {
-        // FIX-08: En modo live NUNCA hacer fallback a datos sintéticos
-        setKpisError(true);
-        setIsKpisLoading(false);
-        return;
-      }
+    if (!isLiveInicio) return;
+    const rango = rangoPeriodo(tipoPeriodo);
+    try {
+      const supabase = createClient();
+      const nuevosKpis = await obtenerKpisNegocio(supabase, {
+        desde: rango.desde,
+        hasta: rango.hasta,
+        rol: activeRole,
+      });
+      // Se guarda bajo la clave del pedido; `guardar` no re-renderiza si el valor no cambió.
+      if (nuevosKpis) guardarKpis(claveKpis, nuevosKpis);
+    } catch {
+      // FIX-08: En modo live NUNCA hacer fallback a datos sintéticos
+      setKpisError(true);
     }
-    setKpis(crearKpisNegocioVacios(activeRole));
-    setIsKpisLoading(false);
-  }, [tipoPeriodo, activeRole, isLiveInicio]);
+  }, [tipoPeriodo, activeRole, isLiveInicio, claveKpis, guardarKpis]);
 
   React.useEffect(() => {
     actualizarKpis();
@@ -734,7 +724,7 @@ export function CoachStudioView({
       matchPayment = esAlumnoNuevo(a.created_at);
     }
 
-    const matchSinEntrenar = !sinEntrenarFilter || (kpis.sin_entrenar_7d_ids ?? []).includes(a.id);
+    const matchSinEntrenar = !sinEntrenarFilter || (kpis?.sin_entrenar_7d_ids ?? []).includes(a.id);
 
     const alumnoActividadesEfectivas = hasInitialData
       ? (store.isLiveDatabase && store.alumnoActividades.length > 0
@@ -1572,7 +1562,8 @@ export function CoachStudioView({
           {/* Fila superior de 4 KPIs consumiendo la fuente única de verdad KpisNegocio (GOZS-379, FIX-06, FIX-08) */}
           <div>
             <BusinessKpiStrip
-              kpis={kpis}
+              kpis={kpis ?? undefined}
+              cargando={isLiveInicio && kpis === null}
               error={kpisError}
               onRetry={actualizarKpis}
               puedeVer={puedeVerMontos(activeRole)}
