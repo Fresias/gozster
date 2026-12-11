@@ -985,6 +985,18 @@ export function render(ui: React.ReactElement): RenderResult {
           return renderNode(props.children, `${path}/vt:${keyPart}`);
         }
 
+        // <Suspense> (GOZS-1403): renderiza sus hijos o fallback si suspende con una promesa.
+        if (type === React.Suspense || type === Symbol.for("react.suspense")) {
+          try {
+            return renderNode(props.children, `${path}/suspense:${keyPart}`);
+          } catch (thrown) {
+            if (thrown && typeof (thrown as { then?: unknown }).then === "function") {
+              return renderNode(props.fallback, `${path}/suspense-fb:${keyPart}`);
+            }
+            throw thrown;
+          }
+        }
+
         // Function component
         if (typeof type === "function") {
           const compName = type.displayName || type.name || "Component";

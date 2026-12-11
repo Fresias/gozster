@@ -129,8 +129,8 @@ describe("GOZS-1299 · Studio hidrata el dataset una sola vez", () => {
     await vi.waitFor(() => expect(useCoachStudioStore.getState().isLiveDatabase).toBe(true));
     await vaciar();
     expect(vista.container.textContent).toContain("Ana Torres");
-    // El árbol días → ejercicios se pide una vez (el SSR no lo trae); nada más del dataset.
-    expect(pedidosDelDataset()).toEqual(["dias_rutina"]);
+    // GOZS-1403: el árbol días → ejercicios es lazy (Inicio no consulta dias_rutina).
+    expect(pedidosDelDataset()).toEqual([]);
 
     // Mientras tanto el entrenador da de alta a un alumno (el store es la fuente viva).
     useCoachStudioStore.setState((s) => ({
@@ -140,6 +140,8 @@ describe("GOZS-1299 · Studio hidrata el dataset una sola vez", () => {
     vista.rerender(ui(<RutinasStudio />));
     await vaciar();
     expect(vista.container.textContent).toContain("Fuerza base");
+    // Al entrar a Rutinas se pide el árbol días → ejercicios exactamente una vez.
+    expect(pedidosDelDataset()).toEqual(["dias_rutina"]);
 
     // La vista hidrata en un setTimeout(0): con timers falsos se corre ese timer y no una espera fija.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

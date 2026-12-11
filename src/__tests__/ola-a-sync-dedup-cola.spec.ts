@@ -345,22 +345,30 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       useAthleteStore.setState({ cargarMiProgreso: originalCargarMiProgreso });
       let activas = 0;
       let maxActivas = 0;
+      let corridasSesiones = 0;
       const resolvers: Array<() => void> = [];
-      const getUserSpy = vi.spyOn(supabase.auth, "getUser").mockImplementation((() => {
-        activas += 1;
-        maxActivas = Math.max(maxActivas, activas);
-        return new Promise((ok) => {
-          resolvers.push(() => ok({ data: { user: { id: ALUMNO_ID } }, error: null }));
-        });
-      }) as any);
-      // Una corrida queda "activa" desde getUser hasta que resuelve su consulta de sesiones.
+      const getUserSpy = vi.spyOn(supabase.auth, "getUser").mockResolvedValue({
+        data: { user: { id: ALUMNO_ID } },
+        error: null,
+      } as any);
+      // GOZS-1403: la identidad se resuelve 1 sola vez vía obtenerIdentidadAlumno; la corrida activa se mide por la consulta real de progreso.
       vi.spyOn(supabase, "from").mockImplementation(((table: string) => {
         const cadena: Record<string, unknown> = {};
         for (const m of ["select", "eq", "gte", "or", "order", "limit", "in"]) cadena[m] = () => cadena;
-        cadena.then = (ok: (r: unknown) => unknown) => {
-          if (table === "registro_sesiones") activas -= 1;
-          return Promise.resolve(ok({ data: [] }));
-        };
+        if (table === "registro_sesiones") {
+          corridasSesiones += 1;
+          activas += 1;
+          maxActivas = Math.max(maxActivas, activas);
+          const pendiente = new Promise<{ data: unknown[] }>((ok) => {
+            resolvers.push(() => {
+              activas -= 1;
+              ok({ data: [] });
+            });
+          });
+          cadena.then = pendiente.then.bind(pendiente);
+        } else {
+          cadena.then = (ok: (r: unknown) => unknown) => Promise.resolve(ok({ data: [] }));
+        }
         return cadena;
       }) as any);
       const { cargarMiProgreso } = useAthleteStore.getState();
@@ -369,23 +377,25 @@ describe("GOZS-881 · Ola A: guardado batch, timeout, anti-zombi y dedup MiProgr
       const p2 = cargarMiProgreso();
       const p3 = cargarMiProgreso();
       const p4 = cargarMiProgreso({ forceRefresh: true });
-      expect(getUserSpy).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(corridasSesiones).toBe(1));
 
       resolvers.shift()!();
-      await vi.waitFor(() => expect(getUserSpy).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(corridasSesiones).toBe(2));
       resolvers.shift()!();
       await Promise.all([p1, p2, p3, p4]);
 
-      expect(getUserSpy).toHaveBeenCalledTimes(2);
+      expect(corridasSesiones).toBe(2);
+      expect(getUserSpy).toHaveBeenCalledTimes(1);
       expect(maxActivas).toBe(1);
       expect(useAthleteStore.getState().cargandoMiProgreso).toBe(false);
 
-      // Sin corrida en vuelo, una nueva llamada abre exactamente 1 corrida más.
+      // Sin corrida en vuelo, una nueva llamada abre exactamente 1 corrida más (sin repetir getUser).
       const p5 = cargarMiProgreso();
       await vi.waitFor(() => expect(resolvers).toHaveLength(1));
       resolvers.shift()!();
       await p5;
-      expect(getUserSpy).toHaveBeenCalledTimes(3);
+      expect(corridasSesiones).toBe(3);
+      expect(getUserSpy).toHaveBeenCalledTimes(1);
     });
   });
 
