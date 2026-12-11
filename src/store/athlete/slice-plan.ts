@@ -47,6 +47,8 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           return;
         }
         set({ cargandoPlan: true, errorPlan: false, errorPlanSinSenal: false });
+        // GOZS-1403: molestias se leen 1 sola vez, para la sesión efectiva (local o EN_CURSO remota).
+        let leerMolestiasAlFinal = false;
         try {
           // GOZS-1255: la identidad la resuelve el llamador, sin red (usuario activo o sesión local).
           const alumnoId =
@@ -189,7 +191,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
               }));
             }
           }
-          void get().cargarMolestiasDeSesion(get().currentSession.id);
+          leerMolestiasAlFinal = true;
           if (pendiente !== undefined) {
             void get().sincronizarNombrePreferidoPendiente();
           }
@@ -253,7 +255,6 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
                 currentSession: hidratada.session,
                 sessionStartedAt: hidratada.sessionStartedAt,
               });
-              void get().cargarMolestiasDeSesion(hidratada.session.id);
             }
           }
           if (
@@ -273,6 +274,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
             set({ errorPlan: true, errorPlanSinSenal: sinRed });
           }
         } finally {
+          if (leerMolestiasAlFinal) void get().cargarMolestiasDeSesion(get().currentSession.id);
           set({ cargandoPlan: false });
         }
       })().finally(() => {

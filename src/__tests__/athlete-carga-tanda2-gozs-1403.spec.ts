@@ -19,7 +19,7 @@ const PLAN_ID = "00000000-0000-4000-8000-00000000b501";
 const DIA_ID = "00000000-0000-4000-8000-00000000d501";
 const EJ_ID = "00000000-0000-4000-8000-00000000e501";
 
-type QueryRecord = { tabla: string; select?: string };
+type QueryRecord = { tabla: string; select?: string; eq?: Record<string, unknown> };
 
 const mocks = vi.hoisted(() => ({
   queries: [] as QueryRecord[],
@@ -56,7 +56,10 @@ function buildClient() {
           rec.select = cols;
           return chain;
         },
-        eq: () => chain,
+        eq: (col: string, val: unknown) => {
+          (rec.eq ??= {})[col] = val;
+          return chain;
+        },
         neq: () => chain,
         gte: () => chain,
         lt: () => chain,
@@ -205,6 +208,49 @@ describe("GOZS-1403 · Bloque 5.1: Paralelización de arranque en /athlete y fin
       expect(mocks.fetchSesionesRecientesAlumno).toHaveBeenCalledTimes(1);
       expect(mocks.fetchSesionEnCursoAlumno).toHaveBeenCalledTimes(1);
       expect(logrosSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      useAthleteStore.setState({ cargarLogrosRacha: originalLogros });
+    }
+  });
+
+  it("5.1c cargarPlanAlumno con sesión EN_CURSO remota lee alumno_historial_dolor 1 sola vez, para la sesión hidratada", async () => {
+    const REMOTA_ID = "00000000-0000-4000-8000-00000000c501";
+    setStorageUser(ALUMNO_ID);
+    mocks.fetchPlanAlumno.mockResolvedValue(crearPlanValido());
+    mocks.fetchSesionesRecientesAlumno.mockResolvedValue([]);
+    mocks.fetchSesionEnCursoAlumno.mockResolvedValue({
+      id: REMOTA_ID,
+      dia_id: DIA_ID,
+      dia_sugerido_id: null,
+      motivo_cambio_dia: null,
+      fecha: new Date().toISOString(),
+      series: [
+        {
+          id: "00000000-0000-4000-8000-00000000f501",
+          sesion_id: REMOTA_ID,
+          ejercicio_id: EJ_ID,
+          numero_serie: 1,
+          peso_kg: 60,
+          reps_hechas: 8,
+          rpe_real: 8,
+          completada: true,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+    });
+    const originalLogros = useAthleteStore.getState().cargarLogrosRacha;
+    useAthleteStore.setState({ cargarLogrosRacha: vi.fn(async () => {}) });
+
+    try {
+      await useAthleteStore.getState().cargarPlanAlumno();
+      await vi.waitFor(() => expect(lecturas("alumno_historial_dolor")).toBe(1));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(useAthleteStore.getState().currentSession.id).toBe(REMOTA_ID);
+      const dolor = mocks.queries.filter((q) => q.tabla === "alumno_historial_dolor");
+      expect(dolor).toHaveLength(1);
+      expect(dolor[0]!.eq?.sesion_id).toBe(REMOTA_ID);
     } finally {
       useAthleteStore.setState({ cargarLogrosRacha: originalLogros });
     }

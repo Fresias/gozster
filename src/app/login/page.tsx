@@ -125,7 +125,7 @@ function LoginForm() {
       }
 
       // Enrutar según rol: priorizar claims de app_metadata (0 RTT a perfiles) y consultar
-      // `perfiles` solo si falta alguno de los claims (`rol` o `must_change_password`).
+      // `perfiles` solo si falta el claim `rol`.
       const appMeta =
         data.user.app_metadata && typeof data.user.app_metadata === "object"
           ? (data.user.app_metadata as Record<string, unknown>)
@@ -141,8 +141,10 @@ function LoginForm() {
           : null;
 
       let perfil: { rol?: string | null; debe_cambiar_password?: boolean | null } | null = null;
-      if (rolClaim && mustChangeClaim !== null) {
-        perfil = { rol: rolClaim, debe_cambiar_password: mustChangeClaim };
+      if (rolClaim) {
+        // El trigger de cambio de clave borra `must_change_password`: claim ausente = false
+        // (mismo criterio que `src/proxy.ts`). `perfiles` queda solo para quien no tiene `rol`.
+        perfil = { rol: rolClaim, debe_cambiar_password: mustChangeClaim ?? false };
       } else if (debeCambiarPassword(null, data.user)) {
         perfil = { rol: rolClaim, debe_cambiar_password: true };
       } else {

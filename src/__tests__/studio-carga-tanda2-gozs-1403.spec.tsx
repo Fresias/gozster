@@ -412,6 +412,39 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     }
   });
 
+  it.each([
+    ["ALUMNO", "/athlete"],
+    ["ENTRENADOR", "/studio"],
+  ])(
+    "2.1 /login con app_metadata { rol: %s } sin must_change_password (claim borrado por el trigger) no consulta perfiles",
+    async (rol, destino) => {
+      const replaceSpy = vi.fn();
+      const prevWindow = (globalThis as any).window;
+      (globalThis as any).window = { location: { replace: replaceSpy, assign: vi.fn(), origin: "http://localhost:3000" } };
+      mocks.signInResult = {
+        data: {
+          user: { id: COACH_ID, email: "usuario@test.local", app_metadata: { rol }, user_metadata: {} },
+        },
+        error: null,
+      };
+      mocks.tableData.perfiles = [{ rol, debe_cambiar_password: false }];
+
+      try {
+        const { container, unmount } = render(<LoginPage />);
+        fireEvent.change(container.querySelector("#email") as HTMLElement, { target: { value: "usuario@test.local" } });
+        fireEvent.change(container.querySelector("#password") as HTMLElement, { target: { value: "secreto123" } });
+        const form = container.querySelector("form") as any;
+        await form.__reactProps.onSubmit({ preventDefault: () => {} });
+
+        await vi.waitFor(() => expect(replaceSpy).toHaveBeenCalledWith(destino));
+        expect(contarTabla("perfiles")).toBe(0);
+        unmount();
+      } finally {
+        (globalThis as any).window = prevWindow;
+      }
+    },
+  );
+
   it("2.1 fallback: /login sin rol en app_metadata consulta perfiles y redirige ALUMNO a /athlete", async () => {
     const replaceSpy = vi.fn();
     const prevWindow = (globalThis as any).window;
