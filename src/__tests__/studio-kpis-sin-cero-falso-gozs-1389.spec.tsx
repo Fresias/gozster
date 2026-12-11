@@ -1,9 +1,10 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
+import { ProveedorVidrio, precargarVidrio } from "@/components/coach/glass";
 import { mapearRpcAKpis, obtenerKpisNegocio } from "@/lib/kpis-negocio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -70,13 +71,15 @@ const filaRpc = (ingresos: number) => ({
   alumnos_morosos: 0,
 });
 
-/** Texto visible de una tarjeta (sin etiquetas). */
+/** Texto visible de una tarjeta (sin etiquetas ni hojas <style>). */
 function textoTarjeta(html: string, testId: string): string {
-  const desde = html.indexOf(`data-testid="${testId}"`);
+  const limpio = html.replace(/<style[\s\S]*?<\/style>/g, "");
+  const desde = limpio.indexOf(`data-testid="${testId}"`);
   expect(desde, `falta ${testId}`).toBeGreaterThan(-1);
-  const resto = html.slice(desde);
-  const hasta = resto.indexOf('class="s-kpi ', 40);
-  return (hasta > 0 ? resto.slice(0, hasta) : resto).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const resto = limpio.slice(desde);
+  const siguiente = resto.slice(40).search(/class="s-kpi |s-vidrio-kpi /);
+  const fragmento = siguiente > 0 ? resto.slice(0, 40 + siguiente) : resto;
+  return fragmento.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 }
 
 /** «$0» o «$ 0» como monto completo (no el 0 de «$1.000» ni de «$105.000»). */
@@ -170,5 +173,69 @@ describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
 
     const strip = renderToStaticMarkup(<BusinessKpiStrip kpis={kpis} puedeVer rol="ADMIN" />);
     expect(strip).toMatch(new RegExp(`vs ${esperado}\\.?<`));
+  });
+
+  describe("con el vidrio prendido (StudioKpi / useVidrio)", () => {
+    beforeAll(async () => {
+      await precargarVidrio();
+    });
+
+    it("GIVEN cargando=true con vidrio prendido WHEN se pinta BusinessKpiStrip THEN muestra huecos sin «$0» y conserva los data-testid y destacado", () => {
+      const strip = renderToStaticMarkup(
+        <ProveedorVidrio activo>
+          <BusinessKpiStrip cargando puedeVer rol="ADMIN" alumnosAlDia={5} totalAlumnos={8} sinRutina={1} />
+        </ProveedorVidrio>,
+      );
+
+      expect(strip).toContain("data-glass-host");
+      expect(strip).toContain("s-vidrio-kpi--tinta");
+      for (const id of [
+        "business-kpi-strip",
+        "kpi-ingresos",
+        "kpi-cobrado",
+        "kpi-activos",
+        "kpi-alumnos-al-dia",
+        "kpi-sin-rutina",
+        "kpi-sin-entrenar",
+      ]) {
+        expect(strip, id).toContain(`data-testid="${id}"`);
+      }
+      expect(strip.match(/data-testid="kpi-cargando"/g)).toHaveLength(2);
+      expect(strip).not.toContain('data-testid="kpi-ingresos-total"');
+      expect(textoTarjeta(strip, "kpi-ingresos")).not.toMatch(CERO_PESOS);
+      expect(textoTarjeta(strip, "kpi-ingresos")).not.toMatch(/\$\s?\d/);
+      expect(textoTarjeta(strip, "kpi-activos")).not.toContain("altas");
+      expect(textoTarjeta(strip, "kpi-sin-entrenar")).toContain("Cargando");
+      expect(strip).toContain("s-esq--texto");
+    });
+
+    it("GIVEN KPIs cargados o error con vidrio prendido WHEN se pinta BusinessKpiStrip THEN muestra la cifra real (o gana error sobre cargando)", () => {
+      const kpis = mapearRpcAKpis(filaRpc(125_000), "nov.", "ADMIN");
+      const cargado = renderToStaticMarkup(
+        <ProveedorVidrio activo>
+          <BusinessKpiStrip kpis={kpis} cargando={false} puedeVer rol="ADMIN" />
+        </ProveedorVidrio>,
+      );
+      expect(cargado).toContain("s-vidrio-kpi--tinta");
+      expect(cargado).toMatch(/data-testid="kpi-ingresos-total">\$125\.000</);
+      expect(cargado).not.toContain('data-testid="kpi-cargando"');
+
+      const ceroReal = renderToStaticMarkup(
+        <ProveedorVidrio activo>
+          <BusinessKpiStrip kpis={mapearRpcAKpis(filaRpc(0), "nov.", "ADMIN")} cargando={false} puedeVer rol="ADMIN" />
+        </ProveedorVidrio>,
+      );
+      expect(ceroReal).toMatch(/data-testid="kpi-ingresos-total">\$0</);
+      expect(ceroReal).not.toContain('data-testid="kpi-cargando"');
+
+      const conError = renderToStaticMarkup(
+        <ProveedorVidrio activo>
+          <BusinessKpiStrip error cargando puedeVer rol="ADMIN" onRetry={() => {}} />
+        </ProveedorVidrio>,
+      );
+      expect(conError).not.toContain('data-testid="kpi-cargando"');
+      expect(conError).not.toContain("s-vidrio-kpi--tinta");
+      expect(conError).toContain('data-testid="kpi-retry-btn"');
+    });
   });
 });
