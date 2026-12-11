@@ -545,7 +545,11 @@ export function QuickSwapModal({
               >
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    {alt.codigo && <Chip variant="key">{alt.codigo}</Chip>}
+                    {alt.codigo && (
+                      <Chip variant="outline" className="font-mono" data-testid={`quick-swap-codigo-${alt.codigo}`}>
+                        {alt.codigo}
+                      </Chip>
+                    )}
                     <span className="s-t-bs text-foreground">{alt.nombre}</span>
                     <Chip variant="outline">{alt.patron_movimiento}</Chip>
                     <Chip>Equipamiento: {alt.equipamiento}</Chip>

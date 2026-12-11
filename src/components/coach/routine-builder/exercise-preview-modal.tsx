@@ -194,7 +194,7 @@ export function ExercisePreviewModal({
               Guía Técnica
             </Chip>
             {ej.codigo && (
-              <Chip variant="key" data-testid="exercise-preview-codigo">
+              <Chip variant="outline" className="font-mono" data-testid="exercise-preview-codigo">
                 {ej.codigo}
               </Chip>
             )}
@@ -225,7 +225,7 @@ export function ExercisePreviewModal({
           )}
         </DialogHeader>
 
-        <DialogBody className="space-y-4">
+        <DialogBody>
           {tieneAmbosVideos && (
             <div
               className="flex flex-wrap items-center gap-1.5"
@@ -253,18 +253,20 @@ export function ExercisePreviewModal({
           )}
 
           {activeEmbedUrl ? (
-            <VideoFrame>
-              <iframe
-                key={activeEmbedUrl}
-                src={activeEmbedUrl}
-                title={`Técnica de ${ej.nombre}`}
-                className="absolute inset-0 h-full w-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-                loading="lazy"
-                data-testid="exercise-preview-iframe"
-              />
-            </VideoFrame>
+            <div className="w-full">
+              <VideoFrame className="w-full" data-testid="exercise-preview-video-frame">
+                <iframe
+                  key={activeEmbedUrl}
+                  src={activeEmbedUrl}
+                  title={`Técnica de ${ej.nombre}`}
+                  className="absolute inset-0 h-full w-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  loading="lazy"
+                  data-testid="exercise-preview-iframe"
+                />
+              </VideoFrame>
+            </div>
           ) : (
             <div
               className="s-vacio s-vacio--compacto space-y-2 text-center"

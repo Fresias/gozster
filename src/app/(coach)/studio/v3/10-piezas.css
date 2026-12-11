@@ -175,7 +175,7 @@
 @media (max-width: 1023px) { .theme-studio[data-v3] .s-acoplado { display: none; } }
 
 /* ───────── K51 Marco de video (C12) ───────── */
-.theme-studio[data-v3] .s-video { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--s-r-sm); background: var(--s-video-lienzo); color: #FAFAFA; overflow: hidden; }
+.theme-studio[data-v3] .s-video { position: relative; display: grid; place-items: center; width: 100%; align-self: start; aspect-ratio: 16 / 9; border-radius: var(--s-r-sm); background: var(--s-video-lienzo); color: #FAFAFA; overflow: hidden; }
 .theme-studio[data-v3] .s-video > iframe, .theme-studio[data-v3] .s-video > img, .theme-studio[data-v3] .s-video > video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
 .theme-studio[data-v3] .s-video__play { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; background: #FAFAFA; color: #09090B; cursor: pointer; transition: transform var(--s-mo-espacial-rapido); }
 .theme-studio[data-v3] .s-video__play:active { transform: scale(0.92); }
