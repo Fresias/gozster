@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "@/components/coach/use-volver-foco";
 import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
 import { EjerciciosLibraryTab } from "@/components/coach/ejercicios-library-tab";
@@ -57,6 +58,7 @@ import {
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 
 type SubTabBiblioteca = "plantillas" | "compartidas" | "alumnos" | "borradores" | "archivadas";
+type PestanaPrincipal = "biblioteca" | "ejercicios" | "constructor";
 
 export function RutinasLibrary({
   initialDataset,
@@ -67,7 +69,7 @@ export function RutinasLibrary({
 }) {
   // GOZS-1299: dentro de Studio lee y escribe el dataset compartido (sobrevive al cambio de sección).
   const [dataset, setDataset] = useDatasetVivo(initialDataset);
-  const [activeMainTab, setActiveMainTab] = React.useState<"biblioteca" | "ejercicios" | "constructor">("biblioteca");
+  const [activeMainTab, setActiveMainTab] = React.useState<PestanaPrincipal>("biblioteca");
   const [isNuevoEjercicioOpen, setIsNuevoEjercicioOpen] = React.useState(false);
   const [builder, setBuilder] = React.useState<{
     plan: PlanEntrenamiento | null;
@@ -93,6 +95,14 @@ export function RutinasLibrary({
   useVolverFoco(asignando !== null);
   useVolverFoco(compartiendo !== null);
   useVolverFoco(eliminando !== null);
+
+  /** Cambia de sección; al entrar al constructor sin rutina abierta arranca una en blanco. */
+  const elegirPestanaPrincipal = (val: PestanaPrincipal) => {
+    if (val === "constructor" && !builder) {
+      setBuilder({ plan: null });
+    }
+    setActiveMainTab(val);
+  };
 
   const planesCompartidos = dataset.planesCompartidos ?? [];
   const entrenadoresStaff = dataset.entrenadoresStaff ?? [];
@@ -586,7 +596,7 @@ export function RutinasLibrary({
             title="No se encontraron plantillas"
             description="No hay plantillas propias que coincidan con los filtros seleccionados."
             action={
-              <Button
+              <StudioButton
                 variant="outline"
                 onClick={() => {
                   setSelectedTag("Todos");
@@ -594,7 +604,7 @@ export function RutinasLibrary({
                 }}
               >
                 Limpiar filtros
-              </Button>
+              </StudioButton>
             }
           />
         );
@@ -608,7 +618,7 @@ export function RutinasLibrary({
           description="Creá una plantilla privada reutilizable para acelerar la asignación a tus alumnos o compartirla con otros entrenadores."
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button
+              <StudioButton
                 onClick={() => {
                   setBuilder({ plan: null });
                   setActiveMainTab("constructor");
@@ -616,24 +626,24 @@ export function RutinasLibrary({
                 data-testid="btn-crear-plantilla"
               >
                 Crear plantilla
-              </Button>
+              </StudioButton>
               {compartidasConmigo.length > 0 && (
-                <Button
+                <StudioButton
                     variant="outline"
                   onClick={() => setSubTab("compartidas")}
                   data-testid="btn-ver-compartidas"
                 >
                   Ver compartidas conmigo
-                </Button>
+                </StudioButton>
               )}
               {deAlumnos.length > 0 && (
-                <Button
+                <StudioButton
                     variant="outline"
                   onClick={() => setSubTab("alumnos")}
                   data-testid="btn-ver-rutinas-alumnos"
                 >
                   Ver rutinas de alumnos
-                </Button>
+                </StudioButton>
               )}
             </div>
           }
@@ -650,7 +660,7 @@ export function RutinasLibrary({
             title="No se encontraron plantillas compartidas"
             description="No hay plantillas compartidas contigo que coincidan con los filtros seleccionados."
             action={
-              <Button
+              <StudioButton
                 variant="outline"
                 onClick={() => {
                   setSelectedTag("Todos");
@@ -658,7 +668,7 @@ export function RutinasLibrary({
                 }}
               >
                 Limpiar filtros
-              </Button>
+              </StudioButton>
             }
           />
         );
@@ -683,7 +693,7 @@ export function RutinasLibrary({
             title="No se encontraron rutinas vigentes"
             description="No hay rutinas de alumnos que coincidan con los filtros seleccionados."
             action={
-              <Button
+              <StudioButton
                 variant="outline"
                 onClick={() => {
                   setSelectedTag("Todos");
@@ -691,7 +701,7 @@ export function RutinasLibrary({
                 }}
               >
                 Limpiar filtros
-              </Button>
+              </StudioButton>
             }
           />
         );
@@ -705,7 +715,7 @@ export function RutinasLibrary({
           description="Asigná una rutina a tus alumnos desde una plantilla o creá una nueva rutina desde cero."
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button
+              <StudioButton
                 onClick={() => {
                   setBuilder({ plan: null });
                   setActiveMainTab("constructor");
@@ -713,15 +723,15 @@ export function RutinasLibrary({
                 data-testid="btn-crear-rutina-alumnos"
               >
                 Crear plantilla
-              </Button>
+              </StudioButton>
               {plantillas.length > 0 && (
-                <Button
+                <StudioButton
                     variant="outline"
                   onClick={() => setSubTab("plantillas")}
                   data-testid="btn-ver-plantillas"
                 >
                   Ver plantillas
-                </Button>
+                </StudioButton>
               )}
             </div>
           }
@@ -742,7 +752,7 @@ export function RutinasLibrary({
           }
           action={
             tieneFiltros ? (
-              <Button
+              <StudioButton
                 variant="outline"
                 onClick={() => {
                   setSelectedTag("Todos");
@@ -750,7 +760,7 @@ export function RutinasLibrary({
                 }}
               >
                 Limpiar filtros
-              </Button>
+              </StudioButton>
             ) : undefined
           }
         />
@@ -769,7 +779,7 @@ export function RutinasLibrary({
         }
         action={
           tieneFiltros ? (
-            <Button
+            <StudioButton
               variant="outline"
               onClick={() => {
                 setSelectedTag("Todos");
@@ -777,7 +787,7 @@ export function RutinasLibrary({
               }}
             >
               Limpiar filtros
-            </Button>
+            </StudioButton>
           ) : undefined
         }
       />
@@ -798,7 +808,7 @@ export function RutinasLibrary({
           <h3 className="s-vacio__titulo">No se pudieron cargar las rutinas</h3>
           <p className="s-vacio__texto">{dataset.planesError} Revisá tu conexión e intentá de nuevo.</p>
           <div className="s-vacio__accion">
-            <Button
+            <StudioButton
               size="sm"
               variant="outline"
               onClick={() => void reintentarCargaPlanes()}
@@ -807,7 +817,7 @@ export function RutinasLibrary({
             >
               {reintentandoPlanes && <Loader2 className="s-ic s-ic-16 animate-spin" aria-hidden="true" />}
               {reintentandoPlanes ? "Reintentando…" : "Reintentar"}
-            </Button>
+            </StudioButton>
           </div>
         </div>
       ) : (
@@ -847,7 +857,7 @@ export function RutinasLibrary({
         }
         actions={
           activeMainTab === "biblioteca" ? (
-            <Button
+            <StudioButton
               onClick={() => {
                 setBuilder({ plan: null });
                 setActiveMainTab("constructor");
@@ -856,12 +866,12 @@ export function RutinasLibrary({
             >
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nueva rutina
-            </Button>
+            </StudioButton>
           ) : activeMainTab === "ejercicios" ? (
-            <Button onClick={() => setIsNuevoEjercicioOpen(true)} data-testid="btn-nuevo-ejercicio">
+            <StudioButton onClick={() => setIsNuevoEjercicioOpen(true)} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nuevo ejercicio
-            </Button>
+            </StudioButton>
           ) : undefined
         }
       />
@@ -869,16 +879,23 @@ export function RutinasLibrary({
       {/* Tabs principales: Tab 1 Rutinas y Plantillas, Tab 2 Biblioteca de Ejercicios, Tab 3 Constructor Visual */}
       <Tabs
         value={activeMainTab}
-        onValueChange={(val) => {
-          if (val === "constructor" && !builder) {
-            setBuilder({ plan: null });
-          }
-          setActiveMainTab(val as "biblioteca" | "ejercicios" | "constructor");
-        }}
+        onValueChange={(val) => elegirPestanaPrincipal(val as PestanaPrincipal)}
         className="w-full"
       >
         {/* R6: la tira se desplaza dentro de su contenedor y nunca empuja a `main` */}
         <div className="s-desplaza">
+        <StudioTabs<PestanaPrincipal>
+          value={activeMainTab}
+          onChange={elegirPestanaPrincipal}
+          size="lg"
+          aria-label="Secciones de Rutinas"
+          data-testid="rutinas-main-nav-tabs"
+          options={[
+            { value: "biblioteca", label: "Rutinas y Plantillas", testId: "tab-biblioteca-plantillas" },
+            { value: "ejercicios", label: "Biblioteca de Ejercicios", testId: "tab-biblioteca-ejercicios" },
+            { value: "constructor", label: "Constructor visual", testId: "tab-constructor-visual" },
+          ]}
+        >
         <TabsList data-testid="rutinas-main-nav-tabs">
           <TabsTrigger
             value="biblioteca"
@@ -900,6 +917,7 @@ export function RutinasLibrary({
             Constructor visual
           </TabsTrigger>
         </TabsList>
+        </StudioTabs>
         </div>
 
         <TabsContent value="biblioteca" className="space-y-4 pt-3">
@@ -917,6 +935,19 @@ export function RutinasLibrary({
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 {/* Selectores de pestañas */}
                 <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
+                  <StudioTabs
+                    value={subTab}
+                    onChange={setSubTab}
+                    aria-label="Vistas de rutinas"
+                    data-testid="rutinas-sub-tabs"
+                    options={[
+                      { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
+                      { value: "plantillas", label: "Mis Plantillas", badge: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
+                      { value: "compartidas", label: "Compartidas conmigo", badge: compartidasFiltradas.length, testId: "tab-compartidas-conmigo" },
+                      { value: "borradores", label: "Borradores", badge: borradoresFiltrados.length, testId: "tab-borradores" },
+                      { value: "archivadas", label: "Archivadas", badge: archivadasFiltradas.length, testId: "tab-archivadas" },
+                    ]}
+                  >
                   <TabsList variant="segmented" data-testid="rutinas-sub-tabs">
                     <TabsTrigger
                       value="alumnos"
@@ -952,11 +983,22 @@ export function RutinasLibrary({
                       Archivadas <span className="s-contador">{archivadasFiltradas.length}</span>
                     </TabsTrigger>
                   </TabsList>
+                  </StudioTabs>
                 </div>
 
                 {/* Filtros: Búsqueda y Chips de Objetivos */}
                 <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-center">
                   {/* Buscador reactivo */}
+                  <StudioInput
+                    busqueda
+                    className="w-full md:w-72"
+                    type="search"
+                    value={busqueda}
+                    onValueChange={setBusqueda}
+                    placeholder="Buscar por nombre o alumno"
+                    aria-label="Buscar rutinas"
+                    data-testid="search-rutinas-input"
+                  >
                   <SearchInput
                     className="w-full md:w-72"
                     type="search"
@@ -967,9 +1009,20 @@ export function RutinasLibrary({
                     aria-label="Buscar rutinas"
                     data-testid="search-rutinas-input"
                   />
+                  </StudioInput>
 
                   {/* Filtro por objetivo (objetivo Rutinas.html: selector "Todos los objetivos") */}
                   <div className="shrink-0" data-testid="rutinas-tags-filter">
+                    <StudioSelect
+                      value={selectedTag || "Todos"}
+                      onValueChange={setSelectedTag}
+                      aria-label="Filtrar por objetivo"
+                      data-testid="rutinas-objetivo-select"
+                      options={TAGS_FILTRO_BIBLIOTECA.map((tag) => ({
+                        value: tag,
+                        label: tag === "Todos" ? "Todos los objetivos" : tag,
+                      }))}
+                    >
                     <Select
                       value={selectedTag || "Todos"}
                       onChange={(e) => setSelectedTag(e.target.value)}
@@ -982,6 +1035,7 @@ export function RutinasLibrary({
                         </option>
                       ))}
                     </Select>
+                    </StudioSelect>
                   </div>
                 </div>
               </div>
@@ -1059,7 +1113,7 @@ export function RutinasLibrary({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button
+                <StudioButton
                   size="sm"
                   variant="default"
                   data-testid="btn-duplicar-desde-constructor"
@@ -1067,8 +1121,8 @@ export function RutinasLibrary({
                   onClick={() => void duplicarPlantilla(builder.plan!)}
                 >
                   {duplicandoId === builder.plan.id ? "Duplicando…" : "Duplicar a mis plantillas"}
-                </Button>
-                <Button
+                </StudioButton>
+                <StudioButton
                   size="sm"
                   variant="outline"
                   data-testid="btn-asignar-desde-constructor"
@@ -1078,7 +1132,7 @@ export function RutinasLibrary({
                   }}
                 >
                   Asignar a alumno
-                </Button>
+                </StudioButton>
               </div>
             </Card>
           )}
@@ -1131,12 +1185,12 @@ export function RutinasLibrary({
             {error && <Alert variant="destructive">{error}</Alert>}
           </DialogBody>
           <DialogFooter>
-            <Button variant="secondary" onClick={cerrarAsignacion}>
+            <StudioButton variant="secondary" onClick={cerrarAsignacion}>
               Cancelar
-            </Button>
-            <Button disabled={!alumnoElegido} loading={enCurso} onClick={confirmarAsignacion}>
+            </StudioButton>
+            <StudioButton disabled={!alumnoElegido} loading={enCurso} onClick={confirmarAsignacion}>
               {enCurso ? "Asignando…" : "Asignar"}
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1219,9 +1273,9 @@ export function RutinasLibrary({
               </DialogBody>
 
               <DialogFooter>
-                <Button variant="secondary" data-testid="btn-cerrar-compartir" onClick={cerrarCompartir}>
+                <StudioButton variant="secondary" data-testid="btn-cerrar-compartir" onClick={cerrarCompartir}>
                   Cerrar
-                </Button>
+                </StudioButton>
               </DialogFooter>
             </>
           )}
@@ -1244,21 +1298,21 @@ export function RutinasLibrary({
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
-                <Button
+                <StudioButton
                   variant="secondary"
                   disabled={eliminandoEnCurso}
                   onClick={() => setEliminando(null)}
                 >
                   Cancelar
-                </Button>
-                <Button
+                </StudioButton>
+                <StudioButton
                   variant="destructive"
                   loading={eliminandoEnCurso}
                   data-testid="btn-confirmar-eliminar-plantilla"
                   onClick={() => void confirmarEliminacion()}
                 >
                   {eliminandoEnCurso ? "Eliminando…" : "Eliminar"}
-                </Button>
+                </StudioButton>
               </DialogFooter>
             </>
           )}

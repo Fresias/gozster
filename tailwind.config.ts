@@ -5,6 +5,9 @@ const config: Config = {
   content: [
     "./src/app/**/*.{ts,tsx}",
     "./src/components/**/*.{ts,tsx}",
+    // El vidrio de Studio se compila aparte con Tailwind v4 (scripts/glass-css.mjs): v3 no lo lee.
+    "!./src/components/liquid-glass/**",
+    "!./src/components/coach/glass/**",
   ],
   theme: {
     extend: {

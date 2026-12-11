@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import {
   Dialog,
@@ -13,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { BookOpen, Clapperboard, ExternalLink, Lightbulb, Plus } from "@/components/ui/icons";
 import { VideoFrame } from "@/components/ui/video-frame";
+import { StudioButton } from "@/components/coach/glass";
 import { getYouTubeEmbedUrl, getYouTubeSearchUrl } from "@/lib/youtube";
 import { useVolverFoco } from "../use-volver-foco";
 
@@ -132,15 +132,15 @@ export function ExercisePreviewModal({
         </DialogBody>
 
         <DialogFooter>
-          <Button
+          <StudioButton
             variant="secondary"
             onClick={onClose}
             data-testid="close-exercise-preview-btn"
           >
             Cerrar
-          </Button>
+          </StudioButton>
           {onAddExercise && (
-            <Button
+            <StudioButton
               variant="default"
               onClick={() => {
                 onAddExercise(ej);
@@ -150,7 +150,7 @@ export function ExercisePreviewModal({
             >
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Añadir a la Rutina
-            </Button>
+            </StudioButton>
           )}
         </DialogFooter>
       </DialogContent>

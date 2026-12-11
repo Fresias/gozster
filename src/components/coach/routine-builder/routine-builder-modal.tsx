@@ -13,7 +13,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
 import { SearchInput } from "@/components/ui/search-input";
-import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ActionBar } from "@/components/ui/action-bar";
@@ -38,6 +37,8 @@ import {
   Wrench,
   X,
 } from "@/components/ui/icons";
+import { Segmented } from "@/components/ui/segmented";
+import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
@@ -996,7 +997,7 @@ export function RoutineBuilderModal({
   );
 
   const conmutadorDeVista = (
-    <Segmented
+    <StudioTabs
       size="sm"
       value="modal"
       onChange={(modo) => handleSetViewMode(modo as "modal" | "tablero")}
@@ -1029,10 +1030,10 @@ export function RoutineBuilderModal({
       <div className="order-3 flex w-full flex-wrap items-center gap-2 md:order-2 md:w-auto">
         {conmutadorDeVista}
         {embedded && (
-          <Button variant="ghost" size="sm" onClick={handleClose} data-testid="routine-builder-back-btn">
+          <StudioButton variant="ghost" size="sm" onClick={handleClose} data-testid="routine-builder-back-btn">
             <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
             Volver a Biblioteca
-          </Button>
+          </StudioButton>
         )}
       </div>
       {embedded && (
@@ -1115,7 +1116,7 @@ export function RoutineBuilderModal({
           ))}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <IconButton
+          <StudioIconButton
             variant="outline"
             disabled={selectedDayIdx === 0}
             onClick={() => handleMoveDay(selectedDayIdx, "UP")}
@@ -1123,8 +1124,8 @@ export function RoutineBuilderModal({
             data-testid="move-day-up"
           >
             <ChevronLeft className="s-ic s-ic-20" aria-hidden="true" />
-          </IconButton>
-          <IconButton
+          </StudioIconButton>
+          <StudioIconButton
             variant="outline"
             disabled={selectedDayIdx >= days.length - 1}
             onClick={() => handleMoveDay(selectedDayIdx, "DOWN")}
@@ -1132,10 +1133,10 @@ export function RoutineBuilderModal({
             data-testid="move-day-down"
           >
             <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
-          </IconButton>
+          </StudioIconButton>
           <Ayuda texto={days.length <= 1 ? "Una rutina necesita al menos un día" : undefined}>
             <span className="inline-flex">
-              <IconButton
+              <StudioIconButton
                 variant="outline"
                 disabled={days.length <= 1}
                 onClick={() => handleRemoveDay(selectedDayIdx)}
@@ -1143,13 +1144,13 @@ export function RoutineBuilderModal({
                 data-testid="remove-day"
               >
                 <Trash2 className="s-ic s-ic-20 text-danger-soft-foreground" aria-hidden="true" />
-              </IconButton>
+              </StudioIconButton>
             </span>
           </Ayuda>
-          <Button size="sm" variant="outline" onClick={handleAddDay} data-testid="add-day-btn">
+          <StudioButton size="sm" variant="outline" onClick={handleAddDay} data-testid="add-day-btn">
             <Plus className="s-ic s-ic-16" aria-hidden="true" />
             Agregar Día
-          </Button>
+          </StudioButton>
         </div>
       </div>
 
@@ -1162,10 +1163,10 @@ export function RoutineBuilderModal({
             description="Crea un día para comenzar a diseñar las sesiones de entrenamiento."
             data-testid="no-days-message"
             action={
-              <Button onClick={handleAddDay} data-testid="add-first-day-btn">
+              <StudioButton onClick={handleAddDay} data-testid="add-first-day-btn">
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
                 Agregar Día
-              </Button>
+              </StudioButton>
             }
           />
         ) : (
@@ -1193,10 +1194,10 @@ export function RoutineBuilderModal({
                 />
               </Field>
               <div className="w-full md:w-auto">
-                <Button block onClick={() => setShowCatalogModal(true)} data-testid="open-exercise-catalog-btn">
+                <StudioButton block onClick={() => setShowCatalogModal(true)} data-testid="open-exercise-catalog-btn">
                   <Plus className="s-ic s-ic-16" aria-hidden="true" />
                   Añadir Ejercicio del Catálogo
-                </Button>
+                </StudioButton>
               </div>
             </div>
 
@@ -1209,9 +1210,9 @@ export function RoutineBuilderModal({
               >
                 <p className="s-t-sec text-warning-soft-foreground" data-testid="dia-vacio-aviso">
                   {avisos[claveDia(diaId)]}.{" "}
-                  <Button variant="link" size="sm" onClick={() => handleRemoveDay()} data-testid="quitar-dia-btn">
+                  <StudioButton variant="link" size="sm" onClick={() => handleRemoveDay()} data-testid="quitar-dia-btn">
                     Quitar este día
-                  </Button>
+                  </StudioButton>
                 </p>
               </EmptyState>
             ) : (
@@ -1631,7 +1632,7 @@ export function RoutineBuilderModal({
                   );
                 })}
 
-                <Button
+                <StudioButton
                   variant="outline"
                   size="lg"
                   block
@@ -1640,7 +1641,7 @@ export function RoutineBuilderModal({
                 >
                   <Plus className="s-ic s-ic-16" aria-hidden="true" />
                   Añadir otro ejercicio
-                </Button>
+                </StudioButton>
               </div>
             )}
           </>
@@ -1666,9 +1667,9 @@ export function RoutineBuilderModal({
         ) : undefined
       }
     >
-      <Button variant="outline" onClick={handleClose} disabled={isSaving}>
+      <StudioButton variant="outline" onClick={handleClose} disabled={isSaving}>
         Cancelar
-      </Button>
+      </StudioButton>
       {!soloLectura && (
         <>
           {esPlantilla && (
@@ -1694,34 +1695,34 @@ export function RoutineBuilderModal({
             />
           )}
           {esEdicionAlumno && (
-            <Button
+            <StudioButton
               variant="outline"
               onClick={() => handleSaveToSupabase("plantilla")}
               disabled={isSaving || saveSuccess}
               data-testid="save-routine-as-template-btn"
             >
               Guardar como plantilla
-            </Button>
+            </StudioButton>
           )}
-          <Button
+          <StudioButton
             variant="outline"
             onClick={() => handleSaveToSupabase("nueva")}
             disabled={isSaving || saveSuccess}
             data-testid="save-routine-as-new-btn"
           >
             Guardar como rutina nueva
-          </Button>
+          </StudioButton>
           {needsNewVersion && (
-            <Button
+            <StudioButton
               variant="outline"
               onClick={() => handleSaveToSupabase("version")}
               disabled={isSaving || saveSuccess}
               data-testid="save-routine-new-version-btn"
             >
               Guardar como nueva versión
-            </Button>
+            </StudioButton>
           )}
-          <Button
+          <StudioButton
             loading={isSaving}
             done={saveSuccess}
             onClick={() => handleSaveToSupabase()}
@@ -1736,7 +1737,7 @@ export function RoutineBuilderModal({
                 Guardar
               </>
             )}
-          </Button>
+          </StudioButton>
         </>
       )}
     </ActionBar>

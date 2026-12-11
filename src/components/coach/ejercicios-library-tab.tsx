@@ -46,6 +46,7 @@ import {
   Loader2,
   X,
 } from "@/components/ui/icons";
+import { StudioButton, StudioIconButton, StudioInput } from "@/components/coach/glass";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 
 export interface EjerciciosLibraryTabProps {
@@ -432,6 +433,15 @@ export function EjerciciosLibraryTab({
 
           {/* Búsqueda y botón de acción */}
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <StudioInput
+              busqueda
+              className="w-full sm:w-64"
+              value={busqueda}
+              onValueChange={setBusqueda}
+              placeholder="Buscar por nombre o músculo..."
+              aria-label="Buscar ejercicios"
+              data-testid="search-ejercicios-input"
+            >
             <SearchInput
               className="w-full sm:w-64"
               value={busqueda}
@@ -441,10 +451,11 @@ export function EjerciciosLibraryTab({
               aria-label="Buscar ejercicios"
               data-testid="search-ejercicios-input"
             />
-            <Button className="shrink-0" onClick={handleOpenCreate} data-testid="btn-nuevo-ejercicio">
+            </StudioInput>
+            <StudioButton className="shrink-0" onClick={handleOpenCreate} data-testid="btn-nuevo-ejercicio">
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nuevo ejercicio
-            </Button>
+            </StudioButton>
           </div>
         </div>
       </div>
@@ -459,7 +470,7 @@ export function EjerciciosLibraryTab({
           <p className="s-vacio__texto">{ejerciciosError} Revisá tu conexión e intentá de nuevo.</p>
           {onRecargar && (
             <div className="s-vacio__accion">
-              <Button
+              <StudioButton
                 size="sm"
                 variant="outline"
                 onClick={() => void handleReintentar()}
@@ -468,7 +479,7 @@ export function EjerciciosLibraryTab({
               >
                 {reintentando && <Loader2 className="s-ic s-ic-16 animate-spin" aria-hidden="true" />}
                 {reintentando ? "Reintentando…" : "Reintentar"}
-              </Button>
+              </StudioButton>
             </div>
           )}
         </div>
@@ -484,7 +495,7 @@ export function EjerciciosLibraryTab({
           action={
             <div className="flex justify-center gap-2">
               {(busqueda || grupoMuscular !== "Todos" || soloBarra) && (
-                <Button
+                <StudioButton
                   variant="outline"
                   size="sm"
                   onClick={() =>
@@ -497,12 +508,12 @@ export function EjerciciosLibraryTab({
                   data-testid="btn-limpiar-filtros-ejercicios"
                 >
                   Limpiar filtros
-                </Button>
+                </StudioButton>
               )}
-              <Button size="sm" onClick={handleOpenCreate} data-testid="btn-crear-primer-ejercicio">
+              <StudioButton size="sm" onClick={handleOpenCreate} data-testid="btn-crear-primer-ejercicio">
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
                 Nuevo ejercicio
-              </Button>
+              </StudioButton>
             </div>
           }
           data-testid="empty-state-ejercicios"
@@ -682,7 +693,7 @@ export function EjerciciosLibraryTab({
                       allowFullScreen
                       data-testid="video-preview-iframe"
                     />
-                    <IconButton
+                    <StudioIconButton
                       variant="outline"
                       onClick={() => {
                         setIsPlayingInPanel(false);
@@ -693,7 +704,7 @@ export function EjerciciosLibraryTab({
                       data-testid="btn-stop-preview-video"
                     >
                       <X className="s-ic s-ic-16" aria-hidden="true" />
-                    </IconButton>
+                    </StudioIconButton>
                   </VideoFrame>
                 ) : activeThumbnailUrl ? (
                   <VideoFrame
@@ -738,15 +749,15 @@ export function EjerciciosLibraryTab({
 
                 {/* Acciones del preview */}
                 <div className="flex items-center justify-end gap-1.5 border-t border-border pt-2">
-                  <Button
+                  <StudioButton
                     variant="ghost"
                     size="sm"
                     onClick={() => abrirVisor(activePreview)}
                     data-testid="btn-expand-modal-preview"
                   >
                     Ampliar visor
-                  </Button>
-                  <Button
+                  </StudioButton>
+                  <StudioButton
                     variant="outline"
                     size="sm"
                     onClick={() => handleOpenEdit(activePreview)}
@@ -754,7 +765,7 @@ export function EjerciciosLibraryTab({
                   >
                     <Pencil className="s-ic s-ic-16" aria-hidden="true" />
                     Editar
-                  </Button>
+                  </StudioButton>
                 </div>
               </Card>
             ) : (
@@ -887,15 +898,15 @@ export function EjerciciosLibraryTab({
             </DialogBody>
 
             <DialogFooter>
-              <Button
+              <StudioButton
                 type="button"
                 variant="secondary"
                 onClick={() => setDialogOpen(false)}
                 disabled={isSubmitting}
               >
                 Cancelar
-              </Button>
-              <Button
+              </StudioButton>
+              <StudioButton
                 type="submit"
                 onClick={() => handleSaveEjercicio()}
                 disabled={!nombre.trim()}
@@ -903,7 +914,7 @@ export function EjerciciosLibraryTab({
                 data-testid="btn-guardar-ejercicio"
               >
                 {isSubmitting ? "Guardando..." : "Guardar ejercicio"}
-              </Button>
+              </StudioButton>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -948,17 +959,17 @@ export function EjerciciosLibraryTab({
           </DialogBody>
 
           <DialogFooter>
-            <Button variant="secondary" onClick={() => handleDeleteDialogOpenChange(false)}>
+            <StudioButton variant="secondary" onClick={() => handleDeleteDialogOpenChange(false)}>
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               variant="destructive"
               disabled={deletingEnUsoCount > 0}
               onClick={handleConfirmarEliminar}
               data-testid="btn-confirmar-eliminar"
             >
               {deletingEnUsoCount > 0 ? "Eliminar bloqueado" : "Eliminar ejercicio"}
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1007,9 +1018,9 @@ export function EjerciciosLibraryTab({
           </DialogBody>
 
           <DialogFooter>
-            <Button variant="secondary" onClick={cerrarVisor}>
+            <StudioButton variant="secondary" onClick={cerrarVisor}>
               Cerrar
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

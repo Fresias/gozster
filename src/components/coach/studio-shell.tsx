@@ -11,6 +11,17 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ChatFab } from "@/components/coach/chat-fab";
+import {
+  StudioIconButton,
+  StudioRail,
+  StudioSearch,
+  StudioThemeToggle,
+  StudioToaster,
+  useVidrio,
+  type StudioRailGrupo,
+  type StudioSearchItem,
+  type StudioSearchLayer,
+} from "@/components/coach/glass";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -212,6 +223,9 @@ export function StudioShell({
 
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState(false);
+  // Vidrio (fase 2): el riel de íconos reemplaza a la barra lateral; «fijo» deja los nombres a la vista.
+  const vidrio = useVidrio();
+  const [rielFijo, setRielFijo] = React.useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = React.useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
 
@@ -268,6 +282,7 @@ export function StudioShell({
         if (saved !== null) {
           setIsSidebarCollapsed(saved === "true");
         }
+        setRielFijo(localStorage.getItem("gozster_coach_riel_fijo") === "true");
       } catch {}
     }
   }, []);
@@ -282,6 +297,13 @@ export function StudioShell({
       }
       return next;
     });
+  };
+
+  const fijarRiel = (fijo: boolean) => {
+    setRielFijo(fijo);
+    try {
+      localStorage.setItem("gozster_coach_riel_fijo", String(fijo));
+    } catch {}
   };
 
   React.useEffect(() => {
@@ -327,6 +349,12 @@ export function StudioShell({
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
+        // Con el vidrio prendido el campo es el del buscador en capas, que no expone una referencia.
+        if (!searchInputRef.current) {
+          const campo = document.querySelector<HTMLInputElement>(".s-cab--vidrio .s-cab__busca input");
+          campo?.focus();
+          campo?.select();
+        }
         setIsSearchOpen(true);
       }
       if (e.key === "Escape") {
@@ -352,7 +380,7 @@ export function StudioShell({
   };
 
   /** Inicio: con la ficha abierta en /studio se cierra en el lugar (sin ir al servidor y con la transición de salida). */
-  const irAInicio = (e: React.MouseEvent) => {
+  const irAInicio = (e: Pick<React.MouseEvent, "preventDefault">) => {
     if (fichaAbierta()) {
       e.preventDefault();
       cerrarFichaEnUrl();
@@ -360,7 +388,7 @@ export function StudioShell({
   };
 
   /** Alumnos: cierra la ficha si está abierta y lleva al directorio (expandido) de /studio. */
-  const irAAlumnos = (e: React.MouseEvent) => {
+  const irAAlumnos = (e: Pick<React.MouseEvent, "preventDefault">) => {
     const conFicha = fichaAbierta();
     if (conFicha) {
       e.preventDefault();
@@ -416,6 +444,146 @@ export function StudioShell({
   /** Tooltip de destino: solo en el riel, donde el texto no está a la vista (P04). */
   const conTooltip = esRiel;
 
+  /**
+   * Destino del riel de vidrio: sus ítems son botones (la palabra que aparece al señalarlos no convive
+   * con un enlace), así que navegan desde acá. `alClic` es el mismo manejador del enlace de siempre:
+   * si resuelve el clic en el lugar (cerrar la ficha, ir al directorio), no se navega.
+   */
+  const irDesdeRiel = (href: string, alClic?: (e: Pick<React.MouseEvent, "preventDefault">) => void) => () => {
+    let resuelto = false;
+    alClic?.({
+      preventDefault: () => {
+        resuelto = true;
+      },
+    });
+    if (!resuelto) router.push(href);
+  };
+
+  /** Buscador en capas (vidrio): alumnos por nombre o correo, y rutinas por nombre. */
+  const capasBusqueda: StudioSearchLayer[] = [
+    {
+      value: "alumnos",
+      label: "Alumnos",
+      icon: <Users aria-hidden="true" />,
+      items: alumnosList.map((a) => ({
+        value: a.id,
+        label: a.nombre_completo,
+        description: a.email || "Alumno",
+        keywords: a.email ? [a.email] : undefined,
+      })),
+    },
+    {
+      value: "rutinas",
+      label: "Rutinas",
+      icon: <Dumbbell aria-hidden="true" />,
+      items: Array.from(new Map((store.planes ?? []).map((plan) => [plan.nombre, plan])).values()).map((plan) => ({
+        value: plan.id,
+        label: plan.nombre,
+        description: "Rutina",
+      })),
+    },
+  ];
+  const alElegirResultado = (item: StudioSearchItem, capa: StudioSearchLayer) => {
+    if (capa.value === "rutinas") {
+      router.push("/studio/rutinas");
+      return;
+    }
+    const alumno = alumnosList.find((a) => a.id === item.value);
+    if (alumno) handleSelectAlumno(alumno);
+  };
+
+  const gruposRiel = (idAlumnoUrl: string | null): StudioRailGrupo[] => [
+    {
+      rotulo: "Alumnos",
+      destinos: [
+        {
+          id: "inicio",
+          etiqueta: "Inicio",
+          icono: <Home aria-hidden="true" />,
+          activo: isStudioActive && !idAlumnoUrl,
+          onSelect: irDesdeRiel("/studio", irAInicio),
+        },
+        {
+          id: "alumnos",
+          etiqueta: "Alumnos",
+          icono: <Users aria-hidden="true" />,
+          activo: isStudioActive && Boolean(idAlumnoUrl),
+          cuenta: alumnosList.length,
+          "aria-label": alumnosList.length > 0 ? `Alumnos, ${alumnosList.length}` : undefined,
+          onSelect: irDesdeRiel("/studio#alumnos-directory", irAAlumnos),
+        },
+        {
+          id: "rutinas",
+          etiqueta: "Rutinas",
+          icono: <Dumbbell aria-hidden="true" />,
+          activo: isRutinasActive,
+          onSelect: irDesdeRiel("/studio/rutinas"),
+          "data-testid": "sidebar-routine-builder-btn",
+        },
+      ],
+    },
+    {
+      rotulo: "Operación",
+      destinos: [
+        {
+          id: "agenda",
+          etiqueta: "Agenda",
+          icono: <Calendar aria-hidden="true" />,
+          activo: isAgendaActive,
+          onSelect: irDesdeRiel("/studio/agenda"),
+        },
+        {
+          id: "ranking",
+          etiqueta: "Ranking",
+          icono: <Trophy aria-hidden="true" />,
+          activo: isRankingActive,
+          onSelect: irDesdeRiel("/studio/ranking-funcional"),
+          "data-testid": "sidebar-ranking-link",
+        },
+      ],
+    },
+    {
+      rotulo: "Negocio",
+      destinos: [
+        {
+          id: "cobros",
+          etiqueta: "Cobros",
+          icono: <CreditCard aria-hidden="true" />,
+          activo: isCobrosActive,
+          cuenta: cuotasVencidasCount,
+          alerta: true,
+          "aria-label": cuotasVencidasCount > 0 ? `Cobros, ${cuotasVencidasCount} cuotas vencidas` : undefined,
+          onSelect: irDesdeRiel("/studio/cobros"),
+          "data-testid": "sidebar-cobros-link",
+        },
+        {
+          id: "metricas",
+          etiqueta: "Métricas",
+          icono: <BarChart3 aria-hidden="true" />,
+          activo: isDashboardActive,
+          onSelect: irDesdeRiel("/studio/dashboard"),
+          "data-testid": "sidebar-metricas-link",
+        },
+        {
+          id: "documentacion",
+          etiqueta: "Documentación",
+          icono: <FileText aria-hidden="true" />,
+          activo: isDocumentacionActive,
+          onSelect: irDesdeRiel("/studio/documentacion"),
+          "data-testid": "sidebar-documentacion-link",
+        },
+        {
+          id: "auditoria",
+          etiqueta: "Historial de cambios",
+          icono: <History aria-hidden="true" />,
+          activo: isAuditoriaActive,
+          onSelect: irDesdeRiel("/studio/auditoria"),
+          "data-testid": "sidebar-auditoria-link",
+        },
+      ],
+    },
+  ];
+
   const menuCuenta = (
     <DropdownMenuContent
       forceMount
@@ -460,7 +628,34 @@ export function StudioShell({
         isSidebarCollapsed ? "lg:grid-cols-[56px_1fr]" : "lg:grid-cols-[240px_1fr]"
       )}
       data-plegada={isSidebarCollapsed ? "true" : "false"}
+      data-riel={vidrio ? "vidrio" : undefined}
+      data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >
+      {/* Vidrio prendido: riel de íconos. Apagado: la barra lateral de siempre, que va como hijo. */}
+      <ConFichaUrl enStudio={vidrio && isStudioActive}>
+        {(idAlumnoUrl) => (
+      <StudioRail
+        grupos={vidrio ? gruposRiel(idAlumnoUrl) : []}
+        pie={[
+          {
+            id: "alumno",
+            etiqueta: "Vista del alumno",
+            icono: <Smartphone aria-hidden="true" />,
+            activo: Boolean(isAthleteActive),
+            onSelect: irDesdeRiel("/athlete"),
+          },
+        ]}
+        cuenta={{
+          iniciales: userInitials,
+          nombre: userName ?? "Entrenador",
+          detalle: userEmail || "coach@gozster.ar",
+          estado: isOnline ? "Sincronizado" : "Sin conexión · reintentando",
+          onCerrarSesion: () => void cerrarSesion(),
+        }}
+        fijo={rielFijo}
+        onFijoChange={fijarRiel}
+        puedeFijar={esEscritorioAncho}
+      >
       {/* K59 · Barra lateral (240 px desde 1 024, plegable a 56) y riel (56 px entre 768 y 1 023) */}
       <aside className="s-lado hidden md:flex flex-col">
         <div className="s-lado__marca">
@@ -820,12 +1015,18 @@ export function StudioShell({
           </div>
         </div>
       </aside>
+      </StudioRail>
+        )}
+      </ConFichaUrl>
 
       {/* Columna de contenido: encabezado + página */}
       <div className="s-main flex flex-col min-w-0">
         {/* Encabezado de escritorio (≥ 768): nombre de sección o migas (no es h1) · ⌘K · Mensajes · Tema */}
         <header
-          className="s-cab s-cab--escritorio sticky top-0 z-30 hidden md:flex h-14 items-center justify-between"
+          className={cn(
+            "s-cab s-cab--escritorio sticky top-0 z-30 hidden md:flex h-14 items-center justify-between",
+            vidrio && "s-cab--vidrio",
+          )}
           data-scroll={conScroll ? "true" : undefined}
         >
           <div className="s-cab__titulo">
@@ -850,7 +1051,15 @@ export function StudioShell({
           </div>
 
           <div className="s-cab__fin">
-            {/* Buscador ⌘K (K3 SearchInput + lista en línea de K28) */}
+            {/* Buscador ⌘K (K3 SearchInput + lista en línea de K28). Con vidrio: buscador en capas. */}
+            <StudioSearch
+              label="Buscar alumno o rutina"
+              placeholder="Buscar alumno o rutina…"
+              className="s-cab__busca"
+              empty="Sin resultados"
+              layers={vidrio ? capasBusqueda : []}
+              onAction={alElegirResultado}
+            >
             <div className="s-cab__busca relative">
               <SearchInput
                 ref={searchInputRef}
@@ -913,9 +1122,10 @@ export function StudioShell({
                 </div>
               )}
             </div>
+            </StudioSearch>
 
             {/* Mensajes (K2 contorno) */}
-            <IconButton
+            <StudioIconButton
               variant="outline"
               onClick={() => {
                 if (!isChatOpen) {
@@ -941,9 +1151,9 @@ export function StudioShell({
                   aria-hidden="true"
                 />
               )}
-            </IconButton>
+            </StudioIconButton>
 
-            <ThemeToggle />
+            <StudioThemeToggle />
           </div>
         </header>
 
@@ -1242,6 +1452,9 @@ export function StudioShell({
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}
+      {vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}
 
       {/* K0 i · Contenedor de capas con el ámbito, al final del armazón */}
       <div id="s-capas" className="theme-studio s-capas" data-v3="" data-motion="base" />

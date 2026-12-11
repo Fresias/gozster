@@ -4,12 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip, ChipButton } from "@/components/ui/chip";
-import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
-import { Segmented } from "@/components/ui/segmented";
 import {
   Table,
   TableBody,
@@ -21,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BarChart3, Check, ChevronLeft, ChevronRight, Info } from "@/components/ui/icons";
+import { StudioButton, StudioKpi, StudioTabs } from "@/components/coach/glass";
 import { type SankeyFlowData } from "./studio-sankey-modal";
 import { crearKpisNegocioVacios, type KpisNegocio, type KpisNegocioDatos } from "@/lib/kpis-negocio";
 
@@ -82,14 +80,14 @@ function AvisoErrorIngresos({ mensaje, onReintentar }: { mensaje: string; onRein
         <span>
           <strong>{mensaje}</strong> Los montos se muestran en cero hasta que la carga funcione.
         </span>
-        <Button
+        <StudioButton
           type="button"
           variant="outline"
           size="sm"
           onClick={() => (onReintentar ? onReintentar() : router.refresh())}
         >
           Reintentar
-        </Button>
+        </StudioButton>
       </div>
     </Alert>
   );
@@ -376,7 +374,7 @@ export function StudioSankeyView({
         description="Cuánto facturás, cuánto cobrás y cuánto está vencido, en un solo vistazo."
         actions={
           <>
-            <Segmented
+            <StudioTabs
               className="[@media(pointer:coarse)]:[&_[role=tab]]:min-h-11"
               data-testid="filter-periodo"
               aria-label="Período"
@@ -397,28 +395,29 @@ export function StudioSankeyView({
 
       {/* Franja Superior de Métricas Clave */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="sankey-metrics-strip">
-        <KpiCard
+        <StudioKpi
           label="Facturación Potencial"
           periodo="100% Contratos"
           value={money(totalFacturado)}
           valueTestId="sankey-kpi-facturado"
           subtitle={`Cobrado (${money(totalCobrado)}) + Por cobrar (${money(totalPorCobrar)}) + Vencido (${money(totalVencido)})`}
         />
-        <KpiCard
+        <StudioKpi
+          destacado
           label="Cobranza Efectiva"
           periodo={`${pctCobrado.toFixed(1)}% tasa cobro`}
           value={money(totalCobrado)}
           valueTestId="sankey-kpi-cobrado"
           subtitle="Ingreso cobrado en término (bancarizado y efectivo)"
         />
-        <KpiCard
+        <StudioKpi
           label="Por Cobrar / Deuda"
           periodo={`${pctPendiente.toFixed(1)}% pendiente`}
           value={money(totalPendiente)}
           valueTestId="sankey-kpi-pendiente"
           subtitle={`${morososCount} alumnos con cuota impaga o mora activa`}
         />
-        <KpiCard
+        <StudioKpi
           label="Mix Canales"
           periodo={`${pctPresencial}% Presencial`}
           value={

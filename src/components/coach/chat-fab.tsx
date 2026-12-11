@@ -5,7 +5,6 @@ import type { EstadoConversacion, Perfil } from "@/types/database.types";
 import { Alert } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -37,6 +36,7 @@ import {
   Timer,
   X,
 } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 
 export interface ChatFabProps {
   alumno: Perfil | null;
@@ -336,7 +336,7 @@ export function ChatFab({
       className="flex items-center gap-2 border-x-0 border-t-0 s-t-sec"
     >
       <span className="min-w-0 flex-1">{chatSyncError}</span>
-      <Button
+      <StudioButton
         type="button"
         variant="outline"
         size="sm"
@@ -344,7 +344,7 @@ export function ChatFab({
         onClick={() => void syncWithSupabase(currentAlumnoId || undefined)}
       >
         Reintentar
-      </Button>
+      </StudioButton>
     </Alert>
   ) : null;
 
@@ -525,7 +525,7 @@ export function ChatFab({
             <div className="flex flex-col gap-3 border-b border-border p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <Button
+                  <StudioButton
                     type="button"
                     variant="link"
                     size="sm"
@@ -535,7 +535,7 @@ export function ChatFab({
                   >
                     <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
                     Volver a chats
-                  </Button>
+                  </StudioButton>
                   <h2
                     id="chat-drawer-title"
                     className="s-t-title flex min-w-0 items-center gap-2 text-foreground"
@@ -567,7 +567,7 @@ export function ChatFab({
                         {conversation?.estado || "ABIERTA"}
                       </StatusBadge>
                     </div>
-                    <Button
+                    <StudioButton
                       type="button"
                       variant="link"
                       size="sm"
@@ -577,7 +577,7 @@ export function ChatFab({
                       data-testid="toggle-transfer-btn"
                     >
                       {isTransferOpen ? "Cerrar" : "Transferir"}
-                    </Button>
+                    </StudioButton>
                   </div>
 
                   {isTransferOpen && (
@@ -621,7 +621,7 @@ export function ChatFab({
                         />
                       </Field>
                       <div>
-                        <Button
+                        <StudioButton
                           type="button"
                           size="sm"
                           variant="default"
@@ -633,7 +633,7 @@ export function ChatFab({
                           {isTransferring
                             ? "Transfiriendo..."
                             : "Confirmar transferencia"}
-                        </Button>
+                        </StudioButton>
                       </div>
                       {transferSuccessMsg && (
                         <p
@@ -679,7 +679,7 @@ export function ChatFab({
               ) : (
                 <>
                   {conversation?.hayMasMensajes && (
-                    <Button
+                    <StudioButton
                       type="button"
                       variant="outline"
                       size="sm"
@@ -689,7 +689,7 @@ export function ChatFab({
                       data-testid="coach-chat-ver-anteriores"
                     >
                       {cargandoAnteriores ? "Cargando…" : "Ver anteriores"}
-                    </Button>
+                    </StudioButton>
                   )}
                   {chatMessages.map((msg) => (
                   <div key={msg.id} className="flex flex-col">
@@ -821,13 +821,13 @@ export function ChatFab({
                   className="min-w-0 flex-1"
                   data-testid="coach-chat-input"
                 />
-                <Button
+                <StudioButton
                   type="submit"
                   variant="default"
                   data-testid="coach-chat-send-btn"
                 >
                   Enviar
-                </Button>
+                </StudioButton>
               </div>
             </form>
           </div>

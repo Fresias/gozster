@@ -57,6 +57,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import {
   ETIQUETA_SENSACION,
   MAX_LARGO_NOTA_CLASE,
@@ -1106,7 +1107,7 @@ export function ClassAgenda({
           </div>
 
           {/* Segmented Día/Semana/Mes */}
-          <Segmented<VistaAgenda>
+          <StudioTabs<VistaAgenda>
             value={vista}
             onChange={setVista}
             aria-label="Vistas de agenda"
@@ -1118,7 +1119,7 @@ export function ClassAgenda({
           />
 
           {/* CTA Crear Clase */}
-          <Button
+          <StudioButton
             type="button"
             onClick={() => {
               setCrearFecha(dia);
@@ -1137,7 +1138,7 @@ export function ClassAgenda({
           >
             <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Nueva clase
-          </Button>
+          </StudioButton>
           {!isOnline && (
             <Chip variant="warning" icon={<CloudOff className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />}>
               Sin conexión · agenda guardada
@@ -1167,7 +1168,7 @@ export function ClassAgenda({
           <div className="flex items-start justify-between gap-3">
             <span>{errorVisible}</span>
             <div className="s-aviso__acciones flex shrink-0 items-center gap-2">
-              <Button
+              <StudioButton
                 variant="outline"
                 size="sm"
                 onClick={reintentarCarga}
@@ -1175,7 +1176,7 @@ export function ClassAgenda({
                 data-testid="agenda-error-reintentar"
               >
                 Reintentar
-              </Button>
+              </StudioButton>
               <IconButton size="sm" onClick={cerrarError} aria-label="Cerrar aviso">
                 <X className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
               </IconButton>
@@ -1610,7 +1611,7 @@ export function ClassAgenda({
                 title="No hay clases programadas para este día."
                 size="compact"
                 action={
-                  <Button
+                  <StudioButton
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -1629,7 +1630,7 @@ export function ClassAgenda({
                   >
                     <Plus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                     Crear clase el {dia}
-                  </Button>
+                  </StudioButton>
                 }
               />
             ) : null}
@@ -1850,20 +1851,20 @@ export function ClassAgenda({
           </div>
 
           <div className="s-dialogo__pie flex justify-end gap-2">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={() => createDialogRef.current?.close()}
             >
               Cancelar
-            </Button>
-            <Button type="submit" loading={creandoClase} data-testid="create-class-submit">
+            </StudioButton>
+            <StudioButton type="submit" loading={creandoClase} data-testid="create-class-submit">
               {creandoClase
                 ? "Guardando..."
                 : crearRecurrencia === "SEMANAL"
                   ? "Crear clases"
                   : "Guardar clase"}
-            </Button>
+            </StudioButton>
           </div>
         </form>
       </dialog>
@@ -1933,30 +1934,30 @@ export function ClassAgenda({
         </div>
 
         <div className="s-dialogo__pie flex justify-end gap-2">
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             onClick={() => enrollDialogRef.current?.close()}
           >
             Cancelar
-          </Button>
+          </StudioButton>
           {requiereConfirmacion ? (
-            <Button
+            <StudioButton
               type="button"
               variant="destructive"
               onClick={() => void handleVerificarAnotar(true)}
               data-testid="confirm-enroll-student-btn"
             >
               Forzar anotación
-            </Button>
+            </StudioButton>
           ) : (
-            <Button
+            <StudioButton
               type="button"
               onClick={() => void handleVerificarAnotar(false)}
               data-testid="confirm-enroll-student-btn"
             >
               Confirmar
-            </Button>
+            </StudioButton>
           )}
         </div>
       </dialog>
@@ -2066,7 +2067,7 @@ export function ClassAgenda({
                             · enviá el aviso individual o copialo.
                           </p>
                         </div>
-                        <Button
+                        <StudioButton
                           type="button"
                           variant="outline"
                           size="sm"
@@ -2080,7 +2081,7 @@ export function ClassAgenda({
                             <Copy className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
                           )}
                           {avisoCopiado ? "¡Aviso copiado!" : "Copiar aviso"}
-                        </Button>
+                        </StudioButton>
                       </div>
 
                       <p
@@ -2207,7 +2208,7 @@ export function ClassAgenda({
           </DialogBody>
 
           <DialogFooter>
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={() => {
@@ -2216,8 +2217,8 @@ export function ClassAgenda({
               }}
             >
               Volver
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               variant="destructive"
               disabled={inscriptosClase.length > 0 && motivo.trim().length < MOTIVO_MINIMO}
@@ -2225,7 +2226,7 @@ export function ClassAgenda({
               data-testid="confirm-cancel-class-btn"
             >
               {inscriptosClase.length === 0 ? "Confirmar eliminación" : "Confirmar cancelación"}
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -2346,17 +2347,17 @@ export function ClassAgenda({
             </DialogBody>
 
             <DialogFooter>
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 onClick={() => setEditDialogAbierto(false)}
                 data-testid="edit-class-cancel-btn"
               >
                 Cancelar
-              </Button>
-              <Button type="submit" loading={guardandoEdicion} data-testid="edit-class-submit">
+              </StudioButton>
+              <StudioButton type="submit" loading={guardandoEdicion} data-testid="edit-class-submit">
                 {guardandoEdicion ? "Guardando..." : "Listo · Guardar cambios"}
-              </Button>
+              </StudioButton>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -2438,7 +2439,7 @@ function renderDetalleClase(
 
       {seleccionada.estado === "PROGRAMADA" && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button
+          <StudioButton
             variant="default"
             onClick={abrirAnotarAlumno}
             disabled={cupoLleno}
@@ -2447,20 +2448,20 @@ function renderDetalleClase(
           >
             <UserPlus className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Anotar alumno
-          </Button>
+          </StudioButton>
           {cupoLleno && (
             <span id="class-full-badge-hint" className="sr-only">
               Cupo lleno: no se admiten nuevas inscripciones
             </span>
           )}
-          <Button
+          <StudioButton
             variant="outline"
             onClick={() => abrirDialogoEditar?.(seleccionada)}
             data-testid="edit-class-dialog-btn"
           >
             <Pencil className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Editar clase
-          </Button>
+          </StudioButton>
           <Link
             href={`/studio/ranking-funcional?claseId=${seleccionada.id}`}
             data-testid="class-ranking-btn"
@@ -2514,7 +2515,7 @@ function renderDetalleClase(
             Clase cancelada
             {seleccionada.motivo_cancelacion ? `: ${seleccionada.motivo_cancelacion}` : "."}
           </Alert>
-          <Button
+          <StudioButton
             type="button"
             variant="default"
             onClick={() => void onReactivarClase?.(seleccionada.id)}
@@ -2522,7 +2523,7 @@ function renderDetalleClase(
           >
             <RotateCcw className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
             Des-cancelar clase
-          </Button>
+          </StudioButton>
         </div>
       )}
 
@@ -2544,7 +2545,7 @@ function renderDetalleClase(
             />
           </Field>
           <div className="flex justify-end">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               size="sm"
@@ -2554,7 +2555,7 @@ function renderDetalleClase(
               data-testid="save-class-note-btn"
             >
               {extras?.guardandoNota ? "Guardando..." : "Guardar nota"}
-            </Button>
+            </StudioButton>
           </div>
         </div>
       )}
@@ -2679,14 +2680,14 @@ function renderDetalleClase(
       </div>
 
       {seleccionada.estado === "PROGRAMADA" && (
-        <Button
+        <StudioButton
           variant="destructive-soft"
           size="sm"
           onClick={abrirDialogoCancelar}
           data-testid="cancel-class-dialog-btn"
         >
           Cancelar clase
-        </Button>
+        </StudioButton>
       )}
     </Card>
   );

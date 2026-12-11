@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DescriptionItem, DescriptionList } from "@/components/ui/description-list";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -9,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { Timeline, TimelineItem } from "@/components/ui/timeline";
 import { Alert } from "@/components/ui/alert";
+import { StudioButton } from "@/components/coach/glass";
 import {
   ACCIONES_AUDITADAS,
   ENTIDADES_AUDITADAS,
@@ -80,7 +80,7 @@ export function AuditoriaCambiosPanel({
           </Field>
         </div>
         <div className="s-barra__fin">
-          <Button type="submit">Filtrar</Button>
+          <StudioButton type="submit">Filtrar</StudioButton>
           {hayFiltro && (
             <a href="?" className="s-btn s-btn--fantasma">
               Limpiar

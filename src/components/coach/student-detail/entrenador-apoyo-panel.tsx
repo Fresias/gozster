@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DollarSign } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import {
   filtrarCandidatosEntrenadorApoyo,
   type CoachCandidato,
@@ -213,7 +213,7 @@ export function EntrenadorApoyoPanel({
             </div>
 
             {puedeGestionar && (
-              <Button
+              <StudioButton
                 type="button"
                 variant="destructive-soft"
                 size="sm"
@@ -222,7 +222,7 @@ export function EntrenadorApoyoPanel({
                 data-testid="btn-quitar-entrenador-apoyo"
               >
                 {isSaving ? "Guardando…" : "Dar de baja apoyo"}
-              </Button>
+              </StudioButton>
             )}
           </div>
 
@@ -236,7 +236,7 @@ export function EntrenadorApoyoPanel({
                   Permite ver y gestionar dinero, membresías, cobros y pagos de este alumno.
                 </p>
               </div>
-              <Button
+              <StudioButton
                 type="button"
                 variant={accesoFinanciero ? "default" : "secondary"}
                 size="sm"
@@ -248,7 +248,7 @@ export function EntrenadorApoyoPanel({
                 data-testid="toggle-acceso-financiero-apoyo"
               >
                 {accesoFinanciero ? "$ Activo · Revocar" : "Habilitar acceso ($)"}
-              </Button>
+              </StudioButton>
             </div>
           ) : esViewerApoyo ? (
             <p
@@ -282,7 +282,7 @@ export function EntrenadorApoyoPanel({
                 )}
               </Select>
             </Field>
-            <Button
+            <StudioButton
               variant="secondary"
               onClick={handleAsignar}
               disabled={isSaving || !selectedCoachId || candidatos.length === 0}
@@ -290,7 +290,7 @@ export function EntrenadorApoyoPanel({
               className="shrink-0"
             >
               {isSaving ? "Asignando…" : "Asignar apoyo"}
-            </Button>
+            </StudioButton>
           </div>
           <p className="s-t-sec text-subtle-foreground">
             Se guarda con acceso financiero ($) desactivado por defecto y queda activo hasta darlo de baja manualmente.
@@ -352,22 +352,22 @@ export function EntrenadorApoyoPanel({
             </Alert>
           </DialogBody>
           <DialogFooter>
-            <Button
+            <StudioButton
               variant="secondary"
               onClick={cerrarConfirmacionFinanciera}
               disabled={isSaving}
               data-testid="btn-cancelar-acceso-financiero"
             >
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               variant="default"
               onClick={handleConfirmarAccesoFinanciero}
               disabled={isSaving}
               data-testid="btn-confirmar-acceso-financiero"
             >
               {isSaving ? "Habilitando…" : "Confirmar acceso ($)"}
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
