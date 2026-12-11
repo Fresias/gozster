@@ -93,7 +93,12 @@ import {
   StudioTabs,
 } from "@/components/coach/glass";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import {
+  claveKpisNegocio,
+  faltaParaVencerKpis,
+  useKpisNegocioCache,
+  vigilarCambiosDeKpis,
+} from "@/store/use-kpis-negocio-cache";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
@@ -610,9 +615,18 @@ export function CoachStudioView({
     }
   }, [tipoPeriodo, activeRole, isLiveInicio, claveKpis, guardarKpis]);
 
+  // Igual que las molestias: con KPIs recién leídos para esta clave no se piden al montar, sino al
+  // vencer la frescura. Un cobro o un alta/baja en los stores los da por viejos antes.
   React.useEffect(() => {
-    actualizarKpis();
-  }, [actualizarKpis]);
+    vigilarCambiosDeKpis();
+    const espera = isLiveInicio ? faltaParaVencerKpis(claveKpis) : 0;
+    if (espera <= 0) {
+      void actualizarKpis();
+      return;
+    }
+    const timer = setTimeout(() => void actualizarKpis(), espera);
+    return () => clearTimeout(timer);
+  }, [actualizarKpis, isLiveInicio, claveKpis]);
 
   // Estados para Modales de Quick Swap y WhatsApp
   const [quickSwapData, setQuickSwapData] = React.useState<{

@@ -3,6 +3,8 @@ import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
 
 // GOZS-1389: con la respuesta de KPIs demorada, Inicio nunca pinta «$0»/«$ 0»: la primera vez muestra un
 // hueco y, al volver desde Agenda, el último valor conocido ($800.000 del fixture) desde el primer frame.
+// Con la frescura de KPIs, el refresco al volver no sale en el momento sino al cumplirse los 30 s: el test
+// adelanta el reloj de la página hasta ahí y comprueba lo mismo de siempre con ese refresco retenido.
 
 const CERO_PESOS = /\$\s?0(?![\d.,])/;
 
@@ -25,6 +27,7 @@ async function retenerKpis(page: Page) {
 test.describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
   test("Inicio → Agenda → Inicio con KPIs demorados: nunca aparece «$ 0»", async ({ page }) => {
     await prepararStudio(page, "light");
+    await page.clock.install();
     const kpis = await retenerKpis(page);
     await abrirStudio(page, "/studio");
 
@@ -49,6 +52,9 @@ test.describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
     await nav.getByRole("link", { name: "Inicio", exact: true }).click();
 
     await expect(page.getByTestId("kpi-ingresos-total")).toHaveText("$800.000");
+    // Recién leídos, no se vuelven a pedir al volver; se revalidan al vencer la frescura.
+    expect(kpis.pedidos()).toBe(pedidosAntes);
+    await page.clock.fastForward(30_000);
     await expect.poll(kpis.pedidos).toBeGreaterThan(pedidosAntes);
     // El refresco sigue retenido: el valor no se cayó a 0 ni a hueco mientras tanto.
     await expect(cobrado.getByTestId("kpi-cargando")).toHaveCount(0);

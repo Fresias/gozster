@@ -63,7 +63,8 @@ import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
 import { metricasRetencionCache, RETENCION_FRESCURA_MS } from "@/lib/metricas-retencion-cache";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import { useCobrosStore } from "@/store/use-cobros-store";
+import { invalidarKpisNegocio, KPIS_FRESCURA_MS, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
 (globalThis as any).React = React;
@@ -146,6 +147,7 @@ beforeEach(() => {
   };
   molestiasActivasCache.vaciar();
   metricasRetencionCache.vaciar();
+  invalidarKpisNegocio();
   useKpisNegocioCache.setState({ porClave: {} });
   useCoachStudioStore.setState({ isLiveDatabase: false });
   useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
@@ -196,7 +198,7 @@ describe("Carga de Studio · caché con frescura", () => {
 });
 
 describe("Carga de Studio · volver a Inicio", () => {
-  it("GIVEN Inicio ya leído WHEN el coach vuelve antes de 30 s THEN no repite la lectura de molestias y las ve desde el primer dibujo; los KPIs se revalidan como siempre", async () => {
+  it("GIVEN Inicio ya leído WHEN el coach vuelve antes de 30 s THEN no repite pedidos y ve la molestia desde el primer dibujo", async () => {
     const primera = await abrirInicio();
     expect(dolor()).toBe(1);
     expect(kpis()).toBe(1);
@@ -210,7 +212,7 @@ describe("Carga de Studio · volver a Inicio", () => {
     await vaciarMicrotareas();
 
     expect(dolor()).toBe(1);
-    expect(kpis()).toBe(2);
+    expect(kpis()).toBe(1);
     segunda.unmount();
   });
 
@@ -223,10 +225,10 @@ describe("Carga de Studio · volver a Inicio", () => {
     vista.unmount();
   });
 
-  it("GIVEN Inicio ya leído WHEN el coach vuelve pasados 30 s THEN vuelve a pedir las molestias", async () => {
+  it("GIVEN Inicio ya leído WHEN el coach vuelve pasados 30 s THEN vuelve a pedir las dos cosas", async () => {
     (await abrirInicio()).unmount();
 
-    vi.setSystemTime(T0 + MOLESTIAS_FRESCURA_MS);
+    vi.setSystemTime(T0 + Math.max(MOLESTIAS_FRESCURA_MS, KPIS_FRESCURA_MS));
     const segunda = await abrirInicio();
 
     expect(dolor()).toBe(2);
@@ -234,16 +236,16 @@ describe("Carga de Studio · volver a Inicio", () => {
     segunda.unmount();
   });
 
-  it("GIVEN el coach volvió a los 10 s y se queda en Inicio WHEN se cumplen los 30 s THEN las molestias se actualizan solas, una vez", async () => {
+  it("GIVEN el coach volvió a los 10 s y se queda en Inicio WHEN se cumplen los 30 s THEN se actualiza solo, una vez", async () => {
     (await abrirInicio()).unmount();
     vi.setSystemTime(T0 + 10_000);
     const segunda = await abrirInicio();
     expect(dolor()).toBe(1);
-    expect(kpis()).toBe(2);
+    expect(kpis()).toBe(1);
 
     await vi.advanceTimersByTimeAsync(19_000);
     expect(dolor()).toBe(1);
-    expect(kpis()).toBe(2);
+    expect(kpis()).toBe(1);
 
     await vi.advanceTimersByTimeAsync(1_100);
     await vaciarMicrotareas();
@@ -266,7 +268,7 @@ describe("Carga de Studio · volver a Inicio", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     await vaciarMicrotareas();
     expect(dolor()).toBe(1);
-    expect(kpis()).toBe(2);
+    expect(kpis()).toBe(1);
   });
 
   it("GIVEN cambió el estado de una molestia WHEN el coach vuelve antes de 30 s THEN las molestias se piden de nuevo", async () => {
@@ -283,7 +285,7 @@ describe("Carga de Studio · volver a Inicio", () => {
     await vaciarMicrotareas();
 
     expect(dolor()).toBe(2);
-    expect(kpis()).toBe(2);
+    expect(kpis()).toBe(1);
     segunda.unmount();
   });
 
@@ -299,6 +301,29 @@ describe("Carga de Studio · volver a Inicio", () => {
     vi.setSystemTime(T0 + 5_000);
     const segunda = await abrirInicio();
     expect(dolor()).toBe(1);
+    segunda.unmount();
+  });
+
+  it("GIVEN se registró un cobro en el store WHEN el coach vuelve antes de 30 s THEN los KPIs se piden de nuevo y las molestias no", async () => {
+    (await abrirInicio()).unmount();
+
+    useCobrosStore.setState({ cobros: [...useCobrosStore.getState().cobros] });
+
+    vi.setSystemTime(T0 + 5_000);
+    const segunda = await abrirInicio();
+    expect(kpis()).toBe(2);
+    expect(dolor()).toBe(1);
+    segunda.unmount();
+  });
+
+  it("GIVEN cambió la lista de alumnos del store WHEN el coach vuelve antes de 30 s THEN los KPIs se piden de nuevo", async () => {
+    (await abrirInicio()).unmount();
+
+    useCoachStudioStore.setState({ alumnos: [...useCoachStudioStore.getState().alumnos] });
+
+    vi.setSystemTime(T0 + 5_000);
+    const segunda = await abrirInicio();
+    expect(kpis()).toBe(2);
     segunda.unmount();
   });
 

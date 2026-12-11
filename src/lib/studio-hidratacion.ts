@@ -17,6 +17,13 @@ import { useCobrosStore } from "@/store/use-cobros-store";
  */
 let ultimoHidratado: LiveSupabaseDataset | null = null;
 
+let volcando = false;
+/**
+ * true mientras `hidratarStudioUnaVez` escribe en los stores. Quien vigila los stores para saber si
+ * el entrenador cambió algo lo consulta: volcar la foto del layout no es un cambio suyo.
+ */
+export const volcandoDatasetStudio = (): boolean => volcando;
+
 /**
  * Lo que el dataset trae y el store de Studio no guarda (plantillas compartidas, staff, identidad,
  * errores): la Biblioteca lo lee y lo cambia acá, así sobrevive al cambio de sección.
@@ -37,7 +44,12 @@ export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefin
 export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
   if (datasetYaHidratado(dataset)) return false;
   ultimoHidratado = dataset;
-  volcarDataset(dataset);
+  volcando = true;
+  try {
+    volcarDataset(dataset);
+  } finally {
+    volcando = false;
+  }
   // GOZS-1276: el SSR no trae días/ejercicios; se piden una vez, después del primer render.
   if (dataset.arbolRutinasPendiente) {
     void useCoachStudioStore.getState().cargarArbolRutinas();
