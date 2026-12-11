@@ -51,8 +51,8 @@ const SEED = `
     ('${OTRO_COACH}','c2@t','Otro coach','ENTRENADOR',NULL),
     ('${ALUMNO_A}','a@t','Alumno A','ALUMNO','${COACH}'),
     ('${ALUMNO_B}','b@t','Alumno B','ALUMNO','${OTRO_COACH}');
-  INSERT INTO public.ejercicios (id, nombre) VALUES
-    ('00000000-0000-0000-0000-0000000e0001','Sentadilla'),('${EJERCICIO_2}','Prensa');
+  INSERT INTO public.ejercicios (id, nombre, creado_por) VALUES
+    ('00000000-0000-0000-0000-0000000e0001','Sentadilla','${COACH}'),('${EJERCICIO_2}','Prensa','${COACH}');
   INSERT INTO public.planes_entrenamiento (id, nombre, alumno_id, profesor_id)
     VALUES ('00000000-0000-0000-0000-0000000f0001','Plan A','${ALUMNO_A}','${COACH}');
   INSERT INTO public.dias_rutina (id, plan_id, nombre, orden)

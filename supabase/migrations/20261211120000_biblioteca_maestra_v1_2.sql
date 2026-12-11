@@ -3,8 +3,8 @@
 -- ============================================================================
 -- Estrategia: fusión sin borrar ejercicios ni series (PROD-safe e idempotente).
 -- Fuentes versionadas en:
---   - supabase/seed_data/Enciclopedia_Ejercicios_GOZS_BASE_MAESTRA_v1.2_saneada.json
---   - supabase/seed_data/mapeo-biblioteca-v2-final.csv
+--   - supabase/seed_data/Enciclopedia_Ejercicios_GOZS_BASE_MAESTRA_v1.2_saneada_v2.json
+--   - supabase/seed_data/mapeo-biblioteca-v2-final-definitivo.csv
 --
 -- Reglas clave:
 --   1. Agrega columnas v1.2 + archivado + codigo UNIQUE nullable a public.ejercicios.
@@ -1211,7 +1211,7 @@ BEGIN
     );
 
   IF v_faltantes IS NOT NULL THEN
-    RAISE EXCEPTION 'Migración GOZS v1.2 abortada: existen ejercicios de catálogo (creado_por IS NULL) sin mapeo en mapeo-biblioteca-v2-final.csv: %', v_faltantes
+    RAISE EXCEPTION 'Migración GOZS v1.2 abortada: existen ejercicios de catálogo (creado_por IS NULL) sin mapeo en mapeo-biblioteca-v2-final-definitivo.csv: %', v_faltantes
       USING ERRCODE = 'P0001';
   END IF;
 END $$;

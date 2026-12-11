@@ -488,7 +488,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       );
 
       const html = container.innerHTML;
-      expect(html).toContain("Buscar por nombre o músculo...");
+      expect(html).toContain("Buscar por nombre, alias o código...");
       expect(html).toContain("Todos");
       expect(html).toContain('data-testid="btn-editar-ejercicio-ej-bench"');
       expect(html).toContain('data-testid="btn-eliminar-ejercicio-ej-bench"');

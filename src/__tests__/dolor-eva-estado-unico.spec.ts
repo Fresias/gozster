@@ -69,8 +69,8 @@ const SEED = `
     ('${ALUMNO_OTRO}', 'alumno2@test.local', 'Alumno Ajeno', 'ALUMNO', '${COACH_OTRO}', 'ACTIVA');
 
 
-  INSERT INTO public.ejercicios (id, nombre, musculos_principales) VALUES
-    ('${EJERCICIO_1}', 'Sentadilla Trasera con Barra', ARRAY['PIERNAS'])
+  INSERT INTO public.ejercicios (id, nombre, musculos_principales, creado_por) VALUES
+    ('${EJERCICIO_1}', 'Sentadilla Trasera con Barra', ARRAY['PIERNAS'], '${COACH}')
   ON CONFLICT (id) DO NOTHING;
 `;
 
