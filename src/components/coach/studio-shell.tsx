@@ -9,7 +9,11 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
-import { pedirEnLaIntencion } from "@/lib/intencion-studio";
+import {
+  cancelarIntencionPendiente,
+  pedirEnLaIntencion,
+  programarIntencionHover,
+} from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ChatFab } from "@/components/coach/chat-fab";
@@ -462,12 +466,38 @@ export function StudioShell({
   /**
    * Pedir en la intención: al señalar, enfocar o presionar un destino se precarga su ruta y, en
    * Agenda, arranca la lectura de la grilla (`pedirEnLaIntencion` decide qué destinos lo admiten).
+   * En hover sobre Agenda se aplica un micro-delay (~80 ms) cancelable en `pointerleave`/`pointerout`;
+   * en `focus` y `pointerdown` se dispara a 0 ms.
    * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
    */
-  const adelantar = (href: string) => () => pedirEnLaIntencion(href, pathname, router);
+  React.useEffect(() => () => cancelarIntencionPendiente(), []);
+  const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
+    if (e?.type === "pointerenter" || e?.type === "pointerover") {
+      programarIntencionHover(href, pathname, router);
+      return;
+    }
+    cancelarIntencionPendiente(href);
+    pedirEnLaIntencion(href, pathname, router);
+  };
   const adelantarDesdeEnlace = (e: React.SyntheticEvent) => {
     const enlace = e.target instanceof Element ? e.target.closest("a[href]") : null;
-    if (enlace) pedirEnLaIntencion(enlace.getAttribute("href"), pathname, router);
+    if (!enlace) {
+      if (e.type === "pointerover" || e.type === "pointerenter") cancelarIntencionPendiente();
+      return;
+    }
+    const href = enlace.getAttribute("href");
+    if (e.type === "pointerover" || e.type === "pointerenter") {
+      programarIntencionHover(href, pathname, router);
+      return;
+    }
+    cancelarIntencionPendiente(href);
+    pedirEnLaIntencion(href, pathname, router);
+  };
+  const cancelarIntencionDesdeEnlace = (e: React.PointerEvent) => {
+    const enlace = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (!enlace) return;
+    if (e.relatedTarget instanceof Node && enlace.contains(e.relatedTarget)) return;
+    cancelarIntencionPendiente(enlace.getAttribute("href"));
   };
 
   /** Buscador en capas (vidrio): alumnos por nombre o correo, y rutinas por nombre. */
@@ -545,6 +575,7 @@ export function StudioShell({
           activo: isAgendaActive,
           onSelect: irDesdeRiel("/studio/agenda"),
           onIntencion: adelantar("/studio/agenda"),
+          onCancelarIntencion: () => cancelarIntencionPendiente("/studio/agenda"),
         },
         {
           id: "ranking",
@@ -643,6 +674,7 @@ export function StudioShell({
       )}
       data-plegada={isSidebarCollapsed ? "true" : "false"}
       onPointerOver={adelantarDesdeEnlace}
+      onPointerOut={cancelarIntencionDesdeEnlace}
       onFocus={adelantarDesdeEnlace}
       onPointerDown={adelantarDesdeEnlace}
       data-riel={vidrio ? "vidrio" : undefined}
@@ -678,6 +710,7 @@ export function StudioShell({
         <div className="s-lado__marca">
           <Link
             href="/"
+            prefetch={false}
             className="flex items-center gap-3 min-w-0"
             title="GOZSter Coach Studio"
           >
@@ -824,6 +857,7 @@ export function StudioShell({
                 <Link
                   href="/studio/agenda"
                   prefetch={false}
+                  onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
                   aria-label="Agenda"
                   aria-current={isAgendaActive ? "page" : undefined}
                   className={navClase}
@@ -926,6 +960,7 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/documentacion"
+                  prefetch={false}
                   data-testid="sidebar-documentacion-link"
                   aria-label="Documentación"
                   aria-current={isDocumentacionActive ? "page" : undefined}
@@ -972,6 +1007,7 @@ export function StudioShell({
             <TooltipTrigger asChild>
               <Link
                 href="/athlete"
+                prefetch={false}
                 aria-label="Vista del alumno"
                 aria-current={isAthleteActive ? "page" : undefined}
                 className={navClase}
@@ -1311,6 +1347,7 @@ export function StudioShell({
           <Link
             href="/studio/agenda"
             prefetch={false}
+            onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
             aria-current={isAgendaActive ? "page" : undefined}
             className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Agenda"
@@ -1407,6 +1444,7 @@ export function StudioShell({
               </Link>
               <Link
                 href="/studio/documentacion"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
                 aria-current={isDocumentacionActive ? "page" : undefined}
                 className="s-nav"
@@ -1441,6 +1479,7 @@ export function StudioShell({
               </Button>
               <Link
                 href="/athlete"
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="s-btn s-btn--contorno s-btn--lg s-btn--bloque"
               >

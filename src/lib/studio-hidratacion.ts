@@ -1,6 +1,13 @@
 import { create } from "zustand";
-import { guardarCatalogo, leerCatalogoGuardado } from "@/lib/catalogo-ejercicios-cache";
+import {
+  guardarCatalogo,
+  leerCatalogoGuardado,
+  obtenerGeneracionCatalogo,
+  sincronizarUsuarioCatalogo,
+  vigilarSesionCatalogo,
+} from "@/lib/catalogo-ejercicios-cache";
 import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
+import { supabase } from "@/lib/supabase/client";
 import {
   fetchCatalogoEjercicios,
   fetchVersionCatalogoEjercicios,
@@ -89,7 +96,11 @@ export function cargarCatalogoEjercicios(opciones?: { forzar?: boolean }): Promi
   }
   catalogoEnCurso = (async () => {
     const userId = await resolverUsuarioSesionLocal().catch(() => null);
+    await sincronizarUsuarioCatalogo(userId);
+    vigilarSesionCatalogo(supabase);
+    const generacion = obtenerGeneracionCatalogo();
     const guardado = forzar ? null : await leerCatalogoGuardado(userId);
+    if (obtenerGeneracionCatalogo() !== generacion) return;
     if (guardado && useCoachStudioStore.getState().ejercicios.length === 0) {
       useCoachStudioStore.setState({ ejercicios: guardado.ejercicios });
       asentarCatalogo(null);
@@ -99,10 +110,16 @@ export function cargarCatalogoEjercicios(opciones?: { forzar?: boolean }): Promi
     const versionPromise = fetchVersionCatalogoEjercicios();
     if (guardado) {
       const version = await versionPromise;
+      if (obtenerGeneracionCatalogo() !== generacion) return;
       // Sin respuesta (sin señal) se sigue con la copia; con la misma versión no hay nada que bajar.
-      if (version === null || version === guardado.version) return;
+      // Se asienta antes de retornar por si el dataset SSR llegó en paralelo antes que `versionPromise`.
+      if (version === null || version === guardado.version) {
+        asentarCatalogo(null);
+        return;
+      }
     }
     const [version, { ejercicios, error }] = await Promise.all([versionPromise, fetchCatalogoEjercicios()]);
+    if (obtenerGeneracionCatalogo() !== generacion) return;
     if (error) {
       // Si ya hay un catálogo a la vista se conserva: un reintento fallido no lo vacía.
       asentarCatalogo(useCoachStudioStore.getState().ejercicios.length > 0 ? null : error);

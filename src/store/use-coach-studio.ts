@@ -348,14 +348,18 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     loadLiveSupabaseData: async () => {
       set({ isLoading: true });
-      const dataset = await fetchLiveDatasetFromSupabase();
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
       if (dataset) {
+        const ejerciciosPrevios = get().ejercicios;
         set({
           alumnos: dataset.alumnos,
           planes: dataset.planes,
           dias: dataset.dias,
           ejerciciosEnRutina: dataset.ejerciciosEnRutina,
-          ejercicios: dataset.ejercicios,
+          ejercicios:
+            dataset.catalogoPendiente || (dataset.ejercicios.length === 0 && ejerciciosPrevios.length > 0)
+              ? ejerciciosPrevios
+              : dataset.ejercicios,
           contrataciones: dataset.contrataciones ?? [],
           estadosAlumno: dataset.estadosAlumno,
           alumnoActividades: dataset.alumnoActividades ?? [],

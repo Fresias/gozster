@@ -298,7 +298,7 @@ export function CoachDashboardView({
         title={<>Métricas &amp; Retención</>}
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
         actions={
-          <Link href="/studio" className="s-btn s-btn--contorno">
+          <Link href="/studio" prefetch={false} className="s-btn s-btn--contorno">
             <Users className="s-ic s-ic-16" aria-hidden="true" />
             Ver Directorio de Atletas
           </Link>

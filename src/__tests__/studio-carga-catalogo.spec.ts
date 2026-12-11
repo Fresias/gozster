@@ -15,6 +15,9 @@ const red = vi.hoisted(() => {
     version: { count: 2 as number | null, updated_at: "2026-12-11T15:00:00+00:00" },
     falla: { version: false, catalogo: false },
     userId: "00000000-0000-4000-8000-00000000c0ac" as string | null,
+    pausaVersion: null as Promise<void> | null,
+    pausaCatalogo: null as Promise<void> | null,
+    authListeners: [] as Array<(event: string, session: { user?: { id?: string } | null } | null) => void>,
   };
   const builder = (tabla: string) => {
     let esVersion = false;
@@ -32,17 +35,26 @@ const red = vi.hoisted(() => {
           if (prop === "then") {
             return (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
               registrar();
-              let respuesta: unknown = { data: [], error: null };
-              if (tabla === "ejercicios" && esVersion) {
-                respuesta = estado.falla.version
-                  ? { data: null, count: null, error: { message: "sin señal" } }
-                  : { data: [{ updated_at: estado.version.updated_at }], count: estado.version.count, error: null };
-              } else if (tabla === "ejercicios") {
-                respuesta = estado.falla.catalogo
-                  ? { data: null, error: { message: "sin señal" } }
-                  : { data: estado.catalogo, error: null };
-              }
-              return Promise.resolve(respuesta).then(res, rej);
+              const pausa =
+                tabla === "ejercicios" && esVersion
+                  ? estado.pausaVersion
+                  : tabla === "ejercicios"
+                    ? estado.pausaCatalogo
+                    : null;
+              const resolver = () => {
+                if (tabla === "ejercicios" && esVersion) {
+                  return estado.falla.version
+                    ? { data: null, count: null, error: { message: "sin señal" } }
+                    : { data: [{ updated_at: estado.version.updated_at }], count: estado.version.count, error: null };
+                }
+                if (tabla === "ejercicios") {
+                  return estado.falla.catalogo
+                    ? { data: null, error: { message: "sin señal" } }
+                    : { data: estado.catalogo, error: null };
+                }
+                return { data: [], error: null };
+              };
+              return Promise.resolve(pausa).then(resolver).then(res, rej);
             };
           }
           return (...args: unknown[]) => {
@@ -60,6 +72,10 @@ const red = vi.hoisted(() => {
     auth: {
       getSession: async () => ({ data: { session: estado.userId ? { user: { id: estado.userId } } : null } }),
       getUser: async () => ({ data: { user: estado.userId ? { id: estado.userId } : null }, error: null }),
+      onAuthStateChange: (cb: (event: string, session: { user?: { id?: string } | null } | null) => void) => {
+        estado.authListeners.push(cb);
+        return { data: { subscription: { unsubscribe: () => {} } } };
+      },
     },
     channel: () => {
       const ch: any = { on: () => ch, subscribe: () => ch };
@@ -73,7 +89,14 @@ const red = vi.hoisted(() => {
 vi.mock("@/lib/supabase/client", () => ({ supabase: red.cliente, createClient: () => red.cliente }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => red.cliente }));
 
-import { guardarCatalogo, leerCatalogoGuardado } from "@/lib/catalogo-ejercicios-cache";
+import {
+  NOMBRE_CACHE_CATALOGO,
+  guardarCatalogo,
+  leerCatalogoGuardado,
+  olvidarVigiliaCatalogo,
+  sincronizarUsuarioCatalogo,
+  vigilarSesionCatalogo,
+} from "@/lib/catalogo-ejercicios-cache";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import {
   fetchCatalogoEjercicios,
@@ -97,10 +120,19 @@ const PRESS = ejercicio(3, "Press");
 function instalarCacheApi() {
   const cajas = new Map<string, Map<string, string>>();
   (globalThis as any).caches = {
+    has: async (nombre: string) => cajas.has(nombre),
+    keys: async () => [...cajas.keys()],
+    delete: async (nombre: string) => cajas.delete(nombre),
     open: async (nombre: string) => {
       if (!cajas.has(nombre)) cajas.set(nombre, new Map());
       const caja = cajas.get(nombre)!;
       return {
+        keys: async () => [...caja.keys()].map((k) => ({ url: `https://gozster.local${k}` })),
+        delete: async (req: string | { url: string }) => {
+          const url = typeof req === "string" ? req : req.url;
+          const path = new URL(url, "https://gozster.local").pathname;
+          return caja.delete(path);
+        },
         match: async (clave: string) => (caja.has(clave) ? new Response(caja.get(clave)!) : undefined),
         put: async (clave: string, respuesta: Response) => void caja.set(clave, await respuesta.text()),
       };
@@ -138,6 +170,10 @@ beforeEach(() => {
   red.estado.version = { count: 2, updated_at: "2026-12-11T15:00:00+00:00" };
   red.estado.falla = { version: false, catalogo: false };
   red.estado.userId = COACH;
+  red.estado.pausaVersion = null;
+  red.estado.pausaCatalogo = null;
+  red.estado.authListeners = [];
+  olvidarVigiliaCatalogo();
   instalarCacheApi();
   useCoachStudioStore.setState({ ejercicios: [], isLiveDatabase: false });
   useRestoDatasetStudio.setState({ resto: null });
@@ -179,7 +215,7 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
     expect(layout).toContain("catalogoAparte");
 
     const store = fuente("src/store/use-coach-studio.ts");
-    expect(store.match(/fetchLiveDatasetFromSupabase\(undefined, \{ incluirCatalogo: false \}\)/g)).toHaveLength(2);
+    expect(store.match(/fetchLiveDatasetFromSupabase\(undefined, \{ incluirCatalogo: false \}\)/g)).toHaveLength(3);
     const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
     expect(biblioteca).toContain("fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false })");
     // La Biblioteca de Ejercicios, que es quien edita el catálogo, sí lo relee.
@@ -390,5 +426,138 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
 
     expect(useCoachStudioStore.getState().ejercicios).toEqual([PRESS]);
     expect(red.estado.ejercicios).toEqual([]);
+  });
+
+  it("GIVEN una copia vigente y dataset SSR que llega antes que versionPromise WHEN finaliza cargarCatalogoEjercicios THEN catalogoPendiente queda en false", async () => {
+    await cargarCatalogoEjercicios();
+    await esperarGuardado();
+    useCoachStudioStore.setState({ ejercicios: [] });
+    useRestoDatasetStudio.setState({ resto: null });
+    red.estado.ejercicios = [];
+
+    let resolverVersion!: () => void;
+    red.estado.pausaVersion = new Promise<void>((r) => {
+      resolverVersion = r;
+    });
+
+    // Arranca cargarCatalogoEjercicios antes del dataset SSR (como hace StudioDatosProvider).
+    const carga = cargarCatalogoEjercicios();
+    await vi.waitFor(() => expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]));
+
+    // Llega el dataset SSR mientras versionPromise sigue en vuelo: deja catalogoPendiente: true.
+    hidratarStudioUnaVez(datasetDelLayout());
+    expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(true);
+
+    // Al resolver versionPromise con versión vigente, asentarCatalogo(null) limpia catalogoPendiente.
+    resolverVersion();
+    await carga;
+    expect(lecturas()).toBe("version");
+    expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false);
+    expect(useRestoDatasetStudio.getState().resto?.ejerciciosError).toBeNull();
+  });
+
+  it("GIVEN una copia guardada y dataset SSR paralelo WHEN versionPromise falla (null) THEN catalogoPendiente igual queda en false", async () => {
+    await cargarCatalogoEjercicios();
+    await esperarGuardado();
+    useCoachStudioStore.setState({ ejercicios: [] });
+    useRestoDatasetStudio.setState({ resto: null });
+    red.estado.ejercicios = [];
+    red.estado.falla.version = true;
+
+    let resolverVersion!: () => void;
+    red.estado.pausaVersion = new Promise<void>((r) => {
+      resolverVersion = r;
+    });
+
+    const carga = cargarCatalogoEjercicios();
+    await vi.waitFor(() => expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]));
+    hidratarStudioUnaVez(datasetDelLayout());
+    expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(true);
+
+    resolverVersion();
+    await carga;
+    expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false);
+    expect(useRestoDatasetStudio.getState().resto?.ejerciciosError).toBeNull();
+  });
+});
+
+describe("Carga de Studio · Ajuste 1.3 (loadLiveSupabaseData) y Ajuste 2 (privacidad en Cache API)", () => {
+  it("GIVEN catálogo ya cargado en el store WHEN corre loadLiveSupabaseData THEN no relee ejercicios y conserva el catálogo existente", async () => {
+    useCoachStudioStore.setState({ ejercicios: [SENTADILLA, REMO], isLiveDatabase: true });
+    red.estado.ejercicios = [];
+
+    await useCoachStudioStore.getState().loadLiveSupabaseData();
+
+    expect(red.estado.ejercicios).toEqual([]);
+    expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);
+    expect(useCoachStudioStore.getState().isLoading).toBe(false);
+  });
+
+  it("GIVEN copia guardada del catálogo WHEN se emite SIGNED_OUT THEN se purga gozs-catalogo-ejercicios-v1", async () => {
+    const cajas = instalarCacheApi();
+    await cargarCatalogoEjercicios();
+    await esperarGuardado(COACH);
+    expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(true);
+    expect(red.estado.authListeners.length).toBeGreaterThanOrEqual(1);
+
+    for (const listener of red.estado.authListeners) listener("SIGNED_OUT", null);
+
+    await vi.waitFor(() => expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(false));
+    expect(await leerCatalogoGuardado(COACH)).toBeNull();
+  });
+
+  it("GIVEN copia guardada del entrenador A WHEN cambia el userId por auth listener THEN se purga gozs-catalogo-ejercicios-v1", async () => {
+    const cajas = instalarCacheApi();
+    await cargarCatalogoEjercicios();
+    await esperarGuardado(COACH);
+    expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(true);
+
+    // Refresco del mismo usuario conserva la copia.
+    for (const listener of red.estado.authListeners) {
+      listener("TOKEN_REFRESHED", { user: { id: COACH } });
+    }
+    await Promise.resolve();
+    expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(true);
+
+    // Cambio de userId purga completamente gozs-catalogo-ejercicios-v1.
+    for (const listener of red.estado.authListeners) {
+      listener("SIGNED_IN", { user: { id: OTRO_COACH } });
+    }
+    await vi.waitFor(() => expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(false));
+    expect(await leerCatalogoGuardado(COACH)).toBeNull();
+  });
+
+  it("GIVEN copia de entrenador A dejada tras cierre sin logout WHEN entra entrenador B en pestaña nueva THEN se purga gozs-catalogo-ejercicios-v1", async () => {
+    const cajas = instalarCacheApi();
+    await guardarCatalogo(COACH, "v-a", [SENTADILLA]);
+    // Simula nueva pestaña (memoria limpia).
+    olvidarVigiliaCatalogo();
+    expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(true);
+
+    await sincronizarUsuarioCatalogo(OTRO_COACH);
+    expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(false);
+    expect(await leerCatalogoGuardado(COACH)).toBeNull();
+  });
+
+  it("GIVEN carga de catálogo en curso WHEN llega SIGNED_OUT antes de resolver THEN no reescribe la caché ni el store", async () => {
+    const cajas = instalarCacheApi();
+    let resolverCatalogo!: () => void;
+    red.estado.pausaCatalogo = new Promise<void>((r) => {
+      resolverCatalogo = r;
+    });
+
+    const carga = cargarCatalogoEjercicios();
+    await vi.waitFor(() => expect(red.estado.authListeners.length).toBeGreaterThanOrEqual(1));
+
+    for (const listener of red.estado.authListeners) listener("SIGNED_OUT", null);
+    resolverCatalogo();
+    await carga;
+
+    expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
+    expect(cajas.has(NOMBRE_CACHE_CATALOGO)).toBe(false);
+  });
+
+  it("GIVEN vigilarSesionCatalogo con un cliente mock sin onAuthStateChange THEN no lanza error", () => {
+    expect(() => vigilarSesionCatalogo({ auth: {} }, COACH)).not.toThrow();
   });
 });

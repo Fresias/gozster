@@ -53,6 +53,7 @@ function Destino({
       data-testid={destino["data-testid"]}
       onClick={onElegir}
       onPointerEnter={destino.onIntencion}
+      onPointerLeave={destino.onCancelarIntencion}
       onFocus={destino.onIntencion}
       onPointerDown={destino.onIntencion}
       className={cn(
@@ -117,7 +118,7 @@ export function RielVidrio({
       style={abierto ? ({ "--glass-open": 1 } as React.CSSProperties) : undefined}
     >
       <HojaVidrio />
-      <Link href="/" title="GOZSter Coach Studio" aria-label="GOZSter Coach Studio" className="s-rielv__marca">
+      <Link href="/" prefetch={false} title="GOZSter Coach Studio" aria-label="GOZSter Coach Studio" className="s-rielv__marca">
         <span className="s-lado__logo">G</span>
       </Link>
 

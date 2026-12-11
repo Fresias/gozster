@@ -60,7 +60,13 @@ import { AgendaStudio } from "@/components/coach/studio-secciones";
 import { diasDeLaSemana, diasDelMes, rangoDeClavesAgenda, rangoInicialAgenda } from "@/lib/clases";
 import { limpiarCacheFeriados } from "@/lib/feriados";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
-import { olvidarIntencionStudio, pedirEnLaIntencion } from "@/lib/intencion-studio";
+import {
+  HOVER_AGENDA_DELAY_MS,
+  cancelarIntencionPendiente,
+  olvidarIntencionStudio,
+  pedirEnLaIntencion,
+  programarIntencionHover,
+} from "@/lib/intencion-studio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -286,5 +292,81 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
     const config = fuente("next.config.ts");
     expect(config).toMatch(/dynamic:\s*0\b/);
     expect(() => fuente("src/app/(coach)/studio/loading.tsx")).toThrow();
+  });
+});
+
+describe("Carga de Studio · Ajuste 4: micro-delay en hover de Agenda (0 ms en focus/pointerdown)", () => {
+  it("GIVEN cursor fugaz (< 80 ms) sobre Agenda WHEN sale antes del micro-delay THEN no dispara prefetch ni queries de grilla", () => {
+    vi.useFakeTimers();
+    try {
+      const r = router();
+      programarIntencionHover("/studio/agenda", "/studio", r);
+      vi.advanceTimersByTime(HOVER_AGENDA_DELAY_MS - 1);
+      expect(r.prefetch).not.toHaveBeenCalled();
+      expect(red.estado.tablas).toEqual([]);
+
+      cancelarIntencionPendiente("/studio/agenda");
+      vi.advanceTimersByTime(500);
+      expect(r.prefetch).not.toHaveBeenCalled();
+      expect(red.estado.tablas).toEqual([]);
+      expect(feriados()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("GIVEN hover sostenido (>= 80 ms) sobre Agenda WHEN se cumple el micro-delay THEN dispara prefetch y queries de grilla (sin reiniciar por pointerover internos)", async () => {
+    vi.useFakeTimers();
+    try {
+      const r = router();
+      programarIntencionHover("/studio/agenda", "/studio", r);
+      vi.advanceTimersByTime(40);
+      // Un segundo pointerover interno no reinicia el temporizador original.
+      programarIntencionHover("/studio/agenda", "/studio", r);
+      vi.advanceTimersByTime(HOVER_AGENDA_DELAY_MS - 41);
+      expect(r.prefetch).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(r.prefetch).toHaveBeenCalledTimes(1);
+      expect(r.prefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
+      await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+      for (const tabla of TABLAS_AGENDA) expect(pedidos(tabla), tabla).toBe(1);
+      expect(feriados()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("GIVEN hover sobre Inicio o Rutinas THEN dispara a 0 ms sin delay", () => {
+    vi.useFakeTimers();
+    try {
+      const r = router();
+      programarIntencionHover("/studio", "/studio/agenda", r);
+      programarIntencionHover("/studio/rutinas", "/studio/agenda", r);
+      expect(r.prefetch.mock.calls).toEqual([
+        ["/studio", { kind: "full" }],
+        ["/studio/rutinas", { kind: "full" }],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("GIVEN hover recién iniciado en Agenda WHEN llega focus o pointerdown (pedirEnLaIntencion) a los 20 ms THEN dispara inmediato y cancela el timer pendiente", () => {
+    vi.useFakeTimers();
+    try {
+      const r = router();
+      programarIntencionHover("/studio/agenda", "/studio", r);
+      vi.advanceTimersByTime(20);
+      expect(r.prefetch).not.toHaveBeenCalled();
+
+      pedirEnLaIntencion("/studio/agenda", "/studio", r);
+      expect(r.prefetch).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(500);
+      expect(r.prefetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

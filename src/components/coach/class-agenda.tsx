@@ -2754,6 +2754,7 @@ function renderDetalleClase(
           </StudioButton>
           <Link
             href={`/studio/ranking-funcional?claseId=${seleccionada.id}`}
+            prefetch={false}
             data-testid="class-ranking-btn"
             className="s-btn s-btn--contorno inline-flex h-9 items-center justify-center gap-2 rounded-full border border-input px-4 text-sm font-medium text-foreground"
           >

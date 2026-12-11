@@ -14,7 +14,10 @@ const SIN_DATOS_DE_SERVIDOR: ReadonlySet<string> = new Set(["/studio", "/studio/
 
 /** Un mismo destino no se vuelve a pedir si se lo acaba de señalar (el puntero dispara muchos eventos). */
 const REPETIR_MS = 2_000;
+/** Micro-delay en hover de Agenda para no disparar 5 queries al cruzar el cursor accidentalmente. */
+export const HOVER_AGENDA_DELAY_MS = 80;
 let ultima: { ruta: string; cuando: number } | null = null;
+let temporizadorHoverAgenda: ReturnType<typeof setTimeout> | null = null;
 
 interface RouterIntencion {
   prefetch: (href: string, opciones?: { kind: "full" }) => void;
@@ -27,6 +30,42 @@ function rutaPrecargable(href: string | null | undefined): string | null {
   return SIN_DATOS_DE_SERVIDOR.has(ruta) ? ruta : null;
 }
 
+/** Cancela el micro-delay de hover pendiente para Agenda (al salir el puntero o ante otra acción). */
+export function cancelarIntencionPendiente(href?: string | null): void {
+  if (temporizadorHoverAgenda === null) return;
+  if (href !== undefined && href !== null && rutaPrecargable(href) !== "/studio/agenda") return;
+  clearTimeout(temporizadorHoverAgenda);
+  temporizadorHoverAgenda = null;
+}
+
+/**
+ * Variante para eventos de hover (`pointerover` / `pointerenter`): en `/studio/agenda` aplica un
+ * micro-delay (~80 ms) cancelable en `pointerleave` para no disparar las 5 queries de la grilla
+ * cuando el cursor cruza de paso. Para Inicio y Rutinas ejecuta de inmediato (0 ms).
+ */
+export function programarIntencionHover(
+  href: string | null | undefined,
+  rutaActual: string | null | undefined,
+  router: RouterIntencion,
+  delayMs: number = HOVER_AGENDA_DELAY_MS,
+): void {
+  const ruta = rutaPrecargable(href);
+  if (!ruta || ruta === rutaActual) {
+    cancelarIntencionPendiente();
+    return;
+  }
+  if (ruta !== "/studio/agenda") {
+    cancelarIntencionPendiente();
+    pedirEnLaIntencion(ruta, rutaActual, router);
+    return;
+  }
+  if (temporizadorHoverAgenda !== null) return;
+  temporizadorHoverAgenda = setTimeout(() => {
+    temporizadorHoverAgenda = null;
+    pedirEnLaIntencion(ruta, rutaActual, router);
+  }, delayMs);
+}
+
 export function pedirEnLaIntencion(
   href: string | null | undefined,
   rutaActual: string | null | undefined,
@@ -35,6 +74,7 @@ export function pedirEnLaIntencion(
 ): void {
   const ruta = rutaPrecargable(href);
   if (!ruta || ruta === rutaActual) return;
+  if (ruta === "/studio/agenda") cancelarIntencionPendiente(ruta);
   if (ultima && ultima.ruta === ruta && ahora - ultima.cuando >= 0 && ahora - ultima.cuando < REPETIR_MS) return;
   ultima = { ruta, cuando: ahora };
 
@@ -52,7 +92,8 @@ export function pedirEnLaIntencion(
   }
 }
 
-/** Para pruebas: olvida el último destino pedido. */
+/** Para pruebas: olvida el último destino pedido y cancela cualquier hover pendiente. */
 export function olvidarIntencionStudio(): void {
+  cancelarIntencionPendiente();
   ultima = null;
 }

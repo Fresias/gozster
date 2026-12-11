@@ -43,9 +43,12 @@ import {
   TAGS_FILTRO_BIBLIOTECA,
   tagToSlug,
 } from "@/lib/rutinas-biblioteca";
+import { guardarCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import {
   fetchCatalogoEjercicios,
   fetchLiveDatasetFromSupabase,
+  fetchVersionCatalogoEjercicios,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
 import { useDatasetVivo } from "@/components/coach/studio-datos";
@@ -154,10 +157,18 @@ export function RutinasLibrary({
     // bajar (son más de 800 filas) y se conserva el que está a la vista. Se relee solo si falta o
     // si lo pide la Biblioteca de Ejercicios (`conCatalogo`), que es quien lo edita.
     const pedirCatalogo = conCatalogo || dataset.ejercicios.length === 0;
-    const [fresco, catalogo] = await Promise.all([
+    const [fresco, catalogo, versionCatalogo] = await Promise.all([
       fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false }),
       pedirCatalogo ? fetchCatalogoEjercicios() : null,
+      pedirCatalogo ? fetchVersionCatalogoEjercicios() : null,
     ]);
+    if (catalogo && !catalogo.error && versionCatalogo && catalogo.ejercicios.length > 0) {
+      const userId =
+        fresco.currentUserId ??
+        dataset.currentUserId ??
+        (await resolverUsuarioSesionLocal().catch(() => null));
+      void guardarCatalogo(userId, versionCatalogo, catalogo.ejercicios);
+    }
     if (!fresco.catalogoPendiente) {
       setDataset(fresco);
       return fresco;
