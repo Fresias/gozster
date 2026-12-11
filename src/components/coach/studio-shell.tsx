@@ -9,6 +9,7 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
+import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ChatFab } from "@/components/coach/chat-fab";
 import {
@@ -308,12 +309,10 @@ export function StudioShell({
 
   React.useEffect(() => {
     let active = true;
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => {
-        if (active && data?.user?.email) {
-          setUserEmail(data.user.email);
-        }
+    // El email es solo un rótulo del menú de cuenta: sale de la sesión local, sin viaje a Auth.
+    void emailDeLaSesion(createClient().auth)
+      .then((email) => {
+        if (active && email) setUserEmail(email);
       })
       .catch(() => {});
 
