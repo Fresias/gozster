@@ -245,6 +245,77 @@ interface CoachStudioState {
   ) => AlertaSobrecargaProgresiva[];
 }
 
+/**
+ * Métricas de retención a partir de las filas que recibe (sin leer el store). La pantalla de
+ * Métricas las calcula con las mismas filas en el servidor y en el navegador: si leyera el store,
+ * el servidor lo vería vacío y el navegador lleno, y React descartaría el HTML (error 418).
+ */
+export function calcularMetricasRetencion({
+  alumnos,
+  planes,
+  alumnoActividades,
+  contrataciones,
+  profesorId,
+  actividad = "TODAS",
+}: Pick<CoachStudioState, "alumnos" | "planes" | "alumnoActividades" | "contrataciones"> & {
+  profesorId?: string | null;
+  actividad?: FiltroActividad;
+}): MetricasRetencion {
+  let alumnosFiltrados = profesorId
+    ? alumnos.filter((a) => a.profesor_asignado_id === profesorId)
+    : alumnos;
+
+  if (actividad !== "TODAS") {
+    alumnosFiltrados = alumnosFiltrados.filter((a) =>
+      alumnoTieneActividad({
+        alumnoId: a.id,
+        actividad,
+        alumnoActividades,
+        contrataciones,
+        planes,
+        alumno: a,
+      }),
+    );
+  }
+
+  // cantActivas: rol = 'ALUMNO' o alumno dual y estado_membresia = 'ACTIVA'
+  const activas = alumnosFiltrados.filter(
+    (a) =>
+      (a.rol === "ALUMNO" || a.profesor_asignado_id !== null) &&
+      a.estado_membresia === "ACTIVA",
+  );
+
+  // cantSinPlanEntrenamiento: activas sin plan con estado = 'ACTIVO'
+  const sinPlan = activas.filter((a) => {
+    const planActivo = planes.find(
+      (p) => p.alumno_id === a.id && p.estado === "ACTIVO",
+    );
+    return !planActivo;
+  });
+
+  // cantClientesPerdidosMes: rol = 'ALUMNO' o alumno dual, estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
+  // y fecha_baja >= inicio de mes actual (PostgreSQL date_trunc('month', now()))
+  const now = new Date();
+  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+  const perdidosMes = alumnosFiltrados.filter((a) => {
+    const esAlumno = a.rol === "ALUMNO" || a.profesor_asignado_id !== null;
+    if (!esAlumno) return false;
+    const isBaja =
+      a.estado_membresia === "INACTIVA" ||
+      a.estado_membresia === "BAJA";
+    if (!isBaja) return false;
+    if (!a.fecha_baja) return true;
+    const fechaBaja = new Date(a.fecha_baja);
+    return fechaBaja >= startOfMonth;
+  });
+
+  return {
+    cantActivas: activas.length,
+    cantSinPlanEntrenamiento: sinPlan.length,
+    cantClientesPerdidosMes: perdidosMes.length,
+  };
+}
+
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
     alumnos: [],
@@ -1129,61 +1200,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       actividad?: FiltroActividad,
     ) => {
       const { alumnos, planes, filtroActividad, alumnoActividades, contrataciones } = get();
-      const actividadFiltro = actividad ?? filtroActividad ?? "TODAS";
-
-      let alumnosFiltrados = profesorId
-        ? alumnos.filter((a) => a.profesor_asignado_id === profesorId)
-        : alumnos;
-
-      if (actividadFiltro !== "TODAS") {
-        alumnosFiltrados = alumnosFiltrados.filter((a) =>
-          alumnoTieneActividad({
-            alumnoId: a.id,
-            actividad: actividadFiltro,
-            alumnoActividades,
-            contrataciones,
-            planes,
-            alumno: a,
-          }),
-        );
-      }
-
-      // cantActivas: rol = 'ALUMNO' o alumno dual y estado_membresia = 'ACTIVA'
-      const activas = alumnosFiltrados.filter(
-        (a) =>
-          (a.rol === "ALUMNO" || a.profesor_asignado_id !== null) &&
-          a.estado_membresia === "ACTIVA",
-      );
-
-      // cantSinPlanEntrenamiento: activas sin plan con estado = 'ACTIVO'
-      const sinPlan = activas.filter((a) => {
-        const planActivo = planes.find(
-          (p) => p.alumno_id === a.id && p.estado === "ACTIVO",
-        );
-        return !planActivo;
+      return calcularMetricasRetencion({
+        alumnos,
+        planes,
+        alumnoActividades,
+        contrataciones,
+        profesorId,
+        actividad: actividad ?? filtroActividad ?? "TODAS",
       });
-
-      // cantClientesPerdidosMes: rol = 'ALUMNO' o alumno dual, estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
-      // y fecha_baja >= inicio de mes actual (PostgreSQL date_trunc('month', now()))
-      const now = new Date();
-      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
-      const perdidosMes = alumnosFiltrados.filter((a) => {
-        const esAlumno = a.rol === "ALUMNO" || a.profesor_asignado_id !== null;
-        if (!esAlumno) return false;
-        const isBaja =
-          a.estado_membresia === "INACTIVA" ||
-          a.estado_membresia === "BAJA";
-        if (!isBaja) return false;
-        if (!a.fecha_baja) return true;
-        const fechaBaja = new Date(a.fecha_baja);
-        return fechaBaja >= startOfMonth;
-      });
-
-      return {
-        cantActivas: activas.length,
-        cantSinPlanEntrenamiento: sinPlan.length,
-        cantClientesPerdidosMes: perdidosMes.length,
-      };
     },
 
     detectarSobrecargaProgresiva: (alumnoId: string, ejercicioId: string) => {

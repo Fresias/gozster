@@ -182,6 +182,9 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
       await page.goto("/studio/ranking-funcional");
       await expect(page.getByTestId("ranking-funcional-view")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId(`student-row-${ALUMNO}`)).toBeVisible();
+      // La fila ya viene en el HTML: sin esta espera el primer `fill` puede llegar antes de que
+      // React tome el campo y la marca escrita se pierde (SR-05 inestable).
+      await page.waitForLoadState("networkidle");
     }
 
     test("SR-03 · error al cargar PRs → señal de error → Reintentar → al día", async ({ page }) => {

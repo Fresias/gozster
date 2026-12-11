@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
@@ -113,7 +113,6 @@ export function CoachDashboardView({
     setHistoricalLoadsOpen,
     setChatOpen,
     setChatAlumnoId,
-    obtenerMetricasRetencion,
     getAlertasSobrecargaProgresiva,
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
@@ -142,7 +141,14 @@ export function CoachDashboardView({
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
 
   // Retention metrics from RPC sincronizadas con KpisNegocio (GOZS-401)
-  const baseMetricas = obtenerMetricasRetencion(null, filtroActividad);
+  // Con las filas de esta pantalla y no con el store: el servidor y el navegador calculan lo mismo.
+  const baseMetricas = calcularMetricasRetencion({
+    alumnos,
+    planes,
+    alumnoActividades: alumnoActividadesEfectivas,
+    contrataciones: contratacionesEfectivas,
+    actividad: filtroActividad,
+  });
   const valorKpisActivas = kpis.cantActivas ?? kpis.alumnos_activos;
   // Métricas oficiales vía RPC (solo datos reales y sin filtro de actividad; si falla, queda el cálculo local)
   const [metricasRpc, setMetricasRpc] = React.useState<MetricasRetencionRpc | null>(null);
