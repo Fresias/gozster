@@ -16,10 +16,22 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  filtrarEjercicios,
   GRUPOS_MUSCULARES_CATALOGO,
   tagToSlug,
 } from "@/lib/rutinas-biblioteca";
+import {
+  BLOQUES_CATALOGO_V12,
+  buscarCoincidenciasOficiales,
+  EQUIPAMIENTO_TAGS_V12,
+  esEjercicioPropio,
+  filtrarCatalogoEjercicios,
+  GRUPOS_MUSCULARES_MACRO_V12,
+  MOLESTIAS_EXCLUSION_V12,
+  NIVELES_CATALOGO_V12,
+  obtenerFamiliasDisponibles,
+  resolverRelacionesEjercicio,
+  TEXTO_EJERCICIO_PROPIO,
+} from "@/lib/catalogo-ejercicios-v12";
 import {
   getYouTubeEmbedUrl,
   extractYouTubeVideoId,
@@ -30,6 +42,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { VideoFrame } from "@/components/ui/video-frame";
 import { createClient } from "@/lib/supabase/browser";
@@ -42,6 +55,7 @@ import {
   Trash2,
   Video,
   Play,
+  AlertCircle,
   AlertTriangle,
   Loader2,
   X,
@@ -52,6 +66,7 @@ import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
 export interface EjerciciosLibraryTabProps {
   ejercicios: Ejercicio[];
   ejerciciosEnRutina: EjercicioEnRutina[];
+  currentUserId?: string | null;
   isNuevoOpen?: boolean;
   onOpenNuevoChange?: (open: boolean) => void;
   onEjercicioCreated?: (nuevo: Ejercicio) => void;
@@ -96,6 +111,7 @@ function parseMusculosInput(input: string): string[] {
 export function EjerciciosLibraryTab({
   ejercicios,
   ejerciciosEnRutina,
+  currentUserId = null,
   isNuevoOpen = false,
   onOpenNuevoChange,
   onEjercicioCreated,
@@ -104,6 +120,25 @@ export function EjerciciosLibraryTab({
   onRecargar,
   ejerciciosError,
 }: EjerciciosLibraryTabProps) {
+  const coachIdRef = React.useRef<string | null>(currentUserId);
+  React.useEffect(() => {
+    if (currentUserId) {
+      coachIdRef.current = currentUserId;
+      return;
+    }
+    try {
+      const supabase = createClient();
+      if (supabase?.auth && typeof supabase.auth.getUser === "function") {
+        void supabase.auth.getUser().then((res: any) => {
+          const uid = res?.data?.user?.id;
+          if (typeof uid === "string" && uid) coachIdRef.current = uid;
+        });
+      }
+    } catch {
+      // en tests sin auth mockeado se conserva null
+    }
+  }, [currentUserId]);
+
   const [reintentando, setReintentando] = React.useState(false);
   const handleReintentar = async () => {
     if (!onRecargar || reintentando) return;
@@ -116,6 +151,13 @@ export function EjerciciosLibraryTab({
   };
   const [busqueda, setBusqueda] = React.useState("");
   const [grupoMuscular, setGrupoMuscular] = React.useState("Todos");
+  const [bloqueFiltro, setBloqueFiltro] = React.useState("");
+  const [familiaFiltro, setFamiliaFiltro] = React.useState("");
+  const [equipamientoFiltro, setEquipamientoFiltro] = React.useState("");
+  const [nivelFiltro, setNivelFiltro] = React.useState("");
+  const [molestiaExcluida, setMolestiaExcluida] = React.useState("");
+  const [soloUnilateral, setSoloUnilateral] = React.useState(false);
+  const [soloAltoRendimiento, setSoloAltoRendimiento] = React.useState(false);
   const [soloBarra, setSoloBarra] = React.useState(false);
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
@@ -126,6 +168,7 @@ export function EjerciciosLibraryTab({
   const [musculos, setMusculos] = React.useState<string[]>([]);
   const [musculosSecundarios, setMusculosSecundarios] = React.useState("");
   const [urlVideo, setUrlVideo] = React.useState("");
+  const [urlVideo2, setUrlVideo2] = React.useState("");
   const [comentario, setComentario] = React.useState("");
   const [usaBarra, setUsaBarra] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -141,11 +184,13 @@ export function EjerciciosLibraryTab({
 
   // Estado del Diálogo de Preview de Video (Modal manual / mobile)
   const [videoPreviewEjercicio, setVideoPreviewEjercicio] = React.useState<Ejercicio | null>(null);
+  const [visorVideoSlot, setVisorVideoSlot] = React.useState<1 | 2>(1);
   /** Tarjeta de la que salió el visor: a ella vuelve al cerrar (fila 15). */
   const [heroId, setHeroId] = React.useState<string | null>(null);
   const abrirVisor = (ej: Ejercicio) => {
     // Fuera de la Transition: la captura vieja ya tiene que ver la tarjeta marcada.
     setHeroId(ej.id);
+    setVisorVideoSlot(1);
     React.startTransition(() => {
       addTransitionType(TIPO_VISOR);
       setVideoPreviewEjercicio(ej);
@@ -201,9 +246,64 @@ export function EjerciciosLibraryTab({
     }
   }, [isNuevoOpen, onOpenNuevoChange]);
 
+  const familiasDisponibles = React.useMemo(
+    () => obtenerFamiliasDisponibles(ejercicios, bloqueFiltro || null),
+    [ejercicios, bloqueFiltro],
+  );
+
+  const hayFiltrosActivos = Boolean(
+    busqueda ||
+      grupoMuscular !== "Todos" ||
+      bloqueFiltro ||
+      familiaFiltro ||
+      equipamientoFiltro ||
+      nivelFiltro ||
+      molestiaExcluida ||
+      soloUnilateral ||
+      soloAltoRendimiento ||
+      soloBarra,
+  );
+
   const filteredEjercicios = React.useMemo(() => {
-    return filtrarEjercicios(ejercicios, grupoMuscular, busqueda, soloBarra);
-  }, [ejercicios, grupoMuscular, busqueda, soloBarra]);
+    return filtrarCatalogoEjercicios(ejercicios, {
+      busqueda,
+      grupoMuscular,
+      bloque: bloqueFiltro || null,
+      familia: familiaFiltro || null,
+      equipamiento: equipamientoFiltro || null,
+      nivel: nivelFiltro || null,
+      excluirMolestia: molestiaExcluida || null,
+      soloUnilateral,
+      soloAltoRendimiento,
+      soloBarra,
+      incluirArchivados: false,
+    });
+  }, [
+    ejercicios,
+    busqueda,
+    grupoMuscular,
+    bloqueFiltro,
+    familiaFiltro,
+    equipamientoFiltro,
+    nivelFiltro,
+    molestiaExcluida,
+    soloUnilateral,
+    soloAltoRendimiento,
+    soloBarra,
+  ]);
+
+  const sugerenciasOficiales = React.useMemo(() => {
+    if (editingEjercicio || !dialogOpen) return [];
+    return buscarCoincidenciasOficiales(nombre, ejercicios, 4);
+  }, [editingEjercicio, dialogOpen, nombre, ejercicios]);
+
+  const visorRelaciones = React.useMemo(
+    () =>
+      videoPreviewEjercicio
+        ? resolverRelacionesEjercicio(videoPreviewEjercicio, ejercicios)
+        : { regresiones: [], progresiones: [] },
+    [videoPreviewEjercicio, ejercicios],
+  );
 
   const conteoUso = React.useMemo(() => {
     const mapa = new Map<string, number>();
@@ -219,6 +319,7 @@ export function EjerciciosLibraryTab({
     setMusculos([]);
     setMusculosSecundarios("");
     setUrlVideo("");
+    setUrlVideo2("");
     setComentario("");
     setUsaBarra(false);
     setFormError(null);
@@ -231,6 +332,7 @@ export function EjerciciosLibraryTab({
     setMusculos(ej.musculos_principales || []);
     setMusculosSecundarios((ej.musculos_secundarios || []).join(", "));
     setUrlVideo(ej.url_video || "");
+    setUrlVideo2(ej.url_video_2 || "");
     setComentario(ej.comentario || "");
     setUsaBarra(ej.usa_barra === true);
     setFormError(null);
@@ -270,6 +372,7 @@ export function EjerciciosLibraryTab({
     const musculosPrincipalesArray = musculos;
     const musculosSecundariosArray = parseMusculosInput(musculosSecundarios);
     const videoTrim = urlVideo.trim() || null;
+    const video2Trim = urlVideo2.trim() || null;
     const comentarioTrim = comentario.trim() || null;
     const nowIso = new Date().toISOString();
 
@@ -281,6 +384,7 @@ export function EjerciciosLibraryTab({
           musculos_principales: musculosPrincipalesArray,
           musculos_secundarios: musculosSecundariosArray,
           url_video: videoTrim,
+          url_video_2: video2Trim,
           comentario: comentarioTrim,
           usa_barra: usaBarra,
           updated_at: nowIso,
@@ -296,6 +400,7 @@ export function EjerciciosLibraryTab({
                 musculos_principales: actualizado.musculos_principales,
                 musculos_secundarios: actualizado.musculos_secundarios,
                 url_video: actualizado.url_video,
+                url_video_2: actualizado.url_video_2,
                 comentario: actualizado.comentario,
                 usa_barra: usaBarra,
                 updated_at: actualizado.updated_at,
@@ -318,9 +423,11 @@ export function EjerciciosLibraryTab({
           musculos_principales: musculosPrincipalesArray,
           musculos_secundarios: musculosSecundariosArray,
           url_video: videoTrim,
+          url_video_2: video2Trim,
           comentario: comentarioTrim,
           usa_barra: usaBarra,
-          creado_por: null,
+          creado_por: currentUserId ?? coachIdRef.current ?? null,
+          archivado: false,
           created_at: nowIso,
           updated_at: nowIso,
         };
@@ -407,7 +514,7 @@ export function EjerciciosLibraryTab({
               className="flex w-max items-center gap-1.5"
               data-testid="ejercicios-musculo-filter"
             >
-              {GRUPOS_MUSCULARES_CATALOGO.map((grupo) => {
+              {["Todos", ...GRUPOS_MUSCULARES_MACRO_V12].map((grupo) => {
                 const isSelected = grupoMuscular === grupo;
                 const slug = tagToSlug(grupo);
                 return (
@@ -428,6 +535,20 @@ export function EjerciciosLibraryTab({
               >
                 Barra
               </ChipButton>
+              <ChipButton
+                onClick={() => cambiarFiltro(() => setSoloUnilateral((v) => !v))}
+                data-testid="filtro-unilateral"
+                pressed={soloUnilateral}
+              >
+                Unilateral
+              </ChipButton>
+              <ChipButton
+                onClick={() => cambiarFiltro(() => setSoloAltoRendimiento((v) => !v))}
+                data-testid="filtro-alto-rendimiento"
+                pressed={soloAltoRendimiento}
+              >
+                Alto rendimiento
+              </ChipButton>
             </div>
           </div>
 
@@ -438,7 +559,7 @@ export function EjerciciosLibraryTab({
               className="w-full sm:w-64"
               value={busqueda}
               onValueChange={setBusqueda}
-              placeholder="Buscar por nombre o músculo..."
+              placeholder="Buscar por nombre, alias o código..."
               aria-label="Buscar ejercicios"
               data-testid="search-ejercicios-input"
             >
@@ -447,7 +568,7 @@ export function EjerciciosLibraryTab({
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               onClear={() => setBusqueda("")}
-              placeholder="Buscar por nombre o músculo..."
+              placeholder="Buscar por nombre, alias o código..."
               aria-label="Buscar ejercicios"
               data-testid="search-ejercicios-input"
             />
@@ -457,6 +578,69 @@ export function EjerciciosLibraryTab({
               Nuevo ejercicio
             </StudioButton>
           </div>
+        </div>
+
+        {/* Filtros avanzados v1.2: bloque, familia, equipamiento (12), nivel y exclusión por molestia */}
+        <div
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5"
+          data-testid="ejercicios-filtros-v12"
+        >
+          <Select
+            size="sm"
+            aria-label="Filtrar por bloque"
+            value={bloqueFiltro}
+            onChange={(e) =>
+              cambiarFiltro(() => {
+                setBloqueFiltro(e.target.value);
+                setFamiliaFiltro("");
+              })
+            }
+            placeholder="Todos los bloques (11)"
+            options={BLOQUES_CATALOGO_V12.map((b) => ({
+              value: String(b.num),
+              label: `${b.num}. ${b.nombre}`,
+            }))}
+            data-testid="filtro-bloque"
+          />
+          <Select
+            size="sm"
+            aria-label="Filtrar por familia"
+            value={familiaFiltro}
+            onChange={(e) => cambiarFiltro(() => setFamiliaFiltro(e.target.value))}
+            placeholder="Todas las familias"
+            options={familiasDisponibles}
+            data-testid="filtro-familia"
+          />
+          <Select
+            size="sm"
+            aria-label="Filtrar por equipamiento"
+            value={equipamientoFiltro}
+            onChange={(e) => cambiarFiltro(() => setEquipamientoFiltro(e.target.value))}
+            placeholder="Todo el equipamiento (12)"
+            options={EQUIPAMIENTO_TAGS_V12}
+            data-testid="filtro-equipamiento"
+          />
+          <Select
+            size="sm"
+            aria-label="Filtrar por nivel"
+            value={nivelFiltro}
+            onChange={(e) => cambiarFiltro(() => setNivelFiltro(e.target.value))}
+            placeholder="Todos los niveles"
+            options={NIVELES_CATALOGO_V12}
+            data-testid="filtro-nivel"
+          />
+          <Select
+            size="sm"
+            aria-label="Excluir ejercicios según molestia"
+            value={molestiaExcluida}
+            onChange={(e) => cambiarFiltro(() => setMolestiaExcluida(e.target.value))}
+            placeholder="Sin exclusión por molestia"
+            options={MOLESTIAS_EXCLUSION_V12.map((m) => ({
+              value: m,
+              label: `Excluir: ${m}`,
+            }))}
+            data-testid="filtro-excluir-molestia"
+          />
         </div>
       </div>
 
@@ -488,13 +672,13 @@ export function EjerciciosLibraryTab({
           icon={<Search className="s-ic s-ic-24" aria-hidden="true" />}
           title="No se encontraron ejercicios"
           description={
-            busqueda || grupoMuscular !== "Todos" || soloBarra
-              ? "No hay ejercicios que coincidan con los filtros aplicados. Podés limpiar la búsqueda o cambiar de grupo muscular."
+            hayFiltrosActivos
+              ? "No hay ejercicios que coincidan con los filtros aplicados. Podés limpiar la búsqueda o ajustar los filtros."
               : "Todavía no hay ejercicios en el catálogo maestro. Podés comenzar agregando el primero."
           }
           action={
             <div className="flex justify-center gap-2">
-              {(busqueda || grupoMuscular !== "Todos" || soloBarra) && (
+              {hayFiltrosActivos && (
                 <StudioButton
                   variant="outline"
                   size="sm"
@@ -502,6 +686,13 @@ export function EjerciciosLibraryTab({
                     cambiarFiltro(() => {
                       setBusqueda("");
                       setGrupoMuscular("Todos");
+                      setBloqueFiltro("");
+                      setFamiliaFiltro("");
+                      setEquipamientoFiltro("");
+                      setNivelFiltro("");
+                      setMolestiaExcluida("");
+                      setSoloUnilateral(false);
+                      setSoloAltoRendimiento(false);
                       setSoloBarra(false);
                     })
                   }
@@ -570,11 +761,27 @@ export function EjerciciosLibraryTab({
                         )}
                       </div>
 
-                      {/* Fichas de músculos */}
+                      {/* Fichas de código, propio y músculos */}
                       <div
                         className="mb-2.5 flex flex-wrap items-center gap-1"
                         data-testid={`ejercicio-musculos-${ej.id}`}
                       >
+                        {ej.codigo && (
+                          <Chip variant="key" data-testid={`ejercicio-codigo-${ej.id}`}>
+                            {ej.codigo}
+                          </Chip>
+                        )}
+                        {esEjercicioPropio(ej) && (
+                          <Chip
+                            variant="warning"
+                            icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                            title={TEXTO_EJERCICIO_PROPIO}
+                            data-testid={`indicador-propio-${ej.id}`}
+                          >
+                            (!) {TEXTO_EJERCICIO_PROPIO}
+                          </Chip>
+                        )}
+                        {ej.nivel && <Chip variant="outline">{ej.nivel}</Chip>}
                         {(ej.musculos_principales || []).map((m, idx) => (
                           <Chip key={idx}>{m}</Chip>
                         ))}
@@ -815,6 +1022,42 @@ export function EjerciciosLibraryTab({
                 />
               </Field>
 
+              {!editingEjercicio && (
+                <p className="s-t-sec text-muted-foreground" data-testid="aviso-crear-ejercicio-propio">
+                  (!) {TEXTO_EJERCICIO_PROPIO}
+                </p>
+              )}
+
+              {sugerenciasOficiales.length > 0 && (
+                <Alert
+                  variant="warning"
+                  icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                  data-testid="sugerencias-biblioteca-oficial"
+                >
+                  <AlertTitle>Coincidencias en la biblioteca oficial</AlertTitle>
+                  <AlertDescription>
+                    <p className="mb-2">
+                      Ya existen ejercicios oficiales similares. Te sugerimos usarlos en lugar de crear uno propio:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {sugerenciasOficiales.map((sug) => (
+                        <ChipButton
+                          key={sug.id}
+                          onClick={() => {
+                            setDialogOpen(false);
+                            abrirVisor(sug);
+                          }}
+                          data-testid={`sugerencia-oficial-${sug.codigo ?? sug.id}`}
+                        >
+                          {sug.codigo ? `${sug.codigo} · ` : ""}
+                          {sug.nombre}
+                        </ChipButton>
+                      ))}
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              )}
+
               <div className="s-field">
                 <span id="ejercicio-musculos-label" className="s-field__rotulo">
                   Músculos principales
@@ -880,6 +1123,25 @@ export function EjerciciosLibraryTab({
                   onChange={(e) => setUrlVideo(e.target.value)}
                   placeholder="https://www.youtube.com/watch?v=..."
                   data-testid="input-ejercicio-video"
+                />
+              </Field>
+
+              <Field
+                label="URL de Video 2 alternativo (opcional)"
+                htmlFor="ejercicio-video-2"
+                success={
+                  urlVideo2 && extractYouTubeVideoId(urlVideo2)
+                    ? "Segundo video válido de YouTube detectado"
+                    : undefined
+                }
+              >
+                <Input
+                  id="ejercicio-video-2"
+                  type="url"
+                  value={urlVideo2}
+                  onChange={(e) => setUrlVideo2(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  data-testid="input-ejercicio-video-2"
                 />
               </Field>
 
@@ -1000,20 +1262,93 @@ export function EjerciciosLibraryTab({
             <DialogDescription>Vista previa del video técnico</DialogDescription>
           </DialogHeader>
 
-          <DialogBody>
-            {videoPreviewEjercicio && getYouTubeEmbedUrl(videoPreviewEjercicio.url_video) ? (
-              <VideoFrame>
-                <iframe
-                  src={getYouTubeEmbedUrl(videoPreviewEjercicio.url_video)!}
-                  title={`Video de técnica para ${videoPreviewEjercicio.nombre}`}
-                  className="h-full w-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  data-testid="youtube-preview-iframe"
-                />
-              </VideoFrame>
-            ) : (
-              <VideoFrame empty emptyText="No hay una URL válida de YouTube para este ejercicio." />
+          <DialogBody className="space-y-4">
+            {(() => {
+              const v1 = videoPreviewEjercicio ? getYouTubeEmbedUrl(videoPreviewEjercicio.url_video) : null;
+              const v2 = videoPreviewEjercicio ? getYouTubeEmbedUrl(videoPreviewEjercicio.url_video_2) : null;
+              const activeSrc = visorVideoSlot === 2 && v2 ? v2 : (v1 ?? v2);
+              return (
+                <>
+                  {v1 && v2 && (
+                    <div className="flex flex-wrap gap-1.5" data-testid="visor-video-switcher">
+                      <ChipButton
+                        pressed={visorVideoSlot === 1}
+                        onClick={() => setVisorVideoSlot(1)}
+                        data-testid="visor-video-tab-1"
+                      >
+                        Video 1
+                      </ChipButton>
+                      <ChipButton
+                        pressed={visorVideoSlot === 2}
+                        onClick={() => setVisorVideoSlot(2)}
+                        data-testid="visor-video-tab-2"
+                      >
+                        Video 2 (alternativo)
+                      </ChipButton>
+                    </div>
+                  )}
+                  {videoPreviewEjercicio && activeSrc ? (
+                    <VideoFrame>
+                      <iframe
+                        key={activeSrc}
+                        src={activeSrc}
+                        title={`Video de técnica para ${videoPreviewEjercicio.nombre}`}
+                        className="h-full w-full border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        data-testid="youtube-preview-iframe"
+                      />
+                    </VideoFrame>
+                  ) : (
+                    <VideoFrame empty emptyText="No hay una URL válida de YouTube para este ejercicio." />
+                  )}
+                </>
+              );
+            })()}
+
+            {(visorRelaciones.regresiones.length > 0 || visorRelaciones.progresiones.length > 0) && (
+              <div className="s-bloque space-y-3" data-testid="visor-relaciones">
+                {visorRelaciones.regresiones.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="s-t-label block text-muted-foreground">Regresiones</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {visorRelaciones.regresiones.map((rel) => (
+                        <ChipButton
+                          key={`v-reg-${rel.id}`}
+                          onClick={() => {
+                            setVisorVideoSlot(1);
+                            setVideoPreviewEjercicio(rel);
+                          }}
+                          data-testid={`visor-regresion-${rel.codigo ?? rel.id}`}
+                        >
+                          {rel.codigo ? `${rel.codigo} · ` : ""}
+                          {rel.nombre}
+                        </ChipButton>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {visorRelaciones.progresiones.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="s-t-label block text-muted-foreground">Progresiones</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {visorRelaciones.progresiones.map((rel) => (
+                        <ChipButton
+                          key={`v-prog-${rel.id}`}
+                          onClick={() => {
+                            setVisorVideoSlot(1);
+                            setVideoPreviewEjercicio(rel);
+                          }}
+                          data-testid={`visor-progresion-${rel.codigo ?? rel.id}`}
+                        >
+                          {rel.codigo ? `${rel.codigo} · ` : ""}
+                          {rel.nombre}
+                        </ChipButton>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </DialogBody>
 

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { supabase } from "@/lib/supabase/client";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,7 +21,9 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   Calendar,
   Check,
   CheckCircle,
@@ -43,10 +46,24 @@ import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/superseries";
-import { coincideBusquedaEjercicio } from "@/lib/buscar-ejercicio";
+import {
+  BLOQUES_CATALOGO_V12,
+  EQUIPAMIENTO_TAGS_V12,
+  esEjercicioArchivado,
+  esEjercicioPropio,
+  filtrarCatalogoEjercicios,
+  GRUPOS_MUSCULARES_MACRO_V12,
+  MOLESTIAS_EXCLUSION_V12,
+  NIVELES_CATALOGO_V12,
+  obtenerEjerciciosArchivadosEnRutina,
+  obtenerFamiliasDisponibles,
+  TEXTO_EJERCICIO_PROPIO,
+  TEXTO_RUTINA_CON_ARCHIVADOS,
+} from "@/lib/catalogo-ejercicios-v12";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
+import { QuickSwapModal } from "../quick-swap-modal";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
@@ -391,20 +408,36 @@ export function RoutineBuilderModal({
   const [openCircuit, setOpenCircuit] = React.useState<number | null>(null);
   const [showCatalogModal, setShowCatalogModal] = React.useState(false);
   const [catalogSearch, setCatalogSearch] = React.useState("");
-  const [previewEjercicio, setPreviewEjercicio] = React.useState<{ data: ExercisePreviewData; catalogo: Ejercicio | null } | null>(null);
+  const [catalogBloque, setCatalogBloque] = React.useState("");
+  const [catalogFamilia, setCatalogFamilia] = React.useState("");
+  const [catalogEquipamiento, setCatalogEquipamiento] = React.useState("");
+  const [catalogGrupoMacro, setCatalogGrupoMacro] = React.useState("");
+  const [catalogNivel, setCatalogNivel] = React.useState("");
+  const [catalogMolestiaExcluida, setCatalogMolestiaExcluida] = React.useState("");
+  const [catalogSoloUnilateral, setCatalogSoloUnilateral] = React.useState(false);
+  const [catalogSoloAltoRendimiento, setCatalogSoloAltoRendimiento] = React.useState(false);
+  const [swapTarget, setSwapTarget] = React.useState<BuilderExercise | null>(null);
+  const [previewEjercicio, setPreviewEjercicio] = React.useState<{
+    data: ExercisePreviewData;
+    catalogo: Ejercicio | null;
+    builderEx?: BuilderExercise | null;
+  } | null>(null);
   const abrirPreviewRutina = (ej: BuilderExercise) => {
     const cat = catalogoEjercicios.find((c) => c.id === ej.ejercicio_id);
     setPreviewEjercicio({
       data: {
+        ...(cat ?? {}),
         id: ej.ejercicio_id,
         nombre: ej.nombre,
         musculos_principales: cat?.musculos_principales ?? [],
         musculos_secundarios: cat?.musculos_secundarios ?? [],
         url_video: ej.url_video ?? cat?.url_video ?? null,
+        url_video_2: cat?.url_video_2 ?? null,
         comentario: cat?.comentario ?? null,
         notas: ej.notas || null,
       },
       catalogo: null,
+      builderEx: ej,
     });
   };
   const [isSaving, setIsSaving] = React.useState(false);
@@ -920,9 +953,75 @@ export function RoutineBuilderModal({
   };
   guardarRef.current = handleSaveToSupabase;
 
-  const filteredCatalog = catalogoEjercicios.filter((e) =>
-    coincideBusquedaEjercicio(e, catalogSearch)
+  const catalogActivosCount = React.useMemo(
+    () => catalogoEjercicios.filter((e) => !esEjercicioArchivado(e)).length,
+    [catalogoEjercicios],
   );
+
+  const catalogFamilias = React.useMemo(
+    () => obtenerFamiliasDisponibles(catalogoEjercicios, catalogBloque || null),
+    [catalogoEjercicios, catalogBloque],
+  );
+
+  const filteredCatalog = React.useMemo(
+    () =>
+      filtrarCatalogoEjercicios(catalogoEjercicios, {
+        busqueda: catalogSearch,
+        bloque: catalogBloque || null,
+        familia: catalogFamilia || null,
+        equipamiento: catalogEquipamiento || null,
+        grupoMuscular: catalogGrupoMacro || null,
+        nivel: catalogNivel || null,
+        excluirMolestia: catalogMolestiaExcluida || null,
+        soloUnilateral: catalogSoloUnilateral,
+        soloAltoRendimiento: catalogSoloAltoRendimiento,
+        incluirArchivados: false,
+      }),
+    [
+      catalogoEjercicios,
+      catalogSearch,
+      catalogBloque,
+      catalogFamilia,
+      catalogEquipamiento,
+      catalogGrupoMacro,
+      catalogNivel,
+      catalogMolestiaExcluida,
+      catalogSoloUnilateral,
+      catalogSoloAltoRendimiento,
+    ],
+  );
+
+  const catalogoPorId = React.useMemo(
+    () => new Map(catalogoEjercicios.map((c) => [c.id, c])),
+    [catalogoEjercicios],
+  );
+
+  const ejerciciosArchivadosEnRutina = React.useMemo(
+    () =>
+      obtenerEjerciciosArchivadosEnRutina(
+        days.flatMap((d) => d.ejercicios.map((e) => e.ejercicio_id)),
+        catalogoEjercicios,
+      ),
+    [days, catalogoEjercicios],
+  );
+
+  const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
+    setDays((prev) =>
+      prev.map((d) => ({
+        ...d,
+        ejercicios: d.ejercicios.map((e) =>
+          e.id === builderExId
+            ? {
+                ...e,
+                ejercicio_id: nuevo.id,
+                nombre: nuevo.nombre,
+                url_video: nuevo.url_video ?? null,
+              }
+            : e,
+        ),
+      })),
+    );
+  };
 
   if (viewMode === "tablero") {
     return (
@@ -1046,6 +1145,19 @@ export function RoutineBuilderModal({
 
   const cuerpo = (
     <div className="space-y-5">
+      {ejerciciosArchivadosEnRutina.length > 0 && (
+        <Alert
+          variant="warning"
+          icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="alerta-rutina-ejercicios-archivados"
+        >
+          <AlertTitle>{TEXTO_RUTINA_CON_ARCHIVADOS}</AlertTitle>
+          <AlertDescription>
+            {ejerciciosArchivadosEnRutina.map((e) => e.nombre).join(", ")}. Podés conservarlos para mantener el historial o reemplazarlos por un ejercicio vigente de la biblioteca oficial.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Formulario de metadatos del plan */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Nombre de la Rutina:" error={errorDe(claveRutina)}>
@@ -1244,6 +1356,10 @@ export function RoutineBuilderModal({
                       ),
                     ];
 
+                    const ejCatalogo = catalogoPorId.get(ej.ejercicio_id);
+                    const esArchivado = ejCatalogo ? esEjercicioArchivado(ejCatalogo) : false;
+                    const esPropio = ejCatalogo ? esEjercicioPropio(ejCatalogo) : false;
+
                     return (
                       <Card key={ej.id} selected={isSuperset} className="flex flex-col gap-3 p-4 lg:p-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1260,6 +1376,21 @@ export function RoutineBuilderModal({
                                 {ej.nombre}
                               </Button>
                             </h4>
+                            {esArchivado && (
+                              <Chip variant="warning" data-testid={`badge-archivado-${ej.id}`}>
+                                Archivado
+                              </Chip>
+                            )}
+                            {esPropio && (
+                              <Chip
+                                variant="warning"
+                                icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                                title={TEXTO_EJERCICIO_PROPIO}
+                                data-testid={`indicador-propio-${ej.id}`}
+                              >
+                                (!) {TEXTO_EJERCICIO_PROPIO}
+                              </Chip>
+                            )}
                             {isSuperset && <Chip variant="ink">{groupLabel}</Chip>}
                             {ej.tipo_serie !== "NORMAL" &&
                               (ej.tipo_serie === "WARMUP" ? (
@@ -1297,6 +1428,18 @@ export function RoutineBuilderModal({
                               <Video className="s-ic s-ic-16" aria-hidden="true" />
                               Ver Técnica
                             </Button>
+                            {!soloLectura && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setSwapTarget(ej)}
+                                aria-label={`Sustituir ${ej.nombre} por molestia`}
+                                data-testid={`builder-quick-swap-btn-${ej.id}`}
+                              >
+                                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                                Sustituir
+                              </Button>
+                            )}
                             <Ayuda texto="Indicar si el ejercicio se realiza de forma unilateral (ambos lados se registrarán unificados en la app)">
                               <ChipButton
                                 pressed={Boolean(ej.es_unilateral)}
@@ -1747,19 +1890,102 @@ export function RoutineBuilderModal({
     <>
       {/* Catálogo de ejercicios */}
       <Dialog open={showCatalogModal} onOpenChange={(abierto) => !abierto && setShowCatalogModal(false)}>
-        <DialogContent layout="sections" size="md" fullOnMobile aria-labelledby="catalogo-maestro-titulo">
+        <DialogContent layout="sections" size="lg" fullOnMobile aria-labelledby="catalogo-maestro-titulo">
           <DialogHeader>
             <DialogTitle id="catalogo-maestro-titulo">
-              Catálogo Maestro de Ejercicios ({catalogoEjercicios.length})
+              Catálogo Maestro de Ejercicios ({catalogActivosCount})
             </DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-3">
             <SearchInput
-              placeholder="Buscar ejercicio por nombre o músculo..."
-              aria-label="Buscar ejercicio por nombre o músculo"
+              placeholder="Buscar ejercicio por nombre, alias o código..."
+              aria-label="Buscar ejercicio por nombre, alias o código"
               value={catalogSearch}
               onChange={(e) => setCatalogSearch(e.target.value)}
+              onClear={() => setCatalogSearch("")}
+              data-testid="catalog-search-input"
             />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="catalog-filtros-v12">
+              <Select
+                size="sm"
+                aria-label="Filtrar catálogo por bloque"
+                value={catalogBloque}
+                onChange={(e) => {
+                  setCatalogBloque(e.target.value);
+                  setCatalogFamilia("");
+                }}
+                placeholder="Todos los bloques (11)"
+                options={BLOQUES_CATALOGO_V12.map((b) => ({
+                  value: String(b.num),
+                  label: `${b.num}. ${b.nombre}`,
+                }))}
+                data-testid="catalog-filtro-bloque"
+              />
+              <Select
+                size="sm"
+                aria-label="Filtrar catálogo por familia"
+                value={catalogFamilia}
+                onChange={(e) => setCatalogFamilia(e.target.value)}
+                placeholder="Todas las familias"
+                options={catalogFamilias}
+                data-testid="catalog-filtro-familia"
+              />
+              <Select
+                size="sm"
+                aria-label="Filtrar catálogo por equipamiento"
+                value={catalogEquipamiento}
+                onChange={(e) => setCatalogEquipamiento(e.target.value)}
+                placeholder="Todo el equipamiento (12)"
+                options={EQUIPAMIENTO_TAGS_V12}
+                data-testid="catalog-filtro-equipamiento"
+              />
+              <Select
+                size="sm"
+                aria-label="Filtrar catálogo por grupo muscular"
+                value={catalogGrupoMacro}
+                onChange={(e) => setCatalogGrupoMacro(e.target.value)}
+                placeholder="Todos los grupos (12)"
+                options={GRUPOS_MUSCULARES_MACRO_V12}
+                data-testid="catalog-filtro-grupo"
+              />
+              <Select
+                size="sm"
+                aria-label="Filtrar catálogo por nivel"
+                value={catalogNivel}
+                onChange={(e) => setCatalogNivel(e.target.value)}
+                placeholder="Todos los niveles"
+                options={NIVELES_CATALOGO_V12}
+                data-testid="catalog-filtro-nivel"
+              />
+              <Select
+                size="sm"
+                aria-label="Excluir ejercicios por molestia"
+                value={catalogMolestiaExcluida}
+                onChange={(e) => setCatalogMolestiaExcluida(e.target.value)}
+                placeholder="Sin exclusión por molestia"
+                options={MOLESTIAS_EXCLUSION_V12.map((m) => ({
+                  value: m,
+                  label: `Excluir: ${m}`,
+                }))}
+                data-testid="catalog-filtro-excluir-molestia"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ChipButton
+                pressed={catalogSoloUnilateral}
+                onClick={() => setCatalogSoloUnilateral((v) => !v)}
+                data-testid="catalog-filtro-unilateral"
+              >
+                Unilateral
+              </ChipButton>
+              <ChipButton
+                pressed={catalogSoloAltoRendimiento}
+                onClick={() => setCatalogSoloAltoRendimiento((v) => !v)}
+                data-testid="catalog-filtro-alto-rendimiento"
+              >
+                Alto rendimiento
+              </ChipButton>
+            </div>
             <CatalogoEjerciciosLista
               ejercicios={filteredCatalog}
               busqueda={catalogSearch}
@@ -1774,11 +2000,36 @@ export function RoutineBuilderModal({
         exercise={previewEjercicio?.data ?? null}
         isOpen={previewEjercicio !== null}
         onClose={() => setPreviewEjercicio(null)}
-        onAddExercise={
-          previewEjercicio?.catalogo
-            ? () => handleAddExerciseToCurrentDay(previewEjercicio.catalogo!)
+        catalogoEjercicios={catalogoEjercicios}
+        onQuickSwap={
+          previewEjercicio?.builderEx && !soloLectura
+            ? () => setSwapTarget(previewEjercicio.builderEx!)
             : undefined
         }
+        onAddExercise={
+          previewEjercicio?.catalogo
+            ? (elegido) => {
+                const ejObj =
+                  (elegido.id ? catalogoPorId.get(elegido.id) : undefined) ??
+                  previewEjercicio.catalogo!;
+                handleAddExerciseToCurrentDay(ejObj);
+              }
+            : undefined
+        }
+      />
+
+      <QuickSwapModal
+        isOpen={swapTarget !== null}
+        onClose={() => setSwapTarget(null)}
+        alumnoNombre={alumnoNombre}
+        alumnoId={alumnoId ?? ""}
+        ejercicioActual={swapTarget?.nombre ?? ""}
+        ejercicioActualId={swapTarget?.ejercicio_id}
+        catalogoEjercicios={catalogoEjercicios}
+        onSelectEjercicio={(nuevo) => {
+          if (swapTarget) handleReplaceExerciseFromSwap(swapTarget.id, nuevo);
+        }}
+        onSwapSuccess={() => setSwapTarget(null)}
       />
     </>
   );

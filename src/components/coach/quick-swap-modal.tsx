@@ -19,7 +19,19 @@ import { AlertTriangle, ArrowRightLeft, Check, Lock } from "@/components/ui/icon
 import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { StudioButton } from "@/components/coach/glass";
+import { coincideBusquedaEjercicio } from "@/lib/buscar-ejercicio";
+import {
+  normalizarZonaMolestia,
+  obtenerSustitutosPorMolestia,
+  ZONAS_MOLESTIA_V12,
+} from "@/lib/catalogo-ejercicios-v12";
+import type {
+  AvisoBloqueCatalogo,
+  ReglaSustitutoMolestia,
+} from "@/lib/sustitutos-molestia-v12";
+import { fetchSustitutosYAvisosMolestia } from "@/services/alumnos-service";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { useVolverFoco } from "./use-volver-foco";
@@ -38,7 +50,13 @@ export interface QuickSwapModalProps {
   dolorDetalle?: string;
   zona?: string;
   catalogoEjercicios: Ejercicio[];
+  /** Reglas opcionales (58 grupos de sustitutos_por_molestia); si faltan se cargan de Supabase / v1.2. */
+  sustitutosMolestia?: readonly ReglaSustitutoMolestia[];
+  /** Avisos opcionales por bloque (11 avisos_por_bloque). */
+  avisosBloque?: readonly AvisoBloqueCatalogo[];
   onSwapSuccess: (originalExercise: string, newExercise: string, motivo?: string) => void;
+  /** Callback directo opcional cuando se invoca desde el constructor antes de guardar la rutina. */
+  onSelectEjercicio?: (nuevoEjercicio: Ejercicio, motivo: string) => void;
 }
 
 const MSG_SWAP_SIN_CATALOGO =
@@ -48,6 +66,7 @@ const MSG_SWAP_ERROR =
 
 export interface BiomechanicalAlternative {
   id?: string;
+  codigo?: string | null;
   nombre: string;
   musculos: string;
   patron_movimiento: string;
@@ -67,34 +86,18 @@ const PRESET_MOTIVOS = [
   "Molestia en tendón de tríceps/codo",
 ];
 
-export function QuickSwapModal({
-  isOpen,
-  onClose,
-  alumnoNombre,
-  alumnoId,
-  ejercicioActual,
-  ejercicioActualId,
-  ejercicioEnRutinaId,
-  planId: _planId,
-  alertaId,
-  reporteDolorId: _reporteDolorId,
-  dolorDetalle,
-  zona,
-  catalogoEjercicios,
-  onSwapSuccess,
-}: QuickSwapModalProps) {
-  const [searchQuery, setSearchQuery] = React.useState("");
-  const [motivo, setMotivo] = React.useState("Molestia articular informada por atleta");
-  const [selectedAlternative, setSelectedAlternative] = React.useState<BiomechanicalAlternative | null>(null);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [swapError, setSwapError] = React.useState<string | null>(null);
+function mapearNivelExigencia(nivel?: string | null): string {
+  if (nivel === "Principiante") return "Baja";
+  if (nivel === "Intermedio") return "Moderada";
+  if (nivel === "Avanzado") return "Alta";
+  return nivel || "Moderada";
+}
 
-  React.useEffect(() => {
-    setSwapError(null);
-  }, [isOpen]);
-  useVolverFoco(isOpen);
-
-  // Determinar sugerencias biomecánicas clasificadas según ejercicio o zona articular
+function buildLegacyFallbackAlternatives(
+  ejercicioActual: string,
+  zona?: string,
+  dolorDetalle?: string,
+): BiomechanicalAlternative[] {
   const isLowerBody =
     /sentadilla|squat|pierna|cuadriceps|prensa|rodilla|patelar/i.test(ejercicioActual) ||
     /rodilla/i.test(zona || "") ||
@@ -105,10 +108,8 @@ export function QuickSwapModal({
     /hombro|codo/i.test(zona || "") ||
     /hombro|codo/i.test(dolorDetalle || "");
 
-  let defaultAlternatives: BiomechanicalAlternative[] = [];
-
   if (isLowerBody) {
-    defaultAlternatives = [
+    return [
       {
         nombre: "Prensa de Piernas a 45°",
         musculos: "Cuádriceps, Glúteos",
@@ -134,18 +135,6 @@ export function QuickSwapModal({
           "Concentra la palanca de fuerza sobre el glúteo mayor manteniendo la tibia en posición vertical neutra, anulando el torque patelar.",
       },
       {
-        nombre: "Goblet Squat con Mancuerna en Talones Elevados",
-        musculos: "Cuádriceps",
-        patron_movimiento: "Sentadilla Frontal con Carga Anterior",
-        equipamiento: "Mancuerna o Kettlebell",
-        nivel_exigencia: "Baja",
-        restricciones_articulares: ["Dorsiflexión de tobillo limitada", "Flexión lumbar"],
-        ventaja: "Torso vertical que minimiza la palanca articular lumbar",
-        descripcion: "Permite trabajar fuerza con carga moderada y máxima estabilidad.",
-        explicacion_tecnica:
-          "El contrapeso anterior fuerza la activación del core y la cuña de talón compensa déficits articulares sin compensaciones espinales.",
-      },
-      {
         nombre: "Peso Muerto Rumano con Mancuernas",
         musculos: "Cadena Posterior",
         patron_movimiento: "Bisagra de Cadera Dominante",
@@ -158,8 +147,10 @@ export function QuickSwapModal({
           "Mantiene la articulación de la rodilla en ángulo constante de 15-20°, transfiriendo todo el trabajo a la articulación coxofemoral.",
       },
     ];
-  } else if (isChestShoulder) {
-    defaultAlternatives = [
+  }
+
+  if (isChestShoulder) {
+    return [
       {
         nombre: "Press con Mancuernas en Banco Plano (Agarre Neutro)",
         musculos: "Pectoral Mayor, Tríceps",
@@ -184,90 +175,179 @@ export function QuickSwapModal({
         explicacion_tecnica:
           "El suelo actúa como tope mecánico impidiendo que el codo viaje por detrás de la línea del torso, eliminando la tensión sobre la cápsula anterior.",
       },
-      {
-        nombre: "Cruce de Poleas en Banco a 30°",
-        musculos: "Pectoral",
-        patron_movimiento: "Aducción Horizontal Continua",
-        equipamiento: "Torre de Poleas",
-        nivel_exigencia: "Baja",
-        restricciones_articulares: ["Inestabilidad glenohumeral", "Compresión esternal"],
-        ventaja: "Tensión constante con mínimo impacto en articulaciones glenohumerales",
-        descripcion: "Trabajo continuo de hipertrofia sin puntos de máxima compresión articular.",
-        explicacion_tecnica:
-          "La resistencia por cable entrega una curva de fuerza convergente que respeta la dirección de las fibras esternocostales.",
-      },
-      {
-        nombre: "Press Inclinado con Mancuernas (30°)",
-        musculos: "Pectoral Superior",
-        patron_movimiento: "Empuje Diagonal",
-        equipamiento: "Mancuernas y Banco Inclinado",
-        nivel_exigencia: "Moderada",
-        restricciones_articulares: ["Pinzamiento en plano sagital"],
-        ventaja: "Ángulo articular más amable que el press plano tradicional",
-        descripcion: "Menor roce en la porción anterior de la cápsula articular.",
-        explicacion_tecnica:
-          "La angulación de 30° ubica el brazo en el plano escapular natural (30-40° anterior al plano coronal).",
-      },
-    ];
-  } else {
-    defaultAlternatives = [
-      {
-        nombre: "Jalón al Pecho en Polea (Agarre Neutro Estrecho)",
-        musculos: "Dorsal Ancho, Bíceps",
-        patron_movimiento: "Tracción Vertical Guiada",
-        equipamiento: "Polea Alta",
-        nivel_exigencia: "Baja",
-        restricciones_articulares: ["Epitrocleitis", "Pinzamiento acromial"],
-        ventaja: "Trayectoria guiada que reduce el estrés en codos y muñecas",
-        descripcion: "Permite modular el peso y aislar la musculatura dorsal.",
-        explicacion_tecnica:
-          "El agarre neutro estrecho alinea el antebrazo con la dirección del dorsal ancho reduciendo torsión en codo y flexores de muñeca.",
-      },
-      {
-        nombre: "Remo con Mancuerna con Apoyo en Banco",
-        musculos: "Espalda Media, Dorsal",
-        patron_movimiento: "Tracción Horizontal Unilateral con Soporte",
-        equipamiento: "Mancuerna y Banco Plano",
-        nivel_exigencia: "Moderada",
-        restricciones_articulares: ["Hernia discal lumbar", "Sobrecarga paravertebral"],
-        ventaja: "El soporte del banco descarga la musculatura lumbar",
-        descripcion: "Estabilidad unilateral sin compresión vertebral.",
-        explicacion_tecnica:
-          "Tres puntos de apoyo que cancelan el momento de flexión lumbar durante la tracción del dorsal.",
-      },
-      {
-        nombre: "Remo en Polea Baja con Agarre V",
-        musculos: "Dorsal, Trapecio",
-        patron_movimiento: "Tracción Horizontal Guiada Sentada",
-        equipamiento: "Polea Baja",
-        nivel_exigencia: "Baja",
-        restricciones_articulares: ["Carga axial en bipedestación"],
-        ventaja: "Tensión constante en línea biomecánica natural",
-        descripcion: "Movimiento suave sin tirones balísticos.",
-        explicacion_tecnica:
-          "Posición sentada con soporte de pies que amortigua las fuerzas de cizalla lumbosacras.",
-      },
     ];
   }
 
-  // Filtrar alternativas
+  return [
+    {
+      nombre: "Jalón al Pecho en Polea (Agarre Neutro Estrecho)",
+      musculos: "Dorsal Ancho, Bíceps",
+      patron_movimiento: "Tracción Vertical Guiada",
+      equipamiento: "Polea Alta",
+      nivel_exigencia: "Baja",
+      restricciones_articulares: ["Epitrocleitis", "Pinzamiento acromial"],
+      ventaja: "Trayectoria guiada que reduce el estrés en codos y muñecas",
+      descripcion: "Permite modular el peso y aislar la musculatura dorsal.",
+      explicacion_tecnica:
+        "El agarre neutro estrecho alinea el antebrazo con la dirección del dorsal ancho reduciendo torsión en codo y flexores de muñeca.",
+    },
+    {
+      nombre: "Remo con Mancuerna con Apoyo en Banco",
+      musculos: "Espalda Media, Dorsal",
+      patron_movimiento: "Tracción Horizontal Unilateral con Soporte",
+      equipamiento: "Mancuerna y Banco Plano",
+      nivel_exigencia: "Moderada",
+      restricciones_articulares: ["Hernia discal lumbar", "Sobrecarga paravertebral"],
+      ventaja: "El soporte del banco descarga la musculatura lumbar",
+      descripcion: "Estabilidad unilateral sin compresión vertebral.",
+      explicacion_tecnica:
+        "Tres puntos de apoyo que cancelan el momento de flexión lumbar durante la tracción del dorsal.",
+    },
+  ];
+}
+
+export function QuickSwapModal({
+  isOpen,
+  onClose,
+  alumnoNombre,
+  alumnoId: _alumnoId,
+  ejercicioActual,
+  ejercicioActualId,
+  ejercicioEnRutinaId,
+  planId: _planId,
+  alertaId,
+  reporteDolorId: _reporteDolorId,
+  dolorDetalle,
+  zona,
+  catalogoEjercicios,
+  sustitutosMolestia: propReglas,
+  avisosBloque: propAvisos,
+  onSwapSuccess,
+  onSelectEjercicio,
+}: QuickSwapModalProps) {
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [motivo, setMotivo] = React.useState("Molestia articular informada por atleta");
+  const [zonaSeleccionada, setZonaSeleccionada] = React.useState<string>(
+    () => normalizarZonaMolestia(zona, dolorDetalle) ?? "",
+  );
+  const [reglasLive, setReglasLive] = React.useState<readonly ReglaSustitutoMolestia[] | null>(null);
+  const [avisosLive, setAvisosLive] = React.useState<readonly AvisoBloqueCatalogo[] | null>(null);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [swapError, setSwapError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setSwapError(null);
+    setZonaSeleccionada(normalizarZonaMolestia(zona, dolorDetalle) ?? "");
+  }, [isOpen, zona, dolorDetalle]);
+
+  React.useEffect(() => {
+    if (!isOpen || propReglas) return;
+    let cancelado = false;
+    void fetchSustitutosYAvisosMolestia(supabase).then((res) => {
+      if (cancelado || !res) return;
+      if (res.reglas.length > 0) setReglasLive(res.reglas);
+      if (res.avisos.length > 0) setAvisosLive(res.avisos);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, propReglas]);
+
+  useVolverFoco(isOpen);
+
+  const ejActualObj = React.useMemo(
+    () =>
+      (ejercicioActualId
+        ? catalogoEjercicios.find((e) => e.id === ejercicioActualId)
+        : undefined) ??
+      catalogoEjercicios.find(
+        (e) => e.nombre.toLowerCase() === ejercicioActual.toLowerCase(),
+      ) ??
+      null,
+    [catalogoEjercicios, ejercicioActualId, ejercicioActual],
+  );
+
+  const resultadoOficial = React.useMemo(
+    () =>
+      obtenerSustitutosPorMolestia({
+        ejercicioActual: ejActualObj,
+        zonaMolestia: zonaSeleccionada || zona,
+        dolorDetalle,
+        catalogo: catalogoEjercicios,
+        reglas: propReglas ?? reglasLive ?? undefined,
+        avisos: propAvisos ?? avisosLive ?? undefined,
+      }),
+    [
+      ejActualObj,
+      zonaSeleccionada,
+      zona,
+      dolorDetalle,
+      catalogoEjercicios,
+      propReglas,
+      reglasLive,
+      propAvisos,
+      avisosLive,
+    ],
+  );
+
+  const alternativasOficiales = React.useMemo<BiomechanicalAlternative[]>(() => {
+    const zonaEtiqueta = resultadoOficial.reglaAplicada?.zona_molestia ?? zonaSeleccionada;
+    return resultadoOficial.sustitutos.map((ej) => ({
+      id: ej.id,
+      codigo: ej.codigo ?? null,
+      nombre: ej.nombre,
+      musculos: (ej.grupo_muscular_macro && ej.grupo_muscular_macro.length > 0
+        ? ej.grupo_muscular_macro
+        : ej.musculos_principales
+      ).join(", "),
+      patron_movimiento: ej.patron_movimiento || ej.bloque || "Biblioteca Oficial",
+      equipamiento:
+        (ej.equipamiento_tags && ej.equipamiento_tags.length > 0
+          ? ej.equipamiento_tags.join(", ")
+          : ej.material) || "Gimnasio",
+      nivel_exigencia: mapearNivelExigencia(ej.nivel),
+      restricciones_articulares: zonaEtiqueta ? [zonaEtiqueta] : [],
+      ventaja:
+        ej.que_cambia ||
+        ej.comentario ||
+        (zonaEtiqueta
+          ? `Alternativa sugerida de la Biblioteca Oficial GOZS ante molestia en ${zonaEtiqueta}.`
+          : "Alternativa sugerida de la Biblioteca Oficial GOZS."),
+      descripcion: ej.familia || ej.bloque || "",
+      explicacion_tecnica:
+        ej.comentario ||
+        ej.que_cambia ||
+        `Mantiene el patrón ${ej.patron_movimiento || ej.bloque || "objetivo"} con menor exigencia sobre la zona sensible.`,
+    }));
+  }, [resultadoOficial, zonaSeleccionada]);
+
+  // Compatibilidad con fixtures legados que no traen códigos/bloques v1.2
+  const defaultAlternatives =
+    alternativasOficiales.length > 0
+      ? alternativasOficiales
+      : buildLegacyFallbackAlternatives(ejercicioActual, zonaSeleccionada || zona, dolorDetalle);
+
+  // Filtrar alternativas por búsqueda textual (nombre, código, patrón, equipamiento, músculo)
   const filteredAlternatives = defaultAlternatives.filter((alt) => {
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
     return (
       alt.nombre.toLowerCase().includes(q) ||
+      (alt.codigo ?? "").toLowerCase().includes(q) ||
       alt.patron_movimiento.toLowerCase().includes(q) ||
       alt.equipamiento.toLowerCase().includes(q) ||
       alt.musculos.toLowerCase().includes(q)
     );
   });
 
-  // Catálogo general de ejercicios
+  // Catálogo general de ejercicios (excluye archivados y busca por nombre, alias o código)
   const catalogMatches =
     searchQuery.trim().length > 1
       ? catalogoEjercicios.filter(
           (e) =>
-            e.nombre.toLowerCase().includes(searchQuery.toLowerCase()) &&
-            e.nombre.toLowerCase() !== ejercicioActual.toLowerCase()
+            e.archivado !== true &&
+            e.nombre.toLowerCase() !== ejercicioActual.toLowerCase() &&
+            coincideBusquedaEjercicio(e, searchQuery),
         )
       : [];
 
@@ -275,11 +355,16 @@ export function QuickSwapModal({
     setSwapError(null);
     setIsSubmitting(true);
     try {
+      const matchedCatalog =
+        (alt.id
+          ? catalogoEjercicios.find((e) => e.id === alt.id && e.archivado !== true)
+          : undefined) ??
+        catalogoEjercicios.find(
+          (e) => e.archivado !== true && e.nombre.toLowerCase() === alt.nombre.toLowerCase(),
+        );
+
       // Con rutina persistida, la sustitución solo se aplica si la RPC la confirma (G12).
       if (ejercicioEnRutinaId) {
-        const matchedCatalog = catalogoEjercicios.find(
-          (e) => e.nombre.toLowerCase() === alt.nombre.toLowerCase()
-        );
         if (!matchedCatalog?.id) {
           setSwapError(MSG_SWAP_SIN_CATALOGO);
           return;
@@ -293,6 +378,9 @@ export function QuickSwapModal({
         if (error) throw error;
       }
 
+      if (onSelectEjercicio && matchedCatalog) {
+        onSelectEjercicio(matchedCatalog, motivo.trim());
+      }
       onSwapSuccess(ejercicioActual, alt.nombre, motivo.trim());
       onClose();
     } catch (e) {
@@ -338,17 +426,56 @@ export function QuickSwapModal({
 
           {/* Tarjeta del Ejercicio con Reporte de Dolor */}
           <div className="s-bloque space-y-1">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="s-t-label s-c-error">Movimiento Lesivo Reportado</span>
-              {zona && <Chip variant="error">Zona: {zona}</Chip>}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ejActualObj?.bloque && <Chip variant="outline">{ejActualObj.bloque}</Chip>}
+                {(zonaSeleccionada || zona) && (
+                  <Chip variant="error">Zona: {zonaSeleccionada || zona}</Chip>
+                )}
+              </div>
             </div>
-            <p className="s-t-strong text-foreground">{ejercicioActual}</p>
+            <p className="s-t-strong text-foreground">
+              {ejActualObj?.codigo ? `${ejActualObj.codigo} · ` : ""}
+              {ejercicioActual}
+            </p>
             {dolorDetalle && (
               <p className="s-t-sec text-muted-foreground">&ldquo;{dolorDetalle}&rdquo;</p>
             )}
           </div>
 
-          {/* AVISO TÉCNICO BIOMECÁNICO OBLIGATORIO */}
+          {/* Selector de zona de molestia (alineado a los 58 grupos de sustitutos_por_molestia) */}
+          <div className="space-y-2">
+            <Field label="Zona de molestia (reglas de sustitución GOZS v1.2):" htmlFor="quick-swap-zona">
+              <Select
+                id="quick-swap-zona"
+                value={zonaSeleccionada}
+                onChange={(e) => setZonaSeleccionada(e.target.value)}
+                placeholder="Todas / detectar automáticamente"
+                options={ZONAS_MOLESTIA_V12}
+                data-testid="quick-swap-zona-select"
+              />
+            </Field>
+            {resultadoOficial.zonasDisponiblesBloque.length > 0 && (
+              <div
+                className="flex flex-wrap gap-1.5"
+                data-testid="quick-swap-zonas-bloque"
+              >
+                {resultadoOficial.zonasDisponiblesBloque.map((z) => (
+                  <ChipButton
+                    key={z}
+                    pressed={zonaSeleccionada === z}
+                    onClick={() => setZonaSeleccionada(z)}
+                    data-testid={`quick-swap-zona-chip-${z.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                  >
+                    {z}
+                  </ChipButton>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* AVISO TÉCNICO BIOMECÁNICO OBLIGATORIO (ADR-002) + aviso oficial del bloque */}
           <Alert
             variant="warning"
             role="note"
@@ -364,6 +491,12 @@ export function QuickSwapModal({
                 Evalúa la respuesta individual del atleta, historial de dolor y restricciones articulares
                 antes de prescribir la alternativa.
               </p>
+              {resultadoOficial.avisoBloque && (
+                <p className="pt-1" data-testid="quick-swap-aviso-bloque">
+                  <strong className="text-foreground">Criterio del bloque:</strong>{" "}
+                  {resultadoOficial.avisoBloque}
+                </p>
+              )}
             </AlertDescription>
           </Alert>
 
@@ -397,7 +530,7 @@ export function QuickSwapModal({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onClear={() => setSearchQuery("")}
-              placeholder="Buscar por patrón, equipamiento, músculo o nombre..."
+              placeholder="Buscar por patrón, equipamiento, músculo, alias o código..."
               data-testid="quick-swap-search-input"
             />
           </Field>
@@ -406,12 +539,13 @@ export function QuickSwapModal({
           <div className="space-y-3" data-testid="alternatives-catalog-list">
             {filteredAlternatives.map((alt) => (
               <div
-                key={alt.nombre}
+                key={alt.id ?? alt.nombre}
                 className="s-bloque s-cambia flex flex-col justify-between gap-3 md:flex-row md:items-center"
                 data-testid={`alternative-card-${alt.nombre.toLowerCase().replace(/\s+/g, "-")}`}
               >
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
+                    {alt.codigo && <Chip variant="key">{alt.codigo}</Chip>}
                     <span className="s-t-bs text-foreground">{alt.nombre}</span>
                     <Chip variant="outline">{alt.patron_movimiento}</Chip>
                     <Chip>Equipamiento: {alt.equipamiento}</Chip>
@@ -469,12 +603,13 @@ export function QuickSwapModal({
                 <span className="s-t-label block text-muted-foreground">
                   Resultados generales de la biblioteca ({catalogMatches.length})
                 </span>
-                {catalogMatches.slice(0, 4).map((cat) => (
+                {catalogMatches.slice(0, 6).map((cat) => (
                   <ListRow
                     key={cat.id}
                     as="div"
                     size="compact"
-                    title={cat.nombre}
+                    title={cat.codigo ? `${cat.codigo} · ${cat.nombre}` : cat.nombre}
+                    detail={cat.bloque || cat.musculos_principales.join(", ")}
                     trailing={
                       <Button
                         variant="secondary"
@@ -482,11 +617,14 @@ export function QuickSwapModal({
                         disabled={isSubmitting}
                         onClick={() =>
                           handleConfirmSwap({
+                            id: cat.id,
+                            codigo: cat.codigo,
                             nombre: cat.nombre,
                             musculos: cat.musculos_principales.join(", "),
-                            patron_movimiento: "Catálogo General",
-                            equipamiento: "Gimnasio",
-                            nivel_exigencia: "Moderada",
+                            patron_movimiento: cat.patron_movimiento || "Catálogo General",
+                            equipamiento:
+                              cat.equipamiento_tags?.join(", ") || cat.material || "Gimnasio",
+                            nivel_exigencia: mapearNivelExigencia(cat.nivel),
                             restricciones_articulares: [],
                             ventaja: "Alternativa seleccionada del catálogo",
                             descripcion: cat.comentario || "",

@@ -360,8 +360,9 @@ export function fusionarSesionesSemanaDesdeServidor(
   return resultado;
 }
 
-// GOZS-878: al retomar una sesión en curso se conserva el progreso y solo se refresca
-// `usa_barra` desde el catálogo vigente (match por id de rutina, luego por ejercicio_id).
+// GOZS-878 / GOZS-1391: al retomar una sesión en curso (p. ej. desde caché offline) se conserva
+// el progreso (series, pesos, reps, RPE, notas) y se refrescan los metadatos del catálogo vigente
+// (usa_barra, nombre, url_video, url_video_2, codigo, musculos_principales).
 export function sincronizarUsaBarra(
   enCurso: LiveWorkoutExercise[],
   frescos: LiveWorkoutExercise[],
@@ -370,6 +371,18 @@ export function sincronizarUsaBarra(
     const fresco =
       frescos.find((f) => f.id === ej.id) ??
       frescos.find((f) => f.ejercicio_id === ej.ejercicio_id);
-    return fresco ? { ...ej, usa_barra: fresco.usa_barra } : ej;
+    if (!fresco) return ej;
+    return {
+      ...ej,
+      usa_barra: fresco.usa_barra,
+      nombre: fresco.nombre || ej.nombre,
+      codigo: fresco.codigo !== undefined ? fresco.codigo : ej.codigo,
+      url_video: fresco.url_video !== undefined ? fresco.url_video : ej.url_video,
+      url_video_2: fresco.url_video_2 !== undefined ? fresco.url_video_2 : ej.url_video_2,
+      musculos_principales:
+        fresco.musculos_principales && fresco.musculos_principales.length > 0
+          ? fresco.musculos_principales
+          : ej.musculos_principales,
+    };
   });
 }

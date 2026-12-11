@@ -3,7 +3,7 @@
 import * as React from "react";
 import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { DraftNumberInput } from "@/components/ui/draft-number-input";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { NumberField } from "@/components/ui/number-field";
 import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
@@ -31,9 +32,24 @@ import {
   DEFAULT_BUILDER_DAYS,
 } from "./routine-builder-modal";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
-import { coincideBusquedaEjercicio, normalizarBusqueda } from "@/lib/buscar-ejercicio";
+import {
+  BLOQUES_CATALOGO_V12,
+  EQUIPAMIENTO_TAGS_V12,
+  esEjercicioArchivado,
+  esEjercicioPropio,
+  filtrarCatalogoEjercicios,
+  GRUPOS_MUSCULARES_MACRO_V12,
+  MOLESTIAS_EXCLUSION_V12,
+  NIVELES_CATALOGO_V12,
+  obtenerEjerciciosArchivadosEnRutina,
+  obtenerFamiliasDisponibles,
+  TEXTO_EJERCICIO_PROPIO,
+  TEXTO_RUTINA_CON_ARCHIVADOS,
+} from "@/lib/catalogo-ejercicios-v12";
+import { QuickSwapModal } from "../quick-swap-modal";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRightLeft,
   Check,
   ChevronDown,
@@ -222,6 +238,14 @@ export function RoutineBuilderWeeklyBoard({
   // Filtros de biblioteca lateral
   const [catalogSearch, setCatalogSearch] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState<string>("Todos");
+  const [boardBloque, setBoardBloque] = React.useState("");
+  const [boardFamilia, setBoardFamilia] = React.useState("");
+  const [boardEquipamiento, setBoardEquipamiento] = React.useState("");
+  const [boardNivel, setBoardNivel] = React.useState("");
+  const [boardMolestiaExcluida, setBoardMolestiaExcluida] = React.useState("");
+  const [boardSoloUnilateral, setBoardSoloUnilateral] = React.useState(false);
+  const [boardSoloAltoRendimiento, setBoardSoloAltoRendimiento] = React.useState(false);
+  const [swapTarget, setSwapTarget] = React.useState<BuilderExercise | null>(null);
   const [isCatalogDrawerOpen, setIsCatalogDrawerOpen] = React.useState(false);
   const [editingDayNameIdx, setEditingDayNameIdx] = React.useState<number | null>(null);
   const [tempDayName, setTempDayName] = React.useState("");
@@ -491,20 +515,69 @@ export function RoutineBuilderWeeklyBoard({
     }
   };
 
-  // Filtrado de biblioteca de ejercicios
+  const catalogoPorId = React.useMemo(
+    () => new Map(catalogoEjercicios.map((c) => [c.id, c])),
+    [catalogoEjercicios],
+  );
+
+  const ejerciciosArchivadosEnRutina = React.useMemo(
+    () =>
+      obtenerEjerciciosArchivadosEnRutina(
+        days.flatMap((d) => d.ejercicios.map((e) => e.ejercicio_id)),
+        catalogoEjercicios,
+      ),
+    [days, catalogoEjercicios],
+  );
+
+  const boardFamilias = React.useMemo(
+    () => obtenerFamiliasDisponibles(catalogoEjercicios, boardBloque || null),
+    [catalogoEjercicios, boardBloque],
+  );
+
+  // Filtrado de biblioteca de ejercicios (v1.2, excluye archivados)
   const catalogoFiltrado = React.useMemo(() => {
-    return catalogoEjercicios.filter((ej) => {
-      const matchSearch = coincideBusquedaEjercicio(ej, catalogSearch);
-
-      const matchCat =
-        selectedCategory === "Todos" ||
-        (ej.musculos_principales || []).some((m) =>
-          normalizarBusqueda(m).includes(normalizarBusqueda(selectedCategory))
-        );
-
-      return matchSearch && matchCat;
+    return filtrarCatalogoEjercicios(catalogoEjercicios, {
+      busqueda: catalogSearch,
+      grupoMuscular: selectedCategory,
+      bloque: boardBloque || null,
+      familia: boardFamilia || null,
+      equipamiento: boardEquipamiento || null,
+      nivel: boardNivel || null,
+      excluirMolestia: boardMolestiaExcluida || null,
+      soloUnilateral: boardSoloUnilateral,
+      soloAltoRendimiento: boardSoloAltoRendimiento,
+      incluirArchivados: false,
     });
-  }, [catalogoEjercicios, catalogSearch, selectedCategory]);
+  }, [
+    catalogoEjercicios,
+    catalogSearch,
+    selectedCategory,
+    boardBloque,
+    boardFamilia,
+    boardEquipamiento,
+    boardNivel,
+    boardMolestiaExcluida,
+    boardSoloUnilateral,
+    boardSoloAltoRendimiento,
+  ]);
+
+  const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
+    setDays(
+      days.map((d) => ({
+        ...d,
+        ejercicios: d.ejercicios.map((e) =>
+          e.id === builderExId
+            ? {
+                ...e,
+                ejercicio_id: nuevo.id,
+                nombre: nuevo.nombre,
+                url_video: nuevo.url_video ?? null,
+              }
+            : e,
+        ),
+      })),
+    );
+  };
 
   const handleStartRenameDay = (idx: number) => {
     setEditingDayNameIdx(idx);
@@ -628,6 +701,20 @@ export function RoutineBuilderWeeklyBoard({
           )}
         </div>
       </div>
+
+      {ejerciciosArchivadosEnRutina.length > 0 && (
+        <Alert
+          variant="warning"
+          icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="alerta-rutina-ejercicios-archivados"
+          className="mt-3"
+        >
+          <AlertTitle>{TEXTO_RUTINA_CON_ARCHIVADOS}</AlertTitle>
+          <AlertDescription>
+            {ejerciciosArchivadosEnRutina.map((e) => e.nombre).join(", ")}. Podés mantenerlos para conservar el historial o sustituirlos por ejercicios vigentes.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Feedback de guardado o error */}
       {errorMessage && (
@@ -833,25 +920,57 @@ export function RoutineBuilderWeeklyBoard({
                     </span>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="s-t-strong truncate text-foreground" data-testid={`board-exercise-name-${ex.id}`}>
                           {ex.nombre}
                         </span>
+                        {catalogoPorId.get(ex.ejercicio_id) &&
+                          esEjercicioArchivado(catalogoPorId.get(ex.ejercicio_id)!) && (
+                            <Chip variant="warning" data-testid={`board-badge-archivado-${ex.id}`}>
+                              Archivado
+                            </Chip>
+                          )}
+                        {catalogoPorId.get(ex.ejercicio_id) &&
+                          esEjercicioPropio(catalogoPorId.get(ex.ejercicio_id)!) && (
+                            <Chip
+                              variant="warning"
+                              icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                              title={TEXTO_EJERCICIO_PROPIO}
+                              data-testid={`board-indicador-propio-${ex.id}`}
+                            >
+                              (!) {TEXTO_EJERCICIO_PROPIO}
+                            </Chip>
+                          )}
                         {ex.url_video && (
                           <IconButton
                             size="sm"
                             aria-label={`Ver video de ${ex.nombre}`}
-                            onClick={() =>
+                            onClick={() => {
+                              const cat = catalogoPorId.get(ex.ejercicio_id);
                               setPreviewEjercicio({
+                                ...(cat ?? {}),
+                                id: ex.ejercicio_id,
                                 nombre: ex.nombre,
-                                musculos_principales: [],
-                                url_video: ex.url_video,
-                              })
-                            }
+                                musculos_principales: cat?.musculos_principales ?? [],
+                                url_video: ex.url_video ?? cat?.url_video ?? null,
+                                url_video_2: cat?.url_video_2 ?? null,
+                              });
+                            }}
                             data-testid={`board-exercise-video-btn-${ex.id}`}
                           >
                             <Video className="s-ic s-ic-16" aria-hidden="true" />
                           </IconButton>
+                        )}
+                        {!soloLectura && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSwapTarget(ex)}
+                            data-testid={`board-quick-swap-btn-${ex.id}`}
+                          >
+                            <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                            Sustituir
+                          </Button>
                         )}
                       </div>
 
@@ -1040,12 +1159,13 @@ export function RoutineBuilderWeeklyBoard({
       <SearchInput
         value={catalogSearch}
         onChange={(e) => setCatalogSearch(e.target.value)}
-        placeholder="Buscar ejercicio…"
+        onClear={() => setCatalogSearch("")}
+        placeholder="Buscar por nombre, alias o código…"
         aria-label="Buscar ejercicio en la biblioteca"
         data-testid="board-catalog-search-input"
       />
 
-      {/* Filtro por grupo muscular */}
+      {/* Filtro por grupo muscular (legado + 12 macro v1.2) */}
       <div className="s-desplaza flex items-center gap-2 pb-1">
         {CATEGORIAS_MUSCULARES.map((cat) => (
           <ChipButton
@@ -1058,6 +1178,95 @@ export function RoutineBuilderWeeklyBoard({
             {cat}
           </ChipButton>
         ))}
+        {GRUPOS_MUSCULARES_MACRO_V12.filter(
+          (g) => !(CATEGORIAS_MUSCULARES as readonly string[]).includes(g),
+        ).map((cat) => (
+          <ChipButton
+            key={cat}
+            pressed={selectedCategory === cat}
+            onClick={() => setSelectedCategory(cat)}
+            className="shrink-0"
+            data-testid={`board-catalog-cat-${cat}`}
+          >
+            {cat}
+          </ChipButton>
+        ))}
+      </div>
+
+      {/* Filtros v1.2 del panel lateral */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="board-catalog-filtros-v12">
+        <Select
+          size="sm"
+          aria-label="Filtrar por bloque"
+          value={boardBloque}
+          onChange={(e) => {
+            setBoardBloque(e.target.value);
+            setBoardFamilia("");
+          }}
+          placeholder="Bloque (11)"
+          options={BLOQUES_CATALOGO_V12.map((b) => ({
+            value: String(b.num),
+            label: `${b.num}. ${b.nombre}`,
+          }))}
+          data-testid="board-filtro-bloque"
+        />
+        <Select
+          size="sm"
+          aria-label="Filtrar por familia"
+          value={boardFamilia}
+          onChange={(e) => setBoardFamilia(e.target.value)}
+          placeholder="Familia"
+          options={boardFamilias}
+          data-testid="board-filtro-familia"
+        />
+        <Select
+          size="sm"
+          aria-label="Filtrar por equipamiento"
+          value={boardEquipamiento}
+          onChange={(e) => setBoardEquipamiento(e.target.value)}
+          placeholder="Equipamiento (12)"
+          options={EQUIPAMIENTO_TAGS_V12}
+          data-testid="board-filtro-equipamiento"
+        />
+        <Select
+          size="sm"
+          aria-label="Filtrar por nivel"
+          value={boardNivel}
+          onChange={(e) => setBoardNivel(e.target.value)}
+          placeholder="Nivel"
+          options={NIVELES_CATALOGO_V12}
+          data-testid="board-filtro-nivel"
+        />
+        <Select
+          size="sm"
+          className="sm:col-span-2"
+          aria-label="Excluir ejercicios por molestia"
+          value={boardMolestiaExcluida}
+          onChange={(e) => setBoardMolestiaExcluida(e.target.value)}
+          placeholder="Sin exclusión por molestia"
+          options={MOLESTIAS_EXCLUSION_V12.map((m) => ({
+            value: m,
+            label: `Excluir: ${m}`,
+          }))}
+          data-testid="board-filtro-excluir-molestia"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <ChipButton
+          pressed={boardSoloUnilateral}
+          onClick={() => setBoardSoloUnilateral((v) => !v)}
+          data-testid="board-filtro-unilateral"
+        >
+          Unilateral
+        </ChipButton>
+        <ChipButton
+          pressed={boardSoloAltoRendimiento}
+          onClick={() => setBoardSoloAltoRendimiento((v) => !v)}
+          data-testid="board-filtro-alto-rendimiento"
+        >
+          Alto rendimiento
+        </ChipButton>
       </div>
 
       {/* Listado de ejercicios del catálogo */}
@@ -1084,8 +1293,22 @@ export function RoutineBuilderWeeklyBoard({
                 <ListRow
                   as="div"
                   size="double"
-                  title={ej.nombre}
-                  detail={ej.musculos_principales?.[0]}
+                  title={
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <span>{ej.nombre}</span>
+                      {esEjercicioPropio(ej) && (
+                        <Chip
+                          variant="warning"
+                          icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                          title={TEXTO_EJERCICIO_PROPIO}
+                          data-testid={`board-catalog-propio-${ej.id}`}
+                        >
+                          (!) Propio
+                        </Chip>
+                      )}
+                    </span>
+                  }
+                  detail={[ej.codigo, ej.musculos_principales?.[0]].filter(Boolean).join(" · ")}
                   meta={
                     ej.url_video ? (
                       <Chip icon={<Video className="s-ic s-ic-16" aria-hidden="true" />}>Video</Chip>
@@ -1120,18 +1343,38 @@ export function RoutineBuilderWeeklyBoard({
     </div>
   );
 
-  /* Vista previa de video de un ejercicio */
-  const vistaPrevia = previewEjercicio && (
-    <ExercisePreviewModal
-      isOpen={true}
-      exercise={previewEjercicio}
-      onClose={() => setPreviewEjercicio(null)}
-      onAddExercise={(data) => {
-        const ejEncontrado = catalogoEjercicios.find((e) => e.nombre === data.nombre);
-        if (ejEncontrado) handleAddExerciseToCurrentDay(ejEncontrado);
-        setPreviewEjercicio(null);
-      }}
-    />
+  /* Vista previa de video de un ejercicio y Quick Swap */
+  const vistaPrevia = (
+    <>
+      {previewEjercicio && (
+        <ExercisePreviewModal
+          isOpen={true}
+          exercise={previewEjercicio}
+          onClose={() => setPreviewEjercicio(null)}
+          catalogoEjercicios={catalogoEjercicios}
+          onAddExercise={(data) => {
+            const ejEncontrado =
+              (data.id ? catalogoPorId.get(data.id) : undefined) ??
+              catalogoEjercicios.find((e) => e.nombre === data.nombre);
+            if (ejEncontrado) handleAddExerciseToCurrentDay(ejEncontrado);
+            setPreviewEjercicio(null);
+          }}
+        />
+      )}
+      <QuickSwapModal
+        isOpen={swapTarget !== null}
+        onClose={() => setSwapTarget(null)}
+        alumnoNombre={alumnoNombre}
+        alumnoId={alumnoId ?? ""}
+        ejercicioActual={swapTarget?.nombre ?? ""}
+        ejercicioActualId={swapTarget?.ejercicio_id}
+        catalogoEjercicios={catalogoEjercicios}
+        onSelectEjercicio={(nuevo) => {
+          if (swapTarget) handleReplaceExerciseFromSwap(swapTarget.id, nuevo);
+        }}
+        onSwapSuccess={() => setSwapTarget(null)}
+      />
+    </>
   );
 
   if (embedded) {
