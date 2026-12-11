@@ -20,6 +20,7 @@ const estado = vi.hoisted(() => {
     routerPrefetch: vi.fn(),
     routerPush: vi.fn(),
     pathname: "/studio",
+    vidrio: false,
   };
   const builder = (tabla: string) => {
     let esVersion = false;
@@ -118,8 +119,8 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/components/liquid-glass/glass-button-group", () => ({
   GlassButtonGroup: ({ children, ...rest }: any) => <div {...rest}>{children}</div>,
-  GlassButtonGroupItem: ({ children, reveal: _r, ...rest }: any) => (
-    <button type="button" {...rest}>
+  GlassButtonGroupItem: ({ children, reveal, ...rest }: any) => (
+    <button type="button" aria-label={reveal} {...rest}>
       {children}
     </button>
   ),
@@ -148,6 +149,26 @@ vi.mock("@/components/liquid-glass/glass-layer", () => ({
 vi.mock("@/components/coach/glass/vidrio/estilo", () => ({
   HojaVidrio: () => null,
 }));
+vi.mock("@/components/coach/glass/contexto", async () => {
+  const actual = await vi.importActual<typeof import("@/components/coach/glass/contexto")>(
+    "@/components/coach/glass/contexto",
+  );
+  const armazon = await import("@/components/coach/glass/vidrio/armazon");
+  return {
+    ...actual,
+    useVidrio: () => estado.red.vidrio,
+    useModuloVidrio: () =>
+      estado.red.vidrio
+        ? {
+            RielVidrio: armazon.RielVidrio,
+            BotonIconoVidrio: armazon.BotonIconoVidrio,
+            TemaVidrio: armazon.TemaVidrio,
+            BuscadorVidrio: () => null,
+            AvisosVidrio: () => null,
+          }
+        : null,
+  };
+});
 
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
@@ -218,11 +239,60 @@ class FakeElement extends FakeNode {
   getAttribute(name: string) {
     return this.attrs[name] ?? null;
   }
-  closest(selector: string) {
+  closest(selector: string): FakeElement | null {
     return selector === "a[href]" && this.attrs.href ? this : null;
   }
   contains(node: FakeNode | null) {
     return node === this || (node !== null && this.childrenSet.has(node));
+  }
+}
+
+/** Adapta un TestHTMLElement renderizado a Element con `closest()` sobre su cadena real de ancestros. */
+class FakeDomNode extends FakeElement {
+  private readonly el: any;
+  constructor(el: any) {
+    super({});
+    this.el = el;
+  }
+  override getAttribute(name: string) {
+    return this.el.getAttribute?.(name) ?? null;
+  }
+  override closest(selector: string): FakeElement | null {
+    let curr = this.el;
+    while (curr) {
+      if (typeof curr.matches === "function" && curr.matches(selector)) {
+        return new FakeDomNode(curr);
+      }
+      curr = curr.parentElement ?? null;
+    }
+    return null;
+  }
+  override contains(node: FakeNode | null) {
+    if (!(node instanceof FakeDomNode)) return false;
+    return Boolean(this.el.contains?.(node.el));
+  }
+}
+
+/** Despacha un evento burbujeante desde `objetivo` hasta la raíz del árbol renderizado. */
+function despacharConBurbujeo(objetivo: any, propReact: string, tipo: string, extra: Record<string, unknown> = {}) {
+  const target = new FakeDomNode(objetivo);
+  let detenido = false;
+  let curr = objetivo;
+  while (curr && !detenido) {
+    const handler = curr.__reactProps?.[propReact];
+    if (typeof handler === "function") {
+      handler({
+        type: tipo,
+        target,
+        currentTarget: new FakeDomNode(curr),
+        stopPropagation: () => {
+          detenido = true;
+        },
+        preventDefault: () => {},
+        ...extra,
+      });
+    }
+    curr = curr.parentElement ?? null;
   }
 }
 
@@ -295,6 +365,7 @@ beforeEach(() => {
   estado.red.version = { count: 3, updated_at: "2026-12-12T10:00:00+00:00" };
   estado.red.userId = COACH;
   estado.red.pathname = "/studio";
+  estado.red.vidrio = false;
   estado.red.routerPrefetch.mockReset();
   estado.red.routerPush.mockReset();
   olvidarVigiliaCatalogo();
@@ -562,6 +633,114 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
     expect(r.prefetch).toHaveBeenCalledTimes(1);
     btn.__reactProps.onPointerDown({ type: "pointerdown" });
     expect(r.prefetch).toHaveBeenCalledTimes(2);
+
+    vista.unmount();
+  });
+
+  it("GIVEN StudioShell con RielVidrio activo WHEN pointerenter en Agenda burbujea pointerover hasta la raíz THEN < 80 ms + pointerleave = 0 llamadas, >= 80 ms dispara prefetch + grilla, y focus/pointerdown disparan a 0 ms", async () => {
+    vi.useFakeTimers();
+    estado.red.vidrio = true;
+    estado.red.pathname = "/studio/rutinas";
+
+    const vista = render(
+      <StudioShell isLiveMode>
+        <div>Rutinas</div>
+      </StudioShell>,
+    );
+
+    const btnAgenda = buscarTodos(
+      vista.container,
+      (el) => el.tagName === "BUTTON" && el.getAttribute?.("aria-label") === "Agenda",
+    )[0];
+    const btnInicio = buscarTodos(
+      vista.container,
+      (el) => el.tagName === "BUTTON" && el.getAttribute?.("aria-label") === "Inicio",
+    )[0];
+    const btnCobros = vista.getByTestId("sidebar-cobros-link") as any;
+    expect(btnAgenda).toBeTruthy();
+    expect(btnInicio).toBeTruthy();
+    expect(btnCobros).toBeTruthy();
+
+    const iconoAgenda = buscarTodos(btnAgenda, (el) => el.className?.includes("s-rielv__icono"))[0] ?? btnAgenda;
+
+    const entrarEnAgenda = () => {
+      btnAgenda.__reactProps.onPointerEnter({
+        type: "pointerenter",
+        target: new FakeDomNode(iconoAgenda),
+        currentTarget: new FakeDomNode(btnAgenda),
+      });
+      despacharConBurbujeo(iconoAgenda, "onPointerOver", "pointerover");
+    };
+
+    // 1) Hover fugaz (< 80 ms) cancelado en pointerleave -> 0 prefetch y 0 queries.
+    entrarEnAgenda();
+    vi.advanceTimersByTime(50);
+    btnAgenda.__reactProps.onPointerLeave({
+      type: "pointerleave",
+      target: new FakeDomNode(btnAgenda),
+      currentTarget: new FakeDomNode(btnAgenda),
+    });
+    vi.advanceTimersByTime(300);
+    expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
+    expect(estado.red.tablas).toEqual([]);
+
+    // 2) Hover fugaz (< 80 ms) al pasar a otro ítem sin intención propia (Cobros) -> cancela y 0 llamadas.
+    entrarEnAgenda();
+    vi.advanceTimersByTime(40);
+    despacharConBurbujeo(btnCobros, "onPointerOver", "pointerover");
+    vi.advanceTimersByTime(300);
+    expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
+    expect(estado.red.tablas).toEqual([]);
+
+    // 3) Hover sostenido (>= 80 ms) con burbujeo de pointerover sobre el ícono interno -> dispara prefetch + grilla.
+    entrarEnAgenda();
+    vi.advanceTimersByTime(40);
+    despacharConBurbujeo(iconoAgenda, "onPointerOver", "pointerover");
+    vi.advanceTimersByTime(HOVER_AGENDA_DELAY_MS - 41);
+    expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
+    expect(estado.red.tablas).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
+    for (let i = 0; i < 20 && !estado.red.tablas.includes("clases"); i++) await Promise.resolve();
+    expect(estado.red.tablas).toContain("clases");
+    expect(estado.red.tablas).toContain("reservas");
+    expect(estado.red.tablas).toContain("clases_fijas");
+    expect(estado.red.tablas).toContain("clases_profesores");
+    expect(estado.red.rpc).toContain("feriados_en_rango");
+
+    // 4) Hover fugaz sobre Agenda seguido de entrada en otro ítem con intención (Inicio) -> cancela Agenda y adelanta Inicio.
+    olvidarIntencionStudio();
+    estado.red.routerPrefetch.mockReset();
+    estado.red.tablas = [];
+    entrarEnAgenda();
+    vi.advanceTimersByTime(30);
+    btnAgenda.__reactProps.onPointerLeave({
+      type: "pointerleave",
+      target: new FakeDomNode(btnAgenda),
+      currentTarget: new FakeDomNode(btnAgenda),
+    });
+    btnInicio.__reactProps.onPointerEnter({
+      type: "pointerenter",
+      target: new FakeDomNode(btnInicio),
+      currentTarget: new FakeDomNode(btnInicio),
+    });
+    despacharConBurbujeo(btnInicio, "onPointerOver", "pointerover");
+    vi.advanceTimersByTime(300);
+    expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio", { kind: "full" });
+    expect(estado.red.routerPrefetch).not.toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
+    expect(estado.red.tablas).toEqual([]);
+
+    // 5) Focus y pointerdown en Agenda (burbujeando hasta StudioShell) disparan a 0 ms.
+    olvidarIntencionStudio();
+    estado.red.routerPrefetch.mockReset();
+    despacharConBurbujeo(btnAgenda, "onFocus", "focus");
+    expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
+
+    olvidarIntencionStudio();
+    estado.red.routerPrefetch.mockReset();
+    despacharConBurbujeo(btnAgenda, "onPointerDown", "pointerdown");
+    expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
 
     vista.unmount();
   });

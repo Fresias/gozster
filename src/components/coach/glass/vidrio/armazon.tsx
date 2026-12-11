@@ -51,6 +51,7 @@ function Destino({
       aria-current={destino.activo ? "page" : undefined}
       aria-busy={espera || undefined}
       data-testid={destino["data-testid"]}
+      data-intencion-propia={destino.onIntencion ? "" : undefined}
       onClick={onElegir}
       onPointerEnter={destino.onIntencion}
       onPointerLeave={destino.onCancelarIntencion}

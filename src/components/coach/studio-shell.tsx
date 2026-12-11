@@ -480,9 +480,15 @@ export function StudioShell({
     pedirEnLaIntencion(href, pathname, router);
   };
   const adelantarDesdeEnlace = (e: React.SyntheticEvent) => {
-    const enlace = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    const objetivo = e.target instanceof Element ? e.target : null;
+    const enlace = objetivo ? objetivo.closest("a[href]") : null;
     if (!enlace) {
-      if (e.type === "pointerover" || e.type === "pointerenter") cancelarIntencionPendiente();
+      if (
+        (e.type === "pointerover" || e.type === "pointerenter") &&
+        !objetivo?.closest("[data-intencion-propia]")
+      ) {
+        cancelarIntencionPendiente();
+      }
       return;
     }
     const href = enlace.getAttribute("href");
