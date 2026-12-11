@@ -45,3 +45,65 @@
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__pie { color: inherit; opacity: 0.8; }
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__periodo { color: inherit; opacity: 0.7; }
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__cifra { color: inherit; }
+
+/* ───────── Armazón de vidrio (fase 2) ─────────
+   <div class="s-app" data-riel="vidrio" data-fijo="true|false">
+     <aside class="s-vidrio s-lado s-rielv">…</aside>
+     <div class="s-main"><header class="s-cab s-cab--escritorio s-cab--vidrio">…</header>…</div>
+   Riel de íconos de 76 px; con los nombres fijos (desde 1 024 px), 232 px. El ancho sale de --s-lado,
+   así que el cambio usa la misma transición de la barra de siempre (M17). */
+.theme-studio[data-v3] .s-app[data-riel="vidrio"] { --s-lado: 76px; }
+@media (min-width: 1024px) {
+  .theme-studio[data-v3] .s-app[data-riel="vidrio"][data-fijo="true"] { --s-lado: 232px; }
+}
+.theme-studio[data-v3] .s-rielv {
+  align-items: flex-start; gap: 16px;
+  padding: 12px 0 12px 14px;
+  overflow: visible;   /* la palabra de un destino sale del riel, por encima del contenido */
+  z-index: 40;
+}
+.theme-studio[data-v3] .s-rielv[data-fijo="true"] { align-items: stretch; padding-right: 14px; }
+@media (max-height: 720px) { .theme-studio[data-v3] .s-rielv { gap: 8px; padding-top: 8px; padding-bottom: 8px; } }
+.theme-studio[data-v3] .s-rielv__marca { display: grid; place-items: center; inline-size: 48px; block-size: 40px; border-radius: var(--s-r-md); }
+.theme-studio[data-v3] .s-rielv__marca .s-lado__logo { inline-size: 38px; block-size: 38px; border-radius: var(--s-r-md); font-size: 1rem; }
+.theme-studio[data-v3] .s-rielv__aire { flex: 1; }
+.theme-studio[data-v3] .s-rielv__icono { position: relative; display: inline-flex; }
+/* Cuenta sobre el ícono: neutra (alumnos) o de aviso (cuotas vencidas). El número se dice en el aria-label del destino. */
+.theme-studio[data-v3] .s-rielv__n {
+  position: absolute; inset-block-start: -6px; inset-inline-start: 12px;
+  display: grid; place-items: center; min-inline-size: 14px; block-size: 14px; padding: 0 3px;
+  border-radius: var(--s-r-full);
+  background: var(--s-surface); color: var(--s-fg-2); box-shadow: 0 0 0 1.5px var(--s-line);
+  font-size: 0.625rem; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-rielv__n--alerta { background: var(--s-error); color: var(--s-error-on); box-shadow: none; }
+.theme-studio[data-v3] .s-rielv__avatar {
+  display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px;
+  border-radius: var(--s-r-full); background: var(--s-surface-2); color: var(--s-fg-2);
+  font-size: 0.6875rem; font-weight: 600;
+}
+.theme-studio[data-v3] .s-rielv__quien { min-inline-size: 0; padding: 0 10px 0 8px; overflow: hidden; text-overflow: ellipsis; font-size: 0.8125rem; font-weight: 500; }
+.theme-studio[data-v3] .s-rielv__id { display: grid; gap: 2px; padding: 8px 12px; font-size: 0.8125rem; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-rielv__id b { font-weight: 600; color: var(--s-fg); }
+.theme-studio[data-v3] .s-rielv__cuenta { display: grid; justify-items: start; }
+.theme-studio[data-v3] .s-rielv[data-fijo="true"] .s-rielv__cuenta { justify-items: stretch; }
+.theme-studio[data-v3] .s-rielv__fijar { margin-inline-start: 8px; }
+
+/* Barra superior fija y transparente: el contenido pasa por debajo de su vidrio. Sin fondo propio,
+   el título va en una pastilla del color de la página para leerse sobre lo que pasa por detrás. */
+.theme-studio[data-v3] .s-cab--vidrio,
+.theme-studio[data-v3] .s-cab--vidrio[data-scroll="true"] { background: transparent; border-bottom-color: transparent; box-shadow: none; }
+.theme-studio[data-v3] .s-cab--vidrio .s-cab__titulo {
+  margin-inline-start: -12px; padding: 6px 12px; border-radius: var(--s-r-full);
+  background: color-mix(in srgb, var(--s-bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.theme-studio[data-v3] .s-cab--vidrio .s-cab__busca { inline-size: 340px; }
+
+/* Foco en un campo de vidrio: el anillo de Studio va en el cuerpo de vidrio, no en el <input> de adentro.
+   Solo donde :has() existe; donde no, queda el anillo de siempre sobre el <input>. */
+@supports selector(:has(*)) {
+  .theme-studio[data-v3] .s-vidrio input:focus-visible { outline: none; }
+  .theme-studio[data-v3] .s-vidrio[data-glass-host]:has(input:focus-visible),
+  .theme-studio[data-v3] .s-vidrio [data-glass-host]:has(input:focus-visible) { outline: 2px solid var(--s-fg); outline-offset: 2px; }
+}

@@ -300,6 +300,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.flex):where(.s-vidrio, .s-vidrio *) {
   display: flex;
 }
+:is(.flex\!):where(.s-vidrio, .s-vidrio *) {
+  display: flex !important;
+}
 :is(.grid):where(.s-vidrio, .s-vidrio *) {
   display: grid;
 }
@@ -544,11 +547,17 @@ export const HOJA_VIDRIO = String.raw`
 :is(.min-w-10):where(.s-vidrio, .s-vidrio *) {
   min-width: calc(var(--spacing) * 10);
 }
+:is(.min-w-10\!):where(.s-vidrio, .s-vidrio *) {
+  min-width: calc(var(--spacing) * 10) !important;
+}
 :is(.min-w-44):where(.s-vidrio, .s-vidrio *) {
   min-width: calc(var(--spacing) * 44);
 }
 :is(.min-w-52):where(.s-vidrio, .s-vidrio *) {
   min-width: calc(var(--spacing) * 52);
+}
+:is(.min-w-56):where(.s-vidrio, .s-vidrio *) {
+  min-width: calc(var(--spacing) * 56);
 }
 :is(.flex-1):where(.s-vidrio, .s-vidrio *) {
   flex: 1;
@@ -667,6 +676,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.justify-center):where(.s-vidrio, .s-vidrio *) {
   justify-content: center;
 }
+:is(.justify-start\!):where(.s-vidrio, .s-vidrio *) {
+  justify-content: flex-start !important;
+}
 :is(.justify-items-center):where(.s-vidrio, .s-vidrio *) {
   justify-items: center;
 }
@@ -696,6 +708,12 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.gap-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   gap: inherit;
+}
+:is(.self-start):where(.s-vidrio, .s-vidrio *) {
+  align-self: flex-start;
+}
+:is(.self-stretch):where(.s-vidrio, .s-vidrio *) {
+  align-self: stretch;
 }
 :is(.justify-self-start):where(.s-vidrio, .s-vidrio *) {
   justify-self: flex-start;
@@ -945,6 +963,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.p-7):where(.s-vidrio, .s-vidrio *) {
   padding: calc(var(--spacing) * 7);
 }
+:is(.p-\[3px\]\!):where(.s-vidrio, .s-vidrio *) {
+  padding: 3px !important;
+}
 :is(.px-0):where(.s-vidrio, .s-vidrio *) {
   padding-inline: 0px;
 }
@@ -953,6 +974,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.px-1):where(.s-vidrio, .s-vidrio *) {
   padding-inline: var(--spacing);
+}
+:is(.px-1\!):where(.s-vidrio, .s-vidrio *) {
+  padding-inline: var(--spacing) !important;
 }
 :is(.px-2):where(.s-vidrio, .s-vidrio *) {
   padding-inline: calc(var(--spacing) * 2);
@@ -1137,6 +1161,10 @@ export const HOJA_VIDRIO = String.raw`
   --tw-font-weight: var(--font-weight-medium);
   font-weight: var(--font-weight-medium);
 }
+:is(.font-medium\!):where(.s-vidrio, .s-vidrio *) {
+  --tw-font-weight: var(--font-weight-medium) !important;
+  font-weight: var(--font-weight-medium) !important;
+}
 :is(.font-normal):where(.s-vidrio, .s-vidrio *) {
   --tw-font-weight: var(--font-weight-normal);
   font-weight: var(--font-weight-normal);
@@ -1144,6 +1172,10 @@ export const HOJA_VIDRIO = String.raw`
 :is(.font-semibold):where(.s-vidrio, .s-vidrio *) {
   --tw-font-weight: var(--font-weight-semibold);
   font-weight: var(--font-weight-semibold);
+}
+:is(.font-semibold\!):where(.s-vidrio, .s-vidrio *) {
+  --tw-font-weight: var(--font-weight-semibold) !important;
+  font-weight: var(--font-weight-semibold) !important;
 }
 :is(.tracking-\[-0\.01em\]):where(.s-vidrio, .s-vidrio *) {
   --tw-tracking: -0.01em;
@@ -1187,6 +1219,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.text-\[var\(--s-fg\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-fg);
+}
+:is(.text-\[var\(--s-fg-2\)\]):where(.s-vidrio, .s-vidrio *) {
+  color: var(--s-fg-2);
 }
 :is(.text-\[var\(--s-on-primary\)\]):where(.s-vidrio, .s-vidrio *) {
   color: var(--s-on-primary);
@@ -1765,6 +1800,9 @@ export const HOJA_VIDRIO = String.raw`
     :is(.hover\:bg-neutral-900\/15:hover):where(.s-vidrio, .s-vidrio *) {
       background-color: color-mix(in oklab, var(--color-neutral-900) 15%, transparent);
     }
+  }
+  :is(.hover\:text-\[var\(--s-fg\)\]:hover):where(.s-vidrio, .s-vidrio *) {
+    color: var(--s-fg);
   }
   :is(.hover\:text-neutral-900:hover):where(.s-vidrio, .s-vidrio *) {
     color: var(--color-neutral-900);

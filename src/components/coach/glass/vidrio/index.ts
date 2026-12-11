@@ -7,6 +7,7 @@ import { setGlassTempo } from "@/components/liquid-glass/engine";
 // Tempo «quick» para toda la página (regla de rendimiento medida en el prototipo).
 setGlassTempo("quick");
 
+export { BotonIconoVidrio, RielVidrio, TemaVidrio } from "./armazon";
 export { AvisosVidrio } from "./avisos";
 export {
   AccionesFilaVidrio,
