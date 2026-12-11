@@ -29,7 +29,6 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Segmented } from "@/components/ui/segmented";
 import { OptionCardGroup, OptionCard } from "@/components/ui/option-card";
 import { SettingRow } from "@/components/ui/setting-row";
 import { IconButton } from "@/components/ui/icon-button";
@@ -49,16 +48,16 @@ import type {
   PlanEntrenamiento,
 } from "@/types/database.types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  StudioButton,
+  StudioMenu,
+  StudioMenuContent,
+  StudioMenuItem,
+  StudioMenuTrigger,
+  StudioTabs,
+} from "@/components/coach/glass";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
@@ -1657,7 +1656,7 @@ export function StudentDetail({
               <p className="text-xs font-medium s-c-error">
                 {cuestionarioError} Revisá tu conexión e intentá de nuevo.
               </p>
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
@@ -1666,7 +1665,7 @@ export function StudentDetail({
                 data-testid="btn-reintentar-cuestionario"
               >
                 Reintentar
-              </Button>
+              </StudioButton>
             </div>
           ) : cuestionario?.completado_at ? (
             <div className="s-mosaico s-mosaico--3">
@@ -1810,7 +1809,7 @@ export function StudentDetail({
                   Interactuar en tiempo real con {alumno.nombre_completo}
                 </p>
               </div>
-              <Button
+              <StudioButton
                 variant="outline"
                 size="sm"
                 className="mt-2 w-full"
@@ -1821,7 +1820,7 @@ export function StudentDetail({
                 data-testid="open-student-chat-btn"
               >
                 Abrir Chat en Vivo
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -1872,7 +1871,7 @@ export function StudentDetail({
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <Button
+              <StudioButton
                 variant="default"
                 
                 onClick={handleTransferirConversacion}
@@ -1880,7 +1879,7 @@ export function StudentDetail({
                 data-testid="student-transfer-confirm-btn"
               >
                 {isTransferring ? "Transfiriendo…" : "Transferir Responsable"}
-              </Button>
+              </StudioButton>
 
               {transferSuccess && (
                 <span
@@ -1906,7 +1905,7 @@ export function StudentDetail({
 
   const routineTabsNode = (
     <div className="space-y-4">
-      <Segmented
+      <StudioTabs
         value={activeTab}
         onChange={(value) => onTabChange(value as CoachStudioTab)}
         aria-label="Pestañas de la Ficha del Alumno"
@@ -1948,14 +1947,14 @@ export function StudentDetail({
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button
+                  <StudioButton
                     variant="outline"
                     size="sm"
                     onClick={onOpenHistoricalLoads}
                     
                   >
                     Ver Cargas &amp; RPE
-                  </Button>
+                  </StudioButton>
                 </div>
               </CardHeader>
 
@@ -2074,14 +2073,14 @@ export function StudentDetail({
                   El alumno no tiene una rutina activa actualmente.
                 </p>
                 <div className="mt-4">
-                  <Button
+                  <StudioButton
                     variant="default"
                     onClick={handleClonar}
                     disabled={isCloning}
                     
                   >
                     Clonar última rutina ahora
-                  </Button>
+                  </StudioButton>
                 </div>
               </CardContent>
             </Card>
@@ -2103,7 +2102,7 @@ export function StudentDetail({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button
+              <StudioButton
                 variant="default"
                 onClick={handleClonar}
                 disabled={isCloning}
@@ -2111,7 +2110,7 @@ export function StudentDetail({
                 aria-label="Clonar última rutina"
               >
                 {isCloning ? "Clonando..." : "Clonar última rutina"}
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -2283,7 +2282,7 @@ export function StudentDetail({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
@@ -2292,7 +2291,7 @@ export function StudentDetail({
               >
                 <TrendingUp className="s-ic s-ic-16" />
                 <span>Ver Gráficos 1RM</span>
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -2301,7 +2300,7 @@ export function StudentDetail({
             <span className="s-t-label">
               Filtro de Rutina:
             </span>
-            <Segmented
+            <StudioTabs
               value={filtroRutinaRegistros}
               onChange={(value) => setFiltroRutinaRegistros(value)}
               aria-label="Filtro de rutina"
@@ -2483,7 +2482,7 @@ export function StudentDetail({
 
             {/* 4. Botón para registrar el pago */}
             <div className="flex items-center justify-end pt-1 lg:pt-0">
-              <Button
+              <StudioButton
                 variant={estadoPagoInfo.pago ? "outline" : "default"}
                 onClick={handleAbrirDialogoPago}
                 className="w-full gap-2 sm:w-auto"
@@ -2492,7 +2491,7 @@ export function StudentDetail({
               >
                 <CreditCard className="s-ic s-ic-16" aria-hidden="true" />
                 Registrar pago
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -2547,7 +2546,7 @@ export function StudentDetail({
               className="flex items-center gap-2"
               data-testid="coach-nivel-vista-switcher"
             >
-              <Button
+              <StudioButton
                 variant={nivelVista === "SIMPLE" ? "default" : "outline"}
                 size="sm"
                 aria-pressed={nivelVista === "SIMPLE"}
@@ -2556,8 +2555,8 @@ export function StudentDetail({
                 data-testid="coach-toggle-vista-simple"
               >
                 Vista Simple (Minimalista)
-              </Button>
-              <Button
+              </StudioButton>
+              <StudioButton
                 variant={nivelVista === "TECNICA" ? "default" : "outline"}
                 size="sm"
                 aria-pressed={nivelVista === "TECNICA"}
@@ -2566,7 +2565,7 @@ export function StudentDetail({
                 data-testid="coach-toggle-vista-tecnica"
               >
                 Vista Técnica Avanzada
-              </Button>
+              </StudioButton>
             </div>
           </div>
         </CardContent>
@@ -2643,7 +2642,7 @@ export function StudentDetail({
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              <Button
+              <StudioButton
                 size="sm"
                 variant="outline"
                 onClick={() => setModalAsignarPlanAbierto(true)}
@@ -2652,8 +2651,8 @@ export function StudentDetail({
               >
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
                 Asignar / Cambiar Plan
-              </Button>
-              <Button
+              </StudioButton>
+              <StudioButton
                 size="sm"
                 variant="outline"
                 onClick={() => setModalAsignarPlanAbierto(true)}
@@ -2663,7 +2662,7 @@ export function StudentDetail({
                 tabIndex={-1}
               >
                 Asignar
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -2680,7 +2679,7 @@ export function StudentDetail({
                     Asigná un plan o actividad para registrar la suscripción y el cobro en Studio.
                   </p>
                 </div>
-                <Button
+                <StudioButton
                   size="sm"
                   variant="default"
                   onClick={() => setModalAsignarPlanAbierto(true)}
@@ -2688,7 +2687,7 @@ export function StudentDetail({
                   
                 >
                   Asignar plan
-                </Button>
+                </StudioButton>
               </div>
             ) : null}
             {todasContratacionesAlumno.map((c, idx) => {
@@ -2822,7 +2821,7 @@ export function StudentDetail({
                   />
                 </Field>
               </div>
-              <Button
+              <StudioButton
                 className="w-full"
                 onClick={handleRegistrarRenovacion}
                 disabled={isRenovando || !onRegistrarRenovacion}
@@ -2831,7 +2830,7 @@ export function StudentDetail({
                 {isRenovando
                   ? "Confirmando…"
                   : "Confirmar renovación y pago"}
-              </Button>
+              </StudioButton>
             </div>
 
             {/* Extensión excepcional (motivo obligatorio) */}
@@ -2864,7 +2863,7 @@ export function StudentDetail({
                   data-testid="extension-motivo"
                 />
               </Field>
-              <Button
+              <StudioButton
                 variant="outline"
                 className="w-full"
                 onClick={handleExtenderExcepcional}
@@ -2879,7 +2878,7 @@ export function StudentDetail({
                 {isExtendiendoExc
                   ? "Aplicando…"
                   : "Aplicar extensión excepcional"}
-              </Button>
+              </StudioButton>
               {errorAccion && (
                 <p role="alert" className="rounded-md border border-danger-soft-border bg-danger-soft p-2.5 text-xs font-medium s-c-error" data-testid="error-accion-coach">
                   {errorAccion}
@@ -3226,7 +3225,7 @@ export function StudentDetail({
       >
         <div className="flex min-w-0 items-center gap-4">
           {/* En móvil no hay breadcrumb en la topbar: el regreso vive acá */}
-          <Button
+          <StudioButton
             variant="outline"
             size="sm"
             onClick={onBack}
@@ -3234,7 +3233,7 @@ export function StudentDetail({
           >
             <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
             <span>Volver</span>
-          </Button>
+          </StudioButton>
 
           {/* GOZS-1297: mismo `name` que el avatar de la fila del directorio (coach-studio-view.tsx): viaja al abrir. */}
           <ViewTransition name={`alumno-avatar-${alumno.id}`} share="s-vt-compartido" default="none">
@@ -3288,7 +3287,7 @@ export function StudentDetail({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Personalizar layout (Modo Canvas) como botón de ícono (D3) */}
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             size="icon"
@@ -3305,9 +3304,9 @@ export function StudentDetail({
             title="Personalizar"
           >
             <LayoutGrid className="s-ic s-ic-16" aria-hidden="true" />
-          </Button>
+          </StudioButton>
 
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             size="sm"
@@ -3317,10 +3316,10 @@ export function StudentDetail({
             aria-label={`Asignar rutina a ${alumno.nombre_completo}`}
           >
             Asignar rutina
-          </Button>
+          </StudioButton>
 
           {/* Acción primaria única de la vista */}
-          <Button
+          <StudioButton
             type="button"
             variant="default"
             size="sm"
@@ -3334,80 +3333,81 @@ export function StudentDetail({
           >
             <MessageSquare className="s-ic s-ic-16" aria-hidden="true" />
             Enviar mensaje
-          </Button>
+          </StudioButton>
 
           {/* Acciones complementarias (menú Más) */}
-          <DropdownMenu
+          <StudioMenu
             open={headerMenuOpen}
             onOpenChange={onHeaderMenuOpenChange}
           >
-            <DropdownMenuTrigger
-              className="inline-flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-lg border border-[color:var(--s-line-control,hsl(var(--border)))] bg-transparent text-foreground hover:bg-muted cursor-pointer"
+            <StudioMenuTrigger
+              forma="icono"
+              claseClasica="inline-flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-lg border border-[color:var(--s-line-control,hsl(var(--border)))] bg-transparent text-foreground hover:bg-muted cursor-pointer"
               aria-label={`Más acciones para ${alumno.nombre_completo}`}
               data-testid="student-header-menu-trigger"
             >
               <MoreHorizontal className="s-ic s-ic-20" aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem
-                onClick={handleEditarPerfil}
+            </StudioMenuTrigger>
+            <StudioMenuContent align="end" className="w-56">
+              <StudioMenuItem
+                onSelect={handleEditarPerfil}
                 data-testid="student-menu-editar-perfil"
                 className="cursor-pointer"
               >
                 <span>Editar perfil</span>
-              </DropdownMenuItem>
+              </StudioMenuItem>
               {puedeVerFinanzas && (
-                <DropdownMenuItem
-                  onClick={handleRegistrarPago}
+                <StudioMenuItem
+                  onSelect={handleRegistrarPago}
                   data-testid="student-menu-registrar-pago"
                   className="cursor-pointer"
                 >
                   <span>Registrar pago</span>
-                </DropdownMenuItem>
+                </StudioMenuItem>
               )}
-              <DropdownMenuItem
-                onClick={() => onOpenHistoricalLoads?.()}
+              <StudioMenuItem
+                onSelect={() => onOpenHistoricalLoads?.()}
                 data-testid="student-menu-cargas-historicas"
                 className="cursor-pointer"
               >
                 <span>Cargas históricas</span>
-              </DropdownMenuItem>
+              </StudioMenuItem>
               {onPreviewAthlete && (
-                <DropdownMenuItem
-                  onClick={() => onPreviewAthlete(alumno)}
+                <StudioMenuItem
+                  onSelect={() => onPreviewAthlete(alumno)}
                   data-testid="detail-preview-athlete-btn"
                   className="cursor-pointer"
                 >
                   <span>Ver como alumno</span>
-                </DropdownMenuItem>
+                </StudioMenuItem>
               )}
-              <DropdownMenuItem
-                onClick={() => setIsConfigModalOpen(true)}
+              <StudioMenuItem
+                onSelect={() => setIsConfigModalOpen(true)}
                 data-testid="btn-configurar-islas"
                 className="cursor-pointer"
               >
                 <span>
                   Configurar islas ({Object.values(visibleIslands).filter(Boolean).length}/6)
                 </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
+              </StudioMenuItem>
+              <StudioMenuItem
+                onSelect={() => {
                   if (typeof window !== "undefined") window.open(whatsappUrl, "_blank", "noopener,noreferrer");
                 }}
                 data-testid="whatsapp-direct-btn"
                 className="cursor-pointer"
               >
                 <span>Escribir por WhatsApp</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={handleExportarFicha}
+              </StudioMenuItem>
+              <StudioMenuItem
+                onSelect={handleExportarFicha}
                 data-testid="student-menu-exportar-ficha"
                 className="cursor-pointer"
               >
                 <span>Exportar ficha</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </StudioMenuItem>
+            </StudioMenuContent>
+          </StudioMenu>
         </div>
       </div>
 
@@ -3434,7 +3434,7 @@ export function StudentDetail({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               size="sm"
@@ -3442,8 +3442,8 @@ export function StudentDetail({
               
             >
               Restablecer
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               variant="ghost"
               size="sm"
@@ -3454,7 +3454,7 @@ export function StudentDetail({
               
             >
               Listo
-            </Button>
+            </StudioButton>
           </div>
         </div>
       )}
@@ -3547,7 +3547,7 @@ export function StudentDetail({
           </DialogBody>
 
           <DialogFooter>
-            <Button
+            <StudioButton
               type="button"
               variant="ghost"
               onClick={() => {
@@ -3564,10 +3564,10 @@ export function StudentDetail({
               }}
             >
               Mostrar Todas
-            </Button>
-            <Button type="button" variant="default" onClick={() => setIsConfigModalOpen(false)}>
+            </StudioButton>
+            <StudioButton type="button" variant="default" onClick={() => setIsConfigModalOpen(false)}>
               Listo
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -3653,22 +3653,22 @@ export function StudentDetail({
           </div>
 
           <div className="s-dialogo__pie">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={handleCerrarDialogoPago}
               data-testid="btn-cancelar-pago"
             >
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="submit"
               variant="default"
               disabled={isRegistrandoPago}
               data-testid="btn-confirmar-pago"
             >
               {isRegistrandoPago ? "Guardando…" : "Confirmar pago"}
-            </Button>
+            </StudioButton>
           </div>
         </form>
       </dialog>

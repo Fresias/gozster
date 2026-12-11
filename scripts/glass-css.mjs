@@ -23,6 +23,9 @@ import postcss from "postcss";
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const ENTRADA = "src/components/coach/glass/vidrio.entrada.css";
 export const SALIDA = "src/components/coach/glass/vidrio/hoja.ts";
+/** Clases que las pantallas de Studio le pasan a un envoltorio `Studio*` (ver `clasesDePantallas`). */
+export const CLASES_PANTALLAS = "src/components/coach/glass/vidrio/clases-pantallas.ts";
+const PANTALLAS = ["src/components/coach", "src/app/(coach)/studio"];
 /** Clase que abre el ámbito del vidrio: la ponen los envoltorios y la capa de flotantes. */
 export const AMBITO_VIDRIO = ".s-vidrio";
 const DENTRO = `:where(${AMBITO_VIDRIO}, ${AMBITO_VIDRIO} *)`;
@@ -80,6 +83,87 @@ export function modulo(css) {
   return `${CABECERA}export const HOJA_VIDRIO = String.raw\`\n${css}\`;\n`;
 }
 
+/** Los `.tsx` de las pantallas de Studio, sin la carpeta del vidrio. */
+function archivosDePantallas(dir = null, salida = []) {
+  const carpetas = dir ? [dir] : PANTALLAS.map((p) => path.join(RAIZ, p));
+  for (const carpeta of carpetas) {
+    for (const e of fs.readdirSync(carpeta, { withFileTypes: true })) {
+      const ruta = path.join(carpeta, e.name);
+      if (e.isDirectory()) {
+        if (path.relative(RAIZ, ruta).split(path.sep).join("/") !== "src/components/coach/glass") archivosDePantallas(ruta, salida);
+      } else if (e.name.endsWith(".tsx")) salida.push(ruta);
+    }
+  }
+  return salida;
+}
+
+/** Fin de una etiqueta JSX que empieza en `desde` (el `>` que la cierra), saltando llaves y comillas. */
+function finDeEtiqueta(src, desde) {
+  let nivel = 0;
+  let comilla = null;
+  for (let i = desde; i < src.length; i++) {
+    const c = src[i];
+    if (comilla) {
+      if (c === comilla) comilla = null;
+    } else if (c === '"' || c === "'" || c === "`") comilla = c;
+    else if (c === "{") nivel++;
+    else if (c === "}") nivel--;
+    else if (c === ">" && nivel === 0 && src[i - 1] !== "=") return i;
+  }
+  return src.length;
+}
+
+/**
+ * Las clases que las pantallas le pasan por `className` a un envoltorio `Studio*`, ordenadas.
+ *
+ * Hacen falta en la hoja de v4: una clase de la pantalla (`md:hidden`, `md:w-72`) y una de la pieza de
+ * vidrio (`inline-flex`, `w-full`) pesan lo mismo, y como la hoja del vidrio se carga después, ganaba
+ * la de la pieza. Con las dos en la misma hoja el orden lo pone Tailwind, como en cualquier componente.
+ */
+export function clasesDePantallas() {
+  const clases = new Set();
+  for (const archivo of archivosDePantallas()) {
+    const src = fs.readFileSync(archivo, "utf8");
+    for (const m of src.matchAll(/<Studio[A-Z]\w*/g)) {
+      const etiqueta = src.slice(m.index, finDeEtiqueta(src, m.index + m[0].length));
+      for (const c of etiqueta.matchAll(/\bclassName=/g)) {
+        const ini = c.index + c[0].length;
+        let valor = "";
+        if (etiqueta[ini] === '"') valor = etiqueta.slice(ini, etiqueta.indexOf('"', ini + 1) + 1);
+        else if (etiqueta[ini] === "{") {
+          let nivel = 0;
+          let fin = ini;
+          for (; fin < etiqueta.length; fin++) {
+            if (etiqueta[fin] === "{") nivel++;
+            else if (etiqueta[fin] === "}" && --nivel === 0) break;
+          }
+          valor = etiqueta.slice(ini, fin + 1);
+        }
+        for (const texto of valor.matchAll(/"([^"]*)"|'([^']*)'|`([^`$]*)`/g)) {
+          for (const clase of (texto[1] ?? texto[2] ?? texto[3] ?? "").split(/\s+/)) {
+            // Las clases `s-*` son de las hojas de Studio, no de Tailwind.
+            if (clase && !clase.startsWith("s-") && /^[\w\-:.\/\[\]()%!&>*#,=@]+$/.test(clase)) clases.add(clase);
+          }
+        }
+      }
+    }
+  }
+  return [...clases].sort();
+}
+
+/** El módulo que guarda esas clases: Tailwind v4 lo lee como una fuente más (`@source "./"`). */
+export function moduloClases() {
+  const lineas = clasesDePantallas().map((c) => `  ${JSON.stringify(c)},`);
+  return `// GENERADO por scripts/glass-css.mjs (\`npm run glass:css\`). No editar a mano.
+// Clases que las pantallas de Studio le pasan por \`className\` a un envoltorio \`Studio*\`. Están acá
+// para que la hoja del vidrio (Tailwind v4) las incluya y el orden entre ellas y las de la pieza sea
+// el de Tailwind. Nadie importa este módulo.
+export const CLASES_DE_PANTALLAS = [
+${lineas.join("\n")}
+] as const;
+`;
+}
+
 export function generar() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "glass-css-"));
   const crudo = path.join(tmp, "crudo.css");
@@ -97,10 +181,15 @@ export function generar() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const salida = path.join(RAIZ, SALIDA);
+  const rutaClases = path.join(RAIZ, CLASES_PANTALLAS);
+  const clases = moduloClases();
+  const leer = (ruta) => (fs.existsSync(ruta) ? fs.readFileSync(ruta, "utf8").replace(/\r\n/g, "\n") : "");
+  // La lista de clases va primero: la hoja se compila leyéndola.
+  if (!process.argv.includes("--check")) fs.writeFileSync(rutaClases, clases);
   const css = generar();
   if (process.argv.includes("--check")) {
-    const actual = fs.existsSync(salida) ? fs.readFileSync(salida, "utf8").replace(/\r\n/g, "\n") : "";
-    if (actual !== css) {
+    const actual = leer(salida);
+    if (leer(rutaClases) !== clases || actual !== css) {
       console.error(`${SALIDA} está viejo: corré \`npm run glass:css\` y guardá el resultado.`);
       process.exit(1);
     }

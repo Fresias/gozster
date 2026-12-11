@@ -15,7 +15,7 @@ const SIN_VIDRIO: ReadonlySet<StudioButtonProps["variant"]> = new Set(["ghost", 
 export const StudioButton = React.forwardRef<HTMLButtonElement, StudioButtonProps>((props, ref) => {
   const vidrio = useModuloVidrio();
   if (!vidrio || SIN_VIDRIO.has(props.variant)) return <Button ref={ref} {...props} />;
-  return <vidrio.BotonVidrio {...props} />;
+  return <vidrio.BotonVidrio ref={ref} {...props} />;
 });
 
 StudioButton.displayName = "StudioButton";

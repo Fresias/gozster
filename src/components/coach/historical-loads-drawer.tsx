@@ -3,11 +3,11 @@ import type { DiaRutina, MotivoCambioDia, Perfil } from "@/types/database.types"
 import { type HistoricalLoadEntry } from "@/types/historial";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
+import { StudioButton } from "@/components/coach/glass";
 import {
   calculateBlockVolume,
   calculateBrzycki1RM,
@@ -416,9 +416,9 @@ export function HistoricalLoadsDrawer({
 
         {/* Footer */}
         <SheetFooter className="border-t border-border p-4">
-          <Button variant="secondary" size="lg" block onClick={onClose}>
+          <StudioButton variant="secondary" size="lg" block onClick={onClose}>
             Entendido, volver a rutina
-          </Button>
+          </StudioButton>
         </SheetFooter>
       </SheetContent>
     </Sheet>

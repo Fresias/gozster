@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StudioButton } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   badgeAdherencia,
@@ -206,9 +206,9 @@ export function AdherenciaCard({ estado, data, onReintentar }: AdherenciaCardPro
               <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
               No se pudo cargar la adherencia.
             </p>
-            <Button variant="outline" size="sm" onClick={onReintentar}>
+            <StudioButton variant="outline" size="sm" onClick={onReintentar}>
               Reintentar
-            </Button>
+            </StudioButton>
           </div>
         )}
 

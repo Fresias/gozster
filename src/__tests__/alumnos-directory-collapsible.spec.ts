@@ -22,7 +22,7 @@ describe("GOZS-131 / GOZS-380: tabla de alumnos colapsable, abierta por defecto 
   });
 
   it("el header colapsable existe, con contador del total y aria-expanded", () => {
-    expect(view).toMatch(/<Button[^>]*onClick=\{\(\) => setIsAlumnosExpanded/);
+    expect(view).toMatch(/<StudioButton[^>]*onClick=\{\(\) => setIsAlumnosExpanded/);
     expect(view).toContain("aria-expanded={isAlumnosExpanded}");
     // Objetivo Inicio.html: el título "Alumnos" abre la toolbar; el total vive en el chip "Todos {n}"
     expect(view).toContain('aria-controls="directorio-alumnos-body"');

@@ -13,6 +13,8 @@ export type StudioTabsProps<T extends string = string> = SegmentedProps<T>;
 export interface StudioKpiProps extends KpiCardProps {
   /** El indicador destacado de la fila: fondo de tinta (`--s-primary`). Uno solo por fila. */
   destacado?: boolean;
+  /** Contenido libre debajo de la cifra. Solo se dibuja con el vidrio prendido. */
+  children?: React.ReactNode;
 }
 
 export interface StudioMenuProps {
@@ -25,6 +27,8 @@ export interface StudioMenuTriggerProps {
   children: React.ReactNode;
   /** `icono`: botón cuadrado de solo ícono; necesita `aria-label`. */
   forma?: "boton" | "icono";
+  /** Clases del botón con el vidrio apagado, cuando ya tenía las suyas. Reemplazan a las de `forma`. */
+  claseClasica?: string;
   "aria-label"?: string;
   disabled?: boolean;
   className?: string;
@@ -80,6 +84,8 @@ export interface StudioSelectProps {
   /** Ancho y posición del control. */
   className?: string;
   "data-testid"?: string;
+  /** La lista de siempre: si está, es lo que se dibuja con el vidrio apagado. */
+  children?: React.ReactNode;
 }
 
 export interface StudioSearchItem {
@@ -133,6 +139,10 @@ export interface StudioInputProps {
   /** Ancho y posición del control. */
   className?: string;
   "data-testid"?: string;
+  /** Referencia al `<input>` con el vidrio prendido (con el vidrio apagado la lleva el campo de siempre). */
+  inputRef?: React.Ref<HTMLInputElement>;
+  /** El campo de siempre: si está, es lo que se dibuja con el vidrio apagado. */
+  children?: React.ReactNode;
 }
 
 export interface StudioRowAction {
@@ -141,6 +151,7 @@ export interface StudioRowAction {
   etiqueta: string;
   icono: React.ReactNode;
   onSelect: () => void;
+  deshabilitada?: boolean;
   "data-testid"?: string;
 }
 
@@ -162,6 +173,13 @@ export interface StudioRowActionsProps {
   etiquetaMenu?: string;
   /** Monta el grupo de vidrio aunque la fila no esté señalada (la primera fila de una lista). */
   siempre?: boolean;
+  /** Las acciones muestran su palabra siempre, no solo al señalarlas. */
+  nombres?: boolean;
+  /**
+   * Las acciones de siempre de la fila. Si están, son lo que se dibuja con el vidrio apagado y, con
+   * el vidrio prendido, en las filas que no están señaladas.
+   */
+  children?: React.ReactNode;
   className?: string;
   "data-testid"?: string;
 }
@@ -170,6 +188,14 @@ export interface StudioToasterProps {
   /** Título de la lista de avisos cuando se abre. */
   titulo?: string;
   "data-testid"?: string;
+}
+
+export interface StudioAvisoProps {
+  titulo: string;
+  mensaje?: string;
+  variante?: "neutral" | "success" | "error";
+  /** El aviso de siempre: es lo que se dibuja con el vidrio apagado. */
+  children: React.ReactNode;
 }
 
 /** Mismas propiedades que `IconButton`. */

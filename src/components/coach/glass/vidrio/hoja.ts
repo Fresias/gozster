@@ -276,6 +276,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.mt-1):where(.s-vidrio, .s-vidrio *) {
   margin-top: var(--spacing);
 }
+:is(.mt-2):where(.s-vidrio, .s-vidrio *) {
+  margin-top: calc(var(--spacing) * 2);
+}
 :is(.mt-2\.5):where(.s-vidrio, .s-vidrio *) {
   margin-top: calc(var(--spacing) * 2.5);
 }
@@ -469,6 +472,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.min-h-11):where(.s-vidrio, .s-vidrio *) {
   min-height: calc(var(--spacing) * 11);
 }
+:is(.min-h-12):where(.s-vidrio, .s-vidrio *) {
+  min-height: calc(var(--spacing) * 12);
+}
 :is(.w-0):where(.s-vidrio, .s-vidrio *) {
   width: 0px;
 }
@@ -483,6 +489,9 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.w-16):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 16);
+}
+:is(.w-56):where(.s-vidrio, .s-vidrio *) {
+  width: calc(var(--spacing) * 56);
 }
 :is(.w-64):where(.s-vidrio, .s-vidrio *) {
   width: calc(var(--spacing) * 64);
@@ -655,6 +664,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.flex-row-reverse):where(.s-vidrio, .s-vidrio *) {
   flex-direction: row-reverse;
 }
+:is(.flex-wrap):where(.s-vidrio, .s-vidrio *) {
+  flex-wrap: wrap;
+}
 :is(.flex-wrap-reverse):where(.s-vidrio, .s-vidrio *) {
   flex-wrap: wrap-reverse;
 }
@@ -708,6 +720,12 @@ export const HOJA_VIDRIO = String.raw`
 }
 :is(.gap-\[inherit\]):where(.s-vidrio, .s-vidrio *) {
   gap: inherit;
+}
+:is(.gap-x-2):where(.s-vidrio, .s-vidrio *) {
+  column-gap: calc(var(--spacing) * 2);
+}
+:is(.self-center):where(.s-vidrio, .s-vidrio *) {
+  align-self: center;
 }
 :is(.self-start):where(.s-vidrio, .s-vidrio *) {
   align-self: flex-start;
@@ -803,6 +821,10 @@ export const HOJA_VIDRIO = String.raw`
 :is(.border-0):where(.s-vidrio, .s-vidrio *) {
   border-style: var(--tw-border-style);
   border-width: 0px;
+}
+:is(.border-b):where(.s-vidrio, .s-vidrio *) {
+  border-bottom-style: var(--tw-border-style);
+  border-bottom-width: 1px;
 }
 :is(.border-black\/8):where(.s-vidrio, .s-vidrio *) {
   border-color: color-mix(in srgb, #000 8%, transparent);
@@ -2154,6 +2176,15 @@ export const HOJA_VIDRIO = String.raw`
   }
 }
 @media (width >= 40rem) {
+  :is(.sm\:w-64):where(.s-vidrio, .s-vidrio *) {
+    width: calc(var(--spacing) * 64);
+  }
+  :is(.sm\:w-auto):where(.s-vidrio, .s-vidrio *) {
+    width: auto;
+  }
+  :is(.sm\:flex-none):where(.s-vidrio, .s-vidrio *) {
+    flex: none;
+  }
   :is(.sm\:text-sm):where(.s-vidrio, .s-vidrio *) {
     font-size: var(--text-sm);
     line-height: var(--tw-leading, var(--text-sm--line-height));
@@ -2163,6 +2194,19 @@ export const HOJA_VIDRIO = String.raw`
   }
   :is(.sm\:\[--glass-open\:1\]):where(.s-vidrio, .s-vidrio *) {
     --glass-open: 1;
+  }
+}
+@media (width >= 48rem) {
+  :is(.md\:hidden):where(.s-vidrio, .s-vidrio *) {
+    display: none;
+  }
+  :is(.md\:w-72):where(.s-vidrio, .s-vidrio *) {
+    width: calc(var(--spacing) * 72);
+  }
+}
+@media (width >= 64rem) {
+  :is(.lg\:hidden):where(.s-vidrio, .s-vidrio *) {
+    display: none;
   }
 }
 :is(.rtl\:origin-right:where(:dir(rtl), [dir="rtl"], [dir="rtl"] *)):where(.s-vidrio, .s-vidrio *) {
@@ -2329,6 +2373,11 @@ export const HOJA_VIDRIO = String.raw`
 @media (hover:none) {
   :is(.\[\@media\(hover\:none\)\]\:opacity-100):where(.s-vidrio, .s-vidrio *) {
     opacity: 100%;
+  }
+}
+@media (pointer:coarse) {
+  :is(.\[\@media\(pointer\:coarse\)\]\:\[\&_\[role\=tab\]\]\:min-h-11 [role=tab]):where(.s-vidrio, .s-vidrio *) {
+    min-height: calc(var(--spacing) * 11);
   }
 }
 :is([data-closed] + .\[\[data-closed\]\+\&\]\:data-\[closed\]\:-mt-px[data-closed]):where(.s-vidrio, .s-vidrio *) {

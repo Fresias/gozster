@@ -7,10 +7,10 @@ import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AlertTriangle, Check, CreditCard, Receipt, Tag, Timer } from "@/components/ui/icons";
-import { KpiCard } from "@/components/ui/kpi-card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Timeline, TimelineItem } from "@/components/ui/timeline";
+import { StudioKpi } from "@/components/coach/glass";
 
 export interface HistorialCobrosDrawerProps {
   isOpen: boolean;
@@ -88,8 +88,8 @@ export function HistorialCobrosDrawer({
 
         {/* Resumen rápido de métricas del alumno */}
         <div className="grid grid-cols-2 gap-3 mb-4">
-          <KpiCard compact label="Cuotas registradas" value={studentCobros.length} />
-          <KpiCard compact label="Total abonado histórico" value={formatearDinero(totalCobrado)} />
+          <StudioKpi compact label="Cuotas registradas" value={studentCobros.length} />
+          <StudioKpi compact label="Total abonado histórico" value={formatearDinero(totalCobrado)} />
         </div>
 
         {/* Listado cronológico de cuotas y recibos (K27 Timeline) */}

@@ -76,10 +76,13 @@ function AccionesClasicas({
  * se señala o que recibe el foco, y en la que pide `siempre`. Mientras no está montado queda un
  * botón de tres puntos en su lugar: con Tab se llega a él, y al enfocarlo aparece el grupo con el
  * foco en su primera acción, así que el teclado alcanza todas las filas.
+ *
+ * Con `children` (las acciones que la fila ya tenía), eso es lo que se dibuja con el vidrio apagado y
+ * en las filas en reposo: el HTML de siempre no cambia.
  */
 export function StudioRowActions(props: StudioRowActionsProps) {
   const vidrio = useModuloVidrio();
-  const { siempre = false, className, "data-testid": dataTestId, ...resto } = props;
+  const { siempre = false, className, "data-testid": dataTestId, children, ...resto } = props;
   const caja = React.useRef<HTMLDivElement>(null);
   const [activa, setActiva] = React.useState(false);
   const [menuAbierto, setMenuAbierto] = React.useState(false);
@@ -128,7 +131,7 @@ export function StudioRowActions(props: StudioRowActionsProps) {
     caja.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
   }, [montado]);
 
-  if (!vidrio) return <AccionesClasicas {...props} />;
+  if (!vidrio) return children !== undefined ? <>{children}</> : <AccionesClasicas {...props} />;
 
   const cantidad = resto.acciones.length + (resto.menu && resto.menu.length > 0 ? 1 : 0);
   return (
@@ -138,10 +141,12 @@ export function StudioRowActions(props: StudioRowActionsProps) {
       data-montado={montado || undefined}
       className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-acciones", className)}
       // Reserva el ancho del grupo en reposo para que la fila no salte al montarlo.
-      style={{ "--s-vidrio-n": cantidad } as React.CSSProperties}
+      style={children === undefined ? ({ "--s-vidrio-n": cantidad } as React.CSSProperties) : undefined}
     >
       {montado ? (
         <vidrio.AccionesFilaVidrio {...resto} onMenuAbierto={setMenuAbierto} />
+      ) : children !== undefined ? (
+        children
       ) : (
         <IconButton size="sm" aria-label={resto["aria-label"]}>
           <MoreHorizontal className="s-ic s-ic-16" />

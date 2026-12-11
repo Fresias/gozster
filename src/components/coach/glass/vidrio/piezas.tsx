@@ -62,7 +62,7 @@ export function BotonVidrio({
   children,
   type = "button",
   ...resto
-}: StudioButtonProps) {
+}: StudioButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
   return (
     <>
       <HojaVidrio />
@@ -144,6 +144,7 @@ export function KpiVidrio({
   compact = false,
   tone = "default",
   destacado = false,
+  children,
 }: StudioKpiProps) {
   const accion = Boolean(onClick);
   const cifraSimple = typeof value === "string" || typeof value === "number";
@@ -186,6 +187,7 @@ export function KpiVidrio({
         {cifraSimple ? <GlassSwap>{value}</GlassSwap> : value}
       </div>
       {subtitle ? <div className="s-vidrio-kpi__pie">{subtitle}</div> : null}
+      {children}
       </GlassCard>
     </>
   );
@@ -199,7 +201,7 @@ export function CampoVidrio({
   size = "md",
   className,
   ...resto
-}: StudioInputProps) {
+}: Omit<StudioInputProps, "children" | "inputRef"> & { ref?: React.Ref<HTMLInputElement> }) {
   return (
     <>
       <HojaVidrio />
@@ -228,7 +230,7 @@ export function SelectorVidrio({
   name,
   className,
   "data-testid": dataTestId,
-}: StudioSelectProps) {
+}: Omit<StudioSelectProps, "children">) {
   return (
     <div data-testid={dataTestId} className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-caja--llena", className)}>
       <HojaVidrio />

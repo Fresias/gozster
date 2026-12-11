@@ -1,8 +1,8 @@
 import * as React from "react";
 import type { MetricasRetencion } from "@/store/use-coach-studio";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChevronRight } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import type { KpisNegocio, KpisNegocioDatos } from "@/lib/kpis-negocio";
 
@@ -65,7 +65,7 @@ export function RetentionKpiCards({
           <span className="s-t-strong text-sm font-semibold text-warning-soft-foreground">
             <span className="tabular-nums">{metricas.cantSinPlanEntrenamiento}</span> sin rutina
           </span>
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             size="sm"
@@ -74,7 +74,7 @@ export function RetentionKpiCards({
           >
             Asignar rutina
             <ChevronRight className="s-ic s-ic-16" aria-hidden="true" />
-          </Button>
+          </StudioButton>
         </div>
       )}
     </Card>

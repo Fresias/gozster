@@ -24,6 +24,7 @@ import {
   WhatsApp,
   type IconProps,
 } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import {
   generateWhatsAppArgentinoUrl,
   type WhatsAppTemplateType,
@@ -190,9 +191,9 @@ export function WhatsAppTemplateModal({
         </DialogBody>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <StudioButton type="button" variant="outline" onClick={onClose}>
             Cerrar
-          </Button>
+          </StudioButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

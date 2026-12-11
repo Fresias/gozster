@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AlertCircle } from "@/components/ui/icons";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StudioButton } from "@/components/coach/glass";
 import {
   asignarClaseFijaRpc,
   listarClasesFijasAlumno,
@@ -101,12 +102,12 @@ export function ClasesFijasPanel({ alumnoId }: { alumnoId: string }) {
             placeholder="Elegí un horario…"
             options={disponibles.map((h) => ({ value: h.id, label: etiqueta(h) }))}
           />
-          <Button
+          <StudioButton
             disabled={!elegido || ocupado}
             onClick={() => ejecutar(() => asignarClaseFijaRpc(elegido, alumnoId))}
           >
             Fijar
-          </Button>
+          </StudioButton>
         </div>
         {error && (
           <p role="alert" className="s-field__error s-c-error s-t-body m-0 text-danger-soft-foreground">

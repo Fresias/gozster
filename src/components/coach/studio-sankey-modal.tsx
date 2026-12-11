@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import {
@@ -12,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { BarChart3 } from "@/components/ui/icons";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { StudioButton, StudioKpi } from "@/components/coach/glass";
 
 export interface SankeyDeudor {
   id: string;
@@ -211,21 +210,21 @@ export function StudioSankeyModal({
         <DialogBody className="space-y-6">
           {/* Tarjetas de Resumen Rápido Superior */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <KpiCard
+            <StudioKpi
               compact
               label="Facturación Potencial Total"
               value={money(potencialTotal)}
               valueTestId="sankey-stat-potencial"
               subtitle="100% de la cartera proyectada"
             />
-            <KpiCard
+            <StudioKpi
               compact
               label="Efectivo Cobrado"
               value={money(efectivoCobrado.total)}
               valueTestId="sankey-stat-cobrado"
               subtitle={`${Math.round((efectivoCobrado.total / potencialTotal) * 100)}% de efectivización real`}
             />
-            <KpiCard
+            <StudioKpi
               compact
               label="Potencial Pendiente (Deudores)"
               value={money(potencialPendiente.total)}
@@ -445,9 +444,9 @@ export function StudioSankeyModal({
         </DialogBody>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} data-testid="close-sankey-modal">
+          <StudioButton type="button" variant="outline" onClick={onClose} data-testid="close-sankey-modal">
             Cerrar
-          </Button>
+          </StudioButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

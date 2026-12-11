@@ -9,12 +9,15 @@ import type { StudioInputProps } from "./tipos";
 /**
  * Campo de texto de Studio para barras y filtros (los formularios siguen con `s-field`, sin vidrio).
  * Con el vidrio apagado es `Input`, o `SearchInput` si es de búsqueda. Con el vidrio prendido es
- * `GlassInput` teñido de superficie.
+ * `GlassInput` teñido de superficie. Con `children` (el campo que la pantalla ya tenía), eso es lo
+ * que se dibuja con el vidrio apagado.
  */
 export function StudioInput(props: StudioInputProps) {
   const vidrio = useModuloVidrio();
-  if (vidrio) return <vidrio.CampoVidrio {...props} />;
-  const { value, onValueChange, busqueda, clearLabel, ...resto } = props;
+  const { children, inputRef, ...propias } = props;
+  if (vidrio) return <vidrio.CampoVidrio {...propias} ref={inputRef} />;
+  if (children !== undefined) return <>{children}</>;
+  const { value, onValueChange, busqueda, clearLabel, ...resto } = propias;
   if (busqueda) {
     return (
       <SearchInput

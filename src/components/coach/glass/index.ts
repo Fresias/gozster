@@ -2,6 +2,7 @@
 // `@/components/liquid-glass`: con el interruptor apagado cada envoltorio dibuja el componente de siempre.
 export { precargarVidrio, ProveedorVidrio, useVidrio } from "./contexto";
 export { AMBITO_VIDRIO, VIDRIO_POR_ENTORNO } from "./interruptor";
+export { StudioAviso } from "./studio-aviso";
 export { StudioButton } from "./studio-button";
 export { StudioIconButton } from "./studio-icon-button";
 export { StudioInput } from "./studio-input";
@@ -24,6 +25,7 @@ export { StudioTabs } from "./studio-tabs";
 export { StudioThemeToggle } from "./studio-theme-toggle";
 export { StudioToaster } from "./studio-toaster";
 export type {
+  StudioAvisoProps,
   StudioButtonProps,
   StudioIconButtonProps,
   StudioInputProps,

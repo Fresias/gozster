@@ -12,7 +12,7 @@ import type { StudioIconButtonProps } from "./tipos";
 export const StudioIconButton = React.forwardRef<HTMLButtonElement, StudioIconButtonProps>((props, ref) => {
   const vidrio = useModuloVidrio();
   if (!vidrio || props.variant !== "outline") return <IconButton ref={ref} {...props} />;
-  return <vidrio.BotonIconoVidrio {...props} />;
+  return <vidrio.BotonIconoVidrio ref={ref} {...props} />;
 });
 
 StudioIconButton.displayName = "StudioIconButton";

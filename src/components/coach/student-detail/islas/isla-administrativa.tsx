@@ -1,10 +1,10 @@
 import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Collapsible } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 
 export interface IslaAdministrativaProps {
@@ -251,7 +251,7 @@ export function IslaAdministrativa({
 
           <div className="grid grid-cols-2 items-center gap-2">
             {esSinPlan && onAsignarPlan ? (
-              <Button
+              <StudioButton
                 type="button"
                 variant="default"
                 size="sm"
@@ -259,9 +259,9 @@ export function IslaAdministrativa({
                 data-testid="btn-asignar-plan-desde-membresia"
               >
                 Asignar plan
-              </Button>
+              </StudioButton>
             ) : (
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
@@ -269,9 +269,9 @@ export function IslaAdministrativa({
                 data-testid="btn-registrar-pago"
               >
                 Registrar pago
-              </Button>
+              </StudioButton>
             )}
-            <Button
+            <StudioButton
               variant="link"
               onClick={() => {
                 if (onVerHistorialPagos) onVerHistorialPagos();
@@ -280,7 +280,7 @@ export function IslaAdministrativa({
               data-testid="btn-historial-pagos"
             >
               Historial
-            </Button>
+            </StudioButton>
           </div>
         </div>
         )}

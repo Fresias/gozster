@@ -122,14 +122,26 @@ export function AccionesFilaVidrio({
   acciones,
   menu,
   etiquetaMenu = "Más acciones",
+  nombres = false,
   onMenuAbierto,
-}: Pick<StudioRowActionsProps, "aria-label" | "acciones" | "menu" | "etiquetaMenu"> & {
+}: Pick<StudioRowActionsProps, "aria-label" | "acciones" | "menu" | "etiquetaMenu" | "nombres"> & {
   onMenuAbierto?: (abierto: boolean) => void;
 }) {
   const grupo = (
-    <GlassButtonGroup size="sm" aria-label={ariaLabel} className="bg-[var(--s-surface)] text-[var(--s-fg)]">
+    <GlassButtonGroup
+      size="sm"
+      aria-label={ariaLabel}
+      className="bg-[var(--s-surface)] text-[var(--s-fg)]"
+      style={nombres ? ({ "--glass-open": 1 } as React.CSSProperties) : undefined}
+    >
       {acciones.map((a) => (
-        <GlassButtonGroupItem key={a.id} reveal={a.etiqueta} data-testid={a["data-testid"]} onClick={a.onSelect}>
+        <GlassButtonGroupItem
+          key={a.id}
+          reveal={a.etiqueta}
+          disabled={a.deshabilitada}
+          data-testid={a["data-testid"]}
+          onClick={a.onSelect}
+        >
           {a.icono}
         </GlassButtonGroupItem>
       ))}

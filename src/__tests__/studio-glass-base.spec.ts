@@ -3,7 +3,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOJA_VIDRIO } from "@/components/coach/glass/vidrio/hoja";
-import { AMBITO_VIDRIO as AMBITO_CSS, ENTRADA, SALIDA, acotarSelector, generar } from "../../scripts/glass-css.mjs";
+import {
+  AMBITO_VIDRIO as AMBITO_CSS,
+  CLASES_PANTALLAS,
+  ENTRADA,
+  SALIDA,
+  acotarSelector,
+  clasesDePantallas,
+  generar,
+  moduloClases,
+} from "../../scripts/glass-css.mjs";
 import { CABECERA, DESTINO } from "../../scripts/glass-vendor.mjs";
 import { AMBITO, partirSelectores, reglasCss, tokensStudioV3, leerCssStudioV3 } from "./helpers/studio-v3-css";
 
@@ -115,6 +124,20 @@ describe("Vidrio de Studio · Fase 0 · hoja de Tailwind v4, aparte y acotada", 
     expect(guardada === generar(), `${SALIDA} está viejo: corré \`npm run glass:css\``).toBe(true);
     // El módulo guarda el CSS tal cual (String.raw): lo que se lee en el archivo es lo que llega a la página.
     expect(guardada).toContain(`String.raw\`${hoja}\`;`);
+  });
+
+  it("las clases que las pantallas pasan a un envoltorio Studio* están en la hoja (fase 3)", () => {
+    // Una clase de la pantalla (`md:hidden`) y una de la pieza (`inline-flex`) pesan lo mismo: tienen
+    // que salir de la misma hoja para que el orden lo ponga Tailwind y gane la de la pantalla.
+    const guardadas = leer(CLASES_PANTALLAS).replace(/\r\n/g, "\n");
+    expect(guardadas === moduloClases(), `${CLASES_PANTALLAS} está viejo: corré \`npm run glass:css\``).toBe(true);
+    const clases = clasesDePantallas();
+    expect(clases).toEqual([...clases].sort());
+    expect(clases).toContain("md:hidden");
+    expect(clases.some((c: string) => c.startsWith("s-"))).toBe(false);
+    // `md:hidden` va después de `inline-flex`: es la que gana en el botón «Volver» de la ficha.
+    expect(hoja.indexOf(".md\\:hidden")).toBeGreaterThan(hoja.indexOf(":is(.inline-flex)"));
+    expect(hoja.indexOf(".md\\:w-72")).toBeGreaterThan(hoja.indexOf(":is(.w-full)"));
   });
 
   it("toda regla vive dentro de .s-vidrio y no suma especificidad", () => {

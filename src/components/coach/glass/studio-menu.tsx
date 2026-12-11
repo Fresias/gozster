@@ -32,13 +32,15 @@ export function StudioMenu(props: StudioMenuProps) {
   return <vidrio.MenuVidrio {...props} />;
 }
 
-export function StudioMenuTrigger({ forma = "boton", className, ...props }: StudioMenuTriggerProps) {
+export function StudioMenuTrigger({ forma = "boton", claseClasica, className, ...props }: StudioMenuTriggerProps) {
   const vidrio = useModuloVidrio();
   if (!vidrio) {
     return (
       <DropdownMenuTrigger
         {...props}
-        className={cn(forma === "icono" ? "s-icon-btn s-icon-btn--contorno" : "s-btn s-btn--contorno", className)}
+        className={
+          claseClasica ?? cn(forma === "icono" ? "s-icon-btn s-icon-btn--contorno" : "s-btn s-btn--contorno", className)
+        }
       />
     );
   }

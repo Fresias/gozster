@@ -19,6 +19,7 @@ import { AlertTriangle, ArrowRightLeft, Check, Lock } from "@/components/ui/icon
 import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
+import { StudioButton } from "@/components/coach/glass";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { useVolverFoco } from "./use-volver-foco";
@@ -512,9 +513,9 @@ export function QuickSwapModal({
               previamente no serán alteradas.
             </span>
           </p>
-          <Button variant="secondary" onClick={onClose}>
+          <StudioButton variant="secondary" onClick={onClose}>
             Cancelar
-          </Button>
+          </StudioButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

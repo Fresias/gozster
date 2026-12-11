@@ -45,6 +45,9 @@
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__pie { color: inherit; opacity: 0.8; }
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__periodo { color: inherit; opacity: 0.7; }
 .theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__cifra { color: inherit; }
+/* Lo que cada pantalla pone debajo de la cifra también toma el color de la tinta. */
+.theme-studio[data-v3] .s-vidrio-kpi--tinta :is(.text-muted-foreground, .text-subtle-foreground, .text-foreground, .s-t-sec, .s-t-body) { color: inherit; }
+.theme-studio[data-v3] .s-vidrio-kpi--tinta :is(.text-muted-foreground, .text-subtle-foreground) { opacity: 0.8; }
 
 /* ───────── Armazón de vidrio (fase 2) ─────────
    <div class="s-app" data-riel="vidrio" data-fijo="true|false">

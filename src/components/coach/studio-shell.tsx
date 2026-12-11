@@ -16,6 +16,7 @@ import {
   StudioRail,
   StudioSearch,
   StudioThemeToggle,
+  StudioToaster,
   useVidrio,
   type StudioRailGrupo,
   type StudioSearchItem,
@@ -1451,6 +1452,9 @@ export function StudioShell({
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}
+      {vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}
 
       {/* K0 i · Contenedor de capas con el ámbito, al final del armazón */}
       <div id="s-capas" className="theme-studio s-capas" data-v3="" data-motion="base" />

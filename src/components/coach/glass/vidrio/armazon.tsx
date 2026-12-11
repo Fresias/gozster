@@ -193,7 +193,7 @@ export function BotonIconoVidrio({
   children,
   type = "button",
   ...resto
-}: StudioIconButtonProps) {
+}: StudioIconButtonProps & { ref?: React.Ref<HTMLButtonElement> }) {
   const chico = size === "sm";
   return (
     <>

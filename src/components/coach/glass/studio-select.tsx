@@ -12,8 +12,10 @@ import type { StudioSelectProps } from "./tipos";
  */
 export function StudioSelect(props: StudioSelectProps) {
   const vidrio = useModuloVidrio();
-  if (vidrio) return <vidrio.SelectorVidrio {...props} />;
-  const { value, onValueChange, options, placeholder, ...resto } = props;
+  const { children, ...propias } = props;
+  if (vidrio) return <vidrio.SelectorVidrio {...propias} />;
+  if (children !== undefined) return <>{children}</>;
+  const { value, onValueChange, options, placeholder, ...resto } = propias;
   return (
     <Select
       {...resto}

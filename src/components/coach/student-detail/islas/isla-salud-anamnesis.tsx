@@ -1,12 +1,11 @@
 import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Segmented } from "@/components/ui/segmented";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertTriangle, Check } from "@/components/ui/icons";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import {
   actualizarEstadoDolor,
   derivarSeveridadDesdeEva,
@@ -449,7 +448,7 @@ export function IslaSaludAnamnesis({
               </div>
             </div>
 
-            <Segmented<EstadoDolor>
+            <StudioTabs<EstadoDolor>
               value={estado}
               onChange={handleEstadoChange}
               options={SEGMENTED_OPTIONS}
@@ -460,7 +459,7 @@ export function IslaSaludAnamnesis({
             />
 
             {onQuickSwap && !isPainResolved && (
-              <Button
+              <StudioButton
                 type="button"
                 variant="default"
                 size="sm"
@@ -468,7 +467,7 @@ export function IslaSaludAnamnesis({
                 onClick={onQuickSwap}
               >
                 Cambiar ejercicio
-              </Button>
+              </StudioButton>
             )}
 
             {errorMsg && (
@@ -478,9 +477,9 @@ export function IslaSaludAnamnesis({
                 className="s-t-sec flex items-center justify-between gap-2 text-danger-soft-foreground"
               >
                 <span>{errorMsg}</span>
-                <Button variant="link" size="sm" onClick={() => setErrorMsg(null)}>
+                <StudioButton variant="link" size="sm" onClick={() => setErrorMsg(null)}>
                   Descartar
-                </Button>
+                </StudioButton>
               </div>
             )}
           </Alert>
@@ -547,14 +546,14 @@ export function IslaSaludAnamnesis({
           </dl>
 
           {cuestionarioNode && (
-            <Button
+            <StudioButton
               variant="link"
               size="default"
               onClick={() => setAnamnesisCollapsed((prev) => !prev)}
               aria-expanded={!anamnesisCollapsed}
             >
               {anamnesisCollapsed ? "Ver cuestionario inicial completo" : "Ocultar cuestionario"}
-            </Button>
+            </StudioButton>
           )}
 
           {!anamnesisCollapsed && cuestionarioNode && (

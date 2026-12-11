@@ -3,9 +3,9 @@
 import * as React from "react";
 import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
-import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Check, Copy } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 
 /** Respuesta 200 de la Edge Function `resetear-password-alumno`. */
 interface ResetExitoso {
@@ -101,14 +101,14 @@ export function ResetPasswordPanel({
               {estado.error}
             </Alert>
           )}
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             onClick={onPedir}
             data-testid="btn-resetear-password"
           >
             Resetear contraseña
-          </Button>
+          </StudioButton>
         </>
       )}
 
@@ -124,7 +124,7 @@ export function ResetPasswordPanel({
             ¿Resetear la contraseña de {quien}? Su contraseña actual dejará de funcionar.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={onCancelar}
@@ -132,8 +132,8 @@ export function ResetPasswordPanel({
               data-testid="reset-password-cancelar"
             >
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               variant="destructive"
               onClick={onConfirmar}
@@ -141,7 +141,7 @@ export function ResetPasswordPanel({
               data-testid="reset-password-confirmar"
             >
               {estado.fase === "cargando" ? "Reseteando..." : "Sí, resetear"}
-            </Button>
+            </StudioButton>
           </div>
         </Alert>
       )}
@@ -166,7 +166,7 @@ export function ResetPasswordPanel({
             Se muestra una sola vez. En su próximo ingreso, {quien} deberá elegir una contraseña nueva.
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={onCopiar}
@@ -174,14 +174,14 @@ export function ResetPasswordPanel({
             >
               {copiado ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : <Copy className="s-ic s-ic-16" aria-hidden="true" />}
               {copiado ? "Contraseña copiada" : "Copiar contraseña"}
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               onClick={onOcultar}
               data-testid="reset-password-listo"
             >
               Listo, ocultar
-            </Button>
+            </StudioButton>
           </div>
         </div>
       )}

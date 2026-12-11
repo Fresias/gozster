@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ChipButton } from "@/components/ui/chip";
 import {
   Dialog,
@@ -16,8 +15,8 @@ import { Field } from "@/components/ui/field";
 import { AlertCircle } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
-import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { type PlanMembresiaConVigencia } from "@/lib/planes";
 import type { ActividadAlumno } from "@/types/database.types";
 
@@ -254,7 +253,7 @@ export function ModalAsignarPlan({
                 <span className="s-field__rotulo" id="modal-asignar-plan-actividad">
                   Actividad
                 </span>
-                <Segmented<ActividadAlumno>
+                <StudioTabs<ActividadAlumno>
                   aria-label="Actividad"
                   value={actividadDirecta}
                   onChange={handleSeleccionActividadDirecta}
@@ -411,7 +410,7 @@ export function ModalAsignarPlan({
           </DialogBody>
 
           <DialogFooter>
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={onCerrar}
@@ -419,15 +418,15 @@ export function ModalAsignarPlan({
               data-testid="btn-cancelar-asignar-plan"
             >
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="submit"
               loading={guardando}
               disabled={guardando || !montoValido}
               data-testid="btn-confirmar-asignar-plan"
             >
               {guardando ? "Vinculando..." : esAdicional ? "Vincular Plan Adicional" : "Guardar Cambio de Plan"}
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </form>
       </DialogContent>
