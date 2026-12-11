@@ -74,6 +74,7 @@ export function BotonVidrio({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       data-hecho={done || undefined}
+      data-variante={variant}
       className={cn(
         AMBITO_VIDRIO,
         "s-vidrio-boton",

@@ -23,7 +23,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { StudioButton, StudioInput, StudioSelect } from "@/components/coach/glass";
+import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "@/components/coach/use-volver-foco";
 import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
 import { EjerciciosLibraryTab } from "@/components/coach/ejercicios-library-tab";
@@ -58,6 +58,7 @@ import {
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 
 type SubTabBiblioteca = "plantillas" | "compartidas" | "alumnos" | "borradores" | "archivadas";
+type PestanaPrincipal = "biblioteca" | "ejercicios" | "constructor";
 
 export function RutinasLibrary({
   initialDataset,
@@ -68,7 +69,7 @@ export function RutinasLibrary({
 }) {
   // GOZS-1299: dentro de Studio lee y escribe el dataset compartido (sobrevive al cambio de sección).
   const [dataset, setDataset] = useDatasetVivo(initialDataset);
-  const [activeMainTab, setActiveMainTab] = React.useState<"biblioteca" | "ejercicios" | "constructor">("biblioteca");
+  const [activeMainTab, setActiveMainTab] = React.useState<PestanaPrincipal>("biblioteca");
   const [isNuevoEjercicioOpen, setIsNuevoEjercicioOpen] = React.useState(false);
   const [builder, setBuilder] = React.useState<{
     plan: PlanEntrenamiento | null;
@@ -94,6 +95,14 @@ export function RutinasLibrary({
   useVolverFoco(asignando !== null);
   useVolverFoco(compartiendo !== null);
   useVolverFoco(eliminando !== null);
+
+  /** Cambia de sección; al entrar al constructor sin rutina abierta arranca una en blanco. */
+  const elegirPestanaPrincipal = (val: PestanaPrincipal) => {
+    if (val === "constructor" && !builder) {
+      setBuilder({ plan: null });
+    }
+    setActiveMainTab(val);
+  };
 
   const planesCompartidos = dataset.planesCompartidos ?? [];
   const entrenadoresStaff = dataset.entrenadoresStaff ?? [];
@@ -870,16 +879,23 @@ export function RutinasLibrary({
       {/* Tabs principales: Tab 1 Rutinas y Plantillas, Tab 2 Biblioteca de Ejercicios, Tab 3 Constructor Visual */}
       <Tabs
         value={activeMainTab}
-        onValueChange={(val) => {
-          if (val === "constructor" && !builder) {
-            setBuilder({ plan: null });
-          }
-          setActiveMainTab(val as "biblioteca" | "ejercicios" | "constructor");
-        }}
+        onValueChange={(val) => elegirPestanaPrincipal(val as PestanaPrincipal)}
         className="w-full"
       >
         {/* R6: la tira se desplaza dentro de su contenedor y nunca empuja a `main` */}
         <div className="s-desplaza">
+        <StudioTabs<PestanaPrincipal>
+          value={activeMainTab}
+          onChange={elegirPestanaPrincipal}
+          size="lg"
+          aria-label="Secciones de Rutinas"
+          data-testid="rutinas-main-nav-tabs"
+          options={[
+            { value: "biblioteca", label: "Rutinas y Plantillas", testId: "tab-biblioteca-plantillas" },
+            { value: "ejercicios", label: "Biblioteca de Ejercicios", testId: "tab-biblioteca-ejercicios" },
+            { value: "constructor", label: "Constructor visual", testId: "tab-constructor-visual" },
+          ]}
+        >
         <TabsList data-testid="rutinas-main-nav-tabs">
           <TabsTrigger
             value="biblioteca"
@@ -901,6 +917,7 @@ export function RutinasLibrary({
             Constructor visual
           </TabsTrigger>
         </TabsList>
+        </StudioTabs>
         </div>
 
         <TabsContent value="biblioteca" className="space-y-4 pt-3">
@@ -918,6 +935,19 @@ export function RutinasLibrary({
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 {/* Selectores de pestañas */}
                 <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
+                  <StudioTabs
+                    value={subTab}
+                    onChange={setSubTab}
+                    aria-label="Vistas de rutinas"
+                    data-testid="rutinas-sub-tabs"
+                    options={[
+                      { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
+                      { value: "plantillas", label: "Mis Plantillas", badge: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
+                      { value: "compartidas", label: "Compartidas conmigo", badge: compartidasFiltradas.length, testId: "tab-compartidas-conmigo" },
+                      { value: "borradores", label: "Borradores", badge: borradoresFiltrados.length, testId: "tab-borradores" },
+                      { value: "archivadas", label: "Archivadas", badge: archivadasFiltradas.length, testId: "tab-archivadas" },
+                    ]}
+                  >
                   <TabsList variant="segmented" data-testid="rutinas-sub-tabs">
                     <TabsTrigger
                       value="alumnos"
@@ -953,6 +983,7 @@ export function RutinasLibrary({
                       Archivadas <span className="s-contador">{archivadasFiltradas.length}</span>
                     </TabsTrigger>
                   </TabsList>
+                  </StudioTabs>
                 </div>
 
                 {/* Filtros: Búsqueda y Chips de Objetivos */}

@@ -18,6 +18,9 @@ import type { StudioRowActionsProps } from "./tipos";
 /** Fila que contiene a las acciones: la que se señala o enfoca para montarlas. */
 const SELECTOR_FILA = "tr, li, [data-fila]";
 
+/** Ventanas que se abren por encima de la página: mientras el foco está en una, la fila no se desmonta. */
+const SELECTOR_CAPA = '[role="dialog"], [role="alertdialog"]';
+
 function AccionesClasicas({
   "aria-label": ariaLabel,
   acciones,
@@ -73,9 +76,10 @@ function AccionesClasicas({
  *
  * Con el vidrio apagado son botones de ícono y un `DropdownMenu`. Con el vidrio prendido es un
  * `GlassButtonGroup`, pero no se monta uno por fila (regla de rendimiento): se monta en la fila que
- * se señala o que recibe el foco, y en la que pide `siempre`. Mientras no está montado queda un
- * botón de tres puntos en su lugar: con Tab se llega a él, y al enfocarlo aparece el grupo con el
- * foco en su primera acción, así que el teclado alcanza todas las filas.
+ * se señala con el mouse o que recibe el foco del teclado, y en la que pide `siempre`. Mientras no
+ * está montado queda un botón de tres puntos en su lugar: con Tab se llega a él, y al enfocarlo
+ * aparece el grupo con el foco en su primera acción, así que el teclado alcanza todas las filas.
+ * Con un toque la fila no cambia: se usan las acciones en reposo, que responden al primer toque.
  *
  * Con `children` (las acciones que la fila ya tenía), eso es lo que se dibuja con el vidrio apagado y
  * en las filas en reposo: el HTML de siempre no cambia.
@@ -100,13 +104,30 @@ export function StudioRowActions(props: StudioRowActionsProps) {
       cancelAnimationFrame(cuadro);
       // Un cuadro después: el foco ya está donde va a quedar.
       cuadro = requestAnimationFrame(() => {
-        if (menuAbiertoRef.current || fila.matches(":hover") || fila.contains(document.activeElement)) return;
+        const foco = document.activeElement;
+        if (menuAbiertoRef.current || fila.matches(":hover") || fila.contains(foco)) return;
+        // Se abrió una ventana desde esta fila: el grupo se queda para que el foco pueda volver a él.
+        if (foco?.closest(SELECTOR_CAPA)) {
+          document.addEventListener("focusin", alSalirDeLaCapa);
+          return;
+        }
         setActiva(false);
       });
     };
-    const entrar = () => setActiva(true);
+    const alSalirDeLaCapa = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.closest(SELECTOR_CAPA)) return;
+      document.removeEventListener("focusin", alSalirDeLaCapa);
+      revisar();
+    };
+    // Solo el mouse señala. Con un toque no hay «señalar»: la fila cambiaría bajo el dedo y el toque se perdería.
+    const entrar = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") setActiva(true);
+    };
+    // Solo el foco de teclado monta el grupo. El foco que deja un clic o un toque no: la acción se iría antes del clic.
     const enfocar = (e: FocusEvent) => {
-      if (nodo.contains(e.target as Node)) enfocarAlMontar.current = true;
+      const destino = e.target;
+      if (!(destino instanceof Element) || !destino.matches(":focus-visible")) return;
+      if (nodo.contains(destino)) enfocarAlMontar.current = true;
       setActiva(true);
     };
     fila.addEventListener("pointerenter", entrar);
@@ -115,6 +136,7 @@ export function StudioRowActions(props: StudioRowActionsProps) {
     fila.addEventListener("focusout", revisar);
     return () => {
       cancelAnimationFrame(cuadro);
+      document.removeEventListener("focusin", alSalirDeLaCapa);
       fila.removeEventListener("pointerenter", entrar);
       fila.removeEventListener("pointerleave", revisar);
       fila.removeEventListener("focusin", enfocar);
@@ -148,7 +170,15 @@ export function StudioRowActions(props: StudioRowActionsProps) {
       ) : children !== undefined ? (
         children
       ) : (
-        <IconButton size="sm" aria-label={resto["aria-label"]}>
+        <IconButton
+          size="sm"
+          aria-label={resto["aria-label"]}
+          // Con un toque no hay señalar ni foco de teclado: el botón de reemplazo abre el grupo.
+          onClick={() => {
+            enfocarAlMontar.current = true;
+            setActiva(true);
+          }}
+        >
           <MoreHorizontal className="s-ic s-ic-16" />
         </IconButton>
       )}

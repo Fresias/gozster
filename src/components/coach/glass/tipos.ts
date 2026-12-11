@@ -8,7 +8,10 @@ import type { SegmentedProps } from "@/components/ui/segmented";
 export type StudioButtonProps = ButtonProps;
 
 /** Mismas propiedades que `Segmented`. */
-export type StudioTabsProps<T extends string = string> = SegmentedProps<T>;
+export type StudioTabsProps<T extends string = string> = SegmentedProps<T> & {
+  /** Las pestañas de siempre (`TabsList` con sus `TabsTrigger`): es lo que se dibuja con el vidrio apagado. */
+  children?: React.ReactNode;
+};
 
 export interface StudioKpiProps extends KpiCardProps {
   /** El indicador destacado de la fila: fondo de tinta (`--s-primary`). Uno solo por fila. */

@@ -12,6 +12,14 @@
 /* El selector ocupa el ancho que le da quien lo usa, como el <select> de siempre. */
 :where(.theme-studio[data-v3] .s-vidrio-caja--llena) { display: flex; width: 100%; }
 
+/* Los botones de vidrio toman el acomodo que Studio da a `.s-btn` según dónde están (pie de diálogo,
+   error de ruta, barra de acciones fija): mismas reglas, mismos cortes. */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-dialogo__pie > .s-vidrio-boton { flex: 1 1 0; }
+  .theme-studio[data-v3] .s-acciones > .s-vidrio-boton[data-variante="default"] { flex: 1 1 100%; order: 3; }
+}
+@media (max-width: 639px) { .theme-studio[data-v3] .s-error-ruta .s-vidrio-boton { width: 100%; } }
+
 /* Guardando: <button class="s-vidrio-boton" aria-busy="true" disabled>. No se apaga y muestra el anillo (M12). */
 .theme-studio[data-v3] .s-vidrio-boton[aria-busy="true"] { opacity: 1; cursor: progress; }
 .theme-studio[data-v3] .s-vidrio-boton[aria-busy="true"] .s-ic { display: none; }
