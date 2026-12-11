@@ -9,6 +9,7 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
+import { pedirEnLaIntencion } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ChatFab } from "@/components/coach/chat-fab";
@@ -458,6 +459,17 @@ export function StudioShell({
     if (!resuelto) router.push(href);
   };
 
+  /**
+   * Pedir en la intención: al señalar, enfocar o presionar un destino se precarga su ruta y, en
+   * Agenda, arranca la lectura de la grilla (`pedirEnLaIntencion` decide qué destinos lo admiten).
+   * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
+   */
+  const adelantar = (href: string) => () => pedirEnLaIntencion(href, pathname, router);
+  const adelantarDesdeEnlace = (e: React.SyntheticEvent) => {
+    const enlace = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (enlace) pedirEnLaIntencion(enlace.getAttribute("href"), pathname, router);
+  };
+
   /** Buscador en capas (vidrio): alumnos por nombre o correo, y rutinas por nombre. */
   const capasBusqueda: StudioSearchLayer[] = [
     {
@@ -501,6 +513,7 @@ export function StudioShell({
           icono: <Home aria-hidden="true" />,
           activo: isStudioActive && !idAlumnoUrl,
           onSelect: irDesdeRiel("/studio", irAInicio),
+          onIntencion: adelantar("/studio"),
         },
         {
           id: "alumnos",
@@ -517,6 +530,7 @@ export function StudioShell({
           icono: <Dumbbell aria-hidden="true" />,
           activo: isRutinasActive,
           onSelect: irDesdeRiel("/studio/rutinas"),
+          onIntencion: adelantar("/studio/rutinas"),
           "data-testid": "sidebar-routine-builder-btn",
         },
       ],
@@ -530,6 +544,7 @@ export function StudioShell({
           icono: <Calendar aria-hidden="true" />,
           activo: isAgendaActive,
           onSelect: irDesdeRiel("/studio/agenda"),
+          onIntencion: adelantar("/studio/agenda"),
         },
         {
           id: "ranking",
@@ -627,6 +642,9 @@ export function StudioShell({
         isSidebarCollapsed ? "lg:grid-cols-[56px_1fr]" : "lg:grid-cols-[240px_1fr]"
       )}
       data-plegada={isSidebarCollapsed ? "true" : "false"}
+      onPointerOver={adelantarDesdeEnlace}
+      onFocus={adelantarDesdeEnlace}
+      onPointerDown={adelantarDesdeEnlace}
       data-riel={vidrio ? "vidrio" : undefined}
       data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >

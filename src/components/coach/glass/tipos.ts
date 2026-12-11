@@ -226,6 +226,8 @@ export interface StudioRailDestino {
   /** Nombre accesible cuando hay que decir algo más que la etiqueta («Cobros, 3 cuotas vencidas»). */
   "aria-label"?: string;
   onSelect: () => void;
+  /** El entrenador señala, enfoca o presiona el destino: momento de adelantar lo que va a necesitar. */
+  onIntencion?: () => void;
   "data-testid"?: string;
 }
 

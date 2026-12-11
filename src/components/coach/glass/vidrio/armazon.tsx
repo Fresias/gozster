@@ -52,6 +52,9 @@ function Destino({
       aria-busy={espera || undefined}
       data-testid={destino["data-testid"]}
       onClick={onElegir}
+      onPointerEnter={destino.onIntencion}
+      onFocus={destino.onIntencion}
+      onPointerDown={destino.onIntencion}
       className={cn(
         ITEM,
         abierto ? "self-stretch justify-start!" : "self-start",
