@@ -51,7 +51,12 @@ function Destino({
       aria-current={destino.activo ? "page" : undefined}
       aria-busy={espera || undefined}
       data-testid={destino["data-testid"]}
+      data-intencion-propia={destino.onIntencion ? "" : undefined}
       onClick={onElegir}
+      onPointerEnter={destino.onIntencion}
+      onPointerLeave={destino.onCancelarIntencion}
+      onFocus={destino.onIntencion}
+      onPointerDown={destino.onIntencion}
       className={cn(
         ITEM,
         abierto ? "self-stretch justify-start!" : "self-start",
@@ -114,7 +119,7 @@ export function RielVidrio({
       style={abierto ? ({ "--glass-open": 1 } as React.CSSProperties) : undefined}
     >
       <HojaVidrio />
-      <Link href="/" title="GOZSter Coach Studio" aria-label="GOZSter Coach Studio" className="s-rielv__marca">
+      <Link href="/" prefetch={false} title="GOZSter Coach Studio" aria-label="GOZSter Coach Studio" className="s-rielv__marca">
         <span className="s-lado__logo">G</span>
       </Link>
 

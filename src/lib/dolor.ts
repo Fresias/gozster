@@ -3,6 +3,7 @@
  * Issue: GOZS-370 | Epic: GOZS-368 (Lote 1: Backend Cimientos BE-02)
  */
 
+import { crearCacheFresca } from '@/lib/frescura';
 import { supabase } from '@/lib/supabase/client';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -67,6 +68,16 @@ export interface DolorActivo {
   created_at: string;
   updated_at: string;
 }
+
+/** Tiempo durante el que Inicio da por buena su última lectura de `v_dolor_activo`. */
+export const MOLESTIAS_FRESCURA_MS = 30_000;
+
+/**
+ * Última lectura de `v_dolor_activo` por coach. Al volver a Inicio se muestra al instante y no se
+ * repite la consulta si tiene menos de `MOLESTIAS_FRESCURA_MS`; cambiar el estado de una molestia
+ * la descarta (ver `actualizarEstadoDolor`).
+ */
+export const molestiasActivasCache = crearCacheFresca<DolorActivo[]>(MOLESTIAS_FRESCURA_MS);
 
 export interface ActualizarEstadoDolorParams {
   reporteId: string;
@@ -199,6 +210,8 @@ export async function actualizarEstadoDolor(
       return { ok: false, error: error.message };
     }
 
+    // El dato de origen cambió: la próxima lectura de molestias activas va a la base.
+    molestiasActivasCache.vaciar();
     return { ok: true, data };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Error inesperado al actualizar estado de dolor' };

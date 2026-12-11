@@ -60,6 +60,20 @@ export function olvidarIdentidadAlumno(): void {
 }
 
 /**
+ * Publica una identidad que el servidor ya validó en esta misma carga (el layout de Studio la
+ * resuelve con `getClaims()` y la manda al navegador). Con eso, la primera llamada a
+ * `obtenerIdentidadAlumno` no hace el viaje a `GET /auth/v1/user`. Logout y cambio de usuario la
+ * descartan igual que a cualquier identidad publicada.
+ */
+export function publicarIdentidadValidada(client: ClienteAuth, userId: string): void {
+  const auth = client?.auth;
+  if (!userId || !auth || typeof auth.getUser !== "function") return;
+  if (publicada && publicada.auth === auth && publicada.userId === userId) return;
+  publicada = { auth, getUser: auth.getUser, userId };
+  escucharCambiosDeSesion(auth);
+}
+
+/**
  * Devuelve el `user.id` autenticado haciendo como máximo una petición `GET /auth/v1/user` por
  * carga. `revalidar: true` ignora la identidad publicada (pero se suma a una petición en curso).
  */

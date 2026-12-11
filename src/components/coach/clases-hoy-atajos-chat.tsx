@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { claveDia, horaLocal } from "@/lib/clases";
+import { cancelarIntencionPendiente } from "@/lib/intencion-studio";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Clase } from "@/types/database.types";
@@ -125,6 +126,8 @@ export function ClasesHoyAtajosChat({
         </h2>
         <Link
           href="/studio/agenda"
+          prefetch={false}
+          onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
           className="s-btn s-btn--enlace s-btn--sm text-sm text-foreground underline underline-offset-2 hover:text-muted-foreground"
         >
           Ver agenda

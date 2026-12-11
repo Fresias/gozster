@@ -35,6 +35,7 @@ import {
   type DolorActivo,
   type EstadoDolor,
   etiquetaNivelDolor,
+  molestiasActivasCache,
   tonoNivelDolor,
   nivelDesdeEva,
   seleccionarDolorActivoAlumno,
@@ -92,7 +93,12 @@ import {
   StudioTabs,
 } from "@/components/coach/glass";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import {
+  claveKpisNegocio,
+  faltaParaVencerKpis,
+  useKpisNegocioCache,
+  vigilarCambiosDeKpis,
+} from "@/store/use-kpis-negocio-cache";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
@@ -530,7 +536,10 @@ export function CoachStudioView({
       .map((a) => ({ id: a.id, nombreCompleto: a.nombre_completo || "Alumno" }));
   }, [kpis?.sin_entrenar_7d_ids, alumnos]);
   const [kpisError, setKpisError] = React.useState(false);
-  const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>([]);
+  // Al volver a Inicio se parte de la última lectura de esta pestaña (vacío en la primera carga).
+  const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>(
+    () => molestiasActivasCache.leer(activeUserId) ?? [],
+  );
   // Fuente única de "Para revisar hoy": molestias activas + cuotas vencidas del mismo store que Cobros.
   const cuotasVencidasInicio = React.useMemo(() => {
     const permitidosIds = new Set(alumnos.filter(puedeVerFinanzasDe).map((a) => a.id));
@@ -555,36 +564,27 @@ export function CoachStudioView({
         .select("*")
         .order("eva", { ascending: false });
       if (data && !error) {
-        setMolestiasActivas(data as unknown as DolorActivo[]);
+        const lista = data as unknown as DolorActivo[];
+        molestiasActivasCache.guardar(activeUserId, lista);
+        setMolestiasActivas(lista);
       }
     } catch {
       // Error silencioso en modo live sin inventar datos demo
     }
-  }, [isLiveInicio]);
+  }, [isLiveInicio, activeUserId]);
 
+  // Al montar: si la última lectura es reciente no se repite ahora, sino cuando se le acaba la
+  // frescura (lo que se ve nunca tiene más de MOLESTIAS_FRESCURA_MS). Sin lectura previa, se pide ya.
   React.useEffect(() => {
-    let active = true;
-    if (isLiveInicio) {
-      async function fetchMolestiasInicial() {
-        try {
-          const supabase = createClient();
-          const { data, error } = await supabase
-            .from("v_dolor_activo")
-            .select("*")
-            .order("eva", { ascending: false });
-          if (active && data && !error) {
-            setMolestiasActivas(data as unknown as DolorActivo[]);
-          }
-        } catch {
-          // Error silencioso en modo live sin inventar datos demo
-        }
-      }
-      void fetchMolestiasInicial();
+    if (!isLiveInicio) return;
+    const espera = molestiasActivasCache.faltaParaVencer(activeUserId);
+    if (espera <= 0) {
+      void cargarMolestias();
+      return;
     }
-    return () => {
-      active = false;
-    };
-  }, [isLiveInicio]);
+    const timer = setTimeout(() => void cargarMolestias(), espera);
+    return () => clearTimeout(timer);
+  }, [isLiveInicio, activeUserId, cargarMolestias]);
 
   const handleDolorEstadoChange = React.useCallback(
     async (reporteId: string, nuevoEstado: EstadoDolor) => {
@@ -615,9 +615,18 @@ export function CoachStudioView({
     }
   }, [tipoPeriodo, activeRole, isLiveInicio, claveKpis, guardarKpis]);
 
+  // Igual que las molestias: con KPIs recién leídos para esta clave no se piden al montar, sino al
+  // vencer la frescura. Un cobro o un alta/baja en los stores los da por viejos antes.
   React.useEffect(() => {
-    actualizarKpis();
-  }, [actualizarKpis]);
+    vigilarCambiosDeKpis();
+    const espera = isLiveInicio ? faltaParaVencerKpis(claveKpis) : 0;
+    if (espera <= 0) {
+      void actualizarKpis();
+      return;
+    }
+    const timer = setTimeout(() => void actualizarKpis(), espera);
+    return () => clearTimeout(timer);
+  }, [actualizarKpis, isLiveInicio, claveKpis]);
 
   // Estados para Modales de Quick Swap y WhatsApp
   const [quickSwapData, setQuickSwapData] = React.useState<{

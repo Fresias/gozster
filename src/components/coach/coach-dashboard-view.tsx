@@ -1,6 +1,7 @@
 "use client";
 
 import { obtenerMetricasRetencionRpc, type MetricasRetencionRpc } from "@/services/analiticas-service";
+import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,6 +41,8 @@ export interface CoachDashboardViewProps {
   kpis?: KpisNegocio;
   /** Mensaje legible si falló `obtenerKpisNegocio` en SSR (GOZS-912); nunca el error crudo. */
   errorKpis?: string | null;
+  /** Id del coach de la sesión: es la clave de la última lectura de retención guardada. */
+  userId?: string | null;
 }
 
 const ERROR_RETENCION = "No pudimos cargar las métricas de retención.";
@@ -49,6 +52,7 @@ export function CoachDashboardView({
   estancados = [],
   kpis: propKpis,
   errorKpis = null,
+  userId = null,
 }: CoachDashboardViewProps = {}) {
   const router = useRouter();
   const store = useCoachStudioStore();
@@ -151,25 +155,37 @@ export function CoachDashboardView({
   });
   const valorKpisActivas = kpis.cantActivas ?? kpis.alumnos_activos;
   // Métricas oficiales vía RPC (solo datos reales y sin filtro de actividad; si falla, queda el cálculo local)
-  const [metricasRpc, setMetricasRpc] = React.useState<MetricasRetencionRpc | null>(null);
+  // Al volver a la sección se parte de la última lectura de esta pestaña (null en la primera carga).
+  const [metricasRpc, setMetricasRpc] = React.useState<MetricasRetencionRpc | null>(() =>
+    metricasRetencionCache.leer(userId),
+  );
   const [errorRetencion, setErrorRetencion] = React.useState<string | null>(null);
   const [intentoRetencion, setIntentoRetencion] = React.useState(0);
   React.useEffect(() => {
     if (!isLive) return;
     let cancelado = false;
-    obtenerMetricasRetencionRpc()
-      .then((m) => {
-        if (cancelado) return;
-        setMetricasRpc(m);
-        setErrorRetencion(null);
-      })
-      .catch(() => {
-        if (!cancelado) setErrorRetencion(ERROR_RETENCION);
-      });
+    const pedir = () => {
+      obtenerMetricasRetencionRpc()
+        .then((m) => {
+          metricasRetencionCache.guardar(userId, m);
+          if (cancelado) return;
+          setMetricasRpc(m);
+          setErrorRetencion(null);
+        })
+        .catch(() => {
+          if (!cancelado) setErrorRetencion(ERROR_RETENCION);
+        });
+    };
+    // Con una lectura reciente no se repite al montar, sino cuando se le acaba la frescura.
+    // «Reintentar» (intentoRetencion > 0) pide siempre.
+    const espera = intentoRetencion === 0 ? metricasRetencionCache.faltaParaVencer(userId) : 0;
+    const timer = espera > 0 ? setTimeout(pedir, espera) : null;
+    if (!timer) pedir();
     return () => {
       cancelado = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [isLive, intentoRetencion]);
+  }, [isLive, intentoRetencion, userId]);
   const errorCarga = errorKpis ?? errorRetencion;
   const handleReintentarCarga = () => {
     setIntentoRetencion((n) => n + 1);
@@ -282,7 +298,7 @@ export function CoachDashboardView({
         title={<>Métricas &amp; Retención</>}
         description="Métricas de retención del gimnasio y supervisión automática de sobrecarga progresiva."
         actions={
-          <Link href="/studio" className="s-btn s-btn--contorno">
+          <Link href="/studio" prefetch={false} className="s-btn s-btn--contorno">
             <Users className="s-ic s-ic-16" aria-hidden="true" />
             Ver Directorio de Atletas
           </Link>

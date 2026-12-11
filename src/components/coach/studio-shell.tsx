@@ -9,6 +9,12 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
+import {
+  cancelarIntencionPendiente,
+  pedirEnLaIntencion,
+  programarIntencionHover,
+} from "@/lib/intencion-studio";
+import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ChatFab } from "@/components/coach/chat-fab";
 import {
@@ -308,12 +314,10 @@ export function StudioShell({
 
   React.useEffect(() => {
     let active = true;
-    createClient()
-      .auth.getUser()
-      .then(({ data }) => {
-        if (active && data?.user?.email) {
-          setUserEmail(data.user.email);
-        }
+    // El email es solo un rótulo del menú de cuenta: sale de la sesión local, sin viaje a Auth.
+    void emailDeLaSesion(createClient().auth)
+      .then((email) => {
+        if (active && email) setUserEmail(email);
       })
       .catch(() => {});
 
@@ -459,6 +463,49 @@ export function StudioShell({
     if (!resuelto) router.push(href);
   };
 
+  /**
+   * Pedir en la intención: al señalar, enfocar o presionar un destino se precarga su ruta y, en
+   * Agenda, arranca la lectura de la grilla (`pedirEnLaIntencion` decide qué destinos lo admiten).
+   * En hover sobre Agenda se aplica un micro-delay (~80 ms) cancelable en `pointerleave`/`pointerout`;
+   * en `focus` y `pointerdown` se dispara a 0 ms.
+   * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
+   */
+  React.useEffect(() => () => cancelarIntencionPendiente(), []);
+  const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
+    if (e?.type === "pointerenter" || e?.type === "pointerover") {
+      programarIntencionHover(href, pathname, router);
+      return;
+    }
+    cancelarIntencionPendiente(href);
+    pedirEnLaIntencion(href, pathname, router);
+  };
+  const adelantarDesdeEnlace = (e: React.SyntheticEvent) => {
+    const objetivo = e.target instanceof Element ? e.target : null;
+    const enlace = objetivo ? objetivo.closest("a[href]") : null;
+    if (!enlace) {
+      if (
+        (e.type === "pointerover" || e.type === "pointerenter") &&
+        !objetivo?.closest("[data-intencion-propia]")
+      ) {
+        cancelarIntencionPendiente();
+      }
+      return;
+    }
+    const href = enlace.getAttribute("href");
+    if (e.type === "pointerover" || e.type === "pointerenter") {
+      programarIntencionHover(href, pathname, router);
+      return;
+    }
+    cancelarIntencionPendiente(href);
+    pedirEnLaIntencion(href, pathname, router);
+  };
+  const cancelarIntencionDesdeEnlace = (e: React.PointerEvent) => {
+    const enlace = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (!enlace) return;
+    if (e.relatedTarget instanceof Node && enlace.contains(e.relatedTarget)) return;
+    cancelarIntencionPendiente(enlace.getAttribute("href"));
+  };
+
   /** Buscador en capas (vidrio): alumnos por nombre o correo, y rutinas por nombre. */
   const capasBusqueda: StudioSearchLayer[] = [
     {
@@ -502,6 +549,7 @@ export function StudioShell({
           icono: <Home aria-hidden="true" />,
           activo: isStudioActive && !idAlumnoUrl,
           onSelect: irDesdeRiel("/studio", irAInicio),
+          onIntencion: adelantar("/studio"),
         },
         {
           id: "alumnos",
@@ -518,6 +566,7 @@ export function StudioShell({
           icono: <Dumbbell aria-hidden="true" />,
           activo: isRutinasActive,
           onSelect: irDesdeRiel("/studio/rutinas"),
+          onIntencion: adelantar("/studio/rutinas"),
           "data-testid": "sidebar-routine-builder-btn",
         },
       ],
@@ -531,6 +580,8 @@ export function StudioShell({
           icono: <Calendar aria-hidden="true" />,
           activo: isAgendaActive,
           onSelect: irDesdeRiel("/studio/agenda"),
+          onIntencion: adelantar("/studio/agenda"),
+          onCancelarIntencion: () => cancelarIntencionPendiente("/studio/agenda"),
         },
         {
           id: "ranking",
@@ -628,6 +679,10 @@ export function StudioShell({
         isSidebarCollapsed ? "lg:grid-cols-[56px_1fr]" : "lg:grid-cols-[240px_1fr]"
       )}
       data-plegada={isSidebarCollapsed ? "true" : "false"}
+      onPointerOver={adelantarDesdeEnlace}
+      onPointerOut={cancelarIntencionDesdeEnlace}
+      onFocus={adelantarDesdeEnlace}
+      onPointerDown={adelantarDesdeEnlace}
       data-riel={vidrio ? "vidrio" : undefined}
       data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >
@@ -661,6 +716,7 @@ export function StudioShell({
         <div className="s-lado__marca">
           <Link
             href="/"
+            prefetch={false}
             className="flex items-center gap-3 min-w-0"
             title="GOZSter Coach Studio"
           >
@@ -807,6 +863,7 @@ export function StudioShell({
                 <Link
                   href="/studio/agenda"
                   prefetch={false}
+                  onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
                   aria-label="Agenda"
                   aria-current={isAgendaActive ? "page" : undefined}
                   className={navClase}
@@ -1294,6 +1351,7 @@ export function StudioShell({
           <Link
             href="/studio/agenda"
             prefetch={false}
+            onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
             aria-current={isAgendaActive ? "page" : undefined}
             className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Agenda"

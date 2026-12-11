@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
-import { hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { supabase } from "@/lib/supabase/client";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 /** GOZS-1299: lo que el layout de Studio trae una sola vez y comparten todas las secciones. */
@@ -28,13 +30,34 @@ const DatosStudioContext = React.createContext<DatosOPromesa | null>(null);
  */
 let datosLlegaron = false;
 
-export function StudioDatosProvider({ datos, children }: { datos: DatosOPromesa; children: React.ReactNode }) {
+export function StudioDatosProvider({
+  datos,
+  catalogoAparte = false,
+  children,
+}: {
+  datos: DatosOPromesa;
+  /** El dataset del layout viene sin el catálogo de ejercicios: lo lee el navegador. */
+  catalogoAparte?: boolean;
+  children: React.ReactNode;
+}) {
+  // Vigila SIGNED_OUT y cambio de userId para purgar la caché del catálogo en este navegador.
+  React.useEffect(() => {
+    vigilarSesionCatalogo(supabase);
+  }, []);
+  // Se empieza a leer apenas monta el armazón, en paralelo con el dataset que todavía viaja desde
+  // el servidor: así el catálogo no llega más tarde que cuando venía dentro del documento.
+  React.useEffect(() => {
+    if (catalogoAparte) void cargarCatalogoEjercicios();
+  }, [catalogoAparte]);
   // Una sola vez por dataset (misma promesa entre secciones; `router.refresh()` trae otra).
   React.useEffect(() => {
     let vigente = true;
     void Promise.resolve(datos).then((d) => {
       datosLlegaron = true;
-      if (vigente) hidratarStudioUnaVez(d.dataset);
+      if (vigente) {
+        if (d.userId) vigilarSesionCatalogo(supabase, d.userId);
+        hidratarStudioUnaVez(d.dataset);
+      }
     });
     return () => {
       vigente = false;

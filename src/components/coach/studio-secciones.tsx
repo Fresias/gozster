@@ -7,6 +7,8 @@ import { RutinasLibrary } from "@/components/coach/rutinas-library";
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { ConDatosStudio, useDatosStudio } from "@/components/coach/studio-datos";
 import { datasetYaHidratado } from "@/lib/studio-hidratacion";
+import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
+import { supabase } from "@/lib/supabase/client";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import StudioCargando from "@/app/(coach)/studio/cargando";
@@ -23,6 +25,12 @@ function ConDatos({ children }: { children: React.ReactNode }) {
 function useDatos() {
   const datos = useDatosStudio();
   if (!datos) throw new Error("Las secciones de Studio se renderizan dentro del layout de Studio.");
+  // El servidor ya validó la sesión de esta carga. Se publica antes de los efectos de la sección
+  // (por eso es de layout): los stores no le vuelven a preguntar a Auth quién es el usuario.
+  const userId = datos.userId;
+  React.useLayoutEffect(() => {
+    if (userId) publicarIdentidadValidada(supabase, userId);
+  }, [userId]);
   return datos;
 }
 
@@ -41,8 +49,16 @@ function Inicio({ initialEstado }: { initialEstado?: string }) {
 }
 
 function Dashboard({ kpis, errorKpis }: { kpis: KpisNegocio; errorKpis: string | null }) {
-  const { dataset, estancados } = useDatos();
-  return <CoachDashboardView initialDataset={dataset} estancados={estancados} kpis={kpis} errorKpis={errorKpis} />;
+  const { dataset, estancados, userId } = useDatos();
+  return (
+    <CoachDashboardView
+      initialDataset={dataset}
+      estancados={estancados}
+      kpis={kpis}
+      errorKpis={errorKpis}
+      userId={userId}
+    />
+  );
 }
 
 function Rutinas() {

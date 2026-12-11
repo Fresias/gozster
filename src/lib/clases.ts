@@ -969,3 +969,24 @@ export async function obtenerFeedbackDeReservas(
   if (error) throw error;
   return data ?? [];
 }
+
+/**
+ * Rango de lectura de la Agenda entre dos días (los dos incluidos): de las 00:00 del primero a las
+ * 00:00 del siguiente al último, hora del gimnasio.
+ */
+export function rangoDeClavesAgenda(claveDesde: string, claveHasta: string): { desde: string; hasta: string } {
+  const siguiente = new Date(`${claveHasta}T12:00:00-03:00`);
+  siguiente.setDate(siguiente.getDate() + 1);
+  return {
+    desde: new Date(`${claveDesde}T00:00:00-03:00`).toISOString(),
+    hasta: new Date(`${claveDia(siguiente)}T00:00:00-03:00`).toISOString(),
+  };
+}
+
+/** Rango que la Agenda lee al abrirse: el mes o la semana de `fecha`, según la vista guardada. */
+export function rangoInicialAgenda(vista: string, fecha: Date = new Date()): { desde: string; hasta: string } | null {
+  const dias = vista === "mes" ? diasDelMes(fecha) : diasDeLaSemana(fecha);
+  const claveDesde = dias[0]?.clave;
+  const claveHasta = dias.at(-1)?.clave;
+  return claveDesde && claveHasta ? rangoDeClavesAgenda(claveDesde, claveHasta) : null;
+}

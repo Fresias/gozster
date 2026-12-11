@@ -76,6 +76,7 @@ import {
   detectarSolapes,
   diasDeLaSemana,
   diasDelMes,
+  rangoDeClavesAgenda,
   horaLocal,
   ocupaCupo,
   resumirSensacionesClase,
@@ -628,12 +629,8 @@ export function ClassAgenda({
       void cargarAgenda();
       return;
     }
-    const siguiente = new Date(`${claveHasta}T12:00:00-03:00`);
-    siguiente.setDate(siguiente.getDate() + 1);
-    void cargarAgenda({
-      desde: new Date(`${claveDesde}T00:00:00-03:00`).toISOString(),
-      hasta: new Date(`${claveDia(siguiente)}T00:00:00-03:00`).toISOString(),
-    });
+    // Mismo rango que pide el riel al señalar Agenda (`pedirEnLaIntencion`): la lectura se comparte.
+    void cargarAgenda(rangoDeClavesAgenda(claveDesde, claveHasta));
   }, [cargarAgenda, claveDesde, claveHasta]);
   const aniosVisiblesKey = React.useMemo(() => {
     const anios = new Set<number>();
@@ -2757,6 +2754,7 @@ function renderDetalleClase(
           </StudioButton>
           <Link
             href={`/studio/ranking-funcional?claseId=${seleccionada.id}`}
+            prefetch={false}
             data-testid="class-ranking-btn"
             className="s-btn s-btn--contorno inline-flex h-9 items-center justify-center gap-2 rounded-full border border-input px-4 text-sm font-medium text-foreground"
           >

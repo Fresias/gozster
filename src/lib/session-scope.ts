@@ -8,6 +8,7 @@ import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queu
 import { useRankingStore } from "@/store/use-ranking-store";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
+import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
 
 type ScopedStore = {
   setState: (state: never, replace: true) => void;
@@ -177,6 +178,7 @@ export async function resolverUsuarioSesionLocal(
 /** Fija el usuario activo: descarta el estado en memoria del anterior y rehidrata el propio. */
 export async function activarUsuarioStorage(userId: string) {
   if (getStorageUser() === userId) return;
+  void sincronizarUsuarioCatalogo(userId);
   setStorageUser(null); // el reset se escribe en memoria, nunca sobre los datos del usuario previo
   resetStores();
   purgeStoredUserData(null); // claves legado sin id de usuario
@@ -212,6 +214,7 @@ export async function cerrarSesion() {
   }
 
   olvidarIdentidadAlumno();
+  olvidarVigiliaCatalogo();
 
   // 1. Invoca supabase.auth.signOut()
   await client.auth.signOut().catch(() => {});

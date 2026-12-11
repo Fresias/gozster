@@ -84,6 +84,8 @@ export interface EjerciciosLibraryTabProps {
   onRecargar?: () => Promise<any>;
   /** Fallo al leer public.ejercicios: se muestra aviso con reintento en vez del empty state. */
   ejerciciosError?: string | null;
+  /** El catálogo todavía está llegando: con la lista vacía se avisa, en vez de decir que no hay ejercicios. */
+  cargando?: boolean;
 }
 
 const MSG_ERROR_GUARDAR =
@@ -141,6 +143,7 @@ export function EjerciciosLibraryTab({
   onEjercicioDeleted,
   onRecargar,
   ejerciciosError,
+  cargando = false,
 }: EjerciciosLibraryTabProps) {
   const coachIdRef = React.useRef<string | null>(currentUserId);
   React.useEffect(() => {
@@ -729,6 +732,10 @@ export function EjerciciosLibraryTab({
             </div>
           )}
         </div>
+      ) : cargando && ejercicios.length === 0 ? (
+        <p role="status" className="s-t-sec text-muted-foreground" data-testid="ejercicios-cargando">
+          Cargando ejercicios…
+        </p>
       ) : filteredEjercicios.length === 0 ? (
         <EmptyState
           icon={<Search className="s-ic s-ic-24" aria-hidden="true" />}
