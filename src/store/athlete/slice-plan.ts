@@ -6,6 +6,7 @@ import { serieDeReferencia } from "@/lib/historial-ejercicio";
 import { parseDefaultReps, parseTargetRpe, sortExercisesWithWarmupFirst } from "@/lib/routine-helpers";
 import { isWarmup, normalizeSerieTipo } from "@/lib/serie-tipo";
 import { calcular1RMHistorico, calcular1RMSerie, estimarPesoParaReps } from "@/lib/strength-metrics";
+import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { supabase } from "@/lib/supabase/client";
 import { getStorageUser } from "@/lib/user-storage";
 import { fetchPlanAlumno, fetchSesionEnCursoAlumno, fetchSesionesRecientesAlumno } from "@/services/alumnos-service";
@@ -50,7 +51,39 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           // GOZS-1255: la identidad la resuelve el llamador, sin red (usuario activo o sesión local).
           const alumnoId =
             getStorageUser() ?? (await supabase.auth.getSession()).data?.session?.user?.id ?? null;
-          const plan = alumnoId ? await fetchPlanAlumno(alumnoId) : null;
+          const onlineAlInicio = useOfflineQueueStore.getState().isOnline;
+          const estadoPrevInicial = alumnoId
+            ? derivarEstadoSesionLocal({
+                session: get().currentSession,
+                sessionStartedAt: get().sessionStartedAt,
+                sesionesCompletadas: get().sesionesCompletadas,
+                alumnoId,
+                exigirUuid: true,
+              })
+            : "VACIA";
+
+          // GOZS-1403: disparar en paralelo las lecturas independientes del árbol de plan.
+          const planPromise = alumnoId ? fetchPlanAlumno(alumnoId) : Promise.resolve(null);
+          const sesionesRecientesPromise =
+            alumnoId && onlineAlInicio && typeof fetchSesionesRecientesAlumno === "function"
+              ? Promise.resolve().then(() => fetchSesionesRecientesAlumno(alumnoId))
+              : null;
+          sesionesRecientesPromise?.catch(() => {});
+          const sesionEnCursoPromise =
+            alumnoId &&
+            estadoPrevInicial !== "EN_CURSO" &&
+            onlineAlInicio &&
+            typeof fetchSesionEnCursoAlumno === "function"
+              ? Promise.resolve().then(() => fetchSesionEnCursoAlumno(alumnoId))
+              : null;
+          sesionEnCursoPromise?.catch(() => {});
+          let logrosDisparadosPara: string | null = null;
+          if (alumnoId && onlineAlInicio && typeof get().cargarLogrosRacha === "function") {
+            logrosDisparadosPara = alumnoId;
+            void Promise.resolve(get().cargarLogrosRacha(alumnoId)).catch(() => {});
+          }
+
+          const plan = await planPromise;
           if (!plan) {
             if (!get().planAlumno) {
               const sinRed =
@@ -166,53 +199,68 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           if (get().consentimientoDatosPendiente) {
             void get().sincronizarConsentimientoPendiente();
           }
-          if (
-            studentId &&
+          const puedeLeerRecientes =
+            Boolean(studentId) &&
             useOfflineQueueStore.getState().isOnline &&
-            typeof fetchSesionesRecientesAlumno === "function"
-          ) {
-            const sesionesRemotas = await fetchSesionesRecientesAlumno(studentId);
-            if (sesionesRemotas !== null) {
-              set((state) => ({
-                fechasSesionesServidor: sesionesRemotas.map((s) => s.fecha),
-                sesionesCompletadas: fusionarSesionesSemanaDesdeServidor(
-                  state.sesionesCompletadas,
-                  sesionesRemotas,
-                ),
-              }));
-            }
-          }
-          if (
-            studentId &&
+            typeof fetchSesionesRecientesAlumno === "function";
+          const puedeLeerEnCurso =
+            Boolean(studentId) &&
             estadoPrev !== "EN_CURSO" &&
             useOfflineQueueStore.getState().isOnline &&
-            typeof fetchSesionEnCursoAlumno === "function"
+            typeof fetchSesionEnCursoAlumno === "function";
+
+          const [sesionesRemotas, sesionRemota] = await Promise.all([
+            puedeLeerRecientes && studentId
+              ? studentId === alumnoId && sesionesRecientesPromise
+                ? sesionesRecientesPromise
+                : fetchSesionesRecientesAlumno(studentId)
+              : Promise.resolve(null),
+            puedeLeerEnCurso && studentId
+              ? studentId === alumnoId && sesionEnCursoPromise
+                ? sesionEnCursoPromise
+                : fetchSesionEnCursoAlumno(studentId)
+              : Promise.resolve(null),
+          ]);
+
+          if (sesionesRemotas !== null) {
+            set((state) => ({
+              fechasSesionesServidor: sesionesRemotas.map((s) => s.fecha),
+              sesionesCompletadas: fusionarSesionesSemanaDesdeServidor(
+                state.sesionesCompletadas,
+                sesionesRemotas,
+              ),
+            }));
+          }
+
+          if (
+            puedeLeerEnCurso &&
+            studentId &&
+            sesionRemota &&
+            sesionRemota.dia_id &&
+            diasDelPlan.some((d) => d.id === sesionRemota.dia_id) &&
+            !get().sesionesCompletadas.some((s) => s.id === sesionRemota.id) &&
+            !get().currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada))
           ) {
-            const sesionRemota = await fetchSesionEnCursoAlumno(studentId);
-            if (
-              sesionRemota &&
-              sesionRemota.dia_id &&
-              diasDelPlan.some((d) => d.id === sesionRemota.dia_id) &&
-              !get().sesionesCompletadas.some((s) => s.id === sesionRemota.id) &&
-              !get().currentSession.ejercicios.some((ej) => ej.series.some((s) => s.completada))
-            ) {
-              const cargaRemotaOk = get().loadStudentSession(
-                studentId,
-                sesionRemota.dia_id,
-                sesionRemota.motivo_cambio_dia,
-                sesionRemota.dia_sugerido_id,
-              );
-              if (cargaRemotaOk) {
-                const hidratada = aplicarSeriesRemotasASesion(get().currentSession, sesionRemota);
-                set({
-                  currentSession: hidratada.session,
-                  sessionStartedAt: hidratada.sessionStartedAt,
-                });
-                void get().cargarMolestiasDeSesion(hidratada.session.id);
-              }
+            const cargaRemotaOk = get().loadStudentSession(
+              studentId,
+              sesionRemota.dia_id,
+              sesionRemota.motivo_cambio_dia,
+              sesionRemota.dia_sugerido_id,
+            );
+            if (cargaRemotaOk) {
+              const hidratada = aplicarSeriesRemotasASesion(get().currentSession, sesionRemota);
+              set({
+                currentSession: hidratada.session,
+                sessionStartedAt: hidratada.sessionStartedAt,
+              });
+              void get().cargarMolestiasDeSesion(hidratada.session.id);
             }
           }
-          if (studentId && useOfflineQueueStore.getState().isOnline) {
+          if (
+            studentId &&
+            logrosDisparadosPara !== studentId &&
+            useOfflineQueueStore.getState().isOnline
+          ) {
             void get().cargarLogrosRacha(studentId);
           }
         } catch (err) {
@@ -405,6 +453,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
 
     resetSessionToDefaults: () => {
       cancelarRefetchMiProgreso();
+      olvidarIdentidadAlumno();
       const eleccionAlumno = get().vistaElegidaPorAlumno;
       set((prev) => ({
         molestiasPendientesFueraDeSesion: fusionarPendientesFueraDeSesion(

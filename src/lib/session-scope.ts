@@ -1,39 +1,14 @@
 import { createClient } from "@/lib/supabase/browser";
-import { resetBackoffMolestias, useAthleteStore } from "@/store/use-athlete-store";
-import { useChatStore } from "@/store/use-chat-store";
-import { useClasesStore } from "@/store/use-clases-store";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { useCobrosStore } from "@/store/use-cobros-store";
-import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useRankingStore } from "@/store/use-ranking-store";
+import { getRegisteredScopedStores } from "@/lib/session-store-registry";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
 
-type ScopedStore = {
-  setState: (state: never, replace: true) => void;
-  getInitialState: () => unknown;
-  persist?: { rehydrate: () => Promise<void> | void };
-};
-
-const stores: ScopedStore[] = [
-  useAthleteStore,
-  useChatStore,
-  useOfflineQueueStore,
-  useRankingStore,
-  useClasesStore,
-  useCobrosStore,
-  useCoachStudioStore,
-] as unknown as ScopedStore[];
-
 export function resetStores() {
-  // Un reintento pendiente del usuario anterior no debe correr sobre el próximo.
-  resetBackoffCola();
-  resetBackoffMolestias();
-  for (const s of stores) {
-    if (typeof s.getInitialState === "function") {
-      s.setState(s.getInitialState() as never, true);
-    }
+  // Cada store activo en este bundle se autoregistra en `session-store-registry.ts`, evitando
+  // arrastrar stores de otras áreas (p. ej. `useAthleteStore` y `useRankingStore` en Studio y /login).
+  for (const s of getRegisteredScopedStores()) {
+    s.reset();
   }
 }
 
@@ -183,11 +158,11 @@ export async function activarUsuarioStorage(userId: string) {
   resetStores();
   purgeStoredUserData(null); // claves legado sin id de usuario
   setStorageUser(userId);
-  await Promise.all(stores.map((s) => s.persist?.rehydrate?.()));
+  const registered = getRegisteredScopedStores();
+  await Promise.all(registered.map((s) => s.rehydrate?.()));
   if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
-    useOfflineQueueStore.getState().setOnlineStatus(navigator.onLine);
-    if (!navigator.onLine && !useAthleteStore.getState().planAlumno) {
-      useAthleteStore.setState({ errorPlan: true, errorPlanSinSenal: true });
+    for (const s of registered) {
+      s.onAfterRehydrateOnline?.(navigator.onLine);
     }
   }
 }

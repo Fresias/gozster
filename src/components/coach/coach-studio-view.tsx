@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import { ViewTransition } from "react";
+import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado } from "@/lib/ficha-en-url";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
+import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { Segmented } from "@/components/ui/segmented";
@@ -18,15 +20,9 @@ import {
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
 import { createClient } from "@/lib/supabase/browser";
-import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
-import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
-import { AthletePreviewModal } from "@/components/coach/athlete-preview-modal";
-import { InviteStudentModal } from "@/components/coach/invite-student-modal";
 import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { StudentDetail } from "@/components/coach/student-detail";
-import { HistoricalLoadsDrawer } from "@/components/coach/historical-loads-drawer";
-import { ChatFab } from "@/components/coach/chat-fab";
 import { useChatStore } from "@/store/use-chat-store";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
@@ -40,10 +36,6 @@ import {
   nivelDesdeEva,
   seleccionarDolorActivoAlumno,
 } from "@/lib/dolor";
-import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
-import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
-import { WhatsAppTemplateModal } from "@/components/coach/whatsapp-template-modal";
-import { StudioSankeyModal } from "@/components/coach/studio-sankey-modal";
 import { esAlumnoNuevo } from "@/lib/alumno-nuevo";
 import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
 import { diasCalendarioAr, etiquetaRecenciaEntrenoAr } from "@/lib/fechas-ar";
@@ -107,6 +99,38 @@ import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-se
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+
+// GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
+const AssignPlanModal = dynamic(() =>
+  import("@/components/coach/assign-plan-modal").then((m) => m.AssignPlanModal),
+);
+const AssignRoutinePreviewModal = dynamic(() =>
+  import("@/components/coach/assign-routine-preview-modal").then((m) => m.AssignRoutinePreviewModal),
+);
+const AthletePreviewModal = dynamic(() =>
+  import("@/components/coach/athlete-preview-modal").then((m) => m.AthletePreviewModal),
+);
+const InviteStudentModal = dynamic(() =>
+  import("@/components/coach/invite-student-modal").then((m) => m.InviteStudentModal),
+);
+const HistoricalLoadsDrawer = dynamic(() =>
+  import("@/components/coach/historical-loads-drawer").then((m) => m.HistoricalLoadsDrawer),
+);
+const ChatFab = dynamic(() =>
+  import("@/components/coach/chat-fab").then((m) => m.ChatFab),
+);
+const RoutineBuilderModal = dynamic(() =>
+  import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
+);
+const QuickSwapModal = dynamic(() =>
+  import("@/components/coach/quick-swap-modal").then((m) => m.QuickSwapModal),
+);
+const WhatsAppTemplateModal = dynamic(() =>
+  import("@/components/coach/whatsapp-template-modal").then((m) => m.WhatsAppTemplateModal),
+);
+const StudioSankeyModal = dynamic(() =>
+  import("@/components/coach/studio-sankey-modal").then((m) => m.StudioSankeyModal),
+);
 
 /**
  * "Jueves 3 de diciembre" en hora del gimnasio. Zona fija para que el SSR (UTC en
@@ -238,13 +262,10 @@ export function CoachStudioView({
 
   React.useEffect(() => {
     if (hasInitialData && initialDataset) {
-      const timer = setTimeout(() => {
-        // GOZS-1299: una sola vez por dataset; volver a Inicio no pisa el store con la foto del layout.
-        // GOZS-1276: el árbol días/ejercicios lo pide `hidratarStudioUnaVez` (la ficha lo lee del store).
-        hidratarStudioUnaVez(initialDataset);
-        setHydratedDataset(initialDataset);
-      }, 0);
-      return () => clearTimeout(timer);
+      // GOZS-1403: hidratar directo en efecto (sin setTimeout(0) que demoraba el arranque inicial).
+      // GOZS-1299: una sola vez por dataset; volver a Inicio no pisa el store con la foto del layout.
+      hidratarStudioUnaVez(initialDataset);
+      setHydratedDataset(initialDataset);
     } else {
       loadLiveSupabaseData();
     }
@@ -549,8 +570,15 @@ export function CoachStudioView({
     const restringidosIds = new Set(alumnos.filter((a) => !puedeVerFinanzasDe(a)).map((a) => a.id));
     return cobrosInicio.filter((c) => c.estado === "VENCIDO" && !restringidosIds.has(c.alumnoId));
   }, [cobrosInicio, isLiveInicio, alumnos, puedeVerFinanzasDe]);
-  const { clasesHoy: clasesHoyInicio } = useClasesDeHoy({ isLiveMode: isLiveInicio });
+  const { clasesHoy: clasesHoyInicio, listas: clasesHoyListas } = useClasesDeHoy({ isLiveMode: isLiveInicio });
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
+
+  // GOZS-1403: al entrar a Inicio en modo real, leer las clases de hoy (1 query liviana o caché
+  // de Agenda si ya está fresca) para no mostrar el falso vacío inicial de «Clases de hoy».
+  React.useEffect(() => {
+    if (!isLiveInicio) return;
+    void useClasesStore.getState().cargarClasesHoyStudio();
+  }, [isLiveInicio]);
 
   // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
   // GOZS-1256: dependen de isLiveInicio (no de store.isLiveDatabase): al hidratar el store con el
@@ -802,8 +830,15 @@ export function CoachStudioView({
   }, [selectedAlumno, planes, getPlanesAlumnoCronologico]);
   const historialCargas = selectedAlumno ? getHistorialCargas(selectedAlumno.id) : [];
   // GOZS-1095 (B1): la ficha lee sesiones/series reales del alumno al abrirse.
+  // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
+  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno);
+  React.useEffect(() => {
+    if (necesitaArbolRutinas) {
+      void useCoachStudioStore.getState().asegurarArbolRutinas();
+    }
+  }, [necesitaArbolRutinas]);
   React.useEffect(() => {
     if (idAlumnoFichaLive) void loadHistorialCargasAlumno(idAlumnoFichaLive);
   }, [idAlumnoFichaLive, loadHistorialCargasAlumno]);
@@ -1534,10 +1569,10 @@ export function CoachStudioView({
               </div>
               <p className="text-sm text-muted-foreground tabular-nums m-0">
                 <span className="sm:hidden">
-                  {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {clasesHoyInicio.length} {clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy
+                  {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {clasesHoyListas ? clasesHoyInicio.length : "—"} {clasesHoyListas && clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy
                 </span>
                 <span className="hidden sm:inline">
-                  {fechaSaludo} · {clasesHoyInicio.length} {clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
+                  {fechaSaludo} · {clasesHoyListas ? clasesHoyInicio.length : "—"} {clasesHoyListas && clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
                 </span>
               </p>
             </div>
@@ -1967,104 +2002,120 @@ export function CoachStudioView({
       )}
 
       {/* Modal de Sustitución Rápida ante Dolor (Quick Swap) */}
-      <QuickSwapModal
-        isOpen={quickSwapData.isOpen}
-        onClose={() => setQuickSwapData((prev) => ({ ...prev, isOpen: false }))}
-        alumnoNombre={quickSwapData.alumnoNombre}
-        alumnoId={quickSwapData.alumnoId}
-        ejercicioActual={quickSwapData.ejercicioActual}
-        ejercicioActualId={quickSwapData.ejercicioActualId}
-        ejercicioEnRutinaId={quickSwapData.ejercicioEnRutinaId}
-        planId={quickSwapData.planId}
-        alertaId={quickSwapData.alertaId}
-        reporteDolorId={quickSwapData.reporteDolorId}
-        dolorDetalle={quickSwapData.dolorDetalle}
-        zona={quickSwapData.zona}
-        catalogoEjercicios={ejercicios}
-        onSwapSuccess={handleSwapSuccess}
-      />
+      {quickSwapData.isOpen && (
+        <QuickSwapModal
+          isOpen={quickSwapData.isOpen}
+          onClose={() => setQuickSwapData((prev) => ({ ...prev, isOpen: false }))}
+          alumnoNombre={quickSwapData.alumnoNombre}
+          alumnoId={quickSwapData.alumnoId}
+          ejercicioActual={quickSwapData.ejercicioActual}
+          ejercicioActualId={quickSwapData.ejercicioActualId}
+          ejercicioEnRutinaId={quickSwapData.ejercicioEnRutinaId}
+          planId={quickSwapData.planId}
+          alertaId={quickSwapData.alertaId}
+          reporteDolorId={quickSwapData.reporteDolorId}
+          dolorDetalle={quickSwapData.dolorDetalle}
+          zona={quickSwapData.zona}
+          catalogoEjercicios={ejercicios}
+          onSwapSuccess={handleSwapSuccess}
+        />
+      )}
 
       {/* Modal de Templates WhatsApp en Tono Argentino (Fat-Finger Friendly) */}
-      <WhatsAppTemplateModal
-        isOpen={whatsappData.isOpen}
-        onClose={() => setWhatsappData((prev) => ({ ...prev, isOpen: false }))}
-        alumnoNombre={whatsappData.alumnoNombre}
-        phone={whatsappData.phone}
-        exerciseName={whatsappData.exerciseName}
-      />
+      {whatsappData.isOpen && (
+        <WhatsAppTemplateModal
+          isOpen={whatsappData.isOpen}
+          onClose={() => setWhatsappData((prev) => ({ ...prev, isOpen: false }))}
+          alumnoNombre={whatsappData.alumnoNombre}
+          phone={whatsappData.phone}
+          exerciseName={whatsappData.exerciseName}
+        />
+      )}
 
       {/* Modal de Asignación Urgente de Rutinas */}
-      <AssignPlanModal
-        isOpen={isAssignModalOpen}
-        onClose={() => setIsAssignModalOpen(false)}
-        alumnosSinPlan={alumnosSinPlan}
-        onAssignPlan={handleAssignPlan}
-        onSelectAlumno={(id) => abrirFichaEnUrl(id)}
-        onOpenAssignRoutine={(alumno) => {
-          setIsAssignModalOpen(false);
-          setAssignRoutineTarget(alumno);
-        }}
-      />
+      {isAssignModalOpen && (
+        <AssignPlanModal
+          isOpen={isAssignModalOpen}
+          onClose={() => setIsAssignModalOpen(false)}
+          alumnosSinPlan={alumnosSinPlan}
+          onAssignPlan={handleAssignPlan}
+          onSelectAlumno={(id) => abrirFichaEnUrl(id)}
+          onOpenAssignRoutine={(alumno) => {
+            setIsAssignModalOpen(false);
+            setAssignRoutineTarget(alumno);
+          }}
+        />
+      )}
 
       {/* Modal de Previsualización y Confirmación de Rutinas Genéricas (GOZS-245) */}
-      <AssignRoutinePreviewModal
-        isOpen={!!assignRoutineTarget}
-        onClose={() => setAssignRoutineTarget(null)}
-        alumno={assignRoutineTarget}
-        onConfirmAssign={async (alumnoId, plantillaId) => {
-          await asignarPlanDesdePlantilla(alumnoId, plantillaId);
-          setAssignRoutineTarget(null);
-        }}
-      />
+      {assignRoutineTarget !== null && (
+        <AssignRoutinePreviewModal
+          isOpen={true}
+          onClose={() => setAssignRoutineTarget(null)}
+          alumno={assignRoutineTarget}
+          onConfirmAssign={async (alumnoId, plantillaId) => {
+            await asignarPlanDesdePlantilla(alumnoId, plantillaId);
+            setAssignRoutineTarget(null);
+          }}
+        />
+      )}
 
       {/* Modal "Alta de alumno": alta directa + tarjeta de contingencia + recarga de alumnos */}
-      <InviteStudentModal
-        isOpen={isInviteModalOpen}
-        onClose={() => {
-          setIsInviteModalOpen(false);
-          if (altaPendienteRef.current) setAlumnoNuevoId(altaPendienteRef.current);
-          altaPendienteRef.current = null;
-        }}
-        onInvited={(alumnoId) => {
-          if (alumnoId) altaPendienteRef.current = alumnoId;
-          return loadLiveSupabaseData();
-        }}
-      />
+      {isInviteModalOpen && (
+        <InviteStudentModal
+          isOpen={isInviteModalOpen}
+          onClose={() => {
+            setIsInviteModalOpen(false);
+            if (altaPendienteRef.current) setAlumnoNuevoId(altaPendienteRef.current);
+            altaPendienteRef.current = null;
+          }}
+          onInvited={(alumnoId) => {
+            if (alumnoId) altaPendienteRef.current = alumnoId;
+            return loadLiveSupabaseData();
+          }}
+        />
+      )}
 
       {/* Constructor Visual de Rutinas Drag & Drop + Superseries */}
-      <RoutineBuilderModal
-        isOpen={isBuilderModalVisible}
-        onClose={handleCloseBuilderModal}
-        catalogoEjercicios={ejercicios}
-        alumnoId={selectedAlumno?.id}
-        alumnoNombre={selectedAlumno?.nombre_completo || "Plantilla Maestra"}
-        planInicial={activePlan}
-        diasIniciales={dias}
-        ejerciciosEnRutinaIniciales={ejerciciosEnRutina}
-        onRoutineSaved={() => loadLiveSupabaseData()}
-      />
+      {isBuilderModalVisible && (
+        <RoutineBuilderModal
+          isOpen={isBuilderModalVisible}
+          onClose={handleCloseBuilderModal}
+          catalogoEjercicios={ejercicios}
+          alumnoId={selectedAlumno?.id}
+          alumnoNombre={selectedAlumno?.nombre_completo || "Plantilla Maestra"}
+          planInicial={activePlan}
+          diasIniciales={dias}
+          ejerciciosEnRutinaIniciales={ejerciciosEnRutina}
+          onRoutineSaved={(newPlan) =>
+            void store.recargarRutinasAfectadas(newPlan?.id ? [newPlan.id] : [])
+          }
+        />
+      )}
 
       {/* Modal Simulador / Vista Previa de Atleta en marco móvil (GOZS-345) */}
-      <AthletePreviewModal
-        isOpen={previewAlumno !== null}
-        onClose={() => setPreviewAlumno(null)}
-        alumnoId={previewAlumno?.id}
-        alumnoNombre={previewAlumno?.nombre_completo}
-        dataset={{
-          alumnos,
-          planes,
-          dias,
-          ejerciciosEnRutina,
-          ejercicios,
-        }}
-        onSelectAlumno={(id) => {
-          const found = alumnos.find((a) => a.id === id);
-          if (found) setPreviewAlumno(found);
-        }}
-      />
+      {previewAlumno !== null && (
+        <AthletePreviewModal
+          isOpen={true}
+          onClose={() => setPreviewAlumno(null)}
+          alumnoId={previewAlumno?.id}
+          alumnoNombre={previewAlumno?.nombre_completo}
+          dataset={{
+            alumnos,
+            planes,
+            dias,
+            ejerciciosEnRutina,
+            ejercicios,
+          }}
+          onSelectAlumno={(id) => {
+            const found = alumnos.find((a) => a.id === id);
+            if (found) setPreviewAlumno(found);
+          }}
+        />
+      )}
 
       {/* Modal de Diagrama de Sankey (GOZS-349) */}
-      {!isLiveInicio && (
+      {!isLiveInicio && isSankeyModalOpen && (
         <StudioSankeyModal
           isOpen={isSankeyModalOpen}
           onClose={() => setIsSankeyModalOpen(false)}
@@ -2072,26 +2123,30 @@ export function CoachStudioView({
       )}
 
       {/* Lateral Panel / Modal: Historical Loads & RPE */}
-      <HistoricalLoadsDrawer
-        isOpen={isHistoricalLoadsOpen}
-        onClose={() => setHistoricalLoadsOpen(false)}
-        alumno={selectedAlumno}
-        historial={historialCargas}
-      />
+      {isHistoricalLoadsOpen && (
+        <HistoricalLoadsDrawer
+          isOpen={isHistoricalLoadsOpen}
+          onClose={() => setHistoricalLoadsOpen(false)}
+          alumno={selectedAlumno}
+          historial={historialCargas}
+        />
+      )}
 
       {/* Floating Action Button (FAB) of Chat */}
-      <ChatFab
-        alumno={chatAlumno}
-        isOpen={isChatOpen}
-        isLiveMode={isLiveInicio}
-        onToggle={() => {
-          if (isChatOpen) {
-            setChatAlumnoId(null);
-            useChatStore.getState().setAlumnoConversacionId(null);
-          }
-          setChatOpen(!isChatOpen);
-        }}
-      />
+      {isChatOpen && (
+        <ChatFab
+          alumno={chatAlumno}
+          isOpen={isChatOpen}
+          isLiveMode={isLiveInicio}
+          onToggle={() => {
+            if (isChatOpen) {
+              setChatAlumnoId(null);
+              useChatStore.getState().setAlumnoConversacionId(null);
+            }
+            setChatOpen(!isChatOpen);
+          }}
+        />
+      )}
     </div>
   );
 }

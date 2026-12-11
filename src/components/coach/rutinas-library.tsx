@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,8 +26,6 @@ import { Select } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "@/components/coach/use-volver-foco";
-import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
-import { EjerciciosLibraryTab } from "@/components/coach/ejercicios-library-tab";
 import {
   clasificarRutinas,
   determinarPestanaPorDefecto,
@@ -48,6 +47,7 @@ import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import {
   fetchCatalogoEjercicios,
   fetchLiveDatasetFromSupabase,
+  fetchPlanesYArbolAfectado,
   fetchVersionCatalogoEjercicios,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
@@ -63,6 +63,13 @@ import {
   revocarPlantillaCompartida,
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
+
+const RoutineBuilderModal = dynamic(() =>
+  import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
+);
+const EjerciciosLibraryTab = dynamic(() =>
+  import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
+);
 
 type SubTabBiblioteca = "plantillas" | "compartidas" | "alumnos" | "borradores" | "archivadas";
 type PestanaPrincipal = "biblioteca" | "ejercicios" | "constructor";
@@ -151,6 +158,61 @@ export function RutinasLibrary({
     () => filtrarRutinas(archivadas, selectedTag, busqueda),
     [archivadas, selectedTag, busqueda],
   );
+
+  /**
+   * GOZS-1403: recarga liviana tras guardar, asignar, duplicar o archivar una rutina.
+   * Pasa `{ userId, userRol }` y `alumnoIds` del store y relee solo `planes_entrenamiento` + árbol
+   * del plan afectado en paralelo (evitando perfiles, cobros, contrataciones y catálogo).
+   */
+  const recargarRutinas = async (planIdsAfectados: string[] = []): Promise<LiveSupabaseDataset> => {
+    const res = await fetchPlanesYArbolAfectado({
+      userId: currentUserId,
+      userRol: currentUserRol,
+      alumnoIds: dataset.alumnos.map((a) => a.id),
+      planIdsAfectados,
+    });
+    if (!res || res.planesError) {
+      if (res?.planesError) {
+        setDataset((prev) => ({ ...prev, planesError: res.planesError }));
+      }
+      return dataset;
+    }
+
+    let actualizado: LiveSupabaseDataset = dataset;
+    setDataset((prev) => {
+      const planesIdsVigentes = new Set(res.planes.map((p) => p.id));
+      const afectadosSet = new Set(res.planIdsAfectados);
+      let nextDias = prev.dias.filter(
+        (d) => planesIdsVigentes.has(d.plan_id) && (!res.arbolAfectado || !afectadosSet.has(d.plan_id)),
+      );
+      if (res.arbolAfectado) {
+        nextDias = [...nextDias, ...res.arbolAfectado.dias].sort((a, b) => a.orden - b.orden);
+      }
+      const diasVigentesIds = new Set(nextDias.map((d) => d.id));
+      const diasAfectadosIds = new Set(
+        res.arbolAfectado ? res.arbolAfectado.dias.map((d) => d.id) : [],
+      );
+      let nextEer = prev.ejerciciosEnRutina.filter(
+        (e) =>
+          diasVigentesIds.has(e.dia_id) &&
+          (!res.arbolAfectado || !diasAfectadosIds.has(e.dia_id)),
+      );
+      if (res.arbolAfectado) {
+        nextEer = [...nextEer, ...res.arbolAfectado.ejerciciosEnRutina].sort(
+          (a, b) => a.orden - b.orden,
+        );
+      }
+      actualizado = {
+        ...prev,
+        planes: res.planes,
+        dias: nextDias,
+        ejerciciosEnRutina: nextEer,
+        planesError: null,
+      };
+      return actualizado;
+    });
+    return actualizado;
+  };
 
   const recargar = async (conCatalogo = false) => {
     // Guardar, asignar o archivar una rutina no cambia el catálogo de ejercicios: no se vuelve a
@@ -262,8 +324,8 @@ export function RutinasLibrary({
     setAviso(null);
     try {
       const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
-      await duplicarPlantillaAMisPlantillas(plan.id, nuevoNombre);
-      await recargar();
+      const nuevoId = await duplicarPlantillaAMisPlantillas(plan.id, nuevoNombre);
+      await recargarRutinas(nuevoId ? [nuevoId] : []);
       setBuilder(null);
       setActiveMainTab("biblioteca");
       setSubTab("plantillas");
@@ -282,8 +344,8 @@ export function RutinasLibrary({
     setAviso(null);
     try {
       const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
-      await guardarRutinaComoPlantilla(plan.id, nuevoNombre);
-      await recargar();
+      const nuevoId = await guardarRutinaComoPlantilla(plan.id, nuevoNombre);
+      await recargarRutinas(nuevoId ? [nuevoId] : []);
       setAviso(`Guardaste “${plan.nombre}” como plantilla “${nuevoNombre}” en Mis plantillas. La rutina del alumno no cambió.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.");
@@ -329,7 +391,7 @@ export function RutinasLibrary({
         undefined,
         nombrePropuesto !== asignando.nombre ? nombrePropuesto : undefined,
       );
-      const fresco = await recargar();
+      const fresco = await recargarRutinas(nuevoId ? [nuevoId] : []);
       let clon = fresco.planes.find((p) => p.id === nuevoId) ?? null;
       if (clon && (!clon.tags || clon.tags.length === 0) && asignando.tags && asignando.tags.length > 0) {
         clon.tags = heredarTagsDePlantilla(asignando, clon);
@@ -349,12 +411,12 @@ export function RutinasLibrary({
     }
   };
 
-  const cambiarEstado = async (accion: () => Promise<void>) => {
+  const cambiarEstado = async (accion: () => Promise<void>, planId?: string) => {
     setError(null);
     setAviso(null);
     try {
       await accion();
-      await recargar();
+      await recargarRutinas(planId ? [planId] : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos cambiar el estado. Intenta de nuevo.");
     }
@@ -489,12 +551,12 @@ export function RutinasLibrary({
                     </DropdownMenuItem>
                   )}
                   {opciones.alumno && plan.estado !== "ACTIVO" && (
-                    <DropdownMenuItem onClick={() => void cambiarEstado(() => activarRutina(plan))}>
+                    <DropdownMenuItem onClick={() => void cambiarEstado(() => activarRutina(plan), plan.id)}>
                       Activar
                     </DropdownMenuItem>
                   )}
                   {opciones.alumno && plan.estado === "ACTIVO" && (
-                    <DropdownMenuItem onClick={() => void cambiarEstado(() => archivarRutina(plan.id))}>
+                    <DropdownMenuItem onClick={() => void cambiarEstado(() => archivarRutina(plan.id), plan.id)}>
                       Archivar
                     </DropdownMenuItem>
                   )}
@@ -1087,36 +1149,38 @@ export function RutinasLibrary({
         </TabsContent>
 
         <TabsContent value="ejercicios" className="space-y-4 pt-3">
-          <EjerciciosLibraryTab
-            ejercicios={dataset.ejercicios}
-            ejerciciosError={dataset.ejerciciosError}
-            cargando={dataset.catalogoPendiente === true}
-            ejerciciosEnRutina={dataset.ejerciciosEnRutina}
-            currentUserId={dataset.currentUserId}
-            onEjercicioCreated={(nuevo) => {
-              setDataset((prev) => ({
-                ...prev,
-                ejercicios: [...prev.ejercicios, nuevo].sort((a, b) =>
-                  a.nombre.localeCompare(b.nombre),
-                ),
-              }));
-            }}
-            onEjercicioUpdated={(actualizado) => {
-              setDataset((prev) => ({
-                ...prev,
-                ejercicios: prev.ejercicios.map((e) =>
-                  e.id === actualizado.id ? actualizado : e,
-                ),
-              }));
-            }}
-            onEjercicioDeleted={(id) => {
-              setDataset((prev) => ({
-                ...prev,
-                ejercicios: prev.ejercicios.filter((e) => e.id !== id),
-              }));
-            }}
-            onRecargar={() => recargar(true)}
-          />
+          {activeMainTab === "ejercicios" && (
+            <EjerciciosLibraryTab
+              ejercicios={dataset.ejercicios}
+              ejerciciosError={dataset.ejerciciosError}
+              cargando={dataset.catalogoPendiente === true}
+              ejerciciosEnRutina={dataset.ejerciciosEnRutina}
+              currentUserId={dataset.currentUserId}
+              onEjercicioCreated={(nuevo) => {
+                setDataset((prev) => ({
+                  ...prev,
+                  ejercicios: [...prev.ejercicios, nuevo].sort((a, b) =>
+                    a.nombre.localeCompare(b.nombre),
+                  ),
+                }));
+              }}
+              onEjercicioUpdated={(actualizado) => {
+                setDataset((prev) => ({
+                  ...prev,
+                  ejercicios: prev.ejercicios.map((e) =>
+                    e.id === actualizado.id ? actualizado : e,
+                  ),
+                }));
+              }}
+              onEjercicioDeleted={(id) => {
+                setDataset((prev) => ({
+                  ...prev,
+                  ejercicios: prev.ejercicios.filter((e) => e.id !== id),
+                }));
+              }}
+              onRecargar={() => recargar(true)}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="constructor" className="space-y-4 pt-3">
@@ -1161,29 +1225,33 @@ export function RutinasLibrary({
               </div>
             </Card>
           )}
-          <RoutineBuilderModal
-            isOpen={activeMainTab === "constructor"}
-            embedded={true}
-            onClose={() => {
-              setBuilder(null);
-              setActiveMainTab("biblioteca");
-            }}
-            catalogoEjercicios={dataset.ejercicios}
-            alumnoId={builder?.alumnoId}
-            alumnoNombre={
-              builder?.alumnoId
-                ? nombreAlumno(builder.alumnoId)
-                : builderEsCompartida && builderAutorNombre
-                ? `Plantilla compartida · Autor: ${builderAutorNombre}`
-                : "Plantilla Maestra"
-            }
-            planInicial={builder?.plan ?? null}
-            nombresExistentes={nombresExistentes}
-            soloLectura={builderSoloLectura}
-            diasIniciales={dataset.dias}
-            ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
-            onRoutineSaved={() => void recargar()}
-          />
+          {activeMainTab === "constructor" && (
+            <RoutineBuilderModal
+              isOpen={true}
+              embedded={true}
+              onClose={() => {
+                setBuilder(null);
+                setActiveMainTab("biblioteca");
+              }}
+              catalogoEjercicios={dataset.ejercicios}
+              alumnoId={builder?.alumnoId}
+              alumnoNombre={
+                builder?.alumnoId
+                  ? nombreAlumno(builder.alumnoId)
+                  : builderEsCompartida && builderAutorNombre
+                  ? `Plantilla compartida · Autor: ${builderAutorNombre}`
+                  : "Plantilla Maestra"
+              }
+              planInicial={builder?.plan ?? null}
+              nombresExistentes={nombresExistentes}
+              soloLectura={builderSoloLectura}
+              diasIniciales={dataset.dias}
+              ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
+              onRoutineSaved={(newPlan) =>
+                void recargarRutinas(newPlan?.id ? [newPlan.id] : [])
+              }
+            />
+          )}
         </TabsContent>
       </Tabs>
 

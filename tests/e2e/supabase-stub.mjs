@@ -442,6 +442,12 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
       ...c,
       mensajes: mensajes.filter((m) => m.conversacion_id === c.id),
     }));
+  } else if (tabla === "clases" && select.includes("reservas(")) {
+    const reservas = Array.isArray(fixtures.reservas) ? fixtures.reservas : [];
+    rows = rows.map((c) => ({
+      ...c,
+      reservas: reservas.filter((r) => r.clase_id === c.id),
+    }));
   } else if (tabla === "reservas" && select.includes("perfiles")) {
     rows = rows.map((r) => {
       const p = perfilesMap.get(r.alumno_id) || null;

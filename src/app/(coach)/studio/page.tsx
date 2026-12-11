@@ -1,4 +1,4 @@
-import { InicioStudio } from "@/components/coach/studio-secciones";
+import { InicioStudio } from "@/components/coach/secciones/inicio-studio";
 
 export const dynamic = "force-dynamic";
 

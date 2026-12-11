@@ -3,6 +3,7 @@
 import { obtenerMetricasRetencionRpc, type MetricasRetencionRpc } from "@/services/analiticas-service";
 import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
@@ -16,8 +17,6 @@ import { AssignPlanModal } from "@/components/coach/assign-plan-modal";
 import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
 import type { Perfil } from "@/types/database.types";
 import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload-feed";
-import { HistoricalLoadsDrawer } from "@/components/coach/historical-loads-drawer";
-import { ChatFab } from "@/components/coach/chat-fab";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -34,6 +33,13 @@ import {
 
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
 import { crearKpisNegocioVacios, type KpisNegocio } from "@/lib/kpis-negocio";
+
+const HistoricalLoadsDrawer = dynamic(() =>
+  import("@/components/coach/historical-loads-drawer").then((m) => m.HistoricalLoadsDrawer),
+);
+const ChatFab = dynamic(() =>
+  import("@/components/coach/chat-fab").then((m) => m.ChatFab),
+);
 
 export interface CoachDashboardViewProps {
   initialDataset?: LiveSupabaseDataset | null;
@@ -404,25 +410,29 @@ export function CoachDashboardView({
       />
 
       {/* Drawer Lateral de Cargas Históricas */}
-      <HistoricalLoadsDrawer
-        isOpen={isHistoricalLoadsOpen}
-        onClose={() => setHistoricalLoadsOpen(false)}
-        alumno={alumnoCargas}
-        historial={historialCargas}
-      />
+      {isHistoricalLoadsOpen && (
+        <HistoricalLoadsDrawer
+          isOpen={isHistoricalLoadsOpen}
+          onClose={() => setHistoricalLoadsOpen(false)}
+          alumno={alumnoCargas}
+          historial={historialCargas}
+        />
+      )}
 
       {/* Floating Action Button (FAB) de Chat */}
-      <ChatFab
-        alumno={chatAlumno}
-        isOpen={isChatOpen}
-        onToggle={() => {
-          if (isChatOpen) {
-            setChatAlumnoId(null);
-            useChatStore.getState().setAlumnoConversacionId(null);
-          }
-          setChatOpen(!isChatOpen);
-        }}
-      />
+      {isChatOpen && (
+        <ChatFab
+          alumno={chatAlumno}
+          isOpen={isChatOpen}
+          onToggle={() => {
+            if (isChatOpen) {
+              setChatAlumnoId(null);
+              useChatStore.getState().setAlumnoConversacionId(null);
+            }
+            setChatOpen(!isChatOpen);
+          }}
+        />
+      )}
     </div>
   );
 }

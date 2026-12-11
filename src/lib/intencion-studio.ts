@@ -1,6 +1,7 @@
 import { claveDia, rangoInicialAgenda } from "@/lib/clases";
 import { cargarFeriados } from "@/lib/feriados";
 import { useClasesStore } from "@/store/use-clases-store";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 /**
  * Pedir en la intención: cuando el entrenador señala, enfoca o presiona un destino de Studio, se
@@ -79,6 +80,11 @@ export function pedirEnLaIntencion(
   ultima = { ruta, cuando: ahora };
 
   router.prefetch(ruta, { kind: "full" });
+
+  if (ruta === "/studio/rutinas") {
+    // Árbol días → ejercicios (lazy): si todavía está pendiente, adelantarlo al señalar Rutinas.
+    void useCoachStudioStore.getState().asegurarArbolRutinas().catch(() => {});
+  }
 
   if (ruta === "/studio/agenda") {
     // La misma lectura que hace Agenda al abrirse: la sección la encuentra en curso o ya hecha.

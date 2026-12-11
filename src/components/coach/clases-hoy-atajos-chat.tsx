@@ -58,6 +58,8 @@ export function useClasesDeHoy({
 }: Pick<ClasesHoyAtajosChatProps, "clases" | "fechaReferencia" | "isLiveMode"> = {}) {
   const storeClases = useClasesStore((s) => s.clases);
   const testAhora = useClasesStore((s) => s.testAhora);
+  const clasesHoyCargadas = useClasesStore((s) => s.clasesHoyCargadas);
+  const cargandoClasesHoy = useClasesStore((s) => s.cargandoClasesHoy);
 
   const fechaBase = React.useMemo(() => {
     if (fechaReferencia) return new Date(fechaReferencia);
@@ -74,7 +76,11 @@ export function useClasesDeHoy({
       .sort((a, b) => a.inicio.localeCompare(b.inicio));
   }, [clasesProp, storeClases, hoyClave]);
 
-  return { clasesHoy, fechaBase };
+  const cargando =
+    clasesProp === undefined && isLiveMode && !clasesHoyCargadas && clasesHoy.length === 0;
+  const listas = clasesProp !== undefined || !isLiveMode || clasesHoyCargadas || clasesHoy.length > 0;
+
+  return { clasesHoy, fechaBase, cargando: cargando || (clasesProp === undefined && isLiveMode && cargandoClasesHoy && clasesHoy.length === 0), listas };
 }
 
 /**
@@ -95,7 +101,11 @@ export function ClasesHoyAtajosChat({
   className,
 }: ClasesHoyAtajosChatProps) {
   const storeReservas = useClasesStore((s) => s.agendaReservas);
-  const { clasesHoy, fechaBase } = useClasesDeHoy({ clases: clasesProp, fechaReferencia, isLiveMode });
+  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy } = useClasesDeHoy({
+    clases: clasesProp,
+    fechaReferencia,
+    isLiveMode,
+  });
 
   const contarOcupados = React.useCallback(
     (claseId: string) => {
@@ -134,7 +144,18 @@ export function ClasesHoyAtajosChat({
         </Link>
       </div>
 
-      {clasesHoy.length === 0 ? (
+      {cargandoClasesHoy ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="clases-hoy-cargando"
+          className="flex flex-1 flex-col justify-center gap-2 p-4"
+        >
+          <div className="h-8 w-full animate-pulse rounded-lg bg-muted" aria-hidden="true" />
+          <div className="h-8 w-4/5 animate-pulse rounded-lg bg-muted" aria-hidden="true" />
+          <span className="sr-only">Cargando clases de hoy…</span>
+        </div>
+      ) : clasesHoy.length === 0 ? (
         <EmptyState
           data-testid="clases-hoy-empty"
           title="Sin clases programadas para hoy."

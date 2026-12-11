@@ -3,7 +3,11 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
 import { userScopedStorage } from "@/lib/user-storage";
-import { acotarHistorialPersistido, sesionesProtegidas, SNAPSHOT_SESION_ACTIONS } from "./athlete/helpers-sync";
+import {
+  registerAthleteSessionReader,
+  registerScopedStore,
+} from "@/lib/session-store-registry";
+import { acotarHistorialPersistido, resetBackoffMolestias, sesionesProtegidas, SNAPSHOT_SESION_ACTIONS } from "./athlete/helpers-sync";
 import { defaultSession } from "./athlete/sesion-default";
 import { crearSliceMolestiasVideo } from "./athlete/slice-molestias-video";
 import { crearSlicePerfil } from "./athlete/slice-perfil";
@@ -198,3 +202,18 @@ export function repararSesionesNoUuid(): void {
     void useOfflineQueueStore.getState().flushQueue();
   }
 }
+
+registerAthleteSessionReader(() => useAthleteStore.getState().currentSession);
+registerScopedStore({
+  id: "athlete",
+  reset: () => {
+    resetBackoffMolestias();
+    useAthleteStore.setState(useAthleteStore.getInitialState(), true);
+  },
+  rehydrate: () => useAthleteStore.persist.rehydrate(),
+  onAfterRehydrateOnline: (isOnline) => {
+    if (!isOnline && !useAthleteStore.getState().planAlumno) {
+      useAthleteStore.setState({ errorPlan: true, errorPlanSinSenal: true });
+    }
+  },
+});

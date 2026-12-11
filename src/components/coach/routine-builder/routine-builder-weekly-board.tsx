@@ -216,7 +216,7 @@ export function RoutineBuilderWeeklyBoard({
 
   // Sincronización Zustand bidireccional
   const setStudioBuilderMode = useCoachStudioStore((s) => s.setRoutineBuilderMode);
-  const loadLiveSupabaseData = useCoachStudioStore((s) => s.loadLiveSupabaseData);
+  const recargarRutinasAfectadas = useCoachStudioStore((s) => s.recargarRutinasAfectadas);
 
   // Selector efectivo (controlado vs interno)
   const isControlled = controlledDays !== undefined;
@@ -500,8 +500,9 @@ export function RoutineBuilderWeeklyBoard({
       setInternalSaveSuccess(true);
       if (onRoutineSaved && planData) {
         onRoutineSaved(planData as PlanEntrenamiento);
+      } else {
+        await recargarRutinasAfectadas(planData?.id ? [planData.id] : undefined);
       }
-      await loadLiveSupabaseData();
       setTimeout(() => {
         setInternalSaveSuccess(false);
         if (onClose) onClose();
