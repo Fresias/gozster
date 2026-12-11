@@ -476,7 +476,7 @@ describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, c
 
 describe("GOZS-1409: el sello local corre claim-check igual que CI (--mode error, misma base)", () => {
   // The sleep line comes from the fixture, without its harness-allow comment, so this spec adds no violation.
-  const allowedSleep = loadFixture("allowed.fixture.txt").split(/\r?\n/)[3];
+  const allowedSleep = loadFixture("allowed.fixture.txt").split(/\r?\n/)[3] ?? "";
   const bareSleep = allowedSleep.replace(/\s*\/\/\s*harness-allow:.*$/, "");
 
   function branchFromDevelop() {
@@ -489,6 +489,7 @@ describe("GOZS-1409: el sello local corre claim-check igual que CI (--mode error
   }
 
   it("trampa: GIVEN la violación ya commiteada en la rama WHEN corre el sello sin --base ni variables THEN falla contra origin/develop y no sella", () => {
+    expect(bareSleep).toContain("setTimeout");
     expect(bareSleep).not.toContain("harness-allow");
     const { dir, git } = branchFromDevelop();
     writeFileSync(path.join(dir, "src", "__tests__", "tanda.spec.ts"), `${bareSleep}\n`, "utf8");
