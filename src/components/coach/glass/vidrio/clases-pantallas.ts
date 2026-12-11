@@ -29,7 +29,6 @@ export const CLASES_DE_PANTALLAS = [
   "size-5",
   "sm:flex-none",
   "sm:w-64",
-  "sm:w-auto",
   "sr-only",
   "w-56",
   "w-full",

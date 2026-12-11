@@ -2403,8 +2403,8 @@ export function StudentDetail({
     /* Resumen Comercial y Estado de Pago (GOZS-247) */
     <Card data-testid="ficha-suscripcion-resumen" className="border-primary bg-card ">
         <CardContent className="p-4 sm:p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 flex-1">
+          <div className="s-cuota">
+            <div className="s-cuota__datos">
               {/* 1. Actividad y frecuencia */}
               <div className="s-bloque.5 space-y-1">
                 <p className="s-t-label">
@@ -2481,11 +2481,11 @@ export function StudentDetail({
             </div>
 
             {/* 4. Botón para registrar el pago */}
-            <div className="flex items-center justify-end pt-1 lg:pt-0">
+            <div className="s-cuota__accion">
               <StudioButton
                 variant={estadoPagoInfo.pago ? "outline" : "default"}
                 onClick={handleAbrirDialogoPago}
-                className="w-full gap-2 sm:w-auto"
+                className="gap-2"
                 data-testid="btn-registrar-pago"
                 aria-label={`Registrar pago para ${alumno.nombre_completo}`}
               >

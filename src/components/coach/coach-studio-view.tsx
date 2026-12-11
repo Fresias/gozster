@@ -800,9 +800,14 @@ export function CoachStudioView({
   }, [idAlumnoFichaLive, loadHistorialCargasAlumno]);
   // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
   // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
+  // Se lee de lo que este render ya tiene (dataset del servidor o estado suscripto), no con `get()`:
+  // al hidratar, `get()` ya ve el store lleno y el servidor no, y el texto de la ficha no coincide.
+  const contratacionesFicha = hasInitialData
+    ? (useHydratedStore ? store.contrataciones : initialDataset!.contrataciones ?? [])
+    : store.contrataciones;
   const contratacionAlumno = selectedAlumno
-    ? store.isLiveDatabase
-      ? store.getContratacionesAlumno(selectedAlumno.id)[0] ?? null
+    ? isLiveInicio
+      ? contratacionesFicha.find((c) => c.alumno_id === selectedAlumno.id && c.estado !== "VENCIDA") ?? null
       : getContratacionAlumno(selectedAlumno)
     : null;
 
@@ -1907,7 +1912,7 @@ export function CoachStudioView({
                   emptyDescription="No hay alumnos con los filtros seleccionados."
                 />
                 {/* Leyenda de las letras de actividad (GOZS-1282) */}
-                <ActivityLabelsLegend className="px-4 pb-3 md:px-1" />
+                <ActivityLabelsLegend className="px-4 pb-4" />
               </div>
             )}
           </Card>

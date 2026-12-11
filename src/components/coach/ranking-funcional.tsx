@@ -197,11 +197,30 @@ export function RankingFuncional({
     }
   }, [activeEjercicioId, ejercicioIdSeleccionado, setEjercicioId]);
 
+  // La primera carga ya vino con la página (clases, reservas y marcas): se vuelca al store igual que
+  // lo haría `cargarPrsClase` y el navegador no la repite. Cambiar de clase o de ejercicio sí pide.
+  const cargaServidaRef = React.useRef<string | null | undefined>(undefined);
   React.useEffect(() => {
-    if (activeClaseId) {
-      cargarPrsClase(activeClaseId, activeEjercicioId ?? undefined);
+    if (!activeClaseId) return;
+    const clave = `${activeClaseId}|${activeEjercicioId ?? ""}`;
+    if (cargaServidaRef.current === undefined) {
+      const servidas = isLiveMode && initialSyncError === null ? prsIniciales : undefined;
+      cargaServidaRef.current = servidas ? clave : null;
+      if (servidas) {
+        useRankingStore.setState((state) => ({
+          prs: [
+            ...state.prs.filter((p) => p.clase_id !== activeClaseId && !p.id.startsWith("demo-")),
+            ...servidas.filter((p) => p.clase_id === activeClaseId),
+          ],
+          ultimaSincronizacionAt: new Date().toISOString(),
+          syncError: null,
+        }));
+      }
     }
-  }, [activeClaseId, activeEjercicioId, cargarPrsClase]);
+    if (cargaServidaRef.current === clave) return;
+    cargaServidaRef.current = null;
+    cargarPrsClase(activeClaseId, activeEjercicioId ?? undefined);
+  }, [activeClaseId, activeEjercicioId, cargarPrsClase, isLiveMode, prsIniciales, initialSyncError]);
 
   const claseActiva = React.useMemo(() => {
     return listaClases.find((c) => c.id === activeClaseId) ?? listaClases[0] ?? null;

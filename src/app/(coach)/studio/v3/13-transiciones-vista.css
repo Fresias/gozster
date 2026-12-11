@@ -186,8 +186,10 @@
    diálogo que sigue montado mientras sale no se dibuja: lo que vuelve a la tarjeta es la captura. */
 :root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-visor { animation: none; }
 /* showModal() corre en un efecto, después de la captura nueva: sin esto el <dialog> todavía cerrado está oculto
-   (05-ventanas.css) y la caja no llega a capturarse. Solo mientras dura el tipo `visor`. */
-:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .theme-studio[data-v3] dialog.s-velo:not([open]):has(> .s-visor[data-vt-visor]) { display: flex; }
+   (05-ventanas.css) y la caja no llega a capturarse. Solo mientras dura el tipo `visor`.
+   Va con `grid`, como el velo abierto: con `flex` el `place-items: center` del velo no centra a lo ancho, la
+   caja se capturaba pegada a la izquierda (x = 24 px) y el visor viajaba hasta ahí antes de saltar al centro. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .theme-studio[data-v3] dialog.s-velo:not([open]):has(> .s-visor[data-vt-visor]) { display: grid; }
 :root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-velo[data-saliendo]:has(> .s-visor) { display: none; }
 
 /* ───────── 5e. Panel de detalle de la Agenda (GOZS-1378) ─────────

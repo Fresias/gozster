@@ -2179,9 +2179,6 @@ export const HOJA_VIDRIO = String.raw`
   :is(.sm\:w-64):where(.s-vidrio, .s-vidrio *) {
     width: calc(var(--spacing) * 64);
   }
-  :is(.sm\:w-auto):where(.s-vidrio, .s-vidrio *) {
-    width: auto;
-  }
   :is(.sm\:flex-none):where(.s-vidrio, .s-vidrio *) {
     flex: none;
   }

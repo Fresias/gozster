@@ -38,6 +38,13 @@ import {
   extractYouTubeVideoId,
   getYouTubeThumbnailUrl,
 } from "@/lib/youtube";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -50,15 +57,16 @@ import { createClient } from "@/lib/supabase/browser";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { nombreVt } from "@/lib/transicion-pestana";
 import {
-  Search,
-  Plus,
-  Pencil,
-  Trash2,
-  Video,
-  Play,
   AlertCircle,
   AlertTriangle,
   Loader2,
+  MoreHorizontal,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  Video,
   X,
 } from "@/components/ui/icons";
 import { StudioButton, StudioIconButton, StudioInput } from "@/components/coach/glass";
@@ -805,7 +813,8 @@ export function EjerciciosLibraryTab({
                     data-vt-visor={heroId === ej.id && !videoPreviewEjercicio ? "" : undefined}
                     onMouseEnter={() => handleCardMouseEnter(ej)}
                     onMouseLeave={() => handleCardMouseLeave(ej)}
-                    className="s-cambia flex flex-col justify-between p-4"
+                    // Con el menú «⋯» abierto la tarjeta sube: si no, la tarjeta de abajo tapa el menú.
+                    className="s-cambia relative flex flex-col justify-between p-4 has-[[aria-expanded=true]]:z-20"
                   >
                     <div>
                       <div className="mb-2.5 flex items-start justify-between gap-2">
@@ -886,28 +895,37 @@ export function EjerciciosLibraryTab({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleOpenEdit(ej)}
-                          data-testid={`btn-editar-ejercicio-${ej.id}`}
-                          aria-label={`Editar ejercicio ${ej.nombre}`}
+                      {/* Editar y Eliminar van en un menú «⋯»: como botones con texto no entraban en la
+                          tarjeta angosta (tres columnas) y «Eliminar» quedaba fuera del borde. */}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          className="s-icon-btn s-icon-btn--sm shrink-0"
+                          aria-label={`Acciones para ${ej.nombre}`}
+                          data-testid={`btn-acciones-ejercicio-${ej.id}`}
                         >
-                          <Pencil className="s-ic s-ic-16" aria-hidden="true" />
-                          Editar
-                        </Button>
-                        <Button
-                          variant="destructive-soft"
-                          size="sm"
-                          onClick={() => handleOpenDelete(ej)}
-                          data-testid={`btn-eliminar-ejercicio-${ej.id}`}
-                          aria-label={`Eliminar ejercicio ${ej.nombre}`}
-                        >
-                          <Trash2 className="s-ic s-ic-16" aria-hidden="true" />
-                          Eliminar
-                        </Button>
-                      </div>
+                          <MoreHorizontal className="s-ic s-ic-16" aria-hidden="true" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem
+                            onClick={() => handleOpenEdit(ej)}
+                            data-testid={`btn-editar-ejercicio-${ej.id}`}
+                            aria-label={`Editar ejercicio ${ej.nombre}`}
+                          >
+                            <Pencil className="s-ic s-ic-16" aria-hidden="true" />
+                            Editar
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => handleOpenDelete(ej)}
+                            data-testid={`btn-eliminar-ejercicio-${ej.id}`}
+                            aria-label={`Eliminar ejercicio ${ej.nombre}`}
+                          >
+                            <Trash2 className="s-ic s-ic-16" aria-hidden="true" />
+                            Eliminar
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </Card>
                 );
@@ -944,7 +962,7 @@ export function EjerciciosLibraryTab({
 
           {/* Panel fijo de Video Preview (maestro–detalle desde 1024) */}
           <aside
-            className="sticky top-4 hidden lg:block"
+            className="sticky top-20 hidden lg:block"
             data-testid="video-preview-sidebar"
             aria-label="Panel de previsualización de video"
           >

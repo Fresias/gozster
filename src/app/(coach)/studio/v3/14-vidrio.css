@@ -33,7 +33,11 @@
 .theme-studio[data-v3] .s-vidrio-avisos { display: contents; }
 
 /* Acciones de fila: reserva el ancho del grupo en reposo (32 px por acción) para que la fila no salte. */
-.theme-studio[data-v3] .s-vidrio-acciones { justify-content: flex-end; min-width: calc(var(--s-vidrio-n, 1) * 32px + 6px); min-height: var(--s-h-sm); }
+.theme-studio[data-v3] .s-vidrio-acciones { position: relative; justify-content: flex-end; min-width: calc(var(--s-vidrio-n, 1) * 32px + 6px); min-height: var(--s-h-sm); }
+/* El grupo montado se ensancha al señalar una acción (muestra su rótulo). Flota anclado al borde
+   derecho de su caja y crece hacia la izquierda, por encima de la fila: si ocupara lugar, cada cuadro
+   de ese ensanche reacomodaría las columnas de toda la tabla (la pantalla «tiembla»). */
+.theme-studio[data-v3] .s-vidrio-acciones[data-montado] > * { position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%; }
 .theme-studio[data-v3] .s-acciones-fila { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Cuenta dentro de una pestaña: «Todos 7». */
@@ -117,4 +121,97 @@
   .theme-studio[data-v3] .s-vidrio input:focus-visible { outline: none; }
   .theme-studio[data-v3] .s-vidrio[data-glass-host]:has(input:focus-visible),
   .theme-studio[data-v3] .s-vidrio [data-glass-host]:has(input:focus-visible) { outline: 2px solid var(--s-fg); outline-offset: 2px; }
+}
+
+/* ───────── Agenda con el vidrio prendido ─────────
+   Todo este bloque vive bajo [data-glass="on"]: con el vidrio apagado la Agenda queda como estaba.
+   No suma lentes del motor (una por clase rompería la regla de rendimiento): son superficies teñidas
+   con el color de la actividad, sin animaciones nuevas (solo las transiciones que el bloque ya tenía). */
+.theme-studio[data-v3][data-glass="on"] { --s-ag-brillo: rgb(255 255 255 / 0.6); }
+.dark .theme-studio[data-v3][data-glass="on"] { --s-ag-brillo: rgb(255 255 255 / 0.07); }
+
+/* Clase: el color deja de ser una franja pegada al borde y pasa a teñir toda la tarjeta, con un punto
+   que lo nombra. Elegida: el mismo color más cargado y un anillo (antes se pintaba de negro y perdía
+   justo el dato que el color daba). */
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque {
+  padding: 7px 10px; border-radius: 14px;
+  border-color: color-mix(in srgb, var(--s-act) 30%, transparent);
+  background: color-mix(in srgb, var(--s-act) 10%, var(--s-surface));
+  color: var(--s-fg);
+  box-shadow: inset 0 1px 0 var(--s-ag-brillo), var(--s-elev-1);
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque::before { left: 10px; top: 13px; bottom: auto; width: 7px; height: 7px; border-radius: 50%; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque__tit { padding-left: 13px; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque__det { color: var(--s-fg-2); }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-bloque:hover {
+    background: color-mix(in srgb, var(--s-act) 16%, var(--s-surface));
+    box-shadow: inset 0 1px 0 var(--s-ag-brillo), var(--s-elev-2);
+  }
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[aria-pressed="true"],
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[aria-selected="true"] {
+  background: color-mix(in srgb, var(--s-act) 22%, var(--s-surface));
+  border-color: var(--s-act); color: var(--s-fg);
+  box-shadow: inset 0 1px 0 var(--s-ag-brillo), 0 0 0 3px color-mix(in srgb, var(--s-act) 28%, transparent), var(--s-elev-2);
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[aria-pressed="true"] .s-agenda-bloque__det,
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[aria-selected="true"] .s-agenda-bloque__det { color: var(--s-fg-2); opacity: 1; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[data-estado="pasada"] {
+  background: color-mix(in srgb, var(--s-act) 4%, var(--s-surface)); border-color: var(--s-line-soft); color: var(--s-fg-2); box-shadow: none;
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[data-estado="pasada"]::before { opacity: 0.55; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[data-estado="cancelada"] {
+  background: transparent; border-style: dashed; border-color: var(--s-line-control); color: var(--s-fg-3); box-shadow: none;
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-bloque[data-estado="cancelada"]::before { background: var(--s-fg-3); }
+/* La columna de hoy se marca con el número (pastilla negra de la cabecera) y un velo apenas visible. */
+.theme-studio[data-v3][data-glass="on"] .s-agenda__celda[data-hoy="true"] { background: color-mix(in srgb, var(--s-fg) 3%, var(--s-surface)); }
+
+/* La grilla baja la voz: rayas suaves, para que lo que se lea sean las clases. */
+.theme-studio[data-v3][data-glass="on"] .s-agenda .s-agenda__celda,
+.theme-studio[data-v3][data-glass="on"] .s-agenda .s-agenda__hora,
+.theme-studio[data-v3][data-glass="on"] .s-agenda .s-agenda__dia,
+.theme-studio[data-v3][data-glass="on"] .s-agenda .border-border { border-color: var(--s-line-soft); }
+
+/* Referencia de colores (pie de la grilla y cabecera del mes). */
+.theme-studio[data-v3] .s-agenda-leyenda { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-inline-start: auto; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-agenda-leyenda > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Mes: deja de ser una tabla de rayas. Cada día es una ficha redondeada separada de las demás;
+   las clases son pastillas teñidas (hora + actividad) en vez de texto en mayúsculas. */
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes > div:first-child > h2,
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes > div:first-child > h2 + span { display: none; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes { gap: 6px; border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__rot { padding: 0 0 2px; border: 0; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia {
+  min-height: 104px; padding: 8px; gap: 5px;
+  border: 1px solid var(--s-line-soft); border-radius: 14px;
+  background-color: var(--s-surface-2);
+  box-shadow: inset 0 1px 0 var(--s-ag-brillo);
+  transition: box-shadow var(--s-mo-efecto), background-color var(--s-mo-efecto), border-color var(--s-mo-efecto);
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia:hover { background-color: var(--s-surface); border-color: var(--s-line); box-shadow: inset 0 1px 0 var(--s-ag-brillo), var(--s-elev-2); }
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia[data-fuera="true"] { background-color: transparent; border-style: dashed; box-shadow: none; color: var(--s-fg-3); }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia[data-fuera="true"] .s-mes__ev { opacity: 0.6; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia[aria-current="date"] { background-color: var(--s-surface); border-color: var(--s-fg); box-shadow: inset 0 1px 0 var(--s-ag-brillo), var(--s-elev-2); }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-1); }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev {
+  --s-act: var(--s-fg-3);
+  padding: 2px 8px 2px 6px; border-radius: var(--s-r-full);
+  background: color-mix(in srgb, var(--s-act) 12%, var(--s-surface));
+  color: var(--s-fg); font-weight: 600;
+}
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev[data-actividad="funcional"] { --s-act: var(--s-act-funcional); }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev[data-actividad="boxeo"] { --s-act: var(--s-act-boxeo); }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev[data-estado="cancelada"] { background: transparent; color: var(--s-fg-3); text-decoration: line-through; }
+.theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev:not([data-actividad]) { padding-inline: 0; background: transparent; font-weight: 500; }
+@media (max-width: 767px) {
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes { gap: 3px; }
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia { min-height: 60px; padding: 6px 2px; border-radius: 10px; }
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__ev { padding: 0; background: transparent; }
+  /* En celdas de ~45 px el rótulo «Hoy» no entra: el día ya se distingue por el círculo y el borde. */
+  .theme-studio[data-v3][data-glass="on"] .s-agenda-mes .s-mes__dia[aria-current="date"] .s-t-sec { display: none; }
 }

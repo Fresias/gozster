@@ -17,6 +17,18 @@
 .theme-studio[data-v3] .s-mosaico > div { min-width: 0; padding: 10px 12px; border-radius: var(--s-r-sm); background: var(--s-surface-2); }
 .theme-studio[data-v3] .s-mosaico dt { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; line-height: 1rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-fg-3); }
 .theme-studio[data-v3] .s-mosaico dd { margin: 4px 0 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--s-fg); overflow-wrap: anywhere; }
+/* Resumen de cuota de la ficha: corta por el ancho de su tarjeta y no por el de la ventana
+   (vive en un panel angosto: con cortes de ventana quedaban tres columnas de 50 px y los rótulos se encimaban). */
+.theme-studio[data-v3] .s-cuota { display: flex; flex-direction: column; gap: 16px; }
+.theme-studio[data-v3] .s-cuota__datos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; flex: 1; min-width: 0; }
+.theme-studio[data-v3] .s-cuota__datos > div { min-width: 0; }
+.theme-studio[data-v3] .s-cuota__accion { display: flex; }
+.theme-studio[data-v3] .s-cuota__accion > * { flex: 1; }
+@container (min-width: 560px) { .theme-studio[data-v3] .s-cuota__datos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 760px) {
+  .theme-studio[data-v3] .s-cuota { flex-direction: row; align-items: center; justify-content: space-between; }
+  .theme-studio[data-v3] .s-cuota__accion > * { flex: none; }
+}
 /* Formulario que corta por contenedor */
 .theme-studio[data-v3] .s-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @container (min-width: 480px) { .theme-studio[data-v3] .s-form--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
