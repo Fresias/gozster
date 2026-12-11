@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { NumberField } from "@/components/ui/number-field";
 import { SearchInput } from "@/components/ui/search-input";
-import { Segmented } from "@/components/ui/segmented";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
@@ -47,6 +46,7 @@ import {
   Video,
   X,
 } from "@/components/ui/icons";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "../use-volver-foco";
 
 /** K11 · Ayuda de un control: reemplaza al `title` nativo. Sin texto, deja pasar el hijo tal cual. */
@@ -562,7 +562,7 @@ export function RoutineBuilderWeeklyBoard({
         <div className="flex flex-wrap items-center gap-2">
           {onSwitchToClassic && (
             <Ayuda texto="Cambiar a la vista por pasos clásica">
-              <Button
+              <StudioButton
                 variant="outline"
                 size="sm"
                 onClick={() => {
@@ -573,11 +573,11 @@ export function RoutineBuilderWeeklyBoard({
               >
                 <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                 Vista Clásica
-              </Button>
+              </StudioButton>
             </Ayuda>
           )}
 
-          <Segmented
+          <StudioTabs
             size="sm"
             value={estado}
             onChange={(nuevo) => setEstado(nuevo as "BORRADOR" | "ACTIVO")}
@@ -590,17 +590,17 @@ export function RoutineBuilderWeeklyBoard({
           />
 
           {esEdicionAlumno && (
-            <Button
+            <StudioButton
               variant="outline"
               disabled={isSaving || saveSuccess}
               onClick={() => handleSaveInternal("plantilla")}
               data-testid="board-save-as-template-btn"
             >
               Guardar como plantilla
-            </Button>
+            </StudioButton>
           )}
           {!soloLectura && (
-            <Button
+            <StudioButton
               loading={isSaving}
               done={saveSuccess}
               disabled={isSaving}
@@ -617,7 +617,7 @@ export function RoutineBuilderWeeklyBoard({
               ) : (
                 "Guardar y sincronizar"
               )}
-            </Button>
+            </StudioButton>
           )}
 
           {/* Cerrar: en la ventana flotante lo trae el propio diálogo */}
@@ -765,7 +765,7 @@ export function RoutineBuilderWeeklyBoard({
         </div>
 
         {/* Botón para abrir la biblioteca bajo 1024 */}
-        <Button
+        <StudioButton
           variant="secondary"
           size="sm"
           className="lg:hidden"
@@ -774,7 +774,7 @@ export function RoutineBuilderWeeklyBoard({
         >
           <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
           Biblioteca ({catalogoEjercicios.length})
-        </Button>
+        </StudioButton>
       </div>
 
       {/* Listado de tarjetas de ejercicios */}
@@ -785,9 +785,9 @@ export function RoutineBuilderWeeklyBoard({
           description="Seleccioná ejercicios de la biblioteca lateral con el botón + o arrastralos directamente acá."
           data-testid="board-empty-day-state"
           action={
-            <Button className="lg:hidden" onClick={() => setIsCatalogDrawerOpen(true)}>
+            <StudioButton className="lg:hidden" onClick={() => setIsCatalogDrawerOpen(true)}>
               Abrir Biblioteca
-            </Button>
+            </StudioButton>
           }
         />
       ) : (
@@ -999,7 +999,7 @@ export function RoutineBuilderWeeklyBoard({
       )}
 
       {/* Agregar ejercicio al final de la lista */}
-      <Button
+      <StudioButton
         variant="outline"
         size="lg"
         block
@@ -1008,7 +1008,7 @@ export function RoutineBuilderWeeklyBoard({
       >
         <Plus className="s-ic s-ic-16" aria-hidden="true" />
         Agregar ejercicio al {nombreDia}
-      </Button>
+      </StudioButton>
     </section>
   );
 

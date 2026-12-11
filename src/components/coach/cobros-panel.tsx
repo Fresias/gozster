@@ -57,22 +57,22 @@ import {
   ChevronDown,
   ChevronUp,
   CloudOff,
+  CreditCard,
   DollarSign,
   FileText,
   Info,
   MoreHorizontal,
   Plus,
+  Receipt,
   Tag,
   Timer,
   X,
 } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
-import { KpiCard } from "@/components/ui/kpi-card";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
 import { SearchInput } from "@/components/ui/search-input";
-import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import {
   Sheet,
@@ -86,6 +86,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
@@ -992,6 +993,43 @@ export function CobrosPanel({
               id={`cobro-row-${row.contratacionId}`}
               tabIndex={-1}
             >
+              <StudioRowActions
+                nombres
+                aria-label={`Acciones para ${row.alumnoNombre}`}
+                etiquetaMenu={`Más acciones para ${row.alumnoNombre}`}
+                acciones={[
+                  esPagado
+                    ? {
+                        id: "recibo",
+                        etiqueta: "Ver recibo",
+                        icono: <Receipt aria-hidden="true" />,
+                        onSelect: () => abrirComprobante(row.contratacionId),
+                        "data-testid": "ver-recibo-btn",
+                      }
+                    : {
+                        id: "pago",
+                        etiqueta: "Registrar pago",
+                        icono: <CreditCard aria-hidden="true" />,
+                        deshabilitada: accionEnCurso === row.contratacionId,
+                        onSelect: () => abrirModalPago(row),
+                        "data-testid": "registrar-pago-btn",
+                      },
+                ]}
+                menu={[
+                  {
+                    id: "historial",
+                    etiqueta: "Historial de cobros",
+                    onSelect: () => verHistorial(row.alumnoId),
+                    "data-testid": "ver-historial-btn",
+                  },
+                  {
+                    id: "plan",
+                    etiqueta: "Cambiar o asignar plan",
+                    onSelect: () => abrirAsignarPlan(row),
+                    "data-testid": "btn-cambiar-plan-cobros",
+                  },
+                ]}
+              >
               {esPagado ? (
                 <Button
                   variant="outline"
@@ -1054,6 +1092,7 @@ export function CobrosPanel({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              </StudioRowActions>
             </div>
           );
         },
@@ -1083,15 +1122,15 @@ export function CobrosPanel({
                 Sin conexión · cobros guardados
               </StatusBadge>
             )}
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={abrirModalGestionPlanes}
               data-testid="btn-gestionar-planes"
             >
               Planes y precios
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               onClick={() => {
                 // Registrar pago: se elige el alumno desde la tabla (vencidos primero)
@@ -1101,7 +1140,7 @@ export function CobrosPanel({
               data-testid="btn-registrar-pago-cabecera"
             >
               Registrar pago
-            </Button>
+            </StudioButton>
           </>
         }
       />
@@ -1116,7 +1155,7 @@ export function CobrosPanel({
           <div className="flex items-start justify-between gap-3">
             <span className="s-aviso__desc">{errorVisible}</span>
             <div className="s-aviso__acciones">
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
@@ -1126,7 +1165,7 @@ export function CobrosPanel({
                 data-testid="cobros-error-reintentar"
               >
                 Reintentar
-              </Button>
+              </StudioButton>
               <IconButton size="sm" onClick={cerrarError} aria-label="Cerrar aviso">
                 <X className="s-ic s-ic-16" />
               </IconButton>
@@ -1155,7 +1194,8 @@ export function CobrosPanel({
 
       {/* KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle */}
       <div className="s-grilla-kpi" data-testid="cobros-kpis" suppressHydrationWarning>
-        <KpiCard
+        <StudioKpi
+          destacado
           label="Cobrado"
           valueTestId="kpi-ingresos-mes"
           value={<span suppressHydrationWarning>{formatearDinero(cobradoValor)}</span>}
@@ -1163,7 +1203,7 @@ export function CobrosPanel({
             // Sin «·» entre el texto y el enlace: al partirse, el separador quedaba colgando (GOZS-1282).
             <span className="flex flex-wrap items-center gap-x-2">
               <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes</span>
-              <Button
+              <StudioButton
                 type="button"
                 variant="link"
                 size="sm"
@@ -1176,12 +1216,12 @@ export function CobrosPanel({
               >
                 <span data-testid="abrir-kpi-anual">ver año</span>
                 <span data-testid="kpi-anual-trigger" className="sr-only"> anual</span>
-              </Button>
+              </StudioButton>
             </span>
           }
         />
 
-        <KpiCard
+        <StudioKpi
           label="Por cobrar"
           valueTestId="kpi-cobranza-pendiente"
           value={<span suppressHydrationWarning>{formatearDinero(porCobrarValor)}</span>}
@@ -1192,7 +1232,7 @@ export function CobrosPanel({
           }
         />
 
-        <KpiCard
+        <StudioKpi
           label="Vencido"
           tone="danger"
           valueTestId="kpi-vencido"
@@ -1204,7 +1244,7 @@ export function CobrosPanel({
           }
         />
 
-        <KpiCard
+        <StudioKpi
           label="Tasa de cobro"
           valueTestId="kpi-tasa-cobranza"
           value={<span suppressHydrationWarning>{tasaCobroPctValor}%</span>}
@@ -1240,7 +1280,7 @@ export function CobrosPanel({
                   {formatearDinero(kpis.totalDescuentos)}
                 </span>
               </div>
-              <Button
+              <StudioButton
                 variant="ghost"
                 size="sm"
                 onClick={toggleColapsarDescuentos}
@@ -1249,7 +1289,7 @@ export function CobrosPanel({
               >
                 {descuentosColapsados ? <ChevronDown className="s-ic s-ic-16" /> : <ChevronUp className="s-ic s-ic-16" />}
                 {descuentosColapsados ? "Expandir" : "Minimizar"}
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -1333,6 +1373,16 @@ export function CobrosPanel({
           {/* Barra dentro de la tabla (K19): búsqueda + fichas de estado */}
           <div className="s-barra border-b border-border">
             <div className="s-barra__busqueda">
+              <StudioInput
+                busqueda
+                inputRef={cobrosSearchRef}
+                value={busqueda}
+                onValueChange={setBusqueda}
+                placeholder="Buscar alumno o servicio"
+                aria-label="Buscar alumno o servicio"
+                className="w-full"
+                data-testid="cobros-search-input"
+              >
               <SearchInput
                 ref={cobrosSearchRef}
                 value={busqueda}
@@ -1341,6 +1391,7 @@ export function CobrosPanel({
                 aria-label="Buscar alumno o servicio"
                 data-testid="cobros-search-input"
               />
+              </StudioInput>
             </div>
 
             <div className="s-barra__filtros flex-wrap" role="group" aria-label="Filtro de estados">
@@ -1588,15 +1639,15 @@ export function CobrosPanel({
               </p>
 
               <SheetFooter className="border-border">
-                <Button
+                <StudioButton
                   variant="ghost"
                   type="button"
                   onClick={() => handleSheetPagoOpenChange(false)}
                   data-testid="cancelar-pago-btn"
                 >
                   Cancelar
-                </Button>
-                <Button
+                </StudioButton>
+                <StudioButton
                   type="submit"
                   loading={accionEnCurso === cobroSeleccionado.contratacionId}
                   disabled={
@@ -1609,7 +1660,7 @@ export function CobrosPanel({
                   data-testid="confirmar-pago-submit-btn"
                 >
                   Confirmar Pago
-                </Button>
+                </StudioButton>
               </SheetFooter>
             </form>
           )}
@@ -1680,7 +1731,7 @@ export function CobrosPanel({
               </DialogBody>
 
               <DialogFooter>
-                <Button
+                <StudioButton
                   variant="outline"
                   type="button"
                   onClick={() => {
@@ -1688,13 +1739,13 @@ export function CobrosPanel({
                   }}
                 >
                   Imprimir recibo
-                </Button>
-                <Button
+                </StudioButton>
+                <StudioButton
                   type="button"
                   onClick={() => cambiarRecibo(false)}
                 >
                   Cerrar
-                </Button>
+                </StudioButton>
               </DialogFooter>
             </>
           )}
@@ -1720,10 +1771,10 @@ export function CobrosPanel({
 
           <DialogBody className="space-y-4">
             <div className="flex justify-end">
-              <Button type="button" onClick={abrirModalCrearPlan} data-testid="btn-crear-plan">
+              <StudioButton type="button" onClick={abrirModalCrearPlan} data-testid="btn-crear-plan">
                 <Plus className="s-ic s-ic-16" />
                 Crear Nuevo Plan
-              </Button>
+              </StudioButton>
             </div>
 
             {/* Aviso regla vigencia futura */}
@@ -1808,9 +1859,9 @@ export function CobrosPanel({
           </DialogBody>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => cambiarPlanes(false)}>
+            <StudioButton type="button" variant="outline" onClick={() => cambiarPlanes(false)}>
               Cerrar
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1979,17 +2030,17 @@ export function CobrosPanel({
             </DialogBody>
 
             <DialogFooter>
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 onClick={() => cambiarPlanForm(false)}
                 data-testid="btn-cancelar-plan"
               >
                 Cancelar
-              </Button>
-              <Button type="submit" data-testid="btn-guardar-plan">
+              </StudioButton>
+              <StudioButton type="submit" data-testid="btn-guardar-plan">
                 Guardar Plan
-              </Button>
+              </StudioButton>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -2044,15 +2095,15 @@ export function CobrosPanel({
           )}
 
           <DialogFooter>
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               onClick={cerrarModalEliminarPlan}
               data-testid="btn-cancelar-eliminar-plan"
             >
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               variant="destructive"
               loading={eliminandoPlan}
@@ -2061,7 +2112,7 @@ export function CobrosPanel({
               data-testid="btn-confirmar-eliminar-plan"
             >
               {eliminandoPlan ? "Eliminando..." : "Eliminar"}
-            </Button>
+            </StudioButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -2103,7 +2154,7 @@ export function CobrosPanel({
                 <div className="s-bloque flex flex-wrap items-center gap-3">
                   <span className="s-t-sec text-muted-foreground">Filtrar por actividad:</span>
                   <div className="hidden sm:block max-w-full overflow-x-auto">
-                    <Segmented<ActividadKpi>
+                    <StudioTabs<ActividadKpi>
                       aria-label="Filtro de actividades anual"
                       value={filtroActividad}
                       onChange={handleCambiarFiltroActividad}
@@ -2275,13 +2326,13 @@ export function CobrosPanel({
               </DialogBody>
 
               <DialogFooter>
-                <Button
+                <StudioButton
                   type="button"
                   onClick={() => cambiarKpiAnual(false)}
                   data-testid="btn-cerrar-modal-kpi-anual"
                 >
                   Cerrar
-                </Button>
+                </StudioButton>
               </DialogFooter>
             </>
           )}

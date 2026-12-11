@@ -7,10 +7,10 @@ import { claveDia, horaLocal } from "@/lib/clases";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Clase } from "@/types/database.types";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 
 export interface AlumnoRiesgoAbandono {
   id: string;
@@ -197,7 +197,7 @@ export function ClasesHoyAtajosChat({
           <span className="s-t-body min-w-0 text-sm text-muted-foreground truncate">
             {sinEntrenarCount} sin entrenar hace +7 días
           </span>
-          <Button
+          <StudioButton
             type="button"
             variant="link"
             size="sm"
@@ -210,7 +210,7 @@ export function ClasesHoyAtajosChat({
             className="ml-auto shrink-0"
           >
             Escribirles
-          </Button>
+          </StudioButton>
         </div>
       )}
     </Card>

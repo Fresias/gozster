@@ -37,10 +37,10 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
-import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Stepper, type StepStatus } from "@/components/ui/stepper";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
@@ -1018,7 +1018,7 @@ export function InviteStudentModal({
               <DialogBody>
                 <AltaExitosaResumen alta={alta}>
                   <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Button
+                    <StudioButton
                       type="button"
                       variant="outline"
                       onClick={handleCopiar}
@@ -1035,7 +1035,7 @@ export function InviteStudentModal({
                           Copiar credenciales
                         </>
                       )}
-                    </Button>
+                    </StudioButton>
                     {/* Botón dibujado como enlace (L10 §4.9): `Button` solo dibuja `<button>` */}
                     <a
                       href={whatsappHref}
@@ -1062,12 +1062,12 @@ export function InviteStudentModal({
               </DialogBody>
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={reset} disabled={loading}>
+                <StudioButton type="button" variant="outline" onClick={reset} disabled={loading}>
                   Dar de alta a otro
-                </Button>
-                <Button type="button" onClick={handleClose} disabled={loading}>
+                </StudioButton>
+                <StudioButton type="button" onClick={handleClose} disabled={loading}>
                   Listo
-                </Button>
+                </StudioButton>
               </DialogFooter>
             </>
           ) : (
@@ -1365,7 +1365,7 @@ export function InviteStudentModal({
                         <span id="alta-estado-pago-rotulo" className="s-field__rotulo">
                           Estado de cuota inicial
                         </span>
-                        <Segmented
+                        <StudioTabs
                           size="lg"
                           aria-label="Estado de cuota inicial"
                           value={pagoInicialRealizado ? "pagado" : "pendiente"}
@@ -1438,7 +1438,7 @@ export function InviteStudentModal({
                       className="w-full"
                     >
                       <span className="block min-w-0">
-                        <Button
+                        <StudioButton
                           type="button"
                           variant="link"
                           data-testid="alta-footer-faltantes-btn"
@@ -1447,14 +1447,14 @@ export function InviteStudentModal({
                         >
                           Falta completar:{" "}
                           <strong>{camposFaltantes.map((c) => c.label).join(", ")}</strong>
-                        </Button>
+                        </StudioButton>
                       </span>
                     </Alert>
                   )}
-                  <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>
+                  <StudioButton type="button" variant="outline" onClick={handleClose} disabled={loading}>
                     Cancelar
-                  </Button>
-                  <Button
+                  </StudioButton>
+                  <StudioButton
                     type="submit"
                     loading={loading}
                     disabled={loading || !esValido || !montoValido}
@@ -1462,7 +1462,7 @@ export function InviteStudentModal({
                   >
                     <Check className="s-ic s-ic-16" aria-hidden="true" />
                     {loading ? "Dando de alta..." : "Dar de alta"}
-                  </Button>
+                  </StudioButton>
                 </DialogFooter>
               </form>
             </>

@@ -1,9 +1,9 @@
 import * as React from "react";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { mesCortoAr } from "@/lib/fechas-ar";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ArrowRight } from "@/components/ui/icons";
+import { StudioButton, StudioKpi, useVidrio } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   crearKpisNegocioVacios,
@@ -62,6 +62,7 @@ function KpiCard({
   value,
   error,
   onClick,
+  destacado,
   children,
 }: {
   "data-testid": string;
@@ -71,10 +72,28 @@ function KpiCard({
   value: React.ReactNode;
   error?: boolean;
   onClick?: () => void;
+  /** Con el vidrio prendido, el indicador de tinta de la fila (uno solo). */
+  destacado?: boolean;
   children: React.ReactNode;
 }) {
+  const vidrio = useVidrio();
   // P04: en error la tarjeta deja de ser control; «Reintentar» queda fuera de cualquier control.
   const interactiva = !error && Boolean(onClick);
+  if (vidrio) {
+    return (
+      <StudioKpi
+        testId={testId}
+        label={label}
+        periodo={periodo}
+        valueTestId={valueTestId}
+        value={value}
+        onClick={interactiva ? onClick : undefined}
+        destacado={destacado && !error}
+      >
+        {children}
+      </StudioKpi>
+    );
+  }
   return (
     <div
       role={interactiva ? "button" : undefined}
@@ -133,7 +152,7 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
         No se pudieron cargar los datos
       </span>
       {onRetry ? (
-        <Button
+        <StudioButton
           type="button"
           variant="link"
           size="sm"
@@ -144,7 +163,7 @@ function LineaError({ onRetry }: { onRetry?: () => void }) {
           data-testid="kpi-retry-btn"
         >
           Reintentar
-        </Button>
+        </StudioButton>
       ) : (
         <span className="text-foreground">Reintentar</span>
       )}
@@ -293,6 +312,7 @@ export function BusinessKpiStrip({
       {/* 1. Tarjeta 'Cobrado' (con por cobrar y cuotas) */}
       <KpiCard
         data-testid="kpi-ingresos"
+        destacado
         label="Cobrado"
         periodo={mesBadge}
         valueTestId="kpi-cobrado"
@@ -398,7 +418,7 @@ export function BusinessKpiStrip({
             {sinRutina > 0 ? (
               <>
                 <span className="sr-only">{sinRutina} sin rutina · </span>
-                <Button
+                <StudioButton
                   type="button"
                   variant="link"
                   size="sm"
@@ -406,7 +426,7 @@ export function BusinessKpiStrip({
                   aria-label="Asignar rutina a alumnos sin plan"
                 >
                   Asignales una desde Rutinas
-                </Button>
+                </StudioButton>
               </>
             ) : (
               <span>Todos los alumnos con rutina asignada</span>

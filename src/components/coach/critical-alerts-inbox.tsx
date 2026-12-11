@@ -2,11 +2,11 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ListRow } from "@/components/ui/list-row";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ChevronDown, ChevronRight } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import {
   getDemoCriticalAlerts,
   ordenarAlertasPorPrioridad,
@@ -78,7 +78,7 @@ export function CriticalAlertsInbox({
       } border-danger-soft-border bg-danger-soft p-4 space-y-3`}
       data-testid="critical-alerts-inbox"
     >
-      <Button
+      <StudioButton
         type="button"
         variant="ghost"
         onClick={() => setIsExpanded(!isExpanded)}
@@ -95,7 +95,7 @@ export function CriticalAlertsInbox({
           aria-hidden="true"
           className={cn("s-ic s-ic-16 text-muted-foreground transition-transform", isExpanded && "rotate-180")}
         />
-      </Button>
+      </StudioButton>
 
       {isExpanded && (
         <div className="relative min-h-0 flex flex-col">

@@ -3,7 +3,6 @@
 import * as React from "react";
 import type { Perfil } from "@/types/database.types";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { DescriptionItem, DescriptionList } from "@/components/ui/description-list";
 import {
@@ -17,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Zap } from "@/components/ui/icons";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { StudioButton } from "@/components/coach/glass";
 import {
   PLANTILLAS_GENERICAS,
   type PlantillaGenerica,
@@ -323,14 +323,14 @@ export function AssignRoutinePreviewModal({
         <DialogFooter className="s-dialogo__pie--entre">
           {!showConfirmation ? (
             <>
-              <Button
+              <StudioButton
                 variant="secondary"
                 onClick={onClose}
                 data-testid="btn-cancelar-preview"
               >
                 Cancelar
-              </Button>
-              <Button
+              </StudioButton>
+              <StudioButton
                 variant="default"
                 disabled={!plantillaSeleccionada}
                 onClick={handleProcederConfirmacion}
@@ -338,11 +338,11 @@ export function AssignRoutinePreviewModal({
               >
                 Elegir esta rutina
                 <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
-              </Button>
+              </StudioButton>
             </>
           ) : (
             <>
-              <Button
+              <StudioButton
                 variant="secondary"
                 disabled={isSubmitting}
                 onClick={handleVolverAlPreview}
@@ -350,15 +350,15 @@ export function AssignRoutinePreviewModal({
               >
                 <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
                 Volver al Preview
-              </Button>
-              <Button
+              </StudioButton>
+              <StudioButton
                 variant="default"
                 loading={isSubmitting}
                 onClick={handleEjecutarAsignacion}
                 data-testid="btn-confirmar-asignacion"
               >
                 {isSubmitting ? "Asignando rutina..." : "Confirmar y Asignar"}
-              </Button>
+              </StudioButton>
             </>
           )}
         </DialogFooter>

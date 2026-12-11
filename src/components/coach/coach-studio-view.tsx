@@ -84,6 +84,13 @@ import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Toast } from "@/components/ui/toast";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import {
+  StudioAviso,
+  StudioButton,
+  StudioInput,
+  StudioRowActions,
+  StudioTabs,
+} from "@/components/coach/glass";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
@@ -1298,6 +1305,54 @@ export function CoachStudioView({
             className="flex items-center justify-center gap-2"
             onClick={(e) => e.stopPropagation()}
           >
+            <StudioRowActions
+              aria-label={`Acciones para ${alumno.nombre_completo}`}
+              etiquetaMenu={`Más acciones para ${alumno.nombre_completo}`}
+              acciones={[
+                {
+                  id: "ficha",
+                  etiqueta: "Ver ficha",
+                  icono: <User aria-hidden="true" />,
+                  onSelect: () => abrirFichaEnUrl(alumno.id),
+                  "data-testid": `btn-ver-ficha-${alumno.id}`,
+                },
+                {
+                  id: "mensaje",
+                  etiqueta: "Enviar mensaje",
+                  icono: <MessageSquare aria-hidden="true" />,
+                  onSelect: () => openChatForAlumno(alumno.id),
+                  "data-testid": `btn-enviar-mensaje-${alumno.id}`,
+                },
+              ]}
+              menu={[
+                {
+                  id: "editar",
+                  etiqueta: "Editar datos",
+                  onSelect: () => abrirFichaEnUrl(alumno.id),
+                  "data-testid": `btn-editar-datos-${alumno.id}`,
+                },
+                ...(isWhatsAppEnabled
+                  ? [
+                      {
+                        id: "whatsapp",
+                        etiqueta: "Enviar WhatsApp",
+                        onSelect: () => handleOpenWhatsAppModal(alumno),
+                        "data-testid": `btn-whatsapp-${alumno.id}`,
+                      },
+                    ]
+                  : []),
+                ...(!planActivo
+                  ? [
+                      {
+                        id: "rutina",
+                        etiqueta: "Asignar rutina",
+                        onSelect: () => setAssignRoutineTarget(alumno),
+                        "data-testid": `btn-asignar-plan-${alumno.id}`,
+                      },
+                    ]
+                  : []),
+              ]}
+            >
             <DropdownMenu
               open={isMenuControlledOpen ? true : undefined}
             >
@@ -1366,6 +1421,7 @@ export function CoachStudioView({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            </StudioRowActions>
           </div>
         );
       },
@@ -1396,12 +1452,14 @@ export function CoachStudioView({
       {/* Toast feedback visual optimista */}
       {toast && (
         // K13 (P17): aviso flotante de nivel 3, dentro del ámbito.
+        <StudioAviso titulo={toast.title} mensaje={toast.message}>
         <div className="s-toasts fixed right-4 top-4 z-50 max-w-md">
           <Toast variant="success" onClose={dismissToast} closeLabel="Cerrar notificación" aria-live="polite">
             <span className="s-t-strong block text-sm font-semibold text-foreground">{toast.title}</span>
             <span className="s-t-body mt-0.5 block text-sm text-muted-foreground">{toast.message}</span>
           </Toast>
         </div>
+        </StudioAviso>
       )}
 
       {/* Offline Status Warning Bar */}
@@ -1431,14 +1489,14 @@ export function CoachStudioView({
               <strong>{datasetError}</strong> Revisá tu conexión e intentá de nuevo.
             </span>
           </div>
-          <Button
+          <StudioButton
             size="sm"
             variant="outline"
             onClick={() => void loadLiveSupabaseData()}
             data-testid="btn-reintentar-carga-studio"
           >
             Reintentar
-          </Button>
+          </StudioButton>
         </div>
       )}
 
@@ -1474,7 +1532,7 @@ export function CoachStudioView({
             {/* Bajo sm el período sigue oculto, pero el alta se ve (GOZS-1282). */}
             <div className="flex items-center gap-3">
               <div className="hidden sm:flex items-center" data-testid="periodo-selector-container">
-                <Segmented<TipoRangoPeriodo>
+                <StudioTabs<TipoRangoPeriodo>
                   data-testid="selector-periodo"
                   value={tipoPeriodo}
                   onChange={(val) => setTipoPeriodo(val)}
@@ -1488,7 +1546,7 @@ export function CoachStudioView({
                 />
               </div>
 
-              <Button
+              <StudioButton
                 variant="default"
                 size="sm"
                 onClick={() => setIsInviteModalOpen(true)}
@@ -1497,7 +1555,7 @@ export function CoachStudioView({
               >
                 <Plus className="s-ic s-ic-16" aria-hidden="true" />
                 <span>Alta de alumno</span>
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -1570,7 +1628,7 @@ export function CoachStudioView({
                 título · chips h-8 · + Actividad · buscador 220 px · herramientas */}
             <div className={cn("flex flex-wrap items-center gap-3 px-4 py-3", showAlumnosBody && "border-b border-border")}>
               <h2 id="dir-t" className="s-t-bs m-0 text-base font-semibold text-foreground">
-              <Button
+              <StudioButton
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -1592,7 +1650,7 @@ export function CoachStudioView({
                   className={cn("s-ic s-ic-16 text-muted-foreground transition-transform", !isAlumnosExpanded && "-rotate-90")}
                   aria-hidden="true"
                 />
-              </Button>
+              </StudioButton>
               </h2>
 
               {showAlumnosBody && (
@@ -1707,6 +1765,17 @@ export function CoachStudioView({
 
                     {/* Buscador local compacto de 220 px con debounce de 150 ms (09 P08) */}
                     <div className="s-barra__busqueda w-56 max-w-full">
+                      <StudioInput
+                        busqueda
+                        size="sm"
+                        value={filterQuery}
+                        onValueChange={(v) => {
+                          setFilterQuery(v);
+                          setCurrentPage(1);
+                        }}
+                        placeholder="Buscar alumno"
+                        aria-label="Buscar alumno"
+                      >
                       <SearchInput
                         size="sm"
                         value={filterQuery}
@@ -1717,6 +1786,7 @@ export function CoachStudioView({
                         placeholder="Buscar alumno"
                         aria-label="Buscar alumno"
                       />
+                      </StudioInput>
                     </div>
 
                     {/* Herramientas secundarias del directorio, fuera de la vista principal */}
@@ -1749,7 +1819,7 @@ export function CoachStudioView({
                           style={{ top: "100%", bottom: "auto", marginTop: 4, marginBottom: 0 }}
                         >
                           <div className="flex flex-col gap-2">
-                          <Button
+                          <StudioButton
                             variant="ghost"
                             size="sm"
                             onClick={() => {
@@ -1761,7 +1831,7 @@ export function CoachStudioView({
                           >
                             <Plus className="s-ic s-ic-16" aria-hidden="true" />
                             Nueva rutina en el constructor
-                          </Button>
+                          </StudioButton>
                           <div className="flex items-center gap-2" data-testid="preview-athlete-control">
                             <Select
                               size="sm"
@@ -1786,7 +1856,7 @@ export function CoachStudioView({
                                 </option>
                               ))}
                             </Select>
-                            <Button
+                            <StudioButton
                               variant="outline"
                               size="sm"
                               onClick={() => {
@@ -1798,7 +1868,7 @@ export function CoachStudioView({
                             >
                               <Eye className="s-ic s-ic-16" aria-hidden="true" />
                               Ver
-                            </Button>
+                            </StudioButton>
                           </div>
                           <Checkbox
                             id="toggle-whatsapp-config"

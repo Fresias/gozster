@@ -2,6 +2,7 @@ import * as React from "react";
 import localFont from "next/font/local";
 import { StudioShell } from "@/components/coach/studio-shell";
 import { StudioDatos } from "@/components/coach/studio-datos-servidor";
+import { VIDRIO_POR_ENTORNO } from "@/components/coach/glass/interruptor";
 import "./studio-v3.css";
 
 // Las mismas tres fuentes locales que usa athlete (no se mueven ni se duplican).
@@ -37,6 +38,7 @@ export default function CoachStudioLayout({
       className={`theme-studio ${archivo.variable} ${geist.variable} ${geistMono.variable}`}
       data-motion="base"
       data-v3=""
+      data-glass={VIDRIO_POR_ENTORNO ? "on" : "off"}
     >
       <StudioShell isLiveMode>
         {/* GOZS-1299: el dataset se pide una vez; el layout no lo espera (lo esperan las secciones que lo usan). */}

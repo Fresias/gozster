@@ -13,6 +13,7 @@ import { ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
+import { StudioTabs } from "@/components/coach/glass";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
@@ -355,7 +356,7 @@ export function IslaRoutineWorkbench({
     >
       <div className="p-4 space-y-4">
         {/* Estructura de pestañas accesibles: Actual, Historial, Registros */}
-        <Segmented
+        <StudioTabs
           size="md"
           aria-label="Pestañas de la rutina del alumno"
           value={normalizedTab}

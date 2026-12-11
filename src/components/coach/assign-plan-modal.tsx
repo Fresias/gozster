@@ -15,6 +15,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { CheckCircle, Zap } from "@/components/ui/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { StudioButton } from "@/components/coach/glass";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import type { LabelActividadItem } from "@/lib/alumno-actividades";
 
@@ -87,9 +88,9 @@ export function AssignPlanModal({
               title="¡Todos los alumnos tienen plan activo!"
               description="No hay atletas con cuota activa pendientes de rutina."
               action={
-                <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                <StudioButton type="button" variant="outline" size="sm" onClick={onClose}>
                   Entendido
-                </Button>
+                </StudioButton>
               }
             />
           ) : (
@@ -150,9 +151,9 @@ export function AssignPlanModal({
         </DialogBody>
 
         <DialogFooter>
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <StudioButton type="button" variant="outline" size="sm" onClick={onClose}>
             Cerrar
-          </Button>
+          </StudioButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

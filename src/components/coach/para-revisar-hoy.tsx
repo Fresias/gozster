@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow } from "@/components/ui/list-row";
@@ -20,6 +19,7 @@ import {
 } from "@/components/coach/critical-alerts-data";
 import { useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { ChevronRight } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import { diasCalendarioAr, tiempoRelativoAr } from "@/lib/fechas-ar";
 
 export interface ItemRevisarMolestia {
@@ -313,9 +313,9 @@ export function ParaRevisarHoy({
 
       {tieneMasDeCinco && (
         <div className="s-card__pie p-3 px-4 justify-center text-center border-t border-border">
-          <Button type="button" variant="link" size="sm" onClick={onVerTodasPendientes}>
+          <StudioButton type="button" variant="link" size="sm" onClick={onVerTodasPendientes}>
             Ver las {totalPendientes} pendientes
-          </Button>
+          </StudioButton>
         </div>
       )}
     </Card>

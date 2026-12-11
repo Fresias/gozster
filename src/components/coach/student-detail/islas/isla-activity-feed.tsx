@@ -1,7 +1,5 @@
 import * as React from "react";
 import { IslaCardShell } from "./isla-card-shell";
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   AlertTriangle,
@@ -11,6 +9,7 @@ import {
   Dumbbell,
   MessageSquare,
 } from "@/components/ui/icons";
+import { StudioButton, StudioIconButton } from "@/components/coach/glass";
 
 export interface ActivityFeedItem {
   id: string;
@@ -208,7 +207,7 @@ export function IslaActivityFeed({
         data-testid="activity-feed-rail"
         className="s-card w-14 shrink-0 flex flex-col items-center gap-3 border border-border p-2 py-4"
       >
-        <IconButton
+        <StudioIconButton
           variant="outline"
           size="sm"
           onClick={onToggleRail}
@@ -217,7 +216,7 @@ export function IslaActivityFeed({
           title="Expandir feed de actividad"
         >
           <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
-        </IconButton>
+        </StudioIconButton>
 
         <div className="my-1 h-px w-8 bg-border" />
 
@@ -303,7 +302,7 @@ export function IslaActivityFeed({
         )}
 
         {/* Repliegue a riel de 56 px */}
-        <Button
+        <StudioButton
           variant="link"
           size="sm"
           onClick={onToggleRail}
@@ -311,7 +310,7 @@ export function IslaActivityFeed({
           aria-label="Colapsar Feed"
         >
           Plegar al costado
-        </Button>
+        </StudioButton>
 
         {/* Historial de pagos embebido para preservar compatibilidad */}
         {historialPagosNode}

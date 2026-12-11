@@ -54,7 +54,7 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
 
     it("cumple el objetivo ergonómico táctil (>= 44px en opciones, >= 48px en submit)", () => {
       // Studio v3 (S2): los altos táctiles los dan los componentes del catálogo, sin literales por instancia
-      expect(content).toMatch(/<Button\s+type="submit"[\s\S]*?data-testid="invite-student-submit"/);
+      expect(content).toMatch(/<StudioButton\s+type="submit"[\s\S]*?data-testid="invite-student-submit"/);
       expect(content).toContain("<OptionCard");
       expect(content).toContain("<ChipButton");
     });

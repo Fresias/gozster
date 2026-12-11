@@ -8,6 +8,7 @@ import { ChipButton } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BarChart3, Flame, Trophy, TrendingUp, WhatsApp } from "@/components/ui/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { StudioButton } from "@/components/coach/glass";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import type { LabelActividadItem } from "@/lib/alumno-actividades";
 
@@ -127,14 +128,14 @@ export function ProgressiveOverloadFeed({
           }
           action={
             filter !== "ALL" ? (
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setFilter("ALL")}
               >
                 Restablecer filtros
-              </Button>
+              </StudioButton>
             ) : undefined
           }
         />

@@ -2,8 +2,8 @@ import * as React from "react";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StudioButton } from "@/components/coach/glass";
 
 export interface IslaTimelineRibbonProps {
   historialCargas?: HistoricalLoadEntry[];
@@ -174,14 +174,14 @@ export function IslaTimelineRibbon({
                 }`
               : "Sin sesiones previas registradas"}
           </span>
-          <Button
+          <StudioButton
             variant="link"
             size="sm"
             onClick={onToggleCollapse}
             data-testid="ribbon-collapse-btn"
           >
             Expandir sesiones
-          </Button>
+          </StudioButton>
         </div>
       }
     >

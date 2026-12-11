@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AlertTriangle } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 
 export interface StudioErrorProps {
@@ -43,13 +43,13 @@ export default function StudioError({ error, reset }: StudioErrorProps) {
           Ocurrió un error al cargar el contenido de Coach Studio. Podés volver a intentarlo ahora.
         </p>
 
-        <Button
+        <StudioButton
           type="button"
           onClick={() => reset()}
           data-testid="studio-error-retry-btn"
         >
           Reintentar
-        </Button>
+        </StudioButton>
       </Card>
     </main>
   );

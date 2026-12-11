@@ -26,6 +26,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { StudioButton } from "@/components/coach/glass";
 import { claveDia, horaLocal } from "@/lib/clases";
 import { cn } from "@/lib/utils";
 import { useClasesStore } from "@/store/use-clases-store";
@@ -488,7 +489,7 @@ export function RankingFuncional({
                 >
                   No se pudo actualizar el ranking
                 </StatusBadge>
-                <Button
+                <StudioButton
                   type="button"
                   size="sm"
                   variant="outline"
@@ -499,7 +500,7 @@ export function RankingFuncional({
                   }}
                 >
                   Reintentar
-                </Button>
+                </StudioButton>
               </>
             )}
           </div>
@@ -511,9 +512,9 @@ export function RankingFuncional({
         <Alert variant="success" role="status" icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}>
           <div className="flex flex-1 items-center justify-between gap-3">
             <span className="s-t-body">{aviso}</span>
-            <Button variant="link" size="sm" onClick={limpiarAviso}>
+            <StudioButton variant="link" size="sm" onClick={limpiarAviso}>
               Descartar
-            </Button>
+            </StudioButton>
           </div>
         </Alert>
       )}
@@ -521,9 +522,9 @@ export function RankingFuncional({
         <Alert variant="destructive" icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}>
           <div className="flex flex-1 items-center justify-between gap-3">
             <span className="s-t-body">{error}</span>
-            <Button variant="link" size="sm" onClick={limpiarAviso}>
+            <StudioButton variant="link" size="sm" onClick={limpiarAviso}>
               Descartar
-            </Button>
+            </StudioButton>
           </div>
         </Alert>
       )}
@@ -599,7 +600,7 @@ export function RankingFuncional({
                   </option>
                 ))}
               </Select>
-              <Button
+              <StudioButton
                 variant="outline"
                 disabled={!alumnoAnotarId}
                 loading={agregandoAlumno}
@@ -607,12 +608,12 @@ export function RankingFuncional({
                 data-testid="add-student-btn"
               >
                 {agregandoAlumno ? "Sumando…" : "Sumar"}
-              </Button>
+              </StudioButton>
             </div>
           ) : (
-            <Button variant="outline" block disabled data-testid="add-student-btn">
+            <StudioButton variant="outline" block disabled data-testid="add-student-btn">
               Sumar alumno
-            </Button>
+            </StudioButton>
           )}
         </div>
       </div>

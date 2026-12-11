@@ -13,6 +13,7 @@
   --s-surface-2: #F4F4F5;     /* = --a-surface-2 · hundida */
   --s-surface-dialog: #FFFFFF;
   --s-surface-menu: #FFFFFF;
+  --s-lens: #FFFFFF;          /* vidrio: lente de la pestaña elegida (GlassTabs) */
   --s-velo: rgba(9, 9, 11, 0.32);
 
   /* ── Texto ── */
@@ -219,6 +220,7 @@
   --s-surface-2: #27272A;
   --s-surface-dialog: #1F1F23;   /* = --a-surface-l2 */
   --s-surface-menu: #232327;     /* = --a-surface-l3 */
+  --s-lens: #3F3F46;
   --s-velo: rgba(0, 0, 0, 0.6);
   --s-fg: #FAFAFA;
   --s-fg-2: #D4D4D8;

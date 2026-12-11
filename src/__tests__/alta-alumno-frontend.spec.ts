@@ -52,7 +52,7 @@ describe("GOZS-35: Alta de alumno directa (invite-student-modal.tsx)", () => {
 
   it("el botón de dar de alta cumple el objetivo táctil (>= 48px)", () => {
     // Studio v3 (S2): el alto táctil (48 px con dedo) lo da el `Button` del catálogo, sin literal por instancia
-    expect(content).toMatch(/<Button\s+type="submit"[\s\S]*?data-testid="invite-student-submit"/);
+    expect(content).toMatch(/<StudioButton\s+type="submit"[\s\S]*?data-testid="invite-student-submit"/);
   });
 });
 
