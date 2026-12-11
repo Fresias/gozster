@@ -17,10 +17,10 @@ describe("GOZS-425: etiquetado canónico", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await exec(fs.readFileSync(path.join(SUPABASE_DIR, "seed_gozs.sql"), "utf-8"));
-    // Simula entorno legado: sin etiquetas, un valor legado y coach con nombre anterior. Los ejercicios
-    // de las plantillas genéricas (GOZS-1381) llegan después, ya con etiquetas canónicas.
+    // Simula entorno legado (codigo IS NULL): sin etiquetas, un valor legado y coach con nombre anterior.
+    // Los ejercicios de la Biblioteca Maestra v1.2 (GOZS-1391) ya llegan con grupo_muscular_macro.
     await db.exec(`UPDATE public.ejercicios SET musculos_principales = '{}'
-        WHERE nombre NOT IN ('Prensa de Piernas', 'Jalón al Pecho', 'Press de Pecho en Máquina', 'Remo en Máquina', 'Plancha');
+        WHERE codigo IS NULL;
       UPDATE public.ejercicios SET musculos_principales = '{Biceps}' WHERE nombre = 'Curl 45°';
       INSERT INTO public.ejercicios (nombre, musculos_principales) VALUES ('Extra legado', '{Cuadriceps,Isquio}');
       UPDATE public.perfiles SET nombre_completo='Profesor Titular X', email='x@gozster.local' WHERE id='${COACH}';
@@ -31,9 +31,9 @@ describe("GOZS-425: etiquetado canónico", () => {
     const mig = fs.readFileSync(path.join(SUPABASE_DIR, "migrations", MIG), "utf-8");
     await exec(mig);
     await exec(mig);
-    const vacios = await db.query<{ n: number }>(`SELECT count(*)::int n FROM public.ejercicios WHERE musculos_principales = '{}'`);
+    const vacios = await db.query<{ n: number }>(`SELECT count(*)::int n FROM public.ejercicios WHERE codigo IS NULL AND musculos_principales = '{}'`);
     expect(vacios.rows[0]!.n).toBe(0);
-    const vals = await db.query<{ v: string }>(`SELECT DISTINCT unnest(musculos_principales) v FROM public.ejercicios`);
+    const vals = await db.query<{ v: string }>(`SELECT DISTINCT unnest(musculos_principales) v FROM public.ejercicios WHERE codigo IS NULL`);
     expect(vals.rows.map((r) => r.v).every((v) => CANON.includes(v))).toBe(true);
     const legado = await db.query<{ m: string[] }>(`SELECT musculos_principales m FROM public.ejercicios WHERE nombre='Extra legado'`);
     expect(legado.rows[0]!.m).toEqual(["Piernas"]);

@@ -1,6 +1,40 @@
 // Stub de Supabase para E2E: Auth, PostgREST (tablas, filtros, joins y RPCs), Storage y registro de llamadas.
 import crypto from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __stubDir = path.dirname(fileURLToPath(import.meta.url));
+const V12_JSON_PATH = path.resolve(
+  __stubDir,
+  "../../supabase/seed_data/Enciclopedia_Ejercicios_GOZS_BASE_MAESTRA_v1.2_saneada_v2.json",
+);
+
+let defaultSustitutosMolestia = [];
+let defaultAvisosBloque = [];
+try {
+  const v12 = JSON.parse(fs.readFileSync(V12_JSON_PATH, "utf8"));
+  const parseB = (raw) => {
+    const m = String(raw).match(/^(\d+)\s*-\s*(.+)$/);
+    return m ? { bloque_num: Number(m[1]), bloque: m[2].trim() } : { bloque_num: 1, bloque: String(raw) };
+  };
+  defaultSustitutosMolestia = (v12.sustitutos_por_molestia || []).map((s, idx) => ({
+    id: `00000000-0000-4000-9000-${String(idx + 1).padStart(12, "0")}`,
+    ...parseB(s.bloque),
+    zona_molestia: s.zona_molestia,
+    opciones_codigos: (s.opciones || [])
+      .map((o) => String(o).match(/^([A-Z]{2}\d{2,3})\s*-/)?.[1])
+      .filter(Boolean),
+  }));
+  defaultAvisosBloque = (v12.avisos_por_bloque || []).map((a, idx) => ({
+    id: `00000000-0000-4000-9100-${String(idx + 1).padStart(12, "0")}`,
+    ...parseB(a.bloque),
+    aviso: a.aviso,
+  }));
+} catch {
+  // Si el archivo no existe en un entorno parcial, se devuelven listas vacías.
+}
 
 const PORT = Number(process.env.STUB_PORT || 54321);
 const USER = {
@@ -1201,6 +1235,8 @@ http
         if (tabla === "v_dolor_activo") sourceRows = deriveDolorActivo(activeUser);
         else if (tabla === "v_estado_alumno") sourceRows = deriveEstadoAlumno();
         else if (tabla === "v_prs") sourceRows = derivePrs();
+        else if (tabla === "ejercicios_sustitutos_molestia") sourceRows = defaultSustitutosMolestia;
+        else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
       }
       if (Array.isArray(sourceRows)) {
         const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader);
