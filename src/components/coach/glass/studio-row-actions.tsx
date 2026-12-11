@@ -1,0 +1,152 @@
+"use client";
+
+import * as React from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/ui/icon-button";
+import { MoreHorizontal } from "@/components/ui/icons";
+import { cn } from "@/lib/utils";
+import { useModuloVidrio } from "./contexto";
+import { AMBITO_VIDRIO } from "./interruptor";
+import type { StudioRowActionsProps } from "./tipos";
+
+/** Fila que contiene a las acciones: la que se señala o enfoca para montarlas. */
+const SELECTOR_FILA = "tr, li, [data-fila]";
+
+function AccionesClasicas({
+  "aria-label": ariaLabel,
+  acciones,
+  menu,
+  etiquetaMenu = "Más acciones",
+  className,
+  "data-testid": dataTestId,
+}: StudioRowActionsProps) {
+  const destructivas = menu?.filter((m) => m.destructiva) ?? [];
+  const comunes = menu?.filter((m) => !m.destructiva) ?? [];
+  return (
+    <div role="group" aria-label={ariaLabel} data-testid={dataTestId} className={cn("s-acciones-fila", className)}>
+      {acciones.map((a) => (
+        <IconButton
+          key={a.id}
+          size="sm"
+          aria-label={a.etiqueta}
+          title={a.etiqueta}
+          data-testid={a["data-testid"]}
+          onClick={a.onSelect}
+        >
+          {a.icono}
+        </IconButton>
+      ))}
+      {menu && menu.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={etiquetaMenu} className="s-icon-btn s-icon-btn--sm">
+            <MoreHorizontal className="s-ic s-ic-16" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {comunes.map((m) => (
+              <DropdownMenuItem key={m.id} data-testid={m["data-testid"]} onClick={m.onSelect}>
+                {m.icono}
+                {m.etiqueta}
+              </DropdownMenuItem>
+            ))}
+            {comunes.length > 0 && destructivas.length > 0 ? <DropdownMenuSeparator /> : null}
+            {destructivas.map((m) => (
+              <DropdownMenuItem key={m.id} variant="destructive" data-testid={m["data-testid"]} onClick={m.onSelect}>
+                {m.icono}
+                {m.etiqueta}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Acciones de una fila (Resolver / Posponer / ⋯).
+ *
+ * Con el vidrio apagado son botones de ícono y un `DropdownMenu`. Con el vidrio prendido es un
+ * `GlassButtonGroup`, pero no se monta uno por fila (regla de rendimiento): se monta en la fila que
+ * se señala o que recibe el foco, y en la que pide `siempre`. Mientras no está montado queda un
+ * botón de tres puntos en su lugar: con Tab se llega a él, y al enfocarlo aparece el grupo con el
+ * foco en su primera acción, así que el teclado alcanza todas las filas.
+ */
+export function StudioRowActions(props: StudioRowActionsProps) {
+  const vidrio = useModuloVidrio();
+  const { siempre = false, className, "data-testid": dataTestId, ...resto } = props;
+  const caja = React.useRef<HTMLDivElement>(null);
+  const [activa, setActiva] = React.useState(false);
+  const [menuAbierto, setMenuAbierto] = React.useState(false);
+  const enfocarAlMontar = React.useRef(false);
+  const menuAbiertoRef = React.useRef(false);
+  menuAbiertoRef.current = menuAbierto;
+
+  React.useEffect(() => {
+    if (!vidrio || siempre) return;
+    const nodo = caja.current;
+    const fila = nodo?.closest<HTMLElement>(SELECTOR_FILA) ?? nodo?.parentElement;
+    if (!nodo || !fila) return;
+    let cuadro = 0;
+    const revisar = () => {
+      cancelAnimationFrame(cuadro);
+      // Un cuadro después: el foco ya está donde va a quedar.
+      cuadro = requestAnimationFrame(() => {
+        if (menuAbiertoRef.current || fila.matches(":hover") || fila.contains(document.activeElement)) return;
+        setActiva(false);
+      });
+    };
+    const entrar = () => setActiva(true);
+    const enfocar = (e: FocusEvent) => {
+      if (nodo.contains(e.target as Node)) enfocarAlMontar.current = true;
+      setActiva(true);
+    };
+    fila.addEventListener("pointerenter", entrar);
+    fila.addEventListener("pointerleave", revisar);
+    fila.addEventListener("focusin", enfocar);
+    fila.addEventListener("focusout", revisar);
+    return () => {
+      cancelAnimationFrame(cuadro);
+      fila.removeEventListener("pointerenter", entrar);
+      fila.removeEventListener("pointerleave", revisar);
+      fila.removeEventListener("focusin", enfocar);
+      fila.removeEventListener("focusout", revisar);
+    };
+  }, [vidrio, siempre]);
+
+  const montado = siempre || activa || menuAbierto;
+
+  // El foco estaba en el botón de reemplazo, que acaba de irse: pasa a la primera acción del grupo.
+  React.useLayoutEffect(() => {
+    if (!montado || !enfocarAlMontar.current) return;
+    enfocarAlMontar.current = false;
+    caja.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+  }, [montado]);
+
+  if (!vidrio) return <AccionesClasicas {...props} />;
+
+  const cantidad = resto.acciones.length + (resto.menu && resto.menu.length > 0 ? 1 : 0);
+  return (
+    <div
+      ref={caja}
+      data-testid={dataTestId}
+      data-montado={montado || undefined}
+      className={cn(AMBITO_VIDRIO, "s-vidrio-caja s-vidrio-acciones", className)}
+      // Reserva el ancho del grupo en reposo para que la fila no salte al montarlo.
+      style={{ "--s-vidrio-n": cantidad } as React.CSSProperties}
+    >
+      {montado ? (
+        <vidrio.AccionesFilaVidrio {...resto} onMenuAbierto={setMenuAbierto} />
+      ) : (
+        <IconButton size="sm" aria-label={resto["aria-label"]}>
+          <MoreHorizontal className="s-ic s-ic-16" />
+        </IconButton>
+      )}
+    </div>
+  );
+}

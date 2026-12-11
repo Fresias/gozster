@@ -1,0 +1,47 @@
+/* Studio v3 · 14 · Vidrio (Liquid Glass)
+   Ámbito: .theme-studio[data-v3]. Fuera del ámbito no hay reglas.
+   Solo lo que rodea al vidrio: cajas, reservas de espacio y el interior del indicador. El vidrio en sí
+   lo dibuja la librería (src/components/liquid-glass) con su propia hoja de Tailwind v4, acotada a
+   `.s-vidrio` (src/components/coach/glass/vidrio/hoja.ts). La única animación es el anillo de «guardando»,
+   el mismo de .s-btn (08): con «reducir movimiento» queda fijo por la regla general de la hoja 09. */
+
+/* Caja de un control de vidrio: da un elemento con tamaño al que apuntar (data-testid, ancho, posición).
+   Va entera en :where() (sin especificidad): el ancho que pide quien usa el control (w-*, max-w-*) gana siempre. */
+:where(.theme-studio[data-v3] .s-vidrio-caja) { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; vertical-align: middle; }
+
+/* El selector ocupa el ancho que le da quien lo usa, como el <select> de siempre. */
+:where(.theme-studio[data-v3] .s-vidrio-caja--llena) { display: flex; width: 100%; }
+
+/* Guardando: <button class="s-vidrio-boton" aria-busy="true" disabled>. No se apaga y muestra el anillo (M12). */
+.theme-studio[data-v3] .s-vidrio-boton[aria-busy="true"] { opacity: 1; cursor: progress; }
+.theme-studio[data-v3] .s-vidrio-boton[aria-busy="true"] .s-ic { display: none; }
+.theme-studio[data-v3] .s-vidrio-gira {
+  flex: none; inline-size: 16px; block-size: 16px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: s-gira var(--s-d-gira) linear infinite;
+}
+
+/* Los avisos se ubican solos (fijos, abajo a la derecha): su caja no ocupa lugar. */
+.theme-studio[data-v3] .s-vidrio-avisos { display: contents; }
+
+/* Acciones de fila: reserva el ancho del grupo en reposo (32 px por acción) para que la fila no salte. */
+.theme-studio[data-v3] .s-vidrio-acciones { justify-content: flex-end; min-width: calc(var(--s-vidrio-n, 1) * 32px + 6px); min-height: var(--s-h-sm); }
+.theme-studio[data-v3] .s-acciones-fila { display: inline-flex; align-items: center; gap: 2px; }
+
+/* Cuenta dentro de una pestaña: «Todos 7». */
+.theme-studio[data-v3] .s-vidrio-cuenta { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-variant-numeric: tabular-nums; opacity: 0.6; }
+
+/* ── Indicador (StudioKpi) ── el color del texto lo hereda de la tarjeta: superficie o tinta. */
+.theme-studio[data-v3] .s-vidrio-kpi { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-align: left; }
+.theme-studio[data-v3] .s-vidrio-kpi__cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.theme-studio[data-v3] .s-vidrio-kpi__rotulo { font-size: 0.875rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-vidrio-kpi__periodo { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-vidrio-kpi__pie { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-2); }
+.theme-studio[data-v3] .s-vidrio-kpi .s-vidrio-kpi__cifra { color: inherit; }
+.theme-studio[data-v3] .s-vidrio-kpi--compacto .s-vidrio-kpi__cifra { font-size: 1.25rem; line-height: 1.5rem; }
+.theme-studio[data-v3] .s-vidrio-kpi--peligro .s-vidrio-kpi__cifra { color: var(--s-error-fg); }
+/* De tinta: todo el texto toma el color de la tarjeta (--s-on-primary) y la jerarquía va por opacidad. */
+.theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__rotulo,
+.theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__pie { color: inherit; opacity: 0.8; }
+.theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__periodo { color: inherit; opacity: 0.7; }
+.theme-studio[data-v3] .s-vidrio-kpi--tinta .s-vidrio-kpi__cifra { color: inherit; }

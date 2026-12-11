@@ -199,6 +199,9 @@ describe("Athlete v7 · FE-01 Base visual (fuentes, tokens, tipografía y elevac
     expect(Object.keys(pkgJson.dependencies ?? {}).sort()).toEqual([
       "@supabase/ssr",
       "@supabase/supabase-js",
+      // Motor del vidrio de Studio (Liquid Glass), fijadas a una versión exacta: src/__tests__/studio-glass-base.spec.ts
+      "@ui-sdk/core",
+      "@ui-sdk/react",
       "next",
       "react",
       "react-dom",

@@ -530,6 +530,9 @@ describe("QA Verification Suite — Fase 4: Reporte de Molestias, Red Flags y Su
       const allowedDeps = [
         "@supabase/ssr",
         "@supabase/supabase-js",
+        // Motor del vidrio de Studio (Liquid Glass), fijadas a una versión exacta: src/__tests__/studio-glass-base.spec.ts
+        "@ui-sdk/core",
+        "@ui-sdk/react",
         "next",
         "react",
         "react-dom",

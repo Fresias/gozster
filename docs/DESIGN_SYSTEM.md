@@ -3,7 +3,7 @@
 
 > **Destinatario Técnico:** `@frontend-eng`  
 > **Aprobado por:** `@UI/UX & Art Director`  
-> **Filosofía de Entrega:** Metodología Karpathy (quirúrgica, archivo por archivo) y Regla Ponytail (cero dependencias externas adicionales)  
+> **Filosofía de Entrega:** Metodología Karpathy (quirúrgica, archivo por archivo) y Regla Ponytail (cero dependencias externas adicionales; única excepción aprobada: `@ui-sdk/core` y `@ui-sdk/react`, el motor del vidrio de Coach Studio, fijadas a una versión exacta)  
 > **Stack Base:** Next.js 15 (App Router), Tailwind CSS v3.4+, Shadcn UI / Radix Primitives, TypeScript
 
 ---
