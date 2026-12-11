@@ -17,7 +17,7 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
 
   it("el click despliega la tabla y aplica el filtro", () => {
     expect(view).toMatch(/setIsAlumnosExpanded\(true\);\s*setSinEntrenarFilter\(true\);/);
-    expect(view).toContain("!sinEntrenarFilter || (kpis.sin_entrenar_7d_ids ?? []).includes(a.id)");
+    expect(view).toContain("!sinEntrenarFilter || (kpis?.sin_entrenar_7d_ids ?? []).includes(a.id)");
     expect(view).toContain("sin_entrenar_7d_ids");
     expect(view).toContain("Sin entrenar +7 días");
   });
