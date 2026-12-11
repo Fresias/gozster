@@ -1,0 +1,96 @@
+nombre_viejo,codigo_nuevo,nombre_nuevo,estado,origen,rutinas_dev,series_dev,nota
+90/90,MO31,Transiciones de cadera 90/90 sentado (con apoyo de manos),OK,catalogo_anterior,9,16,"Confirmado Opción A por Gabriel. Movilidad de cadera 90/90: ¿transiciones con manos (MO31), sin manos (MO32) o elevaciones activas (MO33)?"
+Abdominales acordeón,CR56,Tuck-up / V-up (bisagra abdominal en V),OK,catalogo_anterior,1,0,Confirmado Opción A por Gabriel. No hay 'acordeón' sentado; lo más cercano es Tuck-up / V-up
+Abdominales Acostado con Disco,CR55,Crunch declinado con carga (disco o mancuerna),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. El nuevo es crunch DECLINADO con carga; el viejo es en el suelo
+Abducción de cadera Acostado con Tobillera,AI43,Abducción de cadera acostado de costado (side-lying leg lift),OK,catalogo_anterior,0,0,"Tobillera = carga, va en notas"
+Aduccion en maquina,AI33,Aducción de cadera en máquina sentado,OK,catalogo_anterior,0,0,
+Almeja isometrica con banda,AI42,Almeja acostado de costado (clamshell con minibanda),OK,catalogo_anterior,2,0,El nuevo es dinámico; isometría va en notas/tempo
+Angelitos acostado,MO18,Ángel en pared (wall angels),OK,catalogo_anterior,0,0,"Confirmado Opción A por Gabriel. El nuevo es en pared, el viejo acostado en el suelo"
+Apertura de hombros c/ banda,HO12,Band pull-apart (apertura horizontal con banda),OK,catalogo_anterior,5,33,Band pull-apart
+APERTURA EN MAQUINA,EH64,Apertura en máquina (pec deck),OK,catalogo_anterior,0,0,
+Aperturas Planas con Mancuernas,EH60,Apertura con mancuernas,OK,catalogo_anterior,0,0,
+Camilla de Isquios,BC64,Curl femoral acostado en máquina,OK,catalogo_anterior,2,0,Curl femoral acostado en máquina
+Caminata Lateral en Sentadilla,AI44,Caminata lateral con minibanda (lateral band walk),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. El nuevo usa minibanda; el viejo es sin banda
+Cruce de polea bajo,EH61,Apertura en polea (cruce),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. El nuevo es cruce genérico; el viejo va de abajo hacia arriba
+Curl 45°,BI04,Curl en banco inclinado con mancuernas,OK,catalogo_anterior,4,6,Curl en banco inclinado con mancuernas
+Curl Concentrado,BI05,Curl concentrado sentado,OK,catalogo_anterior,3,33,
+Curl de muñeca con barra,BI27,Curl de muñeca con barra o mancuernas (wrist curl),OK,catalogo_anterior,0,0,Agregado en v1.2
+Curl de muñeca inverso,BI28,Curl de muñeca inverso con barra o mancuernas (reverse wrist curl),OK,catalogo_anterior,5,31,Agregado en v1.2
+Despliegue c/ rueda abdominal,CR20,Rollout con rueda abdominal de rodillas (completo),OK,catalogo_anterior,0,0,Rollout de rodillas (completo)
+Dominada al Pecho Supina,TV07,Dominada supina (chin-up),OK,catalogo_anterior,2,4,Dominada supina (chin-up)
+Dominada isométrica,TV23,Dominada isométrica arriba (mentón sobre la barra),OK,catalogo_anterior,0,0,"Confirmado Opción A por Gabriel. ¿Arriba (TV23), a 90° (TV24) o abajo (TV25)?"
+Dorsiflexion y movilidad de cadera,MO09,Estiramiento más grande del mundo (world's greatest stretch),OK,catalogo_anterior,2,0,Confirmado por entrenador: MO09 cubre tobillo + cadera
+Estocadas Frontales con Barra,RD73,Estocada caminando,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. Estocada caminando; el nuevo no especifica barra
+Estocadas Isometricas,RD144,Estocada isométrica (split squat hold),OK,catalogo_anterior,0,0,
+Extension de rodilla,RD51,Extensión de cuádriceps en máquina,OK,catalogo_anterior,2,0,Confirmado Opción A por Gabriel. El comentario del viejo dice 'activación de cadena posterior' (contradice el nombre). ¿Es extensión de cuádriceps en máquina?
+Extension de triceps barra V,TR03,Extensión de tríceps en polea alta con barra recta o V,OK,catalogo_anterior,4,6,
+Extension de Triceps Supino a un Brazo en Polea,TR06,Extensión de tríceps en polea alta agarre supino,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. TR06 es agarre supino a dos manos; TR04 es a una mano agarre normal
+Extensiones de Espalda a 45°,BC81,Hiperextensión a 45° (peso corporal),OK,catalogo_anterior,0,0,Hiperextensión a 45°
+Facepull parado con soga,HO13,Face pull en polea alta con cuerda,OK,catalogo_anterior,0,0,Mismo video. Nota: la biblioteca nueva tiene face pull duplicado (TH22 y HO13 comparten video)
+Flexiones de brazos,EH04,Flexión desde rodillas,OK,catalogo_anterior,2,9,Confirmado Opción A por Gabriel. El nombre es genérico pero la descripción dice rodillas apoyadas: ¿desde rodillas (EH04) o estricta (EH05)?
+Flexiones de Brazos Cerradas,EH07,Flexión cerrada (manos juntas),OK,catalogo_anterior,0,0,
+Flexiones de Brazos con Discos,EH24,Flexión sobre parallettes o mancuernas fijas,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. ¿Manos sobre discos (EH24 parallettes) o disco en la espalda (EH09 lastrada)?
+Fondos con pausa,EH78,Fondo con pausa abajo,OK,catalogo_anterior,0,0,
+Fondos estrictos con carga,EH74,Fondo lastrado,OK,catalogo_anterior,0,0,Fondo lastrado
+Fondos Paralelas Asistido con Maquina,EH72,Fondo en paralelas asistido en máquina,OK,catalogo_anterior,0,0,
+Hip thrust en maquina,BC47,Hip thrust en máquina,OK,catalogo_anterior,0,0,
+Jalón al pecho agarre neutro,TV14,Jalón al pecho agarre neutro,OK,catalogo_anterior,3,31,
+Mariposa para Hombros Posteriores,HO17,Apertura posterior en máquina (reverse pec deck),OK,catalogo_anterior,3,24,Reverse pec deck
+Movilidad de tobillo en sentadilla,MO44,Sentadilla profunda sostenida con contrapeso (prying goblet hold),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. Sentadilla profunda sostenida; alternativa MO60 knee-to-wall
+Patada de gluteo diagonal,BC91,Patada de glúteo en polea,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. Enfocado en glúteo medio; alternativa AI51 abducción en polea con cruce
+Patada de gluteo lateral en polea,AI50,Abducción de cadera de pie en polea baja,OK,catalogo_anterior,0,0,Mismo video
+Peso Muerto Rumano a una Pierna con Manc.,BC11,Peso muerto rumano a una pierna con mancuerna,OK,catalogo_anterior,4,9,"El viejo usa 2 mancuernas, el nuevo 1"
+Plancha 4 apoyos,CR26,Oso isométrico (bear crawl hold),OK,catalogo_anterior,0,0,"Confirmado Opción A por Gabriel. ¿Oso isométrico (rodillas elevadas, CR26) o plancha frontal (CR10)?"
+Plancha baja + plancha alta,CR81,Plancha comando (plancha baja a plancha alta),OK,catalogo_anterior,2,0,Agregado en v1.2
+Plancha Frontal desplazando Elemento,CR15,Plancha con arrastre de mancuerna o kettlebell (pull-through),OK,catalogo_anterior,2,3,Plancha con arrastre de mancuerna
+Plancha lateral c/ rotación,CR35,Plancha lateral con rotación controlada (thread the needle),OK,catalogo_anterior,0,0,
+Plancha Toco Hombro,CR14,Plancha alta con toque de hombro (shoulder tap),OK,catalogo_anterior,4,8,
+Prensa 45°,RD40,Prensa de piernas a 45°,OK,catalogo_anterior,0,0,
+Press Frances con Barra EZ en Banco Plano,TR16,Rompecráneos con barra Z (detrás de la cabeza),OK,catalogo_anterior,0,0,Rompecráneos con barra Z
+Press francés con mancuernas en banco plano,TR15,Rompecráneos en banco plano con mancuernas,OK,catalogo_anterior,0,0,Rompecráneos con mancuernas
+Press Inclinado con Mancuernas,EH43,Press inclinado con mancuernas,OK,catalogo_anterior,2,0,Mismo video
+Press militar c/ banda,EV09,Press de hombros con banda (de pie),OK,catalogo_anterior,0,0,
+Press militar en guia,EV08,Press de hombros en máquina,OK,catalogo_anterior,0,0,Confirmado por entrenador: EV08 (máquina) en lugar de barra libre
+Press militar parado con barra,EV03,Press militar con barra de pie,OK,catalogo_anterior,2,0,
+Press Plano con Barra,EH30,Press de banca plano con barra,OK,catalogo_anterior,2,0,
+"Press Plano con Barra + Pausa (1"",2"",3"")",EH32,Press de banca con pausa,OK,catalogo_anterior,0,0,
+Press plano con mancuernas,EH41,Press plano con mancuernas,OK,catalogo_anterior,0,0,
+Puente de Gluteo Asimetrico,BC42,Puente de glúteos a una pierna,OK,catalogo_anterior,2,0,Confirmado Opción A por Gabriel. El viejo usa una pierna semiestirada; BC42 es a una pierna
+Pullover en polea alta,TV19,Jalón con brazos rectos,OK,catalogo_anterior,0,0,Jalón con brazos rectos
+Remo al mentón c/ pesa rusa,HO09,Remo al mentón agarre ancho (barra o mancuernas),OK,catalogo_anterior,2,0,Confirmado Opción A por Gabriel. El nuevo es con barra o mancuernas
+Remo al Mentón+ Press de Hombro c/ Banda,,,ARCHIVAR,catalogo_anterior,0,0,Ejercicio combinado
+Remo con barra desde rack,TH17,Remo inclinado con barra (agarre prono),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. No hay 'desde rack'; ¿remo inclinado prono (TH17) o Pendlay (TH28)?
+Remo gorila,TH31,Remo gorila,OK,catalogo_anterior,2,12,
+Remo Inclinado Agarre Prono con Barra,TH17,Remo inclinado con barra (agarre prono),OK,catalogo_anterior,0,0,
+Remo sentado (uni/bi lateral),TH19,Remo sentado en polea (agarre neutro),OK,catalogo_anterior,3,30,Unilateral = TH09
+Remo unilateral con Giro de Torso,TH07,Remo a una mano apoyado en banco,OK,catalogo_anterior,2,3,Confirmado Opción A por Gabriel. El nuevo no tiene giro de torso
+Rotaciones de hombro con disco,,,ARCHIVAR,catalogo_anterior,0,0,Ningún equivalente con disco (¿halo?)
+Rotaciones Dorsales,MO06,Rotación torácica en cuadrupedia (thread the needle),OK,catalogo_anterior,0,0,Se fusiona con 'Rotaciones toracicas en Cuadripedia' (es el mismo ejercicio)
+Rotaciones torácicas arrodillado,MO08,Rotación torácica medio arrodillado contra pared (windmill),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. ¿Medio arrodillado (MO08) o sentado sobre talones (MO07)?
+Rotaciones toracicas en Cuadripedia,MO06,Rotación torácica en cuadrupedia (thread the needle),OK,catalogo_anterior,4,11,
+Russian Twist c/ Mancuerna,CR70,Giro ruso con carga (pies elevados),OK,catalogo_anterior,0,0,Giro ruso con carga
+Sentadilla + bisagra,MO73,Sentadilla a bisagra (squat-to-stand),OK,catalogo_anterior,2,8,Agregado en v1.2
+Sentadilla Aerea,RD03,Sentadilla con peso corporal,OK,catalogo_anterior,0,0,Sentadilla con peso corporal
+Sentadilla bulgara 45° con mancuernas,RD62,Sentadilla búlgara con mancuernas,OK,catalogo_anterior,2,3,
+Sentadilla bulgara 90° con barra,RD63,Sentadilla búlgara con barra,OK,catalogo_anterior,0,0,
+Sentadilla Bulgara con Peso Corporal,RD61,Sentadilla búlgara (peso corporal),OK,catalogo_anterior,0,0,
+Sentadilla con Barra,RD20,Sentadilla trasera con barra,OK,catalogo_anterior,2,4,Sentadilla trasera con barra
+Sentadilla Copa (Enfocada en Cuádriceps),RD10,Sentadilla goblet,OK,catalogo_anterior,2,12,Confirmado por entrenador: RD10 (Peso + reps) para conservar registro de carga de las 12 series
+Sentadilla en silla,RD01,Sentadilla a cajón o banco (sit-to-stand),OK,catalogo_anterior,0,0,Sentadilla a cajón o banco
+Sentadilla Frontal agarre cruzado,RD14,Sentadilla frontal con agarre cruzado,OK,catalogo_anterior,0,0,
+Sentadilla frontal con mochila,RD15,Sentadilla con disco al pecho,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. No hay con mochila; ¿con disco al pecho (RD15) o goblet (RD10)?
+Sentadilla isometrica,RD07,Sentadilla en pared (wall sit),OK,catalogo_anterior,2,3,Sentadilla en pared (wall sit)
+Sentadilla lateral,RD75,Estocada lateral,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. ¿Estocada lateral (RD75) o cosaca (AI41)?
+Sentadilla Paralela Barra Baja al Cajon,RD24,Sentadilla a cajón (box squat),OK,catalogo_anterior,0,0,Box squat; barra baja va en notas
+Sentadilla skater facilitada,RD61,Sentadilla búlgara (peso corporal),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel (regresión oficial RD61)
+Sentadilla sumo c/ barra,RD145,Sentadilla sumo con barra,OK,catalogo_anterior,0,0,Agregado en v1.2
+Sillon de Cuadriceps,RD51,Extensión de cuádriceps en máquina,OK,catalogo_anterior,2,0,Extensión de cuádriceps en máquina
+Sillon de cuadriceps unilateral,RD52,Extensión de cuádriceps unilateral,OK,catalogo_anterior,0,0,
+Skater con peso,RD105,Sentadilla skater (pie trasero hacia atrás),OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. ¿Sentadilla skater (RD105) o salto skater (RD127)? Choca con 'skater facilitada'
+Step Up Contralateral,RD91,Step-up con mancuernas,OK,catalogo_anterior,0,0,Confirmado Opción A por Gabriel. El nuevo usa mancuernas a los costados; el viejo carga contralateral
+Vuelos laterales con mancuernas,HO02,Elevación lateral con mancuernas de pie (plano escapular),OK,catalogo_anterior,0,0,
+Prensa de Piernas,RD40,Prensa de piernas a 45°,OK,plantillas_genericas_seed,0,0,Plantilla genérica (20261210130000_plantillas_genericas_seed.sql)
+Jalón al Pecho,TV13,Jalón al pecho agarre prono ancho,OK,plantillas_genericas_seed,0,0,Plantilla genérica (20261210130000_plantillas_genericas_seed.sql)
+Press de Pecho en Máquina,EH57,Press de pecho en máquina,OK,plantillas_genericas_seed,0,0,Plantilla genérica (20261210130000_plantillas_genericas_seed.sql)
+Remo en Máquina,TH15,Remo en máquina con apoyo pectoral,OK,plantillas_genericas_seed,0,0,Plantilla genérica (20261210130000_plantillas_genericas_seed.sql)
+Plancha,CR10,Plancha frontal sobre antebrazos,OK,plantillas_genericas_seed,0,0,Plantilla genérica (20261210130000_plantillas_genericas_seed.sql)
