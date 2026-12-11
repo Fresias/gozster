@@ -139,6 +139,10 @@ export interface StudioInputProps {
   disabled?: boolean;
   name?: string;
   type?: React.HTMLInputTypeAttribute;
+  /** Validación nativa del formulario (fecha, hora y número en los diálogos). */
+  required?: boolean;
+  min?: number | string;
+  max?: number | string;
   /** Ancho y posición del control. */
   className?: string;
   "data-testid"?: string;
