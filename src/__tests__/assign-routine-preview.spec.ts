@@ -80,11 +80,11 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
 
       const nombres = dia1?.ejercicios.map((e) => e.nombre);
       expect(nombres).toEqual([
-        "Prensa de Piernas",
-        "Jalón al Pecho",
-        "Press de Pecho en Máquina",
-        "Remo en Máquina",
-        "Plancha",
+        "Prensa de piernas a 45°",
+        "Jalón al pecho agarre prono ancho",
+        "Press de pecho en máquina",
+        "Remo en máquina con apoyo pectoral",
+        "Plancha frontal sobre antebrazos",
       ]);
 
       // Verificar series y repeticiones de aclimatación
@@ -194,11 +194,11 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
 
       // Previsualización y ejercicios
       expect(html).toContain('data-testid="preview-rutina-generica"');
-      expect(html).toContain("Prensa de Piernas");
-      expect(html).toContain("Jalón al Pecho");
-      expect(html).toContain("Press de Pecho en Máquina");
-      expect(html).toContain("Remo en Máquina");
-      expect(html).toContain("Plancha");
+      expect(html).toContain("Prensa de piernas a 45°");
+      expect(html).toContain("Jalón al pecho agarre prono ancho");
+      expect(html).toContain("Press de pecho en máquina");
+      expect(html).toContain("Remo en máquina con apoyo pectoral");
+      expect(html).toContain("Plancha frontal sobre antebrazos");
 
       // Botones de acción del paso 1
       expect(html).toContain('data-testid="btn-continuar-confirmacion"');

@@ -45,6 +45,7 @@ export interface LiveWorkoutSet {
 export interface LiveWorkoutExercise {
   id: string;
   ejercicio_id?: string; // ejercicios_en_rutina.ejercicio_id: ejercicio canónico del catálogo
+  codigo?: string | null; // GOZS-1391: código oficial de Biblioteca Maestra v1.2
   nombre: string;
   musculos_principales: string[];
   descanso_segundos: number;
@@ -54,6 +55,7 @@ export interface LiveWorkoutExercise {
   repeticiones_objetivo: string;
   series: LiveWorkoutSet[];
   url_video?: string | null;
+  url_video_2?: string | null; // GOZS-1391: segundo video demostrativo opcional (video_2)
   comentario?: string | null;
   notas?: string | null;
   tempo?: string;

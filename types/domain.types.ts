@@ -127,6 +127,30 @@ type RefinedTables = Omit<
     RawTables["ejercicios"],
     {
       usa_barra?: boolean;
+      codigo?: string | null;
+      archivado?: boolean;
+      bloque_num?: number | null;
+      bloque?: string | null;
+      patron_movimiento?: string | null;
+      familia?: string | null;
+      material?: string | null;
+      equipamiento_tags?: string[];
+      lateralidad?: string | null;
+      apoyo_agarre_posicion?: string | null;
+      nivel?: string | null;
+      tipo_contraccion?: string | null;
+      enfoque?: string | null;
+      alto_rendimiento?: boolean;
+      grupo_muscular_macro?: string[];
+      que_cambia?: string | null;
+      tipo_registro?: string | null;
+      genera_pr?: boolean;
+      cuidar_molestia?: string[];
+      alias_busqueda?: string[];
+      url_video_2?: string | null;
+      estado_video?: string | null;
+      regresiones_codigos?: string[];
+      progresiones_codigos?: string[];
     }
   >;
   planes_entrenamiento: RefineTable<
@@ -419,6 +443,10 @@ export type Enums<
 
 export type Perfil = Tables<"perfiles">;
 export type Ejercicio = Tables<"ejercicios">;
+export type EjercicioRelacion = Tables<"ejercicios_relaciones">;
+export type EjercicioEscaleraProgresion = Tables<"ejercicios_escaleras_progresion">;
+export type EjercicioSustitutoMolestia = Tables<"ejercicios_sustitutos_molestia">;
+export type EjercicioAvisoBloque = Tables<"ejercicios_avisos_bloque">;
 export type PlanEntrenamiento = Tables<"planes_entrenamiento">;
 export type DiaRutina = Tables<"dias_rutina">;
 export type EjercicioEnRutina = Tables<"ejercicios_en_rutina">;

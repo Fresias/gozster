@@ -1066,6 +1066,7 @@ export function RutinasLibrary({
             ejercicios={dataset.ejercicios}
             ejerciciosError={dataset.ejerciciosError}
             ejerciciosEnRutina={dataset.ejerciciosEnRutina}
+            currentUserId={dataset.currentUserId}
             isNuevoOpen={isNuevoEjercicioOpen}
             onOpenNuevoChange={setIsNuevoEjercicioOpen}
             onEjercicioCreated={(nuevo) => {

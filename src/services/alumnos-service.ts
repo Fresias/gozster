@@ -88,7 +88,82 @@ function aplanarArbolRutinas(diasAnidados: DiaConEjercicios[]): {
 }
 
 const EJERCICIOS_DATASET_COLUMNS =
-  "id, nombre, comentario, url_video, musculos_principales, musculos_secundarios, usa_barra";
+  "id, codigo, archivado, nombre, comentario, url_video, url_video_2, estado_video, creado_por, bloque_num, bloque, patron_movimiento, familia, material, equipamiento_tags, lateralidad, apoyo_agarre_posicion, nivel, tipo_contraccion, enfoque, alto_rendimiento, musculos_principales, musculos_secundarios, grupo_muscular_macro, que_cambia, tipo_registro, genera_pr, cuidar_molestia, alias_busqueda, regresiones_codigos, progresiones_codigos, usa_barra";
+
+const PAGE_SIZE_EJERCICIOS = 1000;
+
+/**
+ * Lee el catálogo completo de ejercicios respetando el límite de 1000 filas de PostgREST.
+ * En catálogos <= 999 filas hace exactamente 1 consulta; si alcanza 1000 y el cliente
+ * soporta `.range()`, pagina el resto sin romper mocks livianos en tests.
+ */
+async function fetchTodosLosEjercicios(
+  client: SupabaseClient<Database>,
+): Promise<{ data: Ejercicio[] | null; error: unknown }> {
+  const firstRes = await client
+    .from("ejercicios")
+    .select(EJERCICIOS_DATASET_COLUMNS)
+    .order("nombre", { ascending: true });
+
+  if (firstRes?.error || !Array.isArray(firstRes?.data)) {
+    return {
+      data: (firstRes?.data as Ejercicio[] | null) ?? null,
+      error: firstRes?.error ?? null,
+    };
+  }
+
+  const acumulado = [...(firstRes.data as Ejercicio[])];
+  if (acumulado.length < PAGE_SIZE_EJERCICIOS) {
+    return { data: acumulado, error: null };
+  }
+
+  let offset = acumulado.length;
+  while (true) {
+    const q = client
+      .from("ejercicios")
+      .select(EJERCICIOS_DATASET_COLUMNS)
+      .order("nombre", { ascending: true }) as any;
+    if (typeof q?.range !== "function") break;
+    const pageRes = await q.range(offset, offset + PAGE_SIZE_EJERCICIOS - 1);
+    if (pageRes?.error || !Array.isArray(pageRes?.data) || pageRes.data.length === 0) break;
+    acumulado.push(...(pageRes.data as Ejercicio[]));
+    if (pageRes.data.length < PAGE_SIZE_EJERCICIOS) break;
+    offset += pageRes.data.length;
+  }
+
+  return { data: acumulado, error: null };
+}
+
+/**
+ * Lee las reglas de sustitutos por molestia (58) y avisos por bloque (11) desde Supabase.
+ * Si la tabla aún no responde o está mockeada vacía, devuelve null para usar el catálogo v1.2 local.
+ */
+export async function fetchSustitutosYAvisosMolestia(
+  client: SupabaseClient<Database> = supabase,
+): Promise<{
+  reglas: Array<{ bloque_num: number; bloque: string; zona_molestia: string; opciones_codigos: string[] }>;
+  avisos: Array<{ bloque_num: number; bloque: string; aviso: string }>;
+} | null> {
+  try {
+    const [reglasRes, avisosRes] = await Promise.all([
+      client
+        .from("ejercicios_sustitutos_molestia")
+        .select("bloque_num, bloque, zona_molestia, opciones_codigos")
+        .order("bloque_num", { ascending: true }),
+      client
+        .from("ejercicios_avisos_bloque")
+        .select("bloque_num, bloque, aviso")
+        .order("bloque_num", { ascending: true }),
+    ]);
+    if (reglasRes?.error || avisosRes?.error) return null;
+    return {
+      reglas: Array.isArray(reglasRes?.data) ? (reglasRes.data as any[]) : [],
+      avisos: Array.isArray(avisosRes?.data) ? (avisosRes.data as any[]) : [],
+    };
+  } catch {
+    return null;
+  }
+}
 
 const ALUMNO_ACTIVIDADES_DATASET_COLUMNS =
   "id, alumno_id, actividad, veces_por_semana, pase_libre";
@@ -268,7 +343,7 @@ export async function fetchAlumnosYEjerciciosParaRanking(
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
     const [alumnosRes, ejerciciosRes] = await Promise.all([
       queryAlumnosPerfiles(client, currentUserId, currentUserRol),
-      client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS).order("nombre", { ascending: true }),
+      fetchTodosLosEjercicios(client),
     ]);
 
     const alumnosFallo = alumnosRes?.error as { code?: string; message?: string } | null | undefined;
@@ -398,7 +473,7 @@ export async function fetchLiveDatasetFromSupabase(
       staffRes,
     ] = await Promise.all([
       planesPromise,
-      client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS).order("nombre", { ascending: true }),
+      fetchTodosLosEjercicios(client),
       scopedByAlumnos("alumno_actividades", ALUMNO_ACTIVIDADES_DATASET_COLUMNS, "created_at", true),
       scopedByAlumnos("contrataciones", CONTRATACIONES_DATASET_COLUMNS, "created_at", false),
       client.from("planes_membresia").select(PLANES_MEMBRESIA_DATASET_COLUMNS).order("precio", { ascending: true }),

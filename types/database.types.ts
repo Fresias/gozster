@@ -363,14 +363,14 @@ isOneToOne: false
                   ]
                 },"ejercicios": {
                   Row: {
-                    "comentario": string | null,"creado_por": string | null,"created_at": string,"id": string,"musculos_principales": (string)[],"musculos_secundarios": (string)[],"nombre": string,"updated_at": string,"url_video": string | null,"usa_barra": boolean
+                    "alias_busqueda": (string)[],"alto_rendimiento": boolean,"apoyo_agarre_posicion": string | null,"archivado": boolean,"bloque": string | null,"bloque_num": number | null,"codigo": string | null,"comentario": string | null,"creado_por": string | null,"created_at": string,"cuidar_molestia": (string)[],"enfoque": string | null,"equipamiento_tags": (string)[],"estado_video": string | null,"familia": string | null,"genera_pr": boolean,"grupo_muscular_macro": (string)[],"id": string,"lateralidad": string | null,"material": string | null,"musculos_principales": (string)[],"musculos_secundarios": (string)[],"nivel": string | null,"nombre": string,"patron_movimiento": string | null,"progresiones_codigos": (string)[],"que_cambia": string | null,"regresiones_codigos": (string)[],"tipo_contraccion": string | null,"tipo_registro": string | null,"updated_at": string,"url_video": string | null,"url_video_2": string | null,"usa_barra": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"id"?: string,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nombre": string,"updated_at"?: string,"url_video"?: string | null,"usa_barra"?: boolean
+                    "alias_busqueda"?: (string)[],"alto_rendimiento"?: boolean,"apoyo_agarre_posicion"?: string | null,"archivado"?: boolean,"bloque"?: string | null,"bloque_num"?: number | null,"codigo"?: string | null,"comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"cuidar_molestia"?: (string)[],"enfoque"?: string | null,"equipamiento_tags"?: (string)[],"estado_video"?: string | null,"familia"?: string | null,"genera_pr"?: boolean,"grupo_muscular_macro"?: (string)[],"id"?: string,"lateralidad"?: string | null,"material"?: string | null,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nivel"?: string | null,"nombre": string,"patron_movimiento"?: string | null,"progresiones_codigos"?: (string)[],"que_cambia"?: string | null,"regresiones_codigos"?: (string)[],"tipo_contraccion"?: string | null,"tipo_registro"?: string | null,"updated_at"?: string,"url_video"?: string | null,"url_video_2"?: string | null,"usa_barra"?: boolean
                   }
                   Update: {
-                    "comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"id"?: string,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nombre"?: string,"updated_at"?: string,"url_video"?: string | null,"usa_barra"?: boolean
+                    "alias_busqueda"?: (string)[],"alto_rendimiento"?: boolean,"apoyo_agarre_posicion"?: string | null,"archivado"?: boolean,"bloque"?: string | null,"bloque_num"?: number | null,"codigo"?: string | null,"comentario"?: string | null,"creado_por"?: string | null,"created_at"?: string,"cuidar_molestia"?: (string)[],"enfoque"?: string | null,"equipamiento_tags"?: (string)[],"estado_video"?: string | null,"familia"?: string | null,"genera_pr"?: boolean,"grupo_muscular_macro"?: (string)[],"id"?: string,"lateralidad"?: string | null,"material"?: string | null,"musculos_principales"?: (string)[],"musculos_secundarios"?: (string)[],"nivel"?: string | null,"nombre": string,"patron_movimiento"?: string | null,"progresiones_codigos"?: (string)[],"que_cambia"?: string | null,"regresiones_codigos"?: (string)[],"tipo_contraccion"?: string | null,"tipo_registro"?: string | null,"updated_at"?: string,"url_video"?: string | null,"url_video_2"?: string | null,"usa_barra"?: boolean
                   }
                   Relationships: [
                     {
@@ -381,6 +381,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ejercicios_avisos_bloque": {
+                  Row: {
+                    "aviso": string,"bloque": string,"bloque_num": number,"created_at": string,"id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "aviso": string,"bloque": string,"bloque_num": number,"created_at"?: string,"id"?: string
+                  }
+                  Update: {
+                    "aviso"?: string,"bloque"?: string,"bloque_num"?: number,"created_at"?: string,"id"?: string
+                  }
+                  Relationships: []
                 },"ejercicios_en_rutina": {
                   Row: {
                     "created_at": string,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
@@ -407,6 +419,56 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ejercicios_escaleras_progresion": {
+                  Row: {
+                    "bloque": string,"bloque_num": number,"codigos": (string)[],"created_at": string,"id": string,"linea": string,"secuencia_texto": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bloque": string,"bloque_num": number,"codigos"?: (string)[],"created_at"?: string,"id"?: string,"linea": string,"secuencia_texto": string
+                  }
+                  Update: {
+                    "bloque"?: string,"bloque_num"?: number,"codigos"?: (string)[],"created_at"?: string,"id"?: string,"linea"?: string,"secuencia_texto": string
+                  }
+                  Relationships: []
+                },"ejercicios_relaciones": {
+                  Row: {
+                    "created_at": string,"ejercicio_id": string,"id": string,"orden": number,"relacionado_id": string,"tipo": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"ejercicio_id": string,"id"?: string,"orden"?: number,"relacionado_id": string,"tipo": string
+                  }
+                  Update: {
+                    "created_at"?: string,"ejercicio_id": string,"id"?: string,"orden"?: number,"relacionado_id"?: string,"tipo"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ejercicios_relaciones_ejercicio_id_fkey"
+      columns: ["ejercicio_id"]
+isOneToOne: false
+      referencedRelation: "ejercicios"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ejercicios_relaciones_relacionado_id_fkey"
+      columns: ["relacionado_id"]
+isOneToOne: false
+      referencedRelation: "ejercicios"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ejercicios_sustitutos_molestia": {
+                  Row: {
+                    "bloque": string,"bloque_num": number,"created_at": string,"id": string,"opciones_codigos": (string)[],"zona_molestia": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bloque": string,"bloque_num": number,"created_at"?: string,"id"?: string,"opciones_codigos"?: (string)[],"zona_molestia": string
+                  }
+                  Update: {
+                    "bloque"?: string,"bloque_num"?: number,"created_at"?: string,"id"?: string,"opciones_codigos"?: (string)[],"zona_molestia": string
+                  }
+                  Relationships: []
                 },"errores_app": {
                   Row: {
                     "contexto": string,"created_at": string,"detalle_tecnico": string | null,"id": string,"mensaje_humano": string,"payload_resumen": Json | null,"usuario_id": string

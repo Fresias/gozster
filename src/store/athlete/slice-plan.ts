@@ -305,6 +305,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
         return {
           id: er.id || `ej-${idx + 1}`,
           ejercicio_id: er.ejercicio_id,
+          codigo: ejMaestro?.codigo || null,
           nombre: ejMaestro?.nombre || `Ejercicio #${idx + 1}`,
           musculos_principales: ejMaestro?.musculos_principales || [],
           descanso_segundos: er.descanso_segundos || 60,
@@ -313,6 +314,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           repeticiones_objetivo: er.repeticiones || "10-12",
           series: sets,
           url_video: ejMaestro?.url_video || null,
+          url_video_2: ejMaestro?.url_video_2 || null,
           comentario: er.notas || ejMaestro?.comentario || null,
           notas: er.notas || ejMaestro?.comentario || null,
           tempo: er.tempo || undefined,
