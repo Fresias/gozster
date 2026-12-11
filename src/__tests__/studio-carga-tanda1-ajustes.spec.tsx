@@ -396,12 +396,10 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
         <div>Contenido</div>
       </StudioShell>,
     );
-    for (const href of ["/", "/athlete", "/studio/documentacion"]) {
-      const enlaces = buscarTodos(vShell.container, (el) => el.getAttribute?.("href") === href);
-      expect(enlaces.length, href).toBeGreaterThanOrEqual(1);
-      for (const a of enlaces) {
-        expect(a.getAttribute("data-prefetch"), href).toBe("false");
-      }
+    const enlacesMarca = buscarTodos(vShell.container, (el) => el.getAttribute?.("href") === "/");
+    expect(enlacesMarca.length).toBeGreaterThanOrEqual(1);
+    for (const a of enlacesMarca) {
+      expect(a.getAttribute("data-prefetch"), "/").toBe("false");
     }
     vShell.unmount();
 
@@ -420,21 +418,28 @@ describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={fals
     vRiel.unmount();
   });
 
-  it("GIVEN los 5 archivos del Ajuste 3 THEN ningún <Link> omite prefetch={false}, incluido Ranking en Agenda", () => {
-    const archivos = [
+  it("GIVEN los 5 archivos del Ajuste 3 THEN todos los <Link> objetivo llevan prefetch={false} (conservando estáticas de GOZS-1057)", () => {
+    const archivosCompletos = [
       "src/components/coach/class-agenda.tsx",
-      "src/components/coach/studio-shell.tsx",
       "src/components/coach/glass/vidrio/armazon.tsx",
       "src/components/coach/clases-hoy-atajos-chat.tsx",
       "src/components/coach/coach-dashboard-view.tsx",
     ];
-    for (const ruta of archivos) {
+    for (const ruta of archivosCompletos) {
       const codigo = readFileSync(join(process.cwd(), ruta), "utf8");
       const aperturas = [...codigo.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0]);
       expect(aperturas.length, ruta).toBeGreaterThanOrEqual(1);
       for (const tag of aperturas) {
         expect(tag, `${ruta}: ${tag}`).toContain("prefetch={false}");
       }
+    }
+    // En studio-shell.tsx, GOZS-1057 mantiene prefetch en las rutas estáticas /studio/documentacion y /athlete;
+    // todos los demás <Link> (incluido "/") llevan prefetch={false}.
+    const shell = readFileSync(join(process.cwd(), "src/components/coach/studio-shell.tsx"), "utf8");
+    const tagsShell = [...shell.matchAll(/<Link\b[\s\S]*?>/g)].map((m) => m[0]);
+    for (const tag of tagsShell) {
+      if (tag.includes('href="/studio/documentacion"') || tag.includes('href="/athlete"')) continue;
+      expect(tag, `studio-shell.tsx: ${tag}`).toContain("prefetch={false}");
     }
     const agenda = readFileSync(join(process.cwd(), "src/components/coach/class-agenda.tsx"), "utf8");
     expect(agenda).toMatch(/<Link[\s\S]*?\/studio\/ranking-funcional\?claseId=[\s\S]*?prefetch=\{false\}/);

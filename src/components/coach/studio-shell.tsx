@@ -960,7 +960,6 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/documentacion"
-                  prefetch={false}
                   data-testid="sidebar-documentacion-link"
                   aria-label="Documentación"
                   aria-current={isDocumentacionActive ? "page" : undefined}
@@ -1007,7 +1006,6 @@ export function StudioShell({
             <TooltipTrigger asChild>
               <Link
                 href="/athlete"
-                prefetch={false}
                 aria-label="Vista del alumno"
                 aria-current={isAthleteActive ? "page" : undefined}
                 className={navClase}
@@ -1444,7 +1442,6 @@ export function StudioShell({
               </Link>
               <Link
                 href="/studio/documentacion"
-                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
                 aria-current={isDocumentacionActive ? "page" : undefined}
                 className="s-nav"
@@ -1479,7 +1476,6 @@ export function StudioShell({
               </Button>
               <Link
                 href="/athlete"
-                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="s-btn s-btn--contorno s-btn--lg s-btn--bloque"
               >
