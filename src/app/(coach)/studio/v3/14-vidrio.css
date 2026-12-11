@@ -33,7 +33,11 @@
 .theme-studio[data-v3] .s-vidrio-avisos { display: contents; }
 
 /* Acciones de fila: reserva el ancho del grupo en reposo (32 px por acción) para que la fila no salte. */
-.theme-studio[data-v3] .s-vidrio-acciones { justify-content: flex-end; min-width: calc(var(--s-vidrio-n, 1) * 32px + 6px); min-height: var(--s-h-sm); }
+.theme-studio[data-v3] .s-vidrio-acciones { position: relative; justify-content: flex-end; min-width: calc(var(--s-vidrio-n, 1) * 32px + 6px); min-height: var(--s-h-sm); }
+/* El grupo montado se ensancha al señalar una acción (muestra su rótulo). Flota anclado al borde
+   derecho de su caja y crece hacia la izquierda, por encima de la fila: si ocupara lugar, cada cuadro
+   de ese ensanche reacomodaría las columnas de toda la tabla (la pantalla «tiembla»). */
+.theme-studio[data-v3] .s-vidrio-acciones[data-montado] > * { position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%; }
 .theme-studio[data-v3] .s-acciones-fila { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Cuenta dentro de una pestaña: «Todos 7». */

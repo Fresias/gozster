@@ -64,6 +64,7 @@ import {
 } from "@/lib/routine-helpers";
 import {
   assertNoDemoLiteralsInLiveMode,
+  fireEvent,
   render,
 } from "@/test-utils/no-demo-literals";
 import type {
@@ -490,10 +491,14 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       const html = container.innerHTML;
       expect(html).toContain("Buscar por nombre, alias o código...");
       expect(html).toContain("Todos");
-      expect(html).toContain('data-testid="btn-editar-ejercicio-ej-bench"');
-      expect(html).toContain('data-testid="btn-eliminar-ejercicio-ej-bench"');
-      expect(html).toContain("Editar");
-      expect(html).toContain("Eliminar");
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta: se abre y ahí están las dos.
+      expect(html).toContain('data-testid="btn-acciones-ejercicio-ej-bench"');
+      fireEvent.click(container.querySelector('[data-testid="btn-acciones-ejercicio-ej-bench"]')!);
+      const abierto = container.innerHTML;
+      expect(abierto).toContain('data-testid="btn-editar-ejercicio-ej-bench"');
+      expect(abierto).toContain('data-testid="btn-eliminar-ejercicio-ej-bench"');
+      expect(abierto).toContain("Editar");
+      expect(abierto).toContain("Eliminar");
       assertNoDemoLiteralsInLiveMode(container);
     });
   });

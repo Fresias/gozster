@@ -1912,7 +1912,7 @@ export function CoachStudioView({
                   emptyDescription="No hay alumnos con los filtros seleccionados."
                 />
                 {/* Leyenda de las letras de actividad (GOZS-1282) */}
-                <ActivityLabelsLegend className="px-4 pb-3 md:px-1" />
+                <ActivityLabelsLegend className="px-4 pb-4" />
               </div>
             )}
           </Card>

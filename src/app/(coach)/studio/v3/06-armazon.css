@@ -189,7 +189,10 @@
 
 /* `main` del armazón: toma de `s-pagina` el relleno, el ancho y la entrada (M5/M6), pero sigue siendo un
    bloque. Como rejilla, una vista con `mx-auto` mide su contenido mínimo y desborda a `main` (R1). */
-.theme-studio[data-v3] .s-main > .s-pagina { display: block; }
+.theme-studio[data-v3] .s-main > .s-pagina { display: block; overflow-x: clip; }
+/* `clip` y no `hidden` (la clase `overflow-x-hidden` del armazón): `hidden` vuelve a `main` un contenedor de
+   desplazamiento que no se desplaza (se desplaza el documento), y lo que va pegado al pie (`.s-acciones`, el
+   pie del Constructor) se pegaba al final de `main`, fuera de la ventana, en vez de al borde de la pantalla. */
 
 /* K0 i · contenedor de capas: menús y tooltips del riel se dibujan acá, fuera del `overflow` de la barra */
 .theme-studio[data-v3] .s-capas { position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 60; }

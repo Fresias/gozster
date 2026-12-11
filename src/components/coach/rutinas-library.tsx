@@ -70,7 +70,6 @@ export function RutinasLibrary({
   // GOZS-1299: dentro de Studio lee y escribe el dataset compartido (sobrevive al cambio de sección).
   const [dataset, setDataset] = useDatasetVivo(initialDataset);
   const [activeMainTab, setActiveMainTab] = React.useState<PestanaPrincipal>("biblioteca");
-  const [isNuevoEjercicioOpen, setIsNuevoEjercicioOpen] = React.useState(false);
   const [builder, setBuilder] = React.useState<{
     plan: PlanEntrenamiento | null;
     alumnoId?: string;
@@ -867,11 +866,6 @@ export function RutinasLibrary({
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               Nueva rutina
             </StudioButton>
-          ) : activeMainTab === "ejercicios" ? (
-            <StudioButton onClick={() => setIsNuevoEjercicioOpen(true)} data-testid="btn-nuevo-ejercicio">
-              <Plus className="s-ic s-ic-16" aria-hidden="true" />
-              Nuevo ejercicio
-            </StudioButton>
           ) : undefined
         }
       />
@@ -1067,8 +1061,6 @@ export function RutinasLibrary({
             ejerciciosError={dataset.ejerciciosError}
             ejerciciosEnRutina={dataset.ejerciciosEnRutina}
             currentUserId={dataset.currentUserId}
-            isNuevoOpen={isNuevoEjercicioOpen}
-            onOpenNuevoChange={setIsNuevoEjercicioOpen}
             onEjercicioCreated={(nuevo) => {
               setDataset((prev) => ({
                 ...prev,

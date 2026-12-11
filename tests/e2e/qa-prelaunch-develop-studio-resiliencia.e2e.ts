@@ -111,6 +111,8 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
     await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toBeVisible();
 
     // Editar: el ejercicio sin barra pasa a usar barra y el PATCH lo persiste.
+    // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+    await page.getByTestId(`btn-acciones-ejercicio-${ID_SIN}`).click();
     await page.getByTestId(`btn-editar-ejercicio-${ID_SIN}`).click();
     const chip = page.getByTestId("chip-usa-barra");
     await expect(chip).toHaveAttribute("aria-pressed", "false");

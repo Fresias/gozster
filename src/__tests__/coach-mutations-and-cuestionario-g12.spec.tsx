@@ -112,6 +112,8 @@ describe("EjerciciosLibraryTab: errores reales al crear/editar/eliminar (G12)", 
     const r = render(
       <EjerciciosLibraryTab ejercicios={catalogo} ejerciciosEnRutina={[]} onEjercicioUpdated={onUpdated} />,
     );
+    // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+    fireEvent.click(r.getByTestId("btn-acciones-ejercicio-ej-1"));
     fireEvent.click(r.getByTestId("btn-editar-ejercicio-ej-1"));
     fireEvent.click(r.getByTestId("btn-guardar-ejercicio"));
     await flush();
@@ -135,6 +137,8 @@ describe("EjerciciosLibraryTab: errores reales al crear/editar/eliminar (G12)", 
     const r = render(
       <EjerciciosLibraryTab ejercicios={catalogo} ejerciciosEnRutina={[]} onEjercicioDeleted={onDeleted} />,
     );
+    // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+    fireEvent.click(r.getByTestId("btn-acciones-ejercicio-ej-2"));
     fireEvent.click(r.getByTestId("btn-eliminar-ejercicio-ej-2"));
     fireEvent.click(r.getByTestId("btn-confirmar-eliminar"));
     await flush();

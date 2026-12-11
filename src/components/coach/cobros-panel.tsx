@@ -62,10 +62,12 @@ import {
   FileText,
   Info,
   MoreHorizontal,
+  Pencil,
   Plus,
   Receipt,
   Tag,
   Timer,
+  Trash2,
   X,
 } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
@@ -1788,8 +1790,8 @@ export function CobrosPanel({
               <p className="s-aviso__desc">{AVISO_VIGENCIA_FUTURA}</p>
             </Alert>
 
-            {/* Tabla de planes */}
-            <Card className="overflow-hidden">
+            {/* Tabla de planes (si aun así no entra, se desplaza: nunca se recorta) */}
+            <Card className="overflow-x-auto">
               <Table compact stacked embedded data-testid="planes-table">
                 <TableHeader>
                   <TableRow>
@@ -1829,25 +1831,33 @@ export function CobrosPanel({
                       <TableCell data-rot="Vigencia" className="s-t-body text-muted-foreground">
                         {p.vigente_desde ? `Desde ${formatearFecha(p.vigente_desde)}` : "Actual"}
                       </TableCell>
-                      <TableCell className="s-tabla__accion text-right">
+                      {/* Acciones con ícono (mismas variantes de botón): con nombres o vigencias largas la tabla
+                          no entraba en el diálogo y «Eliminar» quedaba fuera de la tarjeta. */}
+                      <TableCell className="s-tabla__accion w-px whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="px-2"
                             onClick={() => abrirModalEditarPlan(p)}
+                            aria-label={`Modificar ${p.nombre}`}
+                            title="Modificar"
                             data-testid={`btn-editar-plan-${p.id}`}
                           >
-                            Modificar
+                            <Pencil className="s-ic s-ic-16" aria-hidden="true" />
                           </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="destructive-soft"
+                            className="px-2"
                             onClick={() => abrirModalEliminarPlan(p)}
+                            aria-label={`Eliminar ${p.nombre}`}
+                            title="Eliminar"
                             data-testid={`btn-eliminar-plan-${p.id}`}
                           >
-                            Eliminar
+                            <Trash2 className="s-ic s-ic-16" aria-hidden="true" />
                           </Button>
                         </div>
                       </TableCell>

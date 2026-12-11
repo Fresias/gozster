@@ -332,6 +332,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
         />
       );
 
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-press-banca"));
       const btnEdit = getByTestId("btn-editar-ejercicio-ej-press-banca");
       fireEvent.click(btnEdit);
 
@@ -360,6 +362,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
           onEjercicioUpdated={onUpdated}
         />
       );
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-sentadilla"));
       fireEvent.click(getByTestId("btn-editar-ejercicio-ej-sentadilla"));
       expect(getByTestId("chip-musculo-piernas").getAttribute("aria-pressed")).toBe("true");
       expect(getByTestId("chip-musculo-pecho").getAttribute("aria-pressed")).toBe("false");
@@ -389,6 +393,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
       );
 
       // ej-press-banca está en mockEjerciciosEnRutina (en uso)
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-press-banca"));
       const btnEliminar = getByTestId("btn-eliminar-ejercicio-ej-press-banca");
       fireEvent.click(btnEliminar);
 
@@ -421,6 +427,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
       );
 
       // ej-curl-biceps NO está en mockEjerciciosEnRutina
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-curl-biceps"));
       const btnEliminar = getByTestId("btn-eliminar-ejercicio-ej-curl-biceps");
       fireEvent.click(btnEliminar);
 
