@@ -274,11 +274,12 @@ if [ -f "$SCRIPT_DIR/harness-merge-check.mjs" ]; then
 fi
 LAYER_PPC_MS="$(( $(now_ms) - T0 ))"
 
-# 2d. Claim check: detect weakened tests and arbitrary sleeps (warn mode initially)
+# 2d. Claim check: detect weakened tests and arbitrary sleeps. Same as CI (GOZS-1409): always --mode error;
+# base = --base (PR base, passed by harness-ship) or project.json default_base_branch, never the working tree only.
 T0="$(now_ms)"
 CLAIM_CHECK_STATUS="passed"
 if [ -f "$SCRIPT_DIR/harness-claim-check.mjs" ]; then
-  CLAIM_CHECK_MODE="${HARNESS_CLAIM_CHECK_MODE:-warn}"
+  CLAIM_CHECK_MODE="error"
   CLAIM_CHECK_ARGS=(--mode "$CLAIM_CHECK_MODE" --overlay "$OVERLAY_DIR" --json)
   if [ -n "$EXPLICIT_BASE" ]; then
     CLAIM_CHECK_ARGS+=(--base "$EXPLICIT_BASE")
