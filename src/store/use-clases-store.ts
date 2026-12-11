@@ -79,6 +79,14 @@ interface EntradaCacheAgenda {
   feedbacksPorReserva: Record<string, SensacionClase>;
 }
 
+/** GOZS-1407: respuesta de `obtener_agenda_rango` (un viaje por rango). */
+interface AgendaRangoRpc {
+  clases: Clase[];
+  reservas: Array<Reserva & { perfiles: { nombre_completo: string } | null }>;
+  profesores: Array<{ clase_id: string; profesor_id: string; nombre_completo: string | null }>;
+  feedbacks: Array<{ reserva_id: string; sensacion: SensacionClase }>;
+}
+
 const cacheAgendaLru = new Map<string, EntradaCacheAgenda>();
 const cargasAgendaEnCurso = new Map<string, Promise<void>>();
 let ultimaCargaAgenda: { clave: string; userId: string; ms: number; actualizadoAt: string } | null = null;
@@ -1442,8 +1450,15 @@ export const useClasesStore = create<ClasesState>()(
           return enCurso.then(() => {
             if (claveRangoAgenda(get().rangoAgenda) !== clave) return;
             const entrada = cacheAgendaLru.get(clave);
-            if (entrada && ultimaCargaAgenda?.clave !== clave) {
-              aplicarEntradaLruAlStore(entrada);
+            if (entrada) {
+              if (ultimaCargaAgenda?.clave !== clave) aplicarEntradaLruAlStore(entrada);
+              return;
+            }
+            // GOZS-1407: la lectura a la que se sumó (un prefetch de N+1) falló y no dejó nada en la
+            // caché. Sin reintento la grilla quedaba con la semana anterior. Si la que falló era una
+            // carga visible, ya dejó su error en el store y no se repite.
+            if (ultimaCargaAgenda?.clave !== clave && !get().error) {
+              return get().cargarAgenda(rango ?? undefined, { forzar: true });
             }
           });
         }
@@ -1495,28 +1510,58 @@ export const useClasesStore = create<ClasesState>()(
                 const minInicio = rango ? inicioMinimoConsultaAgenda(rango) : null;
                 const enRango = (q: any, columna: string) =>
                   rango ? q.gte(columna, minInicio).lt(columna, rango.hasta) : q;
-                const [clasesRes, reservasJoinRes, clasesFijasRes, profesoresJoinRes] = await Promise.all([
-                  enRango(supabase.from("clases").select("*"), "inicio").order("inicio", { ascending: true }),
-                  enRango(
-                    supabase
-                      .from("reservas")
-                      .select(rango ? "*, perfiles(nombre_completo), clases!inner(inicio)" : "*, perfiles(nombre_completo)"),
-                    "clases.inicio",
-                  ).order("created_at", { ascending: true }),
-                  esPrefetch
-                    ? Promise.resolve<ClaseFijaItem[] | null>(null)
-                    : obtenerClasesFijasCacheadas(userId, opciones?.forzar === true),
-                  enRango(
-                    supabase
-                      .from("clases_profesores")
-                      .select(
-                        rango
-                          ? "clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)"
-                          : "clase_id, profesor_id, perfiles(nombre_completo)",
-                      ),
-                    "clases.inicio",
-                  ),
-                ]);
+                const clasesFijasPromise = esPrefetch
+                  ? Promise.resolve<ClaseFijaItem[] | null>(null)
+                  : obtenerClasesFijasCacheadas(userId, opciones?.forzar === true);
+                // GOZS-1407: con rango, clases, reservas, profesores y feedback llegan en 1 viaje
+                // (`obtener_agenda_rango`, SECURITY INVOKER). Sin rango (recarga de Realtime), o si la
+                // RPC todavía no está desplegada (PGRST202), se leen las tablas como antes.
+                const agendaRpc =
+                  rango && typeof (supabase as any).rpc === "function"
+                    ? await supabase.rpc("obtener_agenda_rango", { p_desde: minInicio!, p_hasta: rango.hasta })
+                    : null;
+                let clasesRes: { data: unknown; error: { message?: string } | null };
+                let reservasJoinRes: { data: unknown; error: { message?: string } | null };
+                let profesoresJoinRes: { data: unknown; error: { message?: string } | null };
+                let feedbacksIncluidos: AgendaRangoRpc["feedbacks"] | null = null;
+                if (agendaRpc && agendaRpc.error?.code !== "PGRST202") {
+                  const datos = agendaRpc.data as AgendaRangoRpc | null;
+                  const error =
+                    agendaRpc.error ??
+                    (datos && Array.isArray(datos.clases) ? null : { message: "No pudimos cargar la agenda." });
+                  clasesRes = { data: error ? null : datos!.clases, error };
+                  reservasJoinRes = { data: datos?.reservas ?? [], error: null };
+                  profesoresJoinRes = {
+                    data: (datos?.profesores ?? []).map((p) => ({
+                      clase_id: p.clase_id,
+                      profesor_id: p.profesor_id,
+                      perfiles: p.nombre_completo ? { nombre_completo: p.nombre_completo } : null,
+                    })),
+                    error: null,
+                  };
+                  feedbacksIncluidos = error ? null : (datos!.feedbacks ?? []);
+                } else {
+                  [clasesRes, reservasJoinRes, profesoresJoinRes] = await Promise.all([
+                    enRango(supabase.from("clases").select("*"), "inicio").order("inicio", { ascending: true }),
+                    enRango(
+                      supabase
+                        .from("reservas")
+                        .select(rango ? "*, perfiles(nombre_completo), clases!inner(inicio)" : "*, perfiles(nombre_completo)"),
+                      "clases.inicio",
+                    ).order("created_at", { ascending: true }),
+                    enRango(
+                      supabase
+                        .from("clases_profesores")
+                        .select(
+                          rango
+                            ? "clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)"
+                            : "clase_id, profesor_id, perfiles(nombre_completo)",
+                        ),
+                      "clases.inicio",
+                    ),
+                  ]);
+                }
+                const clasesFijasRes = await clasesFijasPromise;
 
                 if (!clasesRes.error && Array.isArray(clasesRes.data)) {
                   const clasesReales = rango
@@ -1566,6 +1611,8 @@ export const useClasesStore = create<ClasesState>()(
                   }
 
                   const sinCupoReales = calcularSinCupo(clasesReales, agendaReservasReales);
+                  const feedbacksDeLaLectura: Record<string, SensacionClase> = {};
+                  for (const fb of feedbacksIncluidos ?? []) feedbacksDeLaLectura[fb.reserva_id] = fb.sensacion;
                   const actualizadoAt = new Date().toISOString();
                   const msLectura = Date.now();
                   const entradaNueva: EntradaCacheAgenda | null = rango
@@ -1579,7 +1626,7 @@ export const useClasesStore = create<ClasesState>()(
                         profesoresPorClase,
                         agendaReservas: agendaReservasReales,
                         sinCupo: sinCupoReales,
-                        feedbacksPorReserva: {},
+                        feedbacksPorReserva: { ...feedbacksDeLaLectura },
                       }
                     : null;
                   if (entradaNueva) guardarEnCacheAgendaLru(entradaNueva);
@@ -1595,6 +1642,10 @@ export const useClasesStore = create<ClasesState>()(
                       agendaReservas: agendaReservasReales,
                       ...(clasesFijasRes !== null ? { clasesFijas: clasesFijasRes } : {}),
                       sinCupo: sinCupoReales,
+                      // Lo que llegó por Realtime durante la lectura se conserva.
+                      ...(feedbacksIncluidos
+                        ? { feedbacksPorReserva: { ...get().feedbacksPorReserva, ...feedbacksDeLaLectura } }
+                        : {}),
                       actualizadoAt,
                       clasesHoyCargadas: true,
                       cargando: false,
@@ -1602,6 +1653,7 @@ export const useClasesStore = create<ClasesState>()(
                     });
                     ultimaCargaAgenda = { clave, userId, ms: msLectura, actualizadoAt };
                   }
+                  if (feedbacksIncluidos) return;
 
                   const reservaIdsReales = agendaReservasReales
                     .map((r) => r.id)

@@ -29,6 +29,11 @@ const red = vi.hoisted(() => {
     from: (tabla: string) => builder(tabla),
     rpc: (nombre: string) => {
       estado.rpc.push(nombre);
+      // GOZS-1407: la grilla es 1 llamada a `obtener_agenda_rango`; se cuenta también entre las lecturas.
+      if (nombre === "obtener_agenda_rango") {
+        estado.tablas.push(`rpc:${nombre}`);
+        return Promise.resolve({ data: { clases: [], reservas: [], profesores: [], feedbacks: [] }, error: null });
+      }
       return Promise.resolve({ data: [], error: null });
     },
     auth: {
@@ -74,7 +79,8 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 (globalThis as any).React = React;
 
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
-const TABLAS_AGENDA = ["clases", "reservas", "clases_fijas", "clases_profesores"];
+const AGENDA = "rpc:obtener_agenda_rango";
+const TABLAS_AGENDA = [AGENDA, "clases_fijas"];
 
 function datosDelLayout(): DatosStudio {
   const dataset: LiveSupabaseDataset = {
@@ -133,7 +139,7 @@ describe("Carga de Studio · pedir en la intención: qué destinos se adelantan"
 
     expect(r.prefetch).toHaveBeenCalledTimes(1);
     expect(r.prefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
-    await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+    await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
     for (const tabla of TABLAS_AGENDA) expect(pedidos(tabla), tabla).toBe(1);
     expect(feriados()).toBe(1);
     expect(red.estado.getUser).toBe(0);
@@ -148,7 +154,7 @@ describe("Carga de Studio · pedir en la intención: qué destinos se adelantan"
       ["/studio", { kind: "full" }],
       ["/studio/rutinas", { kind: "full" }],
     ]);
-    expect(pedidos("clases")).toBe(0);
+    expect(pedidos(AGENDA)).toBe(0);
     expect(feriados()).toBe(0);
   });
 
@@ -187,13 +193,13 @@ describe("Carga de Studio · pedir en la intención: qué destinos se adelantan"
     const t0 = 1_000_000;
     for (let i = 0; i < 25; i++) pedirEnLaIntencion("/studio/agenda", "/studio", r, t0 + i * 40);
     expect(r.prefetch).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+    await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
 
     pedirEnLaIntencion("/studio/agenda", "/studio", r, t0 + 2_000);
     expect(r.prefetch).toHaveBeenCalledTimes(2);
     // La lectura de la grilla sigue fresca: no se repite aunque se vuelva a señalar.
     await vi.waitFor(() => expect(useClasesStore.getState().cargando).toBe(false));
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
   });
 
   it("GIVEN el coach señala Agenda y después Rutinas WHEN vuelve a Agenda THEN cada cambio de destino cuenta", () => {
@@ -209,7 +215,7 @@ describe("Carga de Studio · pedir en la intención: qué destinos se adelantan"
 describe("Carga de Studio · pedir en la intención: Agenda encuentra la lectura hecha", () => {
   it("GIVEN el coach señaló Agenda WHEN la sección se abre THEN no vuelve a leer la grilla ni viaja a Auth", async () => {
     pedirEnLaIntencion("/studio/agenda", "/studio", router());
-    await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+    await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
 
     const vista = render(
       <StudioDatosProvider datos={datosDelLayout()}>
@@ -329,7 +335,7 @@ describe("Carga de Studio · Ajuste 4: micro-delay en hover de Agenda (0 ms en f
       vi.advanceTimersByTime(1);
       expect(r.prefetch).toHaveBeenCalledTimes(1);
       expect(r.prefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
-      await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+      await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
       for (const tabla of TABLAS_AGENDA) expect(pedidos(tabla), tabla).toBe(1);
       expect(feriados()).toBe(1);
     } finally {
