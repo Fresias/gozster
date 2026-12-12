@@ -5,8 +5,11 @@ import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
 
 // GOZS-758: entrenador de apoyo (perfiles.profesor_apoyo_id) con bloqueo financiero por defecto.
+// GOZS-1412: el permiso ya no es por alumno (apoyo_acceso_financiero, retirado) sino del perfil
+// del entrenador (perfiles.acceso_financiero), y solo lo otorga un ADMIN.
 
 const MIGRACION = "20261123160000_entrenador_apoyo_acceso_financiero.sql";
+const MIGRACION_1412 = "20261213100000_entrenador_auxiliar_acceso_financiero.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000000758ad";
 const TITULAR = "00000000-0000-0000-0000-0000000758c1";
@@ -90,8 +93,9 @@ async function bool(sub: string, fn: string, alumno = ALUMNO): Promise<boolean> 
   return r.rows[0]!.ok;
 }
 
-async function setFinanciero(valor: boolean) {
-  await como(TITULAR, `UPDATE public.perfiles SET apoyo_acceso_financiero = $2 WHERE id = $1`, [ALUMNO, valor]);
+/** GOZS-1412: el ADMIN habilita o revoca el permiso financiero en el perfil del entrenador. */
+async function setFinanciero(valor: boolean, entrenador = APOYO) {
+  await como(ADMIN, `UPDATE public.perfiles SET acceso_financiero = $2 WHERE id = $1`, [entrenador, valor]);
 }
 
 const RPCS_FINANCIERAS: Array<[string, string, unknown[]]> = [
@@ -118,10 +122,14 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
+    // GOZS-1412: el titular opera dinero porque el ADMIN le habilitó el permiso; el apoyo no.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${TITULAR}'`);
   }, 60_000);
 
   it("la migración es idempotente y crea columnas, constraint y función financiera", async () => {
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
+    // GOZS-1412 reemplazó el permiso por alumno: se reaplica para volver al contrato vigente.
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_1412), "utf-8"));
     const cols = await db.query<{ column_name: string; is_nullable: string; column_default: string | null }>(
       `SELECT column_name, is_nullable, column_default FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'perfiles'
@@ -245,16 +253,19 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       ).rejects.toMatchObject({ code: "22023" });
     });
 
-    it("sin apoyo no puede haber acceso financiero", async () => {
-      const r = await como<{ apoyo_acceso_financiero: boolean }>(
-        TITULAR,
-        `UPDATE public.perfiles SET apoyo_acceso_financiero = true WHERE id = $1 RETURNING apoyo_acceso_financiero`,
-        [OTRO_ALUMNO],
-      );
-      expect(r.rows[0]!.apoyo_acceso_financiero).toBe(false);
+    it("el permiso por alumno quedó retirado: ni el titular puede encenderlo (42501)", async () => {
+      for (const alumno of [ALUMNO, OTRO_ALUMNO]) {
+        await expect(
+          como(TITULAR, `UPDATE public.perfiles SET apoyo_acceso_financiero = true WHERE id = $1`, [alumno]),
+        ).rejects.toMatchObject({ code: "42501" });
+      }
+      // Ni el titular puede dar el permiso del perfil al apoyo: solo el ADMIN (RLS: 0 filas).
+      const r = await como(TITULAR, `UPDATE public.perfiles SET acceso_financiero = true WHERE id = $1`, [APOYO]);
+      expect(r.affectedRows).toBe(0);
+      expect(await bool(APOYO, "es_entrenador_financiero_de")).toBe(false);
     });
 
-    it("titular concede acceso financiero: el apoyo opera cobros y contrataciones", async () => {
+    it("el ADMIN habilita el permiso del apoyo: opera cobros y contrataciones de su alumno", async () => {
       await setFinanciero(true);
       expect(await bool(APOYO, "es_entrenador_financiero_de")).toBe(true);
       expect(await contar(APOYO, "contrataciones", `alumno_id = '${ALUMNO}'`)).toBe(1);
@@ -264,9 +275,12 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       const r = await como(APOYO, `UPDATE public.contrataciones SET dias_aviso_previo = 9 WHERE id = $1`, [CONTR_ID]);
       expect(r.affectedRows).toBe(1);
       await como(APOYO, `SELECT public.registrar_pago($1, 1000, 'EFECTIVO', 'k-758-pago-ok')`, [COBRO_ID]);
-      // Con permiso financiero sigue sin poder gestionar su propio vínculo.
+      // Con permiso financiero sigue sin poder gestionar su vínculo ni su propio permiso.
       await expect(
-        como(APOYO, `UPDATE public.perfiles SET apoyo_acceso_financiero = false WHERE id = $1`, [ALUMNO]),
+        como(APOYO, `UPDATE public.perfiles SET profesor_apoyo_id = NULL WHERE id = $1`, [ALUMNO]),
+      ).rejects.toMatchObject({ code: "42501" });
+      await expect(
+        como(APOYO, `UPDATE public.perfiles SET acceso_financiero = false WHERE id = $1`, [APOYO]),
       ).rejects.toMatchObject({ code: "42501" });
     });
 
@@ -283,11 +297,9 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
     });
 
     it("ADMIN puede asignar apoyo y conceder acceso financiero", async () => {
-      await como(
-        ADMIN,
-        `UPDATE public.perfiles SET profesor_apoyo_id = $2, apoyo_acceso_financiero = true WHERE id = $1`,
-        [ALUMNO, AJENO],
-      );
+      await como(ADMIN, `UPDATE public.perfiles SET profesor_apoyo_id = $2 WHERE id = $1`, [ALUMNO, AJENO]);
+      expect(await bool(AJENO, "es_entrenador_financiero_de")).toBe(false);
+      await setFinanciero(true, AJENO);
       expect(await bool(AJENO, "es_entrenador_financiero_de")).toBe(true);
     });
 
@@ -303,10 +315,13 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
 
   describe("regresiones de auditoría QA", () => {
     async function vincular(titular: string, apoyo: string | null, financiero: boolean) {
-      await db.query(
-        `UPDATE public.perfiles SET profesor_asignado_id = $2, profesor_apoyo_id = $3, apoyo_acceso_financiero = $4 WHERE id = $1`,
-        [ALUMNO, titular, apoyo, financiero],
-      );
+      await db.query(`UPDATE public.perfiles SET profesor_asignado_id = $2, profesor_apoyo_id = $3 WHERE id = $1`, [
+        ALUMNO,
+        titular,
+        apoyo,
+      ]);
+      // GOZS-1412: el permiso es del perfil del apoyo.
+      if (apoyo) await db.query(`UPDATE public.perfiles SET acceso_financiero = $2 WHERE id = $1`, [apoyo, financiero]);
     }
 
     async function codigo(sub: string, sql: string, params: unknown[]): Promise<string | null> {

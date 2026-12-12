@@ -110,6 +110,8 @@ describe("GOZS-1101: v_estado_alumno con cobros PENDIENTE y obtener_kpis_negocio
     // Verificar idempotencia de la migración nueva
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero al titular (el apoyo queda sin permiso).
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id IN ('${COACH}')`);
 
     // Alta hoy de ALU_1 y ALU_2 con arancel pactado $50.000 sin plantilla (plan_membresia_id = NULL) y p_pagado = false
     const alta1 = await como<{ cobro_id: string }>(

@@ -110,6 +110,8 @@ describe("GOZS-699: renovar_contratacion (cuota, pago y extensión en una transa
     // Idempotencia de la migración nueva
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 60_000);
 
   it("GIVEN coach y alumno con contratación activa WHEN renueva THEN la cuota del período siguiente queda pagada y fecha_fin se extiende; un reintento no duplica nada e Ingresos suma una sola vez", async () => {

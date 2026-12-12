@@ -129,6 +129,8 @@ describe("GOZS-1369: advisors de Supabase (lint 0029, push_cola, 0006)", () => {
     // Idempotencia: la migración se re-aplica sin error sobre la base ya migrada.
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
     cobroA1 = await altaCobro(C1, A1);
     cobroA2 = await altaCobro(C2, A2);
   }, 60_000);

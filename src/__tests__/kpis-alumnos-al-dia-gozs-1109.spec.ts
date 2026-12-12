@@ -89,6 +89,8 @@ describe("GOZS-1109 (B-1): obtener_kpis_negocio.alumnos_al_dia con 4 estados + E
     // Verificar idempotencia de la migración nueva
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
 
     // 1. ALU_PAGADO: alta con arancel $50.000 y pago confirmado
     const altaPagado = await como<{ cobro_id: string }>(

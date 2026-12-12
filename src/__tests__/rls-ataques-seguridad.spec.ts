@@ -179,6 +179,8 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero al titular (el apoyo queda sin permiso).
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id IN ('${C1}')`);
   }, 60_000);
 
   describe("1. Matriz de lectura por rol", () => {
@@ -2240,7 +2242,7 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       expect(fila.rows).toEqual([{ numero_ciclo: 1 }]);
     });
 
-    it("obtener_kpis_negocio: ENTRENADOR recibe NULL en todos los campos monetarios y ADMIN recibe los montos", async () => {
+    it("obtener_kpis_negocio: ENTRENADOR sin permiso financiero recibe NULL en todos los campos monetarios; con permiso, lo mismo que el ADMIN", async () => {
       const sql = `SELECT * FROM public.obtener_kpis_negocio(CURRENT_DATE - 30, CURRENT_DATE)`;
       const campos = [
         "ingresos",
@@ -2253,15 +2255,20 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         "cobranza_vencida_monto",
         "cobranza_por_vencer_monto",
       ];
-      const coach = await como<Record<string, unknown>>("authenticated", C1, sql);
-      expect(coach.rows).toHaveLength(1);
+      // GOZS-1412: C2_APOYO no tiene permiso financiero; C1 sí (lo habilitó el ADMIN en el seed).
+      const sinPermiso = await como<Record<string, unknown>>("authenticated", C2_APOYO, sql);
+      expect(sinPermiso.rows).toHaveLength(1);
       for (const c of campos) {
-        expect(coach.rows[0]![c], `C1 ${c}`).toBeNull();
+        expect(sinPermiso.rows[0]![c], `C2_APOYO ${c}`).toBeNull();
       }
       const admin = await como<Record<string, unknown>>("authenticated", ADMIN, sql);
       expect(admin.rows).toHaveLength(1);
       for (const c of campos) {
         expect(admin.rows[0]![c], `ADMIN ${c}`).not.toBeNull();
+      }
+      const conPermiso = await como<Record<string, unknown>>("authenticated", C1, sql);
+      for (const c of campos) {
+        expect(conPermiso.rows[0]![c], `C1 ${c}`).toEqual(admin.rows[0]![c]);
       }
     });
 
