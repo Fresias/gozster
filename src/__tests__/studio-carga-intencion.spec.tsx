@@ -101,7 +101,7 @@ function datosDelLayout(): DatosStudio {
     planesError: null,
     arbolRutinasPendiente: true,
   };
-  return { coachName: "Coach Prueba", userRole: "ENTRENADOR", userId: COACH, dataset, estancados: [] };
+  return { coachName: "Coach Prueba", userRole: "ENTRENADOR", userId: COACH, dataset };
 }
 
 const pedidos = (tabla: string) => red.estado.tablas.filter((t) => t === tabla).length;

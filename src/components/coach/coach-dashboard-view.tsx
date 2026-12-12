@@ -20,6 +20,7 @@ import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
 import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
@@ -43,7 +44,8 @@ const ChatFab = dynamic(() =>
 
 export interface CoachDashboardViewProps {
   initialDataset?: LiveSupabaseDataset | null;
-  estancados?: AlumnoEstancado[];
+  /** GOZS-1437: `null` mientras el navegador lee estancados (el panel muestra su esqueleto). */
+  estancados?: AlumnoEstancado[] | null;
   /** GOZS-1408: `null` mientras el navegador lee los KPIs (la tarjeta muestra el hueco, no ceros). */
   kpis?: KpisNegocio | null;
   /** Mensaje legible si falló `obtenerKpisNegocio` (GOZS-912); nunca el error crudo. */
@@ -361,7 +363,12 @@ export function CoachDashboardView({
       />
 
       {/* Alerta de estancamiento: 30+ días sin PR (GOZS-226) */}
-      {estancados.length > 0 && (
+      {estancados === null && (
+        <div role="status" aria-label="Cargando alumnos estancados" data-testid="estancados-cargando">
+          <Skeleton style={{ height: 72 }} />
+        </div>
+      )}
+      {estancados !== null && estancados.length > 0 && (
         <section className="s-aviso s-aviso--aviso" data-testid="alerta-estancamiento">
           <AlertTriangle className="s-ic s-ic-20" aria-hidden="true" />
           <div>
