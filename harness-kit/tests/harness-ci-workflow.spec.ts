@@ -152,6 +152,20 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(content).toMatch(/run:\s*npm\s+run\s+build/);
     });
 
+    it("GIVEN ci.yml (GOZS-1436) THEN el job build corre next experimental-analyze sin romper el build y sube .next/diagnostics/analyze como artefacto", () => {
+      const content = readFileSync(ciWorkflowPath, "utf8");
+      const buildBlock = content.slice(content.indexOf("\n  build:"), content.indexOf("\n  test-db:"));
+      const analyzeAt = buildBlock.indexOf("npx next experimental-analyze --output");
+      expect(analyzeAt).toBeGreaterThan(buildBlock.indexOf("run: npm run build"));
+      const analyzeStep = buildBlock.slice(buildBlock.lastIndexOf("- name:", analyzeAt), analyzeAt);
+      expect(analyzeStep).toContain("continue-on-error: true");
+      const uploadStep = buildBlock.slice(buildBlock.indexOf("actions/upload-artifact@v7", analyzeAt));
+      expect(uploadStep).toMatch(/name:\s*bundle-analyze/);
+      expect(uploadStep).toMatch(/path:\s*\.next\/diagnostics\/analyze/);
+      expect(uploadStep).toContain("include-hidden-files: true");
+      expect(buildBlock).toMatch(/if:\s*always\(\)/);
+    });
+
     it("GIVEN ci.yml THEN el job principal ejecuta qa-harness-audit con --debt-mode warn y el job harness-debt usa fetch-depth: 2, notifica vía harness-debt-notify y audita con --debt-mode error", () => {
       const content = readFileSync(ciWorkflowPath, "utf8");
       expect(content).toMatch(/node scripts\/qa-harness-audit\.mjs --debt-mode warn/);
