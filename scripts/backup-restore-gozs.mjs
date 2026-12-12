@@ -106,7 +106,8 @@ export const TABLAS = [
   {
     nombre: "planes_compartidos",
     fks: { plan_id: "planes_entrenamiento", profesor_id: "perfiles", compartido_por: "perfiles" },
-  },
+  },  // GOZS-1436: Web Vitals sin datos personales (retención 90 días).
+  { nombre: "web_vitals", fks: {} },
 ];
 
 /** JSON estable: claves ordenadas, para que el hash no dependa del orden de columnas. */

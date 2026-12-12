@@ -12,7 +12,7 @@ import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio
 export async function cargarDatosStudio(): Promise<DatosStudio> {
   // Cliente de servidor autenticado: PostgREST recibe el JWT del entrenador y RLS
   // devuelve únicamente a sus alumnos y rutinas asignados.
-  const supabase = await createClient();
+  const supabase = await createClient({ medir: "dataset" });
   // GOZS-1276: identidad y rol salen del JWT (getClaims + app_metadata.rol), sin viaje a Auth.
   const { userId, rolClaim } = await resolverIdentidadStudio(supabase);
 

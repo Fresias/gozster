@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // GOZS-1408: cobros, contrataciones, planes, actividades y alumnos ya vienen hidratados del layout.
 // Acá solo se leen los pagos (acotados) y los KPIs del negocio, en paralelo.
 export default async function CobrosPage() {
-  const supabase = await createClient();
+  const supabase = await createClient({ medir: "cobros" });
   // GOZS-1276: identidad y rol del JWT; perfiles.rol solo si la sesión no trae app_metadata.rol.
   const identidad = await resolverIdentidadStudio(supabase);
   const userRole: string = (await resolverRolStudio(supabase, identidad)) ?? "ENTRENADOR";

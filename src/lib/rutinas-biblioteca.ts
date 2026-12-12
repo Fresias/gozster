@@ -1,4 +1,11 @@
-import type { Ejercicio, EntrenadorStaff, PlanCompartido, PlanEntrenamiento } from "@/types/database.types";
+import type {
+  DiaRutina,
+  Ejercicio,
+  EjercicioEnRutina,
+  EntrenadorStaff,
+  PlanCompartido,
+  PlanEntrenamiento,
+} from "@/types/database.types";
 
 export interface RutinasClasificadas {
   plantillas: PlanEntrenamiento[];
@@ -412,3 +419,49 @@ export function obtenerGruposMuscularesUnicos(ejercicios: Ejercicio[]): string[]
 }
 
 
+
+export interface RutinasYArbol {
+  planes: PlanEntrenamiento[];
+  dias: DiaRutina[];
+  ejerciciosEnRutina: EjercicioEnRutina[];
+}
+
+/**
+ * GOZS-1438: aplica la fila que devolvió `guardar_rutina` (y el árbol releído de ese plan) sin
+ * volver a leer los planes. Replica el único efecto de la RPC sobre otra fila: una versión nueva
+ * de un plan ACTIVO del mismo alumno deja a la anterior INACTIVO.
+ */
+export function fusionarRutinaGuardada(
+  prev: RutinasYArbol,
+  guardado: PlanEntrenamiento,
+  arbol: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] },
+): RutinasYArbol {
+  const origen = guardado.plan_origen_id
+    ? prev.planes.find((p) => p.id === guardado.plan_origen_id)
+    : undefined;
+  const reemplazaOrigen =
+    !!origen &&
+    origen.id !== guardado.id &&
+    guardado.alumno_id != null &&
+    origen.alumno_id === guardado.alumno_id &&
+    origen.estado === "ACTIVO" &&
+    !prev.planes.some((p) => p.id === guardado.id);
+
+  const existe = prev.planes.some((p) => p.id === guardado.id);
+  const conOrigen = reemplazaOrigen
+    ? prev.planes.map((p) =>
+        p.id === origen!.id ? { ...p, estado: "INACTIVO" as const, fecha_fin: guardado.created_at ?? p.fecha_fin } : p,
+      )
+    : prev.planes;
+  const planes = existe
+    ? conOrigen.map((p) => (p.id === guardado.id ? guardado : p))
+    : [guardado, ...conOrigen];
+
+  const diasViejos = new Set(prev.dias.filter((d) => d.plan_id === guardado.id).map((d) => d.id));
+  const dias = [...prev.dias.filter((d) => !diasViejos.has(d.id)), ...arbol.dias].sort((a, b) => a.orden - b.orden);
+  const ejerciciosEnRutina = [
+    ...prev.ejerciciosEnRutina.filter((e) => !diasViejos.has(e.dia_id)),
+    ...arbol.ejerciciosEnRutina,
+  ].sort((a, b) => a.orden - b.orden);
+  return { planes, dias, ejerciciosEnRutina };
+}
