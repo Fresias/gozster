@@ -8,7 +8,14 @@ import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
  * `:active-view-transition-type()` y cada animación de `::view-transition-*` con getAnimations() (duración,
  * retardo, curva real y alto de la caja). Los valores esperados son los de la ficha 14 de `anexo/ANIMACIONES.md`,
  * sin escalar (D2): la caja cambia de alto 500 ms con «Entra», lo viejo se funde 150 ms y lo nuevo 250 ms desde los 150.
+ *
+ * WebKit (`@webkit`, GOZS-1385): Studio no anima (lib/transicion-soporte.ts), así que ahí se prueba que el alta llega
+ * al resultado sin ninguna transición de vista. Los tiempos de la ficha 14 se miden solo en Chromium.
  */
+
+// GOZS-1385: con el service worker de la PWA controlando la página, WebKit no le pasa los fetch a `page.route` y la
+// Edge Function interceptada nunca responde (el stub devuelve `{}` y el alta muestra «no recibimos las credenciales»).
+test.use({ serviceWorkers: "block" });
 
 const ENTRA = "cubic-bezier(0.05, 0.7, 0.1, 1)";
 const EMAIL_ALTA = "alta.transicion@example.test";
@@ -148,12 +155,18 @@ async function abrirAltaCompleta(page: Page): Promise<string> {
 }
 
 test.describe("GOZS-1379 · Alta: formulario → resultado", () => {
-  test("ficha 14 (trampa): el resultado llega en una Transition `alta-ok`; la caja cambia de alto 500 ms con «Entra», lo viejo sale 150 ms y lo nuevo entra 250 ms desde los 150 ms", async ({ page }) => {
+  test("@webkit ficha 14 (trampa): el resultado llega en una Transition `alta-ok`; la caja cambia de alto 500 ms con «Entra», lo viejo sale 150 ms y lo nuevo entra 250 ms desde los 150 ms", async ({ page, browserName }) => {
     await abrirAltaCompleta(page);
 
     const m = await medir(page, () => page.getByTestId("invite-student-submit").click());
     await expect(page.getByTestId("alta-alumno-success")).toBeVisible();
 
+    if (browserName === "webkit") {
+      // Sin transición de vista: el resultado aparece igual y no corre ninguna pieza `::view-transition-*`.
+      expect(m.tipos).toEqual([]);
+      expect(m.piezas).toEqual([]);
+      return;
+    }
     expect(m.tipos, "el paso a resultado (después de los await) tiene que ir en startTransition con su tipo").toEqual(["alta-ok"]);
     const grupo = una(m, "::view-transition-group(s-vt-caja)");
     expect([grupo.duracion, grupo.retardo, grupo.easing]).toEqual([500, 0, ENTRA]);
@@ -180,7 +193,8 @@ test.describe("GOZS-1379 · Alta: formulario → resultado", () => {
     expect(conTiempo(m).every((p) => /\(s-vt-caja(-marco)?\)$/.test(p.pseudo)), JSON.stringify(conTiempo(m))).toBe(true);
   });
 
-  test("fila 19 (M11): al cerrar con «Listo», la fila del alumno dado de alta entra con `[data-nuevo]` y la animación de M11", async ({ page }) => {
+  // En el iPhone el directorio no es una tabla (`tr`): la fila nueva se prueba en Safari de escritorio.
+  test("@safari-escritorio fila 19 (M11): al cerrar con «Listo», la fila del alumno dado de alta entra con `[data-nuevo]` y la animación de M11", async ({ page }) => {
     const alumnoId = await abrirAltaCompleta(page);
     await page.getByTestId("invite-student-submit").click();
     await expect(page.getByTestId("alta-alumno-success")).toBeVisible();
@@ -196,13 +210,14 @@ test.describe("GOZS-1379 · Alta: formulario → resultado", () => {
     expect(alumnoId).toBeTruthy();
   });
 
-  test("con reducir movimiento la transición `alta-ok` se dispara pero no hay ninguna animación de `::view-transition-*`", async ({ page }) => {
+  test("@webkit con reducir movimiento la transición `alta-ok` se dispara pero no hay ninguna animación de `::view-transition-*`", async ({ page, browserName }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await abrirAltaCompleta(page);
 
     const m = await medir(page, () => page.getByTestId("invite-student-submit").click());
     await expect(page.getByTestId("alta-alumno-success")).toBeVisible();
-    expect(m.tipos).toEqual(["alta-ok"]);
+    // En WebKit no hay transición de vista (lib/transicion-soporte.ts).
+    expect(m.tipos).toEqual(browserName === "webkit" ? [] : ["alta-ok"]);
     expect(conTiempo(m)).toEqual([]);
   });
 });
