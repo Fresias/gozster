@@ -33,6 +33,8 @@ export interface BusinessKpiStripProps {
   alumnosAlDia?: number;
   /** Alumnos activos sin rutina (línea de apoyo o tarjeta Sin rutina). */
   sinRutina?: number;
+  /** Cuotas en mora de las cuotas reales (GOZS-1423); si falta, se usan las del store o el RPC. */
+  cuotasEnMora?: number;
   onSinEntrenarClick?: () => void;
   onAsignarClick?: () => void;
   onIngresosClick?: () => void;
@@ -196,6 +198,7 @@ export function BusinessKpiStrip({
   sinEntrenarAlDia,
   alumnosAlDia,
   sinRutina = 0,
+  cuotasEnMora,
   onSinEntrenarClick,
   onAsignarClick,
   onIngresosClick,
@@ -225,6 +228,7 @@ export function BusinessKpiStrip({
       : kpis.sin_entrenar_7d_ids?.length ?? 0;
 
   const storeCobros = useCobrosStore((s) => s.cobros);
+  const storeCuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
 
   let storePresencial = 0;
   let storeOnline = 0;
@@ -287,9 +291,13 @@ export function BusinessKpiStrip({
       ? kpis.cobranza_faltante
       : 0;
 
-  // GOZS-1423: con las cuotas cargadas, la misma cuenta que el sidebar y Cobros.
+  // GOZS-1423: misma cuenta que el sidebar, el directorio y Cobros, sobre cuotas reales de esta carga:
+  // la que pasa Inicio (dataset del layout o store hidratado) o el store si ya trae cuotas del servidor.
+  // El RPC queda solo como respaldo sin cuotas a la vista.
   const cuotasRojasCant =
-    Array.isArray(storeCobros) && storeCobros.length > 0
+    typeof cuotasEnMora === "number"
+      ? cuotasEnMora
+      : storeCuotasFrescas
       ? contarCuotasVencidas(storeCobros, claveDia(new Date()))
       : typeof kpisAny.cuotas_en_rojo === "number"
       ? kpisAny.cuotas_en_rojo

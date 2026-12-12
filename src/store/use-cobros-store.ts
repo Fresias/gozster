@@ -100,8 +100,19 @@ export function esCobroVencido(
 }
 
 /** Cantidad de cuotas en mora (GOZS-1423: misma cifra en Inicio, sidebar y Cobros). */
-export function contarCuotasVencidas(items: CobroItem[], hoyIso: string): number {
+export function contarCuotasVencidas(
+  items: Array<Pick<CobroItem, "estado" | "fechaVencimiento">>,
+  hoyIso: string,
+): number {
   return items.filter((c) => esCobroVencido(c, hoyIso)).length;
+}
+
+/** Misma cuenta sobre las filas crudas de `cobros` (dataset del layout, antes de hidratar el store). */
+export function contarCuotasVencidasDataset(cobros: Cobro[], hoyIso: string): number {
+  return contarCuotasVencidas(
+    cobros.map((c) => ({ estado: c.estado as EstadoCobro, fechaVencimiento: c.fecha_vencimiento ?? "" })),
+    hoyIso,
+  );
 }
 
 /**
@@ -315,6 +326,11 @@ interface CobrosState {
   busqueda: string;
   cargando: boolean;
   isLiveMode: boolean;
+  /**
+   * true cuando las cuotas vienen del servidor en esta carga (dataset del layout o cargarCobros).
+   * No se persiste: lo que quedó en localStorage de otra visita no alimenta contadores (GOZS-1423).
+   */
+  cuotasFrescas: boolean;
   accionEnCurso: string | null;
   error: string | null;
   aviso: string | null;
@@ -422,6 +438,7 @@ export const useCobrosStore = create<CobrosState>()(
       busqueda: "",
       cargando: false,
       isLiveMode: false,
+      cuotasFrescas: false,
       accionEnCurso: null,
       error: null,
       aviso: null,
@@ -470,6 +487,7 @@ export const useCobrosStore = create<CobrosState>()(
         set((state) => ({
           isLiveMode: true,
           cobros: hasLiveCobros ? mapped.cobros : state.cobros.filter((c) => !isDemoCobro(c)),
+          cuotasFrescas: state.cuotasFrescas || hasLiveCobros,
           planes: hasLivePlanes
             ? mapped.planes
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
@@ -508,6 +526,7 @@ export const useCobrosStore = create<CobrosState>()(
             pagosHistorial: mapped.pagosHistorial,
             cargando: false,
             isLiveMode: true,
+            cuotasFrescas: true,
             error: null,
           });
         } catch (err: unknown) {

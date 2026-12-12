@@ -84,7 +84,7 @@ import {
   StudioRowActions,
   StudioTabs,
 } from "@/components/coach/glass";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, contarCuotasVencidasDataset, useCobrosStore } from "@/store/use-cobros-store";
 import {
   claveKpisNegocio,
   faltaParaVencerKpis,
@@ -407,6 +407,17 @@ export function CoachStudioView({
 
     return null;
   }, [hasInitialData, useHydratedStore, initialDataset, isLiveInicio, cobrosInicio, hoyIsoAr]);
+
+  // GOZS-1423: «cuotas en mora» de Inicio sale de las mismas cuotas que el directorio: el dataset del
+  // layout hasta que el store lo hidrata, y el store (con las mutaciones de la sesión) desde ahí.
+  const cuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
+  const cuotasEnMoraInicio = React.useMemo(() => {
+    if (hasInitialData && !useHydratedStore && Array.isArray(initialDataset!.cobros)) {
+      return contarCuotasVencidasDataset(initialDataset!.cobros, hoyIsoAr);
+    }
+    if (cuotasFrescas) return contarCuotasVencidas(cobrosInicio, hoyIsoAr);
+    return undefined;
+  }, [hasInitialData, useHydratedStore, initialDataset, cuotasFrescas, cobrosInicio, hoyIsoAr]);
 
   const estadosAlumnoLive = hasInitialData
     ? (useHydratedStore ? store.estadosAlumno : initialDataset!.estadosAlumno)
@@ -1626,6 +1637,7 @@ export function CoachStudioView({
                 alumnos.filter((a) => alumnosSinEntrenarInicio.some((x) => x.id === a.id) && puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length
               }
               sinRutina={metricas.cantSinPlanEntrenamiento}
+              cuotasEnMora={cuotasEnMoraInicio}
               onAsignarClick={() => setIsAssignModalOpen(true)}
               onIngresosClick={() => {
                 router.push("/studio/ingresos");

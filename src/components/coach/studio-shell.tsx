@@ -356,7 +356,10 @@ export function StudioShell({
 
   // Alumnos para buscador rápido
   // Badge de Cobros: cuotas vencidas del mismo store que usa la vista Cobros (sin números fijos).
-  const cuotasVencidasCount = useCobrosStore((s) => contarCuotasVencidas(s.cobros, claveDia(new Date())));
+  // GOZS-1423: solo con cuotas del servidor de esta carga; nunca con las de otra visita guardadas en el navegador.
+  const cuotasVencidasCount = useCobrosStore((s) =>
+    s.cuotasFrescas ? contarCuotasVencidas(s.cobros, claveDia(new Date())) : 0,
+  );
 
   const alumnosList = React.useMemo(() => {
     return store.alumnos ?? [];

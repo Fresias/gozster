@@ -133,7 +133,7 @@ function pill(html: string, testId: string): number {
 
 describe("GOZS-1423: Cobros, contadores de mora y vencimiento del alta pagada", () => {
   beforeEach(() => {
-    useCobrosStore.setState({ cobros: COBROS, isLiveMode: true, cargando: false, error: null, filtroEstado: "TODOS" });
+    useCobrosStore.setState({ cobros: COBROS, isLiveMode: true, cuotasFrescas: true, cargando: false, error: null, filtroEstado: "TODOS" });
     useCoachStudioStore.setState({ alumnos: [], contrataciones: [], isLiveDatabase: true });
   });
 
