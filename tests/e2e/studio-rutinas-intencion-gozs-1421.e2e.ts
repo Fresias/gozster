@@ -25,7 +25,7 @@ async function abrirInicioPrecalentado(page: Page): Promise<Request[]> {
   await abrirStudio(page, "/studio");
   await precalentado;
   await page.route(/_rsc=/, async (route) => {
-    await new Promise((r) => setTimeout(r, LATENCIA_MS));
+    await new Promise((r) => setTimeout(r, LATENCIA_MS)); // harness-allow: latencia de red simulada de gozster-dev (no espera un estado)
     await route.continue();
   });
   const pedidos: Request[] = [];

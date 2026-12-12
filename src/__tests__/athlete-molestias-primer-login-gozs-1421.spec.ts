@@ -191,9 +191,7 @@ async function primerLogin(sesionRemota: ReturnType<typeof sesionEnCursoRemota> 
   await activarYSincronizarAlAbrir(repararSesionesNoUuid);
   resolverPlan(crearPlanValido());
   await plan;
-  // La lectura del final de la carga sale sin await: se espera a que termine.
-  await vi.waitFor(() => expect(lecturas("alumno_historial_dolor")).toBeGreaterThan(0));
-  await new Promise((r) => setTimeout(r, 0));
+  // La lectura del final de la carga se registra en el `finally`, antes de que `plan` resuelva.
   return mocks.queries.filter((q) => q.tabla === "alumno_historial_dolor");
 }
 
