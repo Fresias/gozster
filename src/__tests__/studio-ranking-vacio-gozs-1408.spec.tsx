@@ -65,8 +65,28 @@ const ALUMNOS = [alumno(ANA, "Ana Prueba", "F", 60), alumno(BETO, "Beto Prueba",
 // «A-March» va primero en el catálogo y nadie tiene marcas en ese ejercicio (como en dev).
 const EJERCICIOS = [ejercicio(A_MARCH, "A-March"), ejercicio(SENTADILLA, "Sentadilla")];
 
+// Se espera la carga real del store (marcas generales y marcas de la clase), no un tiempo fijo.
+const cargas: Promise<unknown>[] = [];
+const originales = {
+  cargarMarcasGenerales: useRankingStore.getState().cargarMarcasGenerales,
+  cargarPrsClase: useRankingStore.getState().cargarPrsClase,
+};
+function registrarCargas() {
+  useRankingStore.setState({
+    cargarMarcasGenerales: () => {
+      const p = originales.cargarMarcasGenerales();
+      cargas.push(p);
+      return p;
+    },
+    cargarPrsClase: (...args) => {
+      const p = originales.cargarPrsClase(...args);
+      cargas.push(p);
+      return p;
+    },
+  });
+}
 const flush = async () => {
-  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+  while (cargas.length > 0) await Promise.all(cargas.splice(0));
 };
 
 function abrir(props: Partial<React.ComponentProps<typeof RankingFuncional>> = {}) {
@@ -88,6 +108,8 @@ describe("GOZS-1408 · Ranking con marcas y sin inscriptos no queda vacío", () 
     m.datos = { v_prs: [fila(ANA, SENTADILLA, 70), fila(BETO, SENTADILLA, 100)] };
     useOfflineQueueStore.setState({ isOnline: true });
     useRankingStore.setState({ prs: [], claseIdSeleccionada: null, ejercicioIdSeleccionado: null, syncError: null });
+    cargas.length = 0;
+    registrarCargas();
   });
 
   it("GIVEN v_prs con marcas y la clase sin reservas WHEN abre Ranking THEN muestra a esos alumnos (ranking general) y no el estado vacío", async () => {
