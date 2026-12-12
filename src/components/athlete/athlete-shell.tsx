@@ -11,8 +11,14 @@ import {
   useAthleteStore,
 } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
-import { getStorageUser } from "@/lib/user-storage";
+import {
+  activarUsuarioStorage,
+  cerrarSesion,
+  leerUsuarioIdDesdeCookieSupabase,
+  resetStores,
+  resolverUsuarioSesionLocal,
+} from "@/lib/session-scope";
+import { getStorageUser, setStorageUser } from "@/lib/user-storage";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
@@ -251,6 +257,12 @@ function esErrorRedAuth(error: unknown): boolean {
 }
 
 export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promise<void> {
+  let avisado = false;
+  const avisarActivacion = () => {
+    if (avisado) return;
+    avisado = true;
+    alActivar?.();
+  };
   try {
     const client = createClient();
     const estaOnline = typeof navigator === "undefined" || navigator.onLine !== false;
@@ -259,10 +271,24 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
 
     if (estaOnline) {
       // Única validación en vivo de la carga (GOZS-1254): el resto reutiliza esta identidad.
-      const res = await obtenerIdentidadAlumno(client, { revalidar: true });
+      const validacion = obtenerIdentidadAlumno(client, { revalidar: true });
+      // T-09: mientras `GET /auth/v1/user` viaja, lo guardado en el teléfono se muestra con la
+      // identidad de la cookie local (sin red). La validación decide después si se queda.
+      const idLocal = leerUsuarioIdDesdeCookieSupabase();
+      if (idLocal) {
+        await activarUsuarioStorage(idLocal);
+        avisarActivacion();
+      }
+      const res = await validacion;
       userId = res.userId;
       if (!userId && (res.excepcion || esErrorRedAuth(res.error))) {
         falloDeRed = true;
+      }
+      if (idLocal && !userId && !falloDeRed) {
+        // Sesión revocada o vencida con la cookie todavía presente: lo mostrado sale de pantalla.
+        // Lo guardado no se borra (es del alumno); `cerrarSesion()` es quien purga.
+        setStorageUser(null);
+        resetStores();
       }
     }
 
@@ -273,7 +299,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     if (userId) {
       await activarUsuarioStorage(userId);
     }
-    alActivar?.();
+    avisarActivacion();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       // GOZS-1403: paralelizar consentimientos_datos, alumno_historial_dolor y sincronizaciones
       // independientes una vez resuelta la identidad y activado el storage del usuario.
@@ -305,7 +331,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
   } catch {
     // Silencioso en modo offline o sin sesión
-    alActivar?.();
+    avisarActivacion();
     await useAthleteStore.getState().cargarConsentimientoDatos();
   }
 }
