@@ -289,6 +289,11 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
         // Lo guardado no se borra (es del alumno); `cerrarSesion()` es quien purga.
         setStorageUser(null);
         resetStores();
+        // DEC-2: la sesión no vale → el alumno va a /login y vuelve a /athlete al entrar.
+        if (typeof window !== "undefined" && window.location) {
+          window.location.replace("/login?redirectTo=/athlete");
+        }
+        return;
       }
     }
 
