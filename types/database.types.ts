@@ -938,14 +938,14 @@ isOneToOne: false
                   ]
                 },"web_vitals": {
                   Row: {
-                    "build_sha": string | null,"created_at": string,"id": number,"metrica": string,"rating": string | null,"ruta": string,"superficie": string,"tipo_navegacion": string | null,"valor": number
+                    "build_sha": string | null,"created_at": string,"id": string,"metrica": string,"rating": string | null,"ruta": string,"superficie": string,"tipo_navegacion": string | null,"valor": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "build_sha"?: string | null,"created_at"?: string,"id"?: never,"metrica": string,"rating"?: string | null,"ruta": string,"superficie": string,"tipo_navegacion"?: string | null,"valor": number
+                    "build_sha"?: string | null,"created_at"?: string,"id"?: string,"metrica": string,"rating"?: string | null,"ruta": string,"superficie": string,"tipo_navegacion"?: string | null,"valor": number
                   }
                   Update: {
-                    "build_sha"?: string | null,"created_at"?: string,"id"?: never,"metrica"?: string,"rating"?: string | null,"ruta"?: string,"superficie"?: string,"tipo_navegacion"?: string | null,"valor"?: number
+                    "build_sha"?: string | null,"created_at"?: string,"id"?: string,"metrica"?: string,"rating"?: string | null,"ruta"?: string,"superficie"?: string,"tipo_navegacion"?: string | null,"valor"?: number
                   }
                   Relationships: []
                 }
