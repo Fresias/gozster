@@ -1,0 +1,51 @@
+{
+  "candidate_id": "c1-installkit-own-old",
+  "probe_branch": "probe/c1-installkit-own-old-mxjxztyy",
+  "probe_cmd": "npx vitest run harness-kit/tests/install-kit-race.spec.ts harness-kit/tests/user-guard-sync.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 13934,
+  "tests": {
+    "harness-kit/tests/user-guard-sync.spec.ts::resolveRepo compartido (shared/kit.mjs) GIVEN cwd = workdir de Multica THEN resuelve el único repo hijo": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::resolveRepo compartido (shared/kit.mjs) GIVEN cwd dentro del repo THEN sube hasta la raíz": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::resolveRepo compartido (shared/kit.mjs) GIVEN una ruta de archivo dentro del repo y cwd ajeno THEN gana la ruta": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::resolveRepo compartido (shared/kit.mjs) GIVEN un directorio sin repo con guard THEN vacío": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::resolveRepo compartido (shared/kit.mjs) lo usan ambos dispatchers, sin copia propia": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GIVEN copia instalada sin multica.search-bounded y origin/main con ella WHEN una tool call THEN reinstala y bloquea en esa misma llamada": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GIVEN un harness-dispatch.mjs instalado distinto del de origin/main WHEN corre el sync THEN también se reemplaza": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GIVEN una rama de trabajo con rules.json debilitado WHEN una tool call THEN aplica la versión de origin/main": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GIVEN un repo sin origin/main WHEN una tool call THEN usa la copia instalada y no falla": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GIVEN dos tool calls con el mismo sha de origin/main THEN compara hashes una sola vez": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GIVEN dos procesos que reinstalan en paralelo THEN la copia queda completa, consistente y sin temporales": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GOZS-538 H-04: GIVEN una sesión abierta dentro del repo con el hook del proyecto y el dispatcher instalado WHEN ambos evalúan la misma llamada THEN se registra un único evento en telemetría": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Sync del kit instalado desde origin/main (dispatcher de Claude Code) GOZS-538 H-04: GIVEN dispatcher sin kit instalado, sin CLAUDE_PROJECT_DIR y payload.cwd === repo WHEN corre una tool call THEN sí evalúa las reglas y no sale en exit(0) prematuro": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: hook de proyecto regenerado el matcher cubre read_file, write_file y edit_file": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: hook de proyecto regenerado el comando no depende de bash (cmd /c puede resolver WSL)": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) GIVEN agy iniciado en <workdir>/ WHEN run_command `cat package-lock.json` THEN deny": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) GIVEN read_file sobre un archivo de entorno THEN deny": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) GIVEN write_file / edit_file sobre un archivo generado THEN deny (write.generated)": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) GIVEN una tool inocua THEN allow": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) GIVEN un directorio sin repo THEN allow sin intervenir": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) install.mjs registra PreToolUse y PostToolUse (con --phase post) con node y el dispatcher instalado aplica el kit y responde {} en post": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) GOZS-1140: GIVEN hooks.json de agy sin PostInvocation (instalado antes del evento) WHEN syncKit ve un sha nuevo de origin/main THEN reconcilia hooks.json y --check sale 0": "passed",
+    "harness-kit/tests/user-guard-sync.spec.ts::Antigravity: guard de usuario (~/.gemini/config/hooks.json) claude-code install.mjs registra PreToolUse, PostToolUse y PostToolUseFailure incluyendo Grep, Glob, Read y Skill": "passed",
+    "harness-kit/tests/install-kit-race.spec.ts::installKit: reinstalación concurrente (GOZS-1422) GIVEN otro proceso aparta harness-kit justo después de nuestro swap WHEN termina su reinstalación THEN el directorio contiene solo 'harness-kit'": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-12T04:56:38.748Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  unit  harness-kit/tests/install-kit-race.spec.ts (1 test) 226ms\n ✓  harness  harness-kit/tests/user-guard-sync.spec.ts (23 tests) 10144ms\n   ✓ Sync del kit instalado desde origin/main (dispatcher de Claude Code) > GIVEN copia instalada sin multica.search-bounded y origin/main con ella WHEN una tool call THEN reinstala y bloquea en esa misma llamada  786ms\n   ✓ Sync del kit instalado desde origin/main (dispatcher de Claude Code) > GIVEN un harness-dispatch.mjs instalado distinto del de origin/main WHEN corre el sync THEN también se reemplaza  627ms\n   ✓ Sync del kit instalado desde origin/main (dispatcher de Claude Code) > GIVEN una rama de trabajo con rules.json debilitado WHEN una tool call THEN aplica la versión de origin/main  890ms\n   ✓ Sync del kit instalado desde origin/main (dispatcher de Claude Code) > GIVEN un repo sin origin/main WHEN una tool call THEN usa la copia instalada y no falla  833ms\n   ✓ Sync del kit instalado desde origin/main (dispatche",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/install-kit-race.spec.ts harness-kit/tests/user-guard-sync.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-installkit-own-old-mxjxzutn.json\n",
+  "files_touched": [
+    "harness-kit/core/plugins/shared/kit.mjs",
+    "harness-kit/tests/install-kit-race.spec.ts"
+  ],
+  "in_scope_files": [
+    "harness-kit/core/plugins/shared/kit.mjs",
+    "harness-kit/tests/install-kit-race.spec.ts"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
