@@ -67,6 +67,35 @@ export interface MetricasRetencion {
   cantClientesPerdidosMes: number;
 }
 
+/** GOZS-1374 · Campos del perfil que el entrenador edita desde la ficha (el email no). */
+export interface CambiosPerfilAlumno {
+  perfil?: Partial<
+    Pick<Perfil, "nombre_completo" | "nombre_preferido" | "telefono" | "sexo" | "peso_corporal_kg">
+  >;
+  /** Lista completa de actividades habilitadas: las que no vienen se quitan. */
+  actividades?: Pick<AlumnoActividad, "actividad" | "veces_por_semana" | "pase_libre">[];
+  /** Arancel (precio pactado) de la contratación vigente; solo con permiso financiero. */
+  arancel?: { contratacionId: string; precio: number };
+}
+
+/** `offline`: sin conexión (Studio no encola) · `permiso`: RLS no dejó tocar la fila · `red`: el resto. */
+export type ResultadoMutacionAlumno =
+  | { ok: true }
+  | { ok: false; error: "offline" | "permiso" | "red"; detalle?: string };
+
+function sinConexion(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function errorDeMutacion(err: unknown): ResultadoMutacionAlumno {
+  const e = err as { code?: string; message?: string } | null;
+  const detalle = e?.message ?? (err instanceof Error ? err.message : undefined);
+  if (e?.code === "42501" || /permiso|permission|row-level security/i.test(detalle ?? "")) {
+    return { ok: false, error: "permiso", detalle };
+  }
+  return { ok: false, error: "red", detalle };
+}
+
 export interface SobrecargaProgresivaResultado {
   sesion_id: string;
   fecha: string;
@@ -215,6 +244,16 @@ interface CoachStudioState {
     alumnoId: string,
     accesoFinanciero: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
+
+  // Editar perfil y baja administrativa reversible (GOZS-1374)
+  actualizarPerfilAlumno: (
+    alumnoId: string,
+    cambios: CambiosPerfilAlumno,
+  ) => Promise<ResultadoMutacionAlumno>;
+  cambiarEstadoCuentaAlumno: (
+    alumnoId: string,
+    estado: "ACTIVO" | "BAJA_ADMINISTRATIVA",
+  ) => Promise<ResultadoMutacionAlumno>;
 
   // Sustituciones Trazables de Ejercicios (ADR-002)
   registrarSustitucion: (input: {
@@ -1147,6 +1186,147 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           message: accesoFinanciero
             ? "El entrenador de apoyo ahora puede ver y gestionar dinero, membresías, cobros y pagos de este alumno."
             : "El entrenador de apoyo vuelve a operar únicamente en entrenamiento.",
+        },
+      });
+      return { ok: true };
+    },
+
+    actualizarPerfilAlumno: async (alumnoId, cambios) => {
+      if (sinConexion()) return { ok: false, error: "offline" };
+      const estado = get();
+      const remoto = esUuid(alumnoId) && typeof supabase?.from === "function";
+
+      if (remoto) {
+        try {
+          if (cambios.perfil && Object.keys(cambios.perfil).length > 0) {
+            // `.select` devuelve las filas tocadas: 0 filas = la RLS no dejó (otro entrenador).
+            const { data, error } = await supabase
+              .from("perfiles")
+              .update(cambios.perfil)
+              .eq("id", alumnoId)
+              .select("id");
+            if (error) return errorDeMutacion(error);
+            if (!data || data.length === 0) return { ok: false, error: "permiso" };
+          }
+          if (cambios.actividades) {
+            const elegidas = cambios.actividades.map((a) => a.actividad);
+            if (elegidas.length > 0) {
+              const { error } = await supabase.from("alumno_actividades").upsert(
+                cambios.actividades.map((a) => ({ alumno_id: alumnoId, ...a })),
+                { onConflict: "alumno_id,actividad" },
+              );
+              if (error) return errorDeMutacion(error);
+            }
+            let borrar = supabase.from("alumno_actividades").delete().eq("alumno_id", alumnoId);
+            if (elegidas.length > 0) borrar = borrar.not("actividad", "in", `(${elegidas.join(",")})`);
+            const { error } = await borrar;
+            if (error) return errorDeMutacion(error);
+          }
+          if (cambios.arancel) {
+            const { data, error } = await supabase
+              .from("contrataciones")
+              .update({ precio_pactado: cambios.arancel.precio })
+              .eq("id", cambios.arancel.contratacionId)
+              .select("id");
+            if (error) return errorDeMutacion(error);
+            if (!data || data.length === 0) return { ok: false, error: "permiso" };
+          }
+        } catch (err: unknown) {
+          return errorDeMutacion(err);
+        }
+      }
+
+      const ahora = new Date().toISOString();
+      set({
+        alumnos: estado.alumnos.map((a) =>
+          a.id === alumnoId ? { ...a, ...cambios.perfil } : a,
+        ),
+        alumnoActividades: cambios.actividades
+          ? [
+              ...get().alumnoActividades.filter((a) => a.alumno_id !== alumnoId),
+              ...cambios.actividades.map((a) => {
+                const previa = get().alumnoActividades.find(
+                  (x) => x.alumno_id === alumnoId && x.actividad === a.actividad,
+                );
+                return {
+                  id: previa?.id ?? `act-${alumnoId}-${a.actividad}`,
+                  created_at: previa?.created_at ?? ahora,
+                  updated_at: ahora,
+                  alumno_id: alumnoId,
+                  ...a,
+                };
+              }),
+            ]
+          : get().alumnoActividades,
+        contrataciones: cambios.arancel
+          ? get().contrataciones.map((c) =>
+              c.id === cambios.arancel!.contratacionId
+                ? { ...c, precio_pactado: cambios.arancel!.precio }
+                : c,
+            )
+          : get().contrataciones,
+        toast: {
+          id: `toast-${Date.now()}`,
+          type: "success",
+          title: "Perfil actualizado",
+          message: "Los cambios ya se ven en la ficha.",
+        },
+      });
+      return { ok: true };
+    },
+
+    cambiarEstadoCuentaAlumno: async (alumnoId, estadoCuenta) => {
+      if (sinConexion()) return { ok: false, error: "offline" };
+      const prevAlumnos = get().alumnos;
+      const target = prevAlumnos.find((a) => a.id === alumnoId);
+      const darDeBaja = estadoCuenta === "BAJA_ADMINISTRATIVA";
+      // Mismo efecto que el trigger de la base (20261212020000): la membresía acompaña a la
+      // cuenta para que los KPIs (activos / clientes perdidos) la reflejen sin cambios.
+      const patch = darDeBaja
+        ? { estado_cuenta: estadoCuenta, estado_membresia: "BAJA" as const }
+        : { estado_cuenta: estadoCuenta, estado_membresia: "ACTIVA" as const, fecha_baja: null };
+
+      // Optimista: el alumno cambia de pestaña al instante; se revierte si falla.
+      if (target) {
+        set({
+          alumnos: prevAlumnos.map((a) =>
+            a.id === alumnoId
+              ? { ...a, ...patch, fecha_baja: darDeBaja ? new Date().toISOString() : null }
+              : a,
+          ),
+        });
+      }
+
+      if (esUuid(alumnoId) && typeof supabase?.from === "function") {
+        try {
+          const { data, error } = await supabase
+            .from("perfiles")
+            .update(patch)
+            .eq("id", alumnoId)
+            .select("estado_cuenta, estado_membresia, fecha_baja");
+          const fila = data?.[0];
+          if (error || !fila) {
+            if (target) set({ alumnos: prevAlumnos });
+            return error ? errorDeMutacion(error) : { ok: false, error: "permiso" };
+          }
+          set({
+            alumnos: get().alumnos.map((a) => (a.id === alumnoId ? { ...a, ...fila } : a)),
+          });
+        } catch (err: unknown) {
+          if (target) set({ alumnos: prevAlumnos });
+          return errorDeMutacion(err);
+        }
+      }
+
+      const nombre = target?.nombre_completo ?? "El alumno";
+      set({
+        toast: {
+          id: `toast-${Date.now()}`,
+          type: "success",
+          title: darDeBaja ? "Alumno dado de baja" : "Alumno reactivado",
+          message: darDeBaja
+            ? `${nombre} pasó a «De baja». Su historial se conserva.`
+            : `${nombre} volvió a tu lista de alumnos activos.`,
         },
       });
       return { ok: true };
