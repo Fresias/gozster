@@ -203,16 +203,18 @@ export function RankingFuncional({
   // (v_prs) de los alumnos del coach. En dev no había reservas y el ranking se veía vacío con marcas.
   const modoGeneral = participantes.length === 0;
   const [generalesListas, setGeneralesListas] = React.useState(false);
+  // GOZS-1437: la lectura general de v_prs se limita a los alumnos que muestra la pantalla.
+  const idsAlumnosClave = React.useMemo(() => todosAlumnos.map((a) => a.id).sort().join(","), [todosAlumnos]);
   React.useEffect(() => {
     if (!isLiveMode) return;
     let vigente = true;
-    void cargarMarcasGenerales().finally(() => {
+    void cargarMarcasGenerales(idsAlumnosClave ? idsAlumnosClave.split(",") : []).finally(() => {
       if (vigente) setGeneralesListas(true);
     });
     return () => {
       vigente = false;
     };
-  }, [isLiveMode, cargarMarcasGenerales]);
+  }, [isLiveMode, cargarMarcasGenerales, idsAlumnosClave]);
 
   // Ejercicio por defecto: el que tiene más marcas entre los alumnos a la vista (los inscriptos, o todos
   // en el ranking general); si nadie tiene marcas, el criterio de siempre.

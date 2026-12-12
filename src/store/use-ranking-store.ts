@@ -124,8 +124,11 @@ export interface RankingState {
    * `v_prs`; sin ellos se leen antes las reservas de la clase (GOZS-1408).
    */
   cargarPrsClase: (claseId: string, ejercicioId?: string, alumnoIds?: readonly string[]) => Promise<void>;
-  /** GOZS-1408: mejores marcas de los alumnos del coach (v_prs, RLS) para el ranking general. */
-  cargarMarcasGenerales: () => Promise<void>;
+  /**
+   * GOZS-1408: mejores marcas de los alumnos del coach (v_prs, RLS) para el ranking general.
+   * GOZS-1437: solo de los alumnos que muestra la pantalla; sin alumnos no se lee `v_prs`.
+   */
+  cargarMarcasGenerales: (alumnoIds: readonly string[]) => Promise<void>;
   cargarRankingAlumno: () => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
@@ -362,13 +365,15 @@ export const useRankingStore = create<RankingState>()(
         }
       },
 
-      cargarMarcasGenerales: async () => {
+      cargarMarcasGenerales: async (alumnoIds) => {
         if (typeof supabase?.from !== "function") return;
+        // GOZS-1437: nunca `v_prs` entera (recorre todo el historial de series de los alumnos visibles).
+        if (alumnoIds.length === 0) return;
         if (!useOfflineQueueStore.getState().isOnline) return;
         try {
           const { userId } = await obtenerIdentidadAlumno(supabase);
           if (!userId) return;
-          const { data, error } = await supabase.from("v_prs").select("*");
+          const { data, error } = await supabase.from("v_prs").select("*").in("alumno_id", [...alumnoIds]);
           if (error || !Array.isArray(data)) {
             set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.` });
             return;

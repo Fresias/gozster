@@ -292,9 +292,9 @@ describe("GOZS-1256 · Inicio: v_dolor_activo y obtener_kpis_negocio 1 vez por c
 });
 
 // GOZS-1407: el dataset del layout es 1 llamada a `obtener_dataset_studio`; antes eran 2 tandas
-// (alumnos → 9 lecturas). Queda getUser → (perfil, dataset, estancados).
+// (alumnos → 9 lecturas). Queda getUser → (perfil, dataset). GOZS-1437: estancados salió del layout.
 describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila", () => {
-  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → (perfil, obtener_dataset_studio, estancados)", async () => {
+  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → (perfil, obtener_dataset_studio)", async () => {
     // Simulador de red por tandas: cada petición queda pendiente; cuando no se lanza nada más,
     // se resuelven todas las pendientes juntas (1 tanda = 1 ida y vuelta en fila).
     let tanda = 1;
@@ -373,7 +373,8 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
     expect(datos.dataset.alumnos.map((a) => a.id)).toEqual(["a1"]);
     expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);
     expect(log.some((l) => l.quien.startsWith("registro_series"))).toBe(false);
-    expect(log.find((l) => l.quien === "rpc:obtener_alumnos_estancados")?.tanda).toBe(2);
+    // GOZS-1437: `obtener_alumnos_estancados` ya no se espera en el layout (la piden Inicio y Dashboard).
+    expect(log.some((l) => l.quien === "rpc:obtener_alumnos_estancados")).toBe(false);
     vi.doUnmock("@/lib/supabase/server");
     vi.doUnmock("@/components/coach/coach-studio-view");
     vi.unstubAllGlobals();
