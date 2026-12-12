@@ -240,7 +240,6 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
       requiere_lectura_inicio: false,
       created_at: minuto(600),
     });
-    await new Promise((r) => setTimeout(r, 0));
 
     expect(destinos).toEqual([]);
     expect(red.estado.llamadas).toHaveLength(0);
