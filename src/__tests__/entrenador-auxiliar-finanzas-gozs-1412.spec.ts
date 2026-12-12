@@ -328,7 +328,8 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
 
       await setPermiso(true);
       try {
-        expect(await conjunto(AUX)).toEqual([ALUMNO, OTRO_ALUMNO].sort());
+        // Mismo alcance que `es_entrenador_financiero_de`: su alumno, los del ADMIN y él mismo (perfil del ADMIN).
+        expect(await conjunto(AUX)).toEqual([ALUMNO, OTRO_ALUMNO, AUX].sort());
         const alumnos = await como<{ alumno_id: string }>(AUX, `SELECT DISTINCT alumno_id::text FROM public.cobros ORDER BY 1`);
         expect(alumnos.rows.map((x) => x.alumno_id)).toEqual([ALUMNO, OTRO_ALUMNO].sort());
         expect(await contar(AUX, "cobros", `alumno_id = '${ALUMNO_B}'`)).toBe(0);

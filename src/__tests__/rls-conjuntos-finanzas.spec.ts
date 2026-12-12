@@ -10,7 +10,7 @@ import { como, definirSuiteConjuntos, U } from "./helpers/rls-conjuntos";
  */
 definirSuiteConjuntos(
   {
-    migracion: "20261216120000_rls_conjuntos_finanzas.sql",
+    migracion: "20261216170000_rls_conjuntos_finanzas.sql",
     tablas: ["cobros", "contrataciones", "pagos", "auditoria_cambios"],
     politicas: [
       "auditoria_cambios.auditoria_cambios_select_staff",
@@ -62,7 +62,9 @@ definirSuiteConjuntos(
         );
       expect(await conjunto(U.COACH_A)).toEqual([U.ALUMNO_A, U.ALUMNO_D].sort());
       expect(await conjunto(U.APOYO)).toEqual([U.ALUMNO_A]);
-      expect(await conjunto(U.AUX)).toEqual([U.ALUMNO_C]);
+      // Como `es_entrenador_financiero_de`: "los perfiles del ADMIN que me tiene asignado" incluye al propio
+      // auxiliar y a sus pares; no abre dinero de nadie más porque solo los alumnos tienen cobros.
+      expect(await conjunto(U.AUX)).toEqual([U.ALUMNO_C, U.AUX, U.AUX_SIN].sort());
       expect(await conjunto(U.AUX_SIN)).toEqual([]);
       expect(await conjunto(U.COACH_B)).toEqual([]);
       expect(await conjunto(U.ALUMNO_A)).toEqual([]);
