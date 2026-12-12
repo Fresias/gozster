@@ -9,8 +9,8 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // del entrenador (perfiles.acceso_financiero), y solo lo otorga un ADMIN.
 
 const MIGRACION = "20261123160000_entrenador_apoyo_acceso_financiero.sql";
-const MIGRACION_1412 = "20261213100000_entrenador_auxiliar_acceso_financiero.sql";
-const MIGRACION_1412_RONDA1 = "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql";
+const MIGRACION_1412 = "20261213120000_entrenador_auxiliar_acceso_financiero.sql";
+const MIGRACION_1412_RONDA1 = "20261213130000_auxiliar_finanzas_alumnos_del_admin.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000000758ad";
 const TITULAR = "00000000-0000-0000-0000-0000000758c1";

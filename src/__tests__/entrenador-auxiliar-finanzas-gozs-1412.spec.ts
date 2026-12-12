@@ -7,8 +7,8 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // GOZS-1412: permiso financiero por perfil del entrenador auxiliar. Sin permiso, ningún monto
 // sale de la base (escenario trampa): ni tablas, ni v_estado_alumno, ni las RPC de Studio.
 
-const MIGRACION = "20261213100000_entrenador_auxiliar_acceso_financiero.sql";
-const MIGRACION_RONDA1 = "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql";
+const MIGRACION = "20261213120000_entrenador_auxiliar_acceso_financiero.sql";
+const MIGRACION_RONDA1 = "20261213130000_auxiliar_finanzas_alumnos_del_admin.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000001412ad";
 const AUX = "00000000-0000-0000-0000-0000001412e1";

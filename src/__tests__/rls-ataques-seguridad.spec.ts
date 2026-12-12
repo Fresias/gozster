@@ -931,8 +931,8 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       );
       // GOZS-1412 reemplazó esa regla: se re-aplican también sus migraciones para volver al contrato vigente.
       for (const m of [
-        "20261213100000_entrenador_auxiliar_acceso_financiero.sql",
-        "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql",
+        "20261213120000_entrenador_auxiliar_acceso_financiero.sql",
+        "20261213130000_auxiliar_finanzas_alumnos_del_admin.sql",
       ]) {
         await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
       }

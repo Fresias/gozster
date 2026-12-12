@@ -55,9 +55,13 @@ import {
   StudioMenu,
   StudioMenuContent,
   StudioMenuItem,
+  StudioMenuSeparator,
   StudioMenuTrigger,
   StudioTabs,
 } from "@/components/coach/glass";
+import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
+import { AvisoBaja, DarDeBajaDialog } from "@/components/coach/student-detail/dar-de-baja";
+import { estaDeBaja } from "@/lib/baja-alumno";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
@@ -85,7 +89,7 @@ import {
 import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
 import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
@@ -253,6 +257,9 @@ export function StudentDetail({
   );
   // GOZS-1412: el permiso financiero es del perfil del usuario, no del alumno.
   const puedeVerFinanzas = calcularPuedeVerFinanzas(viewerPermisos);
+  // GOZS-1412: baja, reactivación y membresía no dependen del permiso financiero (fn_proteger_campos_perfil
+  // las deja a cualquier entrenador del alumno); un alumno nunca opera su propia cuenta.
+  const puedeOperarCuenta = currentUserRole !== "ALUMNO";
   const gestionaPermisoMontos = puedeGestionarPermisoFinanciero(alumno, viewerPermisos);
   const [permisoMontos, setPermisoMontos] = React.useState(alumno.acceso_financiero === true);
   React.useEffect(() => {
@@ -309,9 +316,18 @@ export function StudentDetail({
     }
   };
 
+  // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
+  const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
+  const [darDeBajaAbierto, setDarDeBajaAbierto] = React.useState(false);
+  const actualizarPerfilAlumno = useCoachStudioStore((s) => s.actualizarPerfilAlumno);
+  const cambiarEstadoCuentaAlumno = useCoachStudioStore((s) => s.cambiarEstadoCuentaAlumno);
+  const alumnoDeBaja = estaDeBaja(alumno);
+
   const handleEditarPerfil = () => {
     if (onEditProfile) {
       onEditProfile(alumno);
+    } else {
+      setEditarPerfilAbierto(true);
     }
   };
 
@@ -3109,7 +3125,8 @@ export function StudentDetail({
             : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
             ? "Rutinas Online"
             : undefined);
-        const fechaFinReal = cobroItem?.fechaVencimiento ?? primeraContratacion?.fecha_fin ?? null;
+        // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
+        const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
         const montoReal = cobroItem
           ? montoSuscripcion.formateado
           : primeraContratacion?.precio_pactado != null
@@ -3267,7 +3284,8 @@ export function StudentDetail({
               )}
               {isOffline && <Badge variant="warning">Offline</Badge>}
               <span className="truncate">
-                {alumno.email ?? "Sin email"} · alumno desde{" "}
+                {alumno.email ?? "Sin email"}
+                {alumno.telefono && <span data-testid="ficha-telefono"> · {alumno.telefono}</span>} · alumno desde{" "}
                 {new Date(alumno.created_at).toLocaleDateString("es-AR", {
                   month: "short",
                   year: "numeric",
@@ -3399,10 +3417,53 @@ export function StudentDetail({
               >
                 <span>Exportar ficha</span>
               </StudioMenuItem>
+              {/* GOZS-1374: ya de baja, la acción es «Reactivar» del aviso. GOZS-1412: el permiso
+                  financiero controla visibilidad, no operación; cualquier entrenador del alumno da de baja. */}
+              {puedeOperarCuenta && !alumnoDeBaja && (
+                <>
+                  <StudioMenuSeparator />
+                  <StudioMenuItem
+                    onSelect={() => setDarDeBajaAbierto(true)}
+                    data-testid="student-menu-dar-de-baja"
+                    className="cursor-pointer text-danger-soft-foreground focus:bg-danger-soft focus:text-danger-soft-foreground"
+                  >
+                    <span>Dar de baja</span>
+                  </StudioMenuItem>
+                </>
+              )}
             </StudioMenuContent>
           </StudioMenu>
         </div>
       </div>
+
+      {alumnoDeBaja && (
+        <AvisoBaja
+          nombre={alumno.nombre_completo}
+          fechaBaja={alumno.fecha_baja}
+          onReactivar={
+            puedeOperarCuenta ? () => cambiarEstadoCuentaAlumno(alumno.id, "ACTIVO") : undefined
+          }
+        />
+      )}
+
+      <EditarPerfilHoja
+        open={editarPerfilAbierto}
+        onOpenChange={setEditarPerfilAbierto}
+        alumno={alumno}
+        actividades={alumnoActividadesStudio.filter((a) => a.alumno_id === alumno.id)}
+        puedeVerFinanzas={puedeVerFinanzas}
+        contratacionArancel={
+          contratacionesRealesAlumno.length === 1 ? contratacionesRealesAlumno[0]! : null
+        }
+        onGuardar={(cambios) => actualizarPerfilAlumno(alumno.id, cambios)}
+      />
+
+      <DarDeBajaDialog
+        open={darDeBajaAbierto}
+        onOpenChange={setDarDeBajaAbierto}
+        nombre={alumno.nombre_completo}
+        onConfirmar={() => cambiarEstadoCuentaAlumno(alumno.id, "BAJA_ADMINISTRATIVA")}
+      />
 
       {/* Región accesible aria-live para anunciar reordenamiento y cambios de personalización */}
       <div

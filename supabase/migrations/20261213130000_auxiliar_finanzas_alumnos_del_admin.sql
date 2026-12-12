@@ -9,7 +9,7 @@
 -- Append-only e idempotente: CREATE OR REPLACE y reescritura con guardas.
 
 -- 1. Regla financiera: ADMIN, o entrenador con permiso sobre sus alumnos y los del ADMIN que lo creó.
---    Mismo OID que la de 20261213100000: políticas y vistas toman el cuerpo nuevo.
+--    Mismo OID que la de 20261213120000: políticas y vistas toman el cuerpo nuevo.
 CREATE OR REPLACE FUNCTION private.es_entrenador_financiero_de(p_alumno_id UUID)
 RETURNS BOOLEAN
 LANGUAGE sql

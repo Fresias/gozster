@@ -89,7 +89,7 @@ describe("GOZS-1109 (B-1): obtener_kpis_negocio.alumnos_al_dia con 4 estados + E
     // Verificar idempotencia de la migración nueva
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
     // GOZS-1412 reescribió la vista y la RPC: se re-aplican sus migraciones para volver al contrato vigente.
-    for (const m of ["20261213100000_entrenador_auxiliar_acceso_financiero.sql", "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql"]) {
+    for (const m of ["20261213120000_entrenador_auxiliar_acceso_financiero.sql", "20261213130000_auxiliar_finanzas_alumnos_del_admin.sql"]) {
       await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
     }
     await db.exec(SEED);

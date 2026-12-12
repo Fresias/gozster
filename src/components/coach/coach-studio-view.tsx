@@ -84,7 +84,7 @@ import {
   StudioRowActions,
   StudioTabs,
 } from "@/components/coach/glass";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, contarCuotasVencidasDataset, useCobrosStore } from "@/store/use-cobros-store";
 import {
   claveKpisNegocio,
   faltaParaVencerKpis,
@@ -95,6 +95,7 @@ import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidrataci
 import { derivarBadgePlan } from "@/lib/planes";
 import { esEntrenadorDeApoyo, puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { MontoOculto } from "@/components/coach/monto-oculto";
+import { compararBajaMasReciente, estaDeBaja, formatearFechaBaja } from "@/lib/baja-alumno";
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
@@ -335,6 +336,7 @@ export function CoachStudioView({
   // GOZS-1297: la URL se lee con useSearchParams (Next la sincroniza con pushState, replaceState y «Atrás»).
   const searchParams = useSearchParams();
   const estadoUrl = searchParams.get("estado");
+  const [pestanaEstado, setPestanaEstado] = React.useState<"activos" | "de-baja">("activos");
   const [paymentFilter, setPaymentFilter] = React.useState<
     "ALL" | "ACTIVA" | "PENDIENTE" | "NUEVOS"
   >(() => getFilterFromEstadoParam(initialEstado ?? estadoUrl));
@@ -408,6 +410,17 @@ export function CoachStudioView({
 
     return null;
   }, [hasInitialData, useHydratedStore, initialDataset, isLiveInicio, cobrosInicio, hoyIsoAr]);
+
+  // GOZS-1423: «cuotas en mora» de Inicio sale de las mismas cuotas que el directorio: el dataset del
+  // layout hasta que el store lo hidrata, y el store (con las mutaciones de la sesión) desde ahí.
+  const cuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
+  const cuotasEnMoraInicio = React.useMemo(() => {
+    if (hasInitialData && !useHydratedStore && Array.isArray(initialDataset!.cobros)) {
+      return contarCuotasVencidasDataset(initialDataset!.cobros, hoyIsoAr);
+    }
+    if (cuotasFrescas) return contarCuotasVencidas(cobrosInicio, hoyIsoAr);
+    return undefined;
+  }, [hasInitialData, useHydratedStore, initialDataset, cuotasFrescas, cobrosInicio, hoyIsoAr]);
 
   const estadosAlumnoLive = hasInitialData
     ? (useHydratedStore ? store.estadosAlumno : initialDataset!.estadosAlumno)
@@ -740,7 +753,7 @@ export function CoachStudioView({
     return !planActivo;
   });
 
-  const filteredAlumnos = alumnos.filter((a) => {
+  const filtradosSinPestana = alumnos.filter((a) => {
     const planActivo =
       planes.find((p) => p.alumno_id === a.id && p.estado === "ACTIVO") ??
       getRutinaActivaAlumno(a.id);
@@ -788,6 +801,14 @@ export function CoachStudioView({
 
     return matchQuery && matchPayment && matchSinEntrenar && matchActividad;
   });
+
+  // GOZS-1374: pestañas «Activos / De baja»; los contadores respetan buscador y filtros.
+  const alumnosActivosFiltrados = filtradosSinPestana.filter((a) => !estaDeBaja(a));
+  const alumnosDeBajaFiltrados = filtradosSinPestana
+    .filter((a) => estaDeBaja(a))
+    .sort(compararBajaMasReciente);
+  const filteredAlumnos =
+    pestanaEstado === "de-baja" ? alumnosDeBajaFiltrados : alumnosActivosFiltrados;
 
   const totalPages = Math.ceil(filteredAlumnos.length / itemsPerPage) || 1;
   const paginatedAlumnos = filteredAlumnos.slice(
@@ -1026,6 +1047,13 @@ export function CoachStudioView({
       className: `${rowPaddingClass} px-4 text-left`,
       cellProps: { "data-testid": "columna-cuota-actividad" },
       cell: ({ row: alumno }) => {
+        if (estaDeBaja(alumno)) {
+          return (
+            <StatusBadge variant="neutral" size="sm" data-testid={`badge-de-baja-${alumno.id}`}>
+              {alumno.fecha_baja ? `De baja desde ${formatearFechaBaja(alumno.fecha_baja)}` : "De baja"}
+            </StatusBadge>
+          );
+        }
         if (!puedeVerFinanzasDe(alumno)) {
           return (
             <div className="flex flex-col items-start gap-1" data-testid="columna-cuota-actividad">
@@ -1346,6 +1374,8 @@ export function CoachStudioView({
       cell: ({ row: alumno }) => {
         const planActivo =
           planes.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ?? null;
+        // GOZS-1374: a un alumno de baja no se le ofrece asignar rutina (se reactiva desde su ficha).
+        const ofrecerAsignarRutina = !planActivo && !estaDeBaja(alumno);
         const isMenuControlledOpen =
           openMenuAlumnoIdProp === alumno.id || openMenuAlumnoIdProp === "all";
 
@@ -1390,7 +1420,7 @@ export function CoachStudioView({
                       },
                     ]
                   : []),
-                ...(!planActivo
+                ...(ofrecerAsignarRutina
                   ? [
                       {
                         id: "rutina",
@@ -1456,7 +1486,7 @@ export function CoachStudioView({
                     <span>Enviar WhatsApp</span>
                   </DropdownMenuItem>
                 )}
-                {!planActivo && (
+                {ofrecerAsignarRutina && (
                   <DropdownMenuItem
                     onClick={() => setAssignRoutineTarget(alumno)}
                     data-testid={`btn-asignar-plan-${alumno.id}`}
@@ -1626,6 +1656,7 @@ export function CoachStudioView({
                 alumnos.filter((a) => alumnosSinEntrenarInicio.some((x) => x.id === a.id) && puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length
               }
               sinRutina={metricas.cantSinPlanEntrenamiento}
+              cuotasEnMora={cuotasEnMoraInicio}
               onAsignarClick={() => setIsAssignModalOpen(true)}
               onIngresosClick={() => {
                 router.push("/studio/ingresos");
@@ -1936,6 +1967,35 @@ export function CoachStudioView({
             </div>
 
             {showAlumnosBody && (
+              <div className="px-4 pt-3">
+                <StudioTabs<"activos" | "de-baja">
+                  value={pestanaEstado}
+                  onChange={(v) => {
+                    setPestanaEstado(v);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Estado de los alumnos"
+                  data-testid="directorio-pestanas-estado"
+                  size="sm"
+                  options={[
+                    {
+                      value: "activos",
+                      label: "Activos",
+                      testId: "tab-activos",
+                      badge: <span className="text-subtle-foreground tabular-nums">{alumnosActivosFiltrados.length}</span>,
+                    },
+                    {
+                      value: "de-baja",
+                      label: "De baja",
+                      testId: "tab-de-baja",
+                      badge: <span className="text-subtle-foreground tabular-nums">{alumnosDeBajaFiltrados.length}</span>,
+                    },
+                  ]}
+                />
+              </div>
+            )}
+
+            {showAlumnosBody && (
               <div
                 id="directorio-alumnos-body"
                 className="w-full min-w-0 max-w-full overflow-x-auto touch-pan-x overscroll-x-contain"
@@ -1952,8 +2012,20 @@ export function CoachStudioView({
                   tableClassName="border-collapse"
                   headerRowClassName="border-b border-border text-xs font-medium text-muted-foreground"
                   rowClassName="group cursor-pointer"
-                  emptyTitle="Sin alumnos encontrados"
-                  emptyDescription="No hay alumnos con los filtros seleccionados."
+                  emptyTitle={
+                    pestanaEstado === "de-baja"
+                      ? "Nadie de baja"
+                      : filtradosSinPestana.length === 0
+                      ? "Sin alumnos encontrados"
+                      : "No tenés alumnos activos"
+                  }
+                  emptyDescription={
+                    pestanaEstado === "de-baja"
+                      ? "Cuando des de baja a un alumno, aparece acá con todo su historial."
+                      : filtradosSinPestana.length === 0
+                      ? "No hay alumnos con los filtros seleccionados."
+                      : "Los alumnos que diste de baja están en la pestaña «De baja»."
+                  }
                 />
                 {/* Leyenda de las letras de actividad (GOZS-1282) */}
                 <ActivityLabelsLegend className="px-4 pb-4" />

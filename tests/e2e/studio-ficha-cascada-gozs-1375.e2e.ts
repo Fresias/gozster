@@ -9,7 +9,15 @@ import { abrirStudio, prepararStudio, type StudioFixturesBundle } from "./helper
  * `:active-view-transition-type()` y cada animación de `::view-transition-*` con getAnimations()
  * (duración, retardo y curva real del primer fotograma clave). Los valores esperados son los de la
  * ficha 17 (entrada) y 18 (revelado) de `anexo/ANIMACIONES.md`, sin escalar (D2).
+ *
+ * GOZS-1385 · WebKit: Studio no anima (lib/transicion-soporte.ts). Solo el revelado de la adherencia lleva
+ * `@safari-escritorio` (ahí se prueba que el dato llega sin transición); la cascada, el nombre que viaja y el orden
+ * de las transiciones se miden solo en Chromium, porque en WebKit no hay transición que medir.
  */
+
+// GOZS-1385: con el service worker de la PWA controlando la página, WebKit no le pasa los fetch a `page.route` y la
+// adherencia no se puede retener.
+test.use({ serviceWorkers: "block" });
 
 const ENTRA = "cubic-bezier(0.05, 0.7, 0.1, 1)";
 const RESORTE = "cubic-bezier(0.38, 1.21, 0.22, 1)";
@@ -220,7 +228,7 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     expect(m.piezas.filter((p) => p.pseudo.includes("(s-vt-ficha-")).map((p) => p.pseudo)).toEqual([]);
   });
 
-  test("la adherencia en esqueleto se revela con una transición `revela` cuando llega el dato, sin animar la página", async ({ page }) => {
+  test("@safari-escritorio la adherencia en esqueleto se revela con una transición `revela` cuando llega el dato, sin animar la página", async ({ page, browserName }) => {
     await abrirDirectorio(page);
 
     // Se retiene la lectura de la adherencia (registro_sesiones con select=fecha) hasta que se pide.
@@ -235,6 +243,15 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     await page.getByTestId("tab-registros-sesiones").click();
     await expect(page.getByTestId("adherencia-cargando")).toBeVisible();
     await expect.poll(() => retenidas.length).toBeGreaterThan(0);
+    // GOZS-1385: el cambio de pestaña tiene su propia transición (GOZS-1376). Se suelta el dato con la pestaña quieta
+    // para que la ventana mida solo `revela`.
+    await page.waitForFunction(() => {
+      try {
+        return !document.documentElement.matches(":active-view-transition");
+      } catch {
+        return true;
+      }
+    });
 
     const m = await medir(
       page,
@@ -246,6 +263,12 @@ test.describe("GOZS-1375 · ficha: nombre que viaja, cascada y dato diferido", (
     );
     await expect(page.getByTestId("adherencia-cargando")).toHaveCount(0);
 
+    if (browserName === "webkit") {
+      // Sin transición de vista: el dato reemplaza al esqueleto y no corre ninguna pieza `::view-transition-*`.
+      expect(m.tipos).toEqual([]);
+      expect(m.piezas).toEqual([]);
+      return;
+    }
     expect(m.tipos).toEqual(["revela"]);
     // El par old/new tiene que ser el del límite de la tarjeta (el nombre que React le pone mientras dura).
     expect(m.nombres.tarjeta, "la tarjeta de adherencia se captura como grupo propio").toHaveLength(1);

@@ -30,6 +30,15 @@ async function abrirBiblioteca(page: Page) {
   await abrirStudio(page, "/studio/rutinas");
   await page.getByRole("tab", { name: /Biblioteca de Ejercicios/i }).click();
   await expect(page.getByTestId("btn-nuevo-ejercicio").first()).toBeVisible();
+  // GOZS-1385: la pestaña cambia con una transición de vista (GOZS-1376) y, mientras dura, el puntero le pega a la
+  // raíz y no al botón (no hay `:active`). Se mide con la pestaña ya quieta.
+  await page.waitForFunction(() => {
+    try {
+      return !document.documentElement.matches(":active-view-transition");
+    } catch {
+      return true;
+    }
+  });
 }
 
 const ABRIR_DIALOGO = `document.querySelector('[data-testid="btn-nuevo-ejercicio"]').click();`;

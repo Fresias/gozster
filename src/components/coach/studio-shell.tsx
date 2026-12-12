@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/browser";
 import {
   cancelarIntencionPendiente,
   pedirEnLaIntencion,
+  precalentarArbolIntencion,
   programarIntencionHover,
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
@@ -31,7 +32,8 @@ import {
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
+import { claveDia } from "@/lib/clases";
 import {
   Tooltip,
   TooltipContent,
@@ -355,7 +357,10 @@ export function StudioShell({
 
   // Alumnos para buscador rápido
   // Badge de Cobros: cuotas vencidas del mismo store que usa la vista Cobros (sin números fijos).
-  const cuotasVencidasCount = useCobrosStore((s) => s.cobros.filter((c) => c.estado === "VENCIDO").length);
+  // GOZS-1423: solo con cuotas del servidor de esta carga; nunca con las de otra visita guardadas en el navegador.
+  const cuotasVencidasCount = useCobrosStore((s) =>
+    s.cuotasFrescas ? contarCuotasVencidas(s.cobros, claveDia(new Date())) : 0,
+  );
 
   const alumnosList = React.useMemo(() => {
     return store.alumnos ?? [];
@@ -498,6 +503,10 @@ export function StudioShell({
    * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
    */
   React.useEffect(() => () => cancelarIntencionPendiente(), []);
+  // GOZS-1421: árbol de Rutinas en la caché para que su intención sea un solo viaje y el clic la reuse.
+  // Una vez al montar el armazón (la función se ignora en los montajes siguientes de la sesión).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => precalentarArbolIntencion(pathname, router), []);
   const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
     if (e?.type === "pointerenter" || e?.type === "pointerover") {
       programarIntencionHover(href, pathname, router);
