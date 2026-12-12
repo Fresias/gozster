@@ -404,34 +404,39 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
     });
 
     it("syncWithSupabase mapea requiere_lectura_inicio y distingue staff real por remitente_id !== alumno_id", async () => {
-      vi.spyOn(supabase, "from").mockReturnValueOnce({
-        select: vi.fn().mockReturnValueOnce({
-          eq: vi.fn().mockResolvedValueOnce({
-            data: [
+      // GOZS-1439: la lectura del alumno encadena filtros, orden y límite sobre el embed antes de resolver.
+      const respuesta = {
+        data: [
+          {
+            id: REAL_CONV_ID,
+            alumno_id: REAL_ALUMNO_ID,
+            responsable_id: REAL_COACH_ID,
+            estado: "ABIERTA",
+            created_at: "2026-11-20T10:00:00Z",
+            updated_at: "2026-11-20T10:05:00Z",
+            mensajes: [
               {
-                id: REAL_CONV_ID,
-                alumno_id: REAL_ALUMNO_ID,
-                responsable_id: REAL_COACH_ID,
-                estado: "ABIERTA",
-                created_at: "2026-11-20T10:00:00Z",
-                updated_at: "2026-11-20T10:05:00Z",
-                mensajes: [
-                  {
-                    id: "66666666-6666-4666-8666-666666666601",
-                    conversacion_id: REAL_CONV_ID,
-                    remitente_id: REAL_COACH_ID,
-                    contenido: "Recordatorio importante",
-                    leido: false,
-                    requiere_lectura_inicio: true,
-                    created_at: "2026-11-20T10:05:00Z",
-                  },
-                ],
+                id: "66666666-6666-4666-8666-666666666601",
+                conversacion_id: REAL_CONV_ID,
+                remitente_id: REAL_COACH_ID,
+                contenido: "Recordatorio importante",
+                leido: false,
+                requiere_lectura_inicio: true,
+                created_at: "2026-11-20T10:05:00Z",
               },
             ],
-            error: null,
-          }),
-        }),
-      } as any);
+          },
+        ],
+        error: null,
+      };
+      const lectura: any = {
+        eq: vi.fn(() => lectura),
+        neq: vi.fn(() => lectura),
+        order: vi.fn(() => lectura),
+        limit: vi.fn(() => lectura),
+        then: (ok: any, err: any) => Promise.resolve(respuesta).then(ok, err),
+      };
+      vi.spyOn(supabase, "from").mockReturnValueOnce({ select: vi.fn().mockReturnValueOnce(lectura) } as any);
 
       await useChatStore.getState().syncWithSupabase(REAL_ALUMNO_ID);
 

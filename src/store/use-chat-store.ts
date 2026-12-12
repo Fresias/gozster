@@ -69,6 +69,18 @@ interface MensajeFila {
   created_at: string;
 }
 
+/** Fila de `conversaciones` del alumno con su página de mensajes y los no leídos fuera de ella. */
+interface FilaConversacionAlumno {
+  id: string;
+  alumno_id: string;
+  responsable_id: string | null;
+  estado: string | null;
+  created_at: string;
+  updated_at: string;
+  mensajes?: MensajeFila[] | null;
+  no_leidos?: MensajeFila[] | null;
+}
+
 const noLeidosStaff = (msgs: ChatMessage[]): number =>
   msgs.filter((m) => !m.leido && !m.es_staff).length;
 
@@ -672,29 +684,30 @@ export const useChatStore = create<ChatStoreState>()(
           return;
         }
         try {
-          let query = supabase.from("conversaciones").select(`
-              id,
-              alumno_id,
-              responsable_id,
-              estado,
-              created_at,
-              updated_at,
-              mensajes (
-                id,
-                conversacion_id,
-                remitente_id,
-                contenido,
-                leido,
-                requiere_lectura_inicio,
-                created_at
-              )
-            `);
+          // GOZS-1439: una sola lectura acotada. `mensajes` trae la página más reciente y
+          // `no_leidos` los mensajes del staff sin leer que quedaron fuera de ella (contador y
+          // aviso de lectura obligatoria), sin bajar el historial completo.
+          const filtrarPorAlumno = isUuid(alumnoId);
+          let query = supabase
+            .from("conversaciones")
+            .select(
+              `id, alumno_id, responsable_id, estado, created_at, updated_at, mensajes (${MENSAJE_COLUMNAS})` +
+                (filtrarPorAlumno ? `, no_leidos:mensajes (${MENSAJE_COLUMNAS})` : ""),
+            );
 
-          if (alumnoId && isUuid(alumnoId)) {
-            query = query.eq("alumno_id", alumnoId);
+          if (filtrarPorAlumno) {
+            query = query
+              .eq("alumno_id", alumnoId)
+              .eq("no_leidos.leido", false)
+              .neq("no_leidos.remitente_id", alumnoId);
           }
+          query = query
+            .order("created_at", { referencedTable: "mensajes", ascending: false })
+            .limit(MENSAJES_POR_PAGINA, { referencedTable: "mensajes" });
 
-          const { data, error } = await query;
+          const { data: crudo, error } = await query;
+          // El select se arma según haya alumno, así que el tipo inferido se pierde.
+          const data = crudo as unknown as FilaConversacionAlumno[] | null;
           if (error) {
             set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
             return;
@@ -711,7 +724,11 @@ export const useChatStore = create<ChatStoreState>()(
               const responsable =
                 state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
                 AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
-              const msgs: ChatMessage[] = (c.mensajes || [])
+              const pagina = Array.isArray(c.mensajes) ? c.mensajes : [];
+              const noLeidosFuera = Array.isArray(c.no_leidos)
+                ? c.no_leidos.filter((m) => !pagina.some((p) => p.id === m.id))
+                : [];
+              const msgs: ChatMessage[] = [...pagina, ...noLeidosFuera]
                 .map((m: any) => {
                   const senderCoach =
                     state.staffCoaches.find((coach) => coach.id === m.remitente_id) ||
@@ -743,9 +760,23 @@ export const useChatStore = create<ChatStoreState>()(
                   a.created_at.localeCompare(b.created_at),
                 );
 
-              const pendingLocal = (existing?.mensajes || []).filter(
-                (m) => m.estado_envio === "pendiente" && !msgs.some((s) => s.id === m.id),
-              );
+              // Un pendiente de la cola offline que ya llegó al servidor vuelve con UUID propio:
+              // se reconcilia con el mensaje nuevo del mismo remitente y contenido (no se duplica).
+              const conocidos = new Set((existing?.mensajes || []).map((m) => m.id));
+              const reconciliados = new Set<string>();
+              const pendingLocal = (existing?.mensajes || []).filter((m) => {
+                if (m.estado_envio !== "pendiente" || msgs.some((s) => s.id === m.id)) return false;
+                const eco = msgs.find(
+                  (s) =>
+                    !conocidos.has(s.id) &&
+                    !reconciliados.has(s.id) &&
+                    s.es_staff === m.es_staff &&
+                    s.contenido === m.contenido,
+                );
+                if (!eco) return true;
+                reconciliados.add(eco.id);
+                return false;
+              });
               const mergedMsgs = [...msgs, ...pendingLocal];
 
               nextConversations[c.alumno_id] = {
@@ -763,7 +794,7 @@ export const useChatStore = create<ChatStoreState>()(
                 mensajes: mergedMsgs.length > 0 ? mergedMsgs : existing?.mensajes || [],
                 unreadCount: mergedMsgs.filter((m) => !m.leido && !m.es_staff).length,
                 mensajesCargados: true,
-                hayMasMensajes: false,
+                hayMasMensajes: pagina.length === MENSAJES_POR_PAGINA,
                 noLeidosSinCargar: 0,
               };
             }
@@ -833,12 +864,43 @@ export const useChatStore = create<ChatStoreState>()(
 
       subscribeToRealtime: (alumnoId?: string) => {
         if (typeof supabase?.channel !== "function") return () => {};
+        // GOZS-1439: el alumno escucha solo su conversación (`mensajes` no tiene alumno_id); Studio
+        // sigue con el canal global. Mientras el alumno no conoce su conversación escucha su
+        // creación y, cuando la conoce (sync o envío), pasa al canal filtrado.
+        const convAlumno = alumnoId ? get().conversations[alumnoId]?.id : undefined;
+        const conversacionId = isUuid(convAlumno) ? (convAlumno as string) : null;
+        if (alumnoId && !conversacionId) {
+          const quitar = (ch: ReturnType<typeof supabase.channel>) => {
+            if (typeof supabase?.removeChannel === "function") void supabase.removeChannel(ch);
+          };
+          const espera = supabase
+            .channel(`chat-mensajes-${alumnoId}-sin-conversacion`)
+            .on(
+              "postgres_changes",
+              { event: "INSERT", schema: "public", table: "conversaciones", filter: `alumno_id=eq.${alumnoId}` },
+              () => void get().syncWithSupabase(alumnoId),
+            )
+            .subscribe();
+          let filtrado: (() => void) | null = null;
+          const dejarDeObservar = useChatStore.subscribe((state) => {
+            if (filtrado || !isUuid(state.conversations[alumnoId]?.id)) return;
+            dejarDeObservar();
+            quitar(espera);
+            filtrado = get().subscribeToRealtime(alumnoId);
+          });
+          return () => {
+            dejarDeObservar();
+            quitar(espera);
+            filtrado?.();
+          };
+        }
+        const filtro = conversacionId ? { filter: `conversacion_id=eq.${conversacionId}` } : {};
         const channelName = alumnoId ? `chat-mensajes-${alumnoId}` : "chat-mensajes-studio";
         const channel = supabase
           .channel(channelName)
           .on(
             "postgres_changes",
-            { event: "INSERT", schema: "public", table: "mensajes" },
+            { event: "INSERT", schema: "public", table: "mensajes", ...filtro },
             (payload: any) => {
               const row = payload?.new as
                 | {
@@ -921,7 +983,7 @@ export const useChatStore = create<ChatStoreState>()(
           )
           .on(
             "postgres_changes",
-            { event: "UPDATE", schema: "public", table: "mensajes" },
+            { event: "UPDATE", schema: "public", table: "mensajes", ...filtro },
             (payload: any) => {
               const row = payload?.new as
                 | {

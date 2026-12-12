@@ -441,10 +441,24 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     });
   } else if (tabla === "conversaciones" && select.includes("mensajes")) {
     const mensajes = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
-    rows = rows.map((c) => ({
-      ...c,
-      mensajes: mensajes.filter((m) => m.conversacion_id === c.id),
-    }));
+    // GOZS-1439: cada embed (`mensajes` o `alias:mensajes`) aplica sus filtros, `alias.order` y `alias.limit`.
+    const alias = [...select.matchAll(/(?:(\w+):)?mensajes\s*\(/g)].map((m) => m[1] || "mensajes");
+    const embed = (c, nombre) => {
+      let ms = mensajes.filter((m) => m.conversacion_id === c.id);
+      for (const [key, value] of searchParams.entries()) {
+        if (!key.startsWith(`${nombre}.`)) continue;
+        const col = key.slice(nombre.length + 1);
+        if (col !== "order" && col !== "limit") ms = ms.filter((m) => matchesCondition(m[col], value));
+      }
+      const orden = searchParams.get(`${nombre}.order`);
+      if (orden) {
+        const [col, dir] = orden.split(".");
+        ms = [...ms].sort((a, b) => String(a[col] ?? "").localeCompare(String(b[col] ?? "")) * (dir === "desc" ? -1 : 1));
+      }
+      const limite = Number(searchParams.get(`${nombre}.limit`));
+      return limite > 0 ? ms.slice(0, limite) : ms;
+    };
+    rows = rows.map((c) => ({ ...c, ...Object.fromEntries(alias.map((a) => [a, embed(c, a)])) }));
   } else if (tabla === "clases" && select.includes("reservas(")) {
     const reservas = Array.isArray(fixtures.reservas) ? fixtures.reservas : [];
     rows = rows.map((c) => ({
