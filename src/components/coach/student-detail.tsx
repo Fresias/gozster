@@ -85,7 +85,7 @@ import {
 import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
 import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
@@ -3124,7 +3124,8 @@ export function StudentDetail({
             : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
             ? "Rutinas Online"
             : undefined);
-        const fechaFinReal = cobroItem?.fechaVencimiento ?? primeraContratacion?.fecha_fin ?? null;
+        // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
+        const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
         const montoReal = cobroItem
           ? montoSuscripcion.formateado
           : primeraContratacion?.precio_pactado != null

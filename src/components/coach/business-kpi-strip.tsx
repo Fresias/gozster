@@ -1,5 +1,6 @@
 import * as React from "react";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
+import { claveDia } from "@/lib/clases";
 import { mesCortoAr } from "@/lib/fechas-ar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ArrowRight } from "@/components/ui/icons";
@@ -12,6 +13,15 @@ import {
   type KpisNegocioDatos,
   type TipoRangoPeriodo,
 } from "@/lib/kpis-negocio";
+
+/** Leyenda de altas/bajas según el período elegido (GOZS-1423). */
+const LEYENDA_PERIODO: Record<TipoRangoPeriodo, string> = {
+  hoy: "hoy",
+  semana: "esta semana",
+  mes: "este mes",
+  trimestre: "este trimestre",
+  anio: "este año",
+};
 
 export interface BusinessKpiStripProps {
   kpis?: KpisNegocio | KpisNegocioDatos;
@@ -219,7 +229,6 @@ export function BusinessKpiStrip({
   let storePresencial = 0;
   let storeOnline = 0;
   let storeVencidosMonto = 0;
-  let storeVencidosCant = 0;
 
   if (Array.isArray(storeCobros) && storeCobros.length > 0) {
     for (const item of storeCobros) {
@@ -237,7 +246,6 @@ export function BusinessKpiStrip({
         }
       } else if (item.estado === "VENCIDO") {
         storeVencidosMonto += item.monto;
-        storeVencidosCant++;
       }
     }
   }
@@ -279,13 +287,14 @@ export function BusinessKpiStrip({
       ? kpis.cobranza_faltante
       : 0;
 
+  // GOZS-1423: con las cuotas cargadas, la misma cuenta que el sidebar y Cobros.
   const cuotasRojasCant =
-    typeof kpisAny.cuotas_en_rojo === "number"
+    Array.isArray(storeCobros) && storeCobros.length > 0
+      ? contarCuotasVencidas(storeCobros, claveDia(new Date()))
+      : typeof kpisAny.cuotas_en_rojo === "number"
       ? kpisAny.cuotas_en_rojo
       : typeof kpis.cobranza_vencidas === "number"
       ? kpis.cobranza_vencidas
-      : !isCustomPropKpis && storeVencidosCant > 0
-      ? storeVencidosCant
       : 0;
 
   const visibles = sinEntrenarNombres.slice(0, 3);
@@ -404,7 +413,8 @@ export function BusinessKpiStrip({
           <Skeleton shape="text" />
         ) : (
           <p className="s-t-sec text-xs text-muted-foreground">
-            +{altas} altas, −{bajas} {bajas === 1 ? "baja" : "bajas"} este mes
+            +{altas} altas, −{bajas} {bajas === 1 ? "baja" : "bajas"}{" "}
+            {LEYENDA_PERIODO[periodo] ?? "este mes"}
           </p>
         )}
       </KpiCard>

@@ -47,6 +47,8 @@ export interface CobroItem {
   notaDescuento?: string;
   diaVencimiento: number;
   fechaVencimiento: string;
+  /** fecha_fin persistida de la contratación: hasta cuándo cubre lo pagado (GOZS-1423). */
+  vigenciaHasta?: string;
   estado: EstadoCobro;
   ultimoPago?: {
     id: string;
@@ -84,6 +86,41 @@ export function ultimaSuscripcionPorContrato(items: CobroItem[]): CobroItem[] {
     }
   }
   return [...porContrato.values()];
+}
+
+/** Cuota impaga con vencimiento pasado: la única regla de «en mora» de Inicio, sidebar y Cobros. */
+export function esCobroVencido(
+  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
+  hoyIso: string,
+): boolean {
+  return (
+    c.estado === "VENCIDO" ||
+    (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIso && c.estado !== "PAGADO")
+  );
+}
+
+/** Cantidad de cuotas en mora (GOZS-1423: misma cifra en Inicio, sidebar y Cobros). */
+export function contarCuotasVencidas(items: CobroItem[], hoyIso: string): number {
+  return items.filter((c) => esCobroVencido(c, hoyIso)).length;
+}
+
+/**
+ * Filas de la tabla de Cobros (GOZS-1423): cada cuota impaga de cada contrato y, si el
+ * contrato no debe nada, su última cuota pagada. Una cuota vencida nunca queda escondida
+ * detrás de una pagada más reciente del mismo contrato.
+ */
+export function filasCobrosPorContrato(items: CobroItem[]): CobroItem[] {
+  const impagas = items.filter((c) => c.estado !== "PAGADO");
+  const conDeuda = new Set(impagas.map((c) => c.contratacionId || c.id));
+  const pagadasAlDia = ultimaSuscripcionPorContrato(
+    items.filter((c) => c.estado === "PAGADO" && !conDeuda.has(c.contratacionId || c.id)),
+  );
+  return [...impagas, ...pagadasAlDia];
+}
+
+/** Vencimiento que se muestra: una cuota pagada vence cuando termina la vigencia de su contratación. */
+export function vencimientoVisible(c: Pick<CobroItem, "estado" | "fechaVencimiento" | "vigenciaHasta">): string {
+  return c.estado === "PAGADO" && c.vigenciaHasta ? c.vigenciaHasta : c.fechaVencimiento;
 }
 
 function isDemoCobro(c: CobroItem): boolean {
@@ -201,6 +238,7 @@ export function mapearCobrosDataset(
       notaDescuento: c.notas ?? pagoConfirmado?.nota ?? undefined,
       diaVencimiento,
       fechaVencimiento: c.fecha_vencimiento,
+      vigenciaHasta: contratacion?.fecha_fin ?? undefined,
       estado: c.estado !== "PAGADO" && c.fecha_vencimiento < hoyGimnasio ? "VENCIDO" : c.estado,
       ultimoPago: pagoConfirmado
         ? {
@@ -299,6 +337,8 @@ interface CobrosState {
   cargarCobros: () => Promise<void>;
   registrarPago: (params: {
     contratacionId: string;
+    /** Cuota exacta a pagar (un contrato puede tener varias impagas, GOZS-1423). */
+    cobroId?: string;
     monto: number;
     montoLista?: number;
     medioPago: "TRANSFERENCIA" | "EFECTIVO";
@@ -476,8 +516,10 @@ export const useCobrosStore = create<CobrosState>()(
         }
       },
 
-      registrarPago: async ({ contratacionId, monto, montoLista, medioPago, notas, fechaPago }) => {
-        const item = get().cobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
+      registrarPago: async ({ contratacionId, cobroId, monto, montoLista, medioPago, notas, fechaPago }) => {
+        const item =
+          (cobroId ? get().cobros.find((c) => c.id === cobroId) : undefined) ??
+          get().cobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
         if (!item) {
           throw new Error("Contratación no encontrada");
         }
