@@ -73,8 +73,8 @@ const originales = {
 };
 function registrarCargas() {
   useRankingStore.setState({
-    cargarMarcasGenerales: () => {
-      const p = originales.cargarMarcasGenerales();
+    cargarMarcasGenerales: (...args) => {
+      const p = originales.cargarMarcasGenerales(...args);
       cargas.push(p);
       return p;
     },

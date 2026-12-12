@@ -263,7 +263,6 @@ function datosStudioFixture(): DatosStudio {
       planesCompartidos: [],
       entrenadoresStaff: [],
     },
-    estancados: [],
   };
 }
 

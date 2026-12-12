@@ -158,7 +158,7 @@ describe("GOZS-904 · Agenda: errores de carga con Reintentar", () => {
       datasetError: "No se pudieron cargar los alumnos: error de conexión.",
     };
     const { getByTestId } = render(
-      <StudioDatosProvider datos={{ coachName: "", userRole: "ENTRENADOR", userId: null, dataset, estancados: [] }}>
+      <StudioDatosProvider datos={{ coachName: "", userRole: "ENTRENADOR", userId: null, dataset }}>
         <AgendaStudio />
       </StudioDatosProvider>,
     );
