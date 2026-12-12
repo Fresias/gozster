@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 const hook = vi.hoisted(() => ({ afterRename: null as null | ((from: string, to: string) => void) }));
@@ -20,7 +20,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 const kitDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const kit = await import("../core/plugins/shared/kit.mjs");
+const kit = await import(pathToFileURL(path.join(kitDir, "core", "plugins", "shared", "kit.mjs")).href);
 
 const temps: string[] = [];
 afterAll(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
