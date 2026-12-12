@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { StudioButton } from "@/components/coach/glass";
 import { IconButton } from "@/components/ui/icon-button";
@@ -16,6 +17,31 @@ export const IMPLICANCIAS_BAJA = [
   "Lo podés reactivar cuando quieras.",
 ] as const;
 
+const MARGEN = 16;
+const SEPARACION = 6;
+const ANCHO_PANEL = 352; // 22rem
+
+/**
+ * Ubica el panel del «?» dentro del viewport (detección de colisiones): debajo del botón y
+ * alineado a su borde izquierdo; si no entra a la derecha se corre a la izquierda, y si no entra
+ * abajo se abre arriba. Nunca queda a menos de 16 px del borde.
+ */
+export function ubicarPanelAyuda(
+  boton: { top: number; bottom: number; left: number },
+  alto: number,
+  viewport: { ancho: number; alto: number },
+): { top: number; left: number; width: number } {
+  const width = Math.min(ANCHO_PANEL, viewport.ancho - MARGEN * 2);
+  const left = Math.max(MARGEN, Math.min(boton.left, viewport.ancho - width - MARGEN));
+  const abajo = boton.bottom + SEPARACION;
+  const arriba = boton.top - SEPARACION - alto;
+  const top =
+    abajo + alto <= viewport.alto - MARGEN || arriba < MARGEN
+      ? Math.min(abajo, Math.max(MARGEN, viewport.alto - MARGEN - alto))
+      : arriba;
+  return { top, left, width };
+}
+
 /**
  * «?» con la ayuda de la baja. Abre con hover (modo tooltip), con foco de teclado y con
  * clic/toque (queda fijado, modo popover). Esc cierra solo el panel. Local al diálogo: `Tooltip`
@@ -27,6 +53,13 @@ function InfoTipBaja() {
   const [fijado, setFijado] = React.useState(false);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const contenedor = React.useRef<HTMLSpanElement | null>(null);
+  const botonRef = React.useRef<HTMLButtonElement | null>(null);
+  const panelRef = React.useRef<HTMLSpanElement | null>(null);
+  /**
+   * Capa del panel: el propio <dialog> (top layer, fuera del `overflow: hidden` del contenido) con
+   * posición fija calculada. Sin <dialog> (servidor, pruebas) el panel queda en línea.
+   */
+  const [capa, setCapa] = React.useState<{ el: HTMLElement; style: React.CSSProperties } | null>(null);
   /** Hubo puntero (mouse o dedo) recién: el foco que sigue no es de teclado. */
   const punteroRef = React.useRef(false);
   /** Hubo toque recién: el `mouseenter` emulado que lo sigue no abre en modo tooltip. */
@@ -37,10 +70,40 @@ function InfoTipBaja() {
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
+  React.useLayoutEffect(() => {
+    const boton = botonRef.current;
+    const host = abierto && typeof boton?.closest === "function" ? boton.closest("dialog") : null;
+    if (!host || !boton) {
+      setCapa(null);
+      return;
+    }
+    const ubicar = () => {
+      const r = boton.getBoundingClientRect();
+      const alto = panelRef.current?.offsetHeight ?? 0;
+      const { top, left, width } = ubicarPanelAyuda(r, alto, {
+        ancho: document.documentElement.clientWidth,
+        alto: window.innerHeight,
+      });
+      // El <dialog> ocupa todo el viewport (fixed inset-0): sus coordenadas son las del viewport.
+      setCapa({ el: host, style: { position: "fixed", top, left, width } });
+    };
+    ubicar();
+    // Segunda pasada con el alto real del panel ya montado en la capa.
+    const raf = requestAnimationFrame(ubicar);
+    window.addEventListener("resize", ubicar);
+    host.addEventListener("scroll", ubicar, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", ubicar);
+      host.removeEventListener("scroll", ubicar, true);
+    };
+  }, [abierto]);
+
   React.useEffect(() => {
     if (!fijado) return;
     const fuera = (e: PointerEvent) => {
-      if (!contenedor.current?.contains(e.target as Node)) setFijado(false);
+      const t = e.target as Node;
+      if (!contenedor.current?.contains(t) && !panelRef.current?.contains(t)) setFijado(false);
     };
     document.addEventListener("pointerdown", fuera);
     return () => document.removeEventListener("pointerdown", fuera);
@@ -66,6 +129,7 @@ function InfoTipBaja() {
       }}
     >
       <IconButton
+        ref={botonRef}
         shape="round"
         aria-label="Qué implica dar de baja"
         aria-expanded={abierto}
@@ -101,23 +165,36 @@ function InfoTipBaja() {
       >
         <HelpCircle className="s-ic s-ic-20" aria-hidden="true" />
       </IconButton>
-      {abierto && (
-        <span
-          id="dar-baja-ayuda"
-          role="tooltip"
-          data-testid="dar-baja-ayuda"
-          className="absolute left-0 top-full z-50 mt-1.5 block w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-m3-2"
-        >
-          <ul className="space-y-1.5">
-            {IMPLICANCIAS_BAJA.map((t) => (
-              <li key={t} className="flex gap-2">
-                <Check className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="text-sm leading-snug">{t}</span>
-              </li>
-            ))}
-          </ul>
-        </span>
-      )}
+      {abierto &&
+        (() => {
+          const panel = (
+            <span
+              ref={panelRef}
+              id="dar-baja-ayuda"
+              role="tooltip"
+              data-testid="dar-baja-ayuda"
+              style={capa?.style}
+              onMouseEnter={() => {
+                if (timer.current) clearTimeout(timer.current);
+                if (!toqueRef.current) setHover(true);
+              }}
+              onMouseLeave={() => setHover(false)}
+              className={`z-50 block rounded-xl border border-border bg-popover p-3.5 text-left text-sm font-normal text-popover-foreground shadow-m3-2 ${
+                capa ? "" : "absolute left-0 top-full mt-1.5 w-[min(22rem,calc(100vw-2rem))]"
+              }`}
+            >
+              <ul className="space-y-1.5">
+                {IMPLICANCIAS_BAJA.map((t) => (
+                  <li key={t} className="flex gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="text-sm leading-snug">{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </span>
+          );
+          return capa ? createPortal(panel, capa.el) : panel;
+        })()}
     </span>
   );
 }

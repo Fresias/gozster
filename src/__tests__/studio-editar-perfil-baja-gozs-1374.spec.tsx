@@ -19,7 +19,7 @@ vi.mock("@/store/use-coach-studio", async (importOriginal) => {
 });
 
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
-import { DarDeBajaDialog, IMPLICANCIAS_BAJA } from "@/components/coach/student-detail/dar-de-baja";
+import { DarDeBajaDialog, IMPLICANCIAS_BAJA, ubicarPanelAyuda } from "@/components/coach/student-detail/dar-de-baja";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -360,5 +360,30 @@ describe("GOZS-1374 · Baja y reactivación", () => {
     const cuerpo = html.slice(html.indexOf('id="directorio-alumnos-body"'));
     expect(cuerpo).toContain("Ana Activa");
     expect(cuerpo).not.toContain("Juan Pérez");
+  });
+});
+
+describe("GOZS-1374 · ubicarPanelAyuda (colisiones del panel del «?»)", () => {
+  it("390 px: con el «?» a la derecha, el panel se corre a la izquierda para no salirse", () => {
+    const r = ubicarPanelAyuda({ top: 300, bottom: 344, left: 330 }, 160, { ancho: 390, alto: 844 });
+    expect(r.width).toBe(352);
+    expect(r.left).toBe(22);
+    expect(r.left + r.width).toBeLessThanOrEqual(390 - 16);
+    expect(r.top).toBe(350);
+  });
+
+  it("320 px: el panel se achica al viewport menos 16 px por lado", () => {
+    const r = ubicarPanelAyuda({ top: 300, bottom: 344, left: 200 }, 160, { ancho: 320, alto: 640 });
+    expect(r).toMatchObject({ width: 288, left: 16 });
+  });
+
+  it("1440 px con el «?» cerca del borde derecho: se alinea para terminar a 16 px del borde", () => {
+    const r = ubicarPanelAyuda({ top: 400, bottom: 444, left: 1300 }, 160, { ancho: 1440, alto: 900 });
+    expect(r.left + r.width).toBe(1440 - 16);
+  });
+
+  it("sin lugar abajo se abre arriba del botón", () => {
+    const r = ubicarPanelAyuda({ top: 700, bottom: 744, left: 100 }, 160, { ancho: 768, alto: 800 });
+    expect(r.top).toBe(700 - 6 - 160);
   });
 });
