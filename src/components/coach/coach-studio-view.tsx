@@ -2162,7 +2162,8 @@ export function CoachStudioView({
           diasIniciales={dias}
           ejerciciosEnRutinaIniciales={ejerciciosEnRutina}
           onRoutineSaved={(newPlan) =>
-            void store.recargarRutinasAfectadas(newPlan?.id ? [newPlan.id] : [])
+            // GOZS-1438: la fila que devolvió guardar_rutina entra directo; solo se relee su árbol.
+            void (newPlan?.id ? store.aplicarRutinaGuardada(newPlan) : store.recargarRutinasAfectadas([]))
           }
         />
       )}

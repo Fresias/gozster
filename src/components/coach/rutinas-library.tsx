@@ -42,10 +42,12 @@ import {
   TAGS_FILTRO_BIBLIOTECA,
   tagToSlug,
   tipoDePlan,
+  fusionarRutinaGuardada,
 } from "@/lib/rutinas-biblioteca";
 import { guardarCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import {
+  fetchArbolRutinas,
   fetchCatalogoEjercicios,
   fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
@@ -215,16 +217,46 @@ export function RutinasLibrary({
     return actualizado;
   };
 
+  /**
+   * GOZS-1438: la fila que devolvió `guardar_rutina` entra directo a la Biblioteca y solo se relee
+   * el árbol de ese plan (sin releer planes ni el dataset).
+   */
+  const aplicarRutinaGuardada = async (plan: PlanEntrenamiento) => {
+    const arbol = await fetchArbolRutinas([plan.id]);
+    if (!arbol) {
+      await recargarRutinas([plan.id]);
+      return;
+    }
+    setDataset((prev) => ({ ...prev, ...fusionarRutinaGuardada(prev, plan, arbol) }));
+  };
+
   const recargar = async (conCatalogo = false) => {
     // Guardar, asignar o archivar una rutina no cambia el catálogo de ejercicios: no se vuelve a
     // bajar (son más de 800 filas) y se conserva el que está a la vista. Se relee solo si falta o
     // si lo pide la Biblioteca de Ejercicios (`conCatalogo`), que es quien lo edita.
     const pedirCatalogo = conCatalogo || dataset.ejercicios.length === 0;
-    const [fresco, catalogo, versionCatalogo] = await Promise.all([
-      fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false }),
+    // GOZS-1438: dataset en 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
+    const [sinArbol, catalogo, versionCatalogo] = await Promise.all([
+      fetchLiveDatasetFromSupabase(undefined, {
+        incluirCatalogo: false,
+        incluirArbolRutinas: false,
+        ...(dataset.currentUserId ? { userId: dataset.currentUserId } : {}),
+      }),
       pedirCatalogo ? fetchCatalogoEjercicios() : null,
       pedirCatalogo ? fetchVersionCatalogoEjercicios() : null,
     ]);
+    const arbol = sinArbol.arbolRutinasPendiente ? await fetchArbolRutinas(sinArbol.planes.map((p) => p.id)) : null;
+    // Si el árbol no llegó, queda el ya cargado de los planes que siguen vigentes.
+    const vigentes = new Set(sinArbol.planes.map((p) => p.id));
+    const diasPrevios = dataset.dias.filter((d) => vigentes.has(d.plan_id));
+    const diaIdsPrevios = new Set(diasPrevios.map((d) => d.id));
+    const fresco: LiveSupabaseDataset = arbol
+      ? { ...sinArbol, ...arbol, arbolRutinasPendiente: false }
+      : {
+          ...sinArbol,
+          dias: diasPrevios,
+          ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
+        };
     if (catalogo && !catalogo.error && versionCatalogo && catalogo.ejercicios.length > 0) {
       const userId =
         fresco.currentUserId ??
@@ -1251,7 +1283,7 @@ export function RutinasLibrary({
               diasIniciales={dataset.dias}
               ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
               onRoutineSaved={(newPlan) => {
-                void recargarRutinas(newPlan?.id ? [newPlan.id] : []);
+                void (newPlan?.id ? aplicarRutinaGuardada(newPlan) : recargarRutinas([]));
                 // GOZS-1408: una plantilla guardada desde el constructor se ve al volver a la biblioteca.
                 if (newPlan && tipoDePlan(newPlan) === "PLANTILLA") setSubTab("plantillas");
               }}

@@ -11,6 +11,7 @@ import {
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import {
   fetchCobrosDatasetFromSupabase,
@@ -545,13 +546,9 @@ export const useCobrosStore = create<CobrosState>()(
 
         set({ accionEnCurso: contratacionId, error: null, aviso: null });
 
-        let user: { id: string } | null = null;
-        try {
-          const authRes = await supabase.auth.getUser();
-          user = authRes.data?.user ?? null;
-        } catch {
-          user = null;
-        }
+        // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
+        const { userId } = await obtenerIdentidadAlumno(supabase);
+        const user: { id: string } | null = userId ? { id: userId } : null;
 
         let cobroRemoto: Cobro | null = null;
         if (user && esUuid(item.id)) {
