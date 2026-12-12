@@ -72,6 +72,25 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: npm run build
 
+      - name: Bundle analysis (next experimental-analyze)
+        # GOZS-1436 (T-03): informativo, sin umbral; no rompe el build.
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        continue-on-error: true
+        run: npx next experimental-analyze --output
+
+      - name: Upload bundle analysis artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-analyze
+          path: .next/diagnostics/analyze
+          # .next es un directorio oculto: sin esto upload-artifact no encuentra archivos.
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
   test-db:
     name: Tests (DB)
     runs-on: ubuntu-latest
