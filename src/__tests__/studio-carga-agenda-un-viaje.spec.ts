@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Carga de Studio · Agenda en un viaje: identidad que ya validó el servidor, lectura compartida y
-// fresca por rango, y grilla escrita antes de que llegue el feedback. Un cliente Supabase simulado
-// cuenta cada `from(tabla)` y cada `auth.getUser()`.
+// Carga de Studio · Agenda en un viaje: identidad que ya validó el servidor y lectura compartida y
+// fresca por rango. Un cliente Supabase simulado cuenta cada `from(tabla)`, cada `rpc()` (como
+// `rpc:<nombre>`) y cada `auth.getUser()`. GOZS-1407: con rango, la grilla (clases, reservas,
+// profesores y feedback) es 1 llamada a `obtener_agenda_rango`.
 
 const red = vi.hoisted(() => {
   const estado = {
@@ -42,9 +43,22 @@ const red = vi.hoisted(() => {
       return { data: { user: { id: "00000000-0000-4000-8000-00000000c0ac" } }, error: null };
     },
   };
+  const rpc = (fn: string): Promise<{ data: unknown; error: unknown }> => {
+    estado.tablas.push(`rpc:${fn}`);
+    if (fn !== "obtener_agenda_rango") return Promise.resolve({ data: [], error: null });
+    return Promise.resolve({
+      data: {
+        clases: estado.respuestas.clases ?? [],
+        reservas: estado.respuestas.reservas ?? [],
+        profesores: [],
+        feedbacks: estado.respuestas.feedback_clase ?? [],
+      },
+      error: null,
+    });
+  };
   const cliente = {
     from: (tabla: string) => builder(tabla),
-    rpc: () => Promise.resolve({ data: [], error: null }),
+    rpc,
     auth,
     channel: () => {
       const ch: any = { on: () => ch, subscribe: () => ch };
@@ -70,6 +84,7 @@ const SEMANA = { desde: "2026-12-07T03:00:00.000Z", hasta: "2026-12-14T03:00:00.
 const SIGUIENTE = { desde: "2026-12-14T03:00:00.000Z", hasta: "2026-12-21T03:00:00.000Z" };
 
 const pedidos = (tabla: string) => red.estado.tablas.filter((t) => t === tabla).length;
+const AGENDA = "rpc:obtener_agenda_rango";
 
 async function flush(rondas = 12) {
   for (let i = 0; i < rondas; i++) await Promise.resolve();
@@ -122,13 +137,13 @@ afterEach(() => {
 });
 
 describe("Carga de Studio · Agenda: identidad que ya validó el servidor", () => {
-  it("GIVEN el userId del layout publicado WHEN carga la agenda THEN no viaja a Auth y pide las cuatro tablas 1 vez", async () => {
+  it("GIVEN el userId del layout publicado WHEN carga la agenda THEN no viaja a Auth y pide la grilla y clases_fijas 1 vez", async () => {
     publicarIdentidadValidada(red.cliente, COACH);
 
     await useClasesStore.getState().cargarAgenda(SEMANA);
 
     expect(red.estado.getUser).toBe(0);
-    for (const tabla of ["clases", "reservas", "clases_fijas", "clases_profesores"]) {
+    for (const tabla of [AGENDA, "clases_fijas"]) {
       expect(pedidos(tabla), tabla).toBe(1);
     }
     expect(useClasesStore.getState().clases.map((c) => c.id)).toEqual([CLASE]);
@@ -156,63 +171,62 @@ describe("Carga de Studio · Agenda: lectura compartida y fresca por rango", () 
     const store = useClasesStore.getState();
     await Promise.all([store.cargarAgenda(SEMANA), store.cargarAgenda(SEMANA)]);
 
-    expect(pedidos("clases")).toBe(1);
-    expect(pedidos("reservas")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
   });
 
   it("GIVEN el rango recién leído WHEN se vuelve a pedir dentro de la ventana THEN no hay pedidos; pasada la ventana, se relee", async () => {
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
 
     vi.setSystemTime(Date.now() + AGENDA_FRESCURA_MS - 1_000);
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
     expect(useClasesStore.getState().clases.map((c) => c.id)).toEqual([CLASE]);
 
     vi.setSystemTime(Date.now() + 2_000);
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
   });
 
   it("GIVEN el rango recién leído WHEN se pide otro rango y se vuelve al primero dentro de 30 s THEN usa la caché multi-rango LRU sin repetir queries ni clases_fijas", async () => {
     await useClasesStore.getState().cargarAgenda(SEMANA);
     await useClasesStore.getState().cargarAgenda(SIGUIENTE);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
     expect(pedidos("clases_fijas")).toBe(1);
 
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
     expect(pedidos("clases_fijas")).toBe(1);
     expect(useClasesStore.getState().clases.map((c) => c.id)).toEqual([CLASE]);
 
     // Vencida la ventana de 30 s, el rango vuelve a consultarse.
     vi.setSystemTime(Date.now() + AGENDA_FRESCURA_MS + 1);
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(3);
+    expect(pedidos(AGENDA)).toBe(3);
   });
 
   it("GIVEN el rango recién leído WHEN recarga Realtime (sin rango) o se fuerza THEN se lee siempre", async () => {
     await useClasesStore.getState().cargarAgenda(SEMANA);
 
     await useClasesStore.getState().cargarAgenda();
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
 
     await useClasesStore.getState().cargarAgenda(SEMANA, { forzar: true });
-    expect(pedidos("clases")).toBe(3);
+    expect(pedidos(AGENDA)).toBe(3);
   });
 
   it("GIVEN una lectura que falla WHEN se reintenta el mismo rango enseguida THEN vuelve a pedir", async () => {
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    const fromOriginal = red.cliente.from;
-    red.cliente.from = () => {
+    const rpcOriginal = red.cliente.rpc;
+    red.cliente.rpc = () => {
       throw new Error("sin red");
     };
     await useClasesStore.getState().cargarAgenda(SEMANA, { forzar: true });
     expect(useClasesStore.getState().error).toBe("sin red");
-    red.cliente.from = fromOriginal;
+    red.cliente.rpc = rpcOriginal;
 
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
     expect(useClasesStore.getState().error).toBeNull();
   });
 
@@ -221,7 +235,7 @@ describe("Carga de Studio · Agenda: lectura compartida y fresca por rango", () 
     useClasesStore.setState({ clases: [], agendaReservas: [], actualizadoAt: null });
 
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
   });
 });
 
@@ -239,17 +253,17 @@ describe("Carga de Studio · Agenda: lo que cambió con la sección cerrada se t
 
     vi.setSystemTime(Date.now() + 10_000);
     await useClasesStore.getState().cargarAgenda(SEMANA);
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
 
     await vi.advanceTimersByTimeAsync(AGENDA_FRESCURA_MS - 10_000 - 1);
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
     await flush(80);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
 
     await vi.advanceTimersByTimeAsync(5 * AGENDA_FRESCURA_MS);
     await flush(80);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
     cerrar();
   });
 
@@ -262,7 +276,7 @@ describe("Carga de Studio · Agenda: lo que cambió con la sección cerrada se t
 
     await vi.advanceTimersByTimeAsync(2 * AGENDA_FRESCURA_MS);
     await flush(80);
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
   });
 
   it("GIVEN la lectura reutilizada sin la Agenda a la vista (se señaló desde otra sección) THEN no se programa nada", async () => {
@@ -272,7 +286,7 @@ describe("Carga de Studio · Agenda: lo que cambió con la sección cerrada se t
 
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(2 * AGENDA_FRESCURA_MS);
-    expect(pedidos("clases")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
   });
 
   it("GIVEN la lectura reutilizada WHEN el coach pasa a otro rango antes de vencer THEN al vencer no se relee el rango anterior", async () => {
@@ -281,47 +295,11 @@ describe("Carga de Studio · Agenda: lo que cambió con la sección cerrada se t
     const cerrar = useClasesStore.getState().subscribeToRealtime();
     await useClasesStore.getState().cargarAgenda(SEMANA);
     await useClasesStore.getState().cargarAgenda(SIGUIENTE);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
 
     await vi.advanceTimersByTimeAsync(2 * AGENDA_FRESCURA_MS);
     await flush(80);
-    expect(pedidos("clases")).toBe(2);
+    expect(pedidos(AGENDA)).toBe(2);
     cerrar();
-  });
-});
-
-describe("Carga de Studio · Agenda: la grilla no espera al feedback", () => {
-  it("GIVEN el feedback todavía en viaje THEN clases y reservas ya están en el store y `cargando` es false; el feedback se suma al llegar", async () => {
-    red.estado.retenerFeedback = true;
-
-    const carga = useClasesStore.getState().cargarAgenda(SEMANA);
-    await flush();
-
-    expect(red.estado.soltarFeedback).not.toBeNull();
-    let s = useClasesStore.getState();
-    expect(s.clases.map((c) => c.id)).toEqual([CLASE]);
-    expect(s.agendaReservas.map((r) => r.id)).toEqual([RESERVA]);
-    expect(s.cargando).toBe(false);
-    expect(s.feedbacksPorReserva).toEqual({});
-
-    red.estado.soltarFeedback!();
-    await carga;
-
-    s = useClasesStore.getState();
-    expect(s.feedbacksPorReserva).toEqual({ [RESERVA]: 2 });
-    expect(pedidos("feedback_clase")).toBe(1);
-  });
-
-  it("GIVEN un feedback que llegó por Realtime durante la lectura THEN no se pierde al completar", async () => {
-    red.estado.retenerFeedback = true;
-    const OTRA = "70000000-0000-4000-8000-000000000009";
-
-    const carga = useClasesStore.getState().cargarAgenda(SEMANA);
-    await flush();
-    useClasesStore.setState((st) => ({ feedbacksPorReserva: { ...st.feedbacksPorReserva, [OTRA]: 4 } }));
-    red.estado.soltarFeedback!();
-    await carga;
-
-    expect(useClasesStore.getState().feedbacksPorReserva).toEqual({ [OTRA]: 4, [RESERVA]: 2 });
   });
 });

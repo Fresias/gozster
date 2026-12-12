@@ -383,6 +383,84 @@ export async function fetchAlumnosYEjerciciosParaRanking(
   }
 }
 
+/** Respuesta de `obtener_dataset_studio` (GOZS-1407): mismas columnas y orden que las lecturas sueltas. */
+interface DatasetStudioRpc {
+  rol: string | null;
+  alumnos: Perfil[];
+  planes: PlanEntrenamiento[];
+  alumno_actividades: AlumnoActividad[];
+  contrataciones: Contratacion[];
+  planes_membresia: PlanMembresia[];
+  cobros: Cobro[];
+  estados_alumno: EstadoAlumno[];
+  planes_compartidos: PlanCompartido[];
+  entrenadores_staff: EntrenadorStaff[];
+}
+
+/**
+ * GOZS-1407: dataset del layout (sin árbol de rutinas) en 1 viaje con `obtener_dataset_studio`
+ * (SECURITY INVOKER: RLS decide qué filas vuelven). El rol lo resuelve la RPC si el caller no lo
+ * pasó, sin la lectura previa de `perfiles.rol`. null si la RPC todavía no está desplegada
+ * (PGRST202): quien llama sigue con las lecturas sueltas.
+ */
+async function fetchDatasetStudioRpc(
+  client: SupabaseClient<Database>,
+  options: FetchLiveDatasetOptions | undefined,
+  incluirCatalogo: boolean,
+): Promise<LiveSupabaseDataset | null> {
+  const userIdPromise: Promise<string | null> =
+    options?.userId !== undefined || typeof client.auth?.getUser !== "function"
+      ? Promise.resolve(options?.userId ?? null)
+      : client.auth.getUser().then((r) => r?.data?.user?.id ?? null);
+  const ejerciciosPromise: Promise<{ data: Ejercicio[] | null; error: unknown }> = incluirCatalogo
+    ? fetchTodosLosEjercicios(client).catch(() => ({ data: [], error: { message: "error de conexión" } }))
+    : Promise.resolve({ data: [], error: null });
+  const [currentUserId, rpcRes, ejerciciosRes] = await Promise.all([
+    userIdPromise,
+    client.rpc("obtener_dataset_studio"),
+    ejerciciosPromise,
+  ]);
+
+  const rpcError = rpcRes.error as { code?: string; message?: string } | null;
+  if (rpcError?.code === "PGRST202") return null;
+  const d = rpcRes.data as unknown as DatasetStudioRpc | null;
+  if (rpcError || !d || !Array.isArray(d.alumnos)) {
+    console.warn("Aviso cargando el dataset de Studio (sin datos de respaldo):", rpcError?.message ?? "");
+    return {
+      ...emptyDataset(),
+      datasetError: "No se pudieron cargar los alumnos.",
+      planesError: "No se pudieron cargar las rutinas.",
+    };
+  }
+
+  const ejerciciosFallo = ejerciciosRes.error as { code?: string; message?: string } | null;
+  if (ejerciciosFallo) {
+    console.warn("Aviso cargando catálogo de ejercicios de Supabase:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
+  }
+
+  return {
+    alumnos: d.alumnos,
+    planes: d.planes ?? [],
+    dias: [],
+    ejerciciosEnRutina: [],
+    ejercicios: ejerciciosFallo ? [] : ejerciciosRes.data ?? [],
+    ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
+    datasetError: null,
+    planesError: null,
+    arbolRutinasPendiente: true,
+    alumnoActividades: d.alumno_actividades ?? [],
+    contrataciones: d.contrataciones ?? [],
+    planesMembresia: d.planes_membresia ?? [],
+    cobros: d.cobros ?? [],
+    estadosAlumno: d.estados_alumno ?? [],
+    currentUserId,
+    currentUserRol:
+      options?.userRol !== undefined ? normalizeRolOption(options.userRol) : normalizeRolOption(d.rol),
+    planesCompartidos: d.planes_compartidos ?? [],
+    entrenadoresStaff: d.entrenadores_staff ?? [],
+  };
+}
+
 /**
  * Carga el dataset en vivo desde Supabase seleccionando solo columnas usadas
  * y filtrando por el coach/alumno autenticado y los IDs relacionados.
@@ -401,6 +479,12 @@ export async function fetchLiveDatasetFromSupabase(
   // Sin catálogo pedido no hay error de catálogo que informar: lo intenta el navegador.
   const sinCatalogo = incluirCatalogo ? {} : { catalogoPendiente: true, ejerciciosError: null };
   try {
+    // GOZS-1407: el dataset del layout (sin árbol) sale en 1 viaje. null = RPC no desplegada.
+    if (!incluirArbol && options?.userId !== null && typeof (client as any).rpc === "function") {
+      const desdeRpc = await fetchDatasetStudioRpc(client, options, incluirCatalogo);
+      if (desdeRpc) return { ...desdeRpc, ...sinCatalogo };
+    }
+
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
 
     // Lecturas independientes de `alumnoIds` salen en paralelo con `perfiles` (Tanda 1) en lugar

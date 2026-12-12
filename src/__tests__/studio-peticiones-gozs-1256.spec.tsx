@@ -12,6 +12,7 @@ const red = vi.hoisted(() => {
     respuestas: {} as Record<string, unknown[]>,
     rpc: [] as Array<[string, unknown]>,
     respuestasRpc: {} as Record<string, unknown>,
+    erroresRpc: {} as Record<string, { code: string; message: string }>,
   };
   const builder = (tabla: string) => {
     const llamada = { tabla, ops: [] as Array<[string, unknown[]]> };
@@ -37,7 +38,8 @@ const red = vi.hoisted(() => {
     from: (tabla: string) => builder(tabla),
     rpc: (nombre: string, args?: unknown) => {
       estado.rpc.push([nombre, args]);
-      return Promise.resolve({ data: estado.respuestasRpc[nombre] ?? [], error: null });
+      const error = estado.erroresRpc[nombre] ?? null;
+      return Promise.resolve({ data: error ? null : (estado.respuestasRpc[nombre] ?? []), error });
     },
     auth: {
       getUser: async () => ({ data: { user: { id: "00000000-0000-4000-8000-00000000c0ac" } }, error: null }),
@@ -80,6 +82,7 @@ beforeEach(() => {
   red.estado.respuestas = {};
   red.estado.rpc = [];
   red.estado.respuestasRpc = {};
+  red.estado.erroresRpc = {};
   useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
 });
 
@@ -190,7 +193,8 @@ describe("GOZS-1256 · Agenda: lectura acotada al rango visible", () => {
   const ANTES = "60000000-0000-4000-8000-000000000003"; // termina antes del rango
 
   beforeEach(() => {
-    useClasesStore.setState({ clases: [], agendaReservas: [], profesoresPorClase: {}, rangoAgenda: null });
+    // actualizadoAt: null marca el store como reiniciado: la caché LRU del caso anterior no se reusa.
+    useClasesStore.setState({ clases: [], agendaReservas: [], profesoresPorClase: {}, rangoAgenda: null, actualizadoAt: null, error: null });
     red.estado.respuestas.clases = [
       clase(ANTES, "2026-12-07T01:00:00.000Z"),
       clase(CRUZA, "2026-12-07T02:30:00.000Z"),
@@ -208,10 +212,42 @@ describe("GOZS-1256 · Agenda: lectura acotada al rango visible", () => {
     expect(claseSolapaRango(clase("x", "2026-12-14T03:00:00.000Z"), rango)).toBe(false);
   });
 
-  it("GIVEN la Agenda en una semana WHEN carga THEN clases, reservas y profesores llevan filtro de rango y se piden 1 vez", async () => {
+  // GOZS-1407: clases, reservas, profesores y feedback salen en 1 llamada a `obtener_agenda_rango`
+  // con el mismo rango (desde − margen, hasta); el recorte por solapamiento sigue en el cliente.
+  it("GIVEN la Agenda en una semana WHEN carga THEN la grilla se pide 1 vez, con filtro de rango", async () => {
+    red.estado.respuestasRpc.obtener_agenda_rango = {
+      clases: red.estado.respuestas.clases,
+      reservas: red.estado.respuestas.reservas,
+      profesores: [],
+      feedbacks: [],
+    };
     await useClasesStore.getState().cargarAgenda(rango);
 
     const minimo = inicioMinimoConsultaAgenda(rango);
+    const agenda = () => red.estado.rpc.filter(([n]) => n === "obtener_agenda_rango");
+    expect(agenda()).toEqual([["obtener_agenda_rango", { p_desde: minimo, p_hasta: rango.hasta }]]);
+    for (const tabla of ["clases", "reservas", "clases_profesores", "feedback_clase"]) {
+      expect(llamadasA(tabla), tabla).toHaveLength(0);
+    }
+
+    const s = useClasesStore.getState();
+    expect(s.clases.map((c) => c.id)).toEqual([CRUZA, DENTRO]);
+    expect(s.agendaReservas.map((r) => r.id)).toEqual(["r2"]);
+    expect(s.rangoAgenda).toEqual(rango);
+
+    // Las recargas sin argumento (Realtime) reusan el último rango.
+    await useClasesStore.getState().cargarAgenda();
+    expect(agenda()[1]).toEqual(["obtener_agenda_rango", { p_desde: minimo, p_hasta: rango.hasta }]);
+  });
+
+  // GOZS-1407 (respaldo): si la RPC todavía no está desplegada (PGRST202), la grilla se lee tabla
+  // por tabla como en develop, con el mismo filtro de rango en clases, reservas y profesores.
+  it("GIVEN la RPC sin desplegar (PGRST202) WHEN carga la semana THEN clases, reservas y profesores llevan filtro de rango y se piden 1 vez", async () => {
+    red.estado.erroresRpc.obtener_agenda_rango = { code: "PGRST202", message: "Could not find the function" };
+    await useClasesStore.getState().cargarAgenda(rango);
+
+    const minimo = inicioMinimoConsultaAgenda(rango);
+    expect(red.estado.rpc.filter(([n]) => n === "obtener_agenda_rango")).toHaveLength(1);
     for (const [tabla, columna] of [
       ["clases", "inicio"],
       ["reservas", "clases.inicio"],
@@ -223,15 +259,12 @@ describe("GOZS-1256 · Agenda: lectura acotada al rango visible", () => {
       expect(op(pedidos[0], "lt"), tabla).toEqual([[columna, rango.hasta]]);
     }
     expect(String(op(llamadasA("reservas")[0], "select")[0]?.[0])).toContain("clases!inner(inicio)");
+    expect(String(op(llamadasA("clases_profesores")[0], "select")[0]?.[0])).toContain("clases!inner(inicio)");
 
     const s = useClasesStore.getState();
     expect(s.clases.map((c) => c.id)).toEqual([CRUZA, DENTRO]);
     expect(s.agendaReservas.map((r) => r.id)).toEqual(["r2"]);
-    expect(s.rangoAgenda).toEqual(rango);
-
-    // Las recargas sin argumento (Realtime) reusan el último rango.
-    await useClasesStore.getState().cargarAgenda();
-    expect(op(llamadasA("clases")[1], "lt")).toEqual([["inicio", rango.hasta]]);
+    expect(s.error).toBeNull();
   });
 });
 
@@ -258,8 +291,10 @@ describe("GOZS-1256 · Inicio: v_dolor_activo y obtener_kpis_negocio 1 vez por c
   });
 });
 
-describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 3 tandas en fila", () => {
-  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → (perfil, alumnos, estancados) → 9 lecturas con días anidados", async () => {
+// GOZS-1407: el dataset del layout es 1 llamada a `obtener_dataset_studio`; antes eran 2 tandas
+// (alumnos → 9 lecturas). Queda getUser → (perfil, dataset, estancados).
+describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila", () => {
+  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → (perfil, obtener_dataset_studio, estancados)", async () => {
     // Simulador de red por tandas: cada petición queda pendiente; cuando no se lanza nada más,
     // se resuelven todas las pendientes juntas (1 tanda = 1 ida y vuelta en fila).
     let tanda = 1;
@@ -303,7 +338,11 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 3 tandas en fila
           pedir("getUser", { data: { user: { id: coachId, app_metadata: { rol: "ENTRENADOR" } } }, error: null }),
       },
       from: (t: string) => builder(t),
-      rpc: (n: string) => pedir(`rpc:${n}`, { data: [], error: null }),
+      rpc: (n: string) =>
+        pedir(`rpc:${n}`, {
+          data: n === "obtener_dataset_studio" ? { rol: "ENTRENADOR", alumnos: [{ id: "a1", nombre_completo: "Ana" }] } : [],
+          error: null,
+        }),
     };
     vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => servidor }));
     vi.doMock("@/components/coach/coach-studio-view", () => ({ CoachStudioView: () => null }));
@@ -328,8 +367,10 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 3 tandas en fila
 
     expect(datos.userRole).toBe("ENTRENADOR");
     expect(datos.coachName).toBe("Coach");
-    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(3);
-    expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(2);
+    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(2);
+    expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(1);
+    expect(log.filter((l) => l.quien === "rpc:obtener_dataset_studio").map((l) => l.tanda)).toEqual([2]);
+    expect(datos.dataset.alumnos.map((a) => a.id)).toEqual(["a1"]);
     expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);
     expect(log.some((l) => l.quien.startsWith("registro_series"))).toBe(false);
     expect(log.find((l) => l.quien === "rpc:obtener_alumnos_estancados")?.tanda).toBe(2);

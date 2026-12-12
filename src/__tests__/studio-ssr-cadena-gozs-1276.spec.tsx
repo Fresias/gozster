@@ -83,6 +83,17 @@ function crearCliente(opts: {
           ];
           return resolve({ data: planes, error: null });
         }
+        // GOZS-1407: el dataset del layout (sin árbol) es 1 llamada a `obtener_dataset_studio`.
+        if (p.tabla === "rpc:obtener_dataset_studio") {
+          return resolve({
+            data: {
+              rol: opts.rolPerfil ?? "ENTRENADOR",
+              alumnos: [{ id: ALUMNO, nombre_completo: "Ana" }],
+              planes: [plan(PLAN_A, ALUMNO), plan(PLAN_B, null)],
+            },
+            error: null,
+          });
+        }
         if (p.tabla === "dias_rutina") {
           const ids = (p.ops.find(([n]) => n === "in")?.[1][1] as string[]) ?? [];
           return resolve({ data: [...DIAS_A, ...DIAS_B].filter((d) => ids.includes(d.plan_id)), error: null });
@@ -143,11 +154,11 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     expect(getUser).not.toHaveBeenCalled();
     expect(Math.max(...peticiones.map((p) => p.tanda))).toBeLessThanOrEqual(2);
     expect(tocaArbol(peticiones)).toEqual([]);
-    // El scoping del dataset sigue siendo el del coach del JWT.
-    const alumnos = peticiones.find((p) => p.tabla === "perfiles" && p.ops.some(([n]) => n === "or"));
-    expect(alumnos?.ops.find(([n]) => n === "or")?.[1][0]).toBe(
-      `profesor_asignado_id.eq.${COACH},profesor_apoyo_id.eq.${COACH}`,
-    );
+    // GOZS-1407: el dataset es 1 llamada a `obtener_dataset_studio`; el alcance del coach lo pone
+    // Postgres con el JWT (auth.uid() + RLS, ver studio-rpc-aislamiento-gozs-1407.spec.ts).
+    expect(peticiones.filter((p) => p.tabla === "rpc:obtener_dataset_studio")).toHaveLength(1);
+    expect(peticiones.some((p) => p.tabla === "perfiles" && p.ops.some(([n]) => n === "or"))).toBe(false);
+    expect(datos.dataset.alumnos.map((a) => a.id)).toEqual([ALUMNO]);
     const ds = datos.dataset;
     expect(ds.arbolRutinasPendiente).toBe(true);
     expect(ds.planes.map((p) => p.id)).toEqual([PLAN_A, PLAN_B]);
