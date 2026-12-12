@@ -3257,11 +3257,11 @@ export function StudentDetail({
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
                 headerPaymentBadge
-              ) : (
+              ) : esApoyoViewer ? (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
                 </Badge>
-              )}
+              ) : null}
               {chatActivePainAlert && (
                 <Badge variant="warning">Dolor en {(chatActivePainAlert.zona || "articulación").toLowerCase()}</Badge>
               )}

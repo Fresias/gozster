@@ -8,16 +8,23 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // sale de la base (escenario trampa): ni tablas, ni v_estado_alumno, ni las RPC de Studio.
 
 const MIGRACION = "20261213100000_entrenador_auxiliar_acceso_financiero.sql";
+const MIGRACION_RONDA1 = "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000001412ad";
 const AUX = "00000000-0000-0000-0000-0000001412e1";
 const ALUMNO = "00000000-0000-0000-0000-0000001412a1";
 const OTRO_ALUMNO = "00000000-0000-0000-0000-0000001412a2";
+// Otro negocio: ADMIN B con su alumno. El auxiliar del ADMIN (A) nunca ve sus filas.
+const ADMIN_B = "00000000-0000-0000-0000-0000001412bd";
+const ALUMNO_B = "00000000-0000-0000-0000-0000001412b1";
 
 const MEMBRESIA_ID = "14120000-0000-4000-8000-000000000001";
 const CONTR_ID = "14120000-0000-4000-8000-000000000011";
 const CONTR_OTRO_ID = "14120000-0000-4000-8000-000000000012";
 const COBRO_ID = "14120000-0000-4000-8000-000000000021";
+const CONTR_B_ID = "14120000-0000-4000-8000-000000000013";
+const COBRO_OTRO_ID = "14120000-0000-4000-8000-000000000022";
+const COBRO_B_ID = "14120000-0000-4000-8000-000000000023";
 
 // Montos únicos: si aparecen en una respuesta, se filtró dinero.
 const PRECIO_PLAN = 41273;
@@ -31,13 +38,17 @@ const SEED = `
     ('${ADMIN}', 'admin@t1412', '{"rol":"ADMIN"}'),
     ('${AUX}', 'aux@t1412', '{"rol":"ENTRENADOR"}'),
     ('${ALUMNO}', 'alumno@t1412', '{"rol":"ALUMNO"}'),
-    ('${OTRO_ALUMNO}', 'otro@t1412', '{"rol":"ALUMNO"}');
+    ('${OTRO_ALUMNO}', 'otro@t1412', '{"rol":"ALUMNO"}'),
+    ('${ADMIN_B}', 'admin-b@t1412', '{"rol":"ADMIN"}'),
+    ('${ALUMNO_B}', 'alumno-b@t1412', '{"rol":"ALUMNO"}');
 
   INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id) VALUES
     ('${ADMIN}', 'admin@t1412', 'Admin', 'ADMIN', 'ACTIVA', NULL),
     ('${AUX}', 'aux@t1412', 'Auxiliar', 'ENTRENADOR', 'ACTIVA', '${ADMIN}'),
     ('${ALUMNO}', 'alumno@t1412', 'Alumno', 'ALUMNO', 'ACTIVA', '${AUX}'),
-    ('${OTRO_ALUMNO}', 'otro@t1412', 'Otro', 'ALUMNO', 'ACTIVA', '${ADMIN}')
+    ('${OTRO_ALUMNO}', 'otro@t1412', 'Otro', 'ALUMNO', 'ACTIVA', '${ADMIN}'),
+    ('${ADMIN_B}', 'admin-b@t1412', 'Admin B', 'ADMIN', 'ACTIVA', NULL),
+    ('${ALUMNO_B}', 'alumno-b@t1412', 'Alumno B', 'ALUMNO', 'ACTIVA', '${ADMIN_B}')
   ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id;
 
   INSERT INTO public.planes_membresia (id, nombre, limite_semanal, cantidad_actividades, duracion_meses, precio) VALUES
@@ -47,13 +58,18 @@ const SEED = `
     (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, plan_membresia_id, precio_pactado)
   VALUES
     ('${CONTR_ID}', '${ALUMNO}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO}),
-    ('${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO});
+    ('${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO}),
+    ('${CONTR_B_ID}', '${ALUMNO_B}', 'PRESENCIAL', 5, CURRENT_DATE - 10, CURRENT_DATE + 20, 'VIGENTE', '${MEMBRESIA_ID}', ${PRECIO_PACTADO});
 
   INSERT INTO public.cobros (id, contratacion_id, alumno_id, periodo, monto, fecha_vencimiento) VALUES
-    ('${COBRO_ID}', '${CONTR_ID}', '${ALUMNO}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5);
+    ('${COBRO_ID}', '${CONTR_ID}', '${ALUMNO}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5),
+    ('${COBRO_OTRO_ID}', '${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5),
+    ('${COBRO_B_ID}', '${CONTR_B_ID}', '${ALUMNO_B}', date_trunc('month', CURRENT_DATE)::date, ${MONTO_COBRO}, CURRENT_DATE + 5);
 
   INSERT INTO public.pagos (contratacion_id, alumno_id, cobro_id, monto, medio_pago, estado, idempotency_key, confirmado_at) VALUES
-    ('${CONTR_ID}', '${ALUMNO}', NULL, ${MONTO_PAGO}, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1412', now());
+    ('${CONTR_ID}', '${ALUMNO}', NULL, ${MONTO_PAGO}, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1412', now()),
+    ('${CONTR_OTRO_ID}', '${OTRO_ALUMNO}', NULL, ${MONTO_PAGO}, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1412-otro', now()),
+    ('${CONTR_B_ID}', '${ALUMNO_B}', NULL, ${MONTO_PAGO}, 'TRANSFERENCIA', 'CONFIRMADO', 'idem-1412-b', now());
 `;
 
 let db: PGlite;
@@ -111,6 +127,9 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
 
   it("la migración es idempotente y el permiso arranca apagado", async () => {
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_RONDA1), "utf-8"));
+    // Reaplicada otra vez: la reescritura del trigger se salta si ya está hecha.
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_RONDA1), "utf-8"));
     const col = await db.query<{ is_nullable: string; column_default: string | null }>(
       `SELECT is_nullable, column_default FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'perfiles' AND column_name = 'acceso_financiero'`,
@@ -164,6 +183,31 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       for (const monto of MONTOS) expect(respuestas).not.toContain(monto);
     });
 
+    it("sin permiso sigue operando a su alumno: baja, membresía, cuenta y vencimiento de cuota", async () => {
+      await como(
+        AUX,
+        `UPDATE public.perfiles
+           SET estado_membresia = 'INACTIVA', estado_cuenta = 'BAJA_ADMINISTRATIVA', fecha_baja = now(),
+               fecha_vencimiento_cuota = CURRENT_DATE + 30
+         WHERE id = $1`,
+        [ALUMNO],
+      );
+      const r = await db.query<Record<string, unknown>>(
+        `SELECT estado_membresia::text, estado_cuenta, fecha_baja IS NOT NULL AS baja,
+                fecha_vencimiento_cuota = CURRENT_DATE + 30 AS venc
+         FROM public.perfiles WHERE id = $1`,
+        [ALUMNO],
+      );
+      expect(r.rows[0]).toEqual({ estado_membresia: "INACTIVA", estado_cuenta: "BAJA_ADMINISTRATIVA", baja: true, venc: true });
+      // Reactivación (renovación de la membresía) también.
+      await como(AUX, `UPDATE public.perfiles SET estado_membresia = 'ACTIVA', estado_cuenta = 'ACTIVO', fecha_baja = NULL WHERE id = $1`, [ALUMNO]);
+      // Pero no opera alumnos ajenos (0 filas por RLS).
+      const ajeno = await como(AUX, `UPDATE public.perfiles SET estado_membresia = 'INACTIVA' WHERE id = $1`, [ALUMNO_B]);
+      expect(ajeno.affectedRows).toBe(0);
+      // Y sigue sin ver montos.
+      expect(await contar(AUX, "cobros")).toBe(0);
+    });
+
     it("el propio alumno sigue viendo su estado de cuota", async () => {
       expect(await contar(ALUMNO, "v_estado_alumno", `alumno_id = '${ALUMNO}'`)).toBe(1);
     });
@@ -213,13 +257,27 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       for (const campo of CAMPOS_MONETARIOS) expect(aux[campo], campo).toEqual(admin[campo]);
     });
 
-    it("ve cobros, pagos, contrataciones y estado de sus alumnos, sin abrir los de otros", async () => {
-      expect(await contar(AUX, "cobros", `alumno_id = '${ALUMNO}'`)).toBe(1);
-      expect(await contar(AUX, "pagos", `alumno_id = '${ALUMNO}'`)).toBe(1);
-      expect(await contar(AUX, "contrataciones", `alumno_id = '${ALUMNO}'`)).toBe(1);
-      expect(await contar(AUX, "v_estado_alumno", `alumno_id = '${ALUMNO}'`)).toBe(1);
-      // Aislamiento entre entrenadores: el alumno del ADMIN no se abre por el permiso.
-      expect(await contar(AUX, "contrataciones", `alumno_id = '${OTRO_ALUMNO}'`)).toBe(0);
+    it("ve cobros, pagos, contrataciones y estado de sus alumnos y de todos los alumnos del ADMIN que lo creó", async () => {
+      for (const alumno of [ALUMNO, OTRO_ALUMNO]) {
+        expect(await contar(AUX, "cobros", `alumno_id = '${alumno}'`), `cobros ${alumno}`).toBe(1);
+        expect(await contar(AUX, "pagos", `alumno_id = '${alumno}'`), `pagos ${alumno}`).toBe(1);
+        expect(await contar(AUX, "contrataciones", `alumno_id = '${alumno}'`), `contrataciones ${alumno}`).toBe(1);
+        expect(await contar(AUX, "v_estado_alumno", `alumno_id = '${alumno}'`), `estado ${alumno}`).toBe(1);
+      }
+      // Sin abrir perfiles (ni datos de salud) del alumno del ADMIN.
+      expect(await contar(AUX, "perfiles", `id = '${OTRO_ALUMNO}'`)).toBe(0);
+    });
+
+    it("trampa: el auxiliar del ADMIN A no ve filas de los alumnos del ADMIN B", async () => {
+      for (const tabla of ["cobros", "pagos", "contrataciones", "v_estado_alumno"]) {
+        expect(await contar(AUX, tabla, `alumno_id = '${ALUMNO_B}'`), tabla).toBe(0);
+      }
+      expect(await contar(AUX, "perfiles", `id = '${ALUMNO_B}'`)).toBe(0);
+      await expect(
+        como(AUX, `SELECT public.registrar_pago($1, ${MONTO_COBRO}, 'EFECTIVO', 'k-1412-b')`, [COBRO_B_ID]),
+      ).rejects.toMatchObject({ code: "42501" });
+      // El ADMIN B sí los ve (control positivo).
+      expect(await contar(ADMIN_B, "cobros", `alumno_id = '${ALUMNO_B}'`)).toBe(1);
     });
 
     it("opera cobros de su alumno (registrar_pago)", async () => {

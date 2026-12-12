@@ -440,6 +440,21 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(html).not.toContain('data-testid="dialog-registrar-pago"');
     });
 
+    it("GIVEN el titular sin permiso financiero WHEN abre la ficha de su alumno THEN ve *** y no se lo rotula como entrenador de apoyo", () => {
+      const html = renderToStaticMarkup(
+        <StudentDetail
+          {...crearPropsStudentDetail(crearAlumno(), {
+            currentUserId: TITULAR_ID,
+            currentUserRole: "ENTRENADOR",
+            currentUserAccesoFinanciero: false,
+          })}
+        />,
+      );
+      expect(html).toContain('data-testid="membresia-monto-oculto"');
+      expect(html).not.toContain('data-testid="badge-entrenador-apoyo"');
+      expect(html).toContain('data-testid="btn-asignar-rutina"');
+    });
+
     it("GIVEN un entrenador con permiso financiero WHEN abre StudentDetail THEN ve y opera finanzas igual que el ADMIN, sin gestionar la asignación del apoyo", () => {
       const alumno = crearAlumno({ profesor_apoyo_id: APOYO_ID });
       const html = renderToStaticMarkup(

@@ -929,6 +929,13 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         db,
         fs.readFileSync(path.join(MIGRATIONS_DIR, "20261123160000_entrenador_apoyo_acceso_financiero.sql"), "utf-8"),
       );
+      // GOZS-1412 reemplazó esa regla: se re-aplican también sus migraciones para volver al contrato vigente.
+      for (const m of [
+        "20261213100000_entrenador_auxiliar_acceso_financiero.sql",
+        "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql",
+      ]) {
+        await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
+      }
       await db.exec(`
         INSERT INTO auth.users (id, email, raw_app_meta_data) VALUES
           ('${C2_APOYO}', 'apoyo@test.local', '{"rol":"ENTRENADOR"}');
@@ -960,18 +967,21 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
       }
     });
 
-    it("apoyo no puede autoconcederse acceso financiero ni reasignarse (42501)", async () => {
+    it("apoyo no puede autoconcederse acceso financiero ni reasignarse (42501), pero sí opera la membresía", async () => {
       for (const set of [
         "apoyo_acceso_financiero = true",
         `profesor_asignado_id = '${C2_APOYO}', profesor_apoyo_id = NULL`,
         "profesor_apoyo_id = NULL",
-        "estado_membresia = 'VENCIDA'",
       ]) {
         await expect(
           como("authenticated", C2_APOYO, `UPDATE public.perfiles SET ${set} WHERE id = $1`, [A1]),
         ).rejects.toMatchObject({ code: "42501" });
       }
       expect((await obtenerPerfil(A1))?.profesor_asignado_id).toBe(C1);
+      // GOZS-1412: el permiso controla visibilidad, no operación: el apoyo sí opera la membresía.
+      const r = await como("authenticated", C2_APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [A1]);
+      expect(r.affectedRows).toBe(1);
+      await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [A1]);
     });
   });
 

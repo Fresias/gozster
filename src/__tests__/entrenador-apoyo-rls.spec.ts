@@ -10,6 +10,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 
 const MIGRACION = "20261123160000_entrenador_apoyo_acceso_financiero.sql";
 const MIGRACION_1412 = "20261213100000_entrenador_auxiliar_acceso_financiero.sql";
+const MIGRACION_1412_RONDA1 = "20261213110000_auxiliar_finanzas_alumnos_del_admin.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000000758ad";
 const TITULAR = "00000000-0000-0000-0000-0000000758c1";
@@ -130,6 +131,7 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
     // GOZS-1412 reemplazó el permiso por alumno: se reaplica para volver al contrato vigente.
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_1412), "utf-8"));
+    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_1412_RONDA1), "utf-8"));
     const cols = await db.query<{ column_name: string; is_nullable: string; column_default: string | null }>(
       `SELECT column_name, is_nullable, column_default FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'perfiles'
@@ -209,13 +211,14 @@ describe("GOZS-758: entrenador de apoyo con bloqueo financiero", () => {
       await expect(como(APOYO, sql, params)).rejects.toMatchObject({ code: "42501" });
     });
 
-    it("no puede cambiar membresía, cuenta ni baja del alumno (42501)", async () => {
-      await expect(
-        como(APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]),
-      ).rejects.toMatchObject({ code: "42501" });
-      await expect(
-        como(APOYO, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]),
-      ).rejects.toMatchObject({ code: "42501" });
+    // GOZS-1412 (decisión de Gabriel, 2026-12-12): el permiso controla visibilidad, no operación.
+    it("sin permiso igual opera membresía y vencimiento de cuota de su alumno, sin ver montos", async () => {
+      const r1 = await como(APOYO, `UPDATE public.perfiles SET estado_membresia = 'VENCIDA' WHERE id = $1`, [ALUMNO]);
+      expect(r1.affectedRows).toBe(1);
+      const r2 = await como(APOYO, `UPDATE public.perfiles SET fecha_vencimiento_cuota = CURRENT_DATE WHERE id = $1`, [ALUMNO]);
+      expect(r2.affectedRows).toBe(1);
+      await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [ALUMNO]);
+      expect(await contar(APOYO, "cobros", `alumno_id = '${ALUMNO}'`)).toBe(0);
     });
   });
 
