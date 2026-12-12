@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/browser";
@@ -13,6 +14,9 @@ import { crearFetchMedido } from "@/lib/perf-supabase";
  */
 export async function createClient(opciones?: { medir?: string }): Promise<SupabaseClient<Database>> {
   const cookieStore = await cookies();
+  // GOZS-1444: supabase-js lee la hora (`Date.now()`) al validar la sesión. Con cacheComponents esa
+  // lectura tiene que ocurrir en el render del pedido, no en el prerender: `io()` lo marca.
+  await io();
 
   return createServerClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
     ...(opciones?.medir ? { global: { fetch: crearFetchMedido(opciones.medir) } } : {}),

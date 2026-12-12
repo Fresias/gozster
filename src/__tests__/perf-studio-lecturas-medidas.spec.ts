@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 
 // GOZS-1436 (T-03): las lecturas de servidor de Studio (dataset del layout, auditoría, cobros y
 // ranking funcional) piden el cliente medido, así cada llamada a Supabase deja su línea `[perf]`.
@@ -43,8 +44,8 @@ describe("GOZS-1436 · lecturas de Studio con el cliente medido", () => {
     ["cobros", () => import("@/app/(coach)/studio/cobros/page")],
     ["ranking-funcional", () => import("@/app/(coach)/studio/ranking-funcional/page")],
   ])("la página %s usa su etiqueta", async (etiqueta, cargar) => {
-    const { default: Pagina } = (await cargar()) as { default: (p: unknown) => Promise<unknown> };
-    await Pagina({ searchParams: Promise.resolve({}) }).catch(() => {});
+    const { default: Pagina } = (await cargar()) as unknown as { default: (p: unknown) => unknown };
+    await resolverPaginaServidor(Pagina({ searchParams: Promise.resolve({}) })).catch(() => {});
     expect(createClient).toHaveBeenCalledWith({ medir: etiqueta });
   });
 });

@@ -9,11 +9,18 @@ export const metadata = { title: "Vidrio de Studio (solo desarrollo)", robots: "
  *   /dev/vidrio?vidrio=on               vidrio prendido
  *   /dev/vidrio?vidrio=on&tema=noche    de noche
  */
-export default async function VidrioPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ vidrio?: string; tema?: string }>;
-}) {
+type Params = Promise<{ vidrio?: string; tema?: string }>;
+
+// GOZS-1444: con cacheComponents, `searchParams` se lee dentro de <Suspense>.
+export default function VidrioPage({ searchParams }: { searchParams: Params }) {
+  return (
+    <React.Suspense fallback={null}>
+      <MuestraConParams searchParams={searchParams} />
+    </React.Suspense>
+  );
+}
+
+async function MuestraConParams({ searchParams }: { searchParams: Params }) {
   const { vidrio, tema } = await searchParams;
   return <MuestraVidrio vidrio={vidrio === "on"} noche={tema === "noche"} />;
 }

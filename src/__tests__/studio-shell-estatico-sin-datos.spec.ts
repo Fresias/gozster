@@ -11,7 +11,9 @@ import { describe, expect, it, vi } from "vitest";
  * entrenador. Si se prerenderizara con datos (de quien corrió el build o del primer visitante),
  * todos verían los de esa persona. Este spec inspecciona el resultado real de `next build` en
  * `.next`: el gate corre `npm run build` antes de `npm test`, así que en el gate siempre hay build.
- * CI lo corre también en el job de build (`.github/workflows/ci.yml`).
+ * El job de tests unitarios de CI no compila: ahí este bloque no corre (pendiente: sumarlo al job de
+ * build, que es arnés protegido). El E2E `studio-shell-estatico-gozs-1444.e2e.ts` cubre lo mismo
+ * sobre `next start` con dos entrenadores.
  */
 
 const RAIZ = path.resolve(__dirname, "../..");
@@ -48,7 +50,11 @@ function htmlPrerenderizado(ruta: string): string {
 }
 
 // Lo que identificaría a una persona o a sus alumnos si se colara en el armazón.
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g;
+// Literal fijo del menú de cuenta mientras no hay sesión hidratada (`studio-shell.tsx`: `userEmail ||
+// "coach@gozster.ar"`): es el mismo texto para todos, no el email de nadie.
+const PLACEHOLDER_SHELL = new Set(["coach@gozster.ar"]);
+const emailsReales = (html: string) => (html.match(EMAIL) ?? []).filter((e) => !PLACEHOLDER_SHELL.has(e));
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 // Claves del dataset de Studio (`DatosStudio`, perfiles y alumnos) serializadas en el payload RSC.
 const CLAVES_DE_DATOS = /\\?"(coachName|userId|nombre_completo|email|telefono|alumnos|cobros|pagos|registros)\\?"\s*:/;
@@ -68,7 +74,7 @@ describe.runIf(hayBuild)("GOZS-1444: el armazón prerenderizado de Studio no tra
     // El armazón es la app de Studio de verdad, no un documento vacío.
     expect(html).toContain('aria-label="Navegación Coach Studio"');
     // Ni emails, ni identificadores, ni claves del dataset del entrenador o de sus alumnos.
-    expect(html.match(EMAIL)?.[0] ?? null).toBeNull();
+    expect(emailsReales(html)).toEqual([]);
     expect(html.match(UUID)?.[0] ?? null).toBeNull();
     expect(html.match(CLAVES_DE_DATOS)?.[0] ?? null).toBeNull();
   });

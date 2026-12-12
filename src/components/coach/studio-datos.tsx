@@ -30,6 +30,8 @@ const DatosStudioContext = React.createContext<DatosOPromesa | null>(null);
  */
 let datosLlegaron = false;
 
+const sinSuscripcion = () => () => {};
+
 export function StudioDatosProvider({
   datos,
   catalogoAparte = false,
@@ -103,7 +105,13 @@ export function useDatosStudioSinSuspender(): {
  */
 export function ConDatosStudio({ respaldo, children }: { respaldo: React.ReactNode; children: React.ReactNode }) {
   const datos = React.useContext(DatosStudioContext);
-  const [conLimite] = React.useState(() => datos !== null && esPromesa(datos) && !datosLlegaron);
+  // GOZS-1444: con el armazón prerenderizado (PPR) la página llega en un tramo que se hidrata después
+  // del layout, cuando el efecto del proveedor ya pudo marcar `datosLlegaron`. Al hidratar se decide
+  // igual que el servidor (que nunca ve `datosLlegaron`); `datosLlegaron` vale para lo que monta después.
+  const hidratando = React.useSyncExternalStore(sinSuscripcion, () => false, () => true);
+  const [conLimite] = React.useState(
+    () => datos !== null && esPromesa(datos) && (hidratando || !datosLlegaron),
+  );
   if (!conLimite) return <>{children}</>;
   return <React.Suspense fallback={respaldo}>{children}</React.Suspense>;
 }

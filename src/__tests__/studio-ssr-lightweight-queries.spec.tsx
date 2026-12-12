@@ -26,6 +26,7 @@ import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
+import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 
 // Las páginas server usan el runtime JSX automático; en vitest es clásico.
 (globalThis as any).React = React;
@@ -298,7 +299,7 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     });
     serverClient.current = client;
 
-    await StudioRankingFuncionalPage({});
+    await resolverPaginaServidor(StudioRankingFuncionalPage({}));
 
     expect(getUser).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();

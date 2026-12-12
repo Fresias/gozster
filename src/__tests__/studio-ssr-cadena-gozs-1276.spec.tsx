@@ -203,7 +203,7 @@ describe("GOZS-1299 · Inicio y Rutinas no leen la base (el dataset es del layou
     const { client, peticiones, getClaims, getUser } = crearCliente({ claims: CLAIMS_COACH });
     clientes.server = client;
 
-    await CoachStudioPage({ searchParams: Promise.resolve({ estado: "activos" }) });
+    CoachStudioPage();
     StudioRutinasPage();
 
     expect(peticiones).toEqual([]);
