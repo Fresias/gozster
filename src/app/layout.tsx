@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import { DevEnvBadge } from "@/components/dev-env-badge";
+import { WebVitalsReporte } from "@/components/perf/web-vitals-reporte";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -53,6 +54,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-dvh bg-background text-foreground transition-colors duration-150">
         <ServiceWorkerRegister />
+        <WebVitalsReporte />
         <DevEnvBadge />
         {children}
       </body>
