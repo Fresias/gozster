@@ -21,6 +21,7 @@ import { BarChart3, Check, ChevronLeft, ChevronRight, Info } from "@/components/
 import { StudioButton, StudioKpi, StudioTabs } from "@/components/coach/glass";
 import { type SankeyFlowData } from "./studio-sankey-modal";
 import { crearKpisNegocioVacios, type KpisNegocio, type KpisNegocioDatos } from "@/lib/kpis-negocio";
+import { MONTO_OCULTO } from "@/components/coach/monto-oculto";
 
 export interface StudioSankeyViewProps {
   initialData?: SankeyFlowData;
@@ -212,6 +213,9 @@ export function StudioSankeyView({
 
   const isLegacyInitialData = initialData !== undefined;
   const kpis: KpisNegocio = (propKpis as KpisNegocio) ?? crearKpisNegocioVacios();
+  // GOZS-1412: sin permiso financiero la RPC devuelve NULL: cada monto se muestra como ***.
+  const montosOcultos = propKpis != null && kpis.cobrado === null;
+  const monto = (n: number) => (montosOcultos ? MONTO_OCULTO : money(n));
   const fecha = ahora ?? new Date();
   const etiquetaMes = capitalizar(fecha.toLocaleDateString("es-AR", { month: "long" })) + " " + fecha.getFullYear();
   const etiquetaTrimestre = `T${Math.floor(fecha.getMonth() / 3) + 1} ${fecha.getFullYear()}`;
@@ -398,22 +402,22 @@ export function StudioSankeyView({
         <StudioKpi
           label="Facturación Potencial"
           periodo="100% Contratos"
-          value={money(totalFacturado)}
+          value={monto(totalFacturado)}
           valueTestId="sankey-kpi-facturado"
-          subtitle={`Cobrado (${money(totalCobrado)}) + Por cobrar (${money(totalPorCobrar)}) + Vencido (${money(totalVencido)})`}
+          subtitle={`Cobrado (${monto(totalCobrado)}) + Por cobrar (${monto(totalPorCobrar)}) + Vencido (${monto(totalVencido)})`}
         />
         <StudioKpi
           destacado
           label="Cobranza Efectiva"
           periodo={`${pctCobrado.toFixed(1)}% tasa cobro`}
-          value={money(totalCobrado)}
+          value={monto(totalCobrado)}
           valueTestId="sankey-kpi-cobrado"
           subtitle="Ingreso cobrado en término (bancarizado y efectivo)"
         />
         <StudioKpi
           label="Por Cobrar / Deuda"
           periodo={`${pctPendiente.toFixed(1)}% pendiente`}
-          value={money(totalPendiente)}
+          value={monto(totalPendiente)}
           valueTestId="sankey-kpi-pendiente"
           subtitle={`${morososCount} alumnos con cuota impaga o mora activa`}
         />
@@ -422,7 +426,7 @@ export function StudioSankeyView({
           periodo={`${pctPresencial}% Presencial`}
           value={
             <>
-              {money(presencialTotal)} <span className="s-t-sec">/ {money(onlineTotal)}</span>
+              {monto(presencialTotal)} <span className="s-t-sec">/ {monto(onlineTotal)}</span>
             </>
           }
           valueTestId="sankey-kpi-canales"
@@ -450,7 +454,7 @@ export function StudioSankeyView({
               setActiveNode("cobrado");
             }}
           >
-            Cobrado ({money(totalCobrado)})
+            Cobrado ({monto(totalCobrado)})
           </ChipButton>
           {tieneDesgloseMora ? (
             <>
@@ -462,7 +466,7 @@ export function StudioSankeyView({
                   setActiveNode("por_cobrar");
                 }}
               >
-                Por Cobrar ({money(totalPorCobrar)})
+                Por Cobrar ({monto(totalPorCobrar)})
               </ChipButton>
               <ChipButton
                 icon={dotSerie("s-dot--error")}
@@ -472,7 +476,7 @@ export function StudioSankeyView({
                   setActiveNode("vencido");
                 }}
               >
-                Vencido ({money(totalVencido)})
+                Vencido ({monto(totalVencido)})
               </ChipButton>
             </>
           ) : (
@@ -484,7 +488,7 @@ export function StudioSankeyView({
                 setActiveNode("pendiente");
               }}
             >
-              Por Cobrar ({money(totalPendiente)})
+              Por Cobrar ({monto(totalPendiente)})
             </ChipButton>
           )}
           <ChipButton
@@ -495,7 +499,7 @@ export function StudioSankeyView({
               setActiveNode("presencial");
             }}
           >
-            Presencial ({money(presencialTotal)})
+            Presencial ({monto(presencialTotal)})
           </ChipButton>
           <ChipButton
             icon={dotSerie("s-dot--rutinas")}
@@ -505,7 +509,7 @@ export function StudioSankeyView({
               setActiveNode("online");
             }}
           >
-            Online ({money(onlineTotal)})
+            Online ({monto(onlineTotal)})
           </ChipButton>
         </div>
 
@@ -566,7 +570,7 @@ export function StudioSankeyView({
                 onClick={() => alternar("presencial")}
                 data-testid="sankey-ribbon-presencial"
               >
-                <title>{`Presencial ${FLECHA} Potencial Total: ${money(presencialTotal)} (${pctPresencial}%)`}</title>
+                <title>{`Presencial ${FLECHA} Potencial Total: ${monto(presencialTotal)} (${pctPresencial}%)`}</title>
               </path>
 
               {/* 2. Online -> Potencial Total */}
@@ -577,7 +581,7 @@ export function StudioSankeyView({
                 onClick={() => alternar("online")}
                 data-testid="sankey-ribbon-online"
               >
-                <title>{`Online ${FLECHA} Potencial Total: ${money(onlineTotal)} (${pctOnline}%)`}</title>
+                <title>{`Online ${FLECHA} Potencial Total: ${monto(onlineTotal)} (${pctOnline}%)`}</title>
               </path>
 
               {/* 3. Potencial Total -> Cobrado Efectivo */}
@@ -588,7 +592,7 @@ export function StudioSankeyView({
                 onClick={() => alternar("cobrado")}
                 data-testid="sankey-ribbon-cobrado"
               >
-                <title>{`Potencial Total ${FLECHA} Cobrado Efectivo: ${money(totalCobrado)} (${pctCobrado.toFixed(1)}%)`}</title>
+                <title>{`Potencial Total ${FLECHA} Cobrado Efectivo: ${monto(totalCobrado)} (${pctCobrado.toFixed(1)}%)`}</title>
               </path>
 
               {/* 4. Potencial Total -> Por Cobrar / Mora */}
@@ -602,7 +606,7 @@ export function StudioSankeyView({
                     onClick={() => alternar("por_cobrar")}
                     data-testid="sankey-ribbon-por-cobrar"
                   >
-                    <title>{`Potencial Total ${FLECHA} Por Cobrar: ${money(totalPorCobrar)} (${pctPorCobrar.toFixed(1)}%)`}</title>
+                    <title>{`Potencial Total ${FLECHA} Por Cobrar: ${monto(totalPorCobrar)} (${pctPorCobrar.toFixed(1)}%)`}</title>
                   </path>
 
                   <path
@@ -612,7 +616,7 @@ export function StudioSankeyView({
                     onClick={() => alternar("vencido")}
                     data-testid="sankey-ribbon-vencido"
                   >
-                    <title>{`Potencial Total ${FLECHA} Vencido: ${money(totalVencido)} (${pctVencido.toFixed(1)}%)`}</title>
+                    <title>{`Potencial Total ${FLECHA} Vencido: ${monto(totalVencido)} (${pctVencido.toFixed(1)}%)`}</title>
                   </path>
                 </>
               ) : (
@@ -623,7 +627,7 @@ export function StudioSankeyView({
                   onClick={() => alternar("pendiente")}
                   data-testid="sankey-ribbon-pendiente"
                 >
-                  <title>{`Potencial Total ${FLECHA} Por Cobrar: ${money(totalPendiente)} (${pctPendiente.toFixed(1)}%)`}</title>
+                  <title>{`Potencial Total ${FLECHA} Por Cobrar: ${monto(totalPendiente)} (${pctPendiente.toFixed(1)}%)`}</title>
                 </path>
               )}
 
@@ -639,13 +643,13 @@ export function StudioSankeyView({
                 onClick={() => alternar("presencial")}
               >
                 <Txt x={34} y={75} kind="titulo">Presencial</Txt>
-                <Txt x={34} y={98} kind="cifra">{money(presencialTotal)}</Txt>
+                <Txt x={34} y={98} kind="cifra">{monto(presencialTotal)}</Txt>
                 <Txt x={34} y={118} kind="sec">{pctPresencial}% de la facturación</Txt>
                 <line x1="34" y1="135" x2="188" y2="135" stroke="var(--s-line)" strokeWidth="1" />
-                <Txt x={34} y={158} kind="titulo">Funcional: {money(presencialFuncional)}</Txt>
+                <Txt x={34} y={158} kind="titulo">Funcional: {monto(presencialFuncional)}</Txt>
                 <Txt x={34} y={178} kind="sec">Modalidad principal en sede</Txt>
                 <line x1="34" y1="195" x2="188" y2="195" stroke="var(--s-line)" strokeWidth="1" />
-                <Txt x={34} y={218} kind="titulo">Boxeo: {money(presencialBoxeo)}</Txt>
+                <Txt x={34} y={218} kind="titulo">Boxeo: {monto(presencialBoxeo)}</Txt>
                 <Txt x={34} y={238} kind="sec">Clases de combate y técnica</Txt>
               </Nodo>
 
@@ -660,8 +664,8 @@ export function StudioSankeyView({
                 onClick={() => alternar("online")}
               >
                 <Txt x={34} y={337} kind="titulo">Online (Rutinas)</Txt>
-                <Txt x={34} y={358} kind="cifra">{money(onlineTotal)}</Txt>
-                <Txt x={34} y={377} kind="sec">{pctOnline}% del total ({money(onlineRutinas)} rutinas)</Txt>
+                <Txt x={34} y={358} kind="cifra">{monto(onlineTotal)}</Txt>
+                <Txt x={34} y={377} kind="sec">{pctOnline}% del total ({monto(onlineRutinas)} rutinas)</Txt>
               </Nodo>
 
               {/* Nodos Columna 2 (Facturación Consolidada) */}
@@ -676,14 +680,14 @@ export function StudioSankeyView({
                 onClick={() => alternar("potencial")}
               >
                 <Txt x={415} y={80} kind="titulo">Facturación Potencial</Txt>
-                <Txt x={415} y={108} kind="cifra">{money(totalFacturado)}</Txt>
+                <Txt x={415} y={108} kind="cifra">{monto(totalFacturado)}</Txt>
                 <Txt x={415} y={130} kind="sec">100% Contratos Activos</Txt>
                 <line x1="415" y1="160" x2="545" y2="160" stroke="var(--s-line)" strokeWidth="1" />
                 <Txt x={415} y={185} kind="titulo" color="var(--s-ok-fg)">Cobrado: {pctCobrado.toFixed(0)}%</Txt>
-                <Txt x={415} y={205} kind="cifra-sm">{money(totalCobrado)}</Txt>
+                <Txt x={415} y={205} kind="cifra-sm">{monto(totalCobrado)}</Txt>
                 <line x1="415" y1="230" x2="545" y2="230" stroke="var(--s-line)" strokeWidth="1" />
                 <Txt x={415} y={255} kind="titulo" color="var(--s-aviso-fg)">En Mora / Deuda: {pctPendiente.toFixed(0)}%</Txt>
-                <Txt x={415} y={275} kind="cifra-sm">{money(totalPendiente)}</Txt>
+                <Txt x={415} y={275} kind="cifra-sm">{monto(totalPendiente)}</Txt>
               </Nodo>
 
               {/* Nodos Columna 3 (Efectividad de Cobro) */}
@@ -698,7 +702,7 @@ export function StudioSankeyView({
                 onClick={() => alternar("cobrado")}
               >
                 <Txt x={775} y={75} kind="titulo">Cobrado Efectivo</Txt>
-                <Txt x={775} y={100} kind="cifra">{money(totalCobrado)}</Txt>
+                <Txt x={775} y={100} kind="cifra">{monto(totalCobrado)}</Txt>
                 <Txt x={775} y={120} kind="sec">{pctCobrado.toFixed(1)}% tasa efectividad</Txt>
                 <line x1="775" y1="135" x2="925" y2="135" stroke="var(--s-line)" strokeWidth="1" />
                 <Txt x={775} y={158} kind="sec">Fondos acreditados</Txt>
@@ -718,7 +722,7 @@ export function StudioSankeyView({
                     onClick={() => alternar("por_cobrar")}
                   >
                     <Txt x={775} y={Math.max(175, yCobSplit + 15) + 22} kind="titulo">Por Cobrar (En Término)</Txt>
-                    <Txt x={775} y={Math.max(175, yCobSplit + 15) + 40} kind="cifra-sm">{money(totalPorCobrar)}</Txt>
+                    <Txt x={775} y={Math.max(175, yCobSplit + 15) + 40} kind="cifra-sm">{monto(totalPorCobrar)}</Txt>
                     <Txt x={775} y={Math.max(175, yCobSplit + 15) + 58} kind="sec">{pctPorCobrar.toFixed(1)}% próximo a vencer</Txt>
                   </Nodo>
 
@@ -733,7 +737,7 @@ export function StudioSankeyView({
                     onClick={() => alternar("vencido")}
                   >
                     <Txt x={775} y={337} kind="titulo">Vencido (En Mora)</Txt>
-                    <Txt x={775} y={358} kind="cifra">{money(totalVencido)}</Txt>
+                    <Txt x={775} y={358} kind="cifra">{monto(totalVencido)}</Txt>
                     <Txt x={775} y={377} kind="sec">{morososCount} alumnos morosos ({pctVencido.toFixed(1)}%)</Txt>
                   </Nodo>
 
@@ -753,7 +757,7 @@ export function StudioSankeyView({
                   onClick={() => alternar("pendiente")}
                 >
                   <Txt x={775} y={337} kind="titulo">Por Cobrar / Deuda</Txt>
-                  <Txt x={775} y={358} kind="cifra">{money(totalPendiente)}</Txt>
+                  <Txt x={775} y={358} kind="cifra">{monto(totalPendiente)}</Txt>
                   <Txt x={775} y={377} kind="sec">{morososCount} alumnos pendientes ({pctPendiente.toFixed(1)}%)</Txt>
                 </Nodo>
               )}
@@ -798,7 +802,7 @@ export function StudioSankeyView({
                 etapa="1. Canales de Ingreso"
                 concepto="Canal Presencial"
                 canal={<Chip variant="neutral" icon={dotSerie("s-dot--funcional")}>Funcional & Boxeo</Chip>}
-                monto={money(presencialTotal)}
+                monto={monto(presencialTotal)}
                 pct={`${pctPresencial}%`}
                 detalle="Cuotas de alumnos con actividad presencial en sede"
               />
@@ -807,7 +811,7 @@ export function StudioSankeyView({
                 etapa="1. Canales de Ingreso"
                 concepto="Canal Online"
                 canal={<Chip variant="neutral" icon={dotSerie("s-dot--rutinas")}>Rutinas & Asesoría</Chip>}
-                monto={money(onlineTotal)}
+                monto={monto(onlineTotal)}
                 pct={`${pctOnline}%`}
                 detalle="Planes de rutinas y asesoría remota"
               />
@@ -816,7 +820,7 @@ export function StudioSankeyView({
                 etapa="2. Facturación Total"
                 concepto="Total Facturado (Potencial)"
                 canal={<Chip variant="ink">Consolidado</Chip>}
-                monto={money(totalFacturado)}
+                monto={monto(totalFacturado)}
                 pct="100%"
                 detalle="Equivale exactamente a: Cobrado + Por cobrar + Vencido"
                 destacada
@@ -826,7 +830,7 @@ export function StudioSankeyView({
                 etapa="3. Efectividad de Cobranza"
                 concepto="Cobrado Efectivo"
                 canal={<Chip variant="success" dot>Pagado / Al día</Chip>}
-                monto={money(totalCobrado)}
+                monto={monto(totalCobrado)}
                 pct={`${pctCobrado.toFixed(1)}%`}
                 detalle="Fondos bancarizados o efectivo confirmados en período"
                 tono="ok"
@@ -836,7 +840,7 @@ export function StudioSankeyView({
                 etapa="3. Efectividad de Cobranza"
                 concepto="Por Cobrar"
                 canal={<Chip variant="warning" dot>En término / Próximo a vencer</Chip>}
-                monto={money(totalPorCobrar)}
+                monto={monto(totalPorCobrar)}
                 pct={`${pctPorCobrar.toFixed(1)}%`}
                 detalle="Cuotas de contratos activos con vencimiento pendiente"
                 tono="aviso"
@@ -846,7 +850,7 @@ export function StudioSankeyView({
                 etapa="3. Efectividad de Cobranza"
                 concepto="Vencido (Mora)"
                 canal={<Chip variant="error" dot>Mora activa</Chip>}
-                monto={money(totalVencido)}
+                monto={monto(totalVencido)}
                 pct={`${pctVencido.toFixed(1)}%`}
                 detalle={`Cuotas adeudadas con fecha límite expirada (${morososCount} alumnos morosos)`}
                 tono="error"
@@ -855,16 +859,16 @@ export function StudioSankeyView({
             <TableFooter data-testid="sankey-table-identity-check">
               <TableRow>
                 <TableCell colSpan={3} className="s-t-strong">
-                  Identidad Contable: Cobrado ({money(totalCobrado)}) + Por cobrar ({money(totalPorCobrar)}) + Vencido ({money(totalVencido)})
+                  Identidad Contable: Cobrado ({monto(totalCobrado)}) + Por cobrar ({monto(totalPorCobrar)}) + Vencido ({monto(totalVencido)})
                 </TableCell>
                 <TableCell className="s-t-num text-right text-foreground">
-                  {money(totalCobrado + totalPorCobrar + totalVencido)}
+                  {monto(totalCobrado + totalPorCobrar + totalVencido)}
                 </TableCell>
                 <TableCell className="s-t-num text-right text-foreground">100%</TableCell>
                 <TableCell className="s-t-strong text-success-soft-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="s-ic s-ic-16" aria-hidden="true" />
-                    Coincide con Facturado ({money(totalFacturado)})
+                    Coincide con Facturado ({monto(totalFacturado)})
                   </span>
                 </TableCell>
               </TableRow>

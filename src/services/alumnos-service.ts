@@ -35,6 +35,11 @@ export interface LiveSupabaseDataset {
   /** Identidad del usuario autenticado (para distinguir plantillas propias vs compartidas). */
   currentUserId?: string | null;
   currentUserRol?: string | null;
+  /**
+   * GOZS-1412: el usuario ve montos (ADMIN, o ENTRENADOR con permiso del perfil). Lo decide la base
+   * (`tiene_acceso_financiero`); sin permiso los montos ni siquiera llegan.
+   */
+  accesoFinanciero?: boolean;
   /** Tags de plantillas compartidas visibles por RLS (propias compartidas + compartidas conmigo). */
   planesCompartidos?: PlanCompartido[];
   /** Listado mínimo de staff (id, nombre_completo) desde RPC listar_entrenadores_staff. */
@@ -60,7 +65,7 @@ export interface LiveSupabaseDataset {
 export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"];
 
 const PERFILES_DATASET_COLUMNS =
-  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido";
+  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido";
 
 const PLANES_DATASET_COLUMNS =
   "id, profesor_id, alumno_id, nombre, estado, comentarios, created_at, updated_at, fecha_inicio, fecha_fin, tipo, etiqueta, plan_origen_id, tags";
@@ -386,6 +391,7 @@ export async function fetchAlumnosYEjerciciosParaRanking(
 /** Respuesta de `obtener_dataset_studio` (GOZS-1407): mismas columnas y orden que las lecturas sueltas. */
 interface DatasetStudioRpc {
   rol: string | null;
+  acceso_financiero?: boolean | null;
   alumnos: Perfil[];
   planes: PlanEntrenamiento[];
   alumno_actividades: AlumnoActividad[];
@@ -456,6 +462,7 @@ async function fetchDatasetStudioRpc(
     currentUserId,
     currentUserRol:
       options?.userRol !== undefined ? normalizeRolOption(options.userRol) : normalizeRolOption(d.rol),
+    accesoFinanciero: d.acceso_financiero === true,
     planesCompartidos: d.planes_compartidos ?? [],
     entrenadoresStaff: d.entrenadores_staff ?? [],
   };
@@ -654,6 +661,8 @@ export async function fetchLiveDatasetFromSupabase(
           : undefined,
       currentUserId,
       currentUserRol,
+      // Lecturas sueltas (RPC sin desplegar): solo el ADMIN se da por habilitado; lo demás se enmascara.
+      accesoFinanciero: currentUserRol === "ADMIN",
       planesCompartidos:
         !planesCompartidosRes?.error && Array.isArray(planesCompartidosRes?.data)
           ? (planesCompartidosRes.data as PlanCompartido[])

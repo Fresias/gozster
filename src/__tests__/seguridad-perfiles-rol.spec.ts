@@ -187,6 +187,8 @@ describe("GOZS-683: seguridad de perfiles, handle_new_user y RPCs de planes (PGl
       como("authenticated", ALUMNO_2, `UPDATE public.perfiles SET rol = 'ADMIN' WHERE id = auth.uid()`),
     ).rejects.toThrow(/Solo un administrador/i);
 
+    // GOZS-1412: la cuota es dato financiero; el coach asignado la cambia con el permiso que da el ADMIN.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${COACH}'`);
     await expect(
       como(
         "authenticated",

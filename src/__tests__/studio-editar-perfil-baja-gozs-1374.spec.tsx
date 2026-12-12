@@ -320,14 +320,26 @@ describe("GOZS-1374 · Baja y reactivación", () => {
     expect(renderToStaticMarkup(<StudentDetail {...fichaProps(reactivado)} />)).not.toContain('data-testid="aviso-baja"');
   });
 
-  it("apoyo sin acceso financiero: no ofrece «Dar de baja» ni «Reactivar» (el guard de la base lo rechazaría)", () => {
-    const apoyo = { profesor_apoyo_id: "apoyo-1374", apoyo_acceso_financiero: false };
-    const props = { ...fichaProps(alumnoBase(apoyo)), currentUserId: "apoyo-1374" };
-    expect(renderToStaticMarkup(<StudentDetail {...props} />)).not.toContain('data-testid="student-menu-dar-de-baja"');
+  // GOZS-1412 (decisión de Gabriel, 2026-12-12): el permiso financiero controla visibilidad, no operación.
+  it("apoyo sin permiso financiero: igual ofrece «Dar de baja» y «Reactivar», con los montos en ***", () => {
+    const apoyo = { profesor_apoyo_id: "apoyo-1374" };
+    const viewer = { currentUserId: "apoyo-1374", currentUserRole: "ENTRENADOR", currentUserAccesoFinanciero: false };
+    const activo = renderToStaticMarkup(<StudentDetail {...{ ...fichaProps(alumnoBase(apoyo)), ...viewer }} />);
+    expect(activo).toContain('data-testid="student-menu-dar-de-baja"');
+    expect(activo).toContain('data-testid="membresia-monto-oculto"');
     const deBaja = alumnoBase({ ...apoyo, estado_cuenta: "BAJA_ADMINISTRATIVA", fecha_baja: "2026-12-03T12:00:00Z" });
-    const html = renderToStaticMarkup(<StudentDetail {...{ ...fichaProps(deBaja), currentUserId: "apoyo-1374" }} />);
+    const html = renderToStaticMarkup(<StudentDetail {...{ ...fichaProps(deBaja), ...viewer }} />);
     expect(html).toContain('data-testid="aviso-baja"');
+    expect(html).toContain('data-testid="btn-reactivar"');
+  });
+
+  it("el propio alumno no se ofrece «Reactivar»", () => {
+    const deBaja = alumnoBase({ estado_cuenta: "BAJA_ADMINISTRATIVA", fecha_baja: "2026-12-03T12:00:00Z" });
+    const html = renderToStaticMarkup(
+      <StudentDetail {...{ ...fichaProps(deBaja), currentUserId: ALUMNO_ID, currentUserRole: "ALUMNO" }} />,
+    );
     expect(html).not.toContain('data-testid="btn-reactivar"');
+    expect(html).not.toContain('data-testid="student-menu-dar-de-baja"');
   });
 
   it("sin conexión no da de baja ni toca el estado local (Studio no encola escrituras)", async () => {

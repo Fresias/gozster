@@ -8,11 +8,11 @@ import { StudioButton, StudioKpi, useVidrio } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   crearKpisNegocioVacios,
-  puedeVerMontos,
   type KpisNegocio,
   type KpisNegocioDatos,
   type TipoRangoPeriodo,
 } from "@/lib/kpis-negocio";
+import { MontoOculto } from "@/components/coach/monto-oculto";
 
 /** Leyenda de altas/bajas según el período elegido (GOZS-1423). */
 const LEYENDA_PERIODO: Record<TipoRangoPeriodo, string> = {
@@ -215,11 +215,10 @@ export function BusinessKpiStrip({
   const cargando = propCargando && !error;
   const kpis: KpisNegocio | KpisNegocioDatos = propKpis ?? crearKpisNegocioVacios(rol ?? "ADMIN");
 
+  // GOZS-1412: la base decide; sin permiso financiero los montos llegan en NULL.
+  // Aunque el cliente crea tener permiso, un NULL de la base se muestra enmascarado (nunca $0).
   const puedeVer =
-    propPuedeVer !== undefined
-      ? propPuedeVer
-      : puedeVerMontos(rol ?? (kpis.cobrado === null ? "ENTRENADOR" : "ADMIN")) &&
-        kpis.cobrado !== null;
+    (propPuedeVer ?? rol?.toUpperCase() !== "ALUMNO") && (cargando || kpis.cobrado !== null);
 
   const sinEntrenarNombres = propSinEntrenarNombres;
   const sinEntrenarTotal =
@@ -338,7 +337,7 @@ export function BusinessKpiStrip({
             <CifraCargando />
           ) : (
             <span data-testid="kpi-ingresos-total">
-              {error ? "—" : !puedeVer ? "—" : money(cobradoMonto)}
+              {error ? "—" : !puedeVer ? <MontoOculto testId="kpi-cobrado-oculto" /> : money(cobradoMonto)}
             </span>
           )
         }
@@ -379,6 +378,8 @@ export function BusinessKpiStrip({
                   </span>
                 ) : (
                   <span>
+                    <MontoOculto testId="kpi-por-cobrar-oculto" /> por cobrar
+                    {" · "}
                     {cuotasRojasCant > 0
                       ? `${cuotasRojasCant} ${cuotasRojasCant === 1 ? "cuota en mora" : "cuotas en mora"}`
                       : "Operativo atletas"}

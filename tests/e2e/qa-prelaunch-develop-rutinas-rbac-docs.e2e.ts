@@ -294,16 +294,20 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await expect(page.getByTestId("kpi-ingresos-total")).toContainText("987.654");
     });
 
-    test("RBAC-02 · ENTRENADOR ve KPIs operativos y ningún monto en /studio, /studio/dashboard y /studio/metricas", async ({ page }) => {
+    test("RBAC-02 · ENTRENADOR sin permiso financiero ve KPIs operativos y ningún monto en /studio, /studio/dashboard y /studio/metricas", async ({ page }) => {
       const errores = vigilarConsola(page);
-      await iniciarSesion(page, "ENTRENADOR", fixtures);
+      // GOZS-1412: el permiso es del perfil y arranca apagado; el stub devuelve los montos en NULL.
+      await iniciarSesion(page, "ENTRENADOR", {
+        ...fixtures,
+        perfil: { nombre_completo: "Staff Sintético QA", profesor_asignado_id: COACH_ID, acceso_financiero: false },
+      });
 
       // La tira de KPIs de negocio vive en el Inicio; /studio/dashboard es "Métricas & Retención".
       await page.goto("/studio");
       await expect(page.getByTestId("business-kpi-strip")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId("kpi-activos")).toBeVisible();
       await expect(page.getByTestId("kpi-alumnos-al-dia")).toHaveText(/^\d+/);
-      await expect(page.getByTestId("kpi-ingresos-total")).toHaveText("—");
+      await expect(page.getByTestId("kpi-cobrado-oculto")).toContainText("***");
       await expect(page.getByTestId("kpi-ingresos-desagregado")).toHaveCount(0);
       const txt = await textoDePantalla(page);
       for (const monto of ["987.654", "987654", "600.000", "387.654", "12.345"]) {

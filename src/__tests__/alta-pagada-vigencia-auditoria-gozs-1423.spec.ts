@@ -55,6 +55,8 @@ describe("GOZS-1423: alta con arancel mensual pagado (vigencia y auditoría)", (
     // Idempotente: reaplicarla no duplica el bloque de auditoría
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
 
     const fechas = await db.query<{ hoy: string; mas_un_mes: string }>(
       `SELECT ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date)::text AS hoy,

@@ -110,10 +110,12 @@ import {
   formatearDinero,
 } from "@/lib/alumno-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
+import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import {
   esEntrenadorDeApoyo,
   puedeGestionarEntrenadorApoyo,
-  puedeVerFinanzasAlumno,
+  puedeGestionarPermisoFinanciero,
+  puedeVerFinanzas as calcularPuedeVerFinanzas,
 } from "@/lib/entrenador-apoyo";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 import { diasCalendarioAr } from "@/lib/fechas-ar";
@@ -164,13 +166,16 @@ export interface StudentDetailProps {
   onHeaderMenuOpenChange?: (open: boolean) => void;
   currentUserId?: string | null;
   currentUserRole?: string | null;
+  /** GOZS-1412: permiso financiero del perfil del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  currentUserAccesoFinanciero?: boolean | null;
   onActualizarEntrenadorApoyo?: (
     alumnoId: string,
     profesorApoyoId: string | null,
   ) => Promise<{ ok: boolean; error?: string }>;
-  onActualizarAccesoFinancieroApoyo?: (
-    alumnoId: string,
-    acceso: boolean,
+  /** GOZS-1412: el ADMIN habilita o revoca «Puede ver montos ($)» en el perfil de un entrenador. */
+  onActualizarPermisoFinanciero?: (
+    perfilId: string,
+    permitido: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
   initialConfirmFinancieroOpen?: boolean;
 }
@@ -224,46 +229,42 @@ export function StudentDetail({
   onHeaderMenuOpenChange,
   currentUserId = null,
   currentUserRole = null,
+  currentUserAccesoFinanciero = null,
   onActualizarEntrenadorApoyo,
-  onActualizarAccesoFinancieroApoyo,
+  onActualizarPermisoFinanciero,
   initialConfirmFinancieroOpen = false,
 }: StudentDetailProps) {
   const [isCloning, setIsCloning] = React.useState(false);
   const [errorAccion, setErrorAccion] = React.useState<string | null>(null);
 
-  // Estado local sincronizado de entrenador de apoyo y permiso financiero ($) (GOZS-760)
-  const [apoyoState, setApoyoState] = React.useState<{
-    profesor_apoyo_id: string | null;
-    apoyo_acceso_financiero: boolean;
-  }>({
+  // Estado local sincronizado de entrenador de apoyo (GOZS-760)
+  const [apoyoState, setApoyoState] = React.useState<{ profesor_apoyo_id: string | null }>({
     profesor_apoyo_id: alumno.profesor_apoyo_id ?? null,
-    apoyo_acceso_financiero: Boolean(alumno.profesor_apoyo_id && alumno.apoyo_acceso_financiero),
   });
 
   React.useEffect(() => {
-    setApoyoState({
-      profesor_apoyo_id: alumno.profesor_apoyo_id ?? null,
-      apoyo_acceso_financiero: Boolean(alumno.profesor_apoyo_id && alumno.apoyo_acceso_financiero),
-    });
-  }, [alumno.id, alumno.profesor_apoyo_id, alumno.apoyo_acceso_financiero]);
+    setApoyoState({ profesor_apoyo_id: alumno.profesor_apoyo_id ?? null });
+  }, [alumno.id, alumno.profesor_apoyo_id]);
 
   const alumnoConApoyo = React.useMemo<Perfil>(
-    () => ({
-      ...alumno,
-      profesor_apoyo_id: apoyoState.profesor_apoyo_id,
-      apoyo_acceso_financiero: apoyoState.apoyo_acceso_financiero,
-    }),
+    () => ({ ...alumno, profesor_apoyo_id: apoyoState.profesor_apoyo_id }),
     [alumno, apoyoState],
   );
 
   const viewerPermisos = React.useMemo(
-    () => ({ userId: currentUserId, rol: currentUserRole }),
-    [currentUserId, currentUserRole],
+    () => ({ userId: currentUserId, rol: currentUserRole, accesoFinanciero: currentUserAccesoFinanciero }),
+    [currentUserId, currentUserRole, currentUserAccesoFinanciero],
   );
-  const puedeVerFinanzas = React.useMemo(
-    () => puedeVerFinanzasAlumno(alumnoConApoyo, viewerPermisos),
-    [alumnoConApoyo, viewerPermisos],
-  );
+  // GOZS-1412: el permiso financiero es del perfil del usuario, no del alumno.
+  const puedeVerFinanzas = calcularPuedeVerFinanzas(viewerPermisos);
+  // GOZS-1412: baja, reactivación y membresía no dependen del permiso financiero (fn_proteger_campos_perfil
+  // las deja a cualquier entrenador del alumno); un alumno nunca opera su propia cuenta.
+  const puedeOperarCuenta = currentUserRole !== "ALUMNO";
+  const gestionaPermisoMontos = puedeGestionarPermisoFinanciero(alumno, viewerPermisos);
+  const [permisoMontos, setPermisoMontos] = React.useState(alumno.acceso_financiero === true);
+  React.useEffect(() => {
+    setPermisoMontos(alumno.acceso_financiero === true);
+  }, [alumno.id, alumno.acceso_financiero]);
   const puedeGestionarApoyo = React.useMemo(
     () => puedeGestionarEntrenadorApoyo(alumnoConApoyo, viewerPermisos),
     [alumnoConApoyo, viewerPermisos],
@@ -274,19 +275,14 @@ export function StudentDetail({
   );
 
   const actualizarEntrenadorApoyoStore = useCoachStudioStore((s) => s.actualizarEntrenadorApoyo);
-  const actualizarAccesoFinancieroApoyoStore = useCoachStudioStore(
-    (s) => s.actualizarAccesoFinancieroApoyo,
-  );
+  const actualizarPermisoFinancieroStore = useCoachStudioStore((s) => s.actualizarPermisoFinanciero);
 
   const handleAsignarEntrenadorApoyo = React.useCallback(
     async (profesorApoyoId: string) => {
       const fn = onActualizarEntrenadorApoyo ?? actualizarEntrenadorApoyoStore;
       const res = await fn(alumno.id, profesorApoyoId);
       if (res.ok) {
-        setApoyoState({
-          profesor_apoyo_id: profesorApoyoId,
-          apoyo_acceso_financiero: false,
-        });
+        setApoyoState({ profesor_apoyo_id: profesorApoyoId });
       }
       return res;
     },
@@ -297,27 +293,19 @@ export function StudentDetail({
     const fn = onActualizarEntrenadorApoyo ?? actualizarEntrenadorApoyoStore;
     const res = await fn(alumno.id, null);
     if (res.ok) {
-      setApoyoState({
-        profesor_apoyo_id: null,
-        apoyo_acceso_financiero: false,
-      });
+      setApoyoState({ profesor_apoyo_id: null });
     }
     return res;
   }, [alumno.id, onActualizarEntrenadorApoyo, actualizarEntrenadorApoyoStore]);
 
-  const handleCambiarAccesoFinancieroApoyo = React.useCallback(
-    async (acceso: boolean) => {
-      const fn = onActualizarAccesoFinancieroApoyo ?? actualizarAccesoFinancieroApoyoStore;
-      const res = await fn(alumno.id, acceso);
-      if (res.ok) {
-        setApoyoState((prev) => ({
-          ...prev,
-          apoyo_acceso_financiero: acceso,
-        }));
-      }
+  const handleCambiarPermisoMontos = React.useCallback(
+    async (permitido: boolean) => {
+      const fn = onActualizarPermisoFinanciero ?? actualizarPermisoFinancieroStore;
+      const res = await fn(alumno.id, permitido);
+      if (res.ok) setPermisoMontos(permitido);
       return res;
     },
-    [alumno.id, onActualizarAccesoFinancieroApoyo, actualizarAccesoFinancieroApoyoStore],
+    [alumno.id, onActualizarPermisoFinanciero, actualizarPermisoFinancieroStore],
   );
 
   const handleAsignarRutina = () => {
@@ -3146,16 +3134,24 @@ export function StudentDetail({
           : undefined;
 
         const entrenadorApoyoNode = (
-          <EntrenadorApoyoPanel
-            alumno={alumnoConApoyo}
-            coaches={availableTransferCoaches}
-            puedeGestionar={puedeGestionarApoyo}
-            esViewerApoyo={esApoyoViewer}
-            onAsignarApoyo={handleAsignarEntrenadorApoyo}
-            onQuitarApoyo={handleQuitarEntrenadorApoyo}
-            onCambiarAccesoFinanciero={handleCambiarAccesoFinancieroApoyo}
-            initialConfirmDialogOpen={initialConfirmFinancieroOpen}
-          />
+          <>
+            {gestionaPermisoMontos && (
+              <PermisoMontosPanel
+                nombre={alumno.nombre_completo || "Este entrenador"}
+                permitido={permisoMontos}
+                onCambiar={handleCambiarPermisoMontos}
+                initialConfirmDialogOpen={initialConfirmFinancieroOpen}
+              />
+            )}
+            <EntrenadorApoyoPanel
+              alumno={alumnoConApoyo}
+              coaches={availableTransferCoaches}
+              puedeGestionar={puedeGestionarApoyo}
+              esViewerApoyo={esApoyoViewer}
+              onAsignarApoyo={handleAsignarEntrenadorApoyo}
+              onQuitarApoyo={handleQuitarEntrenadorApoyo}
+            />
+          </>
         );
 
         return (
@@ -3278,11 +3274,11 @@ export function StudentDetail({
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
                 headerPaymentBadge
-              ) : (
+              ) : esApoyoViewer ? (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
                 </Badge>
-              )}
+              ) : null}
               {chatActivePainAlert && (
                 <Badge variant="warning">Dolor en {(chatActivePainAlert.zona || "articulación").toLowerCase()}</Badge>
               )}
@@ -3421,9 +3417,9 @@ export function StudentDetail({
               >
                 <span>Exportar ficha</span>
               </StudioMenuItem>
-              {/* GOZS-1374: la baja toca cuenta y membresía, que el guard de la base reserva al
-                  entrenador con acceso financiero; ya de baja, la acción es «Reactivar» del aviso. */}
-              {puedeVerFinanzas && !alumnoDeBaja && (
+              {/* GOZS-1374: ya de baja, la acción es «Reactivar» del aviso. GOZS-1412: el permiso
+                  financiero controla visibilidad, no operación; cualquier entrenador del alumno da de baja. */}
+              {puedeOperarCuenta && !alumnoDeBaja && (
                 <>
                   <StudioMenuSeparator />
                   <StudioMenuItem
@@ -3445,7 +3441,7 @@ export function StudentDetail({
           nombre={alumno.nombre_completo}
           fechaBaja={alumno.fecha_baja}
           onReactivar={
-            puedeVerFinanzas ? () => cambiarEstadoCuentaAlumno(alumno.id, "ACTIVO") : undefined
+            puedeOperarCuenta ? () => cambiarEstadoCuentaAlumno(alumno.id, "ACTIVO") : undefined
           }
         />
       )}

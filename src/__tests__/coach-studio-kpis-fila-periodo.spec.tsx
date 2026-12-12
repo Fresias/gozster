@@ -176,12 +176,13 @@ describe("GOZS-379: Coach Studio: Vista Inicio - Fila de 4 KPIs y Selector de Pe
       expect(puedeVerMontos("ENTRENADOR")).toBe(false);
       expect(puedeVerMontos("ADMIN")).toBe(true);
 
+      // GOZS-1412: la RPC le devuelve NULL en cada monto al ENTRENADOR sin permiso financiero.
       const kpisEntrenador = mapearRpcAKpis(
         {
-          ingresos: 800_000,
-          cobranza_pendiente_monto: 195_000,
-          cobranza_vencida_monto: 120_000,
-          cobranza_por_vencer_monto: 75_000,
+          ingresos: null,
+          cobranza_pendiente_monto: null,
+          cobranza_vencida_monto: null,
+          cobranza_por_vencer_monto: null,
           activos_fin: 32,
           alumnos_al_dia: 26,
           alumnos_morosos: 6,

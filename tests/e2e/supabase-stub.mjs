@@ -191,6 +191,9 @@ function buildActivePerfilRow(activeUser) {
     email: activeUser.email ?? USER.email,
     nombre_completo: "Coach E2E",
     rol: fixtures.rol || "ENTRENADOR",
+    // GOZS-1412: el coach por defecto de los fixtures tiene el permiso financiero que da el ADMIN;
+    // un fixture lo apaga con `perfil: { acceso_financiero: false }`.
+    acceso_financiero: true,
     ...(fixtures.perfil || {}),
   };
 }
@@ -810,15 +813,22 @@ http
           : perfiles
               .filter((p) => p.rol === "ADMIN" || p.rol === "ENTRENADOR")
               .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
+        // GOZS-1412: igual que tiene_acceso_financiero() + RLS: sin permiso no viajan montos.
+        const accesoFinanciero =
+          rol === "ADMIN" || (rol === "ENTRENADOR" && buildActivePerfilRow(activeUser).acceso_financiero === true);
+        const conMontos = (filas) => (accesoFinanciero ? filas : []);
         return send(200, {
           rol,
+          acceso_financiero: accesoFinanciero,
           alumnos,
           planes,
           alumno_actividades: porAlumnos("alumno_actividades", "created_at.asc"),
-          contrataciones: porAlumnos("contrataciones", "created_at.desc"),
-          planes_membresia: consultar("planes_membresia", [["select", "*"], ["order", "precio.asc"]]),
-          cobros: porAlumnos("cobros", "fecha_vencimiento.desc"),
-          estados_alumno: porAlumnos("v_estado_alumno", "alumno_id.asc"),
+          contrataciones: conMontos(porAlumnos("contrataciones", "created_at.desc")),
+          planes_membresia: consultar("planes_membresia", [["select", "*"], ["order", "precio.asc"]]).map((pm) =>
+            accesoFinanciero ? pm : { ...pm, precio: null },
+          ),
+          cobros: conMontos(porAlumnos("cobros", "fecha_vencimiento.desc")),
+          estados_alumno: rol === "ALUMNO" || accesoFinanciero ? porAlumnos("v_estado_alumno", "alumno_id.asc") : [],
           planes_compartidos:
             rol === "ALUMNO" ? [] : consultar("planes_compartidos", [["select", "*"], ["order", "created_at.desc"]]),
           entrenadores_staff: rol === "ALUMNO" ? [] : staff,
@@ -826,6 +836,20 @@ http
       }
 
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
+        // GOZS-1412: como la RPC real, un ENTRENADOR sin permiso financiero recibe NULL en cada monto.
+        const perfilKpis = buildActivePerfilRow(activeUser);
+        if (perfilKpis.rol === "ENTRENADOR" && perfilKpis.acceso_financiero !== true) {
+          const MONETARIOS = [
+            "ingresos", "ingresos_6m", "ingresos_periodo_anterior", "cobranza_esperada", "cobranza_pendiente_monto",
+            "ingresos_presencial", "ingresos_online", "cobranza_vencida_monto", "cobranza_por_vencer_monto",
+          ];
+          const filas = (Array.isArray(fixtures.kpis_negocio) ? fixtures.kpis_negocio : [fixtures.kpis_negocio]).map((fila) => {
+            const copia = { ...fila };
+            for (const k of MONETARIOS) if (k in copia) copia[k] = null;
+            return copia;
+          });
+          return send(200, Array.isArray(fixtures.kpis_negocio) ? filas : filas[0]);
+        }
         return send(200, fixtures.kpis_negocio);
       }
       // Reserva del alumno activo (20261120200000_agenda_online_rpc_reactivar_recurrencia.sql), reducida a lo

@@ -24,6 +24,7 @@ export const CLASES_DE_PANTALLAS = [
   "lg:hidden",
   "md:hidden",
   "md:w-72",
+  "min-h-11",
   "min-h-12",
   "ml-auto",
   "mt-2",

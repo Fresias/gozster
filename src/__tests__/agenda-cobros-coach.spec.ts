@@ -84,6 +84,8 @@ describe("GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite)", () =>
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 60_000);
 
   describe("anotar_alumno_coach", () => {
@@ -325,12 +327,17 @@ describe("GOZS-186: cobros, anotar_alumno_coach y RLS por coach (PGlite)", () =>
       );
       expect(Number(admin.rows[0]!.ingresos)).toBe(44000);
 
-      const coach = await como<{ ingresos: string | null }>(
-        "authenticated",
-        COACH_B,
-        `SELECT ingresos::text FROM public.obtener_kpis_negocio(${rangoMesActual})`
-      );
-      expect(coach.rows[0]!.ingresos).toBeNull();
+      // GOZS-1412: con permiso financiero el entrenador ve el mismo total que el ADMIN; sin permiso, NULL.
+      const kpisCoach = () =>
+        como<{ ingresos: string | null }>(
+          "authenticated",
+          COACH_B,
+          `SELECT ingresos::text FROM public.obtener_kpis_negocio(${rangoMesActual})`
+        );
+      expect(Number((await kpisCoach()).rows[0]!.ingresos)).toBe(44000);
+      await db.exec(`UPDATE public.perfiles SET acceso_financiero = false WHERE id = '${COACH_B}'`);
+      expect((await kpisCoach()).rows[0]!.ingresos).toBeNull();
+      await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${COACH_B}'`);
 
       await expect(
         como("authenticated", ALU_A1, `SELECT ingresos FROM public.obtener_kpis_negocio(${rangoMesActual})`)

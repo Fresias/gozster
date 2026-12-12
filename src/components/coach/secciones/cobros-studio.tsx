@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
-import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
 import type { CobrosSupabaseDataset } from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
@@ -32,17 +32,20 @@ function Cobros({ pagos, ...props }: Props) {
     }),
     [dataset, pagos],
   );
+  // GOZS-1412: el permiso financiero es del perfil del usuario; sin él, Cobros enmascara los montos.
+  const accesoFinanciero = dataset.accesoFinanciero ?? null;
   const initialPerfiles = React.useMemo(() => {
     if (!props.currentUserId) return [];
-    const viewer = { userId: props.currentUserId, rol: props.userRole };
-    return dataset.alumnos.filter((p) => puedeVerFinanzasAlumno(p, viewer));
-  }, [dataset.alumnos, props.currentUserId, props.userRole]);
+    const viewer = { userId: props.currentUserId, rol: props.userRole, accesoFinanciero };
+    return puedeVerFinanzas(viewer) ? dataset.alumnos : [];
+  }, [dataset.alumnos, props.currentUserId, props.userRole, accesoFinanciero]);
 
   return (
     <CobrosPanel
       {...props}
       initialDataset={initialDataset}
       initialPerfiles={initialPerfiles}
+      accesoFinanciero={accesoFinanciero}
       isLiveMode={true}
       datasetDelLayout
     />

@@ -295,7 +295,7 @@ export function DarDeBajaDialog({ open, onOpenChange, nombre, onConfirmar }: Dar
 export interface AvisoBajaProps {
   nombre: string;
   fechaBaja: string | null;
-  /** Sin permiso financiero no se puede reactivar: queda solo el texto. */
+  /** Sin `onReactivar` (p. ej. lo ve el propio alumno) queda solo el texto. */
   onReactivar?: () => Promise<ResultadoMutacionAlumno>;
 }
 

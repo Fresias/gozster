@@ -94,11 +94,14 @@ export function rangoPeriodo(
 }
 
 /**
- * Valida si el rol tiene visibilidad de montos monetarios (solo ADMIN).
+ * Visibilidad de montos: ADMIN siempre; ENTRENADOR solo con el permiso financiero de su perfil
+ * (GOZS-1412, `perfiles.acceso_financiero`). La base es la que decide: sin permiso los montos
+ * llegan en NULL y la UI los muestra enmascarados.
  */
-export function puedeVerMontos(rol?: string | null): boolean {
+export function puedeVerMontos(rol?: string | null, accesoFinanciero?: boolean | null): boolean {
   if (!rol) return false;
-  return rol.toUpperCase() === "ADMIN";
+  const r = rol.toUpperCase();
+  return r === "ADMIN" || (r === "ENTRENADOR" && accesoFinanciero === true);
 }
 
 /**
@@ -178,7 +181,8 @@ export function mapearRpcAKpis(
   rol: string = "ADMIN",
 ): KpisNegocio {
   const rowAny = row as Record<string, unknown>;
-  const rolPermitido = puedeVerMontos(rol);
+  // GOZS-1412: un ENTRENADOR con permiso recibe montos reales de la RPC; sin permiso llegan en NULL.
+  const rolPermitido = puedeVerMontos(rol) || (rol.toUpperCase() === "ENTRENADOR" && rowAny.ingresos != null);
 
   const activos = Number(rowAny.activos_fin ?? rowAny.alumnos_activos ?? 0);
   const vencidasCant = Number(rowAny.cobranza_vencidas_cant ?? rowAny.cobranza_vencidas ?? 0);

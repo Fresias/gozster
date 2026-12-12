@@ -159,6 +159,15 @@ describe("1. Alta de staff y alumno (G1)", () => {
     const r = await uno<{ ok: boolean }>(`SELECT profesor_asignado_id = '${COACH}' AS ok FROM public.perfiles WHERE id = '${ALUMNO}'`);
     expect(r.ok).toBe(true);
   });
+
+  it("el ADMIN habilita el permiso financiero del titular (GOZS-1412); el apoyo queda sin permiso", async () => {
+    await como(ADMIN, `UPDATE public.perfiles SET acceso_financiero = true WHERE id = $1`, [COACH]);
+    const r = await uno<{ coach: boolean; apoyo: boolean }>(
+      `SELECT (SELECT acceso_financiero FROM public.perfiles WHERE id = '${COACH}') AS coach,
+              (SELECT acceso_financiero FROM public.perfiles WHERE id = '${APOYO}') AS apoyo`,
+    );
+    expect(r).toEqual({ coach: true, apoyo: false });
+  });
 });
 
 describe("2. Rutina: guardar → compartir → clonar → asignar", () => {
@@ -487,11 +496,12 @@ describe("8. Entrenador de apoyo y bloqueo financiero (G1)", () => {
     expect(await fallo(como(APOYO, `SELECT public.extender_contratacion_excepcional($1, CURRENT_DATE + 900, 'x')`, [ctx.contratacion]))).toBeTruthy();
   });
 
-  it("obtener_kpis_negocio: los montos son solo del ADMIN; ni titular ni apoyo los reciben", async () => {
+  it("obtener_kpis_negocio: el ADMIN y el titular con permiso ven los mismos montos; el apoyo sin permiso no", async () => {
     const q = (sub: string) => como<Record<string, unknown>>(sub, `SELECT * FROM public.obtener_kpis_negocio(CURRENT_DATE - 30, CURRENT_DATE + 30)`);
     const admin = (await q(ADMIN)).rows[0]!;
     expect(Number(admin.ingresos)).toBeGreaterThan(0);
-    for (const sub of [COACH, APOYO]) {
+    expect((await q(COACH)).rows[0]!.ingresos).toEqual(admin.ingresos);
+    for (const sub of [APOYO]) {
       const k = (await q(sub)).rows[0]!;
       expect(k.ingresos).toBeNull();
       expect(k.ingresos_6m).toBeNull();

@@ -105,6 +105,8 @@ const cobroDb = (id: string, alumnoId: string, fecha: string, estado: string): C
 
 /** Cuotas del servidor en esta carga: 2 impagas vencidas (Ana y Beto) y 1 pagada (Carla). */
 const DATASET: LiveSupabaseDataset = {
+  // GOZS-1412: el servidor solo manda cuotas a quien tiene permiso financiero.
+  accesoFinanciero: true,
   alumnos: [alumno(ANA, "Ana Mora"), alumno(BETO, "Beto Mora"), alumno(CARLA, "Carla AlDia")],
   planes: [],
   dias: [],
