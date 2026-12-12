@@ -32,6 +32,11 @@ function montar(over: Partial<DepsReporteVitals> = {}) {
   return { reporte: crearReporteWebVitals(deps), fetchMock: (over.fetch ?? fetchMock) as ReturnType<typeof vi.fn> };
 }
 
+// El `.catch` del fetch rechazado corre en microtareas; no hace falta esperar al reloj.
+async function vaciarMicrotareas() {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
 function filasEnviadas(fetchMock: ReturnType<typeof vi.fn>, llamada = 0) {
   const init = fetchMock.mock.calls[llamada]![1] as RequestInit;
   return JSON.parse(String(init.body)) as Array<Record<string, unknown>>;
@@ -125,8 +130,7 @@ describe("GOZS-1436 · reporte de Web Vitals", () => {
 
     await reporte.registrar(metrica("LCP", 1200), "https://app.test/athlete");
     expect(() => reporte.enviar()).not.toThrow();
-    await Promise.resolve();
-    await new Promise((r) => setTimeout(r, 0));
+    await vaciarMicrotareas();
     reporte.enviar();
     reporte.enviar();
 
@@ -141,7 +145,7 @@ describe("GOZS-1436 · reporte de Web Vitals", () => {
     const { reporte } = montar({ fetch: fetch500 as unknown as typeof fetch });
     await reporte.registrar(metrica("TTFB", 300), "https://app.test/studio/cobros");
     reporte.enviar();
-    await new Promise((r) => setTimeout(r, 0));
+    await vaciarMicrotareas();
     reporte.enviar();
     expect(fetch500).toHaveBeenCalledTimes(1);
   });
