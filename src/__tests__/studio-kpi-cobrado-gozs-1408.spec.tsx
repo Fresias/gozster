@@ -194,6 +194,19 @@ describe("GOZS-1408 · KPI «Cobrado» de Inicio igual al de Cobros (trampa: nun
     expect(inicio).not.toContain("—");
   });
 
+  it("GIVEN la RPC con 3 cuotas vencidas del negocio y 1 vencida entre los cobros del entrenador WHEN se renderiza Inicio THEN dice «1 cuota», como Cobros (QA ronda 1/2)", () => {
+    prepararStores("ENTRENADOR", { ...filaEntrenador, cobranza_vencidas_cant: 3, alumnos_morosos: 3 });
+    useCobrosStore.setState({
+      cobros: [...COBROS, { ...cobro("c4", ANA, 30_000, "VENCIDO"), fechaVencimiento: "2026-11-10" }],
+    });
+
+    const detalle = textoDe(renderInicio("ENTRENADOR"), "kpi-ingresos-a-cobrar");
+
+    expect(detalle).toContain("$70.000 por cobrar");
+    expect(detalle).toContain("1 cuota");
+    expect(detalle).not.toContain("3 cuotas");
+  });
+
   it("GIVEN un admin WHEN se renderiza Inicio y Cobros THEN los dos muestran el mismo «Cobrado» de la RPC", () => {
     const kpis = prepararStores("ADMIN", filaAdmin(125_000));
 

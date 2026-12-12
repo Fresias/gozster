@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Field } from "@/components/ui/field";
 import {
   AlertCircle,
@@ -31,6 +32,7 @@ import { claveDia, horaLocal } from "@/lib/clases";
 import { cn } from "@/lib/utils";
 import { useClasesStore } from "@/store/use-clases-store";
 import {
+  RANKING_GENERAL_ID,
   ResultadoRanking,
   resolverEstadoSincronizacionRanking,
   useRankingStore,
@@ -119,6 +121,7 @@ export function RankingFuncional({
     guardarFilaRegistro,
     actualizarPerfilAlumno,
     calcularRanking,
+    cargarMarcasGenerales,
     limpiarAviso,
     syncError,
     ultimaSincronizacionAt,
@@ -168,34 +171,75 @@ export function RankingFuncional({
     return [];
   }, [clasesDisponibles, clases]);
 
-  // Selección de IDs activos (con fallback para SSR y primer render)
+  // Selección de IDs activos. GOZS-1408: la clase de la URL manda; una clase guardada que ya no está en la
+  // lista (fuera del rango) se ignora. La elección se guarda solo cuando el coach la cambia a mano.
+  const claseValida = (id: string | null | undefined) =>
+    id && listaClases.some((c) => c.id === id) ? id : null;
   const activeClaseId =
-    claseIdSeleccionada ??
-    initialClaseId ??
+    claseValida(initialClaseId) ??
+    claseValida(claseIdSeleccionada) ??
     (listaClases.find((c) => c.actividad === "FUNCIONAL" && c.estado === "PROGRAMADA")?.id ||
       listaClases[0]?.id ||
       null);
 
+  const reservasClase = React.useMemo(() => {
+    if (reservasDisponibles && reservasDisponibles.length > 0) {
+      return reservasDisponibles;
+    }
+    if (agendaReservas && agendaReservas.length > 0) {
+      return agendaReservas;
+    }
+    return [];
+  }, [reservasDisponibles, agendaReservas]);
+
+  const participantes = React.useMemo(() => {
+    if (!activeClaseId) return [];
+    return reservasClase.filter(
+      (r) => r.clase_id === activeClaseId && (r.estado === "ANOTADO" || r.estado === "AUSENTE"),
+    );
+  }, [reservasClase, activeClaseId]);
+
+  // GOZS-1408: con la clase sin inscriptos (o sin clases), el ranking es «general»: las mejores marcas
+  // (v_prs) de los alumnos del coach. En dev no había reservas y el ranking se veía vacío con marcas.
+  const modoGeneral = participantes.length === 0;
+  const [generalesListas, setGeneralesListas] = React.useState(false);
+  React.useEffect(() => {
+    if (!isLiveMode) return;
+    let vigente = true;
+    void cargarMarcasGenerales().finally(() => {
+      if (vigente) setGeneralesListas(true);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [isLiveMode, cargarMarcasGenerales]);
+
+  // Ejercicio por defecto: el que tiene más marcas entre los alumnos a la vista (los inscriptos, o todos
+  // en el ranking general); si nadie tiene marcas, el criterio de siempre.
+  const ejercicioConMasMarcas = React.useMemo(() => {
+    const alumnosVista = modoGeneral ? null : new Set(participantes.map((p) => p.alumno_id));
+    const enCatalogo = new Set(listaEjercicios.map((e) => e.id));
+    const cuenta = new Map<string, number>();
+    for (const p of prs) {
+      if (p.clase_id !== RANKING_GENERAL_ID || !enCatalogo.has(p.ejercicio_id)) continue;
+      if (alumnosVista && !alumnosVista.has(p.alumno_id)) continue;
+      cuenta.set(p.ejercicio_id, (cuenta.get(p.ejercicio_id) ?? 0) + 1);
+    }
+    let mejor: string | null = null;
+    for (const [id, n] of cuenta) if (!mejor || n > (cuenta.get(mejor) ?? 0)) mejor = id;
+    return mejor;
+  }, [prs, modoGeneral, participantes, listaEjercicios]);
+
+  const ejercicioValido = (id: string | null | undefined) =>
+    id && listaEjercicios.some((e) => e.id === id) ? id : null;
   const activeEjercicioId =
-    ejercicioIdSeleccionado ??
-    initialEjercicioId ??
+    ejercicioValido(initialEjercicioId) ??
+    ejercicioValido(ejercicioIdSeleccionado) ??
+    ejercicioConMasMarcas ??
     (listaEjercicios.find((e) => e.nombre.toLowerCase().includes("dominadas con carga") || e.id === "ej-dominadas-c-carga")?.id ||
       listaEjercicios.find((e) => e.nombre.toLowerCase().includes("dominadas"))?.id ||
       listaEjercicios[0]?.id ||
       null);
-
-  // Sincronizar en store si aún no estaban seteados
-  React.useEffect(() => {
-    if (activeClaseId && claseIdSeleccionada !== activeClaseId) {
-      setClaseId(activeClaseId);
-    }
-  }, [activeClaseId, claseIdSeleccionada, setClaseId]);
-
-  React.useEffect(() => {
-    if (activeEjercicioId && ejercicioIdSeleccionado !== activeEjercicioId) {
-      setEjercicioId(activeEjercicioId);
-    }
-  }, [activeEjercicioId, ejercicioIdSeleccionado, setEjercicioId]);
 
   // GOZS-1408: inscriptos (ANOTADO/AUSENTE) de la clase activa según las reservas recibidas; null si la
   // página no trajo reservas (el store las lee).
@@ -254,22 +298,6 @@ export function RankingFuncional({
     );
   }, [listaEjercicios, activeEjercicioId]);
 
-  const reservasClase = React.useMemo(() => {
-    if (reservasDisponibles && reservasDisponibles.length > 0) {
-      return reservasDisponibles;
-    }
-    if (agendaReservas && agendaReservas.length > 0) {
-      return agendaReservas;
-    }
-    return [];
-  }, [reservasDisponibles, agendaReservas]);
-
-  const participantes = React.useMemo(() => {
-    if (!activeClaseId) return [];
-    return reservasClase.filter(
-      (r) => r.clase_id === activeClaseId && (r.estado === "ANOTADO" || r.estado === "AUSENTE"),
-    );
-  }, [reservasClase, activeClaseId]);
 
   // Alumnos que aún no participan para poder agregarlos
   const alumnosNoParticipantes = React.useMemo(() => {
@@ -388,17 +416,18 @@ export function RankingFuncional({
     setAgregandoAlumno(false);
   };
 
+  const rankingClaseId = modoGeneral ? RANKING_GENERAL_ID : activeClaseId;
   const ranking: ResultadoRanking = React.useMemo(() => {
-    if (!activeClaseId || !activeEjercicioId) {
+    if (!rankingClaseId || !activeEjercicioId) {
       return { hombres: [], mujeres: [], sinClasificar: [] };
     }
     return calcularRanking({
-      claseId: activeClaseId,
+      claseId: rankingClaseId,
       ejercicioId: activeEjercicioId,
       alumnos: todosAlumnos,
-      reservas: participantes,
+      reservas: modoGeneral ? undefined : participantes,
     });
-  }, [activeClaseId, activeEjercicioId, calcularRanking, todosAlumnos, participantes, prs, perfilesActualizados]);
+  }, [rankingClaseId, modoGeneral, activeEjercicioId, calcularRanking, todosAlumnos, participantes, prs, perfilesActualizados]);
 
   const participantesConRecord = React.useMemo(() => {
     if (!activeClaseId || !activeEjercicioId) return 0;
@@ -878,21 +907,29 @@ export function RankingFuncional({
       )}
 
       {/* Tablas de Ranking Relativo por Sexo (Página 9) */}
-      {claseActiva && ejercicioActivo && (
+      {ejercicioActivo && (
         <div className="space-y-6">
-          {ranking.hombres.length === 0 && ranking.mujeres.length === 0 && (
+          {modoGeneral && (
+            <p role="status" data-testid="ranking-general-aviso" className="s-t-sec m-0 text-muted-foreground">
+              {claseActiva ? "Esta clase no tiene alumnos anotados" : "No hay clases en las últimas cuatro semanas"}
+              : se muestra el ranking general del ejercicio con la mejor marca de cada alumno.
+            </p>
+          )}
+          {modoGeneral && isLiveMode && !generalesListas ? (
+            <div role="status" data-testid="ranking-cargando" className="space-y-2">
+              <Skeleton shape="title" />
+              <Skeleton shape="text" />
+              <span className="sr-only">Cargando marcas</span>
+            </div>
+          ) : ranking.hombres.length === 0 && ranking.mujeres.length === 0 && ranking.sinClasificar.length === 0 && (
             <EmptyState
               role="status"
               data-testid="ranking-estado-vacio"
               icon={<Trophy className="s-ic s-ic-24" />}
               title="Todavía no hay ranking para mostrar"
               description={
-                ranking.sinClasificar.length > 0
-                  ? `${
-                      ranking.sinClasificar.length === 1
-                        ? "Hay 1 alumno con marca, pero le falta"
-                        : `Hay ${ranking.sinClasificar.length} alumnos con marca, pero les falta`
-                    } cargar sexo y/o peso corporal. El ranking se calcula como carga ÷ peso corporal y separa por sexo. Completalos en la ficha del alumno o pedile que los cargue en su onboarding.`
+                modoGeneral
+                  ? "Ninguno de tus alumnos tiene una marca en este ejercicio. Elegí otro ejercicio o registrá marcas en una clase."
                   : "Nadie registró una marca para este ejercicio en esta clase. Cuando haya marcas de alumnos con sexo y peso corporal cargados, van a aparecer acá."
               }
             />
@@ -932,7 +969,9 @@ export function RankingFuncional({
                     Alumnos con PR registrado pero pendientes de clasificación ({ranking.sinClasificar.length})
                   </CardTitle>
                   <p className="s-t-sec text-muted-foreground">
-                    Para ingresar al ranking relativo, el alumno necesita tener registrado su peso corporal y sexo.
+                    Tienen marca, pero les falta cargar sexo y/o peso corporal: el ranking se calcula como carga ÷
+                    peso corporal y separa por sexo. Completalos en la ficha del alumno o pedile que los cargue en su
+                    onboarding.
                   </p>
                 </div>
               </div>

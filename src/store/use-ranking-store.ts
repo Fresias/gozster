@@ -71,6 +71,12 @@ export type EstadoSincronizacionRanking =
   | { tipo: "al-dia"; ultimaSincronizacionAt: string | null };
 
 export const RANKING_SYNC_ERROR_MSG = "No se pudo actualizar el ranking";
+
+/**
+ * GOZS-1408: «clase» virtual del ranking general. Cuando la clase elegida no tiene inscriptos, el
+ * ranking muestra las mejores marcas (v_prs) de los alumnos del coach para el ejercicio.
+ */
+export const RANKING_GENERAL_ID = "general";
 export const RANKING_ALUMNO_ERROR_MSG = "No se pudo cargar tu ranking de Funcional";
 
 /**
@@ -118,6 +124,8 @@ export interface RankingState {
    * `v_prs`; sin ellos se leen antes las reservas de la clase (GOZS-1408).
    */
   cargarPrsClase: (claseId: string, ejercicioId?: string, alumnoIds?: readonly string[]) => Promise<void>;
+  /** GOZS-1408: mejores marcas de los alumnos del coach (v_prs, RLS) para el ranking general. */
+  cargarMarcasGenerales: () => Promise<void>;
   cargarRankingAlumno: () => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
@@ -351,6 +359,30 @@ export const useRankingStore = create<RankingState>()(
             cargando: false,
             syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.`,
           });
+        }
+      },
+
+      cargarMarcasGenerales: async () => {
+        if (typeof supabase?.from !== "function") return;
+        if (!useOfflineQueueStore.getState().isOnline) return;
+        try {
+          const { userId } = await obtenerIdentidadAlumno(supabase);
+          if (!userId) return;
+          const { data, error } = await supabase.from("v_prs").select("*");
+          if (error || !Array.isArray(data)) {
+            set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.` });
+            return;
+          }
+          const filas = data as PrView[];
+          const generales = prsDeClasesDesdeVista(
+            filas,
+            [...new Set(filas.map((f) => f.alumno_id))].map((alumno_id) => ({ clase_id: RANKING_GENERAL_ID, alumno_id })),
+          );
+          set((state) => ({
+            prs: [...state.prs.filter((p) => p.clase_id !== RANKING_GENERAL_ID), ...generales],
+          }));
+        } catch (e) {
+          set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.` });
         }
       },
 
@@ -619,7 +651,7 @@ export const useRankingStore = create<RankingState>()(
     },
     {
       name: "gozster-ranking-store",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => userScopedStorage),
       migrate: (persistedState: unknown, version: number) => {
         const state = (persistedState as Partial<RankingState>) ?? {};
@@ -632,7 +664,14 @@ export const useRankingStore = create<RankingState>()(
             ...state,
             prs: (state.prs ?? []).filter((p) => !p.id.startsWith("demo-")),
             perfilesActualizados: perfilesLimpios,
+            claseIdSeleccionada: null,
+            ejercicioIdSeleccionado: null,
           };
+        }
+        if (version < 3) {
+          // GOZS-1408: la clase y el ejercicio se guardaban solos con el valor por defecto de la primera
+          // visita (una clase vieja fuera del rango, un ejercicio sin marcas) y dejaban el ranking vacío.
+          return { ...state, claseIdSeleccionada: null, ejercicioIdSeleccionado: null };
         }
         return state;
       },

@@ -580,6 +580,8 @@ export function CoachStudioView({
       vencido: m.vencido,
       a_cobrar: m.porCobrar + m.vencido,
       cobranza_faltante: m.porCobrar + m.vencido,
+      // La RPC cuenta las cuotas vencidas de todo el negocio: acá van las de los mismos cobros.
+      cobranza_vencidas: m.vencidasCant,
     };
   }, [kpis, isLiveInicio, cobrosListos, cobrosInicio, alumnos, puedeVerFinanzasDe, hoyIsoAr]);
   // Al volver a Inicio se parte de la última lectura de esta pestaña (vacío en la primera carga).

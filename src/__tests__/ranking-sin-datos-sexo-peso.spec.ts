@@ -17,7 +17,8 @@ describe("GOZS-704 · ranking sin datos de sexo y peso", () => {
   it("GIVEN un ranking sin datos suficientes WHEN se abre THEN muestra un estado vacío que explica qué falta", () => {
     expect(ranking).toContain('data-testid="ranking-estado-vacio"');
     expect(ranking).toContain("ranking.hombres.length === 0 && ranking.mujeres.length === 0");
-    expect(ranking).toContain("cargar sexo y/o peso corporal");
+    // GOZS-1408: con marcas sin sexo/peso no hay estado vacío; lo explica la tarjeta de pendientes.
+    expect(ranking).toContain("les falta cargar sexo y/o peso corporal");
     expect(ranking).toContain("Nadie registró una marca");
   });
 });
