@@ -98,8 +98,37 @@ export function pedirEnLaIntencion(
   }
 }
 
+/**
+ * GOZS-1421: con el router de Next 16, `prefetch(ruta, { kind: "full" })` de una ruta cuyo árbol
+ * todavía no conoce hace dos viajes en fila: primero el árbol (`_tree`) y después la página. Un clic
+ * que llega en el medio pide la página otra vez (un RSC extra) y la URL espera igual a que termine la
+ * precarga: Inicio → Rutinas quedaba más lento que sin intención. Con el árbol ya en la caché, la
+ * intención es un solo viaje y el clic la reusa. Se pide una vez por sesión, con el navegador ocioso,
+ * con la precarga por defecto (árbol + cáscara; el servidor no lee el dataset).
+ */
+const PRECALENTAR: readonly string[] = ["/studio/rutinas"];
+let precalentadas = false;
+
+export function precalentarArbolIntencion(
+  rutaActual: string | null | undefined,
+  router: { prefetch: (href: string) => void },
+): () => void {
+  if (precalentadas || typeof window === "undefined") return () => {};
+  const correr = () => {
+    precalentadas = true;
+    for (const ruta of PRECALENTAR) if (ruta !== rutaActual) router.prefetch(ruta);
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(correr, { timeout: 2_000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(correr, 1_000);
+  return () => window.clearTimeout(id);
+}
+
 /** Para pruebas: olvida el último destino pedido y cancela cualquier hover pendiente. */
 export function olvidarIntencionStudio(): void {
   cancelarIntencionPendiente();
   ultima = null;
+  precalentadas = false;
 }

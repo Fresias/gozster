@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   DEFAULT_ATHLETE_ID,
   esDescansoVisible,
+  hayCargaPlanEnCurso,
   repararSesionesNoUuid,
   useAthleteStore,
 } from "@/store/use-athlete-store";
@@ -292,7 +293,9 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
           useAthleteStore
             .getState()
             .flushMolestiasPendientes()
-            .then(() => useAthleteStore.getState().cargarMolestiasDeSesion()),
+            // GOZS-1421: si el plan se está cargando, la sesión actual todavía no es la efectiva (en
+            // el primer login es la sesión por defecto con un uuid nuevo): las lee esa carga al final.
+            .then(() => (hayCargaPlanEnCurso() ? undefined : useAthleteStore.getState().cargarMolestiasDeSesion())),
           useAthleteStore.getState().sincronizarVideosPendientes(userId),
         );
       }
