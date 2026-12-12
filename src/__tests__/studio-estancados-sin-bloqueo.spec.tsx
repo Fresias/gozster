@@ -341,7 +341,7 @@ describe("GOZS-1437 · ranking general: v_prs con filtro", () => {
 
     const lecturas = red.estado.lecturas.filter((l) => l.tabla === "v_prs");
     expect(lecturas).toHaveLength(1);
-    expect(lecturas[0].ops).toContainEqual(["in", "alumno_id", [ANA, BETO]]);
+    expect(lecturas[0]!.ops).toContainEqual(["in", "alumno_id", [ANA, BETO]]);
     expect(useRankingStore.getState().prs.map((p) => p.alumno_id)).toEqual([ANA]);
   });
 
