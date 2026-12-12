@@ -32,7 +32,8 @@ import {
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
+import { claveDia } from "@/lib/clases";
 import {
   Tooltip,
   TooltipContent,
@@ -356,7 +357,10 @@ export function StudioShell({
 
   // Alumnos para buscador rápido
   // Badge de Cobros: cuotas vencidas del mismo store que usa la vista Cobros (sin números fijos).
-  const cuotasVencidasCount = useCobrosStore((s) => s.cobros.filter((c) => c.estado === "VENCIDO").length);
+  // GOZS-1423: solo con cuotas del servidor de esta carga; nunca con las de otra visita guardadas en el navegador.
+  const cuotasVencidasCount = useCobrosStore((s) =>
+    s.cuotasFrescas ? contarCuotasVencidas(s.cobros, claveDia(new Date())) : 0,
+  );
 
   const alumnosList = React.useMemo(() => {
     return store.alumnos ?? [];
