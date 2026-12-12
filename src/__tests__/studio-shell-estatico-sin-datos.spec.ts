@@ -59,10 +59,9 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 // Claves del dataset de Studio (`DatosStudio`, perfiles y alumnos) serializadas en el payload RSC.
 const CLAVES_DE_DATOS = /\\?"(coachName|userId|nombre_completo|email|telefono|alumnos|cobros|pagos|registros)\\?"\s*:/;
 
-// harness-allow: el spec lee el resultado de `next build`; sin `.next` (job de tests unitarios de CI,
-// que no compila) no hay nada que inspeccionar. En el gate (`typecheck && build && test`) y en el job
-// de build de CI siempre corre.
-describe.runIf(hayBuild)("GOZS-1444: el armazón prerenderizado de Studio no trae datos de nadie", () => {
+// Lee el resultado de `next build`: sin `.next` (job de tests unitarios de CI, que no compila) no hay
+// nada que inspeccionar. En el gate (`typecheck && build && test`) siempre hay build y corre.
+describe.runIf(hayBuild)("GOZS-1444: el armazón prerenderizado de Studio no trae datos de nadie", () => { // harness-allow: inspecciona .next; el gate compila antes de testear, el job unitario de CI no compila
   it("GIVEN npm run build WHEN termina THEN cada ruta de Studio figura como parcialmente prerenderizada", () => {
     const rutas = leerManifiesto();
     const noParciales = RUTAS_STUDIO.filter((r) => rutas[r]?.renderingMode !== "PARTIALLY_STATIC");
