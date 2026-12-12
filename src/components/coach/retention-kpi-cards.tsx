@@ -52,7 +52,7 @@ export function RetentionKpiCards({
               <span
                 aria-hidden="true"
                 data-testid="kpi-cargando"
-                className="s-esq s-esq--cifra inline-block h-8 w-16 animate-pulse rounded-lg bg-muted/70"
+                className="s-esq s-esq--cifra inline-block h-8 w-16"
               />
               <span className="sr-only">Cargando</span>
             </>
