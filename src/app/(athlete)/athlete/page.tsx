@@ -11,6 +11,7 @@ import { RutinaDelDia } from "@/components/athlete/rutina-del-dia";
 import { RestTimer } from "@/components/athlete/rest-timer";
 import { AthleteChat } from "@/components/athlete/athlete-chat";
 import { InicioMisDias } from "@/components/athlete/inicio-mis-dias";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 
 export default function AthleteAppPage() {
   const {
@@ -52,6 +53,15 @@ export default function AthleteAppPage() {
   // acceso completo (entrenamiento, historial y chat) y sólo recibe un aviso
   // prominente al inicio con acceso rápido al Chat GOZS.
   const isExpired = membershipStatus === "EXPIRED_PAYMENT_PENDING";
+
+  // GOZS-1382: Día y Ejercicio reservan su entrada de historial; Atrás vuelve un nivel sin salir de la app.
+  const cerrarDia = React.useCallback(() => useAthleteStore.getState().volverAlInicio(), []);
+  const cerrarEjercicio = React.useCallback(
+    () => useAthleteStore.getState().setEjercicioAbiertoId(null),
+    [],
+  );
+  useCerrarConAtras(diaActivoId !== null, cerrarDia);
+  useCerrarConAtras(diaActivoId !== null && ejercicioAbiertoId !== null, cerrarEjercicio);
 
   // Profundidad de la vista (0 Inicio · 1 Rutina · 2 Ejercicio) → dirección de la transición.
   const profundidad = diaActivoId ? (ejercicioAbiertoId ? 2 : 1) : 0;

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Download, Info, X } from "@/components/athlete/icons";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 
 const STORAGE_INSTALLED_KEY = "gozster-app-instalada";
 const STORAGE_DISMISSED_KEY = "gozster-install-dismissed";
@@ -71,6 +72,7 @@ export function InstalarAppCard() {
   }, []);
 
   useAtraparFocoEnHoja(sheetOpen, sheetRef, titleRef, closeSheet);
+  useCerrarConAtras(sheetOpen, closeSheet);
 
   React.useEffect(() => {
     if (!sheetOpen) return;

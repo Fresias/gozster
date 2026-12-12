@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useAthleteStore, type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
 import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
@@ -11,6 +12,7 @@ import {
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { isWarmup } from "@/lib/serie-tipo";
+import { esMismoDiaLocal } from "@/lib/athlete-dias";
 import { parseRepRange } from "@/lib/routine-helpers";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
@@ -144,6 +146,9 @@ export function RutinaDelDia() {
   } = useLiveWorkout();
 
   const [confirmingFinish, setConfirmingFinish] = React.useState(false);
+  const diaTerminadoHoy = (sesionesCompletadas ?? []).some(
+    (s) => s.dia_id === currentSession.dia_id && esMismoDiaLocal(s.fecha),
+  );
   const [ssTooltipGrupo, setSsTooltipGrupo] = React.useState<number | null>(null);
   // GOZS-939: long-press en una fila abre la vista previa (video + indicaciones).
   const [previewExercise, setPreviewExercise] = React.useState<LiveWorkoutExercise | null>(null);
@@ -621,6 +626,18 @@ export function RutinaDelDia() {
             </button>
           )}
         </>
+      ) : completedSetsCount === 0 && diaTerminadoHoy ? (
+        // GOZS-1382 (C2): la sesión en curso queda vacía al terminar el día; las series ya están en el historial.
+        <section className="a-card a-state" data-testid="registro-dia-container">
+          <span className="a-ic">
+            <ClipboardList width={22} height={22} className="a-i" />
+          </span>
+          <b className="a-t-bs">Ya terminaste este día hoy</b>
+          <span className="a-t-sec a-muted">Tus series quedaron guardadas en tu historial.</span>
+          <Link href="/athlete/historial" className="a-btn a-soft" data-testid="registro-dia-ver-historial">
+            Ver historial
+          </Link>
+        </section>
       ) : completedSetsCount === 0 ? (
         <section className="a-card a-state" data-testid="registro-dia-container">
           <span className="a-ic">

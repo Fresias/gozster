@@ -67,6 +67,7 @@ import {
 } from "@/components/athlete/icons";
 import { InstalarAppCard } from "@/components/athlete/instalar-app-card";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 
 export interface IndicadorRachaSemanasProps {
   semanas: number;
@@ -444,6 +445,7 @@ export function InicioMisDias() {
   }, []);
 
   useAtraparFocoEnHoja(isSheetOpen, daySheetRef, daySheetTitleRef, closeDaySheet);
+  useCerrarConAtras(isSheetOpen, closeDaySheet);
 
   React.useEffect(() => {
     if (!isSheetOpen) return;
