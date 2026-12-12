@@ -2,9 +2,9 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// GOZS-1408 (pendiente de QA GOZS-1406): el KPI «Cobrado» de Inicio salía «—» para el entrenador
-// (la RPC obtener_kpis_negocio no le devuelve montos) mientras Cobros mostraba la suma de sus cobros.
-// Trampa: tapar el «—» con un 0 o «$0» pasa el camino feliz y muestra un monto falso.
+// GOZS-1408 (pendiente de QA GOZS-1406): el KPI «Cobrado» de Inicio. Para el ADMIN coincide con Cobros y,
+// mientras cargan los KPIs, muestra el hueco. Trampa: tapar la carga con un 0 o «$0» muestra un monto falso.
+// Para el ENTRENADOR el «—» es intencional (decisión de Gabriel, 2026-12-11): no ve montos en Inicio.
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
@@ -177,37 +177,12 @@ const renderCobros = (rol: string, kpis: ReturnType<typeof mapearRpcAKpis>) =>
     <CobrosPanel isLiveMode currentUserId={COACH} userRole={rol} kpis={kpis} initialPerfiles={dataset.alumnos} />,
   );
 
-describe("GOZS-1408 · KPI «Cobrado» de Inicio igual al de Cobros (trampa: nunca «—» ni «$0» falso)", () => {
+describe("GOZS-1408 · KPI «Cobrado» de Inicio (trampa: nunca un «$0» falso)", () => {
   beforeEach(() => {
     useKpisNegocioCache.setState({ porClave: {} });
   });
 
-  it("GIVEN un entrenador con cobros del período WHEN se renderiza Inicio y después Cobros THEN kpi-cobrado de Inicio = «Cobrado» de Cobros y es distinto de 0", () => {
-    const kpis = prepararStores("ENTRENADOR", filaEntrenador);
-
-    const inicio = textoDe(renderInicio("ENTRENADOR"), "kpi-cobrado");
-    const cobros = textoDe(renderCobros("ENTRENADOR", kpis), "kpi-ingresos-mes");
-
-    expect(cobros).toBe("$125.000");
-    expect(inicio).toBe(cobros);
-    expect(inicio).not.toMatch(CERO_PESOS);
-    expect(inicio).not.toContain("—");
-  });
-
-  it("GIVEN la RPC con 3 cuotas vencidas del negocio y 1 vencida entre los cobros del entrenador WHEN se renderiza Inicio THEN dice «1 cuota», como Cobros (QA ronda 1/2)", () => {
-    prepararStores("ENTRENADOR", { ...filaEntrenador, cobranza_vencidas_cant: 3, alumnos_morosos: 3 });
-    useCobrosStore.setState({
-      cobros: [...COBROS, { ...cobro("c4", ANA, 30_000, "VENCIDO"), fechaVencimiento: "2026-11-10" }],
-    });
-
-    const detalle = textoDe(renderInicio("ENTRENADOR"), "kpi-ingresos-a-cobrar");
-
-    expect(detalle).toContain("$70.000 por cobrar");
-    expect(detalle).toContain("1 cuota");
-    expect(detalle).not.toContain("3 cuotas");
-  });
-
-  it("GIVEN un admin WHEN se renderiza Inicio y Cobros THEN los dos muestran el mismo «Cobrado» de la RPC", () => {
+  it("GIVEN un admin con cobros del período WHEN se renderiza Inicio y Cobros THEN los dos muestran el mismo «Cobrado» de la RPC, distinto de 0", () => {
     const kpis = prepararStores("ADMIN", filaAdmin(125_000));
 
     const inicio = textoDe(renderInicio("ADMIN"), "kpi-cobrado");
@@ -215,17 +190,34 @@ describe("GOZS-1408 · KPI «Cobrado» de Inicio igual al de Cobros (trampa: nun
 
     expect(inicio).toBe("$125.000");
     expect(inicio).toBe(cobros);
+    expect(inicio).not.toMatch(CERO_PESOS);
   });
 
-  it("GIVEN cobros todavía cargando WHEN se renderiza Inicio THEN se ve el skeleton, nunca «$0» ni «—»", () => {
-    prepararStores("ENTRENADOR", filaEntrenador, false);
+  it("GIVEN un admin con los KPIs todavía en camino WHEN se renderiza Inicio THEN se ve el skeleton, nunca «$0» ni «—»", () => {
+    prepararStores("ADMIN", filaAdmin(125_000));
+    useKpisNegocioCache.setState({ porClave: {} });
 
-    const html = renderInicio("ENTRENADOR");
+    const html = renderInicio("ADMIN");
     const cifra = textoDe(html, "kpi-cobrado");
 
     expect(html).toContain('data-testid="kpi-cargando"');
     expect(cifra).not.toMatch(CERO_PESOS);
     expect(cifra).not.toMatch(/\$\s?\d/);
     expect(cifra).not.toContain("—");
+  });
+
+  // Decisión de Gabriel (2026-12-11): un ENTRENADOR que no es ADMIN no ve montos en Inicio, aunque tenga
+  // cobros visibles en Cobros. Que el ADMIN se los habilite va en otra issue, fuera de la Tanda 3.
+  it("GIVEN un entrenador con cobros del período WHEN se renderiza Inicio THEN «Cobrado» no muestra ningún monto («—»), tampoco en el detalle", () => {
+    prepararStores("ENTRENADOR", filaEntrenador);
+
+    const html = renderInicio("ENTRENADOR");
+    const cifra = textoDe(html, "kpi-cobrado");
+    const detalle = textoDe(html, "kpi-ingresos-a-cobrar");
+
+    expect(cifra).toBe("—");
+    expect(cifra).not.toMatch(/\$\s?\d/);
+    expect(detalle).not.toMatch(/\$\s?\d/);
+    expect(html).not.toContain('data-testid="kpi-ingresos-desagregado"');
   });
 });

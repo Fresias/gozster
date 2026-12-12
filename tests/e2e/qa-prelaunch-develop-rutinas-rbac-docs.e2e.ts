@@ -303,9 +303,8 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await expect(page.getByTestId("business-kpi-strip")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId("kpi-activos")).toBeVisible();
       await expect(page.getByTestId("kpi-alumnos-al-dia")).toHaveText(/^\d+/);
-      // GOZS-1408: «Cobrado» del entrenador es la suma de los cobros que ya ve en Cobros (en este fixture
-      // no tiene ninguno: $0 real), igual que esa pantalla. Los montos del negocio (RPC) siguen ocultos.
-      await expect(page.getByTestId("kpi-ingresos-total")).toHaveText("$0");
+      await expect(page.getByTestId("kpi-ingresos-total")).toHaveText("—");
+      await expect(page.getByTestId("kpi-ingresos-desagregado")).toHaveCount(0);
       const txt = await textoDePantalla(page);
       for (const monto of ["987.654", "987654", "600.000", "387.654", "12.345"]) {
         expect(txt, `monto ${monto} visible para ENTRENADOR`).not.toContain(monto);

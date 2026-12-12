@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { esCobroPorVencer, esCobroVencido } from "@/lib/cobros-montos";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -111,8 +110,22 @@ function useRetornarFoco() {
   return { guardar, restaurar };
 }
 
-// GOZS-1408: el criterio vive en `lib/cobros-montos` para que Inicio sume igual que esta pantalla.
-export { esCobroVencido, esCobroPorVencer };
+export function esCobroVencido(
+  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
+  hoyIso: string,
+): boolean {
+  return (
+    c.estado === "VENCIDO" ||
+    (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIso && c.estado !== "PAGADO")
+  );
+}
+
+export function esCobroPorVencer(
+  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
+  hoyIso: string,
+): boolean {
+  return c.estado === "PENDIENTE" && !esCobroVencido(c, hoyIso);
+}
 
 export function sumarUnDiaIso(fechaIso: string): string {
   const [anio = 2026, mes = 1, dia = 1] = fechaIso.slice(0, 10).split("-").map(Number);
