@@ -151,9 +151,7 @@ async function resueltaOPendiente<T>(p: Promise<T>): Promise<T | "pendiente"> {
   void p.then((v) => {
     valor = v;
   });
-  await vaciar();
-  await new Promise((r) => setTimeout(r, 20));
-  await vaciar();
+  for (let i = 0; i < 4; i++) await vaciar();
   return valor;
 }
 
