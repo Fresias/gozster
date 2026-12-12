@@ -355,7 +355,7 @@ describe("GOZS-989: harness-claim-check.mjs (CLI & git integration)", () => {
 });
 
 describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, ci.yml y guardrails.md", () => {
-  it("harness-gate.sh paso 2d graba claim_check ('passed'|'warn') en .harness/complete.json y --pr-block, y respeta origin/develop sin --base", () => {
+  it("harness-gate.sh paso 2d graba claim_check en .harness/complete.json y --pr-block, respeta origin/develop sin --base y no sella ante una violación (GOZS-1409)", () => {
     const { dir, git } = createGitRepo({ defaultBaseBranch: "develop" });
 
     // Advance develop ahead of main with a historical violation
@@ -383,7 +383,7 @@ describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, c
     expect(cleanBlock.stdout).toContain('"claim_check":"passed"');
     expect(cleanBlock.stdout).toContain('"kit_version":"2.1.0"');
 
-    // Add a violation on the branch: default warn mode still seals with claim_check: "warn"
+    // Add a violation on the branch: the gate fails before sealing, as CI does (GOZS-1409)
     writeFileSync(
       path.join(dir, "src", "__tests__", "bad.spec.ts"),
       `${loadFixture("violations.fixture.txt").split(/\r?\n/)[0]}\n`,
@@ -392,14 +392,9 @@ describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, c
     git(["add", "."]);
     git(["commit", "-m", "add violation"]);
 
-    const warnGate = runBash(gateScript, [], dir);
-    expect(warnGate.code).toBe(0);
-    const warnSeal = JSON.parse(readFileSync(path.join(dir, ".harness", "complete.json"), "utf8"));
-    expect(warnSeal.claim_check).toBe("warn");
-
-    // In error mode, gate fails before sealing
-    const errGate = runBash(gateScript, [], dir, { HARNESS_CLAIM_CHECK_MODE: "error" });
+    const errGate = runBash(gateScript, [], dir);
     expect(errGate.code).toBe(1);
+    expect(errGate.stderr).toContain("Claim check failed before sealing");
   });
 
   it("harness-merge-check.mjs mantiene compatibilidad en < 2.1.0, valida claim_check si está presente y lo exige en kit_version >= 2.1.0", () => {
@@ -476,5 +471,70 @@ describe("GOZS-989: Integración con harness-gate.sh, harness-merge-check.mjs, c
     const agents = readFileSync(path.join(repoRoot, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n");
     expect(agents.length).toBeLessThanOrEqual(5250);
     expect(agents.split("\n").length).toBeLessThan(150);
+  });
+});
+
+describe("GOZS-1409: el sello local corre claim-check igual que CI (--mode error, misma base)", () => {
+  // The sleep line comes from the fixture, without its harness-allow comment, so this spec adds no violation.
+  const allowedSleep = loadFixture("allowed.fixture.txt").split(/\r?\n/)[3] ?? "";
+  const bareSleep = allowedSleep.replace(/\s*\/\/\s*harness-allow:.*$/, "");
+
+  function branchFromDevelop() {
+    const repo = createGitRepo({ defaultBaseBranch: "develop" });
+    repo.git(["checkout", "-b", "develop"]);
+    repo.git(["update-ref", "refs/remotes/origin/develop", "HEAD"]);
+    repo.git(["checkout", "-b", "feat/1403-carga"]);
+    mkdirSync(path.join(repo.dir, "src", "__tests__"), { recursive: true });
+    return repo;
+  }
+
+  it("trampa: GIVEN la violación ya commiteada en la rama WHEN corre el sello sin --base ni variables THEN falla contra origin/develop y no sella", () => {
+    expect(bareSleep).toContain("setTimeout");
+    expect(bareSleep).not.toContain("harness-allow");
+    const { dir, git } = branchFromDevelop();
+    writeFileSync(path.join(dir, "src", "__tests__", "tanda.spec.ts"), `${bareSleep}\n`, "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "spec con sleep"]);
+    expect(git(["status", "--porcelain"]).trim()).toBe("");
+
+    const gate = runBash(gateScript, [], dir, { HARNESS_CLAIM_CHECK_MODE: "" });
+    expect(gate.code).toBe(1);
+    expect(gate.stderr).toContain("[harness-claim-check FAIL]");
+    expect(gate.stderr).toContain("base: origin/develop, mode: error");
+    expect(gate.stderr).toContain("src/__tests__/tanda.spec.ts:1 [sleep.promise-set-timeout]");
+    expect(existsSync(path.join(dir, ".harness", "complete.json"))).toBe(false);
+  });
+
+  it("GIVEN la misma violación WHEN el sello recibe --base origin/develop (harness-ship) o HARNESS_CLAIM_CHECK_MODE=warn THEN igual falla", () => {
+    const { dir, git } = branchFromDevelop();
+    writeFileSync(path.join(dir, "src", "__tests__", "tanda.spec.ts"), `${bareSleep}\n`, "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "spec con sleep"]);
+
+    const withBase = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(withBase.code).toBe(1);
+    expect(withBase.stderr).toContain("base: origin/develop, mode: error");
+
+    const warnEnv = runBash(gateScript, [], dir, { HARNESS_CLAIM_CHECK_MODE: "warn" });
+    expect(warnEnv.code).toBe(1);
+    expect(existsSync(path.join(dir, ".harness", "complete.json"))).toBe(false);
+  });
+
+  it("GIVEN la línea con // harness-allow: <motivo> WHEN corre el sello THEN pasa y lista la excepción para QA", () => {
+    const { dir, git } = branchFromDevelop();
+    writeFileSync(path.join(dir, "src", "__tests__", "tanda.spec.ts"), `${allowedSleep}\n`, "utf8");
+    git(["add", "."]);
+    git(["commit", "-m", "spec con excepción auditable"]);
+
+    const gate = runBash(gateScript, [], dir);
+    expect(gate.code).toBe(0);
+    const seal = JSON.parse(readFileSync(path.join(dir, ".harness", "complete.json"), "utf8"));
+    expect(seal.claim_check).toBe("passed");
+
+    const cli = runNode(claimCheckScript, ["--mode", "error", "--base", "origin/develop", "--json"], dir);
+    expect(cli.code).toBe(0);
+    const parsed = JSON.parse(cli.stdout);
+    expect(parsed.exceptions).toHaveLength(1);
+    expect(parsed.exceptions[0]).toMatchObject({ file: "src/__tests__/tanda.spec.ts", line: 1, rule: "sleep.promise-set-timeout" });
   });
 });
