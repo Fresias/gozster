@@ -1280,20 +1280,23 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const prevAlumnos = get().alumnos;
       const target = prevAlumnos.find((a) => a.id === alumnoId);
       const darDeBaja = estadoCuenta === "BAJA_ADMINISTRATIVA";
-      // Mismo efecto que el trigger de la base (20261212020000): la membresía acompaña a la
-      // cuenta para que los KPIs (activos / clientes perdidos) la reflejen sin cambios.
-      const patch = darDeBaja
-        ? { estado_cuenta: estadoCuenta, estado_membresia: "BAJA" as const }
-        : { estado_cuenta: estadoCuenta, estado_membresia: "ACTIVA" as const, fecha_baja: null };
+      // Solo se manda la cuenta: fecha_baja y membresía las decide el trigger de la base
+      // (20261213110000) y se toman de la fila que devuelve el `.select`.
+      const patch = { estado_cuenta: estadoCuenta };
 
-      // Optimista: el alumno cambia de pestaña al instante; se revierte si falla.
+      // Optimista con la misma regla del trigger (el alumno cambia de pestaña al instante);
+      // se reemplaza por la fila real o se revierte si falla.
       if (target) {
+        const m = target.estado_membresia;
+        const optimista: Pick<Perfil, "estado_cuenta" | "estado_membresia" | "fecha_baja"> = darDeBaja
+          ? {
+              estado_cuenta: estadoCuenta,
+              estado_membresia: m === "BAJA" || m === "INACTIVA" ? m : "BAJA",
+              fecha_baja: new Date().toISOString(),
+            }
+          : { estado_cuenta: estadoCuenta, estado_membresia: m === "BAJA" ? "ACTIVA" : m, fecha_baja: null };
         set({
-          alumnos: prevAlumnos.map((a) =>
-            a.id === alumnoId
-              ? { ...a, ...patch, fecha_baja: darDeBaja ? new Date().toISOString() : null }
-              : a,
-          ),
+          alumnos: prevAlumnos.map((a) => (a.id === alumnoId ? { ...a, ...optimista } : a)),
         });
       }
 

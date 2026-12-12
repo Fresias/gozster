@@ -143,6 +143,15 @@ describe("GOZS-1374: baja administrativa reversible (RLS, KPI y acceso a la app)
     expect(await ejerciciosVisiblesParaAlumno()).toBe(1);
   });
 
+  it("un alumno INACTIVA que se da de baja y se reactiva sigue INACTIVA (el trigger no lo pisa)", async () => {
+    await db.query(`UPDATE public.perfiles SET estado_membresia = 'INACTIVA' WHERE id = $1`, [ALUMNO_A]);
+    await como(COACH_A, `UPDATE public.perfiles SET estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = $1`, [ALUMNO_A]);
+    expect(await perfilAlumno()).toMatchObject({ estado_cuenta: "BAJA_ADMINISTRATIVA", estado_membresia: "INACTIVA" });
+    await como(COACH_A, `UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = $1`, [ALUMNO_A]);
+    expect(await perfilAlumno()).toMatchObject({ estado_cuenta: "ACTIVO", estado_membresia: "INACTIVA", fecha_baja: null });
+    await db.query(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA' WHERE id = $1`, [ALUMNO_A]);
+  });
+
   it("editar perfil: el entrenador asignado cambia el teléfono; otro entrenador no", async () => {
     const ok = await como<{ id: string }>(
       COACH_A,
