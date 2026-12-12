@@ -1,13 +1,14 @@
-import { RankingFuncional } from "@/components/coach/ranking-funcional";
-import { fetchAlumnosYEjerciciosParaRanking } from "@/services/alumnos-service";
+import { RankingFuncionalStudio } from "@/components/coach/secciones/ranking-studio";
 import { createClient } from "@/lib/supabase/server";
-import { opcionesAuthDataset, resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
-import type { ReservaAgenda } from "@/store/use-clases-store";
-import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
-import type { Clase, Ejercicio, Perfil, PrView, RankingPR } from "@/types/database.types";
+import { rangoClasesRanking } from "@/lib/ranking-prs";
+import type { Clase, Reserva } from "@/types/database.types";
 
 export const dynamic = "force-dynamic";
 
+// GOZS-1408: alumnos y ejercicios salen del store de Studio (dataset del layout y catálogo en caché),
+// no se releen en cada visita. Acá solo van las clases del rango (o la pedida por `claseId`) y sus
+// reservas, en paralelo. Las marcas (`v_prs`) las pide el navegador para la clase y el ejercicio a la
+// vista. La sesión ya la validó el layout: esta página no vuelve a preguntarle a Auth.
 export default async function StudioRankingFuncionalPage({
   searchParams,
 }: {
@@ -15,81 +16,52 @@ export default async function StudioRankingFuncionalPage({
 }) {
   const params = await searchParams;
   const supabase = await createClient();
-  const identidad = await resolverIdentidadStudio(supabase);
+  const { desde, hasta } = rangoClasesRanking();
+  const claseId = params?.claseId && /^[0-9a-f-]{36}$/i.test(params.claseId) ? params.claseId : null;
+  const enRango = `and(inicio.gte.${desde},inicio.lte.${hasta})`;
 
-  let alumnosDisponibles: Perfil[] = [];
-  let ejerciciosDisponibles: Ejercicio[] = [];
-  let clasesDisponibles: Clase[] = [];
-  let reservasDisponibles: ReservaAgenda[] = [];
-  let prsIniciales: RankingPR[] = [];
-  let initialSyncError: string | null = null;
+  const columnasReserva = "id, clase_id, alumno_id, estado, created_at, updated_at";
+  const [clasesRes, reservasRes, reservasClaseRes] = await Promise.all([
+    supabase
+      .from("clases")
+      .select("*")
+      .or(claseId ? `id.eq.${claseId},${enRango}` : enRango)
+      .order("inicio", { ascending: true }),
+    supabase
+      .from("reservas")
+      .select(`${columnasReserva}, clases!inner(inicio)`)
+      .gte("clases.inicio", desde)
+      .lte("clases.inicio", hasta)
+      .neq("estado", "CANCELADO"),
+    // La clase pedida por URL puede quedar fuera del rango: sus reservas van aparte.
+    claseId
+      ? supabase.from("reservas").select(columnasReserva).eq("clase_id", claseId).neq("estado", "CANCELADO")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
 
-  if (identidad.userId) {
-    const authOptions = opcionesAuthDataset(identidad);
-
-    const [initialDataset, clasesRes, reservasRes, prsRes] = await Promise.all([
-      fetchAlumnosYEjerciciosParaRanking(supabase, authOptions),
-      supabase.from("clases").select("*").order("inicio", { ascending: true }),
-      supabase.from("reservas").select("*, perfiles(nombre_completo)").order("created_at", { ascending: true }),
-      supabase.from("v_prs").select("*"),
-    ]);
-
-    alumnosDisponibles = initialDataset.alumnos;
-    ejerciciosDisponibles = initialDataset.ejercicios;
-
-    const fallo = clasesRes.error ?? reservasRes.error ?? prsRes.error;
-    if (fallo) {
-      initialSyncError = `No se pudo actualizar el ranking: ${fallo.message}.`;
-    } else if (initialDataset.datasetError ?? initialDataset.ejerciciosError) {
-      initialSyncError = initialDataset.datasetError ?? initialDataset.ejerciciosError;
-    }
-
-    if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-      clasesDisponibles = clasesRes.data as Clase[];
-    }
-    if (!reservasRes.error && Array.isArray(reservasRes.data)) {
-      const alumnosMap = new Map(alumnosDisponibles.map((a) => [a.id, a.nombre_completo]));
-      reservasDisponibles = (reservasRes.data as any[])
-        .filter((r) => r.estado !== "CANCELADO")
-        .map((r) => {
-          const perfilJoin = Array.isArray(r.perfiles) ? r.perfiles[0] : r.perfiles;
-          return {
-            id: r.id,
-            clase_id: r.clase_id,
-            alumno_id: r.alumno_id,
-            estado: r.estado,
-            created_at: r.created_at,
-            updated_at: r.updated_at,
-            alumno_nombre:
-              (perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo) ||
-              alumnosMap.get(r.alumno_id) ||
-              "Alumno",
-          };
-        });
-    }
-    if (!prsRes.error && Array.isArray(prsRes.data)) {
-      prsIniciales = prsDeClasesDesdeVista(prsRes.data as PrView[], reservasDisponibles);
-    }
-  } else {
-    const initialDataset = await fetchAlumnosYEjerciciosParaRanking(supabase, {
-      userId: null,
-      userRol: null,
-    });
-    alumnosDisponibles = initialDataset.alumnos;
-    ejerciciosDisponibles = initialDataset.ejercicios;
+  const fallo = clasesRes.error ?? reservasRes.error ?? reservasClaseRes.error;
+  const clases = !clasesRes.error && Array.isArray(clasesRes.data) ? (clasesRes.data as Clase[]) : [];
+  const porId = new Map<string, Reserva>();
+  for (const res of [reservasRes, reservasClaseRes]) {
+    if (res.error || !Array.isArray(res.data)) continue;
+    for (const r of res.data as unknown as Reserva[]) porId.set(r.id, r);
   }
+  const reservas = [...porId.values()].map((r) => ({
+    id: r.id,
+    clase_id: r.clase_id,
+    alumno_id: r.alumno_id,
+    estado: r.estado,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+  }));
 
   return (
-    <RankingFuncional
+    <RankingFuncionalStudio
       initialClaseId={params?.claseId}
       initialEjercicioId={params?.ejercicioId}
-      alumnosDisponibles={alumnosDisponibles}
-      ejerciciosDisponibles={ejerciciosDisponibles}
-      clasesDisponibles={clasesDisponibles}
-      reservasDisponibles={reservasDisponibles}
-      prsIniciales={prsIniciales}
-      isLiveMode={true}
-      initialSyncError={initialSyncError}
+      clases={clases}
+      reservas={reservas}
+      initialSyncError={fallo ? `No se pudo actualizar el ranking: ${fallo.message}.` : null}
     />
   );
 }

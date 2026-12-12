@@ -7,6 +7,7 @@ import { esUuid } from "@/lib/athlete/uuid";
 import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
 import type { RankingFuncionalFila } from "@/lib/mi-progreso";
 import type { Perfil, PrView, RankingPR, Reserva } from "@/types/database.types";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
 export interface RankingCalculadoItem {
@@ -112,7 +113,11 @@ export interface RankingState {
 
   setClaseId: (id: string | null) => void;
   setEjercicioId: (id: string | null) => void;
-  cargarPrsClase: (claseId: string, ejercicioId?: string) => Promise<void>;
+  /**
+   * Marcas de la clase. Con `alumnoIds` (los inscriptos que ya están en pantalla) es un solo viaje a
+   * `v_prs`; sin ellos se leen antes las reservas de la clase (GOZS-1408).
+   */
+  cargarPrsClase: (claseId: string, ejercicioId?: string, alumnoIds?: readonly string[]) => Promise<void>;
   cargarRankingAlumno: () => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
@@ -289,28 +294,42 @@ export const useRankingStore = create<RankingState>()(
 
       limpiarAviso: () => set({ aviso: null, error: null, rankingAlumnoError: null }),
 
-      cargarPrsClase: async (claseId) => {
+      cargarPrsClase: async (claseId, ejercicioId, alumnoIds) => {
         if (!claseId || !esUuid(claseId) || typeof supabase?.from !== "function") {
           return;
         }
         // Sin señal se conservan los datos previos y no se gasta red.
         if (!useOfflineQueueStore.getState().isOnline) return;
         try {
-          const authRes = await supabase.auth.getUser();
-          if (!authRes.data?.user) return;
+          // GOZS-1408: la identidad publicada por el layout evita otro GET /auth/v1/user.
+          const { userId } = await obtenerIdentidadAlumno(supabase);
+          if (!userId) return;
           set({ cargando: true });
-          const reservasRes = await supabase
-            .from("reservas")
-            .select("clase_id, alumno_id")
-            .eq("clase_id", claseId)
-            .in("estado", ["ANOTADO", "AUSENTE"]);
-          const reservas = (reservasRes.data ?? []) as { clase_id: string; alumno_id: string }[];
-          const { data, error } = reservasRes.error
-            ? { data: null, error: reservasRes.error }
-            : await supabase
-                .from("v_prs")
-                .select("*")
-                .in("alumno_id", reservas.map((r) => r.alumno_id));
+          let reservas: { clase_id: string; alumno_id: string }[];
+          let errorReservas: { message: string } | null = null;
+          if (alumnoIds) {
+            reservas = alumnoIds.map((alumno_id) => ({ clase_id: claseId, alumno_id }));
+          } else {
+            const reservasRes = await supabase
+              .from("reservas")
+              .select("clase_id, alumno_id")
+              .eq("clase_id", claseId)
+              .in("estado", ["ANOTADO", "AUSENTE"]);
+            reservas = (reservasRes.data ?? []) as { clase_id: string; alumno_id: string }[];
+            errorReservas = reservasRes.error;
+          }
+          const leerPrs = () => {
+            const consulta = supabase
+              .from("v_prs")
+              .select("*")
+              .in("alumno_id", reservas.map((r) => r.alumno_id));
+            return ejercicioId && esUuid(ejercicioId) ? consulta.eq("ejercicio_id", ejercicioId) : consulta;
+          };
+          const { data, error } = errorReservas
+            ? { data: null, error: errorReservas }
+            : reservas.length === 0
+              ? { data: [], error: null }
+              : await leerPrs();
           if (!error && Array.isArray(data)) {
             const reales = prsDeClasesDesdeVista(data as PrView[], reservas);
             set((state) => ({

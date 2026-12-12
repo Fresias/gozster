@@ -21,7 +21,11 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos - Diagrama de Sankey Reactiv
     it("GIVEN la ruta /studio/ingresos/page.tsx THEN no importa ni depende de CANONICAL_SANKEY_DATA", () => {
       expect(pageSource).not.toContain("CANONICAL_SANKEY_DATA");
       expect(pageSource).toContain("export const dynamic = \"force-dynamic\"");
-      expect(pageSource).toContain("<StudioSankeyView");
+      // GOZS-1408: la página delega en la sección cliente, que lee los KPIs y renderiza el Sankey.
+      expect(pageSource).toContain("<IngresosStudio");
+      expect(
+        fs.readFileSync(path.resolve(__dirname, "../components/coach/secciones/ingresos-studio.tsx"), "utf-8"),
+      ).toContain("<StudioSankeyView");
     });
 
     it("GIVEN la vista /studio/ingresos THEN el monto total Facturado equivale exactamente a Cobrado + Por cobrar + Vencido reportado en KpisNegocio", () => {

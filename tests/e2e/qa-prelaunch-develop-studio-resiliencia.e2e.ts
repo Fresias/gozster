@@ -164,7 +164,8 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
           id: CLASE,
           horario_id: "88888888-8888-4888-8888-888888888801",
           actividad: "FUNCIONAL",
-          inicio: "2099-01-01T10:00:00-03:00",
+          // GOZS-1408: el ranking lista las clases de 4 semanas atrás a 1 adelante; la clase es de mañana.
+          inicio: new Date(Date.now() + 86_400_000).toISOString(),
           duracion_minutos: 60,
           capacidad: 8,
           estado: "PROGRAMADA",

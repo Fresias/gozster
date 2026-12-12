@@ -28,3 +28,19 @@ export function prsDeClasesDesdeVista(
     })),
   );
 }
+
+/** Días hacia atrás y hacia adelante de las clases que lista el ranking (GOZS-1408). */
+export const RANKING_DIAS_ATRAS = 28;
+export const RANKING_DIAS_ADELANTE = 7;
+
+/**
+ * GOZS-1408: rango de clases del ranking (cuatro semanas atrás y una adelante): el SSR ya no lee
+ * todas las clases ni todas las reservas de la historia del gimnasio en cada visita.
+ */
+export function rangoClasesRanking(ahora: Date = new Date()): { desde: string; hasta: string } {
+  const dia = 86_400_000;
+  return {
+    desde: new Date(ahora.getTime() - RANKING_DIAS_ATRAS * dia).toISOString(),
+    hasta: new Date(ahora.getTime() + RANKING_DIAS_ADELANTE * dia).toISOString(),
+  };
+}

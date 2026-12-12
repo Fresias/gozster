@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { esCobroPorVencer, esCobroVencido } from "@/lib/cobros-montos";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -110,22 +111,8 @@ function useRetornarFoco() {
   return { guardar, restaurar };
 }
 
-export function esCobroVencido(
-  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
-  hoyIso: string,
-): boolean {
-  return (
-    c.estado === "VENCIDO" ||
-    (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIso && c.estado !== "PAGADO")
-  );
-}
-
-export function esCobroPorVencer(
-  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
-  hoyIso: string,
-): boolean {
-  return c.estado === "PENDIENTE" && !esCobroVencido(c, hoyIso);
-}
+// GOZS-1408: el criterio vive en `lib/cobros-montos` para que Inicio sume igual que esta pantalla.
+export { esCobroVencido, esCobroPorVencer };
 
 export function sumarUnDiaIso(fechaIso: string): string {
   const [anio = 2026, mes = 1, dia = 1] = fechaIso.slice(0, 10).split("-").map(Number);
@@ -211,6 +198,11 @@ export interface CobrosPanelProps {
   userRole?: string | null;
   /** Error de la carga SSR (cobros/perfiles/KPIs); se limpia al reintentar o cerrar. */
   initialError?: string | null;
+  /**
+   * GOZS-1408: `initialDataset` es la foto del layout más los pagos. Si el store ya tiene los cobros
+   * vivos (otra visita, o lo que se registró desde entonces), no se pisan: solo se suman los pagos.
+   */
+  datasetDelLayout?: boolean;
 }
 
 export function CobrosPanel({
@@ -227,6 +219,7 @@ export function CobrosPanel({
   currentUserId = null,
   userRole = null,
   initialError = null,
+  datasetDelLayout = false,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -565,6 +558,22 @@ export function CobrosPanel({
 
   React.useEffect(() => {
     if (mappedInitial) {
+      const actual = useCobrosStore.getState();
+      if (datasetDelLayout && actual.isLiveMode && actual.cobros.length > 0) {
+        const delLayout = new Map(mappedInitial.cobros.map((c) => [c.id, c]));
+        const idsHistorial = new Set(mappedInitial.pagosHistorial.map((p) => p.id));
+        useCobrosStore.setState({
+          cobros: actual.cobros.map((c) =>
+            c.ultimoPago || c.estado !== "PAGADO" ? c : { ...c, ultimoPago: delLayout.get(c.id)?.ultimoPago },
+          ),
+          pagosHistorial: [
+            ...mappedInitial.pagosHistorial,
+            ...(actual.pagosHistorial ?? []).filter((p) => !idsHistorial.has(p.id)),
+          ],
+          cargando: false,
+        });
+        return;
+      }
       useCobrosStore.setState({
         cobros: mappedInitial.cobros,
         planes: mappedInitial.planes,
@@ -578,7 +587,7 @@ export function CobrosPanel({
       }
       void cargarCobros();
     }
-  }, [mappedInitial, isLiveMode, cargarCobros]);
+  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout]);
 
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
   const errorVisible = error ?? errorInicial;

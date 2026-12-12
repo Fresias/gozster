@@ -85,6 +85,7 @@ import {
   StudioTabs,
 } from "@/components/coach/glass";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { resumirMontosCobros } from "@/lib/cobros-montos";
 import {
   claveKpisNegocio,
   faltaParaVencerKpis,
@@ -557,6 +558,30 @@ export function CoachStudioView({
       .map((a) => ({ id: a.id, nombreCompleto: a.nombre_completo || "Alumno" }));
   }, [kpis?.sin_entrenar_7d_ids, alumnos]);
   const [kpisError, setKpisError] = React.useState(false);
+  // GOZS-1408: para el entrenador la RPC no trae montos (NULL). «Cobrado» sale entonces de los mismos
+  // cobros que ve en Cobros (los de sus alumnos con acceso financiero); mientras esos cobros no están
+  // cargados se muestra el hueco, nunca «—» ni un «$0» que no es el dato.
+  const cobrosListos = useCobrosStore((s) => s.isLiveMode && !s.cargando);
+  const kpisInicio = React.useMemo<KpisNegocio | null>(() => {
+    if (!kpis || kpis.cobrado !== null || !isLiveInicio) return kpis;
+    if (!cobrosListos) return null;
+    const sinAcceso = new Set(alumnos.filter((a) => !puedeVerFinanzasDe(a)).map((a) => a.id));
+    const m = resumirMontosCobros(
+      cobrosInicio.filter((c) => !sinAcceso.has(c.alumnoId)),
+      hoyIsoAr,
+    );
+    return {
+      ...kpis,
+      cobrado: m.cobrado,
+      ingresos_mes: m.cobrado,
+      ingresos_presencial: m.presencial,
+      ingresos_online: m.online,
+      porCobrar: m.porCobrar,
+      vencido: m.vencido,
+      a_cobrar: m.porCobrar + m.vencido,
+      cobranza_faltante: m.porCobrar + m.vencido,
+    };
+  }, [kpis, isLiveInicio, cobrosListos, cobrosInicio, alumnos, puedeVerFinanzasDe, hoyIsoAr]);
   // Al volver a Inicio se parte de la última lectura de esta pestaña (vacío en la primera carga).
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>(
     () => molestiasActivasCache.leer(activeUserId) ?? [],
@@ -1611,11 +1636,11 @@ export function CoachStudioView({
           {/* Fila superior de 4 KPIs consumiendo la fuente única de verdad KpisNegocio (GOZS-379, FIX-06, FIX-08) */}
           <div>
             <BusinessKpiStrip
-              kpis={kpis ?? undefined}
-              cargando={isLiveInicio && kpis === null}
+              kpis={kpisInicio ?? undefined}
+              cargando={isLiveInicio && kpisInicio === null}
               error={kpisError}
               onRetry={actualizarKpis}
-              puedeVer={puedeVerMontos(activeRole)}
+              puedeVer={puedeVerMontos(activeRole) || kpisInicio === null || typeof kpisInicio.cobrado === "number"}
               rol={activeRole}
               periodo={tipoPeriodo}
               onPeriodoChange={(p) => setTipoPeriodo(p)}

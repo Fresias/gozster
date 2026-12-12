@@ -197,6 +197,21 @@ export function RankingFuncional({
     }
   }, [activeEjercicioId, ejercicioIdSeleccionado, setEjercicioId]);
 
+  // GOZS-1408: inscriptos (ANOTADO/AUSENTE) de la clase activa según las reservas recibidas; null si la
+  // página no trajo reservas (el store las lee).
+  const inscriptosClaseKey = React.useMemo(() => {
+    if (!activeClaseId || !reservasDisponibles) return null;
+    return [
+      ...new Set(
+        reservasDisponibles
+          .filter((r) => r.clase_id === activeClaseId && (r.estado === "ANOTADO" || r.estado === "AUSENTE"))
+          .map((r) => r.alumno_id),
+      ),
+    ]
+      .sort()
+      .join(",");
+  }, [reservasDisponibles, activeClaseId]);
+
   // La primera carga ya vino con la página (clases, reservas y marcas): se vuelca al store igual que
   // lo haría `cargarPrsClase` y el navegador no la repite. Cambiar de clase o de ejercicio sí pide.
   const cargaServidaRef = React.useRef<string | null | undefined>(undefined);
@@ -219,8 +234,13 @@ export function RankingFuncional({
     }
     if (cargaServidaRef.current === clave) return;
     cargaServidaRef.current = null;
-    cargarPrsClase(activeClaseId, activeEjercicioId ?? undefined);
-  }, [activeClaseId, activeEjercicioId, cargarPrsClase, isLiveMode, prsIniciales, initialSyncError]);
+    // GOZS-1408: con las reservas ya en pantalla, las marcas salen en un solo viaje (sin reservas → v_prs).
+    cargarPrsClase(
+      activeClaseId,
+      activeEjercicioId ?? undefined,
+      inscriptosClaseKey === null ? undefined : inscriptosClaseKey.split(",").filter(Boolean),
+    );
+  }, [activeClaseId, activeEjercicioId, cargarPrsClase, isLiveMode, prsIniciales, initialSyncError, inscriptosClaseKey]);
 
   const claseActiva = React.useMemo(() => {
     return listaClases.find((c) => c.id === activeClaseId) ?? listaClases[0] ?? null;

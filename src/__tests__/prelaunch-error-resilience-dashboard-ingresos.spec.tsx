@@ -46,6 +46,8 @@ import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
 import { crearKpisNegocioVacios } from "@/lib/kpis-negocio";
 import { DEMO_KPIS_NEGOCIO } from "@/__tests__/fixtures/coach-demo-dataset";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useKpisNegocioCliente } from "@/components/coach/use-kpis-negocio-cliente";
+import { useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 // Las páginas server usan el runtime JSX automático; vitest compila con el clásico.
@@ -56,25 +58,46 @@ const RAW_SQL = 'relation "public.cobros" does not exist';
 const montoDemo = `$${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(DEMO_KPIS_NEGOCIO.facturado ?? 0)}`;
 const filaRetencion = { cant_activas: 0, cant_sin_rutina: 0, churn_rate: 0 } as any;
 
+/** GOZS-1408: los KPIs de Dashboard, Métricas e Ingresos se leen en el navegador con este hook. */
+function SondaKpis({ mensaje, onEstado }: { mensaje: string; onEstado: (e: ReturnType<typeof useKpisNegocioCliente>) => void }) {
+  onEstado(useKpisNegocioCliente("coach-912", "ENTRENADOR", mensaje));
+  return null;
+}
+async function leerKpisCliente(mensaje: string) {
+  let ultimo: ReturnType<typeof useKpisNegocioCliente> | null = null;
+  render(<SondaKpis mensaje={mensaje} onEstado={(e) => (ultimo = e)} />);
+  await flush();
+  await flush();
+  return ultimo!;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  useKpisNegocioCache.setState({ porClave: {} });
   useCoachStudioStore.setState({ isLiveDatabase: true, filtroActividad: "TODAS" });
 });
 
 describe("GOZS-912: /studio/ingresos propaga el error de KPIs", () => {
-  it("GIVEN falla obtenerKpisNegocio en SSR THEN pasa un mensaje legible (sin SQL crudo) y KPIs en cero", async () => {
-    kpisMock.mockRejectedValueOnce(new Error(RAW_SQL));
-    const el = (await StudioIngresosPage()) as React.ReactElement<any>;
-    expect(el.props.isLiveMode).toBe(true);
-    expect(el.props.errorCarga).toBeTruthy();
-    expect(el.props.errorCarga).not.toContain("relation");
-    expect(el.props.kpis.facturado ?? 0).toBe(0);
+  it("GIVEN la página THEN no espera obtenerKpisNegocio en SSR (GOZS-1408: los pide el navegador)", () => {
+    const el = StudioIngresosPage() as React.ReactElement<any>;
+    expect(React.isValidElement(el)).toBe(true);
+    expect(kpisMock).not.toHaveBeenCalled();
   });
 
-  it("GIVEN base vacía sin error THEN errorCarga es null", async () => {
+  it("GIVEN falla obtenerKpisNegocio en el navegador THEN error legible (sin SQL crudo) y sin KPIs inventados", async () => {
+    kpisMock.mockRejectedValueOnce(new Error(RAW_SQL));
+    const estado = await leerKpisCliente("No pudimos cargar los ingresos y la cobranza.");
+    expect(kpisMock).toHaveBeenCalledTimes(1);
+    expect(estado.error).toBeTruthy();
+    expect(estado.error).not.toContain("relation");
+    expect(estado.kpis).toBeNull();
+  });
+
+  it("GIVEN base vacía sin error THEN error es null y llegan los KPIs reales", async () => {
     kpisMock.mockResolvedValueOnce(crearKpisNegocioVacios("ENTRENADOR"));
-    const el = (await StudioIngresosPage()) as React.ReactElement<any>;
-    expect(el.props.errorCarga).toBeNull();
+    const estado = await leerKpisCliente("No pudimos cargar los ingresos y la cobranza.");
+    expect(estado.error).toBeNull();
+    expect(estado.kpis?.alumnos_activos).toBe(0);
   });
 
   it("GIVEN errorCarga en modo live THEN muestra role=alert, sin montos demo, y Reintentar refresca", () => {
@@ -106,17 +129,24 @@ describe("GOZS-912: /studio/ingresos propaga el error de KPIs", () => {
 });
 
 describe("GOZS-912: /studio/dashboard y /studio/metricas propagan errores de KPIs y retención", () => {
-  it("GIVEN falla obtenerKpisNegocio en SSR THEN pasa errorKpis legible sin SQL crudo", async () => {
-    kpisMock.mockRejectedValueOnce(new Error(RAW_SQL));
-    const el = (await CoachDashboardPage()) as React.ReactElement<any>;
-    expect(el.props.errorKpis).toBeTruthy();
-    expect(el.props.errorKpis).not.toContain("relation");
+  it("GIVEN la página THEN no espera obtenerKpisNegocio en SSR (GOZS-1408: TTFB sin la RPC)", () => {
+    const el = CoachDashboardPage() as React.ReactElement<any>;
+    expect(React.isValidElement(el)).toBe(true);
+    expect(kpisMock).not.toHaveBeenCalled();
   });
 
-  it("GIVEN base vacía sin error THEN errorKpis es null", async () => {
-    kpisMock.mockResolvedValueOnce(crearKpisNegocioVacios("ENTRENADOR"));
-    const el = (await CoachDashboardPage()) as React.ReactElement<any>;
-    expect(el.props.errorKpis).toBeNull();
+  it("GIVEN falla obtenerKpisNegocio en el navegador THEN errorKpis legible sin SQL crudo", async () => {
+    kpisMock.mockRejectedValueOnce(new Error(RAW_SQL));
+    const estado = await leerKpisCliente("No pudimos cargar los KPIs del negocio.");
+    expect(estado.error).toBe("No pudimos cargar los KPIs del negocio.");
+  });
+
+  it("GIVEN KPIs todavía en camino THEN el banner muestra el hueco y no una cifra", async () => {
+    rpcRetencion.mockResolvedValue(filaRetencion);
+    const { queryByTestId } = render(<CoachDashboardView kpis={null} />);
+    await flush();
+    expect(queryByTestId("kpi-cargando")).not.toBeNull();
+    expect(queryByTestId("kpi-cant-activas")).toBeNull();
   });
 
   it("GIVEN /studio/metricas THEN reexporta la página del dashboard", async () => {
