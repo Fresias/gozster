@@ -156,7 +156,10 @@ describe("T-09 · /athlete muestra el plan guardado sin esperar a la red", () =>
     expect(planEnPantalla()).toBeNull();
     expect(getStorageUser()).toBeNull();
     // Lo guardado no se borra: es del alumno y vuelve a verse cuando inicie sesión.
-    expect(mem.has(`gozster-athlete-store:${ALUMNO}`)).toBe(true);
+    expect(mem.get(`gozster-athlete-store:${ALUMNO}`)).toContain("Plan guardado");
+    // DEC-2: si la sesión no vale, el alumno va a /login (sin purgar lo guardado).
+    expect(window.location.replace).toHaveBeenCalledTimes(1);
+    expect(window.location.replace).toHaveBeenCalledWith("/login?redirectTo=/athlete");
   });
 
   it("TRAMPA: GIVEN la cookie es de otro usuario que el validado WHEN responde el servidor THEN se muestran los datos del validado, no los de la cookie", async () => {
