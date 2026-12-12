@@ -226,16 +226,19 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
               <label htmlFor="editar-email" className="block text-xs font-semibold text-foreground">
                 Email
               </label>
-              <div className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-muted px-3.5 text-sm text-foreground">
-                <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <input
+              <div className="relative">
+                <Lock
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
                   id="editar-email"
                   data-testid="editar-email"
                   readOnly
                   aria-readonly="true"
                   aria-describedby="editar-email-ayuda"
                   value={alumno.email ?? ""}
-                  className="w-full min-w-0 truncate bg-transparent text-base text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+                  className="truncate bg-muted pl-10"
                 />
               </div>
               <p id="editar-email-ayuda" className="text-xs text-muted-foreground">

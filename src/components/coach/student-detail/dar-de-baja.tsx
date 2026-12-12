@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { StudioButton } from "@/components/coach/glass";
+import { IconButton } from "@/components/ui/icon-button";
 import { Archive, Check, HelpCircle, Loader2 } from "@/components/ui/icons";
 import { formatearFechaBaja } from "@/lib/baja-alumno";
 import type { ResultadoMutacionAlumno } from "@/store/use-coach-studio";
@@ -64,8 +65,8 @@ function InfoTipBaja() {
         setHover(false);
       }}
     >
-      <button
-        type="button"
+      <IconButton
+        shape="round"
         aria-label="Qué implica dar de baja"
         aria-expanded={abierto}
         aria-controls="dar-baja-ayuda"
@@ -98,14 +99,14 @@ function InfoTipBaja() {
         }}
         className={`-my-2 inline-flex h-11 w-11 touch-manipulation items-center justify-center rounded-full text-muted-foreground [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:w-12 ${abierto ? "bg-muted text-foreground" : ""}`}
       >
-        <HelpCircle className="h-5 w-5" aria-hidden="true" />
-      </button>
+        <HelpCircle className="s-ic s-ic-20" aria-hidden="true" />
+      </IconButton>
       {abierto && (
         <span
           id="dar-baja-ayuda"
           role="tooltip"
           data-testid="dar-baja-ayuda"
-          className="absolute left-0 top-full z-50 mt-1.5 block w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-[0_8px_24px_rgb(0_0_0/.08)] animate-in fade-in-0 duration-100"
+          className="absolute left-0 top-full z-50 mt-1.5 block w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-m3-2"
         >
           <ul className="space-y-1.5">
             {IMPLICANCIAS_BAJA.map((t) => (
