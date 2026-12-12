@@ -32,6 +32,9 @@ export function draftRepsInvalido(draft: string | null | undefined): boolean {
 }
 
 
+/** Id del texto que explica por qué «Registrar vuelta» está deshabilitado (GOZS-1382 C3). */
+export const SS_CAMPOS_ERROR_ID = "ss-campos-error";
+
 /** Un campo de peso/reps borrado por el atleta (draft "") bloquea el registro (GOZS-1096 B3). */
 export function campoVacio(draft: string | null | undefined): boolean {
   return draft !== null && draft !== undefined && draft.trim() === "";
