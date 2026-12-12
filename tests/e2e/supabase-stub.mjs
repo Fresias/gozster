@@ -122,6 +122,8 @@ function parseListCondition(inner) {
 }
 
 function matchesCondition(actual, cond) {
+  // PostgREST admite valores entre comillas dobles en `or`/`and` (p. ej. timestamps del keyset de GOZS-1439).
+  cond = cond.replace(/^((?:not\.)?\w+)\."(.*)"$/, "$1.$2");
   if (cond === "is.null") return actual === null || actual === undefined;
   if (cond === "not.is.null") return actual !== null && actual !== undefined;
   if (cond.startsWith("eq.")) return String(actual) === cond.slice(3);
@@ -441,10 +443,24 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     });
   } else if (tabla === "conversaciones" && select.includes("mensajes")) {
     const mensajes = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
-    rows = rows.map((c) => ({
-      ...c,
-      mensajes: mensajes.filter((m) => m.conversacion_id === c.id),
-    }));
+    // GOZS-1439: cada embed (`mensajes` o `alias:mensajes`) aplica sus filtros, `alias.order` y `alias.limit`.
+    const alias = [...select.matchAll(/(?:(\w+):)?mensajes\s*\(/g)].map((m) => m[1] || "mensajes");
+    const embed = (c, nombre) => {
+      let ms = mensajes.filter((m) => m.conversacion_id === c.id);
+      for (const [key, value] of searchParams.entries()) {
+        if (!key.startsWith(`${nombre}.`)) continue;
+        const col = key.slice(nombre.length + 1);
+        if (col !== "order" && col !== "limit") ms = ms.filter((m) => matchesCondition(m[col], value));
+      }
+      const orden = searchParams.get(`${nombre}.order`);
+      if (orden) {
+        const [col, dir] = orden.split(".");
+        ms = [...ms].sort((a, b) => String(a[col] ?? "").localeCompare(String(b[col] ?? "")) * (dir === "desc" ? -1 : 1));
+      }
+      const limite = Number(searchParams.get(`${nombre}.limit`));
+      return limite > 0 ? ms.slice(0, limite) : ms;
+    };
+    rows = rows.map((c) => ({ ...c, ...Object.fromEntries(alias.map((a) => [a, embed(c, a)])) }));
   } else if (tabla === "clases" && select.includes("reservas(")) {
     const reservas = Array.isArray(fixtures.reservas) ? fixtures.reservas : [];
     rows = rows.map((c) => ({
