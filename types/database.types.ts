@@ -1293,10 +1293,16 @@ isOneToOne: false
 "marcar_mensajes_leidos":
 { Args: { "p_conversacion_id": string }; Returns: number
                            },
+"obtener_agenda_rango":
+{ Args: { "p_desde": string,"p_hasta": string }; Returns: Json
+                           },
 "obtener_alumnos_estancados":
 { Args: Record<PropertyKey, never>; Returns: {
               "alumno_id": string,"dias_sin_pr": number
             }[]
+                           },
+"obtener_dataset_studio":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "obtener_kpis_negocio":
 { Args: { "p_desde": string,"p_hasta": string }; Returns: {

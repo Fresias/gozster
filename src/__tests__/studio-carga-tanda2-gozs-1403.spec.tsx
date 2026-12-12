@@ -125,6 +125,19 @@ function buildMockClient() {
     },
     rpc: vi.fn(async (nombre: string) => {
       mocks.rpcs.push(nombre);
+      // GOZS-1407: la grilla de la Agenda es 1 llamada a `obtener_agenda_rango` (se cuenta como lectura).
+      if (nombre === "obtener_agenda_rango") {
+        mocks.queries.push({ tabla: AGENDA, filtros: [] });
+        return {
+          data: {
+            clases: mocks.tableData.clases ?? [],
+            reservas: mocks.tableData.reservas ?? [],
+            profesores: [],
+            feedbacks: [],
+          },
+          error: null,
+        };
+      }
       return { data: [], error: null };
     }),
     channel: vi.fn(() => {
@@ -194,6 +207,7 @@ import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identid
 import { activarUsuarioStorage } from "@/lib/session-scope";
 import { registerScopedStore } from "@/lib/session-store-registry";
 
+const AGENDA = "rpc:obtener_agenda_rango";
 const contarTabla = (tabla: string) => mocks.queries.filter((q) => q.tabla === tabla).length;
 
 function semanaN(offsetSemanas: number) {
@@ -286,7 +300,7 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
       </StudioDatosProvider>,
     );
 
-    await vi.waitFor(() => expect(contarTabla("clases")).toBe(1));
+    await vi.waitFor(() => expect(contarTabla(AGENDA)).toBe(1));
     expect(container.querySelector('[data-testid="view-week-btn"]')).not.toBeNull();
     expect(contarTabla("cobros")).toBe(0);
     expect(contarTabla("contrataciones")).toBe(0);
@@ -306,19 +320,19 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
       ];
       await useClasesStore.getState().cargarAgenda(semanaN(i));
     }
-    expect(contarTabla("clases")).toBe(AGENDA_LRU_MAX);
+    expect(contarTabla(AGENDA)).toBe(AGENDA_LRU_MAX);
     // Volver a semana 0 y semana 2 dentro de 30s: 0 queries extra y restaura clases
     await useClasesStore.getState().cargarAgenda(semanaN(0));
     expect(useClasesStore.getState().clases[0]?.id).toBe("clase-sem-0");
     await useClasesStore.getState().cargarAgenda(semanaN(2));
     expect(useClasesStore.getState().clases[0]?.id).toBe("clase-sem-2");
-    expect(contarTabla("clases")).toBe(AGENDA_LRU_MAX);
+    expect(contarTabla(AGENDA)).toBe(AGENDA_LRU_MAX);
 
     // Visitar un 7º rango evicta la menos usada recientemente (semana 1, porque 0 y 2 se tocaron recién)
     await useClasesStore.getState().cargarAgenda(semanaN(6));
-    expect(contarTabla("clases")).toBe(AGENDA_LRU_MAX + 1);
+    expect(contarTabla(AGENDA)).toBe(AGENDA_LRU_MAX + 1);
     await useClasesStore.getState().cargarAgenda(semanaN(1));
-    expect(contarTabla("clases")).toBe(AGENDA_LRU_MAX + 2);
+    expect(contarTabla(AGENDA)).toBe(AGENDA_LRU_MAX + 2);
 
     // Invalidación por Realtime: dispara relectura en la próxima cargarAgenda del mismo rango
     const unsub = useClasesStore.getState().subscribeToRealtime();
@@ -326,13 +340,13 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     mocks.realtimeCb?.();
     unsub();
     await useClasesStore.getState().cargarAgenda(semanaN(1));
-    expect(contarTabla("clases")).toBeGreaterThanOrEqual(AGENDA_LRU_MAX + 3);
+    expect(contarTabla(AGENDA)).toBeGreaterThanOrEqual(AGENDA_LRU_MAX + 3);
 
     // Expiración por TTL (> 30s) relee
-    const antesTtl = contarTabla("clases");
+    const antesTtl = contarTabla(AGENDA);
     vi.setSystemTime(t0 + AGENDA_FRESCURA_MS + 1);
     await useClasesStore.getState().cargarAgenda(semanaN(1));
-    expect(contarTabla("clases")).toBe(antesTtl + 1);
+    expect(contarTabla(AGENDA)).toBe(antesTtl + 1);
   });
 
   it("1.3 clases_fijas desacoplado de la semana: 1 lectura entre 3 semanas y se invalida al mutar una clase fija", async () => {
@@ -356,12 +370,12 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     useClasesStore.setState({ testAhora: hoy.toISOString() });
 
     const { unmount } = render(<ClassAgenda />);
-    await vi.waitFor(() => expect(contarTabla("clases")).toBe(1));
+    await vi.waitFor(() => expect(contarTabla(AGENDA)).toBe(1));
 
     // Desmontar antes de los 500 ms cancela el prefetch
     unmount();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(contarTabla("clases")).toBe(1);
+    expect(contarTabla(AGENDA)).toBe(1);
 
     // Volver a montar y dejar estabilizar: dispara prefetch de semana siguiente (clases pasa de 1 → 2)
     useClasesStore.setState(useClasesStore.getInitialState(), true);
@@ -369,9 +383,9 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     mocks.queries.length = 0;
 
     const vista = render(<ClassAgenda />);
-    await vi.waitFor(() => expect(contarTabla("clases")).toBe(1));
+    await vi.waitFor(() => expect(contarTabla(AGENDA)).toBe(1));
     await vi.advanceTimersByTimeAsync(600);
-    await vi.waitFor(() => expect(contarTabla("clases")).toBe(2));
+    await vi.waitFor(() => expect(contarTabla(AGENDA)).toBe(2));
     vista.unmount();
   });
 });
@@ -501,7 +515,9 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     unmount();
   });
 
-  it("2.4 fetchLiveDatasetFromSupabase dispara planes_membresia, planes_compartidos y listar_entrenadores_staff en paralelo con perfiles", async () => {
+  // GOZS-1407: el dataset del layout (sin árbol) es 1 llamada a `obtener_dataset_studio`
+  // (studio-carga-tanda3-gozs-1407.spec.ts); las recargas con árbol siguen con estas lecturas en paralelo.
+  it("2.4 fetchLiveDatasetFromSupabase (con árbol) dispara planes_membresia, planes_compartidos y listar_entrenadores_staff en paralelo con perfiles", async () => {
     let resolverPerfiles!: (v: { data: unknown[]; error: null }) => void;
     mocks.tableDeferred.perfiles = new Promise((r) => {
       resolverPerfiles = r;
@@ -511,7 +527,6 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
       userId: COACH_ID,
       userRol: "ENTRENADOR",
       incluirCatalogo: false,
-      incluirArbolRutinas: false,
     });
 
     // Antes de que `perfiles` resuelva, las 3 lecturas independientes ya fueron disparadas en Tanda 1

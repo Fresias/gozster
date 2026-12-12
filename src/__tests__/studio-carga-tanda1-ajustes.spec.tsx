@@ -64,6 +64,11 @@ const estado = vi.hoisted(() => {
     from: (tabla: string) => builder(tabla),
     rpc: (nombre: string) => {
       red.rpc.push(nombre);
+      // GOZS-1407: la grilla es 1 llamada a `obtener_agenda_rango`; se cuenta también entre las lecturas.
+      if (nombre === "obtener_agenda_rango") {
+        red.tablas.push(`rpc:${nombre}`);
+        return Promise.resolve({ data: { clases: [], reservas: [], profesores: [], feedbacks: [] }, error: null });
+      }
       return Promise.resolve({ data: [], error: null });
     },
     auth: {
@@ -564,8 +569,8 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
     expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
-    for (let i = 0; i < 20 && !estado.red.tablas.includes("clases"); i++) await Promise.resolve();
-    expect(estado.red.tablas).toContain("clases");
+    for (let i = 0; i < 20 && !estado.red.tablas.includes("rpc:obtener_agenda_rango"); i++) await Promise.resolve();
+    expect(estado.red.tablas).toContain("rpc:obtener_agenda_rango");
 
     // 4) Focus dispara a 0 ms.
     olvidarIntencionStudio();
@@ -705,11 +710,9 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
 
     await vi.advanceTimersByTimeAsync(1);
     expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
-    for (let i = 0; i < 20 && !estado.red.tablas.includes("clases"); i++) await Promise.resolve();
-    expect(estado.red.tablas).toContain("clases");
-    expect(estado.red.tablas).toContain("reservas");
+    for (let i = 0; i < 20 && !estado.red.tablas.includes("rpc:obtener_agenda_rango"); i++) await Promise.resolve();
+    expect(estado.red.tablas).toContain("rpc:obtener_agenda_rango");
     expect(estado.red.tablas).toContain("clases_fijas");
-    expect(estado.red.tablas).toContain("clases_profesores");
     expect(estado.red.rpc).toContain("feriados_en_rango");
 
     // 4) Hover fugaz sobre Agenda seguido de entrada en otro ítem con intención (Inicio) -> cancela Agenda y adelanta Inicio.

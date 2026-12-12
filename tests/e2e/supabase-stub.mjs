@@ -740,6 +740,91 @@ http
         ts: new Date().toISOString(),
       });
 
+      // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
+      // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
+      // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
+      if (rpcName === "obtener_agenda_rango" || rpcName === "obtener_dataset_studio") {
+        const tablasRpc =
+          rpcName === "obtener_agenda_rango"
+            ? ["clases", "reservas", "clases_profesores", "feedback_clase"]
+            : ["perfiles", "planes_entrenamiento", "alumno_actividades", "contrataciones", "cobros", "planes_membresia", "v_estado_alumno", "planes_compartidos"];
+        const forzada = tablasRpc.find((t) => fallosTabla[t]);
+        if (forzada) return send(fallosTabla[forzada], { code: "PGRST000", message: `Fallo forzado en ${forzada}` });
+
+        const perfiles = getAllPerfiles(activeUser);
+        const consultar = (t, params) => {
+          let rows = t === "perfiles" ? perfiles : Array.isArray(fixtures[t]) ? fixtures[t] : null;
+          if (rows === null && t === "v_estado_alumno") rows = deriveEstadoAlumno();
+          if (!Array.isArray(rows)) return [];
+          return applyPostgrestQuery(t, rows, new URLSearchParams(params), activeUser, null);
+        };
+        const nombreDe = new Map(perfiles.map((p) => [p.id, p.nombre_completo ?? null]));
+
+        if (rpcName === "obtener_agenda_rango") {
+          const clases = consultar("clases", [
+            ["select", "*"],
+            ["inicio", `gte.${body?.p_desde}`],
+            ["inicio", `lt.${body?.p_hasta}`],
+            ["order", "inicio.asc"],
+          ]);
+          const idsClases = new Set(clases.map((c) => c.id));
+          const reservas = consultar("reservas", [["select", "*"], ["order", "created_at.asc"]])
+            .filter((r) => idsClases.has(r.clase_id) && r.estado !== "CANCELADO")
+            .map((r) => {
+              const nombre = nombreDe.get(r.alumno_id) ?? r.alumno_nombre ?? null;
+              return { ...r, perfiles: nombre ? { nombre_completo: nombre } : null };
+            });
+          const idsReservas = new Set(reservas.map((r) => r.id));
+          const profesores = (Array.isArray(fixtures.clases_profesores) ? fixtures.clases_profesores : [])
+            .filter((cp) => idsClases.has(cp.clase_id))
+            .map((cp) => ({ clase_id: cp.clase_id, profesor_id: cp.profesor_id, nombre_completo: nombreDe.get(cp.profesor_id) ?? cp.profesor_nombre ?? null }));
+          const feedbacks = (Array.isArray(fixtures.feedback_clase) ? fixtures.feedback_clase : [])
+            .filter((f) => idsReservas.has(f.reserva_id))
+            .map((f) => ({ reserva_id: f.reserva_id, sensacion: f.sensacion }));
+          return send(200, { clases, reservas, profesores, feedbacks });
+        }
+
+        const uid = activeUser.id;
+        const rol = buildActivePerfilRow(activeUser).rol ?? null;
+        const alumnos = consultar("perfiles", [
+          ["select", "*"],
+          ...(rol === "ALUMNO"
+            ? [["id", `eq.${uid}`]]
+            : rol === "ENTRENADOR"
+              ? [["or", `(profesor_asignado_id.eq.${uid},profesor_apoyo_id.eq.${uid})`]]
+              : [["or", "(rol.eq.ALUMNO,profesor_asignado_id.not.is.null)"]]),
+          ["order", "nombre_completo.asc"],
+        ]);
+        const ids = alumnos.map((a) => a.id);
+        const porAlumnos = (t, orden) =>
+          ids.length === 0 ? [] : consultar(t, [["select", "*"], ["alumno_id", `in.(${ids.join(",")})`], ["order", orden]]);
+        const planes = consultar("planes_entrenamiento", [
+          ["select", "*"],
+          rol === "ALUMNO"
+            ? ["alumno_id", `eq.${uid}`]
+            : ["or", `(${["alumno_id.is.null", `profesor_id.eq.${uid}`, ...(ids.length ? [`alumno_id.in.(${ids.join(",")})`] : [])].join(",")})`],
+          ["order", "created_at.desc"],
+        ]);
+        const staff = Array.isArray(fixtures.entrenadores_staff)
+          ? fixtures.entrenadores_staff
+          : perfiles
+              .filter((p) => p.rol === "ADMIN" || p.rol === "ENTRENADOR")
+              .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
+        return send(200, {
+          rol,
+          alumnos,
+          planes,
+          alumno_actividades: porAlumnos("alumno_actividades", "created_at.asc"),
+          contrataciones: porAlumnos("contrataciones", "created_at.desc"),
+          planes_membresia: consultar("planes_membresia", [["select", "*"], ["order", "precio.asc"]]),
+          cobros: porAlumnos("cobros", "fecha_vencimiento.desc"),
+          estados_alumno: porAlumnos("v_estado_alumno", "alumno_id.asc"),
+          planes_compartidos:
+            rol === "ALUMNO" ? [] : consultar("planes_compartidos", [["select", "*"], ["order", "created_at.desc"]]),
+          entrenadores_staff: rol === "ALUMNO" ? [] : staff,
+        });
+      }
+
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
         return send(200, fixtures.kpis_negocio);
       }

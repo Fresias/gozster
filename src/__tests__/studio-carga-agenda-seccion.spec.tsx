@@ -24,7 +24,14 @@ const red = vi.hoisted(() => {
   };
   const cliente = {
     from: (tabla: string) => builder(tabla),
-    rpc: () => Promise.resolve({ data: [], error: null }),
+    // GOZS-1407: la grilla de la Agenda es 1 llamada a `obtener_agenda_rango` (se cuenta como `rpc:<nombre>`).
+    rpc: (fn: string) => {
+      estado.tablas.push(`rpc:${fn}`);
+      return Promise.resolve({
+        data: fn === "obtener_agenda_rango" ? { clases: [], reservas: [], profesores: [], feedbacks: [] } : [],
+        error: null,
+      });
+    },
     auth: {
       getUser: async () => {
         estado.getUser++;
@@ -84,6 +91,7 @@ function datosDelLayout(userId: string | null): DatosStudio {
 }
 
 const pedidos = (tabla: string) => red.estado.tablas.filter((t) => t === tabla).length;
+const AGENDA = "rpc:obtener_agenda_rango";
 
 beforeEach(() => {
   red.estado.tablas = [];
@@ -112,12 +120,13 @@ describe("Carga de Studio · Agenda como sección", () => {
         <AgendaStudio />
       </StudioDatosProvider>,
     );
-    await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+    await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
     await vi.waitFor(() => expect(useClasesStore.getState().cargando).toBe(false));
 
     expect(red.estado.getUser).toBe(0);
-    for (const tabla of ["reservas", "clases_fijas", "clases_profesores"]) {
-      expect(pedidos(tabla), tabla).toBe(1);
+    expect(pedidos("clases_fijas")).toBe(1);
+    for (const tabla of ["clases", "reservas", "clases_profesores", "feedback_clase"]) {
+      expect(pedidos(tabla), tabla).toBe(0);
     }
     vista.unmount();
   });
@@ -126,15 +135,14 @@ describe("Carga de Studio · Agenda como sección", () => {
     const datos = datosDelLayout(COACH);
     const ui = (seccion: React.ReactElement) => <StudioDatosProvider datos={datos}>{seccion}</StudioDatosProvider>;
     const vista = render(ui(<AgendaStudio />));
-    await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+    await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
     await vi.waitFor(() => expect(useClasesStore.getState().actualizadoAt).not.toBeNull());
 
     vista.rerender(ui(<p>Otra sección</p>));
     vista.rerender(ui(<AgendaStudio />));
     for (let i = 0; i < 30; i++) await Promise.resolve();
 
-    expect(pedidos("clases")).toBe(1);
-    expect(pedidos("reservas")).toBe(1);
+    expect(pedidos(AGENDA)).toBe(1);
     expect(red.estado.getUser).toBe(0);
     vista.unmount();
   });
@@ -145,7 +153,7 @@ describe("Carga de Studio · Agenda como sección", () => {
         <AgendaStudio />
       </StudioDatosProvider>,
     );
-    await vi.waitFor(() => expect(pedidos("clases")).toBe(1));
+    await vi.waitFor(() => expect(pedidos(AGENDA)).toBe(1));
 
     expect(red.estado.getUser).toBe(1);
     vista.unmount();
