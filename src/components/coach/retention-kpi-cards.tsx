@@ -11,6 +11,8 @@ export interface RetentionKpiCardsProps {
   kpis?: KpisNegocio | KpisNegocioDatos;
   onAssignPlanClick: () => void;
   className?: string;
+  /** GOZS-1408: los KPIs todavía no llegaron: hueco en lugar de una cifra que no es el dato. */
+  cargando?: boolean;
 }
 
 /**
@@ -22,6 +24,7 @@ export function RetentionKpiCards({
   kpis,
   onAssignPlanClick,
   className,
+  cargando = false,
 }: RetentionKpiCardsProps) {
   const cantActivasValor =
     kpis !== undefined
@@ -43,12 +46,24 @@ export function RetentionKpiCards({
       <div>
         <p className="s-t-body text-sm text-muted-foreground">Alumnos activos</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-2">
-          <span
-            data-testid="kpi-cant-activas"
-            className="s-t-metric text-3xl font-semibold tabular-nums text-foreground"
-          >
-            {cantActivasValor}
-          </span>
+          {cargando ? (
+            <>
+              {/* Dentro de un <p>: el hueco va en un span con las clases del Skeleton (un div rompe la hidratación). */}
+              <span
+                aria-hidden="true"
+                data-testid="kpi-cargando"
+                className="s-esq s-esq--cifra inline-block h-8 w-16"
+              />
+              <span className="sr-only">Cargando</span>
+            </>
+          ) : (
+            <span
+              data-testid="kpi-cant-activas"
+              className="s-t-metric text-3xl font-semibold tabular-nums text-foreground"
+            >
+              {cantActivasValor}
+            </span>
+          )}
           <span
             data-testid="kpi-membresia-vigente"
             className="s-t-body text-sm text-muted-foreground"

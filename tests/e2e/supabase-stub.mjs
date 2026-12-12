@@ -448,6 +448,16 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
       ...c,
       reservas: reservas.filter((r) => r.clase_id === c.id),
     }));
+  } else if (tabla === "reservas" && /clases(!inner)?\(/.test(select)) {
+    // GOZS-1408: Ranking acota las reservas por la fecha de su clase (`clases!inner(inicio)` + `clases.inicio=gte/lte`).
+    const clases = Array.isArray(fixtures.clases) ? fixtures.clases : [];
+    const inner = select.includes("clases!inner(");
+    rows = rows
+      .map((r) => {
+        const c = clases.find((x) => x.id === r.clase_id) || null;
+        return { ...r, clases: c ? { inicio: c.inicio } : null };
+      })
+      .filter((r) => !inner || r.clases !== null);
   } else if (tabla === "reservas" && select.includes("perfiles")) {
     rows = rows.map((r) => {
       const p = perfilesMap.get(r.alumno_id) || null;
@@ -501,8 +511,18 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     }
     if (key === "or" && value.startsWith("(") && value.endsWith(")")) {
       const clauses = splitTopLevelCommas(value.slice(1, -1));
+      const cumple = (row, clause) => {
+        // GOZS-1408: `and(a.gte.x,a.lte.y)` dentro de `or` (Ranking: clases del rango o la pedida por id).
+        if (clause.startsWith("and(") && clause.endsWith(")")) {
+          return splitTopLevelCommas(clause.slice(4, -1)).every((c) => cumple(row, c));
+        }
+        const dotIdx = clause.indexOf(".");
+        if (dotIdx < 0) return true;
+        return matchesCondition(getNestedValue(row, clause.slice(0, dotIdx)), clause.slice(dotIdx + 1));
+      };
       rows = rows.filter((row) =>
         clauses.some((clause) => {
+          if (clause.startsWith("and(")) return cumple(row, clause);
           const dotIdx = clause.indexOf(".");
           if (dotIdx < 0) return true;
           const col = clause.slice(0, dotIdx);

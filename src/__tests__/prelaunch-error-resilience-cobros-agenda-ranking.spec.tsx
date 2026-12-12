@@ -14,7 +14,7 @@ function crearCliente(tablas: Record<string, Res>, extra: Record<string, unknown
       const builder: any = {
         then: (ok: (r: Res) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res).then(ok, ko),
       };
-      for (const m of ["select", "or", "eq", "in", "order", "maybeSingle"]) builder[m] = () => builder;
+      for (const m of ["select", "or", "eq", "neq", "gte", "lte", "in", "order", "limit", "maybeSingle"]) builder[m] = () => builder;
       return builder;
     },
     rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
@@ -98,17 +98,22 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     expect(error).toContain(ERROR_DB.message);
   });
 
-  it("GIVEN fallo SSR de perfiles/cobros THEN la página pasa initialError a CobrosPanel", async () => {
-    mocks.serverClient = crearCliente({ perfiles: { data: null, error: ERROR_DB } });
-    mocks.fetchCobros = vi.fn().mockRejectedValue(new Error("timeout cobros"));
+  it("GIVEN fallo SSR de pagos THEN la página pasa initialError a la sección de Cobros", async () => {
+    mocks.serverClient = crearCliente({ pagos: { data: null, error: ERROR_DB } });
     const el = (await CobrosPage()) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el.props.initialError).toContain("No se pudieron cargar los cobros: timeout cobros");
-    expect(el.props.initialError).toContain(`No se pudieron cargar los perfiles de alumnos: ${ERROR_DB.message}`);
+    expect(el.props.initialError).toContain(`No se pudieron cargar los pagos: ${ERROR_DB.message}`);
   });
 
-  it("GIVEN carga SSR correcta THEN initialError es null", async () => {
+  it("GIVEN carga SSR correcta THEN initialError es null y solo se leen pagos (GOZS-1408: lo demás viene del layout)", async () => {
+    // Sesión con app_metadata.rol (caso real, GOZS-1276): el rol no se busca en perfiles.
+    mocks.serverClient = crearCliente({}, {
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "coach-1", app_metadata: { rol: "ADMIN" } } }, error: null }) },
+    });
+    const from = vi.spyOn(mocks.serverClient, "from");
     const el = (await CobrosPage()) as React.ReactElement<{ initialError?: string | null }>;
     expect(el.props.initialError).toBeNull();
+    expect(from.mock.calls.map(([t]) => t)).toEqual(["pagos"]);
+    expect(mocks.fetchCobros).not.toHaveBeenCalled();
   });
 
   it("GIVEN initialError THEN CobrosPanel muestra role=alert y Reintentar dispara cargarCobros()", () => {
@@ -233,8 +238,9 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
     expect(queryByTestId("progreso-ranking-error")).toBeNull();
   });
 
-  it("GIVEN fallo SSR de clases/reservas/v_prs THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
-    mocks.serverClient = crearCliente({ v_prs: { data: null, error: { message: "vista caída" } } });
+  it("GIVEN fallo SSR de clases/reservas THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
+    // GOZS-1408: el SSR del ranking lee clases y reservas del rango (las marcas las pide el navegador).
+    mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "vista caída" } } });
     const el = (await StudioRankingFuncionalPage({})) as React.ReactElement<{ initialSyncError?: string | null }>;
     expect(el.props.initialSyncError).toBe("No se pudo actualizar el ranking: vista caída.");
 

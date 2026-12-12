@@ -41,6 +41,7 @@ import {
   separarPlantillasPorOrigen,
   TAGS_FILTRO_BIBLIOTECA,
   tagToSlug,
+  tipoDePlan,
 } from "@/lib/rutinas-biblioteca";
 import { guardarCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
@@ -346,6 +347,8 @@ export function RutinasLibrary({
       const nuevoNombre = nombreUnico(plan.nombre, nombresExistentes);
       const nuevoId = await guardarRutinaComoPlantilla(plan.id, nuevoNombre);
       await recargarRutinas(nuevoId ? [nuevoId] : []);
+      // GOZS-1408: igual que «Duplicar», se pasa a «Mis Plantillas» para que la copia quede a la vista.
+      setSubTab("plantillas");
       setAviso(`Guardaste “${plan.nombre}” como plantilla “${nuevoNombre}” en Mis plantillas. La rutina del alumno no cambió.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos guardar la rutina como plantilla. Intenta de nuevo.");
@@ -1247,9 +1250,11 @@ export function RutinasLibrary({
               soloLectura={builderSoloLectura}
               diasIniciales={dataset.dias}
               ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
-              onRoutineSaved={(newPlan) =>
-                void recargarRutinas(newPlan?.id ? [newPlan.id] : [])
-              }
+              onRoutineSaved={(newPlan) => {
+                void recargarRutinas(newPlan?.id ? [newPlan.id] : []);
+                // GOZS-1408: una plantilla guardada desde el constructor se ve al volver a la biblioteca.
+                if (newPlan && tipoDePlan(newPlan) === "PLANTILLA") setSubTab("plantillas");
+              }}
             />
           )}
         </TabsContent>

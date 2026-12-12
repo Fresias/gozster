@@ -7,6 +7,7 @@ import { esUuid } from "@/lib/athlete/uuid";
 import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
 import type { RankingFuncionalFila } from "@/lib/mi-progreso";
 import type { Perfil, PrView, RankingPR, Reserva } from "@/types/database.types";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 
 export interface RankingCalculadoItem {
@@ -70,6 +71,12 @@ export type EstadoSincronizacionRanking =
   | { tipo: "al-dia"; ultimaSincronizacionAt: string | null };
 
 export const RANKING_SYNC_ERROR_MSG = "No se pudo actualizar el ranking";
+
+/**
+ * GOZS-1408: «clase» virtual del ranking general. Cuando la clase elegida no tiene inscriptos, el
+ * ranking muestra las mejores marcas (v_prs) de los alumnos del coach para el ejercicio.
+ */
+export const RANKING_GENERAL_ID = "general";
 export const RANKING_ALUMNO_ERROR_MSG = "No se pudo cargar tu ranking de Funcional";
 
 /**
@@ -112,7 +119,13 @@ export interface RankingState {
 
   setClaseId: (id: string | null) => void;
   setEjercicioId: (id: string | null) => void;
-  cargarPrsClase: (claseId: string, ejercicioId?: string) => Promise<void>;
+  /**
+   * Marcas de la clase. Con `alumnoIds` (los inscriptos que ya están en pantalla) es un solo viaje a
+   * `v_prs`; sin ellos se leen antes las reservas de la clase (GOZS-1408).
+   */
+  cargarPrsClase: (claseId: string, ejercicioId?: string, alumnoIds?: readonly string[]) => Promise<void>;
+  /** GOZS-1408: mejores marcas de los alumnos del coach (v_prs, RLS) para el ranking general. */
+  cargarMarcasGenerales: () => Promise<void>;
   cargarRankingAlumno: () => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
@@ -289,28 +302,42 @@ export const useRankingStore = create<RankingState>()(
 
       limpiarAviso: () => set({ aviso: null, error: null, rankingAlumnoError: null }),
 
-      cargarPrsClase: async (claseId) => {
+      cargarPrsClase: async (claseId, ejercicioId, alumnoIds) => {
         if (!claseId || !esUuid(claseId) || typeof supabase?.from !== "function") {
           return;
         }
         // Sin señal se conservan los datos previos y no se gasta red.
         if (!useOfflineQueueStore.getState().isOnline) return;
         try {
-          const authRes = await supabase.auth.getUser();
-          if (!authRes.data?.user) return;
+          // GOZS-1408: la identidad publicada por el layout evita otro GET /auth/v1/user.
+          const { userId } = await obtenerIdentidadAlumno(supabase);
+          if (!userId) return;
           set({ cargando: true });
-          const reservasRes = await supabase
-            .from("reservas")
-            .select("clase_id, alumno_id")
-            .eq("clase_id", claseId)
-            .in("estado", ["ANOTADO", "AUSENTE"]);
-          const reservas = (reservasRes.data ?? []) as { clase_id: string; alumno_id: string }[];
-          const { data, error } = reservasRes.error
-            ? { data: null, error: reservasRes.error }
-            : await supabase
-                .from("v_prs")
-                .select("*")
-                .in("alumno_id", reservas.map((r) => r.alumno_id));
+          let reservas: { clase_id: string; alumno_id: string }[];
+          let errorReservas: { message: string } | null = null;
+          if (alumnoIds) {
+            reservas = alumnoIds.map((alumno_id) => ({ clase_id: claseId, alumno_id }));
+          } else {
+            const reservasRes = await supabase
+              .from("reservas")
+              .select("clase_id, alumno_id")
+              .eq("clase_id", claseId)
+              .in("estado", ["ANOTADO", "AUSENTE"]);
+            reservas = (reservasRes.data ?? []) as { clase_id: string; alumno_id: string }[];
+            errorReservas = reservasRes.error;
+          }
+          const leerPrs = () => {
+            const consulta = supabase
+              .from("v_prs")
+              .select("*")
+              .in("alumno_id", reservas.map((r) => r.alumno_id));
+            return ejercicioId && esUuid(ejercicioId) ? consulta.eq("ejercicio_id", ejercicioId) : consulta;
+          };
+          const { data, error } = errorReservas
+            ? { data: null, error: errorReservas }
+            : reservas.length === 0
+              ? { data: [], error: null }
+              : await leerPrs();
           if (!error && Array.isArray(data)) {
             const reales = prsDeClasesDesdeVista(data as PrView[], reservas);
             set((state) => ({
@@ -332,6 +359,30 @@ export const useRankingStore = create<RankingState>()(
             cargando: false,
             syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.`,
           });
+        }
+      },
+
+      cargarMarcasGenerales: async () => {
+        if (typeof supabase?.from !== "function") return;
+        if (!useOfflineQueueStore.getState().isOnline) return;
+        try {
+          const { userId } = await obtenerIdentidadAlumno(supabase);
+          if (!userId) return;
+          const { data, error } = await supabase.from("v_prs").select("*");
+          if (error || !Array.isArray(data)) {
+            set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.` });
+            return;
+          }
+          const filas = data as PrView[];
+          const generales = prsDeClasesDesdeVista(
+            filas,
+            [...new Set(filas.map((f) => f.alumno_id))].map((alumno_id) => ({ clase_id: RANKING_GENERAL_ID, alumno_id })),
+          );
+          set((state) => ({
+            prs: [...state.prs.filter((p) => p.clase_id !== RANKING_GENERAL_ID), ...generales],
+          }));
+        } catch (e) {
+          set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.` });
         }
       },
 
@@ -600,7 +651,7 @@ export const useRankingStore = create<RankingState>()(
     },
     {
       name: "gozster-ranking-store",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => userScopedStorage),
       migrate: (persistedState: unknown, version: number) => {
         const state = (persistedState as Partial<RankingState>) ?? {};
@@ -613,7 +664,14 @@ export const useRankingStore = create<RankingState>()(
             ...state,
             prs: (state.prs ?? []).filter((p) => !p.id.startsWith("demo-")),
             perfilesActualizados: perfilesLimpios,
+            claseIdSeleccionada: null,
+            ejercicioIdSeleccionado: null,
           };
+        }
+        if (version < 3) {
+          // GOZS-1408: la clase y el ejercicio se guardaban solos con el valor por defecto de la primera
+          // visita (una clase vieja fuera del rango, un ejercicio sin marcas) y dejaban el ranking vacío.
+          return { ...state, claseIdSeleccionada: null, ejercicioIdSeleccionado: null };
         }
         return state;
       },

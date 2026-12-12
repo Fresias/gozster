@@ -44,9 +44,12 @@ const ChatFab = dynamic(() =>
 export interface CoachDashboardViewProps {
   initialDataset?: LiveSupabaseDataset | null;
   estancados?: AlumnoEstancado[];
-  kpis?: KpisNegocio;
-  /** Mensaje legible si falló `obtenerKpisNegocio` en SSR (GOZS-912); nunca el error crudo. */
+  /** GOZS-1408: `null` mientras el navegador lee los KPIs (la tarjeta muestra el hueco, no ceros). */
+  kpis?: KpisNegocio | null;
+  /** Mensaje legible si falló `obtenerKpisNegocio` (GOZS-912); nunca el error crudo. */
   errorKpis?: string | null;
+  /** Reintenta la lectura de KPIs (GOZS-1408); sin él, «Reintentar» recarga la ruta. */
+  onReintentarKpis?: () => void;
   /** Id del coach de la sesión: es la clave de la última lectura de retención guardada. */
   userId?: string | null;
 }
@@ -58,6 +61,7 @@ export function CoachDashboardView({
   estancados = [],
   kpis: propKpis,
   errorKpis = null,
+  onReintentarKpis,
   userId = null,
 }: CoachDashboardViewProps = {}) {
   const router = useRouter();
@@ -65,6 +69,7 @@ export function CoachDashboardView({
 
   const hasInitialData = Boolean(initialDataset);
   const isLive = hasInitialData || store.isLiveDatabase;
+  const cargandoKpis = propKpis === null;
   const kpis: KpisNegocio = propKpis ?? crearKpisNegocioVacios();
   // GOZS-1299: si el layout ya volcó este dataset a los stores, se lee el store desde el primer render.
   const [hydratedDataset, setHydratedDataset] = React.useState<LiveSupabaseDataset | undefined>(() =>
@@ -195,7 +200,8 @@ export function CoachDashboardView({
   const errorCarga = errorKpis ?? errorRetencion;
   const handleReintentarCarga = () => {
     setIntentoRetencion((n) => n + 1);
-    router.refresh();
+    if (onReintentarKpis) onReintentarKpis();
+    else router.refresh();
   };
   const usarRpc = isLive && filtroActividad === "TODAS" && metricasRpc !== null;
   const metricas = {
@@ -349,7 +355,8 @@ export function CoachDashboardView({
       {/* Tarjetas KPI de Retención (RPC: obtener_metricas_retencion sincronizadas con KpisNegocio) */}
       <RetentionKpiCards
         metricas={metricas}
-        kpis={kpis}
+        kpis={cargandoKpis ? undefined : kpis}
+        cargando={cargandoKpis}
         onAssignPlanClick={() => setIsAssignModalOpen(true)}
       />
 

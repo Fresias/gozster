@@ -53,6 +53,29 @@ export interface RegistrarPagoParams {
  * Carga cobros, contrataciones, planes de membresía, pagos y actividades desde Supabase
  * bajo RLS del usuario autenticado.
  */
+/** Pagos que lee Cobros desde el 1 de enero del año anterior (GOZS-1408): alcanza para el último pago de
+ * cada cuota y para el gráfico anual, sin bajar toda la historia del gimnasio. */
+export const PAGOS_COBROS_LIMITE = 2000;
+
+export function desdePagosCobros(ahora: Date = new Date()): string {
+  return `${ahora.getUTCFullYear() - 1}-01-01T00:00:00Z`;
+}
+
+/** GOZS-1408: solo `pagos`, acotados por fecha y con tope de filas (lo demás ya está hidratado). */
+export async function fetchPagosCobros(
+  client: SupabaseClient<Database> = supabase,
+  ahora: Date = new Date(),
+): Promise<Pago[]> {
+  const { data, error } = await client
+    .from("pagos")
+    .select("*")
+    .gte("created_at", desdePagosCobros(ahora))
+    .order("created_at", { ascending: false })
+    .limit(PAGOS_COBROS_LIMITE);
+  if (error) throw new Error(error.message);
+  return (data as Pago[]) ?? [];
+}
+
 export async function fetchCobrosDatasetFromSupabase(
   client: SupabaseClient<Database> = supabase,
 ): Promise<CobrosSupabaseDataset> {
