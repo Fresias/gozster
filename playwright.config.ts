@@ -81,6 +81,13 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
       // GOZS-1384: transiciones de vista en WebKit con emulación de iPhone (`npx playwright install webkit`).
       // bypassCSP: WebKit no acepta ws://localhost del stub bajo `connect-src http://localhost:…` (en producción es wss://).
       { name: "webkit-iphone", grep: /@webkit\b/, use: { ...devices["iPhone 13"], bypassCSP: true } },
+      // GOZS-1385: las mismas transiciones en Safari de escritorio. `@safari-escritorio` marca lo que solo tiene
+      // sentido con pantalla ancha (panel de la Agenda, directorio en tabla); `@webkit` corre en los dos WebKit.
+      {
+        name: "webkit-desktop",
+        grep: /@webkit\b|@safari-escritorio\b/,
+        use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 }, bypassCSP: true },
+      },
     ],
     webServer: [
       {

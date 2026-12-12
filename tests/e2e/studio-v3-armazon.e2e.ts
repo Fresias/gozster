@@ -180,7 +180,7 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
     await prepararStudio(page, "light");
     await page.setViewportSize({ width: 390, height: 844 });
     await abrirStudio(page, "/studio");
-    await page.getByRole("button", { name: "Más" }).click();
+    await page.getByRole("button", { name: "Más", exact: true }).click();
     const hoja = page.locator("dialog[open]");
     await expect(hoja).toBeVisible();
     for (let i = 0; i < 25; i++) {
@@ -193,7 +193,7 @@ test.describe("Studio v3 · fase 2 · armazón", () => {
     await prepararStudio(page, "light");
     await page.setViewportSize({ width: 390, height: 844 });
     await abrirStudio(page, "/studio");
-    await page.getByRole("button", { name: "Más" }).click();
+    await page.getByRole("button", { name: "Más", exact: true }).click();
     await expect(page.locator("dialog[open]").getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
   });
 });
