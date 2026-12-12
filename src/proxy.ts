@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/browser";
+import { medir } from "@/lib/perf-supabase";
 
 const COACH_ROLES = ["ENTRENADOR", "ADMIN"];
 
@@ -121,7 +122,11 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const identity = await resolveMiddlewareIdentity(supabase);
+  // GOZS-1436 (T-03): las lecturas del proxy se resuelven antes del primer byte, así que su
+  // duración viaja en `Server-Timing` (red función → Supabase, M-02 y T-01).
+  const serverTiming: string[] = [];
+  const { valor: identity, ms: msAuth } = await medir(() => resolveMiddlewareIdentity(supabase));
+  serverTiming.push(`sb-auth;dur=${msAuth}`);
 
   // Sin sesión: redirigir a login conservando el destino original.
   if (isStudio && !identity) {
@@ -164,11 +169,11 @@ export async function proxy(request: NextRequest) {
     let rol = normalizeRol(identity.appMetadata?.rol);
 
     if (!rol) {
-      const { data: perfil } = await supabase
-        .from("perfiles")
-        .select("rol")
-        .eq("id", identity.userId)
-        .maybeSingle();
+      const {
+        valor: { data: perfil },
+        ms: msPerfiles,
+      } = await medir(() => supabase.from("perfiles").select("rol").eq("id", identity.userId).maybeSingle());
+      serverTiming.push(`sb-perfiles;dur=${msPerfiles}`);
       rol = normalizeRol(perfil?.rol);
     }
 
@@ -184,6 +189,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  response.headers.set("Server-Timing", serverTiming.join(", "));
   return response;
 }
 

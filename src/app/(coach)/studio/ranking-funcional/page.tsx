@@ -15,7 +15,7 @@ export default async function StudioRankingFuncionalPage({
   searchParams?: Promise<{ claseId?: string; ejercicioId?: string }>;
 }) {
   const params = await searchParams;
-  const supabase = await createClient();
+  const supabase = await createClient({ medir: "ranking-funcional" });
   const { desde, hasta } = rangoClasesRanking();
   const claseId = params?.claseId && /^[0-9a-f-]{36}$/i.test(params.claseId) ? params.claseId : null;
   const enRango = `and(inicio.gte.${desde},inicio.lte.${hasta})`;

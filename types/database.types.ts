@@ -936,6 +936,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"web_vitals": {
+                  Row: {
+                    "build_sha": string | null,"created_at": string,"id": number,"metrica": string,"rating": string | null,"ruta": string,"superficie": string,"tipo_navegacion": string | null,"valor": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "build_sha"?: string | null,"created_at"?: string,"id"?: never,"metrica": string,"rating"?: string | null,"ruta": string,"superficie": string,"tipo_navegacion"?: string | null,"valor": number
+                  }
+                  Update: {
+                    "build_sha"?: string | null,"created_at"?: string,"id"?: never,"metrica"?: string,"rating"?: string | null,"ruta"?: string,"superficie"?: string,"tipo_navegacion"?: string | null,"valor"?: number
+                  }
+                  Relationships: []
                 }
           }
           Views: {
@@ -1341,6 +1353,9 @@ isOneToOne: false
                            },
 "puede_gestionar_clases_fijas":
 { Args: { "p_alumno_id": string }; Returns: boolean
+                           },
+"purgar_web_vitals":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "quick_swap_ejercicio":
 { Args: { "p_alerta_id"?: string,"p_ejercicio_en_rutina_id": string,"p_motivo"?: string,"p_nuevo_ejercicio_id": string }; Returns: {
