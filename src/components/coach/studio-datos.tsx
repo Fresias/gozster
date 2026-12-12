@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
+import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
@@ -14,7 +14,6 @@ export interface DatosStudio {
   userRole: string;
   userId: string | null;
   dataset: LiveSupabaseDataset;
-  estancados: AlumnoEstancado[];
 }
 
 type DatosOPromesa = DatosStudio | Promise<DatosStudio>;
