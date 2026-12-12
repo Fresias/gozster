@@ -160,7 +160,11 @@ describe("GOZS-1256 · Chat: bandeja por resumen y mensajes paginados al abrir",
     red.estado.respuestas.mensajes = [mensaje(10, true, true)];
     await useChatStore.getState().cargarMensajesConversacion(ALUMNO, { anteriores: true });
     const anteriores = llamadasA("mensajes")[1];
-    expect(op(anteriores, "lt")).toEqual([["created_at", mensaje(70, false, true).created_at]]);
+    // GOZS-1439: keyset (created_at, id) desde el más viejo de la página, sin OFFSET.
+    const borde = mensaje(70, false, true);
+    expect(op(anteriores, "or")).toEqual([
+      [`created_at.lt."${borde.created_at}",and(created_at.eq."${borde.created_at}",id.lt.${borde.id})`],
+    ]);
     expect(useChatStore.getState().conversations[ALUMNO]!.mensajes[0]!.contenido).toBe("m10");
     expect(useChatStore.getState().conversations[ALUMNO]!.hayMasMensajes).toBe(false);
   });

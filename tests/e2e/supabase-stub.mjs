@@ -122,6 +122,8 @@ function parseListCondition(inner) {
 }
 
 function matchesCondition(actual, cond) {
+  // PostgREST admite valores entre comillas dobles en `or`/`and` (p. ej. timestamps del keyset de GOZS-1439).
+  cond = cond.replace(/^((?:not\.)?\w+)\."(.*)"$/, "$1.$2");
   if (cond === "is.null") return actual === null || actual === undefined;
   if (cond === "not.is.null") return actual !== null && actual !== undefined;
   if (cond.startsWith("eq.")) return String(actual) === cond.slice(3);

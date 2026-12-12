@@ -51,6 +51,11 @@ export interface ChatConversation {
   hayMasMensajes?: boolean;
   /** No leídos por el staff que están fuera de los mensajes bajados. */
   noLeidosSinCargar?: number;
+  /**
+   * GOZS-1439: mensaje más viejo de la página contigua bajada (keyset de «anteriores»). Los no
+   * leídos viejos que se suman fuera de la página no mueven el cursor.
+   */
+  cursorAnteriores?: { created_at: string; id: string } | null;
 }
 
 /** Mensajes por página al abrir una conversación en Studio (GOZS-1256). */
@@ -80,6 +85,16 @@ interface FilaConversacionAlumno {
   mensajes?: MensajeFila[] | null;
   no_leidos?: MensajeFila[] | null;
 }
+
+/** Mensaje más viejo de una página (por `created_at`, `id`), o null si viene vacía. */
+const masViejoDe = (filas: Array<Pick<MensajeFila, "id" | "created_at">>): { created_at: string; id: string } | null =>
+  filas.reduce<{ created_at: string; id: string } | null>(
+    (min, m) =>
+      !min || m.created_at < min.created_at || (m.created_at === min.created_at && m.id < min.id)
+        ? { created_at: m.created_at, id: m.id }
+        : min,
+    null,
+  );
 
 const noLeidosStaff = (msgs: ChatMessage[]): number =>
   msgs.filter((m) => !m.leido && !m.es_staff).length;
@@ -275,6 +290,7 @@ export const useChatStore = create<ChatStoreState>()(
                 unreadCount: noLeidosSinCargar + noLeidosStaff(mensajes),
                 mensajesCargados: cargados,
                 hayMasMensajes: cargados ? existing.hayMasMensajes : true,
+                cursorAnteriores: cargados ? existing.cursorAnteriores : null,
                 noLeidosSinCargar,
               };
             }
@@ -703,6 +719,7 @@ export const useChatStore = create<ChatStoreState>()(
           }
           query = query
             .order("created_at", { referencedTable: "mensajes", ascending: false })
+            .order("id", { referencedTable: "mensajes", ascending: false })
             .limit(MENSAJES_POR_PAGINA, { referencedTable: "mensajes" });
 
           const { data: crudo, error } = await query;
@@ -796,6 +813,7 @@ export const useChatStore = create<ChatStoreState>()(
                 mensajesCargados: true,
                 hayMasMensajes: pagina.length === MENSAJES_POR_PAGINA,
                 noLeidosSinCargar: 0,
+                cursorAnteriores: masViejoDe(pagina),
               };
             }
             return { conversations: nextConversations, chatSyncError: null };
@@ -811,16 +829,26 @@ export const useChatStore = create<ChatStoreState>()(
         if (!conv || !isUuid(conv.id) || typeof supabase?.from !== "function") return;
         if (!useOfflineQueueStore.getState().isOnline) return;
         const anteriores = Boolean(opciones?.anteriores);
-        const masVieja = conv.mensajes.find((m) => isUuid(m.id) && m.estado_envio !== "pendiente");
+        // GOZS-1439: el cursor sale de la página contigua, no de un no leído viejo sumado aparte.
+        const masVieja =
+          conv.cursorAnteriores ??
+          conv.mensajes.find((m) => isUuid(m.id) && m.estado_envio !== "pendiente") ??
+          null;
         if (anteriores && !masVieja) return;
         try {
           let query = supabase
             .from("mensajes")
             .select(MENSAJE_COLUMNAS)
             .eq("conversacion_id", conv.id);
-          if (anteriores && masVieja) query = query.lt("created_at", masVieja.created_at);
+          if (anteriores && masVieja) {
+            // Keyset (created_at, id): sin OFFSET y sin perder mensajes con el mismo created_at.
+            query = query.or(
+              `created_at.lt."${masVieja.created_at}",and(created_at.eq."${masVieja.created_at}",id.lt.${masVieja.id})`,
+            );
+          }
           const { data, error } = await query
             .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .limit(MENSAJES_POR_PAGINA);
           if (error || !Array.isArray(data)) {
             set({ chatSyncError: CHAT_SYNC_ERROR_MESSAGE });
@@ -850,6 +878,9 @@ export const useChatStore = create<ChatStoreState>()(
                   mensajes,
                   mensajesCargados: true,
                   hayMasMensajes: data.length === MENSAJES_POR_PAGINA,
+                  cursorAnteriores:
+                    masViejoDe(data as MensajeFila[]) ??
+                    (anteriores && masVieja ? { created_at: masVieja.created_at, id: masVieja.id } : null),
                   noLeidosSinCargar,
                   unreadCount: noLeidosSinCargar + noLeidosStaff(mensajes),
                 },
