@@ -38,6 +38,7 @@ export default function AthleteAppLayout({
     <div
       className={`theme-athlete ${archivo.variable} ${geist.variable} ${geistMono.variable}`}
       data-v7=""
+      data-motion="base"
       style={{ isolation: "isolate" }}
     >
       <FondoGenerativo />

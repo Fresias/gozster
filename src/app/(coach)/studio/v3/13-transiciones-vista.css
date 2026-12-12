@@ -1,0 +1,240 @@
+/* Studio v3 · 13 · Transiciones de vista
+   Va en src/app/(coach)/studio/v3/ y se importa en studio-v3.css después de 12 y antes de 09
+   (09-movimiento-reducido.css tiene que seguir siendo el último).
+
+   Reglas de este archivo:
+   · Las capas (diálogo, hoja, menú, toast) NO pasan por acá: siguen en 05-ventanas.css + usePresencia.
+   · Lo que sale, sale rápido y primero; lo que entra, entra después y más lento.
+   · El armazón (barra lateral, encabezado) no participa: queda quieto.
+   · Las clases s-vt-* las pone React desde <ViewTransition enter|exit|update|share="…">. */
+
+/* ───────── 1. Tokens que la transición puede leer ─────────
+   Los tokens de 01-tokens-base.css viven en .theme-studio[data-v3] (un div). Los pseudo-elementos
+   ::view-transition-* cuelgan de <html> y NO los heredan (medido). Por eso se declaran acá, en la raíz,
+   solo cuando Studio está montado. */
+:root:has(.theme-studio[data-v3]) {
+  /* Decisión D2: la transición de vista no se multiplica por --s-mo-escala. Cambiar a 1.3 si se decide lo contrario. */
+  --s-vt-escala: 1;
+  --s-vt-sale: calc(150ms * var(--s-vt-escala));       /* lo viejo se va */
+  --s-vt-entra: calc(450ms * var(--s-vt-escala));      /* lo nuevo llega */
+  --s-vt-retardo: calc(130ms * var(--s-vt-escala));    /* espera a que lo viejo casi no esté */
+  --s-vt-paso: calc(40ms * var(--s-vt-escala));        /* cascada entre bloques */
+  --s-vt-mueve: calc(500ms * var(--s-vt-escala));      /* elemento compartido que viaja */
+  --s-vt-revela: calc(400ms * var(--s-vt-escala));     /* esqueleto → contenido */
+  --s-vt-eje: 40px;                                    /* desplazamiento lista ↔ detalle */
+  --s-vt-sube: 16px;                                   /* desplazamiento al cambiar de sección */
+  --s-vt-ease-entra: cubic-bezier(0.05, 0.7, 0.1, 1);  /* = --s-ease-entra */
+  --s-vt-ease-sale: cubic-bezier(0.3, 0, 0.8, 0.15);   /* = --s-ease-sale */
+  --s-vt-resorte: cubic-bezier(0.38, 1.21, 0.22, 1);   /* = curva de --s-mo-espacial */
+  --s-vt-dx: var(--s-vt-eje);
+  /* GOZS-1376 · pestañas y segmentado (fichas 02, 09 y 20 de ANIMACIONES.md) */
+  --s-vt-pestana-sale: calc(200ms * var(--s-vt-escala));    /* el panel de pestaña se va */
+  --s-vt-pestana-retardo: calc(100ms * var(--s-vt-escala)); /* el panel nuevo espera */
+  --s-vt-pastilla: calc(350ms * var(--s-vt-escala));        /* pastilla o tinta que viaja */
+  --s-vt-resorte-rapido: cubic-bezier(0.42, 1.67, 0.21, 0.9); /* = curva de --s-mo-espacial-rapido */
+  /* GOZS-1377 · filtro de la Biblioteca y tarjeta → visor (fichas 03, 04 y 05 de ANIMACIONES.md) */
+  --s-vt-filtro: calc(450ms * var(--s-vt-escala));          /* las tarjetas que quedan se reacomodan */
+  --s-vt-filtro-sale: calc(200ms * var(--s-vt-escala));     /* las que se van */
+  --s-vt-filtro-retardo: calc(120ms * var(--s-vt-escala));  /* las que llegan esperan */
+  --s-vt-visor-entra: calc(300ms * var(--s-vt-escala));     /* el destino del visor aparece */
+  --s-vt-visor-retardo: calc(100ms * var(--s-vt-escala));
+  /* GOZS-1378 · ficha 07 (panel de la Agenda): lo viejo se funde, lo nuevo sube */
+  --s-vt-panel-sale: calc(120ms * var(--s-vt-escala));
+  --s-vt-panel-entra: calc(350ms * var(--s-vt-escala));
+  --s-vt-panel-retardo: calc(80ms * var(--s-vt-escala));
+  /* GOZS-1379 · alta: formulario → resultado (ficha 14) */
+  --s-vt-caja-entra: calc(250ms * var(--s-vt-escala));      /* el resultado aparece cuando el formulario ya se fue */
+
+}
+
+/* El encabezado fijo se captura aparte: sin esto, la página que entra se pinta por encima de él mientras dura
+   la transición (medido en la app: los grupos con nombre quedan arriba de todo lo que no lo tiene). */
+.theme-studio[data-v3] .s-cab { view-transition-name: s-vt-cab; }
+::view-transition-group(s-vt-cab) { animation: none; z-index: 1; }
+::view-transition-old(s-vt-cab) { display: none; }
+::view-transition-new(s-vt-cab) { animation: none; }
+
+/* GOZS-1384 · El documento SÍ se captura (grupo root), pero queda quieto: sin el fundido de 250 ms de la barra y el
+   encabezado, que era lo que evitaba el view-transition-name: none de antes. Con la raíz sin capturar, WebKit pinta
+   el documento vivo debajo de la transición, incluida la página nueva con su nombre: se ve nítida desde el primer
+   cuadro, debajo de la vieja que se va (las capturas de Gabriel; medido en WebKit con una página mínima, Chromium la
+   oculta). `!important` porque React, cuando nada fuera de los límites con nombre cambia, escribe en línea
+   `view-transition-name: none` en <html> y anima ::view-transition-group(root) a opacidad 0. */
+:root:has(.theme-studio[data-v3]) { view-transition-name: root !important; }
+:root:has(.theme-studio[data-v3])::view-transition-group(root) { animation: none; opacity: 1 !important; }
+:root:has(.theme-studio[data-v3])::view-transition-new(root) { animation: none; }
+:root:has(.theme-studio[data-v3])::view-transition-old(root) { display: none; }
+
+/* Mientras dura, los clics pasan a la página (que ya es la nueva). */
+:root:has(.theme-studio[data-v3])::view-transition { pointer-events: none; }
+
+/* Dirección: la declara quien navega con addTransitionType / transitionTypes. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-sale),
+:root:has(.theme-studio[data-v3]):active-view-transition-type(atras) { --s-vt-dx: calc(var(--s-vt-eje) * -1); }
+
+@keyframes s-vt-sale-y   { to   { opacity: 0; transform: translateY(-8px); } }
+@keyframes s-vt-entra-y  { from { opacity: 0; transform: translateY(var(--s-vt-sube)); } }
+@keyframes s-vt-sale-x   { to   { opacity: 0; transform: translateX(calc(var(--s-vt-dx) * -1)); } }
+@keyframes s-vt-entra-x  { from { opacity: 0; transform: translateX(var(--s-vt-dx)); } }
+@keyframes s-vt-funde-sale  { to   { opacity: 0; } }
+@keyframes s-vt-funde-entra { from { opacity: 0; } }
+@keyframes s-vt-entra-y-s  { from { opacity: 0; transform: translateY(10px); } }
+
+/* ───────── 2. Cambio de sección (barra lateral) ─────────
+   GOZS-1384: lo nuevo entra cuando lo viejo terminó de irse (retardo = --s-vt-sale). Con 130 ms, entre los
+   134 y los 146 ms las dos páginas pasaban 0,1 de opacidad a la vez (pico 0,23 cada una): «Entra» sube muy rápido
+   al principio y «Sale» todavía no llegó a cero. */
+::view-transition-old(.s-vt-pagina) { animation: s-vt-sale-y var(--s-vt-sale) var(--s-vt-ease-sale) both; }
+::view-transition-new(.s-vt-pagina) { animation: s-vt-entra-y var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-sale) both; }
+
+/* ───────── 3. Esqueleto → contenido (misma caja, cambia lo de adentro) ───────── */
+::view-transition-group(.s-vt-revela) { animation-duration: var(--s-vt-revela); animation-timing-function: var(--s-vt-ease-entra); }
+::view-transition-old(.s-vt-revela) { animation: s-vt-funde-sale var(--s-vt-sale) linear both; }
+::view-transition-new(.s-vt-revela) { animation: s-vt-funde-entra var(--s-vt-revela) var(--s-vt-ease-entra) calc(var(--s-vt-sale) * 0.66) both; }
+
+/* ───────── 4. Lista ↔ detalle (alumnos → ficha y volver) ───────── */
+::view-transition-old(.s-vt-detalle) { animation: s-vt-sale-x var(--s-vt-sale) var(--s-vt-ease-sale) both; }
+::view-transition-new(.s-vt-detalle) { animation: s-vt-entra-x var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-retardo) both; }
+/* Cascada: hasta 4 pasos después del primero. Más de 5 bloques escalonados se lee como lentitud. */
+::view-transition-new(.s-vt-r1) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso)); }
+::view-transition-new(.s-vt-r2) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 2); }
+::view-transition-new(.s-vt-r3) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 3); }
+::view-transition-new(.s-vt-r4) { animation-delay: calc(var(--s-vt-retardo) + var(--s-vt-paso) * 4); }
+
+/* ───────── 4b. Cascada de bloques de la ficha (GOZS-1375) ─────────
+   Solo al entrar (`ficha-entra`): cada bloque marcado con data-vt-cascada se captura aparte con el nombre
+   de --s-vt-bloque (lo pone student-detail.tsx) y entra con su paso: cabecera 130 ms → sesiones 170 →
+   rutina 210 → salud 250 → el resto 290. Al salir no tienen nombre: la ficha se va entera (sin cascada). */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada] {
+  view-transition-name: var(--s-vt-bloque);
+}
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="0"] { view-transition-class: s-vt-detalle; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="1"] { view-transition-class: s-vt-detalle s-vt-r1; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="2"] { view-transition-class: s-vt-detalle s-vt-r2; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="3"] { view-transition-class: s-vt-detalle s-vt-r3; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(ficha-entra) [data-vt-cascada="4"] { view-transition-class: s-vt-detalle s-vt-r4; }
+
+/* ───────── 5. Elemento compartido (avatar y nombre que viajan de la fila a la ficha) ───────── */
+::view-transition-group(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); animation-timing-function: var(--s-vt-resorte); }
+::view-transition-old(.s-vt-compartido),
+::view-transition-new(.s-vt-compartido) { animation-duration: var(--s-vt-mueve); }
+
+/* ───────── 5b. Pestañas y control segmentado (GOZS-1376) ─────────
+   El cambio va en startTransition + addTransitionType("adelante" | "atras") (lib/transicion-pestana.ts);
+   «atras» invierte --s-vt-dx arriba. Ficha 02: el panel sale 200 ms y entra 450 ms desde los 100 ms por X. */
+::view-transition-old(.s-vt-pestana) { animation: s-vt-sale-x var(--s-vt-pestana-sale) var(--s-vt-ease-sale) both; }
+::view-transition-new(.s-vt-pestana) { animation: s-vt-entra-x var(--s-vt-entra) var(--s-vt-ease-entra) var(--s-vt-pestana-retardo) both; }
+/* Ficha 20 (pestañas de la ficha del alumno): lo viejo se funde en 150 ms; lo nuevo sube 10 px, 400 ms desde los 100 ms. */
+::view-transition-old(.s-vt-pestana-ficha) { animation: s-vt-funde-sale var(--s-vt-sale) linear both; }
+::view-transition-new(.s-vt-pestana-ficha) { animation: s-vt-entra-y-s var(--s-vt-revela) var(--s-vt-ease-entra) var(--s-vt-pestana-retardo) both; }
+/* Fichas 02, 09 y 20: la pastilla (o la tinta) viaja a la opción nueva, 350 ms con resorte rápido. */
+::view-transition-group(.s-vt-pastilla),
+::view-transition-old(.s-vt-pastilla),
+::view-transition-new(.s-vt-pastilla) { animation-duration: var(--s-vt-pastilla); animation-timing-function: var(--s-vt-resorte-rapido); }
+/* Los grupos se apilan en el orden de la captura vieja: al volver a una opción anterior, la pastilla quedaría
+   encima de la etiqueta a la que va. Debajo de los demás grupos, como en la página. */
+::view-transition-group(.s-vt-pastilla) { z-index: -1; }
+/* Las etiquetas del control que cambia se capturan aparte: si no, la pastilla (que se pinta por encima de lo
+   que no tiene nombre) las taparía mientras viaja. Solo las del control cuya pastilla tiene nombre (lo pone React). */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(segmentado) .s-seg:has(.s-seg__pastilla[style*="view-transition-name"]) .s-seg__etq {
+  view-transition-name: var(--s-vt-etq);
+}
+
+/* ───────── 5c. Filtro de lista (GOZS-1377, ficha 03) ─────────
+   Cada tarjeta es un <ViewTransition key={id}> que solo anima con el tipo `filtro` (ejercicios-library-tab.tsx).
+   Las que quedan se reacomodan 450 ms con resorte (el fundido de la UA hereda el tiempo del grupo); las que se
+   van salen en 200 ms achicándose; las que llegan entran 400 ms desde los 120 ms. */
+@keyframes s-vt-sale-s  { to   { opacity: 0; transform: scale(0.9); } }
+@keyframes s-vt-entra-s { from { opacity: 0; transform: scale(0.9); } }
+::view-transition-group(.s-vt-filtro) { animation-duration: var(--s-vt-filtro); animation-timing-function: var(--s-vt-resorte); }
+:root:has(.theme-studio[data-v3])::view-transition-old(.s-vt-filtro):only-child { animation: s-vt-sale-s var(--s-vt-filtro-sale) var(--s-vt-ease-sale) both; }
+:root:has(.theme-studio[data-v3])::view-transition-new(.s-vt-filtro):only-child { animation: s-vt-entra-s var(--s-vt-revela) var(--s-vt-ease-entra) var(--s-vt-filtro-retardo) both; }
+/* La entrada M4 de la tarjeta (s-cambia) no se suma a la de la transición. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(filtro) .s-cambia { animation: none; }
+
+/* ───────── 5d. Tarjeta → visor de técnica y vuelta (GOZS-1377, fichas 04 y 05) ─────────
+   Con el tipo `visor`, la tarjeta de origen y la caja del visor llevan el mismo nombre (data-vt-visor; nunca
+   están las dos marcadas a la vez) y viajan 500 ms con resorte; el nombre del ejercicio viaja aparte con
+   s-vt-compartido (punto 5). Lo viejo se funde en 150 ms; lo nuevo, 300 ms desde los 100 ms. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) [data-vt-visor] { view-transition-name: s-vt-visor; }
+/* El grupo lleva la superficie de la ventana mientras viaja: lo viejo se va antes de que lo nuevo aparezca y, sin
+   fondo, a mitad de camino solo se vería el nombre. Los tokens de superficie no llegan acá (punto 1): van los de
+   01-tokens-base.css (--s-surface-dialog, --s-r-lg, --s-elev-3), en claro y en oscuro. */
+:root:has(.theme-studio[data-v3]) {
+  --s-vt-visor-fondo: #FFFFFF;
+  --s-vt-visor-sombra: 0 6px 14px 4px rgba(9, 9, 11, 0.1), 0 2px 4px rgba(9, 9, 11, 0.12);
+}
+:root.dark:has(.theme-studio[data-v3]) {
+  --s-vt-visor-fondo: #1F1F23;
+  --s-vt-visor-sombra: 0 8px 18px 6px rgba(0, 0, 0, 0.45), 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+::view-transition-group(s-vt-visor) {
+  animation-duration: var(--s-vt-mueve);
+  animation-timing-function: var(--s-vt-resorte);
+  overflow: clip;
+  border-radius: 24px;
+  background: var(--s-vt-visor-fondo);
+  box-shadow: var(--s-vt-visor-sombra);
+}
+::view-transition-old(s-vt-visor) { animation-duration: var(--s-vt-sale); animation-timing-function: var(--s-vt-resorte); }
+::view-transition-new(s-vt-visor) {
+  animation-duration: var(--s-vt-visor-entra);
+  animation-delay: var(--s-vt-visor-retardo);
+  animation-timing-function: var(--s-vt-resorte);
+}
+/* La caja que viaja es la entrada del visor: su animación de capa (05-ventanas.css) no se suma. Al cerrar, el
+   diálogo que sigue montado mientras sale no se dibuja: lo que vuelve a la tarjeta es la captura. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-visor { animation: none; }
+/* showModal() corre en un efecto, después de la captura nueva: sin esto el <dialog> todavía cerrado está oculto
+   (05-ventanas.css) y la caja no llega a capturarse. Solo mientras dura el tipo `visor`.
+   Va con `grid`, como el velo abierto: con `flex` el `place-items: center` del velo no centra a lo ancho, la
+   caja se capturaba pegada a la izquierda (x = 24 px) y el visor viajaba hasta ahí antes de saltar al centro. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .theme-studio[data-v3] dialog.s-velo:not([open]):has(> .s-visor[data-vt-visor]) { display: grid; }
+:root:has(.theme-studio[data-v3]):active-view-transition-type(visor) .s-velo[data-saliendo]:has(> .s-visor) { display: none; }
+
+/* ───────── 5e. Panel de detalle de la Agenda (GOZS-1378) ─────────
+   Elegir otra clase (tipo `panel`): el panel viejo y el nuevo comparten nombre. Ficha 07: el grupo usa el
+   movimiento por defecto (250 ms, ease); lo viejo se funde en 120 ms lineal y lo nuevo sube 10 px, 350 ms
+   desde los 80 ms con «Entra». */
+::view-transition-old(.s-vt-panel) { animation: s-vt-funde-sale var(--s-vt-panel-sale) linear both; }
+::view-transition-new(.s-vt-panel) { animation: s-vt-entra-y-s var(--s-vt-panel-entra) var(--s-vt-ease-entra) var(--s-vt-panel-retardo) both; }
+
+/* ───────── 5f. Alta: formulario → resultado (GOZS-1379, ficha 14 y receta 8) ─────────
+   El límite <ViewTransition update> envuelve el contenido del diálogo (data-vt-caja) porque dialog.tsx no se toca
+   (D10). En `alta-ok` se capturan dos grupos:
+   · el marco (.s-dialogo: borde, fondo y sombra) cambia de alto 500 ms con «Entra» y no se funde: si se fundiera
+     con el contenido, a los 150 ms la caja quedaría transparente sobre la página;
+   · el contenido (recortado al alto que va tomando la caja) se funde: lo viejo 150 ms, lo nuevo 250 ms desde los 150.
+   Si se capturara solo el contenido, el marco saltaría al alto nuevo y lo viejo asomaría sobre el velo. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(alta-ok) .s-dialogo:has(> [data-vt-caja]) {
+  view-transition-name: s-vt-caja-marco;
+  view-transition-class: s-vt-caja-marco;
+}
+/* Nombre fijo en vez del que genera React, para poder escribir el marco y el contenido por separado. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(alta-ok) [data-vt-caja] {
+  view-transition-name: s-vt-caja !important;
+  view-transition-class: s-vt-caja !important;
+}
+/* Con un diálogo abierto, ningún otro grupo con nombre puede quedar por encima del velo: el encabezado (que en el
+   resto de las transiciones se captura aparte) queda debajo, en la página. */
+:root:has(.theme-studio[data-v3]):active-view-transition-type(alta-ok) .s-cab { view-transition-name: none; }
+::view-transition-group(.s-vt-caja-marco),
+::view-transition-group(.s-vt-caja) { animation-duration: var(--s-vt-mueve); animation-timing-function: var(--s-vt-ease-entra); }
+::view-transition-old(.s-vt-caja-marco) { display: none; }
+::view-transition-new(.s-vt-caja-marco) { animation: none; height: 100%; }
+::view-transition-group(.s-vt-caja) { overflow: clip; }
+::view-transition-old(.s-vt-caja),
+::view-transition-new(.s-vt-caja) { height: 100%; object-fit: none; object-position: top center; }
+::view-transition-old(.s-vt-caja) { animation: s-vt-funde-sale var(--s-vt-sale) linear both; }
+::view-transition-new(.s-vt-caja) { animation: s-vt-funde-entra var(--s-vt-caja-entra) linear var(--s-vt-sale) both; }
+
+/* ───────── 6. La cascada M5 de 08-movimiento.css no se suma a la transición ─────────
+   Donde hay transiciones de vista, la entrada de la página ya la hace el punto 2. */
+@supports (view-transition-name: none) {
+  .theme-studio[data-v3] .s-pagina > * { animation: none; }
+  /* Idem para el panel de pestaña: lo anima el punto 5b. */
+  .theme-studio[data-v3] .s-tab-panel { animation: none; }
+}
+
+/* ───────── 7. Reducir movimiento ─────────
+   Vive en 09-movimiento-reducido.css (contrato: cero animaciones; 09 es siempre la última hoja). */

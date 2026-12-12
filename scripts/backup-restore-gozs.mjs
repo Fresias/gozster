@@ -35,6 +35,10 @@ export const VERSION_SNAPSHOT = 1;
 export const TABLAS = [
   { nombre: "perfiles", fks: { profesor_asignado_id: "perfiles", profesor_apoyo_id: "perfiles" } },
   { nombre: "ejercicios", fks: { creado_por: "perfiles" } },
+  { nombre: "ejercicios_relaciones", fks: { ejercicio_id: "ejercicios", relacionado_id: "ejercicios" } },
+  { nombre: "ejercicios_escaleras_progresion", fks: {} },
+  { nombre: "ejercicios_sustitutos_molestia", fks: {} },
+  { nombre: "ejercicios_avisos_bloque", fks: {} },
   {
     nombre: "planes_entrenamiento",
     fks: { alumno_id: "perfiles", plan_origen_id: "planes_entrenamiento", profesor_id: "perfiles" },

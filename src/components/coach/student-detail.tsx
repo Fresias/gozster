@@ -1,13 +1,18 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
-import { TrendingUp } from "@/components/athlete/icons";
 import {
+  TrendingUp,
   ClipboardList,
   Check,
-  TriangleAlert,
+  AlertTriangle,
   X,
   ArrowRightLeft,
+  ArrowLeft,
+  ArrowRight,
+  Plus,
+  MoreHorizontal,
+  Tag,
   CreditCard,
   FileText,
   Eye,
@@ -18,8 +23,17 @@ import {
   Timer,
   Activity,
   Dumbbell,
-} from "@/components/coach/icons";
+} from "@/components/ui/icons";
+import { Dialog, DialogContent, DialogHeader, DialogBody, DialogFooter, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { OptionCardGroup, OptionCard } from "@/components/ui/option-card";
+import { SettingRow } from "@/components/ui/setting-row";
+import { IconButton } from "@/components/ui/icon-button";
 import * as React from "react";
+import { ViewTransition, addTransitionType } from "react";
 import type {
   AlumnoCuestionarioInicial,
   Contratacion,
@@ -34,16 +48,16 @@ import type {
   PlanEntrenamiento,
 } from "@/types/database.types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  StudioButton,
+  StudioMenu,
+  StudioMenuContent,
+  StudioMenuItem,
+  StudioMenuTrigger,
+  StudioTabs,
+} from "@/components/coach/glass";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
@@ -64,7 +78,11 @@ import {
   useChatStore,
 } from "@/store/use-chat-store";
 import { StudentPainAlerts } from "@/components/coach/student-pain-alerts";
-import type { CriticalAlert } from "@/components/coach/critical-alerts-data";
+import {
+  dolorActivoToCriticalAlert,
+  type CriticalAlert,
+} from "@/components/coach/critical-alerts-data";
+import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
 import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -127,6 +145,11 @@ export interface StudentDetailProps {
     nivel: NivelVistaAlumno,
   ) => Promise<unknown>;
   cuestionario?: AlumnoCuestionarioInicial | null;
+  dolorActivo?: DolorActivo | null;
+  onDolorEstadoChange?: (
+    reporteId: string,
+    nuevoEstado: EstadoDolor,
+  ) => Promise<boolean | void> | void;
   onQuickSwap?: (alert: CriticalAlert) => void;
   onPreviewAthlete?: (alumno: Perfil) => void;
   onAssignRoutine?: (alumno: Perfil) => void;
@@ -148,6 +171,23 @@ export interface StudentDetailProps {
   initialConfirmFinancieroOpen?: boolean;
 }
 
+/**
+ * GOZS-1375 · Cascada de entrada de la ficha (13-transiciones-vista.css §4b). Solo durante `ficha-entra`
+ * cada bloque toma su propio `view-transition-name` (`--s-vt-bloque`) y su paso (`data-vt-cascada`):
+ * cabecera 0 → últimas sesiones 1 → rutina 2 → salud 3 → el resto 4. Se hace por CSS y no con un
+ * <ViewTransition> por bloque porque los bloques viven dentro de la grilla y de un <div> que entra con
+ * la ficha: un límite anidado debajo de un nodo que se inserta no dispara `enter`.
+ */
+function bloqueCascada(bloque: string, paso: 0 | 1 | 2 | 3 | 4) {
+  return {
+    "data-vt-cascada": paso,
+    style: { "--s-vt-bloque": `s-vt-ficha-${bloque}` } as React.CSSProperties,
+  };
+}
+
+/** GOZS-1375 · Tipo de la Transition con la que se revela un dato diferido de la ficha. */
+export const TIPO_REVELA = "revela";
+
 export function StudentDetail({
   alumno,
   activeTab,
@@ -168,6 +208,8 @@ export function StudentDetail({
   onOpenChat,
   onActualizarNivelVista,
   cuestionario: cuestionarioProp,
+  dolorActivo: dolorActivoProp = null,
+  onDolorEstadoChange,
   onQuickSwap,
   onPreviewAthlete,
   onAssignRoutine,
@@ -341,7 +383,58 @@ export function StudentDetail({
   const [transferSuccess, setTransferSuccess] = React.useState<string | null>(null);
   const [transferError, setTransferError] = React.useState<string | null>(null);
 
-  const chatActivePainAlert = React.useMemo<CriticalAlert | undefined>(() => undefined, []);
+  const [dolorLocal, setDolorLocal] = React.useState<DolorActivo | null>(
+    dolorActivoProp ?? null,
+  );
+  const mutatedDolorIdRef = React.useRef<string | null>(null);
+  const prevAlumnoIdDolorRef = React.useRef<string>(alumno.id);
+
+  React.useEffect(() => {
+    const alumnoCambio = prevAlumnoIdDolorRef.current !== alumno.id;
+    prevAlumnoIdDolorRef.current = alumno.id;
+
+    if (alumnoCambio) {
+      mutatedDolorIdRef.current = null;
+      setDolorLocal(dolorActivoProp ?? null);
+      return;
+    }
+
+    if (dolorActivoProp) {
+      setDolorLocal(dolorActivoProp);
+      return;
+    }
+
+    setDolorLocal((prev) => {
+      if (prev && mutatedDolorIdRef.current === prev.id) {
+        return prev;
+      }
+      return null;
+    });
+  }, [alumno.id, dolorActivoProp]);
+
+  const handleDolorEstadoChange = React.useCallback(
+    async (reporteId: string, nuevoEstado: EstadoDolor) => {
+      const prevDolor = dolorLocal;
+      mutatedDolorIdRef.current = reporteId;
+      setDolorLocal((prev) =>
+        prev && prev.id === reporteId ? { ...prev, estado: nuevoEstado } : prev,
+      );
+      if (onDolorEstadoChange) {
+        const res = await onDolorEstadoChange(reporteId, nuevoEstado);
+        if (res === false) {
+          setDolorLocal(prevDolor);
+          return false;
+        }
+      }
+      return true;
+    },
+    [dolorLocal, onDolorEstadoChange],
+  );
+
+  const chatActivePainAlert = React.useMemo<CriticalAlert | undefined>(() => {
+    if (!dolorLocal || dolorLocal.estado === "RESUELTO") return undefined;
+    return dolorActivoToCriticalAlert(dolorLocal, alumno.nombre_completo);
+  }, [dolorLocal, alumno.nombre_completo]);
 
   const handleTransferirConversacion = async () => {
     setIsTransferring(true);
@@ -532,6 +625,15 @@ export function StudentDetail({
 
   React.useEffect(() => {
     let isMounted = true;
+    // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
+    // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
+    function revelarAdherencia(data: Adherencia | null, estado: EstadoAdherencia) {
+      React.startTransition(() => {
+        addTransitionType(TIPO_REVELA);
+        if (data) setAdherencia(data);
+        setEstadoAdherencia(estado);
+      });
+    }
     async function cargarAdherencia() {
       setEstadoAdherencia("cargando");
       try {
@@ -539,8 +641,7 @@ export function StudentDetail({
           if (isMounted) {
             const fallbackSesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
             const primeraSes = fallbackSesiones[fallbackSesiones.length - 1]?.fecha ?? null;
-            setAdherencia(armarAdherencia(fallbackSesiones, new Date(), objetivoAdherencia, primeraSes));
-            setEstadoAdherencia("listo");
+            revelarAdherencia(armarAdherencia(fallbackSesiones, new Date(), objetivoAdherencia, primeraSes), "listo");
           }
           return;
         }
@@ -568,10 +669,9 @@ export function StudentDetail({
         }
         const primeraSesion =
           (primera.data?.[0] as { fecha: string } | undefined)?.fecha ?? (sesiones[sesiones.length - 1]?.fecha ?? null);
-        setAdherencia(armarAdherencia(sesiones, new Date(), objetivoAdherencia, primeraSesion));
-        setEstadoAdherencia("listo");
+        revelarAdherencia(armarAdherencia(sesiones, new Date(), objetivoAdherencia, primeraSesion), "listo");
       } catch {
-        if (isMounted) setEstadoAdherencia("error");
+        if (isMounted) revelarAdherencia(null, "error");
       }
     }
     cargarAdherencia();
@@ -1471,13 +1571,13 @@ export function StudentDetail({
   const historialPagosNode = (
     <Card data-testid="historial-pagos-card">
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-bold text-foreground">Historial de pagos</CardTitle>
+          <CardTitle>Historial de pagos</CardTitle>
         </CardHeader>
         <CardContent>
           {historialCobros.length === 0 ? (
             <p className="text-xs text-muted-foreground">Sin cuotas registradas.</p>
           ) : (
-            <ul className="divide-y divide-border/60 text-xs">
+            <ul className="divide-y divide-border text-xs">
               {historialCobros.map((c) => (
                 <li
                   key={c.id}
@@ -1500,11 +1600,14 @@ export function StudentDetail({
   );
 
   const adherenciaNode = (
-    <AdherenciaCard
+    // GOZS-1375: esqueleto (alto reservado, h-44) → dato con `s-vt-revela` cuando llega en una Transition `revela`.
+    <ViewTransition update="s-vt-revela" default="none">
+      <AdherenciaCard
         estado={estadoAdherencia}
         data={adherencia}
         onReintentar={() => setRecargaAdherencia((n) => n + 1)}
       />
+    </ViewTransition>
   );
 
   const cuestionarioNode = (
@@ -1512,8 +1615,8 @@ export function StudentDetail({
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-primary" aria-hidden="true" />
-              <CardTitle className="text-sm font-bold text-foreground">
+              <ClipboardList className="s-ic s-ic-16" aria-hidden="true" />
+              <CardTitle>
                 Cuestionario Inicial del Alumno
               </CardTitle>
             </div>
@@ -1523,7 +1626,7 @@ export function StudentDetail({
                 className="text-xs font-bold inline-flex items-center gap-1"
                 data-testid="coach-cuestionario-badge-completado"
               >
-                <Check className="h-3 w-3 inline" aria-hidden="true" /> Completado ({formatFecha(cuestionario.completado_at)})
+                <Check className="s-ic s-ic-16" aria-hidden="true" /> Completado ({formatFecha(cuestionario.completado_at)})
               </Badge>
             ) : (
               <Badge
@@ -1548,65 +1651,65 @@ export function StudentDetail({
             <div
               role="alert"
               data-testid="coach-cuestionario-error"
-              className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 rounded-lg border border-danger-soft-border bg-danger-soft p-3 sm:flex-row sm:items-center sm:justify-between"
             >
-              <p className="text-xs font-medium text-destructive">
+              <p className="text-xs font-medium s-c-error">
                 {cuestionarioError} Revisá tu conexión e intentá de nuevo.
               </p>
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-10 shrink-0"
+                className="shrink-0"
                 onClick={() => setRecargaCuestionario((n) => n + 1)}
                 data-testid="btn-reintentar-cuestionario"
               >
                 Reintentar
-              </Button>
+              </StudioButton>
             </div>
           ) : cuestionario?.completado_at ? (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="rounded-lg border border-border/80 bg-secondary/30 p-2.5">
-                <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <div className="s-mosaico s-mosaico--3">
+              <div className="s-bloque">
+                <span className="s-t-label block">
                   Objetivo Principal
                 </span>
                 <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-objetivo">
                   {cuestionario.objetivo_principal || "No especificado"}
                 </p>
               </div>
-              <div className="rounded-lg border border-border/80 bg-secondary/30 p-2.5">
-                <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque">
+                <span className="s-t-label block">
                   Experiencia Previa
                 </span>
                 <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-experiencia">
                   {cuestionario.experiencia_previa || "No especificado"}
                 </p>
               </div>
-              <div className="rounded-lg border border-border/80 bg-secondary/30 p-2.5">
-                <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque">
+                <span className="s-t-label block">
                   Días por Semana
                 </span>
                 <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-dias">
                   {cuestionario.dias_disponibles_semana ? `${cuestionario.dias_disponibles_semana} días` : "No especificado"}
                 </p>
               </div>
-              <div className="rounded-lg border border-border/80 bg-secondary/30 p-2.5">
-                <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque">
+                <span className="s-t-label block">
                   Equipamiento
                 </span>
                 <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-equipamiento">
                   {cuestionario.equipamiento_disponible || "No especificado"}
                 </p>
               </div>
-              <div className="rounded-lg border border-border/80 bg-secondary/30 p-2.5 sm:col-span-2">
-                <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque">
+                <span className="s-t-label block">
                   Molestias o Lesiones Previas
                 </span>
                 <p
                   className={`mt-1 text-xs font-medium ${
                     cuestionario.molestias_o_lesiones_previas &&
                     cuestionario.molestias_o_lesiones_previas !== "Ninguna reportada"
-                      ? "text-warning font-semibold"
+                      ? "text-warning-soft-foreground font-semibold"
                       : "text-foreground"
                   }`}
                   data-testid="coach-cuestionario-molestias"
@@ -1616,8 +1719,8 @@ export function StudentDetail({
               </div>
               {cuestionario.respuestas_extra &&
                 typeof cuestionario.respuestas_extra === "object" && (
-                  <div className="rounded-lg border border-border/80 bg-secondary/30 p-2.5 sm:col-span-2 lg:col-span-3">
-                    <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <div className="s-bloque">
+                    <span className="s-t-label block">
                       Comentarios Extra
                     </span>
                     <p className="mt-1 text-xs font-medium text-foreground" data-testid="coach-cuestionario-comentarios">
@@ -1627,7 +1730,7 @@ export function StudentDetail({
                 )}
             </div>
           ) : (
-            <div className="rounded-lg border border-dashed border-border/80 p-4 text-center" data-testid="coach-cuestionario-empty">
+            <div className="border border-dashed border-border p-4 text-center" data-testid="coach-cuestionario-empty">
               <p className="text-xs text-muted-foreground">
                 El alumno puede acceder a su rutina normalmente sin necesidad de completar este cuestionario.
               </p>
@@ -1641,35 +1744,27 @@ export function StudentDetail({
     <Card data-testid="chat-responsable-panel">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
               <span>Atención y Chat GOZS (Equipo)</span>
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                Canal Institucional
-              </span>
+              <Badge variant="neutral">Canal Institucional</Badge>
             </CardTitle>
             <div className="flex items-center gap-2">
               {chatActivePainAlert && (
-                <span
-                  className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-bold text-destructive inline-flex items-center gap-1"
-                  data-testid="student-pain-alert-badge"
-                >
-                  <TriangleAlert className="h-3 w-3 inline text-destructive" aria-hidden="true" />
+                <Badge variant="destructive" data-testid="student-pain-alert-badge">
+                  <AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />
                   Molestia: {chatActivePainAlert.zona || "Articular"}
-                </span>
+                </Badge>
               )}
-              <span
-                className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground uppercase"
-                data-testid="student-chat-estado"
-              >
+              <Badge variant="secondary" data-testid="student-chat-estado">
                 {chatConv.estado || "ABIERTA"}
-              </span>
+              </Badge>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-lg border border-border bg-secondary/30 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="s-mosaico s-mosaico--3">
+            <div className="s-bloque">
+              <p className="s-t-label">
                 Profesor Responsable
               </p>
               <p
@@ -1680,21 +1775,23 @@ export function StudentDetail({
               </p>
               <p className="text-xs text-muted-foreground mt-0.5" data-testid="student-vinculo-rls">
                 {alumnoConApoyo.profesor_apoyo_id
-                  ? "Vínculo en perfiles (profesor_asignado_id y entrenador de apoyo)"
-                  : "Vínculo en perfiles (profesor_asignado_id)"}
+                  ? "Responsable y entrenador de apoyo asignados"
+                  : "Responsable asignado"}
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-secondary/30 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="s-bloque">
+              <p className="s-t-label">
                 Mensajes en Hilo
               </p>
               <p className="mt-1 text-sm font-bold text-foreground">
-                {chatConv.mensajes.length} mensajes
+                {chatConv.unreadCount > 0
+                  ? `${chatConv.unreadCount} sin leer`
+                  : "Al día"}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {chatConv.unreadCount > 0 ? (
-                  <span className="text-warning font-bold">
+                  <span className="text-warning-soft-foreground font-bold">
                     {chatConv.unreadCount} no leídos por el staff
                   </span>
                 ) : (
@@ -1703,19 +1800,19 @@ export function StudentDetail({
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-secondary/30 p-3 flex flex-col justify-between">
+            <div className="s-bloque flex flex-col justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <p className="s-t-label">
                   Acceso a Chat
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Interactuar en tiempo real con {alumno.nombre_completo}
                 </p>
               </div>
-              <Button
+              <StudioButton
                 variant="outline"
                 size="sm"
-                className="mt-2 min-h-12 sm:min-h-9 w-full text-xs font-semibold"
+                className="mt-2 w-full"
                 onClick={() => {
                   onOpenChat?.();
                   useCoachStudioStore.getState().setChatOpen(true);
@@ -1723,33 +1820,31 @@ export function StudentDetail({
                 data-testid="open-student-chat-btn"
               >
                 Abrir Chat en Vivo
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
           {/* Formulario de Reasignación / Transferencia de Responsable */}
           <div
-            className="rounded-lg border border-border/80 bg-card p-3.5 space-y-3"
+            className="rounded-lg border border-border bg-card p-3.5 space-y-3"
             data-testid="transferir-responsable-section"
           >
             <div className="flex items-center justify-between">
               <div>
                 <h4 className="text-xs font-bold text-foreground">
-                  Transferir responsable de conversación (RPC)
+                  Transferir responsable de conversación
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  Reasigna el caso a otro profesor del staff y audita el cambio en auditoria_cambios.
+                  Reasigna el caso a otro profesor del staff y deja registrado el cambio en el historial.
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="text-xs font-semibold text-muted-foreground">
-                Nuevo Responsable
-                <select
+            <div className="s-form s-form--2">
+              <Field label="Nuevo Responsable">
+                <Select
                   value={transferTargetCoachId}
                   onChange={(e) => setTransferTargetCoachId(e.target.value)}
-                  className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-background px-2.5 text-base sm:text-xs font-medium text-foreground"
                   data-testid="student-transfer-target-select"
                 >
                   {availableTransferCoaches.length === 0 ? (
@@ -1761,48 +1856,45 @@ export function StudentDetail({
                       </option>
                     ))
                   )}
-                </select>
-              </label>
+                </Select>
+              </Field>
 
-              <label className="text-xs font-semibold text-muted-foreground">
-                Motivo de la transferencia
-                <input
+              <Field label="Motivo de la transferencia">
+                <Input
                   type="text"
                   value={transferMotivo}
                   onChange={(e) => setTransferMotivo(e.target.value)}
                   placeholder="Ej.: Reasignación por rotación de pretemporada"
-                  className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-background px-2.5 text-base sm:text-xs font-medium text-foreground"
                   data-testid="student-transfer-motivo-input"
                 />
-              </label>
+              </Field>
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <Button
+              <StudioButton
                 variant="default"
-                size="default"
-                className="min-h-12 sm:min-h-11 px-5 text-xs font-semibold"
+                
                 onClick={handleTransferirConversacion}
                 disabled={isTransferring}
                 data-testid="student-transfer-confirm-btn"
               >
                 {isTransferring ? "Transfiriendo…" : "Transferir Responsable"}
-              </Button>
+              </StudioButton>
 
               {transferSuccess && (
                 <span
-                  className="text-xs font-semibold text-success inline-flex items-center gap-1"
+                  className="text-xs font-semibold text-success-soft-foreground inline-flex items-center gap-1"
                   data-testid="student-transfer-success"
                 >
-                  <Check className="h-3 w-3 inline" aria-hidden="true" /> {transferSuccess}
+                  <Check className="s-ic s-ic-16" aria-hidden="true" /> {transferSuccess}
                 </span>
               )}
               {transferError && (
                 <span
-                  className="text-xs font-semibold text-destructive inline-flex items-center gap-1"
+                  className="text-xs font-semibold s-c-error inline-flex items-center gap-1"
                   data-testid="student-transfer-error"
                 >
-                  <X className="h-3 w-3 inline" aria-hidden="true" /> {transferError}
+                  <X className="s-ic s-ic-16" aria-hidden="true" /> {transferError}
                 </span>
               )}
             </div>
@@ -1813,52 +1905,20 @@ export function StudentDetail({
 
   const routineTabsNode = (
     <div className="space-y-4">
-      <div
-        role="tablist"
+      <StudioTabs
+        value={activeTab}
+        onChange={(value) => onTabChange(value as CoachStudioTab)}
         aria-label="Pestañas de la Ficha del Alumno"
-        className="flex w-full rounded-lg border border-border bg-card p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "rutina_actual"}
-          onClick={() => onTabChange("rutina_actual")}
-          className={`flex-1 rounded-md py-2.5 text-center text-xs font-semibold transition-all min-h-11 ${
-            activeTab === "rutina_actual"
-              ? "bg-secondary text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Rutina Actual
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "historial_rutinas"}
-          onClick={() => onTabChange("historial_rutinas")}
-          className={`flex-1 rounded-md py-2.5 text-center text-xs font-semibold transition-all min-h-11 ${
-            activeTab === "historial_rutinas"
-              ? "bg-secondary text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Historial de Rutinas ({historialPlanes.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "registros_sesiones"}
-          onClick={() => onTabChange("registros_sesiones")}
-          className={`flex-1 rounded-md py-2.5 text-center text-xs font-semibold transition-all min-h-11 ${
-            activeTab === "registros_sesiones"
-              ? "bg-secondary text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-          data-testid="tab-registros-sesiones"
-        >
-          Registros ({effectiveHistorialCargas.length})
-        </button>
-      </div>
+        options={[
+          { value: "rutina_actual", label: "Rutina Actual" },
+          { value: "historial_rutinas", label: `Historial de Rutinas (${historialPlanes.length})` },
+          {
+            value: "registros_sesiones",
+            label: `Registros (${effectiveHistorialCargas.length})`,
+            testId: "tab-registros-sesiones",
+          },
+        ]}
+      />
 
       {/* TAB 1: Rutina Actual */}
       {activeTab === "rutina_actual" && (
@@ -1868,7 +1928,7 @@ export function StudentDetail({
               <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <CardTitle className="text-lg">
+                    <CardTitle>
                       {rutinaActiva.nombre}
                     </CardTitle>
                     {getPlanBadge(rutinaActiva.estado, rutinaActiva.fecha_fin)}
@@ -1887,20 +1947,20 @@ export function StudentDetail({
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button
+                  <StudioButton
                     variant="outline"
                     size="sm"
                     onClick={onOpenHistoricalLoads}
-                    className="min-h-11 text-xs font-medium"
+                    
                   >
                     Ver Cargas &amp; RPE
-                  </Button>
+                  </StudioButton>
                 </div>
               </CardHeader>
 
               <CardContent className="space-y-4">
                 {rutinaActiva.comentarios && (
-                  <div className="rounded-md border border-border/60 bg-secondary/30 p-3 text-xs text-muted-foreground">
+                  <div className="rounded-md border border-border bg-muted p-3 text-xs text-muted-foreground">
                     <span className="font-semibold text-foreground">
                       Notas del Entrenador:{" "}
                     </span>
@@ -1910,7 +1970,7 @@ export function StudentDetail({
 
                 {/* Días y ejercicios */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <h4 className="s-t-label">
                     Estructura del Plan ({currentPlanDias.length} Días)
                   </h4>
 
@@ -1927,13 +1987,13 @@ export function StudentDetail({
                       return (
                         <div
                           key={dia.id}
-                          className="rounded-lg border border-border bg-background/50 p-4"
+                          className="rounded-lg border border-border bg-muted p-4"
                         >
                           <h5 className="text-sm font-semibold text-foreground">
                             {dia.nombre}
                           </h5>
 
-                          <div className="mt-3 divide-y divide-border/40">
+                          <div className="mt-3 divide-y divide-border">
                             {ejerciciosDelDia.map((item) => {
                               const ejercicioInfo = ejerciciosCatalogo.find(
                                 (e) => e.id === item.ejercicio_id,
@@ -1987,7 +2047,7 @@ export function StudentDetail({
                                       {item.series} × {item.repeticiones}
                                     </span>
                                     {item.rpe_objetivo && (
-                                      <span className="text-primary font-bold">
+                                      <span className="s-t-strong">
                                         RPE {item.rpe_objetivo}
                                       </span>
                                     )}
@@ -2013,15 +2073,14 @@ export function StudentDetail({
                   El alumno no tiene una rutina activa actualmente.
                 </p>
                 <div className="mt-4">
-                  <Button
+                  <StudioButton
                     variant="default"
-                    size="default"
                     onClick={handleClonar}
                     disabled={isCloning}
-                    className="min-h-11 text-xs font-semibold"
+                    
                   >
                     Clonar última rutina ahora
-                  </Button>
+                  </StudioButton>
                 </div>
               </CardContent>
             </Card>
@@ -2039,34 +2098,33 @@ export function StudentDetail({
                 Acciones rápidas de planificación
               </h3>
               <p className="text-xs text-muted-foreground">
-                Se guarda en Supabase.
+                Se guarda en el plan del alumno.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button
+              <StudioButton
                 variant="default"
-                size="default"
                 onClick={handleClonar}
                 disabled={isCloning}
-                className="min-h-11 flex-1 sm:flex-none text-xs font-semibold"
+                className="flex-1 sm:flex-none"
                 aria-label="Clonar última rutina"
               >
-                {isCloning ? "Clonando..." : "[Clonar última rutina]"}
-              </Button>
+                {isCloning ? "Clonando..." : "Clonar última rutina"}
+              </StudioButton>
             </div>
           </div>
 
           {errorAccion && (
-            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs font-medium text-destructive" data-testid="error-accion-coach">
+            <p role="alert" className="rounded-md border border-danger-soft-border bg-danger-soft p-2.5 text-xs font-medium s-c-error" data-testid="error-accion-coach">
               {errorAccion}
             </p>
           )}
 
           {/* Registro Histórico de Sustituciones Trazables */}
           <div className="space-y-3" data-testid="routine-substitutions-history-section">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-2">
               <div className="flex items-center gap-2">
-                <ArrowRightLeft className="h-4 w-4 text-primary" aria-hidden="true" />
+                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-foreground">
                   Registro de Sustituciones Trazables
                 </h3>
@@ -2110,18 +2168,18 @@ export function StudentDetail({
                   return (
                     <Card
                       key={sust.id}
-                      className="border-border/80 bg-secondary/15 hover:border-primary/40 transition-colors"
+                      className="border-border bg-muted hover:border-primary transition-colors"
                       data-testid={`substitution-record-${sust.id}`}
                     >
                       <CardContent className="p-3.5 sm:p-4 text-xs space-y-2">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div className="flex items-center gap-2 flex-wrap font-bold">
                             <span className="line-through text-muted-foreground">{ejOrigen}</span>
-                            <span className="text-primary font-black">→</span>
-                            <span className="text-sm font-black text-success">
+                            <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
+                            <span className="text-sm font-bold text-success-soft-foreground">
                               {ejSustituto}
                             </span>
-                            <Badge className="bg-primary/20 text-primary border border-primary/30 text-xs">
+                            <Badge variant="outline">
                               Toda la Rutina Vigente
                             </Badge>
                           </div>
@@ -2130,7 +2188,7 @@ export function StudentDetail({
                           </span>
                         </div>
 
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs pt-1 border-t border-border/40">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs pt-1 border-t border-border">
                           <div className="text-muted-foreground">
                             <strong className="text-foreground">Motivo:</strong>{" "}
                             {sust.motivo || "Sustitución biomecánica por molestia"}
@@ -2171,13 +2229,13 @@ export function StudentDetail({
                 return (
                   <Card
                     key={plan.id}
-                    className="transition-colors hover:border-primary/40"
+                    className="transition-colors hover:border-primary"
                   >
                     <CardContent className="p-4 sm:p-5">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-base font-bold text-foreground">
+                            <h4 className="s-t-bs">
                               {plan.nombre}
                             </h4>
                             {getPlanBadge(plan.estado, plan.fecha_fin)}
@@ -2194,12 +2252,12 @@ export function StudentDetail({
                         </div>
 
                         <div className="text-xs font-mono text-muted-foreground">
-                          ID: {plan.id.slice(0, 8)}...
+                          Plan #{plan.id.slice(0, 8)}
                         </div>
                       </div>
 
                       {plan.comentarios && (
-                        <p className="mt-3 text-xs text-muted-foreground rounded bg-secondary/40 p-2.5">
+                        <p className="mt-3 text-xs text-muted-foreground rounded bg-muted p-2.5">
                           {plan.comentarios}
                         </p>
                       )}
@@ -2216,7 +2274,7 @@ export function StudentDetail({
         <div className="space-y-4" data-testid="panel-registros-sesiones">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+              <h3 className="s-t-label text-sm">
                 Registros de Entrenamiento & Cargas
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -2224,59 +2282,34 @@ export function StudentDetail({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Button
+              <StudioButton
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={onOpenHistoricalLoads}
-                className="text-xs gap-1.5"
+                className="gap-1.5"
               >
-                <TrendingUp className="h-4 w-4 text-primary" />
+                <TrendingUp className="s-ic s-ic-16" />
                 <span>Ver Gráficos 1RM</span>
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
           {/* Filtro de Rutina para explorar sesiones de la rutina actual o pasadas */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+            <span className="s-t-label">
               Filtro de Rutina:
             </span>
-            <div className="flex items-center gap-1 bg-secondary/40 p-1 rounded-lg border border-border/60 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setFiltroRutinaRegistros("TODAS")}
-                className={`px-2.5 py-1 rounded transition-colors ${
-                  filtroRutinaRegistros === "TODAS"
-                    ? "bg-primary text-primary-foreground font-bold shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Todas ({effectiveHistorialCargas.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setFiltroRutinaRegistros("ACTUAL")}
-                className={`px-2.5 py-1 rounded transition-colors ${
-                  filtroRutinaRegistros === "ACTUAL"
-                    ? "bg-primary text-primary-foreground font-bold shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Rutina Activa
-              </button>
-              <button
-                type="button"
-                onClick={() => setFiltroRutinaRegistros("PASADAS")}
-                className={`px-2.5 py-1 rounded transition-colors ${
-                  filtroRutinaRegistros === "PASADAS"
-                    ? "bg-primary text-primary-foreground font-bold shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Rutinas Pasadas
-              </button>
-            </div>
+            <StudioTabs
+              value={filtroRutinaRegistros}
+              onChange={(value) => setFiltroRutinaRegistros(value)}
+              aria-label="Filtro de rutina"
+              options={[
+                { value: "TODAS", label: `Todas (${effectiveHistorialCargas.length})` },
+                { value: "ACTUAL", label: "Rutina Activa" },
+                { value: "PASADAS", label: "Rutinas Pasadas" },
+              ]}
+            />
           </div>
 
           {(() => {
@@ -2311,7 +2344,7 @@ export function StudentDetail({
                   });
                   return (
                     <Card key={entry.sesion.id || `ses-${idx}`} className="border-border">
-                      <CardHeader className="py-3 px-4 border-b border-border/50 bg-muted/20">
+                      <CardHeader className="py-3 px-4 border-b border-border bg-muted">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-sm text-foreground capitalize">{fechaStr}</span>
@@ -2336,7 +2369,7 @@ export function StudentDetail({
                           {entry.series.map((s, sIdx) => (
                             <div
                               key={s.id || `ser-${sIdx}`}
-                              className="flex items-center justify-between rounded-md bg-secondary/30 px-3 py-2 text-xs"
+                              className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-xs"
                             >
                               <span className="font-medium text-foreground truncate max-w-[160px]" title={s.ejercicioNombre}>
                                 {s.ejercicioNombre}
@@ -2368,18 +2401,18 @@ export function StudentDetail({
 
   const suscripcionNode = (
     /* Resumen Comercial y Estado de Pago (GOZS-247) */
-    <Card data-testid="ficha-suscripcion-resumen" className="border-primary/25 bg-card shadow-sm">
+    <Card data-testid="ficha-suscripcion-resumen" className="border-primary bg-card ">
         <CardContent className="p-4 sm:p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 flex-1">
+          <div className="s-cuota">
+            <div className="s-cuota__datos">
               {/* 1. Actividad y frecuencia */}
-              <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque.5 space-y-1">
+                <p className="s-t-label">
                   Actividad y Frecuencia
                 </p>
                 <div className="flex items-center gap-2">
                   <span
-                    className="text-sm font-black text-foreground"
+                    className="text-sm font-bold text-foreground"
                     data-testid="ficha-actividad-frecuencia"
                   >
                     {actividadFrecuencia.etiqueta}
@@ -2391,13 +2424,13 @@ export function StudentDetail({
               </div>
 
               {/* 2. Estado de pago (si pagó o no) */}
-              <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque.5 space-y-1">
+                <p className="s-t-label">
                   Estado de Pago
                 </p>
                 <div className="flex items-center gap-2">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-black border ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold border ${
                       estadoPagoInfo.pago
                         ? "bg-success-soft text-success-soft-foreground border-success-soft-border"
                         : estadoPagoInfo.estado === "VENCIDO"
@@ -2428,13 +2461,13 @@ export function StudentDetail({
               </div>
 
               {/* 3. Monto de la suscripción */}
-              <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="s-bloque.5 space-y-1">
+                <p className="s-t-label">
                   Monto de la Suscripción
                 </p>
                 <div className="flex items-baseline gap-1.5">
                   <span
-                    className="text-lg font-black text-foreground tabular-nums"
+                    className="s-t-metric-sm"
                     data-testid="ficha-monto-sub"
                   >
                     {montoSuscripcion.formateado}
@@ -2448,17 +2481,17 @@ export function StudentDetail({
             </div>
 
             {/* 4. Botón para registrar el pago */}
-            <div className="flex items-center justify-end pt-1 lg:pt-0">
-              <Button
+            <div className="s-cuota__accion">
+              <StudioButton
                 variant={estadoPagoInfo.pago ? "outline" : "default"}
-                size="default"
                 onClick={handleAbrirDialogoPago}
-                className="min-h-12 sm:min-h-11 w-full gap-2 text-xs font-bold sm:w-auto px-5 shadow-sm"
+                className="gap-2"
                 data-testid="btn-registrar-pago"
                 aria-label={`Registrar pago para ${alumno.nombre_completo}`}
               >
-                <span>💳 Registrar pago</span>
-              </Button>
+                <CreditCard className="s-ic s-ic-16" aria-hidden="true" />
+                Registrar pago
+              </StudioButton>
             </div>
           </div>
 
@@ -2467,7 +2500,7 @@ export function StudentDetail({
               className="mt-3 rounded-lg border border-success-soft-border bg-success-soft p-2.5 text-xs text-success-soft-foreground font-medium"
               data-testid="aviso-pago-exitoso"
             >
-              ✓ {avisoPago}
+              <Check className="s-ic s-ic-16" aria-hidden="true" /> {avisoPago}
             </div>
           )}
         </CardContent>
@@ -2499,7 +2532,7 @@ export function StudentDetail({
               </p>
               {errorNivelVista && (
                 <p
-                  className="mt-1 text-xs font-semibold text-destructive"
+                  className="mt-1 text-xs font-semibold s-c-error"
                   data-testid="coach-nivel-vista-error"
                 >
                   {errorNivelVista}
@@ -2508,29 +2541,31 @@ export function StudentDetail({
             </div>
 
             <div
-              className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary/30 p-1"
+              role="group"
+              aria-label="Vista recomendada"
+              className="flex items-center gap-2"
               data-testid="coach-nivel-vista-switcher"
             >
-              <Button
-                variant={nivelVista === "SIMPLE" ? "default" : "ghost"}
+              <StudioButton
+                variant={nivelVista === "SIMPLE" ? "default" : "outline"}
                 size="sm"
+                aria-pressed={nivelVista === "SIMPLE"}
                 onClick={() => handleToggleNivelVista("SIMPLE")}
                 disabled={isUpdatingNivel}
-                className="min-h-12 text-xs font-bold sm:min-h-9"
                 data-testid="coach-toggle-vista-simple"
               >
                 Vista Simple (Minimalista)
-              </Button>
-              <Button
-                variant={nivelVista === "TECNICA" ? "default" : "ghost"}
+              </StudioButton>
+              <StudioButton
+                variant={nivelVista === "TECNICA" ? "default" : "outline"}
                 size="sm"
+                aria-pressed={nivelVista === "TECNICA"}
                 onClick={() => handleToggleNivelVista("TECNICA")}
                 disabled={isUpdatingNivel}
-                className="min-h-12 text-xs font-bold sm:min-h-9"
                 data-testid="coach-toggle-vista-tecnica"
               >
                 Vista Técnica Avanzada
-              </Button>
+              </StudioButton>
             </div>
           </div>
         </CardContent>
@@ -2541,30 +2576,30 @@ export function StudentDetail({
     /* Estado Comercial y Contratación (ADR-001: entidades/estados separados) */
     <Card data-testid="contratacion-panel">
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-bold">
+          <CardTitle>
             Estado Comercial y Contratación
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5 p-4 pt-0 sm:p-6 sm:pt-0">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-lg border border-border bg-secondary/30 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="s-mosaico s-mosaico--4">
+            <div className="s-bloque">
+              <p className="s-t-label">
                 Estado de Cuenta
               </p>
               <div className="mt-1.5" data-testid="estado-cuenta">
                 {getCuentaBadge(estadoCuenta)}
               </div>
             </div>
-            <div className="rounded-lg border border-border bg-secondary/30 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="s-bloque">
+              <p className="s-t-label">
                 Estado de Contratación
               </p>
               <div className="mt-1.5" data-testid="estado-contratacion">
                 {getContratacionBadge(contratacion.estado)}
               </div>
             </div>
-            <div className="rounded-lg border border-border bg-secondary/30 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="s-bloque">
+              <p className="s-t-label">
                 Vencimiento
               </p>
               <p
@@ -2577,8 +2612,8 @@ export function StudentDetail({
                 Día {contratacion.dia_vencimiento} anclado
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-secondary/30 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="s-bloque">
+              <p className="s-t-label">
                 Estado de Rutina
               </p>
               <div className="mt-1.5" data-testid="estado-rutina">
@@ -2597,7 +2632,7 @@ export function StudentDetail({
               <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
                 Planes de Membresía & Multiactividad
                 {todasContratacionesAlumno.length > 1 && (
-                  <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-xs font-bold">
+                  <Badge variant="outline">
                     Multiactividad ({todasContratacionesAlumno.length} planes)
                   </Badge>
                 )}
@@ -2607,16 +2642,17 @@ export function StudentDetail({
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              <Button
+              <StudioButton
                 size="sm"
                 variant="outline"
                 onClick={() => setModalAsignarPlanAbierto(true)}
                 data-testid="btn-asignar-nuevo-plan"
-                className="min-h-12 sm:min-h-0 sm:h-8 text-xs font-semibold"
+                
               >
-                + Asignar / Cambiar Plan
-              </Button>
-              <Button
+                <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                Asignar / Cambiar Plan
+              </StudioButton>
+              <StudioButton
                 size="sm"
                 variant="outline"
                 onClick={() => setModalAsignarPlanAbierto(true)}
@@ -2626,7 +2662,7 @@ export function StudentDetail({
                 tabIndex={-1}
               >
                 Asignar
-              </Button>
+              </StudioButton>
             </div>
           </div>
 
@@ -2634,7 +2670,7 @@ export function StudentDetail({
           <div className="space-y-3" data-testid="membresia-clases-panel">
             {todasContratacionesAlumno.length === 0 && !cobroItem ? (
               <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-secondary/20 p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-muted p-4"
                 data-testid="sin-plan-asignado-panel"
               >
                 <div>
@@ -2643,15 +2679,15 @@ export function StudentDetail({
                     Asigná un plan o actividad para registrar la suscripción y el cobro en Studio.
                   </p>
                 </div>
-                <Button
+                <StudioButton
                   size="sm"
                   variant="default"
                   onClick={() => setModalAsignarPlanAbierto(true)}
                   data-testid="btn-asignar-plan-sin-plan"
-                  className="min-h-12 sm:min-h-0 text-xs font-semibold"
+                  
                 >
                   Asignar plan
-                </Button>
+                </StudioButton>
               </div>
             ) : null}
             {todasContratacionesAlumno.map((c, idx) => {
@@ -2675,12 +2711,12 @@ export function StudentDetail({
               return (
                 <div
                   key={c.id || idx}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/70 bg-secondary/20 p-3"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 s-bloque"
                   data-testid="item-plan-desglose"
                 >
-                  <div className="rounded-lg border border-border bg-secondary/30 p-3">
+                  <div className="s-bloque">
                     <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <p className="s-t-label">
                         Plan {todasContratacionesAlumno.length > 1 ? `#${idx + 1}` : "de Membresía"}
                       </p>
                       {esGratis ? (
@@ -2712,14 +2748,14 @@ export function StudentDetail({
                         : "Pase libre sin límite semanal"}
                     </p>
                     {plan?.notas && (
-                      <p className="mt-1 text-xs text-muted-foreground italic" data-testid="plan-membresia-notas">
-                        📝 {plan.notas}
+                      <p className="mt-1 s-t-sec" data-testid="plan-membresia-notas">
+                        <FileText className="s-ic s-ic-16" aria-hidden="true" /> {plan.notas}
                       </p>
                     )}
                   </div>
 
-                  <div className="rounded-lg border border-border bg-secondary/30 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <div className="s-bloque">
+                    <p className="s-t-label">
                       Actividad de la Contratación
                     </p>
                     <p className="mt-1 text-sm font-bold text-foreground" data-testid="actividad-contratacion">
@@ -2744,7 +2780,7 @@ export function StudentDetail({
             })}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="s-form s-form--2">
             {/* Renovación manual (Transferencia / Efectivo) */}
             <div
               className="space-y-3 rounded-lg border border-border p-3.5"
@@ -2762,38 +2798,31 @@ export function StudentDetail({
                   (día {contratacion.dia_vencimiento}).
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <label className="flex-1 min-w-[8rem] text-xs font-semibold text-muted-foreground">
-                  Medio de pago
-                  <select
+              <div className="s-form s-form--2">
+                <Field label="Medio de pago">
+                  <Select
                     value={renovMedio}
-                    onChange={(e) =>
-                      setRenovMedio(e.target.value as MedioPago)
-                    }
-                    className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-base sm:text-xs font-medium text-foreground"
+                    onChange={(e) => setRenovMedio(e.target.value as MedioPago)}
                     data-testid="renovacion-medio"
                   >
                     <option value="TRANSFERENCIA">Transferencia</option>
                     <option value="EFECTIVO">Efectivo</option>
-                  </select>
-                </label>
-                <label className="flex-1 min-w-[8rem] text-xs font-semibold text-muted-foreground">
-                  Monto
-                  <input
+                  </Select>
+                </Field>
+                <Field label="Monto">
+                  <Input
                     type="number"
                     inputMode="decimal"
                     min={0}
                     value={renovMonto}
                     onChange={(e) => setRenovMonto(e.target.value)}
                     placeholder="0"
-                    className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-base sm:text-xs font-medium text-foreground"
                     data-testid="renovacion-monto"
                   />
-                </label>
+                </Field>
               </div>
-              <Button
-                size="default"
-                className="min-h-12 sm:min-h-11 w-full text-xs font-semibold"
+              <StudioButton
+                className="w-full"
                 onClick={handleRegistrarRenovacion}
                 disabled={isRenovando || !onRegistrarRenovacion}
                 data-testid="renovacion-confirmar"
@@ -2801,7 +2830,7 @@ export function StudentDetail({
                 {isRenovando
                   ? "Confirmando…"
                   : "Confirmar renovación y pago"}
-              </Button>
+              </StudioButton>
             </div>
 
             {/* Extensión excepcional (motivo obligatorio) */}
@@ -2817,32 +2846,26 @@ export function StudentDetail({
                   Fuera de ciclo. Requiere motivo obligatorio para auditoría.
                 </p>
               </div>
-              <label className="block text-xs font-semibold text-muted-foreground">
-                Nueva fecha de vencimiento
-                <input
+              <Field label="Nueva fecha de vencimiento">
+                <Input
                   type="date"
                   value={extFecha}
                   onChange={(e) => setExtFecha(e.target.value)}
-                  className="mt-1 min-h-12 sm:min-h-11 w-full rounded-md border border-border bg-card px-2.5 text-base sm:text-xs font-medium text-foreground"
                   data-testid="extension-fecha"
                 />
-              </label>
-              <label className="block text-xs font-semibold text-muted-foreground">
-                Motivo (obligatorio)
-                <textarea
+              </Field>
+              <Field label="Motivo (obligatorio)" required>
+                <Textarea
                   value={extMotivo}
                   onChange={(e) => setExtMotivo(e.target.value)}
                   rows={2}
                   placeholder="Ej.: compensación por lesión / viaje coordinado con el equipo."
-                  className="mt-1 w-full rounded-md border border-border bg-card px-2.5 py-2 text-base sm:text-xs font-medium text-foreground"
                   data-testid="extension-motivo"
-                  required
                 />
-              </label>
-              <Button
+              </Field>
+              <StudioButton
                 variant="outline"
-                size="default"
-                className="min-h-12 sm:min-h-11 w-full text-xs font-semibold"
+                className="w-full"
                 onClick={handleExtenderExcepcional}
                 disabled={
                   isExtendiendoExc ||
@@ -2855,9 +2878,9 @@ export function StudentDetail({
                 {isExtendiendoExc
                   ? "Aplicando…"
                   : "Aplicar extensión excepcional"}
-              </Button>
+              </StudioButton>
               {errorAccion && (
-                <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs font-medium text-destructive" data-testid="error-accion-coach">
+                <p role="alert" className="rounded-md border border-danger-soft-border bg-danger-soft p-2.5 text-xs font-medium s-c-error" data-testid="error-accion-coach">
                   {errorAccion}
                 </p>
               )}
@@ -3054,15 +3077,17 @@ export function StudentDetail({
             onDrop={handleDrop("salud_anamnesis")}
             cuestionarioNode={cuestionarioNode}
             painAlertsNode={<StudentPainAlerts alumnoId={alumno.id} onQuickSwap={onQuickSwap} />}
-            evaDolorActual={
-              chatActivePainAlert
-                ? (/agudo/i.test(chatActivePainAlert.detalle) ? 8 : 5)
-                : 0
+            dolorActivo={dolorLocal}
+            evaDolorActual={dolorLocal?.eva ?? 0}
+            zonaDolorActual={dolorLocal?.zona_articular || "Ninguna"}
+            reporteId={dolorLocal?.id}
+            ejercicioNombre={dolorLocal?.ejercicio_nombre ?? undefined}
+            fechaReporte={dolorLocal?.fecha_reporte ?? undefined}
+            onEstadoChange={
+              dolorLocal
+                ? (nuevoEstado) => handleDolorEstadoChange(dolorLocal.id, nuevoEstado)
+                : undefined
             }
-            zonaDolorActual={chatActivePainAlert?.zona || "Ninguna"}
-            reporteId={chatActivePainAlert?.id}
-            ejercicioNombre={chatActivePainAlert?.ejercicioNombre}
-            fechaReporte={chatActivePainAlert?.fecha}
             onQuickSwap={
               onQuickSwap && chatActivePainAlert
                 ? () => onQuickSwap(chatActivePainAlert)
@@ -3192,40 +3217,48 @@ export function StudentDetail({
   return (
     <div className="space-y-4">
       {/* 1. Cabecera de la ficha (objetivo Ficha.html): avatar 48 px, nombre, estado en badges con texto
-             y tres acciones (Personalizar · Asignar rutina · Enviar mensaje) + menú ⋯ con lo secundario */}
+             y tres acciones (Personalizar · Asignar rutina · Enviar mensaje) + menú «Más» con lo secundario */}
       <div
         data-testid="student-detail-header"
         className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5"
+        {...bloqueCascada("cabecera", 0)}
       >
         <div className="flex min-w-0 items-center gap-4">
           {/* En móvil no hay breadcrumb en la topbar: el regreso vive acá */}
-          <Button
+          <StudioButton
             variant="outline"
             size="sm"
             onClick={onBack}
-            className="h-9 gap-1.5 text-xs font-medium md:hidden"
+            className="gap-1.5 md:hidden"
           >
-            <span>← Volver</span>
-          </Button>
+            <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
+            <span>Volver</span>
+          </StudioButton>
 
-          <Avatar className="h-12 w-12 shrink-0" data-testid="student-avatar">
-            <AvatarFallback
-              className="bg-muted text-foreground font-semibold text-sm"
-              aria-label={alumno.nombre_completo}
-            >
-              {alumno.nombre_completo
-                .split(" ")
-                .map((p) => p[0])
-                .slice(0, 2)
-                .join("")}
-            </AvatarFallback>
-          </Avatar>
+          {/* GOZS-1297: mismo `name` que el avatar de la fila del directorio (coach-studio-view.tsx): viaja al abrir. */}
+          <ViewTransition name={`alumno-avatar-${alumno.id}`} share="s-vt-compartido" default="none">
+            <Avatar className="h-12 w-12 shrink-0" data-testid="student-avatar">
+              <AvatarFallback
+                className="bg-muted text-foreground font-semibold text-sm"
+                aria-label={alumno.nombre_completo}
+              >
+                {alumno.nombre_completo
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")}
+              </AvatarFallback>
+            </Avatar>
+          </ViewTransition>
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="m-0 text-[22px] font-semibold tracking-[-0.02em] text-foreground">
-                {alumno.nombre_completo}
-              </h2>
+              {/* GOZS-1375: mismo `name` que el nombre de la fila del directorio: viaja al abrir. */}
+              <ViewTransition name={`alumno-nombre-${alumno.id}`} share="s-vt-compartido" default="none">
+                <h1 className="s-t-d m-0">
+                  {alumno.nombre_completo}
+                </h1>
+              </ViewTransition>
               <ActivityLabels labels={labelsActividad} />
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
@@ -3254,7 +3287,7 @@ export function StudentDetail({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Personalizar layout (Modo Canvas) como botón de ícono (D3) */}
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             size="icon"
@@ -3270,23 +3303,23 @@ export function StudentDetail({
             aria-label="Personalizar el orden de las islas"
             title="Personalizar"
           >
-            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-          </Button>
+            <LayoutGrid className="s-ic s-ic-16" aria-hidden="true" />
+          </StudioButton>
 
-          <Button
+          <StudioButton
             type="button"
             variant="outline"
             size="sm"
             onClick={handleAsignarRutina}
-            className="h-9 px-3.5 text-sm font-medium"
+            
             data-testid="btn-asignar-rutina"
             aria-label={`Asignar rutina a ${alumno.nombre_completo}`}
           >
             Asignar rutina
-          </Button>
+          </StudioButton>
 
           {/* Acción primaria única de la vista */}
-          <Button
+          <StudioButton
             type="button"
             variant="default"
             size="sm"
@@ -3294,86 +3327,87 @@ export function StudentDetail({
               onOpenChat?.();
               openChatForAlumno(alumno.id);
             }}
-            className="h-9 gap-2 px-3.5 text-sm font-medium"
+            className="gap-2"
             data-testid="enviar-mensaje-btn"
             aria-label={`Enviar mensaje a ${alumno.nombre_completo}`}
           >
-            <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            <MessageSquare className="s-ic s-ic-16" aria-hidden="true" />
             Enviar mensaje
-          </Button>
+          </StudioButton>
 
-          {/* Acciones complementarias ⋯ */}
-          <DropdownMenu
+          {/* Acciones complementarias (menú Más) */}
+          <StudioMenu
             open={headerMenuOpen}
             onOpenChange={onHeaderMenuOpenChange}
           >
-            <DropdownMenuTrigger
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-transparent text-foreground hover:bg-muted cursor-pointer"
+            <StudioMenuTrigger
+              forma="icono"
+              claseClasica="inline-flex h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 items-center justify-center rounded-lg border border-[color:var(--s-line-control,hsl(var(--border)))] bg-transparent text-foreground hover:bg-muted cursor-pointer"
               aria-label={`Más acciones para ${alumno.nombre_completo}`}
               data-testid="student-header-menu-trigger"
             >
-              <span aria-hidden="true" className="leading-none text-base">⋯</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem
-                onClick={handleEditarPerfil}
+              <MoreHorizontal className="s-ic s-ic-20" aria-hidden="true" />
+            </StudioMenuTrigger>
+            <StudioMenuContent align="end" className="w-56">
+              <StudioMenuItem
+                onSelect={handleEditarPerfil}
                 data-testid="student-menu-editar-perfil"
                 className="cursor-pointer"
               >
                 <span>Editar perfil</span>
-              </DropdownMenuItem>
+              </StudioMenuItem>
               {puedeVerFinanzas && (
-                <DropdownMenuItem
-                  onClick={handleRegistrarPago}
+                <StudioMenuItem
+                  onSelect={handleRegistrarPago}
                   data-testid="student-menu-registrar-pago"
                   className="cursor-pointer"
                 >
                   <span>Registrar pago</span>
-                </DropdownMenuItem>
+                </StudioMenuItem>
               )}
-              <DropdownMenuItem
-                onClick={() => onOpenHistoricalLoads?.()}
+              <StudioMenuItem
+                onSelect={() => onOpenHistoricalLoads?.()}
                 data-testid="student-menu-cargas-historicas"
                 className="cursor-pointer"
               >
                 <span>Cargas históricas</span>
-              </DropdownMenuItem>
+              </StudioMenuItem>
               {onPreviewAthlete && (
-                <DropdownMenuItem
-                  onClick={() => onPreviewAthlete(alumno)}
+                <StudioMenuItem
+                  onSelect={() => onPreviewAthlete(alumno)}
                   data-testid="detail-preview-athlete-btn"
                   className="cursor-pointer"
                 >
                   <span>Ver como alumno</span>
-                </DropdownMenuItem>
+                </StudioMenuItem>
               )}
-              <DropdownMenuItem
-                onClick={() => setIsConfigModalOpen(true)}
+              <StudioMenuItem
+                onSelect={() => setIsConfigModalOpen(true)}
                 data-testid="btn-configurar-islas"
                 className="cursor-pointer"
               >
                 <span>
                   Configurar islas ({Object.values(visibleIslands).filter(Boolean).length}/6)
                 </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
+              </StudioMenuItem>
+              <StudioMenuItem
+                onSelect={() => {
                   if (typeof window !== "undefined") window.open(whatsappUrl, "_blank", "noopener,noreferrer");
                 }}
                 data-testid="whatsapp-direct-btn"
                 className="cursor-pointer"
               >
                 <span>Escribir por WhatsApp</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={handleExportarFicha}
+              </StudioMenuItem>
+              <StudioMenuItem
+                onSelect={handleExportarFicha}
                 data-testid="student-menu-exportar-ficha"
                 className="cursor-pointer"
               >
                 <span>Exportar ficha</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </StudioMenuItem>
+            </StudioMenuContent>
+          </StudioMenu>
         </div>
       </div>
 
@@ -3391,25 +3425,25 @@ export function StudentDetail({
       {isPersonalizing && (
         <div
           data-testid="banner-modo-canvas"
-          className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/10 p-2 text-xs text-primary font-medium"
+          className="flex items-center justify-between s-bloque border border-primary bg-accent s-t-sec"
         >
           <div className="flex items-center gap-2">
-            <Settings className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <Settings className="s-ic s-ic-16" aria-hidden="true" />
             <span>
-              <strong>Modo Personalizar Activo:</strong> Arrastrá las islas mediante el drag handle (⠿) para reordenar la grilla modular o usá [-] para colapsar. La disposición se persiste automáticamente en localStorage (Modo Canvas).
+              <strong>Modo Personalizar Activo:</strong> Arrastrá los paneles desde su asa para reordenarlos o usá [-] para colapsarlos. La disposición se guarda automáticamente en este dispositivo.
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <Button
+            <StudioButton
               type="button"
               variant="outline"
               size="sm"
               onClick={resetLayout}
-              className="h-7 text-xs font-semibold"
+              
             >
               Restablecer
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="button"
               variant="ghost"
               size="sm"
@@ -3417,10 +3451,10 @@ export function StudentDetail({
                 setIsPersonalizing(false);
                 announce("Modo Personalizar desactivado");
               }}
-              className="h-7 text-xs font-bold text-primary hover:bg-primary/20"
+              
             >
               Listo
-            </Button>
+            </StudioButton>
           </div>
         </div>
       )}
@@ -3432,7 +3466,7 @@ export function StudentDetail({
       >
         {/* Upper Timeline Ribbon (Sesiones) */}
         {visibleIslands["timeline"] !== false && (
-          <div data-testid="canvas-row-timeline" className="w-full min-w-0">
+          <div data-testid="canvas-row-timeline" className="w-full min-w-0" {...bloqueCascada("timeline", 1)}>
             {renderIsland("timeline", 0, 1)}
           </div>
         )}
@@ -3450,7 +3484,7 @@ export function StudentDetail({
             {layoutColumns.left
               .filter((id) => visibleIslands[id] !== false)
               .map((id, index, arr) => (
-                <div key={id} className="w-full min-w-0">
+                <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 2 : 4)}>
                   {renderIsland(id, index, arr.length)}
                 </div>
               ))}
@@ -3464,7 +3498,7 @@ export function StudentDetail({
             {layoutColumns.right
               .filter((id) => visibleIslands[id] !== false)
               .map((id, index, arr) => (
-                <div key={id} className="w-full min-w-0">
+                <div key={id} className="w-full min-w-0" {...bloqueCascada(id, index === 0 ? 3 : 4)}>
                   {renderIsland(id, index, arr.length)}
                 </div>
               ))}
@@ -3473,224 +3507,168 @@ export function StudentDetail({
       </div>
 
       {/* Diálogo de Configuración de Visibilidad de Islas en el Canvas */}
-      {isConfigModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div
-            data-testid="dialog-configurar-islas"
-            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4 text-foreground"
-          >
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-base">⚙️</span>
-                <div>
-                  <h3 className="text-sm font-bold text-foreground">
-                    Personalizar Islas del Canvas
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Elegí qué componentes ver u ocultar en la vista del alumno.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsConfigModalOpen(false)}
-                className="text-muted-foreground hover:text-foreground text-sm font-bold p-1 cursor-pointer"
-                aria-label="Cerrar modal"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+      <Dialog open={isConfigModalOpen} onOpenChange={setIsConfigModalOpen}>
+        <DialogContent
+          layout="sections"
+          size="sm"
+          fullOnMobile
+          aria-labelledby="dialog-configurar-islas-titulo"
+          data-testid="dialog-configurar-islas"
+        >
+          <DialogHeader>
+            <DialogTitle id="dialog-configurar-islas-titulo" className="inline-flex items-center gap-2">
+              <Settings className="s-ic s-ic-20" aria-hidden="true" />
+              Personalizar Islas del Canvas
+            </DialogTitle>
+            <DialogDescription>
+              Elegí qué componentes ver u ocultar en la vista del alumno.
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="space-y-2">
-              {[
-                { id: "timeline", title: "Sesiones", desc: "Cronología de sesiones y cargas pico", icon: <Timer className="h-4 w-4 text-primary" aria-hidden="true" /> },
-                { id: "activity_feed", title: "Bitácora Omnicanal (Feed)", desc: "Eventos, cobros y mensajes en vivo", icon: <ClipboardList className="h-4 w-4 text-primary" aria-hidden="true" /> },
-                { id: "routine_workbench", title: "Workbench de Rutinas", desc: "Rutina activa, pasadas y registros", icon: <Dumbbell className="h-4 w-4 text-primary" aria-hidden="true" /> },
-                { id: "metricas_1rm", title: "Telemetría de Cargas & 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" /> },
-                { id: "salud_anamnesis", title: "Clínica & Dolor", desc: "Anamnesis, molestias y bitácora del coach", icon: <Activity className="h-4 w-4 text-primary" aria-hidden="true" /> },
-                { id: "administracion", title: "Gestión Administrativa", desc: "Cuotas, historial de pagos y staff", icon: <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" /> },
-              ].map((item) => {
-                const isChecked = visibleIslands[item.id] !== false;
-                return (
-                  <label
-                    key={item.id}
-                    className={`flex items-center justify-between p-2.5 rounded-lg border transition-colors cursor-pointer ${
-                      isChecked ? "border-primary/40 bg-primary/5" : "border-border/60 bg-muted/20 opacity-70"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex items-center justify-center w-5 h-5">{item.icon}</span>
-                      <div>
-                        <span className="text-xs font-bold text-foreground block">
-                          {item.title}
-                        </span>
-                        <span className="text-xs text-muted-foreground block">
-                          {item.desc}
-                        </span>
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleIslandVisibility(item.id)}
-                      className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-                    />
-                  </label>
-                );
-              })}
-            </div>
+          <DialogBody>
+            {[
+              { id: "timeline", title: "Sesiones", desc: "Cronología de sesiones y cargas pico", icon: Timer },
+              { id: "activity_feed", title: "Bitácora Omnicanal (Feed)", desc: "Eventos, cobros y mensajes en vivo", icon: ClipboardList },
+              { id: "routine_workbench", title: "Workbench de Rutinas", desc: "Rutina activa, pasadas y registros", icon: Dumbbell },
+              { id: "metricas_1rm", title: "Telemetría de Cargas & 1RM", desc: "Sobrecarga progresiva y peso corporal", icon: TrendingUp },
+              { id: "salud_anamnesis", title: "Clínica & Dolor", desc: "Anamnesis, molestias y bitácora del coach", icon: Activity },
+              { id: "administracion", title: "Gestión Administrativa", desc: "Cuotas, historial de pagos y staff", icon: CreditCard },
+            ].map((item) => (
+              <SettingRow
+                key={item.id}
+                icon={item.icon}
+                title={item.title}
+                description={item.desc}
+                control="checkbox"
+                checked={visibleIslands[item.id] !== false}
+                onChange={() => toggleIslandVisibility(item.id)}
+              />
+            ))}
+          </DialogBody>
 
-            <div className="flex items-center justify-between border-t border-border/60 pt-3">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  const allVisible = {
-                    timeline: true,
-                    activity_feed: true,
-                    routine_workbench: true,
-                    metricas_1rm: true,
-                    salud_anamnesis: true,
-                    administracion: true,
-                  };
-                  setVisibleIslands(allVisible);
-                  saveLayoutToStorage(canvasRows, collapsedIslands, isFeedRailCollapsed, allVisible);
-                }}
-                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                Mostrar Todas
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => setIsConfigModalOpen(false)}
-                className="text-xs font-bold cursor-pointer"
-              >
-                Listo
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+          <DialogFooter>
+            <StudioButton
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                const allVisible = {
+                  timeline: true,
+                  activity_feed: true,
+                  routine_workbench: true,
+                  metricas_1rm: true,
+                  salud_anamnesis: true,
+                  administracion: true,
+                };
+                setVisibleIslands(allVisible);
+                saveLayoutToStorage(canvasRows, collapsedIslands, isFeedRailCollapsed, allVisible);
+              }}
+            >
+              Mostrar Todas
+            </StudioButton>
+            <StudioButton type="button" variant="default" onClick={() => setIsConfigModalOpen(false)}>
+              Listo
+            </StudioButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* DIÁLOGO ACCESIBLE PARA REGISTRAR PAGO (GOZS-247) */}
       {puedeVerFinanzas && (
       <dialog
         ref={dialogoPagoRef}
-        className="m-auto w-[min(92vw,28rem)] rounded-2xl border border-border bg-card p-6 text-foreground backdrop:bg-black/60 shadow-2xl"
+        className="s-dialogo s-dialogo--chico"
         aria-labelledby="dialog-registrar-pago-titulo"
         data-testid="dialog-registrar-pago"
       >
-        <form onSubmit={handleConfirmarRegistroPago} className="space-y-4">
-          <div className="flex items-center justify-between border-b border-border/80 pb-3">
-            <h3 id="dialog-registrar-pago-titulo" className="text-base font-black text-foreground">
+        <form onSubmit={handleConfirmarRegistroPago} className="s-dialogo__form">
+          <div className="s-dialogo__cab">
+            <h3 id="dialog-registrar-pago-titulo" className="s-dialogo__titulo">
               Registrar Pago de Cuota
             </h3>
-            <button
+            <IconButton
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={handleCerrarDialogoPago}
-              className="flex min-h-12 min-w-12 sm:min-h-0 sm:min-w-0 items-center justify-center text-muted-foreground hover:text-foreground text-sm font-bold"
               aria-label="Cerrar diálogo"
             >
-              ✕
-            </button>
+              <X className="s-ic s-ic-16" aria-hidden="true" />
+            </IconButton>
           </div>
 
-          <div className="rounded-xl bg-secondary/40 border border-border/60 p-3 text-xs space-y-1">
-            <p>
-              <span className="font-bold">Alumno:</span> {alumno.nombre_completo}
-            </p>
-            <p>
-              <span className="font-bold">Actividad:</span> {actividadFrecuencia.etiqueta}
-            </p>
-            <p className="text-muted-foreground text-xs">
-              Ciclo anclado al día {contratacion.dia_vencimiento} de cada mes.
-            </p>
-          </div>
-
-          <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            <span>Monto a abonar ($ ARS)</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              required
-              min="0"
-              step="100"
-              value={modalMonto}
-              onChange={(e) => setModalMonto(Number(e.target.value) || 0)}
-              className="w-full min-h-12 sm:min-h-11 rounded-xl border border-border bg-background p-2.5 text-base sm:text-sm font-bold tabular-nums"
-              data-testid="input-monto-pago"
-            />
-          </label>
-
-          <div className="space-y-1.5 text-xs font-semibold text-foreground">
-            <span>Medio de Pago</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setModalMedio("TRANSFERENCIA")}
-                className={`min-h-12 rounded-xl border p-2.5 text-left transition-all ${
-                  modalMedio === "TRANSFERENCIA"
-                    ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                    : "border-border/80 hover:bg-secondary/40"
-                }`}
-                data-testid="btn-medio-transferencia"
-              >
-                <p className="text-xs font-bold text-foreground">Transferencia</p>
-                <p className="text-xs text-muted-foreground">CBU / MP</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModalMedio("EFECTIVO")}
-                className={`min-h-12 rounded-xl border p-2.5 text-left transition-all ${
-                  modalMedio === "EFECTIVO"
-                    ? "border-primary bg-primary/10 ring-2 ring-primary/30"
-                    : "border-border/80 hover:bg-secondary/40"
-                }`}
-                data-testid="btn-medio-efectivo"
-              >
-                <p className="text-xs font-bold text-foreground">Efectivo</p>
-                <p className="text-xs text-muted-foreground">En gimnasio</p>
-              </button>
+          <div className="s-dialogo__cuerpo space-y-4">
+            <div className="s-bloque space-y-1">
+              <p>
+                <span className="s-t-strong">Alumno:</span> {alumno.nombre_completo}
+              </p>
+              <p>
+                <span className="s-t-strong">Actividad:</span> {actividadFrecuencia.etiqueta}
+              </p>
+              <p className="s-t-sec">
+                Ciclo anclado al día {contratacion.dia_vencimiento} de cada mes.
+              </p>
             </div>
+
+            <Field label="Monto a abonar ($ ARS)">
+              <Input
+                type="number"
+                inputMode="decimal"
+                required
+                min="0"
+                step="100"
+                value={modalMonto}
+                onChange={(e) => setModalMonto(Number(e.target.value) || 0)}
+                data-testid="input-monto-pago"
+              />
+            </Field>
+
+            <OptionCardGroup type="radio" columns={2} aria-label="Medio de Pago">
+              <OptionCard
+                name="medio-pago"
+                title="Transferencia"
+                description="CBU / MP"
+                checked={modalMedio === "TRANSFERENCIA"}
+                onChange={() => setModalMedio("TRANSFERENCIA")}
+                data-testid="btn-medio-transferencia"
+              />
+              <OptionCard
+                name="medio-pago"
+                title="Efectivo"
+                description="En gimnasio"
+                checked={modalMedio === "EFECTIVO"}
+                onChange={() => setModalMedio("EFECTIVO")}
+                data-testid="btn-medio-efectivo"
+              />
+            </OptionCardGroup>
+
+            <Field label="Nota de pago o descuento" optional>
+              <Input
+                type="text"
+                value={modalNota}
+                onChange={(e) => setModalNota(e.target.value)}
+                placeholder="Ej: Descuento 20% acordado"
+                data-testid="input-nota-pago"
+              />
+            </Field>
           </div>
 
-          <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            <span>Nota de pago o descuento (opcional)</span>
-            <input
-              type="text"
-              value={modalNota}
-              onChange={(e) => setModalNota(e.target.value)}
-              placeholder="Ej: Descuento 20% acordado"
-              className="w-full min-h-12 sm:min-h-11 rounded-xl border border-border bg-background p-2.5 text-base sm:text-xs"
-              data-testid="input-nota-pago"
-            />
-          </label>
-
-          <div className="flex gap-2 pt-2">
-            <Button
+          <div className="s-dialogo__pie">
+            <StudioButton
               type="button"
               variant="outline"
-              size="default"
               onClick={handleCerrarDialogoPago}
-              className="flex-1 min-h-12 sm:min-h-11 text-xs font-semibold"
               data-testid="btn-cancelar-pago"
             >
               Cancelar
-            </Button>
-            <Button
+            </StudioButton>
+            <StudioButton
               type="submit"
               variant="default"
-              size="default"
               disabled={isRegistrandoPago}
-              className="flex-1 min-h-12 sm:min-h-11 text-xs font-bold"
               data-testid="btn-confirmar-pago"
             >
               {isRegistrandoPago ? "Guardando…" : "Confirmar pago"}
-            </Button>
+            </StudioButton>
           </div>
         </form>
       </dialog>

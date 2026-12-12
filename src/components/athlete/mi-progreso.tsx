@@ -152,9 +152,9 @@ function EstadoVacio() {
 function Esqueleto() {
   return (
     <div data-testid="mi-progreso-cargando" className="grid gap-4">
-      <div className="h-24 rounded-2xl bg-muted animate-pulse motion-reduce:animate-none" />
+      <span className="a-skel" style={{ height: 96, borderRadius: "var(--md-sys-shape-corner-large)" }} />
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-36 rounded-2xl bg-muted animate-pulse motion-reduce:animate-none" />
+        <span key={i} className="a-skel" style={{ height: 144, borderRadius: "var(--md-sys-shape-corner-large)" }} />
       ))}
     </div>
   );
@@ -194,7 +194,7 @@ export function MiProgreso({
   const diamantesVisibles = Math.max(diamantesRacha, ciclosCompletados);
 
   return (
-    <section className="grid gap-4" aria-labelledby="mi-progreso-titulo">
+    <section className="a-stagger grid gap-4" aria-labelledby="mi-progreso-titulo">
       <h1 id="mi-progreso-titulo" className="a-t-d">
         Mi progreso
       </h1>

@@ -3,7 +3,8 @@ import type { PlanEntrenamiento } from "@/types/database.types";
 
 // GOZS-297: biblioteca /studio/rutinas contra el stub. El SSR lee las fixtures del stub;
 // las llamadas del navegador (RPC, errores_app, recarga) se interceptan con page.route.
-const STUB = "http://localhost:54321";
+const STUB = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const COACH = "00000000-0000-4000-8000-000000000001";
 const ANA = "00000000-0000-4000-8000-0000000000a1";
 const BRUNO = "00000000-0000-4000-8000-0000000000b2";
@@ -49,7 +50,7 @@ async function abrirBiblioteca(page: Page) {
   await page.request.put(`${STUB}/__e2e/fixtures`, { data: { alumnos: ALUMNOS, planes_entrenamiento: [PLANTILLA, ANA_VIEJA] } });
   await page.request.put(`${STUB}/__e2e/fallos`, { data: { planes_entrenamiento: 500 } });
   await page.context().addCookies([
-    { name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: "http://localhost:3100" },
+    { name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: APP },
   ]);
   await page.route("**/rest/v1/perfiles?*", (route) => {
     const url = decodeURIComponent(route.request().url());
@@ -182,5 +183,31 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await page.getByRole("button", { name: "Asignar a alumno" }).click();
     await expect(page.locator("dialog[open]").getByRole("alert")).toHaveCount(0);
+  });
+  // GOZS-1408 (pendiente de QA GOZS-1406): «Guardar como plantilla» subía el contador de «Mis Plantillas»
+  // pero la lista visible seguía en «De alumnos»; la plantilla nueva recién se veía al recargar.
+  test("guardar una rutina como plantilla la muestra en Mis Plantillas sin recargar", async ({ page }) => {
+    const COPIA = plan({ id: "p-ana-plantilla", nombre: "Ana Octubre (copia)", alumno_id: null, tipo: "PLANTILLA", created_at: "2026-10-30T00:00:00Z" });
+    await abrirBiblioteca(page);
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*1/);
+    await pestaña(page, "tab-de-alumnos").click();
+    const deAna = page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre" });
+    await expect(deAna).toBeVisible();
+
+    const enviado: unknown[] = [];
+    await page.route("**/rest/v1/rpc/guardar_rutina", async (route) => {
+      enviado.push(route.request().postDataJSON());
+      await page.route("**/rest/v1/planes_entrenamiento?*", (r) => r.fulfill({ json: [COPIA, PLANTILLA, ANA_VIEJA] }));
+      await route.fulfill({ json: COPIA.id });
+    });
+
+    await deAna.getByTestId("rutina-acciones-btn").click();
+    await page.getByTestId(`menu-guardar-plantilla-${ANA_VIEJA.id}`).click();
+
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveText(/Mis Plantillas\s*2/);
+    // Sin recargar ni tocar pestañas: la lista a la vista es «Mis Plantillas» y trae la copia.
+    await expect(pestaña(page, "tab-plantillas-maestras")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("rutina-item").filter({ hasText: "Ana Octubre (copia)" })).toBeVisible();
+    expect(enviado).toHaveLength(1);
   });
 });

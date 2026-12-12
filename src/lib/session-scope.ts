@@ -1,37 +1,14 @@
 import { createClient } from "@/lib/supabase/browser";
-import { resetBackoffMolestias, useAthleteStore } from "@/store/use-athlete-store";
-import { useChatStore } from "@/store/use-chat-store";
-import { useClasesStore } from "@/store/use-clases-store";
-import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { useCobrosStore } from "@/store/use-cobros-store";
-import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useRankingStore } from "@/store/use-ranking-store";
+import { getRegisteredScopedStores } from "@/lib/session-store-registry";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
-
-type ScopedStore = {
-  setState: (state: never, replace: true) => void;
-  getInitialState: () => unknown;
-  persist?: { rehydrate: () => Promise<void> | void };
-};
-
-const stores: ScopedStore[] = [
-  useAthleteStore,
-  useChatStore,
-  useOfflineQueueStore,
-  useRankingStore,
-  useClasesStore,
-  useCobrosStore,
-  useCoachStudioStore,
-] as unknown as ScopedStore[];
+import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
+import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
 
 export function resetStores() {
-  // Un reintento pendiente del usuario anterior no debe correr sobre el próximo.
-  resetBackoffCola();
-  resetBackoffMolestias();
-  for (const s of stores) {
-    if (typeof s.getInitialState === "function") {
-      s.setState(s.getInitialState() as never, true);
-    }
+  // Cada store activo en este bundle se autoregistra en `session-store-registry.ts`, evitando
+  // arrastrar stores de otras áreas (p. ej. `useAthleteStore` y `useRankingStore` en Studio y /login).
+  for (const s of getRegisteredScopedStores()) {
+    s.reset();
   }
 }
 
@@ -176,15 +153,16 @@ export async function resolverUsuarioSesionLocal(
 /** Fija el usuario activo: descarta el estado en memoria del anterior y rehidrata el propio. */
 export async function activarUsuarioStorage(userId: string) {
   if (getStorageUser() === userId) return;
+  void sincronizarUsuarioCatalogo(userId);
   setStorageUser(null); // el reset se escribe en memoria, nunca sobre los datos del usuario previo
   resetStores();
   purgeStoredUserData(null); // claves legado sin id de usuario
   setStorageUser(userId);
-  await Promise.all(stores.map((s) => s.persist?.rehydrate?.()));
+  const registered = getRegisteredScopedStores();
+  await Promise.all(registered.map((s) => s.rehydrate?.()));
   if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
-    useOfflineQueueStore.getState().setOnlineStatus(navigator.onLine);
-    if (!navigator.onLine && !useAthleteStore.getState().planAlumno) {
-      useAthleteStore.setState({ errorPlan: true, errorPlanSinSenal: true });
+    for (const s of registered) {
+      s.onAfterRehydrateOnline?.(navigator.onLine);
     }
   }
 }
@@ -209,6 +187,9 @@ export async function cerrarSesion() {
       // ignore
     }
   }
+
+  olvidarIdentidadAlumno();
+  olvidarVigiliaCatalogo();
 
   // 1. Invoca supabase.auth.signOut()
   await client.auth.signOut().catch(() => {});

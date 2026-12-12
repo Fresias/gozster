@@ -173,7 +173,9 @@ describe("GOZS-853 · Rediseño M3+v7 Opción 4 Final y Ciclo Unificado de Super
     const css = leerCssAthleteV7();
     const ringFill = css.match(/\.theme-athlete\[data-v7\] \.a-ring-fill\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(ringFill).toContain("stroke: var(--a-fg)");
-    expect(ringFill).toMatch(/transition:\s*stroke-dashoffset\s+1\d{3}ms/);
+    expect(ringFill).toMatch(/transition:\s*stroke-dashoffset\s+var\(--a-mo-anillo\)/);
+    // GOZS-1210: la duración vive en el token y escala con el perfil (fast = 1250 ms)
+    expect(css).toMatch(/--a-mo-anillo:\s*calc\(1[0-9]{3} \* var\(--a-t\)\)/);
     expect(ringFill).not.toContain("--a-ok");
   });
 });

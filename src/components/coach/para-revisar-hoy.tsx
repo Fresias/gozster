@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListRow } from "@/components/ui/list-row";
+import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import {
   etiquetaNivelDolor,
   tonoNivelDolor,
@@ -16,6 +19,7 @@ import {
 } from "@/components/coach/critical-alerts-data";
 import { useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { ChevronRight } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import { diasCalendarioAr, tiempoRelativoAr } from "@/lib/fechas-ar";
 
 export interface ItemRevisarMolestia {
@@ -91,21 +95,24 @@ export function ParaRevisarHoy({
   // 1. Molestias activas: normalización desde props reales o fallback demo solo en modo no-live
   const listaMolestias = React.useMemo<ItemRevisarMolestia[]>(() => {
     if (molestiasProp !== undefined) {
-      return (molestiasProp as any[]).map((m) => {
-        const eva = typeof m.eva === "number" ? m.eva : m.setNumber || 5;
-        const esAlarma = Boolean(m.esSintomaAlarma || m.es_sintoma_alarma || m.severidad === "CRITICA");
-        return {
-          id: m.id || `molestia-${m.alumnoId || m.alumno_id}`,
-          alumnoId: m.alumnoId || m.alumno_id || "demo-alumno",
-          alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Atleta",
-          zonaArticular: m.zonaArticular || m.zona_articular || m.zona || "Articular",
-          ejercicioNombre: m.ejercicioNombre || m.ejercicio_nombre || "Ejercicio general",
-          eva,
-          severidad: m.severidad,
-          esSintomaAlarma: esAlarma,
-          fecha: m.fecha || m.fecha_reporte || "Hoy",
-        };
-      }).sort((a, b) => b.eva - a.eva);
+      return (molestiasProp as any[])
+        .filter((m) => !m.estado || String(m.estado).toUpperCase() === "PENDIENTE")
+        .map((m) => {
+          const eva = typeof m.eva === "number" ? m.eva : m.setNumber || 5;
+          const esAlarma = Boolean(m.esSintomaAlarma || m.es_sintoma_alarma || m.severidad === "CRITICA");
+          return {
+            id: m.id || `molestia-${m.alumnoId || m.alumno_id}`,
+            alumnoId: m.alumnoId || m.alumno_id || "demo-alumno",
+            alumnoNombre: m.alumnoNombre || m.alumno_nombre || "Atleta",
+            zonaArticular: m.zonaArticular || m.zona_articular || m.zona || "Articular",
+            ejercicioNombre: m.ejercicioNombre || m.ejercicio_nombre || "Ejercicio general",
+            eva,
+            severidad: m.severidad,
+            esSintomaAlarma: esAlarma,
+            fecha: m.fecha || m.fecha_reporte || "Hoy",
+          };
+        })
+        .sort((a, b) => b.eva - a.eva);
     }
 
     if (isLiveMode) {
@@ -210,54 +217,48 @@ export function ParaRevisarHoy({
 
   if (totalPendientes === 0) {
     return (
-      <section
+      <Card
+        role="region"
         aria-labelledby="hoy-t"
         data-testid="para-revisar-hoy-container"
-        className={cn(
-          "rounded-xl border border-border bg-card flex flex-col overflow-hidden h-full",
-          className
-        )}
+        className={cn("flex flex-col h-full", className)}
       >
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-border">
-          <h2 id="hoy-t" className="text-[15px] font-semibold text-foreground m-0">
+        <div className="s-card__cab flex items-center justify-between px-4 py-3 border-b border-border">
+          <h2 id="hoy-t" className="s-t-bs text-base font-semibold text-foreground m-0">
             Para revisar hoy
           </h2>
-          <span className="hidden sm:inline text-xs text-muted-foreground">Ordenado por prioridad</span>
+          <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad</span>
         </div>
         <EmptyState
           data-testid="para-revisar-hoy-empty"
           title="Nada urgente por hoy."
           description="No hay molestias activas ni cobros vencidos que requieran tu atención inmediata."
-          className="py-8"
+          bordered={false}
+          className="flex-1 justify-center"
         />
-      </section>
+      </Card>
     );
   }
 
   return (
-    <section
+    <Card
+      role="region"
       aria-labelledby="hoy-t"
       data-testid="para-revisar-hoy-container"
-      className={cn(
-        "rounded-xl border border-border bg-card flex flex-col overflow-hidden h-full",
-        className
-      )}
+      className={cn("flex flex-col h-full", className)}
     >
-      <div className="flex items-center justify-between px-4 py-3.5 border-b border-border">
-        <h2 id="hoy-t" className="text-[15px] font-semibold text-foreground m-0">
+      <div className="s-card__cab flex items-center justify-between px-4 py-3 border-b border-border">
+        <h2 id="hoy-t" className="s-t-bs text-base font-semibold text-foreground m-0">
           Para revisar hoy
         </h2>
-        <span className="hidden sm:inline text-xs text-muted-foreground">Ordenado por prioridad</span>
+        <span className="s-t-sec hidden sm:inline text-xs text-subtle-foreground">Ordenado por prioridad</span>
       </div>
 
-      <div data-testid="para-revisar-hoy-list" className="flex flex-col divide-y divide-border/60">
+      <div data-testid="para-revisar-hoy-list" className="flex flex-col divide-y divide-border">
         {filasVisibles.map((item, idxFila) => {
-          const badgeClass =
-            item.badgeTono === "danger"
-              ? "bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
-              : item.badgeTono === "warning"
-              ? "bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
-              : "bg-[#F4F4F5] text-[#3F3F46] border border-[#E4E4E7] dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700";
+          // Studio v3 (C3, K7): peligro suave / advertencia suave / neutro.
+          const badgeVariant: StatusBadgeVariant =
+            item.badgeTono === "danger" ? "danger" : item.badgeTono === "warning" ? "warning" : "neutral";
 
           const testId =
             item.tipo === "molestia"
@@ -273,63 +274,50 @@ export function ParaRevisarHoy({
           };
 
           return (
-            <button
-              key={item.id}
-              type="button"
-              data-testid={testId}
-              onClick={handleClick}
-              className={cn(
-                "items-center gap-3 w-full px-4 py-3 text-left cursor-pointer min-h-14 bg-card hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                // En 390 px se muestran las 3 más prioritarias (objetivo Movil.html)
-                idxFila >= 3 ? "hidden sm:flex" : "flex"
-              )}
-            >
-              {/* Badge semántico suave con vocabulario exacto P07 */}
-              <span
-                className={cn(
-                  "inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap",
-                  badgeClass
-                )}
-              >
-                {item.badgeTexto}
-              </span>
-
-              {/* Contenido principal: nombre en font-medium + detalle explicativo 13px */}
-              <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-sm font-medium text-foreground truncate">
-                  {item.alumnoNombre}
-                </span>
-                <span className="text-[13px] text-muted-foreground truncate">
-                  {item.detalle}
-                </span>
-              </div>
-
-              {/* Tiempo relativo 12 px */}
-              <span className="text-xs text-muted-foreground whitespace-nowrap hidden sm:inline">
-                {item.tiempo}
-              </span>
-
-              {/* Chevron minimalista (sin links azules ni EVA en mono suelto) */}
-              <ChevronRight
-                className="hidden sm:block h-4 w-4 text-muted-foreground shrink-0"
-                aria-hidden="true"
+            // En 390 px se muestran las 3 más prioritarias (objetivo Movil.html)
+            <div key={item.id} className={idxFila >= 3 ? "hidden sm:block" : undefined}>
+              <ListRow
+                data-testid={testId}
+                onClick={handleClick}
+                size="double"
+                className="flex items-center gap-3 w-full px-4 py-3 text-left"
+                leading={
+                  <StatusBadge variant={badgeVariant} className="whitespace-nowrap">
+                    {item.badgeTexto}
+                  </StatusBadge>
+                }
+                title={
+                  <span className="s-t-strong block text-sm font-semibold text-foreground truncate">
+                    {item.alumnoNombre}
+                  </span>
+                }
+                detail={
+                  <span className="s-t-body block text-sm text-muted-foreground truncate">{item.detalle}</span>
+                }
+                meta={
+                  <span className="s-t-sec text-xs text-subtle-foreground whitespace-nowrap hidden sm:inline">
+                    {item.tiempo}
+                  </span>
+                }
+                trailing={
+                  <ChevronRight
+                    className="s-ic s-ic-16 hidden sm:block text-subtle-foreground shrink-0"
+                    aria-hidden="true"
+                  />
+                }
               />
-            </button>
+            </div>
           );
         })}
       </div>
 
       {tieneMasDeCinco && (
-        <div className="p-3 px-4 text-center border-t border-border">
-          <button
-            type="button"
-            onClick={onVerTodasPendientes}
-            className="text-[13px] text-muted-foreground hover:text-foreground hover:underline font-medium cursor-pointer"
-          >
+        <div className="s-card__pie p-3 px-4 justify-center text-center border-t border-border">
+          <StudioButton type="button" variant="link" size="sm" onClick={onVerTodasPendientes}>
             Ver las {totalPendientes} pendientes
-          </button>
+          </StudioButton>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

@@ -1,0 +1,27 @@
+"use client";
+
+import * as React from "react";
+import { ConDatosStudio, useDatosStudio } from "@/components/coach/studio-datos";
+import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
+import { supabase } from "@/lib/supabase/client";
+import StudioCargando from "@/app/(coach)/studio/cargando";
+
+/**
+ * GOZS-1299: base compartida de las secciones de Studio que esperan el dataset del layout.
+ * Cada sección vive en su propio módulo para que ninguna ruta arrastre el JS de las otras tres.
+ */
+export function ConDatos({ children }: { children: React.ReactNode }) {
+  return <ConDatosStudio respaldo={<StudioCargando />}>{children}</ConDatosStudio>;
+}
+
+export function useDatos() {
+  const datos = useDatosStudio();
+  if (!datos) throw new Error("Las secciones de Studio se renderizan dentro del layout de Studio.");
+  // El servidor ya validó la sesión de esta carga. Se publica antes de los efectos de la sección
+  // (por eso es de layout): los stores no le vuelven a preguntar a Auth quién es el usuario.
+  const userId = datos.userId;
+  React.useLayoutEffect(() => {
+    if (userId) publicarIdentidadValidada(supabase, userId);
+  }, [userId]);
+  return datos;
+}

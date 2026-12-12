@@ -2,7 +2,8 @@ import * as React from "react";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
-import { Timer } from "@/components/coach/icons";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StudioButton } from "@/components/coach/glass";
 
 export interface IslaTimelineRibbonProps {
   historialCargas?: HistoricalLoadEntry[];
@@ -132,7 +133,6 @@ export function IslaTimelineRibbon({
       id="timeline"
       dataTestId="isla-timeline-ribbon"
       title="Últimas sesiones"
-      icon={<Timer className="h-4 w-4 text-primary" aria-label="Sesiones" />}
       meta={
         <>
           {sortedSessions.length} en total
@@ -161,7 +161,7 @@ export function IslaTimelineRibbon({
       canMoveLeft={canMoveLeft}
       canMoveRight={canMoveRight}
       compactSummary={
-        <div className="flex items-center justify-between py-0.5">
+        <div className="flex items-center justify-between gap-2">
           <span>
             {sortedSessions.length > 0 && ultimaSesion
               ? `Última sesión: ${new Date(ultimaSesion.sesion.fecha).toLocaleDateString("es-AR", {
@@ -169,29 +169,27 @@ export function IslaTimelineRibbon({
                   month: "short",
                 })}${
                   ultimaSeriePico
-                    ? ` • ${ultimaSeriePico.ejercicioNombre} ${ultimaSeriePico.peso_kg} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
-                    : ` • ${ultimaSesion.series.length} series registradas`
+                    ? ` · ${ultimaSeriePico.ejercicioNombre} ${ultimaSeriePico.peso_kg} kg × ${ultimaSeriePico.reps_hechas} (${ultimaSesion.series.length} series)`
+                    : ` · ${ultimaSesion.series.length} series registradas`
                 }`
               : "Sin sesiones previas registradas"}
           </span>
-          <button
-            type="button"
+          <StudioButton
+            variant="link"
+            size="sm"
             onClick={onToggleCollapse}
             data-testid="ribbon-collapse-btn"
-            className="text-xs font-semibold text-primary hover:underline cursor-pointer"
           >
             Expandir sesiones
-          </button>
+          </StudioButton>
         </div>
       }
     >
       <div className="p-4">
         {/* Franja horizontal, la sesión más reciente primero (objetivo Ficha.html) */}
-        <div className="flex items-stretch gap-3 overflow-x-auto pb-1 scrollbar-thin">
+        <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
           {sortedSessions.length === 0 ? (
-            <div className="flex h-20 w-full items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
-              Todavía no registró sesiones.
-            </div>
+            <EmptyState size="compact" bordered={false} title="Todavía no registró sesiones." className="w-full" />
           ) : (
             sortedSessions
               .map((entry, index) => ({ entry, index }))
@@ -215,26 +213,26 @@ export function IslaTimelineRibbon({
                     key={entry.sesion.id || `ribbon-node-${index}`}
                     data-testid="ribbon-node"
                     title={`${entry.series.length} series${duracion ? ` · ${duracion}` : ""}`}
-                    className="flex min-w-[168px] shrink-0 flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2.5"
+                    className="s-bloque flex min-w-[168px] shrink-0 flex-col gap-1"
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-muted-foreground">{fechaCorta}</span>
+                    <div className="s-t-sec flex items-center justify-between gap-2">
+                      <span className="tabular-nums text-subtle-foreground">{fechaCorta}</span>
                       {esPR && (
-                        <span
+                        <Badge
+                          variant="success"
                           data-testid="ribbon-node-pr"
                           aria-label={`Nuevo PR: ${ejercicioPR}`}
                           title={`Nuevo PR: ${ejercicioPR} (${prInfo?.peso || seriePico?.peso_kg} kg)`}
-                          className="font-semibold text-success-soft-foreground"
                         >
                           PR
-                        </span>
+                        </Badge>
                       )}
                     </div>
-                    <p className="m-0 truncate text-sm font-medium text-foreground">
+                    <p className="s-t-strong m-0 truncate text-foreground">
                       {seriePico ? seriePico.ejercicioNombre : `${entry.series.length} series`}
                     </p>
                     {seriePico && (
-                      <p className="m-0 font-mono text-xs text-muted-foreground tabular-nums">
+                      <p className="s-t-num m-0 text-muted-foreground">
                         {`${String(seriePico.peso_kg).replace(".", ",")} kg × ${seriePico.reps_hechas}`}
                       </p>
                     )}

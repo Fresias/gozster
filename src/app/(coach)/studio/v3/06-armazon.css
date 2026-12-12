@@ -1,0 +1,237 @@
+/* Studio v3 · 06 · Armazón
+   < 768: barra inferior de 64 px · 768–1023: riel de 56 px · ≥ 1024: barra lateral de 240 px (plegable a 56)
+   Se conservan los tres armazones y los cortes actuales de studio-shell.tsx. */
+
+.theme-studio[data-v3] .s-app {
+  display: grid;
+  grid-template-columns: var(--s-lado, 240px) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--s-bg);
+  transition: grid-template-columns var(--s-mo-entra);   /* M17 */
+}
+.theme-studio[data-v3] .s-app[data-plegada="true"] { --s-lado: 56px; }
+@media (max-width: 1023px) { .theme-studio[data-v3] .s-app { --s-lado: 56px; } }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-app { grid-template-columns: minmax(0, 1fr); } }
+
+/* ───────── Barra lateral y riel ───────── */
+.theme-studio[data-v3] .s-lado {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; flex-direction: column;
+  height: 100dvh; min-width: 0;
+  padding: 12px;
+  border-right: 1px solid var(--s-line-soft);
+  background: var(--s-bg);
+  overflow: hidden;
+}
+@media (max-width: 767px) { .theme-studio[data-v3] .s-lado { display: none; } }
+.theme-studio[data-v3] .s-lado__marca { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 4px; margin-bottom: 12px; min-width: 0; }
+.theme-studio[data-v3] .s-lado__logo {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: var(--s-r-sm); background: var(--s-primary); color: var(--s-on-primary);
+  font-family: var(--s-f-display), "Archivo", sans-serif; font-weight: 900; font-stretch: 125%; font-size: 0.875rem;
+}
+.theme-studio[data-v3] .s-lado__nombre { display: grid; min-width: 0; line-height: 1.1; }
+.theme-studio[data-v3] .s-lado__nombre b { font-family: var(--s-f-display), "Archivo", sans-serif; font-weight: 800; font-stretch: 112%; font-size: 0.9375rem; letter-spacing: -0.01em; }
+.theme-studio[data-v3] .s-lado__nombre span { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-lado__grupo { margin-top: 16px; }
+.theme-studio[data-v3] .s-lado__rotulo {
+  padding: 0 12px 6px; white-space: nowrap;
+  font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-fg-3);
+  transition: opacity var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-lado__pie { margin-top: auto; display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--s-line-soft); }
+
+/* Ítem de navegación: pastilla que se abre desde el centro (M7) */
+.theme-studio[data-v3] .s-nav {
+  position: relative; isolation: isolate;
+  display: flex; align-items: center; gap: 12px;
+  height: 40px; padding: 0 12px; margin-bottom: 2px;
+  border: 0; border-radius: var(--s-r-full);
+  background: transparent; color: var(--s-fg-2);
+  font: inherit; font-size: 0.875rem; font-weight: 500; text-decoration: none; white-space: nowrap;
+  cursor: pointer; min-width: 0; width: 100%; text-align: left;
+  transition: color var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-nav::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--s-primary);
+  opacity: 0; transform: scaleX(0.4);
+  transition: transform var(--s-mo-espacial-rapido), opacity var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-nav::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: currentColor; opacity: 0; transition: opacity var(--s-d-capa) linear;
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-nav:hover:not([aria-current="page"]) { color: var(--s-fg); }
+  .theme-studio[data-v3] .s-nav:hover:not([aria-current="page"])::after { opacity: var(--s-capa-hover); }
+}
+.theme-studio[data-v3] .s-nav:active::after { opacity: var(--s-capa-press); }
+.theme-studio[data-v3] .s-nav[aria-current="page"] { color: var(--s-on-primary); font-weight: 600; }
+.theme-studio[data-v3] .s-nav[aria-current="page"]::before { opacity: 1; transform: scaleX(1); }
+.theme-studio[data-v3] .s-nav__txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-nav__n { font-family: var(--s-f-mono), ui-monospace, monospace; font-size: 0.75rem; font-weight: 600; opacity: 0.72; transition: opacity var(--s-mo-efecto); }
+.theme-studio[data-v3] .s-nav > .s-ic { transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-nav[aria-current="page"] > .s-ic { animation: s-pop var(--s-mo-espacial-rapido); }
+
+/* Plegada o riel (56 px, como hoy): 8 + 40 + 8; el ícono queda centrado */
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado { padding-left: 8px; padding-right: 8px; }
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav { padding: 0 10px; }
+@media (max-width: 1023px) {
+  .theme-studio[data-v3] .s-lado { padding-left: 8px; padding-right: 8px; }
+  .theme-studio[data-v3] .s-nav { padding: 0 10px; }
+}
+/* R3: en tablet con puntero táctil, el riel de 56 px garantiza controles ≥ 44 × 44 px sin ensanchar el riel */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-nav { min-height: 44px; }
+  .theme-studio[data-v3] .s-lado__marca > a { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 1023px) and (pointer: coarse) {
+  .theme-studio[data-v3] .s-lado { padding-left: 4px; padding-right: 4px; }
+  .theme-studio[data-v3] .s-lado__marca { padding: 0; height: auto; min-height: 44px; }
+  .theme-studio[data-v3] .s-lado__marca > a { width: 100%; padding-left: 7px; }
+  .theme-studio[data-v3] .s-nav { padding: 0 13px; }
+}
+/* Solo íconos; los textos se funden, no saltan */
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__txt,
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-nav__n,
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__rotulo,
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__nombre { opacity: 0; pointer-events: none; }
+@media (max-width: 1023px) {
+  .theme-studio[data-v3] .s-nav__txt, .theme-studio[data-v3] .s-nav__n,
+  .theme-studio[data-v3] .s-lado__rotulo, .theme-studio[data-v3] .s-lado__nombre { opacity: 0; pointer-events: none; }
+}
+
+/* ───────── Encabezado (M16) ───────── */
+.theme-studio[data-v3] .s-cab {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 12px;
+  height: 56px; padding: 0 24px;
+  background: color-mix(in srgb, var(--s-bg) 92%, transparent);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--s-mo-efecto), box-shadow var(--s-mo-efecto), background-color var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-cab[data-scroll="true"] { background: var(--s-surface); border-bottom-color: var(--s-line-soft); box-shadow: var(--s-elev-2); }
+.theme-studio[data-v3] .s-cab__fin { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.theme-studio[data-v3] .s-cab__busca { width: 280px; }
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-cab { padding: 0 16px; }
+  .theme-studio[data-v3] .s-cab__busca { display: none; }
+}
+
+/* ───────── Contenido ───────── */
+.theme-studio[data-v3] .s-main { min-width: 0; display: flex; flex-direction: column; }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
+
+/* ───────── Barra inferior (< 768) ───────── */
+.theme-studio[data-v3] .s-abajo {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: none; grid-auto-flow: column; grid-auto-columns: 1fr;
+  height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--s-line-soft);
+  background: var(--s-surface);
+  animation: s-nav-entra var(--s-mo-espacial) backwards;
+}
+@media (max-width: 767px) { .theme-studio[data-v3] .s-abajo { display: grid; } }
+.theme-studio[data-v3] .s-abajo__item {
+  display: grid; justify-items: center; align-content: center; gap: 4px;
+  border: 0; background: transparent; color: var(--s-fg-2);
+  font: inherit; font-size: 0.75rem; font-weight: 500; text-decoration: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.theme-studio[data-v3] .s-abajo__pastilla {
+  position: relative; isolation: isolate;
+  display: grid; place-items: center; width: 56px; height: 32px; border-radius: var(--s-r-full);
+}
+.theme-studio[data-v3] .s-abajo__pastilla::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--s-primary);
+  opacity: 0; transform: scaleX(0.4);
+  transition: transform var(--s-mo-espacial-rapido), opacity var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-abajo__item[aria-current="page"] { color: var(--s-fg); font-weight: 700; }
+.theme-studio[data-v3] .s-abajo__item[aria-current="page"] .s-abajo__pastilla { color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-abajo__item[aria-current="page"] .s-abajo__pastilla::before { opacity: 1; transform: scaleX(1); }
+.theme-studio[data-v3] .s-abajo__item:active .s-abajo__pastilla { transform: scale(0.94); }
+
+/* Punto de novedad sobre un ícono */
+.theme-studio[data-v3] .s-punto {
+  position: absolute; top: -2px; right: -2px;
+  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  display: grid; place-items: center;
+  background: var(--s-error); color: var(--s-error-on);
+  font-size: 0.75rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--s-bg);
+  animation: s-pop var(--s-mo-espacial-rapido);
+}
+
+/* Botón flotante (chat) */
+.theme-studio[data-v3] .s-fab {
+  position: fixed; right: 24px; bottom: 24px; z-index: 45;
+  display: grid; place-items: center; width: 56px; height: 56px;
+  border: 0; border-radius: 50%;
+  background: var(--s-primary); color: var(--s-on-primary);
+  box-shadow: var(--s-elev-3); cursor: pointer;
+  transition: transform var(--s-mo-espacial-rapido), border-radius var(--s-mo-espacial-rapido);
+  animation: s-fab-entra var(--s-mo-espacial) var(--s-ret-fab) backwards;
+}
+.theme-studio[data-v3] .s-fab:active { transform: scale(0.92); border-radius: 18px; transition-duration: var(--s-d-presion); }
+@media (max-width: 767px) { .theme-studio[data-v3] .s-fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); } }
+
+/* ───────── Fase 2 · integración con studio-shell.tsx ─────────
+   Lo de arriba es la hoja de referencia tal cual. Esto agrega lo que el armazón real necesita
+   y la lámina no tiene: dos encabezados, la capa de K0 i, la fila de cuenta, carga y error de ruta. */
+
+/* El armazón real tiene un encabezado de escritorio y otro de celular */
+@media (max-width: 767px) { .theme-studio[data-v3] .s-cab--escritorio { display: none; } }
+@media (min-width: 768px) { .theme-studio[data-v3] .s-cab--movil { display: none; } }
+.theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__marca { flex-direction: column; height: auto; gap: 8px; }
+.theme-studio[data-v3] .s-cab__titulo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+/* `main` del armazón: toma de `s-pagina` el relleno, el ancho y la entrada (M5/M6), pero sigue siendo un
+   bloque. Como rejilla, una vista con `mx-auto` mide su contenido mínimo y desborda a `main` (R1). */
+.theme-studio[data-v3] .s-main > .s-pagina { display: block; overflow-x: clip; }
+/* `clip` y no `hidden` (la clase `overflow-x-hidden` del armazón): `hidden` vuelve a `main` un contenedor de
+   desplazamiento que no se desplaza (se desplaza el documento), y lo que va pegado al pie (`.s-acciones`, el
+   pie del Constructor) se pegaba al final de `main`, fuera de la ventana, en vez de al borde de la pantalla. */
+
+/* K0 i · contenedor de capas: menús y tooltips del riel se dibujan acá, fuera del `overflow` de la barra */
+.theme-studio[data-v3] .s-capas { position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 60; }
+.theme-studio[data-v3] .s-capa { position: fixed; width: 0; height: 0; }
+/* Con dedo no hay hover: el tooltip del riel no aparece (P04) */
+@media (hover: none) { .theme-studio[data-v3] .s-capas .s-tip { display: none; } }
+
+/* Pie de la barra: fila de cuenta (K11 con forma de fila) */
+.theme-studio[data-v3] .s-lado__cuenta > div { display: block; }
+.theme-studio[data-v3] .s-nav--cuenta { height: auto; min-height: 48px; padding: 4px 8px; border-radius: var(--s-r-sm); }
+.theme-studio[data-v3] .s-nav--cuenta > .s-ic { margin-left: auto; color: var(--s-fg-3); transition: transform var(--s-mo-espacial-rapido); }
+.theme-studio[data-v3] .s-nav--cuenta[aria-expanded="true"] > .s-ic { transform: rotate(180deg); }
+.theme-studio[data-v3] .s-cuenta__id { display: grid; gap: 2px; min-width: 0; padding: 8px 10px; }
+.theme-studio[data-v3] .s-cuenta__tema { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 10px; }
+.theme-studio[data-v3] .s-conexion { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.theme-studio[data-v3] .s-conexion[data-online="false"] { color: var(--s-aviso-fg); }
+
+/* Hoja «Más» (celular) */
+.theme-studio[data-v3] .s-mas { display: grid; gap: 16px; padding-top: 8px; }
+.theme-studio[data-v3] .s-mas__grupo { display: grid; gap: 4px; }
+.theme-studio[data-v3] .s-mas__grupo > .s-t-label { padding: 0 12px 4px; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-mas__acciones { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-mas__fila { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 12px; }
+.theme-studio[data-v3] .s-mas .s-nav { height: 48px; }
+
+/* L01-P14 · carga de ruta: el brillo de K15 (M8) reemplaza al pulso del bloque entero */
+.theme-studio[data-v3] .s-carga { display: grid; gap: 24px; animation: none; }
+.theme-studio[data-v3] .s-carga__cab { display: grid; gap: 8px; }
+.theme-studio[data-v3] .s-carga__lista { display: grid; gap: 16px; padding: 16px; }
+@media (min-width: 1024px) { .theme-studio[data-v3] .s-carga__lista { padding: 20px; } }
+.theme-studio[data-v3] .s-carga__barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.theme-studio[data-v3] .s-carga__fila { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--s-line-soft); }
+.theme-studio[data-v3] .s-carga__fila > .s-carga__txt { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.theme-studio[data-v3] .s-carga .s-card { display: grid; gap: 12px; padding: 16px; }
+@media (min-width: 1024px) { .theme-studio[data-v3] .s-carga .s-card { padding: 20px; } }
+
+/* L01-P15 · error de ruta: K16 en tono de error dentro de una tarjeta */
+.theme-studio[data-v3] .s-error-ruta { display: grid; place-items: center; min-height: 60vh; padding: 24px 0; }
+.theme-studio[data-v3] .s-error-ruta > .s-card { display: grid; justify-items: center; gap: 16px; width: 100%; max-width: 480px; padding: 24px; text-align: center; }
+.theme-studio[data-v3] .s-error-ruta__ic { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--s-r-full); background: var(--s-error-bg); color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-error-ruta__texto { max-width: 72ch; color: var(--s-fg-2); }
+@media (max-width: 639px) { .theme-studio[data-v3] .s-error-ruta .s-btn { width: 100%; } }

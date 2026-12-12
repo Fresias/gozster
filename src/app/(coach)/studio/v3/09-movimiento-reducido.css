@@ -1,0 +1,69 @@
+/* Studio v3 · 09 · Movimiento reducido
+   Mismo contrato que athlete (14-v72-ajustes-pwa-movimiento-reducido.css):
+   con «reducir movimiento» no hay ninguna animación ni transición dentro del ámbito.
+   Criterio de prueba: document.getAnimations().length === 0 al abrir cualquier ventana. */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Perfil «reducido»: mismas variables, escala 0 (igual que athlete). Lo que lee una duración
+     desde el código (usePresencia) recibe 0. */
+  .theme-studio[data-v3],
+  .theme-studio[data-v3][data-motion] {
+    --s-mo-escala: 0;
+  }
+
+  .theme-studio[data-v3],
+  .theme-studio[data-v3] *,
+  .theme-studio[data-v3] *::before,
+  .theme-studio[data-v3] *::after,
+  .theme-studio[data-v3] dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Estados finales que dependían de una animación con «forwards» o de un dibujo */
+  .theme-studio[data-v3] .s-graf[data-entra="true"] .s-linea-svg { stroke-dasharray: none; stroke-dashoffset: 0; }
+
+  /* Lo que salía con animación se oculta de inmediato (usePresencia desmonta en el mismo tick) */
+  .theme-studio[data-v3] .s-velo[data-saliendo],
+  .theme-studio[data-v3] .s-menu[data-saliendo],
+  .theme-studio[data-v3] .s-toast[data-saliendo],
+  .theme-studio[data-v3] [data-saliendo="item"] { display: none; }
+
+  /* Presionado: sin cambio de forma ni de tamaño (defecto corregido en athlete v7.2).
+     Cada selector repite, letra por letra, el de la regla que anula: con uno más corto pierde
+     por especificidad y el botón se achica igual. Lo comprueba studio-v3-movimiento.spec.ts. */
+  .theme-studio[data-v3] .s-btn:active:not([disabled]):not(.s-btn--enlace),
+  .theme-studio[data-v3] .s-icon-btn:active:not([disabled]),
+  .theme-studio[data-v3] .s-chip--accion:active:not([disabled]),
+  .theme-studio[data-v3] .s-card--accion:active,
+  .theme-studio[data-v3] .s-fab:active,
+  .theme-studio[data-v3] .s-abajo__item:active .s-abajo__pastilla,
+  .theme-studio[data-v3] .s-video__play:active,
+  .theme-studio[data-v3] .s-agenda-bloque:active {
+    transform: none;
+  }
+  /* Interruptor: el pulgar no se estira ni se corre mientras se presiona */
+  .theme-studio[data-v3] .s-switch:active:not(:disabled)::after { width: 15px; }
+  .theme-studio[data-v3] .s-switch:checked:active:not(:disabled)::after { transform: translateX(16px); }
+  .theme-studio[data-v3] .s-btn:active:not([disabled]):not(.s-btn--enlace) { border-radius: var(--s-r-full); }
+  .theme-studio[data-v3] .s-fab:active { border-radius: 50%; }
+  .theme-studio[data-v3] [data-arrastrando="true"] { transform: none; }
+
+  /* Guardando: el anillo no gira; queda un anillo partido fijo */
+  .theme-studio[data-v3] .s-btn[aria-busy="true"]::before { border-right-color: transparent; }
+
+  /* Navegación pendiente (M22): anillo partido fijo */
+  .theme-studio[data-v3] .s-nav__espera { border-right-color: transparent; }
+
+  /* Esqueleto: color plano */
+  .theme-studio[data-v3] .s-esq { background: var(--s-surface-2); }
+
+  /* Transiciones de vista (13): ninguna animación. Los ::view-transition-* cuelgan de <html>,
+     fuera de .theme-studio, así que la regla de arriba no los alcanza. */
+  :root:has(.theme-studio[data-v3])::view-transition-group(*),
+  :root:has(.theme-studio[data-v3])::view-transition-old(*),
+  :root:has(.theme-studio[data-v3])::view-transition-new(*) { animation: none !important; }
+  /* Sin animación quedarían las dos capturas superpuestas un cuadro: se muestra solo la nueva. */
+  :root:has(.theme-studio[data-v3])::view-transition-old(*) { display: none; }
+}

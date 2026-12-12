@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { computeAnchoredRenewalDate, derivarEstadoContratacion } from "@/lib/contrataciones";
 import { safeStorage } from "@/store/use-offline-queue";
+import { registerScopedStore } from "@/lib/session-store-registry";
 import { claveDia } from "@/lib/clases";
 import type { Cobro, Contratacion, MedioPago, Pago, Perfil, PlanMembresia } from "@/types/database.types";
 import {
@@ -1131,3 +1132,11 @@ export const useCobrosStore = create<CobrosState>()(
     },
   ),
 );
+
+registerScopedStore({
+  id: "cobros",
+  reset: () => {
+    useCobrosStore.setState(useCobrosStore.getInitialState(), true);
+  },
+  rehydrate: () => useCobrosStore.persist.rehydrate(),
+});

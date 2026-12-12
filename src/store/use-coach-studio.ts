@@ -26,11 +26,14 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
 import {
+  fetchArbolRutinas,
   fetchEstadosAlumno,
   fetchHistorialCargasAlumno,
   fetchLiveDatasetFromSupabase,
+  fetchPlanesYArbolAfectado,
   type EstadoAlumno,
 } from "@/services/alumnos-service";
+import { registerScopedStore } from "@/lib/session-store-registry";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -113,9 +116,7 @@ interface CoachStudioState {
   alumnoActividades: AlumnoActividad[];
   filtroActividad: FiltroActividad;
 
-  selectedAlumnoId: string | null;
   chatAlumnoId: string | null;
-  activeTab: CoachStudioTab;
   isHistoricalLoadsOpen: boolean;
   isChatOpen: boolean;
   isWhatsAppEnabled: boolean;
@@ -129,6 +130,10 @@ interface CoachStudioState {
 
   isLoading: boolean;
   isLiveDatabase: boolean;
+  currentUserId: string | null;
+  currentUserRol: string | null;
+  /** true cuando el dataset SSR llegó sin días/ejercicios y todavía no se pidieron bajo demanda. */
+  arbolRutinasPendiente: boolean;
   /** Fallo al cargar alumnos (perfiles) o de conexión en la última carga en vivo; null si cargó bien. */
   datasetError: string | null;
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
@@ -136,11 +141,15 @@ interface CoachStudioState {
   loadLiveSupabaseData: () => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
+  cargarArbolRutinas: () => Promise<void>;
+  /** GOZS-1403: pide el árbol días/ejercicios solo si sigue pendiente (lazy al entrar/señalar Rutinas o abrir ficha). */
+  asegurarArbolRutinas: () => Promise<void>;
+  /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
+  recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
 
   // Actions
-  selectAlumno: (alumnoId: string | null) => void;
   setChatAlumnoId: (alumnoId: string | null) => void;
-  setActiveTab: (tab: CoachStudioTab) => void;
   setHistoricalLoadsOpen: (open: boolean) => void;
   setChatOpen: (open: boolean) => void;
   setWhatsAppEnabled: (enabled: boolean) => void;
@@ -221,7 +230,6 @@ interface CoachStudioState {
   }) => Promise<SustitucionEjercicio>;
 
   // Getters & RPCs
-  getSelectedAlumno: () => Perfil | null;
   getPlanesAlumno: (alumnoId: string) => PlanEntrenamiento[];
   getPlanesAlumnoCronologico: (alumnoId: string) => PlanEntrenamiento[];
   getRutinaActivaAlumno: (alumnoId: string) => PlanEntrenamiento | null;
@@ -247,6 +255,79 @@ interface CoachStudioState {
   ) => AlertaSobrecargaProgresiva[];
 }
 
+/**
+ * Métricas de retención a partir de las filas que recibe (sin leer el store). La pantalla de
+ * Métricas las calcula con las mismas filas en el servidor y en el navegador: si leyera el store,
+ * el servidor lo vería vacío y el navegador lleno, y React descartaría el HTML (error 418).
+ */
+export function calcularMetricasRetencion({
+  alumnos,
+  planes,
+  alumnoActividades,
+  contrataciones,
+  profesorId,
+  actividad = "TODAS",
+}: Pick<CoachStudioState, "alumnos" | "planes" | "alumnoActividades" | "contrataciones"> & {
+  profesorId?: string | null;
+  actividad?: FiltroActividad;
+}): MetricasRetencion {
+  let alumnosFiltrados = profesorId
+    ? alumnos.filter((a) => a.profesor_asignado_id === profesorId)
+    : alumnos;
+
+  if (actividad !== "TODAS") {
+    alumnosFiltrados = alumnosFiltrados.filter((a) =>
+      alumnoTieneActividad({
+        alumnoId: a.id,
+        actividad,
+        alumnoActividades,
+        contrataciones,
+        planes,
+        alumno: a,
+      }),
+    );
+  }
+
+  // cantActivas: rol = 'ALUMNO' o alumno dual y estado_membresia = 'ACTIVA'
+  const activas = alumnosFiltrados.filter(
+    (a) =>
+      (a.rol === "ALUMNO" || a.profesor_asignado_id !== null) &&
+      a.estado_membresia === "ACTIVA",
+  );
+
+  // cantSinPlanEntrenamiento: activas sin plan con estado = 'ACTIVO'
+  const sinPlan = activas.filter((a) => {
+    const planActivo = planes.find(
+      (p) => p.alumno_id === a.id && p.estado === "ACTIVO",
+    );
+    return !planActivo;
+  });
+
+  // cantClientesPerdidosMes: rol = 'ALUMNO' o alumno dual, estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
+  // y fecha_baja >= inicio de mes actual (PostgreSQL date_trunc('month', now()))
+  const now = new Date();
+  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+  const perdidosMes = alumnosFiltrados.filter((a) => {
+    const esAlumno = a.rol === "ALUMNO" || a.profesor_asignado_id !== null;
+    if (!esAlumno) return false;
+    const isBaja =
+      a.estado_membresia === "INACTIVA" ||
+      a.estado_membresia === "BAJA";
+    if (!isBaja) return false;
+    if (!a.fecha_baja) return true;
+    const fechaBaja = new Date(a.fecha_baja);
+    return fechaBaja >= startOfMonth;
+  });
+
+  return {
+    cantActivas: activas.length,
+    cantSinPlanEntrenamiento: sinPlan.length,
+    cantClientesPerdidosMes: perdidosMes.length,
+  };
+}
+
+let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
+
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
     alumnos: [],
@@ -260,9 +341,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     filtroActividad: "TODAS",
     sustituciones: [],
 
-    selectedAlumnoId: null,
     chatAlumnoId: null,
-    activeTab: "rutina_actual",
     isHistoricalLoadsOpen: false,
     isChatOpen: false,
     isWhatsAppEnabled: false,
@@ -276,27 +355,36 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     isLoading: false,
     isLiveDatabase: false,
+    currentUserId: null,
+    currentUserRol: null,
+    arbolRutinasPendiente: false,
     datasetError: null,
     planesError: null,
 
     loadLiveSupabaseData: async () => {
       set({ isLoading: true });
-      const dataset = await fetchLiveDatasetFromSupabase();
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
       if (dataset) {
+        const ejerciciosPrevios = get().ejercicios;
         set({
           alumnos: dataset.alumnos,
           planes: dataset.planes,
           dias: dataset.dias,
           ejerciciosEnRutina: dataset.ejerciciosEnRutina,
-          ejercicios: dataset.ejercicios,
+          ejercicios:
+            dataset.catalogoPendiente || (dataset.ejercicios.length === 0 && ejerciciosPrevios.length > 0)
+              ? ejerciciosPrevios
+              : dataset.ejercicios,
           contrataciones: dataset.contrataciones ?? [],
           estadosAlumno: dataset.estadosAlumno,
           alumnoActividades: dataset.alumnoActividades ?? [],
           historialCargas: {},
           sustituciones: [],
           isLiveDatabase: true,
+          currentUserId: dataset.currentUserId ?? get().currentUserId,
+          currentUserRol: dataset.currentUserRol ?? get().currentUserRol,
+          arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
           isLoading: false,
-          selectedAlumnoId: null,
           datasetError: dataset.datasetError ?? null,
           planesError: dataset.planesError ?? null,
         });
@@ -313,16 +401,81 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
     },
 
-    selectAlumno: (alumnoId) =>
-      set({
-        selectedAlumnoId: alumnoId,
-        activeTab: "rutina_actual",
-        isHistoricalLoadsOpen: false,
-      }),
+    cargarArbolRutinas: async () => {
+      const planes = get().planes;
+      if (arbolRutinasEnCurso && arbolRutinasEnCurso.planes === planes) {
+        return arbolRutinasEnCurso.promesa;
+      }
+      const promesa = (async () => {
+        const arbol = await fetchArbolRutinas(planes.map((p) => p.id));
+        // Si otra carga reemplazó los planes mientras tanto, ya trajo su propio árbol.
+        if (!arbol || get().planes !== planes) return;
+        set({
+          dias: arbol.dias,
+          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
+          arbolRutinasPendiente: false,
+        });
+      })();
+      const registro = { planes, promesa };
+      arbolRutinasEnCurso = registro;
+      void promesa.finally(() => {
+        if (arbolRutinasEnCurso === registro) arbolRutinasEnCurso = null;
+      });
+      return promesa;
+    },
+
+    asegurarArbolRutinas: async () => {
+      if (!get().arbolRutinasPendiente) return;
+      await get().cargarArbolRutinas();
+    },
+
+    recargarRutinasAfectadas: async (planIdsAfectados = []) => {
+      const state = get();
+      const res = await fetchPlanesYArbolAfectado({
+        userId: state.currentUserId,
+        userRol: state.currentUserRol,
+        alumnoIds: state.alumnos.map((a) => a.id),
+        planIdsAfectados,
+      });
+      if (!res || res.planesError) {
+        if (res?.planesError) set({ planesError: res.planesError });
+        return null;
+      }
+
+      set((prev) => {
+        const planesIdsVigentes = new Set(res.planes.map((p) => p.id));
+        const afectadosSet = new Set(res.planIdsAfectados);
+        let nextDias = prev.dias.filter(
+          (d) => planesIdsVigentes.has(d.plan_id) && (!res.arbolAfectado || !afectadosSet.has(d.plan_id)),
+        );
+        if (res.arbolAfectado) {
+          nextDias = [...nextDias, ...res.arbolAfectado.dias].sort((a, b) => a.orden - b.orden);
+        }
+        const diasVigentesIds = new Set(nextDias.map((d) => d.id));
+        const diasAfectadosIds = new Set(
+          res.arbolAfectado ? res.arbolAfectado.dias.map((d) => d.id) : [],
+        );
+        let nextEer = prev.ejerciciosEnRutina.filter(
+          (e) =>
+            diasVigentesIds.has(e.dia_id) &&
+            (!res.arbolAfectado || !diasAfectadosIds.has(e.dia_id)),
+        );
+        if (res.arbolAfectado) {
+          nextEer = [...nextEer, ...res.arbolAfectado.ejerciciosEnRutina].sort(
+            (a, b) => a.orden - b.orden,
+          );
+        }
+        return {
+          planes: res.planes,
+          dias: nextDias,
+          ejerciciosEnRutina: nextEer,
+          planesError: null,
+        };
+      });
+      return res.planes;
+    },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
-
-    setActiveTab: (activeTab) => set({ activeTab }),
 
     setHistoricalLoadsOpen: (isHistoricalLoadsOpen) =>
       set({ isHistoricalLoadsOpen }),
@@ -335,7 +488,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ isWhatsAppEnabled: !state.isWhatsAppEnabled })),
 
     openChatForAlumno: (alumnoId) => {
-      useChatStore.getState().setSelectedAlumnoId(alumnoId);
+      useChatStore.getState().setAlumnoConversacionId(alumnoId);
       set({ chatAlumnoId: alumnoId, isChatOpen: true });
     },
 
@@ -353,12 +506,6 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     setInviteModalOpen: (isInviteModalOpen) => set({ isInviteModalOpen }),
 
     dismissToast: () => set({ toast: null }),
-
-    getSelectedAlumno: () => {
-      const { alumnos, selectedAlumnoId } = get();
-      if (!selectedAlumnoId) return null;
-      return alumnos.find((a) => a.id === selectedAlumnoId) ?? null;
-    },
 
     getPlanesAlumno: (alumnoId) => {
       const { planes } = get();
@@ -756,8 +903,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         },
       }));
 
-      // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase.
-      const dataset = await fetchLiveDatasetFromSupabase();
+      // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase (sin el catálogo, que no se usa).
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
       if (dataset) useCobrosStore.getState().hydrateFromLiveDataset(dataset);
       // Si la vista no se pudo leer se conserva el estado previo (GOZS-694).
       if (dataset?.estadosAlumno) set({ estadosAlumno: dataset.estadosAlumno });
@@ -1099,7 +1246,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       plantillaId: string = PLANTILLA_ADAPTACION_ID,
     ) => {
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
-      const dataset = await fetchLiveDatasetFromSupabase();
+      // Se releen los planes y su árbol; el catálogo no cambia al asignar y no se vuelve a bajar.
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
       const nuevoPlan = dataset?.planes.find((p) => p.id === nuevoPlanId) ?? null;
       const plantilla = dataset?.planes.find((p) => p.id === plantillaId);
       if (nuevoPlan && (!nuevoPlan.tags || nuevoPlan.tags.length === 0) && plantilla?.tags && plantilla.tags.length > 0) {
@@ -1141,61 +1289,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       actividad?: FiltroActividad,
     ) => {
       const { alumnos, planes, filtroActividad, alumnoActividades, contrataciones } = get();
-      const actividadFiltro = actividad ?? filtroActividad ?? "TODAS";
-
-      let alumnosFiltrados = profesorId
-        ? alumnos.filter((a) => a.profesor_asignado_id === profesorId)
-        : alumnos;
-
-      if (actividadFiltro !== "TODAS") {
-        alumnosFiltrados = alumnosFiltrados.filter((a) =>
-          alumnoTieneActividad({
-            alumnoId: a.id,
-            actividad: actividadFiltro,
-            alumnoActividades,
-            contrataciones,
-            planes,
-            alumno: a,
-          }),
-        );
-      }
-
-      // cantActivas: rol = 'ALUMNO' o alumno dual y estado_membresia = 'ACTIVA'
-      const activas = alumnosFiltrados.filter(
-        (a) =>
-          (a.rol === "ALUMNO" || a.profesor_asignado_id !== null) &&
-          a.estado_membresia === "ACTIVA",
-      );
-
-      // cantSinPlanEntrenamiento: activas sin plan con estado = 'ACTIVO'
-      const sinPlan = activas.filter((a) => {
-        const planActivo = planes.find(
-          (p) => p.alumno_id === a.id && p.estado === "ACTIVO",
-        );
-        return !planActivo;
+      return calcularMetricasRetencion({
+        alumnos,
+        planes,
+        alumnoActividades,
+        contrataciones,
+        profesorId,
+        actividad: actividad ?? filtroActividad ?? "TODAS",
       });
-
-      // cantClientesPerdidosMes: rol = 'ALUMNO' o alumno dual, estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
-      // y fecha_baja >= inicio de mes actual (PostgreSQL date_trunc('month', now()))
-      const now = new Date();
-      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
-      const perdidosMes = alumnosFiltrados.filter((a) => {
-        const esAlumno = a.rol === "ALUMNO" || a.profesor_asignado_id !== null;
-        if (!esAlumno) return false;
-        const isBaja =
-          a.estado_membresia === "INACTIVA" ||
-          a.estado_membresia === "BAJA";
-        if (!isBaja) return false;
-        if (!a.fecha_baja) return true;
-        const fechaBaja = new Date(a.fecha_baja);
-        return fechaBaja >= startOfMonth;
-      });
-
-      return {
-        cantActivas: activas.length,
-        cantSinPlanEntrenamiento: sinPlan.length,
-        cantClientesPerdidosMes: perdidosMes.length,
-      };
     },
 
     detectarSobrecargaProgresiva: (alumnoId: string, ejercicioId: string) => {
@@ -1393,6 +1494,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 );
 
 export const useCoachStudio = useCoachStudioStore;
+
+registerScopedStore({
+  id: "coach-studio",
+  reset: () => {
+    arbolRutinasEnCurso = null;
+    useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
+  },
+});
 
 if (typeof globalThis !== "undefined") {
   (globalThis as any).__coachStudioStore = useCoachStudioStore;

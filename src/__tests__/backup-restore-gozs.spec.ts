@@ -59,6 +59,17 @@ async function crearBase(): Promise<PGlite> {
   const db = await crearDbMigrada();
   await db.exec(AUTH_USERS);
   await db.exec("DELETE FROM public.perfiles;");
+  // GOZS-1381 / GOZS-1391: las migraciones siembran las plantillas genéricas y el catálogo v1.2;
+  // la base de prueba arranca sin datos.
+  await db.exec(`
+    DELETE FROM public.planes_entrenamiento WHERE alumno_id IS NULL AND profesor_id IS NULL;
+    DELETE FROM public.ejercicios_relaciones;
+    DELETE FROM public.ejercicios_escaleras_progresion;
+    DELETE FROM public.ejercicios_sustitutos_molestia;
+    DELETE FROM public.ejercicios_avisos_bloque;
+    DELETE FROM public.ejercicios WHERE creado_por IS NULL;
+    DELETE FROM public.auditoria_cambios;
+  `);
   return db;
 }
 

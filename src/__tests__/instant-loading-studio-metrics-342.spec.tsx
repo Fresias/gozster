@@ -3,13 +3,13 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import StudioLoading from "@/app/(coach)/studio/loading";
+import StudioLoading from "@/app/(coach)/studio/cargando";
 
 const read = (rel: string) =>
   fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
 describe("GOZS-342: Instant Loading Studio, Remoción de Botón Analítica y Renombrado a Métricas & Retención", () => {
-  const loadingFile = read("../app/(coach)/studio/loading.tsx");
+  const loadingFile = read("../app/(coach)/studio/cargando.tsx");
   const studioView = read("../components/coach/coach-studio-view.tsx");
   const studioShell = read("../components/coach/studio-shell.tsx");
   const dashboardView = read("../components/coach/coach-dashboard-view.tsx");

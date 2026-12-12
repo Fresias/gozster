@@ -2,12 +2,27 @@
 
 import * as React from "react";
 import type { Perfil } from "@/types/database.types";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import { Chip } from "@/components/ui/chip";
+import { DescriptionItem, DescriptionList } from "@/components/ui/description-list";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Zap } from "@/components/ui/icons";
+import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { StudioButton } from "@/components/coach/glass";
 import {
   PLANTILLAS_GENERICAS,
   type PlantillaGenerica,
 } from "@/services/plantillas-genericas";
+import { obtenerPlantillasGenericasDisponibles } from "@/services/rutinas-service";
+import { useVolverFoco } from "./use-volver-foco";
 
 export interface AssignRoutinePreviewModalProps {
   isOpen: boolean;
@@ -15,6 +30,11 @@ export interface AssignRoutinePreviewModalProps {
   alumno: Perfil | null;
   onConfirmAssign: (alumnoId: string, plantillaId: string) => Promise<void>;
   plantillas?: PlantillaGenerica[];
+  /**
+   * Ids de plantillas que existen en la base (GOZS-1381). `undefined`: el modal los consulta al
+   * abrirse; `null`: todavía cargando. Solo se ofrecen las plantillas cuyo id está en la lista.
+   */
+  idsDisponibles?: readonly string[] | null;
 }
 
 /**
@@ -30,14 +50,37 @@ export function AssignRoutinePreviewModal({
   onClose,
   alumno,
   onConfirmAssign,
-  plantillas = PLANTILLAS_GENERICAS,
+  plantillas: catalogo = PLANTILLAS_GENERICAS,
+  idsDisponibles: idsDisponiblesProp,
 }: AssignRoutinePreviewModalProps) {
+  const [idsCargados, setIdsCargados] = React.useState<readonly string[] | null>(null);
+  const idsDisponibles = idsDisponiblesProp !== undefined ? idsDisponiblesProp : idsCargados;
+  // Solo se ofrece lo que existe en la base: una plantilla sin fila da GZ010 al asignar.
+  const plantillas = React.useMemo(
+    () => (idsDisponibles ? catalogo.filter((p) => idsDisponibles.includes(p.id)) : []),
+    [catalogo, idsDisponibles],
+  );
+  const cargando = idsDisponibles === null;
   const [selectedPlantillaId, setSelectedPlantillaId] = React.useState<string>(
     plantillas[0]?.id || "",
   );
   const [showConfirmation, setShowConfirmation] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorAsignacion, setErrorAsignacion] = React.useState<string | null>(null);
+  /** M19: el paso 1 entra desde la izquierda solo cuando se vuelve desde la confirmación. */
+  const [volvio, setVolvio] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isOpen || idsDisponiblesProp !== undefined) return;
+    let vigente = true;
+    setIdsCargados(null);
+    obtenerPlantillasGenericasDisponibles().then((ids) => {
+      if (vigente) setIdsCargados(ids);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [isOpen, idsDisponiblesProp]);
 
   // Sincronizar selección inicial al abrir el modal
   React.useEffect(() => {
@@ -46,19 +89,30 @@ export function AssignRoutinePreviewModal({
       setShowConfirmation(false);
       setIsSubmitting(false);
       setErrorAsignacion(null);
+      setVolvio(false);
     }
   }, [isOpen, plantillas]);
 
-  const plantillaSeleccionada =
-    plantillas.find((p) => p.id === selectedPlantillaId) || plantillas[0] || PLANTILLAS_GENERICAS[0]!;
+  const plantillaSeleccionada: PlantillaGenerica | undefined =
+    plantillas.find((p) => p.id === selectedPlantillaId) || plantillas[0];
 
-  if (!isOpen || !alumno || !plantillaSeleccionada) return null;
+  const abierto = isOpen && alumno !== null;
+  useVolverFoco(abierto);
+  // Durante la salida (M3) el padre ya pudo soltar al alumno: se dibuja el último.
+  const ultimoAlumno = React.useRef<Perfil | null>(alumno);
+  if (alumno) ultimoAlumno.current = alumno;
+  const alumnoVisible = alumno ?? ultimoAlumno.current;
+
+  if (!isOpen && !ultimoAlumno.current) return null;
+  if (!alumnoVisible) return null;
 
   const handleProcederConfirmacion = () => {
+    if (!plantillaSeleccionada) return;
     setShowConfirmation(true);
   };
 
   const handleVolverAlPreview = () => {
+    setVolvio(true);
     setShowConfirmation(false);
   };
 
@@ -67,7 +121,7 @@ export function AssignRoutinePreviewModal({
     setIsSubmitting(true);
     setErrorAsignacion(null);
     try {
-      await onConfirmAssign(alumno.id, plantillaSeleccionada.id);
+      await onConfirmAssign(alumnoVisible.id, plantillaSeleccionada.id);
       onClose();
     } catch (err) {
       setErrorAsignacion(
@@ -78,131 +132,98 @@ export function AssignRoutinePreviewModal({
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="assign-routine-preview-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm transition-opacity"
-    >
-      <div className="flex w-full max-w-2xl flex-col max-h-[92vh] rounded-2xl border border-border bg-card text-card-foreground shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border bg-card/80 p-4 sm:p-5">
-          <div className="min-w-0 pr-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xl" aria-hidden="true">
-                ⚡
-              </span>
-              <h2
-                id="assign-routine-preview-title"
-                className="text-base sm:text-lg font-bold tracking-tight text-foreground truncate"
-              >
-                Asignar Rutina a {alumno.nombre_completo}
-              </h2>
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Previsualizá y elegí entre las plantillas genéricas antes de confirmar la asignación.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            aria-label="Cerrar modal de previsualización"
-            className="min-h-11 min-w-11 rounded-full text-muted-foreground hover:text-foreground"
-          >
-            ✕
-          </Button>
-        </div>
+  const totalEjercicios =
+    plantillaSeleccionada?.dias.reduce((acc, d) => acc + d.ejercicios.length, 0) ?? 0;
 
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-          {!showConfirmation ? (
+  return (
+    <Dialog open={abierto} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        layout="sections"
+        size="lg"
+        fullOnMobile
+        aria-labelledby="assign-routine-preview-title"
+      >
+        <DialogHeader>
+          <DialogTitle id="assign-routine-preview-title" className="inline-flex items-center gap-2">
+            <Zap className="s-ic s-ic-20" aria-hidden="true" />
+            Asignar Rutina a {alumnoVisible.nombre_completo}
+          </DialogTitle>
+          <DialogDescription>
+            Previsualizá y elegí entre las plantillas genéricas antes de confirmar la asignación.
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogBody>
+          {!showConfirmation || !plantillaSeleccionada ? (
             /* PASO 1: SELECCIÓN Y PREVIEW DE RUTINAS GENÉRICAS */
-            <div className="space-y-5" data-testid="seccion-preview-rutinas">
-              {/* Selector de Plantillas Genéricas */}
-              <div>
-                <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-2">
+            <div
+              className={volvio ? "s-paso-vista space-y-5" : "space-y-5"}
+              data-dir={volvio ? "atras" : undefined}
+              data-testid="seccion-preview-rutinas"
+            >
+              <div className="space-y-2">
+                <p id="assign-routine-plantillas-rotulo" className="s-t-label text-muted-foreground">
                   Plantillas Genéricas Disponibles ({plantillas.length})
-                </label>
-                <div className="grid gap-2 sm:grid-cols-1">
+                </p>
+                {cargando && (
+                  <p className="s-t-sec text-muted-foreground" role="status" data-testid="plantillas-genericas-cargando">
+                    Buscando plantillas disponibles…
+                  </p>
+                )}
+                {!cargando && plantillas.length === 0 && (
+                  <Alert data-testid="plantillas-genericas-vacio">
+                    No hay plantillas genéricas cargadas en esta base. Asigná una rutina desde «Mis Plantillas».
+                  </Alert>
+                )}
+                <OptionCardGroup aria-labelledby="assign-routine-plantillas-rotulo">
                   {plantillas.map((plantilla) => {
                     const isSelected = plantilla.id === selectedPlantillaId;
                     return (
-                      <button
+                      <OptionCard
                         key={plantilla.id}
-                        type="button"
-                        onClick={() => setSelectedPlantillaId(plantilla.id)}
+                        name="assign-routine-plantilla"
+                        value={plantilla.id}
+                        checked={isSelected}
+                        onChange={() => setSelectedPlantillaId(plantilla.id)}
                         data-testid={`opcion-plantilla-${plantilla.id}`}
-                        className={`flex items-start justify-between rounded-xl border p-3.5 text-left transition-all min-h-11 ${
-                          isSelected
-                            ? "border-amber-500 bg-amber-500/10 shadow-sm"
-                            : "border-border bg-background/50 hover:border-border/80 hover:bg-accent/40"
-                        }`}
-                      >
-                        <div className="min-w-0 pr-2">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-bold text-foreground">
-                              {plantilla.nombre}
-                            </span>
-                            <Badge variant="warning" className="text-[10px] py-0 px-2">
-                              {plantilla.categoria}
-                            </Badge>
+                        title={
+                          <span className="inline-flex flex-wrap items-center gap-2">
+                            {plantilla.nombre}
+                            <Chip>{plantilla.categoria}</Chip>
                             {isSelected && (
-                              <span className="inline-flex items-center text-[11px] font-semibold text-amber-500 dark:text-amber-400">
-                                ✓ Seleccionada
+                              <span className="s-t-sec inline-flex items-center gap-1 text-foreground">
+                                <Check className="s-ic s-ic-16" aria-hidden="true" />
+                                Seleccionada
                               </span>
                             )}
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {plantilla.descripcion}
-                          </p>
-                        </div>
-                        <div className="shrink-0 pt-0.5">
-                          <div
-                            className={`h-4 w-4 rounded-full border flex items-center justify-center ${
-                              isSelected
-                                ? "border-amber-500 bg-amber-500"
-                                : "border-muted-foreground/40"
-                            }`}
-                          >
-                            {isSelected && (
-                              <div className="h-1.5 w-1.5 rounded-full bg-black" />
-                            )}
-                          </div>
-                        </div>
-                      </button>
+                          </span>
+                        }
+                        description={plantilla.descripcion}
+                      />
                     );
                   })}
-                </div>
+                </OptionCardGroup>
               </div>
 
-              {/* Caja de Previsualización Quirúrgica de la Rutina */}
+              {/* Caja de Previsualización Quirúrgica de la Rutina (M21: fundido al cambiar de opción) */}
               {plantillaSeleccionada && (
                 <div
-                  className="rounded-xl border border-border bg-background/60 p-4 sm:p-5 shadow-xs space-y-4"
+                  key={plantillaSeleccionada.id}
+                  className="s-bloque--borde s-cambia space-y-4"
                   data-testid="preview-rutina-generica"
                 >
-                  <div className="border-b border-border/60 pb-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-amber-500 dark:text-amber-400">
+                  <div className="border-b border-border pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="s-t-label text-muted-foreground">
                         Previsualización de la Rutina
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {plantillaSeleccionada.dias.length} Día(s) ·{" "}
-                        {plantillaSeleccionada.dias.reduce(
-                          (acc, d) => acc + d.ejercicios.length,
-                          0,
-                        )}{" "}
-                        Ejercicios
+                      <span className="s-t-sec text-subtle-foreground">
+                        {plantillaSeleccionada.dias.length} Día(s) · {totalEjercicios} Ejercicios
                       </span>
                     </div>
-                    <h3 className="mt-1 text-base font-bold text-foreground">
-                      {plantillaSeleccionada.nombre}
-                    </h3>
+                    <h3 className="s-t-bs mt-1 text-foreground">{plantillaSeleccionada.nombre}</h3>
                     {plantillaSeleccionada.comentarios && (
-                      <p className="mt-1 text-xs italic text-muted-foreground">
+                      <p className="s-t-sec mt-1 text-muted-foreground">
                         "{plantillaSeleccionada.comentarios}"
                       </p>
                     )}
@@ -211,54 +232,43 @@ export function AssignRoutinePreviewModal({
                   {/* Detalle de Días y Ejercicios */}
                   <div className="space-y-4">
                     {plantillaSeleccionada.dias.map((dia) => (
-                      <div
-                        key={dia.id}
-                        className="rounded-lg border border-border/70 bg-card p-3 sm:p-4 space-y-3"
-                      >
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-amber-500" />
+                      <div key={dia.id} className="s-bloque space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="s-t-strong flex items-center gap-1.5 text-foreground">
+                            <span className="s-dot" aria-hidden="true" />
                             {dia.nombre}
                           </h4>
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="s-t-sec text-subtle-foreground">
                             {dia.ejercicios.length} ejercicios
                           </span>
                         </div>
 
-                        <div className="divide-y divide-border/40">
+                        <div className="divide-y divide-border">
                           {dia.ejercicios.map((ej) => (
                             <div
                               key={ej.orden}
-                              className="py-2.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                              className="s-t-body flex flex-col justify-between gap-1 py-2.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center"
                             >
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-secondary text-[11px] font-bold text-muted-foreground">
-                                  {ej.orden}
-                                </span>
+                              <div className="flex min-w-0 items-start gap-2.5">
+                                <span className="s-t-num shrink-0 text-muted-foreground">{ej.orden}</span>
                                 <div className="min-w-0">
-                                  <span className="font-semibold text-foreground">
-                                    {ej.nombre}
-                                  </span>
+                                  <span className="s-t-strong text-foreground">{ej.nombre}</span>
                                   {ej.notas && (
-                                    <p className="text-[11px] text-muted-foreground">
-                                      {ej.notas}
-                                    </p>
+                                    <p className="s-t-sec text-subtle-foreground">{ej.notas}</p>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 pl-7 sm:pl-0 shrink-0 text-muted-foreground">
-                                <span className="font-mono font-medium text-foreground">
+                              <div className="flex shrink-0 items-center gap-2 pl-7 text-muted-foreground sm:pl-0">
+                                <span className="s-t-num text-foreground">
                                   {ej.series} × {ej.repeticiones}
                                 </span>
-                                <span>·</span>
+                                <span aria-hidden="true">·</span>
                                 <span>{ej.descanso_segundos}s desc.</span>
                                 {ej.rpe_objetivo && (
                                   <>
-                                    <span>·</span>
-                                    <span className="rounded bg-secondary/80 px-1 py-0.5 font-mono text-[10px] text-foreground">
-                                      RPE {ej.rpe_objetivo}
-                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <Chip>RPE {ej.rpe_objetivo}</Chip>
                                   </>
                                 )}
                               </div>
@@ -272,105 +282,87 @@ export function AssignRoutinePreviewModal({
               )}
             </div>
           ) : (
-            /* PASO 2: CONFIRMACIÓN EXPLÍCITA ANTES DE ASIGNAR */
+            /* PASO 2: CONFIRMACIÓN EXPLÍCITA ANTES DE ASIGNAR (M19: avanza sobre el eje X) */
             <div
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 sm:p-6 text-center space-y-4"
+              className="s-paso-vista s-bloque space-y-4 text-center"
               data-testid="seccion-confirmacion-asignacion"
             >
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/20 text-2xl">
-                ⚠️
-              </div>
+              <AlertTriangle className="s-ic s-ic-24 s-c-aviso mx-auto" aria-hidden="true" />
 
               <div>
-                <h3 className="text-base sm:text-lg font-bold text-foreground">
-                  ¿Confirmar asignación de rutina?
-                </h3>
-                <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
+                <h3 className="s-t-bs text-foreground">¿Confirmar asignación de rutina?</h3>
+                <p className="s-t-body mx-auto mt-1 max-w-md text-muted-foreground">
                   Estás a punto de asignar la rutina genérica a{" "}
-                  <strong className="text-foreground">{alumno.nombre_completo}</strong>.
+                  <strong className="s-t-strong text-foreground">{alumnoVisible.nombre_completo}</strong>.
                 </p>
               </div>
 
-              <div className="rounded-lg border border-border bg-card p-3.5 text-left space-y-1.5 max-w-md mx-auto">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Atleta:</span>
-                  <span className="font-semibold text-foreground">{alumno.nombre_completo}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Rutina a clonar:</span>
-                  <span className="font-semibold text-foreground">{plantillaSeleccionada.nombre}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Estado resultante:</span>
-                  <Badge variant="success" className="text-[10px] py-0">ACTIVO</Badge>
-                </div>
-                <div className="pt-2 text-[11px] text-muted-foreground border-t border-border/50">
-                  ℹ️ Esta rutina se clonará de forma independiente para el atleta. Podrás ajustarla luego según su evolución.
-                </div>
+              <div className="s-card mx-auto max-w-md space-y-2 p-3 text-left">
+                <DescriptionList>
+                  <DescriptionItem label="Atleta:">{alumnoVisible.nombre_completo}</DescriptionItem>
+                  <DescriptionItem label="Rutina a clonar:">{plantillaSeleccionada.nombre}</DescriptionItem>
+                  <DescriptionItem label="Estado resultante:">
+                    <Chip variant="success">ACTIVO</Chip>
+                  </DescriptionItem>
+                </DescriptionList>
+                <p className="s-t-sec flex items-start gap-1.5 border-t border-border pt-2 text-subtle-foreground">
+                  <Info className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
+                  Esta rutina se clonará de forma independiente para el atleta. Podrás ajustarla luego según su evolución.
+                </p>
               </div>
             </div>
           )}
-        </div>
 
-        {errorAsignacion && (
-          <p role="alert" className="border-t border-border px-4 py-2 text-sm text-rose-300 sm:px-5">
-            {errorAsignacion}
-          </p>
-        )}
+          {errorAsignacion && (
+            <Alert variant="destructive" className="mt-4">
+              {errorAsignacion}
+            </Alert>
+          )}
+        </DialogBody>
 
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between border-t border-border bg-card/80 p-4 sm:p-5">
+        <DialogFooter className="s-dialogo__pie--entre">
           {!showConfirmation ? (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+              <StudioButton
+                variant="secondary"
                 onClick={onClose}
                 data-testid="btn-cancelar-preview"
-                className="min-h-11 min-w-[90px] text-xs"
               >
                 Cancelar
-              </Button>
-              <Button
-                type="button"
+              </StudioButton>
+              <StudioButton
                 variant="default"
-                size="sm"
+                disabled={!plantillaSeleccionada}
                 onClick={handleProcederConfirmacion}
                 data-testid="btn-continuar-confirmacion"
-                className="min-h-11 text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-black active:scale-95 px-4"
               >
-                Elegir esta rutina →
-              </Button>
+                Elegir esta rutina
+                <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
+              </StudioButton>
             </>
           ) : (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
+              <StudioButton
+                variant="secondary"
                 disabled={isSubmitting}
                 onClick={handleVolverAlPreview}
                 data-testid="btn-volver-preview"
-                className="min-h-11 min-w-[90px] text-xs"
               >
-                ← Volver al Preview
-              </Button>
-              <Button
-                type="button"
+                <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
+                Volver al Preview
+              </StudioButton>
+              <StudioButton
                 variant="default"
-                size="sm"
-                disabled={isSubmitting}
+                loading={isSubmitting}
                 onClick={handleEjecutarAsignacion}
                 data-testid="btn-confirmar-asignacion"
-                className="min-h-11 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-black active:scale-95 px-5 shadow-sm"
               >
                 {isSubmitting ? "Asignando rutina..." : "Confirmar y Asignar"}
-              </Button>
+              </StudioButton>
             </>
           )}
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

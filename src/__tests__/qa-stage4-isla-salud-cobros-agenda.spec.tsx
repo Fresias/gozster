@@ -138,7 +138,7 @@ describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", (
       expect(html).toContain("EVA 8");
       expect(html).toContain("Pendiente");
       // Variante destructiva del Alert (EVA ≥ 7)
-      expect(html).toContain("border-rose-500/35");
+      expect(html).toContain("s-aviso--error");
 
       // Control Segmented con las 3 opciones de intervención
       expect(html).toContain('role="tablist"');

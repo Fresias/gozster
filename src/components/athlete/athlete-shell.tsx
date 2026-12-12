@@ -12,6 +12,7 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import { getStorageUser } from "@/lib/user-storage";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
+import { usePresencia } from "@/components/athlete/use-presencia";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -151,7 +153,7 @@ export function IndicadorEstadoRed({
         aria-expanded={popoverOpen}
         aria-haspopup="dialog"
         onClick={() => setPopoverOpen((prev) => !prev)}
-        className={cn("a-net-btn", chip.esOff && "a-off")}
+        className={cn("a-net-btn", chip.esOff && "a-off", !isOnline && "a-sin")}
       >
         {isOnline ? (
           <span className="a-net-dot" aria-hidden="true" data-testid="online-dot-icon" />
@@ -162,6 +164,11 @@ export function IndicadorEstadoRed({
             className="a-i"
             data-testid={activeOs === "android" ? "plane-icon-android" : "plane-icon-ios"}
           />
+        )}
+        {!isOnline && (
+          <span className="a-net-txt" aria-hidden="true" data-testid="chip-red-texto">
+            Sin señal
+          </span>
         )}
       </button>
 
@@ -250,13 +257,10 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     let falloDeRed = !estaOnline;
 
     if (estaOnline) {
-      try {
-        const res = await client.auth.getUser();
-        userId = res.data?.user?.id ?? null;
-        if (!userId && esErrorRedAuth(res.error)) {
-          falloDeRed = true;
-        }
-      } catch {
+      // Única validación en vivo de la carga (GOZS-1254): el resto reutiliza esta identidad.
+      const res = await obtenerIdentidadAlumno(client, { revalidar: true });
+      userId = res.userId;
+      if (!userId && (res.excepcion || esErrorRedAuth(res.error))) {
         falloDeRed = true;
       }
     }
@@ -270,18 +274,29 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
     alActivar?.();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      // GOZS-1403: paralelizar consentimientos_datos, alumno_historial_dolor y sincronizaciones
+      // independientes una vez resuelta la identidad y activado el storage del usuario.
+      const tareas: Promise<unknown>[] = [
+        useAthleteStore.getState().sincronizarNombrePreferidoPendiente(),
+        useAthleteStore.getState().sincronizarOnboardingPendiente(),
+        useAthleteStore
+          .getState()
+          .sincronizarConsentimientoPendiente()
+          .then(() => useAthleteStore.getState().cargarConsentimientoDatos(userId)),
+      ];
       if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
-        await useOfflineQueueStore.getState().flushQueue();
+        tareas.push(useOfflineQueueStore.getState().flushQueue());
       }
-      await useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
-      await useAthleteStore.getState().sincronizarOnboardingPendiente();
-      await useAthleteStore.getState().sincronizarConsentimientoPendiente();
-      await useAthleteStore.getState().cargarConsentimientoDatos(userId);
       if (userId) {
-        await useAthleteStore.getState().flushMolestiasPendientes();
-        await useAthleteStore.getState().cargarMolestiasDeSesion();
-        await useAthleteStore.getState().sincronizarVideosPendientes(userId);
+        tareas.push(
+          useAthleteStore
+            .getState()
+            .flushMolestiasPendientes()
+            .then(() => useAthleteStore.getState().cargarMolestiasDeSesion()),
+          useAthleteStore.getState().sincronizarVideosPendientes(userId),
+        );
       }
+      await Promise.all(tareas);
     } else {
       await useAthleteStore.getState().cargarConsentimientoDatos(userId);
     }
@@ -296,9 +311,9 @@ export async function manejarReconexionOnline(flushQueue: () => Promise<void>): 
   let userId = getStorageUser();
   if (!userId) {
     try {
-      const { data } = await createClient().auth.getUser();
-      if (data.user) {
-        userId = data.user.id;
+      const { userId: authId } = await obtenerIdentidadAlumno(createClient());
+      if (authId) {
+        userId = authId;
         // Solo activar/rehidratar storage si el store en memoria todavía está sin inicializar
         // (p. ej. tras un F5 offline donde activarYSincronizarAlAbrir no pudo correr).
         const { planAlumno, currentSession, consentimientoDatosPendiente } =
@@ -350,6 +365,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const cierreAbierto = useAthleteStore((s) => s.cierreAbierto);
   const cuestionarioAbierto = useAthleteStore((s) => s.cuestionarioAbierto);
   const toastSesion = useAthleteStore((s) => s.toastSesion);
+  const { item: toastVisible, saliendo: toastSaliendo } = usePresencia(toastSesion, "--a-mo-sale-corta-dur");
   const setToastSesion = useAthleteStore((s) => s.setToastSesion);
   const planAlumnoId = useAthleteStore((s) => s.planAlumno?.alumnos[0]?.id);
   const sessionStudentId = useAthleteStore((s) =>
@@ -399,14 +415,11 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
         setAuthUserId(storedUser);
         return;
       }
-      void createClient()
-        .auth.getUser()
-        .then(({ data }) => {
-          if (active && data?.user?.id) {
-            setAuthUserId(data.user.id);
-          }
-        })
-        .catch(() => {});
+      void obtenerIdentidadAlumno(createClient()).then(({ userId }) => {
+        if (active && userId) {
+          setAuthUserId(userId);
+        }
+      });
     });
     return () => {
       active = false;
@@ -434,20 +447,8 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   }, [toastSesion, setToastSesion]);
 
   React.useEffect(() => {
-    const online = navigator.onLine;
-    setOnlineStatus(online);
-    if (online) {
-      if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
-        void flushQueue();
-      }
-      void useAthleteStore.getState().sincronizarNombrePreferidoPendiente();
-      void useAthleteStore.getState().sincronizarOnboardingPendiente();
-      void useAthleteStore.getState().sincronizarConsentimientoPendiente();
-      void useAthleteStore
-        .getState()
-        .flushMolestiasPendientes()
-        .then(() => useAthleteStore.getState().cargarMolestiasDeSesion());
-    }
+    setOnlineStatus(navigator.onLine);
+    // GOZS-1403: el flush y la lectura inicial de molestias corren una única vez en activarYSincronizarAlAbrir.
     const handleOnline = () => {
       setOnlineStatus(true);
       void manejarReconexionOnline(flushQueue);
@@ -503,7 +504,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
           />
         </header>
 
-        <main className="mt-3 space-y-4">
+        <main key={pathname} className="a-route mt-3 space-y-4">
           {children}
         </main>
       </div>
@@ -536,28 +537,29 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
           )}
         </button>
       )}
-      {toastSesion && (
+      {toastVisible && (
         <div
           role="status"
           aria-live="polite"
           data-testid="toast-sesion"
+          data-saliendo={toastSaliendo ? "" : undefined}
           className={cn(
             "a-toast a-t-sec a-show",
-            toastSesion.tipo === "ok" && "a-ok",
-            toastSesion.tipo === "rec" && "a-rec",
+            toastVisible.tipo === "ok" && "a-ok",
+            toastVisible.tipo === "rec" && "a-rec",
           )}
         >
-          {toastSesion.tipo === "ok" && (
+          {toastVisible.tipo === "ok" && (
             <span className="a-tic">
               <Check width={16} height={16} className="a-i" />
             </span>
           )}
-          {toastSesion.tipo === "rec" && (
+          {toastVisible.tipo === "rec" && (
             <span className="a-tic">
               <Trophy width={16} height={16} className="a-i" />
             </span>
           )}
-          <span>{toastSesion.mensaje}</span>
+          <span>{toastVisible.mensaje}</span>
         </div>
       )}
     </div>

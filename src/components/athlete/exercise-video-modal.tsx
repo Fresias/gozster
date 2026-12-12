@@ -17,11 +17,20 @@ export function ExerciseVideoModal({
   isOpen,
   onClose,
 }: ExerciseVideoModalProps) {
+  const [slot, setSlot] = React.useState<1 | 2>(1);
+
+  React.useEffect(() => {
+    setSlot(1);
+  }, [exercise?.id, isOpen]);
+
   if (!isOpen || !exercise) {
     return null;
   }
 
-  const embedUrl = getYouTubeEmbedUrl(exercise.url_video);
+  const embedUrl1 = getYouTubeEmbedUrl(exercise.url_video);
+  const embedUrl2 = getYouTubeEmbedUrl(exercise.url_video_2);
+  const hasTwoVideos = Boolean(embedUrl1 && embedUrl2);
+  const activeEmbedUrl = slot === 2 && embedUrl2 ? embedUrl2 : (embedUrl1 ?? embedUrl2);
 
   return (
     <AthleteSheet
@@ -34,10 +43,39 @@ export function ExerciseVideoModal({
       dialogTestId="exercise-video-modal"
       closeTestId="close-video-modal-btn"
     >
-      {embedUrl ? (
+      {hasTwoVideos && (
+        <div
+          className="flex gap-2"
+          role="group"
+          aria-label="Elegir video demostrativo"
+          data-testid="athlete-video-switcher"
+        >
+          <button
+            type="button"
+            className={`a-btn flex-1 select-none touch-manipulation min-h-[44px] ${slot === 1 ? "a-prim" : "a-soft"}`}
+            aria-pressed={slot === 1}
+            onClick={() => setSlot(1)}
+            data-testid="athlete-video-tab-1"
+          >
+            Video 1
+          </button>
+          <button
+            type="button"
+            className={`a-btn flex-1 select-none touch-manipulation min-h-[44px] ${slot === 2 ? "a-prim" : "a-soft"}`}
+            aria-pressed={slot === 2}
+            onClick={() => setSlot(2)}
+            data-testid="athlete-video-tab-2"
+          >
+            Video 2
+          </button>
+        </div>
+      )}
+
+      {activeEmbedUrl ? (
         <div className="a-vframe">
           <iframe
-            src={embedUrl}
+            key={activeEmbedUrl}
+            src={activeEmbedUrl}
             title={`Video demostrativo de ${exercise.nombre}`}
             className="absolute inset-0 h-full w-full border-0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -55,7 +93,11 @@ export function ExerciseVideoModal({
         </div>
       )}
 
-      <span className="a-t-sec a-muted">Video demostrativo que cargó tu coach.</span>
+      <span className="a-t-sec a-muted">
+        {hasTwoVideos
+          ? "Elegí entre los 2 ángulos demostrativos disponibles."
+          : "Video demostrativo que cargó tu coach."}
+      </span>
 
       <button
         type="button"

@@ -25,6 +25,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   fetchLiveDatasetFromSupabase: vi.fn(),
+  fetchPlanesYArbolAfectado: vi.fn(),
   asignarRutinaAAlumno: vi.fn(),
   compartirPlantillaConEntrenador: vi.fn(),
   revocarPlantillaCompartida: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock("@/services/alumnos-service", async (importOriginal) => {
   return {
     ...actual,
     fetchLiveDatasetFromSupabase: mocks.fetchLiveDatasetFromSupabase,
+    fetchPlanesYArbolAfectado: mocks.fetchPlanesYArbolAfectado,
   };
 });
 
@@ -347,11 +349,11 @@ describe("GOZS-761: Biblioteca de rutinas en 2 vistas (Mis plantillas / Comparti
         plan_origen_id: PLANTILLA_COMPARTIDA.id,
       };
       mocks.duplicarPlantillaAMisPlantillas.mockResolvedValue(clonado.id);
-      mocks.fetchLiveDatasetFromSupabase.mockResolvedValue(
-        buildDataset({
-          planes: [PLANTILLA_PROPIA, clonado, PLANTILLA_COMPARTIDA],
-        }),
-      );
+      mocks.fetchPlanesYArbolAfectado.mockResolvedValue({
+        planes: [PLANTILLA_PROPIA, clonado, PLANTILLA_COMPARTIDA],
+        dias: [],
+        ejerciciosEnRutina: [],
+      });
       mocks.asignarRutinaAAlumno.mockResolvedValue("plan-asignado-sofia");
 
       const { container, getByTestId, queryByTestId } = render(
@@ -377,7 +379,9 @@ describe("GOZS-761: Biblioteca de rutinas en 2 vistas (Mis plantillas / Comparti
 
       // En modo solo lectura no aparecen botones de guardar ni eliminar el original
       const constructorText = container.textContent ?? "";
-      expect(constructorText).not.toContain("✓ Guardar");
+      // Studio v3 (I8): el «✓» pasa a ícono; la ausencia del botón se prueba por su data-testid (si no, este «no contiene» pasaría siempre)
+      expect(queryByTestId("save-routine-to-supabase-btn")).toBeNull();
+      expect(queryByTestId("save-routine-as-new-btn")).toBeNull();
       expect(constructorText).not.toContain("Guardar como nueva versión");
 
       // Duplicar a mis plantillas crea copia editable propia y vuelve a "Mis plantillas"
@@ -401,11 +405,11 @@ describe("GOZS-761: Biblioteca de rutinas en 2 vistas (Mis plantillas / Comparti
         tipo: "DE_ALUMNO",
       };
       mocks.asignarRutinaAAlumno.mockResolvedValue(planAlumno.id);
-      mocks.fetchLiveDatasetFromSupabase.mockResolvedValue(
-        buildDataset({
-          planes: [PLANTILLA_PROPIA, PLANTILLA_COMPARTIDA, planAlumno],
-        }),
-      );
+      mocks.fetchPlanesYArbolAfectado.mockResolvedValue({
+        planes: [PLANTILLA_PROPIA, PLANTILLA_COMPARTIDA, planAlumno],
+        dias: [],
+        ejerciciosEnRutina: [],
+      });
 
       const { getByTestId, container } = render(
         <RutinasLibrary initialDataset={buildDataset()} defaultSubTab="compartidas" />,

@@ -1,7 +1,14 @@
 import { supabase } from "@/lib/supabase/client";
-import { actualizarEstadoDolor, type EstadoDolor } from "@/lib/dolor";
+import {
+  actualizarEstadoDolor,
+  derivarEvaDesdeSeveridad,
+  derivarSeveridadAlerta,
+  derivarSeveridadDesdeEva,
+  type DolorActivo,
+  type EstadoDolor,
+} from "@/lib/dolor";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useAthleteStore } from "@/store/use-athlete-store";
+import { readLoadedAthleteSession } from "@/lib/session-store-registry";
 
 export type AlertaEstado = "PENDIENTE" | "ATENDIDO" | "RESUELTO" | "CERRADO";
 export type AlertaSeveridad = "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
@@ -123,9 +130,9 @@ export function getReactiveCriticalAlerts(): CriticalAlert[] {
     // Entorno sin Zustand o SSR
   }
 
-  // 3. Sesión activa en useAthleteStore
+  // 3. Sesión activa en useAthleteStore (solo si el store ya fue cargado en esta pestaña)
   try {
-    const session = useAthleteStore.getState().currentSession;
+    const session = readLoadedAthleteSession();
     if (session && Array.isArray(session.ejercicios)) {
       for (const ej of session.ejercicios) {
         if (!ej.series) continue;
@@ -474,5 +481,44 @@ export function withAlertEstado(a: CriticalAlert, nuevoEstado: AlertaEstado): Cr
     ...a,
     estado: nuevoEstado,
     resolved: nuevoEstado === "CERRADO" || nuevoEstado === "RESUELTO",
+  };
+}
+
+/** Convierte un registro en vivo de `v_dolor_activo` en una `CriticalAlert` para la ficha y Quick Swap. */
+export function dolorActivoToCriticalAlert(
+  dolor: DolorActivo,
+  alumnoNombreFallback = "Alumno"
+): CriticalAlert {
+  const eva =
+    typeof dolor.eva === "number"
+      ? dolor.eva
+      : derivarEvaDesdeSeveridad(dolor.severidad || "MODERADO");
+  const esAlarma = Boolean(dolor.es_sintoma_alarma) || dolor.severidad === "CRITICA";
+  const severidad = derivarSeveridadAlerta(eva, esAlarma);
+  const zona = normalizarZona(dolor.zona_articular);
+  const sintomas = Array.isArray(dolor.sintomas_alarma) ? dolor.sintomas_alarma : [];
+  const severidadTexto = dolor.severidad || derivarSeveridadDesdeEva(eva, esAlarma);
+  const detalle = `[Dolor: ${severidadTexto}] ${zona}${
+    sintomas.length > 0 ? ` (Síntomas: ${sintomas.join(", ")})` : ""
+  }${dolor.notas_alumno ? ` - ${dolor.notas_alumno}` : ""}`;
+
+  return {
+    id: dolor.id,
+    type: "DOLOR",
+    alumnoId: dolor.alumno_id,
+    alumnoNombre: dolor.alumno_nombre || alumnoNombreFallback,
+    ejercicioNombre: dolor.ejercicio_nombre || "Ejercicio",
+    ejercicioId: dolor.ejercicio_id || undefined,
+    setNumber: 1,
+    detalle,
+    fecha: dolor.fecha_reporte || dolor.created_at || "",
+    resolved: dolor.estado === "RESUELTO",
+    zona,
+    severidad,
+    estado: dolor.estado,
+    sintomasAlarma: sintomas,
+    esSintomaAlarma: esAlarma,
+    reporteDolorId: dolor.id,
+    momentoAparicion: dolor.momento_aparicion || undefined,
   };
 }

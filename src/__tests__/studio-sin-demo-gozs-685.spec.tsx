@@ -62,7 +62,6 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       contrataciones: [],
       alumnoActividades: [],
       isLiveDatabase: false,
-      selectedAlumnoId: null,
     });
     useCobrosStore.setState({
       cobros: [],
@@ -106,7 +105,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
     expect(useRankingStore.getState().prs).toEqual([]);
   });
 
-  it("CoachStudioView con DB vacía (alumnos: []) muestra $0, 0 de 0 y cero literales demo (ni Celeste ni Lucas)", () => {
+  it("CoachStudioView con DB vacía (alumnos: []) muestra el hueco de KPIs, 0 de 0 y cero literales demo (ni Celeste ni Lucas)", () => {
     const kpisVacios = crearKpisNegocioVacios("ADMIN", "oct");
     const html = renderToStaticMarkup(
       <CoachStudioView
@@ -126,7 +125,9 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       />,
     );
 
-    expect(html).toContain("$0");
+    // GOZS-1389: antes de que responda el RPC de KPIs, la cifra es un hueco (no un «$0» que no es dato);
+    // el «$0» real tras la carga se cubre en studio-kpis-sin-cero-falso-gozs-1389.spec.tsx.
+    expect(html).toContain('data-testid="kpi-cargando"');
     expect(html).toContain("Mostrando 0 de 0");
     expect(html).not.toContain("Celeste");
     assertNoDemoLiteralsInLiveMode(html, STUDIO_FORBIDDEN_LITERALS);

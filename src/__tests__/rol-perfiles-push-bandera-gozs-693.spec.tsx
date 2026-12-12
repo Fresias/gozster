@@ -37,7 +37,7 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
   return { ...mod, useOfflineQueueStore: hook };
 });
 
-import CoachStudioPage from "@/app/(coach)/studio/page";
+import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import { AthleteChat } from "@/components/athlete/athlete-chat";
 import { pushHabilitado } from "@/lib/push-notifications";
 import { useChatStore } from "@/store/use-chat-store";
@@ -55,9 +55,8 @@ function clienteCon(perfil: { rol: string; nombre_completo: string } | null) {
 }
 
 async function propsDelStudio() {
-  vi.stubGlobal("React", React); // page.tsx usa JSX sin importar React (runtime clásico en vitest)
-  const el = (await CoachStudioPage({})) as React.ReactElement<{ userRole: string; coachName: string }>;
-  return el.props;
+  // GOZS-1299: rol y nombre del coach los resuelve una vez el layout de Studio (`cargarDatosStudio`).
+  return cargarDatosStudio();
 }
 
 describe("GOZS-693: rol desde perfiles y push detrás de bandera", () => {

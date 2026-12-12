@@ -1,0 +1,213 @@
+import fs from "node:fs";
+import path from "node:path";
+
+/**
+ * Contrato de deuda visual de Coach Studio v3 (06-PLAN, «Aceptación común a todos los lotes»).
+ * Cada métrica es un criterio que debe quedar en 0 cuando el archivo se migra.
+ * La regla entre paréntesis es la de REGLAS.md.
+ */
+export const METRICAS = {
+  /** C1 · clases de paleta fija de Tailwind (`bg-emerald-500`, `text-amber-700`…). */
+  paletaFija:
+    /\b(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|shadow|accent|caret|placeholder)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}\b/g,
+  /** C1 · blanco y negro literales (`bg-white`, `text-black`, `bg-black/60`). */
+  blancoNegro: /\b(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline)-(?:white|black)\b/g,
+  /** C1 · hexadecimales y funciones de color literales. */
+  colorLiteral: /#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b|\brgba?\(|\bhsla?\((?!\s*var\()/g,
+  /** C1 · variantes `dark:` de color: el tema lo resuelven los tokens. */
+  darkDeColor:
+    /\bdark:(?:hover:|focus:|focus-visible:|active:|group-hover:)*(?:bg|text|border|ring|fill|stroke|from|to|via|divide|placeholder|shadow|outline)-/g,
+  /** C6 · token con opacidad (`bg-secondary/40`, `border-border/60`). */
+  tokenConOpacidad:
+    /\b(?:bg|text|border|ring|divide|from|to|via|outline|fill|stroke)-(?!white\b|black\b)[a-z]+(?:-[a-z]+)*\/(?:\d{1,3}|\[[^\]]+\])/g,
+  /** T1 · tamaño de texto arbitrario (`text-[11px]`, `text-[0.7rem]`). */
+  textoArbitrario: /\btext-\[\d[^\]]*(?:px|rem|em)\]/g,
+  /** T6 · peso 900 sobre la fuente de texto. */
+  fontBlack: /\bfont-black\b/g,
+  /** T8 · cursiva. */
+  cursiva: /(?<![\w-])italic\b/g,
+  /** I5 · emojis y caracteres usados como ícono (02-FUNDAMENTOS §4.3). */
+  emojiOCaracter: /\p{Extended_Pictographic}|[✕✓✔✗⚠▲▼◀▶←→↑↓⤢]/gu,
+  /** K · `<button>`, `<input>`, `<select>`, `<textarea>` y `<table>` a mano (fuera de `ui/`). */
+  controlAMano: /<(?:button|input|select|textarea|table)\b/g,
+  /** K9 · ventana armada a mano (fuera de `ui/`). */
+  ventanaAMano: /\bfixed inset-0\b/g,
+  /** Clases que no generan ningún estilo en este proyecto (Tailwind 3.4 sin plugins). */
+  claseSinEstilo:
+    /\b(?:animate-in|animate-out|fade-in(?:-\d+)?|fade-out(?:-\d+)?|zoom-in-\d+|zoom-out-\d+|slide-in-from-(?:top|bottom|left|right)(?:-\d+)?|slide-out-to-(?:top|bottom|left|right)(?:-\d+)?|shadow-xs|outline-hidden|backdrop-blur-xs|font-outfit)\b/g,
+  /** F · radio arbitrario. */
+  radioArbitrario: /\brounded(?:-[trblse]{1,2})?-\[/g,
+  /** E1 · sombras fuera de los tres niveles. */
+  sombraFueraDeEscala: /\bshadow-(?:sm|md|lg|xl|2xl|inner|\[)/g,
+} as const satisfies Record<string, RegExp>;
+
+export type Metrica = keyof typeof METRICAS;
+export const NOMBRES_METRICAS = Object.keys(METRICAS) as Metrica[];
+
+/** Métricas que no aplican dentro de `src/components/ui/`: ahí viven los controles y las ventanas. */
+const SOLO_FUERA_DE_UI: ReadonlySet<Metrica> = new Set(["controlAMano", "ventanaAMano"]);
+
+const RAICES = ["src/components/coach", "src/components/ui", "src/app/(coach)"] as const;
+
+/**
+ * Dueño de cada archivo: el lote de la fase 3 que lo migra (06-PLAN §2).
+ * Un archivo de Studio que no esté acá hace fallar la prueba: hay que asignarlo.
+ */
+export const LOTE_DE: Readonly<Record<string, string>> = {
+  // L01 · armazón y componentes compartidos (fases 1 y 2)
+  "src/components/ui/*": "L01",
+  "src/components/coach/studio-shell.tsx": "L01",
+  "src/app/(coach)/studio/layout.tsx": "L01",
+  "src/app/(coach)/studio/cargando.tsx": "L01",
+  // GOZS-1299: datos de Studio una vez (layout) y secciones de cliente; sin estilos propios.
+  "src/components/coach/studio-datos-servidor.tsx": "L01",
+  "src/components/coach/studio-datos.tsx": "L01",
+  "src/components/coach/studio-secciones.tsx": "L01",
+  "src/components/coach/secciones/*": "L01",
+  "src/app/(coach)/studio/error.tsx": "L01",
+  // L02 · Inicio y directorio
+  "src/app/(coach)/studio/page.tsx": "L02",
+  "src/components/coach/coach-studio-view.tsx": "L02",
+  "src/components/coach/business-kpi-strip.tsx": "L02",
+  "src/components/coach/para-revisar-hoy.tsx": "L02",
+  "src/components/coach/clases-hoy-atajos-chat.tsx": "L02",
+  "src/components/coach/adherencia-card.tsx": "L02",
+  "src/components/coach/student-card.tsx": "L02",
+  "src/components/coach/critical-alerts-inbox.tsx": "L02",
+  "src/components/coach/retention-kpi-cards.tsx": "L02",
+  // L03 · ficha (cuerpo)
+  "src/components/coach/student-detail.tsx": "L03",
+  // L04 · ficha (islas)
+  "src/components/coach/student-detail/*": "L04",
+  "src/components/coach/student-detail/islas/*": "L04",
+  "src/components/coach/historical-loads-drawer.tsx": "L04",
+  "src/components/coach/student-pain-alerts.tsx": "L04",
+  // L05 · Cobros
+  "src/app/(coach)/studio/cobros/page.tsx": "L05",
+  "src/app/(coach)/studio/ingresos/page.tsx": "L05",
+  "src/components/coach/cobros-panel.tsx": "L05",
+  "src/components/coach/historial-cobros-drawer.tsx": "L05",
+  "src/components/coach/modal-asignar-plan.tsx": "L05",
+  "src/components/coach/assign-plan-modal.tsx": "L05",
+  // L06 · Agenda
+  "src/app/(coach)/studio/agenda/page.tsx": "L06",
+  "src/components/coach/class-agenda.tsx": "L06",
+  "src/components/coach/clases-fijas-panel.tsx": "L06",
+  "src/components/coach/activity-labels.tsx": "L06",
+  // L07 · Rutinas y ejercicios
+  "src/app/(coach)/studio/rutinas/page.tsx": "L07",
+  "src/components/coach/rutinas-library.tsx": "L07",
+  "src/components/coach/ejercicios-library-tab.tsx": "L07",
+  "src/components/coach/assign-routine-preview-modal.tsx": "L07",
+  "src/components/coach/quick-swap-modal.tsx": "L07",
+  "src/components/coach/routine-builder/exercise-preview-modal.tsx": "L07",
+  "src/components/coach/routine-builder/catalogo-ejercicios-lista.tsx": "L07",
+  // L08 · Constructor
+  "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
+  "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
+  // L09 · Ranking, métricas, ingresos, documentación, auditoría
+  "src/app/(coach)/studio/ranking-funcional/page.tsx": "L09",
+  "src/app/(coach)/studio/dashboard/page.tsx": "L09",
+  "src/app/(coach)/studio/metricas/page.tsx": "L09",
+  "src/app/(coach)/studio/documentacion/page.tsx": "L09",
+  "src/app/(coach)/studio/auditoria/page.tsx": "L09",
+  "src/components/coach/ranking-funcional.tsx": "L09",
+  "src/components/coach/coach-dashboard-view.tsx": "L09",
+  "src/components/coach/progressive-overload-feed.tsx": "L09",
+  "src/components/coach/studio-sankey-view.tsx": "L09",
+  "src/components/coach/studio-sankey-modal.tsx": "L09",
+  "src/components/coach/documentacion/documentacion-view.tsx": "L09",
+  "src/components/coach/auditoria-cambios-panel.tsx": "L09",
+  // L10 · alta, chat y plantillas
+  "src/components/coach/invite-student-modal.tsx": "L10",
+  "src/components/coach/chat-fab.tsx": "L10",
+  "src/components/coach/whatsapp-template-modal.tsx": "L10",
+  // «Vista del alumno» (K57) queda fuera de fase (L10 §9): sigue con su deuda hasta que se decida.
+  "src/components/coach/athlete-preview-modal.tsx": "L10-VISTA-ALUMNO",
+  // L11 · vidrio (Liquid Glass): los envoltorios de Studio. La librería (src/components/liquid-glass) queda
+  // fuera de estas raíces: es una copia sin cambios y no se edita.
+  "src/components/coach/glass/*": "L11",
+  "src/components/coach/glass/vidrio/*": "L11",
+};
+
+/**
+ * Lotes ya migrados: sus archivos deben dar 0 en todas las métricas.
+ * Cada PR de la fase 3 agrega acá su lote.
+ */
+export const LOTES_LISTOS: ReadonlySet<string> = new Set<string>(["L02", "L05", "L06", "L07", "L08", "L09", "L10", "L03", "L04", "L11"]);
+
+export function loteDe(archivo: string): string | undefined {
+  return LOTE_DE[archivo] ?? LOTE_DE[`${path.posix.dirname(archivo)}/*`];
+}
+
+function caminar(dir: string, out: string[]): void {
+  if (!fs.existsSync(dir)) return;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = path.posix.join(dir, e.name);
+    if (e.isDirectory()) caminar(rel, out);
+    else if (e.name.endsWith(".tsx") && !/\.(spec|test)\.tsx$/.test(e.name)) out.push(rel);
+  }
+}
+
+/** Archivos `.tsx` de Coach Studio (rutas relativas a la raíz del repo, con `/`). */
+export function archivosStudio(root = process.cwd()): string[] {
+  const out: string[] = [];
+  const previo = process.cwd();
+  process.chdir(root);
+  try {
+    for (const r of RAICES) caminar(r, out);
+  } finally {
+    process.chdir(previo);
+  }
+  return out.sort();
+}
+
+/** Quita comentarios de bloque, de JSX y de línea para no contar ejemplos ni notas. */
+export function sinComentarios(src: string): string {
+  return src
+    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[\s;{}(),])\/\/[^\n]*/g, "$1");
+}
+
+export type Conteo = Partial<Record<Metrica, number>>;
+
+/** Cuenta cada métrica en un archivo. Solo devuelve las que dan más de 0. */
+export function medirArchivo(archivo: string, root = process.cwd()): Conteo {
+  const src = sinComentarios(fs.readFileSync(path.resolve(root, archivo), "utf8"));
+  const esUi = archivo.startsWith("src/components/ui/");
+  const out: Conteo = {};
+  for (const m of NOMBRES_METRICAS) {
+    if (esUi && SOLO_FUERA_DE_UI.has(m)) continue;
+    const n = src.match(METRICAS[m])?.length ?? 0;
+    if (n > 0) out[m] = n;
+  }
+  return out;
+}
+
+export const RUTA_BASE = "src/__tests__/fixtures/studio-v3-deuda-base.json";
+
+export type BaseDeuda = Record<string, Conteo>;
+
+export function leerBase(root = process.cwd()): BaseDeuda {
+  return JSON.parse(fs.readFileSync(path.resolve(root, RUTA_BASE), "utf8")) as BaseDeuda;
+}
+
+export function medirTodo(root = process.cwd()): BaseDeuda {
+  const out: BaseDeuda = {};
+  for (const a of archivosStudio(root)) {
+    const c = medirArchivo(a, root);
+    if (Object.keys(c).length > 0) out[a] = c;
+  }
+  return out;
+}
+
+/** Suma de cada métrica sobre un conjunto de archivos. */
+export function totales(base: BaseDeuda, filtro: (archivo: string) => boolean = () => true): Conteo {
+  const out: Conteo = {};
+  for (const [a, c] of Object.entries(base)) {
+    if (!filtro(a)) continue;
+    for (const m of NOMBRES_METRICAS) if (c[m]) out[m] = (out[m] ?? 0) + c[m]!;
+  }
+  return out;
+}

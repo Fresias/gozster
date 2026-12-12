@@ -1,0 +1,24 @@
+/* Entrada de Tailwind v4 para el vidrio de Studio (Liquid Glass). NO se importa desde la app:
+ * `npm run glass:css` (scripts/glass-css.mjs) la compila, la acota a `.s-vidrio` y la guarda como texto
+ * en ./vidrio/hoja.ts; las piezas de vidrio la ponen en la página con un <style> (./vidrio/estilo.tsx).
+ *
+ * - Sin `layer(...)`: una utilidad en capa perdería contra el preflight de Tailwind v3, que no está en
+ *   ninguna capa.
+ * - Sin preflight: el de v3 ya está cargado por globals.css.
+ * - `source(none)`: solo se leen la librería y los envoltorios de Studio, nunca el resto del repo.
+ */
+@import "tailwindcss-v4/theme.css";
+@import "tailwindcss-v4/utilities.css" source(none);
+
+@source "../../liquid-glass";
+@source "./";
+/* La hoja generada no se lee a sí misma: si no, cada corrida sumaría las clases de la anterior. */
+@source not "./vidrio/hoja.ts";
+
+/* El modo noche de Studio cuelga de la clase `.dark` de <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: var(--s-f-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--s-f-mono), ui-monospace, Menlo, monospace;
+}

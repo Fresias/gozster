@@ -141,7 +141,7 @@ export function PainReportModal({
       disparadorRef.current = active;
     }
 
-    titleRef.current?.focus();
+    titleRef.current?.focus({ preventScroll: true });
 
     return () => {
       const returnTarget = disparadorRef.current;

@@ -1,7 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { diasSinPR, estaEstancado } from "@/lib/estancamiento";
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
-import type { SerieHistorica } from "@/lib/historial-ejercicio";
 import { supabase } from "@/lib/supabase/client";
 import type {
   AlumnoActividad,
@@ -47,6 +45,16 @@ export interface LiveSupabaseDataset {
   datasetError?: string | null;
   /** Error al leer public.planes_entrenamiento (null si cargó bien); distingue fallo de biblioteca vacía. */
   planesError?: string | null;
+  /**
+   * GOZS-1276: true si el SSR omitió el árbol días → ejercicios (`incluirArbolRutinas: false`);
+   * `dias` y `ejerciciosEnRutina` llegan vacíos y el cliente los pide con `fetchArbolRutinas`.
+   */
+  arbolRutinasPendiente?: boolean;
+  /**
+   * true si el dataset vino sin el catálogo (`incluirCatalogo: false`): `ejercicios` llega vacío y
+   * el navegador lo completa aparte (`cargarCatalogoEjercicios`), sin que viaje en cada documento.
+   */
+  catalogoPendiente?: boolean;
 }
 
 export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"];
@@ -62,8 +70,105 @@ const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden";
 const EJERCICIOS_EN_RUTINA_DATASET_COLUMNS =
   "id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, rpe_objetivo, notas, es_superserie, grupo_superserie, tempo, force_rpe_required, tempo_activo, tipo_serie, tipo_medicion, tiempo_objetivo_segundos, es_unilateral";
 
+const DIAS_CON_EJERCICIOS_SELECT = `${DIAS_RUTINA_DATASET_COLUMNS}, ejercicios_en_rutina(${EJERCICIOS_EN_RUTINA_DATASET_COLUMNS})`;
+
+const ARBOL_RUTINAS_SELECT = `dias_rutina(${DIAS_CON_EJERCICIOS_SELECT})`;
+
+type DiaConEjercicios = DiaRutina & { ejercicios_en_rutina?: EjercicioEnRutina[] | null };
+
+/** Aplana días anidados (con sus ejercicios) a las dos listas del dataset, ordenadas por `orden`. */
+function aplanarArbolRutinas(diasAnidados: DiaConEjercicios[]): {
+  dias: DiaRutina[];
+  ejerciciosEnRutina: EjercicioEnRutina[];
+} {
+  const dias: DiaRutina[] = [];
+  const ejerciciosEnRutina: EjercicioEnRutina[] = [];
+  for (const { ejercicios_en_rutina, ...dia } of diasAnidados) {
+    dias.push(dia as DiaRutina);
+    ejerciciosEnRutina.push(...(ejercicios_en_rutina ?? []));
+  }
+  dias.sort((a, b) => a.orden - b.orden);
+  ejerciciosEnRutina.sort((a, b) => a.orden - b.orden);
+  return { dias, ejerciciosEnRutina };
+}
+
 const EJERCICIOS_DATASET_COLUMNS =
-  "id, nombre, comentario, url_video, musculos_principales, musculos_secundarios, usa_barra";
+  "id, codigo, archivado, nombre, comentario, url_video, url_video_2, estado_video, creado_por, bloque_num, bloque, patron_movimiento, familia, material, equipamiento_tags, lateralidad, apoyo_agarre_posicion, nivel, tipo_contraccion, enfoque, alto_rendimiento, musculos_principales, musculos_secundarios, grupo_muscular_macro, que_cambia, tipo_registro, genera_pr, cuidar_molestia, alias_busqueda, regresiones_codigos, progresiones_codigos, usa_barra";
+
+const PAGE_SIZE_EJERCICIOS = 1000;
+
+/**
+ * Lee el catálogo completo de ejercicios respetando el límite de 1000 filas de PostgREST.
+ * En catálogos <= 999 filas hace exactamente 1 consulta; si alcanza 1000 y el cliente
+ * soporta `.range()`, pagina el resto sin romper mocks livianos en tests.
+ */
+async function fetchTodosLosEjercicios(
+  client: SupabaseClient<Database>,
+): Promise<{ data: Ejercicio[] | null; error: unknown }> {
+  const firstRes = await client
+    .from("ejercicios")
+    .select(EJERCICIOS_DATASET_COLUMNS)
+    .order("nombre", { ascending: true });
+
+  if (firstRes?.error || !Array.isArray(firstRes?.data)) {
+    return {
+      data: (firstRes?.data as Ejercicio[] | null) ?? null,
+      error: firstRes?.error ?? null,
+    };
+  }
+
+  const acumulado = [...(firstRes.data as Ejercicio[])];
+  if (acumulado.length < PAGE_SIZE_EJERCICIOS) {
+    return { data: acumulado, error: null };
+  }
+
+  let offset = acumulado.length;
+  while (true) {
+    const q = client
+      .from("ejercicios")
+      .select(EJERCICIOS_DATASET_COLUMNS)
+      .order("nombre", { ascending: true }) as any;
+    if (typeof q?.range !== "function") break;
+    const pageRes = await q.range(offset, offset + PAGE_SIZE_EJERCICIOS - 1);
+    if (pageRes?.error || !Array.isArray(pageRes?.data) || pageRes.data.length === 0) break;
+    acumulado.push(...(pageRes.data as Ejercicio[]));
+    if (pageRes.data.length < PAGE_SIZE_EJERCICIOS) break;
+    offset += pageRes.data.length;
+  }
+
+  return { data: acumulado, error: null };
+}
+
+/**
+ * Lee las reglas de sustitutos por molestia (58) y avisos por bloque (11) desde Supabase.
+ * Si la tabla aún no responde o está mockeada vacía, devuelve null para usar el catálogo v1.2 local.
+ */
+export async function fetchSustitutosYAvisosMolestia(
+  client: SupabaseClient<Database> = supabase,
+): Promise<{
+  reglas: Array<{ bloque_num: number; bloque: string; zona_molestia: string; opciones_codigos: string[] }>;
+  avisos: Array<{ bloque_num: number; bloque: string; aviso: string }>;
+} | null> {
+  try {
+    const [reglasRes, avisosRes] = await Promise.all([
+      client
+        .from("ejercicios_sustitutos_molestia")
+        .select("bloque_num, bloque, zona_molestia, opciones_codigos")
+        .order("bloque_num", { ascending: true }),
+      client
+        .from("ejercicios_avisos_bloque")
+        .select("bloque_num, bloque, aviso")
+        .order("bloque_num", { ascending: true }),
+    ]);
+    if (reglasRes?.error || avisosRes?.error) return null;
+    return {
+      reglas: Array.isArray(reglasRes?.data) ? (reglasRes.data as any[]) : [],
+      avisos: Array.isArray(avisosRes?.data) ? (avisosRes.data as any[]) : [],
+    };
+  } catch {
+    return null;
+  }
+}
 
 const ALUMNO_ACTIVIDADES_DATASET_COLUMNS =
   "id, alumno_id, actividad, veces_por_semana, pase_libre";
@@ -104,6 +209,16 @@ function emptyDataset(): LiveSupabaseDataset {
 export interface FetchDatasetAuthOptions {
   userId?: string | null;
   userRol?: string | null;
+}
+
+export interface FetchLiveDatasetOptions extends FetchDatasetAuthOptions {
+  /** GOZS-1276: false omite `dias_rutina` / `ejercicios_en_rutina` (Inicio y Dashboard). Por defecto true. */
+  incluirArbolRutinas?: boolean;
+  /**
+   * false omite el catálogo `ejercicios` (más de 800 filas): el layout de Studio y las recargas
+   * que no lo usan. El resultado lleva `catalogoPendiente`. Por defecto true.
+   */
+  incluirCatalogo?: boolean;
 }
 
 export interface AgendaAlumnosDataset {
@@ -238,7 +353,7 @@ export async function fetchAlumnosYEjerciciosParaRanking(
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
     const [alumnosRes, ejerciciosRes] = await Promise.all([
       queryAlumnosPerfiles(client, currentUserId, currentUserRol),
-      client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS).order("nombre", { ascending: true }),
+      fetchTodosLosEjercicios(client),
     ]);
 
     const alumnosFallo = alumnosRes?.error as { code?: string; message?: string } | null | undefined;
@@ -268,6 +383,84 @@ export async function fetchAlumnosYEjerciciosParaRanking(
   }
 }
 
+/** Respuesta de `obtener_dataset_studio` (GOZS-1407): mismas columnas y orden que las lecturas sueltas. */
+interface DatasetStudioRpc {
+  rol: string | null;
+  alumnos: Perfil[];
+  planes: PlanEntrenamiento[];
+  alumno_actividades: AlumnoActividad[];
+  contrataciones: Contratacion[];
+  planes_membresia: PlanMembresia[];
+  cobros: Cobro[];
+  estados_alumno: EstadoAlumno[];
+  planes_compartidos: PlanCompartido[];
+  entrenadores_staff: EntrenadorStaff[];
+}
+
+/**
+ * GOZS-1407: dataset del layout (sin árbol de rutinas) en 1 viaje con `obtener_dataset_studio`
+ * (SECURITY INVOKER: RLS decide qué filas vuelven). El rol lo resuelve la RPC si el caller no lo
+ * pasó, sin la lectura previa de `perfiles.rol`. null si la RPC todavía no está desplegada
+ * (PGRST202): quien llama sigue con las lecturas sueltas.
+ */
+async function fetchDatasetStudioRpc(
+  client: SupabaseClient<Database>,
+  options: FetchLiveDatasetOptions | undefined,
+  incluirCatalogo: boolean,
+): Promise<LiveSupabaseDataset | null> {
+  const userIdPromise: Promise<string | null> =
+    options?.userId !== undefined || typeof client.auth?.getUser !== "function"
+      ? Promise.resolve(options?.userId ?? null)
+      : client.auth.getUser().then((r) => r?.data?.user?.id ?? null);
+  const ejerciciosPromise: Promise<{ data: Ejercicio[] | null; error: unknown }> = incluirCatalogo
+    ? fetchTodosLosEjercicios(client).catch(() => ({ data: [], error: { message: "error de conexión" } }))
+    : Promise.resolve({ data: [], error: null });
+  const [currentUserId, rpcRes, ejerciciosRes] = await Promise.all([
+    userIdPromise,
+    client.rpc("obtener_dataset_studio"),
+    ejerciciosPromise,
+  ]);
+
+  const rpcError = rpcRes.error as { code?: string; message?: string } | null;
+  if (rpcError?.code === "PGRST202") return null;
+  const d = rpcRes.data as unknown as DatasetStudioRpc | null;
+  if (rpcError || !d || !Array.isArray(d.alumnos)) {
+    console.warn("Aviso cargando el dataset de Studio (sin datos de respaldo):", rpcError?.message ?? "");
+    return {
+      ...emptyDataset(),
+      datasetError: "No se pudieron cargar los alumnos.",
+      planesError: "No se pudieron cargar las rutinas.",
+    };
+  }
+
+  const ejerciciosFallo = ejerciciosRes.error as { code?: string; message?: string } | null;
+  if (ejerciciosFallo) {
+    console.warn("Aviso cargando catálogo de ejercicios de Supabase:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
+  }
+
+  return {
+    alumnos: d.alumnos,
+    planes: d.planes ?? [],
+    dias: [],
+    ejerciciosEnRutina: [],
+    ejercicios: ejerciciosFallo ? [] : ejerciciosRes.data ?? [],
+    ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
+    datasetError: null,
+    planesError: null,
+    arbolRutinasPendiente: true,
+    alumnoActividades: d.alumno_actividades ?? [],
+    contrataciones: d.contrataciones ?? [],
+    planesMembresia: d.planes_membresia ?? [],
+    cobros: d.cobros ?? [],
+    estadosAlumno: d.estados_alumno ?? [],
+    currentUserId,
+    currentUserRol:
+      options?.userRol !== undefined ? normalizeRolOption(options.userRol) : normalizeRolOption(d.rol),
+    planesCompartidos: d.planes_compartidos ?? [],
+    entrenadoresStaff: d.entrenadores_staff ?? [],
+  };
+}
+
 /**
  * Carga el dataset en vivo desde Supabase seleccionando solo columnas usadas
  * y filtrando por el coach/alumno autenticado y los IDs relacionados.
@@ -279,10 +472,66 @@ export async function fetchAlumnosYEjerciciosParaRanking(
  */
 export async function fetchLiveDatasetFromSupabase(
   client: SupabaseClient<Database> = supabase,
-  options?: FetchDatasetAuthOptions,
+  options?: FetchLiveDatasetOptions,
 ): Promise<LiveSupabaseDataset> {
+  const incluirArbol = options?.incluirArbolRutinas !== false;
+  const incluirCatalogo = options?.incluirCatalogo !== false;
+  // Sin catálogo pedido no hay error de catálogo que informar: lo intenta el navegador.
+  const sinCatalogo = incluirCatalogo ? {} : { catalogoPendiente: true, ejerciciosError: null };
   try {
+    // GOZS-1407: el dataset del layout (sin árbol) sale en 1 viaje. null = RPC no desplegada.
+    if (!incluirArbol && options?.userId !== null && typeof (client as any).rpc === "function") {
+      const desdeRpc = await fetchDatasetStudioRpc(client, options, incluirCatalogo);
+      if (desdeRpc) return { ...desdeRpc, ...sinCatalogo };
+    }
+
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
+
+    // Lecturas independientes de `alumnoIds` salen en paralelo con `perfiles` (Tanda 1) en lugar
+    // de esperar a que termine la consulta de alumnos.
+    const safePromise = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
+      Promise.resolve().then(fn).catch(() => fallback);
+
+    const planesMembresiaPromise = safePromise<{ data: unknown; error: unknown }>(
+      () =>
+        Promise.resolve(
+          client
+            .from("planes_membresia")
+            .select(PLANES_MEMBRESIA_DATASET_COLUMNS)
+            .order("precio", { ascending: true }),
+        ),
+      { data: [], error: null },
+    );
+
+    const planesCompartidosPromise: Promise<{ data: unknown; error: unknown }> =
+      currentUserRol === "ALUMNO"
+        ? Promise.resolve({ data: [], error: null })
+        : safePromise(
+            () =>
+              Promise.resolve(
+                (client as any)
+                  .from("planes_compartidos")
+                  .select(PLANES_COMPARTIDOS_DATASET_COLUMNS)
+                  .order("created_at", { ascending: false }),
+              ),
+            { data: [], error: null },
+          );
+
+    const staffPromise: Promise<{ data: unknown; error: unknown }> =
+      currentUserRol === "ALUMNO" || typeof (client as any).rpc !== "function"
+        ? Promise.resolve({ data: [], error: null })
+        : safePromise(
+            () => Promise.resolve((client as any).rpc("listar_entrenadores_staff")),
+            { data: [], error: null },
+          );
+
+    const ejerciciosPromise: Promise<{ data: Ejercicio[] | null; error: unknown }> = incluirCatalogo
+      ? safePromise(
+          () => fetchTodosLosEjercicios(client),
+          { data: [] as Ejercicio[], error: { message: "error de conexión" } as unknown },
+        )
+      : Promise.resolve({ data: [] as Ejercicio[], error: null as unknown });
+
     const alumnosRes = await queryAlumnosPerfiles(client, currentUserId, currentUserRol);
 
     if (alumnosRes.error) {
@@ -291,6 +540,7 @@ export async function fetchLiveDatasetFromSupabase(
         ...emptyDataset(),
         datasetError: "No se pudieron cargar los alumnos.",
         planesError: "No se pudieron cargar las rutinas.",
+        ...sinCatalogo,
       };
     }
 
@@ -299,7 +549,11 @@ export async function fetchLiveDatasetFromSupabase(
       .map((a) => a.id)
       .filter((id): id is string => typeof id === "string" && id.length > 0);
 
-    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
+    // GOZS-1256: días y ejercicios en rutina anidados en la lectura de planes (antes 2 tandas más en fila).
+    // GOZS-1276: Inicio y Dashboard no usan el árbol en el render inicial; lo piden después (fetchArbolRutinas).
+    const planesQuery = client
+      .from("planes_entrenamiento")
+      .select(incluirArbol ? `${PLANES_DATASET_COLUMNS}, ${ARBOL_RUTINAS_SELECT}` : PLANES_DATASET_COLUMNS);
     let planesPromise: Promise<{ data: unknown; error: unknown }>;
     if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
       planesPromise = (planesQuery as any)
@@ -332,25 +586,6 @@ export async function fetchLiveDatasetFromSupabase(
       return (query as any).order(orderColumn, { ascending });
     };
 
-    const planesCompartidosPromise: Promise<{ data: unknown; error: unknown }> =
-      currentUserRol === "ALUMNO"
-        ? Promise.resolve({ data: [], error: null })
-        : Promise.resolve()
-            .then(() =>
-              (client as any)
-                .from("planes_compartidos")
-                .select(PLANES_COMPARTIDOS_DATASET_COLUMNS)
-                .order("created_at", { ascending: false }),
-            )
-            .catch(() => ({ data: [], error: null }));
-
-    const staffPromise: Promise<{ data: unknown; error: unknown }> =
-      currentUserRol === "ALUMNO" || typeof (client as any).rpc !== "function"
-        ? Promise.resolve({ data: [], error: null })
-        : Promise.resolve()
-            .then(() => (client as any).rpc("listar_entrenadores_staff"))
-            .catch(() => ({ data: [], error: null }));
-
     const [
       planesRes,
       ejerciciosRes,
@@ -363,10 +598,10 @@ export async function fetchLiveDatasetFromSupabase(
       staffRes,
     ] = await Promise.all([
       planesPromise,
-      client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS).order("nombre", { ascending: true }),
+      ejerciciosPromise,
       scopedByAlumnos("alumno_actividades", ALUMNO_ACTIVIDADES_DATASET_COLUMNS, "created_at", true),
       scopedByAlumnos("contrataciones", CONTRATACIONES_DATASET_COLUMNS, "created_at", false),
-      client.from("planes_membresia").select(PLANES_MEMBRESIA_DATASET_COLUMNS).order("precio", { ascending: true }),
+      planesMembresiaPromise,
       scopedByAlumnos("cobros", COBROS_DATASET_COLUMNS, "fecha_vencimiento", false),
       scopedByAlumnos("v_estado_alumno", ESTADO_ALUMNO_DATASET_COLUMNS, "alumno_id", true),
       planesCompartidosPromise,
@@ -377,54 +612,32 @@ export async function fetchLiveDatasetFromSupabase(
     if (planesFallo) {
       console.warn("Aviso cargando rutinas de Supabase:", planesFallo.code ?? "", planesFallo.message ?? "");
     }
-    const planes = planesFallo ? [] : (planesRes.data as PlanEntrenamiento[]) || [];
-    const planIds = planes
-      .map((p) => p.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    type PlanAnidado = PlanEntrenamiento & { dias_rutina?: DiaConEjercicios[] | null };
+    const planesAnidados = planesFallo ? [] : (planesRes.data as PlanAnidado[]) || [];
+    const planes: PlanEntrenamiento[] = [];
+    const diasAnidados: DiaConEjercicios[] = [];
+    for (const { dias_rutina, ...plan } of planesAnidados) {
+      planes.push(plan as PlanEntrenamiento);
+      diasAnidados.push(...(dias_rutina ?? []));
+    }
+    const { dias, ejerciciosEnRutina } = aplanarArbolRutinas(diasAnidados);
 
     const ejerciciosFallo = ejerciciosRes?.error as { code?: string; message?: string } | null | undefined;
     if (ejerciciosFallo) {
       console.warn("Aviso cargando catálogo de ejercicios de Supabase:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
     }
 
-    let diasRes: { data: unknown; error: unknown };
-    if (planIds.length === 0 && currentUserId) {
-      diasRes = { data: [], error: null };
-    } else {
-      const diasQuery = client.from("dias_rutina").select(DIAS_RUTINA_DATASET_COLUMNS);
-      diasRes =
-        planIds.length > 0 && typeof (diasQuery as any).in === "function"
-          ? await (diasQuery as any).in("plan_id", planIds).order("orden", { ascending: true })
-          : await (diasQuery as any).order("orden", { ascending: true });
-    }
-
-    const dias = (diasRes.data as DiaRutina[]) || [];
-    const diaIds = dias
-      .map((d) => d.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-
-    let ejRutinaRes: { data: unknown; error: unknown };
-    if (diaIds.length === 0 && currentUserId) {
-      ejRutinaRes = { data: [], error: null };
-    } else {
-      const ejRutinaQuery = client
-        .from("ejercicios_en_rutina")
-        .select(EJERCICIOS_EN_RUTINA_DATASET_COLUMNS);
-      ejRutinaRes =
-        diaIds.length > 0 && typeof (ejRutinaQuery as any).in === "function"
-          ? await (ejRutinaQuery as any).in("dia_id", diaIds).order("orden", { ascending: true })
-          : await (ejRutinaQuery as any).order("orden", { ascending: true });
-    }
-
     return {
       alumnos,
       planes,
       dias,
-      ejerciciosEnRutina: (ejRutinaRes.data as EjercicioEnRutina[]) || [],
+      ejerciciosEnRutina,
       ejercicios: ejerciciosFallo ? [] : (ejerciciosRes.data as Ejercicio[]) || [],
       ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
       datasetError: null,
       planesError: planesFallo ? "No se pudieron cargar las rutinas." : null,
+      ...(incluirArbol ? {} : { arbolRutinasPendiente: true }),
+      ...sinCatalogo,
       alumnoActividades: !alumnoActividadesRes?.error
         ? ((alumnoActividadesRes?.data as AlumnoActividad[]) || [])
         : [],
@@ -457,6 +670,7 @@ export async function fetchLiveDatasetFromSupabase(
       ejerciciosError: "No se pudo cargar la biblioteca de ejercicios: error de conexión.",
       datasetError: "No se pudieron cargar los alumnos: error de conexión.",
       planesError: "No se pudieron cargar las rutinas: error de conexión.",
+      ...sinCatalogo,
     };
   }
 }
@@ -476,84 +690,239 @@ export async function fetchEstadosAlumno(
   }
 }
 
+const ERROR_CATALOGO = "No se pudo cargar la biblioteca de ejercicios.";
+
+/** Catálogo completo de ejercicios, leído aparte del dataset (lo pide el navegador una vez). */
+export async function fetchCatalogoEjercicios(
+  client: SupabaseClient<Database> = supabase,
+): Promise<{ ejercicios: Ejercicio[]; error: string | null }> {
+  try {
+    const res = await fetchTodosLosEjercicios(client);
+    if (res.error || !Array.isArray(res.data)) return { ejercicios: [], error: ERROR_CATALOGO };
+    return { ejercicios: res.data, error: null };
+  } catch {
+    return { ejercicios: [], error: `${ERROR_CATALOGO.slice(0, -1)}: error de conexión.` };
+  }
+}
+
+/**
+ * Versión del catálogo visible para el usuario: cantidad de ejercicios y última modificación
+ * (`updated_at` lo mantiene un trigger), más las columnas que lee la app. Es una lectura de una
+ * fila: sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
+ */
+export async function fetchVersionCatalogoEjercicios(
+  client: SupabaseClient<Database> = supabase,
+): Promise<string | null> {
+  try {
+    const { data, count, error } = await client
+      .from("ejercicios")
+      .select("updated_at", { count: "exact" })
+      .order("updated_at", { ascending: false })
+      .limit(1);
+    if (error || typeof count !== "number") return null;
+    const ultima = (data as Array<{ updated_at?: string | null }> | null)?.[0]?.updated_at ?? "";
+    return `${EJERCICIOS_DATASET_COLUMNS.length}:${count}:${ultima}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Ids por lectura de `fetchArbolRutinas`: acota el largo de la URL de PostgREST (`in.(...)`). */
+const ARBOL_RUTINAS_LOTE = 150;
+
+/**
+ * GOZS-1276: árbol días → ejercicios de los planes dados, en una lectura anidada de PostgREST
+ * por cada lote de ARBOL_RUTINAS_LOTE planes (en paralelo). Lo pide el cliente cuando el SSR
+ * entregó el dataset con `arbolRutinasPendiente`. undefined si alguna lectura falla.
+ */
+export async function fetchArbolRutinas(
+  planIds: string[],
+  client: SupabaseClient<Database> = supabase,
+): Promise<{ dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] } | undefined> {
+  const ids = [...new Set(planIds.filter((id) => typeof id === "string" && id.length > 0))];
+  if (ids.length === 0) return { dias: [], ejerciciosEnRutina: [] };
+  try {
+    const lotes: string[][] = [];
+    for (let i = 0; i < ids.length; i += ARBOL_RUTINAS_LOTE) lotes.push(ids.slice(i, i + ARBOL_RUTINAS_LOTE));
+    const respuestas = await Promise.all(
+      lotes.map((lote) => client.from("dias_rutina").select(DIAS_CON_EJERCICIOS_SELECT).in("plan_id", lote)),
+    );
+    if (respuestas.some((r) => r.error)) return undefined;
+    return aplanarArbolRutinas(respuestas.flatMap((r) => (r.data ?? []) as unknown as DiaConEjercicios[]));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * GOZS-1403: recarga liviana tras guardar, asignar, duplicar o archivar una rutina.
+ * Recibe `{ userId, userRol }` y `alumnoIds` del store para evitar `auth.getUser()`, `perfiles`,
+ * tablas financieras y el catálogo de ejercicios: relee únicamente `planes_entrenamiento` y, en
+ * paralelo, el árbol (`dias_rutina` + `ejercicios_en_rutina`) de los planes afectados.
+ */
+export async function fetchPlanesYArbolAfectado(
+  params: {
+    userId?: string | null;
+    userRol?: string | null;
+    alumnoIds?: string[];
+    planIdsAfectados?: string[];
+  },
+  client: SupabaseClient<Database> = supabase,
+): Promise<{
+  planes: PlanEntrenamiento[];
+  arbolAfectado?: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
+  planIdsAfectados: string[];
+  planesError: string | null;
+} | null> {
+  try {
+    const { currentUserId, currentUserRol } = await resolveAuthScope(client, {
+      userId: params.userId,
+      userRol: params.userRol,
+    });
+    const alumnoIds = (params.alumnoIds ?? []).filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    );
+    const planIdsAfectados = [
+      ...new Set(
+        (params.planIdsAfectados ?? []).filter(
+          (id): id is string => typeof id === "string" && id.length > 0,
+        ),
+      ),
+    ];
+
+    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
+    let planesPromise: Promise<{ data: unknown; error: unknown }>;
+    if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
+      planesPromise = (planesQuery as any)
+        .eq("alumno_id", currentUserId)
+        .order("created_at", { ascending: false });
+    } else if (typeof (planesQuery as any).or === "function") {
+      const scopeParts = ["alumno_id.is.null"];
+      if (currentUserId) scopeParts.push(`profesor_id.eq.${currentUserId}`);
+      if (alumnoIds.length > 0) scopeParts.push(`alumno_id.in.(${alumnoIds.join(",")})`);
+      planesPromise = (planesQuery as any)
+        .or(scopeParts.join(","))
+        .order("created_at", { ascending: false });
+    } else {
+      planesPromise = (planesQuery as any).order("created_at", { ascending: false });
+    }
+
+    const [planesRes, arbolAfectado] = await Promise.all([
+      planesPromise,
+      planIdsAfectados.length > 0 ? fetchArbolRutinas(planIdsAfectados, client) : Promise.resolve(undefined),
+    ]);
+
+    if (planesRes?.error) {
+      return {
+        planes: [],
+        arbolAfectado,
+        planIdsAfectados,
+        planesError: "No se pudieron cargar las rutinas.",
+      };
+    }
+
+    return {
+      planes: ((planesRes?.data as PlanEntrenamiento[]) ?? []),
+      arbolAfectado,
+      planIdsAfectados,
+      planesError: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export interface AlumnoEstancado {
   alumnoId: string;
   diasSinPR: number;
 }
 
-/** Alumnos con 30+ días sin PR habiendo entrenado (GOZS-226). RLS limita a los alumnos del coach. */
+/**
+ * Alumnos con 30+ días sin PR habiendo entrenado (GOZS-226). Una sola RPC agregada
+ * (GOZS-1256, SECURITY INVOKER): RLS limita a los alumnos del coach y no se bajan series.
+ */
 export async function fetchAlumnosEstancados(client: SupabaseClient<Database> = supabase): Promise<AlumnoEstancado[]> {
-  const porAlumno = new Map<string, SerieHistorica[]>();
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await client
-      .from("registro_series")
-      .select("ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id)")
-      .eq("completada", true)
-      .order("id")
-      .range(desde, desde + 999);
-    if (error || !data) return [];
-    for (const { registro_sesiones, ...s } of data as any[]) {
-      const lista = porAlumno.get(registro_sesiones.alumno_id) ?? [];
-      lista.push({ ...s, fecha: registro_sesiones.fecha });
-      porAlumno.set(registro_sesiones.alumno_id, lista);
+  const { data, error } = await client.rpc("obtener_alumnos_estancados");
+  if (error || !Array.isArray(data)) return [];
+  return data.map((f) => ({ alumnoId: f.alumno_id, diasSinPR: f.dias_sin_pr }));
+}
+
+type EjercicioEnRutinaAnidado = EjercicioEnRutina & { ejercicios: Ejercicio | null };
+type DiaAnidado = DiaRutina & { ejercicios_en_rutina: EjercicioEnRutinaAnidado[] | null };
+
+const DIAS_ANIDADOS_SELECT = "*, ejercicios_en_rutina(*, ejercicios(*))";
+
+/**
+ * Plan del alumno en 1 lectura de PostgREST con relaciones anidadas (GOZS-1255). Trae el perfil,
+ * todos sus planes (sin días) y el árbol del plan ACTIVO más reciente. RLS limita todo a lo propio:
+ * con el id de otro alumno no hay perfil visible y devuelve `null`.
+ */
+export const PLAN_ALUMNO_SELECT = `*, planes:planes_entrenamiento!alumno_id(*), activo:planes_entrenamiento!alumno_id(id, dias_rutina(${DIAS_ANIDADOS_SELECT}))`;
+
+function aplanarDias(diasAnidados: DiaAnidado[]) {
+  const dias: DiaRutina[] = [];
+  const ejerciciosEnRutina: EjercicioEnRutina[] = [];
+  const ejercicios = new Map<string, Ejercicio>();
+  for (const { ejercicios_en_rutina, ...dia } of diasAnidados) {
+    dias.push(dia as DiaRutina);
+    for (const { ejercicios: ejercicio, ...er } of ejercicios_en_rutina ?? []) {
+      ejerciciosEnRutina.push(er as EjercicioEnRutina);
+      if (ejercicio && !ejercicios.has(ejercicio.id)) ejercicios.set(ejercicio.id, ejercicio);
     }
-    if (data.length < 1000) break;
   }
-  return [...porAlumno]
-    .filter(([, series]) => estaEstancado(series))
-    .map(([alumnoId, series]) => ({ alumnoId, diasSinPR: diasSinPR(series) }))
-    .sort((a, b) => b.diasSinPR - a.diasSinPR);
+  // Mismo orden que la lectura anterior aunque PostgREST no respete el orden anidado; sort estable.
+  dias.sort((a, b) => a.orden - b.orden);
+  ejerciciosEnRutina.sort((a, b) => a.orden - b.orden);
+  return { dias, ejerciciosEnRutina, ejercicios: [...ejercicios.values()] };
 }
 
 /**
- * Plan real del alumno autenticado (GOZS-285). Sin fallback a datos demo: RLS limita
- * todo a lo propio. Devuelve `null` si no hay sesión o falla la lectura (el llamador
- * conserva lo cacheado); un alumno sin plan devuelve el dataset con `planes: []`.
+ * Plan real del alumno (GOZS-285, GOZS-1255). La identidad la resuelve el que llama. Sin
+ * fallback a datos demo. Devuelve `null` si no hay perfil visible o falla la lectura (el
+ * llamador conserva lo cacheado); un alumno sin plan devuelve el dataset con `planes: []`.
+ * 1 petición; 2 solo si el alumno no tiene plan ACTIVO y se usa el más reciente.
  */
-export async function fetchPlanAlumno(client: SupabaseClient<Database> = supabase): Promise<LiveSupabaseDataset | null> {
-  const { data: auth } = await client.auth.getUser();
-  if (!auth?.user) return null;
-  const perfilRes = await client.from("perfiles").select("*").eq("id", auth.user.id).maybeSingle();
-  if (perfilRes.error || !perfilRes.data) return null;
-  const alumno = perfilRes.data as Perfil;
+export async function fetchPlanAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<LiveSupabaseDataset | null> {
+  if (!alumnoId) return null;
+  const res = await client
+    .from("perfiles")
+    .select(PLAN_ALUMNO_SELECT)
+    .eq("id", alumnoId)
+    .order("created_at", { referencedTable: "planes", ascending: false })
+    .eq("activo.estado", "ACTIVO")
+    .order("created_at", { referencedTable: "activo", ascending: false })
+    .limit(1, { referencedTable: "activo" })
+    .order("orden", { referencedTable: "activo.dias_rutina", ascending: true })
+    .maybeSingle();
+  if (res.error || !res.data) return null;
+  const { planes: planesRaw, activo, ...perfil } = res.data as unknown as Perfil & {
+    planes: PlanEntrenamiento[] | null;
+    activo: { id: string; dias_rutina: DiaAnidado[] | null }[] | null;
+  };
+  const alumno = perfil as Perfil;
   const vacio = { alumnos: [alumno], planes: [], dias: [], ejerciciosEnRutina: [], ejercicios: [] };
 
-  const planesRes = await client
-    .from("planes_entrenamiento")
-    .select("*")
-    .eq("alumno_id", alumno.id)
-    .order("created_at", { ascending: false });
-  if (planesRes.error) return null;
-  const planes = (planesRes.data as PlanEntrenamiento[]) ?? [];
+  const planes = planesRaw ?? [];
   const plan = planes.find((p) => p.estado === "ACTIVO") ?? planes[0];
   if (!plan) return vacio;
 
-  const diasRes = await client.from("dias_rutina").select("*").eq("plan_id", plan.id).order("orden", { ascending: true });
-  if (diasRes.error) return null;
-  const dias = (diasRes.data as DiaRutina[]) ?? [];
-  if (dias.length === 0) return { ...vacio, planes: [plan] };
+  let diasAnidados = activo?.[0]?.id === plan.id ? activo[0].dias_rutina : null;
+  if (!diasAnidados) {
+    // Sin plan ACTIVO: se muestra el más reciente; sus días van en una 2.ª lectura.
+    const diasRes = await client
+      .from("dias_rutina")
+      .select(DIAS_ANIDADOS_SELECT)
+      .eq("plan_id", plan.id)
+      .order("orden", { ascending: true });
+    if (diasRes.error) return null;
+    diasAnidados = (diasRes.data as unknown as DiaAnidado[]) ?? [];
+  }
+  if (diasAnidados.length === 0) return { ...vacio, planes: [plan] };
 
-  const ejRutinaRes = await client
-    .from("ejercicios_en_rutina")
-    .select("*")
-    .in("dia_id", dias.map((d) => d.id))
-    .order("orden", { ascending: true });
-  if (ejRutinaRes.error) return null;
-  const ejerciciosEnRutina = (ejRutinaRes.data as EjercicioEnRutina[]) ?? [];
-
-  const ejerciciosRes = await client
-    .from("ejercicios")
-    .select("*")
-    .in("id", [...new Set(ejerciciosEnRutina.map((e) => e.ejercicio_id))]);
-  if (ejerciciosRes.error) return null;
-
-  return {
-    alumnos: [alumno],
-    planes: [plan],
-    dias,
-    ejerciciosEnRutina,
-    ejercicios: (ejerciciosRes.data as Ejercicio[]) ?? [],
-  };
+  return { alumnos: [alumno], planes: [plan], ...aplanarDias(diasAnidados) };
 }
 
 /**

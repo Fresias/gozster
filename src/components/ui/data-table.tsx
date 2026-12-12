@@ -54,10 +54,14 @@ export interface DataTableProps<TData> {
   className?: string;
   containerClassName?: string;
   tableClassName?: string;
+  /** Studio v3 (K6): tabla incrustada en una tarjeta con barra propia, sin borde ni radio propios. */
+  embedded?: boolean;
   headerRowClassName?: string;
   rowClassName?: string | ((row: TData, index: number) => string);
   paginationClassName?: string;
   onRowClick?: (row: TData) => void;
+  /** M11: la fila que el usuario acaba de crear entra con `[data-nuevo="true"]` (08-movimiento.css). */
+  rowNuevo?: (row: TData) => boolean;
   tableTestId?: string;
   rowTestId?: string | ((row: TData, index: number) => string);
   isMobile?: boolean;
@@ -89,10 +93,12 @@ export function DataTable<TData>({
   className,
   containerClassName,
   tableClassName,
+  embedded = false,
   headerRowClassName,
   rowClassName,
   paginationClassName,
   onRowClick,
+  rowNuevo,
   tableTestId,
   rowTestId,
   isMobile: isMobileProp,
@@ -207,6 +213,7 @@ export function DataTable<TData>({
           {paginatedData.map((row, rowIdx) => (
             <li
               key={rowIdx}
+              data-nuevo={rowNuevo?.(row) ? "true" : undefined}
               onClick={() => onRowClick?.(row)}
               className={cn("space-y-2 px-4 py-3", onRowClick && "cursor-pointer active:bg-muted/60")}
             >
@@ -232,8 +239,13 @@ export function DataTable<TData>({
           ))}
         </ul>
       ) : (
-        <div className={cn("rounded-xl border border-border bg-card shadow-none overflow-hidden", containerClassName)}>
-          <Table className={tableClassName} data-testid={tableTestId}>
+        <div
+          className={cn(
+            embedded ? "overflow-hidden" : "rounded-xl border border-border bg-card shadow-none overflow-hidden",
+            containerClassName,
+          )}
+        >
+          <Table className={tableClassName} embedded={embedded} data-testid={tableTestId}>
             <TableHeader>
               <TableRow className={headerRowClassName}>
                 {columns.map((col, idx) => {
@@ -261,7 +273,7 @@ export function DataTable<TData>({
                         <button
                           type="button"
                           onClick={() => handleSort(colId)}
-                          className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer select-none -ml-1 px-1 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer select-none -ml-1 px-1 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring s-tabla__orden"
                         >
                           {typeof col.header === "function"
                             ? col.header({
@@ -304,6 +316,7 @@ export function DataTable<TData>({
                         ? rowTestId(row, rowIdx)
                         : rowTestId
                     }
+                    data-nuevo={rowNuevo?.(row) ? "true" : undefined}
                     onClick={() => onRowClick?.(row)}
                     className={cn(
                       onRowClick && "cursor-pointer hover:bg-muted/60 transition-colors",
@@ -346,11 +359,11 @@ export function DataTable<TData>({
       )}
 
       {showPagination && (
-        <div className={cn("flex items-center justify-between gap-3 px-4 py-3 text-xs text-muted-foreground select-none md:px-1 md:py-2", paginationClassName)}>
-          <div data-testid="data-table-legend">
+        <div className={cn("flex items-center justify-between gap-3 px-4 py-3 text-xs text-muted-foreground select-none md:px-1 md:py-2", "s-pag", paginationClassName)}>
+          <div data-testid="data-table-legend" className="s-pag__info">
             Mostrando {currentCount} de {totalRows}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 s-pag__nav">
             <Button
               variant="outline"
               size="icon"

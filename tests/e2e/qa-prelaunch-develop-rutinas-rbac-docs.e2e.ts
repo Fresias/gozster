@@ -57,7 +57,7 @@ function vigilarConsola(page: Page): string[] {
     if (m.type() !== "error") return;
     const t = m.text();
     // El stub no sirve recursos opcionales ni Realtime (WebSocket): ruido del entorno, no del producto.
-    if (/Failed to load resource|WebSocket connection to 'ws:\/\/localhost:54321/i.test(t)) return;
+    if (/Failed to load resource|WebSocket connection to 'ws:\/\/localhost:\d+/i.test(t)) return;
     errores.push(`console.error: ${t}`);
   });
   return errores;
@@ -241,6 +241,8 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await page.getByTestId("tab-biblioteca-ejercicios").click();
       await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible();
 
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      await page.getByTestId(`btn-acciones-ejercicio-${EJ_USO}`).click();
       await page.getByTestId(`btn-eliminar-ejercicio-${EJ_USO}`).click();
       await expect(page.getByTestId("alerta-ejercicio-en-uso")).toContainText("1 instancia");
       const confirmar = page.getByTestId("btn-confirmar-eliminar");
@@ -252,6 +254,8 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       expect((await llamadas(page)).filter((c) => c.method === "DELETE")).toHaveLength(0);
       await expect(page.getByTestId(`ejercicio-card-${EJ_USO}`)).toBeVisible();
 
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      await page.getByTestId(`btn-acciones-ejercicio-${EJ_LIBRE}`).click();
       await page.getByTestId(`btn-eliminar-ejercicio-${EJ_LIBRE}`).click();
       await expect(page.getByTestId("alerta-ejercicio-en-uso")).toHaveCount(0);
       await expect(page.getByTestId("btn-confirmar-eliminar")).toBeEnabled();

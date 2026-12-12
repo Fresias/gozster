@@ -1,6 +1,10 @@
 import * as React from "react";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { mesCortoAr } from "@/lib/fechas-ar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { AlertCircle, ArrowRight } from "@/components/ui/icons";
+import { StudioButton, StudioKpi, useVidrio } from "@/components/coach/glass";
+import { cn } from "@/lib/utils";
 import {
   crearKpisNegocioVacios,
   puedeVerMontos,
@@ -36,25 +40,132 @@ export interface BusinessKpiStripProps {
   totalAlumnos?: number;
   /** Control explícito de visibilidad de montos */
   puedeVer?: boolean;
+  /**
+   * GOZS-1389: todavía no hay KPIs (primera carga de la sesión). Las cifras que dependen de `kpis` se
+   * muestran como hueco en vez de un 0 que se confunda con el cero real.
+   */
+  cargando?: boolean;
 }
 
 const pesos = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const money = (n: number) => `$${pesos.format(n)}`;
 
-const CARD = "p-3 sm:p-4 rounded-xl border bg-card text-card-foreground shadow-none min-w-0";
-
-function Header({
+/**
+ * Studio v3 (K5): cada tarjeta es un indicador `s-kpi`. Las clases base dejan la tarjeta legible fuera del
+ * ámbito; dentro, `s-kpi` pone radio 16, relleno 16 y elevación 1.
+ */
+function KpiCard({
+  "data-testid": testId,
   label,
-  badge,
+  periodo,
+  valueTestId,
+  value,
+  error,
+  onClick,
+  destacado,
+  children,
 }: {
+  "data-testid": string;
   label: string;
-  badge?: React.ReactNode;
+  periodo: React.ReactNode;
+  valueTestId?: string;
+  value: React.ReactNode;
+  error?: boolean;
+  onClick?: () => void;
+  /** Con el vidrio prendido, el indicador de tinta de la fila (uno solo). */
+  destacado?: boolean;
+  children: React.ReactNode;
 }) {
+  const vidrio = useVidrio();
+  // P04: en error la tarjeta deja de ser control; «Reintentar» queda fuera de cualquier control.
+  const interactiva = !error && Boolean(onClick);
+  if (vidrio) {
+    return (
+      <StudioKpi
+        testId={testId}
+        label={label}
+        periodo={periodo}
+        valueTestId={valueTestId}
+        value={value}
+        onClick={interactiva ? onClick : undefined}
+        destacado={destacado && !error}
+      >
+        {children}
+      </StudioKpi>
+    );
+  }
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[13px] font-normal text-muted-foreground">{label}</span>
-      {badge && (
-        <span className="text-xs text-subtle-foreground">{badge}</span>
+    <div
+      role={interactiva ? "button" : undefined}
+      tabIndex={interactiva ? 0 : undefined}
+      onClick={interactiva ? onClick : undefined}
+      onKeyDown={
+        interactiva
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
+      data-testid={testId}
+      className={cn(
+        "s-kpi flex flex-col gap-1 p-4 rounded-2xl border border-border bg-card text-card-foreground text-left min-w-0 lg:p-5",
+        interactiva && "s-card--accion cursor-pointer",
+      )}
+    >
+      <div className="s-kpi__cab flex items-center justify-between gap-2">
+        <span className="s-kpi__rotulo s-t-body text-sm text-muted-foreground">{label}</span>
+        <span className="s-kpi__periodo s-t-sec text-xs text-subtle-foreground">{periodo}</span>
+      </div>
+      <div
+        data-testid={valueTestId}
+        className={cn(
+          "s-t-metric text-2xl font-semibold tabular-nums md:text-3xl",
+          error ? "text-subtle-foreground" : "text-foreground",
+        )}
+      >
+        {value}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** GOZS-1389: hueco de la cifra mientras no hay dato (nunca un número). */
+function CifraCargando() {
+  return (
+    <>
+      <Skeleton shape="metric" className="h-8 w-24" data-testid="kpi-cargando" />
+      <span className="sr-only">Cargando</span>
+    </>
+  );
+}
+
+/** P04: línea de error con ícono y «Reintentar» como enlace (K1). */
+function LineaError({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="s-t-sec flex flex-wrap items-center justify-between gap-1 text-xs text-danger-soft-foreground">
+      <span className="inline-flex items-center gap-1">
+        <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
+        No se pudieron cargar los datos
+      </span>
+      {onRetry ? (
+        <StudioButton
+          type="button"
+          variant="link"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRetry();
+          }}
+          data-testid="kpi-retry-btn"
+        >
+          Reintentar
+        </StudioButton>
+      ) : (
+        <span className="text-foreground">Reintentar</span>
       )}
     </div>
   );
@@ -85,8 +196,10 @@ export function BusinessKpiStrip({
   onRetry,
   totalAlumnos,
   puedeVer: propPuedeVer,
+  cargando: propCargando = false,
 }: BusinessKpiStripProps) {
   const error = propError;
+  const cargando = propCargando && !error;
   const kpis: KpisNegocio | KpisNegocioDatos = propKpis ?? crearKpisNegocioVacios(rol ?? "ADMIN");
 
   const puedeVer =
@@ -189,56 +302,36 @@ export function BusinessKpiStrip({
   const displayActivos =
     totalAlumnos && totalAlumnos > 0 ? `${alDiaCount} de ${totalAlumnos}` : `${alDiaCount}`;
 
+  const mesBadge = periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : mesCortoAr();
+
   return (
     <div
       data-testid="business-kpi-strip"
-      className={`grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] sm:gap-3 ${className ?? ""}`}
+      className={cn("s-grilla-kpi grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4", className)}
     >
       {/* 1. Tarjeta 'Cobrado' (con por cobrar y cuotas) */}
-      <div
-        role={error ? undefined : "button"}
-        tabIndex={error ? undefined : 0}
-        onClick={error ? undefined : onIngresosClick}
-        onKeyDown={(e) => {
-          if (!error && (e.key === "Enter" || e.key === " ")) {
-            e.preventDefault();
-            onIngresosClick?.();
-          }
-        }}
+      <KpiCard
         data-testid="kpi-ingresos"
-        className={`${CARD} text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group cursor-pointer`}
+        destacado
+        label="Cobrado"
+        periodo={mesBadge}
+        valueTestId="kpi-cobrado"
+        value={
+          cargando && puedeVer ? (
+            <CifraCargando />
+          ) : (
+            <span data-testid="kpi-ingresos-total">
+              {error ? "—" : !puedeVer ? "—" : money(cobradoMonto)}
+            </span>
+          )
+        }
+        error={error}
+        onClick={onIngresosClick}
       >
-        <Header
-          label="Cobrado"
-          badge={periodo === "semana" ? "semana" : periodo === "trimestre" ? "trimestre" : mesCortoAr()}
-        />
-        <div
-          className="mt-1.5 text-xl leading-7 sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground"
-          data-testid="kpi-cobrado"
-        >
-          <span data-testid="kpi-ingresos-total">
-            {error ? "—" : !puedeVer ? "—" : money(cobradoMonto)}
-          </span>
-        </div>
         {error ? (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground flex items-center justify-between gap-1">
-            <span>No se pudieron cargar los datos</span>
-            {onRetry ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRetry();
-                }}
-                data-testid="kpi-retry-btn"
-                className="font-medium text-foreground underline cursor-pointer"
-              >
-                Reintentar
-              </button>
-            ) : (
-              <span>Reintentar</span>
-            )}
-          </p>
+          <LineaError onRetry={onRetry} />
+        ) : cargando ? (
+          <Skeleton shape="text" />
         ) : (
           <>
             {puedeVer && (
@@ -255,10 +348,10 @@ export function BusinessKpiStrip({
               </div>
             )}
 
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[13px] text-muted-foreground">
+            <div className="s-t-sec flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
               <div
                 data-testid="kpi-ingresos-a-cobrar"
-                className="inline-flex items-center gap-1 text-[13px] text-muted-foreground"
+                className="inline-flex items-center gap-1"
               >
                 {puedeVer ? (
                   <span>
@@ -277,13 +370,13 @@ export function BusinessKpiStrip({
               </div>
 
               {puedeVer && (
-                <span className="sr-only bg-foreground/[0.06]">
+                <span className="sr-only" data-testid="kpi-ingresos-variacion">
                   {variacion === null
                     ? "—"
-                    : `${sube ? "▲" : "▼"} ${Math.abs(variacion)}% vs ${kpis.ingresos_mes_anterior_label}`}
+                    : `${sube ? "sube" : "baja"} ${Math.abs(variacion)}% vs ${kpis.ingresos_mes_anterior_label}`}
                 </span>
               )}
-              <span className="sr-only">Ver flujo Sankey →</span>
+              <span className="sr-only">Ver flujo de ingresos</span>
             </div>
 
             {visibles.length > 0 && (
@@ -294,136 +387,80 @@ export function BusinessKpiStrip({
             )}
           </>
         )}
-      </div>
+      </KpiCard>
 
       {/* 2. Tarjeta 'Alumnos al día' (con altas/bajas del período) */}
-      <div className={CARD} data-testid="kpi-activos">
-        <Header
-          label="Alumnos al día"
-          badge="hoy"
-        />
-        <div
-          className="mt-1.5 text-xl leading-7 sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground"
-          data-testid="kpi-alumnos-al-dia"
-        >
-          {error ? "—" : displayActivos}
-        </div>
+      <KpiCard
+        data-testid="kpi-activos"
+        label="Alumnos al día"
+        periodo="hoy"
+        valueTestId="kpi-alumnos-al-dia"
+        value={error ? "—" : displayActivos}
+        error={error}
+      >
         {error ? (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground flex items-center justify-between gap-1">
-            <span>No se pudieron cargar los datos</span>
-            {onRetry ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRetry();
-                }}
-                data-testid="kpi-retry-btn"
-                className="font-medium text-foreground underline cursor-pointer"
-              >
-                Reintentar
-              </button>
-            ) : (
-              <span>Reintentar</span>
-            )}
-          </p>
+          <LineaError onRetry={onRetry} />
+        ) : cargando ? (
+          <Skeleton shape="text" />
         ) : (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground">
+          <p className="s-t-sec text-xs text-muted-foreground">
             +{altas} altas, −{bajas} {bajas === 1 ? "baja" : "bajas"} este mes
           </p>
         )}
-      </div>
+      </KpiCard>
 
       {/* 3. Tarjeta 'Sin rutina' */}
-      <div className={CARD} data-testid="kpi-sin-rutina">
-        <Header
-          label="Sin rutina"
-          badge="hoy"
-        />
-        <div className="mt-1.5 text-xl leading-7 sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground">
-          {error ? "—" : sinRutina}
-        </div>
+      <KpiCard data-testid="kpi-sin-rutina" label="Sin rutina" periodo="hoy" value={error ? "—" : sinRutina} error={error}>
         {error ? (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground flex items-center justify-between gap-1">
-            <span>No se pudieron cargar los datos</span>
-            {onRetry ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRetry();
-                }}
-                data-testid="kpi-retry-btn"
-                className="font-medium text-foreground underline cursor-pointer"
-              >
-                Reintentar
-              </button>
-            ) : (
-              <span>Reintentar</span>
-            )}
-          </p>
+          <LineaError onRetry={onRetry} />
         ) : (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground">
+          <div className="s-t-sec text-xs text-muted-foreground">
             {sinRutina > 0 ? (
               <>
                 <span className="sr-only">{sinRutina} sin rutina · </span>
-                <button
+                <StudioButton
                   type="button"
+                  variant="link"
+                  size="sm"
                   onClick={onAsignarClick}
-                  className="text-left text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
                   aria-label="Asignar rutina a alumnos sin plan"
                 >
                   Asignales una desde Rutinas
-                </button>
+                </StudioButton>
               </>
             ) : (
               <span>Todos los alumnos con rutina asignada</span>
             )}
-          </p>
+          </div>
         )}
-      </div>
+      </KpiCard>
 
       {/* 4. Tarjeta 'Sin entrenar +7 días' */}
-      <button
-        type="button"
-        onClick={error ? undefined : onSinEntrenarClick}
+      <KpiCard
         data-testid="kpi-sin-entrenar"
-        className={`${CARD} text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+        label="Sin entrenar"
+        periodo="+7 días"
+        value={error ? "—" : cargando ? <CifraCargando /> : sinEntrenarTotal}
+        error={error}
+        onClick={onSinEntrenarClick}
       >
-        <Header
-          label="Sin entrenar"
-          badge="+7 días"
-        />
-        <div className="mt-1.5 text-xl leading-7 sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums text-foreground">
-          {error ? "—" : sinEntrenarTotal}
-        </div>
         {error ? (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground flex items-center justify-between gap-1">
-            <span>No se pudieron cargar los datos</span>
-            {onRetry ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRetry();
-                }}
-                data-testid="kpi-retry-btn"
-                className="font-medium text-foreground underline cursor-pointer"
-              >
-                Reintentar
-              </button>
+          <LineaError onRetry={onRetry} />
+        ) : cargando ? (
+          <Skeleton shape="text" />
+        ) : (
+          <p className="s-t-sec inline-flex items-center gap-1 text-xs text-muted-foreground">
+            {sinEntrenarAlDia !== undefined ? (
+              `${sinEntrenarAlDia} con cuota al día`
             ) : (
-              <span>Reintentar</span>
+              <>
+                Ver quiénes
+                <ArrowRight className="s-ic s-ic-16" aria-hidden="true" />
+              </>
             )}
           </p>
-        ) : (
-          <p className="mt-1 text-xs sm:mt-1.5 sm:text-[13px] text-muted-foreground">
-            {sinEntrenarAlDia !== undefined
-              ? `${sinEntrenarAlDia} con cuota al día`
-              : "Ver quiénes →"}
-          </p>
         )}
-      </button>
+      </KpiCard>
     </div>
   );
 }

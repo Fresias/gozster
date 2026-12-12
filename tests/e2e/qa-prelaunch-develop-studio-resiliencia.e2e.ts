@@ -111,6 +111,8 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
     await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toBeVisible();
 
     // Editar: el ejercicio sin barra pasa a usar barra y el PATCH lo persiste.
+    // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+    await page.getByTestId(`btn-acciones-ejercicio-${ID_SIN}`).click();
     await page.getByTestId(`btn-editar-ejercicio-${ID_SIN}`).click();
     const chip = page.getByTestId("chip-usa-barra");
     await expect(chip).toHaveAttribute("aria-pressed", "false");
@@ -162,7 +164,8 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
           id: CLASE,
           horario_id: "88888888-8888-4888-8888-888888888801",
           actividad: "FUNCIONAL",
-          inicio: "2099-01-01T10:00:00-03:00",
+          // GOZS-1408: el ranking lista las clases de 4 semanas atrás a 1 adelante; la clase es de mañana.
+          inicio: new Date(Date.now() + 86_400_000).toISOString(),
           duracion_minutos: 60,
           capacidad: 8,
           estado: "PROGRAMADA",
@@ -182,6 +185,9 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
       await page.goto("/studio/ranking-funcional");
       await expect(page.getByTestId("ranking-funcional-view")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId(`student-row-${ALUMNO}`)).toBeVisible();
+      // La fila ya viene en el HTML: sin esta espera el primer `fill` puede llegar antes de que
+      // React tome el campo y la marca escrita se pierde (SR-05 inestable).
+      await page.waitForLoadState("networkidle");
     }
 
     test("SR-03 · error al cargar PRs → señal de error → Reintentar → al día", async ({ page }) => {

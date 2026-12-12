@@ -542,6 +542,8 @@ test.describe("@mobile Coach Studio · catálogo Barra · GOZS-871", () => {
     await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toBeVisible();
 
     // Modal Editar: el toggle refleja el valor guardado y alterna.
+    // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+    await page.getByTestId(`btn-acciones-ejercicio-${ID_CON}`).click();
     await page.getByTestId(`btn-editar-ejercicio-${ID_CON}`).click();
     const toggle = page.getByTestId("chip-usa-barra");
     await expect(toggle).toHaveAttribute("aria-pressed", "true");

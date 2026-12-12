@@ -35,7 +35,7 @@ export function DaysStrip({
                 ? "border-primary bg-primary text-primary-foreground shadow-sm"
                 : feriado
                   ? "border-red-500/60 bg-red-500/10 text-red-600 dark:text-red-400"
-                  : "border-border/70 bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  : "border-[color:var(--s-line-control,hsl(var(--border)))] bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
             }`}
             title={feriado?.nombre}
           >

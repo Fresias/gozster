@@ -4,10 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { claveDia, horaLocal } from "@/lib/clases";
+import { cancelarIntencionPendiente } from "@/lib/intencion-studio";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Clase } from "@/types/database.types";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Calendar } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 
 export interface AlumnoRiesgoAbandono {
   id: string;
@@ -54,6 +58,8 @@ export function useClasesDeHoy({
 }: Pick<ClasesHoyAtajosChatProps, "clases" | "fechaReferencia" | "isLiveMode"> = {}) {
   const storeClases = useClasesStore((s) => s.clases);
   const testAhora = useClasesStore((s) => s.testAhora);
+  const clasesHoyCargadas = useClasesStore((s) => s.clasesHoyCargadas);
+  const cargandoClasesHoy = useClasesStore((s) => s.cargandoClasesHoy);
 
   const fechaBase = React.useMemo(() => {
     if (fechaReferencia) return new Date(fechaReferencia);
@@ -70,14 +76,18 @@ export function useClasesDeHoy({
       .sort((a, b) => a.inicio.localeCompare(b.inicio));
   }, [clasesProp, storeClases, hoyClave]);
 
-  return { clasesHoy, fechaBase };
+  const cargando =
+    clasesProp === undefined && isLiveMode && !clasesHoyCargadas && clasesHoy.length === 0;
+  const listas = clasesProp !== undefined || !isLiveMode || clasesHoyCargadas || clasesHoy.length > 0;
+
+  return { clasesHoy, fechaBase, cargando: cargando || (clasesProp === undefined && isLiveMode && cargandoClasesHoy && clasesHoy.length === 0), listas };
 }
 
 /**
  * Bloque 'Clases de hoy' en Coach Studio (08 §4.1, objetivo Inicio.html).
- * - Cabecera con título 15 px y link "Ver agenda".
- * - Filas de 40 px: hora mono 13 px, clase, cupos "ocupados / capacidad"; la clase en curso
- *   lleva fondo muted y badge "Ahora".
+ * - Cabecera con título `s-t-bs` y enlace "Ver agenda" (Studio v3 · L02-P07).
+ * - Filas compactas de 40 px: hora `s-t-num`, clase, cupos "ocupados / capacidad"; la clase en curso
+ *   lleva fondo `bg-accent` y ficha "Ahora".
  * - Pie con avatares apilados, "{n} sin entrenar hace +7 días" y "Escribirles" (solo si hay alumnos reales).
  */
 export function ClasesHoyAtajosChat({
@@ -91,7 +101,11 @@ export function ClasesHoyAtajosChat({
   className,
 }: ClasesHoyAtajosChatProps) {
   const storeReservas = useClasesStore((s) => s.agendaReservas);
-  const { clasesHoy, fechaBase } = useClasesDeHoy({ clases: clasesProp, fechaReferencia, isLiveMode });
+  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy } = useClasesDeHoy({
+    clases: clasesProp,
+    fechaReferencia,
+    isLiveMode,
+  });
 
   const contarOcupados = React.useCallback(
     (claseId: string) => {
@@ -110,29 +124,46 @@ export function ClasesHoyAtajosChat({
   };
 
   return (
-    <section
+    <Card
+      role="region"
       aria-labelledby="clases-t"
       data-testid="clases-hoy-container"
-      className={cn("rounded-xl border border-border bg-card flex flex-col overflow-hidden h-full", className)}
+      className={cn("flex flex-col h-full", className)}
     >
-      <div className="flex items-center justify-between px-4 py-3.5 border-b border-border">
-        <h2 id="clases-t" className="text-[15px] font-semibold text-foreground m-0">
+      <div className="s-card__cab flex items-center justify-between px-4 py-3 border-b border-border">
+        <h2 id="clases-t" className="s-t-bs text-base font-semibold text-foreground m-0">
           Clases de hoy
         </h2>
         <Link
           href="/studio/agenda"
-          className="text-[13px] text-foreground underline underline-offset-2 hover:text-muted-foreground"
+          prefetch={false}
+          onPointerLeave={() => cancelarIntencionPendiente("/studio/agenda")}
+          className="s-btn s-btn--enlace s-btn--sm text-sm text-foreground underline underline-offset-2 hover:text-muted-foreground"
         >
           Ver agenda
         </Link>
       </div>
 
-      {clasesHoy.length === 0 ? (
+      {cargandoClasesHoy ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="clases-hoy-cargando"
+          className="flex flex-1 flex-col justify-center gap-2 p-4"
+        >
+          <div className="h-8 w-full animate-pulse rounded-lg bg-muted" aria-hidden="true" />
+          <div className="h-8 w-4/5 animate-pulse rounded-lg bg-muted" aria-hidden="true" />
+          <span className="sr-only">Cargando clases de hoy…</span>
+        </div>
+      ) : clasesHoy.length === 0 ? (
         <EmptyState
           data-testid="clases-hoy-empty"
           title="Sin clases programadas para hoy."
           description="No hay actividades pautadas en la agenda de la jornada."
-          className="py-6"
+          bordered={false}
+          size="compact"
+          icon={<Calendar className="s-ic s-ic-24" aria-hidden="true" />}
+          className="flex-1"
         />
       ) : (
         <div data-testid="clases-hoy-list" className="p-2 flex flex-col gap-1">
@@ -150,18 +181,18 @@ export function ClasesHoyAtajosChat({
                 key={c.id}
                 data-testid="clase-hoy-card"
                 className={cn(
-                  "flex items-center gap-3 px-2 py-2.5 rounded-lg text-sm text-foreground",
-                  esAhora && "bg-muted"
+                  "s-fila s-fila--compacta flex items-center gap-3 px-2 py-2 rounded-lg text-sm text-foreground",
+                  esAhora && "bg-accent text-accent-foreground"
                 )}
               >
-                <span className="font-mono text-[13px] w-11 tabular-nums">{hora}</span>
-                <span className={cn("flex-1 min-w-0 truncate", esAhora && "font-medium")}>{disciplina}</span>
+                <span className="s-t-num font-mono text-sm w-12 tabular-nums">{hora}</span>
+                <span className={cn("flex-1 min-w-0 truncate", esAhora ? "s-t-strong font-semibold" : "s-t-body")}>{disciplina}</span>
                 {esAhora ? (
-                  <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-background border border-border whitespace-nowrap">
+                  <span className="s-chip s-chip--contorno s-t-sec text-xs font-medium px-2 py-0.5 rounded-full bg-card border border-border text-foreground whitespace-nowrap">
                     Ahora
                   </span>
                 ) : (
-                  <span className="text-[13px] text-muted-foreground tabular-nums whitespace-nowrap">
+                  <span className="s-t-num text-sm text-muted-foreground tabular-nums whitespace-nowrap">
                     {`${ocupados} / ${c.capacidad}`}
                   </span>
                 )}
@@ -174,36 +205,38 @@ export function ClasesHoyAtajosChat({
       {sinEntrenarCount > 0 && listaAlumnosSinEntrenar.length > 0 && (
         <div
           data-testid="seccion-sin-entrenar"
-          className="mt-auto px-4 py-3 border-t border-border flex items-center gap-2"
+          className="s-card__pie mt-auto px-4 py-3 border-t border-border flex items-center gap-2"
         >
-          <div className="flex -space-x-1.5">
+          <div className="s-avatares flex">
             {listaAlumnosSinEntrenar.slice(0, 3).map((a) => (
               <span
                 key={a.id}
                 title={a.nombreCompleto}
-                className="inline-flex size-6 items-center justify-center rounded-full bg-muted border-2 border-card text-[10px] font-semibold text-foreground"
+                className="s-avatar s-avatar--sm inline-flex items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
               >
                 {getInitials(a.nombreCompleto)}
               </span>
             ))}
           </div>
-          <span className="text-[13px] text-neutral-soft-foreground truncate">
+          <span className="s-t-body min-w-0 text-sm text-muted-foreground truncate">
             {sinEntrenarCount} sin entrenar hace +7 días
           </span>
-          <button
+          <StudioButton
             type="button"
+            variant="link"
+            size="sm"
             onClick={() => {
               const primero = listaAlumnosSinEntrenar[0];
               if (primero) abrirChat(primero);
             }}
             data-testid="quick-contact-btn"
             aria-label={`Escribirles a los ${sinEntrenarCount} alumnos sin entrenar`}
-            className="ml-auto text-[13px] text-foreground underline underline-offset-2 hover:text-muted-foreground cursor-pointer shrink-0"
+            className="ml-auto shrink-0"
           >
             Escribirles
-          </button>
+          </StudioButton>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

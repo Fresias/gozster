@@ -128,8 +128,9 @@ describe("GOZS-351: Pulido App, Limpieza Taxonomía W/N/F/D, Toggle Cascada, Alt
     it("GIVEN invite-student-modal.tsx THEN contiene la sección de cobro inicial con todos sus campos", () => {
       expect(modalCode).toContain('data-testid="seccion-cobro-inicial"');
       expect(modalCode).toContain('data-testid="alta-monto-suscripcion"');
-      expect(modalCode).toContain('data-testid="alta-pago-realizado"');
-      expect(modalCode).toContain('data-testid="alta-pago-pendiente"');
+      // Studio v3: las dos opciones son las de un `Segmented`, cada una con su `testId`
+      expect(modalCode).toContain('testId: "alta-pago-realizado"');
+      expect(modalCode).toContain('testId: "alta-pago-pendiente"');
       expect(modalCode).toContain('data-testid="alta-medio-pago"');
       expect(modalCode).toContain('data-testid="alta-nota-pago"');
     });

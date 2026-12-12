@@ -6,7 +6,7 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 import { createServerClient } from "@supabase/ssr";
-import { middleware } from "@/middleware";
+import { proxy as middleware } from "@/proxy";
 
 const run = (pathname: string) => middleware(new NextRequest(`https://gozster.com${pathname}`));
 const loc = (res: Response) => {

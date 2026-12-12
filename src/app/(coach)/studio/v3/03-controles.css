@@ -1,0 +1,478 @@
+/* Studio v3 · 03 · Controles (K1–K3, K7, K8, K20, K23)
+   Todos los estados: reposo, hover, foco, presionado, deshabilitado, guardando, error. */
+
+/* ───────── K1 Botón ───────── */
+.theme-studio[data-v3] .s-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--s-h-md);
+  min-width: var(--s-h-md);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--s-r-full);
+  background: transparent;
+  color: var(--s-fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  letter-spacing: normal;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* En una fila apretada el botón no se encoge: recortar su texto es peor que pedir lugar */
+  flex-shrink: 0;
+  /* Al soltar, forma y tamaño vuelven con resorte */
+  transition: transform var(--s-mo-espacial-rapido),
+    border-radius var(--s-mo-espacial-rapido),
+    background-color var(--s-mo-efecto-rapido),
+    color var(--s-mo-efecto-rapido),
+    border-color var(--s-mo-efecto-rapido),
+    opacity var(--s-mo-efecto-rapido),
+    box-shadow var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-btn--sm { height: var(--s-h-sm); min-width: var(--s-h-sm); padding: 0 12px; gap: 6px; font-size: 0.75rem; line-height: 1rem; }
+.theme-studio[data-v3] .s-btn--lg { height: var(--s-h-lg); min-width: var(--s-h-lg); padding: 0 20px; }
+.theme-studio[data-v3] .s-btn--bloque { width: 100%; }
+/* `size="touch"` de `Button` trae un mínimo de 56 px (athlete); en Studio se dibuja como `lg` (K1) */
+.theme-studio[data-v3] .s-btn.min-h-14 { min-height: 0; }
+
+/* Variantes */
+.theme-studio[data-v3] .s-btn--primario { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-btn--secundario { background: var(--s-surface-2); color: var(--s-fg); }
+.theme-studio[data-v3] .s-btn--contorno { background: var(--s-surface); color: var(--s-fg); border-color: var(--s-line-control); }
+.theme-studio[data-v3] .s-btn--fantasma { background: transparent; color: var(--s-fg); }
+.theme-studio[data-v3] .s-btn--peligro { background: var(--s-error); color: var(--s-error-on); }
+.theme-studio[data-v3] .s-btn--peligro-suave { background: var(--s-error-bg); color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-btn--enlace {
+  height: auto; min-width: 0; padding: 0; border-radius: var(--s-r-xs);
+  text-decoration: underline; text-underline-offset: 3px; overflow: visible;
+  white-space: normal; text-align: left; flex-shrink: 1;
+}
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-btn--enlace { min-height: 44px; }
+  .theme-studio[data-v3] .s-seg__op { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-btn--enlace {
+    min-height: var(--s-h-sm);
+    min-width: var(--s-h-sm);
+  }
+}
+
+/* Capa de estado: 8 % hover · 10 % presionado, sobre el color del contenido */
+.theme-studio[data-v3] .s-btn::after,
+.theme-studio[data-v3] .s-icon-btn::after,
+.theme-studio[data-v3] .s-chip--accion::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--s-d-capa) linear;
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-btn:hover:not([disabled])::after,
+  .theme-studio[data-v3] .s-icon-btn:hover:not([disabled])::after,
+  .theme-studio[data-v3] .s-chip--accion:hover:not([disabled])::after { opacity: var(--s-capa-hover); }
+}
+.theme-studio[data-v3] .s-btn:active:not([disabled])::after,
+.theme-studio[data-v3] .s-icon-btn:active:not([disabled])::after,
+.theme-studio[data-v3] .s-chip--accion:active:not([disabled])::after { opacity: var(--s-capa-press); }
+.theme-studio[data-v3] .s-btn--enlace::after { display: none; }
+
+/* La forma cede al presionar: entra rápido, sale con resorte */
+.theme-studio[data-v3] .s-btn:active:not([disabled]):not(.s-btn--enlace) {
+  border-radius: var(--s-r-boton-press);
+  transform: scale(0.97);
+  transition-duration: var(--s-d-presion);
+  transition-timing-function: var(--s-ease-std);
+}
+
+.theme-studio[data-v3] .s-btn[disabled],
+.theme-studio[data-v3] .s-btn[aria-disabled="true"] { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+
+/* Guardando: <button class="s-btn" aria-busy="true" disabled> (M12) */
+.theme-studio[data-v3] .s-btn[aria-busy="true"] { opacity: 1; cursor: progress; }
+.theme-studio[data-v3] .s-btn[aria-busy="true"]::before {
+  content: "";
+  width: 16px; height: 16px; flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: s-gira var(--s-d-gira) linear infinite;
+}
+.theme-studio[data-v3] .s-btn[aria-busy="true"] > .s-ic { display: none; }
+/* Hecho: el tilde entra con resorte y el botón late una vez */
+.theme-studio[data-v3] .s-btn[data-hecho="true"] > .s-ic { animation: s-pop var(--s-mo-espacial-rapido) both; }
+
+/* ───────── K2 Botón de ícono ───────── */
+.theme-studio[data-v3] .s-icon-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-grid;
+  place-items: center;
+  width: var(--s-h-md);
+  height: var(--s-h-md);
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--s-r-sm);
+  background: transparent;
+  color: var(--s-fg-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--s-mo-espacial-rapido), color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-icon-btn--sm { width: var(--s-h-sm); height: var(--s-h-sm); }
+.theme-studio[data-v3] .s-icon-btn--contorno { border-color: var(--s-line-control); background: var(--s-surface); color: var(--s-fg); }
+.theme-studio[data-v3] .s-icon-btn--redondo { border-radius: var(--s-r-full); }
+.theme-studio[data-v3] .s-icon-btn:active:not([disabled]) { transform: scale(0.92); transition-duration: var(--s-d-presion); }
+.theme-studio[data-v3] .s-icon-btn[aria-pressed="true"],
+.theme-studio[data-v3] .s-icon-btn[aria-expanded="true"] { background: var(--s-sel-soft); color: var(--s-fg); }
+.theme-studio[data-v3] .s-icon-btn[disabled] { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+
+/* ───────── K3 Campo ───────── */
+.theme-studio[data-v3] .s-field { display: grid; gap: 6px; min-width: 0; }
+.theme-studio[data-v3] .s-field__rotulo { font-weight: 600; font-size: 0.875rem; line-height: 1.25rem; color: var(--s-fg); }
+.theme-studio[data-v3] .s-field__opcional { font-weight: 400; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-field__req { color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-field__ayuda { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--s-fg-3); }
+.theme-studio[data-v3] .s-field__error {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.75rem; line-height: 1rem; font-weight: 600; color: var(--s-error-fg);
+  animation: s-sube-corto var(--s-mo-efecto) both;
+}
+
+.theme-studio[data-v3] .s-input,
+.theme-studio[data-v3] .s-select,
+.theme-studio[data-v3] .s-textarea {
+  width: 100%;
+  min-width: 0;
+  height: var(--s-h-md);
+  padding: 0 12px;
+  border: 1px solid var(--s-line-control);
+  border-radius: var(--s-r-sm);
+  background: var(--s-surface);
+  color: var(--s-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  transition: border-color var(--s-mo-efecto-rapido), box-shadow var(--s-mo-efecto-rapido), background-color var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-input--sm, .theme-studio[data-v3] .s-select--sm { height: var(--s-h-sm); }
+.theme-studio[data-v3] .s-input--lg, .theme-studio[data-v3] .s-select--lg { height: var(--s-h-lg); }
+.theme-studio[data-v3] .s-textarea { height: auto; min-height: 88px; padding: 8px 12px; resize: vertical; }
+.theme-studio[data-v3] .s-input::placeholder,
+.theme-studio[data-v3] .s-textarea::placeholder { color: var(--s-fg-3); opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-input:hover:not(:disabled):not(:focus),
+  .theme-studio[data-v3] .s-select:hover:not(:disabled):not(:focus),
+  .theme-studio[data-v3] .s-textarea:hover:not(:disabled):not(:focus) { border-color: var(--s-fg); }
+}
+/* Foco de campo: el borde pasa a tinta de 2 px (sin anillo externo, como athlete) */
+.theme-studio[data-v3] .s-input:focus,
+.theme-studio[data-v3] .s-select:focus,
+.theme-studio[data-v3] .s-textarea:focus {
+  outline: none;
+  border-color: var(--s-fg);
+  box-shadow: inset 0 0 0 1px var(--s-fg);
+}
+.theme-studio[data-v3] .s-input[aria-invalid="true"],
+.theme-studio[data-v3] .s-select[aria-invalid="true"],
+.theme-studio[data-v3] .s-textarea[aria-invalid="true"] {
+  border-color: var(--s-error);
+  box-shadow: inset 0 0 0 1px var(--s-error);
+}
+.theme-studio[data-v3] .s-input:disabled,
+.theme-studio[data-v3] .s-select:disabled,
+.theme-studio[data-v3] .s-textarea:disabled {
+  background: var(--s-surface-2);
+  border-color: var(--s-line);
+  color: var(--s-fg-3);
+  cursor: not-allowed;
+}
+.theme-studio[data-v3] .s-input[readonly] { background: var(--s-surface-2); border-color: var(--s-line); }
+.theme-studio[data-v3] .s-input--num { font-family: var(--s-f-mono), "Geist Mono", ui-monospace, monospace; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.theme-studio[data-v3] .s-select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+/* Campo con ícono o adorno */
+.theme-studio[data-v3] .s-input-grupo { position: relative; display: flex; align-items: center; min-width: 0; }
+.theme-studio[data-v3] .s-input-grupo > .s-ic { position: absolute; left: 12px; color: var(--s-fg-3); pointer-events: none; }
+.theme-studio[data-v3] .s-input-grupo > .s-ic + .s-input { padding-left: 36px; }
+.theme-studio[data-v3] .s-input-grupo > .s-kbd { position: absolute; right: 8px; }
+/* iOS no hace zoom si el campo mide 16 px (T7) */
+@media (max-width: 767px) {
+  .theme-studio[data-v3] .s-input,
+  .theme-studio[data-v3] .s-select,
+  .theme-studio[data-v3] .s-textarea { font-size: 1rem; }
+}
+
+/* Casilla, radio, interruptor (M20) */
+.theme-studio[data-v3] .s-check,
+.theme-studio[data-v3] .s-radio {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 18px; height: 18px; flex: none;
+  margin: 0;
+  border: 1.5px solid var(--s-line-control);
+  border-radius: var(--s-r-xs);
+  background: var(--s-surface);
+  cursor: pointer;
+  transition: background-color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-radio { border-radius: 50%; }
+.theme-studio[data-v3] .s-check::after {
+  content: "";
+  width: 10px; height: 6px;
+  border-left: 2px solid var(--s-on-primary);
+  border-bottom: 2px solid var(--s-on-primary);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-radio::after {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--s-on-primary);
+  transform: scale(0); transition: transform var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-check:checked,
+.theme-studio[data-v3] .s-radio:checked { background: var(--s-primary); border-color: var(--s-primary); }
+.theme-studio[data-v3] .s-check:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); }
+.theme-studio[data-v3] .s-radio:checked::after { transform: scale(1); }
+.theme-studio[data-v3] .s-check:disabled,
+.theme-studio[data-v3] .s-radio:disabled { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+/* Con el dedo, la casilla mide 44 × 44 de área tocable y dibuja 18 × 18; el margen negativo conserva el layout. */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-check,
+  .theme-studio[data-v3] .s-radio {
+    position: relative; width: 44px; height: 44px; margin: -13px; border: 0; background: transparent;
+  }
+  .theme-studio[data-v3] .s-check::before,
+  .theme-studio[data-v3] .s-radio::before {
+    content: ""; position: absolute; inset: 13px; box-sizing: border-box;
+    border: 1.5px solid var(--s-line-control); border-radius: inherit; background: var(--s-surface);
+    transition: background-color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido);
+  }
+  .theme-studio[data-v3] .s-check:checked,
+  .theme-studio[data-v3] .s-radio:checked { background: transparent; }
+  .theme-studio[data-v3] .s-check:checked::before,
+  .theme-studio[data-v3] .s-radio:checked::before { background: var(--s-primary); border-color: var(--s-primary); }
+}
+.theme-studio[data-v3] .s-opcion { display: inline-flex; align-items: center; gap: 8px; min-height: var(--s-h-sm); cursor: pointer; font-size: 0.875rem; }
+
+.theme-studio[data-v3] .s-switch {
+  appearance: none;
+  position: relative;
+  width: 40px; height: 24px; flex: none;
+  margin: 0;
+  border-radius: var(--s-r-full);
+  border: 1.5px solid var(--s-line-control);
+  background: var(--s-surface-2);
+  cursor: pointer;
+  transition: background-color var(--s-mo-efecto), border-color var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-switch::after {
+  content: "";
+  position: absolute; top: 3px; left: 3px;
+  width: 15px; height: 15px; border-radius: 50%;
+  background: var(--s-line-control);
+  transition: transform var(--s-mo-espacial-rapido), background-color var(--s-mo-efecto), width var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-switch:checked { background: var(--s-primary); border-color: var(--s-primary); }
+.theme-studio[data-v3] .s-switch:checked::after { transform: translateX(16px); background: var(--s-on-primary); }
+.theme-studio[data-v3] .s-switch:active:not(:disabled)::after { width: 19px; }
+.theme-studio[data-v3] .s-switch:checked:active:not(:disabled)::after { transform: translateX(12px); }
+.theme-studio[data-v3] .s-switch:disabled { opacity: var(--s-deshabilitado); cursor: not-allowed; }
+
+/* ───────── K7 Ficha, estado, chip ───────── */
+.theme-studio[data-v3] .s-chip {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--s-r-full);
+  background: var(--s-info-bg);
+  color: var(--s-info-fg);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.theme-studio[data-v3] .s-chip > .s-ic { width: 14px; height: 14px; }
+.theme-studio[data-v3] .s-chip--ok { background: var(--s-ok-bg); color: var(--s-ok-fg); }
+.theme-studio[data-v3] .s-chip--aviso { background: var(--s-aviso-bg); color: var(--s-aviso-fg); }
+.theme-studio[data-v3] .s-chip--error { background: var(--s-error-bg); color: var(--s-error-fg); }
+.theme-studio[data-v3] .s-chip--tinta { background: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-chip--contorno { background: transparent; border-color: var(--s-line-control); color: var(--s-fg); }
+/* Punto de estado: nunca color solo, siempre con texto */
+.theme-studio[data-v3] .s-chip__punto { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+/* Chip de filtro o seleccionable */
+.theme-studio[data-v3] .s-chip--accion {
+  height: var(--s-h-sm); padding: 0 12px; overflow: hidden; cursor: pointer;
+  background: var(--s-surface); border-color: var(--s-line-control); color: var(--s-fg);
+  font: inherit; font-size: 0.875rem; font-weight: 500;
+  transition: background-color var(--s-mo-efecto-rapido), color var(--s-mo-efecto-rapido), border-color var(--s-mo-efecto-rapido), transform var(--s-mo-espacial-rapido);
+}
+/* Con el dedo, el chip también cumple 44 px de ancho (números sueltos: 1, 2, 3…) */
+@media (pointer: coarse) {
+  .theme-studio[data-v3] .s-chip--accion { min-width: 44px; justify-content: center; }
+}
+.theme-studio[data-v3] .s-chip--accion[aria-pressed="true"],
+.theme-studio[data-v3] .s-chip--accion[aria-selected="true"] { background: var(--s-primary); border-color: var(--s-primary); color: var(--s-on-primary); }
+.theme-studio[data-v3] .s-chip--accion:active:not([disabled]) { transform: scale(0.96); transition-duration: var(--s-d-presion); }
+.theme-studio[data-v3] .s-chip__n { color: var(--s-fg-3); font-weight: 500; }
+.theme-studio[data-v3] .s-chip--accion[aria-pressed="true"] .s-chip__n,
+.theme-studio[data-v3] .s-chip--accion[aria-selected="true"] .s-chip__n { color: inherit; opacity: 0.72; }
+
+/* ───────── K8 Pestañas y segmentado (M7) ───────── */
+.theme-studio[data-v3] .s-seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--s-r-full);
+  background: var(--s-surface-2);
+}
+.theme-studio[data-v3] .s-seg__op {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  height: calc(var(--s-h-md) - 6px);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--s-r-full);
+  box-shadow: none;
+  background: transparent;
+  color: var(--s-fg-2);
+  font: inherit; font-size: 0.875rem; font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-seg__op::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  background: var(--s-surface);
+  box-shadow: var(--s-elev-1);
+  opacity: 0;
+  transform: scaleX(0.6);
+  transition: transform var(--s-mo-espacial-rapido), opacity var(--s-mo-efecto-rapido);
+}
+.theme-studio[data-v3] .s-seg__op[aria-selected="true"],
+.theme-studio[data-v3] .s-seg__op[aria-pressed="true"] { color: var(--s-fg); font-weight: 600; }
+.theme-studio[data-v3] .s-seg__op[aria-selected="true"]::before,
+.theme-studio[data-v3] .s-seg__op[aria-pressed="true"]::before { opacity: 1; transform: scaleX(1); }
+/* GOZS-1376: en <Segmented> y <Tabs> la pastilla y la tinta son un elemento real (no ::before/::after),
+   para que viajen con view-transition-name al cambiar de opción. */
+.theme-studio[data-v3] .s-seg__pastilla {
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  background: var(--s-surface);
+  box-shadow: var(--s-elev-1);
+}
+.theme-studio[data-v3] .s-seg__op:has(> .s-seg__pastilla)::before { content: none; }
+@media (pointer: coarse) {
+  /* R3: con dedo la pastilla del segmentado cumple el mínimo táctil de 44 px */
+  .theme-studio[data-v3] .s-seg__op { height: auto; min-height: 44px; }
+}
+
+.theme-studio[data-v3] .s-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--s-line-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Sobre `TabsList` (ui/tabs.tsx): anula la caja gris que traen sus utilidades */
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  justify-content: flex-start;
+}
+.theme-studio[data-v3] .s-tab {
+  position: relative;
+  flex: none;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--s-fg-2);
+  font: inherit; font-size: 0.875rem; font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--s-mo-efecto);
+}
+.theme-studio[data-v3] .s-tab::after {
+  content: "";
+  position: absolute; left: 12px; right: 12px; bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--s-fg);
+  transform: scaleX(0);
+  transition: transform var(--s-mo-espacial-rapido);
+}
+.theme-studio[data-v3] .s-tab[aria-selected="true"] { color: var(--s-fg); font-weight: 600; }
+.theme-studio[data-v3] .s-tab[aria-selected="true"]::after { transform: scaleX(1); }
+.theme-studio[data-v3] .s-tab__tinta {
+  position: absolute; left: 12px; right: 12px; bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--s-fg);
+}
+.theme-studio[data-v3] .s-tab:has(> .s-tab__tinta)::after { content: none; }
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-tab:hover:not([aria-selected="true"]),
+  .theme-studio[data-v3] .s-seg__op:hover:not([aria-selected="true"]):not([aria-pressed="true"]) { color: var(--s-fg); }
+}
+
+/* ───────── K23 Progreso ───────── */
+.theme-studio[data-v3] .s-progreso {
+  height: 6px; border-radius: var(--s-r-full); background: var(--s-surface-2); overflow: hidden;
+}
+.theme-studio[data-v3] .s-progreso__barra {
+  height: 100%; border-radius: inherit; background: var(--s-fg);
+  transform-origin: left center;
+  transition: transform var(--s-mo-espacial);
+}
+.theme-studio[data-v3] .s-progreso--ok .s-progreso__barra { background: var(--s-ok); }
+.theme-studio[data-v3] .s-progreso--aviso .s-progreso__barra { background: var(--s-aviso); }
+.theme-studio[data-v3] .s-progreso--error .s-progreso__barra { background: var(--s-error); }
+
+/* ───────── K20 Paginación ───────── */
+.theme-studio[data-v3] .s-pag { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+.theme-studio[data-v3] .s-pag__info { font-size: 0.75rem; font-weight: 500; color: var(--s-fg-2); font-variant-numeric: tabular-nums; }
+.theme-studio[data-v3] .s-pag__nav { display: flex; align-items: center; gap: 8px; }
+/* Sobre `DataTable`: desde 768 px los botones de página muestran su texto */
+@media (min-width: 768px) {
+  .theme-studio[data-v3] .s-pag__nav > .s-icon-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    width: auto; padding: 0 12px;
+    border-radius: var(--s-r-full);
+    color: var(--s-fg);
+    font-size: 0.875rem; font-weight: 600;
+  }
+}

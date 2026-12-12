@@ -54,6 +54,7 @@ import { RestTimer, esDescansoVisible, resolverFaseDescanso } from "@/components
 import { useLiveWorkout } from "@/components/athlete/use-live-workout";
 import {
   DURACION_FEEDBACK_SERIE_MS,
+  VENTANA_CANDADO_REGISTRO_MS,
   EjercicioActivo,
   draftRepsInvalido,
   parsearRepsEntero,
@@ -559,12 +560,14 @@ describe("GOZS-1105 · 4. Micro-feedback táctil y confirmación de serie (data-
   it("CSS aplica touch-action: manipulation, user-select: none, :active 100ms ease-out y esmeralda en data-just-logged", () => {
     expect(athleteCss).toContain("touch-action: manipulation;");
     expect(athleteCss).toContain("user-select: none;");
-    expect(athleteCss).toContain("transition: transform 100ms ease-out");
+    // GOZS-1210: el 100 ms ease-out vive en el token --a-mo-toque (feedback, no escala con el perfil)
+    expect(athleteCss).toContain("--a-mo-toque: 100ms ease-out;");
+    expect(athleteCss).toContain("transition: transform var(--a-mo-toque)");
     expect(athleteCss).toMatch(/button:active:not\(\[disabled\]\)\s*\{\s*transform:\s*scale\(0\.97\);/);
-    expect(athleteCss).toMatch(/\.a-btn\[data-just-logged="true"\]\s*\{[^}]*background:\s*var\(--a-ok-ic\);/);
+    expect(athleteCss).toMatch(/\.a-btn\[data-just-logged="true"\]\s*\{[^}]*background:\s*var\(--a-ok-fg\);/);
   });
 
-  it("GIVEN online WHEN toco dos veces rápido registrar-serie-btn THEN registra 1 serie y muestra '✓ Serie guardada' ~450 ms", () => {
+  it("GIVEN online WHEN toco dos veces rápido registrar-serie-btn THEN registra 1 serie y muestra '✓ Serie guardada' mientras dura el candado", () => {
     montar([ejercicioBase()], true);
     const ui = render(<EjercicioActivo />);
     const btn = ui.getByTestId("registrar-serie-btn");
@@ -581,7 +584,7 @@ describe("GOZS-1105 · 4. Micro-feedback táctil y confirmación de serie (data-
       .currentSession.ejercicios[0]!.series.filter((s) => s.completada).length;
     expect(completadas).toBe(1);
 
-    // Al vencer 450 ms vuelve a mostrar la serie siguiente
+    // Al vencer el feedback (= candado) vuelve a mostrar la serie siguiente
     vi.advanceTimersByTime(DURACION_FEEDBACK_SERIE_MS);
     ui.rerender(<EjercicioActivo />);
     const btnAfterReset = ui.getByTestId("registrar-serie-btn");
@@ -598,5 +601,79 @@ describe("GOZS-1105 · 4. Micro-feedback táctil y confirmación de serie (data-
     const btnAfter = ui.getByTestId("registrar-serie-btn");
     expect(btnAfter.getAttribute("data-just-logged")).toBe("true");
     expect(btnAfter.textContent).toContain("✓ Guardada local");
+  });
+});
+
+describe("GOZS-1285 · registrar-serie-btn: contraste del feedback y sin toques perdidos", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function luminancia(hex: string): number {
+    const canal = (i: number) => {
+      const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * canal(0) + 0.7152 * canal(1) + 0.0722 * canal(2);
+  }
+
+  function contraste(a: string, b: string): number {
+    const [l1, l2] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
+    return (l1! + 0.05) / (l2! + 0.05);
+  }
+
+  function resolverToken(bloque: string, token: string): string {
+    const m = bloque.match(new RegExp(`${token}:\\s*(#[0-9A-Fa-f]{6});`));
+    expect(m, `Falta ${token}`).not.toBeNull();
+    return m![1]!;
+  }
+
+  it("GIVEN una serie recién registrada WHEN el botón muestra el feedback THEN el texto tiene contraste >= 4,5:1 en tema claro y oscuro", () => {
+    const regla = athleteCss.match(/\.a-btn\[data-just-logged="true"\]\s*\{([^}]*)\}/);
+    expect(regla).not.toBeNull();
+    const fondoVar = regla![1]!.match(/background:\s*var\((--[\w-]+)\)/)![1]!;
+    const textoVar = regla![1]!.match(/(?:^|\s)color:\s*var\((--[\w-]+)\)/)![1]!;
+
+    const inicioOscuro = athleteCss.indexOf(".dark .theme-athlete[data-v7]");
+    expect(inicioOscuro).toBeGreaterThan(0);
+    const claro = athleteCss.slice(0, inicioOscuro);
+    const oscuro = athleteCss.slice(inicioOscuro);
+
+    for (const bloque of [claro, oscuro]) {
+      const ratio = contraste(resolverToken(bloque, fondoVar), resolverToken(bloque, textoVar));
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("el feedback dura lo mismo que el candado anti doble toque", () => {
+    expect(DURACION_FEEDBACK_SERIE_MS).toBe(VENTANA_CANDADO_REGISTRO_MS);
+  });
+
+  it("GIVEN el botón muestra otra vez 'Registrar serie N' WHEN el alumno toca THEN la serie se registra", () => {
+    montar([ejercicioBase()], true);
+    const ui = render(<EjercicioActivo />);
+    const completadas = () =>
+      useAthleteStore.getState().currentSession.ejercicios[0]!.series.filter((s) => s.completada).length;
+
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    expect(completadas()).toBe(1);
+    for (const siguiente of [2, 3]) {
+      // Avanza en pasos de 10 ms hasta el primer instante en que el botón vuelve a verse listo, y toca ahí.
+      let transcurrido = 0;
+      while (ui.getByTestId("registrar-serie-btn").getAttribute("data-just-logged") === "true") {
+        vi.advanceTimersByTime(10);
+        ui.rerender(<EjercicioActivo />);
+        transcurrido += 10;
+        expect(transcurrido).toBeLessThanOrEqual(5_000);
+      }
+      const btn = ui.getByTestId("registrar-serie-btn");
+      expect(btn.textContent).toContain(`Registrar serie ${siguiente}`);
+      fireEvent.click(btn);
+      expect(completadas()).toBe(siguiente);
+    }
   });
 });

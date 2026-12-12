@@ -192,7 +192,7 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
 
       const tabConstructor = getByTestId("tab-constructor-visual");
       expect(tabConstructor).toBeTruthy();
-      expect(tabConstructor.textContent).toContain("Constructor Visual");
+      expect(tabConstructor.textContent).toContain("Constructor visual");
     });
   });
 
@@ -270,7 +270,7 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
 
       // Diálogo abierto
       expect(getByTestId("dialog-ejercicio")).toBeTruthy();
-      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Nuevo Ejercicio");
+      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Nuevo ejercicio");
 
       // Campos del formulario
       expect(getByTestId("input-ejercicio-nombre")).toBeTruthy();
@@ -332,10 +332,12 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
         />
       );
 
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-press-banca"));
       const btnEdit = getByTestId("btn-editar-ejercicio-ej-press-banca");
       fireEvent.click(btnEdit);
 
-      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Editar Ejercicio");
+      expect(getByTestId("dialog-ejercicio-title").textContent).toContain("Editar ejercicio");
       const inputNombre = getByTestId("input-ejercicio-nombre") as any;
       expect(inputNombre.value).toBe("Press de Banca Plano con Barra");
 
@@ -360,6 +362,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
           onEjercicioUpdated={onUpdated}
         />
       );
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-sentadilla"));
       fireEvent.click(getByTestId("btn-editar-ejercicio-ej-sentadilla"));
       expect(getByTestId("chip-musculo-piernas").getAttribute("aria-pressed")).toBe("true");
       expect(getByTestId("chip-musculo-pecho").getAttribute("aria-pressed")).toBe("false");
@@ -389,6 +393,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
       );
 
       // ej-press-banca está en mockEjerciciosEnRutina (en uso)
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-press-banca"));
       const btnEliminar = getByTestId("btn-eliminar-ejercicio-ej-press-banca");
       fireEvent.click(btnEliminar);
 
@@ -421,6 +427,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
       );
 
       // ej-curl-biceps NO está en mockEjerciciosEnRutina
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      fireEvent.click(getByTestId("btn-acciones-ejercicio-ej-curl-biceps"));
       const btnEliminar = getByTestId("btn-eliminar-ejercicio-ej-curl-biceps");
       fireEvent.click(btnEliminar);
 

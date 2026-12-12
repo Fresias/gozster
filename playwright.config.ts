@@ -78,6 +78,9 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
       // Recorrido de demo del Coach Studio (GOZS-206) y suite de regresión visual multi-viewport (GOZS-388)
       { name: "desktop-1366", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 768 } } },
       { name: "tablet", grep: /@demo\b|@multi-viewport\b/, use: { ...devices["iPad (gen 7)"], defaultBrowserType: "chromium", viewport: { width: 768, height: 1024 } } },
+      // GOZS-1384: transiciones de vista en WebKit con emulación de iPhone (`npx playwright install webkit`).
+      // bypassCSP: WebKit no acepta ws://localhost del stub bajo `connect-src http://localhost:…` (en producción es wss://).
+      { name: "webkit-iphone", grep: /@webkit\b/, use: { ...devices["iPhone 13"], bypassCSP: true } },
     ],
     webServer: [
       {
@@ -89,6 +92,8 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
       {
         command: useStartServer ? `npx next start -p ${app.port}` : `npx next dev -p ${app.port}`,
         url: `${app.origin}/login`,
+        // Sharding (GOZS-1287): cada shard corre `next start` sobre su propia copia de `.next`.
+        cwd: env.E2E_NEXT_DIR?.trim() || undefined,
         reuseExistingServer,
         timeout: useStartServer ? 60_000 : 180_000,
         env: {
@@ -108,7 +113,7 @@ const defaultStub = resolveStubEndpoint(process.env);
 applyPlaywrightWorkerEnvDefaults(defaultStub.origin, process.env);
 ensureStubBuildForStartServer({
   stubOrigin: defaultStub.origin,
-  repoRoot: typeof __dirname !== "undefined" ? __dirname : process.cwd(),
+  repoRoot: process.env.E2E_NEXT_DIR?.trim() || (typeof __dirname !== "undefined" ? __dirname : process.cwd()),
 });
 
 export default createPlaywrightConfig(process.env);

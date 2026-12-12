@@ -1,0 +1,173 @@
+import { create } from "zustand";
+import {
+  guardarCatalogo,
+  leerCatalogoGuardado,
+  obtenerGeneracionCatalogo,
+  sincronizarUsuarioCatalogo,
+  vigilarSesionCatalogo,
+} from "@/lib/catalogo-ejercicios-cache";
+import {
+  leerUsuarioIdDesdeCookieSupabase,
+  resolverUsuarioSesionLocal,
+} from "@/lib/session-scope";
+import { supabase } from "@/lib/supabase/client";
+import {
+  fetchCatalogoEjercicios,
+  fetchVersionCatalogoEjercicios,
+  type LiveSupabaseDataset,
+} from "@/services/alumnos-service";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCobrosStore } from "@/store/use-cobros-store";
+
+/**
+ * GOZS-1299: el dataset de Studio se trae una vez en el layout y se vuelca a los stores una sola vez.
+ * Volver a una sección no lo vuelve a pedir ni pisa con la foto del servidor lo que el entrenador
+ * cambió mientras tanto (los stores son la fuente viva). `router.refresh()` trae un dataset nuevo
+ * (otro objeto) y ese sí se vuelve a volcar.
+ */
+let ultimoHidratado: LiveSupabaseDataset | null = null;
+
+let volcando = false;
+/**
+ * true mientras `hidratarStudioUnaVez` escribe en los stores. Quien vigila los stores para saber si
+ * el entrenador cambió algo lo consulta: volcar la foto del layout no es un cambio suyo.
+ */
+export const volcandoDatasetStudio = (): boolean => volcando;
+
+/**
+ * Lo que el dataset trae y el store de Studio no guarda (plantillas compartidas, staff, identidad,
+ * errores): la Biblioteca lo lee y lo cambia acá, así sobrevive al cambio de sección.
+ */
+export const useRestoDatasetStudio = create<{ resto: LiveSupabaseDataset | null }>(() => ({ resto: null }));
+
+/** true si este dataset ya está en los stores y el store de Studio sigue vivo (no se reinició). */
+export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefined): boolean {
+  return (
+    dataset != null &&
+    dataset === ultimoHidratado &&
+    useCoachStudioStore.getState().isLiveDatabase &&
+    useRestoDatasetStudio.getState().resto !== null
+  );
+}
+
+/** Vuelca el dataset a los stores; con el mismo objeto no hace nada (devuelve false). */
+export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
+  if (datasetYaHidratado(dataset)) return false;
+  ultimoHidratado = dataset;
+  volcando = true;
+  try {
+    volcarDataset(dataset);
+  } finally {
+    volcando = false;
+  }
+  // GOZS-1403: el árbol días/ejercicios es lazy — se pide al entrar/señalar Rutinas o abrir una ficha,
+  // no en cada carga global de Inicio/Agenda/Cobros.
+  // El catálogo tampoco viaja en el documento: lo completa el navegador, una vez por pestaña.
+  if (dataset.catalogoPendiente) {
+    void cargarCatalogoEjercicios({ userId: dataset.currentUserId });
+  }
+  return true;
+}
+
+let catalogoEnCurso: Promise<void> | null = null;
+
+/** Deja asentado en el dataset compartido si el catálogo ya llegó y con qué resultado. */
+function asentarCatalogo(error: string | null): void {
+  useRestoDatasetStudio.setState((s) =>
+    s.resto ? { resto: { ...s.resto, catalogoPendiente: false, ejerciciosError: error } } : s,
+  );
+}
+
+/**
+ * Trae el catálogo de ejercicios aparte del dataset del layout y lo deja en el store de Studio.
+ * Lo llama el armazón al montarse (en paralelo con el dataset del servidor) y la hidratación.
+ *
+ * - Si el store ya lo tiene (cambio de sección, `router.refresh()`), no hace nada.
+ * - Si hay una copia en este navegador, se muestra enseguida y se pregunta la versión (una fila):
+ *   solo si cambió se vuelve a bajar el catálogo.
+ * - Sin copia, se baja y se guarda con su versión para la próxima carga.
+ * Hay una sola lectura a la vez; `forzar` lo relee de la base (reintento tras un error).
+ */
+export function cargarCatalogoEjercicios(opciones?: {
+  forzar?: boolean;
+  userId?: string | null;
+}): Promise<void> {
+  if (catalogoEnCurso) return catalogoEnCurso;
+  const forzar = opciones?.forzar === true;
+  if (!forzar && useCoachStudioStore.getState().ejercicios.length > 0) {
+    asentarCatalogo(null);
+    return Promise.resolve();
+  }
+  catalogoEnCurso = (async () => {
+    // Resolver userId de forma síncrona (DatosStudio / store / cookie local de Supabase) antes de
+    // caer a `getSession()`, evitando el bloqueo inicial en primera carga.
+    const userIdSincrono =
+      opciones?.userId ??
+      useRestoDatasetStudio.getState().resto?.currentUserId ??
+      useCoachStudioStore.getState().currentUserId ??
+      leerUsuarioIdDesdeCookieSupabase();
+    const userId =
+      userIdSincrono && userIdSincrono.trim().length > 0
+        ? userIdSincrono.trim()
+        : await resolverUsuarioSesionLocal().catch(() => null);
+    await sincronizarUsuarioCatalogo(userId);
+    vigilarSesionCatalogo(supabase);
+    const generacion = obtenerGeneracionCatalogo();
+    const guardado = forzar ? null : await leerCatalogoGuardado(userId);
+    if (obtenerGeneracionCatalogo() !== generacion) return;
+    if (guardado && useCoachStudioStore.getState().ejercicios.length === 0) {
+      useCoachStudioStore.setState({ ejercicios: guardado.ejercicios });
+      asentarCatalogo(null);
+    }
+
+    // Con copia: primero la versión, y el catálogo solo si cambió. Sin copia: las dos lecturas juntas.
+    const versionPromise = fetchVersionCatalogoEjercicios();
+    if (guardado) {
+      const version = await versionPromise;
+      if (obtenerGeneracionCatalogo() !== generacion) return;
+      // Sin respuesta (sin señal) se sigue con la copia; con la misma versión no hay nada que bajar.
+      // Se asienta antes de retornar por si el dataset SSR llegó en paralelo antes que `versionPromise`.
+      if (version === null || version === guardado.version) {
+        asentarCatalogo(null);
+        return;
+      }
+    }
+    const [version, { ejercicios, error }] = await Promise.all([versionPromise, fetchCatalogoEjercicios()]);
+    if (obtenerGeneracionCatalogo() !== generacion) return;
+    if (error) {
+      // Si ya hay un catálogo a la vista se conserva: un reintento fallido no lo vacía.
+      asentarCatalogo(useCoachStudioStore.getState().ejercicios.length > 0 ? null : error);
+      return;
+    }
+    useCoachStudioStore.setState({ ejercicios });
+    asentarCatalogo(null);
+    void guardarCatalogo(userId, version, ejercicios);
+  })().finally(() => {
+    catalogoEnCurso = null;
+  });
+  return catalogoEnCurso;
+}
+
+function volcarDataset(dataset: LiveSupabaseDataset): void {
+  useCoachStudioStore.setState({
+    alumnos: dataset.alumnos || [],
+    planes: dataset.planes || [],
+    dias: dataset.dias || [],
+    ejerciciosEnRutina: dataset.ejerciciosEnRutina || [],
+    // Sin catálogo en el dataset se conserva el que ya esté en el store (lo trae `cargarCatalogoEjercicios`).
+    ejercicios: dataset.catalogoPendiente ? useCoachStudioStore.getState().ejercicios : dataset.ejercicios || [],
+    contrataciones: dataset.contrataciones || [],
+    estadosAlumno: dataset.estadosAlumno,
+    alumnoActividades: dataset.alumnoActividades || [],
+    historialCargas: {},
+    sustituciones: [],
+    isLiveDatabase: true,
+    currentUserId: dataset.currentUserId ?? null,
+    currentUserRol: dataset.currentUserRol ?? null,
+    arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
+    datasetError: dataset.datasetError ?? null,
+    planesError: dataset.planesError ?? null,
+  });
+  useRestoDatasetStudio.setState({ resto: dataset });
+  useCobrosStore.getState().hydrateFromLiveDataset(dataset);
+}

@@ -17,7 +17,7 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
 
   it("el click despliega la tabla y aplica el filtro", () => {
     expect(view).toMatch(/setIsAlumnosExpanded\(true\);\s*setSinEntrenarFilter\(true\);/);
-    expect(view).toContain("!sinEntrenarFilter || (kpis.sin_entrenar_7d_ids ?? []).includes(a.id)");
+    expect(view).toContain("!sinEntrenarFilter || (kpis?.sin_entrenar_7d_ids ?? []).includes(a.id)");
     expect(view).toContain("sin_entrenar_7d_ids");
     expect(view).toContain("Sin entrenar +7 días");
   });
@@ -35,10 +35,11 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
   });
 
   it("grilla 08 §3, formato es-AR, card plana sin sombra ni íconos ni colores semánticos duros", () => {
-    // 2×2 compacto en móvil (objetivo Movil.html) y fila auto-fit desde sm
-    expect(strip).toContain("grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] sm:gap-3");
-    expect(strip).toContain("p-4 rounded-xl border bg-card text-card-foreground shadow-none");
-    expect(strip).toContain("sm:text-[28px] sm:leading-[32px] font-semibold tracking-[-0.02em] tabular-nums");
+    // Studio v3 (L02-P03, GOZS-1222): grilla `s-grilla-kpi` (2×2 bajo 1024, 4 en fila desde 1024),
+    // tarjeta `s-kpi` (K5) y cifra `s-t-metric`.
+    expect(strip).toContain('"s-grilla-kpi grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"');
+    expect(strip).toContain('"s-kpi flex flex-col gap-1 p-4 rounded-2xl border border-border bg-card text-card-foreground');
+    expect(strip).toContain('"s-t-metric text-2xl font-semibold tabular-nums md:text-3xl"');
     expect(strip).toContain('Intl.NumberFormat("es-AR"');
     expect(strip).not.toMatch(/(emerald|green|lime|teal|red|rose|amber)-\d/);
   });

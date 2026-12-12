@@ -1,6 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import { ListRow } from "@/components/ui/list-row";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { ChevronDown, ChevronRight } from "@/components/ui/icons";
+import { StudioButton } from "@/components/coach/glass";
 import {
   getDemoCriticalAlerts,
   ordenarAlertasPorPrioridad,
@@ -66,28 +72,30 @@ export function CriticalAlertsInbox({
   if (alerts.length === 0 && !isLoading) return null;
 
   return (
-    <div
+    <Card
       className={`${
         "xl:absolute xl:inset-x-0 xl:top-0 xl:max-h-full flex flex-col"
-      } rounded-2xl border border-destructive/40 bg-destructive/5 p-4 space-y-3 shadow-md backdrop-blur-sm`}
+      } border-danger-soft-border bg-danger-soft p-4 space-y-3`}
       data-testid="critical-alerts-inbox"
     >
-      <button
+      <StudioButton
         type="button"
+        variant="ghost"
         onClick={() => setIsExpanded(!isExpanded)}
         aria-expanded={isExpanded}
-        className="w-full min-h-12 flex items-center justify-between shrink-0 border-b border-destructive/20 pb-2.5"
+        className="w-full min-h-12 flex items-center justify-between shrink-0 border-b border-danger-soft-border pb-2.5"
       >
         <span className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-xs font-black">
+          <StatusBadge variant="destructive" size="sm" className="tabular-nums">
             {countPendientes}
-          </span>
-          <span className="text-sm font-bold text-foreground">Bandeja de alertas críticas</span>
+          </StatusBadge>
+          <span className="s-t-strong text-sm font-semibold text-foreground">Bandeja de alertas críticas</span>
         </span>
-        <span aria-hidden="true" className="text-xs text-muted-foreground">
-          {isExpanded ? "▲" : "▼"}
-        </span>
-      </button>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("s-ic s-ic-16 text-muted-foreground transition-transform", isExpanded && "rotate-180")}
+        />
+      </StudioButton>
 
       {isExpanded && (
         <div className="relative min-h-0 flex flex-col">
@@ -96,7 +104,7 @@ export function CriticalAlertsInbox({
           onScroll={updateHiddenBelow}
           tabIndex={0}
           aria-label="Alertas pendientes"
-          className="min-h-0 max-h-80 xl:max-h-none overflow-y-auto overscroll-contain divide-y divide-border/60"
+          className="min-h-0 max-h-80 xl:max-h-none overflow-y-auto overscroll-contain divide-y divide-border"
           data-testid="alerts-compact-list"
         >
           {filteredAlerts.map((alert) => {
@@ -107,31 +115,34 @@ export function CriticalAlertsInbox({
               ? "Dolor leve"
               : "Dolor moderado";
             return (
-              <button
+              <ListRow
                 key={alert.id}
-                type="button"
                 onClick={() => onSelectAlumno?.(alert.alumnoId)}
-                className="w-full min-h-12 px-4 py-2 flex items-center gap-3 text-left hover:bg-muted/40"
                 data-testid={`alert-row-${alert.id}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${redFlag ? "bg-destructive" : "bg-amber-400"}`}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-foreground">{alert.alumnoNombre}</span>
+                leading={
+                  <StatusBadge variant={redFlag ? "destructive" : "warning"} size="sm">
+                    {redFlag ? "Alto" : "Moderado"}
+                  </StatusBadge>
+                }
+                title={
+                  <span className="s-t-strong block truncate text-sm font-semibold text-foreground">
+                    {alert.alumnoNombre}
+                  </span>
+                }
+                detail={
                   <span
-                    className={`block text-[11px] ${
-                      redFlag ? "text-destructive font-semibold" : "text-muted-foreground"
-                    }`}
+                    className={cn(
+                      "s-t-sec block text-xs",
+                      redFlag ? "s-c-error font-semibold" : "text-muted-foreground",
+                    )}
                   >
                     {etiqueta}
                     {alert.zona ? ` · ${alert.zona}` : ""}
                   </span>
-                </span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{alert.fecha}</span>
-                <span aria-hidden="true" className="shrink-0 text-muted-foreground">›</span>
-              </button>
+                }
+                meta={<span className="s-t-sec shrink-0 text-xs text-subtle-foreground">{alert.fecha}</span>}
+                trailing={<ChevronRight aria-hidden="true" className="s-ic s-ic-16 shrink-0 text-muted-foreground" />}
+              />
             );
           })}
         </div>
@@ -144,6 +155,6 @@ export function CriticalAlertsInbox({
         )}
         </div>
       )}
-    </div>
+    </Card>
   );
 }

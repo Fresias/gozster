@@ -120,7 +120,7 @@ describe("GOZS-1095 B2: membresía sin cobro/contratación real", () => {
   beforeEach(() => {
     useChatStore.getState().resetToDefaults();
     useCobrosStore.setState({ cobros: [] });
-    useCoachStudioStore.setState({ contrataciones: [], isLiveDatabase: true, selectedAlumnoId: ALUMNO_ID });
+    useCoachStudioStore.setState({ contrataciones: [], isLiveDatabase: true });
   });
 
   it("alumno 'Sin plan' (perfil ACTIVA, sin contratación ni cobro) no muestra 'Al día' ni 'Pagado'", () => {

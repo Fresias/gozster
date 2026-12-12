@@ -129,23 +129,27 @@ describe("GOZS-705: seed de producción sin personas e idempotente", () => {
       return r.rows[0]!;
     };
 
+    // GOZS-1381 / GOZS-1391: las migraciones siembran la Biblioteca Maestra v1.2 (825 ejercicios
+    // con video, 58 usa_barra=true) y las 3 plantillas genéricas (3 planes globales, 3 días, 12 eer).
+    // seed_produccion agrega 86 ejercicios históricos no solapados (3 comparten nombre exacto con v1.2),
+    // 3 plantillas, 7 días, 37 eer y 35 feriados.
     const antes = await contar();
-    expect(antes.ejercicios).toBe(0);
-    expect(antes.plantillas).toBe(0);
+    expect(antes.ejercicios).toBe(825);
+    expect(antes.plantillas).toBe(3);
     expect(antes.feriados).toBe(0);
 
     await db.exec(seedSql);
 
     const primeraPasada = await contar();
     expect(primeraPasada).toEqual({
-      ejercicios: 89,
-      ejercicios_con_video: 86,
-      ejercicios_sin_video: 3,
+      ejercicios: 825 + 86,
+      ejercicios_con_video: 825 + 84,
+      ejercicios_sin_video: 2,
       ejercicios_con_creador: 0,
-      plantillas: 3,
+      plantillas: 3 + 3,
       planes_con_persona: 0,
-      dias: 7,
-      ejercicios_rutina: 37,
+      dias: 7 + 3,
+      ejercicios_rutina: 37 + 12,
       tempo_cero: 0,
       feriados: 35,
       feriados_2026: 19,
@@ -155,15 +159,18 @@ describe("GOZS-705: seed de producción sin personas e idempotente", () => {
       contrataciones: 0,
       sesiones: 0,
       series: 0,
-      usa_barra_true: 11,
-      usa_barra_false: 78,
+      usa_barra_true: 58 + 11,
+      usa_barra_false: 767 + 75,
     });
 
     const nombresPlantillas = await db.query<{ nombre: string }>(
       "SELECT nombre FROM public.planes_entrenamiento ORDER BY nombre"
     );
     expect(nombresPlantillas.rows.map((r) => r.nombre)).toEqual([
+      "Adaptación - Primer día de gimnasio",
       "Adaptación-3 días",
+      "Fuerza e Hipertrofia - Piernas y Core",
+      "Fuerza e Hipertrofia - Torso (Empuje y Tracción)",
       "GABI POPURRÍ",
       "Mantenimiento",
     ]);
@@ -177,9 +184,9 @@ describe("GOZS-705: seed de producción sin personas e idempotente", () => {
   });
 
   it("usa_barra: 11 true / 78 false y paridad 1-a-1 con seed_gozs.sql (idempotente)", async () => {
-    // seed_produccion ya corrió dos veces en el test anterior: el conteo exacto se preserva.
+    // seed_produccion ya corrió dos veces en el test anterior: verificamos los 11 legados (codigo IS NULL).
     const r = await db.query<{ id: string; nombre: string }>(
-      "SELECT id, nombre FROM public.ejercicios WHERE usa_barra IS TRUE ORDER BY id"
+      "SELECT id, nombre FROM public.ejercicios WHERE usa_barra IS TRUE AND codigo IS NULL ORDER BY id"
     );
     expect(r.rows).toHaveLength(11);
 

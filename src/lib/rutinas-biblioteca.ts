@@ -324,7 +324,7 @@ export const GRUPOS_MUSCULARES_CATALOGO = [
 export type GrupoMuscularCatalogo = (typeof GRUPOS_MUSCULARES_CATALOGO)[number];
 
 /**
- * Filtra la lista de ejercicios del catálogo maestro por grupo muscular.
+ * Filtra la lista de ejercicios del catálogo maestro por grupo muscular (macro v1.2 o legado).
  * Si musculo es "Todos", null o undefined, devuelve todos los ejercicios.
  */
 export function filtrarEjerciciosPorMusculo(
@@ -333,18 +333,29 @@ export function filtrarEjerciciosPorMusculo(
 ): Ejercicio[] {
   if (!musculo || musculo === "Todos") return ejercicios;
   const mTarget = normalizarTexto(musculo);
+  const legados: Record<string, string[]> = {
+    piernas: ["piernas", "gluteos", "cuadriceps", "isquiosurales", "cadera y aductores", "gemelos y tobillo"],
+    brazos: ["brazos", "biceps", "biceps y antebrazo", "antebrazo", "triceps"],
+    biceps: ["biceps", "biceps y antebrazo"],
+    "biceps y antebrazo": ["biceps y antebrazo", "biceps", "antebrazo", "antebrazos"],
+  };
+  const equivalentes = legados[mTarget];
   return ejercicios.filter((ej) => {
+    const macro = (ej.grupo_muscular_macro || []).map(normalizarTexto).filter(Boolean);
+    if (macro.length > 0) {
+      return macro.some((m) => m === mTarget || (equivalentes?.includes(m) ?? false));
+    }
     const principales = (ej.musculos_principales || []).map(normalizarTexto);
     const secundarios = (ej.musculos_secundarios || []).map(normalizarTexto);
     return (
-      principales.some((m) => m.includes(mTarget) || mTarget.includes(m)) ||
+      principales.some((m) => m.includes(mTarget) || mTarget.includes(m) || (equivalentes?.some((eq) => m.includes(eq)) ?? false)) ||
       secundarios.some((m) => m.includes(mTarget) || mTarget.includes(m))
     );
   });
 }
 
 /**
- * Filtra ejercicios por término de búsqueda en nombre, músculos y comentarios.
+ * Filtra ejercicios por término de búsqueda en nombre, código, alias, músculos y comentarios.
  */
 export function filtrarEjerciciosPorBusqueda(
   ejercicios: Ejercicio[],
@@ -352,22 +363,27 @@ export function filtrarEjerciciosPorBusqueda(
 ): Ejercicio[] {
   const query = normalizarTexto(busqueda);
   if (!query) return ejercicios;
+  const palabras = query.split(/\s+/).filter(Boolean);
   return ejercicios.filter((ej) => {
-    const nombre = normalizarTexto(ej.nombre);
-    const comentario = normalizarTexto(ej.comentario);
-    const principales = (ej.musculos_principales || []).some((m) =>
-      normalizarTexto(m).includes(query),
+    const texto = normalizarTexto(
+      [
+        ej.codigo ?? "",
+        ej.nombre,
+        ...(ej.alias_busqueda || []),
+        ej.comentario ?? "",
+        ...(ej.musculos_principales || []),
+        ...(ej.musculos_secundarios || []),
+        ...(ej.grupo_muscular_macro || []),
+        ej.familia ?? "",
+      ].join(" "),
     );
-    const secundarios = (ej.musculos_secundarios || []).some((m) =>
-      normalizarTexto(m).includes(query),
-    );
-    return nombre.includes(query) || comentario.includes(query) || principales || secundarios;
+    return palabras.every((p) => texto.includes(p));
   });
 }
 
 /**
- * Filtro reactivo combinado para la biblioteca de ejercicios (músculo, búsqueda y, opcionalmente,
- * solo ejercicios con barra libre — GOZS-873).
+ * Filtro reactivo combinado para la biblioteca de ejercicios (excluye archivados,
+ * filtra por músculo, búsqueda y, opcionalmente, solo ejercicios con barra libre — GOZS-873).
  */
 export function filtrarEjercicios(
   ejercicios: Ejercicio[],
@@ -375,7 +391,8 @@ export function filtrarEjercicios(
   busqueda: string = "",
   soloBarra: boolean = false,
 ): Ejercicio[] {
-  const base = soloBarra ? ejercicios.filter((ej) => ej.usa_barra === true) : ejercicios;
+  const activos = ejercicios.filter((ej) => ej.archivado !== true);
+  const base = soloBarra ? activos.filter((ej) => ej.usa_barra === true) : activos;
   const porMusculo = filtrarEjerciciosPorMusculo(base, musculo);
   return filtrarEjerciciosPorBusqueda(porMusculo, busqueda);
 }

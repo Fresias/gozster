@@ -1,0 +1,35 @@
+// GENERADO por scripts/glass-css.mjs (`npm run glass:css`). No editar a mano.
+// Clases que las pantallas de Studio le pasan por `className` a un envoltorio `Studio*`. Están acá
+// para que la hoja del vidrio (Tailwind v4) las incluya y el orden entre ellas y las de la pieza sea
+// el de Tailwind. Nadie importa este módulo.
+export const CLASES_DE_PANTALLAS = [
+  "[@media(pointer:coarse)]:[&_[role=tab]]:min-h-11",
+  "bg-muted",
+  "border-b",
+  "border-danger-soft-border",
+  "cursor-pointer",
+  "flex",
+  "flex-1",
+  "flex-wrap",
+  "gap-1.5",
+  "gap-2",
+  "gap-x-2",
+  "items-center",
+  "justify-between",
+  "lg:hidden",
+  "md:hidden",
+  "md:w-72",
+  "min-h-12",
+  "ml-auto",
+  "mt-2",
+  "pb-2.5",
+  "relative",
+  "self-center",
+  "shrink-0",
+  "size-5",
+  "sm:flex-none",
+  "sm:w-64",
+  "sr-only",
+  "w-56",
+  "w-full",
+] as const;

@@ -50,10 +50,9 @@ function LoginForm() {
     setShowRoleMismatch(roleMismatchParam);
   }, [roleMismatchParam]);
 
-  // Calentar la ruta de destino para compilación en dev y transiciones rápidas
+  // Precarga de ruta en Next sin disparar fetch() no autenticado (rebota 307 sin sesión).
   React.useEffect(() => {
     router.prefetch(redirectTo);
-    fetch(redirectTo).catch(() => {});
   }, [router, redirectTo]);
 
   const [email, setEmail] = React.useState("");
@@ -125,12 +124,37 @@ function LoginForm() {
         return;
       }
 
-      // Enrutar según rol: un ALUMNO va a su app aunque el destino pedido sea Coach Studio.
-      const { data: perfil } = await supabase
-        .from("perfiles")
-        .select("rol, debe_cambiar_password")
-        .eq("id", data.user.id)
-        .maybeSingle();
+      // Enrutar según rol: priorizar claims de app_metadata (0 RTT a perfiles) y consultar
+      // `perfiles` solo si falta el claim `rol`.
+      const appMeta =
+        data.user.app_metadata && typeof data.user.app_metadata === "object"
+          ? (data.user.app_metadata as Record<string, unknown>)
+          : null;
+      const rolClaimRaw = typeof appMeta?.rol === "string" ? appMeta.rol.trim().toUpperCase() : "";
+      const rolClaim =
+        rolClaimRaw === "ALUMNO" || rolClaimRaw === "ENTRENADOR" || rolClaimRaw === "ADMIN"
+          ? rolClaimRaw
+          : null;
+      const mustChangeClaim =
+        typeof appMeta?.must_change_password === "boolean"
+          ? appMeta.must_change_password
+          : null;
+
+      let perfil: { rol?: string | null; debe_cambiar_password?: boolean | null } | null = null;
+      if (rolClaim) {
+        // El trigger de cambio de clave borra `must_change_password`: claim ausente = false
+        // (mismo criterio que `src/proxy.ts`). `perfiles` queda solo para quien no tiene `rol`.
+        perfil = { rol: rolClaim, debe_cambiar_password: mustChangeClaim ?? false };
+      } else if (debeCambiarPassword(null, data.user)) {
+        perfil = { rol: rolClaim, debe_cambiar_password: true };
+      } else {
+        const { data: perfilDb } = await supabase
+          .from("perfiles")
+          .select("rol, debe_cambiar_password")
+          .eq("id", data.user.id)
+          .maybeSingle();
+        perfil = perfilDb ?? (rolClaim ? { rol: rolClaim, debe_cambiar_password: null } : null);
+      }
 
       // Primer login: si la clave es temporal, bloquear hasta que elija una definitiva.
       if (debeCambiarPassword(perfil?.debe_cambiar_password, data.user)) {

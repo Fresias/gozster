@@ -3,9 +3,22 @@
 import * as React from "react";
 import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
+import { Chip, ChipButton } from "@/components/ui/chip";
+import { DraftNumberInput } from "@/components/ui/draft-number-input";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { ListRow } from "@/components/ui/list-row";
+import { NumberField } from "@/components/ui/number-field";
+import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
+import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
-import { validarRutina, claveRutina, claveDia, claveEjercicio, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
+import { validarRutina, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
 import { normalizarSuperseries, moverEjercicio, asignarGrupo } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
@@ -15,27 +28,53 @@ import {
   type SaveMode,
   buildGuardarRutinaPayload,
   clasificarErrorGuardado,
-  resumenPayload,
   mapPlanToBuilderDays,
   DEFAULT_BUILDER_DAYS,
-  TAGS_RUTINA_PREDEFINIDAS,
 } from "./routine-builder-modal";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
-import { coincideBusquedaEjercicio, normalizarBusqueda } from "@/lib/buscar-ejercicio";
 import {
-  Search,
+  BLOQUES_CATALOGO_V12,
+  EQUIPAMIENTO_TAGS_V12,
+  esEjercicioArchivado,
+  esEjercicioPropio,
+  filtrarCatalogoEjercicios,
+  GRUPOS_MUSCULARES_MACRO_V12,
+  MOLESTIAS_EXCLUSION_V12,
+  NIVELES_CATALOGO_V12,
+  obtenerEjerciciosArchivadosEnRutina,
+  obtenerFamiliasDisponibles,
+  TEXTO_EJERCICIO_PROPIO,
+  TEXTO_RUTINA_CON_ARCHIVADOS,
+} from "@/lib/catalogo-ejercicios-v12";
+import { QuickSwapModal } from "../quick-swap-modal";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRightLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Dumbbell,
+  GripVertical,
+  Pencil,
   Plus,
   Trash2,
-  ChevronUp,
-  ChevronDown,
   Video,
   X,
-  Loader2,
-  Check,
-  AlertCircle,
-  Dumbbell,
-  Pencil,
 } from "@/components/ui/icons";
+import { StudioButton, StudioTabs } from "@/components/coach/glass";
+import { useVolverFoco } from "../use-volver-foco";
+
+/** K11 · Ayuda de un control: reemplaza al `title` nativo. Sin texto, deja pasar el hijo tal cual. */
+function Ayuda({ texto, children }: { texto?: string; children: React.ReactElement }) {
+  if (!texto) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{texto}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export interface RoutineBuilderWeeklyBoardProps {
   isOpen?: boolean;
@@ -177,7 +216,7 @@ export function RoutineBuilderWeeklyBoard({
 
   // Sincronización Zustand bidireccional
   const setStudioBuilderMode = useCoachStudioStore((s) => s.setRoutineBuilderMode);
-  const loadLiveSupabaseData = useCoachStudioStore((s) => s.loadLiveSupabaseData);
+  const recargarRutinasAfectadas = useCoachStudioStore((s) => s.recargarRutinasAfectadas);
 
   // Selector efectivo (controlado vs interno)
   const isControlled = controlledDays !== undefined;
@@ -199,11 +238,20 @@ export function RoutineBuilderWeeklyBoard({
   // Filtros de biblioteca lateral
   const [catalogSearch, setCatalogSearch] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState<string>("Todos");
+  const [boardBloque, setBoardBloque] = React.useState("");
+  const [boardFamilia, setBoardFamilia] = React.useState("");
+  const [boardEquipamiento, setBoardEquipamiento] = React.useState("");
+  const [boardNivel, setBoardNivel] = React.useState("");
+  const [boardMolestiaExcluida, setBoardMolestiaExcluida] = React.useState("");
+  const [boardSoloUnilateral, setBoardSoloUnilateral] = React.useState(false);
+  const [boardSoloAltoRendimiento, setBoardSoloAltoRendimiento] = React.useState(false);
+  const [swapTarget, setSwapTarget] = React.useState<BuilderExercise | null>(null);
   const [isCatalogDrawerOpen, setIsCatalogDrawerOpen] = React.useState(false);
   const [editingDayNameIdx, setEditingDayNameIdx] = React.useState<number | null>(null);
   const [tempDayName, setTempDayName] = React.useState("");
   const [previewEjercicio, setPreviewEjercicio] = React.useState<ExercisePreviewData | null>(null);
   const [draggedExerciseId, setDraggedExerciseId] = React.useState<string | null>(null);
+  useVolverFoco(isOpen && !embedded);
 
   // Candado para guardado interno
   const lockRef = React.useRef(false);
@@ -452,8 +500,9 @@ export function RoutineBuilderWeeklyBoard({
       setInternalSaveSuccess(true);
       if (onRoutineSaved && planData) {
         onRoutineSaved(planData as PlanEntrenamiento);
+      } else {
+        await recargarRutinasAfectadas(planData?.id ? [planData.id] : undefined);
       }
-      await loadLiveSupabaseData();
       setTimeout(() => {
         setInternalSaveSuccess(false);
         if (onClose) onClose();
@@ -467,20 +516,74 @@ export function RoutineBuilderWeeklyBoard({
     }
   };
 
-  // Filtrado de biblioteca de ejercicios
+  const catalogoPorId = React.useMemo(
+    () => new Map(catalogoEjercicios.map((c) => [c.id, c])),
+    [catalogoEjercicios],
+  );
+
+  const ejerciciosArchivadosEnRutina = React.useMemo(
+    () =>
+      obtenerEjerciciosArchivadosEnRutina(
+        days.flatMap((d) => d.ejercicios.map((e) => e.ejercicio_id)),
+        catalogoEjercicios,
+      ),
+    [days, catalogoEjercicios],
+  );
+
+  const boardFamilias = React.useMemo(
+    () => obtenerFamiliasDisponibles(catalogoEjercicios, boardBloque || null),
+    [catalogoEjercicios, boardBloque],
+  );
+
+  // Filtrado de biblioteca de ejercicios (v1.2, excluye archivados)
   const catalogoFiltrado = React.useMemo(() => {
-    return catalogoEjercicios.filter((ej) => {
-      const matchSearch = coincideBusquedaEjercicio(ej, catalogSearch);
-
-      const matchCat =
-        selectedCategory === "Todos" ||
-        (ej.musculos_principales || []).some((m) =>
-          normalizarBusqueda(m).includes(normalizarBusqueda(selectedCategory))
-        );
-
-      return matchSearch && matchCat;
+    return filtrarCatalogoEjercicios(catalogoEjercicios, {
+      busqueda: catalogSearch,
+      grupoMuscular: selectedCategory,
+      bloque: boardBloque || null,
+      familia: boardFamilia || null,
+      equipamiento: boardEquipamiento || null,
+      nivel: boardNivel || null,
+      excluirMolestia: boardMolestiaExcluida || null,
+      soloUnilateral: boardSoloUnilateral,
+      soloAltoRendimiento: boardSoloAltoRendimiento,
+      incluirArchivados: false,
     });
-  }, [catalogoEjercicios, catalogSearch, selectedCategory]);
+  }, [
+    catalogoEjercicios,
+    catalogSearch,
+    selectedCategory,
+    boardBloque,
+    boardFamilia,
+    boardEquipamiento,
+    boardNivel,
+    boardMolestiaExcluida,
+    boardSoloUnilateral,
+    boardSoloAltoRendimiento,
+  ]);
+
+  const catalogoActivosCount = React.useMemo(
+    () => catalogoEjercicios.filter((e) => !esEjercicioArchivado(e)).length,
+    [catalogoEjercicios],
+  );
+
+  const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
+    setDays(
+      days.map((d) => ({
+        ...d,
+        ejercicios: d.ejercicios.map((e) =>
+          e.id === builderExId
+            ? {
+                ...e,
+                ejercicio_id: nuevo.id,
+                nombre: nuevo.nombre,
+                url_video: nuevo.url_video ?? null,
+              }
+            : e,
+        ),
+      })),
+    );
+  };
 
   const handleStartRenameDay = (idx: number) => {
     setEditingDayNameIdx(idx);
@@ -496,520 +599,460 @@ export function RoutineBuilderWeeklyBoard({
     setEditingDayNameIdx(null);
   };
 
-  if (!isOpen) return null;
+  if (!isOpen && embedded) return null;
 
-  return (
-    <div
-      className={
-        embedded
-          ? "w-full flex flex-col rounded-2xl border border-border bg-card shadow-xs overflow-hidden"
-          : "fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-2 sm:p-4 md:p-6 backdrop-blur-sm animate-in fade-in"
-      }
-      data-testid="routine-builder-weekly-board"
-    >
-      <div
-        className={
-          embedded
-            ? "w-full flex flex-col min-h-[640px]"
-            : "w-full max-w-6xl max-h-[94vh] flex flex-col rounded-2xl border border-border bg-card shadow-2xl overflow-hidden"
-        }
-      >
-        {/* ==================== 1. ENCABEZADO SUPERIOR ==================== */}
-        <header className="border-b border-border/70 bg-secondary/15 px-4 py-3 sm:px-6">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            {/* Título de rutina y metadata */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Tablero Semanal · Planner
-                </span>
-                <span className="text-xs text-muted-foreground/60">|</span>
-                {esEdicionAlumno ? (
-                  <span className="text-xs font-semibold text-muted-foreground" data-testid="board-scope-alumno">
-                    Editando la rutina de <strong className="text-foreground">{alumnoNombre}</strong>
-                    {" · "}los cambios aplican solo a este plan asignado
-                  </span>
-                ) : (
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    Asignando a: <strong className="text-foreground">{alumnoNombre}</strong>
-                  </span>
-                )}
-              </div>
-              <div className="mt-1 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={planName}
-                  onChange={(e) => setPlanName(e.target.value)}
-                  placeholder="Ej. Fuerza · Tren inferior o Hipertrofia A"
-                  data-testid="board-plan-name-input"
-                  disabled={soloLectura}
-                  className="w-full max-w-md bg-transparent text-lg font-black tracking-tight text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary rounded px-1.5 py-0.5"
-                />
-              </div>
-            </div>
+  const nombreDia = currentDay?.nombre ?? "día";
 
-            {/* Acciones principales y conmutador */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Switcher a vista modal clásica */}
-              {onSwitchToClassic && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudioBuilderMode("modal");
-                    onSwitchToClassic();
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
-                  data-testid="board-switch-to-classic"
-                  title="Cambiar a la vista por pasos clásica"
-                >
-                  <span>↔ Vista Clásica</span>
-                </button>
-              )}
-
-              {/* Selector de estado Borrador / Activo */}
-              <div className="inline-flex rounded-full border border-border p-0.5 bg-background">
-                <button
-                  type="button"
-                  onClick={() => setEstado("BORRADOR")}
-                  disabled={soloLectura}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
-                    estado === "BORRADOR"
-                      ? "bg-secondary text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                  data-testid="board-status-borrador"
-                >
-                  Borrador
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEstado("ACTIVO")}
-                  disabled={soloLectura}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
-                    estado === "ACTIVO"
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                  data-testid="board-status-activo"
-                >
-                  Activo
-                </button>
-              </div>
-
-              {/* Botones de guardado */}
-              {esEdicionAlumno && (
-                <Button
-                  size="touch"
-                  variant="outline"
-                  disabled={isSaving || saveSuccess}
-                  onClick={() => handleSaveInternal("plantilla")}
-                  data-testid="board-save-as-template-btn"
-                  className="font-semibold min-h-10 px-4"
-                >
-                  Guardar como plantilla
-                </Button>
-              )}
-              {!soloLectura && (
-                <Button
-                  size="touch"
-                  variant="default"
-                  disabled={isSaving}
-                  onClick={() => handleSaveInternal(estado === "BORRADOR" ? "guardar" : "guardar")}
-                  data-testid="board-save-plan-btn"
-                  className="font-bold min-h-10 px-4"
-                >
-                  {isSaving ? (
-                    <span className="flex items-center gap-1.5">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Guardando…</span>
-                    </span>
-                  ) : saveSuccess ? (
-                    <span className="flex items-center gap-1.5 text-emerald-300">
-                      <Check className="h-4 w-4" />
-                      <span>¡Guardado!</span>
-                    </span>
-                  ) : (
-                    "Guardar y sincronizar"
-                  )}
-                </Button>
-              )}
-
-              {/* Botón cerrar si es modal flotante */}
-              {onClose && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  aria-label="Cerrar tablero"
-                  data-testid="board-close-btn"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Feedback de guardado o error */}
-          {errorMessage && (
-            <div
-              role="alert"
-              data-testid="board-save-error-alert"
-              className="mt-2.5 flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {saveSuccess && (
-            <div
-              role="status"
-              data-testid="board-save-success-alert"
-              className="mt-2.5 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400"
-            >
-              <Check className="h-4 w-4 shrink-0" />
-              <span>
-                {plantillaGuardada
-                  ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
-                  : "Plan persistido con éxito en la base de datos y sincronizado con tu estado."}
+  const cabecera = (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Título de rutina y metadata */}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="s-t-label text-subtle-foreground">Tablero Semanal · Planner</span>
+            <span className="h-4 border-l border-border" aria-hidden="true" />
+            {esEdicionAlumno ? (
+              <span className="s-t-sec text-muted-foreground" data-testid="board-scope-alumno">
+                Editando la rutina de <strong className="text-foreground">{alumnoNombre}</strong>
+                {" · "}los cambios aplican solo a este plan asignado
               </span>
-            </div>
-          )}
-        </header>
-
-        {/* ==================== 2. SELECTOR DE DÍAS EN CHIPS HORIZONTALES ==================== */}
-        <nav
-          aria-label="Días del plan de entrenamiento"
-          className="border-b border-border/50 bg-background px-4 py-2.5 sm:px-6 overflow-x-auto"
-          data-testid="board-days-chips-container"
-        >
-          <div className="flex items-center gap-2">
-            {days.map((dia, idx) => {
-              const isSelected = selectedDayIdx === idx;
-              const isEditing = editingDayNameIdx === idx;
-              return (
-                <div key={dia.id} className="relative inline-flex items-center">
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={tempDayName}
-                      autoFocus
-                      onChange={(e) => setTempDayName(e.target.value)}
-                      onBlur={() => handleConfirmRenameDay(idx)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleConfirmRenameDay(idx);
-                        if (e.key === "Escape") setEditingDayNameIdx(null);
-                      }}
-                      className="rounded-full border border-primary bg-background px-3 py-1.5 text-xs font-bold text-foreground focus:outline-none"
-                      data-testid={`board-day-rename-input-${idx}`}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDayIdx(idx)}
-                      onDoubleClick={() => handleStartRenameDay(idx)}
-                      className={`group flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
-                        isSelected
-                          ? "bg-zinc-900 text-zinc-50 dark:bg-zinc-100 dark:text-zinc-900 shadow-sm"
-                          : "border border-border/80 bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-                      }`}
-                      data-testid={`board-day-chip-${idx}`}
-                      aria-pressed={isSelected}
-                    >
-                      <span>{dia.nombre}</span>
-                      <span
-                        className={`font-mono text-[10px] px-1.5 py-0.2 rounded-full ${
-                          isSelected
-                            ? "bg-white/20 text-white dark:bg-black/20 dark:text-zinc-900"
-                            : "bg-secondary text-muted-foreground"
-                        }`}
-                      >
-                        {dia.ejercicios.length}
-                      </span>
-                    </button>
-                  )}
-
-                  {/* Acciones de día en chip activo */}
-                  {isSelected && !isEditing && (
-                    <div className="ml-1 flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleStartRenameDay(idx)}
-                        className="rounded-full p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        title="Renombrar este día"
-                        data-testid={`board-day-rename-btn-${idx}`}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                      {days.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDay(idx)}
-                          className="rounded-full p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          title="Eliminar este día"
-                          data-testid={`board-day-remove-${idx}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Botón "+ Día" */}
-            <button
-              type="button"
-              onClick={handleAddDay}
-              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3.5 py-1.5 text-xs font-bold text-muted-foreground hover:border-foreground/40 hover:text-foreground transition-colors cursor-pointer"
-              data-testid="board-add-day-btn"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Día</span>
-            </button>
-          </div>
-        </nav>
-
-        {/* ==================== 3. CUERPO PRINCIPAL: GRILLES EJERCICIOS + BIBLIOTECA ==================== */}
-        <div className="relative flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-y-auto">
-          {/* COLUMNA CENTRAL: Ejercicios del día seleccionado (8 columnas en desktop) */}
-          <section
-            aria-label={`Ejercicios de ${currentDay?.nombre ?? "Día"}`}
-            className="col-span-1 lg:col-span-8 flex flex-col p-4 sm:p-6 overflow-y-auto space-y-4"
-            data-testid="board-exercises-column"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              try {
-                const raw = e.dataTransfer.getData("application/json");
-                if (raw) {
-                  const parsed = JSON.parse(raw);
-                  if (parsed?.id) handleAddExerciseToCurrentDay(parsed);
-                }
-              } catch {
-                // Ignore parse errors
-              }
-            }}
-          >
-            {/* Header del día */}
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-foreground">
-                  {currentDay?.nombre ?? "Día de entrenamiento"}
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  {currentDay?.ejercicios.length === 0
-                    ? "Sin ejercicios configurados"
-                    : `${currentDay?.ejercicios.length} ejercicio(s) en este día`}
-                </p>
-              </div>
-
-              {/* Botón móvil para abrir biblioteca */}
-              <button
-                type="button"
-                onClick={() => setIsCatalogDrawerOpen((prev) => !prev)}
-                className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-bold text-foreground"
-                data-testid="board-toggle-catalog-drawer"
-              >
-                <Dumbbell className="h-3.5 w-3.5" />
-                <span>Biblioteca ({catalogoEjercicios.length})</span>
-              </button>
-            </div>
-
-            {/* Listado de tarjetas de ejercicios */}
-            {currentDay?.ejercicios.length === 0 ? (
-              <div
-                className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-secondary/10 p-8 text-center"
-                data-testid="board-empty-day-state"
-              >
-                <div className="flex size-12 items-center justify-center rounded-full bg-secondary text-muted-foreground">
-                  <Dumbbell className="h-6 w-6" />
-                </div>
-                <h4 className="mt-3 text-sm font-bold text-foreground">
-                  No hay ejercicios en este día todavía
-                </h4>
-                <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                  Seleccioná ejercicios de la biblioteca lateral con el botón <strong>+</strong> o arrastralos directamente acá.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setIsCatalogDrawerOpen(true)}
-                  className="mt-4 lg:hidden rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground"
-                >
-                  Abrir Biblioteca
-                </button>
-              </div>
             ) : (
-              <ul className="flex flex-col gap-2.5">
-                {currentDay?.ejercicios.map((ex, exIdx) => {
-                  const esSuperserie = ex.es_superserie && ex.grupo_superserie !== null;
-                  return (
-                    <li
-                      key={ex.id}
-                      draggable={!soloLectura}
-                      onDragStart={(e) => {
-                        setDraggedExerciseId(ex.id);
-                        e.dataTransfer.setData("text/plain", ex.id);
-                      }}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (draggedExerciseId && draggedExerciseId !== ex.id) {
-                          const originIdx = currentDay.ejercicios.findIndex((i) => i.id === draggedExerciseId);
-                          const targetIdx = exIdx;
-                          if (originIdx >= 0 && targetIdx >= 0) {
-                            const dir = targetIdx > originIdx ? "DOWN" : "UP";
-                            handleMoveExercise(draggedExerciseId, dir);
-                          }
-                        }
-                        setDraggedExerciseId(null);
-                      }}
-                      className={`group flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-xs transition-all ${
-                        esSuperserie
-                          ? "border-primary/80 ring-1 ring-primary/30 dark:border-primary"
-                          : "border-border/80 hover:border-border"
-                      }`}
-                      data-testid={`board-exercise-card-${ex.id}`}
+              <span className="s-t-sec text-muted-foreground">
+                Asignando a: <strong className="text-foreground">{alumnoNombre}</strong>
+              </span>
+            )}
+          </div>
+          <div className="mt-2 max-w-md">
+            <Input
+              type="text"
+              variant="title"
+              size="lg"
+              aria-label="Nombre del plan"
+              value={planName}
+              onChange={(e) => setPlanName(e.target.value)}
+              placeholder="Ej. Fuerza · Tren inferior o Hipertrofia A"
+              data-testid="board-plan-name-input"
+              disabled={soloLectura}
+            />
+          </div>
+        </div>
+
+        {/* Acciones principales y conmutador */}
+        <div className="flex flex-wrap items-center gap-2">
+          {onSwitchToClassic && (
+            <Ayuda texto="Cambiar a la vista por pasos clásica">
+              <StudioButton
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setStudioBuilderMode("modal");
+                  onSwitchToClassic();
+                }}
+                data-testid="board-switch-to-classic"
+              >
+                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                Vista Clásica
+              </StudioButton>
+            </Ayuda>
+          )}
+
+          <StudioTabs
+            size="sm"
+            value={estado}
+            onChange={(nuevo) => setEstado(nuevo as "BORRADOR" | "ACTIVO")}
+            disabled={soloLectura}
+            aria-label="Estado de la rutina"
+            options={[
+              { value: "BORRADOR", label: "Borrador", testId: "board-status-borrador" },
+              { value: "ACTIVO", label: "Activo", testId: "board-status-activo" },
+            ]}
+          />
+
+          {esEdicionAlumno && (
+            <StudioButton
+              variant="outline"
+              disabled={isSaving || saveSuccess}
+              onClick={() => handleSaveInternal("plantilla")}
+              data-testid="board-save-as-template-btn"
+            >
+              Guardar como plantilla
+            </StudioButton>
+          )}
+          {!soloLectura && (
+            <StudioButton
+              loading={isSaving}
+              done={saveSuccess}
+              disabled={isSaving}
+              onClick={() => handleSaveInternal(estado === "BORRADOR" ? "guardar" : "guardar")}
+              data-testid="board-save-plan-btn"
+            >
+              {isSaving ? (
+                "Guardando…"
+              ) : saveSuccess ? (
+                <>
+                  <Check className="s-ic s-ic-16" aria-hidden="true" />
+                  ¡Guardado!
+                </>
+              ) : (
+                "Guardar y sincronizar"
+              )}
+            </StudioButton>
+          )}
+
+          {/* Cerrar: en la ventana flotante lo trae el propio diálogo */}
+          {onClose && embedded && (
+            <IconButton aria-label="Cerrar tablero" onClick={onClose} data-testid="board-close-btn">
+              <X className="s-ic s-ic-20" aria-hidden="true" />
+            </IconButton>
+          )}
+        </div>
+      </div>
+
+      {ejerciciosArchivadosEnRutina.length > 0 && (
+        <Alert
+          variant="warning"
+          icon={<AlertTriangle className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="alerta-rutina-ejercicios-archivados"
+          className="mt-3"
+        >
+          <AlertTitle>{TEXTO_RUTINA_CON_ARCHIVADOS}</AlertTitle>
+          <AlertDescription>
+            {ejerciciosArchivadosEnRutina.map((e) => e.nombre).join(", ")}. Podés mantenerlos para conservar el historial o sustituirlos por ejercicios vigentes.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Feedback de guardado o error */}
+      {errorMessage && (
+        <Alert
+          variant="destructive"
+          icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="board-save-error-alert"
+          className="mt-3"
+        >
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
+      )}
+
+      {saveSuccess && (
+        <Alert
+          variant="success"
+          role="status"
+          icon={<Check className="s-ic s-ic-16" aria-hidden="true" />}
+          data-testid="board-save-success-alert"
+          className="mt-3"
+        >
+          <AlertDescription>
+            {plantillaGuardada
+              ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              : "Plan guardado con éxito."}
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+
+  const diasDelPlan = (
+    <nav
+      aria-label="Días del plan de entrenamiento"
+      className="s-desplaza border-b border-border pb-3"
+      data-testid="board-days-chips-container"
+    >
+      <div className="flex items-center gap-2">
+        {days.map((dia, idx) => {
+          const isSelected = selectedDayIdx === idx;
+          const isEditing = editingDayNameIdx === idx;
+          return (
+            <div key={dia.id} className="inline-flex shrink-0 items-center gap-1">
+              {isEditing ? (
+                <Input
+                  type="text"
+                  size="sm"
+                  aria-label={`Nombre del día ${idx + 1}`}
+                  value={tempDayName}
+                  autoFocus
+                  onChange={(e) => setTempDayName(e.target.value)}
+                  onBlur={() => handleConfirmRenameDay(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleConfirmRenameDay(idx);
+                    if (e.key === "Escape") setEditingDayNameIdx(null);
+                  }}
+                  data-testid={`board-day-rename-input-${idx}`}
+                />
+              ) : (
+                <ChipButton
+                  pressed={isSelected}
+                  count={dia.ejercicios.length}
+                  onClick={() => setSelectedDayIdx(idx)}
+                  onDoubleClick={() => handleStartRenameDay(idx)}
+                  data-testid={`board-day-chip-${idx}`}
+                >
+                  {dia.nombre}
+                </ChipButton>
+              )}
+
+              {/* Acciones de día en la ficha activa */}
+              {isSelected && !isEditing && (
+                <>
+                  <IconButton
+                    size="sm"
+                    aria-label="Renombrar este día"
+                    onClick={() => handleStartRenameDay(idx)}
+                    data-testid={`board-day-rename-btn-${idx}`}
+                  >
+                    <Pencil className="s-ic s-ic-16" aria-hidden="true" />
+                  </IconButton>
+                  {days.length > 1 && (
+                    <IconButton
+                      size="sm"
+                      aria-label="Eliminar este día"
+                      onClick={() => handleRemoveDay(idx)}
+                      data-testid={`board-day-remove-${idx}`}
                     >
-                      {/* Fila superior: Handle, orden, nombre, tags de superserie y controles */}
-                      <div className="flex items-center gap-2.5">
-                        {/* Drag dots handle */}
-                        <span
-                          className="cursor-grab text-muted-foreground/50 hover:text-foreground grid grid-cols-2 gap-0.5"
-                          title="Arrastrar para reordenar"
-                        >
-                          {[0, 1, 2, 3, 4, 5].map((dot) => (
-                            <span key={dot} className="size-1 rounded-full bg-muted-foreground/60" />
-                          ))}
+                      <X className="s-ic s-ic-16" aria-hidden="true" />
+                    </IconButton>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+
+        <ChipButton variant="add" onClick={handleAddDay} className="shrink-0" data-testid="board-add-day-btn">
+          Día
+        </ChipButton>
+      </div>
+    </nav>
+  );
+
+  const ejerciciosDelDia = (
+    <section
+      aria-label={`Ejercicios de ${currentDay?.nombre ?? "Día"}`}
+      className="col-span-1 flex flex-col gap-4 lg:col-span-8"
+      data-testid="board-exercises-column"
+      data-destino={draggedExerciseId !== null ? "true" : undefined}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDraggedExerciseId(null);
+        try {
+          const raw = e.dataTransfer.getData("application/json");
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.id) handleAddExerciseToCurrentDay(parsed);
+          }
+        } catch {
+          // Ignore parse errors
+        }
+      }}
+    >
+      {/* Encabezado del día */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="s-t-bs text-foreground">{currentDay?.nombre ?? "Día de entrenamiento"}</h3>
+          <p className="s-t-sec text-muted-foreground">
+            {(currentDay?.ejercicios.length ?? 0) === 0
+              ? "Sin ejercicios configurados"
+              : `${currentDay?.ejercicios.length} ejercicio(s) en este día`}
+          </p>
+        </div>
+
+        {/* Botón para abrir la biblioteca bajo 1024 */}
+        <StudioButton
+          variant="secondary"
+          size="sm"
+          className="lg:hidden"
+          onClick={() => setIsCatalogDrawerOpen((prev) => !prev)}
+          data-testid="board-toggle-catalog-drawer"
+        >
+          <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
+          Biblioteca ({catalogoActivosCount})
+        </StudioButton>
+      </div>
+
+      {/* Listado de tarjetas de ejercicios */}
+      {currentDay?.ejercicios.length === 0 ? (
+        <EmptyState
+          icon={<Dumbbell className="s-ic s-ic-24" aria-hidden="true" />}
+          title="No hay ejercicios en este día todavía"
+          description="Seleccioná ejercicios de la biblioteca lateral con el botón + o arrastralos directamente acá."
+          data-testid="board-empty-day-state"
+          action={
+            <StudioButton className="lg:hidden" onClick={() => setIsCatalogDrawerOpen(true)}>
+              Abrir Biblioteca
+            </StudioButton>
+          }
+        />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {currentDay?.ejercicios.map((ex, exIdx) => {
+            const esSuperserie = ex.es_superserie && ex.grupo_superserie !== null;
+            const errorReps = ex.repeticiones.trim() !== "" ? mensajeErrorReps(ex.repeticiones) : null;
+            const pistaReps = pistaRangoReps(ex.repeticiones);
+            return (
+              <li
+                key={ex.id}
+                draggable={!soloLectura}
+                onDragStart={(e) => {
+                  setDraggedExerciseId(ex.id);
+                  e.dataTransfer.setData("text/plain", ex.id);
+                }}
+                onDragEnd={() => setDraggedExerciseId(null)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedExerciseId && draggedExerciseId !== ex.id) {
+                    const originIdx = currentDay.ejercicios.findIndex((i) => i.id === draggedExerciseId);
+                    const targetIdx = exIdx;
+                    if (originIdx >= 0 && targetIdx >= 0) {
+                      const dir = targetIdx > originIdx ? "DOWN" : "UP";
+                      handleMoveExercise(draggedExerciseId, dir);
+                    }
+                  }
+                  setDraggedExerciseId(null);
+                }}
+                data-arrastrando={draggedExerciseId === ex.id ? "true" : undefined}
+                data-testid={`board-exercise-card-${ex.id}`}
+              >
+                <Card selected={Boolean(esSuperserie)} className="flex flex-col gap-3 p-3 lg:p-4">
+                  {/* Fila superior: asa, orden, nombre, ficha de superserie y controles */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="s-orden__asa" aria-hidden="true">
+                      <GripVertical className="s-ic s-ic-16" />
+                    </span>
+
+                    <span className="s-t-num grid size-6 shrink-0 place-items-center rounded-full bg-muted text-foreground">
+                      {exIdx + 1}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="s-t-strong truncate text-foreground" data-testid={`board-exercise-name-${ex.id}`}>
+                          {ex.nombre}
                         </span>
-
-                        {/* Índice numérico */}
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-[11px] font-bold text-foreground">
-                          {exIdx + 1}
-                        </span>
-
-                        {/* Nombre del ejercicio */}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="truncate text-sm font-bold text-foreground"
-                              data-testid={`board-exercise-name-${ex.id}`}
-                            >
-                              {ex.nombre}
-                            </span>
-                            {ex.url_video && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPreviewEjercicio({
-                                    nombre: ex.nombre,
-                                    musculos_principales: [],
-                                    url_video: ex.url_video,
-                                  })
-                                }
-                                className="text-muted-foreground hover:text-primary"
-                                title="Ver video del ejercicio"
-                                data-testid={`board-exercise-video-btn-${ex.id}`}
-                              >
-                                <Video className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Indicador de superserie agrupada */}
-                          {esSuperserie && (
-                            <div className="mt-0.5 flex items-center gap-1.5">
-                              <span
-                                className="font-mono text-[9px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-1.5 py-0.5 rounded"
-                                data-testid={`board-superserie-badge-${ex.id}`}
-                              >
-                                Superserie #{ex.grupo_superserie}
-                              </span>
-                            </div>
+                        {catalogoPorId.get(ex.ejercicio_id) &&
+                          esEjercicioArchivado(catalogoPorId.get(ex.ejercicio_id)!) && (
+                            <Chip variant="warning" data-testid={`board-badge-archivado-${ex.id}`}>
+                              Archivado
+                            </Chip>
                           )}
-                        </div>
-
-                        {/* Controles de orden y acciones */}
-                        <div className="flex items-center gap-1">
-                          {/* Botón toggle superserie */}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSuperserie(ex.id)}
-                            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                              esSuperserie
-                                ? "bg-primary/15 text-primary"
-                                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                            }`}
-                            title={esSuperserie ? "Desagrupar superserie" : "Agrupar en superserie"}
-                            data-testid={`board-toggle-superserie-${ex.id}`}
+                        {catalogoPorId.get(ex.ejercicio_id) &&
+                          esEjercicioPropio(catalogoPorId.get(ex.ejercicio_id)!) && (
+                            <Chip
+                              variant="warning"
+                              icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                              title={TEXTO_EJERCICIO_PROPIO}
+                              data-testid={`board-indicador-propio-${ex.id}`}
+                            >
+                              (!) {TEXTO_EJERCICIO_PROPIO}
+                            </Chip>
+                          )}
+                        {ex.url_video && (
+                          <IconButton
+                            size="sm"
+                            aria-label={`Ver video de ${ex.nombre}`}
+                            onClick={() => {
+                              const cat = catalogoPorId.get(ex.ejercicio_id);
+                              setPreviewEjercicio({
+                                ...(cat ?? {}),
+                                id: ex.ejercicio_id,
+                                nombre: ex.nombre,
+                                musculos_principales: cat?.musculos_principales ?? [],
+                                url_video: ex.url_video ?? cat?.url_video ?? null,
+                                url_video_2: cat?.url_video_2 ?? null,
+                              });
+                            }}
+                            data-testid={`board-exercise-video-btn-${ex.id}`}
                           >
-                            {esSuperserie ? "Desagrupar" : "Superserie"}
-                          </button>
-
-                          {/* Mover arriba / abajo */}
-                          <button
-                            type="button"
-                            disabled={exIdx === 0}
-                            onClick={() => handleMoveExercise(ex.id, "UP")}
-                            className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30"
-                            title="Subir"
-                            data-testid={`board-move-up-${ex.id}`}
+                            <Video className="s-ic s-ic-16" aria-hidden="true" />
+                          </IconButton>
+                        )}
+                        {!soloLectura && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSwapTarget(ex)}
+                            data-testid={`board-quick-swap-btn-${ex.id}`}
                           >
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={exIdx === currentDay.ejercicios.length - 1}
-                            onClick={() => handleMoveExercise(ex.id, "DOWN")}
-                            className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-30"
-                            title="Bajar"
-                            data-testid={`board-move-down-${ex.id}`}
-                          >
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          </button>
-
-                          {/* Eliminar ejercicio */}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveExercise(ex.id)}
-                            className="rounded p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-                            title="Quitar ejercicio"
-                            data-testid={`board-remove-exercise-${ex.id}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                            <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                            Sustituir
+                          </Button>
+                        )}
                       </div>
 
-                      {/* Fila inferior: Campos editables inline (Series, Repeticiones, Descanso, RPE) */}
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1 border-t border-border/40">
-                        {/* Series */}
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase text-muted-foreground">
-                            Series
-                          </label>
-                          <input
-                            type="number"
-                            min="1"
-                            max="20"
-                            value={ex.series ?? ""}
-                            onChange={(e) => {
-                              const val = e.target.value === "" ? null : Number(e.target.value);
-                              handleUpdateSeries(ex.id, val);
-                            }}
-                            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                            data-testid={`board-exercise-series-input-${ex.id}`}
-                          />
+                      {/* Ficha de superserie agrupada */}
+                      {esSuperserie && (
+                        <div className="mt-1">
+                          <Chip variant="ink" data-testid={`board-superserie-badge-${ex.id}`}>
+                            Superserie #{ex.grupo_superserie}
+                          </Chip>
                         </div>
+                      )}
+                    </div>
 
-                        {/* Repeticiones */}
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase text-muted-foreground">
-                            Reps
-                          </label>
-                          <input
+                    {/* Controles de orden y acciones */}
+                    <div className="ml-auto flex items-center gap-1">
+                      <Button
+                        variant={esSuperserie ? "secondary" : "ghost"}
+                        size="sm"
+                        aria-pressed={Boolean(esSuperserie)}
+                        onClick={() => handleToggleSuperserie(ex.id)}
+                        data-testid={`board-toggle-superserie-${ex.id}`}
+                      >
+                        {esSuperserie ? "Desagrupar" : "Superserie"}
+                      </Button>
+                      <IconButton
+                        aria-label="Subir"
+                        disabled={exIdx === 0}
+                        onClick={() => handleMoveExercise(ex.id, "UP")}
+                        data-testid={`board-move-up-${ex.id}`}
+                      >
+                        <ChevronUp className="s-ic s-ic-20" aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        aria-label="Bajar"
+                        disabled={exIdx === currentDay.ejercicios.length - 1}
+                        onClick={() => handleMoveExercise(ex.id, "DOWN")}
+                        data-testid={`board-move-down-${ex.id}`}
+                      >
+                        <ChevronDown className="s-ic s-ic-20" aria-hidden="true" />
+                      </IconButton>
+                      <IconButton
+                        aria-label="Quitar ejercicio"
+                        onClick={() => handleRemoveExercise(ex.id)}
+                        data-testid={`board-remove-exercise-${ex.id}`}
+                      >
+                        <Trash2 className="s-ic s-ic-20 text-danger-soft-foreground" aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  </div>
+
+                  {/* Fila inferior: campos editables en línea (series, repeticiones, descanso, RPE) */}
+                  <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 md:grid-cols-4">
+                    <Field label="Series">
+                      {(control) => (
+                        <NumberField
+                          control={
+                            <DraftNumberInput
+                              min="1"
+                              max="20"
+                              step="1"
+                              value={ex.series}
+                              onValue={(n) => handleUpdateSeries(ex.id, n)}
+                              data-testid={`board-exercise-series-input-${ex.id}`}
+                              {...control}
+                            />
+                          }
+                        />
+                      )}
+                    </Field>
+
+                    <div className="space-y-1">
+                      <Field label="Reps">
+                        {(control) => (
+                          <Input
                             type="text"
+                            className="s-t-num"
                             value={ex.repeticiones}
                             placeholder="10 · 10-8-6 · 8/12"
                             maxLength={20}
@@ -1018,198 +1061,351 @@ export function RoutineBuilderWeeklyBoard({
                             onKeyDown={(e) => {
                               if (e.key === " " && ex.tipo_serie !== "DROPSET") e.preventDefault();
                             }}
-                            aria-invalid={ex.repeticiones.trim() !== "" && mensajeErrorReps(ex.repeticiones) ? true : undefined}
-                            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary aria-[invalid=true]:border-destructive"
+                            invalid={Boolean(errorReps)}
                             data-testid={`board-exercise-reps-input-${ex.id}`}
+                            {...control}
                           />
-                          {ex.repeticiones.trim() !== "" && mensajeErrorReps(ex.repeticiones) ? (
-                            <span role="alert" className="mt-0.5 block text-[10px] font-medium text-destructive" data-testid={`board-exercise-reps-error-${ex.id}`}>
-                              {mensajeErrorReps(ex.repeticiones)}
-                            </span>
-                          ) : pistaRangoReps(ex.repeticiones) ? (
-                            <span className="mt-0.5 block text-[10px] text-muted-foreground" data-testid={`board-exercise-reps-range-hint-${ex.id}`}>
-                              {pistaRangoReps(ex.repeticiones)}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {/* Descanso */}
-                        <div>
-                          <label className="block text-[10px] font-semibold uppercase text-muted-foreground">
-                            Descanso (s)
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="900"
-                            step="15"
-                            value={ex.descanso_segundos ?? ""}
-                            onChange={(e) => {
-                              const val = e.target.value === "" ? null : Number(e.target.value);
-                              handleUpdateDescanso(ex.id, val);
-                            }}
-                            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                            data-testid={`board-exercise-rest-input-${ex.id}`}
-                          />
-                        </div>
-
-                        {/* RPE opcional */}
-                        <div className="hidden sm:block">
-                          <label className="block text-[10px] font-semibold uppercase text-muted-foreground">
-                            RPE Obj
-                          </label>
-                          <input
-                            type="text"
-                            value={ex.rpe_objetivo ?? ""}
-                            placeholder="Ej. 8 o 7.5"
-                            onChange={(e) => handleUpdateExercise(ex.id, "rpe_objetivo", e.target.value)}
-                            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                            data-testid={`board-exercise-rpe-input-${ex.id}`}
-                          />
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {/* Botón "+ Agregar ejercicio" abajo de la lista */}
-            <button
-              type="button"
-              onClick={() => setIsCatalogDrawerOpen(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 py-3 text-xs font-bold text-muted-foreground hover:border-foreground/50 hover:text-foreground transition-colors"
-              data-testid="board-add-exercise-btn"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Agregar ejercicio al {currentDay?.nombre ?? "día"}</span>
-            </button>
-          </section>
-
-          {/* ==================== 4. PANEL LATERAL / DRAWER DE BIBLIOTECA MAESTRO ==================== */}
-          <aside
-            aria-label="Biblioteca de ejercicios del catálogo"
-            className={`col-span-1 lg:col-span-4 border-t lg:border-t-0 lg:border-l border-border/70 bg-background/50 flex flex-col p-4 sm:p-5 ${
-              isCatalogDrawerOpen ? "block" : "hidden lg:flex"
-            }`}
-            data-testid="board-catalog-panel"
-          >
-            {/* Header del catálogo */}
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Catálogo Maestro
-                </div>
-                <h4 className="text-sm font-black text-foreground">Tu Biblioteca</h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCatalogDrawerOpen(false)}
-                className="lg:hidden rounded-lg p-1 text-muted-foreground hover:bg-secondary"
-                aria-label="Cerrar biblioteca"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Búsqueda en catálogo */}
-            <div className="relative mt-3">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                type="text"
-                value={catalogSearch}
-                onChange={(e) => setCatalogSearch(e.target.value)}
-                placeholder="Buscar ejercicio…"
-                className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary"
-                data-testid="board-catalog-search-input"
-              />
-            </div>
-
-            {/* Filtro por grupo muscular */}
-            <div className="mt-2.5 flex items-center gap-1 overflow-x-auto pb-1">
-              {CATEGORIAS_MUSCULARES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 transition-colors ${
-                    selectedCategory === cat
-                      ? "bg-foreground text-background font-bold"
-                      : "border border-border/80 text-muted-foreground hover:text-foreground"
-                  }`}
-                  data-testid={`board-catalog-cat-${cat}`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Listado de ejercicios del catálogo */}
-            <div className="mt-3 flex-1 overflow-y-auto pr-1">
-              {catalogoFiltrado.length === 0 ? (
-                <div className="py-8 text-center text-xs text-muted-foreground">
-                  No se encontraron ejercicios para “{catalogSearch}”.
-                </div>
-              ) : (
-                <ul className="flex flex-col divide-y divide-border/50">
-                  {catalogoFiltrado.map((ej) => (
-                    <li
-                      key={ej.id}
-                      draggable={!soloLectura}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("application/json", JSON.stringify(ej));
-                      }}
-                      className="group flex items-center justify-between gap-2 py-2 text-xs hover:bg-secondary/30 rounded-lg px-2 transition-colors cursor-grab"
-                      data-testid={`board-catalog-item-${ej.id}`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold text-foreground">
-                          {ej.nombre}
+                        )}
+                      </Field>
+                      {errorReps ? (
+                        <span
+                          role="alert"
+                          className="s-field__error"
+                          data-testid={`board-exercise-reps-error-${ex.id}`}
+                        >
+                          <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
+                          {errorReps}
                         </span>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          {ej.musculos_principales?.[0] && (
-                            <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-                              {ej.musculos_principales[0]}
-                            </span>
-                          )}
-                          {ej.url_video && (
-                            <span className="font-mono text-[9px] text-primary">● Video</span>
-                          )}
-                        </div>
-                      </div>
+                      ) : pistaReps ? (
+                        <span
+                          className="s-field__ayuda"
+                          data-testid={`board-exercise-reps-range-hint-${ex.id}`}
+                        >
+                          {pistaReps}
+                        </span>
+                      ) : null}
+                    </div>
 
-                      {/* Botón "+" para agregar al día activo */}
-                      <button
-                        type="button"
-                        onClick={() => handleAddExerciseToCurrentDay(ej)}
-                        className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-all"
-                        title={`Agregar ${ej.nombre} a ${currentDay?.nombre ?? "este día"}`}
-                        data-testid={`board-catalog-add-${ej.id}`}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </aside>
+                    <Field label="Descanso (s)">
+                      {(control) => (
+                        <NumberField
+                          control={
+                            <DraftNumberInput
+                              min="0"
+                              max="900"
+                              step="15"
+                              value={ex.descanso_segundos}
+                              onValue={(n) => handleUpdateDescanso(ex.id, n)}
+                              data-testid={`board-exercise-rest-input-${ex.id}`}
+                              {...control}
+                            />
+                          }
+                        />
+                      )}
+                    </Field>
+
+                    {/* RPE opcional: visible también en celular, en la fila de abajo */}
+                    <Field label="RPE Obj">
+                      <Input
+                        type="text"
+                        className="s-t-num"
+                        value={ex.rpe_objetivo ?? ""}
+                        placeholder="Ej. 8 o 7.5"
+                        onChange={(e) => handleUpdateExercise(ex.id, "rpe_objetivo", e.target.value)}
+                        data-testid={`board-exercise-rpe-input-${ex.id}`}
+                      />
+                    </Field>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {/* Agregar ejercicio al final de la lista */}
+      <StudioButton
+        variant="outline"
+        size="lg"
+        block
+        onClick={() => setIsCatalogDrawerOpen(true)}
+        data-testid="board-add-exercise-btn"
+      >
+        <Plus className="s-ic s-ic-16" aria-hidden="true" />
+        Agregar ejercicio al {nombreDia}
+      </StudioButton>
+    </section>
+  );
+
+  const biblioteca = (
+    <aside
+      aria-label="Biblioteca de ejercicios del catálogo"
+      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
+        isCatalogDrawerOpen ? "flex" : "hidden lg:flex"
+      }`}
+      data-testid="board-catalog-panel"
+    >
+      {/* Encabezado del catálogo */}
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <div className="s-t-label text-subtle-foreground">Catálogo Maestro</div>
+          <h4 className="s-t-bs text-foreground">Tu Biblioteca</h4>
         </div>
+        <IconButton
+          size="sm"
+          className="lg:hidden"
+          aria-label="Cerrar biblioteca"
+          onClick={() => setIsCatalogDrawerOpen(false)}
+        >
+          <X className="s-ic s-ic-16" aria-hidden="true" />
+        </IconButton>
       </div>
 
-      {/* Modal de previsualización de video de ejercicio */}
+      {/* Búsqueda en catálogo */}
+      <SearchInput
+        value={catalogSearch}
+        onChange={(e) => setCatalogSearch(e.target.value)}
+        onClear={() => setCatalogSearch("")}
+        placeholder="Buscar por nombre, alias o código…"
+        aria-label="Buscar ejercicio en la biblioteca"
+        data-testid="board-catalog-search-input"
+      />
+
+      {/* Filtro por grupo muscular (legado + 12 macro v1.2) */}
+      <div className="s-desplaza flex items-center gap-2 pb-1">
+        {CATEGORIAS_MUSCULARES.map((cat) => (
+          <ChipButton
+            key={cat}
+            pressed={selectedCategory === cat}
+            onClick={() => setSelectedCategory(cat)}
+            className="shrink-0"
+            data-testid={`board-catalog-cat-${cat}`}
+          >
+            {cat}
+          </ChipButton>
+        ))}
+        {GRUPOS_MUSCULARES_MACRO_V12.filter(
+          (g) => !(CATEGORIAS_MUSCULARES as readonly string[]).includes(g),
+        ).map((cat) => (
+          <ChipButton
+            key={cat}
+            pressed={selectedCategory === cat}
+            onClick={() => setSelectedCategory(cat)}
+            className="shrink-0"
+            data-testid={`board-catalog-cat-${cat}`}
+          >
+            {cat}
+          </ChipButton>
+        ))}
+      </div>
+
+      {/* Filtros v1.2 del panel lateral */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="board-catalog-filtros-v12">
+        <Select
+          size="sm"
+          aria-label="Filtrar por bloque"
+          value={boardBloque}
+          onChange={(e) => {
+            setBoardBloque(e.target.value);
+            setBoardFamilia("");
+          }}
+          placeholder="Bloque (11)"
+          options={BLOQUES_CATALOGO_V12.map((b) => ({
+            value: String(b.num),
+            label: `${b.num}. ${b.nombre}`,
+          }))}
+          data-testid="board-filtro-bloque"
+        />
+        <Select
+          size="sm"
+          aria-label="Filtrar por familia"
+          value={boardFamilia}
+          onChange={(e) => setBoardFamilia(e.target.value)}
+          placeholder="Familia"
+          options={boardFamilias}
+          data-testid="board-filtro-familia"
+        />
+        <Select
+          size="sm"
+          aria-label="Filtrar por equipamiento"
+          value={boardEquipamiento}
+          onChange={(e) => setBoardEquipamiento(e.target.value)}
+          placeholder="Equipamiento (12)"
+          options={EQUIPAMIENTO_TAGS_V12}
+          data-testid="board-filtro-equipamiento"
+        />
+        <Select
+          size="sm"
+          aria-label="Filtrar por nivel"
+          value={boardNivel}
+          onChange={(e) => setBoardNivel(e.target.value)}
+          placeholder="Nivel"
+          options={NIVELES_CATALOGO_V12}
+          data-testid="board-filtro-nivel"
+        />
+        <Select
+          size="sm"
+          className="sm:col-span-2"
+          aria-label="Excluir ejercicios por molestia"
+          value={boardMolestiaExcluida}
+          onChange={(e) => setBoardMolestiaExcluida(e.target.value)}
+          placeholder="Sin exclusión por molestia"
+          options={MOLESTIAS_EXCLUSION_V12.map((m) => ({
+            value: m,
+            label: `Excluir: ${m}`,
+          }))}
+          data-testid="board-filtro-excluir-molestia"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <ChipButton
+          pressed={boardSoloUnilateral}
+          onClick={() => setBoardSoloUnilateral((v) => !v)}
+          data-testid="board-filtro-unilateral"
+        >
+          Unilateral
+        </ChipButton>
+        <ChipButton
+          pressed={boardSoloAltoRendimiento}
+          onClick={() => setBoardSoloAltoRendimiento((v) => !v)}
+          data-testid="board-filtro-alto-rendimiento"
+        >
+          Alto rendimiento
+        </ChipButton>
+      </div>
+
+      {/* Listado de ejercicios del catálogo */}
+      <div className="flex-1 overflow-y-auto">
+        {catalogoFiltrado.length === 0 ? (
+          <EmptyState
+            size="compact"
+            bordered={false}
+            title={`No se encontraron ejercicios para “${catalogSearch}”.`}
+          />
+        ) : (
+          <ul className="flex flex-col">
+            {catalogoFiltrado.map((ej) => (
+              <li
+                key={ej.id}
+                draggable={!soloLectura}
+                onDragStart={(e) => {
+                  setDraggedExerciseId("catalogo");
+                  e.dataTransfer.setData("application/json", JSON.stringify(ej));
+                }}
+                onDragEnd={() => setDraggedExerciseId(null)}
+                data-testid={`board-catalog-item-${ej.id}`}
+              >
+                <ListRow
+                  as="div"
+                  size="double"
+                  title={
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <span>{ej.nombre}</span>
+                      {esEjercicioPropio(ej) && (
+                        <Chip
+                          variant="warning"
+                          icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                          title={TEXTO_EJERCICIO_PROPIO}
+                          data-testid={`board-catalog-propio-${ej.id}`}
+                        >
+                          (!) Propio
+                        </Chip>
+                      )}
+                    </span>
+                  }
+                  detail={[ej.codigo, ej.musculos_principales?.[0]].filter(Boolean).join(" · ")}
+                  meta={
+                    ej.url_video ? (
+                      <Chip icon={<Video className="s-ic s-ic-16" aria-hidden="true" />}>Video</Chip>
+                    ) : undefined
+                  }
+                  trailing={
+                    <IconButton
+                      variant="outline"
+                      aria-label={`Agregar ${ej.nombre} a ${currentDay?.nombre ?? "este día"}`}
+                      onClick={() => handleAddExerciseToCurrentDay(ej)}
+                      data-testid={`board-catalog-add-${ej.id}`}
+                    >
+                      <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                    </IconButton>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
+  );
+
+  const cuerpo = (
+    <div className="space-y-4">
+      {diasDelPlan}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {ejerciciosDelDia}
+        {biblioteca}
+      </div>
+    </div>
+  );
+
+  /* Vista previa de video de un ejercicio y Quick Swap */
+  const vistaPrevia = (
+    <>
       {previewEjercicio && (
         <ExercisePreviewModal
           isOpen={true}
           exercise={previewEjercicio}
           onClose={() => setPreviewEjercicio(null)}
+          catalogoEjercicios={catalogoEjercicios}
           onAddExercise={(data) => {
-            const ejEncontrado = catalogoEjercicios.find((e) => e.nombre === data.nombre);
+            const ejEncontrado =
+              (data.id ? catalogoPorId.get(data.id) : undefined) ??
+              catalogoEjercicios.find((e) => e.nombre === data.nombre);
             if (ejEncontrado) handleAddExerciseToCurrentDay(ejEncontrado);
             setPreviewEjercicio(null);
           }}
         />
       )}
-    </div>
+      <QuickSwapModal
+        isOpen={swapTarget !== null}
+        onClose={() => setSwapTarget(null)}
+        alumnoNombre={alumnoNombre}
+        alumnoId={alumnoId ?? ""}
+        ejercicioActual={swapTarget?.nombre ?? ""}
+        ejercicioActualId={swapTarget?.ejercicio_id}
+        catalogoEjercicios={catalogoEjercicios}
+        onSelectEjercicio={(nuevo) => {
+          if (swapTarget) handleReplaceExerciseFromSwap(swapTarget.id, nuevo);
+        }}
+        onSwapSuccess={() => setSwapTarget(null)}
+      />
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <Card className="flex w-full flex-col" style={{ minHeight: 640 }} data-testid="routine-builder-weekly-board">
+        <header className="border-b border-border p-4 lg:p-6">{cabecera}</header>
+        <div className="p-4 lg:p-6">{cuerpo}</div>
+        {vistaPrevia}
+      </Card>
+    );
+  }
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(abierto) => !abierto && onClose?.()}>
+      <DialogContent
+        layout="sections"
+        size="work"
+        fullOnMobile
+        aria-label="Tablero semanal de rutinas"
+        data-testid="routine-builder-weekly-board"
+      >
+        <DialogHeader>{cabecera}</DialogHeader>
+        <DialogBody>{cuerpo}</DialogBody>
+        {vistaPrevia}
+      </DialogContent>
+    </Dialog>
   );
 }

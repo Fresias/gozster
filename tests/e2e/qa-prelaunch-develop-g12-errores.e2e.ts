@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { claveDia } from "@/lib/clases";
 import { FORBIDDEN_DEMO_LITERALS } from "@/test-utils/no-demo-literals";
 
 // GOZS-918 · Suite permanente E2E de resiliencia G5/G12 en Coach Studio (datos 100 % sintéticos, G4):
@@ -54,12 +55,9 @@ const plan: Fila = {
   created_at: ahora,
   updated_at: ahora,
 };
-// Clase de hoy (hora local del navegador/servidor) para verla en la vista Día.
-const inicioClase = (() => {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  return d.toISOString();
-})();
+// Clase de hoy al mediodía en la hora del gimnasio (la que usa la Agenda), para verla en la vista Día.
+// Con la hora local del proceso, entre las 00:00 y las 03:00 UTC caía en el día siguiente del gimnasio.
+const inicioClase = new Date(`${claveDia(new Date())}T12:00:00-03:00`).toISOString();
 const clase: Fila = {
   id: CLASE_ID,
   horario_id: "88888888-8888-4888-8888-888888888801",

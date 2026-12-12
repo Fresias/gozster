@@ -183,9 +183,18 @@ export interface ExercisePreviewCardProps {
 
 /** Card flotante de vista previa (long-press en la rutina del día): video + indicaciones. */
 export function ExercisePreviewCard({ exercise, onClose }: ExercisePreviewCardProps) {
+  const [slot, setSlot] = React.useState<1 | 2>(1);
+
+  React.useEffect(() => {
+    setSlot(1);
+  }, [exercise?.id]);
+
   if (!exercise) return null;
 
-  const embedUrl = exercise.url_video?.trim() ? getYouTubeEmbedUrl(exercise.url_video) : null;
+  const embedUrl1 = exercise.url_video?.trim() ? getYouTubeEmbedUrl(exercise.url_video) : null;
+  const embedUrl2 = exercise.url_video_2?.trim() ? getYouTubeEmbedUrl(exercise.url_video_2) : null;
+  const hasTwoVideos = Boolean(embedUrl1 && embedUrl2);
+  const embedUrl = slot === 2 && embedUrl2 ? embedUrl2 : (embedUrl1 ?? embedUrl2);
   const coachNotes = exercise.notas?.trim() || "";
   const libraryNotes = exercise.comentario?.trim() || "";
   const hasBoth = Boolean(coachNotes && libraryNotes && coachNotes !== libraryNotes);
@@ -205,9 +214,38 @@ export function ExercisePreviewCard({ exercise, onClose }: ExercisePreviewCardPr
       dialogTestId="exercise-preview-card"
       closeTestId="close-exercise-preview-btn"
     >
+      {hasTwoVideos && (
+        <div
+          className="flex gap-2"
+          role="group"
+          aria-label="Elegir video demostrativo"
+          data-testid="exercise-preview-video-switcher"
+        >
+          <button
+            type="button"
+            className={`a-btn flex-1 select-none touch-manipulation min-h-[44px] ${slot === 1 ? "a-prim" : "a-soft"}`}
+            aria-pressed={slot === 1}
+            onClick={() => setSlot(1)}
+            data-testid="exercise-preview-video-tab-1"
+          >
+            Video 1
+          </button>
+          <button
+            type="button"
+            className={`a-btn flex-1 select-none touch-manipulation min-h-[44px] ${slot === 2 ? "a-prim" : "a-soft"}`}
+            aria-pressed={slot === 2}
+            onClick={() => setSlot(2)}
+            data-testid="exercise-preview-video-tab-2"
+          >
+            Video 2
+          </button>
+        </div>
+      )}
+
       {embedUrl ? (
         <div className="a-vframe">
           <iframe
+            key={embedUrl}
             src={embedUrl}
             title={`Video demostrativo de ${exercise.nombre}`}
             className="absolute inset-0 h-full w-full border-0"

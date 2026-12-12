@@ -19,7 +19,10 @@ import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import type { Perfil } from "@/types/database.types";
 
-vi.mock("@/services/rutinas-service", () => ({ asignarRutinaAAlumno: vi.fn() }));
+vi.mock("@/services/rutinas-service", () => ({
+  asignarRutinaAAlumno: vi.fn(),
+  obtenerPlantillasGenericasDisponibles: vi.fn(),
+}));
 vi.mock("@/services/alumnos-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/alumnos-service")>()),
   fetchLiveDatasetFromSupabase: vi.fn(),
@@ -37,8 +40,13 @@ const mockAlumnoSinRutina: Perfil = {
   updated_at: "2026-01-01T10:00:00Z",
 };
 
+/** Base recién migrada: las 3 plantillas genéricas existen (GOZS-1381). */
+const TODAS_DISPONIBLES = PLANTILLAS_GENERICAS.map((p) => p.id);
+
 const renderModalHtml = (props: AssignRoutinePreviewModalProps) =>
-  renderToStaticMarkup(createElement(AssignRoutinePreviewModal, props));
+  renderToStaticMarkup(
+    createElement(AssignRoutinePreviewModal, { idsDisponibles: TODAS_DISPONIBLES, ...props }),
+  );
 
 describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con confirmación", () => {
   beforeEach(() => {
@@ -72,11 +80,11 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
 
       const nombres = dia1?.ejercicios.map((e) => e.nombre);
       expect(nombres).toEqual([
-        "Prensa de Piernas",
-        "Jalón al Pecho",
-        "Press de Pecho en Máquina",
-        "Remo en Máquina",
-        "Plancha",
+        "Prensa de piernas a 45°",
+        "Jalón al pecho agarre prono ancho",
+        "Press de pecho en máquina",
+        "Remo en máquina con apoyo pectoral",
+        "Plancha frontal sobre antebrazos",
       ]);
 
       // Verificar series y repeticiones de aclimatación
@@ -186,11 +194,11 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
 
       // Previsualización y ejercicios
       expect(html).toContain('data-testid="preview-rutina-generica"');
-      expect(html).toContain("Prensa de Piernas");
-      expect(html).toContain("Jalón al Pecho");
-      expect(html).toContain("Press de Pecho en Máquina");
-      expect(html).toContain("Remo en Máquina");
-      expect(html).toContain("Plancha");
+      expect(html).toContain("Prensa de piernas a 45°");
+      expect(html).toContain("Jalón al pecho agarre prono ancho");
+      expect(html).toContain("Press de pecho en máquina");
+      expect(html).toContain("Remo en máquina con apoyo pectoral");
+      expect(html).toContain("Plancha frontal sobre antebrazos");
 
       // Botones de acción del paso 1
       expect(html).toContain('data-testid="btn-continuar-confirmacion"');
@@ -235,8 +243,9 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
       expect(html).toContain('aria-modal="true"');
       expect(html).toContain('aria-labelledby="assign-routine-preview-title"');
 
-      // Botón Continuar con min-h-11 (44px)
-      expect(html).toContain("min-h-11");
+      // Studio v3 (K9, K1): ventana del sistema con tamaño por propiedad; el alto táctil lo da el botón.
+      expect(html).toContain("s-dialogo--grande");
+      expect(html).toContain("s-btn");
     });
   });
 

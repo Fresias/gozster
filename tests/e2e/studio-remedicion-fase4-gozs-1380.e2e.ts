@@ -1,0 +1,192 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { abrirStudio, cambiarDeSeccion, prepararStudio, type TemaStudio } from "./helpers/studio-v3";
+
+/**
+ * GOZS-1380 · Lo que seguía fallando en la re-medición de la fase 4 (GOZS-1291).
+ *
+ * Mide en el navegador, no en el CSS:
+ *  - contraste (≥ 3:1) del borde de los días y del hueco de la agenda, de «Mar 15» en la vista Día, de
+ *    `today-btn`, `next-week-btn` y «Más acciones» de la ficha, y del ícono de orden inactivo, de día y de noche;
+ *  - alto real (getBoundingClientRect) del hueco «+ N h» con puntero grueso a 390 y 768 px;
+ *  - `document.getAnimations()` = 0 con «reducir movimiento» en /studio (y con un menú abierto),
+ *    /studio/ranking-funcional y /studio/dashboard, sin filtrar las de `::view-transition-*`.
+ */
+
+type Rgba = [number, number, number, number];
+
+/** Contraste entre un color de primer plano y el fondo efectivo del elemento (compone alfa y opacidad). */
+async function contraste(loc: Locator, lado: "left" | "top" | "icono"): Promise<{ fg: string; bg: string; ratio: number }> {
+  return loc.evaluate((el, ladoEval) => {
+    const parse = (c: string): [number, number, number, number] => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m) return [0, 0, 0, 0];
+      const p = (m[1] ?? "").split(/[\s,/]+/).filter(Boolean).map(Number);
+      return [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p[3] ?? 1];
+    };
+    const sobre = (a: Rgba, b: Rgba): Rgba => {
+      const al = a[3] + b[3] * (1 - a[3]);
+      if (al === 0) return [0, 0, 0, 0];
+      const mix = (i: number) => ((a[i] ?? 0) * a[3] + (b[i] ?? 0) * b[3] * (1 - a[3])) / al;
+      return [mix(0), mix(1), mix(2), al];
+    };
+    // Fondo efectivo: se apilan los fondos de los ancestros hasta llegar a uno opaco.
+    const capas: Rgba[] = [];
+    for (let n: Element | null = ladoEval === "icono" ? el.parentElement : el; n; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor);
+      if (c[3] > 0) capas.push(c);
+      if (c[3] >= 1) break;
+    }
+    let bg: Rgba = [255, 255, 255, 1];
+    for (const capa of [...capas].reverse()) bg = sobre(capa, bg);
+
+    const cs = getComputedStyle(el);
+    let fg: Rgba;
+    if (ladoEval === "icono") {
+      fg = parse(cs.color);
+      let opacidad = 1;
+      for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
+        opacidad *= Number(getComputedStyle(n).opacity);
+      }
+      fg = [fg[0], fg[1], fg[2], fg[3] * opacidad];
+    } else {
+      const ancho = parseFloat(ladoEval === "left" ? cs.borderLeftWidth : cs.borderTopWidth);
+      fg = ancho > 0 ? parse(ladoEval === "left" ? cs.borderLeftColor : cs.borderTopColor) : [0, 0, 0, 0];
+    }
+    const visto = sobre(fg, bg);
+    const lum = (c: Rgba) => {
+      const ch = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * (ch[0] ?? 0) + 0.7152 * (ch[1] ?? 0) + 0.0722 * (ch[2] ?? 0);
+    };
+    const a = Math.max(lum(visto), lum(bg));
+    const b = Math.min(lum(visto), lum(bg));
+    const hex = (c: Rgba) => `#${c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+    return { fg: hex(visto), bg: hex(bg), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100 };
+  }, lado);
+}
+
+/** Lleva la semana visible hasta una que tenga un hueco «+ N h» (como en la re-medición: «Semana anterior»). */
+async function semanaConHueco(page: Page): Promise<Locator> {
+  const hueco = page.locator("button.s-agenda__hueco").first();
+  for (let i = 0; i < 4 && (await hueco.count()) === 0; i++) {
+    await page.getByTestId("prev-week-btn").click();
+  }
+  await expect(hueco).toBeVisible();
+  return hueco;
+}
+
+for (const tema of ["light", "dark"] as TemaStudio[]) {
+  test.describe(`Studio · contraste de bordes y orden (GOZS-1380, ${tema})`, () => {
+    test("agenda: días, hueco, today-btn, next-week-btn y «Mar 15» de la vista Día llegan a 3:1", async ({ page }) => {
+      await prepararStudio(page, tema);
+      await abrirStudio(page, "/studio/agenda");
+      await expect(page.getByTestId("class-agenda")).toBeVisible({ timeout: 45_000 });
+
+      const medidas: Record<string, { fg: string; bg: string; ratio: number }> = {
+        dia: await contraste(page.locator("button.s-agenda__dia").first(), "left"),
+        "today-btn": await contraste(page.getByTestId("today-btn"), "left"),
+        "next-week-btn": await contraste(page.getByTestId("next-week-btn"), "left"),
+      };
+      medidas.hueco = await contraste(await semanaConHueco(page), "top");
+
+      await page.getByTestId("view-day-btn").click();
+      const tira = page.getByTestId("days-strip");
+      await expect(tira).toBeVisible();
+      // «Mar 15»: una pestaña de la tira que no es la elegida (la elegida va rellena con el color primario).
+      medidas["dia de la tira (vista Día)"] = await contraste(
+        tira.getByRole("tab", { selected: false }).first(),
+        "top",
+      );
+
+      for (const [nombre, m] of Object.entries(medidas)) {
+        expect.soft(m.ratio, `${nombre}: ${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    test("ficha: el borde de «Más acciones» llega a 3:1", async ({ page }) => {
+      const bundle = await prepararStudio(page, tema);
+      await abrirStudio(page, `/studio?alumno=${bundle.ids.ceciliaId}`);
+      const trigger = page.getByTestId("student-header-menu-trigger");
+      await expect(trigger).toBeVisible({ timeout: 45_000 });
+      const m = await contraste(trigger, "left");
+      expect(m.ratio, `${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(3);
+    });
+
+    test("tabla: el ícono de orden inactivo llega a 3:1 en /studio y /studio/cobros", async ({ page }) => {
+      await prepararStudio(page, tema);
+      for (const ruta of ["/studio", "/studio/cobros"]) {
+        await abrirStudio(page, ruta);
+        const th = page.locator('th:not([aria-sort="ascending"]):not([aria-sort="descending"])').filter({
+          has: page.locator(".s-tabla__orden svg"),
+        });
+        await expect(th.first()).toBeVisible({ timeout: 45_000 });
+        const m = await contraste(th.first().locator(".s-tabla__orden svg").first(), "icono");
+        expect.soft(m.ratio, `${ruta}: ${m.fg} sobre ${m.bg}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  });
+}
+
+for (const ancho of [390, 768]) {
+  test.describe(`Studio · hueco táctil a ${ancho} px (GOZS-1380)`, () => {
+    test.use({ viewport: { width: ancho, height: 900 }, hasTouch: true, isMobile: true });
+
+    test("con puntero grueso el hueco «+ N h» mide 44 px de alto (getBoundingClientRect)", async ({ page }) => {
+      await prepararStudio(page, "light");
+      await abrirStudio(page, "/studio/agenda");
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+      // Trampa: la regla `.theme-studio[data-v3] .s-agenda__hueco { height: var(--s-ag-hueco) }` pisa la clase
+      // de Tailwind; se mide la caja real, no la clase.
+      const hueco = await semanaConHueco(page);
+      const alto = await hueco.evaluate((el) => el.getBoundingClientRect().height);
+      expect(alto).toBeGreaterThanOrEqual(44);
+    });
+  });
+}
+
+test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-1380)", () => {
+  test("getAnimations() = 0 en /studio (también con un menú abierto), ranking funcional y dashboard", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await prepararStudio(page, "light");
+    const vivas = () =>
+      page.evaluate(() =>
+        document.getAnimations().map((a) => {
+          const e = a.effect as KeyframeEffect | null;
+          const el = e?.target as Element | null;
+          return `${(a as CSSAnimation).animationName ?? "?"} @ ${el?.tagName.toLowerCase() ?? "?"}${e?.pseudoElement ?? ""} ${a.playState}`;
+        }),
+      );
+
+    // El residual solo aparece después de una transición de vista: se cuentan las que arranca la página y se
+    // fuerza una con un cambio de sección (barra lateral) antes de medir, para que la regresión se vea siempre.
+    await page.addInitScript(() => {
+      const proto = Document.prototype as unknown as { startViewTransition?: (...a: unknown[]) => unknown };
+      const original = proto.startViewTransition;
+      const w = window as unknown as { __vt1380: number };
+      w.__vt1380 = 0;
+      if (typeof original !== "function") return;
+      proto.startViewTransition = function (this: Document, ...args: unknown[]) {
+        w.__vt1380++;
+        return original.apply(this, args);
+      };
+    });
+    await abrirStudio(page, "/studio/rutinas");
+    await cambiarDeSeccion(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
+    expect(await page.evaluate(() => (window as unknown as { __vt1380: number }).__vt1380)).toBeGreaterThan(0);
+    // La limpieza corre cuando la transición termina; sin el arreglo el residual no se va nunca.
+    await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
+
+    await page.getByRole("button", { name: "Menú de cuenta" }).first().click();
+    await expect(page.locator(".s-menu:visible").first()).toBeVisible();
+    expect.soft(await vivas(), "/studio con el menú de cuenta abierto").toEqual([]);
+    await page.keyboard.press("Escape");
+
+    for (const ruta of ["/studio/ranking-funcional", "/studio/dashboard"]) {
+      await abrirStudio(page, ruta);
+      expect.soft(await vivas(), ruta).toEqual([]);
+    }
+  });
+});

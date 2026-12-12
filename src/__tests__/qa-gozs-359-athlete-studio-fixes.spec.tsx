@@ -19,6 +19,7 @@ vi.mock("@/store/use-athlete-store", async (importOriginal) => {
 });
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => "/studio",
 }));

@@ -13,9 +13,18 @@ import {
   ocupaCupo,
   resolverActividadesHabilitadas,
   semanaEnCurso,
+  claseSolapaRango,
+  inicioMinimoConsultaAgenda,
+  claveDia,
+  rangoDeClavesAgenda,
+  type RangoAgenda,
+  rangoClasesAlumno,
+  COLUMNAS_CLASES_ALUMNO,
   validarAnotacionCoach,
   type ResumenClasesAlumno,
 } from "@/lib/clases";
+import { registerScopedStore } from "@/lib/session-store-registry";
+import { getStorageUser } from "@/lib/user-storage";
 import { safeStorage, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -32,8 +41,206 @@ import type {
   SensacionClase,
 } from "@/types/database.types";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * GOZS-1254: ventana de frescura de `cargarClasesAlumno`. Dentro de ella, volver a Inicio o pasar
+ * por Progreso / Historial / Clases no repite las lecturas (clases, reservas, contrataciones,
+ * alumno_actividades, resumen_clases_alumno). Realtime y «Reintentar» fuerzan la recarga.
+ */
+export const CLASES_FRESCURA_MS = 60_000;
+
+// En memoria (no se persiste): una recarga de la página siempre revalida una vez.
+let cargaClasesEnCurso: Promise<void> | null = null;
+let ultimaCargaClases: { userId: string; ms: number; actualizadoAt: string } | null = null;
+
+/**
+ * Agenda del coach: caché multi-rango LRU (últimas 6 semanas/meses con TTL 30 s), invalidada por
+ * Realtime y mutaciones. Las lecturas en curso se comparten por clave de rango (incluyendo prefetch
+ * oportunista de la semana siguiente). `clases_fijas` se cachea aparte con TTL largo (10 min) y se
+ * invalida solo ante mutaciones de fijas o reinicio de sesión.
+ */
+export const AGENDA_FRESCURA_MS = 30_000;
+export const AGENDA_LRU_MAX = 6;
+export const CLASES_FIJAS_TTL_MS = 10 * 60_000;
+
+interface EntradaCacheAgenda {
+  clave: string;
+  rango: RangoAgenda;
+  userId: string;
+  ms: number;
+  actualizadoAt: string;
+  clases: Clase[];
+  profesoresPorClase: Record<string, ProfesorClaseInfo[]>;
+  agendaReservas: ReservaAgenda[];
+  sinCupo: string[];
+  feedbacksPorReserva: Record<string, SensacionClase>;
+}
+
+/** GOZS-1407: respuesta de `obtener_agenda_rango` (un viaje por rango). */
+interface AgendaRangoRpc {
+  clases: Clase[];
+  reservas: Array<Reserva & { perfiles: { nombre_completo: string } | null }>;
+  profesores: Array<{ clase_id: string; profesor_id: string; nombre_completo: string | null }>;
+  feedbacks: Array<{ reserva_id: string; sensacion: SensacionClase }>;
+}
+
+const cacheAgendaLru = new Map<string, EntradaCacheAgenda>();
+const cargasAgendaEnCurso = new Map<string, Promise<void>>();
+let ultimaCargaAgenda: { clave: string; userId: string; ms: number; actualizadoAt: string } | null = null;
+let ultimoActualizadoAtAgenda: string | null = null;
+
+let cacheClasesFijas: { userId: string; ms: number; datos: ClaseFijaItem[] } | null = null;
+let cargaClasesFijasEnCurso: { userId: string; promesa: Promise<ClaseFijaItem[] | null> } | null = null;
+
+let cargaClasesHoyEnCurso: Promise<void> | null = null;
+let ultimaCargaClasesHoy: { userId: string; clave: string; ms: number } | null = null;
+
+const claveRangoAgenda = (rango: RangoAgenda | null | undefined) =>
+  rango ? `${rango.desde}|${rango.hasta}` : "todo";
+
+function guardarEnCacheAgendaLru(entrada: EntradaCacheAgenda): void {
+  if (cacheAgendaLru.has(entrada.clave)) {
+    cacheAgendaLru.delete(entrada.clave);
+  } else if (cacheAgendaLru.size >= AGENDA_LRU_MAX) {
+    const masAntigua = cacheAgendaLru.keys().next().value;
+    if (masAntigua !== undefined) cacheAgendaLru.delete(masAntigua);
+  }
+  cacheAgendaLru.set(entrada.clave, entrada);
+}
+
+function leerDeCacheAgendaLru(clave: string, userId: string, ahoraMs: number): EntradaCacheAgenda | null {
+  const entrada = cacheAgendaLru.get(clave);
+  if (!entrada) return null;
+  if (entrada.userId !== userId || ahoraMs - entrada.ms >= AGENDA_FRESCURA_MS || ahoraMs < entrada.ms) {
+    cacheAgendaLru.delete(clave);
+    return null;
+  }
+  // Touch LRU: mover al final como más recientemente usado.
+  cacheAgendaLru.delete(clave);
+  cacheAgendaLru.set(clave, entrada);
+  return entrada;
+}
+
+function invalidarCacheAgenda(soloClave?: string): void {
+  if (soloClave) {
+    cacheAgendaLru.delete(soloClave);
+    if (ultimaCargaAgenda?.clave === soloClave) ultimaCargaAgenda = null;
+  } else {
+    cacheAgendaLru.clear();
+    ultimaCargaAgenda = null;
+    ultimoActualizadoAtAgenda = null;
+  }
+  ultimaCargaClasesHoy = null;
+}
+
+function invalidarCacheClasesFijas(): void {
+  cacheClasesFijas = null;
+  cargaClasesFijasEnCurso = null;
+}
+
+/** Limpia las cachés en memoria del store de clases (logout / cambio de usuario / tests). */
+export function resetCachesClasesStore(): void {
+  cancelarRevalidacionAgenda();
+  cacheAgendaLru.clear();
+  cargasAgendaEnCurso.clear();
+  ultimaCargaAgenda = null;
+  ultimoActualizadoAtAgenda = null;
+  cacheClasesFijas = null;
+  cargaClasesFijasEnCurso = null;
+  cargaClasesEnCurso = null;
+  ultimaCargaClases = null;
+  cargaClasesHoyEnCurso = null;
+  ultimaCargaClasesHoy = null;
+}
+
+function buscarEntradaFrescaQueCubra(rango: RangoAgenda, userId: string, ahoraMs: number): EntradaCacheAgenda | null {
+  const desdeMs = Date.parse(rango.desde);
+  const hastaMs = Date.parse(rango.hasta);
+  for (const entrada of cacheAgendaLru.values()) {
+    if (entrada.userId !== userId) continue;
+    if (ahoraMs - entrada.ms >= AGENDA_FRESCURA_MS || ahoraMs < entrada.ms) continue;
+    if (Date.parse(entrada.rango.desde) <= desdeMs && Date.parse(entrada.rango.hasta) >= hastaMs) {
+      return entrada;
+    }
+  }
+  return null;
+}
+
+async function obtenerClasesFijasCacheadas(
+  userId: string,
+  forzar: boolean,
+): Promise<ClaseFijaItem[] | null> {
+  const ahora = Date.now();
+  if (
+    !forzar &&
+    cacheClasesFijas &&
+    cacheClasesFijas.userId === userId &&
+    ahora >= cacheClasesFijas.ms &&
+    ahora - cacheClasesFijas.ms < CLASES_FIJAS_TTL_MS
+  ) {
+    return cacheClasesFijas.datos;
+  }
+  if (!forzar && cargaClasesFijasEnCurso && cargaClasesFijasEnCurso.userId === userId) {
+    return cargaClasesFijasEnCurso.promesa;
+  }
+
+  const promesa = (async (): Promise<ClaseFijaItem[] | null> => {
+    const fijasJoinRes = await supabase
+      .from("clases_fijas")
+      .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)");
+    let fijasData = fijasJoinRes.data as any[] | null;
+    if (fijasJoinRes.error) {
+      const fallbackFijas = await supabase.from("clases_fijas").select("*");
+      if (fallbackFijas.error) return null;
+      fijasData = Array.isArray(fallbackFijas.data) ? fallbackFijas.data : [];
+    }
+    const clasesFijasReales: ClaseFijaItem[] = (fijasData ?? []).map((f) => {
+      const horario = Array.isArray(f.clases_horario) ? f.clases_horario[0] : f.clases_horario;
+      return {
+        id: f.id,
+        alumno_id: f.alumno_id,
+        horario_id: f.horario_id,
+        actividad: horario?.actividad,
+        dia_semana: horario?.dia_semana,
+        hora_inicio: horario?.hora_inicio,
+        created_at: f.created_at,
+      };
+    });
+    cacheClasesFijas = { userId, ms: Date.now(), datos: clasesFijasReales };
+    return clasesFijasReales;
+  })();
+
+  const registro = { userId, promesa };
+  cargaClasesFijasEnCurso = registro;
+  void promesa.finally(() => {
+    if (cargaClasesFijasEnCurso === registro) cargaClasesFijasEnCurso = null;
+  });
+  return promesa;
+}
+
+/**
+ * Realtime solo corre con la Agenda a la vista. Si al volver se reutiliza la lectura, lo que haya
+ * cambiado mientras tanto desde otro dispositivo se trae al vencer la ventana: una sola vez (no es
+ * un sondeo) y solo si la Agenda sigue abierta, en ese rango y sin una lectura más nueva.
+ */
+let agendaALaVista = 0;
+let revalidacionAgenda: ReturnType<typeof setTimeout> | null = null;
+function cancelarRevalidacionAgenda() {
+  if (revalidacionAgenda) clearTimeout(revalidacionAgenda);
+  revalidacionAgenda = null;
+}
+function programarRevalidacionAgenda(faltaMs: number, revalidar: () => void) {
+  cancelarRevalidacionAgenda();
+  if (agendaALaVista === 0) return;
+  const lectura = ultimaCargaAgenda;
+  revalidacionAgenda = setTimeout(() => {
+    revalidacionAgenda = null;
+    if (agendaALaVista > 0 && ultimaCargaAgenda === lectura) revalidar();
+  }, Math.max(0, faltaMs));
+}
 
 export const MSG_ERROR_CLASES = "No pudimos cargar las clases. Intentá de nuevo.";
 
@@ -76,14 +283,7 @@ function extraerMensajeRpcError(
 }
 
 async function getAuthenticatedUserId(): Promise<string | null> {
-  if (typeof supabase?.auth?.getUser !== "function") return null;
-  try {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data?.user?.id) return null;
-    return data.user.id;
-  } catch {
-    return null;
-  }
+  return (await obtenerIdentidadAlumno(supabase)).userId;
 }
 
 function calcularSinCupo(clases: Clase[], reservas: ReservaAgenda[]): string[] {
@@ -184,6 +384,8 @@ interface ClasesState {
   setVista: (v: VistaAgenda) => void;
 
   semanaInicio: string | null;
+  /** Último rango visible pedido por la Agenda (GOZS-1256); lo reusan las recargas por Realtime. */
+  rangoAgenda: RangoAgenda | null;
   clases: Clase[];
   profesoresPorClase: Record<string, ProfesorClaseInfo[]>;
   misReservas: Reserva[];
@@ -206,14 +408,19 @@ interface ClasesState {
   setTestAhora: (fechaIso: string | null) => void;
 
   cargando: boolean;
+  /** Efímero (no se persiste): estado de la lectura liviana de «Clases de hoy» en /studio Inicio. */
+  clasesHoyCargadas: boolean;
+  cargandoClasesHoy: boolean;
   accionEnCurso: string | null;
   error: string | null;
   /** Efímero (no se persiste): falló la carga online de clases; habilita «Reintentar» (G12). */
   errorCargaClases: boolean;
   aviso: string | null;
 
-  cargarClasesAlumno: () => Promise<void>;
+  cargarClasesAlumno: (opciones?: { forzar?: boolean }) => Promise<void>;
   cargarResumenClases: () => Promise<void>;
+  /** Lectura liviana de las clases de hoy para Inicio (evita falso vacío inicial sin cargar toda la semana). */
+  cargarClasesHoyStudio: (fechaReferencia?: Date | string) => Promise<void>;
   responderFeedbackClase: (
     reservaId: string,
     sensacion: SensacionClase,
@@ -222,7 +429,14 @@ interface ClasesState {
   subscribeToRealtime: (alumnoId?: string) => () => void;
   reservar: (claseId: string) => Promise<void>;
   cancelarReserva: (reservaId: string) => Promise<void>;
-  cargarAgenda: () => Promise<void>;
+  /**
+   * Lee la agenda del rango. Con rango explícito reutiliza la caché multi-rango LRU
+   * (`AGENDA_FRESCURA_MS`, últimas `AGENDA_LRU_MAX` semanas/meses); sin rango (Realtime) o con
+   * `forzar` lee siempre. Con `prefetch: true` calienta la caché LRU sin mutar la grilla visible.
+   */
+  cargarAgenda: (rango?: RangoAgenda, opciones?: { forzar?: boolean; prefetch?: boolean }) => Promise<void>;
+  /** Prefetch oportunista de un rango adyacente directo a la caché LRU sin alterar la vista actual. */
+  prefetchAgendaRango: (rango: RangoAgenda) => Promise<void>;
   marcarAusente: (reservaId: string) => Promise<void>;
   cancelarClase: (claseId: string, motivo: string, pushearInicio?: boolean) => Promise<boolean>;
   eliminarClase: (claseId: string) => Promise<boolean>;
@@ -279,6 +493,7 @@ export const useClasesStore = create<ClasesState>()(
       setVista: (vista) => set({ vista }),
 
       semanaInicio: null,
+      rangoAgenda: null,
       clases: [],
       profesoresPorClase: {},
       misReservas: [],
@@ -325,107 +540,135 @@ export const useClasesStore = create<ClasesState>()(
       },
 
       cargando: false,
+      clasesHoyCargadas: false,
+      cargandoClasesHoy: false,
       accionEnCurso: null,
       error: null,
       errorCargaClases: false,
       aviso: null,
 
-      cargarClasesAlumno: async () => {
-        const { inicio } = semanaEnCurso();
-        const isOnline = useOfflineQueueStore.getState().isOnline;
+      cargarClasesAlumno: (opciones?: { forzar?: boolean }) => {
+        // Una lectura idéntica ya en curso se comparte en vez de repetirse en paralelo.
+        if (cargaClasesEnCurso) return cargaClasesEnCurso;
+        const carga = (async () => {
+          const ahora = get().testAhora ? new Date(get().testAhora!) : new Date();
+          const { inicio } = semanaEnCurso();
+          const isOnline = useOfflineQueueStore.getState().isOnline;
 
-        if (isOnline && typeof supabase?.from === "function") {
-          const userId = await getAuthenticatedUserId();
-          if (userId) {
-            try {
-              const [clasesRes, reservasRes, contratacionesRes, actividadesRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
-                supabase.from("reservas").select("*").eq("alumno_id", userId),
-                supabase
-                  .from("contrataciones")
-                  .select("*")
-                  .eq("alumno_id", userId)
-                  .order("created_at", { ascending: false }),
-                supabase.from("alumno_actividades").select("*").eq("alumno_id", userId),
-              ]);
-
+          if (isOnline && typeof supabase?.from === "function") {
+            const userId = await getAuthenticatedUserId();
+            if (userId) {
+              // Datos frescos del mismo alumno (y el store no fue reseteado desde entonces): no se relee.
               if (
-                !clasesRes.error &&
-                !reservasRes.error &&
-                Array.isArray(clasesRes.data) &&
-                Array.isArray(reservasRes.data)
+                opciones?.forzar !== true &&
+                ultimaCargaClases &&
+                ultimaCargaClases.userId === userId &&
+                ultimaCargaClases.actualizadoAt === get().actualizadoAt &&
+                Date.now() - ultimaCargaClases.ms < CLASES_FRESCURA_MS
               ) {
-                const clasesReales = clasesRes.data as Clase[];
-                const reservasReales = reservasRes.data as Reserva[];
-                const contratacionesReales =
-                  !contratacionesRes?.error && Array.isArray(contratacionesRes?.data)
-                    ? (contratacionesRes.data as Contratacion[])
-                    : [];
-                const actividadesReales =
-                  !actividadesRes?.error && Array.isArray(actividadesRes?.data)
-                    ? (actividadesRes.data as AlumnoActividad[])
-                    : [];
+                return;
+              }
+              const { desde, hasta } = rangoClasesAlumno(ahora);
+              try {
+                // Disparar rpc/resumen_clases_alumno en paralelo con la tanda de 4 tablas
+                // (no depende de ellas; antes esperaba en cascada serial después de planes_membresia).
+                const resumenPromise: Promise<ResumenClasesAlumno | null> =
+                  typeof supabase?.rpc === "function"
+                    ? obtenerResumenClasesAlumno(null, supabase).catch(() => null)
+                    : Promise.resolve(null);
 
-                const planIds = Array.from(
-                  new Set(
-                    contratacionesReales
-                      .map((c) => c.plan_membresia_id)
-                      .filter((id): id is string => Boolean(id)),
-                  ),
-                );
-                const planesPorId: Record<string, PlanMembresia> = {};
-                if (planIds.length > 0) {
-                  try {
-                    const planesQuery = supabase.from("planes_membresia").select("*");
-                    const planesRes =
-                      typeof (planesQuery as any).in === "function"
-                        ? await (planesQuery as any).in("id", planIds)
-                        : await planesQuery.eq("id", planIds[0]!).maybeSingle();
-                    if (!planesRes?.error && planesRes?.data) {
-                      const rows = Array.isArray(planesRes.data)
-                        ? (planesRes.data as PlanMembresia[])
-                        : [planesRes.data as PlanMembresia];
-                      for (const p of rows) planesPorId[p.id] = p;
+                const [clasesRes, reservasRes, contratacionesRes, actividadesRes] = await Promise.all([
+                  supabase
+                    .from("clases")
+                    .select(COLUMNAS_CLASES_ALUMNO)
+                    .gte("inicio", desde.toISOString())
+                    .lt("inicio", hasta.toISOString())
+                    .order("inicio", { ascending: true }),
+                  supabase.from("reservas").select("*").eq("alumno_id", userId),
+                  supabase
+                    .from("contrataciones")
+                    .select("*")
+                    .eq("alumno_id", userId)
+                    .order("created_at", { ascending: false }),
+                  supabase.from("alumno_actividades").select("*").eq("alumno_id", userId),
+                ]);
+
+                if (
+                  !clasesRes.error &&
+                  !reservasRes.error &&
+                  Array.isArray(clasesRes.data) &&
+                  Array.isArray(reservasRes.data)
+                ) {
+                  const clasesReales = clasesRes.data as Clase[];
+                  const reservasReales = reservasRes.data as Reserva[];
+                  const contratacionesReales =
+                    !contratacionesRes?.error && Array.isArray(contratacionesRes?.data)
+                      ? (contratacionesRes.data as Contratacion[])
+                      : [];
+                  const actividadesReales =
+                    !actividadesRes?.error && Array.isArray(actividadesRes?.data)
+                      ? (actividadesRes.data as AlumnoActividad[])
+                      : [];
+
+                  const planIds = Array.from(
+                    new Set(
+                      contratacionesReales
+                        .map((c) => c.plan_membresia_id)
+                        .filter((id): id is string => Boolean(id)),
+                    ),
+                  );
+                  const planesPorId: Record<string, PlanMembresia> = {};
+                  if (planIds.length > 0) {
+                    try {
+                      const planesQuery = supabase.from("planes_membresia").select("*");
+                      const planesRes =
+                        typeof (planesQuery as any).in === "function"
+                          ? await (planesQuery as any).in("id", planIds)
+                          : await planesQuery.eq("id", planIds[0]!).maybeSingle();
+                      if (!planesRes?.error && planesRes?.data) {
+                        const rows = Array.isArray(planesRes.data)
+                          ? (planesRes.data as PlanMembresia[])
+                          : [planesRes.data as PlanMembresia];
+                        for (const p of rows) planesPorId[p.id] = p;
+                      }
+                    } catch {
+                      // Tolerar fallo parcial de lectura de planes
                     }
-                  } catch {
-                    // Tolerar fallo parcial de lectura de planes
                   }
-                }
 
-                const contratacionReal =
-                  contratacionesReales.find(
-                    (c) =>
-                      c.plan_membresia_id !== null &&
-                      c.estado !== "VENCIDA" &&
-                      c.estado !== "EN_PAUSA",
-                  ) ??
-                  contratacionesReales[0] ??
-                  null;
-                const planReal =
-                  (contratacionReal?.plan_membresia_id &&
-                    planesPorId[contratacionReal.plan_membresia_id]) ||
-                  null;
+                  const contratacionReal =
+                    contratacionesReales.find(
+                      (c) =>
+                        c.plan_membresia_id !== null &&
+                        c.estado !== "VENCIDA" &&
+                        c.estado !== "EN_PAUSA",
+                    ) ??
+                    contratacionesReales[0] ??
+                    null;
+                  const planReal =
+                    (contratacionReal?.plan_membresia_id &&
+                      planesPorId[contratacionReal.plan_membresia_id]) ||
+                    null;
 
-                const actividadesHabilitadas = resolverActividadesHabilitadas({
-                  contrataciones: contratacionesReales,
-                  planesPorId,
-                  actividadesAlumno: actividadesReales,
-                  membresia: contratacionReal,
-                  plan: planReal,
-                });
+                  const actividadesHabilitadas = resolverActividadesHabilitadas({
+                    contrataciones: contratacionesReales,
+                    planesPorId,
+                    actividadesAlumno: actividadesReales,
+                    membresia: contratacionReal,
+                    plan: planReal,
+                  });
 
-                const agendaReservasReales: ReservaAgenda[] = reservasReales.map((r) => ({
-                  ...r,
-                  alumno_nombre: "Vos",
-                }));
+                  const agendaReservasReales: ReservaAgenda[] = reservasReales.map((r) => ({
+                    ...r,
+                    alumno_nombre: "Vos",
+                  }));
 
-                let resumenClases = get().resumenClases;
-                const feedbacksMerged: Record<string, SensacionClase> = {
-                  ...get().feedbacksPorReserva,
-                };
-                if (typeof supabase?.rpc === "function") {
-                  try {
-                    const resumen = await obtenerResumenClasesAlumno(null, supabase);
+                  let resumenClases = get().resumenClases;
+                  const feedbacksMerged: Record<string, SensacionClase> = {
+                    ...get().feedbacksPorReserva,
+                  };
+                  const resumen = await resumenPromise;
+                  if (resumen) {
                     for (const item of resumen.asistencias) {
                       if (item.sensacion !== null) {
                         feedbacksMerged[item.reserva_id] = item.sensacion;
@@ -447,60 +690,65 @@ export const useClasesStore = create<ClasesState>()(
                         sensacion: feedbacksMerged[item.reserva_id] ?? item.sensacion,
                       })),
                     };
-                  } catch {
-                    // Tolerar ausencia o error transitorio de RPC sin bloquear la vista
                   }
-                }
 
-                set({
-                  semanaInicio: inicio.toISOString(),
-                  clases: clasesReales,
-                  misReservas: reservasReales,
-                  agendaReservas: agendaReservasReales,
-                  membresia: contratacionReal,
-                  plan: planReal,
-                  contratacionesAlumno: contratacionesReales,
-                  actividadesAlumno: actividadesReales,
-                  actividadesHabilitadas,
-                  sinCupo: [],
-                  resumenClases,
-                  feedbacksPorReserva: feedbacksMerged,
-                  actualizadoAt: new Date().toISOString(),
-                  cargando: false,
-                  error: null,
-                  errorCargaClases: false,
-                });
-                return;
+                  const actualizadoAt = new Date().toISOString();
+                  set({
+                    semanaInicio: inicio.toISOString(),
+                    clases: clasesReales,
+                    misReservas: reservasReales,
+                    agendaReservas: agendaReservasReales,
+                    membresia: contratacionReal,
+                    plan: planReal,
+                    contratacionesAlumno: contratacionesReales,
+                    actividadesAlumno: actividadesReales,
+                    actividadesHabilitadas,
+                    sinCupo: [],
+                    resumenClases,
+                    feedbacksPorReserva: feedbacksMerged,
+                    actualizadoAt,
+                    cargando: false,
+                    error: null,
+                    errorCargaClases: false,
+                  });
+                  ultimaCargaClases = { userId, ms: Date.now(), actualizadoAt };
+                  return;
+                }
+              } catch {
+                // Se trata igual que un error de PostgREST (abajo).
               }
-            } catch {
-              // Se trata igual que un error de PostgREST (abajo).
+              // Online y autenticado pero la lectura falló: se conserva la caché local,
+              // no se marca como carga exitosa y se avisa con opción de reintentar.
+              set({ cargando: false, error: MSG_ERROR_CLASES, errorCargaClases: true });
+              return;
             }
-            // Online y autenticado pero la lectura falló: se conserva la caché local,
-            // no se marca como carga exitosa y se avisa con opción de reintentar.
-            set({ cargando: false, error: MSG_ERROR_CLASES, errorCargaClases: true });
+          }
+
+          // Caché offline-first de sesión real: no pisar reservas reales con dataset demo
+          const tieneCacheReal =
+            get().misReservas.some((r) => UUID_RE.test(r.id)) ||
+            get().clases.some((c) => UUID_RE.test(c.id));
+          if (tieneCacheReal) {
+            set({ cargando: false });
             return;
           }
-        }
 
-        // Caché offline-first de sesión real: no pisar reservas reales con dataset demo
-        const tieneCacheReal =
-          get().misReservas.some((r) => UUID_RE.test(r.id)) ||
-          get().clases.some((c) => UUID_RE.test(c.id));
-        if (tieneCacheReal) {
-          set({ cargando: false });
-          return;
-        }
-
-        const clases = get().clases;
-        const agendaReservas = get().agendaReservas;
-        set({
-          semanaInicio: inicio.toISOString(),
-          clases,
-          agendaReservas,
-          sinCupo: calcularSinCupo(clases, agendaReservas),
-          actualizadoAt: new Date().toISOString(),
-          cargando: false,
+          const clases = get().clases;
+          const agendaReservas = get().agendaReservas;
+          set({
+            semanaInicio: inicio.toISOString(),
+            clases,
+            agendaReservas,
+            sinCupo: calcularSinCupo(clases, agendaReservas),
+            actualizadoAt: new Date().toISOString(),
+            cargando: false,
+          });
+        })();
+        cargaClasesEnCurso = carga;
+        void carga.finally(() => {
+          if (cargaClasesEnCurso === carga) cargaClasesEnCurso = null;
         });
+        return carga;
       },
 
       subscribeToRealtime: (alumnoId?: string) => {
@@ -515,6 +763,7 @@ export const useClasesStore = create<ClasesState>()(
               const eventType = payload?.eventType as string | undefined;
               const newRow = payload?.new as Reserva | undefined;
               const oldRow = payload?.old as Partial<Reserva> | undefined;
+              if (!alumnoId) invalidarCacheAgenda();
 
               if (eventType === "DELETE" && oldRow?.id) {
                 set((state) => ({
@@ -553,7 +802,7 @@ export const useClasesStore = create<ClasesState>()(
 
               if (!get().clases.some((c) => c.id === newRow.clase_id)) {
                 if (alumnoId) {
-                  void get().cargarClasesAlumno();
+                  void get().cargarClasesAlumno({ forzar: true });
                 } else {
                   void get().cargarAgenda();
                 }
@@ -567,6 +816,7 @@ export const useClasesStore = create<ClasesState>()(
               const eventType = payload?.eventType as string | undefined;
               const newRow = payload?.new as Clase | undefined;
               const oldRow = payload?.old as Partial<Clase> | undefined;
+              if (!alumnoId) invalidarCacheAgenda();
 
               if (eventType === "DELETE" && oldRow?.id) {
                 set((state) => ({
@@ -592,6 +842,7 @@ export const useClasesStore = create<ClasesState>()(
               const eventType = payload?.eventType as string | undefined;
               const newRow = payload?.new as Partial<FeedbackClase> | undefined;
               const oldRow = payload?.old as Partial<FeedbackClase> | undefined;
+              if (!alumnoId) invalidarCacheAgenda();
               if (eventType === "DELETE" && oldRow?.reserva_id) {
                 set((state) => {
                   const next = { ...state.feedbacksPorReserva };
@@ -611,12 +862,139 @@ export const useClasesStore = create<ClasesState>()(
             },
           )
           .subscribe();
+        if (!alumnoId) agendaALaVista += 1;
 
         return () => {
+          if (!alumnoId) {
+            agendaALaVista = Math.max(0, agendaALaVista - 1);
+            if (agendaALaVista === 0) cancelarRevalidacionAgenda();
+          }
           if (typeof supabase?.removeChannel === "function") {
             void supabase.removeChannel(channel);
           }
         };
+      },
+
+      cargarClasesHoyStudio: (fechaReferencia?: Date | string) => {
+        if (cargaClasesHoyEnCurso) return cargaClasesHoyEnCurso;
+        const carga = (async () => {
+          const base = fechaReferencia
+            ? new Date(fechaReferencia)
+            : get().testAhora
+              ? new Date(get().testAhora!)
+              : new Date();
+          const hoyClave = claveDia(base);
+          const rangoHoy = rangoDeClavesAgenda(hoyClave, hoyClave);
+          const isOnline = useOfflineQueueStore.getState().isOnline;
+          if (!isOnline || typeof supabase?.from !== "function") {
+            set({ cargandoClasesHoy: false, clasesHoyCargadas: true });
+            return;
+          }
+
+          const userId = await getAuthenticatedUserId();
+          if (!userId) {
+            set({ cargandoClasesHoy: false, clasesHoyCargadas: true });
+            return;
+          }
+
+          const ahoraMs = Date.now();
+          // Si Agenda ya leyó recientemente un rango que cubre hoy (o ya leímos hoy), no repetimos red.
+          const entradaAgenda = buscarEntradaFrescaQueCubra(rangoHoy, userId, ahoraMs);
+          if (
+            entradaAgenda ||
+            (ultimaCargaClasesHoy &&
+              ultimaCargaClasesHoy.userId === userId &&
+              ultimaCargaClasesHoy.clave === hoyClave &&
+              ahoraMs >= ultimaCargaClasesHoy.ms &&
+              ahoraMs - ultimaCargaClasesHoy.ms < AGENDA_FRESCURA_MS)
+          ) {
+            if (entradaAgenda) {
+              set((state) => {
+                const existentesHoy = state.clases.some((c) => claveDia(c.inicio) === hoyClave);
+                if (existentesHoy || state.clasesHoyCargadas) {
+                  return { cargandoClasesHoy: false, clasesHoyCargadas: true };
+                }
+                const clasesHoyEntrada = entradaAgenda.clases.filter((c) => claveDia(c.inicio) === hoyClave);
+                const idsHoy = new Set(clasesHoyEntrada.map((c) => c.id));
+                const reservasHoyEntrada = entradaAgenda.agendaReservas.filter((r) => idsHoy.has(r.clase_id));
+                return {
+                  clases: mergeClasesOrdenadas(state.clases, clasesHoyEntrada),
+                  agendaReservas: [
+                    ...state.agendaReservas.filter((r) => !idsHoy.has(r.clase_id)),
+                    ...reservasHoyEntrada,
+                  ],
+                  cargandoClasesHoy: false,
+                  clasesHoyCargadas: true,
+                };
+              });
+            } else {
+              set({ cargandoClasesHoy: false, clasesHoyCargadas: true });
+            }
+            return;
+          }
+
+          set({ cargandoClasesHoy: true });
+          try {
+            const minInicio = inicioMinimoConsultaAgenda(rangoHoy);
+            const res = await supabase
+              .from("clases")
+              .select("*, reservas(id, clase_id, alumno_id, estado, created_at, updated_at)")
+              .gte("inicio", minInicio)
+              .lt("inicio", rangoHoy.hasta)
+              .neq("estado", "CANCELADA")
+              .order("inicio", { ascending: true });
+
+            if (!res.error && Array.isArray(res.data)) {
+              const filas = res.data as Array<Clase & { reservas?: Array<Reserva> | null }>;
+              const clasesHoy: Clase[] = [];
+              const reservasHoy: ReservaAgenda[] = [];
+              for (const fila of filas) {
+                const { reservas: reservasAnidadas, ...clase } = fila;
+                if (!claseSolapaRango(clase, rangoHoy) || claveDia(clase.inicio) !== hoyClave) continue;
+                clasesHoy.push(clase as Clase);
+                for (const r of reservasAnidadas ?? []) {
+                  if (r.estado === "CANCELADO") continue;
+                  reservasHoy.push({
+                    id: r.id,
+                    clase_id: r.clase_id,
+                    alumno_id: r.alumno_id,
+                    estado: r.estado,
+                    created_at: r.created_at,
+                    updated_at: r.updated_at,
+                    alumno_nombre: resolverNombreAlumno(r.alumno_id),
+                  });
+                }
+              }
+
+              set((state) => {
+                const idsOtrosDias = state.clases.filter((c) => claveDia(c.inicio) !== hoyClave);
+                const idsClasesHoyPrevias = new Set(
+                  state.clases.filter((c) => claveDia(c.inicio) === hoyClave).map((c) => c.id),
+                );
+                const idsClasesHoyNuevas = new Set(clasesHoy.map((c) => c.id));
+                const reservasFiltradas = state.agendaReservas.filter(
+                  (r) => !idsClasesHoyPrevias.has(r.clase_id) && !idsClasesHoyNuevas.has(r.clase_id),
+                );
+                return {
+                  clases: mergeClasesOrdenadas(idsOtrosDias, clasesHoy),
+                  agendaReservas: [...reservasFiltradas, ...reservasHoy],
+                  cargandoClasesHoy: false,
+                  clasesHoyCargadas: true,
+                };
+              });
+              ultimaCargaClasesHoy = { userId, clave: hoyClave, ms: Date.now() };
+              return;
+            }
+          } catch {
+            // Silencioso: no inventar clases en modo real
+          }
+          set({ cargandoClasesHoy: false, clasesHoyCargadas: true });
+        })();
+        cargaClasesHoyEnCurso = carga;
+        void carga.finally(() => {
+          if (cargaClasesHoyEnCurso === carga) cargaClasesHoyEnCurso = null;
+        });
+        return carga;
       },
 
       cargarResumenClases: async () => {
@@ -771,6 +1149,7 @@ export const useClasesStore = create<ClasesState>()(
           }
         }
 
+        invalidarCacheAgenda();
         set({
           clases: get().clases.map((c) => (c.id === claseId ? claseActualizada : c)),
           aviso: notaLimpia ? "Nota guardada" : "Nota eliminada",
@@ -822,6 +1201,7 @@ export const useClasesStore = create<ClasesState>()(
               ...get().misReservas.filter((r) => r.id !== reservaId),
               nuevaReserva,
             ];
+            invalidarCacheAgenda();
             set({
               agendaReservas: nuevaAgenda,
               misReservas: nuevasMis,
@@ -962,6 +1342,7 @@ export const useClasesStore = create<ClasesState>()(
             }
             const updated = (data as Reserva | null) ?? null;
             const claseId = updated?.clase_id ?? get().misReservas.find((r) => r.id === reservaId)?.clase_id;
+            invalidarCacheAgenda();
             set({
               agendaReservas: get().agendaReservas.map((r) =>
                 r.id === reservaId ? { ...r, ...(updated ?? {}), estado: "CANCELADO" as const } : r,
@@ -1013,154 +1394,343 @@ export const useClasesStore = create<ClasesState>()(
         });
       },
 
-      cargarAgenda: async () => {
-        const { inicio } = semanaEnCurso();
-        const isOnline = useOfflineQueueStore.getState().isOnline;
+      prefetchAgendaRango: (rango: RangoAgenda) => {
+        return get().cargarAgenda(rango, { prefetch: true });
+      },
 
-        if (isOnline && typeof supabase?.from === "function") {
-          const userId = await getAuthenticatedUserId();
-          if (userId) {
-            set({ cargando: true });
-            try {
-              const [clasesRes, reservasJoinRes, fijasJoinRes, profesoresJoinRes] = await Promise.all([
-                supabase.from("clases").select("*").order("inicio", { ascending: true }),
-                supabase
-                  .from("reservas")
-                  .select("*, perfiles(nombre_completo)")
-                  .order("created_at", { ascending: true }),
-                supabase
-                  .from("clases_fijas")
-                  .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)"),
-                supabase
-                  .from("clases_profesores")
-                  .select("clase_id, profesor_id, perfiles(nombre_completo)"),
-              ]);
+      cargarAgenda: (rangoPedido?: RangoAgenda, opciones?: { forzar?: boolean; prefetch?: boolean }) => {
+        const esPrefetch = opciones?.prefetch === true;
+        if (!esPrefetch && rangoPedido) set({ rangoAgenda: rangoPedido });
+        const rango = rangoPedido ?? get().rangoAgenda;
+        const clave = claveRangoAgenda(rango);
+        const puedeReusar = Boolean(rangoPedido) && opciones?.forzar !== true;
 
-              if (!clasesRes.error && Array.isArray(clasesRes.data)) {
-                const clasesReales = clasesRes.data as Clase[];
-
-                let reservasData = reservasJoinRes.data as any[] | null;
-                if (reservasJoinRes.error) {
-                  const fallbackRes = await supabase
-                    .from("reservas")
-                    .select("*")
-                    .order("created_at", { ascending: true });
-                  reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
-                }
-
-                const agendaReservasReales: ReservaAgenda[] = (reservasData ?? [])
-                  .filter((r) => r.estado !== "CANCELADO")
-                  .map((r) => ({
-                    id: r.id,
-                    clase_id: r.clase_id,
-                    alumno_id: r.alumno_id,
-                    estado: r.estado,
-                    created_at: r.created_at,
-                    updated_at: r.updated_at,
-                    alumno_nombre: resolverNombreAlumno(r.alumno_id, r.perfiles),
-                  }));
-
-                const feedbacksPorReserva: Record<string, SensacionClase> = {
-                  ...get().feedbacksPorReserva,
-                };
-                const reservaIdsReales = agendaReservasReales
-                  .map((r) => r.id)
-                  .filter((id) => UUID_RE.test(id));
-                if (reservaIdsReales.length > 0 && typeof supabase?.from === "function") {
-                  try {
-                    const feedbacks = await obtenerFeedbackDeReservas(
-                      reservaIdsReales,
-                      supabase,
-                    );
-                    for (const fb of feedbacks) {
-                      feedbacksPorReserva[fb.reserva_id] = fb.sensacion;
-                    }
-                  } catch {
-                    // Tolerar mocks o fallo parcial de lectura de feedback_clase
-                  }
-                }
-
-                let fijasData = fijasJoinRes.data as any[] | null;
-                if (fijasJoinRes.error) {
-                  const fallbackFijas = await supabase.from("clases_fijas").select("*");
-                  fijasData = !fallbackFijas.error && Array.isArray(fallbackFijas.data) ? fallbackFijas.data : [];
-                }
-
-                const clasesFijasReales: ClaseFijaItem[] = (fijasData ?? []).map((f) => {
-                  const horario = Array.isArray(f.clases_horario)
-                    ? f.clases_horario[0]
-                    : f.clases_horario;
-                  return {
-                    id: f.id,
-                    alumno_id: f.alumno_id,
-                    horario_id: f.horario_id,
-                    actividad: horario?.actividad,
-                    dia_semana: horario?.dia_semana,
-                    hora_inicio: horario?.hora_inicio,
-                    created_at: f.created_at,
-                  };
-                });
-
-                const profesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
-                if (profesoresJoinRes && !profesoresJoinRes.error && Array.isArray(profesoresJoinRes.data)) {
-                  for (const row of profesoresJoinRes.data as any[]) {
-                    if (!row?.clase_id || !row?.profesor_id) continue;
-                    const perfilJoin = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles;
-                    const nombre =
-                      perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo.trim()
-                        ? perfilJoin.nombre_completo.trim()
-                        : "Entrenador asignado";
-                    const lista = profesoresPorClase[row.clase_id] ?? [];
-                    if (!lista.some((p) => p.id === row.profesor_id)) {
-                      lista.push({ id: row.profesor_id, nombre_completo: nombre });
-                    }
-                    profesoresPorClase[row.clase_id] = lista;
-                  }
-                }
-
-                set({
-                  semanaInicio: inicio.toISOString(),
-                  clases: clasesReales,
-                  profesoresPorClase,
-                  agendaReservas: agendaReservasReales,
-                  clasesFijas: clasesFijasReales,
-                  sinCupo: calcularSinCupo(clasesReales, agendaReservasReales),
-                  feedbacksPorReserva,
-                  actualizadoAt: new Date().toISOString(),
-                  cargando: false,
-                  error: null,
-                });
-                return;
+        const aplicarEntradaLruAlStore = (entrada: EntradaCacheAgenda) => {
+          const { inicio } = semanaEnCurso();
+          const feedbacksMerged = {
+            ...get().feedbacksPorReserva,
+            ...entrada.feedbacksPorReserva,
+          };
+          const actualizadoAt = get().actualizadoAt ?? entrada.actualizadoAt;
+          ultimoActualizadoAtAgenda = actualizadoAt;
+          set({
+            semanaInicio: inicio.toISOString(),
+            clases: entrada.clases,
+            profesoresPorClase: entrada.profesoresPorClase,
+            agendaReservas: entrada.agendaReservas,
+            ...(cacheClasesFijas && cacheClasesFijas.userId === entrada.userId
+              ? { clasesFijas: cacheClasesFijas.datos }
+              : {}),
+            sinCupo: entrada.sinCupo,
+            feedbacksPorReserva: feedbacksMerged,
+            actualizadoAt,
+            clasesHoyCargadas: true,
+            cargando: false,
+            error: null,
+          });
+          ultimaCargaAgenda = {
+            clave: entrada.clave,
+            userId: entrada.userId,
+            ms: entrada.ms,
+            actualizadoAt,
+          };
+          programarRevalidacionAgenda(
+            AGENDA_FRESCURA_MS - (Date.now() - entrada.ms),
+            () => {
+              if (claveRangoAgenda(get().rangoAgenda) === clave) {
+                void get().cargarAgenda(rango ?? undefined, { forzar: true });
               }
+            },
+          );
+        };
 
-              if (clasesRes.error) {
-                set({
-                  cargando: false,
-                  error: clasesRes.error.message || "No pudimos cargar la agenda.",
-                });
-                return;
-              }
-            } catch (err: any) {
-              set({
-                cargando: false,
-                error: err?.message || "No pudimos cargar la agenda.",
-              });
+        const enCurso = cargasAgendaEnCurso.get(clave);
+        if (enCurso) {
+          if (esPrefetch) return enCurso;
+          return enCurso.then(() => {
+            if (claveRangoAgenda(get().rangoAgenda) !== clave) return;
+            const entrada = cacheAgendaLru.get(clave);
+            if (entrada) {
+              if (ultimaCargaAgenda?.clave !== clave) aplicarEntradaLruAlStore(entrada);
               return;
             }
-          }
+            // GOZS-1407: la lectura a la que se sumó (un prefetch de N+1) falló y no dejó nada en la
+            // caché. Sin reintento la grilla quedaba con la semana anterior. Si la que falló era una
+            // carga visible, ya dejó su error en el store y no se repite.
+            if (ultimaCargaAgenda?.clave !== clave && !get().error) {
+              return get().cargarAgenda(rango ?? undefined, { forzar: true });
+            }
+          });
         }
 
-        // Offline o sin sesión autenticada: preservar caché existente sin inventar datos demo
-        const clases = get().clases;
-        const agendaReservas = get().agendaReservas;
-        set({
-          semanaInicio: inicio.toISOString(),
-          clases,
-          agendaReservas,
-          sinCupo: calcularSinCupo(clases, agendaReservas),
-          actualizadoAt: new Date().toISOString(),
-          cargando: false,
+        const promesa = (async () => {
+          const { inicio } = semanaEnCurso();
+          const isOnline = useOfflineQueueStore.getState().isOnline;
+
+          if (isOnline && typeof supabase?.from === "function") {
+            const userId = await getAuthenticatedUserId();
+            if (userId) {
+              // Detectar si el store fue reiniciado externamente (otra sesión o reset en test).
+              if (
+                ultimoActualizadoAtAgenda !== null &&
+                get().actualizadoAt !== ultimoActualizadoAtAgenda
+              ) {
+                cacheAgendaLru.clear();
+                cacheClasesFijas = null;
+                ultimaCargaAgenda = null;
+                ultimoActualizadoAtAgenda = null;
+              }
+              // Cambio de usuario: nunca reutilizar cachés de otro entrenador.
+              if (ultimaCargaAgenda && ultimaCargaAgenda.userId !== userId) {
+                cacheAgendaLru.clear();
+                cacheClasesFijas = null;
+                ultimaCargaAgenda = null;
+                ultimoActualizadoAtAgenda = null;
+              }
+
+              if (!rangoPedido || opciones?.forzar === true) {
+                invalidarCacheAgenda(rangoPedido ? clave : undefined);
+              }
+
+              const ahoraMs = Date.now();
+              if (puedeReusar) {
+                const entrada = leerDeCacheAgendaLru(clave, userId, ahoraMs);
+                if (entrada) {
+                  if (!esPrefetch) {
+                    aplicarEntradaLruAlStore(entrada);
+                  }
+                  return;
+                }
+              }
+
+              if (!esPrefetch) set({ cargando: true });
+              try {
+                // GOZS-1256: con rango, filtro por `inicio` (desde − margen, hasta) en clases y, vía
+                // clases!inner, en reservas y clases_profesores; después se recorta por solapamiento.
+                const minInicio = rango ? inicioMinimoConsultaAgenda(rango) : null;
+                const enRango = (q: any, columna: string) =>
+                  rango ? q.gte(columna, minInicio).lt(columna, rango.hasta) : q;
+                const clasesFijasPromise = esPrefetch
+                  ? Promise.resolve<ClaseFijaItem[] | null>(null)
+                  : obtenerClasesFijasCacheadas(userId, opciones?.forzar === true);
+                // GOZS-1407: con rango, clases, reservas, profesores y feedback llegan en 1 viaje
+                // (`obtener_agenda_rango`, SECURITY INVOKER). Sin rango (recarga de Realtime), o si la
+                // RPC todavía no está desplegada (PGRST202), se leen las tablas como antes.
+                const agendaRpc =
+                  rango && typeof (supabase as any).rpc === "function"
+                    ? await supabase.rpc("obtener_agenda_rango", { p_desde: minInicio!, p_hasta: rango.hasta })
+                    : null;
+                let clasesRes: { data: unknown; error: { message?: string } | null };
+                let reservasJoinRes: { data: unknown; error: { message?: string } | null };
+                let profesoresJoinRes: { data: unknown; error: { message?: string } | null };
+                let feedbacksIncluidos: AgendaRangoRpc["feedbacks"] | null = null;
+                if (agendaRpc && agendaRpc.error?.code !== "PGRST202") {
+                  const datos = agendaRpc.data as AgendaRangoRpc | null;
+                  const error =
+                    agendaRpc.error ??
+                    (datos && Array.isArray(datos.clases) ? null : { message: "No pudimos cargar la agenda." });
+                  clasesRes = { data: error ? null : datos!.clases, error };
+                  reservasJoinRes = { data: datos?.reservas ?? [], error: null };
+                  profesoresJoinRes = {
+                    data: (datos?.profesores ?? []).map((p) => ({
+                      clase_id: p.clase_id,
+                      profesor_id: p.profesor_id,
+                      perfiles: p.nombre_completo ? { nombre_completo: p.nombre_completo } : null,
+                    })),
+                    error: null,
+                  };
+                  feedbacksIncluidos = error ? null : (datos!.feedbacks ?? []);
+                } else {
+                  [clasesRes, reservasJoinRes, profesoresJoinRes] = await Promise.all([
+                    enRango(supabase.from("clases").select("*"), "inicio").order("inicio", { ascending: true }),
+                    enRango(
+                      supabase
+                        .from("reservas")
+                        .select(rango ? "*, perfiles(nombre_completo), clases!inner(inicio)" : "*, perfiles(nombre_completo)"),
+                      "clases.inicio",
+                    ).order("created_at", { ascending: true }),
+                    enRango(
+                      supabase
+                        .from("clases_profesores")
+                        .select(
+                          rango
+                            ? "clase_id, profesor_id, perfiles(nombre_completo), clases!inner(inicio)"
+                            : "clase_id, profesor_id, perfiles(nombre_completo)",
+                        ),
+                      "clases.inicio",
+                    ),
+                  ]);
+                }
+                const clasesFijasRes = await clasesFijasPromise;
+
+                if (!clasesRes.error && Array.isArray(clasesRes.data)) {
+                  const clasesReales = rango
+                    ? (clasesRes.data as Clase[]).filter((c) => claseSolapaRango(c, rango))
+                    : (clasesRes.data as Clase[]);
+                  const idsEnRango = rango ? new Set(clasesReales.map((c) => c.id)) : null;
+
+                  let reservasData = reservasJoinRes.data as any[] | null;
+                  if (reservasJoinRes.error) {
+                    let fallbackQuery: any = supabase.from("reservas").select("*");
+                    if (idsEnRango) fallbackQuery = fallbackQuery.in("clase_id", [...idsEnRango]);
+                    const fallbackRes = await fallbackQuery.order("created_at", { ascending: true });
+                    reservasData = !fallbackRes.error && Array.isArray(fallbackRes.data) ? fallbackRes.data : [];
+                  }
+                  if (idsEnRango) {
+                    reservasData = (reservasData ?? []).filter((r) => idsEnRango.has(r.clase_id));
+                  }
+
+                  const agendaReservasReales: ReservaAgenda[] = (reservasData ?? [])
+                    .filter((r) => r.estado !== "CANCELADO")
+                    .map((r) => ({
+                      id: r.id,
+                      clase_id: r.clase_id,
+                      alumno_id: r.alumno_id,
+                      estado: r.estado,
+                      created_at: r.created_at,
+                      updated_at: r.updated_at,
+                      alumno_nombre: resolverNombreAlumno(r.alumno_id, r.perfiles),
+                    }));
+
+                  const profesoresPorClase: Record<string, ProfesorClaseInfo[]> = {};
+                  if (profesoresJoinRes && !profesoresJoinRes.error && Array.isArray(profesoresJoinRes.data)) {
+                    for (const row of profesoresJoinRes.data as any[]) {
+                      if (!row?.clase_id || !row?.profesor_id) continue;
+                      if (idsEnRango && !idsEnRango.has(row.clase_id)) continue;
+                      const perfilJoin = Array.isArray(row.perfiles) ? row.perfiles[0] : row.perfiles;
+                      const nombre =
+                        perfilJoin && typeof perfilJoin.nombre_completo === "string" && perfilJoin.nombre_completo.trim()
+                          ? perfilJoin.nombre_completo.trim()
+                          : "Entrenador asignado";
+                      const lista = profesoresPorClase[row.clase_id] ?? [];
+                      if (!lista.some((p) => p.id === row.profesor_id)) {
+                        lista.push({ id: row.profesor_id, nombre_completo: nombre });
+                      }
+                      profesoresPorClase[row.clase_id] = lista;
+                    }
+                  }
+
+                  const sinCupoReales = calcularSinCupo(clasesReales, agendaReservasReales);
+                  const feedbacksDeLaLectura: Record<string, SensacionClase> = {};
+                  for (const fb of feedbacksIncluidos ?? []) feedbacksDeLaLectura[fb.reserva_id] = fb.sensacion;
+                  const actualizadoAt = new Date().toISOString();
+                  const msLectura = Date.now();
+                  const entradaNueva: EntradaCacheAgenda | null = rango
+                    ? {
+                        clave,
+                        rango,
+                        userId,
+                        ms: msLectura,
+                        actualizadoAt,
+                        clases: clasesReales,
+                        profesoresPorClase,
+                        agendaReservas: agendaReservasReales,
+                        sinCupo: sinCupoReales,
+                        feedbacksPorReserva: { ...feedbacksDeLaLectura },
+                      }
+                    : null;
+                  if (entradaNueva) guardarEnCacheAgendaLru(entradaNueva);
+
+                  // La grilla se escribe apenas llegan clases y reservas; el feedback (una consulta
+                  // más, que depende de los ids de reserva) la completa después sin frenarla.
+                  if (!esPrefetch) {
+                    ultimoActualizadoAtAgenda = actualizadoAt;
+                    set({
+                      semanaInicio: inicio.toISOString(),
+                      clases: clasesReales,
+                      profesoresPorClase,
+                      agendaReservas: agendaReservasReales,
+                      ...(clasesFijasRes !== null ? { clasesFijas: clasesFijasRes } : {}),
+                      sinCupo: sinCupoReales,
+                      // Lo que llegó por Realtime durante la lectura se conserva.
+                      ...(feedbacksIncluidos
+                        ? { feedbacksPorReserva: { ...get().feedbacksPorReserva, ...feedbacksDeLaLectura } }
+                        : {}),
+                      actualizadoAt,
+                      clasesHoyCargadas: true,
+                      cargando: false,
+                      error: null,
+                    });
+                    ultimaCargaAgenda = { clave, userId, ms: msLectura, actualizadoAt };
+                  }
+                  if (feedbacksIncluidos) return;
+
+                  const reservaIdsReales = agendaReservasReales
+                    .map((r) => r.id)
+                    .filter((id) => UUID_RE.test(id));
+                  if (reservaIdsReales.length > 0 && typeof supabase?.from === "function") {
+                    try {
+                      const feedbacks = await obtenerFeedbackDeReservas(
+                        reservaIdsReales,
+                        supabase,
+                      );
+                      if (feedbacks.length > 0) {
+                        if (entradaNueva) {
+                          for (const fb of feedbacks) {
+                            entradaNueva.feedbacksPorReserva[fb.reserva_id] = fb.sensacion;
+                          }
+                        }
+                        if (!esPrefetch && claveRangoAgenda(get().rangoAgenda) === clave) {
+                          set((state) => {
+                            const feedbacksPorReserva = { ...state.feedbacksPorReserva };
+                            for (const fb of feedbacks) {
+                              feedbacksPorReserva[fb.reserva_id] = fb.sensacion;
+                            }
+                            return { feedbacksPorReserva };
+                          });
+                        }
+                      }
+                    } catch {
+                      // Tolerar mocks o fallo parcial de lectura de feedback_clase
+                    }
+                  }
+                  return;
+                }
+
+                if (clasesRes.error) {
+                  invalidarCacheAgenda(clave);
+                  if (!esPrefetch) {
+                    set({
+                      cargando: false,
+                      error: clasesRes.error.message || "No pudimos cargar la agenda.",
+                    });
+                  }
+                  return;
+                }
+              } catch (err: any) {
+                invalidarCacheAgenda(clave);
+                if (!esPrefetch) {
+                  set({
+                    cargando: false,
+                    error: err?.message || "No pudimos cargar la agenda.",
+                  });
+                }
+                return;
+              }
+            }
+          }
+
+          if (esPrefetch) return;
+          // Offline o sin sesión autenticada: preservar caché existente sin inventar datos demo
+          const clases = get().clases;
+          const agendaReservas = get().agendaReservas;
+          set({
+            semanaInicio: inicio.toISOString(),
+            clases,
+            agendaReservas,
+            sinCupo: calcularSinCupo(clases, agendaReservas),
+            actualizadoAt: new Date().toISOString(),
+            cargando: false,
+          });
+        })();
+
+        cargasAgendaEnCurso.set(clave, promesa);
+        void promesa.finally(() => {
+          if (cargasAgendaEnCurso.get(clave) === promesa) {
+            cargasAgendaEnCurso.delete(clave);
+          }
         });
+        return promesa;
       },
 
       marcarAusente: async (reservaId) => {
@@ -1181,6 +1751,7 @@ export const useClasesStore = create<ClasesState>()(
             return;
           }
           const updated = (data as Reserva | null) ?? null;
+          invalidarCacheAgenda();
           set({
             agendaReservas: get().agendaReservas.map((r) =>
               r.id === reservaId ? { ...r, ...(updated ?? {}), estado: "AUSENTE" as const } : r,
@@ -1238,6 +1809,7 @@ export const useClasesStore = create<ClasesState>()(
           }
         }
 
+        invalidarCacheAgenda();
         set({
           clases: get().clases.filter((c) => c.id !== claseId),
           agendaReservas: get().agendaReservas.filter((r) => r.clase_id !== claseId),
@@ -1301,6 +1873,7 @@ export const useClasesStore = create<ClasesState>()(
           }
         }
 
+        invalidarCacheAgenda();
         set({
           clases: get().clases.map((c) =>
             c.id === claseId
@@ -1399,6 +1972,7 @@ export const useClasesStore = create<ClasesState>()(
             : r,
         );
 
+        invalidarCacheAgenda();
         set({
           clases: get().clases.map((c) => (c.id === claseId ? claseReactivada : c)),
           agendaReservas: nuevaAgenda,
@@ -1443,6 +2017,7 @@ export const useClasesStore = create<ClasesState>()(
             set({ error: msg });
             throw new Error(msg);
           }
+          invalidarCacheAgenda();
           set({
             clases: mergeClasesOrdenadas(get().clases, creadas),
             aviso: "Clase creada.",
@@ -1500,6 +2075,7 @@ export const useClasesStore = create<ClasesState>()(
             throw new Error(msg);
           }
           const creadas = (Array.isArray(data) ? data : data ? [data] : []) as Clase[];
+          invalidarCacheAgenda();
           set({
             clases: mergeClasesOrdenadas(get().clases, creadas),
             aviso:
@@ -1585,6 +2161,7 @@ export const useClasesStore = create<ClasesState>()(
           get().agendaReservas,
         );
 
+        invalidarCacheAgenda();
         set({
           clases: get().clases.map((c) => (c.id === claseId ? claseActualizada : c)),
           sinCupo,
@@ -1678,6 +2255,7 @@ export const useClasesStore = create<ClasesState>()(
           };
 
           const nuevaAgenda = [...get().agendaReservas, nuevaReserva];
+          invalidarCacheAgenda();
           set({
             agendaReservas: nuevaAgenda,
             sinCupo: recalcularSinCupoClase(get().sinCupo, clase, nuevaAgenda),
@@ -1807,6 +2385,7 @@ export const useClasesStore = create<ClasesState>()(
         const nuevaAgenda = get().agendaReservas.filter((r) => r.id !== reservaId);
         const clase = get().clases.find((c) => c.id === reserva.clase_id);
 
+        invalidarCacheAgenda();
         set({
           agendaReservas: nuevaAgenda,
           misReservas: get().misReservas.filter((r) => r.id !== reservaId),
@@ -1822,6 +2401,7 @@ export const useClasesStore = create<ClasesState>()(
         if (UUID_RE.test(horarioId) && UUID_RE.test(alumnoId)) {
           try {
             const id = await asignarClaseFijaRpc(horarioId, alumnoId);
+            invalidarCacheClasesFijas();
             set((state) => ({
               clasesFijas: [
                 ...state.clasesFijas.filter((f) => !(f.alumno_id === alumnoId && f.horario_id === horarioId)),
@@ -1855,6 +2435,7 @@ export const useClasesStore = create<ClasesState>()(
         if (UUID_RE.test(claseFijaId)) {
           try {
             await quitarClaseFijaRpc(claseFijaId);
+            invalidarCacheClasesFijas();
           } catch (e) {
             set({ error: e instanceof Error ? e.message : "No pudimos quitar la clase fija." });
             return false;
@@ -1889,6 +2470,23 @@ export const useClasesStore = create<ClasesState>()(
         }
         return state;
       },
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<ClasesState>;
+        // Si ya tenemos una carga fresca en memoria del mismo usuario (p. ej. tras boot concurrente),
+        // no la pisamos con el snapshot persistido más viejo para conservar la frescura entre vistas.
+        const current = currentState as ClasesState;
+        const storageUser = getStorageUser();
+        if (
+          ultimaCargaClases &&
+          storageUser &&
+          ultimaCargaClases.userId === storageUser &&
+          ultimaCargaClases.actualizadoAt === current.actualizadoAt &&
+          Date.now() - ultimaCargaClases.ms < CLASES_FRESCURA_MS
+        ) {
+          return current;
+        }
+        return { ...current, ...persisted };
+      },
       partialize: (s) => ({
         vista: s.vista,
         semanaInicio: s.semanaInicio,
@@ -1909,3 +2507,12 @@ export const useClasesStore = create<ClasesState>()(
     },
   ),
 );
+
+registerScopedStore({
+  id: "clases",
+  reset: () => {
+    resetCachesClasesStore();
+    useClasesStore.setState(useClasesStore.getInitialState(), true);
+  },
+  rehydrate: () => useClasesStore.persist.rehydrate(),
+});

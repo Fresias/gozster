@@ -8,6 +8,7 @@ let mockPathname = "/studio";
 const mockPush = vi.fn();
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(globalThis.location?.search ?? ""),
   usePathname: () => mockPathname,
   useRouter: () => ({ push: mockPush, replace: vi.fn() }),
 }));
@@ -44,7 +45,6 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
     mockPathname = "/studio";
     mockPush.mockClear();
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       alumnos: DEMO_GIMNASIO.alumnos as any,
     });
   });
@@ -140,7 +140,7 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
       expect(shellSource).toContain('key.toLowerCase() === "k"');
       expect(shellSource).toContain("e.metaKey || e.ctrlKey");
       expect(shellSource).toContain("searchInputRef.current?.focus()");
-      expect(shellSource).toContain("selectAlumno");
+      expect(shellSource).toContain("abrirFichaEnUrl");
       expect(shellSource).toContain('e.key === "Enter"');
     });
   });
@@ -174,7 +174,8 @@ describe("GOZS-378: Coach Studio - Shell de Navegación, Sidebar Agrupado, Topba
     });
 
     it("elimina el botón flotante FAB superpuesto y convierte el chat en Sheet derecho de 400px", () => {
-      expect(chatFabSource).toContain("max-w-[400px]");
+      // Studio v3 (L10, K10): el panel de 400 px lo da Sheet lado derecho (acoplado, sin velo).
+      expect(chatFabSource).toMatch(/<SheetContent[\s\S]*?side="right"[\s\S]*?modal=\{false\}/);
       expect(chatFabSource).not.toContain("Acceso flotante a mensajería");
       expect(chatFabSource).not.toContain("fixed bottom-5 right-5 sm:bottom-6 sm:right-6");
     });

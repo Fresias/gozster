@@ -120,7 +120,6 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
     useChatStore.getState().resetToDefaults();
     seedCobrosStore();
     useCoachStudioStore.setState({
-      selectedAlumnoId: null,
       chatAlumnoId: null,
       isChatOpen: false,
       alumnos: DEMO_GIMNASIO.alumnos as any,
@@ -187,7 +186,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       expect(shellSource).toContain('key.toLowerCase() === "k"');
       expect(shellSource).toContain("e.metaKey || e.ctrlKey");
       expect(shellSource).toContain("searchInputRef.current?.focus()");
-      expect(shellSource).toContain("selectAlumno");
+      expect(shellSource).toContain("abrirFichaEnUrl");
       expect(shellSource).toContain('e.key === "Enter"');
     });
 
@@ -210,7 +209,8 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
       expect(html).toContain('aria-label="Más"');
 
       // FAB flotante eliminado y convertido en Sheet derecho de 400px
-      expect(chatFabSource).toContain("max-w-[400px]");
+      // Studio v3 (L10, K10): el panel de 400 px lo da Sheet lado derecho (acoplado, sin velo).
+      expect(chatFabSource).toMatch(/<SheetContent[\s\S]*?side="right"[\s\S]*?modal=\{false\}/);
       expect(chatFabSource).not.toContain("Acceso flotante a mensajería");
       // Sidebar oculto en móvil (<768px)
       expect(shellSource).toContain("hidden md:flex flex-col");
@@ -414,7 +414,8 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
 
     it("GIVEN las acciones secundarias THEN usan variantes outline/ghost y el menú ⋯ despliega las 3 acciones requeridas", () => {
       const htmlClosed = renderToStaticMarkup(<StudentDetail {...defaultDetailProps} />);
-      expect(htmlClosed).toContain("← Volver");
+      expect(htmlClosed).toContain("Volver");
+      expect(htmlClosed).not.toContain("←");
       expect(htmlClosed).toContain('data-testid="btn-asignar-rutina"');
       expect(htmlClosed).toContain('data-testid="student-header-menu-trigger"');
 
@@ -434,7 +435,7 @@ describe("GOZS-390: Auditoría Integral de Stage 3 (Shell, Inicio, Directorio y 
 
       expect(html).toContain('data-testid="student-detail-modular-canvas"');
       expect(studentDetailSource).toContain("gozster_canvas_layout_");
-      expect(studentDetailSource).toContain("lg:grid-cols-2");
+      expect(studentDetailSource).toContain("s-form s-form--2");
       expect(studentDetailSource).toContain("localStorage.setItem");
       expect(studentDetailSource).toContain("localStorage.getItem");
     });

@@ -64,6 +64,7 @@ import {
 } from "@/lib/routine-helpers";
 import {
   assertNoDemoLiteralsInLiveMode,
+  fireEvent,
   render,
 } from "@/test-utils/no-demo-literals";
 import type {
@@ -207,10 +208,9 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
 
       // Verificación de CTA amplio accesible
       expect(html).toContain('data-testid="add-another-exercise-btn"');
-      expect(html).toContain("+ Añadir otro ejercicio");
-      expect(html).toContain("border-dashed");
-      expect(html).toContain("rounded-lg");
-      expect(html).toContain("min-h-11");
+      expect(html).toContain("Añadir otro ejercicio");
+      // Studio v3 (K1): contorno, a todo el ancho y alto lg por variante del componente
+      expect(html).toMatch(/<button[^>]*class="[^"]*s-btn--contorno[^"]*s-btn--lg[^"]*s-btn--bloque[^"]*"[^>]*data-testid="add-another-exercise-btn"/);
       assertNoDemoLiteralsInLiveMode(html);
     });
   });
@@ -269,7 +269,7 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       expect(html).toContain("Calentamiento / Aproximación: no computa para el tonelaje acumulado ni récords 1RM");
       expect(html).toContain('data-testid="btn-tipo-serie-warmup-er-ss-1"');
       expect(html).toContain('data-testid="badge-tipo-serie-er-ss-1"');
-      expect(html).toContain("bg-warning-soft");
+      expect(html).toContain("s-chip--aviso");
     });
 
     it("GIVEN un payload preparado para guardar_rutina THEN propaga tipo_serie WARMUP a todos los ejercicios del mismo grupo_superserie", () => {
@@ -456,7 +456,9 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       );
 
       expect(html).toContain(`Chat con ${alumno.nombre_completo}`);
-      expect(html).toContain("← Volver a chats");
+      // Studio v3 (L10 §9, I8): ícono ArrowLeft + «Volver a chats», sin el carácter.
+      expect(html).toContain("Volver a chats");
+      expect(html).not.toContain("← Volver a chats");
       expect(html).not.toContain('data-testid="coach-chat-filter-bar"');
       expect(html).not.toContain("Responder como:");
       assertNoDemoLiteralsInLiveMode(html);
@@ -487,12 +489,16 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
       );
 
       const html = container.innerHTML;
-      expect(html).toContain("Buscar por nombre o músculo...");
+      expect(html).toContain("Buscar por nombre, alias o código...");
       expect(html).toContain("Todos");
-      expect(html).toContain('data-testid="btn-editar-ejercicio-ej-bench"');
-      expect(html).toContain('data-testid="btn-eliminar-ejercicio-ej-bench"');
-      expect(html).toContain("Editar");
-      expect(html).toContain("Eliminar");
+      // Editar y Eliminar viven en el menú «⋯» de la tarjeta: se abre y ahí están las dos.
+      expect(html).toContain('data-testid="btn-acciones-ejercicio-ej-bench"');
+      fireEvent.click(container.querySelector('[data-testid="btn-acciones-ejercicio-ej-bench"]')!);
+      const abierto = container.innerHTML;
+      expect(abierto).toContain('data-testid="btn-editar-ejercicio-ej-bench"');
+      expect(abierto).toContain('data-testid="btn-eliminar-ejercicio-ej-bench"');
+      expect(abierto).toContain("Editar");
+      expect(abierto).toContain("Eliminar");
       assertNoDemoLiteralsInLiveMode(container);
     });
   });

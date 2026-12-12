@@ -3,6 +3,7 @@
  * Issue: GOZS-370 | Epic: GOZS-368 (Lote 1: Backend Cimientos BE-02)
  */
 
+import { crearCacheFresca } from '@/lib/frescura';
 import { supabase } from '@/lib/supabase/client';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -67,6 +68,16 @@ export interface DolorActivo {
   created_at: string;
   updated_at: string;
 }
+
+/** Tiempo durante el que Inicio da por buena su última lectura de `v_dolor_activo`. */
+export const MOLESTIAS_FRESCURA_MS = 30_000;
+
+/**
+ * Última lectura de `v_dolor_activo` por coach. Al volver a Inicio se muestra al instante y no se
+ * repite la consulta si tiene menos de `MOLESTIAS_FRESCURA_MS`; cambiar el estado de una molestia
+ * la descarta (ver `actualizarEstadoDolor`).
+ */
+export const molestiasActivasCache = crearCacheFresca<DolorActivo[]>(MOLESTIAS_FRESCURA_MS);
 
 export interface ActualizarEstadoDolorParams {
   reporteId: string;
@@ -199,8 +210,57 @@ export async function actualizarEstadoDolor(
       return { ok: false, error: error.message };
     }
 
+    // El dato de origen cambió: la próxima lectura de molestias activas va a la base.
+    molestiasActivasCache.vaciar();
     return { ok: true, data };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Error inesperado al actualizar estado de dolor' };
   }
+}
+
+/**
+ * Selecciona la molestia activa prioritaria de un alumno desde `v_dolor_activo`.
+ * Excluye casos RESUELTO/CERRADO y prioriza PENDIENTE > ATENDIDO, síntomas de alarma,
+ * mayor EVA y fecha más reciente. Devuelve `null` si el alumno no tiene dolor activo.
+ */
+export function seleccionarDolorActivoAlumno(
+  molestias: readonly DolorActivo[],
+  alumnoId: string
+): DolorActivo | null {
+  if (!alumnoId || !Array.isArray(molestias) || molestias.length === 0) return null;
+
+  const candidatas = molestias.filter((m) => {
+    const idAlumno = m.alumno_id || (m as unknown as { alumnoId?: string }).alumnoId;
+    if (idAlumno !== alumnoId) return false;
+    const estado = String(m.estado || 'PENDIENTE').toUpperCase();
+    return estado !== 'RESUELTO' && estado !== 'CERRADO';
+  });
+
+  if (candidatas.length === 0) return null;
+
+  const prioridadEstado = (estado?: string | null) =>
+    String(estado || 'PENDIENTE').toUpperCase() === 'PENDIENTE' ? 0 : 1;
+
+  const timestamp = (m: DolorActivo) => {
+    const raw = m.fecha_reporte || m.created_at || '';
+    const ms = Date.parse(raw);
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+
+  return (
+    [...candidatas].sort((a, b) => {
+      const diffEstado = prioridadEstado(a.estado) - prioridadEstado(b.estado);
+      if (diffEstado !== 0) return diffEstado;
+
+      const alarmaA = Boolean(a.es_sintoma_alarma) || a.severidad === 'CRITICA' ? 1 : 0;
+      const alarmaB = Boolean(b.es_sintoma_alarma) || b.severidad === 'CRITICA' ? 1 : 0;
+      if (alarmaB !== alarmaA) return alarmaB - alarmaA;
+
+      const evaA = typeof a.eva === 'number' ? a.eva : derivarEvaDesdeSeveridad(a.severidad);
+      const evaB = typeof b.eva === 'number' ? b.eva : derivarEvaDesdeSeveridad(b.severidad);
+      if (evaB !== evaA) return evaB - evaA;
+
+      return timestamp(b) - timestamp(a);
+    })[0] ?? null
+  );
 }

@@ -1,0 +1,77 @@
+{
+  "src/components/coach/athlete-preview-modal.tsx": {
+    "paletaFija": 10,
+    "blancoNegro": 1,
+    "darkDeColor": 2,
+    "tokenConOpacidad": 21,
+    "textoArbitrario": 9,
+    "fontBlack": 5,
+    "cursiva": 1,
+    "emojiOCaracter": 9,
+    "controlAMano": 5,
+    "ventanaAMano": 1,
+    "claseSinEstilo": 8,
+    "radioArbitrario": 1,
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/alert.tsx": {
+    "tokenConOpacidad": 1
+  },
+  "src/components/ui/avatar.tsx": {
+    "tokenConOpacidad": 2
+  },
+  "src/components/ui/button.tsx": {
+    "tokenConOpacidad": 4
+  },
+  "src/components/ui/data-table.tsx": {
+    "tokenConOpacidad": 3
+  },
+  "src/components/ui/days-strip.tsx": {
+    "paletaFija": 5,
+    "darkDeColor": 1,
+    "tokenConOpacidad": 3,
+    "fontBlack": 1,
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/dialog.tsx": {
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/dropdown-menu.tsx": {
+    "tokenConOpacidad": 1,
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/empty-state.tsx": {
+    "tokenConOpacidad": 4,
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/kpi-card.tsx": {
+    "tokenConOpacidad": 1,
+    "textoArbitrario": 3
+  },
+  "src/components/ui/popover.tsx": {
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/segmented.tsx": {
+    "tokenConOpacidad": 1,
+    "textoArbitrario": 4,
+    "sombraFueraDeEscala": 2
+  },
+  "src/components/ui/sheet.tsx": {
+    "tokenConOpacidad": 1,
+    "sombraFueraDeEscala": 4
+  },
+  "src/components/ui/skeleton.tsx": {
+    "tokenConOpacidad": 1
+  },
+  "src/components/ui/table.tsx": {
+    "tokenConOpacidad": 2
+  },
+  "src/components/ui/tabs.tsx": {
+    "tokenConOpacidad": 1,
+    "sombraFueraDeEscala": 1
+  },
+  "src/components/ui/tooltip.tsx": {
+    "tokenConOpacidad": 1,
+    "sombraFueraDeEscala": 1
+  }
+}

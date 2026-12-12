@@ -38,6 +38,19 @@ export async function asignarRutinaAAlumno(
 }
 
 /**
+ * Ids de las plantillas genéricas (catálogo fijo de Coach Studio) que existen en esta base
+ * (RPC `plantillas_genericas_disponibles`, GOZS-1381). Ante un error devuelve `[]`: es
+ * preferible no ofrecer ninguna a ofrecer una que la asignación rechace con GZ010.
+ */
+export async function obtenerPlantillasGenericasDisponibles(
+  client: SupabaseClient<Database> = supabase,
+): Promise<string[]> {
+  const { data, error } = await client.rpc("plantillas_genericas_disponibles");
+  if (error || !Array.isArray(data)) return [];
+  return data.filter((id): id is string => typeof id === "string");
+}
+
+/**
  * Deja el plan como único ACTIVO de su alumno: archiva la ACTIVA actual y activa el plan.
  * Si la activación falla, restaura la ACTIVA anterior para no dejar al alumno sin rutina.
  */

@@ -1,0 +1,116 @@
+/* Studio v3 · 08 · Movimiento
+   Tokens en 01. Aquí: animaciones con nombre y los patrones que no pertenecen a un componente
+   (M5 página, M6 cascada, M11 lista, M13 cifra, M15 arrastre).
+   Regla: solo transform y opacity (más color del velo). Nada anima width/height/top/left. */
+
+/* ───────── Animaciones (mismos fotogramas que athlete v7.2) ───────── */
+@keyframes s-fade { from { opacity: 0; } }
+@keyframes s-gira { to { transform: rotate(360deg); } }
+@keyframes s-pop { 0% { transform: scale(0.4); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes s-brillo { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+@keyframes s-eje-x {
+  from { opacity: 0; transform: translateX(var(--s-dx, var(--s-mo-eje))); }
+  35% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes s-sube {
+  from { opacity: 0; transform: translateY(var(--s-dy, 24px)); }
+  40% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes s-sube-corto { from { opacity: 0; transform: translateY(4px); } }
+
+@keyframes s-velo-entra { from { background-color: transparent; } }
+@keyframes s-velo-sale { to { background-color: transparent; } }
+@keyframes s-dialogo-entra { from { opacity: 0; transform: translateY(20px) scale(0.86); } 30% { opacity: 1; } }
+@keyframes s-dialogo-sale { to { opacity: 0; transform: scale(0.94); } }
+@keyframes s-panel-entra { from { transform: translateX(100%); } }
+@keyframes s-panel-sale { to { transform: translateX(calc(100% + 64px)); } }
+@keyframes s-hoja-entra { from { transform: translateY(100%); } }
+@keyframes s-hoja-sale { to { transform: translateY(calc(100% + 64px)); } }
+@keyframes s-menu-entra { from { opacity: 0; transform: translateY(-8px) scale(0.86); } 30% { opacity: 1; } }
+@keyframes s-menu-sale { to { opacity: 0; transform: scale(0.94); } }
+@keyframes s-toast-entra { from { opacity: 0; transform: translateY(28px) scale(0.88); } 30% { opacity: 1; } }
+@keyframes s-toast-sale { to { opacity: 0; transform: translateY(12px) scale(0.96); } }
+@keyframes s-nav-entra { from { transform: translateY(100%); } }
+@keyframes s-fab-entra { from { opacity: 0; transform: scale(0.4) rotate(-20deg); } }
+
+@keyframes s-crece-y { from { transform: scaleY(0); } }
+@keyframes s-crece-x { from { transform: scaleX(0); } }
+@keyframes s-traza { to { stroke-dashoffset: 0; } }
+
+@keyframes s-item-entra { from { opacity: 0; transform: translateY(-8px) scale(0.98); } 40% { opacity: 1; } }
+@keyframes s-item-sale { to { opacity: 0; transform: translateX(24px); } }
+@keyframes s-destaca { 0% { background-color: var(--s-aviso-bg); } 100% { background-color: transparent; } }
+@keyframes s-cifra { from { opacity: 0; transform: translateY(40%); } }
+@keyframes s-sacude { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+
+/* ───────── M5 Cambio de página ─────────
+   <main class="s-main" key={pathname}> · el armazón no se mueve.
+   No se anima el contenedor entero (una transformación lo volvería bloque contenedor
+   de sus hijos position: fixed). Se animan sus bloques directos, en cascada (M6). */
+.theme-studio[data-v3] .s-pagina > * {
+  animation: s-sube var(--s-mo-pagina) backwards;
+  animation-delay: calc(var(--s-i, 0) * var(--s-mo-cascada));
+  --s-dy: 16px;
+}
+.theme-studio[data-v3] .s-pagina > :nth-child(1) { --s-i: 0; }
+.theme-studio[data-v3] .s-pagina > :nth-child(2) { --s-i: 1; }
+.theme-studio[data-v3] .s-pagina > :nth-child(3) { --s-i: 2; }
+.theme-studio[data-v3] .s-pagina > :nth-child(4) { --s-i: 3; }
+.theme-studio[data-v3] .s-pagina > :nth-child(5) { --s-i: 4; }
+.theme-studio[data-v3] .s-pagina > :nth-child(n + 6) { --s-i: 5; }   /* tope: 6 bloques, 200 ms de cascada */
+/* Ir de lista a detalle (alumno → ficha) y volver: eje X */
+.theme-studio[data-v3] .s-pagina[data-dir="adelante"] > * { animation-name: s-eje-x; }
+.theme-studio[data-v3] .s-pagina[data-dir="atras"] > * { animation-name: s-eje-x; --s-dx: calc(var(--s-mo-eje) * -1); }
+
+/* Cascada dentro de una grilla de indicadores */
+.theme-studio[data-v3] .s-grilla-kpi > * { animation: s-sube var(--s-mo-pagina) backwards; --s-dy: 12px; }
+.theme-studio[data-v3] .s-grilla-kpi > :nth-child(1) { animation-delay: var(--s-mo-cascada); }
+.theme-studio[data-v3] .s-grilla-kpi > :nth-child(2) { animation-delay: calc(var(--s-mo-cascada) * 2); }
+.theme-studio[data-v3] .s-grilla-kpi > :nth-child(3) { animation-delay: calc(var(--s-mo-cascada) * 3); }
+.theme-studio[data-v3] .s-grilla-kpi > :nth-child(4) { animation-delay: calc(var(--s-mo-cascada) * 4); }
+
+/* Cambio de pestaña dentro de una página: lo que entra se funde y sube 8 px */
+.theme-studio[data-v3] .s-tab-panel { animation: s-sube var(--s-mo-efecto-lento) backwards; --s-dy: 8px; }
+
+/* ───────── M11 Ítem que entra o sale de una lista ─────────
+   Las filas de tabla NO entran en cascada al cargar. Solo se anima el ítem que
+   el usuario acaba de crear, mover o quitar. */
+.theme-studio[data-v3] [data-nuevo="true"] { animation: s-item-entra var(--s-mo-espacial) backwards, s-destaca var(--s-d-destaca) var(--s-ease-std) var(--s-ret-destaca) backwards; }
+.theme-studio[data-v3] [data-saliendo="item"] { pointer-events: none; animation: s-item-sale var(--s-mo-sale) forwards; }
+
+/* ───────── M13 Cifra que cambia ─────────
+   Se remonta el nodo de la cifra con key={valor}. No hay conteo numérico. */
+.theme-studio[data-v3] .s-t-metric[data-cambia="true"],
+.theme-studio[data-v3] .s-t-metric-lg[data-cambia="true"] { display: inline-block; animation: s-cifra var(--s-mo-espacial-rapido); }
+
+/* ───────── Error de validación al enviar: el bloque se sacude una vez ───────── */
+.theme-studio[data-v3] [data-sacude="true"] { animation: s-sacude var(--s-d-sacude) var(--s-ease-std); }
+
+/* ───────── M15 Arrastre y reordenamiento ───────── */
+.theme-studio[data-v3] [data-arrastrable="true"] { cursor: grab; touch-action: none; transition: transform var(--s-mo-espacial-rapido), box-shadow var(--s-mo-efecto); }
+.theme-studio[data-v3] [data-arrastrando="true"] {
+  cursor: grabbing; z-index: 10;
+  box-shadow: var(--s-elev-3);
+  transform: scale(1.02) rotate(-0.5deg);
+  transition-duration: var(--s-d-presion);
+}
+.theme-studio[data-v3] [data-destino="true"] { outline: 2px dashed var(--s-fg); outline-offset: 2px; background: var(--s-sel-soft); }
+.theme-studio[data-v3] .s-hueco { border: 2px dashed var(--s-line-control); border-radius: var(--s-r-md); background: var(--s-surface-2); }
+.theme-studio[data-v3] .s-agarre { color: var(--s-fg-3); cursor: grab; }
+
+/* M21 · Contenido que cambia dentro del mismo contenedor (panel de detalle, vista previa, panel de pestaña).
+   Se pone la clase (o se cambia la `key`) al cambiar la selección. Solo opacidad: no mueve nada. */
+.theme-studio[data-v3] .s-cambia { animation: s-fade var(--s-mo-efecto-rapido) both; }
+
+/* M22 · Navegación pendiente: <a class="s-nav" data-pendiente="true">…<span class="s-nav__espera" aria-hidden="true"></span></a>
+   El anillo ocupa el lugar del contador (16 px); el resto de la barra no se mueve. */
+.theme-studio[data-v3] .s-nav[data-pendiente="true"] { cursor: progress; }
+.theme-studio[data-v3] .s-nav[data-pendiente="true"] .s-nav__n { display: none; }
+.theme-studio[data-v3] .s-nav__espera {
+  flex: none; inline-size: 16px; block-size: 16px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor;
+  animation: s-gira var(--s-d-gira) linear infinite;
+}

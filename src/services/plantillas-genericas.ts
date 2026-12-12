@@ -1,4 +1,5 @@
 export interface PlantillaEjercicioItem {
+  codigo?: string;
   nombre: string;
   orden: number;
   series: number;
@@ -52,7 +53,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
         orden: 1,
         ejercicios: [
           {
-            nombre: "Prensa de Piernas",
+            codigo: "RD40",
+            nombre: "Prensa de piernas a 45°",
             orden: 1,
             series: 2,
             repeticiones: "12",
@@ -61,7 +63,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: "Carga liviana, aprender el movimiento.",
           },
           {
-            nombre: "Jalón al Pecho",
+            codigo: "TV13",
+            nombre: "Jalón al pecho agarre prono ancho",
             orden: 2,
             series: 2,
             repeticiones: "12",
@@ -70,7 +73,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: null,
           },
           {
-            nombre: "Press de Pecho en Máquina",
+            codigo: "EH57",
+            nombre: "Press de pecho en máquina",
             orden: 3,
             series: 2,
             repeticiones: "12",
@@ -79,7 +83,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: null,
           },
           {
-            nombre: "Remo en Máquina",
+            codigo: "TH15",
+            nombre: "Remo en máquina con apoyo pectoral",
             orden: 4,
             series: 2,
             repeticiones: "12",
@@ -88,7 +93,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: null,
           },
           {
-            nombre: "Plancha",
+            codigo: "CR10",
+            nombre: "Plancha frontal sobre antebrazos",
             orden: 5,
             series: 2,
             repeticiones: "20-30 s",
@@ -115,7 +121,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
         orden: 1,
         ejercicios: [
           {
-            nombre: "Press de Pecho en Máquina",
+            codigo: "EH57",
+            nombre: "Press de pecho en máquina",
             orden: 1,
             series: 3,
             repeticiones: "10-12",
@@ -124,7 +131,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: "Retracción escapular firme al inicio de cada repetición.",
           },
           {
-            nombre: "Remo en Máquina",
+            codigo: "TH15",
+            nombre: "Remo en máquina con apoyo pectoral",
             orden: 2,
             series: 3,
             repeticiones: "10-12",
@@ -133,7 +141,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: "Pausa de 1 segundo en máxima contracción.",
           },
           {
-            nombre: "Jalón al Pecho",
+            codigo: "TV13",
+            nombre: "Jalón al pecho agarre prono ancho",
             orden: 3,
             series: 3,
             repeticiones: "10",
@@ -142,7 +151,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: null,
           },
           {
-            nombre: "Plancha",
+            codigo: "CR10",
+            nombre: "Plancha frontal sobre antebrazos",
             orden: 4,
             series: 3,
             repeticiones: "30-45 s",
@@ -169,7 +179,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
         orden: 1,
         ejercicios: [
           {
-            nombre: "Prensa de Piernas",
+            codigo: "RD40",
+            nombre: "Prensa de piernas a 45°",
             orden: 1,
             series: 3,
             repeticiones: "10-12",
@@ -178,7 +189,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: "Pies al ancho de hombros, no bloquear rodillas en extensión.",
           },
           {
-            nombre: "Plancha",
+            codigo: "CR10",
+            nombre: "Plancha frontal sobre antebrazos",
             orden: 2,
             series: 3,
             repeticiones: "30-45 s",
@@ -187,7 +199,8 @@ export const PLANTILLAS_GENERICAS: PlantillaGenerica[] = [
             notas: "Respiración controlada y espalda neutra.",
           },
           {
-            nombre: "Remo en Máquina",
+            codigo: "TH15",
+            nombre: "Remo en máquina con apoyo pectoral",
             orden: 3,
             series: 2,
             repeticiones: "12",

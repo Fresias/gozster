@@ -28,8 +28,36 @@ export interface MolestiaSesion {
   envio: "pendiente" | "enviada" | "error";
 }
 
-export const TREN_SUPERIOR = ["Pecho", "Espalda", "Hombros", "Brazos"] as const;
-export const TREN_INFERIOR = ["Piernas"] as const;
+export const TREN_SUPERIOR = [
+  "Pecho",
+  "Espalda",
+  "Hombros",
+  "Brazos",
+  "Bíceps",
+  "Tríceps",
+  "Pectoral",
+  "Dorsal",
+  "Deltoides",
+  "Trapecio",
+  "Romboides",
+  "Antebrazo",
+  "Serrato",
+] as const;
+export const TREN_INFERIOR = [
+  "Piernas",
+  "Glúteos",
+  "Cuádriceps",
+  "Isquiosurales",
+  "Cadera y aductores",
+  "Gemelos y tobillo",
+  "Aductores",
+  "Abductores",
+  "Gemelos",
+  "Sóleo",
+  "Tibial",
+  "Psoas",
+  "Flexores de cadera",
+] as const;
 
 export const GRUPOS_POR_ZONA: Record<ZonaArticular, readonly string[]> = {
   HOMBRO: TREN_SUPERIOR,
@@ -108,7 +136,13 @@ export function avisoMolestiaPara(
     const gruposZona = GRUPOS_POR_ZONA[m.zona];
     if (!gruposZona || gruposZona.length === 0) continue;
 
-    const coincide = gruposZona.some((g) => musculosNorm.has(normalizarGrupo(g)));
+    const coincide = gruposZona.some((g) => {
+      const gNorm = normalizarGrupo(g);
+      for (const m of musculosNorm) {
+        if (m === gNorm || m.includes(gNorm) || gNorm.includes(m)) return true;
+      }
+      return false;
+    });
     if (coincide) {
       heredada = heredada ? masReciente(heredada, m) : m;
     }

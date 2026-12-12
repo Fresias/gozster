@@ -149,14 +149,14 @@ describe("GOZS-872: columna usa_barra en public.ejercicios", () => {
     await db.exec(fs.readFileSync(path.join(SUPABASE_DIR, "seed.sql"), "utf-8"));
 
     const conBarra = await db.query<{ nombre: string }>(
-      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true`
+      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true AND codigo IS NULL`
     );
     expect(conBarra.rows.map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"))).toEqual(
       BARRA_SEED_LOCAL_ESPERADOS
     );
 
     const sinBarra = await db.query<{ nombre: string }>(
-      `SELECT nombre FROM public.ejercicios WHERE usa_barra = false`
+      `SELECT nombre FROM public.ejercicios WHERE usa_barra = false AND codigo IS NULL`
     );
     expect(sinBarra.rows.map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"))).toEqual(
       [
@@ -170,10 +170,10 @@ describe("GOZS-872: columna usa_barra en public.ejercicios", () => {
     );
 
     // También funciona el backfill idempotente si ya estaban cargados con usa_barra = false
-    await db.exec(`UPDATE public.ejercicios SET usa_barra = false`);
+    await db.exec(`UPDATE public.ejercicios SET usa_barra = false WHERE codigo IS NULL`);
     await aplicarMigracion(db, migSql);
     const trasBackfill = await db.query<{ nombre: string }>(
-      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true`
+      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true AND codigo IS NULL`
     );
     expect(trasBackfill.rows.map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"))).toEqual(
       BARRA_SEED_LOCAL_ESPERADOS
@@ -200,7 +200,7 @@ describe("GOZS-872: columna usa_barra en public.ejercicios", () => {
     await db.exec(seedGozsSql);
 
     const conBarra = await db.query<{ nombre: string }>(
-      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true`
+      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true AND codigo IS NULL`
     );
     expect(conBarra.rows.map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"))).toEqual(
       BARRA_PRODUCCION_ESPERADOS
@@ -217,10 +217,11 @@ describe("GOZS-872: columna usa_barra en public.ejercicios", () => {
     }
 
     // Re-aplicar seed_gozs.sql tras invertir usa_barra valida el ON CONFLICT (nombre) DO UPDATE SET usa_barra = EXCLUDED.usa_barra
-    await db.exec(`UPDATE public.ejercicios SET usa_barra = NOT usa_barra`);
+    // Solo los ejercicios históricos de seed_gozs.sql (codigo IS NULL).
+    await db.exec(`UPDATE public.ejercicios SET usa_barra = NOT usa_barra WHERE codigo IS NULL`);
     await db.exec(seedGozsSql);
     const trasReaplicar = await db.query<{ nombre: string }>(
-      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true`
+      `SELECT nombre FROM public.ejercicios WHERE usa_barra = true AND codigo IS NULL`
     );
     expect(trasReaplicar.rows.map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"))).toEqual(
       BARRA_PRODUCCION_ESPERADOS

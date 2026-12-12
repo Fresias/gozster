@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const STUB_URL = "http://localhost:54321";
+const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
+const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const FIXTURE_BASE = JSON.parse(
   readFileSync(join(process.cwd(), "tests", "e2e", "fixtures", "athlete-v7.json"), "utf8"),
 );
@@ -30,7 +31,7 @@ async function prepararShell(page: Page, tema: "light" | "dark") {
     {
       name: "sb-localhost-auth-token",
       value: `base64-${b64url(buildSessionCookie())}`,
-      url: "http://localhost:3100",
+      url: APP_URL,
     },
   ]);
   await page.emulateMedia({ colorScheme: tema, reducedMotion: "reduce" });
@@ -76,7 +77,9 @@ test.describe("@mobile Athlete v7 · FE-02 Shell móvil", () => {
     await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 25_000 });
 
     // Header + tema + chip Online + nav + FAB visibles en /athlete
-    await expect(page.getByTestId("chip-red")).toHaveText("Online");
+    // Con señal el chip es solo el punto: el texto «Online» va en el nombre accesible (GOZS-631).
+    await expect(page.getByTestId("chip-red")).toHaveAccessibleName("Online");
+    await expect(page.getByTestId("online-dot-icon")).toBeVisible();
     await expect(page.getByTestId("nav-inferior")).toBeVisible();
     await expect(page.getByTestId("athlete-chat-fab")).toBeVisible();
 

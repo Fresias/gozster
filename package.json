@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "glass:css": "node scripts/glass-css.mjs",
     "build": "next build",
     "postbuild": "node scripts/privacy-guard.mjs .next/static",
     "start": "next start",
@@ -11,26 +12,31 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:shards": "tsx tests/e2e/run-shards.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
-    "next": "^15.3.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.10",
     "@playwright/test": "^1.64.1",
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "^22.14.0",
-    "@types/react": "^19.1.0",
-    "@types/react-dom": "^19.1.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "fast-check": "4.11.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
+    "tailwindcss-v4": "npm:tailwindcss@4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3",
     "vitest": "^3.1.1"
