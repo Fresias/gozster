@@ -109,19 +109,21 @@ function readMarker(kitRoot) {
  * Install files as <hooksDir>/harness-kit atomically: write a temp dir, then swap it in with rename. A concurrent
  * reader sees the old or the new complete kit (or, for an instant, none). If another process wins the swap, its
  * copy (same source) stays. Returns true when this call's copy was installed.
+ * Each call owns its `old` copy and decides its fate from its own outcome, never from `target`'s state at cleanup
+ * time: another process may have moved `target` aside in between (GOZS-1422).
  */
 export function installKit(hooksDir, files, meta) {
   const target = path.join(hooksDir, "harness-kit");
   const tag = `${process.pid}-${randomBytes(4).toString("hex")}`;
   const tmp = `${target}.tmp-${tag}`;
   const old = `${target}.old-${tag}`;
+  let moved = false;
   try {
     for (const [rel, data] of files) {
       mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
       writeFileSync(path.join(tmp, rel), data);
     }
     writeFileSync(path.join(tmp, MARKER), JSON.stringify(meta) + "\n");
-    let moved = false;
     try {
       renameSync(target, old);
       moved = true;
@@ -130,15 +132,22 @@ export function installKit(hooksDir, files, meta) {
     }
     try {
       renameSync(tmp, target);
-      return true;
+      return true; // our complete copy was installed: the previous one is no longer needed
     } catch {
-      if (moved && !existsSync(target)) renameSync(old, target);
+      if (moved) {
+        try {
+          renameSync(old, target);
+          moved = false; // restored
+        } catch {
+          // Another process installed its copy (same source) meanwhile; keep ours only if none is in place.
+          if (!existsSync(path.join(target, MARKER))) moved = false;
+        }
+      }
       return false;
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });
-    // Never drop the previous copy unless a complete kit is in place.
-    if (existsSync(path.join(target, MARKER))) rmSync(old, { recursive: true, force: true });
+    if (moved) rmSync(old, { recursive: true, force: true });
   }
 }
 
