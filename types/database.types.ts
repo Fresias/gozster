@@ -798,17 +798,23 @@ isOneToOne: false
                   ]
                 },"registro_series": {
                   Row: {
-                    "completada": boolean,"created_at": string,"ejercicio_id": string,"id": string,"notas": string | null,"numero_serie": number,"pain_notes": string | null,"pain_reported": boolean,"peso_kg": number,"reps_hechas": number,"rpe_real": number | null,"sesion_id": string,"set_type": string,"updated_at": string,"video_url": string | null
+                    "alumno_id": string,"completada": boolean,"created_at": string,"ejercicio_id": string,"id": string,"notas": string | null,"numero_serie": number,"pain_notes": string | null,"pain_reported": boolean,"peso_kg": number,"reps_hechas": number,"rpe_real": number | null,"sesion_id": string,"set_type": string,"updated_at": string,"video_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "completada"?: boolean,"created_at"?: string,"ejercicio_id": string,"id"?: string,"notas"?: string | null,"numero_serie": number,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id": string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
+                    "alumno_id"?: string,"completada"?: boolean,"created_at"?: string,"ejercicio_id": string,"id"?: string,"notas"?: string | null,"numero_serie": number,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id": string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
                   }
                   Update: {
-                    "completada"?: boolean,"created_at"?: string,"ejercicio_id"?: string,"id"?: string,"notas"?: string | null,"numero_serie"?: number,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id"?: string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
+                    "alumno_id"?: string,"completada"?: boolean,"created_at"?: string,"ejercicio_id"?: string,"id"?: string,"notas"?: string | null,"numero_serie"?: number,"pain_notes"?: string | null,"pain_reported"?: boolean,"peso_kg"?: number,"reps_hechas"?: number,"rpe_real"?: number | null,"sesion_id"?: string,"set_type"?: string,"updated_at"?: string,"video_url"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "registro_series_alumno_id_fkey"
+      columns: ["alumno_id"]
+isOneToOne: false
+      referencedRelation: "perfiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "registro_series_ejercicio_id_fkey"
       columns: ["ejercicio_id"]
 isOneToOne: false

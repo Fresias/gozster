@@ -303,7 +303,7 @@ describe("GOZS-1450 · T-30a: RLS por conjuntos en registro_series, registro_ses
       await db.query(upsert, [SESION_A2, EJ_1, 7, 77.5]); // fila nueva
       await db.query(upsert, [SESION_A2, EJ_1, 1, 90]); // fila existente (rama ON CONFLICT)
       const guardadas = await filas<{ numero_serie: number; peso_kg: string; alumno_id: string }>(
-        `SELECT numero_serie, peso_kg::text, alumno_id::text FROM public.registro_series
+        `SELECT numero_serie, peso_kg::float8::text AS peso_kg, alumno_id::text FROM public.registro_series
          WHERE sesion_id = $1 AND ejercicio_id = $2 AND numero_serie IN (1, 7) ORDER BY numero_serie`,
         [SESION_A2, EJ_1],
       );
