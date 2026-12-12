@@ -145,6 +145,17 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // GOZS-1374: un alumno en baja administrativa no entra a la Athlete App. El claim lo copia
+  // el trigger de perfiles.estado_cuenta (20261213110000), sin consultas extra; la baja además
+  // revoca sus sesiones y la RLS le oculta los ejercicios del plan.
+  if (isAthlete && identity?.appMetadata?.estado_cuenta === "BAJA_ADMINISTRATIVA") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    url.searchParams.set("baja", "1");
+    return NextResponse.redirect(url);
+  }
+
   // Coach Studio exige rol ENTRENADOR o ADMIN; un ALUMNO no es redirigido en bucle a /athlete,
   // sino a /login?roleMismatch=1 para informarle con claridad y ofrecerle cambio de cuenta o volver a su rutina.
   // Si app_metadata.rol está presente, evita la consulta a `perfiles`; solo hace fallback a DB

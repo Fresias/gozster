@@ -34,6 +34,9 @@ function debeCambiarPassword(
   );
 }
 
+const MENSAJE_BAJA =
+  "Tu cuenta está dada de baja. Si querés volver a entrenar, hablá con tu entrenador para que la reactive.";
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -44,6 +47,8 @@ function LoginForm() {
   const roleMismatchParam = searchParams.get("roleMismatch") === "1";
   const recoveryParam = searchParams.get("recovery") === "1";
   const recoveryErrorParam = searchParams.get("recoveryError") === "1";
+  // El proxy redirige a /login?baja=1 a un alumno en baja administrativa (GOZS-1374).
+  const bajaParam = searchParams.get("baja") === "1";
   const [showRoleMismatch, setShowRoleMismatch] = React.useState(roleMismatchParam);
 
   React.useEffect(() => {
@@ -135,6 +140,13 @@ function LoginForm() {
         rolClaimRaw === "ALUMNO" || rolClaimRaw === "ENTRENADOR" || rolClaimRaw === "ADMIN"
           ? rolClaimRaw
           : null;
+      // GOZS-1374: cuenta dada de baja por su entrenador → no entra (el proxy también lo frena).
+      if (rolClaim === "ALUMNO" && appMeta?.estado_cuenta === "BAJA_ADMINISTRATIVA") {
+        await supabase.auth.signOut();
+        setError(MENSAJE_BAJA);
+        setLoading(false);
+        return;
+      }
       const mustChangeClaim =
         typeof appMeta?.must_change_password === "boolean"
           ? appMeta.must_change_password
@@ -375,12 +387,16 @@ function LoginForm() {
         />
       </div>
 
-      {(error || recoveryErrorParam) && (
+      {(error || recoveryErrorParam || bajaParam) && (
         <div
           role="alert"
+          data-testid={!error && bajaParam ? "login-cuenta-de-baja" : undefined}
           className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
         >
-          {error ?? "El enlace de recuperación venció o ya fue usado. Pedí uno nuevo."}
+          {error ??
+            (bajaParam
+              ? MENSAJE_BAJA
+              : "El enlace de recuperación venció o ya fue usado. Pedí uno nuevo.")}
         </div>
       )}
 
