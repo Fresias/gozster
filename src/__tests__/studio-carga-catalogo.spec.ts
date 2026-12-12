@@ -215,9 +215,11 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
     expect(layout).toContain("catalogoAparte");
 
     const store = fuente("src/store/use-coach-studio.ts");
-    expect(store.match(/fetchLiveDatasetFromSupabase\(undefined, \{ incluirCatalogo: false \}\)/g)).toHaveLength(3);
+    // GOZS-1438: las 3 recargas del store comparten `opcionesRecarga` (sin catálogo y sin árbol: 1 viaje).
+    expect(store.match(/fetchLiveDatasetFromSupabase\(undefined, opcionesRecarga\(/g)).toHaveLength(3);
+    expect(store).toMatch(/function opcionesRecarga[\s\S]{0,200}incluirCatalogo: false/);
     const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
-    expect(biblioteca).toContain("fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false })");
+    expect(biblioteca).toMatch(/fetchLiveDatasetFromSupabase\(undefined, \{\s*incluirCatalogo: false,/);
     // La Biblioteca de Ejercicios, que es quien edita el catálogo, sí lo relee.
     expect(biblioteca).toContain("onRecargar={() => recargar(true)}");
   });

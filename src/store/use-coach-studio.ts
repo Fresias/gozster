@@ -34,6 +34,7 @@ import {
   type EstadoAlumno,
 } from "@/services/alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
+import { fusionarRutinaGuardada } from "@/lib/rutinas-biblioteca";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -82,6 +83,29 @@ export interface CambiosPerfilAlumno {
 export type ResultadoMutacionAlumno =
   | { ok: true }
   | { ok: false; error: "offline" | "permiso" | "red"; detalle?: string };
+
+/**
+ * GOZS-1438: opciones de las recargas después de escribir. Sin árbol de rutinas, el dataset sale en
+ * 1 viaje (`obtener_dataset_studio`); con el usuario del store no hace falta preguntarle a Auth.
+ */
+function opcionesRecarga(currentUserId: string | null) {
+  return {
+    incluirCatalogo: false,
+    incluirArbolRutinas: false,
+    ...(currentUserId ? { userId: currentUserId } : {}),
+  } as const;
+}
+
+/** Árbol ya cargado de los planes que siguen vigentes, mientras se pide el nuevo aparte. */
+function arbolDePlanesVigentes(
+  prev: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] },
+  planes: PlanEntrenamiento[],
+): { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] } {
+  const planIds = new Set(planes.map((p) => p.id));
+  const dias = prev.dias.filter((d) => planIds.has(d.plan_id));
+  const diaIds = new Set(dias.map((d) => d.id));
+  return { dias, ejerciciosEnRutina: prev.ejerciciosEnRutina.filter((e) => diaIds.has(e.dia_id)) };
+}
 
 function sinConexion(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
@@ -176,6 +200,8 @@ interface CoachStudioState {
   asegurarArbolRutinas: () => Promise<void>;
   /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
   recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
+  /** GOZS-1438: aplica la fila que devolvió `guardar_rutina` y relee solo el árbol de ese plan. */
+  aplicarRutinaGuardada: (plan: PlanEntrenamiento) => Promise<void>;
 
   // Actions
   setChatAlumnoId: (alumnoId: string | null) => void;
@@ -403,14 +429,19 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     loadLiveSupabaseData: async () => {
       set({ isLoading: true });
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
+      // GOZS-1438: 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
+      const teniaArbol = !get().arbolRutinasPendiente;
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
       if (dataset) {
         const ejerciciosPrevios = get().ejercicios;
+        const arbol = dataset.arbolRutinasPendiente
+          ? arbolDePlanesVigentes(get(), dataset.planes)
+          : { dias: dataset.dias, ejerciciosEnRutina: dataset.ejerciciosEnRutina };
         set({
           alumnos: dataset.alumnos,
           planes: dataset.planes,
-          dias: dataset.dias,
-          ejerciciosEnRutina: dataset.ejerciciosEnRutina,
+          dias: arbol.dias,
+          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
           ejercicios:
             dataset.catalogoPendiente || (dataset.ejercicios.length === 0 && ejerciciosPrevios.length > 0)
               ? ejerciciosPrevios
@@ -429,6 +460,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           planesError: dataset.planesError ?? null,
         });
         useCobrosStore.getState().hydrateFromLiveDataset(dataset);
+        // Si el árbol estaba a la vista, se vuelve a pedir (mientras tanto queda el de los planes vigentes).
+        if (teniaArbol) void get().asegurarArbolRutinas().catch(() => {});
       } else {
         set({ isLoading: false });
       }
@@ -513,6 +546,16 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         };
       });
       return res.planes;
+    },
+
+    aplicarRutinaGuardada: async (plan) => {
+      const arbol = await fetchArbolRutinas([plan.id]);
+      // Sin el árbol nuevo no se puede aplicar la fila sola: recarga liviana de siempre.
+      if (!arbol) {
+        await get().recargarRutinasAfectadas([plan.id]);
+        return;
+      }
+      set((prev) => fusionarRutinaGuardada(prev, plan, arbol));
     },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
@@ -944,7 +987,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }));
 
       // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase (sin el catálogo, que no se usa).
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
       if (dataset) useCobrosStore.getState().hydrateFromLiveDataset(dataset);
       // Si la vista no se pudo leer se conserva el estado previo (GOZS-694).
       if (dataset?.estadosAlumno) set({ estadosAlumno: dataset.estadosAlumno });
@@ -1427,8 +1470,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       plantillaId: string = PLANTILLA_ADAPTACION_ID,
     ) => {
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
-      // Se releen los planes y su árbol; el catálogo no cambia al asignar y no se vuelve a bajar.
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
+      // GOZS-1438: planes en 1 viaje y, en paralelo, solo el árbol del clon; el catálogo no cambia.
+      const [dataset, arbolClon] = await Promise.all([
+        fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId)),
+        fetchArbolRutinas([nuevoPlanId]),
+      ]);
       const nuevoPlan = dataset?.planes.find((p) => p.id === nuevoPlanId) ?? null;
       const plantilla = dataset?.planes.find((p) => p.id === plantillaId);
       if (nuevoPlan && (!nuevoPlan.tags || nuevoPlan.tags.length === 0) && plantilla?.tags && plantilla.tags.length > 0) {
@@ -1450,10 +1496,16 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         return null;
       }
 
+      const vigentes = arbolDePlanesVigentes(
+        get(),
+        dataset.planes.filter((p) => p.id !== nuevoPlanId),
+      );
       set({
         planes: dataset.planes,
-        dias: dataset.dias,
-        ejerciciosEnRutina: dataset.ejerciciosEnRutina,
+        dias: [...vigentes.dias, ...(arbolClon?.dias ?? [])].sort((a, b) => a.orden - b.orden),
+        ejerciciosEnRutina: [...vigentes.ejerciciosEnRutina, ...(arbolClon?.ejerciciosEnRutina ?? [])].sort(
+          (a, b) => a.orden - b.orden,
+        ),
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
