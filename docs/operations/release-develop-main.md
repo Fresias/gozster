@@ -2,6 +2,7 @@
 
 > **Fuente:** GOZS-943 (épica GOZS-682). Escrito con lo que pasó en los dos pases reales a producción: PR #749 (30/11, merge commit `3a7145aa`) y PR #772 (1/12, squash `17ec9233`).
 > **Alcance:** cada promoción de `develop` (`gozster-dev`) a `main` (`gozster-prod` + Vercel Production).
+> **Región (GOZS-1434, ADR-006):** `gozster-dev` y `gozster-prod` en Supabase `sa-east-1` (São Paulo); las funciones de Vercel en `gru1`, fijado en `vercel.json`. Si un proyecto se muda, `vercel.json` se muda con él: una función lejos de la base suma un RTT por consulta.
 > **Documentos relacionados:** `docs/architecture/migraciones-supabase.md` (migraciones), `docs/architecture/backups-r2.md` (backups y restore), `docs/qa/ci-pr-failure-handling-protocol.md` (CI roja).
 
 ## 1. Roles

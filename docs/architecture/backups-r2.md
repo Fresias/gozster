@@ -58,7 +58,7 @@ Configurar en **Settings → Environments → `production`**:
 | Tipo | Nombre | Descripción |
 |---|---|---|
 | Variable | `PRODUCTION_BACKUP_ENABLED` | `true` para habilitar el cron diario (`0 6 * * *` UTC). El disparo manual (`workflow_dispatch`) funciona siempre. |
-| Secret | `SUPABASE_DB_URL` | URI PostgreSQL de producción (`postgresql://...`). En GitHub Actions (runners sin IPv6), usar la URI del **Session Pooler** (`aws-0-<region>.pooler.supabase.com:5432`) con `sslmode=require`. |
+| Secret | `SUPABASE_DB_URL` | URI PostgreSQL de producción (`postgresql://...`). En GitHub Actions (runners sin IPv6), usar la URI del **Session Pooler** (`aws-0-<region>.pooler.supabase.com:5432`) con `sslmode=require`. Desde la mudanza de GOZS-1434 la región es `sa-east-1`: copiar el host exacto del panel (**Connect → Session pooler**) del proyecto nuevo, nunca reutilizar la URI del viejo. |
 | Secret | `R2_ACCOUNT_ID` | Account ID de Cloudflare (solo el identificador alfanumérico, sin URL ni barras). |
 | Secret | `R2_ACCESS_KEY_ID` | Access Key ID del token API de R2 (permisos mínimos: `Object Read & Write` solo sobre el bucket de backups). |
 | Secret | `R2_SECRET_ACCESS_KEY` | Secret Access Key del token API de R2. |
@@ -265,3 +265,21 @@ docker run --rm --name gozster-restore-test \
    - Jobs de `pg_cron`: ejecutar en el SQL editor **solo** los bloques `DO` de agenda (no los archivos completos) de `supabase/migrations/20261123000000_pg_cron_job_diario_contrataciones.sql` (`gozster_job_diario_contrataciones`) y `supabase/migrations/20261123040000_push_procesador_cola.sql` (`gozster_enviar_push`, `gozster_purgar_push_cola`). Ambos crean `pg_cron`/`pg_net` si faltan y `cron.schedule` reprograma por nombre (idempotente).
    - Edge Functions y sus secretos (`supabase functions deploy`), y los archivos de Storage si se conservan fuera del backup.
 5. Confirmar: conteos de §3.3 paso 4, 4 triggers en `auth.users`, `anon` sin `EXECUTE` sobre una RPC revocada, y login de prueba (todos los usuarios deben volver a iniciar sesión; MFA se re-enrola). Borrar los archivos locales descifrados.
+
+### 3.6. Mudanza a `sa-east-1` (GOZS-1434): restore real y destino del respaldo
+
+La mudanza de región restaura prod desde R2 en un proyecto nuevo con §3.5. Es la primera restauración real: anotar el resultado acá.
+
+| Dato | Valor |
+|---|---|
+| Fecha | _pendiente (Parte A de GOZS-1434)_ |
+| Backup restaurado (`gozster-prod-<timestamp>.sql.gz.enc`) | _pendiente_ |
+| Conteos §3.3 paso 4 (origen = destino) | _pendiente_ |
+| Login de las cuentas reales | _pendiente_ |
+| Problemas y cómo se resolvieron | _pendiente_ |
+
+**Comprobar que el respaldo apunta al proyecto nuevo.** Un `SUPABASE_DB_URL` que sigue en el proyecto viejo termina en verde y no protege nada, y el log del workflow no muestra el destino (el secreto no se imprime). Después de actualizar el secreto en el entorno `production`:
+
+1. Correr `backup-production.yml` a mano.
+2. En el proyecto **nuevo**, **Logs → Postgres**, buscar la conexión de `pg_dump` en el horario de la corrida. Si no aparece, el secreto sigue apuntando al viejo.
+3. Pausar el proyecto viejo (§7 de la Parte A): desde ahí, un secreto viejo hace fallar el respaldo en rojo en vez de pasar en verde.
