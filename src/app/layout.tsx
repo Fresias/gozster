@@ -25,6 +25,8 @@ export const metadata: Metadata = {
   },
   other: {
     "apple-mobile-web-app-capable": "yes",
+    // GOZS-1441: el service worker guarda los estáticos del shell en un caché por build.
+    "gozs-build": process.env.NEXT_PUBLIC_GIT_COMMIT_SHA || "sin-build",
   },
 };
 

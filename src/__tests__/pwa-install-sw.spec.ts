@@ -87,6 +87,7 @@ function crearEntornoSw() {
     open: vi.fn(abrir),
     keys: vi.fn(async () => [...almacenes.keys()]),
     delete: vi.fn(async (n: string) => almacenes.delete(n)),
+    has: vi.fn(async (n: string) => almacenes.has(n)),
     match: vi.fn(async (r: Request | string) => {
       for (const m of almacenes.values()) if (m.has(clave(r))) return m.get(clave(r))!.clone();
       return undefined;
@@ -417,6 +418,40 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       expect(e.almacenes.get(CACHE_DOCS)!.has("/athlete")).toBe(true);
     });
 
+    it("primera visita: un chunk que la página pide mientras el documento se guarda queda en el caché de su build y sobrevive a la limpieza", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      e.red.rutas.set("/_next/static/chunks/pestana.js", respuestaSw("PESTANA"));
+
+      const primera = e.navegarSinEsperarFondo("/athlete");
+      await primera.respuesta;
+      // Prefetch de otra pestaña antes de que termine de guardarse el documento.
+      await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" });
+      for (let i = 0; i < primera.pendientes.length; i++) await primera.pendientes[i];
+
+      e.red.caida = true;
+      await e.navegar("/athlete"); // sirve del caché y limpia builds sin uso
+      expect(e.almacenes.has("gozs-static-sin-build")).toBe(false);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" }))).toBe("PESTANA");
+    });
+
+    it("lo pedido por la página que el SW tomó sin documento guardado pasa al caché del build al guardar el primero", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      e.red.rutas.set("/_next/static/chunks/pestana.js", respuestaSw("PESTANA"));
+
+      // La página de la primera carga (sin controlar) quedó tomada por clients.claim y hace prefetch.
+      await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" });
+      await e.navegar("/athlete");
+      e.red.caida = true;
+      await e.navegar("/athlete");
+
+      expect(e.almacenes.has("gozs-static-sin-build")).toBe(false);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" }))).toBe("PESTANA");
+    });
+
     it("apertura repetida: responde desde caché aunque la red esté caída y los estáticos no se vuelven a pedir", async () => {
       const e = crearEntornoSw();
       e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
@@ -480,6 +515,27 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       const offline = await textoDe(await e.navegar("/athlete"));
       expect(offline).toMatch(/b1/);
       expect(offline).not.toMatch(/login/);
+    });
+
+    it("TRAMPA: si la página no escuchaba cuando llegó el aviso, gozs:listo lo repite; una revalidación con sesión lo apaga", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      e.red.rutas.set(
+        "/athlete",
+        respuestaSw("<html>login</html>", { redirected: true, url: `${ORIGEN_SW}/login?redirectTo=%2Fathlete` }),
+      );
+      await e.navegar("/athlete");
+
+      const pagina = vi.fn();
+      await e.disparar("message", { data: { type: "gozs:listo" }, source: { postMessage: pagina } });
+      expect(pagina).toHaveBeenCalledWith({ type: "gozs:sin-sesion" });
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      const otraPagina = vi.fn();
+      await e.disparar("message", { data: { type: "gozs:listo" }, source: { postMessage: otraPagina } });
+      expect(otraPagina).not.toHaveBeenCalled();
     });
 
     it("la revalidación pide el documento con redirect: follow (no reutiliza el Request de navegación, que no sigue redirecciones)", async () => {

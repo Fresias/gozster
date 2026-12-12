@@ -159,6 +159,13 @@ describe("GOZS-1441: AthleteSwShell", () => {
     expect(e.replace).not.toHaveBeenCalled();
   });
 
+  it("al montar avisa gozs:listo al SW, para recibir un gozs:sin-sesion que llegó antes de escuchar", () => {
+    const e = crearNavegador();
+    montar(e);
+
+    expect(e.postMessageSw).toHaveBeenCalledWith({ type: "gozs:listo" });
+  });
+
   it("ignora mensajes del SW que no son gozs:sin-sesion", async () => {
     const e = crearNavegador();
     montar(e);
@@ -178,8 +185,8 @@ describe("GOZS-1441: AthleteSwShell", () => {
     await tick();
     await tick();
 
-    expect(e.postMessageSw).toHaveBeenCalledTimes(1);
-    expect(e.postMessageSw.mock.calls[0][0]).toEqual({ type: "gozs:descartar-shell" });
+    const descartes = () => e.postMessageSw.mock.calls.filter((c) => (c[0] as { type?: string })?.type === "gozs:descartar-shell");
+    expect(descartes()).toHaveLength(1);
     expect(e.reload).toHaveBeenCalledTimes(1);
     expect(e.sesion.get(MARCA_SHELL_DESCARTADO)).toBeTruthy();
 
@@ -188,7 +195,7 @@ describe("GOZS-1441: AthleteSwShell", () => {
     await tick();
     await tick();
     expect(e.reload).toHaveBeenCalledTimes(1);
-    expect(e.postMessageSw).toHaveBeenCalledTimes(1);
+    expect(descartes()).toHaveLength(1);
   });
 
   it("un error que no es de carga de chunk no descarta el shell ni recarga", async () => {
@@ -199,7 +206,7 @@ describe("GOZS-1441: AthleteSwShell", () => {
     e.emitirVentana("unhandledrejection", { reason: new Error("boom") });
     await tick();
 
-    expect(e.postMessageSw).not.toHaveBeenCalled();
+    expect(e.postMessageSw).not.toHaveBeenCalledWith({ type: "gozs:descartar-shell" }, expect.anything());
     expect(e.reload).not.toHaveBeenCalled();
   });
 
