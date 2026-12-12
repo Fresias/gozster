@@ -99,10 +99,18 @@ const constructor = vi.hoisted(() => ({ fila: null as unknown }));
 vi.mock("@/components/coach/routine-builder/routine-builder-modal", async () => {
   const React = await import("react");
   return {
-    RoutineBuilderModal: ({ onRoutineSaved }: { onRoutineSaved?: (p: unknown) => void }) =>
+    // Como el real: avisa el guardado y después cierra (vuelve a la Biblioteca).
+    RoutineBuilderModal: ({ onRoutineSaved, onClose }: { onRoutineSaved?: (p: unknown) => void; onClose: () => void }) =>
       React.createElement(
         "button",
-        { type: "button", "data-testid": "doble-guardar-rutina", onClick: () => onRoutineSaved?.(constructor.fila) },
+        {
+          type: "button",
+          "data-testid": "doble-guardar-rutina",
+          onClick: () => {
+            onRoutineSaved?.(constructor.fila);
+            onClose();
+          },
+        },
         "Guardar",
       ),
   };
@@ -339,7 +347,7 @@ describe("GOZS-1438 · guardar una rutina desde el constructor (Studio)", () => 
     await useCoachStudioStore.getState().aplicarRutinaGuardada(v2);
 
     const st = useCoachStudioStore.getState();
-    expect(st.planes[0].id).toBe(PLAN_V2);
+    expect(st.planes[0]?.id).toBe(PLAN_V2);
     expect(st.planes.find((p) => p.id === PLAN_A)?.estado).toBe("INACTIVO");
     expect(st.dias.map((d) => d.id).sort()).toEqual(["d-a1", "d-v2"]);
     expect(lecturasSueltas()).toEqual([]);
