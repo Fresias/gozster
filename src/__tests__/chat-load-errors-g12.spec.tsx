@@ -92,6 +92,10 @@ function mockFromSelect(result: { data: unknown; error: unknown } | Error) {
   const settle = () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result));
   const builder: any = {
     eq: () => builder,
+    // GOZS-1439: la lectura del alumno acota el embed (no leídos fuera de la página, orden y límite).
+    neq: () => builder,
+    order: () => builder,
+    limit: () => builder,
     then: (onOk: any, onErr: any) => settle().then(onOk, onErr),
   };
   return vi.spyOn(supabase, "from").mockReturnValue({ select: () => builder } as any);

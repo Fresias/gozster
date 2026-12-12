@@ -754,11 +754,17 @@ export const useClasesStore = create<ClasesState>()(
       subscribeToRealtime: (alumnoId?: string) => {
         if (typeof supabase?.channel !== "function") return () => {};
         const channelName = alumnoId ? `clases-reservas-${alumnoId}` : "clases-reservas-global";
-        const channel = supabase
+        // GOZS-1439: el alumno escucha solo sus reservas. `clases` es el calendario común (todos los
+        // alumnos necesitan sus cambios) y `feedback_clase` no se escucha: solo lo escribe el propio
+        // alumno y no tiene columna por la que filtrar. Studio sigue con el canal global.
+        const reservasCfg = alumnoId
+          ? { event: "*" as const, schema: "public", table: "reservas", filter: `alumno_id=eq.${alumnoId}` }
+          : { event: "*" as const, schema: "public", table: "reservas" };
+        let canal = supabase
           .channel(channelName)
           .on(
             "postgres_changes",
-            { event: "*", schema: "public", table: "reservas" },
+            reservasCfg,
             (payload: any) => {
               const eventType = payload?.eventType as string | undefined;
               const newRow = payload?.new as Reserva | undefined;
@@ -834,7 +840,9 @@ export const useClasesStore = create<ClasesState>()(
                 return { clases };
               });
             },
-          )
+          );
+        if (!alumnoId) {
+          canal = canal
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table: "feedback_clase" },
@@ -860,8 +868,9 @@ export const useClasesStore = create<ClasesState>()(
                 }));
               }
             },
-          )
-          .subscribe();
+          );
+        }
+        const channel = canal.subscribe();
         if (!alumnoId) agendaALaVista += 1;
 
         return () => {
