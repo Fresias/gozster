@@ -40,7 +40,10 @@ function crearNavegador({ online = true, conControlador = true } = {}) {
   const agregar = (m: Map<string, Oyente[]>) => (t: string, f: Oyente) => m.set(t, [...(m.get(t) ?? []), f]);
   const quitar = (m: Map<string, Oyente[]>) => (t: string, f: Oyente) =>
     m.set(t, (m.get(t) ?? []).filter((x) => x !== f));
+  const reposo: Array<() => void> = [];
   const ventana = {
+    requestIdleCallback: vi.fn((cb: () => void) => reposo.push(cb)),
+    cancelIdleCallback: vi.fn(),
     location: { pathname: "/athlete/historial", search: "", replace, reload },
     addEventListener: agregar(oyentesVentana),
     removeEventListener: quitar(oyentesVentana),
@@ -71,6 +74,8 @@ function crearNavegador({ online = true, conControlador = true } = {}) {
     emitirVentana: (t: string, e: unknown) => emitir(oyentesVentana, t, e),
     emitirSw: (t: string, e: unknown) => emitir(oyentesSw, t, e),
     oyentesVentana,
+    /** El navegador queda en reposo: corre los idle callbacks pendientes. */
+    correrReposo: () => reposo.splice(0).forEach((cb) => cb()),
   };
 }
 
@@ -210,25 +215,26 @@ describe("GOZS-1441: AthleteSwShell", () => {
     expect(e.reload).not.toHaveBeenCalled();
   });
 
-  it("con señal y en reposo hace prefetch de las 4 pestañas de Athlete", async () => {
+  it("con señal y en reposo hace prefetch de las 4 pestañas de Athlete", () => {
     const e = crearNavegador({ online: true });
     montar(e);
-    await new Promise((r) => setTimeout(r, 5));
+    expect(mockPrefetch).not.toHaveBeenCalled(); // no compite con la carga: espera al reposo
+    e.correrReposo();
 
     expect(mockPrefetch.mock.calls.map((c) => c[0]).sort()).toEqual(
       ["/athlete", "/athlete/clases", "/athlete/historial", "/athlete/progreso"].sort(),
     );
   });
 
-  it("sin señal no hace prefetch hasta que vuelve la conexión", async () => {
+  it("sin señal no hace prefetch hasta que vuelve la conexión", () => {
     const e = crearNavegador({ online: false });
     montar(e);
-    await new Promise((r) => setTimeout(r, 5));
+    e.correrReposo();
     expect(mockPrefetch).not.toHaveBeenCalled();
 
     e.navegador.onLine = true;
     e.emitirVentana("online", {});
-    await new Promise((r) => setTimeout(r, 5));
+    e.correrReposo();
     expect(mockPrefetch).toHaveBeenCalledTimes(4);
   });
 
