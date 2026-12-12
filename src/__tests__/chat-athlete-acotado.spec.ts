@@ -26,6 +26,36 @@ const red = vi.hoisted(() => {
     return true;
   };
 
+  const ordenar = (filas: Array<Record<string, unknown>>, orden: Array<{ col: string; asc: boolean }>) =>
+    [...filas].sort((a, b) => {
+      for (const { col, asc } of orden) {
+        const c = String(a[col]).localeCompare(String(b[col]));
+        if (c !== 0) return asc ? c : -c;
+      }
+      return 0;
+    });
+
+  /** Responde `mensajes` (página de «anteriores»): eq, `or` keyset `(created_at, id)`, orden y límite. */
+  const responderMensajes = (ops: Op[]) => {
+    let ms = estado.mensajes.map((m) => ({ ...m }));
+    const orden: Array<{ col: string; asc: boolean }> = [];
+    let limite: number | null = null;
+    for (const [n, args] of ops) {
+      if (n === "eq") ms = ms.filter((m) => m[String(args[0])] === args[1]);
+      if (n === "lt") ms = ms.filter((m) => String(m[String(args[0])]) < String(args[1]));
+      if (n === "or") {
+        const k = /^created_at\.lt\."([^"]+)",and\(created_at\.eq\."([^"]+)",id\.lt\.([^)]+)\)$/.exec(String(args[0]));
+        if (!k) throw new Error(`or() no soportado por el simulador: ${String(args[0])}`);
+        const [, ts, ts2, id] = k;
+        ms = ms.filter((m) => String(m.created_at) < ts! || (String(m.created_at) === ts2 && String(m.id) < id!));
+      }
+      if (n === "order") orden.push({ col: String(args[0]), asc: (args[1] as { ascending?: boolean })?.ascending !== false });
+      if (n === "limit") limite = Number(args[0]);
+    }
+    ms = ordenar(ms, orden);
+    return limite === null ? ms : ms.slice(0, limite);
+  };
+
   /** Responde `conversaciones` como PostgREST: cada embed `alias:mensajes(...)` con sus filtros, orden y límite. */
   const responderConversaciones = (ops: Op[]) => {
     const select = String(ops.find(([n]) => n === "select")?.[1][0] ?? "");
@@ -40,7 +70,7 @@ const red = vi.hoisted(() => {
       const out: Record<string, unknown> = { ...c };
       for (const alias of embeds) {
         let ms = estado.mensajes.filter((m) => m.conversacion_id === c.id);
-        let orden: { col: string; asc: boolean } | null = null;
+        const orden: Array<{ col: string; asc: boolean }> = [];
         let limite: number | null = null;
         for (const [n, args] of ops) {
           const opciones = (args[1] ?? {}) as { referencedTable?: string; ascending?: boolean };
@@ -49,14 +79,11 @@ const red = vi.hoisted(() => {
             ms = ms.filter((m) => cumple(m, col, n, args[1]));
           }
           if (n === "order" && opciones.referencedTable === alias) {
-            orden = { col: String(args[0]), asc: opciones.ascending !== false };
+            orden.push({ col: String(args[0]), asc: opciones.ascending !== false });
           }
           if (n === "limit" && opciones.referencedTable === alias) limite = Number(args[0]);
         }
-        if (orden) {
-          const { col, asc } = orden;
-          ms = [...ms].sort((a, b) => String(a[col]).localeCompare(String(b[col])) * (asc ? 1 : -1));
-        }
+        ms = ordenar(ms, orden);
         if (limite !== null) ms = ms.slice(0, limite);
         out[alias] = ms.map((m) => ({ ...m }));
       }
@@ -72,7 +99,12 @@ const red = vi.hoisted(() => {
       {
         get(_t, prop) {
           if (prop === "then") {
-            const data = tabla === "conversaciones" ? responderConversaciones(llamada.ops) : [];
+            const data =
+              tabla === "conversaciones"
+                ? responderConversaciones(llamada.ops)
+                : tabla === "mensajes"
+                  ? responderMensajes(llamada.ops)
+                  : [];
             return (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
               Promise.resolve({ data, error: null }).then(res, rej);
           }
@@ -378,5 +410,46 @@ describe("GOZS-1439 · Escenario trampa · cola offline y eco de Realtime", () =
     const pendiente = useChatStore.getState().conversations[ALUMNO_A]!.mensajes.filter((m) => m.contenido === "Todavía sin señal");
     expect(pendiente).toHaveLength(1);
     expect(pendiente[0]!.estado_envio).toBe("pendiente");
+  });
+});
+
+describe("GOZS-1439 · Alcance 4 · «anteriores» por keyset desde la página contigua", () => {
+  it("GIVEN 500 mensajes y un no leído viejo en m101 WHEN pide anteriores hasta el principio THEN no queda ningún hueco", async () => {
+    sembrarHistorial({ noLeidosStaff: [101] });
+    await useChatStore.getState().syncWithSupabase(ALUMNO_A);
+    let conv = useChatStore.getState().conversations[ALUMNO_A]!;
+    expect(conv.hayMasMensajes).toBe(true);
+    expect(conv.mensajes[0]!.contenido).toBe("m101");
+
+    // Primera página de anteriores: sigue justo antes de m450 (no del no leído m101).
+    await useChatStore.getState().cargarMensajesConversacion(ALUMNO_A, { anteriores: true });
+    conv = useChatStore.getState().conversations[ALUMNO_A]!;
+    const contenidos = new Set(conv.mensajes.map((m) => m.contenido));
+    for (let i = 400; i < 500; i++) expect(contenidos.has(`m${i}`), `m${i}`).toBe(true);
+    const [pedido] = llamadasA("mensajes");
+    const cursor = red.estado.mensajes[450]!;
+    expect(pedido!.ops.find(([n]) => n === "or")?.[1][0]).toBe(
+      `created_at.lt."${cursor.created_at}",and(created_at.eq."${cursor.created_at}",id.lt.${cursor.id})`,
+    );
+    expect(pedido!.ops.some(([n]) => n === "offset" || n === "range")).toBe(false);
+
+    // Hasta el principio: los 500, una vez cada uno y en orden.
+    for (let vuelta = 0; vuelta < 20 && useChatStore.getState().conversations[ALUMNO_A]!.hayMasMensajes; vuelta++) {
+      await useChatStore.getState().cargarMensajesConversacion(ALUMNO_A, { anteriores: true });
+    }
+    conv = useChatStore.getState().conversations[ALUMNO_A]!;
+    expect(conv.hayMasMensajes).toBe(false);
+    expect(conv.mensajes.map((m) => m.contenido)).toEqual(Array.from({ length: 500 }, (_, i) => `m${i}`));
+    expect(useChatStore.getState().getUnreadStaffCount(ALUMNO_A)).toBe(1);
+  });
+
+  it("GIVEN mensajes con el mismo created_at en el borde de la página WHEN pide anteriores THEN no se pierde ninguno", async () => {
+    // m440…m459 comparten created_at: el borde de la página (m450) cae en medio del empate.
+    red.estado.mensajes = red.estado.mensajes.map((m, i) => (i >= 440 && i < 460 ? { ...m, created_at: minuto(440) } : m));
+    await useChatStore.getState().syncWithSupabase(ALUMNO_A);
+    await useChatStore.getState().cargarMensajesConversacion(ALUMNO_A, { anteriores: true });
+
+    const contenidos = new Set(useChatStore.getState().conversations[ALUMNO_A]!.mensajes.map((m) => m.contenido));
+    for (let i = 400; i < 500; i++) expect(contenidos.has(`m${i}`), `m${i}`).toBe(true);
   });
 });
