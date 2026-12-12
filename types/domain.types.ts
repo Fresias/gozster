@@ -192,6 +192,8 @@ type RefinedTables = Omit<
   registro_series: RefineTable<
     RawTables["registro_series"],
     {
+      // GOZS-1450: lo fija un trigger desde la sesión; las series locales (cola offline) no lo traen.
+      alumno_id?: string;
       notas?: string | null;
       set_type?: "WARMUP" | "NORMAL" | "FAILURE" | "DROPSET";
       pain_reported?: boolean;
