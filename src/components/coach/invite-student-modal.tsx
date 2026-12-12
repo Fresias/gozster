@@ -89,6 +89,8 @@ export interface InviteStudentModalProps {
   onInvited: (alumnoId?: string) => void | Promise<void>;
   /** Horarios disponibles para seleccionar clases fijas (opcional) */
   horariosDisponibles?: HorarioClaseDisponible[];
+  /** GOZS-1412: solo el ADMIN puede elegir el rol «Entrenador auxiliar» (la Edge Function lo revalida). */
+  puedeAltaAuxiliar?: boolean;
 }
 
 /** Respuesta 201 de la Edge Function `alta-alumno-directa` enriquecida con actividades y clases fijas. */
@@ -617,7 +619,11 @@ export function InviteStudentModal({
   onClose,
   onInvited,
   horariosDisponibles = HORARIOS_PREDETERMINADOS,
+  puedeAltaAuxiliar = false,
 }: InviteStudentModalProps) {
+  const [rolAlta, setRolAlta] = React.useState<"ALUMNO" | "ENTRENADOR_AUXILIAR">("ALUMNO");
+  // Un auxiliar no lleva actividades, clases fijas ni cobro: queda ENTRENADOR sin permiso financiero.
+  const esAuxiliar = puedeAltaAuxiliar && rolAlta === "ENTRENADOR_AUXILIAR";
   const [nombreCompleto, setNombreCompleto] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [telefono, setTelefono] = React.useState("");
@@ -773,7 +779,7 @@ export function InviteStudentModal({
   // El nombre es opcional: basta un email válido para dar de alta.
   const esValido = EMAIL_RE.test(emailLimpio);
   const montoValido = esMontoSuscripcionValido(montoSuscripcion);
-  const camposFaltantes = obtenerCamposFaltantesAlta(esValido, montoValido);
+  const camposFaltantes = obtenerCamposFaltantesAlta(esValido, esAuxiliar || montoValido);
   const primerCampoFaltante = camposFaltantes[0] ?? null;
 
   const enfocarCampoFaltante = (campoId: CampoFaltanteAlta["id"]) => {
@@ -797,7 +803,7 @@ export function InviteStudentModal({
       return;
     }
 
-    if (!montoValido) {
+    if (!esAuxiliar && !montoValido) {
       setError("Ingresá un monto de suscripción válido.");
       return;
     }
@@ -816,6 +822,7 @@ export function InviteStudentModal({
             telefono: telefono.trim() || undefined,
             sexo: sexo || undefined,
             peso_corporal_kg: pesoNum && !isNaN(pesoNum) ? pesoNum : undefined,
+            ...(esAuxiliar ? { rol: "ENTRENADOR_AUXILIAR" } : {}),
           },
         },
       );
@@ -841,6 +848,15 @@ export function InviteStudentModal({
       if (!data?.password_temporal) {
         setError("El alta se procesó pero no recibimos las credenciales. Recargá la lista de alumnos.");
         setLoading(false);
+        return;
+      }
+
+      if (esAuxiliar) {
+        React.startTransition(() => {
+          addTransitionType("alta-ok");
+          setAlta(data);
+        });
+        await onInvited(data.alumno_id || undefined);
         return;
       }
 
@@ -934,14 +950,16 @@ export function InviteStudentModal({
     : "#";
 
 
-  const pasosDelIndice: { id: string; titulo: string; falta: boolean }[] = [
+  const pasosDelIndice: { id: string; titulo: string; falta: boolean }[] = esAuxiliar
+    ? [{ id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido }]
+    : [
     { id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido },
     { id: SECCION_ACTIVIDADES, titulo: "Actividades y Frecuencia Semanal", falta: false },
     ...(horariosFiltrados.length > 0
       ? [{ id: SECCION_CLASES, titulo: "Clases Fijas Semanales", falta: false }]
       : []),
     { id: SECCION_COBRO, titulo: "Cobro Inicial & Suscripción", falta: !montoValido },
-  ];
+    ];
 
   const estadoDelPaso = (id: string, index: number, falta: boolean): StepStatus => {
     if (falta) return "incomplete";
@@ -1103,6 +1121,27 @@ export function InviteStudentModal({
                     aria-label="Datos personales"
                     className="s-bloque s-bloque--borde grid gap-4"
                   >
+                    {puedeAltaAuxiliar && (
+                      <Field label="Rol" htmlFor="alta-rol">
+                        <Select
+                          id="alta-rol"
+                          data-testid="alta-rol"
+                          value={rolAlta}
+                          onChange={(e) =>
+                            setRolAlta(e.target.value === "ENTRENADOR_AUXILIAR" ? "ENTRENADOR_AUXILIAR" : "ALUMNO")
+                          }
+                          disabled={loading}
+                        >
+                          <option value="ALUMNO">Alumno</option>
+                          <option value="ENTRENADOR_AUXILIAR">Entrenador auxiliar</option>
+                        </Select>
+                      </Field>
+                    )}
+                    {esAuxiliar && (
+                      <p className="s-t-sec m-0 text-muted-foreground" data-testid="alta-aviso-auxiliar">
+                        Queda vinculado a vos, entra a Studio con clave temporal y no ve montos hasta que lo habilites en su perfil.
+                      </p>
+                    )}
                     <div className="s-form s-form--2">
                       <Field label="Email" htmlFor="alta-email" required className="s-form__ancho">
                         <Input
@@ -1184,6 +1223,8 @@ export function InviteStudentModal({
                     </div>
                   </section>
 
+                  {!esAuxiliar && (
+                  <>
                   {/* 2. Actividades y frecuencia semanal */}
                   <section id={SECCION_ACTIVIDADES} className="s-bloque s-bloque--borde grid gap-3">
                     <div>
@@ -1417,6 +1458,8 @@ export function InviteStudentModal({
                       </Field>
                     </div>
                   </section>
+                  </>
+                  )}
                 </DialogBody>
 
                 {/* Pie fijo fuera del scroll: aviso accionable, error del envío y acciones */}

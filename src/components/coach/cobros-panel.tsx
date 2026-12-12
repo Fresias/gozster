@@ -90,7 +90,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
-import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 
 function useRetornarFoco() {
@@ -204,7 +205,7 @@ export interface CobrosPanelProps {
   initialDataset?: CobrosSupabaseDataset;
   initialPerfiles?: Array<
     Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono"> &
-      Partial<Pick<Perfil, "profesor_asignado_id" | "profesor_apoyo_id" | "apoyo_acceso_financiero">>
+      Partial<Pick<Perfil, "profesor_asignado_id" | "profesor_apoyo_id">>
   >;
   isLiveMode?: boolean;
   currentUserId?: string | null;
@@ -216,6 +217,8 @@ export interface CobrosPanelProps {
    * vivos (otra visita, o lo que se registró desde entonces), no se pisan: solo se suman los pagos.
    */
   datasetDelLayout?: boolean;
+  /** GOZS-1412: permiso financiero del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  accesoFinanciero?: boolean | null;
 }
 
 export function CobrosPanel({
@@ -233,6 +236,7 @@ export function CobrosPanel({
   userRole = null,
   initialError = null,
   datasetDelLayout = false,
+  accesoFinanciero = null,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -268,37 +272,12 @@ export function CobrosPanel({
     () => (initialDataset ? mapearCobrosDataset(initialDataset, initialPerfiles ?? []) : null),
     [initialDataset, initialPerfiles],
   );
-  const alumnosStudio = useCoachStudioStore((s) => s.alumnos);
-  const alumnosSinAccesoFinanciero = React.useMemo(() => {
-    if (!currentUserId) return new Set<string>();
-    const viewer = { userId: currentUserId, rol: userRole };
-    const bloqueados = new Set<string>();
-    for (const p of [...(initialPerfiles ?? []), ...alumnosStudio]) {
-      if (
-        "profesor_asignado_id" in p &&
-        !puedeVerFinanzasAlumno(
-          {
-            profesor_asignado_id: p.profesor_asignado_id ?? null,
-            profesor_apoyo_id: p.profesor_apoyo_id ?? null,
-            apoyo_acceso_financiero: p.apoyo_acceso_financiero ?? false,
-          },
-          viewer,
-        )
-      ) {
-        bloqueados.add(p.id);
-      }
-    }
-    return bloqueados;
-  }, [currentUserId, userRole, initialPerfiles, alumnosStudio]);
+  // GOZS-1412: sin permiso financiero la base no devuelve cobros ni montos; la pantalla sigue
+  // operable y cada monto se muestra como ***.
+  const ocultarMontos = !puedeVerFinanzas({ userId: currentUserId, rol: userRole, accesoFinanciero });
 
   const cobrosRaw = storeIsLiveMode ? storeCobros : (mappedInitial?.cobros ?? storeCobros);
-  const cobros = React.useMemo(
-    () =>
-      alumnosSinAccesoFinanciero.size === 0
-        ? cobrosRaw
-        : cobrosRaw.filter((c) => !alumnosSinAccesoFinanciero.has(c.alumnoId)),
-    [cobrosRaw, alumnosSinAccesoFinanciero],
-  );
+  const cobros = React.useMemo(() => (ocultarMontos ? [] : cobrosRaw), [cobrosRaw, ocultarMontos]);
   const planes = storeIsLiveMode ? storePlanes : (mappedInitial?.planes ?? storePlanes);
 
   const cobrosSearchRef = React.useRef<HTMLInputElement>(null);
@@ -877,8 +856,9 @@ export function CobrosPanel({
     }
   };
 
+  // GOZS-1412: sin permiso financiero ningún monto de esta pantalla se pinta (***).
   const formatearDinero = (monto: number) =>
-    `$${monto.toLocaleString("es-AR")}`;
+    ocultarMontos ? MONTO_OCULTO : `$${monto.toLocaleString("es-AR")}`;
 
   const formatearFecha = (fechaStr: string) => {
     if (!fechaStr) return "—";
@@ -1222,7 +1202,7 @@ export function CobrosPanel({
           destacado
           label="Cobrado"
           valueTestId="kpi-ingresos-mes"
-          value={<span suppressHydrationWarning>{formatearDinero(cobradoValor)}</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-cobrado-oculto" /> : formatearDinero(cobradoValor)}</span>}
           subtitle={
             // Sin «·» entre el texto y el enlace: al partirse, el separador quedaba colgando (GOZS-1282).
             <span className="flex flex-wrap items-center gap-x-2">
@@ -1248,7 +1228,7 @@ export function CobrosPanel({
         <StudioKpi
           label="Por cobrar"
           valueTestId="kpi-cobranza-pendiente"
-          value={<span suppressHydrationWarning>{formatearDinero(porCobrarValor)}</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-por-cobrar-oculto" /> : formatearDinero(porCobrarValor)}</span>}
           subtitle={
             <>
               {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
@@ -1260,7 +1240,7 @@ export function CobrosPanel({
           label="Vencido"
           tone="danger"
           valueTestId="kpi-vencido"
-          value={<span suppressHydrationWarning>{formatearDinero(vencidoValor)}</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-vencido-oculto" /> : formatearDinero(vencidoValor)}</span>}
           subtitle={
             <span data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
               {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
@@ -1271,7 +1251,7 @@ export function CobrosPanel({
         <StudioKpi
           label="Tasa de cobro"
           valueTestId="kpi-tasa-cobranza"
-          value={<span suppressHydrationWarning>{tasaCobroPctValor}%</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : `${tasaCobroPctValor}%`}</span>}
           subtitle={
             <span suppressHydrationWarning>
               {cantPagosMes} de {cobros.length} {cobros.length === 1 ? "contrato pago" : "contratos pagos"} ·{" "}

@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
+import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
@@ -13,7 +14,7 @@ import {
   esEntrenadorTitular,
   filtrarCandidatosEntrenadorApoyo,
   puedeGestionarEntrenadorApoyo,
-  puedeVerFinanzasAlumno,
+  puedeVerFinanzas,
   type CoachCandidato,
 } from "@/lib/entrenador-apoyo";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -166,33 +167,29 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
 
   describe("1. Reglas de permisos y filtrado de candidatos (src/lib/entrenador-apoyo.ts)", () => {
     it("identifica correctamente titular, apoyo, permisos de gestión y acceso financiero ($)", () => {
-      const alumnoSinFinanzas = crearAlumno({
-        profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: false,
-      });
-      const alumnoConFinanzas = crearAlumno({
-        profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: true,
-      });
+      const alumnoSinFinanzas = crearAlumno({ profesor_apoyo_id: APOYO_ID });
+      const alumnoConFinanzas = alumnoSinFinanzas;
 
       // Titular
       expect(esEntrenadorTitular(alumnoSinFinanzas, { userId: TITULAR_ID, rol: "ENTRENADOR" })).toBe(true);
       expect(esEntrenadorDeApoyo(alumnoSinFinanzas, { userId: TITULAR_ID, rol: "ENTRENADOR" })).toBe(false);
       expect(puedeGestionarEntrenadorApoyo(alumnoSinFinanzas, { userId: TITULAR_ID, rol: "ENTRENADOR" })).toBe(true);
-      expect(puedeVerFinanzasAlumno(alumnoSinFinanzas, { userId: TITULAR_ID, rol: "ENTRENADOR" })).toBe(true);
+      // GOZS-1412: el titular tampoco ve montos sin el permiso de su perfil.
+      expect(puedeVerFinanzas({ userId: TITULAR_ID, rol: "ENTRENADOR" })).toBe(false);
+      expect(puedeVerFinanzas({ userId: TITULAR_ID, rol: "ENTRENADOR", accesoFinanciero: true })).toBe(true);
 
       // ADMIN
       expect(puedeGestionarEntrenadorApoyo(alumnoSinFinanzas, { userId: ADMIN_ID, rol: "ADMIN" })).toBe(true);
-      expect(puedeVerFinanzasAlumno(alumnoSinFinanzas, { userId: ADMIN_ID, rol: "ADMIN" })).toBe(true);
+      expect(puedeVerFinanzas({ userId: ADMIN_ID, rol: "ADMIN" })).toBe(true);
 
       // Apoyo sin permiso financiero ($)
       expect(esEntrenadorDeApoyo(alumnoSinFinanzas, { userId: APOYO_ID, rol: "ENTRENADOR" })).toBe(true);
       expect(puedeGestionarEntrenadorApoyo(alumnoSinFinanzas, { userId: APOYO_ID, rol: "ENTRENADOR" })).toBe(false);
-      expect(puedeVerFinanzasAlumno(alumnoSinFinanzas, { userId: APOYO_ID, rol: "ENTRENADOR" })).toBe(false);
+      expect(puedeVerFinanzas({ userId: APOYO_ID, rol: "ENTRENADOR", accesoFinanciero: false })).toBe(false);
 
       // Apoyo con permiso financiero ($) habilitado
       expect(puedeGestionarEntrenadorApoyo(alumnoConFinanzas, { userId: APOYO_ID, rol: "ENTRENADOR" })).toBe(false);
-      expect(puedeVerFinanzasAlumno(alumnoConFinanzas, { userId: APOYO_ID, rol: "ENTRENADOR" })).toBe(true);
+      expect(puedeVerFinanzas({ userId: APOYO_ID, rol: "ENTRENADOR", accesoFinanciero: true })).toBe(true);
     });
 
     it("filtra al titular y al propio alumno de los candidatos a entrenador de apoyo", () => {
@@ -250,38 +247,28 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(trasBaja.apoyo_acceso_financiero).toBe(false);
     });
 
-    it("GIVEN un alumno con apoyo asignado WHEN confirma acceso financiero ($) THEN persiste apoyo_acceso_financiero=true y revierte si falla Supabase", async () => {
-      const alumno = crearAlumno({ profesor_apoyo_id: APOYO_ID, apoyo_acceso_financiero: false });
-      useCoachStudioStore.setState({ alumnos: [alumno], isLiveDatabase: true });
+    it("GIVEN el perfil de un entrenador auxiliar WHEN el ADMIN habilita «Puede ver montos» THEN persiste perfiles.acceso_financiero=true y revierte si falla Supabase (GOZS-1412)", async () => {
+      const auxiliar = crearAlumno({ id: APOYO_ID, rol: "ENTRENADOR", acceso_financiero: false });
+      useCoachStudioStore.setState({ alumnos: [auxiliar], isLiveDatabase: true });
 
-      const resOk = await useCoachStudioStore
-        .getState()
-        .actualizarAccesoFinancieroApoyo(ALUMNO_ID, true);
+      const resOk = await useCoachStudioStore.getState().actualizarPermisoFinanciero(APOYO_ID, true);
 
       expect(resOk.ok).toBe(true);
       expect(mockSupabaseState.updateCalls[0]).toEqual({
         table: "perfiles",
-        payload: { apoyo_acceso_financiero: true },
+        payload: { acceso_financiero: true },
         eqCol: "id",
-        eqVal: ALUMNO_ID,
+        eqVal: APOYO_ID,
       });
-      expect(
-        useCoachStudioStore.getState().alumnos.find((a) => a.id === ALUMNO_ID)
-          ?.apoyo_acceso_financiero,
-      ).toBe(true);
+      expect(useCoachStudioStore.getState().alumnos.find((a) => a.id === APOYO_ID)?.acceso_financiero).toBe(true);
 
-      // Error en Supabase revierte el estado local
+      // Error en Supabase (p. ej. 42501 del trigger si no es ADMIN) revierte el estado local
       mockSupabaseState.updateError = { message: "42501 permiso denegado" };
-      const resErr = await useCoachStudioStore
-        .getState()
-        .actualizarAccesoFinancieroApoyo(ALUMNO_ID, false);
+      const resErr = await useCoachStudioStore.getState().actualizarPermisoFinanciero(APOYO_ID, false);
 
       expect(resErr.ok).toBe(false);
       expect(resErr.error).toContain("42501");
-      expect(
-        useCoachStudioStore.getState().alumnos.find((a) => a.id === ALUMNO_ID)
-          ?.apoyo_acceso_financiero,
-      ).toBe(true);
+      expect(useCoachStudioStore.getState().alumnos.find((a) => a.id === APOYO_ID)?.acceso_financiero).toBe(true);
     });
 
     it("GET /api/coach/entrenadores exige rol ENTRENADOR/ADMIN y devuelve solo id, nombre_completo y rol (sin email ni PII)", async () => {
@@ -360,7 +347,6 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
           puedeGestionar={true}
           onAsignarApoyo={vi.fn().mockResolvedValue({ ok: true })}
           onQuitarApoyo={vi.fn().mockResolvedValue({ ok: true })}
-          onCambiarAccesoFinanciero={vi.fn().mockResolvedValue({ ok: true })}
         />,
       );
 
@@ -375,11 +361,8 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(html).toContain("sin fecha de vencimiento");
     });
 
-    it("GIVEN un alumno con apoyo asignado WHEN el titular/ADMIN abre el panel THEN ve baja manual directa y control Acceso financiero ($)", () => {
-      const alumno = crearAlumno({
-        profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: false,
-      });
+    it("GIVEN un alumno con apoyo asignado WHEN el titular/ADMIN abre el panel THEN ve baja manual directa y ya no la casilla de acceso financiero por alumno (GOZS-1412)", () => {
+      const alumno = crearAlumno({ profesor_apoyo_id: APOYO_ID });
       const html = renderToStaticMarkup(
         <EntrenadorApoyoPanel
           alumno={alumno}
@@ -387,7 +370,6 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
           puedeGestionar={true}
           onAsignarApoyo={vi.fn().mockResolvedValue({ ok: true })}
           onQuitarApoyo={vi.fn().mockResolvedValue({ ok: true })}
-          onCambiarAccesoFinanciero={vi.fn().mockResolvedValue({ ok: true })}
         />,
       );
 
@@ -396,50 +378,40 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(html).toContain('data-testid="badge-apoyo-solo-entrenamiento"');
       expect(html).toContain('data-testid="btn-quitar-entrenador-apoyo"');
       expect(html).toContain("Dar de baja apoyo");
-      expect(html).toContain('data-testid="toggle-acceso-financiero-apoyo"');
-      expect(html).toContain("Acceso financiero ($)");
-      expect(html).toContain('aria-checked="false"');
+      expect(html).not.toContain('data-testid="toggle-acceso-financiero-apoyo"');
+      expect(html).not.toContain("Acceso financiero ($)");
     });
 
-    it("GIVEN el cartel de confirmación de Acceso financiero ($) WHEN se activa THEN advierte explícitamente sobre dinero, membresías, cobros y pagos con botones Cancelar y Confirmar", () => {
-      const alumno = crearAlumno({
-        profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: false,
-      });
+    it("GIVEN la confirmación de «Puede ver montos ($)» WHEN el ADMIN la abre THEN explica qué va a ver el auxiliar con Cancelar y Confirmar (GOZS-1412)", () => {
       const html = renderToStaticMarkup(
-        <EntrenadorApoyoPanel
-          alumno={alumno}
-          coaches={COACHES_STAFF}
-          puedeGestionar={true}
-          onAsignarApoyo={vi.fn().mockResolvedValue({ ok: true })}
-          onQuitarApoyo={vi.fn().mockResolvedValue({ ok: true })}
-          onCambiarAccesoFinanciero={vi.fn().mockResolvedValue({ ok: true })}
+        <PermisoMontosPanel
+          nombre="Lucía Apoyo"
+          permitido={false}
+          onCambiar={vi.fn().mockResolvedValue({ ok: true })}
           initialConfirmDialogOpen={true}
         />,
       );
 
-      expect(html).toContain('data-testid="dialog-confirmar-acceso-financiero"');
+      expect(html).toContain('data-testid="toggle-puede-ver-montos"');
+      expect(html).toContain('aria-checked="false"');
+      expect(html).toContain('data-testid="dialog-confirmar-permiso-montos"');
       expect(html).toContain('role="alertdialog"');
-      expect(html).toContain("Confirmar acceso financiero ($)");
-      expect(html).toContain("dinero, membresías, cobros y pagos");
       expect(html).toContain("Lucía Apoyo");
-      expect(html).toContain("Lucas Giménez");
-      expect(html).toContain('data-testid="btn-cancelar-acceso-financiero"');
-      expect(html).toContain('data-testid="btn-confirmar-acceso-financiero"');
+      expect(html).toContain("cobros, cuotas y pagos");
+      expect(html).toContain('data-testid="btn-cancelar-permiso-montos"');
+      expect(html).toContain('data-testid="btn-confirmar-permiso-montos"');
     });
   });
 
-  describe("4. Ocultamiento financiero en ficha y vistas de Coach Studio para apoyo sin permiso ($)", () => {
-    it("GIVEN entrenador de apoyo con apoyo_acceso_financiero=false WHEN abre StudentDetail THEN gestiona entrenamiento pero no ve dinero, membresías, cobros ni pagos", () => {
-      const alumno = crearAlumno({
-        profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: false,
-      });
+  describe("4. Montos enmascarados sin permiso financiero del perfil (GOZS-1412)", () => {
+    it("GIVEN un entrenador sin permiso financiero WHEN abre StudentDetail THEN gestiona entrenamiento y ve *** en la membresía, sin acciones de dinero", () => {
+      const alumno = crearAlumno({ profesor_apoyo_id: APOYO_ID });
       const html = renderToStaticMarkup(
         <StudentDetail
           {...crearPropsStudentDetail(alumno, {
             currentUserId: APOYO_ID,
             currentUserRole: "ENTRENADOR",
+            currentUserAccesoFinanciero: false,
             headerMenuOpen: true,
           })}
         />,
@@ -451,37 +423,31 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(html).toContain('data-testid="isla-routine-workbench"');
       expect(html).toContain('data-testid="coach-nivel-vista-card"');
       expect(html).toContain('data-testid="badge-entrenador-apoyo"');
-      expect(html).toContain('data-testid="badge-solo-entrenamiento"');
       expect(html).toContain('data-testid="aviso-rol-entrenador-apoyo"');
 
-      // NO ve controles de gestión de apoyo (solo titular/ADMIN)
-      expect(html).not.toContain('data-testid="btn-quitar-entrenador-apoyo"');
-      expect(html).not.toContain('data-testid="toggle-acceso-financiero-apoyo"');
+      // Cada monto, como ***
+      expect(html).toContain('data-testid="membresia-monto-oculto"');
+      expect(html).toContain("***");
 
-      // NO ve ni puede ejecutar acciones de dinero, membresías, cobros ni pagos
+      // NO ve controles de gestión ni de permiso, ni acciones de dinero
+      expect(html).not.toContain('data-testid="btn-quitar-entrenador-apoyo"');
+      expect(html).not.toContain('data-testid="toggle-puede-ver-montos"');
       expect(html).not.toContain('data-testid="student-menu-registrar-pago"');
       expect(html).not.toContain('data-testid="isla-membresia-resumen"');
       expect(html).not.toContain('data-testid="btn-registrar-pago"');
-      expect(html).not.toContain('data-testid="btn-asignar-plan-desde-membresia"');
-      expect(html).not.toContain('data-testid="btn-historial-pagos"');
-      expect(html).not.toContain('data-testid="ficha-suscripcion-resumen"');
       expect(html).not.toContain('data-testid="historial-pagos-card"');
       expect(html).not.toContain('data-testid="contratacion-panel"');
       expect(html).not.toContain('data-testid="dialog-registrar-pago"');
-      expect(html).not.toContain("Cuota &amp; Historial");
-      expect(html).not.toContain("Contratación &amp; Renovación");
     });
 
-    it("GIVEN entrenador de apoyo con apoyo_acceso_financiero=true WHEN abre StudentDetail THEN puede ver y operar finanzas pero sigue sin poder gestionar la asignación del apoyo", () => {
-      const alumno = crearAlumno({
-        profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: true,
-      });
+    it("GIVEN un entrenador con permiso financiero WHEN abre StudentDetail THEN ve y opera finanzas igual que el ADMIN, sin gestionar la asignación del apoyo", () => {
+      const alumno = crearAlumno({ profesor_apoyo_id: APOYO_ID });
       const html = renderToStaticMarkup(
         <StudentDetail
           {...crearPropsStudentDetail(alumno, {
             currentUserId: APOYO_ID,
             currentUserRole: "ENTRENADOR",
+            currentUserAccesoFinanciero: true,
             headerMenuOpen: true,
           })}
         />,
@@ -490,24 +456,55 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       expect(html).toContain('data-testid="student-menu-registrar-pago"');
       expect(html).toContain('data-testid="isla-membresia-resumen"');
       expect(html).toContain('data-testid="dialog-registrar-pago"');
+      expect(html).not.toContain('data-testid="membresia-monto-oculto"');
       expect(html).not.toContain('data-testid="btn-quitar-entrenador-apoyo"');
-      expect(html).not.toContain('data-testid="toggle-acceso-financiero-apoyo"');
     });
 
-    it("GIVEN entrenador de apoyo sin permiso ($) en CoachStudioView y CobrosPanel THEN oculta cuota y cobros de ese alumno", () => {
+    it("GIVEN el perfil de un entrenador auxiliar THEN solo el ADMIN ve el interruptor «Puede ver montos ($)»", () => {
+      const auxiliar = crearAlumno({
+        id: APOYO_ID,
+        nombre_completo: "Lucía Apoyo",
+        rol: "ENTRENADOR",
+        profesor_asignado_id: ADMIN_ID,
+        acceso_financiero: true,
+      });
+      const comoAdmin = renderToStaticMarkup(
+        <StudentDetail {...crearPropsStudentDetail(auxiliar, { currentUserId: ADMIN_ID, currentUserRole: "ADMIN" })} />,
+      );
+      expect(comoAdmin).toContain('data-testid="permiso-montos-panel"');
+      expect(comoAdmin).toContain('data-testid="toggle-puede-ver-montos"');
+      expect(comoAdmin).toContain('aria-checked="true"');
+
+      const comoEntrenador = renderToStaticMarkup(
+        <StudentDetail
+          {...crearPropsStudentDetail(auxiliar, {
+            currentUserId: TITULAR_ID,
+            currentUserRole: "ENTRENADOR",
+            currentUserAccesoFinanciero: true,
+          })}
+        />,
+      );
+      expect(comoEntrenador).not.toContain('data-testid="toggle-puede-ver-montos"');
+
+      // Sobre un alumno, el ADMIN no ve el interruptor (el permiso es de entrenadores).
+      const sobreAlumno = renderToStaticMarkup(
+        <StudentDetail {...crearPropsStudentDetail(crearAlumno(), { currentUserId: ADMIN_ID, currentUserRole: "ADMIN" })} />,
+      );
+      expect(sobreAlumno).not.toContain('data-testid="toggle-puede-ver-montos"');
+    });
+
+    it("GIVEN un entrenador sin permiso en CoachStudioView y CobrosPanel THEN la cuota y los KPIs se ven como *** y ningún monto llega al DOM", () => {
       const alumnoApoyo = crearAlumno({
         id: ALUMNO_ID,
         nombre_completo: "Lucas Apoyo",
         profesor_asignado_id: TITULAR_ID,
         profesor_apoyo_id: APOYO_ID,
-        apoyo_acceso_financiero: false,
       });
       const alumnoPropio = crearAlumno({
         id: "00000000-0000-4000-8000-0000000000a2",
         nombre_completo: "Ana Propia",
         profesor_asignado_id: APOYO_ID,
         profesor_apoyo_id: null,
-        apoyo_acceso_financiero: false,
       });
 
       const dataset: LiveSupabaseDataset = {
@@ -516,80 +513,59 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
         dias: [],
         ejerciciosEnRutina: [],
         ejercicios: [],
-        estadosAlumno: [
-          {
-            alumno_id: alumnoPropio.id,
-            estado: "AL_DIA",
-            al_dia: true,
-            fecha_vencimiento: "2026-12-31",
-            cobros_vencidos: 0,
-            profesor_asignado_id: APOYO_ID,
-            contratacion_id: "ct-1",
-            estado_contratacion: "VIGENTE",
-            primer_vencimiento_impago: null,
-          },
-        ],
+        accesoFinanciero: false,
       };
 
       const htmlStudio = renderToStaticMarkup(
-        <CoachStudioView
-          initialDataset={dataset}
-          coachName="Lucía Apoyo"
-          userRole="ENTRENADOR"
-          userId={APOYO_ID}
-        />,
+        <CoachStudioView initialDataset={dataset} coachName="Lucía Apoyo" userRole="ENTRENADOR" userId={APOYO_ID} />,
       );
 
+      // El directorio sigue operable y la cuota de cada alumno se ve como ***.
+      expect(htmlStudio).toContain("Ana Propia");
       expect(htmlStudio).toContain(`data-testid="badge-apoyo-tabla-${alumnoApoyo.id}"`);
       expect(htmlStudio).toContain(`data-testid="cuota-oculta-apoyo-${alumnoApoyo.id}"`);
-      expect(htmlStudio).not.toContain(`data-testid="cuota-oculta-apoyo-${alumnoPropio.id}"`);
+      expect(htmlStudio).toContain(`data-testid="cuota-oculta-apoyo-${alumnoPropio.id}"`);
+      expect(htmlStudio).toContain('data-testid="monto-oculto"');
 
-      // CobrosPanel también excluye los cobros del alumno donde es apoyo sin permiso ($)
-      const htmlCobros = renderToStaticMarkup(
-        <CobrosPanel
-          isLiveMode={true}
-          currentUserId={APOYO_ID}
-          userRole="ENTRENADOR"
-          initialPerfiles={[alumnoApoyo, alumnoPropio]}
-          initialDataset={{
-            cobros: [
-              {
-                id: "cb-oculto",
-                alumno_id: alumnoApoyo.id,
-                contratacion_id: "ct-oculto",
-                periodo: "2026-12-01",
-                monto: 40000,
-                fecha_vencimiento: "2026-12-10",
-                estado: "PENDIENTE",
-                concepto: "Cuota bloqueada",
-                notas: null,
-                created_at: "2026-11-01T00:00:00Z",
-                updated_at: "2026-11-01T00:00:00Z",
-              },
-              {
-                id: "cb-propio",
-                alumno_id: alumnoPropio.id,
-                contratacion_id: "ct-propio",
-                periodo: "2026-12-01",
-                monto: 35000,
-                fecha_vencimiento: "2026-12-10",
-                estado: "PENDIENTE",
-                concepto: "Cuota propia",
-                notas: null,
-                created_at: "2026-11-01T00:00:00Z",
-                updated_at: "2026-11-01T00:00:00Z",
-              },
-            ],
-            contrataciones: [],
-            planesMembresia: [],
-            pagos: [],
-            alumnoActividades: [],
-          }}
-        />,
-      );
+      const cobros = [
+        {
+          id: "cb-1",
+          alumno_id: alumnoPropio.id,
+          contratacion_id: "ct-1",
+          periodo: "2026-12-01",
+          monto: 43517,
+          fecha_vencimiento: "2026-12-10",
+          estado: "PENDIENTE" as const,
+          concepto: "Cuota",
+          notas: null,
+          created_at: "2026-11-01T00:00:00Z",
+          updated_at: "2026-11-01T00:00:00Z",
+        },
+      ];
+      const renderCobros = (accesoFinanciero: boolean) =>
+        renderToStaticMarkup(
+          <CobrosPanel
+            isLiveMode={true}
+            currentUserId={APOYO_ID}
+            userRole="ENTRENADOR"
+            accesoFinanciero={accesoFinanciero}
+            initialPerfiles={[alumnoApoyo, alumnoPropio]}
+            initialDataset={{ cobros, contrataciones: [], planesMembresia: [], pagos: [], alumnoActividades: [] }}
+          />,
+        );
 
-      expect(htmlCobros).toContain("Ana Propia");
-      expect(htmlCobros).not.toContain("Lucas Apoyo");
+      // Aun si un monto llegara al cliente, sin permiso no se pinta: ni en KPIs ni en la lista.
+      const sinPermiso = renderCobros(false);
+      expect(sinPermiso).toContain('data-testid="cobros-cobrado-oculto"');
+      expect(sinPermiso).toContain('data-testid="cobros-por-cobrar-oculto"');
+      expect(sinPermiso).not.toContain("43.517");
+      // Ningún monto ($ seguido de dígitos) en todo el DOM, ni un "$0" falso. Se excluyen solo los dos
+      // textos de ayuda del formulario de planes, que mencionan "$0" como ejemplo.
+      expect(sinPermiso.replace(/Permite \$0|acuerdo \$0/g, "")).not.toMatch(/\$\d/);
+
+      const conPermiso = renderCobros(true);
+      expect(conPermiso).toContain("43.517");
+      expect(conPermiso).not.toContain('data-testid="cobros-cobrado-oculto"');
     });
 
     it("GIVEN un entrenador ajeno (ni titular ni ADMIN) THEN tampoco ve los controles de gestión de apoyo", () => {

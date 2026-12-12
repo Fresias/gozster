@@ -211,8 +211,9 @@ interface CoachStudioState {
     alumnoId: string,
     profesorApoyoId: string | null,
   ) => Promise<{ ok: boolean; error?: string }>;
-  actualizarAccesoFinancieroApoyo: (
-    alumnoId: string,
+  /** GOZS-1412: el ADMIN habilita o revoca el permiso financiero del perfil de un entrenador. */
+  actualizarPermisoFinanciero: (
+    perfilId: string,
     accesoFinanciero: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
 
@@ -1084,18 +1085,15 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return { ok: true };
     },
 
-    actualizarAccesoFinancieroApoyo: async (alumnoId: string, accesoFinanciero: boolean) => {
+    actualizarPermisoFinanciero: async (alumnoId: string, accesoFinanciero: boolean) => {
       const prevAlumnos = get().alumnos;
       const target = prevAlumnos.find((a) => a.id === alumnoId);
-      if (target && accesoFinanciero && !target.profesor_apoyo_id) {
-        return { ok: false, error: "Asigná primero un entrenador de apoyo." };
-      }
 
       if (target) {
         set({
           alumnos: prevAlumnos.map((a) =>
             a.id === alumnoId
-              ? { ...a, apoyo_acceso_financiero: accesoFinanciero }
+              ? { ...a, acceso_financiero: accesoFinanciero }
               : a,
           ),
         });
@@ -1105,17 +1103,17 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         try {
           const { error } = await supabase
             .from("perfiles")
-            .update({ apoyo_acceso_financiero: accesoFinanciero })
+            .update({ acceso_financiero: accesoFinanciero })
             .eq("id", alumnoId);
 
           if (error) {
             if (target) set({ alumnos: prevAlumnos });
-            const msg = error.message || "No se pudo actualizar el acceso financiero ($).";
+            const msg = error.message || "No se pudo actualizar el permiso para ver montos ($).";
             set({
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar acceso financiero ($)",
+                title: "Error al actualizar permiso para ver montos ($)",
                 message: msg,
               },
             });
@@ -1124,12 +1122,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         } catch (err: unknown) {
           if (target) set({ alumnos: prevAlumnos });
           const msg =
-            err instanceof Error ? err.message : "No se pudo actualizar el acceso financiero ($).";
+            err instanceof Error ? err.message : "No se pudo actualizar el permiso para ver montos ($).";
           set({
             toast: {
               id: `toast-${Date.now()}`,
               type: "warning",
-              title: "Error al actualizar acceso financiero ($)",
+              title: "Error al actualizar permiso para ver montos ($)",
               message: msg,
             },
           });
@@ -1142,11 +1140,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "success",
           title: accesoFinanciero
-            ? "Acceso financiero ($) habilitado"
-            : "Acceso financiero ($) revocado",
+            ? "Permiso para ver montos ($) habilitado"
+            : "Permiso para ver montos ($) revocado",
           message: accesoFinanciero
-            ? "El entrenador de apoyo ahora puede ver y gestionar dinero, membresías, cobros y pagos de este alumno."
-            : "El entrenador de apoyo vuelve a operar únicamente en entrenamiento.",
+            ? "Ahora ve cobros, cuotas, pagos y totales del negocio."
+            : "Los montos vuelven a mostrarse como ***.",
         },
       });
       return { ok: true };

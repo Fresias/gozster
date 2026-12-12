@@ -286,6 +286,7 @@ describe("GOZS-1407 · Dataset del layout en un solo viaje", () => {
       return Promise.resolve({
         data: {
           rol: "ENTRENADOR",
+          acceso_financiero: true,
           alumnos: [alumno],
           planes: [plan],
           alumno_actividades: [actividad],
@@ -328,6 +329,8 @@ describe("GOZS-1407 · Dataset del layout en un solo viaje", () => {
         estadosAlumno: [estadoAlumno],
         currentUserId: COACH,
         currentUserRol: "ENTRENADOR",
+        // GOZS-1412: el permiso financiero del usuario viaja en el mismo viaje.
+        accesoFinanciero: true,
         planesCompartidos: [compartido],
         entrenadoresStaff: [staff],
       });

@@ -39,13 +39,19 @@ export function generarPasswordTemporal(longitud = 14): string {
   return chars.join("");
 }
 
+/** GOZS-1412: el alta crea un alumno o, solo si la pide un ADMIN, un entrenador auxiliar. */
+export type RolAlta = "ALUMNO" | "ENTRENADOR_AUXILIAR";
+
 export interface PerfilAlumno {
   id: string;
   email: string;
   nombre_completo: string;
-  rol: "ALUMNO";
+  rol: "ALUMNO" | "ENTRENADOR";
   estado_membresia: "ACTIVA";
+  /** Alumno: su entrenador. Auxiliar: el ADMIN que lo creó. */
   profesor_asignado_id: string;
+  /** Auxiliar: arranca sin permiso financiero. */
+  acceso_financiero?: false;
   debe_cambiar_password: true;
   telefono: string | null;
   sexo?: "M" | "F" | null;
@@ -63,7 +69,7 @@ export interface AltaAlumnoDeps {
     email_confirm: true;
     user_metadata: Record<string, unknown>;
     /** Solo service_role la escribe: es la marca que lee el middleware. */
-    app_metadata: { must_change_password: true; rol: "ALUMNO" };
+    app_metadata: { must_change_password: true; rol: "ALUMNO" | "ENTRENADOR" };
   }): Promise<{ id: string } | { error: "email_existe" | "otro" }>;
   upsertPerfil(perfil: PerfilAlumno): Promise<boolean>;
   eliminarUsuario(id: string): Promise<void>;
@@ -115,6 +121,7 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
       telefono?: unknown;
       sexo?: unknown;
       peso_corporal_kg?: unknown;
+      rol?: unknown;
     };
     try {
       body = await req.json();
@@ -122,6 +129,19 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
       return json(400, { error: "Cuerpo JSON inválido" });
     }
     if (!body || typeof body !== "object") return json(400, { error: "Cuerpo JSON inválido" });
+
+    // GOZS-1412: rol del alta. Solo un ADMIN da de alta entrenadores auxiliares.
+    const rolAlta: RolAlta | null =
+      body.rol === undefined || body.rol === null || body.rol === "" || body.rol === "ALUMNO"
+        ? "ALUMNO"
+        : body.rol === "ENTRENADOR_AUXILIAR"
+          ? "ENTRENADOR_AUXILIAR"
+          : null;
+    if (!rolAlta) return json(400, { error: "El rol debe ser 'ALUMNO' o 'ENTRENADOR_AUXILIAR'" });
+    if (rolAlta === "ENTRENADOR_AUXILIAR" && rol !== "ADMIN") {
+      return json(403, { error: "Solo un administrador puede dar de alta entrenadores auxiliares" });
+    }
+    const rolPerfil = rolAlta === "ENTRENADOR_AUXILIAR" ? "ENTRENADOR" : "ALUMNO";
     const email = String(body.email ?? "").trim().toLowerCase();
     if (!EMAIL_RE.test(email)) return json(400, { error: "El email no es válido" });
     const nombreCompleto = String(body.nombre_completo ?? "").trim() || email.slice(0, email.indexOf("@"));
@@ -157,12 +177,12 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
       email_confirm: true,
       user_metadata: {
         must_change_password: true,
-        rol: "ALUMNO",
+        rol: rolPerfil,
         nombre_completo: nombreCompleto,
         ...(sexo ? { sexo } : {}),
         ...(pesoCorporalKg !== null ? { peso_corporal_kg: pesoCorporalKg } : {}),
       },
-      app_metadata: { must_change_password: true, rol: "ALUMNO" },
+      app_metadata: { must_change_password: true, rol: rolPerfil },
       });
     } catch {
       return json(502, { error: "No se pudo crear el usuario del alumno" });
@@ -180,9 +200,10 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
       id: creado.id,
       email,
       nombre_completo: nombreCompleto,
-      rol: "ALUMNO",
+      rol: rolPerfil,
       estado_membresia: "ACTIVA",
       profesor_asignado_id: entrenadorId,
+      ...(rolPerfil === "ENTRENADOR" ? { acceso_financiero: false as const } : {}),
       debe_cambiar_password: true,
       telefono,
       ...(sexo ? { sexo } : {}),
@@ -208,14 +229,15 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
 
     return json(201, {
       alumno_id: creado.id,
+      rol: rolPerfil,
       email,
       password_temporal: passwordTemporal,
       email_enviado: emailEnviado,
       sexo,
       peso_corporal_kg: pesoCorporalKg,
       mensaje: emailEnviado
-        ? `Alumno creado. Le enviamos sus credenciales a ${email}.`
-        : `Alumno creado. Compartile sus credenciales: deberá cambiar la contraseña al ingresar en ${LOGIN_URL}.`,
+        ? `${rolPerfil === "ENTRENADOR" ? "Entrenador auxiliar" : "Alumno"} creado. Le enviamos sus credenciales a ${email}.`
+        : `${rolPerfil === "ENTRENADOR" ? "Entrenador auxiliar" : "Alumno"} creado. Compartile sus credenciales: deberá cambiar la contraseña al ingresar en ${LOGIN_URL}.`,
     });
   };
 }

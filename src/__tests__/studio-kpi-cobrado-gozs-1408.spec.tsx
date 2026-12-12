@@ -206,16 +206,16 @@ describe("GOZS-1408 · KPI «Cobrado» de Inicio (trampa: nunca un «$0» falso)
     expect(cifra).not.toContain("—");
   });
 
-  // Decisión de Gabriel (2026-12-11): un ENTRENADOR que no es ADMIN no ve montos en Inicio, aunque tenga
-  // cobros visibles en Cobros. Que el ADMIN se los habilite va en otra issue, fuera de la Tanda 3.
-  it("GIVEN un entrenador con cobros del período WHEN se renderiza Inicio THEN «Cobrado» no muestra ningún monto («—»), tampoco en el detalle", () => {
+  // Decisión de Gabriel (2026-12-11): un ENTRENADOR sin el permiso que da el ADMIN (GOZS-1412) no ve montos
+  // en Inicio: la RPC le devuelve NULL y la tarjeta muestra ***.
+  it("GIVEN un entrenador sin permiso financiero WHEN se renderiza Inicio THEN «Cobrado» no muestra ningún monto («***»), tampoco en el detalle", () => {
     prepararStores("ENTRENADOR", filaEntrenador);
 
     const html = renderInicio("ENTRENADOR");
     const cifra = textoDe(html, "kpi-cobrado");
     const detalle = textoDe(html, "kpi-ingresos-a-cobrar");
 
-    expect(cifra).toBe("—");
+    expect(cifra).toContain("***");
     expect(cifra).not.toMatch(/\$\s?\d/);
     expect(detalle).not.toMatch(/\$\s?\d/);
     expect(html).not.toContain('data-testid="kpi-ingresos-desagregado"');

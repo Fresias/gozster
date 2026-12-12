@@ -69,6 +69,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/page.tsx": "L02",
   "src/components/coach/coach-studio-view.tsx": "L02",
   "src/components/coach/business-kpi-strip.tsx": "L02",
+  // GOZS-1412: *** de los montos sin permiso financiero (Inicio, Cobros, Ingresos y ficha).
+  "src/components/coach/monto-oculto.tsx": "L02",
   "src/components/coach/para-revisar-hoy.tsx": "L02",
   "src/components/coach/clases-hoy-atajos-chat.tsx": "L02",
   "src/components/coach/adherencia-card.tsx": "L02",

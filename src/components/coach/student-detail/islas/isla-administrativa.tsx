@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, ClipboardList, MessageSquare, Settings } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
+import { MontoOculto } from "@/components/coach/monto-oculto";
 
 export interface IslaAdministrativaProps {
   isCollapsed: boolean;
@@ -210,7 +211,8 @@ export function IslaAdministrativa({
       compactSummary={
         ocultarFinanzas ? (
           <div className="flex items-center justify-between">
-            <span className="truncate">Entrenador de apoyo · Sin acceso financiero</span>
+            <span className="truncate">Membresía · sin permiso para ver montos</span>
+            <MontoOculto className="shrink-0" testId="membresia-monto-oculto-resumen" />
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
@@ -221,6 +223,18 @@ export function IslaAdministrativa({
       }
     >
       <div className="p-4 space-y-4">
+        {ocultarFinanzas && (
+          /* GOZS-1412: sin permiso financiero la base no devuelve cuotas, pagos ni membresías. */
+          <div data-testid="isla-membresia-oculta" className="flex items-start justify-between gap-2">
+            <div className="space-y-1">
+              <p className="s-t-strong m-0 text-foreground">Cuota y pagos</p>
+              <p className="s-t-sec m-0 text-muted-foreground">
+                Sin permiso para ver montos. Lo habilita el administrador.
+              </p>
+            </div>
+            <MontoOculto className="s-t-num shrink-0" testId="membresia-monto-oculto" />
+          </div>
+        )}
         {!ocultarFinanzas && (
         /* Resumen de membresía (objetivo Ficha.html): plan y monto, detalle del último pago, acciones */
         <div data-testid="isla-membresia-resumen" className="space-y-3">

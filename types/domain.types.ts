@@ -121,6 +121,8 @@ type RefinedTables = Omit<
       onboarding_completado?: boolean;
       profesor_apoyo_id?: string | null;
       apoyo_acceso_financiero?: boolean;
+      /** GOZS-1412: permiso financiero del perfil del entrenador (solo lo cambia un ADMIN). */
+      acceso_financiero?: boolean;
     }
   >;
   ejercicios: RefineTable<

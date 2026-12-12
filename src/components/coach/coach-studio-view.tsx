@@ -93,7 +93,8 @@ import {
 } from "@/store/use-kpis-negocio-cache";
 import { datasetYaHidratado, hidratarStudioUnaVez } from "@/lib/studio-hidratacion";
 import { derivarBadgePlan } from "@/lib/planes";
-import { esEntrenadorDeApoyo, puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import { esEntrenadorDeApoyo, puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { MontoOculto } from "@/components/coach/monto-oculto";
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
@@ -534,14 +535,14 @@ export function CoachStudioView({
     };
   }, [userRole, userId]);
 
+  // GOZS-1412: el permiso financiero es del perfil del usuario (lo decide la base en el dataset).
+  const accesoFinanciero = initialDataset?.accesoFinanciero ?? null;
   const viewerPermisos = React.useMemo(
-    () => ({ userId: activeUserId, rol: activeRole }),
-    [activeUserId, activeRole],
+    () => ({ userId: activeUserId, rol: activeRole, accesoFinanciero }),
+    [activeUserId, activeRole, accesoFinanciero],
   );
-  const puedeVerFinanzasDe = React.useCallback(
-    (alumno: Perfil) => puedeVerFinanzasAlumno(alumno, viewerPermisos),
-    [viewerPermisos],
-  );
+  const veFinanzas = puedeVerFinanzas(viewerPermisos);
+  const puedeVerFinanzasDe = React.useCallback((_alumno: Perfil) => veFinanzas, [veFinanzas]);
 
   // GOZS-1389: en modo real los KPIs salen del último valor conocido de la sesión (o null mientras no
   // hay dato): nunca un 0 inicial que se confunda con el cero real. Sin modo real, estructura vacía.
@@ -1031,9 +1032,8 @@ export function CoachStudioView({
               <span
                 className="text-xs text-muted-foreground"
                 data-testid={`cuota-oculta-apoyo-${alumno.id}`}
-                aria-label="Sin acceso financiero"
               >
-                Solo entrenamiento
+                <MontoOculto />
               </span>
             </div>
           );
@@ -1615,7 +1615,7 @@ export function CoachStudioView({
               cargando={isLiveInicio && kpis === null}
               error={kpisError}
               onRetry={actualizarKpis}
-              puedeVer={puedeVerMontos(activeRole)}
+              puedeVer={puedeVerMontos(activeRole, accesoFinanciero)}
               rol={activeRole}
               periodo={tipoPeriodo}
               onPeriodoChange={(p) => setTipoPeriodo(p)}
@@ -1993,6 +1993,7 @@ export function CoachStudioView({
           onAssignRoutine={(a) => setAssignRoutineTarget(a)}
           currentUserId={activeUserId}
           currentUserRole={activeRole}
+          currentUserAccesoFinanciero={accesoFinanciero}
           dolorActivo={dolorActivoAlumno}
           onDolorEstadoChange={handleDolorEstadoChange}
           onQuickSwap={handleOpenQuickSwapFromAlert}
@@ -2069,6 +2070,7 @@ export function CoachStudioView({
             if (altaPendienteRef.current) setAlumnoNuevoId(altaPendienteRef.current);
             altaPendienteRef.current = null;
           }}
+          puedeAltaAuxiliar={activeRole === "ADMIN"}
           onInvited={(alumnoId) => {
             if (alumnoId) altaPendienteRef.current = alumnoId;
             return loadLiveSupabaseData();

@@ -102,9 +102,10 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
         />
       );
 
-      // Cifra principal oculta con "—"
+      // Cifra principal oculta con "***" (GOZS-1412)
       expect(html).toContain('data-testid="kpi-ingresos"');
-      expect(html).toContain("—");
+      expect(html).toContain('data-testid="kpi-cobrado-oculto"');
+      expect(html).toContain("***");
       // Cero signos $ en el valor principal
       const match = html.match(/data-testid="kpi-ingresos"[^>]*>[\s\S]*?<\/div>/);
       expect(match?.[0]).not.toContain("$");
