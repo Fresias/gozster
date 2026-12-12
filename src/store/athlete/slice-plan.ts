@@ -21,6 +21,14 @@ import type { AthleteGet, AthleteSet, AthleteStoreState, LiveWorkoutExercise, Li
 let activeLoadPlanPromise: Promise<void> | null = null;
 let lastPlanLoaded: { at: number; user: string | null } | null = null;
 
+/**
+ * GOZS-1421: true mientras corre `cargarPlanAlumno`. Esa carga decide la sesión efectiva (local o
+ * EN_CURSO remota) y lee sus molestias al terminar, así que nadie más tiene que leerlas antes.
+ */
+export function hayCargaPlanEnCurso(): boolean {
+  return activeLoadPlanPromise !== null;
+}
+
 export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
   ({
     cargarPlanAlumno: (opts) => {

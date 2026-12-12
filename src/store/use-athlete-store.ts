@@ -38,6 +38,7 @@ export {
   acotarHistorialPersistido,
   resetBackoffMolestias,
 } from "./athlete/helpers-sync";
+export { hayCargaPlanEnCurso } from "./athlete/slice-plan";
 export {
   DEFAULT_ATHLETE_ID,
   DEFAULT_ATHLETE_NAME,

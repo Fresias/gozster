@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/browser";
 import {
   cancelarIntencionPendiente,
   pedirEnLaIntencion,
+  precalentarArbolIntencion,
   programarIntencionHover,
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
@@ -498,6 +499,10 @@ export function StudioShell({
    * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
    */
   React.useEffect(() => () => cancelarIntencionPendiente(), []);
+  // GOZS-1421: árbol de Rutinas en la caché para que su intención sea un solo viaje y el clic la reuse.
+  // Una vez al montar el armazón (la función se ignora en los montajes siguientes de la sesión).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => precalentarArbolIntencion(pathname, router), []);
   const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
     if (e?.type === "pointerenter" || e?.type === "pointerover") {
       programarIntencionHover(href, pathname, router);
