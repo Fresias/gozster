@@ -17,7 +17,7 @@ export default async function StudioAuditoriaPage({
   searchParams?: Promise<{ entidad?: string; accion?: string }>;
 }) {
   const filtro = normalizarFiltroAuditoria(await searchParams);
-  const supabase = await createClient();
+  const supabase = await createClient({ medir: "auditoria" });
   const { userId } = await resolverIdentidadStudio(supabase);
 
   let registros: RegistroAuditoria[] = [];
