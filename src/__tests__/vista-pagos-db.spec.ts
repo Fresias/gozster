@@ -7,7 +7,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // GOZS-1446 (T-21b, ADR-006): Pagos de Cobros por `vista_pagos(p_desde, p_hasta, p_cursor, p_limite)`,
 // keyset por (created_at, id) DESC y filtro por período, con la RLS de `pagos` (SECURITY INVOKER).
 
-const MIGRACION = "20261217120000_vista_pagos_keyset.sql";
+const MIGRACION = "20261217140000_vista_pagos_keyset.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000001446ad";
 const AUX = "00000000-0000-0000-0000-0000001446e1";

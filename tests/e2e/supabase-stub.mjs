@@ -852,7 +852,7 @@ http
       }
 
       // GOZS-1446 (T-21b): página de pagos del período con keyset (created_at, id) DESC, como
-      // 20261217120000_vista_pagos_keyset.sql. Sin permiso financiero no viajan filas (RLS de pagos).
+      // 20261217140000_vista_pagos_keyset.sql. Sin permiso financiero no viajan filas (RLS de pagos).
       if (rpcName === "vista_pagos") {
         if (fallosTabla.pagos) return send(fallosTabla.pagos, { code: "PGRST000", message: "Fallo forzado en pagos" });
         const perfilPagos = buildActivePerfilRow(activeUser);
