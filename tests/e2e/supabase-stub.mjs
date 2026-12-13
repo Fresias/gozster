@@ -759,6 +759,36 @@ http
         ts: new Date().toISOString(),
       });
 
+      // GOZS-1447: «Historial de cambios» por keyset (created_at DESC, id DESC), mismo contrato que
+      // `public.vista_auditoria`: { filas, siguiente }. Un fallo forzado en auditoria_cambios la hace fallar.
+      if (rpcName === "vista_auditoria") {
+        if (fallosTabla.auditoria_cambios) {
+          return send(fallosTabla.auditoria_cambios, { code: "PGRST000", message: "Fallo forzado en auditoria_cambios" });
+        }
+        const limite = Math.min(Math.max(Number(body?.p_limite) || 50, 1), 100);
+        const cursor = body?.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const nombreDe = new Map(getAllPerfiles(activeUser).map((p) => [p.id, p.nombre_completo ?? null]));
+        const clave = (r) => `${new Date(r.created_at).toISOString()}|${r.id}`;
+        const ordenadas = (Array.isArray(fixtures.auditoria_cambios) ? fixtures.auditoria_cambios : [])
+          .filter((r) => (!body?.p_entidad || r.entidad === body.p_entidad) && (!body?.p_accion || r.accion === body.p_accion))
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0))
+          .filter((r) => !cursor || clave(r) < clave(cursor));
+        const filas = ordenadas.slice(0, limite).map((r) => ({
+          id: r.id,
+          entidad: r.entidad,
+          entidad_id: r.entidad_id,
+          accion: r.accion,
+          motivo: r.motivo ?? null,
+          valores_anteriores: r.valores_anteriores ?? null,
+          valores_nuevos: r.valores_nuevos ?? null,
+          created_at: r.created_at,
+          autor_nombre: nombreDe.get(r.autorizado_por) ?? r.autor?.nombre_completo ?? null,
+        }));
+        const ultima = filas.at(-1);
+        const siguiente = ordenadas.length > limite && ultima ? { created_at: ultima.created_at, id: ultima.id } : null;
+        return send(200, { filas, siguiente });
+      }
+
       // GOZS-1442: `sync_alumno` se responde como RPC no desplegada (PGRST202): la Athlete App cae a
       // sus lecturas de siempre, que son las que estos E2E siembran y verifican. El camino nuevo lo
       // cubren `sync-alumno-db.spec.ts` (base migrada) y `athlete-sync-por-version.spec.ts` (cliente).
