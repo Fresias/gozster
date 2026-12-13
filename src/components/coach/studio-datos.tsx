@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
@@ -29,6 +30,8 @@ const DatosStudioContext = React.createContext<DatosOPromesa | null>(null);
  * límite de carga (`router.refresh()` es una transición y conserva la página mientras llega el nuevo).
  */
 let datosLlegaron = false;
+
+const sinSuscripcion = () => () => {};
 
 export function StudioDatosProvider({
   datos,
@@ -103,9 +106,23 @@ export function useDatosStudioSinSuspender(): {
  */
 export function ConDatosStudio({ respaldo, children }: { respaldo: React.ReactNode; children: React.ReactNode }) {
   const datos = React.useContext(DatosStudioContext);
-  const [conLimite] = React.useState(() => datos !== null && esPromesa(datos) && !datosLlegaron);
+  // GOZS-1444: con el armazón prerenderizado (PPR) la página llega en un tramo que se hidrata después
+  // del layout, cuando el efecto del proveedor ya pudo marcar `datosLlegaron`. Al hidratar se decide
+  // igual que el servidor (que nunca ve `datosLlegaron`); `datosLlegaron` vale para lo que monta después.
+  const hidratando = React.useSyncExternalStore(sinSuscripcion, () => false, () => true);
+  const [conLimite] = React.useState(
+    () => datos !== null && esPromesa(datos) && (hidratando || !datosLlegaron),
+  );
   if (!conLimite) return <>{children}</>;
-  return <React.Suspense fallback={respaldo}>{children}</React.Suspense>;
+  // GOZS-1444: el esqueleto → contenido de la primera carga se anima acá (sale el esqueleto, entra la
+  // sección) y no con el `update` del <ViewTransition> de la página, que solo anima el cambio de sección.
+  return (
+    <React.Suspense fallback={<ViewTransition exit="s-vt-revela" default="none">{respaldo}</ViewTransition>}>
+      <ViewTransition enter="s-vt-revela" default="none">
+        {children}
+      </ViewTransition>
+    </React.Suspense>
+  );
 }
 
 type Actualizar = React.SetStateAction<LiveSupabaseDataset>;

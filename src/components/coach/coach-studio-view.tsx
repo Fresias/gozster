@@ -103,35 +103,47 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
+// GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
+// chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
+// esqueleto (y pierde el foco) al abrirlo en la primera carga.
 const AssignPlanModal = dynamic(() =>
   import("@/components/coach/assign-plan-modal").then((m) => m.AssignPlanModal),
+  { loading: () => null },
 );
 const AssignRoutinePreviewModal = dynamic(() =>
   import("@/components/coach/assign-routine-preview-modal").then((m) => m.AssignRoutinePreviewModal),
+  { loading: () => null },
 );
 const AthletePreviewModal = dynamic(() =>
   import("@/components/coach/athlete-preview-modal").then((m) => m.AthletePreviewModal),
+  { loading: () => null },
 );
 const InviteStudentModal = dynamic(() =>
   import("@/components/coach/invite-student-modal").then((m) => m.InviteStudentModal),
+  { loading: () => null },
 );
 const HistoricalLoadsDrawer = dynamic(() =>
   import("@/components/coach/historical-loads-drawer").then((m) => m.HistoricalLoadsDrawer),
+  { loading: () => null },
 );
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
 );
 const RoutineBuilderModal = dynamic(() =>
   import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
+  { loading: () => null },
 );
 const QuickSwapModal = dynamic(() =>
   import("@/components/coach/quick-swap-modal").then((m) => m.QuickSwapModal),
+  { loading: () => null },
 );
 const WhatsAppTemplateModal = dynamic(() =>
   import("@/components/coach/whatsapp-template-modal").then((m) => m.WhatsAppTemplateModal),
+  { loading: () => null },
 );
 const StudioSankeyModal = dynamic(() =>
   import("@/components/coach/studio-sankey-modal").then((m) => m.StudioSankeyModal),
+  { loading: () => null },
 );
 
 /**

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import type { PlanEntrenamiento } from "@/types/database.types";
 
 // GOZS-297: biblioteca /studio/rutinas contra el stub. El SSR lee las fixtures del stub;
@@ -58,6 +59,7 @@ async function abrirBiblioteca(page: Page) {
     return route.fulfill({ json: ALUMNOS });
   });
   await page.goto("/studio/rutinas");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
   const reintentar = page.getByTestId("btn-reintentar-carga-rutinas");
   await expect(reintentar).toBeVisible();

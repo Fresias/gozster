@@ -147,7 +147,11 @@ async function abrirBiblioteca(page: Page): Promise<string> {
   conVideo.url_video = VIDEO;
   await page.request.put(`${STUB_URL}/__e2e/fixtures`, { data: bundle.fixtures });
   await abrirStudio(page, "/studio/rutinas");
-  await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
+  // GOZS-1444: con el armazón prerenderizado, la sección llega por streaming en un `<div hidden id="S:n">`
+  // hasta que React la revela: por un momento hay dos copias (una oculta). Se mira la visible y, una vez
+  // revelada, tiene que quedar una sola.
+  await expect(page.getByTestId("rutinas-library").filter({ visible: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("rutinas-library")).toHaveCount(1);
   await page.getByTestId("tab-biblioteca-ejercicios").click();
   await expect(page.getByTestId("ejercicios-list")).toBeVisible({ timeout: 30_000 });
   await transicionQuieta(page);

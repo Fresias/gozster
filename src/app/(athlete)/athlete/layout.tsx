@@ -5,6 +5,7 @@ import { AthleteSessionNavigator } from "@/components/athlete/athlete-session-na
 import { FondoGenerativo } from "@/components/athlete/fondo-generativo";
 import { OnboardingAlumno } from "@/components/athlete/onboarding-alumno";
 import { ConsentimientoDatosGate } from "@/components/athlete/consentimiento-datos-gate";
+import { AthleteSwShell } from "@/components/athlete/athlete-sw-shell";
 import "./athlete-v7.css";
 
 const archivo = localFont({
@@ -47,6 +48,7 @@ export default function AthleteAppLayout({
         <OnboardingAlumno />
       </ConsentimientoDatosGate>
       <AthleteSessionNavigator />
+      <AthleteSwShell />
       <AthleteShell>{children}</AthleteShell>
     </div>
   );
