@@ -186,12 +186,14 @@ describe("GOZS-1449 · Pedir en la intención adelanta el módulo diferido de la
     olvidarIntencionStudio();
 
     pedirEnLaIntencion("/studio/rutinas", "/studio", { prefetch: vi.fn() });
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.dynamicImportSettled();
     expect(cargada).not.toHaveBeenCalled();
   });
 
   it("GIVEN sin red WHEN se señala Inicio y el chunk falla THEN la intención no rompe (la sección lo vuelve a pedir al abrirse)", async () => {
+    const intentos = vi.fn();
     vi.doMock(FICHA, () => {
+      intentos();
       throw new TypeError("Failed to fetch dynamically imported module");
     });
     const rechazos: unknown[] = [];
@@ -201,7 +203,8 @@ describe("GOZS-1449 · Pedir en la intención adelanta el módulo diferido de la
       const { pedirEnLaIntencion, olvidarIntencionStudio } = await import("@/lib/intencion-studio");
       olvidarIntencionStudio();
       expect(() => pedirEnLaIntencion("/studio", "/studio/cobros", { prefetch: vi.fn() })).not.toThrow();
-      await new Promise((r) => setTimeout(r, 20));
+      await vi.waitFor(() => expect(intentos).toHaveBeenCalledTimes(1));
+      await vi.dynamicImportSettled();
       expect(rechazos).toEqual([]);
     } finally {
       process.off("unhandledRejection", alRechazo);
