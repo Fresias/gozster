@@ -38,11 +38,52 @@ export function hayCargaPlanEnCurso(): boolean {
   return activeLoadPlanPromise !== null;
 }
 
+/**
+ * GOZS-1443: usuario con un cambio de plan avisado por Realtime que todavía no se aplicó (llegó con una
+ * sesión en curso o sin red). Vive en memoria: si la app se cierra, la próxima apertura (T-12) lo trae.
+ */
+let cambioPlanPendientePara: string | null = null;
+
+/** Sesión abierta del alumno: el día está abierto o ya tiene series hechas (EN_CURSO). */
+function haySesionEnCurso(get: AthleteGet, alumnoId: string): boolean {
+  if (get().diaActivoId !== null) return true;
+  return (
+    derivarEstadoSesionLocal({
+      session: get().currentSession,
+      sessionStartedAt: get().sessionStartedAt,
+      sesionesCompletadas: get().sesionesCompletadas,
+      alumnoId,
+      exigirUuid: true,
+    }) === "EN_CURSO"
+  );
+}
+
 export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
   ({
+    atenderSenalPlan: () => {
+      const usuario = getStorageUser();
+      if (!usuario) return Promise.resolve();
+      cambioPlanPendientePara = usuario;
+      // Aplicar el plan nuevo sobre una sesión abierta la reiniciaría (día con otro id, descanso en
+      // curso): se espera a que termine.
+      if (haySesionEnCurso(get, usuario)) return Promise.resolve();
+      return get().cargarPlanAlumno({ forzar: true });
+    },
+
     cargarPlanAlumno: (opts) => {
       const cooldownMs = opts?.cooldownMs ?? 0;
+      const usuarioActual = getStorageUser();
+      const forzar =
+        opts?.forzar === true ||
+        (usuarioActual !== null &&
+          cambioPlanPendientePara === usuarioActual &&
+          !haySesionEnCurso(get, usuarioActual));
+      if (forzar && activeLoadPlanPromise) {
+        // La carga en curso pudo leer el plan antes del cambio: se repite al terminar.
+        return activeLoadPlanPromise.then(() => get().cargarPlanAlumno({ forzar: true }));
+      }
       if (
+        !forzar &&
         cooldownMs > 0 &&
         get().planAlumno &&
         lastPlanLoaded &&
@@ -83,7 +124,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
 
           // GOZS-1442: 1 viaje (`sync_alumno`) con la versión de cada bloque; vuelve solo lo que cambió.
           // Sin la RPC (PGRST202) o sin el bloque del plan, se usan las lecturas de siempre.
-          const sync = alumnoId && onlineAlInicio ? await sincronizarAlumno(alumnoId) : null;
+          const sync = alumnoId && onlineAlInicio ? await sincronizarAlumno(alumnoId, { reusar: !forzar }) : null;
           const datosSync = sync?.ok ? sync.datos : null;
           const versionesPrevias = get().versionesSync;
           const versionesPropias = alumnoId && versionesPrevias?.usuario === alumnoId ? versionesPrevias : null;
@@ -158,6 +199,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           });
 
           lastPlanLoaded = { at: Date.now(), user: getStorageUser() };
+          if (forzar && cambioPlanPendientePara === alumnoId) cambioPlanPendientePara = null;
           const onboardingServidor = perfilAlumno?.onboarding_completado;
           const diasDelPlan = (planNormalizado ?? plan).dias;
           const diaSugeridoActual = get().diaSugeridoId;

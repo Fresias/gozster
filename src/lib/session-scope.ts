@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { getRegisteredScopedStores } from "@/lib/session-store-registry";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
+import { cerrarSenalPlan } from "@/lib/athlete/senal-plan";
 import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
 
 export function resetStores() {
@@ -190,6 +191,8 @@ export async function cerrarSesion() {
 
   olvidarIdentidadAlumno();
   olvidarVigiliaCatalogo();
+  // GOZS-1443: el canal de la señal del plan no sobrevive al cierre de sesión.
+  cerrarSenalPlan();
 
   // 1. Invoca supabase.auth.signOut()
   await client.auth.signOut().catch(() => {});

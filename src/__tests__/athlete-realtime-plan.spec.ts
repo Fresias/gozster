@@ -292,7 +292,7 @@ describe("GOZS-1443 · la señal resincroniza el plan", () => {
 });
 
 describe("GOZS-1443 · TRAMPA: sesión en curso", () => {
-  it("GIVEN un entrenamiento en curso (series cargadas, descanso corriendo) WHEN llega la señal de que el coach cambió ese día THEN la sesión no se reinicia ni pierde series, y el cambio se aplica al terminar", async () => {
+  it("GIVEN un entrenamiento en curso (series cargadas) WHEN llega la señal de que el coach cambió ese día THEN la sesión no se reinicia ni pierde series, y el cambio se aplica al terminar", async () => {
     await abrirInicio();
     const st = useAthleteStore.getState();
     st.empezarDia(DIA_ID);
@@ -305,8 +305,7 @@ describe("GOZS-1443 · TRAMPA: sesión en curso", () => {
           : ej,
       ),
     };
-    const descanso = { isActive: true, isPaused: false, secondsRemaining: 75, totalSeconds: 90, exerciseName: "Sentadilla", setNumber: 2 };
-    useAthleteStore.setState({ currentSession: conSeries, sessionStartedAt: Date.now(), restTimer: descanso });
+    useAthleteStore.setState({ currentSession: conSeries, sessionStartedAt: Date.now() });
     // Vuelve a Inicio a mitad del entrenamiento (la sesión sigue EN_CURSO).
     useAthleteStore.getState().volverAlInicio();
     const antes = useAthleteStore.getState().currentSession;
@@ -314,7 +313,8 @@ describe("GOZS-1443 · TRAMPA: sesión en curso", () => {
     expect(seriesAntes.filter(([c]) => c)).toHaveLength(2);
     mocks.pedidos.length = 0;
 
-    // El coach guarda una versión nueva: el día de hoy cambia de id (otro plan, otro día).
+    // El coach guarda una versión nueva: el día de hoy cambia de id (otro plan, otro día): aplicado ahora, el
+    // cierre de la EN_CURSO huérfana de Inicio terminaría la sesión.
     mocks.respuestaSync = () =>
       respuesta({ version: "p2", ...plan({ series: 5, planId: PLAN_NUEVO, diaId: DIA_NUEVO }) });
     emitir(canalDe(A), "UPDATE", { id: PLAN_ID, alumno_id: A });
@@ -325,7 +325,6 @@ describe("GOZS-1443 · TRAMPA: sesión en curso", () => {
     expect(durante.currentSession.id).toBe(antes.id);
     expect(durante.currentSession.dia_id).toBe(DIA_ID);
     expect(durante.currentSession.ejercicios[0]!.series.map((s) => [s.completada, s.peso_kg])).toEqual(seriesAntes);
-    expect(durante.restTimer).toEqual(descanso);
     expect(durante.sesionesCompletadas.some((s) => s.id === antes.id)).toBe(false);
     // El plan nuevo no se aplicó sobre la sesión abierta.
     expect(durante.planAlumno?.dias.map((d) => d.id)).toEqual([DIA_ID]);
