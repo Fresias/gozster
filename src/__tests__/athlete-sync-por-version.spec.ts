@@ -84,6 +84,7 @@ import { setStorageUser } from "@/lib/user-storage";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { resetSyncAlumno } from "@/lib/athlete/sync-alumno";
 
 const ahoraIso = () => new Date().toISOString();
 
@@ -142,7 +143,14 @@ async function reabrir() {
   await abrir();
 }
 
-const pedidosDeDatos = () => mocks.pedidos.map((p) => `${p.tipo}:${p.nombre}`);
+/**
+ * Pedidos de los datos de Inicio (plan, sesiones, clases, racha). Las molestias de la sesión activa
+ * (`alumno_historial_dolor`, GOZS-1403/1421) son otra lectura, fuera de `sync_alumno` y de T-12: se
+ * cuentan aparte en `lecturasMolestias()`.
+ */
+const pedidosDeDatos = () =>
+  mocks.pedidos.map((p) => `${p.tipo}:${p.nombre}`).filter((p) => p !== "from:alumno_historial_dolor");
+const lecturasMolestias = () => mocks.pedidos.filter((p) => p.nombre === "alumno_historial_dolor").length;
 const versionesEnviadas = () =>
   (mocks.pedidos.find((p) => p.nombre === "sync_alumno")?.args as { p_versiones?: Record<string, unknown> } | undefined)
     ?.p_versiones ?? null;
@@ -158,6 +166,7 @@ beforeEach(() => {
   mocks.fetchSesionEnCursoAlumno.mockResolvedValue(null);
   clienteRef.current = crearCliente();
   olvidarIdentidadAlumno();
+  resetSyncAlumno();
   setStorageUser(A);
   useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
   useClasesStore.setState(useClasesStore.getInitialState(), true);
@@ -176,6 +185,7 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
     mocks.respuestaSync = () => ({ data: respuestaCompleta(), error: null });
     await abrir();
     expect(pedidosDeDatos()).toEqual(["rpc:sync_alumno"]);
+    expect(lecturasMolestias()).toBeLessThanOrEqual(1);
     expect(useAthleteStore.getState().planAlumno?.ejerciciosEnRutina).toHaveLength(2);
     expect(useAthleteStore.getState().diamantesRacha).toBe(2);
     expect(useClasesStore.getState().clases.map((c) => c.id)).toEqual([CLASE]);
@@ -192,6 +202,7 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
     });
     await reabrir();
     expect(pedidosDeDatos()).toEqual(["rpc:sync_alumno"]);
+    expect(lecturasMolestias()).toBeLessThanOrEqual(1);
     expect(versionesEnviadas()).toMatchObject({ plan: "p1", sesiones: "s1", clases: "c1", racha: "r1" });
     expect(versionesEnviadas()?.rango).toMatchObject({ desde: expect.any(String), hasta: expect.any(String) });
     // Lo guardado sigue a la vista.
@@ -253,7 +264,7 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
       ...sesion,
       ejercicios: sesion.ejercicios.map((ej, i) =>
         i === 0
-          ? { ...ej, series: ej.series.map((s, j) => (j < 2 ? { ...s, completada: true, peso: 80 + j, reps: 8, completedAt: Date.now() } : s)) }
+          ? { ...ej, series: ej.series.map((s, j) => (j < 2 ? { ...s, completada: true, peso_kg: 80 + j, reps_hechas: 8, completedAt: new Date().toISOString() } : s)) }
           : ej,
       ),
     };
@@ -261,7 +272,7 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
     useOfflineQueueStore.setState({
       pendingEvents: [{ id: "ev-1", action: "SET_COMPLETED", payload: { sesionId: completadas.id }, timestamp: Date.now() } as any],
     });
-    const antes = useAthleteStore.getState().currentSession.ejercicios[0]!.series.map((s) => [s.completada, s.peso]);
+    const antes = useAthleteStore.getState().currentSession.ejercicios[0]!.series.map((s) => [s.completada, s.peso_kg]);
 
     // Vuelve la señal: sync_alumno responde antes de que la cola suba, con la sesión del servidor sin esas series.
     mocks.respuestaSync = () => ({
@@ -283,7 +294,7 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
     expect(pedidosDeDatos()).toEqual(["rpc:sync_alumno"]);
     const despues = useAthleteStore.getState().currentSession;
     expect(despues.id).toBe(completadas.id);
-    expect(despues.ejercicios[0]!.series.map((s) => [s.completada, s.peso])).toEqual(antes);
+    expect(despues.ejercicios[0]!.series.map((s) => [s.completada, s.peso_kg])).toEqual(antes);
     expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(1);
   });
 

@@ -176,7 +176,8 @@ describe("GOZS-1442 · sync_alumno (bloques por versión, RLS del alumno)", () =
     const r2 = await sync(A, versionesDe(r1));
     expect(r2.sesiones.sinCambios).toBeUndefined();
     expect(r2.plan.sinCambios).toBe(true);
-    await comoCoach(`UPDATE public.reservas SET estado = 'AUSENTE' WHERE id = '${fila("A", 60)}'`);
+    // El staff marca la ausencia (por RPC en la app; acá directo en la tabla).
+    await db.exec(`UPDATE public.reservas SET estado = 'AUSENTE' WHERE id = '${fila("A", 60)}'`);
     const r3 = await sync(A, versionesDe(r2));
     expect(r3.clases?.sinCambios).toBeUndefined();
     expect((r3.clases?.reservas as { estado: string }[])[0]!.estado).toBe("AUSENTE");
@@ -202,7 +203,7 @@ describe("GOZS-1442 · sync_alumno (bloques por versión, RLS del alumno)", () =
     await db.exec(`UPDATE public.perfiles SET estado_membresia = 'ACTIVA', estado_cuenta = 'BAJA_ADMINISTRATIVA' WHERE id = '${A}'`);
     const r3 = await sync(A, { rango: RANGO });
     expect(r3.plan.ejerciciosEnRutina).toEqual([]);
-    await db.exec(`UPDATE public.perfiles SET estado_cuenta = 'ACTIVA' WHERE id = '${A}'`);
+    await db.exec(`UPDATE public.perfiles SET estado_cuenta = 'ACTIVO' WHERE id = '${A}'`);
     const r4 = await sync(A, versionesDe(r3));
     expect(r4.plan.sinCambios).toBeUndefined();
     expect((r4.plan.ejerciciosEnRutina as unknown[]).length).toBeGreaterThan(0);

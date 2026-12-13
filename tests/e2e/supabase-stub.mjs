@@ -759,6 +759,13 @@ http
         ts: new Date().toISOString(),
       });
 
+      // GOZS-1442: `sync_alumno` se responde como RPC no desplegada (PGRST202): la Athlete App cae a
+      // sus lecturas de siempre, que son las que estos E2E siembran y verifican. El camino nuevo lo
+      // cubren `sync-alumno-db.spec.ts` (base migrada) y `athlete-sync-por-version.spec.ts` (cliente).
+      if (rpcName === "sync_alumno") {
+        return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
+      }
+
       // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
       // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
       // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
