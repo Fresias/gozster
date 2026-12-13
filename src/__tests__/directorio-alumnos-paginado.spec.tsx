@@ -134,7 +134,8 @@ describe("GOZS-1445 · directorio de Alumnos por páginas", () => {
   beforeEach(() => {
     red.estado.llamadas = [];
     invalidarVistaAlumnos();
-    useVistaAlumnos.setState({ porClave: {} });
+    // Carga nueva del documento: sin entradas ni invalidaciones previas.
+    useVistaAlumnos.setState({ porClave: {}, version: 0 });
     observadores = [];
     (globalThis as any).IntersectionObserver = class {
       private registro: { cb: IntersectionObserverCallback; el: Element | null };
@@ -238,6 +239,19 @@ describe("GOZS-1445 · directorio de Alumnos por páginas", () => {
     vista = montar();
     await vi.waitFor(() => expect(vistas().length).toBeGreaterThan(0));
     expect(red.estado.llamadas.some((l) => l.nombre === "contar_alumnos")).toBe(true);
+    vista.unmount();
+  });
+
+  it("R-06: si hubo un cobro antes de entrar a Inicio, la semilla de la carga no se muestra ni cuenta como fresca", async () => {
+    invalidarVistaAlumnos(); // p. ej. un pago registrado en Cobros antes de la primera visita a Inicio
+    const vista = render(
+      <CoachStudioView initialDataset={dataset} userId={COACH} userRole="ENTRENADOR" semillaDirectorio={semilla()} />,
+    );
+    // La foto de la carga no se pinta: se espera la lectura nueva de lista y contadores.
+    expect(visibles(vista.container)).toEqual([]);
+    await vi.waitFor(() => expect(vistas().length).toBeGreaterThan(0));
+    expect(red.estado.llamadas.some((l) => l.nombre === "contar_alumnos")).toBe(true);
+    await vi.waitFor(() => expect(visibles(vista.container)).toHaveLength(50));
     vista.unmount();
   });
 });

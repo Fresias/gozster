@@ -36,7 +36,8 @@ describe("GOZS-1445 · store del directorio de Alumnos", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-12T12:00:00Z"));
     invalidarVistaAlumnos();
-    useVistaAlumnos.setState({ porClave: {} });
+    // Carga nueva del documento: sin entradas ni invalidaciones previas.
+    useVistaAlumnos.setState({ porClave: {}, version: 0 });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -99,6 +100,18 @@ describe("GOZS-1445 · store del directorio de Alumnos", () => {
     expect(lista().filas.map((f) => f.id)).toEqual(["a2"]);
     // Una semilla nueva tampoco pisa lo que ya hay para esa clave.
     useVistaAlumnos.getState().sembrar({ ...semilla, pagina: { filas: [fila(9)], siguiente: null } });
+    expect(lista().filas.map((f) => f.id)).toEqual(["a2"]);
+  });
+
+  it("R-06: una invalidación anterior a la semilla gana (pago en Cobros antes de entrar a Inicio)", async () => {
+    const { vistas, client } = clienteFalso([{ filas: [fila(2)], siguiente: null }]);
+    invalidarVistaAlumnos();
+    useVistaAlumnos
+      .getState()
+      .sembrar({ userId: USER, filtro: ACTIVOS, pagina: { filas: [fila(1)], siguiente: null }, conteo: conteo(1) });
+    expect(useVistaAlumnos.getState().porClave[claveVistaAlumnos(USER, ACTIVOS)!]).toBeUndefined();
+    await useVistaAlumnos.getState().cargar(client, USER, ACTIVOS);
+    expect(vistas()).toHaveLength(1);
     expect(lista().filas.map((f) => f.id)).toEqual(["a2"]);
   });
 
