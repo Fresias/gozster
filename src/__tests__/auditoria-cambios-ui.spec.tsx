@@ -7,7 +7,7 @@ import type { Database } from "@/types/database.types";
 import { AuditoriaCambiosPanel } from "@/components/coach/auditoria-cambios-panel";
 import {
   LIMITE_AUDITORIA,
-  listarAuditoriaCambios,
+  pedirPaginaAuditoria,
   normalizarFiltroAuditoria,
   resumirCambio,
   type RegistroAuditoria,
@@ -26,23 +26,16 @@ const registro = (over: Partial<RegistroAuditoria> = {}): RegistroAuditoria => (
   ...over,
 });
 
-/** Cliente mínimo que registra la cadena de PostgREST y devuelve `resultado`. */
+/** Cliente mínimo que registra la llamada a la RPC y devuelve `resultado`. */
 function clienteFalso(resultado: { data: unknown; error: unknown }) {
-  const llamadas: Array<[string, unknown[]]> = [];
-  const builder: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit"]) {
-    builder[m] = (...args: unknown[]) => {
-      llamadas.push([m, args]);
-      return m === "limit" ? Promise.resolve(resultado) : builder;
-    };
-  }
-  const client = { from: vi.fn(() => builder) } as unknown as SupabaseClient<Database>;
-  return { client, llamadas };
+  const rpc = vi.fn(async () => resultado);
+  const client = { rpc } as unknown as SupabaseClient<Database>;
+  return { client, rpc };
 }
 
 describe("Historial de cambios en Coach Studio (GOZS-723)", () => {
   it("GIVEN registros THEN muestra acción, entidad, autor, motivo y solo los campos que cambiaron", () => {
-    const html = renderToStaticMarkup(<AuditoriaCambiosPanel registros={[registro()]} />);
+    const html = renderToStaticMarkup(<AuditoriaCambiosPanel userId="u1" pagina={{ filas: [registro()], siguiente: null }} />);
     expect(html).toContain('data-testid="auditoria-lista"');
     expect(html).toContain("Extensión excepcional");
     expect(html).toContain("Contratación");
@@ -55,7 +48,7 @@ describe("Historial de cambios en Coach Studio (GOZS-723)", () => {
   });
 
   it("GIVEN base vacía THEN muestra estado vacío sin datos demo", () => {
-    const html = renderToStaticMarkup(<AuditoriaCambiosPanel registros={[]} />);
+    const html = renderToStaticMarkup(<AuditoriaCambiosPanel userId="u1" />);
     expect(html).toContain('data-testid="auditoria-vacia"');
     expect(html).toContain("Todavía no hay cambios registrados");
     expect(html).not.toContain('data-testid="auditoria-registro"');
@@ -63,7 +56,7 @@ describe("Historial de cambios en Coach Studio (GOZS-723)", () => {
 
   it("GIVEN un filtro activo THEN preselecciona las opciones y ofrece limpiar", () => {
     const html = renderToStaticMarkup(
-      <AuditoriaCambiosPanel registros={[]} filtro={{ entidad: "dias_rutina", accion: "DELETE" }} />,
+      <AuditoriaCambiosPanel userId="u1" filtro={{ entidad: "dias_rutina", accion: "DELETE" }} />,
     );
     expect(html).toContain('<option value="dias_rutina" selected="">');
     expect(html).toContain('<option value="DELETE" selected="">');
@@ -72,7 +65,7 @@ describe("Historial de cambios en Coach Studio (GOZS-723)", () => {
   });
 
   it("GIVEN un error de carga THEN lo muestra como alerta y no como base vacía", () => {
-    const html = renderToStaticMarkup(<AuditoriaCambiosPanel registros={[]} error="No pudimos cargar el historial de cambios." />);
+    const html = renderToStaticMarkup(<AuditoriaCambiosPanel userId="u1" error="No pudimos cargar el historial de cambios." />);
     expect(html).toContain('role="alert"');
     expect(html).toContain("No pudimos cargar el historial de cambios.");
     expect(html).not.toContain('data-testid="auditoria-vacia"');
@@ -91,24 +84,37 @@ describe("Historial de cambios en Coach Studio (GOZS-723)", () => {
     expect(resumirCambio(null, ["a"])).toEqual([]);
   });
 
-  it("listarAuditoriaCambios consulta ordenado, acotado y filtrado, y aplana el autor", async () => {
-    const { client, llamadas } = clienteFalso({
-      data: [{ ...registro(), autor_nombre: undefined, autor: { nombre_completo: "Profe Ana" } }],
-      error: null,
+  it("pedirPaginaAuditoria pide vista_auditoria con filtro, cursor y límite, y devuelve filas y cursor", async () => {
+    const siguiente = { created_at: "2026-11-20T15:00:00.123456+00:00", id: "a1" };
+    const { client, rpc } = clienteFalso({ data: { filas: [registro()], siguiente }, error: null });
+    const pagina = await pedirPaginaAuditoria(
+      client,
+      { entidad: "contrataciones", accion: "EXTENSION_EXCEPCIONAL" },
+      { created_at: "2026-11-21T00:00:00+00:00", id: "z9" },
+    );
+    expect(rpc).toHaveBeenCalledWith("vista_auditoria", {
+      p_cursor: { created_at: "2026-11-21T00:00:00+00:00", id: "z9" },
+      p_limite: LIMITE_AUDITORIA,
+      p_entidad: "contrataciones",
+      p_accion: "EXTENSION_EXCEPCIONAL",
     });
-    const filas = await listarAuditoriaCambios(client, { entidad: "contrataciones", accion: "EXTENSION_EXCEPCIONAL" });
-    expect(client.from).toHaveBeenCalledWith("auditoria_cambios");
-    expect(llamadas).toContainEqual(["eq", ["entidad", "contrataciones"]]);
-    expect(llamadas).toContainEqual(["eq", ["accion", "EXTENSION_EXCEPCIONAL"]]);
-    expect(llamadas).toContainEqual(["order", ["created_at", { ascending: false }]]);
-    expect(llamadas).toContainEqual(["limit", [LIMITE_AUDITORIA]]);
-    expect(filas).toHaveLength(1);
-    expect(filas[0]?.autor_nombre).toBe("Profe Ana");
-    expect(filas[0]).not.toHaveProperty("autor");
+    expect(pagina.filas[0]?.autor_nombre).toBe("Profe Ana");
+    expect(pagina.siguiente).toEqual(siguiente);
   });
 
-  it("listarAuditoriaCambios convierte el error de Supabase en un mensaje genérico", async () => {
+  it("pedirPaginaAuditoria sin cursor pide la primera página; sin siguiente devuelve null", async () => {
+    const { client, rpc } = clienteFalso({ data: { filas: [], siguiente: null }, error: null });
+    expect(await pedirPaginaAuditoria(client)).toEqual({ filas: [], siguiente: null });
+    expect(rpc).toHaveBeenCalledWith("vista_auditoria", {
+      p_cursor: undefined,
+      p_limite: LIMITE_AUDITORIA,
+      p_entidad: undefined,
+      p_accion: undefined,
+    });
+  });
+
+  it("pedirPaginaAuditoria convierte el error de Supabase en un mensaje genérico", async () => {
     const { client } = clienteFalso({ data: null, error: { message: "permission denied for table" } });
-    await expect(listarAuditoriaCambios(client)).rejects.toThrow("No pudimos cargar el historial de cambios.");
+    await expect(pedirPaginaAuditoria(client)).rejects.toThrow("No pudimos cargar el historial de cambios.");
   });
 });

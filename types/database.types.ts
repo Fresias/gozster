@@ -1543,6 +1543,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"vista_auditoria":
+{ Args: { "p_accion"?: string,"p_cursor"?: Json,"p_entidad"?: string,"p_limite"?: number }; Returns: Json
+                           }
 "vista_pagos":
 { Args: { "p_cursor"?: Json,"p_desde": string,"p_hasta": string,"p_limite"?: number }; Returns: Json
                            }
