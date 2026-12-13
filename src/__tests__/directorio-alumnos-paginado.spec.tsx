@@ -211,4 +211,33 @@ describe("GOZS-1445 · directorio de Alumnos por páginas", () => {
     expect(vistas().at(-1)!.args.p_filtro).toEqual({ pestana: "activos", q: "Alumno 199" });
     vista.unmount();
   });
+
+  it("R-06: al volver a Inicio la semilla del layout no se resiembra; tras un cobro se piden lista y contadores", async () => {
+    // El layout no se vuelve a ejecutar al navegar: Inicio se monta de nuevo con el mismo objeto.
+    const semillaLayout = semilla();
+    const montar = () =>
+      render(<CoachStudioView initialDataset={dataset} userId={COACH} userRole="ENTRENADOR" semillaDirectorio={semillaLayout} />);
+
+    // 1) Primera visita: semilla fresca, scroll hasta 100.
+    let vista = montar();
+    fireEvent.click(vista.getByTestId("btn-cargar-mas-alumnos"));
+    await vi.waitFor(() => expect(visibles(vista.container)).toHaveLength(100));
+    vista.unmount();
+
+    // 2) Vuelve dentro de la frescura, sin cambios: conserva lo traído y no pide nada.
+    red.estado.llamadas = [];
+    vista = montar();
+    await vaciar();
+    expect(visibles(vista.container)).toHaveLength(100);
+    expect(red.estado.llamadas.filter((l) => l.nombre === "vista_alumnos" || l.nombre === "contar_alumnos")).toEqual([]);
+    vista.unmount();
+
+    // 3) Se registra un cobro (invalida) y vuelve: la semilla vieja no pisa la invalidación.
+    invalidarVistaAlumnos();
+    red.estado.llamadas = [];
+    vista = montar();
+    await vi.waitFor(() => expect(vistas().length).toBeGreaterThan(0));
+    expect(red.estado.llamadas.some((l) => l.nombre === "contar_alumnos")).toBe(true);
+    vista.unmount();
+  });
 });

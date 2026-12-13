@@ -97,6 +97,11 @@ function seed(): string {
     { n: 13, nombre: "Mora Pagado", contrato: { estado: "VIGENTE", fin: `${hoy} + 40`, actividad: "FUNCIONAL", plan: PLAN_MEM }, cobro: { estado: "PAGADO", vence: `${hoy} - 20` } },
     { n: 14, nombre: "Nico Entrena", perfil: { entreno: "now() - interval '2 days'" }, contrato: { estado: "VIGENTE", fin: `${hoy} + 40`, actividad: "BOXEO", plan: PLAN_MEM } },
     { n: 15, nombre: "Ole Inactivo", perfil: { membresia: "INACTIVA" } },
+    // QA ronda 1: bordes del CASE de v_estado_alumno que repite private.datos_directorio.
+    { n: 16, nombre: "Tito Vigentevencido", contrato: { estado: "VIGENTE", fin: `${hoy} - 1`, actividad: "FUNCIONAL", plan: PLAN_MEM } },
+    { n: 17, nombre: "Uma Pausavencida", contrato: { estado: "EN_PAUSA", fin: `${hoy} - 5`, actividad: "BOXEO", plan: PLAN_MEM } },
+    { n: 18, nombre: "Vale Vencehoy", contrato: { estado: "VIGENTE", fin: `${hoy} + 40`, actividad: "FUNCIONAL", plan: PLAN_MEM }, cobro: { estado: "PENDIENTE", vence: `${hoy}` } },
+    { n: 905, nombre: "Wen Bajavencida", perfil: { baja: "'2026-10-01T10:00:00Z'" }, contrato: { estado: "VIGENTE", fin: `${hoy} - 10`, actividad: "FUNCIONAL", plan: PLAN_MEM }, cobro: { estado: "VENCIDO", vence: `${hoy} - 30` } },
     { n: 901, nombre: "Pia Baja", perfil: { baja: "'2026-11-01T10:00:00Z'" }, contrato: { estado: "VIGENTE", fin: `${hoy} + 40`, actividad: "FUNCIONAL", plan: PLAN_MEM } },
     { n: 902, nombre: "Quique Baja", perfil: { baja: "'2026-11-01T10:00:00Z'" } },
     { n: 903, nombre: "Rita Bajahoy", perfil: { baja: "NULL" } },
@@ -281,7 +286,7 @@ describe("GOZS-1445 · filtros y contadores del directorio en la base", () => {
     const ids = await recorrer(COACH, { pestana: "baja" }, 1);
     // La baja sin fecha la fecha el trigger de perfiles con la hora del alta de baja (hoy): va
     // primero; luego 904 (diciembre) y las dos del 1/11 por id descendente.
-    expect(ids).toEqual([BAJA_HOY, id(904), BAJA_B, BAJA_A]);
+    expect(ids).toEqual([BAJA_HOY, id(904), BAJA_B, BAJA_A, id(905)]);
     const p1 = await vista(COACH, { pestana: "baja" }, null, 2);
     const p2 = await vista(COACH, { pestana: "baja" }, null, 3);
     expect(p2.siguiente).toEqual({ orden: "baja", fecha_baja: expect.stringMatching(/^2026-11-01/), id: BAJA_B });
