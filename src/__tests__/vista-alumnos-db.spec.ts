@@ -63,11 +63,12 @@ describe("GOZS-1445 · vista_alumnos con keyset", () => {
         ('${COACH}', 'c1@t'), ('${OTRO_COACH}', 'c2@t'), ('${APOYO}', 'c3@t'),
         ('${ALUMNO_BUSCADO}', 'buscado@t'), ('${ALUMNO_PLAN}', 'plan@t'), ('${ALUMNO_APOYADO}', 'apoyado@t'),
         ('${MISMO_1}', 'm1@t'), ('${MISMO_2}', 'm2@t'), ('${MISMO_3}', 'm3@t');
-      INSERT INTO public.perfiles (id, email, nombre_completo, rol) VALUES
-        ('${COACH}', 'c1@t', 'Coach Uno', 'ENTRENADOR'),
-        ('${OTRO_COACH}', 'c2@t', 'Coach Dos', 'ENTRENADOR'),
-        ('${APOYO}', 'c3@t', 'Coach Apoyo', 'ENTRENADOR')
-      ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, nombre_completo = EXCLUDED.nombre_completo;
+      INSERT INTO public.perfiles (id, email, nombre_completo, rol, acceso_financiero) VALUES
+        ('${COACH}', 'c1@t', 'Coach Uno', 'ENTRENADOR', true),
+        ('${OTRO_COACH}', 'c2@t', 'Coach Dos', 'ENTRENADOR', false),
+        ('${APOYO}', 'c3@t', 'Coach Apoyo', 'ENTRENADOR', false)
+      ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, nombre_completo = EXCLUDED.nombre_completo,
+        acceso_financiero = EXCLUDED.acceso_financiero;
 
       -- Volumen: 200 alumnos del coach y 3000 de otro (la tabla grande que no se debe recorrer).
       INSERT INTO auth.users (id, email)
@@ -104,7 +105,7 @@ describe("GOZS-1445 · vista_alumnos con keyset", () => {
   it("GIVEN 200 alumnos WHEN se abre la vista THEN bajan 50 y el resto llega página a página, sin ajenos", async () => {
     const p = await vista(COACH);
     expect(p.filas).toHaveLength(50);
-    expect(p.siguiente).toEqual({ nombre: p.filas[49]!.nombre_completo, id: p.filas[49]!.id });
+    expect(p.siguiente).toEqual({ orden: "nombre", nombre: p.filas[49]!.nombre_completo, id: p.filas[49]!.id });
 
     const ids = await recorrer(COACH, 50);
     expect(ids).toHaveLength(199);
@@ -190,6 +191,11 @@ describe("GOZS-1445 · vista_alumnos con keyset", () => {
     const primera = await vista(COACH);
     await vista(COACH, primera.siguiente);
     await vista(COACH, null, 50, { q: "zoe" });
+    // Filtros en la base (GOZS-1445, opción (a)): cuota, actividad, pestaña de baja y contadores.
+    await vista(COACH, null, 50, { pestana: "activos", cuota: "pendiente" });
+    await vista(COACH, null, 50, { pestana: "activos", actividad: "BOXEO", sin_entrenar: true });
+    await vista(COACH, null, 50, { pestana: "baja" });
+    await como(COACH, `SELECT public.contar_alumnos('{"pestana":"activos"}'::jsonb)`);
     await db.query(`SELECT pg_stat_force_next_flush()`);
     const despues = await leer();
     expect(despues.seq - antes.seq).toBe(0);
