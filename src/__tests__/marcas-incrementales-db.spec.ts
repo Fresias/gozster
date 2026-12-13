@@ -371,8 +371,8 @@ describe("GOZS-1452: lecturas y reconciliación", () => {
     await db.query(`DELETE FROM public.registro_series WHERE alumno_id = $1`, [a]);
     expect((await db.query(`SELECT 1 FROM private.marcas_alumno_ejercicio WHERE alumno_id = $1`, [a])).rows).toEqual([]);
 
-    const [{ n }] = await como<{ n: number }>("service_role", null, `SELECT public.restaurar_filas_respaldo('registro_series', $1::jsonb) AS n`, [JSON.stringify(respaldo)]);
-    expect(n).toBe(2);
+    const restauradas = await como<{ n: number }>("service_role", null, `SELECT public.restaurar_filas_respaldo('registro_series', $1::jsonb) AS n`, [JSON.stringify(respaldo)]);
+    expect(restauradas[0]?.n).toBe(2);
     const prs = (await db.query<Pr>(`SELECT * FROM public.v_prs WHERE alumno_id = $1`, [a])).rows;
     expect(prs.map((p) => Number(p.peso_kg))).toEqual([75]);
     expect(await diferencias()).toEqual([]);
@@ -415,6 +415,7 @@ describe("GOZS-1452: propiedad — el resumen coincide con el cálculo completo 
     tipo: fc.constantFrom("NORMAL", "NORMAL", "WARMUP", "W", "DROPSET"),
     completada: fc.boolean(),
   });
+  type SerieGen = typeof serie extends fc.Arbitrary<infer T> ? T : never;
   const op = fc.oneof(
     fc.record({ t: fc.constant("insertar" as const), filas: fc.array(serie, { minLength: 1, maxLength: 3 }) }),
     fc.record({ t: fc.constant("upsert" as const), fila: serie }),
@@ -425,7 +426,7 @@ describe("GOZS-1452: propiedad — el resumen coincide con el cálculo completo 
     fc.record({ t: fc.constant("borrarSesion" as const), ses: fc.nat(SESIONES.length - 1) }),
   );
 
-  const valores = (f: fc.Infer<typeof serie>) =>
+  const valores = (f: SerieGen) =>
     `('${SESIONES[f.ses]!.id}','${EJ[f.ej]}',${f.num},${f.peso},${f.reps},${f.completada},'${f.tipo}')`;
   const COLS = `(sesion_id, ejercicio_id, numero_serie, peso_kg, reps_hechas, completada, set_type)`;
 
