@@ -902,8 +902,10 @@ http
           .filter((r) => body.p_clase_id && r.clase_id === body.p_clase_id && (r.estado === "ANOTADO" || r.estado === "AUSENTE"))
           .map((r) => ({ id: r.id, clase_id: r.clase_id, alumno_id: r.alumno_id, estado: r.estado, created_at: r.created_at ?? null, updated_at: r.updated_at ?? null }));
         const inscriptos = new Set(reservas.map((r) => r.alumno_id));
+        // Solo compiten alumnos (20261218130000_vista_ranking_solo_alumnos.sql).
+        const staff = new Set((Array.isArray(fixtures.alumnos) ? fixtures.alumnos : []).filter((a) => a.rol && a.rol !== "ALUMNO").map((a) => a.id));
         const aLaVista = (derivePrs() ?? []).filter(
-          (p) => p.alumno_id !== yo && (inscriptos.size === 0 || inscriptos.has(p.alumno_id)),
+          (p) => p.alumno_id !== yo && !staff.has(p.alumno_id) && (inscriptos.size === 0 || inscriptos.has(p.alumno_id)),
         );
         let ejercicio = body.p_ejercicio_id ?? null;
         if (!ejercicio) {
