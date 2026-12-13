@@ -19,7 +19,8 @@
 -- - Historial (registro_sesiones/series) y Storage: fuera de alcance; solo se reporta el volumen.
 -- ============================================================================
 
-CREATE TEMP TABLE rr_reporte (orden int NOT NULL, seccion text NOT NULL, detalle text NOT NULL) ON COMMIT DROP;
+-- `clave` ordena dentro de una sección (el detalle por rutina sale por día y por ejercicio).
+CREATE TEMP TABLE rr_reporte (orden int NOT NULL, seccion text NOT NULL, detalle text NOT NULL, clave text NOT NULL DEFAULT '') ON COMMIT DROP;
 
 -- Huella de las 3 plantillas base y del catálogo, antes de tocar nada.
 CREATE TEMP TABLE rr_huella ON COMMIT DROP AS
@@ -243,6 +244,47 @@ GROUP BY alumno_mask;
 INSERT INTO rr_reporte
 SELECT 33, 'aviso', format('%s: ya tiene una rutina ACTIVA en el destino; la restaurada entra INACTIVA', alumno_mask)
 FROM rr_plan WHERE decision = 'restaurar' AND fila->>'estado' = 'ACTIVO' AND estado_dst = 'INACTIVO';
+
+-- Detalle por rutina, tal como está en el respaldo, para que el entrenador confirme antes del OK.
+-- En ejercicios_en_rutina no hay columna de carga en kg: la intensidad se prescribe con
+-- rpe_objetivo (RPE / %1RM en texto) y tempo; el peso real vive en el historial de series.
+INSERT INTO rr_reporte (orden, seccion, detalle, clave)
+SELECT 26, 'detalle de rutina',
+       format('«%s» → %s', p.fila->>'nombre',
+              CASE WHEN p.como_plantilla THEN 'plantilla de ' || p.profesor_mask || ' (alumno ' || p.alumno_mask || ' sin cuenta)'
+                   WHEN p.alumno_old IS NULL THEN 'plantilla de ' || p.profesor_mask
+                   ELSE 'asignada a ' || p.alumno_mask || ' por ' || p.profesor_mask END),
+       lower(p.fila->>'nombre') || '|' || p.new_id::text
+FROM rr_plan p WHERE p.decision = 'restaurar';
+
+INSERT INTO rr_reporte (orden, seccion, detalle, clave)
+SELECT 26, 'detalle de rutina',
+       format('  Día %s · %s', d.fila->>'orden', d.fila->>'nombre'),
+       lower(p.fila->>'nombre') || '|' || p.new_id::text || '|' || lpad(d.fila->>'orden', 6, '0') || '|' || d.new_id::text
+FROM rr_dia d JOIN rr_plan p ON p.new_id = d.plan_new;
+
+INSERT INTO rr_reporte (orden, seccion, detalle, clave)
+SELECT 26, 'detalle de rutina',
+       concat_ws(' · ',
+         format('    %s. %s', e.fila->>'orden', coalesce(j.fila->>'nombre', '(ejercicio ' || e.ejercicio_old::text || ')')),
+         CASE WHEN (e.fila->>'es_superserie')::boolean THEN 'superserie ' || coalesce(e.fila->>'grupo_superserie', '?') END,
+         'series ' || (e.fila->>'series'),
+         CASE WHEN e.fila->>'tipo_medicion' = 'TIEMPO' AND e.fila->>'tiempo_objetivo_segundos' IS NOT NULL
+              THEN 'tiempo ' || (e.fila->>'tiempo_objetivo_segundos') || ' s'
+              ELSE 'repeticiones ' || (e.fila->>'repeticiones') END,
+         'rpe_objetivo ' || nullif(e.fila->>'rpe_objetivo', ''),
+         -- tempo tiene valor por defecto: solo cuenta si tempo_activo.
+         CASE WHEN (e.fila->>'tempo_activo')::boolean THEN 'tempo ' || nullif(e.fila->>'tempo', '') END,
+         CASE WHEN coalesce(e.fila->>'tipo_serie', 'NORMAL') <> 'NORMAL' THEN 'tipo_serie ' || (e.fila->>'tipo_serie') END,
+         CASE WHEN (e.fila->>'es_unilateral')::boolean THEN 'unilateral' END,
+         'descanso ' || (e.fila->>'descanso_segundos') || ' s',
+         'notas: ' || nullif(e.fila->>'notas', '')),
+       lower(p.fila->>'nombre') || '|' || p.new_id::text || '|' || lpad(d.fila->>'orden', 6, '0') || '|' || d.new_id::text
+         || '|' || lpad(e.fila->>'orden', 6, '0') || '|' || e.new_id::text
+FROM rr_eer e
+JOIN rr_dia d ON d.new_id = e.dia_new
+JOIN rr_plan p ON p.new_id = d.plan_new
+LEFT JOIN rr_src j ON j.tabla = 'ejercicios' AND (j.fila->>'id')::uuid = e.ejercicio_old;
 
 INSERT INTO rr_reporte
 SELECT 40, 'ejercicios', format('mapeados por %s: %s', via, count(*))

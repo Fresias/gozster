@@ -173,7 +173,7 @@ export function armarCorrida(carga, sqlRestaurar, aplicar) {
     "BEGIN;",
     carga,
     sqlRestaurar,
-    "SELECT seccion, detalle FROM rr_reporte ORDER BY orden, detalle;",
+    "SELECT seccion, detalle FROM rr_reporte ORDER BY orden, clave, detalle;",
     aplicar ? "COMMIT;" : "ROLLBACK;",
     "",
   ].join("\n");

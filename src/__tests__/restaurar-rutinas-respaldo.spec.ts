@@ -74,12 +74,14 @@ const SEED_VIEJO = `
     ('14820000-0000-4000-8000-0000000000d3', '${P_LUCAS}', 'Día 2', 2),
     ('14820000-0000-4000-8000-0000000000d4', '${P_AUSENTE}', 'Día 1', 1),
     ('14820000-0000-4000-8000-0000000000d5', '${P_FANTASMA}', 'Día 1', 1);
-  INSERT INTO public.ejercicios_en_rutina (id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, notas) VALUES
-    ('14820000-0000-4000-8000-0000000000f1', '14820000-0000-4000-8000-0000000000d1', '${E_CAT_OLD}', 1, 4, '8-10', 90, NULL),
-    ('14820000-0000-4000-8000-0000000000f2', '14820000-0000-4000-8000-0000000000d2', '${E_PROPIO}', 1, 3, '12', 60, E'Bajar lento\\tpausa 2"'),
-    ('14820000-0000-4000-8000-0000000000f3', '14820000-0000-4000-8000-0000000000d3', '${E_CAT_OLD}', 1, 5, '5', 120, NULL),
-    ('14820000-0000-4000-8000-0000000000f4', '14820000-0000-4000-8000-0000000000d4', '${E_PROPIO}', 1, 3, '10', 60, NULL),
-    ('14820000-0000-4000-8000-0000000000f5', '14820000-0000-4000-8000-0000000000d5', '${E_PROPIO}', 1, 3, '10', 60, NULL);
+  INSERT INTO public.ejercicios_en_rutina (id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, notas, es_superserie, grupo_superserie, rpe_objetivo) VALUES
+    ('14820000-0000-4000-8000-0000000000f1', '14820000-0000-4000-8000-0000000000d1', '${E_CAT_OLD}', 1, 4, '8-10', 90, NULL, false, NULL, NULL),
+    -- Día 1 de "Fuerza Lucas": superserie (grupo 1) de dos ejercicios; el segundo con RPE.
+    ('14820000-0000-4000-8000-0000000000f6', '14820000-0000-4000-8000-0000000000d2', '${E_CAT_OLD}', 2, 3, '10', 60, NULL, true, 1, '8'),
+    ('14820000-0000-4000-8000-0000000000f2', '14820000-0000-4000-8000-0000000000d2', '${E_PROPIO}', 1, 3, '12', 60, E'Bajar lento\\tpausa 2"', true, 1, NULL),
+    ('14820000-0000-4000-8000-0000000000f3', '14820000-0000-4000-8000-0000000000d3', '${E_CAT_OLD}', 1, 5, '5', 120, NULL, false, NULL, NULL),
+    ('14820000-0000-4000-8000-0000000000f4', '14820000-0000-4000-8000-0000000000d4', '${E_PROPIO}', 1, 3, '10', 60, NULL, false, NULL, NULL),
+    ('14820000-0000-4000-8000-0000000000f5', '14820000-0000-4000-8000-0000000000d5', '${E_PROPIO}', 1, 3, '10', 60, NULL, false, NULL, NULL);
 `;
 
 function codificarCampoCopy(v: string | null): string {
@@ -142,8 +144,8 @@ async function correr(db: PGlite, dump: string, aplicar: boolean): Promise<Repor
   // Mismo SQL que psql: separo la última sentencia (COMMIT/ROLLBACK) para leer el reporte antes.
   const fin = aplicar ? "COMMIT;" : "ROLLBACK;";
   const cuerpo = corrida.slice(0, corrida.lastIndexOf(fin));
-  await db.exec(cuerpo.replace("SELECT seccion, detalle FROM rr_reporte ORDER BY orden, detalle;", ""));
-  const reporte = (await db.query<{ seccion: string; detalle: string }>("SELECT seccion, detalle FROM rr_reporte ORDER BY orden, detalle")).rows;
+  await db.exec(cuerpo.replace("SELECT seccion, detalle FROM rr_reporte ORDER BY orden, clave, detalle;", ""));
+  const reporte = (await db.query<{ seccion: string; detalle: string }>("SELECT seccion, detalle FROM rr_reporte ORDER BY orden, clave, detalle")).rows;
   await db.exec(fin);
   return reporte;
 }
@@ -238,11 +240,31 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     expect(texto).toContain(`ejercicios no mapeados (se recrean como ejercicio del entrenador) | ${RECREADO}`);
     expect(texto).toContain("ejercicios | mapeados por nombre: 1");
     expect(texto).toContain("historial en el respaldo (fuera de alcance) | registro_sesiones de alumnos encontrados: 2");
-    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 3, dias_rutina: 4, ejercicios_en_rutina: 4, ejercicios: 1 });
+    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 3, dias_rutina: 4, ejercicios_en_rutina: 5, ejercicios: 1 });
     // Ningún email completo en el reporte (los logs de Actions son públicos).
     expect(texto.join("\n")).not.toMatch(/gonzasalas2016|lucasimonazzi9/);
 
     expect(await contar(db, "SELECT count(*) AS n FROM public.planes_entrenamiento")).toBe(planesAntes);
+  });
+
+  it("detalle por rutina: días y ejercicios en orden, con series, repeticiones, RPE, descanso, notas y superseries", async () => {
+    const detalle = (await correr(db, dump, false)).filter((r) => r.seccion === "detalle de rutina").map((r) => r.detalle);
+    const inicio = detalle.indexOf("«Fuerza Lucas» → asignada a lu***@gmail.com por go***@gmail.com");
+    expect(inicio).toBeGreaterThanOrEqual(0);
+    expect(detalle.slice(inicio, inicio + 6)).toEqual([
+      "«Fuerza Lucas» → asignada a lu***@gmail.com por go***@gmail.com",
+      "  Día 1 · Día 1",
+      '    1. Búlgara con pausa GOZS-1482 · superserie 1 · series 3 · repeticiones 12 · descanso 60 s · notas: Bajar lento\tpausa 2"',
+      `    2. ${CATALOGO} · superserie 1 · series 3 · repeticiones 10 · rpe_objetivo 8 · descanso 60 s`,
+      "  Día 2 · Día 2",
+      `    1. ${CATALOGO} · series 5 · repeticiones 5 · descanso 120 s`,
+    ]);
+    // Cada rutina a restaurar tiene su bloque; la del entrenador sin cuenta no.
+    expect(detalle.filter((d) => d.startsWith("«"))).toEqual([
+      "«Fuerza Lucas» → asignada a lu***@gmail.com por go***@gmail.com",
+      "«Plantilla Gonza» → plantilla de go***@gmail.com",
+      "«Rutina Ausente» → plantilla de go***@gmail.com (alumno au***@test.local sin cuenta)",
+    ]);
   });
 
   it("trampa: la rutina de un entrenador sin cuenta con ese email se omite y no queda asignada a otro", async () => {
@@ -269,11 +291,12 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
         `SELECT d.nombre AS dia, ej.nombre AS ejercicio, e.series, e.repeticiones, e.descanso_segundos, e.notas
          FROM public.planes_entrenamiento p JOIN public.dias_rutina d ON d.plan_id = p.id
          JOIN public.ejercicios_en_rutina e ON e.dia_id = d.id JOIN public.ejercicios ej ON ej.id = e.ejercicio_id
-         WHERE p.alumno_id = '${L_NEW}' ORDER BY d.orden`,
+         WHERE p.alumno_id = '${L_NEW}' ORDER BY d.orden, e.orden`,
       )
     ).rows;
     expect(detalle).toEqual([
       { dia: "Día 1", ejercicio: RECREADO, series: 3, repeticiones: "12", descanso_segundos: 60, notas: 'Bajar lento\tpausa 2"' },
+      { dia: "Día 1", ejercicio: CATALOGO, series: 3, repeticiones: "10", descanso_segundos: 60, notas: null },
       { dia: "Día 2", ejercicio: CATALOGO, series: 5, repeticiones: "5", descanso_segundos: 120, notas: null },
     ]);
     // El ejercicio propio se recreó a nombre de Gonzalo (no se usó el homónimo del otro entrenador);
@@ -307,7 +330,7 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     try {
       const vistos = (await db.query<{ nombre: string }>("SELECT nombre FROM public.planes_entrenamiento WHERE estado = 'ACTIVO'")).rows;
       expect(vistos.map((v) => v.nombre)).toEqual(["Fuerza Lucas"]);
-      expect(await contar(db, "SELECT count(*) AS n FROM public.ejercicios_en_rutina")).toBe(2);
+      expect(await contar(db, "SELECT count(*) AS n FROM public.ejercicios_en_rutina")).toBe(3);
     } finally {
       await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claims', '', false);`);
     }
