@@ -4,11 +4,13 @@ import type { AuditoriaCambio, Database, Json } from "@/types/database.types";
 /**
  * Lectura de `public.auditoria_cambios` (GOZS-723 / PL-11).
  * La tabla la escriben solo triggers/RPC; acá se lee en modo solo lectura y
- * acotado. La política RLS `auditoria_cambios_select_staff` decide qué filas
- * ve cada miembro del staff: este servicio no filtra por rol.
+ * por páginas con `vista_auditoria` (GOZS-1447, keyset por created_at e id).
+ * La RPC es SECURITY INVOKER: la política RLS `auditoria_cambios_select_staff`
+ * decide qué filas ve cada miembro del staff; este servicio no filtra por rol.
  */
 
-export const LIMITE_AUDITORIA = 100;
+/** Filas por página. El servidor acota cualquier pedido a 1..100. */
+export const LIMITE_AUDITORIA = 50;
 
 export type RegistroAuditoria = Pick<
   AuditoriaCambio,
@@ -20,32 +22,50 @@ export interface FiltroAuditoria {
   accion?: string;
 }
 
+/** Posición después de la última fila vista: la devuelve la RPC y se le pasa tal cual. */
+export interface CursorAuditoria {
+  created_at: string;
+  id: string;
+}
+
+export interface PaginaAuditoria {
+  filas: RegistroAuditoria[];
+  siguiente: CursorAuditoria | null;
+}
+
 export interface CampoCambiado {
   campo: string;
   antes: string;
   despues: string;
 }
 
-const COLUMNAS =
-  "id, entidad, entidad_id, accion, motivo, valores_anteriores, valores_nuevos, created_at, autor:perfiles!auditoria_cambios_autorizado_por_fkey(nombre_completo)";
+const MENSAJE_ERROR = "No pudimos cargar el historial de cambios.";
 
-export async function listarAuditoriaCambios(
+function esCursor(valor: unknown): valor is CursorAuditoria {
+  const c = valor as Partial<CursorAuditoria> | null;
+  return Boolean(c) && typeof c?.created_at === "string" && typeof c?.id === "string";
+}
+
+/** Pide una página del historial: sin cursor, la más reciente; con cursor, la que sigue a ese punto. */
+export async function pedirPaginaAuditoria(
   client: SupabaseClient<Database>,
   filtro: FiltroAuditoria = {},
+  cursor: CursorAuditoria | null = null,
   limite: number = LIMITE_AUDITORIA,
-): Promise<RegistroAuditoria[]> {
-  let query = client.from("auditoria_cambios").select(COLUMNAS);
-  if (filtro.entidad) query = query.eq("entidad", filtro.entidad);
-  if (filtro.accion) query = query.eq("accion", filtro.accion);
-  const { data, error } = await query.order("created_at", { ascending: false }).limit(limite);
-  if (error) throw new Error("No pudimos cargar el historial de cambios.");
-
-  return ((data ?? []) as unknown as Array<Omit<RegistroAuditoria, "autor_nombre"> & { autor: unknown }>).map(
-    ({ autor, ...fila }) => {
-      const perfil = (Array.isArray(autor) ? autor[0] : autor) as { nombre_completo?: string | null } | null;
-      return { ...fila, autor_nombre: perfil?.nombre_completo ?? null };
-    },
-  );
+): Promise<PaginaAuditoria> {
+  const { data, error } = await client.rpc("vista_auditoria", {
+    p_cursor: cursor ? { created_at: cursor.created_at, id: cursor.id } : undefined,
+    p_limite: limite,
+    p_entidad: filtro.entidad,
+    p_accion: filtro.accion,
+  });
+  if (error) throw new Error(MENSAJE_ERROR);
+  const pagina = data as { filas?: unknown; siguiente?: unknown } | null;
+  if (!pagina || !Array.isArray(pagina.filas)) throw new Error(MENSAJE_ERROR);
+  return {
+    filas: pagina.filas as RegistroAuditoria[],
+    siguiente: esCursor(pagina.siguiente) ? pagina.siguiente : null,
+  };
 }
 
 export const ENTIDADES_AUDITADAS: Record<string, string> = {
