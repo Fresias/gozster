@@ -53,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
+import { Toast } from "@/components/ui/toast";
 import {
   Home,
   Users,
@@ -83,15 +84,13 @@ const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
 );
 
-// GOZS-1449 (T-25): la hoja «Más» no viaja en el JS inicial; se pide al señalar o tocar «Más».
+// GOZS-1449 (T-25): la hoja «Más» no viaja en el JS inicial; se pide al señalar o tocar «Más». Se carga a
+// mano y no con next/dynamic: `React.lazy` guarda el rechazo del chunk y, sin red, el error subía hasta
+// la raíz y la hoja no volvía a abrir sin recargar. Así el armazón muestra un aviso y reintentar vuelve a
+// pedir el chunk.
 const cargarHojaMas = () => import("@/components/coach/studio-shell-mas");
-const HojaMas = dynamic(() => cargarHojaMas().then((m) => m.HojaMasStudio), {
-  loading: () => (
-    <span role="status" aria-busy="true" className="sr-only" data-testid="studio-mas-cargando">
-      Cargando menú
-    </span>
-  ),
-});
+type HojaMasComponente = Awaited<ReturnType<typeof cargarHojaMas>>["HojaMasStudio"];
+let hojaMasCargada: HojaMasComponente | null = null;
 
 /** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
 export function StudioNavLinkIcon({
@@ -266,9 +265,24 @@ export function StudioShell({
   const [rielFijo, setRielFijo] = React.useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = React.useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-  // GOZS-1449: la hoja «Más» se monta la primera vez que se abre y queda montada (cierra con su animación).
-  const [masMontada, setMasMontada] = React.useState(false);
-  if (isMobileMenuOpen && !masMontada) setMasMontada(true);
+  // GOZS-1449: la hoja «Más» se monta cuando su chunk bajó y queda montada (cierra con su animación).
+  const [HojaMas, setHojaMas] = React.useState<HojaMasComponente | null>(() => hojaMasCargada);
+  const [masSinCargar, setMasSinCargar] = React.useState(false);
+  const abrirMas = () => {
+    setMasSinCargar(false);
+    setIsMobileMenuOpen(true);
+    if (HojaMas) return;
+    cargarHojaMas().then(
+      (m) => {
+        hojaMasCargada = m.HojaMasStudio;
+        setHojaMas(() => m.HojaMasStudio);
+      },
+      () => {
+        setIsMobileMenuOpen(false);
+        setMasSinCargar(true);
+      },
+    );
+  };
 
   // Quick search ⌘K state
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -1301,7 +1315,7 @@ export function StudioShell({
             {/* Iniciales: abre la hoja «Más» */}
             <IconButton
               shape="round"
-              onClick={() => setIsMobileMenuOpen(true)}
+              onClick={abrirMas}
               aria-label="Menú de navegación y cuenta"
               className="s-t-strong"
             >
@@ -1419,7 +1433,7 @@ export function StudioShell({
 
           {/* 5. Más */}
           <BottomNavButton
-            onClick={() => setIsMobileMenuOpen(true)}
+            onClick={abrirMas}
             onPointerDown={() => void cargarHojaMas().catch(() => {})}
             onFocus={() => void cargarHojaMas().catch(() => {})}
             aria-current={isMobileMenuOpen ? "page" : undefined}
@@ -1434,14 +1448,32 @@ export function StudioShell({
         </div>
       </nav>
 
-      {/* Hoja «Más» (K10: hoja inferior bajo 768). GOZS-1449: diferida; se monta al abrirse la primera vez. */}
-      {masMontada && (
+      {/* Hoja «Más» (K10: hoja inferior bajo 768). GOZS-1449: diferida; mientras baja, un estado de carga. */}
+      {HojaMas ? (
         <HojaMas
           open={isMobileMenuOpen}
           onOpenChange={setIsMobileMenuOpen}
           pathname={pathname}
           onAltaAlumno={handleOpenAltaAlumno}
         />
+      ) : isMobileMenuOpen ? (
+        <span role="status" aria-busy="true" className="sr-only" data-testid="studio-mas-cargando">
+          Cargando menú
+        </span>
+      ) : null}
+      {/* GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir. */}
+      {masSinCargar && (
+        <div className="s-toasts" role="region" aria-label="Avisos del menú">
+          <Toast
+            variant="error"
+            data-testid="studio-mas-error"
+            action={{ label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" }}
+            onClose={() => setMasSinCargar(false)}
+            closeLabel="Cerrar aviso"
+          >
+            Sin conexión: no se pudo abrir el menú.
+          </Toast>
+        </div>
       )}
 
       {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}

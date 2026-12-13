@@ -48,6 +48,31 @@ export function FichaAlumnoEsqueleto() {
   );
 }
 
-export const StudentDetailDiferida = dynamic(() => cargarFichaAlumno().then((m) => m.StudentDetail), {
-  loading: () => <FichaAlumnoEsqueleto />,
-});
+type StudentDetailProps = React.ComponentProps<
+  Awaited<ReturnType<typeof cargarFichaAlumno>>["StudentDetail"]
+>;
+
+/**
+ * `React.lazy` (debajo de `next/dynamic`) guarda el rechazo del chunk: sin red, la ficha quedaría en
+ * error hasta recargar. Si el chunk falla, el componente diferido se rearma para que el próximo render
+ * (el «Reintentar» del límite de error de Studio) lo vuelva a pedir.
+ */
+function crearFichaDiferida() {
+  return dynamic(
+    () =>
+      cargarFichaAlumno().then(
+        (m) => m.StudentDetail,
+        (error: unknown) => {
+          fichaDiferida = crearFichaDiferida();
+          throw error;
+        },
+      ),
+    { loading: () => <FichaAlumnoEsqueleto /> },
+  );
+}
+let fichaDiferida = crearFichaDiferida();
+
+export function StudentDetailDiferida(props: StudentDetailProps) {
+  const Ficha = fichaDiferida;
+  return <Ficha {...props} />;
+}
