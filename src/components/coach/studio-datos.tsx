@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ViewTransition } from "react";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
@@ -113,7 +114,15 @@ export function ConDatosStudio({ respaldo, children }: { respaldo: React.ReactNo
     () => datos !== null && esPromesa(datos) && (hidratando || !datosLlegaron),
   );
   if (!conLimite) return <>{children}</>;
-  return <React.Suspense fallback={respaldo}>{children}</React.Suspense>;
+  // GOZS-1444: el esqueleto → contenido de la primera carga se anima acá (sale el esqueleto, entra la
+  // sección) y no con el `update` del <ViewTransition> de la página, que solo anima el cambio de sección.
+  return (
+    <React.Suspense fallback={<ViewTransition exit="s-vt-revela" default="none">{respaldo}</ViewTransition>}>
+      <ViewTransition enter="s-vt-revela" default="none">
+        {children}
+      </ViewTransition>
+    </React.Suspense>
+  );
 }
 
 type Actualizar = React.SetStateAction<LiveSupabaseDataset>;

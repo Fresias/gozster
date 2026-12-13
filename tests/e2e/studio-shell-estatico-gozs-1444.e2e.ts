@@ -35,6 +35,14 @@ async function documentoDe(request: APIRequestContext, c: Coach): Promise<string
   return res.text();
 }
 
+/**
+ * Emails permitidos en el armazón compartido. `coach@gozster.ar` es el texto fijo del menú de cuenta mientras
+ * no hay sesión hidratada (`studio-shell.tsx`: `userEmail || "coach@gozster.ar"`): el mismo para todos, no
+ * una fuga. Cualquier otro email en el armazón sí lo es.
+ */
+const EMAILS_PERMITIDOS_EN_ARMAZON: ReadonlySet<string> = new Set(["coach@gozster.ar"]);
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g;
+
 function prefijoComun(a: string, b: string): string {
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
@@ -54,6 +62,8 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
     for (const dato of [ALFA.nombre, ALFA.email, ALFA.id, BETA.nombre, BETA.email, BETA.id]) {
       expect(armazon, dato).not.toContain(dato);
     }
+    // Ni ningún otro email fuera de la lista explícita de permitidos.
+    expect([...new Set(armazon.match(EMAIL) ?? [])].filter((e) => !EMAILS_PERMITIDOS_EN_ARMAZON.has(e))).toEqual([]);
     // Cada uno recibe lo suyo en su stream, y nada del otro.
     expect(alfa.slice(armazon.length)).toContain(ALFA.nombre);
     expect(alfa).not.toContain(BETA.nombre);
@@ -72,6 +82,41 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
       await expect(page.locator("main h1").first()).toBeVisible();
       expect(errores, ruta).toEqual([]);
     }
+  });
+
+  // cacheComponents conserva la sección anterior con <Activity>: un menú abierto al salir no tiene que
+  // reaparecer abierto al volver (Atrás/Adelante no hace clic afuera, que es lo que lo cierra).
+  test("un menú abierto en una sección no sigue abierto al volver a ella", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
+    await page.getByRole("navigation", { name: "Navegación Coach Studio" }).getByRole("link", { name: "Rutinas", exact: true }).click();
+    await page.getByTestId("rutina-acciones-btn").first().click();
+    await expect(page.locator('main [role="menu"]')).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible();
+    await expect(page.locator('[role="menu"]:visible')).toHaveCount(0);
+    await page.goForward();
+    await expect(page.getByTestId("rutina-acciones-btn").first()).toBeVisible();
+    await expect(page.locator('main [role="menu"]:visible')).toHaveCount(0);
+  });
+
+  // Con PPR el límite de carga de la sección sigue puesto después de hidratar: un modal diferido que suspende
+  // al abrirse no puede volver la página al esqueleto (cada modal lleva su propio límite).
+  test("abrir el alta en la primera carga no vuelve al esqueleto", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    await page.evaluate(() => {
+      const w = window as unknown as { __esqueleto: boolean };
+      w.__esqueleto = false;
+      new MutationObserver(() => {
+        if (document.querySelector('main [data-testid="studio-loading-skeleton"]')) w.__esqueleto = true;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+    await page.getByTestId("open-invite-student-btn").click();
+    await expect(page.getByTestId("alta-alumno-dialog")).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __esqueleto: boolean }).__esqueleto)).toBe(false);
   });
 
   test("sin sesión /studio redirige a /login y no entrega el armazón", async ({ request }) => {

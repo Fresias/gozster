@@ -53,8 +53,8 @@ function htmlPrerenderizado(ruta: string): string {
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g;
 // Literal fijo del menú de cuenta mientras no hay sesión hidratada (`studio-shell.tsx`: `userEmail ||
 // "coach@gozster.ar"`): es el mismo texto para todos, no el email de nadie.
-const PLACEHOLDER_SHELL = new Set(["coach@gozster.ar"]);
-const emailsReales = (html: string) => (html.match(EMAIL) ?? []).filter((e) => !PLACEHOLDER_SHELL.has(e));
+const EMAILS_PERMITIDOS_EN_ARMAZON = new Set(["coach@gozster.ar"]);
+const emailsReales = (html: string) => (html.match(EMAIL) ?? []).filter((e) => !EMAILS_PERMITIDOS_EN_ARMAZON.has(e));
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 // Claves del dataset de Studio (`DatosStudio`, perfiles y alumnos) serializadas en el payload RSC.
 const CLAVES_DE_DATOS = /\\?"(coachName|userId|nombre_completo|email|telefono|alumnos|cobros|pagos|registros)\\?"\s*:/;
