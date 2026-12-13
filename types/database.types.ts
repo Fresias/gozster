@@ -1184,6 +1184,9 @@ isOneToOne: false
 "completar_onboarding_alumno":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"contar_alumnos":
+{ Args: { "p_filtro"?: Json }; Returns: Json
+                           },
 "contar_mensajes_no_leidos":
 { Args: Record<PropertyKey, never>; Returns: number
                            },

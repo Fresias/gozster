@@ -1,5 +1,4 @@
 import type { Perfil } from "@/types/database.types";
-import type { EstadoAlumno } from "@/services/alumnos-service";
 
 /**
  * Estado de cuota que muestra el directorio de Alumnos (antes `resolverEstadoCuota` dentro de
@@ -33,7 +32,7 @@ export function mapaEstadoCobros(
 export function resolverEstadoCuotaDirectorio(
   alumno: Pick<Perfil, "id" | "fecha_vencimiento_cuota" | "estado_membresia">,
   cobroEstadoPorAlumnoId: Map<string, EstadoCobroAlumno> | null,
-  estadoAlumnoPorId: Map<string, Pick<EstadoAlumno, "al_dia" | "estado">> | null,
+  estadoAlumnoPorId: Map<string, { al_dia?: boolean | null; estado?: string | null }> | null,
   ahora: number = Date.now(),
 ): EstadoCuotaDirectorio {
   const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
