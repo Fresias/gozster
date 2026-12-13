@@ -83,7 +83,8 @@ async function sesion(id: string, al: string, horas: number, estado = "COMPLETAD
   );
 }
 
-beforeAll(async () => {
+/** Base migrada con la referencia, los dos coaches y los ejercicios. */
+async function prepararDb() {
   db = await crearDbMigrada();
   // obtener_alumnos_estancados antes de T-31, con otro nombre: es la referencia.
   const original = fs.readFileSync(path.join(MIGRATIONS_DIR, "20261208010000_rpc_obtener_alumnos_estancados.sql"), "utf-8");
@@ -96,7 +97,9 @@ beforeAll(async () => {
     INSERT INTO public.ejercicios (id, nombre) VALUES
       ('${EJ[0]}','Sentadilla 1452'),('${EJ[1]}','Press 1452'),('${EJ[2]}','Remo 1452'),('${EJ[3]}','Peso muerto 1452');
   `);
-}, 120_000);
+}
+
+beforeAll(prepararDb, 120_000);
 
 describe("GOZS-1452: seed de volumen — mismas filas antes y después", () => {
   // 40 alumnos × 60 sesiones × 8 series = 19.200 series. Variedad de casos: sesiones EN_CURSO,
@@ -152,20 +155,19 @@ describe("GOZS-1452: seed de volumen — mismas filas antes y después", () => {
     expect(coach.prs.some((p) => p.alumno_id === alumno(135))).toBe(false);
   });
 
-  it("el tiempo no depende del total: duplicar el historial no cambia las filas de registro_series que leen", async () => {
-    // Filas leídas de registro_series en la transacción (contadores xact de pg_stat, deterministas).
+  it("el tiempo no depende del total: duplicar el historial no duplica las páginas que leen", async () => {
+    // Páginas leídas (shared hit + read) de EXPLAIN (ANALYZE, BUFFERS): el contador es global, así que
+    // incluye lo que hace la función por dentro. Es determinista, a diferencia del reloj.
     const leidas = (sql: string) =>
       db.transaction(async (tx) => {
-        const contar = `SELECT pg_stat_get_xact_tuples_returned('public.registro_series'::regclass)
-                             + pg_stat_get_xact_tuples_fetched('public.registro_series'::regclass) AS n`;
-        const antes = Number((await tx.query<{ n: string }>(contar)).rows[0]!.n);
         await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: COACH, role: "authenticated" })]);
         await tx.query(`SET LOCAL ROLE authenticated`);
-        const t0 = performance.now();
-        await tx.query(sql);
-        const ms = performance.now() - t0;
-        await tx.query(`RESET ROLE`);
-        return { filas: Number((await tx.query<{ n: string }>(contar)).rows[0]!.n) - antes, ms };
+        // Segunda ejecución: la primera también paga la planificación (catálogo y estadísticas).
+        type Explain = { "QUERY PLAN": [{ Plan: Record<string, number>; "Execution Time": number }] };
+        await tx.query<Explain>(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`);
+        const { rows } = await tx.query<Explain>(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sql}`);
+        const [{ Plan, "Execution Time": ms }] = rows[0]!["QUERY PLAN"];
+        return { paginas: Plan["Shared Hit Blocks"]! + Plan["Shared Read Blocks"]!, ms: Math.round(ms * 10) / 10 };
       });
     const medir = async () => ({
       est: await leidas(`SELECT * FROM public.obtener_alumnos_estancados()`),
@@ -174,6 +176,8 @@ describe("GOZS-1452: seed de volumen — mismas filas antes y después", () => {
       refPrs: await leidas(REF_VPRS),
     });
 
+    const vacuum = () => db.exec(`VACUUM ANALYZE private.marcas_alumno_ejercicio, public.registro_series, public.registro_sesiones`);
+    await vacuum();
     const antes = await medir();
     // Duplica el historial con sesiones viejas (fuera de la ventana de 30 días).
     await db.exec(`
@@ -188,16 +192,17 @@ describe("GOZS-1452: seed de volumen — mismas filas antes y después", () => {
                10 + (j + k + s) % 20, 1 + (a + k) % 8, true, 'NORMAL'
         FROM generate_series(100, 139) a, generate_series(0, 59) j, generate_series(1, 4) k, generate_series(1, 2) s;
     `);
+    await vacuum();
     const despues = await medir();
-    console.info("GOZS-1452 benchmark (ms / filas de registro_series)", JSON.stringify({ antes, despues }));
+    console.info("GOZS-1452 benchmark (páginas / ms)", JSON.stringify({ antes, despues }));
 
-    // La definición anterior lee todo el historial: el doble de filas.
-    expect(despues.refEst.filas).toBeGreaterThanOrEqual(antes.refEst.filas * 1.9);
-    expect(despues.refPrs.filas).toBeGreaterThanOrEqual(antes.refPrs.filas * 1.9);
-    // La nueva no lee registro_series para v_prs y, para estancados, solo la ventana de 30 días.
-    expect(despues.prs.filas).toBe(0);
-    expect(despues.est.filas).toBe(antes.est.filas);
-    expect(despues.est.filas).toBeLessThan(antes.refEst.filas / 5);
+    // La definición anterior recorre todo el historial: casi el doble de páginas.
+    expect(despues.refEst.paginas).toBeGreaterThanOrEqual(antes.refEst.paginas * 1.7);
+    expect(despues.refPrs.paginas).toBeGreaterThanOrEqual(antes.refPrs.paginas * 1.7);
+    // La nueva lee el resumen (una fila por par) y, para estancados, solo la ventana de 30 días. El
+    // margen cubre las páginas que deja la reescritura de filas del resumen (no el historial).
+    expect(despues.prs.paginas).toBeLessThanOrEqual(antes.prs.paginas * 1.25);
+    expect(despues.est.paginas).toBeLessThanOrEqual(antes.est.paginas * 1.25);
 
     const r = await comparar("authenticated", COACH);
     expect(r.prs).toEqual(r.refPrs);
@@ -351,6 +356,31 @@ describe("GOZS-1452: lecturas y reconciliación", () => {
     expect(await diferencias()).toEqual([]);
   });
 
+  it("restaurar registro_series desde un respaldo reconstruye el resumen (la tabla derivada no se respalda)", async () => {
+    const a = alumno(51);
+    await crearAlumnos([51]);
+    await sesion(uuid(9, 1), a, 24 * 40);
+    await sesion(uuid(9, 2), a, 24 * 4);
+    await db.exec(`
+      INSERT INTO public.registro_series (sesion_id, ejercicio_id, numero_serie, peso_kg, reps_hechas, completada) VALUES
+        ('${uuid(9, 1)}','${EJ[0]}',1,70,5,true), ('${uuid(9, 2)}','${EJ[0]}',1,75,5,true);
+    `);
+    const respaldo = (await db.query<{ filas: unknown }>(
+      `SELECT jsonb_agg(to_jsonb(s)) AS filas FROM public.registro_series s WHERE s.alumno_id = $1`, [a],
+    )).rows[0]!.filas;
+    await db.query(`DELETE FROM public.registro_series WHERE alumno_id = $1`, [a]);
+    expect((await db.query(`SELECT 1 FROM private.marcas_alumno_ejercicio WHERE alumno_id = $1`, [a])).rows).toEqual([]);
+
+    const [{ n }] = await como<{ n: number }>("service_role", null, `SELECT public.restaurar_filas_respaldo('registro_series', $1::jsonb) AS n`, [JSON.stringify(respaldo)]);
+    expect(n).toBe(2);
+    const prs = (await db.query<Pr>(`SELECT * FROM public.v_prs WHERE alumno_id = $1`, [a])).rows;
+    expect(prs.map((p) => Number(p.peso_kg))).toEqual([75]);
+    expect(await diferencias()).toEqual([]);
+    // El respaldo solo lleva tablas de public: el resumen vive en private.
+    const { TABLAS } = await import("../../scripts/backup-restore-gozs.mjs");
+    expect(TABLAS.map((t: { nombre: string }) => t.nombre)).not.toContain("marcas_alumno_ejercicio");
+  });
+
   it("la tabla tiene RLS: el alumno ve lo suyo, el coach lo de sus alumnos y nadie escribe", async () => {
     const propio = await como<{ alumno_id: string }>("authenticated", alumno(31), `SELECT alumno_id FROM private.marcas_alumno_ejercicio`);
     expect(propio.length).toBeGreaterThan(0);
@@ -370,9 +400,11 @@ describe("GOZS-1452: propiedad — el resumen coincide con el cálculo completo 
   // Fechas: dos viejas, dos en la ventana, una justo en el borde y una futura.
   const HORAS = [24 * 70, 24 * 45, 24 * 31, 24 * 12, 24 * 2, -24 * 3];
 
+  // Base propia: la reconciliación y las referencias recorren todo, y acá corren 60 veces.
   beforeAll(async () => {
+    await prepararDb();
     await crearAlumnos(ALS);
-  });
+  }, 120_000);
 
   const serie = fc.record({
     ses: fc.nat(SESIONES.length - 1),
@@ -427,7 +459,10 @@ describe("GOZS-1452: propiedad — el resumen coincide con el cálculo completo 
           } else if (o.t === "fecha") {
             await db.query(`UPDATE public.registro_sesiones SET fecha = now() - make_interval(hours => $2) WHERE id = $1`, [SESIONES[o.ses]!.id, o.horas]);
           } else {
-            await db.query(`DELETE FROM public.registro_sesiones WHERE id = $1`, [SESIONES[o.ses]!.id]);
+            // Borra la sesión (sus series caen en cascada) y la vuelve a crear vacía para las ops que siguen.
+            const s = SESIONES[o.ses]!;
+            await db.query(`DELETE FROM public.registro_sesiones WHERE id = $1`, [s.id]);
+            await sesion(s.id, s.al, HORAS[s.k]!);
           }
         }
 
