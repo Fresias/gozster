@@ -40,7 +40,7 @@ import {
   type VistaRanking,
 } from "@/store/use-ranking-store";
 import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useAthleteStore } from "@/store/use-athlete-store";
+import { useSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import type { Clase, Ejercicio, Perfil, RankingPR } from "@/types/database.types";
 import type { ReservaAgenda } from "@/store/use-clases-store";
 
@@ -106,7 +106,7 @@ export function RankingFuncional({
   initialSyncError = null,
 }: RankingFuncionalProps) {
   const { isOnline, isFlushing, pendingEvents } = useOfflineQueueStore();
-  const syncingSessionId = useAthleteStore((s) => s.syncingSessionId);
+  const syncingSessionId = useSesionSincronizando((s) => s.id);
 
   const {
     clases,

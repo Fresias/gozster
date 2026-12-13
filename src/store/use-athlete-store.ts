@@ -8,6 +8,7 @@ import {
   registerAthleteSessionReader,
   registerScopedStore,
 } from "@/lib/session-store-registry";
+import { publicarSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import { acotarHistorialPersistido, resetBackoffMolestias, sesionesProtegidas, SNAPSHOT_SESION_ACTIONS } from "./athlete/helpers-sync";
 import { defaultSession } from "./athlete/sesion-default";
 import { crearSliceMolestiasVideo } from "./athlete/slice-molestias-video";
@@ -207,6 +208,9 @@ export function repararSesionesNoUuid(): void {
 }
 
 registerAthleteSessionReader(() => useAthleteStore.getState().currentSession);
+// GOZS-1449: Ranking lee la sesión en sincronización sin importar este store.
+publicarSesionSincronizando(useAthleteStore.getState().syncingSessionId);
+useAthleteStore.subscribe((s) => publicarSesionSincronizando(s.syncingSessionId));
 // GOZS-1442: versiones de plan, sesiones y racha para `sync_alumno`, solo si son del mismo usuario.
 registrarProveedorVersionesSync("athlete", (userId) => {
   const { versionesSync: v, planAlumno } = useAthleteStore.getState();

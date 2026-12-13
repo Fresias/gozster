@@ -57,6 +57,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L01 · armazón y componentes compartidos (fases 1 y 2)
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
+  "src/components/coach/studio-shell-mas.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
   "src/app/(coach)/studio/cargando.tsx": "L01",
   // GOZS-1299: datos de Studio una vez (layout) y secciones de cliente; sin estilos propios.
@@ -79,6 +80,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/retention-kpi-cards.tsx": "L02",
   // L03 · ficha (cuerpo)
   "src/components/coach/student-detail.tsx": "L03",
+  "src/components/coach/student-detail-diferida.tsx": "L03",
   // L04 · ficha (islas)
   "src/components/coach/student-detail/*": "L04",
   "src/components/coach/student-detail/islas/*": "L04",

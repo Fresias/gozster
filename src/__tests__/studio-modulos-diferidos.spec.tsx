@@ -99,9 +99,14 @@ describe("GOZS-1449 · Un módulo diferido muestra su esqueleto mientras carga",
     });
     const { StudentDetailDiferida } = await import(DIFERIDA);
     const errores: unknown[] = [];
-    const stream = await renderToReadableStream(<StudentDetailDiferida {...props} />, {
-      onError: (e) => void errores.push(e),
-    });
+    // Dentro de la página, como en Inicio: el servidor manda primero el armazón con el esqueleto.
+    const stream = await renderToReadableStream(
+      <main>
+        <h1>Inicio</h1>
+        <StudentDetailDiferida {...props} />
+      </main>,
+      { onError: (e) => void errores.push(e) },
+    );
 
     const { html: primero, reader } = await leerPrimerTramo(stream);
     expect(primero).toContain('data-testid="ficha-alumno-esqueleto"');
@@ -139,7 +144,8 @@ describe("GOZS-1449 · Escenario trampa: sin señal, un panel diferido que nunca
     // El error no se convierte en un componente vacío: React lo reporta y, en el cliente, lo lanza al
     // límite de error de la sección (`studio/error.tsx`). Mientras tanto queda el esqueleto, no un hueco.
     expect(errores).toHaveLength(1);
-    expect(String((errores[0] as Error)?.message ?? errores[0])).toContain("dynamically imported module");
+    const error = errores[0] as Error & { cause?: unknown };
+    expect(`${error.message} ${String(error.cause ?? "")}`).toContain("dynamically imported module");
     expect(html).toContain('data-testid="ficha-alumno-esqueleto"');
     expect(html).not.toContain('data-testid="student-detail-header"');
 

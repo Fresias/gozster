@@ -22,7 +22,7 @@ import {
 import { createClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
-import { StudentDetail } from "@/components/coach/student-detail";
+import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
 import { useChatStore } from "@/store/use-chat-store";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
@@ -290,6 +290,17 @@ export function CoachStudioView({
       loadLiveSupabaseData();
     }
   }, [hasInitialData, initialDataset, loadLiveSupabaseData]);
+
+  // GOZS-1449: la ficha va diferida; en Inicio se adelanta con el navegador ocioso para que el primer
+  // clic en una fila no espere el chunk.
+  React.useEffect(() => {
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(precargarFichaAlumno, { timeout: 3_000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(precargarFichaAlumno, 1_500);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const { isOnline, pendingEvents } = useOfflineQueueStore();
   // GOZS-380 / GOZS-131: Apertura por defecto (true) y persistencia en localStorage
@@ -2083,7 +2094,7 @@ export function CoachStudioView({
         /* Ficha del Alumno View */
         <ViewTransition key="ficha" enter="s-vt-detalle" exit="s-vt-detalle" default="none">
         <div>
-        <StudentDetail
+        <StudentDetailDiferida
           alumno={selectedAlumno}
           activeTab={activeTab}
           onTabChange={setActiveTab}
