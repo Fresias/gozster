@@ -1,6 +1,7 @@
 // Store del alumno: compone los slices de ./athlete/* (GOZS-1128). La API pública vive aquí.
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { registrarProveedorVersionesSync } from "@/lib/athlete/sync-alumno";
 import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
 import { userScopedStorage } from "@/lib/user-storage";
 import {
@@ -97,6 +98,7 @@ export const useAthleteStore = create<AthleteStoreState>()(
         colapsarRutina: state.colapsarRutina,
         currentSession: state.currentSession,
         planAlumno: state.planAlumno,
+        versionesSync: state.versionesSync,
         nivelVistaAlumno: state.nivelVistaAlumno,
         vistaElegidaPorAlumno: state.vistaElegidaPorAlumno,
         vistaRecomendadaCoach: state.vistaRecomendadaCoach,
@@ -205,6 +207,12 @@ export function repararSesionesNoUuid(): void {
 }
 
 registerAthleteSessionReader(() => useAthleteStore.getState().currentSession);
+// GOZS-1442: versiones de plan, sesiones y racha para `sync_alumno`, solo si son del mismo usuario.
+registrarProveedorVersionesSync("athlete", (userId) => {
+  const { versionesSync: v, planAlumno } = useAthleteStore.getState();
+  if (!v || v.usuario !== userId) return { versiones: {} };
+  return { versiones: { plan: planAlumno ? v.plan : null, sesiones: v.sesiones, racha: v.racha } };
+});
 registerScopedStore({
   id: "athlete",
   reset: () => {
