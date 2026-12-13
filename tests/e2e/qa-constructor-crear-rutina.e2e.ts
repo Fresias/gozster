@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type Route, type TestInfo } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import type { DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import {
   ALUMNA,
@@ -258,6 +259,7 @@ async function recorrido(page: Page, info: TestInfo) {
   await conectarBdCrear(page, db);
   await prepararSesion(page);
   await page.goto("/studio/rutinas");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Todavía no hay plantillas.")).toBeVisible();
 

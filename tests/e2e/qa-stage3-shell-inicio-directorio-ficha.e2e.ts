@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   STUDIO_COACH_ID,
   construirFixturesStudio,
@@ -110,6 +111,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     const bundle = await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await page.waitForLoadState("domcontentloaded");
 
     // A. Único botón 'Cerrar sesión' dentro del menú de cuenta desplegable
@@ -161,6 +163,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // A. Fila de 4 KPIs
     const kpiCobrado = page.getByTestId("kpi-cobrado");
@@ -210,6 +213,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // A. Directorio abierto por defecto con 15 filas
     const directorio = page.getByTestId("alumnos-directory");
@@ -283,6 +287,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // A. Abrir ficha del primer alumno
     const directorio = page.getByTestId("alumnos-directory");
@@ -341,6 +346,7 @@ test.describe("GOZS-390: Auditoría E2E Mobile (390px) @mobile", () => {
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await page.waitForLoadState("domcontentloaded");
 
     // A. Barra inferior móvil visible con 5 accesos

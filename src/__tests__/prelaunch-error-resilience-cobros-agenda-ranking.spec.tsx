@@ -66,6 +66,7 @@ import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import { StudioDatosProvider } from "@/components/coach/studio-datos";
 import { AgendaStudio } from "@/components/coach/studio-secciones";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
+import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useRankingStore } from "@/store/use-ranking-store";
@@ -100,7 +101,7 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
 
   it("GIVEN fallo SSR de pagos THEN la página pasa initialError a la sección de Cobros", async () => {
     mocks.serverClient = crearCliente({ pagos: { data: null, error: ERROR_DB } });
-    const el = (await CobrosPage()) as React.ReactElement<{ initialError?: string | null }>;
+    const el = (await resolverPaginaServidor(CobrosPage())) as React.ReactElement<{ initialError?: string | null }>;
     expect(el.props.initialError).toContain(`No se pudieron cargar los pagos: ${ERROR_DB.message}`);
   });
 
@@ -110,7 +111,7 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "coach-1", app_metadata: { rol: "ADMIN" } } }, error: null }) },
     });
     const from = vi.spyOn(mocks.serverClient, "from");
-    const el = (await CobrosPage()) as React.ReactElement<{ initialError?: string | null }>;
+    const el = (await resolverPaginaServidor(CobrosPage())) as React.ReactElement<{ initialError?: string | null }>;
     expect(el.props.initialError).toBeNull();
     expect(from.mock.calls.map(([t]) => t)).toEqual(["pagos"]);
     expect(mocks.fetchCobros).not.toHaveBeenCalled();
@@ -241,7 +242,7 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
   it("GIVEN fallo SSR de clases/reservas THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
     // GOZS-1408: el SSR del ranking lee clases y reservas del rango (las marcas las pide el navegador).
     mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "vista caída" } } });
-    const el = (await StudioRankingFuncionalPage({})) as React.ReactElement<{ initialSyncError?: string | null }>;
+    const el = (await resolverPaginaServidor(StudioRankingFuncionalPage({}))) as React.ReactElement<{ initialSyncError?: string | null }>;
     expect(el.props.initialSyncError).toBe("No se pudo actualizar el ranking: vista caída.");
 
     useRankingStore.setState({ syncError: null });

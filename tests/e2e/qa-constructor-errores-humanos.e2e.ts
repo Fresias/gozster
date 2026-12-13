@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   ALUMNA, ALUMNA_NOMBRE, AHORA, CATALOGO, STUB, activarSesionAlumna, activarSesionCoach, builder, campoNotas,
   chequeoBug, ErrorConflicto, ErrorNegocio, evidencia, idDe, plan, prepararSesion, publicar, publicarParaAlumna,
@@ -228,6 +229,7 @@ async function arrancar(page: Page, ctx: Ctx) {
 // ---------- UI ----------
 const irABiblioteca = async (page: Page) => {
   await page.goto("/studio/rutinas");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
 };
 const items = (page: Page) => page.getByTestId("rutina-item");
@@ -659,6 +661,7 @@ test.describe("GOZS-307: QA humano — errores humanos, inputs absurdos, red y m
     await prepararSesion(page);
     await publicar(page, ctx.db);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await irABiblioteca(page);
 
     // Refrescar con el modal abierto y cambios en A.

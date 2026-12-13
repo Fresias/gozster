@@ -2,18 +2,25 @@ import { RankingFuncionalStudio } from "@/components/coach/secciones/ranking-stu
 import { createClient } from "@/lib/supabase/server";
 import { rangoClasesRanking } from "@/lib/ranking-prs";
 import type { Clase, Reserva } from "@/types/database.types";
+import { ConDatos } from "@/components/coach/secciones/base";
 
-export const dynamic = "force-dynamic";
+type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
+
+// GOZS-1444: el armazón se prerenderiza; searchParams y la consulta (cookies) van bajo `<ConDatos>`:
+// límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
+export default function StudioRankingFuncionalPage({ searchParams }: { searchParams?: Params }) {
+  return (
+    <ConDatos>
+      <RankingConDatos searchParams={searchParams} />
+    </ConDatos>
+  );
+}
 
 // GOZS-1408: alumnos y ejercicios salen del store de Studio (dataset del layout y catálogo en caché),
 // no se releen en cada visita. Acá solo van las clases del rango (o la pedida por `claseId`) y sus
 // reservas, en paralelo. Las marcas (`v_prs`) las pide el navegador para la clase y el ejercicio a la
 // vista. La sesión ya la validó el layout: esta página no vuelve a preguntarle a Auth.
-export default async function StudioRankingFuncionalPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ claseId?: string; ejercicioId?: string }>;
-}) {
+async function RankingConDatos({ searchParams }: { searchParams?: Params }) {
   const params = await searchParams;
   const supabase = await createClient({ medir: "ranking-funcional" });
   const { desde, hasta } = rangoClasesRanking();

@@ -4,12 +4,21 @@ import { resolverIdentidadStudio, resolverRolStudio } from "@/lib/supabase/studi
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 import { fetchPagosCobros } from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
+import { ConDatos } from "@/components/coach/secciones/base";
 
-export const dynamic = "force-dynamic";
+// GOZS-1444: el armazón se prerenderiza; la consulta (cookies vía createClient) va bajo `<ConDatos>`:
+// límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
+export default function CobrosPage() {
+  return (
+    <ConDatos>
+      <CobrosConDatos />
+    </ConDatos>
+  );
+}
 
 // GOZS-1408: cobros, contrataciones, planes, actividades y alumnos ya vienen hidratados del layout.
 // Acá solo se leen los pagos (acotados) y los KPIs del negocio, en paralelo.
-export default async function CobrosPage() {
+async function CobrosConDatos() {
   const supabase = await createClient({ medir: "cobros" });
   // GOZS-1276: identidad y rol del JWT; perfiles.rol solo si la sesión no trae app_metadata.rol.
   const identidad = await resolverIdentidadStudio(supabase);

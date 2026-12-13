@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Dialog, type Page, type TestInfo } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   ALUMNA, ALUMNA_NOMBRE, BASE, STUB, abrirRutinaDeAlumna, aPayload, athleteApp, builder, chequeoBug, conectarBd, editar,
   ErrorConflicto, ErrorNegocio, evidencia, guardarYComprobar, insertarDias, plan, prepararSesion, publicar,
@@ -172,6 +173,7 @@ async function conectarCiclo(page: Page, ctx: Ctx) {
 
 const irABiblioteca = async (page: Page) => {
   await page.goto("/studio/rutinas");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
 };
 const tab = (page: Page, nombre: RegExp) => page.getByRole("tab", { name: nombre });

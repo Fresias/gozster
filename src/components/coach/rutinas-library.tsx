@@ -67,8 +67,12 @@ import {
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 
+// GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
+// chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
+// esqueleto (y pierde el foco) al abrirlo en la primera carga.
 const RoutineBuilderModal = dynamic(() =>
   import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
+  { loading: () => null },
 );
 const EjerciciosLibraryTab = dynamic(() =>
   import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
