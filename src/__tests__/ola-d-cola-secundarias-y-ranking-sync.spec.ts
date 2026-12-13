@@ -90,6 +90,11 @@ vi.mock("@/store/use-athlete-store", async (orig) => {
   const mod = await orig<typeof import("@/store/use-athlete-store")>();
   return { ...mod, useAthleteStore: comoHookSsr(mod.useAthleteStore) };
 });
+// GOZS-1449: Ranking lee la sesión en sincronización de la señal que publica el store de athlete.
+vi.mock("@/store/athlete/sesion-sincronizando", async (orig) => {
+  const mod = await orig<typeof import("@/store/athlete/sesion-sincronizando")>();
+  return { ...mod, useSesionSincronizando: comoHookSsr(mod.useSesionSincronizando) };
+});
 
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useAthleteStore } from "@/store/use-athlete-store";
