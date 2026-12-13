@@ -166,6 +166,21 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(buildBlock).toMatch(/if:\s*always\(\)/);
     });
 
+    it("GIVEN ci.yml (GOZS-1462) THEN el job build corre el spec del armazón estático de Studio sobre su .next, después del build y sin continue-on-error", () => {
+      const content = readFileSync(ciWorkflowPath, "utf8");
+      const buildBlock = content.slice(content.indexOf("\n  build:"), content.indexOf("\n  test-db:"));
+      const specAt = buildBlock.indexOf("src/__tests__/studio-shell-estatico-sin-datos.spec.ts");
+      expect(specAt).toBeGreaterThan(buildBlock.indexOf("run: npm run build"));
+      expect(specAt).toBeLessThan(buildBlock.indexOf("npx next experimental-analyze"));
+      const stepStart = buildBlock.lastIndexOf("- name:", specAt);
+      const step = buildBlock.slice(stepStart, buildBlock.indexOf("- name:", specAt));
+      expect(step).not.toContain("continue-on-error");
+      // Sin build el spec se saltea solo (describe.runIf): el paso exige el manifiesto antes de correrlo.
+      expect(step).toContain("test -f .next/prerender-manifest.json");
+      expect(step).toMatch(/npx vitest run --project unit "\$SPEC"/);
+      expect(step.indexOf("test -f .next/prerender-manifest.json")).toBeLessThan(step.indexOf("npx vitest run"));
+    });
+
     it("GIVEN ci.yml THEN el job principal ejecuta qa-harness-audit con --debt-mode warn y el job harness-debt usa fetch-depth: 2, notifica vía harness-debt-notify y audita con --debt-mode error", () => {
       const content = readFileSync(ciWorkflowPath, "utf8");
       expect(content).toMatch(/node scripts\/qa-harness-audit\.mjs --debt-mode warn/);
