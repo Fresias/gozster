@@ -17,7 +17,8 @@ import {
   filasCobrosPorContrato,
   vencimientoVisible,
 } from "@/store/use-cobros-store";
-import type { CobrosSupabaseDataset } from "@/services/cobros-service";
+import { clavePeriodoPagos } from "@/store/use-cobros-store";
+import type { CobrosSupabaseDataset, CursorPagos, PeriodoPagos } from "@/services/cobros-service";
 import type { Perfil } from "@/types/database.types";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { type ActividadKpi } from "@/lib/kpi-anual";
@@ -222,6 +223,12 @@ export interface CobrosPanelProps {
   datasetDelLayout?: boolean;
   /** GOZS-1412: permiso financiero del usuario (`obtener_dataset_studio.acceso_financiero`). */
   accesoFinanciero?: boolean | null;
+  /**
+   * GOZS-1446 (T-21b): `initialDataset.pagos` es la primera página del período; con cursor, el navegador
+   * pide las siguientes por `vista_pagos` y las suma al store.
+   */
+  cursorPagos?: CursorPagos | null;
+  periodoPagos?: PeriodoPagos;
 }
 
 export function CobrosPanel({
@@ -240,6 +247,8 @@ export function CobrosPanel({
   initialError = null,
   datasetDelLayout = false,
   accesoFinanciero = null,
+  cursorPagos = null,
+  periodoPagos,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -262,6 +271,9 @@ export function CobrosPanel({
     setComprobanteActivo,
     limpiarMensajes,
     cargarCobros,
+    cargarPaginasPagos,
+    pagosIncompletos,
+    pagosHistorial,
     registrarPago,
     recuperarMontoOriginal,
     obtenerComprobante,
@@ -548,11 +560,28 @@ export function CobrosPanel({
 
   const kpiAnualResultado = React.useMemo(() => {
     return kpiIngresosAnual(undefined, filtroActividad);
-  }, [kpiIngresosAnual, filtroActividad, cobros]);
+    // GOZS-1446: las páginas de pagos que llegan después cambian `pagosHistorial` sin tocar las cuotas.
+  }, [kpiIngresosAnual, filtroActividad, cobros, pagosHistorial]);
 
   React.useEffect(() => {
     if (mappedInitial) {
       const actual = useCobrosStore.getState();
+      // GOZS-1446: páginas siguientes del período, salvo que ya se hayan recorrido en esta sesión.
+      const clave = periodoPagos ? clavePeriodoPagos(periodoPagos) : null;
+      const pedirPaginasSiguientes = (yaCompleto: boolean) => {
+        if (!initialDataset || !periodoPagos || !cursorPagos || yaCompleto) return;
+        void cargarPaginasPagos({
+          periodo: periodoPagos,
+          cursor: cursorPagos,
+          dataset: {
+            cobros: initialDataset.cobros,
+            contrataciones: initialDataset.contrataciones,
+            planesMembresia: initialDataset.planesMembresia,
+            alumnoActividades: initialDataset.alumnoActividades,
+          },
+          perfiles: initialPerfiles ?? [],
+        });
+      };
       if (datasetDelLayout && actual.isLiveMode && actual.cobros.length > 0) {
         const delLayout = new Map(mappedInitial.cobros.map((c) => [c.id, c]));
         const idsHistorial = new Set(mappedInitial.pagosHistorial.map((p) => p.id));
@@ -566,22 +595,26 @@ export function CobrosPanel({
           ],
           cargando: false,
         });
+        pedirPaginasSiguientes(clave !== null && actual.pagosPeriodoCompleto === clave);
         return;
       }
       useCobrosStore.setState({
         cobros: mappedInitial.cobros,
         planes: mappedInitial.planes,
         pagosHistorial: mappedInitial.pagosHistorial,
+        pagosPeriodoCompleto: cursorPagos ? null : clave,
+        pagosIncompletos: false,
         isLiveMode: true,
         cargando: false,
       });
+      pedirPaginasSiguientes(false);
     } else {
       if (isLiveMode) {
         useCobrosStore.setState({ isLiveMode: true });
       }
       void cargarCobros();
     }
-  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout]);
+  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, cargarPaginasPagos]);
 
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
   const errorVisible = error ?? errorInicial;
@@ -2143,6 +2176,14 @@ export function CobrosPanel({
                 </DialogDescription>
               </DialogHeader>
 
+              {/* GOZS-1446: mientras faltan páginas de pagos del período, no se muestra un total parcial. */}
+              {pagosIncompletos ? (
+                <DialogBody data-testid="kpi-anual-cargando" aria-busy="true">
+                  <p role="status" className="s-t-sec text-muted-foreground">
+                    Cargando los pagos del año…
+                  </p>
+                </DialogBody>
+              ) : (
               <DialogBody className="space-y-6" data-testid="kpi-anual-contenedor">
                 <div>
                   <span className="s-t-label text-muted-foreground block">Total Facturado</span>
@@ -2325,6 +2366,7 @@ export function CobrosPanel({
                   </Card>
                 </div>
               </DialogBody>
+              )}
 
               <DialogFooter>
                 <StudioButton

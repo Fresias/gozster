@@ -1525,6 +1525,9 @@ isOneToOne: false
               "completada": boolean,"ejercicio_id": string,"fecha": string,"numero_serie": number,"peso_kg": number,"reps_hechas": number,"rpe_real": number | null,"sesion_id": string,"set_type": string | null
             }[]
                            },
+"sync_alumno":
+{ Args: { "p_versiones"?: Json }; Returns: Json
+                           },
 "transferir_conversacion_gozs":
 { Args: { "p_conversacion_id": string,"p_motivo"?: string,"p_nuevo_responsable_id": string }; Returns: {
               "alumno_id": string,
@@ -1539,10 +1542,16 @@ isOneToOne: false
         to: "conversaciones"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
 "vista_alumnos":
 { Args: { "p_cursor"?: Json,"p_filtro"?: Json,"p_limite"?: number }; Returns: Json
-                           },
+                           }
+"vista_pagos":
+{ Args: { "p_cursor"?: Json,"p_desde": string,"p_hasta": string,"p_limite"?: number }; Returns: Json
+                           }
+"vista_ranking":
+{ Args: { "p_clase_id"?: string,"p_cursor"?: Json,"p_ejercicio_id"?: string,"p_limite"?: number }; Returns: Json
+                           }
           }
           Enums: {
             "estado_membresia": "ACTIVA"|"INACTIVA"|"PENDIENTE"|"BAJA"|"VENCIDA","estado_plan": "ACTIVO"|"INACTIVO"|"BORRADOR","rol_usuario": "ENTRENADOR"|"ALUMNO"|"ADMIN"
