@@ -2,6 +2,7 @@
 
 > **Fuente:** GOZS-943 (épica GOZS-682). Escrito con lo que pasó en los dos pases reales a producción: PR #749 (30/11, merge commit `3a7145aa`) y PR #772 (1/12, squash `17ec9233`).
 > **Alcance:** cada promoción de `develop` (`gozster-dev`) a `main` (`gozster-prod` + Vercel Production).
+> **Región (GOZS-1434, ADR-006):** `gozster-dev` y `gozster-prod` en Supabase `sa-east-1` (São Paulo); las funciones de Vercel en `gru1`, fijado en `vercel.json`. Si un proyecto se muda, `vercel.json` se muda con él: una función lejos de la base suma un RTT por consulta.
 > **Documentos relacionados:** `docs/architecture/migraciones-supabase.md` (migraciones), `docs/architecture/backups-r2.md` (backups y restore), `docs/qa/ci-pr-failure-handling-protocol.md` (CI roja).
 
 ## 1. Roles
@@ -38,16 +39,16 @@ Copiar este checklist en el issue del pase y tildarlo con evidencia (link, SHA o
   npx playwright test tests/e2e/qa-prelaunch- tests/e2e/qa-g5-studio-base-vacia.e2e.ts tests/e2e/rutinas-biblioteca.e2e.ts
   ```
   Si un spec falla por un cambio de UX intencional (pasó en GOZS-709 con P-01/P-03), se corrige el **spec** en un PR a `develop` (GOZS-946). Nunca `.skip`.
-- [ ] **Edge Functions cambiadas redesplegadas en dev (`cutvhrxgrwwfntetdsdo`)**, antes del humo y de `@dogfood-user`. `.github/workflows/deploy-dev.yml` solo aplica migraciones SQL y el SHA del badge `DEV · PREVIEW · <sha7>` solo valida el frontend: una función vieja en dev pasa desapercibida.
+- [ ] **Edge Functions cambiadas redesplegadas en dev (`twxlqjjyyuftcpmipitp`)**, antes del humo y de `@dogfood-user`. `.github/workflows/deploy-dev.yml` solo aplica migraciones SQL y el SHA del badge `DEV · PREVIEW · <sha7>` solo valida el frontend: una función vieja en dev pasa desapercibida.
   ```bash
   git diff --stat origin/main origin/develop -- supabase/functions   # si toca _shared/, redesplegar todas las que lo importan
-  npx supabase functions deploy <funcion> --project-ref cutvhrxgrwwfntetdsdo
+  npx supabase functions deploy <funcion> --project-ref twxlqjjyyuftcpmipitp
   ```
 - [ ] **Humo en `gozster-dev`** sobre el deploy de `develop`: login coach, alta de alumno, asignar plan, sesión del atleta con al menos una serie, y que el Studio muestre la sesión. La **alta de alumno se hace desde `/studio`**, nunca desde el panel de Supabase: el panel omite CORS (`GOZSTER_ALLOWED_ORIGINS`), `must_change_password` y `rol: "ALUMNO"`, así que un humo por el panel da verde con la Edge Function rota.
 - [ ] **Corrida `@dogfood-user` sobre el SHA congelado** (el badge debe mostrar `DEV · PREVIEW · <sha7>` del freeze). Modo **`warn`** (no bloquea el pase) hasta cerrar la calibración GOZS-1089. Pasarle la lista de fingerprints conocidos para que no los reporte como nuevos (ej. `coach:/studio:alta:friccion`) y adjuntar su reporte al issue del pase. Al **cerrar** el pase, limpiar los datos `dogfood-*` (primero dry-run, después `--execute`):
   ```bash
-  node scripts/reset-dogfood-dev.mjs --project-ref cutvhrxgrwwfntetdsdo
-  node scripts/reset-dogfood-dev.mjs --project-ref cutvhrxgrwwfntetdsdo --execute   # requiere SUPABASE_ACCESS_TOKEN, DOGFOOD_COACH_EMAIL y SUPABASE_SERVICE_ROLE_KEY de dev
+  node scripts/reset-dogfood-dev.mjs --project-ref twxlqjjyyuftcpmipitp
+  node scripts/reset-dogfood-dev.mjs --project-ref twxlqjjyyuftcpmipitp --execute   # requiere SUPABASE_ACCESS_TOKEN, DOGFOOD_COACH_EMAIL y SUPABASE_SERVICE_ROLE_KEY de dev
   ```
 - [ ] **Migraciones nuevas revisadas:** `git diff --stat origin/main origin/develop -- supabase/migrations` muestra solo archivos **nuevos** y todos son expand/contract (§4).
 - [ ] **Backup cifrado del momento** en R2 (§3, paso 1).

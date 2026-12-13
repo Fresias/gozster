@@ -7,14 +7,14 @@
 **Custodio Exclusivo:** Product Manager & Tech Lead (`@PM-GOZster`)  
 **Responsable de Negocio / Autoridad:** Gabriel (`ds.gabriel.sanchez@gmail.com`)  
 **Fecha de Emisión:** 16 de Octubre de 2026  
-**Proyecto Supabase:** `cutvhrxgrwwfntetdsdo`  
+**Proyecto Supabase:** `twxlqjjyyuftcpmipitp` (`gozster-dev`, `sa-east-1`; hasta GOZS-1434 era `cutvhrxgrwwfntetdsdo`, `us-west-2`, pausado)  
 
 ---
 
 ## 1. Identificación y Alcance de la Credencial
 
 - **Identificador de Variable:** `GOZSTER_DB`
-- **Naturaleza del Secreto:** Supabase Personal Access Token (`sbp_...`) con privilegios de Management API y CLI sobre el proyecto `cutvhrxgrwwfntetdsdo`.
+- **Naturaleza del Secreto:** Supabase Personal Access Token (`sbp_...`) con privilegios de Management API y CLI sobre el proyecto `twxlqjjyyuftcpmipitp`.
 - **Propósito Único Autorizado:** Ejecución de migraciones DDL controladas, aprovisionamiento de esquema inicial y sincronización de catálogo maestro/seed de alumnos desde el backup sanitizado de Mynter.
 - **Principio de Mínimo Privilegio:** Esta credencial jamás se usará para consultas operativas de la aplicación. Para la interacción en tiempo de ejecución (Next.js / Cliente), la aplicación utiliza exclusivamente `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY`.
 
