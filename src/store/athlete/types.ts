@@ -337,7 +337,13 @@ export interface AthleteStoreState {
   cargandoPlan: boolean;
   errorPlan: boolean;
   errorPlanSinSenal: boolean;
-  cargarPlanAlumno: (opts?: { cooldownMs?: number }) => Promise<void>;
+  /** `forzar` (GOZS-1443): ignora el cooldown y pide `sync_alumno` sin reusar la respuesta reciente. */
+  cargarPlanAlumno: (opts?: { cooldownMs?: number; forzar?: boolean }) => Promise<void>;
+  /**
+   * GOZS-1443: Realtime avisó que el plan cambió. Sin sesión en curso resincroniza ya; con una sesión
+   * en curso lo deja pendiente y se aplica en la próxima carga del plan después de terminarla.
+   */
+  atenderSenalPlan: () => Promise<void>;
   setSession: (session: LiveWorkoutSession) => void;
   loadStudentSession: (
     studentId?: string,
