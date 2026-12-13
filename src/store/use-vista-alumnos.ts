@@ -12,7 +12,7 @@ import {
   type ConteoDirectorio,
   type CursorVistaAlumnos,
   type FiltroDirectorio,
-  type PaginaVistaAlumnos,
+  type SemillaDirectorio,
 } from "@/services/vista-alumnos-service";
 import type { Database } from "@/types/database.types";
 
@@ -42,6 +42,8 @@ export const claveVistaAlumnos = (userId: string | null, filtro: FiltroDirectori
 };
 
 const lecturas = crearCacheFresca<true>(VISTA_ALUMNOS_FRESCURA_MS);
+/** Semillas del layout ya consumidas en esta carga del documento (una por objeto). */
+const semillasUsadas = new WeakSet<SemillaDirectorio>();
 
 type Cliente = SupabaseClient<Database>;
 
@@ -49,8 +51,12 @@ interface VistaAlumnosState {
   porClave: Record<string, ListaVistaAlumnos>;
   /** Sube con cada alta, edición, baja o cobro: quien muestra la lista la vuelve a pedir. */
   version: number;
-  /** Primera página y contadores leídos en el servidor: entran como lectura fresca. */
-  sembrar: (userId: string | null, filtro: FiltroDirectorio, pagina: PaginaVistaAlumnos, conteo: ConteoDirectorio | null) => void;
+  /**
+   * Primera página y contadores leídos en el servidor con el layout. Entran una sola vez por carga del
+   * documento (el layout no se vuelve a ejecutar al navegar) y nunca pisan una entrada existente:
+   * volver a Inicio no resiembra la foto vieja sobre páginas nuevas ni sobre una invalidación (R-06).
+   */
+  sembrar: (semilla: SemillaDirectorio) => void;
   /** Primera página y contadores; no pide si lo que hay sigue fresco. */
   cargar: (client: Cliente, userId: string | null, filtro: FiltroDirectorio) => Promise<void>;
   /** Página siguiente (scroll); se suma a las ya vistas. Sin cursor o con un pedido en curso, no pide. */
@@ -82,12 +88,20 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
     porClave: {},
     version: 0,
 
-    sembrar: (userId, filtro, pagina, conteo) => {
-      const clave = claveVistaAlumnos(userId, filtro);
-      if (!clave) return;
+    sembrar: (semilla) => {
+      if (semillasUsadas.has(semilla)) return;
+      semillasUsadas.add(semilla);
+      const clave = claveVistaAlumnos(semilla.userId, semilla.filtro);
+      if (!clave || get().porClave[clave]) return;
       vigilarCambiosDeAlumnos();
       lecturas.guardar(clave, true);
-      actualizar(clave, { filas: pagina.filas, siguiente: pagina.siguiente, conteo, cargando: false, error: null });
+      actualizar(clave, {
+        filas: semilla.pagina.filas,
+        siguiente: semilla.pagina.siguiente,
+        conteo: semilla.conteo,
+        cargando: false,
+        error: null,
+      });
     },
 
     cargar: async (client, userId, filtro) => {
@@ -123,6 +137,9 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
     },
   };
 });
+
+/** true si la semilla ya entró (o se descartó) en esta carga del documento: no se vuelve a mostrar. */
+export const semillaConsumida = (semilla: SemillaDirectorio): boolean => semillasUsadas.has(semilla);
 
 /** Da por viejas las listas guardadas: se siguen mostrando mientras llega la nueva lectura. */
 export function invalidarVistaAlumnos(): void {

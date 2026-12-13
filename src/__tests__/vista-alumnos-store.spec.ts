@@ -81,10 +81,25 @@ describe("GOZS-1445 · store del directorio de Alumnos", () => {
 
   it("la primera página leída en el servidor entra como fresca: el navegador no la repite", async () => {
     const { rpc, client } = clienteFalso([]);
-    useVistaAlumnos.getState().sembrar(USER, ACTIVOS, { filas: [fila(1)], siguiente: null }, conteo(1));
+    useVistaAlumnos.getState().sembrar({ userId: USER, filtro: ACTIVOS, pagina: { filas: [fila(1)], siguiente: null }, conteo: conteo(1) });
     await useVistaAlumnos.getState().cargar(client, USER, { pestana: "activos", q: "  " });
     expect(rpc).not.toHaveBeenCalled();
     expect(lista().filas.map((f) => f.id)).toEqual(["a1"]);
+  });
+
+  it("R-06: la semilla entra una vez por carga y nunca pisa una entrada existente ni una invalidación", async () => {
+    const { vistas, client } = clienteFalso([{ filas: [fila(2)], siguiente: null }]);
+    const semilla = { userId: USER, filtro: ACTIVOS, pagina: { filas: [fila(1)], siguiente: null }, conteo: conteo(1) };
+    useVistaAlumnos.getState().sembrar(semilla);
+    invalidarVistaAlumnos();
+    // Volver a Inicio: el mismo objeto no se resiembra como fresco; la lectura invalidada se repite.
+    useVistaAlumnos.getState().sembrar(semilla);
+    await useVistaAlumnos.getState().cargar(client, USER, ACTIVOS);
+    expect(vistas()).toHaveLength(1);
+    expect(lista().filas.map((f) => f.id)).toEqual(["a2"]);
+    // Una semilla nueva tampoco pisa lo que ya hay para esa clave.
+    useVistaAlumnos.getState().sembrar({ ...semilla, pagina: { filas: [fila(9)], siguiente: null } });
+    expect(lista().filas.map((f) => f.id)).toEqual(["a2"]);
   });
 
   it("TRAMPA: búsqueda, chip, actividad y pestaña van al servidor con su propia clave; no se filtra lo cargado", async () => {

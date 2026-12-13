@@ -99,7 +99,7 @@ import { compararBajaMasReciente, estaDeBaja, formatearFechaBaja } from "@/lib/b
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
 import type { FiltroDirectorio, SemillaDirectorio } from "@/services/vista-alumnos-service";
-import { claveVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
+import { claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
@@ -798,19 +798,16 @@ export function CoachStudioView({
   const claveDirectorio = claveVistaAlumnos(usuarioDirectorio, filtroDirectorio);
   const listaGuardada = useVistaAlumnos((s) => (claveDirectorio ? s.porClave[claveDirectorio] : undefined));
   const versionDirectorio = useVistaAlumnos((s) => s.version);
+  // Solo para el primer pintado, antes de que el efecto la siembre; ya consumida, manda el store.
   const semillaVigente =
-    semillaDirectorio && semillaDirectorio.userId === usuarioDirectorio &&
+    semillaDirectorio && !semillaConsumida(semillaDirectorio) && semillaDirectorio.userId === usuarioDirectorio &&
     claveVistaAlumnos(semillaDirectorio.userId, semillaDirectorio.filtro) === claveDirectorio
       ? semillaDirectorio
       : null;
   // La semilla entra al store antes de los efectos: la primera lectura del navegador la encuentra fresca.
-  const semillaSembrada = React.useRef<SemillaDirectorio | null>(null);
+  // El store la consume una sola vez por carga del documento y no pisa una entrada existente (R-06).
   React.useLayoutEffect(() => {
-    if (!semillaDirectorio || semillaSembrada.current === semillaDirectorio) return;
-    semillaSembrada.current = semillaDirectorio;
-    useVistaAlumnos
-      .getState()
-      .sembrar(semillaDirectorio.userId, semillaDirectorio.filtro, semillaDirectorio.pagina, semillaDirectorio.conteo);
+    if (semillaDirectorio) useVistaAlumnos.getState().sembrar(semillaDirectorio);
   }, [semillaDirectorio]);
   React.useEffect(() => {
     if (!directorioEnBase) return;
