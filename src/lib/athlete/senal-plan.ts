@@ -17,6 +17,13 @@ import { supabase } from "@/lib/supabase/client";
 export const SENAL_PLAN_RETARDO_MS = 800;
 
 let cerrarActiva: (() => void) | null = null;
+/**
+ * realtime-js deduplica por topic: mientras el servidor no confirma el `leave` del canal anterior
+ * (1 RTT, hasta 10 s con mala señal), `channel()` con el mismo nombre devuelve ese canal en `leaving`,
+ * descarta los `.on()` nuevos y no hace join. Volver a Inicio en esa ventana dejaba la señal muerta:
+ * cada suscripción usa un topic propio.
+ */
+let secuencia = 0;
 
 /**
  * Escucha los cambios del plan de `alumnoId` y llama a `alCambiar` una vez por ráfaga. Devuelve la
@@ -47,7 +54,7 @@ export function suscribirSenalPlan(
   };
 
   const canal = supabase
-    .channel(`plan-alumno-${alumnoId}`)
+    .channel(`plan-alumno-${alumnoId}-${++secuencia}`)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "planes_entrenamiento", filter: filtro }, alEvento)
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "planes_entrenamiento", filter: filtro }, alEvento)
     .subscribe();

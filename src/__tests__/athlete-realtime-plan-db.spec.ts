@@ -11,6 +11,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
  */
 
 const MIGRACION = "20261218100000_realtime_planes_entrenamiento.sql";
+const MIGRACION_QUICK_SWAP = "20261218110000_quick_swap_toca_plan.sql";
 const COACH = "00000000-0000-0000-0000-000000001443";
 const ALUMNO_1 = "00000000-0000-0000-0000-000000002443";
 const ALUMNO_2 = "00000000-0000-0000-0000-000000003443";
@@ -159,5 +160,28 @@ describe("GOZS-1443: planes_entrenamiento como señal de Realtime (PGlite)", () 
     expect(propio.rows).toHaveLength(1);
     const ajeno = await como<{ id: string }>(ALUMNO_1, `SELECT id::text FROM public.planes_entrenamiento WHERE id = $1`, [plan2]);
     expect(ajeno.rows).toHaveLength(0);
+  });
+
+  it("GIVEN el coach hace el cambio rápido de ejercicio (quick_swap_ejercicio) THEN la fila del plan del alumno cambia (UPDATE) y su updated_at avanza", async () => {
+    const { ejId, version } = await arbol(plan2);
+    await cambiosDelPlan();
+    await como(COACH, `SELECT public.quick_swap_ejercicio($1::uuid, $2::uuid, NULL, 'molestia')`, [ejId, EJ_REMO]);
+    expect(await cambiosDelPlan()).toEqual([{ op: "UPDATE", alumno_id: ALUMNO_2 }]);
+    expect((await arbol(plan2)).version).not.toBe(version);
+    const ej = await db.query<{ ejercicio_id: string }>(`SELECT ejercicio_id::text FROM public.ejercicios_en_rutina WHERE id = $1`, [ejId]);
+    expect(ej.rows).toEqual([{ ejercicio_id: EJ_REMO }]);
+  });
+
+  it("la migración de quick_swap_ejercicio es idempotente y conserva firma, DEFINER, search_path y permisos", async () => {
+    expect(MIGRACION_QUICK_SWAP > MIGRACION).toBe(true);
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_QUICK_SWAP), "utf-8");
+    await expect(aplicarMigracion(db, sql)).resolves.toBeUndefined();
+    const fn = await db.query<{ prosecdef: boolean; proconfig: string[] | null; anon: boolean; auth: boolean }>(
+      `SELECT p.prosecdef, p.proconfig,
+              has_function_privilege('anon', p.oid, 'EXECUTE') AS anon,
+              has_function_privilege('authenticated', p.oid, 'EXECUTE') AS auth
+       FROM pg_proc p WHERE p.oid = 'public.quick_swap_ejercicio(uuid, uuid, uuid, text)'::regprocedure`,
+    );
+    expect(fn.rows).toEqual([{ prosecdef: true, proconfig: ["search_path=public"], anon: false, auth: true }]);
   });
 });

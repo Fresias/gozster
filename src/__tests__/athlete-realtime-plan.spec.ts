@@ -26,6 +26,9 @@ type CanalMock = {
   suscripciones: { event: string; schema: string; table: string; filter?: string }[];
   handlers: Handler[];
   removido: boolean;
+  /** Como realtime-js: `leaving` hasta que el servidor confirma el leave; recién ahí sale de la lista. */
+  estado: "joined" | "leaving" | "closed";
+  api: unknown;
 };
 
 const mocks = vi.hoisted(() => ({
@@ -67,11 +70,16 @@ function crearCliente() {
       return { data: [], error: null };
     }),
     channel: vi.fn((nombre: string) => {
-      const canal: CanalMock = { nombre, suscripciones: [], handlers: [], removido: false };
+      // realtime-js 2.x deduplica por topic: devuelve el canal existente aunque esté en `leaving`.
+      const existente = mocks.canales.find((c) => c.nombre === nombre && c.estado !== "closed");
+      if (existente) return existente.api;
+      const canal: CanalMock = { nombre, suscripciones: [], handlers: [], removido: false, estado: "joined", api: null };
       mocks.canales.push(canal);
       const api: any = {
         __canal: canal,
         on(_tipo: string, filtro: CanalMock["suscripciones"][number], cb: Handler) {
+          // Sobre un canal que se está yendo, los bindings nuevos se descartan y no hay join.
+          if (canal.estado !== "joined") return api;
           canal.suscripciones.push(filtro);
           canal.handlers.push(cb);
           return api;
@@ -80,10 +88,14 @@ function crearCliente() {
           return api;
         },
       };
+      canal.api = api;
       return api;
     }),
     removeChannel: vi.fn((ch: { __canal?: CanalMock }) => {
-      if (ch?.__canal) ch.__canal.removido = true;
+      if (ch?.__canal) {
+        ch.__canal.removido = true;
+        ch.__canal.estado = "leaving";
+      }
       return Promise.resolve("ok");
     }),
   };
@@ -143,11 +155,16 @@ const respuesta = (bloquePlan: Record<string, unknown>) => ({
 
 const llamadasSync = () => mocks.pedidos.filter((p) => p.tipo === "rpc" && p.nombre === "sync_alumno").length;
 const seriesER1 = () => useAthleteStore.getState().planAlumno?.ejerciciosEnRutina.find((e) => e.id === ER_1)?.series;
-const canalDe = (alumnoId: string) => mocks.canales.find((c) => c.nombre === `plan-alumno-${alumnoId}`);
+/** Último canal de la señal abierto para el alumno (el topic lleva un sufijo por suscripción). */
+const canalDe = (alumnoId: string) =>
+  [...mocks.canales].reverse().find((c) => c.nombre.startsWith(`plan-alumno-${alumnoId}-`));
+/** El servidor confirma los leave pendientes: esos canales se cierran y salen de la lista. */
+const confirmarLeaves = () => mocks.canales.forEach((c) => c.estado === "leaving" && (c.estado = "closed"));
 
 /** Emite un evento de Realtime en el canal (como lo haría el servidor con el filtro ya aplicado). */
 function emitir(canal: CanalMock | undefined, evento: "INSERT" | "UPDATE", fila: Record<string, unknown>) {
   if (!canal) throw new Error("no hay canal");
+  if (canal.estado !== "joined") return;
   canal.suscripciones.forEach((s, i) => {
     if (s.event === evento) canal.handlers[i]!({ eventType: evento, new: fila, old: {} });
   });
@@ -195,7 +212,8 @@ afterEach(() => {
 describe("GOZS-1443 · el canal de la señal", () => {
   it("un solo canal por alumno: INSERT y UPDATE de planes_entrenamiento filtrados por su alumno_id", () => {
     const cerrar = suscribirSenalPlan(A, () => {});
-    expect(mocks.canales.map((c) => c.nombre)).toEqual([`plan-alumno-${A}`]);
+    expect(mocks.canales).toHaveLength(1);
+    expect(mocks.canales[0]!.nombre).toMatch(new RegExp(`^plan-alumno-${A}-\\d+$`));
     expect(canalDe(A)!.suscripciones).toEqual([
       { event: "INSERT", schema: "public", table: "planes_entrenamiento", filter: `alumno_id=eq.${A}` },
       { event: "UPDATE", schema: "public", table: "planes_entrenamiento", filter: `alumno_id=eq.${A}` },
@@ -236,6 +254,25 @@ describe("GOZS-1443 · el canal de la señal", () => {
     await vi.advanceTimersByTimeAsync(SENAL_PLAN_RETARDO_MS * 2);
     expect(aviso).not.toHaveBeenCalled();
     expect(canalDe(A)!.removido).toBe(true);
+  });
+
+  it("volver a Inicio antes de que el servidor confirme el leave deja un canal nuevo que recibe la señal", async () => {
+    const avisoViejo = vi.fn();
+    const avisoNuevo = vi.fn();
+    const cerrar = suscribirSenalPlan(A, avisoViejo);
+    const viejo = canalDe(A)!;
+    cerrar();
+    expect(viejo.estado).toBe("leaving");
+    // Remonta Inicio con el leave todavía sin ack (1 RTT, hasta 10 s con mala señal).
+    suscribirSenalPlan(A, avisoNuevo);
+    const nuevo = canalDe(A)!;
+    expect(nuevo).not.toBe(viejo);
+    expect(nuevo.suscripciones.map((s) => s.event)).toEqual(["INSERT", "UPDATE"]);
+    confirmarLeaves();
+    emitir(nuevo, "UPDATE", { id: PLAN_ID, alumno_id: A });
+    await vi.advanceTimersByTimeAsync(SENAL_PLAN_RETARDO_MS);
+    expect(avisoNuevo).toHaveBeenCalledTimes(1);
+    expect(avisoViejo).not.toHaveBeenCalled();
   });
 
   it("cerrar sesión cierra el canal abierto", async () => {
