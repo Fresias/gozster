@@ -10,7 +10,8 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // Antes: todas las reservas de cinco semanas de clases en el servidor y `v_prs` de todos los alumnos
 // en todos los ejercicios en el navegador (clases × alumnos y alumnos × ejercicios).
 
-const MIGRACION = "20261218120000_vista_ranking.sql";
+// La segunda reemplaza la función para que solo cuente alumnos (QA ronda 1); se reaplican en orden.
+const MIGRACIONES = ["20261218120000_vista_ranking.sql", "20261218130000_vista_ranking_solo_alumnos.sql"];
 const FUNCION = "public.vista_ranking(uuid, uuid, jsonb, integer)";
 
 const ENT = "00000000-0000-0000-0000-0000001448e1";
@@ -157,7 +158,7 @@ describe("GOZS-1448 · vista_ranking (una lectura por clase o ejercicio, keyset,
   }, 60_000);
 
   it("la migración es idempotente y la función es SECURITY INVOKER, STABLE y con search_path vacío; anon no la ejecuta", async () => {
-    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
+    for (const m of MIGRACIONES) await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
     const r = await db.query<{ prosecdef: boolean; provolatile: string; proconfig: string[] | null }>(
       `SELECT prosecdef, provolatile, proconfig FROM pg_proc WHERE oid = '${FUNCION}'::regprocedure`,
     );
@@ -252,6 +253,50 @@ describe("GOZS-1448 · vista_ranking (una lectura por clase o ejercicio, keyset,
     expect((await vista(ENT, E1, null, null, 10_000)).filas).toHaveLength((await esperadas(E1)).length);
   });
 
+  it("escenario trampa (QA ronda 1): el staff con marcas visibles no entra al ranking general ni al ejercicio sugerido, ni para un ADMIN ni para un entrenador con auxiliares", async () => {
+    // ADMIN ve todo el resumen por RLS (es_admin); OTRO ve a dos auxiliares ENTRENADOR asignados a él
+    // (mis_alumnos no mira el rol). Antes la pantalla filtraba por los alumnos del dataset (GOZS-1437).
+    const ADM = "00000000-0000-0000-0000-0000001448ad";
+    const AUX2 = "00000000-0000-0000-0000-0000001448a2";
+    const AUX3 = "00000000-0000-0000-0000-0000001448a3";
+    const AUX4 = "00000000-0000-0000-0000-0000001448a4";
+    await db.exec(`
+      INSERT INTO auth.users (id, email, raw_app_meta_data) VALUES
+        ('${ADM}', 'adm@t1448', '{"rol":"ADMIN"}'),
+        ('${AUX2}', 'aux2@t1448', '{"rol":"ENTRENADOR"}'),
+        ('${AUX3}', 'aux3@t1448', '{"rol":"ENTRENADOR"}'),
+        ('${AUX4}', 'aux4@t1448', '{"rol":"ENTRENADOR"}');
+      INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id) VALUES
+        ('${ADM}', 'adm@t1448', 'Admin', 'ADMIN', 'ACTIVA', NULL),
+        ('${AUX2}', 'aux2@t1448', 'Aux 2', 'ENTRENADOR', 'ACTIVA', '${OTRO}'),
+        ('${AUX3}', 'aux3@t1448', 'Aux 3', 'ENTRENADOR', 'ACTIVA', '${OTRO}'),
+        ('${AUX4}', 'aux4@t1448', 'Aux 4', 'ENTRENADOR', 'ACTIVA', '${OTRO}')
+      ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id;
+      INSERT INTO private.marcas_alumno_ejercicio (alumno_id, ejercicio_id, mejor_peso, mejor_reps, mejor_fecha, mejor_serie_id) VALUES
+        ('${ADM}', '${E1}', 600, 1, '2026-11-03T12:00:00Z', gen_random_uuid()),
+        ('${AUX2}', '${E1}', 450, 1, '2026-11-03T12:00:00Z', gen_random_uuid()),
+        ('${AUX2}', '${E2}', 50, 1, '2026-11-03T12:00:00Z', gen_random_uuid()),
+        ('${AUX3}', '${E2}', 60, 1, '2026-11-03T12:00:00Z', gen_random_uuid()),
+        ('${AUX4}', '${E2}', 70, 1, '2026-11-03T12:00:00Z', gen_random_uuid());
+    `);
+    try {
+      // OTRO: con el staff, E2 tendría 3 marcas contra 2 de E1 y AUX2 encabezaría E1.
+      const otro = await vista(OTRO, null, null);
+      expect(otro.ejercicio_id).toBe(E1);
+      expect(otro.filas.map((f) => f.alumno_id)).toEqual([AJENO]);
+      expect((await vista(OTRO, E2, null)).filas).toEqual([]);
+
+      // ADMIN: solo alumnos (los de ENT y AJENO), sin ENT, AUX2 ni el propio ADMIN.
+      const adm = await vista(ADM, E1, null, null, 500);
+      const ids = adm.filas.map((f) => f.alumno_id);
+      for (const staff of [ADM, ENT, OTRO, AUX2, AUX3, AUX4]) expect(ids).not.toContain(staff);
+      expect(ids).toContain(AJENO);
+      expect(ids).toHaveLength((await esperadas(E1)).length + 1);
+    } finally {
+      await db.exec(`DELETE FROM private.marcas_alumno_ejercicio WHERE alumno_id IN ('${ADM}', '${AUX2}', '${AUX3}', '${AUX4}')`);
+    }
+  });
+
   it("EXPLAIN sobre el seed de volumen: la página usa el índice (ejercicio, peso, alumno) y no hay seq scan sobre el resumen", async () => {
     // Volumen: 2.000 alumnos más del entrenador con marca en 3 ejercicios, y los 120 en 60 ejercicios más.
     const volAlumno = (col: string) => `('00000000-0000-4000-b000-' || lpad(to_hex(${col}), 12, '0'))::uuid`;
@@ -284,14 +329,15 @@ describe("GOZS-1448 · vista_ranking (una lectura por clase o ejercicio, keyset,
       .replace(/\bv_inscriptos\b/g, "$4")
       .replace(/\bv_c_peso\b/g, "$5")
       .replace(/\bv_c_alumno\b/g, "$6")
-      .replace(/\bv_limite\b/g, "$7");
+      .replace(/\bv_limite\b/g, "$7")
+      .replace(/\bv_staff\b/g, "$8");
     expect(pagina).toContain("FROM private.marcas_alumno_ejercicio m");
     const plan = await db.transaction(async (tx: Transaction) => {
       await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: ENT, role: "authenticated" })]);
       await tx.query(`SET LOCAL ROLE authenticated`);
-      await tx.exec(`PREPARE vista_ranking_pagina(uuid, uuid, boolean, uuid[], numeric, uuid, integer) AS ${pagina}`);
+      await tx.exec(`PREPARE vista_ranking_pagina(uuid, uuid, boolean, uuid[], numeric, uuid, integer, uuid[]) AS ${pagina}`);
       const r = await tx.query<{ "QUERY PLAN": string }>(
-        `EXPLAIN EXECUTE vista_ranking_pagina('14480000-0000-4000-a000-000000000002', '${ENT}', true, '{}', 100, 'ffffffff-ffff-ffff-ffff-ffffffffffff', 50)`,
+        `EXPLAIN EXECUTE vista_ranking_pagina('14480000-0000-4000-a000-000000000002', '${ENT}', true, '{}', 100, 'ffffffff-ffff-ffff-ffff-ffffffffffff', 50, '{${ENT}}')`,
       );
       await tx.exec(`DEALLOCATE vista_ranking_pagina`);
       return r;
