@@ -25,8 +25,8 @@
 
 import { pathToFileURL } from "node:url";
 
-export const PROYECTO_DEV = "cutvhrxgrwwfntetdsdo";
-export const PROYECTO_PRODUCCION = "infyzltyhhzawjwgezed";
+export const PROYECTO_DEV = "twxlqjjyyuftcpmipitp";
+export const PROYECTO_PRODUCCION = "ccchaswmjffcrgorqlpv";
 
 /** Tablas con trigger inmutable: nunca se siembran ni se borran. */
 export const TABLAS_PROTEGIDAS = ["public.planes_membresia_precios"];

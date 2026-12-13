@@ -266,20 +266,25 @@ docker run --rm --name gozster-restore-test \
    - Edge Functions y sus secretos (`supabase functions deploy`), y los archivos de Storage si se conservan fuera del backup.
 5. Confirmar: conteos de §3.3 paso 4, 4 triggers en `auth.users`, `anon` sin `EXECUTE` sobre una RPC revocada, y login de prueba (todos los usuarios deben volver a iniciar sesión; MFA se re-enrola). Borrar los archivos locales descifrados.
 
-### 3.6. Mudanza a `sa-east-1` (GOZS-1434): restore real y destino del respaldo
+### 3.6. Mudanza a `sa-east-1` (GOZS-1434): proyectos y destino del respaldo
 
-La mudanza de región restaura prod desde R2 en un proyecto nuevo con §3.5. Es la primera restauración real: anotar el resultado acá.
+| | Viejo (pausado, no se borra hasta una semana después) | Nuevo |
+|---|---|---|
+| `gozster-prod` | `infyzltyhhzawjwgezed` (`us-east-2`) | `ccchaswmjffcrgorqlpv` (`sa-east-1`) |
+| `gozster-dev` | `cutvhrxgrwwfntetdsdo` (`us-west-2`) | `twxlqjjyyuftcpmipitp` (`sa-east-1`) |
+
+Mudanza de prod (2026-12-13):
 
 | Dato | Valor |
 |---|---|
-| Fecha | _pendiente (Parte A de GOZS-1434)_ |
-| Backup restaurado (`gozster-prod-<timestamp>.sql.gz.enc`) | _pendiente_ |
-| Conteos §3.3 paso 4 (origen = destino) | _pendiente_ |
-| Login de las cuentas reales | _pendiente_ |
-| Problemas y cómo se resolvieron | _pendiente_ |
+| Respaldo previo en R2 | `backups/gozster-prod-2026-12-13T19-35-23Z.sql.gz.enc` |
+| Esquema del proyecto nuevo | `deploy-production.yml` con `apply_migrations=true`: 113 migraciones de `main`, 0 pendientes |
+| Datos | **No se restauró desde R2**: la cuenta ADMIN de Gabriel se creó a mano. El restore real de §3.5 sigue sin ensayarse sobre un proyecto remoto |
+| `SUPABASE_DB_URL` (`production`) | Session Pooler `aws-1-sa-east-1.pooler.supabase.com` |
+| Destino del respaldo | Verificado: `gozster-prod-2026-12-13T19-55-28Z` salió del proyecto nuevo |
 
-**Comprobar que el respaldo apunta al proyecto nuevo.** Un `SUPABASE_DB_URL` que sigue en el proyecto viejo termina en verde y no protege nada, y el log del workflow no muestra el destino (el secreto no se imprime). Después de actualizar el secreto en el entorno `production`:
+**Comprobar que el respaldo apunta al proyecto nuevo** (para la próxima mudanza o rotación del secreto). Un `SUPABASE_DB_URL` que sigue en el proyecto viejo termina en verde y no protege nada, y el log del workflow no muestra el destino (el secreto no se imprime). Después de actualizar el secreto en el entorno `production`:
 
 1. Correr `backup-production.yml` a mano.
 2. En el proyecto **nuevo**, **Logs → Postgres**, buscar la conexión de `pg_dump` en el horario de la corrida. Si no aparece, el secreto sigue apuntando al viejo.
-3. Pausar el proyecto viejo (§7 de la Parte A): desde ahí, un secreto viejo hace fallar el respaldo en rojo en vez de pasar en verde.
+3. Pausar el proyecto viejo: desde ahí, un secreto viejo hace fallar el respaldo en rojo en vez de pasar en verde.
