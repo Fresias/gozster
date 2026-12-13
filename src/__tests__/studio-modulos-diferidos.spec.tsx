@@ -157,6 +157,45 @@ describe("GOZS-1449 · Escenario trampa: sin señal, un panel diferido que nunca
   });
 });
 
+describe("GOZS-1449 · «Reintentar» recupera la ficha cuando vuelve la red", () => {
+  it("GIVEN la ficha falló sin red (límite de error de Studio) WHEN vuelve la red y se toca «Reintentar» THEN la ficha se vuelve a pedir y aparece", async () => {
+    const red = { sinRed: true, pedidos: 0 };
+    vi.doMock(FICHA, async () => {
+      red.pedidos++;
+      if (red.sinRed) throw new TypeError("Failed to fetch dynamically imported module");
+      return vi.importActual<typeof import("@/components/coach/student-detail")>(FICHA);
+    });
+    const { StudentDetailDiferida } = await import(DIFERIDA);
+
+    const renderFicha = async () => {
+      const errores: unknown[] = [];
+      const stream = await renderToReadableStream(
+        <main>
+          <h1>Inicio</h1>
+          <StudentDetailDiferida {...props} />
+        </main>,
+        { onError: (e) => void errores.push(e) },
+      );
+      await stream.allReady;
+      return { html: await leerTodo(stream), errores };
+    };
+
+    const sinRed = await renderFicha();
+    expect(sinRed.errores).toHaveLength(1);
+    expect(sinRed.html).not.toContain('data-testid="student-detail-header"');
+    const pedidosSinRed = red.pedidos;
+
+    // «Reintentar» (`reset()` del límite de error) vuelve a montar la ficha: un render nuevo del mismo
+    // componente. `React.lazy` guarda el rechazo; si no se rearma, este render repite el error sin pedir nada.
+    red.sinRed = false;
+    const conRed = await renderFicha();
+    expect(red.pedidos).toBeGreaterThan(pedidosSinRed);
+    expect(conRed.errores).toEqual([]);
+    expect(conRed.html).toContain('data-testid="student-detail-header"');
+    expect(conRed.html).toContain("Valentina Ocampo");
+  });
+});
+
 describe("GOZS-1449 · Pedir en la intención adelanta el módulo diferido de la sección", () => {
   it("GIVEN otra sección WHEN se señala Inicio THEN además de la ruta se pide el chunk de la ficha", async () => {
     const cargada = vi.fn();
