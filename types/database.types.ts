@@ -1539,7 +1539,10 @@ isOneToOne: false
         to: "conversaciones"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"vista_pagos":
+{ Args: { "p_cursor"?: Json,"p_desde": string,"p_hasta": string,"p_limite"?: number }; Returns: Json
+                           }
           }
           Enums: {
             "estado_membresia": "ACTIVA"|"INACTIVA"|"PENDIENTE"|"BAJA"|"VENCIDA","estado_plan": "ACTIVO"|"INACTIVO"|"BORRADOR","rol_usuario": "ENTRENADOR"|"ALUMNO"|"ADMIN"

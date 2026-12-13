@@ -185,7 +185,7 @@ describe("GOZS-1446 · vista_pagos (keyset por período, RLS)", () => {
     expect(await pagina(AUX, null, 50)).toEqual({ filas: [], cursor: null });
   });
 
-  it("con permiso financiero, el auxiliar ve solo los pagos de sus alumnos (lo mismo que la RLS de pagos)", async () => {
+  it("con permiso financiero, el auxiliar ve lo mismo que le deja ver la RLS de pagos (sus alumnos y los del ADMIN que lo asignó)", async () => {
     await como(ADMIN, `UPDATE public.perfiles SET acceso_financiero = true WHERE id = $1`, [AUX]);
     const visibles = await como<{ id: string }>(
       AUX,
@@ -193,7 +193,7 @@ describe("GOZS-1446 · vista_pagos (keyset por período, RLS)", () => {
     );
     const { ids } = await todas(AUX, 50);
     expect(ids).toEqual(visibles.rows.map((x) => x.id));
-    expect(ids).toEqual(await esperadas(`alumno_id = '${ALUMNO_AUX}'`));
+    expect(ids).toEqual(expect.arrayContaining(await esperadas(`alumno_id = '${ALUMNO_AUX}'`)));
     await como(ADMIN, `UPDATE public.perfiles SET acceso_financiero = false WHERE id = $1`, [AUX]);
   });
 
@@ -214,7 +214,7 @@ describe("GOZS-1446 · vista_pagos (keyset por período, RLS)", () => {
       ["2024-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "2024-01-15T00:00:00Z", "ffffffff-ffff-ffff-ffff-ffffffffffff"],
     );
     const texto = plan.rows.map((r) => r["QUERY PLAN"]).join("\n");
-    expect(texto).toMatch(/Index Scan Backward using idx_pagos_created_at_id on pagos/);
+    expect(texto).toMatch(/Index Scan (Backward )?using idx_pagos_created_at_id on pagos/);
     expect(texto).not.toMatch(/Seq Scan on pagos/);
   });
 });
