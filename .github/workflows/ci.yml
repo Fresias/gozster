@@ -72,6 +72,22 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: npm run build
 
+      - name: Studio shell sin datos (GOZS-1444 R-01)
+        # GOZS-1462: el spec inspecciona el .next de este build; el job de tests unitarios no compila
+        # y ahí se saltea. Sin el spec en la rama (main antes de la promoción) no hay nada que correr.
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          SPEC=src/__tests__/studio-shell-estatico-sin-datos.spec.ts
+          if [ ! -f "$SPEC" ]; then
+            echo "::notice::$SPEC no existe en esta rama; se omite"
+            exit 0
+          fi
+          # Sin manifiesto el spec se saltea solo (describe.runIf): acá eso es un error.
+          test -f .next/prerender-manifest.json || { echo "::error::falta .next/prerender-manifest.json"; exit 1; }
+          npx vitest run --project unit "$SPEC"
+
       - name: Bundle analysis (next experimental-analyze)
         # GOZS-1436 (T-03): informativo, sin umbral; no rompe el build.
         env:
