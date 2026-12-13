@@ -100,12 +100,13 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
   });
 
   it("GIVEN fallo SSR de pagos THEN la página pasa initialError a la sección de Cobros", async () => {
-    mocks.serverClient = crearCliente({ pagos: { data: null, error: ERROR_DB } });
+    // GOZS-1446: los pagos llegan por la RPC `vista_pagos` (primera página del período).
+    mocks.serverClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: ERROR_DB }) });
     const el = (await resolverPaginaServidor(CobrosPage())) as React.ReactElement<{ initialError?: string | null }>;
     expect(el.props.initialError).toContain(`No se pudieron cargar los pagos: ${ERROR_DB.message}`);
   });
 
-  it("GIVEN carga SSR correcta THEN initialError es null y solo se leen pagos (GOZS-1408: lo demás viene del layout)", async () => {
+  it("GIVEN carga SSR correcta THEN initialError es null y solo se lee la primera página de pagos (GOZS-1408, GOZS-1446)", async () => {
     // Sesión con app_metadata.rol (caso real, GOZS-1276): el rol no se busca en perfiles.
     mocks.serverClient = crearCliente({}, {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "coach-1", app_metadata: { rol: "ADMIN" } } }, error: null }) },
@@ -113,7 +114,8 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     const from = vi.spyOn(mocks.serverClient, "from");
     const el = (await resolverPaginaServidor(CobrosPage())) as React.ReactElement<{ initialError?: string | null }>;
     expect(el.props.initialError).toBeNull();
-    expect(from.mock.calls.map(([t]) => t)).toEqual(["pagos"]);
+    expect(from.mock.calls.map(([t]) => t)).toEqual([]);
+    expect(mocks.serverClient.rpc.mock.calls.map(([n]: [string]) => n)).toEqual(["vista_pagos"]);
     expect(mocks.fetchCobros).not.toHaveBeenCalled();
   });
 
@@ -239,9 +241,9 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
     expect(queryByTestId("progreso-ranking-error")).toBeNull();
   });
 
-  it("GIVEN fallo SSR de clases/reservas THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
-    // GOZS-1408: el SSR del ranking lee clases y reservas del rango (las marcas las pide el navegador).
-    mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "vista caída" } } });
+  it("GIVEN fallo SSR de vista_ranking THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
+    // GOZS-1448: el SSR del ranking lee las clases del rango y `vista_ranking` de la clase a la vista.
+    mocks.serverClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "vista caída" } }) });
     const el = (await resolverPaginaServidor(StudioRankingFuncionalPage({}))) as React.ReactElement<{ initialSyncError?: string | null }>;
     expect(el.props.initialSyncError).toBe("No se pudo actualizar el ranking: vista caída.");
 

@@ -1,4 +1,24 @@
-import type { PrView, RankingPR } from "@/types/database.types";
+import type { PrView, RankingPR, Reserva } from "@/types/database.types";
+
+/** Inscripto de una clase tal como lo devuelve `vista_ranking`. */
+export type ReservaRanking = Pick<Reserva, "id" | "clase_id" | "alumno_id" | "estado" | "created_at" | "updated_at">;
+
+/**
+ * GOZS-1448 (T-21d): respuesta de `vista_ranking(p_ejercicio_id, p_clase_id, p_cursor, p_limite)`. Con
+ * inscriptos en la clase, sus reservas y sus marcas en el ejercicio (modo `clase`); sin clase o con la
+ * clase vacía, las marcas de los alumnos del coach (modo `general`). Sin ejercicio pedido, el servidor
+ * elige el que más marcas tiene. Las filas tienen la forma de `v_prs`.
+ */
+export interface VistaRanking {
+  modo: "clase" | "general";
+  ejercicio_id: string | null;
+  reservas: ReservaRanking[];
+  filas: PrView[];
+  cursor: { peso_kg: number; alumno_id: string } | null;
+}
+
+/** Filas por página de `vista_ranking`. */
+export const RANKING_PAGINA = 100;
 
 /**
  * Adapta los PRs de `v_prs` (por alumno y ejercicio, desde registro_series)

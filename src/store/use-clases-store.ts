@@ -9,6 +9,7 @@ import {
   buildCancelacionAvisoTexto,
   guardarFeedbackClase,
   obtenerFeedbackDeReservas,
+  normalizarResumenClasesAlumno,
   obtenerResumenClasesAlumno,
   ocupaCupo,
   resolverActividadesHabilitadas,
@@ -42,6 +43,7 @@ import type {
 } from "@/types/database.types";
 import { supabase } from "@/lib/supabase/client";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
+import { bloqueValido, registrarProveedorVersionesSync, sincronizarAlumno, type BloqueClasesSync } from "@/lib/athlete/sync-alumno";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -400,6 +402,8 @@ interface ClasesState {
   resumenClases: ResumenClasesAlumno | null;
   feedbacksPorReserva: Record<string, SensacionClase>;
   actualizadoAt: string | null;
+  /** GOZS-1442: versión del bloque `clases` de `sync_alumno` aplicada, con el usuario dueño. */
+  versionSyncClases: { usuario: string; version: string } | null;
 
   // Referencia de alumno/fecha para tests locales
   demoAlumnoId: string;
@@ -508,6 +512,7 @@ export const useClasesStore = create<ClasesState>()(
       resumenClases: null,
       feedbacksPorReserva: {},
       actualizadoAt: null,
+      versionSyncClases: null,
 
       demoAlumnoId: "",
       testAhora: null,
@@ -569,6 +574,130 @@ export const useClasesStore = create<ClasesState>()(
                 return;
               }
               const { desde, hasta } = rangoClasesAlumno(ahora);
+              // Arma el estado de clases con los datos del alumno (de `sync_alumno` o de las lecturas).
+              const aplicarDatosClases = (datos: {
+                clasesReales: Clase[];
+                reservasReales: Reserva[];
+                contratacionesReales: Contratacion[];
+                actividadesReales: AlumnoActividad[];
+                planesPorId: Record<string, PlanMembresia>;
+                resumen: ResumenClasesAlumno | null;
+                versionSync: string | null;
+              }) => {
+                const { clasesReales, reservasReales, contratacionesReales, actividadesReales, planesPorId, resumen } = datos;
+                const contratacionReal =
+                  contratacionesReales.find(
+                    (c) =>
+                      c.plan_membresia_id !== null &&
+                      c.estado !== "VENCIDA" &&
+                      c.estado !== "EN_PAUSA",
+                  ) ??
+                  contratacionesReales[0] ??
+                  null;
+                const planReal =
+                  (contratacionReal?.plan_membresia_id &&
+                    planesPorId[contratacionReal.plan_membresia_id]) ||
+                  null;
+
+                const actividadesHabilitadas = resolverActividadesHabilitadas({
+                  contrataciones: contratacionesReales,
+                  planesPorId,
+                  actividadesAlumno: actividadesReales,
+                  membresia: contratacionReal,
+                  plan: planReal,
+                });
+
+                const agendaReservasReales: ReservaAgenda[] = reservasReales.map((r) => ({
+                  ...r,
+                  alumno_nombre: "Vos",
+                }));
+
+                let resumenClases = get().resumenClases;
+                const feedbacksMerged: Record<string, SensacionClase> = {
+                  ...get().feedbacksPorReserva,
+                };
+                if (resumen) {
+                  for (const item of resumen.asistencias) {
+                    if (item.sensacion !== null) {
+                      feedbacksMerged[item.reserva_id] = item.sensacion;
+                    }
+                  }
+                  // Respetar respuestas encoladas offline aún no sincronizadas
+                  for (const ev of useOfflineQueueStore.getState().pendingEvents) {
+                    if (ev.action === "FEEDBACK_CLASE") {
+                      const p = ev.payload as { reservaId?: string; sensacion?: SensacionClase };
+                      if (p.reservaId && p.sensacion) {
+                        feedbacksMerged[p.reservaId] = p.sensacion;
+                      }
+                    }
+                  }
+                  resumenClases = {
+                    ...resumen,
+                    asistencias: resumen.asistencias.map((item) => ({
+                      ...item,
+                      sensacion: feedbacksMerged[item.reserva_id] ?? item.sensacion,
+                    })),
+                  };
+                }
+
+                const actualizadoAt = new Date().toISOString();
+                set({
+                  semanaInicio: inicio.toISOString(),
+                  clases: clasesReales,
+                  misReservas: reservasReales,
+                  agendaReservas: agendaReservasReales,
+                  membresia: contratacionReal,
+                  plan: planReal,
+                  contratacionesAlumno: contratacionesReales,
+                  actividadesAlumno: actividadesReales,
+                  actividadesHabilitadas,
+                  sinCupo: [],
+                  resumenClases,
+                  feedbacksPorReserva: feedbacksMerged,
+                  actualizadoAt,
+                  cargando: false,
+                  error: null,
+                  errorCargaClases: false,
+                  versionSyncClases: datos.versionSync ? { usuario: userId, version: datos.versionSync } : get().versionSyncClases,
+                });
+                ultimaCargaClases = { userId, ms: Date.now(), actualizadoAt };
+              };
+
+              // GOZS-1442: 1 viaje compartido con el plan (`sync_alumno`); el bloque vuelve solo si cambió.
+              // Sin la RPC (PGRST202) o sin el bloque (rango inválido), se leen las tablas como antes.
+              const sync = await sincronizarAlumno(userId, { reusar: opciones?.forzar !== true });
+              const bloque =
+                sync.ok &&
+                bloqueValido<BloqueClasesSync>(sync.datos.clases, ["resumen", "clases", "reservas", "contrataciones", "actividades", "planesMembresia"])
+                  ? sync.datos.clases!
+                  : null;
+              const versionPrevia = get().versionSyncClases;
+              const actualizadoPrevio = get().actualizadoAt;
+              if (
+                bloque?.sinCambios &&
+                actualizadoPrevio &&
+                versionPrevia?.usuario === userId &&
+                versionPrevia.version === bloque.version
+              ) {
+                set({ cargando: false, error: null, errorCargaClases: false });
+                ultimaCargaClases = { userId, ms: Date.now(), actualizadoAt: actualizadoPrevio };
+                return;
+              }
+              if (bloque && !bloque.sinCambios) {
+                const planesPorId: Record<string, PlanMembresia> = {};
+                for (const p of bloque.planesMembresia ?? []) planesPorId[p.id] = p;
+                aplicarDatosClases({
+                  clasesReales: bloque.clases ?? [],
+                  reservasReales: bloque.reservas ?? [],
+                  contratacionesReales: bloque.contrataciones ?? [],
+                  actividadesReales: bloque.actividades ?? [],
+                  planesPorId,
+                  resumen: bloque.resumen ? normalizarResumenClasesAlumno(bloque.resumen) : null,
+                  versionSync: bloque.version,
+                });
+                return;
+              }
+
               try {
                 // Disparar rpc/resumen_clases_alumno en paralelo con la tanda de 4 tablas
                 // (no depende de ellas; antes esperaba en cascada serial después de planes_membresia).
@@ -636,82 +765,15 @@ export const useClasesStore = create<ClasesState>()(
                     }
                   }
 
-                  const contratacionReal =
-                    contratacionesReales.find(
-                      (c) =>
-                        c.plan_membresia_id !== null &&
-                        c.estado !== "VENCIDA" &&
-                        c.estado !== "EN_PAUSA",
-                    ) ??
-                    contratacionesReales[0] ??
-                    null;
-                  const planReal =
-                    (contratacionReal?.plan_membresia_id &&
-                      planesPorId[contratacionReal.plan_membresia_id]) ||
-                    null;
-
-                  const actividadesHabilitadas = resolverActividadesHabilitadas({
-                    contrataciones: contratacionesReales,
+                  aplicarDatosClases({
+                    clasesReales,
+                    reservasReales,
+                    contratacionesReales,
+                    actividadesReales,
                     planesPorId,
-                    actividadesAlumno: actividadesReales,
-                    membresia: contratacionReal,
-                    plan: planReal,
+                    resumen: await resumenPromise,
+                    versionSync: null,
                   });
-
-                  const agendaReservasReales: ReservaAgenda[] = reservasReales.map((r) => ({
-                    ...r,
-                    alumno_nombre: "Vos",
-                  }));
-
-                  let resumenClases = get().resumenClases;
-                  const feedbacksMerged: Record<string, SensacionClase> = {
-                    ...get().feedbacksPorReserva,
-                  };
-                  const resumen = await resumenPromise;
-                  if (resumen) {
-                    for (const item of resumen.asistencias) {
-                      if (item.sensacion !== null) {
-                        feedbacksMerged[item.reserva_id] = item.sensacion;
-                      }
-                    }
-                    // Respetar respuestas encoladas offline aún no sincronizadas
-                    for (const ev of useOfflineQueueStore.getState().pendingEvents) {
-                      if (ev.action === "FEEDBACK_CLASE") {
-                        const p = ev.payload as { reservaId?: string; sensacion?: SensacionClase };
-                        if (p.reservaId && p.sensacion) {
-                          feedbacksMerged[p.reservaId] = p.sensacion;
-                        }
-                      }
-                    }
-                    resumenClases = {
-                      ...resumen,
-                      asistencias: resumen.asistencias.map((item) => ({
-                        ...item,
-                        sensacion: feedbacksMerged[item.reserva_id] ?? item.sensacion,
-                      })),
-                    };
-                  }
-
-                  const actualizadoAt = new Date().toISOString();
-                  set({
-                    semanaInicio: inicio.toISOString(),
-                    clases: clasesReales,
-                    misReservas: reservasReales,
-                    agendaReservas: agendaReservasReales,
-                    membresia: contratacionReal,
-                    plan: planReal,
-                    contratacionesAlumno: contratacionesReales,
-                    actividadesAlumno: actividadesReales,
-                    actividadesHabilitadas,
-                    sinCupo: [],
-                    resumenClases,
-                    feedbacksPorReserva: feedbacksMerged,
-                    actualizadoAt,
-                    cargando: false,
-                    error: null,
-                    errorCargaClases: false,
-                  });
-                  ultimaCargaClases = { userId, ms: Date.now(), actualizadoAt };
                   return;
                 }
               } catch {
@@ -2512,10 +2574,21 @@ export const useClasesStore = create<ClasesState>()(
         resumenClases: s.resumenClases,
         feedbacksPorReserva: s.feedbacksPorReserva,
         actualizadoAt: s.actualizadoAt,
+        versionSyncClases: s.versionSyncClases,
       }),
     },
   ),
 );
+
+// GOZS-1442: versión del bloque `clases` (solo si es del mismo usuario) y el rango que pide la app.
+registrarProveedorVersionesSync("clases", (userId) => {
+  const { versionSyncClases: v, actualizadoAt, testAhora } = useClasesStore.getState();
+  const { desde, hasta } = rangoClasesAlumno(testAhora ? new Date(testAhora) : new Date());
+  return {
+    versiones: { clases: v && v.usuario === userId && actualizadoAt ? v.version : null },
+    rango: { desde: desde.toISOString(), hasta: hasta.toISOString() },
+  };
+});
 
 registerScopedStore({
   id: "clases",

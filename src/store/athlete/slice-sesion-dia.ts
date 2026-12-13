@@ -46,6 +46,7 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
     diamantesRacha: 0,
     ciclosLogroRegistrados: [],
     planAlumno: null,
+    versionesSync: null,
     cargandoPlan: false,
     errorPlan: false,
     errorPlanSinSenal: false,
