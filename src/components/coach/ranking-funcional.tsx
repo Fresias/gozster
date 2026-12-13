@@ -34,11 +34,13 @@ import { useClasesStore } from "@/store/use-clases-store";
 import {
   RANKING_GENERAL_ID,
   ResultadoRanking,
+  claveSugerido,
   resolverEstadoSincronizacionRanking,
   useRankingStore,
+  type VistaRanking,
 } from "@/store/use-ranking-store";
 import { SESSION_ACTIONS, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useAthleteStore } from "@/store/use-athlete-store";
+import { useSesionSincronizando } from "@/store/athlete/sesion-sincronizando";
 import type { Clase, Ejercicio, Perfil, RankingPR } from "@/types/database.types";
 import type { ReservaAgenda } from "@/store/use-clases-store";
 
@@ -78,6 +80,11 @@ interface RankingFuncionalProps {
   clasesDisponibles?: Clase[];
   reservasDisponibles?: ReservaAgenda[];
   prsIniciales?: RankingPR[];
+  /**
+   * GOZS-1448: primera página de `vista_ranking` que leyó el servidor para la clase `claseId` (y el
+   * ejercicio pedido, o el sugerido si no se pidió). Se vuelca al store y el navegador sigue desde su cursor.
+   */
+  vistaInicial?: { claseId: string | null; ejercicioId: string | null; vista: VistaRanking } | null;
   isLiveMode?: boolean;
   /** Error de la carga SSR (clases/reservas/PRs); se limpia al reintentar. */
   initialSyncError?: string | null;
@@ -94,11 +101,12 @@ export function RankingFuncional({
   clasesDisponibles,
   reservasDisponibles,
   prsIniciales,
+  vistaInicial = null,
   isLiveMode = false,
   initialSyncError = null,
 }: RankingFuncionalProps) {
   const { isOnline, isFlushing, pendingEvents } = useOfflineQueueStore();
-  const syncingSessionId = useAthleteStore((s) => s.syncingSessionId);
+  const syncingSessionId = useSesionSincronizando((s) => s.id);
 
   const {
     clases,
@@ -116,12 +124,14 @@ export function RankingFuncional({
     error,
     setClaseId,
     setEjercicioId,
-    cargarPrsClase,
+    cargarVistaRanking,
+    inscriptosPorClase,
+    ejercicioSugerido,
+    cargando,
     registrarPr,
     guardarFilaRegistro,
     actualizarPerfilAlumno,
     calcularRanking,
-    cargarMarcasGenerales,
     limpiarAviso,
     syncError,
     ultimaSincronizacionAt,
@@ -182,7 +192,22 @@ export function RankingFuncional({
       listaClases[0]?.id ||
       null);
 
+  // GOZS-1448: los inscriptos de la clase activa salen de `vista_ranking` (la del servidor para la primera
+  // clase; las demás, del store). Sin vista (modo demo), las reservas recibidas o las de la agenda.
+  const inscriptosVista = React.useMemo<ReservaAgenda[] | null>(() => {
+    if (!activeClaseId) return null;
+    const desdeVista =
+      inscriptosPorClase[activeClaseId] ??
+      (vistaInicial && vistaInicial.claseId === activeClaseId
+        ? vistaInicial.vista.modo === "clase" ? vistaInicial.vista.reservas : []
+        : undefined);
+    if (!desdeVista) return null;
+    const nombres = new Map(todosAlumnos.map((a) => [a.id, a.nombre_completo]));
+    return desdeVista.map((r) => ({ ...r, alumno_nombre: nombres.get(r.alumno_id) || "Alumno" }) as ReservaAgenda);
+  }, [activeClaseId, inscriptosPorClase, vistaInicial, todosAlumnos]);
+
   const reservasClase = React.useMemo(() => {
+    if (inscriptosVista) return inscriptosVista;
     if (reservasDisponibles && reservasDisponibles.length > 0) {
       return reservasDisponibles;
     }
@@ -190,7 +215,7 @@ export function RankingFuncional({
       return agendaReservas;
     }
     return [];
-  }, [reservasDisponibles, agendaReservas]);
+  }, [inscriptosVista, reservasDisponibles, agendaReservas]);
 
   const participantes = React.useMemo(() => {
     if (!activeClaseId) return [];
@@ -202,17 +227,15 @@ export function RankingFuncional({
   // GOZS-1408: con la clase sin inscriptos (o sin clases), el ranking es «general»: las mejores marcas
   // (v_prs) de los alumnos del coach. En dev no había reservas y el ranking se veía vacío con marcas.
   const modoGeneral = participantes.length === 0;
-  const [generalesListas, setGeneralesListas] = React.useState(false);
+
+  // GOZS-1448: la primera página que trajo el servidor entra al store antes de que el efecto de carga
+  // decida si pedir (este efecto va primero): así esa clase y ese ejercicio no se vuelven a pedir.
+  const vistaSembradaRef = React.useRef(false);
   React.useEffect(() => {
-    if (!isLiveMode) return;
-    let vigente = true;
-    void cargarMarcasGenerales().finally(() => {
-      if (vigente) setGeneralesListas(true);
-    });
-    return () => {
-      vigente = false;
-    };
-  }, [isLiveMode, cargarMarcasGenerales]);
+    if (vistaSembradaRef.current || !isLiveMode || !vistaInicial || initialSyncError !== null) return;
+    vistaSembradaRef.current = true;
+    void cargarVistaRanking(vistaInicial.claseId, vistaInicial.ejercicioId, { inicial: vistaInicial.vista });
+  }, [isLiveMode, vistaInicial, initialSyncError, cargarVistaRanking]);
 
   // Ejercicio por defecto: el que tiene más marcas entre los alumnos a la vista (los inscriptos, o todos
   // en el ranking general); si nadie tiene marcas, el criterio de siempre.
@@ -232,59 +255,33 @@ export function RankingFuncional({
 
   const ejercicioValido = (id: string | null | undefined) =>
     id && listaEjercicios.some((e) => e.id === id) ? id : null;
+  // GOZS-1448: el ejercicio con más marcas lo elige `vista_ranking` para la clase (o el general).
+  const claveSug = claveSugerido(activeClaseId);
+  const sugeridoConocido =
+    claveSug in ejercicioSugerido || (vistaInicial !== null && vistaInicial.claseId === activeClaseId && !vistaInicial.ejercicioId);
+  const sugeridoServidor =
+    claveSug in ejercicioSugerido
+      ? ejercicioSugerido[claveSug]
+      : vistaInicial && vistaInicial.claseId === activeClaseId && !vistaInicial.ejercicioId
+        ? vistaInicial.vista.ejercicio_id
+        : null;
+  const ejercicioExplicito = ejercicioValido(initialEjercicioId) ?? ejercicioValido(ejercicioIdSeleccionado);
   const activeEjercicioId =
-    ejercicioValido(initialEjercicioId) ??
-    ejercicioValido(ejercicioIdSeleccionado) ??
+    ejercicioExplicito ??
+    ejercicioValido(sugeridoServidor) ??
     ejercicioConMasMarcas ??
     (listaEjercicios.find((e) => e.nombre.toLowerCase().includes("dominadas con carga") || e.id === "ej-dominadas-c-carga")?.id ||
       listaEjercicios.find((e) => e.nombre.toLowerCase().includes("dominadas"))?.id ||
       listaEjercicios[0]?.id ||
       null);
 
-  // GOZS-1408: inscriptos (ANOTADO/AUSENTE) de la clase activa según las reservas recibidas; null si la
-  // página no trajo reservas (el store las lee).
-  const inscriptosClaseKey = React.useMemo(() => {
-    if (!activeClaseId || !reservasDisponibles) return null;
-    return [
-      ...new Set(
-        reservasDisponibles
-          .filter((r) => r.clase_id === activeClaseId && (r.estado === "ANOTADO" || r.estado === "AUSENTE"))
-          .map((r) => r.alumno_id),
-      ),
-    ]
-      .sort()
-      .join(",");
-  }, [reservasDisponibles, activeClaseId]);
-
-  // La primera carga ya vino con la página (clases, reservas y marcas): se vuelca al store igual que
-  // lo haría `cargarPrsClase` y el navegador no la repite. Cambiar de clase o de ejercicio sí pide.
-  const cargaServidaRef = React.useRef<string | null | undefined>(undefined);
+  // GOZS-1448: una `vista_ranking` por clase y ejercicio; el store no repite una que leyó hace instantes
+  // (ni la que trajo el servidor). Sin ejercicio elegido ni sugerido conocido, el servidor lo sugiere.
+  const ejercicioAPedir = ejercicioExplicito ?? (sugeridoConocido ? activeEjercicioId : null);
   React.useEffect(() => {
-    if (!activeClaseId) return;
-    const clave = `${activeClaseId}|${activeEjercicioId ?? ""}`;
-    if (cargaServidaRef.current === undefined) {
-      const servidas = isLiveMode && initialSyncError === null ? prsIniciales : undefined;
-      cargaServidaRef.current = servidas ? clave : null;
-      if (servidas) {
-        useRankingStore.setState((state) => ({
-          prs: [
-            ...state.prs.filter((p) => p.clase_id !== activeClaseId && !p.id.startsWith("demo-")),
-            ...servidas.filter((p) => p.clase_id === activeClaseId),
-          ],
-          ultimaSincronizacionAt: new Date().toISOString(),
-          syncError: null,
-        }));
-      }
-    }
-    if (cargaServidaRef.current === clave) return;
-    cargaServidaRef.current = null;
-    // GOZS-1408: con las reservas ya en pantalla, las marcas salen en un solo viaje (sin reservas → v_prs).
-    cargarPrsClase(
-      activeClaseId,
-      activeEjercicioId ?? undefined,
-      inscriptosClaseKey === null ? undefined : inscriptosClaseKey.split(",").filter(Boolean),
-    );
-  }, [activeClaseId, activeEjercicioId, cargarPrsClase, isLiveMode, prsIniciales, initialSyncError, inscriptosClaseKey]);
+    if (!isLiveMode) return;
+    void cargarVistaRanking(activeClaseId, ejercicioAPedir);
+  }, [isLiveMode, activeClaseId, ejercicioAPedir, cargarVistaRanking]);
 
   const claseActiva = React.useMemo(() => {
     return listaClases.find((c) => c.id === activeClaseId) ?? listaClases[0] ?? null;
@@ -412,6 +409,8 @@ export function RankingFuncional({
     if (!activeClaseId || !alumnoAnotarId) return;
     setAgregandoAlumno(true);
     await anotarAlumnoCoach(activeClaseId, alumnoAnotarId, true);
+    // GOZS-1448: el inscripto nuevo entra por la vista de la clase, no por la caché fresca.
+    if (isLiveMode) void cargarVistaRanking(activeClaseId, activeEjercicioId, { forzar: true });
     setAlumnoAnotarId("");
     setAgregandoAlumno(false);
   };
@@ -564,7 +563,7 @@ export function RankingFuncional({
                   data-testid="ranking-sync-reintentar"
                   onClick={() => {
                     setErrorInicial(null);
-                    if (activeClaseId) void cargarPrsClase(activeClaseId, activeEjercicioId ?? undefined);
+                    void cargarVistaRanking(activeClaseId, activeEjercicioId, { forzar: true });
                   }}
                 >
                   Reintentar
@@ -915,7 +914,7 @@ export function RankingFuncional({
               : se muestra el ranking general del ejercicio con la mejor marca de cada alumno.
             </p>
           )}
-          {modoGeneral && isLiveMode && !generalesListas ? (
+          {modoGeneral && isLiveMode && cargando && ranking.hombres.length + ranking.mujeres.length + ranking.sinClasificar.length === 0 ? (
             <div role="status" data-testid="ranking-cargando" className="space-y-2">
               <Skeleton shape="title" />
               <Skeleton shape="text" />

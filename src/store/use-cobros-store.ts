@@ -11,11 +11,15 @@ import {
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import {
   fetchCobrosDatasetFromSupabase,
+  fetchPaginaPagos,
   registrarPagoReal,
   type CobrosSupabaseDataset,
+  type CursorPagos,
+  type PeriodoPagos,
 } from "@/services/cobros-service";
 import {
   type ActividadKpi,
@@ -158,6 +162,14 @@ export function mapearPlanesMembresia(planes: PlanMembresia[]): PlanMembresiaCon
     ...p,
     actividad_tipo: inferirActividadPlan(p),
   }));
+}
+
+/** GOZS-1446: una sola recorrida de páginas a la vez (dos montajes seguidos no duplican pedidos). */
+let paginasPagosEnCurso = false;
+
+/** GOZS-1446: clave del período de pagos (`desde|hasta`) para saber si ya se recorrió entero. */
+export function clavePeriodoPagos(periodo: PeriodoPagos): string {
+  return `${periodo.desde}|${periodo.hasta}`;
 }
 
 export function mapearCobrosDataset(
@@ -335,6 +347,18 @@ interface CobrosState {
   error: string | null;
   aviso: string | null;
   comprobanteActivo: ComprobanteInterno | null;
+  /**
+   * GOZS-1446 (T-21b): período de pagos ya recorrido entero por `vista_pagos` (`desde|hasta`). Al volver a
+   * Cobros con el período completo no se piden de nuevo las páginas siguientes: la primera llega con la
+   * página de servidor y trae lo nuevo. No se persiste.
+   */
+  pagosPeriodoCompleto: string | null;
+  /**
+   * true desde que el navegador empieza a pedir las páginas siguientes hasta que termina el período.
+   * Si una página falla queda en true: el KPI anual no muestra un total parcial (R-06) y Reintentar
+   * (`cargarCobros`, que trae todos los pagos) lo limpia.
+   */
+  pagosIncompletos: boolean;
 
   setFiltroEstado: (filtro: FiltroCobros) => void;
   setFiltroActividadKpiAnual: (filtro: ActividadKpi) => void;
@@ -351,6 +375,16 @@ interface CobrosState {
   }) => void;
 
   cargarCobros: () => Promise<void>;
+  /**
+   * GOZS-1446: pide con keyset las páginas siguientes de pagos del período y las suma a las ya vistas;
+   * completa el último pago de las cuotas pagadas que la primera página no traía.
+   */
+  cargarPaginasPagos: (params: {
+    periodo: PeriodoPagos;
+    cursor: CursorPagos;
+    dataset: Omit<CobrosSupabaseDataset, "pagos">;
+    perfiles?: Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>;
+  }) => Promise<void>;
   registrarPago: (params: {
     contratacionId: string;
     /** Cuota exacta a pagar (un contrato puede tener varias impagas, GOZS-1423). */
@@ -443,6 +477,8 @@ export const useCobrosStore = create<CobrosState>()(
       error: null,
       aviso: null,
       comprobanteActivo: null,
+      pagosPeriodoCompleto: null,
+      pagosIncompletos: false,
 
       setFiltroEstado: (filtroEstado) => set({ filtroEstado }),
       setFiltroActividadKpiAnual: (filtroActividadKpiAnual) => set({ filtroActividadKpiAnual }),
@@ -492,6 +528,7 @@ export const useCobrosStore = create<CobrosState>()(
             ? mapped.planes
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
           pagosHistorial: [],
+          pagosPeriodoCompleto: null,
         }));
       },
 
@@ -524,6 +561,7 @@ export const useCobrosStore = create<CobrosState>()(
             cobros: mapped.cobros,
             planes: mapped.planes,
             pagosHistorial: mapped.pagosHistorial,
+            pagosIncompletos: false,
             cargando: false,
             isLiveMode: true,
             cuotasFrescas: true,
@@ -532,6 +570,43 @@ export const useCobrosStore = create<CobrosState>()(
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "No se pudieron cargar los cobros desde Supabase.";
           set({ cargando: false, error: msg, isLiveMode: true });
+        }
+      },
+
+      cargarPaginasPagos: async ({ periodo, cursor, dataset, perfiles = [] }) => {
+        const clave = clavePeriodoPagos(periodo);
+        if (paginasPagosEnCurso) return;
+        paginasPagosEnCurso = true;
+        set({ pagosIncompletos: true });
+        let siguiente: CursorPagos | null = cursor;
+        try {
+          while (siguiente) {
+            const pagina = await fetchPaginaPagos(supabase, periodo, siguiente);
+            const mapped = mapearCobrosDataset({ ...dataset, pagos: pagina.filas }, perfiles);
+            const ultimoPorCobro = new Map(mapped.cobros.map((c) => [c.id, c.ultimoPago]));
+            set((state) => {
+              const vistos = new Set((state.pagosHistorial ?? []).map((p) => p.id));
+              return {
+                pagosHistorial: [
+                  ...(state.pagosHistorial ?? []),
+                  ...mapped.pagosHistorial.filter((p) => !vistos.has(p.id)),
+                ],
+                // Las páginas van de la más nueva a la más vieja: el primer pago que aparece es el último.
+                cobros: state.cobros.map((c) =>
+                  c.ultimoPago || c.estado !== "PAGADO" || !ultimoPorCobro.get(c.id)
+                    ? c
+                    : { ...c, ultimoPago: ultimoPorCobro.get(c.id) },
+                ),
+              };
+            });
+            siguiente = pagina.cursor;
+          }
+          set({ pagosIncompletos: false, pagosPeriodoCompleto: clave });
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : "error de red";
+          set({ error: `No se pudieron cargar todos los pagos: ${msg}` });
+        } finally {
+          paginasPagosEnCurso = false;
         }
       },
 
@@ -545,13 +620,9 @@ export const useCobrosStore = create<CobrosState>()(
 
         set({ accionEnCurso: contratacionId, error: null, aviso: null });
 
-        let user: { id: string } | null = null;
-        try {
-          const authRes = await supabase.auth.getUser();
-          user = authRes.data?.user ?? null;
-        } catch {
-          user = null;
-        }
+        // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
+        const { userId } = await obtenerIdentidadAlumno(supabase);
+        const user: { id: string } | null = userId ? { id: userId } : null;
 
         let cobroRemoto: Cobro | null = null;
         if (user && esUuid(item.id)) {

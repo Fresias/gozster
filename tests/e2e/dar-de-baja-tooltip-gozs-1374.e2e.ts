@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { STUDIO_COACH_ID, construirFixturesStudio } from "./helpers/studio-fixtures";
 
 /**
@@ -49,6 +50,7 @@ async function abrirDialogoBaja(page: Page) {
     { name: "sb-localhost-auth-token", value: `base64-${b64url(SESSION_COOKIE)}`, url: APP_URL },
   ]);
   await page.goto(`/studio?alumno=${bundle.ids.lucasId}`);
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("student-detail-header")).toBeVisible({ timeout: 45_000 });
   await page.getByTestId("student-header-menu-trigger").click();
   await page.getByTestId("student-menu-dar-de-baja").click();

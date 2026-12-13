@@ -26,6 +26,7 @@ import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
+import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 
 // Las páginas server usan el runtime JSX automático; en vitest es clásico.
 (globalThis as any).React = React;
@@ -289,27 +290,33 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(calls).toEqual([]);
   });
 
-  it("StudioRankingFuncionalPage (GOZS-1408) solo lee clases y reservas del rango: sin auth.getUser, alumnos, ejercicios, perfiles ni v_prs", async () => {
+  it("StudioRankingFuncionalPage (GOZS-1408/1448) lee las clases del rango y una vista_ranking de la clase a la vista: sin auth.getUser, reservas, alumnos, ejercicios, perfiles ni v_prs", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const BOXEO = "00000000-0000-4000-8000-00000000b0c1";
+    const FUNCIONAL = "00000000-0000-4000-8000-00000000f0c1";
     const { client, calls, getUser, rpc } = crearMockSupabase({
       userId: coachId,
       rol: "ENTRENADOR",
       appMetadataRol: "ENTRENADOR",
+      dataByTable: {
+        clases: [
+          { id: BOXEO, actividad: "BOXEO", estado: "PROGRAMADA", inicio: "2026-12-10T18:00:00Z" },
+          { id: FUNCIONAL, actividad: "FUNCIONAL", estado: "PROGRAMADA", inicio: "2026-12-10T19:00:00Z" },
+        ],
+      },
     });
     serverClient.current = client;
 
-    await StudioRankingFuncionalPage({});
+    await resolverPaginaServidor(StudioRankingFuncionalPage({}));
 
     expect(getUser).not.toHaveBeenCalled();
-    expect(rpc).not.toHaveBeenCalled();
-    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "perfiles", "ejercicios", "v_prs"]) {
+    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "perfiles", "ejercicios", "v_prs", "reservas"]) {
       expect(calls.some((c) => c.table === prohibida)).toBe(false);
     }
-    expect(calls.map((c) => c.table).sort()).toEqual(["clases", "reservas"]);
+    expect(calls.map((c) => c.table)).toEqual(["clases"]);
     const clases = calls.find((c) => c.table === "clases")!;
     expect(clases.filters.find((f) => f.op === "or")?.args[0]).toMatch(/^and\(inicio\.gte\..+,inicio\.lte\..+\)$/);
-    const reservas = calls.find((c) => c.table === "reservas")!;
-    expect(reservas.select).not.toContain("perfiles");
-    expect(reservas.filters.map((f) => f.op)).toEqual(expect.arrayContaining(["gte", "lte"]));
+    // La misma clase por defecto que la pantalla (la primera funcional programada), sin ejercicio: lo sugiere el servidor.
+    expect(rpc.mock.calls).toEqual([["vista_ranking", { p_ejercicio_id: undefined, p_clase_id: FUNCIONAL, p_limite: 100 }]]);
   });
 });

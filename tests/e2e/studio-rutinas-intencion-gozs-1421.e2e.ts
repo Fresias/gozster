@@ -10,6 +10,11 @@ import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
  * y el clic la reusa: después de señalar Rutinas sale un único RSC de la ruta.
  *
  * Cada viaje RSC tarda 400 ms (latencia de gozster-dev): así el clic llega con la precarga en vuelo.
+ *
+ * GOZS-1444 (`partialPrefetching`): el precalentado trae el árbol (`_tree`) y la cáscara de la ruta (App
+ * Shell, `next-router-prefetch: 3`; antes `1`). Rutinas no trae datos del servidor, así que la cáscara es
+ * la página entera: señalar y hacer clic ya no piden nada. Lo que se cuida es lo mismo: a lo sumo un RSC
+ * de la ruta después de señalarla, ninguno de `_tree` y ninguno repetido por el clic.
  */
 
 const LATENCIA_MS = 400;
@@ -17,7 +22,8 @@ const LATENCIA_MS = 400;
 const esRscRutinas = (r: Request) => r.url().includes("/studio/rutinas") && Boolean(r.headers()["rsc"]);
 /** Segunda petición del precalentado (`prefetch` por defecto): la cáscara, después del `_tree`. */
 const esCascaraPrecalentada = (r: Request) =>
-  esRscRutinas(r) && r.headers()["next-router-prefetch"] === "1" && !r.headers()["next-router-segment-prefetch"];
+  esRscRutinas(r) && r.headers()["next-router-prefetch"] !== undefined && !r.headers()["next-router-segment-prefetch"];
+const esArbol = (r: Request) => r.headers()["next-router-segment-prefetch"] === "/_tree";
 
 async function abrirInicioPrecalentado(page: Page): Promise<Request[]> {
   await prepararStudio(page);
@@ -44,9 +50,8 @@ const describir = (pedidos: Request[]) =>
 test.describe("GOZS-1421 · Inicio → Rutinas reusa la precarga por intención", () => {
   test("señalar y hacer clic con la precarga en vuelo: un solo RSC, sin _tree ni pedido del clic", async ({ page }) => {
     const pedidos = await abrirInicioPrecalentado(page);
-    const precarga = page.waitForRequest(esRscRutinas);
+    // La intención sale al señalar; con la cáscara ya en la caché no necesita viaje (antes se esperaba uno).
     await enlaceRutinas(page).hover();
-    await precarga;
 
     const t0 = Date.now();
     await enlaceRutinas(page).click();
@@ -54,8 +59,8 @@ test.describe("GOZS-1421 · Inicio → Rutinas reusa la precarga por intención"
     const ms = Date.now() - t0;
 
     test.info().annotations.push({ type: "medida", description: `URL a los ${ms} ms del clic; RSC: ${describir(pedidos)}` });
-    expect(pedidos, describir(pedidos)).toHaveLength(1);
-    expect(pedidos[0]!.headers()["next-router-segment-prefetch"]).toBeUndefined();
+    expect(pedidos.length, describir(pedidos)).toBeLessThanOrEqual(1);
+    expect(pedidos.filter(esArbol), describir(pedidos)).toEqual([]);
   });
 
   test("clic directo: la intención y el clic comparten un solo RSC", async ({ page }) => {
@@ -65,6 +70,7 @@ test.describe("GOZS-1421 · Inicio → Rutinas reusa la precarga por intención"
     await page.waitForURL("**/studio/rutinas");
 
     test.info().annotations.push({ type: "medida", description: `RSC: ${describir(pedidos)}` });
-    expect(pedidos, describir(pedidos)).toHaveLength(1);
+    expect(pedidos.length, describir(pedidos)).toBeLessThanOrEqual(1);
+    expect(pedidos.filter(esArbol), describir(pedidos)).toEqual([]);
   });
 });

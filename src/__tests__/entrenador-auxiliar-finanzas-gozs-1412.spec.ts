@@ -299,4 +299,45 @@ describe("GOZS-1412: permiso financiero del entrenador auxiliar", () => {
       expect((await kpis(AUX)).ingresos).toBeNull();
     });
   });
+
+  // GOZS-1451 (T-30b): el acceso financiero se calcula como conjunto (`private.mis_alumnos_finanzas()`),
+  // una vez por consulta, sin cambiar a quién alcanza.
+  describe("T-30b: acceso financiero por conjunto", () => {
+    async function conjunto(sub: string): Promise<string[]> {
+      const r = await como<{ id: string }>(sub, `SELECT private.mis_alumnos_finanzas() AS id ORDER BY 1`);
+      return r.rows.map((x) => x.id);
+    }
+
+    it("las policies de cobros, pagos y contrataciones usan el conjunto y no el helper por fila", async () => {
+      const r = await db.query<{ tabla: string; texto: string }>(
+        `SELECT tablename AS tabla, coalesce(qual, '') || ' ' || coalesce(with_check, '') AS texto
+         FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('cobros', 'pagos', 'contrataciones', 'auditoria_cambios')`,
+      );
+      expect(r.rows.length).toBeGreaterThan(0);
+      for (const p of r.rows) expect(p.texto, p.tabla).not.toMatch(/es_entrenador_financiero_de\(/);
+      expect(r.rows.filter((p) => p.texto.includes("mis_alumnos_finanzas()")).map((p) => p.tabla).sort()).toEqual(
+        ["auditoria_cambios", "cobros", "cobros", "contrataciones", "contrataciones", "contrataciones", "pagos"],
+      );
+    });
+
+    it("trampa: sin acceso_financiero el auxiliar no ve ningún cobro; con el permiso, solo los de los alumnos del ADMIN que lo tiene asignado", async () => {
+      await setPermiso(false);
+      expect(await conjunto(AUX)).toEqual([]);
+      expect(await contar(AUX, "cobros")).toBe(0);
+      expect(await contar(AUX, "pagos")).toBe(0);
+
+      await setPermiso(true);
+      try {
+        // Mismo alcance que `es_entrenador_financiero_de`: su alumno, los del ADMIN y él mismo (perfil del ADMIN).
+        expect(await conjunto(AUX)).toEqual([ALUMNO, OTRO_ALUMNO, AUX].sort());
+        const alumnos = await como<{ alumno_id: string }>(AUX, `SELECT DISTINCT alumno_id::text FROM public.cobros ORDER BY 1`);
+        expect(alumnos.rows.map((x) => x.alumno_id)).toEqual([ALUMNO, OTRO_ALUMNO].sort());
+        expect(await contar(AUX, "cobros", `alumno_id = '${ALUMNO_B}'`)).toBe(0);
+        // El ADMIN B no ve por el conjunto del auxiliar: su conjunto no incluye alumnos del ADMIN A.
+        expect(await conjunto(ADMIN_B)).not.toContain(ALUMNO);
+      } finally {
+        await setPermiso(false);
+      }
+    });
+  });
 });

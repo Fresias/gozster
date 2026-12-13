@@ -1,6 +1,3 @@
-import { claveDia, rangoInicialAgenda } from "@/lib/clases";
-import { cargarFeriados } from "@/lib/feriados";
-import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 /**
@@ -10,6 +7,9 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
  * Solo para las secciones cuya página no trae datos del servidor (Inicio, Agenda y Rutinas): su
  * ruta se puede precargar completa sin riesgo de mostrar datos viejos, porque los datos llegan
  * aparte. Cobros, Ranking, Dashboard y Métricas quedan afuera mientras sus datos vengan con la página.
+ *
+ * GOZS-1449: además de la ruta, se adelanta el módulo diferido de la sección (la ficha del alumno en
+ * Inicio; el store de clases en Agenda, que ya no viaja en el armazón de las demás secciones).
  */
 const SIN_DATOS_DE_SERVIDOR: ReadonlySet<string> = new Set(["/studio", "/studio/agenda", "/studio/rutinas"]);
 
@@ -86,15 +86,11 @@ export function pedirEnLaIntencion(
     void useCoachStudioStore.getState().asegurarArbolRutinas().catch(() => {});
   }
 
+  // Inicio: el chunk de la ficha del alumno. Sin red no pasa nada: la ficha lo vuelve a pedir al abrirse.
+  if (ruta === "/studio") import("@/components/coach/student-detail").catch(() => {});
+
   if (ruta === "/studio/agenda") {
-    // La misma lectura que hace Agenda al abrirse: la sección la encuentra en curso o ya hecha.
-    const { vista, testAhora, cargarAgenda } = useClasesStore.getState();
-    const rango = rangoInicialAgenda(vista, testAhora ? new Date(testAhora) : new Date(ahora));
-    if (!rango) return;
-    void cargarAgenda(rango).catch(() => {});
-    // Feriados de los años visibles: Agenda los pide al abrirse y `cargarFeriados` comparte la lectura.
-    const anios = new Set([rango.desde, new Date(new Date(rango.hasta).getTime() - 1)].map((d) => Number(claveDia(d).slice(0, 4))));
-    for (const anio of anios) void cargarFeriados(anio).catch(() => {});
+    import("@/lib/intencion-agenda").then((m) => m.adelantarAgenda(ahora)).catch(() => {});
   }
 }
 

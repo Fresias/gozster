@@ -1,12 +1,15 @@
 "use client";
 
 import * as React from "react";
-import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
+import { ViewTransition } from "react";
+import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import type { SemillaDirectorio } from "@/services/vista-alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { supabase } from "@/lib/supabase/client";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
 
 /** GOZS-1299: lo que el layout de Studio trae una sola vez y comparten todas las secciones. */
 export interface DatosStudio {
@@ -14,7 +17,8 @@ export interface DatosStudio {
   userRole: string;
   userId: string | null;
   dataset: LiveSupabaseDataset;
-  estancados: AlumnoEstancado[];
+  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no se pudo leer). */
+  semillaDirectorio?: SemillaDirectorio | null;
 }
 
 type DatosOPromesa = DatosStudio | Promise<DatosStudio>;
@@ -30,6 +34,8 @@ const DatosStudioContext = React.createContext<DatosOPromesa | null>(null);
  * límite de carga (`router.refresh()` es una transición y conserva la página mientras llega el nuevo).
  */
 let datosLlegaron = false;
+
+const sinSuscripcion = () => () => {};
 
 export function StudioDatosProvider({
   datos,
@@ -62,6 +68,8 @@ export function StudioDatosProvider({
           vigilarSesionCatalogo(supabase, d.userId);
         }
         hidratarStudioUnaVez(d.dataset);
+        // GOZS-1445: desde acá, en cualquier sección, un cobro o un alta deja vieja la semilla.
+        recibirSemillaDirectorio(d.semillaDirectorio);
       }
     });
     return () => {
@@ -104,9 +112,23 @@ export function useDatosStudioSinSuspender(): {
  */
 export function ConDatosStudio({ respaldo, children }: { respaldo: React.ReactNode; children: React.ReactNode }) {
   const datos = React.useContext(DatosStudioContext);
-  const [conLimite] = React.useState(() => datos !== null && esPromesa(datos) && !datosLlegaron);
+  // GOZS-1444: con el armazón prerenderizado (PPR) la página llega en un tramo que se hidrata después
+  // del layout, cuando el efecto del proveedor ya pudo marcar `datosLlegaron`. Al hidratar se decide
+  // igual que el servidor (que nunca ve `datosLlegaron`); `datosLlegaron` vale para lo que monta después.
+  const hidratando = React.useSyncExternalStore(sinSuscripcion, () => false, () => true);
+  const [conLimite] = React.useState(
+    () => datos !== null && esPromesa(datos) && (hidratando || !datosLlegaron),
+  );
   if (!conLimite) return <>{children}</>;
-  return <React.Suspense fallback={respaldo}>{children}</React.Suspense>;
+  // GOZS-1444: el esqueleto → contenido de la primera carga se anima acá (sale el esqueleto, entra la
+  // sección) y no con el `update` del <ViewTransition> de la página, que solo anima el cambio de sección.
+  return (
+    <React.Suspense fallback={<ViewTransition exit="s-vt-revela" default="none">{respaldo}</ViewTransition>}>
+      <ViewTransition enter="s-vt-revela" default="none">
+        {children}
+      </ViewTransition>
+    </React.Suspense>
+  );
 }
 
 type Actualizar = React.SetStateAction<LiveSupabaseDataset>;

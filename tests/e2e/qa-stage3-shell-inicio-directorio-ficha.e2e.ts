@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   STUDIO_COACH_ID,
   construirFixturesStudio,
@@ -110,6 +111,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     const bundle = await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await page.waitForLoadState("domcontentloaded");
 
     // A. Único botón 'Cerrar sesión' dentro del menú de cuenta desplegable
@@ -161,6 +163,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // A. Fila de 4 KPIs
     const kpiCobrado = page.getByTestId("kpi-cobrado");
@@ -205,38 +208,25 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await verificarSinRuidoTecnico(page);
   });
 
-  test("3. Directorio (UX-D): Apertura con 15 filas, paginación, filtros de toolbar y badges semánticos", async ({
+  test("3. Directorio (UX-D): primera página de la base, filtros de toolbar y badges semánticos", async ({
     page,
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
-    // A. Directorio abierto por defecto con 15 filas
+    // A. Directorio abierto por defecto. GOZS-1445 (T-21a): la lista llega por páginas de 50 desde
+    // `vista_alumnos` y las siguientes con scroll; con 40 alumnos entran todos, sin paginador.
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible({ timeout: 45_000 });
     await expect(directorio.locator("button").first()).toHaveAttribute("aria-expanded", "true");
 
     const tableRows = directorio.locator("tbody tr");
-    await expect(tableRows).toHaveCount(15);
+    await expect(tableRows).toHaveCount(40);
 
-    // Leyenda de paginación
-    const legend = page.getByTestId("data-table-legend");
-    await expect(legend).toContainText("Mostrando 15 de 40");
-
-    // B. Navegación de página (Siguiente -> filas 16-30 -> Mostrando 30 de 40)
-    const btnSiguiente = page.getByRole("button", { name: "Página siguiente" });
-    const btnAnterior = page.getByRole("button", { name: "Página anterior" });
-
-    await expect(btnAnterior).toBeDisabled();
-    await expect(btnSiguiente).toBeEnabled();
-
-    await btnSiguiente.click();
-    await expect(legend).toContainText("Mostrando 30 de 40");
-    await expect(btnAnterior).toBeEnabled();
-
-    // Volver a página 1
-    await btnAnterior.click();
-    await expect(legend).toContainText("Mostrando 15 de 40");
+    // B. Sin más páginas: ni paginador ni «Ver más alumnos».
+    await expect(page.getByRole("button", { name: "Página siguiente" })).toHaveCount(0);
+    await expect(page.getByTestId("btn-cargar-mas-alumnos")).toHaveCount(0);
 
     // C. Toolbar unificada: buscador en vivo
     const searchInput = directorio.getByPlaceholder("Buscar alumno", { exact: true });
@@ -249,7 +239,8 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     const btnAlDia = page.getByTestId("chip-filtro-al-dia");
     await expect(btnAlDia).toContainText(/Al día\s*32/i);
     await btnAlDia.click();
-    await expect(directorio.locator("tbody tr")).toHaveCount(15);
+    // El chip filtra en la base: llegan los 32 al día (antes, 15 por página del paginador).
+    await expect(directorio.locator("tbody tr")).toHaveCount(32);
 
     const btnTodos = page.getByTestId("chip-filtro-todos");
     await expect(btnTodos).toContainText(/Todos\s*40/i);
@@ -283,6 +274,7 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // A. Abrir ficha del primer alumno
     const directorio = page.getByTestId("alumnos-directory");
@@ -341,6 +333,7 @@ test.describe("GOZS-390: Auditoría E2E Mobile (390px) @mobile", () => {
   }) => {
     await prepararSesionCoach(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await page.waitForLoadState("domcontentloaded");
 
     // A. Barra inferior móvil visible con 5 accesos

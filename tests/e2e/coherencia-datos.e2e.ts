@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { obtenerKpisNegocio, puedeVerMontos } from "@/lib/kpis-negocio";
 import {
   derivarEvaDesdeSeveridad,
@@ -691,6 +692,7 @@ function filaCobros(page: Page, texto: string) {
 
 async function irACobrosEsperandoHidratacion(page: Page, esperado: { pendientes: number; vencidos: number }) {
   await page.goto("/studio/cobros");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("cobros-kpis")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("filtro-pendientes-btn")).toHaveText(new RegExp(`Por vencer\\s*${esperado.pendientes}$`));
   await expect(page.getByTestId("filtro-vencidos-btn")).toHaveText(new RegExp(`Vencidos\\s*${esperado.vencidos}$`));
@@ -702,6 +704,7 @@ async function verificarC1CobradoYMutacion(page: Page) {
 
   // 1. Leer Cobrado en Inicio (/studio)
   await page.goto("/studio");
+  await esperarSeccionRevelada(page);
   const kpiCobradoInicioLoc = page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
   await expect(kpiCobradoInicioLoc).toBeVisible({ timeout: 60_000 });
   await expect(kpiCobradoInicioLoc).toContainText(iniciales.cobrado.toLocaleString("es-AR"));
@@ -730,6 +733,7 @@ async function verificarC1CobradoYMutacion(page: Page) {
   await publicarEstado(page, estado);
 
   await page.goto("/studio");
+  await esperarSeccionRevelada(page);
   await expect(kpiCobradoInicioLoc).toContainText(actualizadas.cobrado.toLocaleString("es-AR"), { timeout: 30_000 });
   const cobradoInicioDespues = parsearMontoArs(await kpiCobradoInicioLoc.innerText());
 
@@ -740,6 +744,7 @@ async function verificarC1CobradoYMutacion(page: Page) {
   const cobradoCobrosDespues = parsearMontoArs(await kpiCobradoCobrosLoc.innerText());
 
   await page.goto("/studio/ingresos");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("sankey-kpi-cobrado")).toBeVisible({ timeout: 30_000 });
   const cobradoIngresosDespues = parsearMontoArs(await page.getByTestId("sankey-kpi-cobrado").innerText());
 
@@ -755,6 +760,7 @@ async function verificarC2AlumnosAlDia(page: Page) {
 
   // 1. Inicio (/studio): KPI de alumnos al día
   await page.goto("/studio");
+  await esperarSeccionRevelada(page);
   const kpiActivosLoc = page.getByTestId("kpi-alumnos-al-dia");
   await expect(kpiActivosLoc).toBeVisible({ timeout: 60_000 });
   await expect(kpiActivosLoc).toContainText(String(esperado.alumnosAlDia));
@@ -776,6 +782,7 @@ async function verificarC2AlumnosAlDia(page: Page) {
 
   // 4. Métricas (/studio/dashboard): KPI de atletas con membresía vigente (al día)
   await page.goto("/studio/dashboard");
+  await esperarSeccionRevelada(page);
   const kpiMetricasLoc = page.getByTestId("kpi-cant-activas");
   await expect(kpiMetricasLoc).toBeVisible({ timeout: 60_000 });
   const alDiaMetricas = Number((await kpiMetricasLoc.innerText()).trim());
@@ -805,6 +812,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
 
     // 1. Verificar relación matemática en Inicio (/studio)
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     const cobradoInicioLoc = page.getByTestId("kpi-ingresos-total");
     await expect(cobradoInicioLoc).toBeVisible({ timeout: 60_000 });
     await expect(cobradoInicioLoc).toContainText(esperado.cobrado.toLocaleString("es-AR"));
@@ -834,6 +842,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
 
     // 3. Verificar identidad aditiva en Ingresos (/studio/ingresos - Sankey)
     await page.goto("/studio/ingresos");
+    await esperarSeccionRevelada(page);
     await expect(page.getByTestId("sankey-metrics-strip")).toBeVisible({ timeout: 60_000 });
     const facturadoSankey = parsearMontoArs(await page.getByTestId("sankey-kpi-facturado").innerText());
     const cobradoSankey = parsearMontoArs(await page.getByTestId("sankey-kpi-cobrado").innerText());
@@ -896,6 +905,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
 
     // Coherencia cruzada tras el pago: Inicio refleja exactamente el nuevo Cobrado
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     const kpiInicio = page.getByTestId("kpi-cobrado");
     await expect(kpiInicio).toContainText(cobradoDespues.toLocaleString("es-AR"), { timeout: 30_000 });
     assertCoherenciaCobrado(parsearMontoArs(await kpiInicio.innerText()), cobradoDespues);
@@ -918,6 +928,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
 
     await prepararCoherencia(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // 1. Bandeja 'Para revisar hoy': Camila Sintética aparece con dolor alto en Rodilla (EVA 8)
     const bandeja = page.getByTestId("para-revisar-hoy-container");
@@ -952,6 +963,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
   test("C6: Transición de dolor a Atendida se refleja de inmediato en Ficha y Bandeja", async ({ page }) => {
     await prepararCoherencia(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     const bandeja = page.getByTestId("para-revisar-hoy-container");
     await expect(bandeja).toBeVisible({ timeout: 30_000 });
@@ -996,6 +1008,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
 
     // 2. Verificación E2E en la Isla de Fuerza y Progreso de la Ficha de Alumno
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await expandirDirectorioSiCerrado(page);
     const filaFuerza = filaDirectorio(page, ALUMNO_FUERZA_NOMBRE);
     await expect(filaFuerza).toBeVisible();
@@ -1031,6 +1044,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
   test("C8: Alumno sin dolores no muestra badges espurios en Bandeja, Directorio ni Ficha", async ({ page }) => {
     await prepararCoherencia(page);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
 
     // 1. Bandeja 'Para revisar hoy': el alumno sin dolor no figura
     const bandeja = page.getByTestId("para-revisar-hoy-container");
@@ -1089,6 +1103,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
 
     // 2. Vista operativa de Métricas de Alumnos (/studio/dashboard): muestra KPIs de alumnos y 0 montos ($)
     await page.goto("/studio/dashboard");
+    await esperarSeccionRevelada(page);
     const bannerRetencion = page.getByTestId("retention-executive-banner");
     await expect(bannerRetencion).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("kpi-cant-activas")).toHaveText(String(esperado.alumnosAlDia));
@@ -1103,6 +1118,7 @@ test.describe("GOZS-377: Coherencia Cruzada de KPIs y Estados de Dolor (C1 a C9)
     const esperado = derivarMetricas(estado);
 
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     const kpiInicioLoc = page.getByTestId("kpi-cobrado").or(page.getByTestId("kpi-ingresos-total")).first();
     await expect(kpiInicioLoc).toBeVisible({ timeout: 60_000 });
     await expect(kpiInicioLoc).toContainText(esperado.cobrado.toLocaleString("es-AR"));

@@ -1,8 +1,9 @@
 import * as React from "react";
-import { fetchAlumnosEstancados, fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import { createClient } from "@/lib/supabase/server";
 import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
+import { cargarPrimeraPaginaAlumnos } from "@/components/coach/alumnos-directorio-servidor";
 
 /**
  * GOZS-1299: el dataset de Studio se pide una sola vez, en el layout. El layout no se vuelve a
@@ -12,12 +13,14 @@ import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio
 export async function cargarDatosStudio(): Promise<DatosStudio> {
   // Cliente de servidor autenticado: PostgREST recibe el JWT del entrenador y RLS
   // devuelve únicamente a sus alumnos y rutinas asignados.
-  const supabase = await createClient();
+  const supabase = await createClient({ medir: "dataset" });
   // GOZS-1276: identidad y rol salen del JWT (getClaims + app_metadata.rol), sin viaje a Auth.
   const { userId, rolClaim } = await resolverIdentidadStudio(supabase);
 
-  // Con rol en el claim, perfil propio (nombre), dataset y estancados salen juntos.
+  // Con rol en el claim, perfil propio (nombre) y dataset salen juntos.
   // Sin claim se lee perfiles.rol antes del dataset.
+  // GOZS-1437: estancados ya no va acá. `obtener_alumnos_estancados` recorre todas las series y la
+  // esperaba cada carga de Studio; la piden Inicio y Dashboard desde el navegador (`useAlumnosEstancados`).
   const perfilPromise = userId
     ? Promise.resolve(
         supabase.from("perfiles").select("rol, nombre_completo").eq("id", userId).maybeSingle(),
@@ -37,11 +40,10 @@ export async function cargarDatosStudio(): Promise<DatosStudio> {
         }),
       );
 
-  const [perfil, dataset, estancados] = await Promise.all([
-    perfilPromise,
-    datasetPromise,
-    fetchAlumnosEstancados(supabase),
-  ]);
+  // GOZS-1445 (T-21a): la primera página del directorio sale en paralelo con el dataset (mismo viaje).
+  const semillaPromise = rolClaim === "ALUMNO" ? Promise.resolve(null) : cargarPrimeraPaginaAlumnos(supabase, userId);
+
+  const [perfil, dataset, semillaDirectorio] = await Promise.all([perfilPromise, datasetPromise, semillaPromise]);
 
   return {
     // El rol sale de perfiles.rol (o de su copia en el JWT); sin perfil se degrada a ENTRENADOR.
@@ -49,7 +51,7 @@ export async function cargarDatosStudio(): Promise<DatosStudio> {
     coachName: perfil?.nombre_completo ?? "",
     userId,
     dataset,
-    estancados,
+    semillaDirectorio,
   };
 }
 

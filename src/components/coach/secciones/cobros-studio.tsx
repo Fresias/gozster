@@ -4,12 +4,15 @@ import * as React from "react";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import type { KpisNegocio } from "@/lib/kpis-negocio";
-import type { CobrosSupabaseDataset } from "@/services/cobros-service";
+import type { CobrosSupabaseDataset, CursorPagos, PeriodoPagos } from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
 import { ConDatos, useDatos } from "./base";
 
 interface Props {
   pagos: Pago[];
+  /** GOZS-1446: cursor de la página siguiente de pagos (null = el período entró en la primera). */
+  cursorPagos?: CursorPagos | null;
+  periodoPagos?: PeriodoPagos;
   kpis: KpisNegocio;
   currentUserId: string | null;
   userRole: string;

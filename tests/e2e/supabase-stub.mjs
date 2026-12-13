@@ -122,6 +122,8 @@ function parseListCondition(inner) {
 }
 
 function matchesCondition(actual, cond) {
+  // PostgREST admite valores entre comillas dobles en `or`/`and` (p. ej. timestamps del keyset de GOZS-1439).
+  cond = cond.replace(/^((?:not\.)?\w+)\."(.*)"$/, "$1.$2");
   if (cond === "is.null") return actual === null || actual === undefined;
   if (cond === "not.is.null") return actual !== null && actual !== undefined;
   if (cond.startsWith("eq.")) return String(actual) === cond.slice(3);
@@ -441,10 +443,24 @@ function applyPostgrestQuery(tabla, rawRows, searchParams, activeUser, rangeHead
     });
   } else if (tabla === "conversaciones" && select.includes("mensajes")) {
     const mensajes = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
-    rows = rows.map((c) => ({
-      ...c,
-      mensajes: mensajes.filter((m) => m.conversacion_id === c.id),
-    }));
+    // GOZS-1439: cada embed (`mensajes` o `alias:mensajes`) aplica sus filtros, `alias.order` y `alias.limit`.
+    const alias = [...select.matchAll(/(?:(\w+):)?mensajes\s*\(/g)].map((m) => m[1] || "mensajes");
+    const embed = (c, nombre) => {
+      let ms = mensajes.filter((m) => m.conversacion_id === c.id);
+      for (const [key, value] of searchParams.entries()) {
+        if (!key.startsWith(`${nombre}.`)) continue;
+        const col = key.slice(nombre.length + 1);
+        if (col !== "order" && col !== "limit") ms = ms.filter((m) => matchesCondition(m[col], value));
+      }
+      const orden = searchParams.get(`${nombre}.order`);
+      if (orden) {
+        const [col, dir] = orden.split(".");
+        ms = [...ms].sort((a, b) => String(a[col] ?? "").localeCompare(String(b[col] ?? "")) * (dir === "desc" ? -1 : 1));
+      }
+      const limite = Number(searchParams.get(`${nombre}.limit`));
+      return limite > 0 ? ms.slice(0, limite) : ms;
+    };
+    rows = rows.map((c) => ({ ...c, ...Object.fromEntries(alias.map((a) => [a, embed(c, a)])) }));
   } else if (tabla === "clases" && select.includes("reservas(")) {
     const reservas = Array.isArray(fixtures.reservas) ? fixtures.reservas : [];
     rows = rows.map((c) => ({
@@ -743,6 +759,169 @@ http
         ts: new Date().toISOString(),
       });
 
+      // GOZS-1447: «Historial de cambios» por keyset (created_at DESC, id DESC), mismo contrato que
+      // `public.vista_auditoria`: { filas, siguiente }. Un fallo forzado en auditoria_cambios la hace fallar.
+      if (rpcName === "vista_auditoria") {
+        if (fallosTabla.auditoria_cambios) {
+          return send(fallosTabla.auditoria_cambios, { code: "PGRST000", message: "Fallo forzado en auditoria_cambios" });
+        }
+        const limite = Math.min(Math.max(Number(body?.p_limite) || 50, 1), 100);
+        const cursor = body?.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const nombreDe = new Map(getAllPerfiles(activeUser).map((p) => [p.id, p.nombre_completo ?? null]));
+        const clave = (r) => `${new Date(r.created_at).toISOString()}|${r.id}`;
+        const ordenadas = (Array.isArray(fixtures.auditoria_cambios) ? fixtures.auditoria_cambios : [])
+          .filter((r) => (!body?.p_entidad || r.entidad === body.p_entidad) && (!body?.p_accion || r.accion === body.p_accion))
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0))
+          .filter((r) => !cursor || clave(r) < clave(cursor));
+        const filas = ordenadas.slice(0, limite).map((r) => ({
+          id: r.id,
+          entidad: r.entidad,
+          entidad_id: r.entidad_id,
+          accion: r.accion,
+          motivo: r.motivo ?? null,
+          valores_anteriores: r.valores_anteriores ?? null,
+          valores_nuevos: r.valores_nuevos ?? null,
+          created_at: r.created_at,
+          autor_nombre: nombreDe.get(r.autorizado_por) ?? r.autor?.nombre_completo ?? null,
+        }));
+        const ultima = filas.at(-1);
+        const siguiente = ordenadas.length > limite && ultima ? { created_at: ultima.created_at, id: ultima.id } : null;
+        return send(200, { filas, siguiente });
+      }
+
+      // GOZS-1442: `sync_alumno` se responde como RPC no desplegada (PGRST202): la Athlete App cae a
+      // sus lecturas de siempre, que son las que estos E2E siembran y verifican. El camino nuevo lo
+      // cubren `sync-alumno-db.spec.ts` (base migrada) y `athlete-sync-por-version.spec.ts` (cliente).
+      if (rpcName === "sync_alumno") {
+        return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
+      }
+
+      // GOZS-1445 (T-21a): el directorio de Alumnos pide páginas (`vista_alumnos`) y contadores
+      // (`contar_alumnos`) a la base. Mismo alcance que el dataset y los mismos predicados que
+      // 20261218160000_vista_alumnos_keyset.sql: búsqueda, pestaña, cuota, actividad y sin entrenar.
+      if (rpcName === "vista_alumnos" || rpcName === "contar_alumnos") {
+        if (fallosTabla.perfiles) return send(fallosTabla.perfiles, { code: "PGRST000", message: "Fallo forzado en perfiles" });
+        const filtro = body?.p_filtro && typeof body.p_filtro === "object" ? body.p_filtro : {};
+        if (filtro.pestana && !["activos", "baja"].includes(filtro.pestana)) return send(400, { code: "22023", message: "filtro inválido: pestana" });
+        if (filtro.cuota && !["al_dia", "pendiente", "nuevos"].includes(filtro.cuota)) return send(400, { code: "22023", message: "filtro inválido: cuota" });
+        if (filtro.actividad && !["FUNCIONAL", "BOXEO", "RUTINAS"].includes(filtro.actividad)) return send(400, { code: "22023", message: "filtro inválido: actividad" });
+
+        const uid = activeUser.id;
+        const perfilYo = buildActivePerfilRow(activeUser);
+        const rol = perfilYo.rol ?? null;
+        const financiero = rol === "ADMIN" || (rol !== "ALUMNO" && perfilYo.acceso_financiero === true);
+        const alumnos = getAllPerfiles(activeUser)
+          .filter((p) =>
+            rol === "ALUMNO"
+              ? p.id === uid
+              : rol === "ENTRENADOR"
+                ? p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid
+                : p.rol === "ALUMNO" || p.profesor_asignado_id != null,
+          );
+        const ids = new Set(alumnos.map((a) => a.id));
+        const deAlumnos = (t) => (Array.isArray(fixtures[t]) ? fixtures[t] : []).filter((r) => ids.has(r.alumno_id));
+        const planes = deAlumnos("planes_entrenamiento")
+          .filter((p) => p.estado === "ACTIVO")
+          .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+        const actividadesExplicitas = deAlumnos("alumno_actividades");
+        const contrataciones = deAlumnos("contrataciones");
+        const cobros = financiero ? deAlumnos("cobros") : [];
+        const estados = new Map(((financiero ? deriveEstadoAlumno() : null) ?? []).map((e) => [e.alumno_id, e]));
+        const hoy = getHoyArgentinaIso();
+        const ahora = Date.now();
+
+        const cuotaDe = (a) => {
+          const propios = cobros.filter((c) => c.alumno_id === a.id);
+          if (propios.some((c) => c.estado === "VENCIDO" || (c.estado !== "PAGADO" && String(c.fecha_vencimiento ?? "").slice(0, 10) < hoy && c.fecha_vencimiento))) return "VENCIDA";
+          if (propios.some((c) => c.estado === "PENDIENTE")) return "PENDIENTE";
+          const e = estados.get(a.id);
+          if (e?.al_dia === true) return "AL_DIA";
+          if (["PENDIENTE", "VENCIDA", "EN_PAUSA"].includes(e?.estado)) return e.estado;
+          return "SIN_PLAN";
+        };
+        const actividadesDe = (a) => {
+          const directas = actividadesExplicitas.filter((x) => x.alumno_id === a.id).map((x) => x.actividad);
+          if (directas.length > 0) return new Set(directas);
+          const set = new Set();
+          for (const c of contrataciones.filter((x) => x.alumno_id === a.id)) {
+            if (c.actividad === "FUNCIONAL" || c.actividad === "BOXEO") set.add(c.actividad);
+            const plan = String(c.plan_membresia_id ?? "").toLowerCase();
+            if (plan.includes("libre") || (c.plan_membresia_id && !c.actividad && c.tipo_servicio === "PRESENCIAL")) {
+              set.add("FUNCIONAL");
+              set.add("BOXEO");
+            }
+            if (c.tipo_servicio === "ASESORIA_ONLINE") set.add("RUTINAS");
+          }
+          if (planes.some((p) => p.alumno_id === a.id)) set.add("RUTINAS");
+          return set;
+        };
+        const deBaja = (a) => (a.estado_cuenta ? a.estado_cuenta === "BAJA_ADMINISTRATIVA" : a.estado_membresia === "BAJA");
+        const nuevo = (a) => Boolean(a.created_at) && ahora - Date.parse(a.created_at) <= 90 * 86_400_000;
+        const q = String(filtro.q ?? "").trim().toLowerCase();
+        const base = alumnos.filter((a) => {
+          const plan = planes.find((p) => p.alumno_id === a.id);
+          const matchQ =
+            !q ||
+            String(a.nombre_completo ?? "").toLowerCase().includes(q) ||
+            String(a.email ?? "").toLowerCase().includes(q) ||
+            String(plan?.nombre ?? "").toLowerCase().includes(q);
+          const matchSin =
+            !filtro.sin_entrenar ||
+            (a.rol === "ALUMNO" && (a.estado_membresia ?? "ACTIVA") === "ACTIVA" &&
+              (!a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000));
+          return matchQ && matchSin && (!filtro.actividad || actividadesDe(a).has(filtro.actividad));
+        });
+        const enCuota = (a) =>
+          !filtro.cuota ||
+          (filtro.cuota === "nuevos" && nuevo(a)) ||
+          (filtro.cuota === "al_dia" && financiero && cuotaDe(a) === "AL_DIA") ||
+          (filtro.cuota === "pendiente" && financiero && ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a)));
+        const enPestana = (a) => !filtro.pestana || (filtro.pestana === "baja") === deBaja(a);
+
+        if (rpcName === "contar_alumnos") {
+          const conPestana = base.filter(enPestana);
+          return send(200, {
+            todos: conPestana.length,
+            al_dia: financiero ? conPestana.filter((a) => cuotaDe(a) === "AL_DIA").length : 0,
+            pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
+            nuevos: conPestana.filter(nuevo).length,
+            activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
+            baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
+          });
+        }
+
+        const baja = filtro.pestana === "baja";
+        const claveBaja = (a) => a.fecha_baja ?? "";
+        const comparar = baja
+          ? (a, b) => claveBaja(b).localeCompare(claveBaja(a)) || String(b.id).localeCompare(String(a.id))
+          : (a, b) => String(a.nombre_completo ?? "").localeCompare(String(b.nombre_completo ?? "")) || String(a.id).localeCompare(String(b.id));
+        const cursor = body?.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        if (cursor && (cursor.orden ?? "nombre") !== (baja ? "baja" : "nombre")) {
+          return send(400, { code: "22023", message: "vista_alumnos: cursor inválido (es de otro orden)" });
+        }
+        const despues = (a) => {
+          if (!cursor) return true;
+          const ref = baja
+            ? { fecha_baja: cursor.fecha_baja === "-infinity" ? null : cursor.fecha_baja, id: cursor.id, nombre_completo: "" }
+            : { nombre_completo: cursor.nombre, id: cursor.id, fecha_baja: null };
+          return comparar(ref, a) < 0;
+        };
+        const limite = Math.min(Math.max(Number(body?.p_limite) || 50, 1), 100);
+        const candidatas = base.filter((a) => enCuota(a) && enPestana(a) && despues(a)).sort(comparar);
+        const filas = candidatas.slice(0, limite).map((a) => {
+          const plan = planes.find((p) => p.alumno_id === a.id);
+          return { ...a, plan_activo: plan ? { id: plan.id, nombre: plan.nombre } : null };
+        });
+        const ultima = filas[filas.length - 1];
+        const siguiente =
+          candidatas.length > limite && ultima
+            ? baja
+              ? { orden: "baja", fecha_baja: ultima.fecha_baja ?? "-infinity", id: ultima.id }
+              : { orden: "nombre", nombre: ultima.nombre_completo, id: ultima.id }
+            : null;
+        return send(200, { filas, siguiente });
+      }
+
       // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
       // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
       // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
@@ -832,6 +1011,78 @@ http
           planes_compartidos:
             rol === "ALUMNO" ? [] : consultar("planes_compartidos", [["select", "*"], ["order", "created_at.desc"]]),
           entrenadores_staff: rol === "ALUMNO" ? [] : staff,
+        });
+      }
+
+      // GOZS-1446 (T-21b): página de pagos del período con keyset (created_at, id) DESC, como
+      // 20261217140000_vista_pagos_keyset.sql. Sin permiso financiero no viajan filas (RLS de pagos).
+      if (rpcName === "vista_pagos") {
+        if (fallosTabla.pagos) return send(fallosTabla.pagos, { code: "PGRST000", message: "Fallo forzado en pagos" });
+        const perfilPagos = buildActivePerfilRow(activeUser);
+        const conPermiso =
+          perfilPagos.rol === "ADMIN" || (perfilPagos.rol === "ENTRENADOR" && perfilPagos.acceso_financiero === true);
+        const limite = Math.min(Math.max(Number(body.p_limite) || 50, 1), 500);
+        const desde = body.p_desde ? Date.parse(body.p_desde) : -Infinity;
+        const hasta = body.p_hasta ? Date.parse(body.p_hasta) : Infinity;
+        const cursor = body.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const ahoraPagos = new Date().toISOString();
+        const comparar = (a, b) => {
+          const ta = Date.parse(a.created_at ?? ahoraPagos);
+          const tb = Date.parse(b.created_at ?? ahoraPagos);
+          return ta !== tb ? tb - ta : String(b.id).localeCompare(String(a.id));
+        };
+        const candidatas = (conPermiso && Array.isArray(fixtures.pagos) ? fixtures.pagos : [])
+          .filter((p) => {
+            const t = Date.parse(p.created_at ?? ahoraPagos);
+            return t >= desde && t < hasta;
+          })
+          .filter((p) => !cursor || comparar(cursor, p) > 0)
+          .sort(comparar);
+        const filas = candidatas.slice(0, limite);
+        const ultima = filas[filas.length - 1];
+        return send(200, {
+          filas,
+          cursor: candidatas.length > limite && ultima ? { created_at: ultima.created_at, id: ultima.id } : null,
+        });
+      }
+
+      // GOZS-1448 (T-21d): ranking de una clase (sus inscriptos) o general, sobre las mejores marcas,
+      // con keyset (peso_kg, alumno_id) DESC, como 20261218120000_vista_ranking.sql.
+      if (rpcName === "vista_ranking") {
+        const falloRanking = fallosTabla.vista_ranking ?? fallosTabla.v_prs;
+        if (falloRanking) return send(falloRanking, { code: "PGRST000", message: "Fallo forzado en vista_ranking" });
+        const yo = buildActivePerfilRow(activeUser).id;
+        const limite = Math.min(Math.max(Number(body.p_limite) || 50, 1), 500);
+        const cursor = body.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const reservas = (Array.isArray(fixtures.reservas) ? fixtures.reservas : [])
+          .filter((r) => body.p_clase_id && r.clase_id === body.p_clase_id && (r.estado === "ANOTADO" || r.estado === "AUSENTE"))
+          .map((r) => ({ id: r.id, clase_id: r.clase_id, alumno_id: r.alumno_id, estado: r.estado, created_at: r.created_at ?? null, updated_at: r.updated_at ?? null }));
+        const inscriptos = new Set(reservas.map((r) => r.alumno_id));
+        // Solo compiten alumnos (20261218130000_vista_ranking_solo_alumnos.sql).
+        const staff = new Set((Array.isArray(fixtures.alumnos) ? fixtures.alumnos : []).filter((a) => a.rol && a.rol !== "ALUMNO").map((a) => a.id));
+        const aLaVista = (derivePrs() ?? []).filter(
+          (p) => p.alumno_id !== yo && !staff.has(p.alumno_id) && (inscriptos.size === 0 || inscriptos.has(p.alumno_id)),
+        );
+        let ejercicio = body.p_ejercicio_id ?? null;
+        if (!ejercicio) {
+          const cuenta = new Map();
+          for (const p of aLaVista) cuenta.set(p.ejercicio_id, (cuenta.get(p.ejercicio_id) ?? 0) + 1);
+          ejercicio = [...cuenta.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]?.[0] ?? null;
+        }
+        const comparar = (a, b) =>
+          Number(b.peso_kg) !== Number(a.peso_kg) ? Number(b.peso_kg) - Number(a.peso_kg) : String(b.alumno_id).localeCompare(String(a.alumno_id));
+        const candidatas = aLaVista
+          .filter((p) => p.ejercicio_id === ejercicio)
+          .filter((p) => !cursor || comparar(cursor, p) > 0)
+          .sort(comparar);
+        const filas = candidatas.slice(0, limite);
+        const ultima = filas[filas.length - 1];
+        return send(200, {
+          modo: inscriptos.size > 0 ? "clase" : "general",
+          ejercicio_id: ejercicio,
+          reservas,
+          filas,
+          cursor: candidatas.length > limite && ultima ? { peso_kg: ultima.peso_kg, alumno_id: ultima.alumno_id } : null,
         });
       }
 

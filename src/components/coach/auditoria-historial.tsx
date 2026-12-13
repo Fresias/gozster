@@ -1,0 +1,131 @@
+"use client";
+
+import * as React from "react";
+import { Card } from "@/components/ui/card";
+import { DescriptionItem, DescriptionList } from "@/components/ui/description-list";
+import { EmptyState } from "@/components/ui/empty-state";
+import { AlertCircle, History } from "@/components/ui/icons";
+import { Timeline, TimelineItem } from "@/components/ui/timeline";
+import { Alert } from "@/components/ui/alert";
+import { StudioButton } from "@/components/coach/glass";
+import {
+  ACCIONES_AUDITADAS,
+  ENTIDADES_AUDITADAS,
+  nombreCampoLegible,
+  resumirCambio,
+  type FiltroAuditoria,
+  type PaginaAuditoria,
+} from "@/services/auditoria-service";
+import { claveAuditoria, useAuditoriaStore } from "@/store/use-auditoria-store";
+
+const FORMATO_FECHA = new Intl.DateTimeFormat("es-AR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "America/Argentina/Buenos_Aires",
+});
+
+/** Flecha entre el valor anterior y el nuevo: es texto del dato, no un ícono (I8). */
+const FLECHA_DATO = String.fromCharCode(0x2192);
+
+/**
+ * Lista del «Historial de cambios» (GOZS-1447). Arranca con la primera página que trajo el servidor;
+ * «Ver cambios anteriores» pide la siguiente con el cursor y la suma al store de la sección, que
+ * conserva las páginas ya vistas mientras estén frescas.
+ */
+export function AuditoriaHistorial({
+  userId,
+  filtro,
+  primeraPagina,
+}: {
+  userId: string;
+  filtro: FiltroAuditoria;
+  primeraPagina: PaginaAuditoria;
+}) {
+  const clave = claveAuditoria(userId, filtro);
+  const historial = useAuditoriaStore((s) => s.historiales[clave]);
+  const cargando = useAuditoriaStore((s) => Boolean(s.cargando[clave]));
+  const error = useAuditoriaStore((s) => s.errores[clave] ?? null);
+
+  const { entidad, accion } = filtro;
+  React.useEffect(() => {
+    useAuditoriaStore.getState().sembrar(userId, { entidad, accion }, primeraPagina);
+  }, [userId, entidad, accion, primeraPagina]);
+
+  // Antes de sembrar (y en el HTML del servidor) se ve la página del servidor tal cual.
+  const filas = historial?.filas ?? primeraPagina.filas;
+  const haySiguiente = Boolean(historial ? historial.siguiente : primeraPagina.siguiente);
+  const hayFiltro = Boolean(entidad || accion);
+
+  if (filas.length === 0) {
+    return (
+      <EmptyState
+        data-testid="auditoria-vacia"
+        icon={<History className="s-ic s-ic-24" />}
+        title={hayFiltro ? "Sin cambios para este filtro" : "Todavía no hay cambios registrados"}
+        description="Cuando se modifiquen contrataciones, conversaciones o rutinas, vas a ver el detalle acá."
+      />
+    );
+  }
+
+  return (
+    <Card className="p-4 lg:p-5">
+      <Timeline data-testid="auditoria-lista">
+        {filas.map((r) => {
+          const campos = resumirCambio(r.valores_anteriores, r.valores_nuevos);
+          return (
+            <TimelineItem
+              key={r.id}
+              data-testid="auditoria-registro"
+              title={
+                <>
+                  {ACCIONES_AUDITADAS[r.accion] ?? r.accion}
+                  <span className="s-t-body text-muted-foreground"> · {ENTIDADES_AUDITADAS[r.entidad] ?? r.entidad}</span>
+                </>
+              }
+              when={FORMATO_FECHA.format(new Date(r.created_at))}
+              dateTime={r.created_at}
+              description={`Por ${r.autor_nombre ?? "Sistema"}`}
+            >
+              {r.motivo && <p className="s-t-body mt-2">Motivo: {r.motivo}</p>}
+              {campos.length > 0 && (
+                <DescriptionList className="mt-2">
+                  {campos.map((c) => (
+                    <DescriptionItem key={c.campo} label={`${nombreCampoLegible(c.campo)}:`}>
+                      <span className="break-all">{`${c.antes} ${FLECHA_DATO} ${c.despues}`}</span>
+                    </DescriptionItem>
+                  ))}
+                </DescriptionList>
+              )}
+            </TimelineItem>
+          );
+        })}
+      </Timeline>
+
+      {error && (
+        <Alert
+          variant="destructive"
+          className="mt-4"
+          data-testid="auditoria-mas-error"
+          icon={<AlertCircle className="s-ic s-ic-20" aria-hidden="true" />}
+        >
+          <div className="s-aviso__desc">{error}</div>
+        </Alert>
+      )}
+
+      {haySiguiente && (
+        <div className="mt-4 flex justify-center">
+          <StudioButton
+            type="button"
+            variant="secondary"
+            data-testid="auditoria-cargar-mas"
+            disabled={cargando || !historial}
+            aria-busy={cargando}
+            onClick={() => void useAuditoriaStore.getState().cargarSiguiente(userId, { entidad, accion })}
+          >
+            {cargando ? "Cargando cambios…" : "Ver cambios anteriores"}
+          </StudioButton>
+        </div>
+      )}
+    </Card>
+  );
+}

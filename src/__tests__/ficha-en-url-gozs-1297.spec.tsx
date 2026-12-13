@@ -32,6 +32,12 @@ vi.mock("react", async (importOriginal) => {
 });
 
 const url = vi.hoisted(() => ({ params: new URLSearchParams(), pathname: "/studio" }));
+// GOZS-1449: la ficha va diferida (next/dynamic); este spec renderiza con renderToString, que no espera
+// al chunk. El SSR del diferido lo cubre studio-modulos-diferidos.spec.tsx; acá se usa la ficha directa.
+vi.mock("@/components/coach/student-detail-diferida", async () => {
+  const { StudentDetail } = await import("@/components/coach/student-detail");
+  return { StudentDetailDiferida: StudentDetail, precargarFichaAlumno: () => {} };
+});
 vi.mock("next/navigation", () => ({
   usePathname: () => url.pathname,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),

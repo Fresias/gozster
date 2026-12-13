@@ -45,6 +45,10 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // `*.dev.tsx` (p. ej. la galería en src/app/dev/galeria) solo existe fuera de producción.
   pageExtensions: isDev ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"],
+  // GOZS-1444 (ADR-006): el armazón de Studio se prerenderiza y sale del CDN; lo que depende del
+  // entrenador llega por streaming dentro de <Suspense>. El prefetch trae solo la parte estática.
+  cacheComponents: true,
+  partialPrefetching: true,
   // Router Cache: 30 min para rutas estáticas ("use client" en /athlete/* y /studio/documentacion)
   // manteniendo dynamic: 0 para evitar datos obsoletos en Coach Studio.
   experimental: {

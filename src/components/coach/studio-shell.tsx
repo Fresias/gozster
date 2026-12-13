@@ -40,12 +40,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -59,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
+import { Toast } from "@/components/ui/toast";
 import {
   Home,
   Users,
@@ -69,7 +64,6 @@ import {
   Dumbbell,
   MessageSquare,
   Menu,
-  Plus,
   LogOut,
   Search,
   Smartphone,
@@ -90,8 +84,16 @@ const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
 );
 
+// GOZS-1449 (T-25): la hoja «Más» no viaja en el JS inicial; se pide al señalar o tocar «Más». Se carga a
+// mano y no con next/dynamic: `React.lazy` guarda el rechazo del chunk y, sin red, el error subía hasta
+// la raíz y la hoja no volvía a abrir sin recargar. Así el armazón muestra un aviso y reintentar vuelve a
+// pedir el chunk.
+const cargarHojaMas = () => import("@/components/coach/studio-shell-mas");
+type HojaMasComponente = Awaited<ReturnType<typeof cargarHojaMas>>["HojaMasStudio"];
+let hojaMasCargada: HojaMasComponente | null = null;
+
 /** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
-function StudioNavLinkIcon({
+export function StudioNavLinkIcon({
   icon: Icon,
   className,
 }: {
@@ -263,6 +265,24 @@ export function StudioShell({
   const [rielFijo, setRielFijo] = React.useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = React.useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  // GOZS-1449: la hoja «Más» se monta cuando su chunk bajó y queda montada (cierra con su animación).
+  const [HojaMas, setHojaMas] = React.useState<HojaMasComponente | null>(() => hojaMasCargada);
+  const [masSinCargar, setMasSinCargar] = React.useState(false);
+  const abrirMas = () => {
+    setMasSinCargar(false);
+    setIsMobileMenuOpen(true);
+    if (HojaMas) return;
+    cargarHojaMas().then(
+      (m) => {
+        hojaMasCargada = m.HojaMasStudio;
+        setHojaMas(() => m.HojaMasStudio);
+      },
+      () => {
+        setIsMobileMenuOpen(false);
+        setMasSinCargar(true);
+      },
+    );
+  };
 
   // Quick search ⌘K state
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -1295,7 +1315,7 @@ export function StudioShell({
             {/* Iniciales: abre la hoja «Más» */}
             <IconButton
               shape="round"
-              onClick={() => setIsMobileMenuOpen(true)}
+              onClick={abrirMas}
               aria-label="Menú de navegación y cuenta"
               className="s-t-strong"
             >
@@ -1309,11 +1329,11 @@ export function StudioShell({
           key={pathname}
           enter="s-vt-pagina"
           exit="s-vt-pagina"
-          // Dentro de una misma sección el límite de afuera no anima; `update` anima loading.tsx → página.
-          // `revela` (GOZS-1375): un dato diferido de la ficha lo anima su propio límite, no la página entera.
-          // `filtro` y `visor` (GOZS-1377): los animan las tarjetas de la Biblioteca, no la página.
-          // `alta-ok` (GOZS-1379): con el diálogo de alta abierto, la página capturada quedaría por encima del velo.
-          update={{ "ficha-entra": "none", "ficha-sale": "none", revela: "none", filtro: "none", visor: "none", "alta-ok": "none", default: "s-vt-revela" }}
+          // Solo anima el cambio de sección (enter/exit). Dentro de una misma sección el límite de afuera no
+          // anima: la ficha, `revela` (GOZS-1375), `filtro`/`visor` (GOZS-1377) y `alta-ok` (GOZS-1379) los
+          // animan sus propios límites. GOZS-1444: con cacheComponents la respuesta RSC de la sección llega
+          // después de la transición y vuelve a renderizarla; un `update` acá era un segundo fundido. El
+          // esqueleto → contenido de la primera carga lo anima `ConDatosStudio`.
           default="none"
         >
           <main className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
@@ -1413,7 +1433,9 @@ export function StudioShell({
 
           {/* 5. Más */}
           <BottomNavButton
-            onClick={() => setIsMobileMenuOpen(true)}
+            onClick={abrirMas}
+            onPointerDown={() => void cargarHojaMas().catch(() => {})}
+            onFocus={() => void cargarHojaMas().catch(() => {})}
             aria-current={isMobileMenuOpen ? "page" : undefined}
             className="relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Más"
@@ -1426,126 +1448,33 @@ export function StudioShell({
         </div>
       </nav>
 
-      {/* Hoja «Más» (K10: hoja inferior bajo 768) */}
-      <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-        <SheetContent side="right">
-          <SheetHeader>
-            <SheetTitle>Menú de Coach Studio</SheetTitle>
-          </SheetHeader>
-
-          <div className="s-mas">
-            {/* Sección Operación */}
-            <div className="s-mas__grupo">
-              <p className="s-t-label">Operación</p>
-              <Link
-                href="/studio/rutinas"
-                prefetch={false}
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={isRutinasActive ? "page" : undefined}
-                className="s-nav"
-              >
-                <StudioNavLinkIcon icon={Dumbbell} className="s-ic s-ic-20" />
-                <span>Rutinas</span>
-              </Link>
-              <Link
-                href="/studio/ranking-funcional"
-                prefetch={false}
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={isRankingActive ? "page" : undefined}
-                className="s-nav"
-              >
-                <StudioNavLinkIcon icon={Trophy} className="s-ic s-ic-20" />
-                <span>Ranking</span>
-              </Link>
-            </div>
-
-            {/* Sección Negocio */}
-            <div className="s-mas__grupo">
-              <p className="s-t-label">Negocio</p>
-              <Link
-                href="/studio/cobros"
-                prefetch={false}
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={isCobrosActive ? "page" : undefined}
-                className="s-nav"
-              >
-                <StudioNavLinkIcon icon={CreditCard} className="s-ic s-ic-20" />
-                <span>Cobros</span>
-              </Link>
-              <Link
-                href="/studio/dashboard"
-                prefetch={false}
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={isDashboardActive ? "page" : undefined}
-                className="s-nav"
-              >
-                <StudioNavLinkIcon icon={BarChart3} className="s-ic s-ic-20" />
-                <span>Métricas</span>
-              </Link>
-              <Link
-                href="/studio/documentacion"
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={isDocumentacionActive ? "page" : undefined}
-                className="s-nav"
-              >
-                <StudioNavLinkIcon icon={FileText} className="s-ic s-ic-20" />
-                <span>Documentación</span>
-              </Link>
-              <Link
-                href="/studio/auditoria"
-                prefetch={false}
-                onClick={() => setIsMobileMenuOpen(false)}
-                aria-current={isAuditoriaActive ? "page" : undefined}
-                className="s-nav"
-              >
-                <StudioNavLinkIcon icon={History} className="s-ic s-ic-20" />
-                <span>Historial de cambios</span>
-              </Link>
-            </div>
-
-            {/* Accesos rápidos */}
-            <div className="s-mas__acciones">
-              <Button
-                size="lg"
-                block
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  handleOpenAltaAlumno();
-                }}
-              >
-                <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                <span>Alta de alumno</span>
-              </Button>
-              <Link
-                href="/athlete"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="s-btn s-btn--contorno s-btn--lg s-btn--bloque"
-              >
-                <StudioNavLinkIcon icon={Smartphone} className="s-ic s-ic-16" />
-                <span>Vista del alumno</span>
-              </Link>
-            </div>
-
-            {/* Cuenta: tema y cierre de sesión (bajo 768 no hay otro lugar para salir, 06-PLAN §6) */}
-            <div className="s-mas__acciones">
-              <div className="s-mas__fila">
-                <span className="s-t-body">Tema visual</span>
-                <ThemeToggle />
-              </div>
-              <Button
-                variant="destructive-soft"
-                size="lg"
-                block
-                onClick={() => void cerrarSesion()}
-                aria-label="Cerrar sesión"
-              >
-                <LogOut className="s-ic s-ic-16" aria-hidden="true" />
-                <span>Cerrar Sesión</span>
-              </Button>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
+      {/* Hoja «Más» (K10: hoja inferior bajo 768). GOZS-1449: diferida; mientras baja, un estado de carga. */}
+      {HojaMas ? (
+        <HojaMas
+          open={isMobileMenuOpen}
+          onOpenChange={setIsMobileMenuOpen}
+          pathname={pathname}
+          onAltaAlumno={handleOpenAltaAlumno}
+        />
+      ) : isMobileMenuOpen ? (
+        <span role="status" aria-busy="true" className="sr-only" data-testid="studio-mas-cargando">
+          Cargando menú
+        </span>
+      ) : null}
+      {/* GOZS-1449: sin red y sin el chunk de «Más», el armazón queda y avisa; «Reintentar» lo vuelve a pedir. */}
+      {masSinCargar && (
+        <div className="s-toasts" role="region" aria-label="Avisos del menú">
+          <Toast
+            variant="error"
+            data-testid="studio-mas-error"
+            action={{ label: "Reintentar", onClick: abrirMas, "data-testid": "studio-mas-reintentar" }}
+            onClose={() => setMasSinCargar(false)}
+            closeLabel="Cerrar aviso"
+          >
+            Sin conexión: no se pudo abrir el menú.
+          </Toast>
+        </div>
+      )}
 
       {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}
       {vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}

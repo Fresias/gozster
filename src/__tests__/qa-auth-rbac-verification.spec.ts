@@ -495,14 +495,19 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       expect(fallbackDataset.ejercicios).toEqual([]);
     });
 
-    it("debe verificar que /studio/page.tsx está configurado como dynamic = force-dynamic", () => {
+    it("debe verificar que /studio/page.tsx no se prerenderiza con datos del usuario", () => {
       const pagePath = path.resolve(__dirname, "../app/(coach)/studio/page.tsx");
       const content = fs.readFileSync(pagePath, "utf-8");
 
-      expect(content).toContain('export const dynamic = "force-dynamic"');
+      // GOZS-1444: con cacheComponents ya no hay `force-dynamic`. La página no lee sesión, base ni
+      // `searchParams` (el filtro lo lee el cliente): es armazón. El armazón sin datos lo verifica, sobre
+      // el build, studio-shell-estatico-sin-datos.spec.ts.
+      expect(content).not.toMatch(/export const dynamic\b/);
+      expect(content).not.toMatch(/createClient|cookies\(|getClaims|getUser|await searchParams|searchParams\??:/);
       // GOZS-1299: el dataset lo carga una vez el layout de Studio con el cliente de servidor autenticado.
       const datos = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-datos-servidor.tsx"), "utf-8");
-      expect(datos).toContain("await createClient()");
+      // GOZS-1436: el mismo cliente de servidor, con la medición `[perf]` de cada lectura.
+      expect(datos).toContain('await createClient({ medir: "dataset" })');
       expect(datos).toContain("fetchLiveDatasetFromSupabase(supabase,");
     });
 
