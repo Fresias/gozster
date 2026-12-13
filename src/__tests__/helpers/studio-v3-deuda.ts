@@ -120,6 +120,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/studio-sankey-modal.tsx": "L09",
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",
+  "src/components/coach/auditoria-historial.tsx": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
