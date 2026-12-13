@@ -858,6 +858,38 @@ http
         });
       }
 
+      // GOZS-1446 (T-21b): página de pagos del período con keyset (created_at, id) DESC, como
+      // 20261217140000_vista_pagos_keyset.sql. Sin permiso financiero no viajan filas (RLS de pagos).
+      if (rpcName === "vista_pagos") {
+        if (fallosTabla.pagos) return send(fallosTabla.pagos, { code: "PGRST000", message: "Fallo forzado en pagos" });
+        const perfilPagos = buildActivePerfilRow(activeUser);
+        const conPermiso =
+          perfilPagos.rol === "ADMIN" || (perfilPagos.rol === "ENTRENADOR" && perfilPagos.acceso_financiero === true);
+        const limite = Math.min(Math.max(Number(body.p_limite) || 50, 1), 500);
+        const desde = body.p_desde ? Date.parse(body.p_desde) : -Infinity;
+        const hasta = body.p_hasta ? Date.parse(body.p_hasta) : Infinity;
+        const cursor = body.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const ahoraPagos = new Date().toISOString();
+        const comparar = (a, b) => {
+          const ta = Date.parse(a.created_at ?? ahoraPagos);
+          const tb = Date.parse(b.created_at ?? ahoraPagos);
+          return ta !== tb ? tb - ta : String(b.id).localeCompare(String(a.id));
+        };
+        const candidatas = (conPermiso && Array.isArray(fixtures.pagos) ? fixtures.pagos : [])
+          .filter((p) => {
+            const t = Date.parse(p.created_at ?? ahoraPagos);
+            return t >= desde && t < hasta;
+          })
+          .filter((p) => !cursor || comparar(cursor, p) > 0)
+          .sort(comparar);
+        const filas = candidatas.slice(0, limite);
+        const ultima = filas[filas.length - 1];
+        return send(200, {
+          filas,
+          cursor: candidatas.length > limite && ultima ? { created_at: ultima.created_at, id: ultima.id } : null,
+        });
+      }
+
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
         // GOZS-1412: como la RPC real, un ENTRENADOR sin permiso financiero recibe NULL en cada monto.
         const perfilKpis = buildActivePerfilRow(activeUser);
