@@ -1540,6 +1540,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } }
+"vista_alumnos":
+{ Args: { "p_cursor"?: Json,"p_filtro"?: Json,"p_limite"?: number }; Returns: Json
+                           },
           }
           Enums: {
             "estado_membresia": "ACTIVA"|"INACTIVA"|"PENDIENTE"|"BAJA"|"VENCIDA","estado_plan": "ACTIVO"|"INACTIVO"|"BORRADOR","rol_usuario": "ENTRENADOR"|"ALUMNO"|"ADMIN"

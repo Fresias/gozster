@@ -76,14 +76,14 @@ describe("GOZS-1445 · vista_alumnos con keyset", () => {
         SELECT ('a1a50000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'v' || g || '@t',
                'Alumno ' || lpad(g::text, 3, '0'), 'ALUMNO', '${COACH}'
         FROM generate_series(1, 197) g
-      ON CONFLICT (id) DO UPDATE SET profesor_asignado_id = EXCLUDED.profesor_asignado_id;
+      ON CONFLICT (id) DO UPDATE SET profesor_asignado_id = EXCLUDED.profesor_asignado_id, nombre_completo = EXCLUDED.nombre_completo;
       INSERT INTO auth.users (id, email)
         SELECT ('b2b50000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'o' || g || '@t' FROM generate_series(1, 3000) g;
       INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id)
         SELECT ('b2b50000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'o' || g || '@t',
                'Ajeno ' || lpad(g::text, 4, '0'), 'ALUMNO', '${OTRO_COACH}'
         FROM generate_series(1, 3000) g
-      ON CONFLICT (id) DO UPDATE SET profesor_asignado_id = EXCLUDED.profesor_asignado_id;
+      ON CONFLICT (id) DO UPDATE SET profesor_asignado_id = EXCLUDED.profesor_asignado_id, nombre_completo = EXCLUDED.nombre_completo;
 
       INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, profesor_apoyo_id) VALUES
         ('${ALUMNO_BUSCADO}', 'buscado@t', 'Zoe Buscada', 'ALUMNO', '${COACH}', NULL),
