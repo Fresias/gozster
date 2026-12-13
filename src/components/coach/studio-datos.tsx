@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ViewTransition } from "react";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import type { SemillaDirectorio } from "@/services/vista-alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
@@ -15,6 +16,8 @@ export interface DatosStudio {
   userRole: string;
   userId: string | null;
   dataset: LiveSupabaseDataset;
+  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no se pudo leer). */
+  semillaDirectorio?: SemillaDirectorio | null;
 }
 
 type DatosOPromesa = DatosStudio | Promise<DatosStudio>;

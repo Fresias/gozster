@@ -3,6 +3,7 @@ import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import { createClient } from "@/lib/supabase/server";
 import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
+import { cargarPrimeraPaginaAlumnos } from "@/components/coach/alumnos-directorio-servidor";
 
 /**
  * GOZS-1299: el dataset de Studio se pide una sola vez, en el layout. El layout no se vuelve a
@@ -39,7 +40,10 @@ export async function cargarDatosStudio(): Promise<DatosStudio> {
         }),
       );
 
-  const [perfil, dataset] = await Promise.all([perfilPromise, datasetPromise]);
+  // GOZS-1445 (T-21a): la primera página del directorio sale en paralelo con el dataset (mismo viaje).
+  const semillaPromise = rolClaim === "ALUMNO" ? Promise.resolve(null) : cargarPrimeraPaginaAlumnos(supabase, userId);
+
+  const [perfil, dataset, semillaDirectorio] = await Promise.all([perfilPromise, datasetPromise, semillaPromise]);
 
   return {
     // El rol sale de perfiles.rol (o de su copia en el JWT); sin perfil se degrada a ENTRENADOR.
@@ -47,6 +51,7 @@ export async function cargarDatosStudio(): Promise<DatosStudio> {
     coachName: perfil?.nombre_completo ?? "",
     userId,
     dataset,
+    semillaDirectorio,
   };
 }
 

@@ -51,6 +51,7 @@ vi.mock("@/store/use-kpis-negocio-cache", async (importOriginal) => {
 });
 
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
+import { semillaDirectorio } from "@/__tests__/fixtures/semilla-directorio";
 import { StudioShell } from "@/components/coach/studio-shell";
 import { claveDia } from "@/lib/clases";
 import { mapearRpcAKpis } from "@/lib/kpis-negocio";
@@ -162,7 +163,13 @@ function textoVisible(html: string): string {
 
 const renderInicio = () =>
   renderToStaticMarkup(
-    <CoachStudioView initialDataset={DATASET} coachName="Coach" userId={COACH} userRole="ENTRENADOR" />,
+    <CoachStudioView
+      initialDataset={DATASET}
+      coachName="Coach"
+      userId={COACH}
+      userRole="ENTRENADOR"
+      semillaDirectorio={semillaDirectorio(COACH, DATASET.alumnos)}
+    />,
   );
 
 const renderSidebar = () =>

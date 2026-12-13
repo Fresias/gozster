@@ -32,7 +32,7 @@ export function mapaEstadoCobros(
 export function resolverEstadoCuotaDirectorio(
   alumno: Pick<Perfil, "id" | "fecha_vencimiento_cuota" | "estado_membresia">,
   cobroEstadoPorAlumnoId: Map<string, EstadoCobroAlumno> | null,
-  estadoAlumnoPorId: Map<string, { al_dia?: boolean | null; estado?: string | null }> | null,
+  estadoAlumnoPorId: Map<string | null, { al_dia?: boolean | null; estado?: string | null }> | null,
   ahora: number = Date.now(),
 ): EstadoCuotaDirectorio {
   const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;

@@ -2,39 +2,89 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Perfil } from "@/types/database.types";
 
 /**
- * GOZS-1445 (T-21a): una página del directorio de Alumnos (`vista_alumnos`, keyset por nombre e id).
+ * GOZS-1445 (T-21a): el directorio de Alumnos por páginas (`vista_alumnos`) y sus contadores
+ * (`contar_alumnos`). Los filtros corren en la base; el cliente no filtra lo cargado.
  * Las filas tienen las mismas columnas que los alumnos del dataset de Studio, más el plan activo.
  */
 export type AlumnoVista = Perfil & { plan_activo: { id: string; nombre: string } | null };
 
-/** Posición después de la última fila entregada; el id desempata homónimos en el borde. */
-export interface CursorVistaAlumnos {
-  nombre: string;
-  id: string;
-}
+/** Posición después de la última fila entregada. Lleva su orden: no sirve para la otra pestaña. */
+export type CursorVistaAlumnos =
+  | { orden: "nombre"; nombre: string; id: string }
+  | { orden: "baja"; fecha_baja: string; id: string };
 
 export interface PaginaVistaAlumnos {
   filas: AlumnoVista[];
   siguiente: CursorVistaAlumnos | null;
 }
 
+export interface FiltroDirectorio {
+  q?: string | null;
+  pestana: "activos" | "baja";
+  cuota?: "al_dia" | "pendiente" | "nuevos" | null;
+  actividad?: "FUNCIONAL" | "BOXEO" | "RUTINAS" | null;
+  sin_entrenar?: boolean;
+}
+
+/** Chips (respetan pestaña, búsqueda, actividad y «sin entrenar») y pestañas (respetan el resto). */
+export interface ConteoDirectorio {
+  todos: number;
+  al_dia: number;
+  pendiente: number;
+  nuevos: number;
+  activos: number;
+  baja: number;
+}
+
 export const VISTA_ALUMNOS_LIMITE = 50;
+
+/** Filtro con el que abre el directorio (pestaña Activos, sin chips ni búsqueda). */
+export const FILTRO_INICIAL_DIRECTORIO: FiltroDirectorio = { pestana: "activos" };
+
+/** Primera página del directorio leída en el servidor, para sembrar el store sin repetir el pedido. */
+export interface SemillaDirectorio {
+  userId: string;
+  filtro: FiltroDirectorio;
+  pagina: PaginaVistaAlumnos;
+  conteo: ConteoDirectorio;
+}
 
 /** Búsqueda normalizada: sin espacios en los bordes; vacía es "sin filtro". */
 export const normalizarBusquedaAlumnos = (q: string | null | undefined): string => (q ?? "").trim();
 
+/** Filtro tal como viaja: sin claves vacías, para que dos filtros iguales den la misma clave. */
+export function filtroRpc(filtro: FiltroDirectorio): Record<string, string | boolean> {
+  const salida: Record<string, string | boolean> = { pestana: filtro.pestana };
+  const q = normalizarBusquedaAlumnos(filtro.q);
+  if (q) salida.q = q;
+  if (filtro.cuota) salida.cuota = filtro.cuota;
+  if (filtro.actividad) salida.actividad = filtro.actividad;
+  if (filtro.sin_entrenar) salida.sin_entrenar = true;
+  return salida;
+}
+
 export async function fetchVistaAlumnos(
   client: SupabaseClient<Database>,
-  params: { cursor?: CursorVistaAlumnos | null; q?: string | null; limite?: number } = {},
+  params: { filtro: FiltroDirectorio; cursor?: CursorVistaAlumnos | null; limite?: number },
 ): Promise<PaginaVistaAlumnos> {
-  const q = normalizarBusquedaAlumnos(params.q);
   const { data, error } = await client.rpc("vista_alumnos", {
     p_cursor: (params.cursor ?? null) as unknown as Json,
     p_limite: params.limite ?? VISTA_ALUMNOS_LIMITE,
-    p_filtro: (q ? { q } : null) as unknown as Json,
+    p_filtro: filtroRpc(params.filtro) as unknown as Json,
   });
   if (error) throw new Error(error.message || "No se pudieron cargar los alumnos.");
   const pagina = data as unknown as PaginaVistaAlumnos | null;
   if (!pagina || !Array.isArray(pagina.filas)) throw new Error("Respuesta inválida de vista_alumnos.");
   return { filas: pagina.filas, siguiente: pagina.siguiente ?? null };
+}
+
+export async function fetchConteoAlumnos(
+  client: SupabaseClient<Database>,
+  filtro: FiltroDirectorio,
+): Promise<ConteoDirectorio> {
+  const { data, error } = await client.rpc("contar_alumnos", { p_filtro: filtroRpc(filtro) as unknown as Json });
+  if (error) throw new Error(error.message || "No se pudieron contar los alumnos.");
+  const conteo = data as unknown as ConteoDirectorio | null;
+  if (!conteo || typeof conteo.todos !== "number") throw new Error("Respuesta inválida de contar_alumnos.");
+  return conteo;
 }

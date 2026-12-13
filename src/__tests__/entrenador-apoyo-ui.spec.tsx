@@ -8,6 +8,7 @@ import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenad
 import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import { StudentDetail, type StudentDetailProps } from "@/components/coach/student-detail";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
+import { semillaDirectorio } from "@/__tests__/fixtures/semilla-directorio";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import {
   esEntrenadorDeApoyo,
@@ -532,7 +533,13 @@ describe("GOZS-760: UI de Entrenador de apoyo, cartel de permiso financiero ($) 
       };
 
       const htmlStudio = renderToStaticMarkup(
-        <CoachStudioView initialDataset={dataset} coachName="Lucía Apoyo" userRole="ENTRENADOR" userId={APOYO_ID} />,
+        <CoachStudioView
+          initialDataset={dataset}
+          coachName="Lucía Apoyo"
+          userRole="ENTRENADOR"
+          userId={APOYO_ID}
+          semillaDirectorio={semillaDirectorio(APOYO_ID, dataset.alumnos)}
+        />,
       );
 
       // El directorio sigue operable y la cuota de cada alumno se ve como ***.
