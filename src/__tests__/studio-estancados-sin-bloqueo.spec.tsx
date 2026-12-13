@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // cada carga de Studio la esperaba aunque la sección no la usara. Ahora la pide el navegador solo en
 // Inicio y Dashboard, con 5 minutos de frescura, y ninguna sección la espera para mostrarse.
 // El ranking general dejó de leer `v_prs` entera: filtra por los alumnos que muestra la pantalla.
+// GOZS-1448 (T-21d): ya no lee `v_prs`; una `vista_ranking` por ejercicio.
 
 const ESTANCADOS = "obtener_alumnos_estancados";
 
@@ -20,6 +21,7 @@ const red = vi.hoisted(() => {
     // Lecturas a tablas con sus filtros: [tabla, [operación, ...args][]]
     lecturas: [] as Array<{ tabla: string; ops: Array<[string, ...unknown[]]> }>,
     vPrs: [] as Array<Record<string, unknown>>,
+    argsVista: [] as Array<Record<string, unknown>>,
   };
   const builder = (tabla: string, unica = false) => {
     const lectura = { tabla, ops: [] as Array<[string, ...unknown[]]> };
@@ -49,8 +51,15 @@ const red = vi.hoisted(() => {
     );
     return b;
   };
-  const rpc = (nombre: string) => {
+  const rpc = (nombre: string, args?: Record<string, unknown>) => {
     estado.rpc.push(nombre);
+    if (nombre === "vista_ranking") {
+      estado.argsVista.push(args ?? {});
+      return Promise.resolve({
+        data: { modo: "general", ejercicio_id: args?.p_ejercicio_id ?? null, reservas: [], filas: estado.vPrs, cursor: null },
+        error: null,
+      });
+    }
     if (nombre === "obtener_alumnos_estancados") {
       if (estado.modoEstancados === "colgada") return new Promise(() => {});
       if (estado.modoEstancados === "falla") {
@@ -326,27 +335,22 @@ describe("GOZS-1437 · Dashboard: esqueleto mientras llega y 5 minutos de frescu
   });
 });
 
-describe("GOZS-1437 · ranking general: v_prs con filtro", () => {
-  it("GIVEN el ranking general WHEN carga THEN la lectura de v_prs lleva filtro por los alumnos que muestra la pantalla", async () => {
+describe("GOZS-1437 / GOZS-1448 · ranking general sin leer v_prs", () => {
+  it("GIVEN el ranking general WHEN carga THEN no lee v_prs: una sola vista_ranking acotada al ejercicio", async () => {
     const coach = nuevoCoach();
     publicarIdentidadValidada(red.cliente as any, coach);
     red.estado.vPrs = [
       { alumno_id: ANA, ejercicio_id: SENTADILLA, peso_kg: 70, reps: 1, fecha: "2026-12-01", serie_id: "s-ana" },
     ];
+    red.estado.argsVista = [];
     useRankingStore.setState({ prs: [], syncError: null });
 
-    await useRankingStore.getState().cargarMarcasGenerales([ANA, BETO]);
+    await useRankingStore.getState().cargarVistaRanking(null, SENTADILLA, { forzar: true });
 
-    const lecturas = red.estado.lecturas.filter((l) => l.tabla === "v_prs");
-    expect(lecturas).toHaveLength(1);
-    expect(lecturas[0]!.ops).toContainEqual(["in", "alumno_id", [ANA, BETO]]);
+    expect(red.estado.lecturas.filter((l) => l.tabla === "v_prs")).toHaveLength(0);
+    expect(red.estado.argsVista).toHaveLength(1);
+    expect(red.estado.argsVista[0]).toMatchObject({ p_ejercicio_id: SENTADILLA });
     expect(useRankingStore.getState().prs.map((p) => p.alumno_id)).toEqual([ANA]);
   });
-
-  it("GIVEN el ranking general sin alumnos a la vista WHEN carga THEN no lee v_prs", async () => {
-    const coach = nuevoCoach();
-    publicarIdentidadValidada(red.cliente as any, coach);
-    await useRankingStore.getState().cargarMarcasGenerales([]);
-    expect(red.estado.lecturas.filter((l) => l.tabla === "v_prs")).toHaveLength(0);
-  });
 });
+

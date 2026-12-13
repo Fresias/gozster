@@ -890,6 +890,46 @@ http
         });
       }
 
+      // GOZS-1448 (T-21d): ranking de una clase (sus inscriptos) o general, sobre las mejores marcas,
+      // con keyset (peso_kg, alumno_id) DESC, como 20261218120000_vista_ranking.sql.
+      if (rpcName === "vista_ranking") {
+        const falloRanking = fallosTabla.vista_ranking ?? fallosTabla.v_prs;
+        if (falloRanking) return send(falloRanking, { code: "PGRST000", message: "Fallo forzado en vista_ranking" });
+        const yo = buildActivePerfilRow(activeUser).id;
+        const limite = Math.min(Math.max(Number(body.p_limite) || 50, 1), 500);
+        const cursor = body.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const reservas = (Array.isArray(fixtures.reservas) ? fixtures.reservas : [])
+          .filter((r) => body.p_clase_id && r.clase_id === body.p_clase_id && (r.estado === "ANOTADO" || r.estado === "AUSENTE"))
+          .map((r) => ({ id: r.id, clase_id: r.clase_id, alumno_id: r.alumno_id, estado: r.estado, created_at: r.created_at ?? null, updated_at: r.updated_at ?? null }));
+        const inscriptos = new Set(reservas.map((r) => r.alumno_id));
+        // Solo compiten alumnos (20261218130000_vista_ranking_solo_alumnos.sql).
+        const staff = new Set((Array.isArray(fixtures.alumnos) ? fixtures.alumnos : []).filter((a) => a.rol && a.rol !== "ALUMNO").map((a) => a.id));
+        const aLaVista = (derivePrs() ?? []).filter(
+          (p) => p.alumno_id !== yo && !staff.has(p.alumno_id) && (inscriptos.size === 0 || inscriptos.has(p.alumno_id)),
+        );
+        let ejercicio = body.p_ejercicio_id ?? null;
+        if (!ejercicio) {
+          const cuenta = new Map();
+          for (const p of aLaVista) cuenta.set(p.ejercicio_id, (cuenta.get(p.ejercicio_id) ?? 0) + 1);
+          ejercicio = [...cuenta.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]?.[0] ?? null;
+        }
+        const comparar = (a, b) =>
+          Number(b.peso_kg) !== Number(a.peso_kg) ? Number(b.peso_kg) - Number(a.peso_kg) : String(b.alumno_id).localeCompare(String(a.alumno_id));
+        const candidatas = aLaVista
+          .filter((p) => p.ejercicio_id === ejercicio)
+          .filter((p) => !cursor || comparar(cursor, p) > 0)
+          .sort(comparar);
+        const filas = candidatas.slice(0, limite);
+        const ultima = filas[filas.length - 1];
+        return send(200, {
+          modo: inscriptos.size > 0 ? "clase" : "general",
+          ejercicio_id: ejercicio,
+          reservas,
+          filas,
+          cursor: candidatas.length > limite && ultima ? { peso_kg: ultima.peso_kg, alumno_id: ultima.alumno_id } : null,
+        });
+      }
+
       if (rpcName === "obtener_kpis_negocio" && fixtures.kpis_negocio) {
         // GOZS-1412: como la RPC real, un ENTRENADOR sin permiso financiero recibe NULL en cada monto.
         const perfilKpis = buildActivePerfilRow(activeUser);
