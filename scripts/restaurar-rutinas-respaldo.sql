@@ -6,12 +6,14 @@
 -- El dry-run es la misma corrida terminada en ROLLBACK: el reporte cuenta lo que insertaría.
 --
 -- - Personas: se mapean por email (perfiles.email, o auth.users.email si falta). Un email que no
---   existe, o que aparece en más de un perfil, no se mapea: la rutina se omite y se reporta.
---   Nunca se reasigna a otro entrenador (escenario trampa).
+--   existe, o que aparece en más de un perfil, no se mapea. Entrenador sin cuenta: la rutina se
+--   omite y se reporta; nunca se reasigna a otro entrenador (escenario trampa). Alumno sin cuenta:
+--   la rutina se restaura como plantilla del entrenador (tipo PLANTILLA, alumno_id NULL, BORRADOR).
 -- - IDs nuevos deterministas: md5('gozs-1482:<tabla>:<id viejo>')::uuid. Correr dos veces inserta 0
 --   filas (ON CONFLICT (id) DO NOTHING) y no choca con las 3 plantillas base de id fijo.
--- - Ejercicios: por id, después por código y después por nombre contra el catálogo destino. Lo que
---   no existe se recrea como ejercicio del entrenador (creado_por) y se reporta.
+-- - Ejercicios: por id, después por código y después por nombre, solo contra el catálogo
+--   (creado_por NULL) o ejercicios del mismo entrenador; con varios candidatos gana el catálogo.
+--   Lo que no existe se recrea como ejercicio del entrenador (creado_por) y se reporta.
 -- - updated_at = now() en lo insertado: Athlete sincroniza por delta de updated_at y una fila con
 --   la fecha vieja quedaría detrás del último sync del alumno.
 -- - Historial (registro_sesiones/series) y Storage: fuera de alcance; solo se reporta el volumen.
@@ -91,9 +93,19 @@ UPDATE rr_plan SET decision = CASE
   WHEN EXISTS (SELECT 1 FROM rr_entrenadores)
        AND coalesce(profesor_email, '') NOT IN (SELECT lower(btrim(email)) FROM rr_entrenadores) THEN 'fuera_de_alcance'
   WHEN profesor_new IS NULL OR profesor_rol NOT IN ('ENTRENADOR', 'ADMIN') THEN 'entrenador_sin_cuenta'
-  WHEN alumno_old IS NOT NULL AND alumno_new IS NULL THEN 'alumno_sin_cuenta'
+  WHEN alumno_old IS NOT NULL AND alumno_new IS NULL THEN 'plantilla_alumno_sin_cuenta'
   ELSE 'restaurar'
 END;
+
+-- Alumno sin cuenta en el destino: la rutina no se pierde, entra como plantilla del entrenador.
+-- BORRADOR (no ACTIVO): la biblioteca de Studio la muestra en «Mis plantillas»; INACTIVO la mandaría
+-- a Archivadas.
+UPDATE rr_plan SET fila = fila || jsonb_build_object('tipo', 'PLANTILLA', 'estado', 'BORRADOR'),
+                   alumno_new = NULL,
+                   decision = 'restaurar'
+WHERE decision = 'plantilla_alumno_sin_cuenta';
+ALTER TABLE rr_plan ADD COLUMN como_plantilla boolean NOT NULL DEFAULT false;
+UPDATE rr_plan SET como_plantilla = true WHERE decision = 'restaurar' AND alumno_old IS NOT NULL AND alumno_new IS NULL;
 
 -- uq_planes_un_activo_por_alumno: si el alumno ya tiene otra rutina ACTIVA en el destino, la
 -- restaurada entra INACTIVA (el entrenador la activa desde Studio) y se reporta.
@@ -150,16 +162,36 @@ ORDER BY e.ejercicio_old, e.old_id;
 UPDATE rr_ej r SET new_id = d.id, via = 'id'
 FROM public.ejercicios d WHERE d.id = r.old_id;
 
-UPDATE rr_ej r SET new_id = d.id, via = 'codigo'
-FROM public.ejercicios d
-WHERE r.new_id IS NULL AND nullif(btrim(r.fila->>'codigo'), '') IS NOT NULL AND d.codigo = r.fila->>'codigo';
+-- Por código y por nombre solo valen el catálogo o los ejercicios del mismo entrenador: uno propio
+-- de otro entrenador no lo vería el alumno por RLS. Con varios candidatos, catálogo primero y
+-- después el menor id (determinista).
+UPDATE rr_ej r SET new_id = (
+    SELECT d.id FROM public.ejercicios d
+    WHERE d.codigo = r.fila->>'codigo' AND (d.creado_por IS NULL OR d.creado_por = r.primer_profesor)
+    ORDER BY (d.creado_por IS NULL) DESC, d.id LIMIT 1),
+  via = 'codigo'
+WHERE r.new_id IS NULL AND nullif(btrim(r.fila->>'codigo'), '') IS NOT NULL;
+UPDATE rr_ej SET via = NULL WHERE new_id IS NULL;
 
-UPDATE rr_ej r SET new_id = d.id, via = 'nombre'
-FROM public.ejercicios d
-WHERE r.new_id IS NULL AND r.fila IS NOT NULL AND lower(btrim(d.nombre)) = lower(btrim(r.fila->>'nombre'));
+UPDATE rr_ej r SET new_id = (
+    SELECT d.id FROM public.ejercicios d
+    WHERE lower(btrim(d.nombre)) = lower(btrim(r.fila->>'nombre')) AND (d.creado_por IS NULL OR d.creado_por = r.primer_profesor)
+    ORDER BY (d.creado_por IS NULL) DESC, d.id LIMIT 1),
+  via = 'nombre'
+WHERE r.new_id IS NULL AND r.fila IS NOT NULL;
+UPDATE rr_ej SET via = NULL WHERE new_id IS NULL;
 
 UPDATE rr_ej SET new_id = md5('gozs-1482:ejercicios:' || old_id::text)::uuid, via = 'recreado'
 WHERE new_id IS NULL AND fila IS NOT NULL;
+
+-- nombre y codigo son UNIQUE en todo el catálogo: si los usa un ejercicio de otro entrenador, el
+-- recreado lleva « (restaurado)» y queda sin código. Se excluye el propio id (segunda corrida).
+UPDATE rr_ej r SET fila = r.fila || jsonb_build_object('nombre', (r.fila->>'nombre') || ' (restaurado)')
+WHERE r.via = 'recreado' AND EXISTS (
+  SELECT 1 FROM public.ejercicios d WHERE d.nombre = r.fila->>'nombre' AND d.id <> r.new_id);
+UPDATE rr_ej r SET fila = r.fila || jsonb_build_object('codigo', NULL)
+WHERE r.via = 'recreado' AND EXISTS (
+  SELECT 1 FROM public.ejercicios d WHERE d.codigo = r.fila->>'codigo' AND d.id <> r.new_id);
 
 -- Un ejercicio que no está ni en el respaldo ni en el destino deja sus filas sin restaurar.
 UPDATE rr_ej SET via = 'faltante' WHERE new_id IS NULL;
@@ -173,13 +205,13 @@ FROM rr_huella;
 
 INSERT INTO rr_reporte
 SELECT 20, 'rutinas por entrenador',
-       format('%s: %s a restaurar (%s plantillas, %s de alumno)', profesor_mask, count(*),
-              count(*) FILTER (WHERE alumno_old IS NULL), count(*) FILTER (WHERE alumno_old IS NOT NULL))
+       format('%s: %s a restaurar (%s plantillas, %s de alumno, %s como plantilla por alumno sin cuenta)', profesor_mask, count(*),
+              count(*) FILTER (WHERE alumno_old IS NULL), count(*) FILTER (WHERE alumno_new IS NOT NULL), count(*) FILTER (WHERE como_plantilla))
 FROM rr_plan WHERE decision = 'restaurar' GROUP BY profesor_mask;
 
 INSERT INTO rr_reporte
 SELECT 21, 'rutinas omitidas', format('%s: %s rutinas · %s', profesor_mask, count(*), decision)
-FROM rr_plan WHERE decision NOT IN ('restaurar', 'sin_entrenador', 'alumno_sin_cuenta')
+FROM rr_plan WHERE decision NOT IN ('restaurar', 'sin_entrenador')
 GROUP BY profesor_mask, decision;
 
 INSERT INTO rr_reporte
@@ -191,8 +223,16 @@ SELECT 30, 'alumnos encontrados', format('%s: %s rutinas', alumno_mask, count(*)
 FROM rr_plan WHERE decision = 'restaurar' AND alumno_old IS NOT NULL GROUP BY alumno_mask;
 
 INSERT INTO rr_reporte
-SELECT 31, 'alumnos omitidos (sin cuenta con ese email)', format('%s: %s rutinas', alumno_mask, count(*))
-FROM rr_plan WHERE decision = 'alumno_sin_cuenta' GROUP BY alumno_mask;
+SELECT 31, 'alumnos sin cuenta con ese email', format('%s: %s rutinas restauradas como plantilla (alumno %s sin cuenta)', alumno_mask, count(*), alumno_mask)
+FROM rr_plan WHERE como_plantilla GROUP BY alumno_mask;
+
+-- Nombres reales tal como figuran en el respaldo (para cotejar con la lista de Gonzalo).
+INSERT INTO rr_reporte
+SELECT 25, 'rutinas a restaurar', format('«%s» · %s', fila->>'nombre',
+       CASE WHEN como_plantilla THEN 'restaurada como plantilla (alumno ' || alumno_mask || ' sin cuenta)'
+            WHEN alumno_old IS NULL THEN 'plantilla'
+            ELSE 'asignada a ' || alumno_mask END)
+FROM rr_plan WHERE decision = 'restaurar';
 
 INSERT INTO rr_reporte
 SELECT 32, 'aviso', format('%s: su entrenador asignado en el destino no es el autor de la rutina', alumno_mask)

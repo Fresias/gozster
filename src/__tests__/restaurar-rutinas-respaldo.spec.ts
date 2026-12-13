@@ -36,6 +36,8 @@ let G_NEW = "";
 let CATALOGO = ""; // un ejercicio del catálogo destino que en el respaldo tiene otro id
 const L_NEW = "00000000-0000-4000-8000-0000000014b2";
 const OTRO_COACH = "00000000-0000-4000-8000-0000000014b3";
+const E_OTRO = "14820000-0000-4000-8000-0000000000e3";
+const RECREADO = "Búlgara con pausa GOZS-1482 (restaurado)";
 
 const TABLAS = ["perfiles", "ejercicios", "planes_entrenamiento", "dias_rutina", "ejercicios_en_rutina", "planes_compartidos"];
 
@@ -189,6 +191,9 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
         [L_NEW, LUCAS, "Lucas", "ALUMNO", G_NEW],
       ]),
     );
+    // Otro entrenador tiene un ejercicio propio con el mismo nombre que el de Gonzalo: no sirve
+    // (el alumno de Gonzalo no lo vería por RLS) y además ocupa el nombre, que es UNIQUE.
+    await db.exec(`INSERT INTO public.ejercicios (id, nombre, creado_por) VALUES ('${E_OTRO}', 'Búlgara con pausa GOZS-1482', '${OTRO_COACH}');`);
     antes = await huella();
     expect(JSON.parse(antes.plantillas).length).toBeGreaterThan(0);
   }, 120_000);
@@ -221,13 +226,19 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     const reporte = await correr(db, dump, false);
     const texto = reporte.map((r) => `${r.seccion} | ${r.detalle}`);
 
-    expect(texto).toContain("rutinas por entrenador | go***@gmail.com: 2 a restaurar (1 plantillas, 1 de alumno)");
+    expect(texto).toContain(
+      "rutinas por entrenador | go***@gmail.com: 3 a restaurar (1 plantillas, 1 de alumno, 1 como plantilla por alumno sin cuenta)",
+    );
+    expect(texto).toContain("rutinas a restaurar | «Fuerza Lucas» · asignada a lu***@gmail.com");
+    expect(texto).toContain("rutinas a restaurar | «Plantilla Gonza» · plantilla");
     expect(texto).toContain("alumnos encontrados | lu***@gmail.com: 1 rutinas");
-    expect(texto).toContain("alumnos omitidos (sin cuenta con ese email) | au***@test.local: 1 rutinas");
-    expect(texto).toContain("ejercicios no mapeados (se recrean como ejercicio del entrenador) | Búlgara con pausa GOZS-1482");
+    expect(texto).toContain(
+      "alumnos sin cuenta con ese email | au***@test.local: 1 rutinas restauradas como plantilla (alumno au***@test.local sin cuenta)",
+    );
+    expect(texto).toContain(`ejercicios no mapeados (se recrean como ejercicio del entrenador) | ${RECREADO}`);
     expect(texto).toContain("ejercicios | mapeados por nombre: 1");
     expect(texto).toContain("historial en el respaldo (fuera de alcance) | registro_sesiones de alumnos encontrados: 2");
-    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 2, dias_rutina: 3, ejercicios_en_rutina: 3, ejercicios: 1 });
+    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 3, dias_rutina: 4, ejercicios_en_rutina: 4, ejercicios: 1 });
     // Ningún email completo en el reporte (los logs de Actions son públicos).
     expect(texto.join("\n")).not.toMatch(/gonzasalas2016|lucasimonazzi9/);
 
@@ -251,6 +262,7 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     expect(planes).toEqual([
       { nombre: "Fuerza Lucas", tipo: "DE_ALUMNO", alumno_id: L_NEW, estado: "ACTIVO" },
       { nombre: "Plantilla Gonza", tipo: "PLANTILLA", alumno_id: null, estado: "ACTIVO" },
+      { nombre: "Rutina Ausente", tipo: "PLANTILLA", alumno_id: null, estado: "BORRADOR" },
     ]);
     const detalle = (
       await db.query<{ dia: string; ejercicio: string; series: number; repeticiones: string; descanso_segundos: number; notas: string | null }>(
@@ -261,12 +273,33 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
       )
     ).rows;
     expect(detalle).toEqual([
-      { dia: "Día 1", ejercicio: "Búlgara con pausa GOZS-1482", series: 3, repeticiones: "12", descanso_segundos: 60, notas: 'Bajar lento\tpausa 2"' },
+      { dia: "Día 1", ejercicio: RECREADO, series: 3, repeticiones: "12", descanso_segundos: 60, notas: 'Bajar lento\tpausa 2"' },
       { dia: "Día 2", ejercicio: CATALOGO, series: 5, repeticiones: "5", descanso_segundos: 120, notas: null },
     ]);
-    // El ejercicio propio se recreó a nombre de Gonzalo; el del catálogo usa el id del destino.
-    expect(await contar(db, `SELECT count(*) AS n FROM public.ejercicios WHERE nombre = 'Búlgara con pausa GOZS-1482' AND creado_por = '${G_NEW}'`)).toBe(1);
+    // El ejercicio propio se recreó a nombre de Gonzalo (no se usó el homónimo del otro entrenador);
+    // el del catálogo usa el id del destino.
+    expect(await contar(db, `SELECT count(*) AS n FROM public.ejercicios WHERE nombre = '${RECREADO}' AND creado_por = '${G_NEW}'`)).toBe(1);
+    expect(await contar(db, `SELECT count(*) AS n FROM public.ejercicios_en_rutina WHERE ejercicio_id = '${E_OTRO}'`)).toBe(0);
     expect(await contar(db, `SELECT count(*) AS n FROM public.ejercicios WHERE id = '${E_CAT_OLD}'`)).toBe(0);
+  });
+
+  it("alumno sin cuenta: la rutina de Gonzalo entra como plantilla suya sin asignar, con sus días y ejercicios", async () => {
+    const fila = (
+      await db.query<{ tipo: string; alumno_id: string | null; estado: string; dias: number; ejercicios: number }>(
+        `SELECT p.tipo, p.alumno_id, p.estado, count(DISTINCT d.id)::int AS dias, count(e.id)::int AS ejercicios
+         FROM public.planes_entrenamiento p LEFT JOIN public.dias_rutina d ON d.plan_id = p.id
+         LEFT JOIN public.ejercicios_en_rutina e ON e.dia_id = d.id
+         WHERE p.nombre = 'Rutina Ausente' AND p.profesor_id = '${G_NEW}' GROUP BY p.id`,
+      )
+    ).rows;
+    expect(fila).toEqual([{ tipo: "PLANTILLA", alumno_id: null, estado: "BORRADOR", dias: 1, ejercicios: 1 }]);
+    // Gonzalo la ve con su sesión (RLS de entrenador).
+    await db.exec(`SET ROLE authenticated; SELECT set_config('request.jwt.claims', '{"sub":"${G_NEW}","role":"authenticated"}', false);`);
+    try {
+      expect(await contar(db, "SELECT count(*) AS n FROM public.planes_entrenamiento WHERE nombre = 'Rutina Ausente'")).toBe(1);
+    } finally {
+      await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claims', '', false);`);
+    }
   });
 
   it("Lucas ve la rutina restaurada con su sesión (RLS de alumno)", async () => {
