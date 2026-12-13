@@ -44,6 +44,10 @@ export const claveVistaAlumnos = (userId: string | null, filtro: FiltroDirectori
 const lecturas = crearCacheFresca<true>(VISTA_ALUMNOS_FRESCURA_MS);
 /** Semillas del layout ya consumidas en esta carga del documento (una por objeto). */
 const semillasUsadas = new WeakSet<SemillaDirectorio>();
+/** `version` del store cuando llegó cada semilla: una invalidación posterior la deja vieja. */
+const versionAlLlegar = new WeakMap<SemillaDirectorio, number>();
+const semillaVieja = (semilla: SemillaDirectorio) =>
+  useVistaAlumnos.getState().version > (versionAlLlegar.get(semilla) ?? 0);
 
 type Cliente = SupabaseClient<Database>;
 
@@ -93,6 +97,10 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
       semillasUsadas.add(semilla);
       const clave = claveVistaAlumnos(semilla.userId, semilla.filtro);
       if (!clave || get().porClave[clave]) return;
+      // Una invalidación posterior a la llegada de la semilla gana: con un cobro o un alta antes de
+      // entrar a Inicio, la foto no entra (ni como fresca ni para mostrarse) y se piden lista y
+      // contadores de nuevo.
+      if (semillaVieja(semilla)) return;
       vigilarCambiosDeAlumnos();
       lecturas.guardar(clave, true);
       actualizar(clave, {
@@ -138,8 +146,22 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
   };
 });
 
-/** true si la semilla ya entró (o se descartó) en esta carga del documento: no se vuelve a mostrar. */
-export const semillaConsumida = (semilla: SemillaDirectorio): boolean => semillasUsadas.has(semilla);
+/**
+ * true si la semilla ya entró (o se descartó) en esta carga del documento, o si hubo una invalidación
+ * después de leerla: no se vuelve a mostrar.
+ */
+export const semillaConsumida = (semilla: SemillaDirectorio): boolean =>
+  semillasUsadas.has(semilla) || semillaVieja(semilla);
+
+/**
+ * La llama el layout de Studio apenas llegan sus datos (en cualquier sección): engancha la vigilancia
+ * de altas, bajas y cobros y anota la versión con la que llegó la semilla. Así un pago registrado en
+ * Cobros antes de visitar Inicio, o después de un `router.refresh()`, deja vieja la semilla correcta.
+ */
+export function recibirSemillaDirectorio(semilla: SemillaDirectorio | null | undefined): void {
+  vigilarCambiosDeAlumnos();
+  if (semilla && !versionAlLlegar.has(semilla)) versionAlLlegar.set(semilla, useVistaAlumnos.getState().version);
+}
 
 /** Da por viejas las listas guardadas: se siguen mostrando mientras llega la nueva lectura. */
 export function invalidarVistaAlumnos(): void {

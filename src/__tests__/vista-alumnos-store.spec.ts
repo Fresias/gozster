@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   claveVistaAlumnos,
   invalidarVistaAlumnos,
+  recibirSemillaDirectorio,
   useVistaAlumnos,
   VISTA_ALUMNOS_FRESCURA_MS,
 } from "@/store/use-vista-alumnos";
@@ -113,6 +114,17 @@ describe("GOZS-1445 · store del directorio de Alumnos", () => {
     await useVistaAlumnos.getState().cargar(client, USER, ACTIVOS);
     expect(vistas()).toHaveLength(1);
     expect(lista().filas.map((f) => f.id)).toEqual(["a2"]);
+  });
+
+  it("una semilla que llega después de la invalidación (router.refresh) sí entra como fresca", async () => {
+    const { rpc, client } = clienteFalso([]);
+    invalidarVistaAlumnos(); // un cobro anterior al refresh
+    const nueva = { userId: USER, filtro: ACTIVOS, pagina: { filas: [fila(3)], siguiente: null }, conteo: conteo(1) };
+    recibirSemillaDirectorio(nueva); // llegan los datos nuevos del layout
+    useVistaAlumnos.getState().sembrar(nueva);
+    await useVistaAlumnos.getState().cargar(client, USER, ACTIVOS);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(lista().filas.map((f) => f.id)).toEqual(["a3"]);
   });
 
   it("TRAMPA: búsqueda, chip, actividad y pestaña van al servidor con su propia clave; no se filtra lo cargado", async () => {
