@@ -3,11 +3,13 @@
 import * as React from "react";
 import { ViewTransition } from "react";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import type { SemillaDirectorio } from "@/services/vista-alumnos-service";
 import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { supabase } from "@/lib/supabase/client";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
 
 /** GOZS-1299: lo que el layout de Studio trae una sola vez y comparten todas las secciones. */
 export interface DatosStudio {
@@ -15,6 +17,8 @@ export interface DatosStudio {
   userRole: string;
   userId: string | null;
   dataset: LiveSupabaseDataset;
+  /** GOZS-1445: primera página del directorio de Alumnos y sus contadores (null si no se pudo leer). */
+  semillaDirectorio?: SemillaDirectorio | null;
 }
 
 type DatosOPromesa = DatosStudio | Promise<DatosStudio>;
@@ -64,6 +68,8 @@ export function StudioDatosProvider({
           vigilarSesionCatalogo(supabase, d.userId);
         }
         hidratarStudioUnaVez(d.dataset);
+        // GOZS-1445: desde acá, en cualquier sección, un cobro o un alta deja vieja la semilla.
+        recibirSemillaDirectorio(d.semillaDirectorio);
       }
     });
     return () => {

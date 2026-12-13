@@ -98,6 +98,9 @@ import { MontoOculto } from "@/components/coach/monto-oculto";
 import { compararBajaMasReciente, estaDeBaja, formatearFechaBaja } from "@/lib/baja-alumno";
 
 import type { LiveSupabaseDataset, AlumnoEstancado } from "@/services/alumnos-service";
+import type { FiltroDirectorio, SemillaDirectorio } from "@/services/vista-alumnos-service";
+import { claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/use-vista-alumnos";
+import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
@@ -177,6 +180,7 @@ export function CoachStudioView({
   userId = null,
   initialEstado = null,
   openMenuAlumnoIdProp = null,
+  semillaDirectorio = null,
 }: {
   coachName?: string | null;
   initialDataset?: LiveSupabaseDataset | null;
@@ -186,6 +190,8 @@ export function CoachStudioView({
   userId?: string | null;
   initialEstado?: string | null;
   openMenuAlumnoIdProp?: string | null;
+  /** GOZS-1445: primera página del directorio y contadores leídos en el servidor. */
+  semillaDirectorio?: SemillaDirectorio | null;
 } = {}) {
   const store = useCoachStudioStore();
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
@@ -386,40 +392,14 @@ export function CoachStudioView({
   const cobrosInicio = useCobrosStore((s) => s.cobros);
   const planesCobros = useCobrosStore((s) => s.planes);
 
-  const cobroEstadoPorAlumnoId = React.useMemo(() => {
-    const mapa = new Map<string, "VENCIDO" | "PENDIENTE" | "PAGADO">();
-    const registrar = (alumnoId: string, estado: "VENCIDO" | "PENDIENTE" | "PAGADO") => {
-      const previo = mapa.get(alumnoId);
-      if (previo === "VENCIDO") return;
-      if (estado === "VENCIDO") {
-        mapa.set(alumnoId, "VENCIDO");
-      } else if (estado === "PENDIENTE" && previo !== "PENDIENTE") {
-        mapa.set(alumnoId, "PENDIENTE");
-      } else if (!previo) {
-        mapa.set(alumnoId, estado);
-      }
-    };
-
+  const cobroEstadoPorAlumnoId = React.useMemo((): Map<string, EstadoCobroAlumno> | null => {
     if (hasInitialData && !useHydratedStore) {
-      for (const c of initialDataset!.cobros ?? []) {
-        const esVenc =
-          c.estado === "VENCIDO" ||
-          (c.estado !== "PAGADO" && Boolean(c.fecha_vencimiento) && c.fecha_vencimiento.slice(0, 10) < hoyIsoAr);
-        registrar(c.alumno_id, esVenc ? "VENCIDO" : c.estado === "PENDIENTE" ? "PENDIENTE" : "PAGADO");
-      }
-      return mapa;
+      return mapaEstadoCobros(
+        (initialDataset!.cobros ?? []).map((c) => ({ alumnoId: c.alumno_id, estado: c.estado, fechaVencimiento: c.fecha_vencimiento })),
+        hoyIsoAr,
+      );
     }
-
-    if (useHydratedStore || isLiveInicio) {
-      for (const c of cobrosInicio) {
-        const esVenc =
-          c.estado === "VENCIDO" ||
-          (c.estado !== "PAGADO" && Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIsoAr);
-        registrar(c.alumnoId, esVenc ? "VENCIDO" : c.estado === "PENDIENTE" ? "PENDIENTE" : "PAGADO");
-      }
-      return mapa;
-    }
-
+    if (useHydratedStore || isLiveInicio) return mapaEstadoCobros(cobrosInicio, hoyIsoAr);
     return null;
   }, [hasInitialData, useHydratedStore, initialDataset, isLiveInicio, cobrosInicio, hoyIsoAr]);
 
@@ -444,37 +424,9 @@ export function CoachStudioView({
     [estadosAlumnoLive],
   );
 
+  // GOZS-1445: el predicado vive en src/lib (lo repite `private.datos_directorio` en la base).
   const resolverEstadoCuota = React.useCallback(
-    (alumno: Perfil): "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" => {
-      const cobroEstado = cobroEstadoPorAlumnoId?.get(alumno.id) ?? null;
-      if (cobroEstado === "VENCIDO") return "VENCIDA";
-      if (cobroEstado === "PENDIENTE") return "PENDIENTE";
-
-      if (estadoAlumnoPorId) {
-        const fila = estadoAlumnoPorId.get(alumno.id);
-        if (fila?.al_dia === true) return "AL_DIA";
-        if (fila?.estado === "PENDIENTE") return "PENDIENTE";
-        if (fila?.estado === "VENCIDA") return "VENCIDA";
-        if (fila?.estado === "EN_PAUSA") return "EN_PAUSA";
-        return "SIN_PLAN";
-      }
-
-      if (cobroEstado === "PAGADO") return "AL_DIA";
-
-      if (alumno.fecha_vencimiento_cuota) {
-        const vencimiento = new Date(alumno.fecha_vencimiento_cuota);
-        const diffDays = Math.ceil(
-          (vencimiento.getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-        );
-        if (diffDays > 3) return "AL_DIA";
-        if (diffDays >= 0) return "PENDIENTE";
-        return "VENCIDA";
-      }
-      if (alumno.estado_membresia === "ACTIVA") return "AL_DIA";
-      if (alumno.estado_membresia === "PENDIENTE") return "PENDIENTE";
-      if (alumno.estado_membresia === "VENCIDA") return "VENCIDA";
-      return "SIN_PLAN";
-    },
+    (alumno: Perfil) => resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId),
     [cobroEstadoPorAlumnoId, estadoAlumnoPorId],
   );
 
@@ -815,18 +767,75 @@ export function CoachStudioView({
   });
 
   // GOZS-1374: pestañas «Activos / De baja»; los contadores respetan buscador y filtros.
+  // Sin modo real (demo) el directorio se filtra acá sobre lo que hay en el store.
   const alumnosActivosFiltrados = filtradosSinPestana.filter((a) => !estaDeBaja(a));
   const alumnosDeBajaFiltrados = filtradosSinPestana
     .filter((a) => estaDeBaja(a))
     .sort(compararBajaMasReciente);
-  const filteredAlumnos =
-    pestanaEstado === "de-baja" ? alumnosDeBajaFiltrados : alumnosActivosFiltrados;
 
-  const totalPages = Math.ceil(filteredAlumnos.length / itemsPerPage) || 1;
-  const paginatedAlumnos = filteredAlumnos.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
+  // GOZS-1445 (T-21a): en modo real, lista, chips y pestañas salen de la base (`vista_alumnos` y
+  // `contar_alumnos`) y el cliente no filtra lo cargado. La primera página llega del servidor
+  // (semilla); las siguientes, al hacer scroll. Cada filtro tiene su propia entrada en el store.
+  const [busquedaDirectorio, setBusquedaDirectorio] = React.useState(filterQuery);
+  React.useEffect(() => {
+    // Se espera a que el usuario deje de tipear: un pedido por búsqueda, no por tecla.
+    const t = setTimeout(() => setBusquedaDirectorio(filterQuery), 250);
+    return () => clearTimeout(t);
+  }, [filterQuery]);
+  const filtroDirectorio = React.useMemo<FiltroDirectorio>(
+    () => ({
+      pestana: pestanaEstado === "de-baja" ? "baja" : "activos",
+      q: busquedaDirectorio,
+      cuota:
+        paymentFilter === "ACTIVA" ? "al_dia" : paymentFilter === "PENDIENTE" ? "pendiente" : paymentFilter === "NUEVOS" ? "nuevos" : null,
+      actividad: filtroActividad === "TODAS" ? null : filtroActividad,
+      sin_entrenar: sinEntrenarFilter,
+    }),
+    [pestanaEstado, busquedaDirectorio, paymentFilter, filtroActividad, sinEntrenarFilter],
   );
+  const usuarioDirectorio = userId ?? activeUserId;
+  const directorioEnBase = isLiveInicio && Boolean(usuarioDirectorio);
+  const claveDirectorio = claveVistaAlumnos(usuarioDirectorio, filtroDirectorio);
+  const listaGuardada = useVistaAlumnos((s) => (claveDirectorio ? s.porClave[claveDirectorio] : undefined));
+  const versionDirectorio = useVistaAlumnos((s) => s.version);
+  // Solo para el primer pintado, antes de que el efecto la siembre; ya consumida, manda el store.
+  const semillaVigente =
+    semillaDirectorio && !semillaConsumida(semillaDirectorio) && semillaDirectorio.userId === usuarioDirectorio &&
+    claveVistaAlumnos(semillaDirectorio.userId, semillaDirectorio.filtro) === claveDirectorio
+      ? semillaDirectorio
+      : null;
+  // La semilla entra al store antes de los efectos: la primera lectura del navegador la encuentra fresca.
+  // El store la consume una sola vez por carga del documento y no pisa una entrada existente (R-06).
+  React.useLayoutEffect(() => {
+    if (semillaDirectorio) useVistaAlumnos.getState().sembrar(semillaDirectorio);
+  }, [semillaDirectorio]);
+  React.useEffect(() => {
+    if (!directorioEnBase) return;
+    void useVistaAlumnos.getState().cargar(createClient(), usuarioDirectorio, filtroDirectorio);
+    // La clave resume el filtro; `version` sube con altas, bajas, ediciones y cobros.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directorioEnBase, claveDirectorio, versionDirectorio]);
+  const cargarMasDirectorio = React.useCallback(() => {
+    if (!directorioEnBase) return;
+    void useVistaAlumnos.getState().cargarMas(createClient(), usuarioDirectorio, filtroDirectorio);
+  }, [directorioEnBase, usuarioDirectorio, filtroDirectorio]);
+
+  const listaDirectorio = listaGuardada ?? (semillaVigente
+    ? { filas: semillaVigente.pagina.filas, siguiente: semillaVigente.pagina.siguiente, conteo: semillaVigente.conteo, cargando: false, cargandoMas: false, error: null }
+    : null);
+  // Lo que el entrenador cambió en esta sesión (store) se ve en la fila aunque la página sea anterior.
+  const alumnoPorId = React.useMemo(() => new Map(alumnos.map((a) => [a.id, a])), [alumnos]);
+  const filteredAlumnos: Perfil[] = directorioEnBase
+    ? (listaDirectorio?.filas ?? []).map((f) => alumnoPorId.get(f.id) ?? (f as Perfil))
+    : pestanaEstado === "de-baja"
+      ? alumnosDeBajaFiltrados
+      : alumnosActivosFiltrados;
+  const conteoDirectorio = directorioEnBase ? listaDirectorio?.conteo ?? null : null;
+  const hayMasAlumnos = directorioEnBase && Boolean(listaDirectorio?.siguiente);
+  const cargandoMasAlumnos = Boolean(listaDirectorio?.cargandoMas);
+  const sinAlumnosConFiltros = directorioEnBase
+    ? conteoDirectorio !== null && conteoDirectorio.activos + conteoDirectorio.baja === 0
+    : filtradosSinPestana.length === 0;
 
   const selectedAlumno = idAlumnoUrl
     ? alumnos.find((a) => a.id === idAlumnoUrl) ?? store.alumnos.find((a) => a.id === idAlumnoUrl) ?? null
@@ -1750,13 +1759,15 @@ export function CoachStudioView({
                   <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1">
                     {(
                       [
-                        { id: "ALL", testId: "chip-filtro-todos", label: "Todos", count: alumnos.length },
+                        { id: "ALL", testId: "chip-filtro-todos", label: "Todos", count: directorioEnBase ? conteoDirectorio?.todos : alumnos.length },
                         {
                           id: "ACTIVA",
                           testId: "chip-filtro-al-dia",
                           label: "Al día",
                           // Con v_estado_alumno o cobros reales, mismo predicado que KPI, Cuota y filtro (GOZS-694 + GOZS-1102).
-                          count: (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
+                          count: directorioEnBase
+                            ? conteoDirectorio?.al_dia
+                            : (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
                             ? alumnos.filter((a) => puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length
                             : alumnos.filter((a) => puedeVerFinanzasDe(a) && a.estado_membresia === "ACTIVA").length,
                         },
@@ -1764,7 +1775,9 @@ export function CoachStudioView({
                           id: "PENDIENTE",
                           testId: "chip-filtro-pago-pendiente",
                           label: "Pago pendiente",
-                          count: (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
+                          count: directorioEnBase
+                            ? conteoDirectorio?.pendiente
+                            : (estadoAlumnoPorId || (cobroEstadoPorAlumnoId && cobroEstadoPorAlumnoId.size > 0))
                             ? alumnos.filter((a) => puedeVerFinanzasDe(a) && esCuotaVencida(a)).length
                             : alumnos.filter((a) => puedeVerFinanzasDe(a) && a.estado_membresia === "PENDIENTE").length,
                         },
@@ -1772,7 +1785,9 @@ export function CoachStudioView({
                           id: "NUEVOS",
                           testId: "chip-filtro-nuevos",
                           label: "Nuevos",
-                          count: alumnos.filter((a) => esAlumnoNuevo(a.created_at)).length,
+                          count: directorioEnBase
+                            ? conteoDirectorio?.nuevos
+                            : alumnos.filter((a) => esAlumnoNuevo(a.created_at)).length,
                         },
                       ] as const
                     ).map((chip) => {
@@ -1994,13 +2009,21 @@ export function CoachStudioView({
                       value: "activos",
                       label: "Activos",
                       testId: "tab-activos",
-                      badge: <span className="text-subtle-foreground tabular-nums">{alumnosActivosFiltrados.length}</span>,
+                      badge: (
+                        <span className="text-subtle-foreground tabular-nums">
+                          {directorioEnBase ? conteoDirectorio?.activos : alumnosActivosFiltrados.length}
+                        </span>
+                      ),
                     },
                     {
                       value: "de-baja",
                       label: "De baja",
                       testId: "tab-de-baja",
-                      badge: <span className="text-subtle-foreground tabular-nums">{alumnosDeBajaFiltrados.length}</span>,
+                      badge: (
+                        <span className="text-subtle-foreground tabular-nums">
+                          {directorioEnBase ? conteoDirectorio?.baja : alumnosDeBajaFiltrados.length}
+                        </span>
+                      ),
                     },
                   ]}
                 />
@@ -2017,7 +2040,7 @@ export function CoachStudioView({
                   columns={columnsAlumnos}
                   data={filteredAlumnos}
                   pageSize={15}
-                  showPagination={true}
+                  showPagination={!directorioEnBase}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
                   rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
@@ -2027,18 +2050,27 @@ export function CoachStudioView({
                   emptyTitle={
                     pestanaEstado === "de-baja"
                       ? "Nadie de baja"
-                      : filtradosSinPestana.length === 0
+                      : sinAlumnosConFiltros
                       ? "Sin alumnos encontrados"
                       : "No tenés alumnos activos"
                   }
                   emptyDescription={
                     pestanaEstado === "de-baja"
                       ? "Cuando des de baja a un alumno, aparece acá con todo su historial."
-                      : filtradosSinPestana.length === 0
+                      : sinAlumnosConFiltros
                       ? "No hay alumnos con los filtros seleccionados."
                       : "Los alumnos que diste de baja están en la pestaña «De baja»."
                   }
                 />
+                {/* GOZS-1445: las páginas siguientes llegan al acercarse al final (o con el botón). */}
+                {hayMasAlumnos && (
+                  <MasAlumnos onCargar={cargarMasDirectorio} cargando={cargandoMasAlumnos} />
+                )}
+                {directorioEnBase && listaDirectorio?.error && (
+                  <p role="alert" className="px-4 pb-2 text-sm text-destructive" data-testid="directorio-error">
+                    No se pudieron cargar los alumnos. {listaDirectorio.error}
+                  </p>
+                )}
                 {/* Leyenda de las letras de actividad (GOZS-1282) */}
                 <ActivityLabelsLegend className="px-4 pb-4" />
               </div>
@@ -2234,6 +2266,40 @@ export function CoachStudioView({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * GOZS-1445: pide la página siguiente del directorio cuando el final de la lista entra en pantalla.
+ * El botón queda como alternativa (teclado, lectores de pantalla o sin IntersectionObserver).
+ */
+function MasAlumnos({ onCargar, cargando }: { onCargar: () => void; cargando: boolean }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) onCargar();
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, [onCargar]);
+  return (
+    <div ref={ref} className="flex justify-center px-4 py-3" data-testid="directorio-mas-alumnos">
+      <StudioButton
+        variant="ghost"
+        size="sm"
+        onClick={onCargar}
+        disabled={cargando}
+        aria-busy={cargando}
+        data-testid="btn-cargar-mas-alumnos"
+      >
+        {cargando ? "Cargando alumnos…" : "Ver más alumnos"}
+      </StudioButton>
     </div>
   );
 }

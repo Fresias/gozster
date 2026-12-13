@@ -1184,6 +1184,9 @@ isOneToOne: false
 "completar_onboarding_alumno":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"contar_alumnos":
+{ Args: { "p_filtro"?: Json }; Returns: Json
+                           },
 "contar_mensajes_no_leidos":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -1543,6 +1546,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"vista_alumnos":
+{ Args: { "p_cursor"?: Json,"p_filtro"?: Json,"p_limite"?: number }; Returns: Json
+                           }
 "vista_auditoria":
 { Args: { "p_accion"?: string,"p_cursor"?: Json,"p_entidad"?: string,"p_limite"?: number }; Returns: Json
                            }

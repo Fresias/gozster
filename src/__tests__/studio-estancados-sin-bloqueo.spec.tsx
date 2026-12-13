@@ -72,6 +72,14 @@ const red = vi.hoisted(() => {
     if (nombre === "obtener_dataset_studio") {
       return Promise.resolve({ data: { rol: "ENTRENADOR", alumnos: estado.alumnos }, error: null });
     }
+    // GOZS-1445: el directorio pide su página y sus contadores a la base.
+    if (nombre === "vista_alumnos") {
+      return Promise.resolve({ data: { filas: estado.alumnos, siguiente: null }, error: null });
+    }
+    if (nombre === "contar_alumnos") {
+      const n = estado.alumnos.length;
+      return Promise.resolve({ data: { todos: n, al_dia: 0, pendiente: 0, nuevos: 0, activos: n, baja: 0 }, error: null });
+    }
     return Promise.resolve({ data: [], error: null });
   };
   const cliente = {

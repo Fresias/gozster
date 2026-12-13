@@ -796,6 +796,132 @@ http
         return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
       }
 
+      // GOZS-1445 (T-21a): el directorio de Alumnos pide páginas (`vista_alumnos`) y contadores
+      // (`contar_alumnos`) a la base. Mismo alcance que el dataset y los mismos predicados que
+      // 20261218160000_vista_alumnos_keyset.sql: búsqueda, pestaña, cuota, actividad y sin entrenar.
+      if (rpcName === "vista_alumnos" || rpcName === "contar_alumnos") {
+        if (fallosTabla.perfiles) return send(fallosTabla.perfiles, { code: "PGRST000", message: "Fallo forzado en perfiles" });
+        const filtro = body?.p_filtro && typeof body.p_filtro === "object" ? body.p_filtro : {};
+        if (filtro.pestana && !["activos", "baja"].includes(filtro.pestana)) return send(400, { code: "22023", message: "filtro inválido: pestana" });
+        if (filtro.cuota && !["al_dia", "pendiente", "nuevos"].includes(filtro.cuota)) return send(400, { code: "22023", message: "filtro inválido: cuota" });
+        if (filtro.actividad && !["FUNCIONAL", "BOXEO", "RUTINAS"].includes(filtro.actividad)) return send(400, { code: "22023", message: "filtro inválido: actividad" });
+
+        const uid = activeUser.id;
+        const perfilYo = buildActivePerfilRow(activeUser);
+        const rol = perfilYo.rol ?? null;
+        const financiero = rol === "ADMIN" || (rol !== "ALUMNO" && perfilYo.acceso_financiero === true);
+        const alumnos = getAllPerfiles(activeUser)
+          .filter((p) =>
+            rol === "ALUMNO"
+              ? p.id === uid
+              : rol === "ENTRENADOR"
+                ? p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid
+                : p.rol === "ALUMNO" || p.profesor_asignado_id != null,
+          );
+        const ids = new Set(alumnos.map((a) => a.id));
+        const deAlumnos = (t) => (Array.isArray(fixtures[t]) ? fixtures[t] : []).filter((r) => ids.has(r.alumno_id));
+        const planes = deAlumnos("planes_entrenamiento")
+          .filter((p) => p.estado === "ACTIVO")
+          .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+        const actividadesExplicitas = deAlumnos("alumno_actividades");
+        const contrataciones = deAlumnos("contrataciones");
+        const cobros = financiero ? deAlumnos("cobros") : [];
+        const estados = new Map(((financiero ? deriveEstadoAlumno() : null) ?? []).map((e) => [e.alumno_id, e]));
+        const hoy = getHoyArgentinaIso();
+        const ahora = Date.now();
+
+        const cuotaDe = (a) => {
+          const propios = cobros.filter((c) => c.alumno_id === a.id);
+          if (propios.some((c) => c.estado === "VENCIDO" || (c.estado !== "PAGADO" && String(c.fecha_vencimiento ?? "").slice(0, 10) < hoy && c.fecha_vencimiento))) return "VENCIDA";
+          if (propios.some((c) => c.estado === "PENDIENTE")) return "PENDIENTE";
+          const e = estados.get(a.id);
+          if (e?.al_dia === true) return "AL_DIA";
+          if (["PENDIENTE", "VENCIDA", "EN_PAUSA"].includes(e?.estado)) return e.estado;
+          return "SIN_PLAN";
+        };
+        const actividadesDe = (a) => {
+          const directas = actividadesExplicitas.filter((x) => x.alumno_id === a.id).map((x) => x.actividad);
+          if (directas.length > 0) return new Set(directas);
+          const set = new Set();
+          for (const c of contrataciones.filter((x) => x.alumno_id === a.id)) {
+            if (c.actividad === "FUNCIONAL" || c.actividad === "BOXEO") set.add(c.actividad);
+            const plan = String(c.plan_membresia_id ?? "").toLowerCase();
+            if (plan.includes("libre") || (c.plan_membresia_id && !c.actividad && c.tipo_servicio === "PRESENCIAL")) {
+              set.add("FUNCIONAL");
+              set.add("BOXEO");
+            }
+            if (c.tipo_servicio === "ASESORIA_ONLINE") set.add("RUTINAS");
+          }
+          if (planes.some((p) => p.alumno_id === a.id)) set.add("RUTINAS");
+          return set;
+        };
+        const deBaja = (a) => (a.estado_cuenta ? a.estado_cuenta === "BAJA_ADMINISTRATIVA" : a.estado_membresia === "BAJA");
+        const nuevo = (a) => Boolean(a.created_at) && ahora - Date.parse(a.created_at) <= 90 * 86_400_000;
+        const q = String(filtro.q ?? "").trim().toLowerCase();
+        const base = alumnos.filter((a) => {
+          const plan = planes.find((p) => p.alumno_id === a.id);
+          const matchQ =
+            !q ||
+            String(a.nombre_completo ?? "").toLowerCase().includes(q) ||
+            String(a.email ?? "").toLowerCase().includes(q) ||
+            String(plan?.nombre ?? "").toLowerCase().includes(q);
+          const matchSin =
+            !filtro.sin_entrenar ||
+            (a.rol === "ALUMNO" && (a.estado_membresia ?? "ACTIVA") === "ACTIVA" &&
+              (!a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000));
+          return matchQ && matchSin && (!filtro.actividad || actividadesDe(a).has(filtro.actividad));
+        });
+        const enCuota = (a) =>
+          !filtro.cuota ||
+          (filtro.cuota === "nuevos" && nuevo(a)) ||
+          (filtro.cuota === "al_dia" && financiero && cuotaDe(a) === "AL_DIA") ||
+          (filtro.cuota === "pendiente" && financiero && ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a)));
+        const enPestana = (a) => !filtro.pestana || (filtro.pestana === "baja") === deBaja(a);
+
+        if (rpcName === "contar_alumnos") {
+          const conPestana = base.filter(enPestana);
+          return send(200, {
+            todos: conPestana.length,
+            al_dia: financiero ? conPestana.filter((a) => cuotaDe(a) === "AL_DIA").length : 0,
+            pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
+            nuevos: conPestana.filter(nuevo).length,
+            activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
+            baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
+          });
+        }
+
+        const baja = filtro.pestana === "baja";
+        const claveBaja = (a) => a.fecha_baja ?? "";
+        const comparar = baja
+          ? (a, b) => claveBaja(b).localeCompare(claveBaja(a)) || String(b.id).localeCompare(String(a.id))
+          : (a, b) => String(a.nombre_completo ?? "").localeCompare(String(b.nombre_completo ?? "")) || String(a.id).localeCompare(String(b.id));
+        const cursor = body?.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        if (cursor && (cursor.orden ?? "nombre") !== (baja ? "baja" : "nombre")) {
+          return send(400, { code: "22023", message: "vista_alumnos: cursor inválido (es de otro orden)" });
+        }
+        const despues = (a) => {
+          if (!cursor) return true;
+          const ref = baja
+            ? { fecha_baja: cursor.fecha_baja === "-infinity" ? null : cursor.fecha_baja, id: cursor.id, nombre_completo: "" }
+            : { nombre_completo: cursor.nombre, id: cursor.id, fecha_baja: null };
+          return comparar(ref, a) < 0;
+        };
+        const limite = Math.min(Math.max(Number(body?.p_limite) || 50, 1), 100);
+        const candidatas = base.filter((a) => enCuota(a) && enPestana(a) && despues(a)).sort(comparar);
+        const filas = candidatas.slice(0, limite).map((a) => {
+          const plan = planes.find((p) => p.alumno_id === a.id);
+          return { ...a, plan_activo: plan ? { id: plan.id, nombre: plan.nombre } : null };
+        });
+        const ultima = filas[filas.length - 1];
+        const siguiente =
+          candidatas.length > limite && ultima
+            ? baja
+              ? { orden: "baja", fecha_baja: ultima.fecha_baja ?? "-infinity", id: ultima.id }
+              : { orden: "nombre", nombre: ultima.nombre_completo, id: ultima.id }
+            : null;
+        return send(200, { filas, siguiente });
+      }
+
       // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
       // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
       // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
