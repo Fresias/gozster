@@ -241,9 +241,9 @@ describe("GOZS-904 · Ranking Funcional y Progreso del alumno", () => {
     expect(queryByTestId("progreso-ranking-error")).toBeNull();
   });
 
-  it("GIVEN fallo SSR de clases/reservas THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
-    // GOZS-1408: el SSR del ranking lee clases y reservas del rango (las marcas las pide el navegador).
-    mocks.serverClient = crearCliente({ reservas: { data: null, error: { message: "vista caída" } } });
+  it("GIVEN fallo SSR de vista_ranking THEN la página pasa initialSyncError y RankingFuncional muestra Reintentar desde el primer render", async () => {
+    // GOZS-1448: el SSR del ranking lee las clases del rango y `vista_ranking` de la clase a la vista.
+    mocks.serverClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "vista caída" } }) });
     const el = (await resolverPaginaServidor(StudioRankingFuncionalPage({}))) as React.ReactElement<{ initialSyncError?: string | null }>;
     expect(el.props.initialSyncError).toBe("No se pudo actualizar el ranking: vista caída.");
 

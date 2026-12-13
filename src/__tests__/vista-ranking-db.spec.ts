@@ -10,7 +10,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // Antes: todas las reservas de cinco semanas de clases en el servidor y `v_prs` de todos los alumnos
 // en todos los ejercicios en el navegador (clases × alumnos y alumnos × ejercicios).
 
-const MIGRACION = "20261217160000_vista_ranking.sql";
+const MIGRACION = "20261218120000_vista_ranking.sql";
 const FUNCION = "public.vista_ranking(uuid, uuid, jsonb, integer)";
 
 const ENT = "00000000-0000-0000-0000-0000001448e1";
@@ -253,27 +253,54 @@ describe("GOZS-1448 · vista_ranking (una lectura por clase o ejercicio, keyset,
   });
 
   it("EXPLAIN sobre el seed de volumen: la página usa el índice (ejercicio, peso, alumno) y no hay seq scan sobre el resumen", async () => {
-    // Los 120 alumnos × 60 ejercicios más en el resumen.
+    // Volumen: 2.000 alumnos más del entrenador con marca en 3 ejercicios, y los 120 en 60 ejercicios más.
+    const volAlumno = (col: string) => `('00000000-0000-4000-b000-' || lpad(to_hex(${col}), 12, '0'))::uuid`;
+    const volEjercicio = (col: string) => `('14480000-0000-4000-a000-' || lpad(to_hex(${col}), 12, '0'))::uuid`;
     await db.exec(`
-      INSERT INTO public.ejercicios (id, nombre)
-      SELECT ('14480000-0000-4000-a000-' || lpad(to_hex(g), 12, '0'))::uuid, 'Vol ' || g FROM generate_series(1, 60) g;
+      INSERT INTO auth.users (id, email) SELECT ${volAlumno("g")}, 'v' || g || '@t1448' FROM generate_series(1, 2000) g;
+      INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id)
+      SELECT ${volAlumno("g")}, 'v' || g || '@t1448', 'Vol ' || g, 'ALUMNO', 'ACTIVA', '${ENT}' FROM generate_series(1, 2000) g
+      ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id;
+      INSERT INTO public.ejercicios (id, nombre) SELECT ${volEjercicio("g")}, 'Vol ' || g FROM generate_series(1, 60) g;
       INSERT INTO private.marcas_alumno_ejercicio (alumno_id, ejercicio_id, mejor_peso, mejor_reps, mejor_fecha, mejor_serie_id)
-      SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(x'1448000000'::bigint + a), 12, '0'))::uuid,
-             ('14480000-0000-4000-a000-' || lpad(to_hex(e), 12, '0'))::uuid, (a * 7 + e) % 150, 1, now(), gen_random_uuid()
+      SELECT ${volAlumno("a")}, ${volEjercicio("e")}, (a * 7 + e) % 150, 1, now(), gen_random_uuid()
+      FROM generate_series(1, 2000) a, generate_series(1, 3) e;
+      INSERT INTO private.marcas_alumno_ejercicio (alumno_id, ejercicio_id, mejor_peso, mejor_reps, mejor_fecha, mejor_serie_id)
+      SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(x'1448000000'::bigint + a), 12, '0'))::uuid, ${volEjercicio("e")},
+             (a * 7 + e) % 150, 1, now(), gen_random_uuid()
       FROM generate_series(0, ${N - 1}) a, generate_series(1, 60) e;
       ANALYZE private.marcas_alumno_ejercicio;
     `);
-    // El cuerpo de la página de vista_ranking, con los mismos parámetros que arma la función.
-    const plan = await como<{ "QUERY PLAN": string }>(
-      ENT,
-      `EXPLAIN SELECT m.alumno_id FROM private.marcas_alumno_ejercicio m
-       WHERE m.ejercicio_id = $1::uuid AND m.mejor_serie_id IS NOT NULL
-         AND (m.mejor_peso, m.alumno_id) < ($2::numeric, $3::uuid)
-       ORDER BY m.mejor_peso DESC, m.alumno_id DESC LIMIT 51`,
-      ["14480000-0000-4000-a000-000000000007", "100", "ffffffff-ffff-ffff-ffff-ffffffffffff"],
-    );
+    // La consulta de la página tal como está en el cuerpo de vista_ranking (pg_proc.prosrc, entre las
+    // marcas `página:inicio` y `página:fin`), con sus variables como parámetros: EXPLAIN de la función
+    // no muestra el plan interno. Página con cursor del ranking general de un ejercicio de volumen.
+    const prosrc = (await db.query<{ prosrc: string }>(`SELECT prosrc FROM pg_proc WHERE oid = '${FUNCION}'::regprocedure`))
+      .rows[0]!.prosrc;
+    const pagina = prosrc
+      .slice(prosrc.indexOf("-- página:inicio"), prosrc.indexOf("-- página:fin"))
+      .replace(/\bv_ejercicio\b/g, "$1")
+      .replace(/\bv_yo\b/g, "$2")
+      .replace(/\bv_general\b/g, "$3")
+      .replace(/\bv_inscriptos\b/g, "$4")
+      .replace(/\bv_c_peso\b/g, "$5")
+      .replace(/\bv_c_alumno\b/g, "$6")
+      .replace(/\bv_limite\b/g, "$7");
+    expect(pagina).toContain("FROM private.marcas_alumno_ejercicio m");
+    const plan = await db.transaction(async (tx: Transaction) => {
+      await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: ENT, role: "authenticated" })]);
+      await tx.query(`SET LOCAL ROLE authenticated`);
+      await tx.exec(`PREPARE vista_ranking_pagina(uuid, uuid, boolean, uuid[], numeric, uuid, integer) AS ${pagina}`);
+      const r = await tx.query<{ "QUERY PLAN": string }>(
+        `EXPLAIN EXECUTE vista_ranking_pagina('14480000-0000-4000-a000-000000000002', '${ENT}', true, '{}', 100, 'ffffffff-ffff-ffff-ffff-ffffffffffff', 50)`,
+      );
+      await tx.exec(`DEALLOCATE vista_ranking_pagina`);
+      return r;
+    });
     const texto = plan.rows.map((r) => r["QUERY PLAN"]).join("\n");
     expect(texto).toMatch(/Index (Only )?Scan (Backward )?using idx_marcas_alumno_ejercicio_ranking on marcas_alumno_ejercicio/);
     expect(texto).not.toMatch(/Seq Scan on marcas_alumno_ejercicio/);
+    // El índice entrega la página ya ordenada: sin Sort, el Limit corta en p_limite + 1 filas.
+    expect(texto).toMatch(/Index Cond: \(ejercicio_id = /);
+    expect(texto).not.toMatch(/Sort Key/);
   });
 });

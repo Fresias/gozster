@@ -43,6 +43,13 @@ vi.mock("@/lib/supabase/client", () => {
     supabase: {
       auth: { getUser: async () => ({ data: { user: { id: "11111111-1111-4111-8111-111111111111" } } }) },
       rpc: async (fn: string, args: Record<string, unknown>) => {
+        // GOZS-1448: el ranking lee por `vista_ranking` (antes `v_prs` y `reservas`).
+        if (fn === "vista_ranking") {
+          rankingLecturas++;
+          if (rankingFalla === "throw") throw new Error("timeout de red");
+          if (rankingFalla === "error") return { data: null, error: { message: "boom" } };
+          return { data: { modo: "general", ejercicio_id: null, reservas: [], filas: [], cursor: null }, error: null };
+        }
         llamadas.push({ tipo: "rpc", destino: fn, args });
         return respuesta();
       },
@@ -331,7 +338,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
     expect(resolverEstadoSincronizacionRanking(base)).toEqual({ tipo: "al-dia", ultimaSincronizacionAt: base.ultimaSincronizacionAt });
   });
 
-  describe("cargarPrsClase()", () => {
+  describe("cargarVistaRanking()", () => {
     beforeEach(() => {
       useRankingStore.setState({ prs: [], ultimaSincronizacionAt: null, syncError: null, cargando: false });
     });
@@ -340,7 +347,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
       const previo = { id: "pr-1", clase_id: CLASE } as never;
       useRankingStore.setState({ prs: [previo], ultimaSincronizacionAt: "2026-11-25T09:00:00.000Z" });
       useOfflineQueueStore.setState({ isOnline: false });
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(rankingLecturas).toBe(0);
       expect(useRankingStore.getState().prs).toEqual([previo]);
       expect(useRankingStore.getState().ultimaSincronizacionAt).toBe("2026-11-25T09:00:00.000Z");
@@ -348,7 +355,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
 
     it("respuesta OK sella ultimaSincronizacionAt y limpia syncError", async () => {
       useRankingStore.setState({ syncError: "viejo" });
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(rankingLecturas).toBeGreaterThan(0);
       expect(useRankingStore.getState().syncError).toBeNull();
       expect(useRankingStore.getState().ultimaSincronizacionAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -356,7 +363,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
 
     it("error del servidor deja syncError descriptivo en español (no se traga el fallo)", async () => {
       rankingFalla = "error";
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(useRankingStore.getState().syncError).toContain(RANKING_SYNC_ERROR_MSG);
       expect(useRankingStore.getState().syncError).toContain("boom");
       expect(useRankingStore.getState().cargando).toBe(false);
@@ -365,7 +372,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
 
     it("excepción de red deja syncError descriptivo", async () => {
       rankingFalla = "throw";
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(useRankingStore.getState().syncError).toContain("timeout de red");
     });
 
