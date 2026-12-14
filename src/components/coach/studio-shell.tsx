@@ -75,6 +75,7 @@ import {
   CornerDownLeft,
   FileText,
   History,
+  BookOpen,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
@@ -185,6 +186,7 @@ export function StudioShell({
   const isDashboardActive = pathname === "/studio/dashboard";
   const isStudioActive = pathname === "/studio";
   const isRutinasActive = pathname === "/studio/rutinas";
+  const isEjerciciosActive = pathname === "/studio/ejercicios";
   // GOZS-1502: «Alumnos» es la Gestión de alumnos (listado con filtros), no el directorio de Inicio.
   const isAlumnosActive = pathname === "/studio/alumnos";
   const isAgendaActive = pathname === "/studio/agenda";
@@ -457,6 +459,7 @@ export function StudioShell({
     if (isStudioActive) return "Inicio";
     if (isAlumnosActive) return "Alumnos";
     if (isRutinasActive) return "Rutinas";
+    if (isEjerciciosActive) return "Ejercicios";
     if (isAgendaActive) return "Agenda";
     if (isRankingActive) return "Ranking";
     if (isCobrosActive) return "Cobros";
@@ -468,6 +471,7 @@ export function StudioShell({
     isStudioActive,
     isAlumnosActive,
     isRutinasActive,
+    isEjerciciosActive,
     isAgendaActive,
     isRankingActive,
     isCobrosActive,
@@ -613,6 +617,15 @@ export function StudioShell({
           onSelect: irDesdeRiel("/studio/rutinas"),
           onIntencion: adelantar("/studio/rutinas"),
           "data-testid": "sidebar-routine-builder-btn",
+        },
+        {
+          id: "ejercicios",
+          etiqueta: "Ejercicios",
+          icono: <BookOpen aria-hidden="true" />,
+          activo: isEjerciciosActive,
+          onSelect: irDesdeRiel("/studio/ejercicios"),
+          onIntencion: adelantar("/studio/ejercicios"),
+          "data-testid": "sidebar-ejercicios-link",
         },
       ],
     },
@@ -888,6 +901,28 @@ export function StudioShell({
               {conTooltip && (
                 <TooltipContent side="right" align="center">
                   Rutinas
+                </TooltipContent>
+              )}
+            </Tooltip>
+
+            {/* 1.4 Ejercicios (GOZS-1501) */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Link
+                  href="/studio/ejercicios"
+                  prefetch={false}
+                  data-testid="sidebar-ejercicios-link"
+                  aria-label="Ejercicios"
+                  aria-current={isEjerciciosActive ? "page" : undefined}
+                  className={navClase}
+                >
+                  <StudioNavLinkIcon icon={BookOpen} className="s-ic s-ic-20" />
+                  {!isSidebarCollapsed && <span className="hidden lg:inline">Ejercicios</span>}
+                </Link>
+              </TooltipTrigger>
+              {conTooltip && (
+                <TooltipContent side="right" align="center">
+                  Ejercicios
                 </TooltipContent>
               )}
             </Tooltip>

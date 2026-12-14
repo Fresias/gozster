@@ -36,7 +36,6 @@ import {
 } from "./routine-builder-modal";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import {
-  BLOQUES_CATALOGO_V12,
   EQUIPAMIENTO_TAGS_V12,
   esEjercicioArchivado,
   esEjercicioPropio,
@@ -49,6 +48,13 @@ import {
   TEXTO_EJERCICIO_PROPIO,
   TEXTO_RUTINA_CON_ARCHIVADOS,
 } from "@/lib/catalogo-ejercicios-v12";
+import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
+import {
+  coincideFiltrosPrincipales,
+  facetasDesdeCatalogo,
+  FILTROS_PRINCIPALES_VACIOS,
+  type FiltrosPrincipales,
+} from "@/lib/filtros-ejercicios";
 import { QuickSwapModal } from "../quick-swap-modal";
 import {
   AlertCircle,
@@ -265,7 +271,9 @@ export function RoutineBuilderWeeklyBoard({
   const catalogSearchRef = React.useRef<HTMLInputElement>(null);
   const [catalogHover, setCatalogHover] = React.useState<Ejercicio | null>(null);
   const [selectedCategory, setSelectedCategory] = React.useState<string>("Todos");
-  const [boardBloque, setBoardBloque] = React.useState("");
+  // GOZS-1501: mismos filtros principales que la pestaña Ejercicios (patrón → sub-patrón, enfoque).
+  const [boardPrincipales, setBoardPrincipales] = React.useState<FiltrosPrincipales>(FILTROS_PRINCIPALES_VACIOS);
+  const boardBloque = boardPrincipales.bloque === null ? "" : String(boardPrincipales.bloque);
   const [boardFamilia, setBoardFamilia] = React.useState("");
   const [boardEquipamiento, setBoardEquipamiento] = React.useState("");
   const [boardNivel, setBoardNivel] = React.useState("");
@@ -562,6 +570,8 @@ export function RoutineBuilderWeeklyBoard({
     [catalogoEjercicios, boardBloque],
   );
 
+  const boardFacetas = React.useMemo(() => facetasDesdeCatalogo(catalogoEjercicios), [catalogoEjercicios]);
+
   // Filtrado de biblioteca de ejercicios (v1.2, excluye archivados)
   const catalogoFiltrado = React.useMemo(() => {
     const filtrados = filtrarCatalogoEjercicios(catalogoEjercicios, {
@@ -575,13 +585,14 @@ export function RoutineBuilderWeeklyBoard({
       soloUnilateral: boardSoloUnilateral,
       soloAltoRendimiento: boardSoloAltoRendimiento,
       incluirArchivados: false,
-    });
+    }).filter((ej) => coincideFiltrosPrincipales(ej, boardPrincipales));
     return ordenarPorRelevanciaBusqueda(filtrados, catalogSearch);
   }, [
     catalogoEjercicios,
     catalogSearch,
     selectedCategory,
     boardBloque,
+    boardPrincipales,
     boardFamilia,
     boardEquipamiento,
     boardNivel,
@@ -1265,23 +1276,18 @@ export function RoutineBuilderWeeklyBoard({
         ))}
       </div>
 
+      <FiltrosPrincipalesEjercicios
+        facetas={boardFacetas}
+        valor={boardPrincipales}
+        onChange={(v) => {
+          if (v.bloque !== boardPrincipales.bloque) setBoardFamilia("");
+          setBoardPrincipales(v);
+        }}
+        testIdPrefix="board"
+      />
+
       {/* Filtros v1.2 del panel lateral */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="board-catalog-filtros-v12">
-        <Select
-          size="sm"
-          aria-label="Filtrar por bloque"
-          value={boardBloque}
-          onChange={(e) => {
-            setBoardBloque(e.target.value);
-            setBoardFamilia("");
-          }}
-          placeholder="Bloque (11)"
-          options={BLOQUES_CATALOGO_V12.map((b) => ({
-            value: String(b.num),
-            label: `${b.num}. ${b.nombre}`,
-          }))}
-          data-testid="board-filtro-bloque"
-        />
         <Select
           size="sm"
           aria-label="Filtrar por familia"
