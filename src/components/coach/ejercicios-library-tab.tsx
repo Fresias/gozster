@@ -92,6 +92,10 @@ const MSG_ERROR_GUARDAR =
   "No pudimos guardar el ejercicio. Revisá tu conexión e intentá de nuevo.";
 const MSG_ERROR_ELIMINAR =
   "No pudimos eliminar el ejercicio. Revisá tu conexión e intentá de nuevo o cancelá.";
+// GOZS-1521: la RLS deja editar o borrar solo los ejercicios propios (el catálogo global, solo un
+// admin). PostgREST no da error si la RLS filtra la fila: responde 0 filas, y eso no es un guardado.
+const MSG_SIN_PERMISO_EDITAR = "Solo podés editar los ejercicios que creaste.";
+const MSG_SIN_PERMISO_ELIMINAR = "Solo podés eliminar los ejercicios que creaste.";
 
 /**
  * GOZS-1377 (F3, filas 14 y 15): tipos de transición de vista de la Biblioteca.
@@ -458,7 +462,7 @@ export function EjerciciosLibraryTab({
         try {
           const supabase = createClient();
           if (supabase && typeof supabase.from === "function") {
-            const { error: sbError } = await supabase
+            const { data: filas, error: sbError } = await supabase
               .from("ejercicios")
               .update({
                 nombre: actualizado.nombre,
@@ -470,9 +474,14 @@ export function EjerciciosLibraryTab({
                 usa_barra: usaBarra,
                 updated_at: actualizado.updated_at,
               })
-              .eq("id", editingEjercicio.id);
+              .eq("id", editingEjercicio.id)
+              .select("id");
 
             if (sbError) throw sbError;
+            if (!Array.isArray(filas) || filas.length === 0) {
+              setFormError(MSG_SIN_PERMISO_EDITAR);
+              return;
+            }
           }
         } catch (sbErr) {
           reportarFalloGuardado(sbErr, { operacion: "update", ejercicio_id: editingEjercicio.id });
@@ -535,11 +544,16 @@ export function EjerciciosLibraryTab({
       try {
         const supabase = createClient();
         if (supabase && typeof supabase.from === "function") {
-          const { error: sbError } = await supabase
+          const { data: filas, error: sbError } = await supabase
             .from("ejercicios")
             .delete()
-            .eq("id", deletingEjercicio.id);
+            .eq("id", deletingEjercicio.id)
+            .select("id");
           if (sbError) throw sbError;
+          if (!Array.isArray(filas) || filas.length === 0) {
+            setDeleteError(MSG_SIN_PERMISO_ELIMINAR);
+            return;
+          }
         }
       } catch (sbErr) {
         setDeleteError(MSG_ERROR_ELIMINAR);
