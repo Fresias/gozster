@@ -14,14 +14,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Zap } from "@/components/ui/icons";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Plus, Zap } from "@/components/ui/icons";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
+import { Field } from "@/components/ui/field";
+import { SearchInput } from "@/components/ui/search-input";
+import { Select } from "@/components/ui/select";
 import { StudioButton } from "@/components/coach/glass";
 import {
   PLANTILLAS_GENERICAS,
   type PlantillaGenerica,
 } from "@/services/plantillas-genericas";
 import { obtenerPlantillasGenericasDisponibles } from "@/services/rutinas-service";
+import {
+  filtrarRutinasAsignables,
+  type FiltrosRutinasAsignables,
+  type RutinaAsignable,
+} from "@/lib/rutinas-asignables";
 import { useVolverFoco } from "./use-volver-foco";
 
 export interface AssignRoutinePreviewModalProps {
@@ -35,7 +43,14 @@ export interface AssignRoutinePreviewModalProps {
    * abrirse; `null`: todavía cargando. Solo se ofrecen las plantillas cuyo id está en la lista.
    */
   idsDisponibles?: readonly string[] | null;
+  /** GOZS-1497: plantillas propias y rutinas de otros alumnos (`construirRutinasAsignables`). */
+  rutinas?: readonly RutinaAsignable[];
+  /** GOZS-1497: abre el constructor vacío para este alumno (ofrece «Guardar también como plantilla»). */
+  onCrearNueva?: (alumno: Perfil) => void;
 }
+
+const FILTROS_INICIALES: FiltrosRutinasAsignables = { busqueda: "", origen: "todas", alumnoId: "" };
+const SIN_RUTINAS: readonly RutinaAsignable[] = [];
 
 /**
  * Modal de Previsualización y Confirmación de Rutinas Genéricas (GOZS-245).
@@ -52,14 +67,28 @@ export function AssignRoutinePreviewModal({
   onConfirmAssign,
   plantillas: catalogo = PLANTILLAS_GENERICAS,
   idsDisponibles: idsDisponiblesProp,
+  rutinas = SIN_RUTINAS,
+  onCrearNueva,
 }: AssignRoutinePreviewModalProps) {
   const [idsCargados, setIdsCargados] = React.useState<readonly string[] | null>(null);
   const idsDisponibles = idsDisponiblesProp !== undefined ? idsDisponiblesProp : idsCargados;
   // Solo se ofrece lo que existe en la base: una plantilla sin fila da GZ010 al asignar.
-  const plantillas = React.useMemo(
-    () => (idsDisponibles ? catalogo.filter((p) => idsDisponibles.includes(p.id)) : []),
-    [catalogo, idsDisponibles],
+  const todas = React.useMemo<RutinaAsignable[]>(
+    () => [
+      ...(idsDisponibles ? catalogo.filter((p) => idsDisponibles.includes(p.id)) : []).map(
+        (p): RutinaAsignable => ({ ...p, origen: "generica" }),
+      ),
+      ...rutinas,
+    ],
+    [catalogo, idsDisponibles, rutinas],
   );
+  const [filtros, setFiltros] = React.useState<FiltrosRutinasAsignables>(FILTROS_INICIALES);
+  const plantillas = React.useMemo(() => filtrarRutinasAsignables(todas, filtros), [todas, filtros]);
+  const alumnosConRutinas = React.useMemo(() => {
+    const vistos = new Map<string, string>();
+    for (const r of rutinas) if (r.alumnoId && r.alumnoNombre) vistos.set(r.alumnoId, r.alumnoNombre);
+    return [...vistos].sort((a, b) => a[1].localeCompare(b[1], "es"));
+  }, [rutinas]);
   const cargando = idsDisponibles === null;
   const [selectedPlantillaId, setSelectedPlantillaId] = React.useState<string>(
     plantillas[0]?.id || "",
@@ -82,18 +111,20 @@ export function AssignRoutinePreviewModal({
     };
   }, [isOpen, idsDisponiblesProp]);
 
-  // Sincronizar selección inicial al abrir el modal
+  // Al abrir: sin selección (cae en la primera visible), sin filtros y en el paso 1
   React.useEffect(() => {
     if (isOpen) {
-      setSelectedPlantillaId(plantillas[0]?.id || "");
+      setSelectedPlantillaId("");
+      setFiltros(FILTROS_INICIALES);
       setShowConfirmation(false);
       setIsSubmitting(false);
       setErrorAsignacion(null);
       setVolvio(false);
     }
-  }, [isOpen, plantillas]);
+  }, [isOpen]);
 
-  const plantillaSeleccionada: PlantillaGenerica | undefined =
+  // Si un filtro oculta la elegida, queda elegida la primera visible
+  const plantillaSeleccionada: RutinaAsignable | undefined =
     plantillas.find((p) => p.id === selectedPlantillaId) || plantillas[0];
 
   const abierto = isOpen && alumno !== null;
@@ -149,35 +180,96 @@ export function AssignRoutinePreviewModal({
             Asignar Rutina a {alumnoVisible.nombre_completo}
           </DialogTitle>
           <DialogDescription>
-            Previsualizá y elegí entre las plantillas genéricas antes de confirmar la asignación.
+            Previsualizá y elegí una plantilla o la rutina de otro alumno antes de confirmar la asignación.
           </DialogDescription>
         </DialogHeader>
 
         <DialogBody>
           {!showConfirmation || !plantillaSeleccionada ? (
-            /* PASO 1: SELECCIÓN Y PREVIEW DE RUTINAS GENÉRICAS */
+            /* PASO 1: SELECCIÓN Y PREVIEW (genéricas, mis plantillas y rutinas de alumnos) */
             <div
               className={volvio ? "s-paso-vista space-y-5" : "space-y-5"}
               data-dir={volvio ? "atras" : undefined}
               data-testid="seccion-preview-rutinas"
             >
+              <p className="s-t-sec flex items-start gap-1.5 text-muted-foreground" data-testid="ayuda-plantilla-vs-rutina">
+                <Info className="s-ic s-ic-16 mt-0.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Una <strong className="s-t-strong text-foreground">plantilla</strong> es una rutina base sin alumno,
+                  para reutilizar. Una <strong className="s-t-strong text-foreground">rutina de alumno</strong> es la
+                  que ya tiene asignada un atleta. Elijas la que elijas, {alumnoVisible.nombre_completo} recibe una
+                  copia propia: editarla no cambia el original.
+                </span>
+              </p>
+
+              {todas.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-3" data-testid="filtros-rutinas-asignables">
+                  <Field label="Buscar por nombre">
+                    <SearchInput
+                      value={filtros.busqueda}
+                      onChange={(e) => setFiltros((f) => ({ ...f, busqueda: e.target.value }))}
+                      onClear={() => setFiltros((f) => ({ ...f, busqueda: "" }))}
+                      placeholder="Ej. Fuerza"
+                      data-testid="buscar-rutina-asignable"
+                    />
+                  </Field>
+                  <Field label="Origen">
+                    <Select
+                      value={filtros.origen}
+                      onChange={(e) => {
+                        const origen = e.target.value as FiltrosRutinasAsignables["origen"];
+                        setFiltros((f) => ({ ...f, origen, alumnoId: origen === "alumno" || origen === "todas" ? f.alumnoId : "" }));
+                      }}
+                      data-testid="filtro-origen-rutina"
+                      options={[
+                        { value: "todas", label: "Todas" },
+                        { value: "generica", label: "Genéricas" },
+                        { value: "mia", label: "Mis plantillas" },
+                        { value: "alumno", label: "De alumnos" },
+                      ]}
+                    />
+                  </Field>
+                  {alumnosConRutinas.length > 0 && (
+                    <Field label="Alumno">
+                      <Select
+                        value={filtros.alumnoId}
+                        onChange={(e) => {
+                          const alumnoId = e.target.value;
+                          setFiltros((f) => ({ ...f, alumnoId, origen: alumnoId ? "alumno" : f.origen }));
+                        }}
+                        data-testid="filtro-alumno-rutina"
+                        options={[
+                          { value: "", label: "Todos" },
+                          ...alumnosConRutinas.map(([id, nombre]) => ({ value: id, label: nombre })),
+                        ]}
+                      />
+                    </Field>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2">
                 <p id="assign-routine-plantillas-rotulo" className="s-t-label text-muted-foreground">
-                  Plantillas Genéricas Disponibles ({plantillas.length})
+                  Rutinas para asignar ({plantillas.length})
                 </p>
                 {cargando && (
                   <p className="s-t-sec text-muted-foreground" role="status" data-testid="plantillas-genericas-cargando">
                     Buscando plantillas disponibles…
                   </p>
                 )}
-                {!cargando && plantillas.length === 0 && (
+                {!cargando && todas.length === 0 && (
                   <Alert data-testid="plantillas-genericas-vacio">
                     No hay plantillas genéricas cargadas en esta base. Asigná una rutina desde «Mis Plantillas».
                   </Alert>
                 )}
+                {todas.length > 0 && plantillas.length === 0 && (
+                  <p className="s-t-sec text-muted-foreground" role="status" data-testid="rutinas-asignables-sin-resultados">
+                    Ninguna rutina coincide con la búsqueda o los filtros.
+                  </p>
+                )}
                 <OptionCardGroup aria-labelledby="assign-routine-plantillas-rotulo">
                   {plantillas.map((plantilla) => {
-                    const isSelected = plantilla.id === selectedPlantillaId;
+                    const isSelected = plantilla.id === plantillaSeleccionada?.id;
                     return (
                       <OptionCard
                         key={plantilla.id}
@@ -292,7 +384,7 @@ export function AssignRoutinePreviewModal({
               <div>
                 <h3 className="s-t-bs text-foreground">¿Confirmar asignación de rutina?</h3>
                 <p className="s-t-body mx-auto mt-1 max-w-md text-muted-foreground">
-                  Estás a punto de asignar la rutina genérica a{" "}
+                  Estás a punto de asignar una copia de «{plantillaSeleccionada.nombre}» a{" "}
                   <strong className="s-t-strong text-foreground">{alumnoVisible.nombre_completo}</strong>.
                 </p>
               </div>
@@ -330,6 +422,16 @@ export function AssignRoutinePreviewModal({
               >
                 Cancelar
               </StudioButton>
+              {onCrearNueva && (
+                <StudioButton
+                  variant="outline"
+                  onClick={() => onCrearNueva(alumnoVisible)}
+                  data-testid="btn-crear-rutina-nueva"
+                >
+                  <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                  Crear rutina nueva
+                </StudioButton>
+              )}
               <StudioButton
                 variant="default"
                 disabled={!plantillaSeleccionada}

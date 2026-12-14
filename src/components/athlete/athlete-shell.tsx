@@ -29,6 +29,7 @@ import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
+import { useCuestionarioPendiente } from "@/components/athlete/cuestionario-inicial-gate";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -43,8 +44,11 @@ export function debeOcultarNavegacion(params: {
   ejercicioAbiertoId: string | null;
   cierreAbierto: boolean;
   cuestionarioAbierto: boolean;
+  /** GOZS-1495: cuestionario pedido por el coach y sin enviar (bloquea la app). */
+  cuestionarioPendiente?: boolean;
 }): boolean {
   if (params.consentimientoVigente === false) return true;
+  if (params.cuestionarioPendiente) return true;
   if (!params.onboardingCompletado && params.pathname === "/athlete") return true;
   if (params.cierreAbierto) return true;
   if (params.cuestionarioAbierto || params.pathname.startsWith("/athlete/cuestionario")) {
@@ -398,6 +402,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const ejercicioAbiertoId = useAthleteStore((s) => s.ejercicioAbiertoId);
   const cierreAbierto = useAthleteStore((s) => s.cierreAbierto);
   const cuestionarioAbierto = useAthleteStore((s) => s.cuestionarioAbierto);
+  const cuestionarioPendiente = useCuestionarioPendiente();
   const toastSesion = useAthleteStore((s) => s.toastSesion);
   const { item: toastVisible, saliendo: toastSaliendo } = usePresencia(toastSesion, "--a-mo-sale-corta-dur");
   const setToastSesion = useAthleteStore((s) => s.setToastSesion);
@@ -427,6 +432,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     ejercicioAbiertoId,
     cierreAbierto,
     cuestionarioAbierto,
+    cuestionarioPendiente,
   });
 
   const pendingSeriesCount = React.useMemo(
@@ -538,7 +544,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
           />
         </header>
 
-        <main key={pathname} className="a-route mt-3 space-y-4">
+        <main key={pathname} className="a-route mt-3 space-y-4" inert={cuestionarioPendiente || undefined}>
           {children}
         </main>
       </div>

@@ -14,6 +14,7 @@ import {
 import { isWarmup } from "@/lib/serie-tipo";
 import { esMismoDiaLocal } from "@/lib/athlete-dias";
 import { parseRepRange } from "@/lib/routine-helpers";
+import { formatRangoSegundos, leerRangoSegundos } from "@/lib/rango-segundos";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
@@ -51,19 +52,28 @@ const formatAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 function formatEjercicioMeta(ej: LiveWorkoutExercise): string {
   const totalSeries = ej.series.length;
   const labelSeries = totalSeries === 1 ? "serie" : "series";
+  // GOZS-1499: un rango de descanso (60/90) se muestra; el temporizador arranca en el mínimo
+  const descanso =
+    typeof ej.descanso_max_segundos === "number" && ej.descanso_max_segundos > ej.descanso_segundos
+      ? ` · descanso ${formatRangoSegundos(ej.descanso_segundos, ej.descanso_max_segundos)} s`
+      : "";
   if (ej.tipo_medicion === "TIEMPO") {
+    // "30/45" (GOZS-1499) se muestra tal cual; un valor suelto, como antes
+    const rangoT = leerRangoSegundos(ej.repeticiones_objetivo);
     const t =
-      ej.tiempo_objetivo_segundos ??
-      (parseInt(ej.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30);
-    return `${t} s · ${totalSeries} ${labelSeries}`;
+      Number.isInteger(rangoT.min) && rangoT.max !== null && !Number.isNaN(rangoT.max)
+        ? formatRangoSegundos(rangoT.min!, rangoT.max)
+        : ej.tiempo_objetivo_segundos ??
+          (parseInt(ej.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30);
+    return `${t} s · ${totalSeries} ${labelSeries}${descanso}`;
   }
   // Rango "/" (8/12) se lee como "8 a 12 reps"
   const rango = parseRepRange(ej.repeticiones_objetivo);
   const reps = rango ? `${rango.min} a ${rango.max}` : ej.repeticiones_objetivo;
   if (ej.es_unilateral) {
-    return `${reps} reps por lado · ${totalSeries} ${labelSeries}`;
+    return `${reps} reps por lado · ${totalSeries} ${labelSeries}${descanso}`;
   }
-  return `${reps} reps · ${totalSeries} ${labelSeries}`;
+  return `${reps} reps · ${totalSeries} ${labelSeries}${descanso}`;
 }
 
 function formatSetLogText(ej: LiveWorkoutExercise, s: LiveWorkoutSet): string {

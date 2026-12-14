@@ -187,6 +187,8 @@ export function StudioShell({
   const isStudioActive = pathname === "/studio";
   const isRutinasActive = pathname === "/studio/rutinas";
   const isEjerciciosActive = pathname === "/studio/ejercicios";
+  // GOZS-1502: «Alumnos» es la Gestión de alumnos (listado con filtros), no el directorio de Inicio.
+  const isAlumnosActive = pathname === "/studio/alumnos";
   const isAgendaActive = pathname === "/studio/agenda";
   const isRankingActive = pathname === "/studio/ranking-funcional";
   const isCobrosActive = pathname === "/studio/cobros";
@@ -446,23 +448,6 @@ export function StudioShell({
     }
   };
 
-  /** Alumnos: cierra la ficha si está abierta y lleva al directorio (expandido) de /studio. */
-  const irAAlumnos = (e: Pick<React.MouseEvent, "preventDefault">) => {
-    const conFicha = fichaAbierta();
-    if (conFicha) {
-      e.preventDefault();
-      cerrarFichaEnUrl();
-    }
-    window.dispatchEvent(new CustomEvent("gozster:expand-alumnos-directory"));
-    if (isStudioActive && !conFicha) {
-      const el = document.getElementById("alumnos-directory");
-      if (el) {
-        e.preventDefault();
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
-  };
-
   const handleOpenAltaAlumno = () => {
     store.setInviteModalOpen(true);
     if (pathname !== "/studio") {
@@ -472,6 +457,7 @@ export function StudioShell({
 
   const sectionTitle = React.useMemo(() => {
     if (isStudioActive) return "Inicio";
+    if (isAlumnosActive) return "Alumnos";
     if (isRutinasActive) return "Rutinas";
     if (isEjerciciosActive) return "Ejercicios";
     if (isAgendaActive) return "Agenda";
@@ -483,6 +469,7 @@ export function StudioShell({
     return "Studio";
   }, [
     isStudioActive,
+    isAlumnosActive,
     isRutinasActive,
     isEjerciciosActive,
     isAgendaActive,
@@ -616,10 +603,11 @@ export function StudioShell({
           id: "alumnos",
           etiqueta: "Alumnos",
           icono: <Users aria-hidden="true" />,
-          activo: isStudioActive && Boolean(idAlumnoUrl),
+          activo: isAlumnosActive || (isStudioActive && Boolean(idAlumnoUrl)),
           cuenta: alumnosList.length,
           "aria-label": alumnosList.length > 0 ? `Alumnos, ${alumnosList.length}` : undefined,
-          onSelect: irDesdeRiel("/studio#alumnos-directory", irAAlumnos),
+          onSelect: irDesdeRiel("/studio/alumnos"),
+          onIntencion: adelantar("/studio/alumnos"),
         },
         {
           id: "rutinas",
@@ -871,11 +859,10 @@ export function StudioShell({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
-                  href="/studio#alumnos-directory"
+                  href="/studio/alumnos"
                   prefetch={false}
-                  onClick={irAAlumnos}
                   aria-label="Alumnos"
-                  aria-current={isStudioActive && idAlumnoUrl ? "page" : undefined}
+                  aria-current={isAlumnosActive || (isStudioActive && idAlumnoUrl) ? "page" : undefined}
                   className={navClase}
                 >
                   <StudioNavLinkIcon icon={Users} className="s-ic s-ic-20" />
@@ -1424,10 +1411,9 @@ export function StudioShell({
           <ConFichaUrl enStudio={isStudioActive}>
             {(idAlumnoUrl) => (
           <Link
-            href="/studio#alumnos-directory"
+            href="/studio/alumnos"
             prefetch={false}
-            aria-current={isStudioActive && idAlumnoUrl ? "page" : undefined}
-            onClick={irAAlumnos}
+            aria-current={isAlumnosActive || (isStudioActive && idAlumnoUrl) ? "page" : undefined}
             className="s-abajo__item relative flex h-full flex-col items-center justify-center touch-manipulation"
             aria-label="Alumnos"
           >
