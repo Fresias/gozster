@@ -72,6 +72,8 @@ import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { QuickSwapModal } from "../quick-swap-modal";
+import { SustituirEjercicioModal } from "./sustituir-ejercicio-modal";
+import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
@@ -426,6 +428,8 @@ export function RoutineBuilderModal({
   const [catalogSoloUnilateral, setCatalogSoloUnilateral] = React.useState(false);
   const [catalogSoloAltoRendimiento, setCatalogSoloAltoRendimiento] = React.useState(false);
   const [swapTarget, setSwapTarget] = React.useState<BuilderExercise | null>(null);
+  // GOZS-1500: sustitución general (sin molestia) conservando la prescripción
+  const [sustituirTarget, setSustituirTarget] = React.useState<BuilderExercise | null>(null);
   const [previewEjercicio, setPreviewEjercicio] = React.useState<{
     data: ExercisePreviewData;
     catalogo: Ejercicio | null;
@@ -1047,21 +1051,7 @@ export function RoutineBuilderModal({
   );
 
   const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
-    setDays((prev) =>
-      prev.map((d) => ({
-        ...d,
-        ejercicios: d.ejercicios.map((e) =>
-          e.id === builderExId
-            ? {
-                ...e,
-                ejercicio_id: nuevo.id,
-                nombre: nuevo.nombre,
-                url_video: nuevo.url_video ?? null,
-              }
-            : e,
-        ),
-      })),
-    );
+    setDays((prev) => sustituirEjercicioEnDias(prev, builderExId, nuevo));
   };
 
   // GOZS-1488: la misma tarjeta (y los mismos handlers) en la vista diaria y en el Tablero Semanal
@@ -1167,12 +1157,24 @@ export function RoutineBuilderModal({
               <Button
                 variant="ghost"
                 size="sm"
+                onClick={() => setSustituirTarget(ej)}
+                aria-label={`Sustituir ${ej.nombre}`}
+                data-testid={`builder-sustituir-btn-${ej.id}`}
+              >
+                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                Sustituir
+              </Button>
+            )}
+            {!soloLectura && (
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setSwapTarget(ej)}
                 aria-label={`Sustituir ${ej.nombre} por molestia`}
                 data-testid={`builder-quick-swap-btn-${ej.id}`}
               >
-                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                Sustituir
+                <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
+                Por molestia
               </Button>
             )}
             <Ayuda texto="Indicar si el ejercicio se realiza de forma unilateral (ambos lados se registrarán unificados en la app)">
@@ -2064,6 +2066,18 @@ export function RoutineBuilderModal({
           if (swapTarget) handleReplaceExerciseFromSwap(swapTarget.id, nuevo);
         }}
         onSwapSuccess={() => setSwapTarget(null)}
+      />
+
+      <SustituirEjercicioModal
+        isOpen={sustituirTarget !== null}
+        onClose={() => setSustituirTarget(null)}
+        ejercicioActual={sustituirTarget ? catalogoPorId.get(sustituirTarget.ejercicio_id) ?? null : null}
+        nombreActual={sustituirTarget?.nombre ?? ""}
+        catalogoEjercicios={catalogoEjercicios}
+        onSustituir={(nuevo) => {
+          if (sustituirTarget) handleReplaceExerciseFromSwap(sustituirTarget.id, nuevo);
+          setSustituirTarget(null);
+        }}
       />
     </>
   );
