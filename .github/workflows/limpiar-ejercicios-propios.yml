@@ -1,0 +1,63 @@
+name: Limpiar ejercicios propios (dry-run salvo aplicar)
+
+# GOZS-1522 · Herramienta descartable. Dry-run por defecto (ROLLBACK); `aplicar` solo con el OK
+# escrito de Gabriel en GOZS-1522, y primero en `develop`. El reporte enmascara los emails.
+
+on:
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: "Environment de GitHub (develop primero, después production)"
+        type: choice
+        options: [develop, production]
+        default: develop
+      destino_ref:
+        description: "Ref del proyecto destino; debe coincidir con SUPABASE_DB_URL o no se toca nada"
+        type: string
+        required: true
+      reemplazos:
+        description: "Opcional: <propio_id>=<catalogo_id>,... para ejercicios sin equivalente por nombre"
+        type: string
+        default: ""
+      aplicar:
+        description: "Ejecución real (COMMIT). Sin marcar = dry-run (ROLLBACK)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: limpiar-ejercicios-propios
+  cancel-in-progress: false
+
+jobs:
+  limpiar:
+    name: Limpiar ejercicios propios (dry-run salvo aplicar=true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.event.inputs.entorno }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install PostgreSQL 17 client (psql)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Limpiar ejercicios propios (dry-run salvo aplicar=true)
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DESTINO_REF: ${{ github.event.inputs.destino_ref }}
+          REEMPLAZOS: ${{ github.event.inputs.reemplazos }}
+          APLICAR: ${{ github.event.inputs.aplicar == 'true' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--destino-ref "$DESTINO_REF" --reemplazos "$REEMPLAZOS")
+          if [ "$APLICAR" = "true" ]; then ARGS+=(--aplicar); fi
+          node scripts/limpiar-ejercicios-propios.mjs "${ARGS[@]}"
