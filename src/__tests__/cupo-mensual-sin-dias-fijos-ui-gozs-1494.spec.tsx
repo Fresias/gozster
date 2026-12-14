@@ -30,6 +30,7 @@ import {
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { obtenerCupoClasesAlumno } from "@/services/clases-fijas-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import type { CupoClasesAlumno } from "@/services/clases-fijas-service";
 import type { Perfil } from "@/types/database.types";
@@ -195,7 +196,8 @@ describe("GOZS-1494 · Ficha: clases del ciclo", () => {
   async function panel(filas: CupoClasesAlumno[]) {
     cupoMock.filas = filas;
     const r = render(<CupoClasesPanel alumnoId={ALUMNO_ID} />);
-    await new Promise((res) => setTimeout(res, 0));
+    // Espera la carga que pidió el panel (la respuesta mockeada del servicio).
+    await vi.mocked(obtenerCupoClasesAlumno).mock.results.at(-1)?.value;
     r.rerender(<CupoClasesPanel alumnoId={ALUMNO_ID} />);
     return r;
   }
