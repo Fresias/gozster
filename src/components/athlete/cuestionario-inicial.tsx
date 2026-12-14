@@ -8,6 +8,7 @@ import type { AlumnoCuestionarioInicial } from "@/types/database.types";
 import {
   aRegistroCuestionario,
   DIAS_OPCIONES,
+  EXPERIENCIAS,
   LUGARES,
   MINUTOS_OPCIONES,
   OBJETIVOS,
@@ -153,6 +154,7 @@ export function CuestionarioInicial({
         : "";
     const filas: Array<[string, string | null, string]> = [
       ["Objetivo", res.objetivo, "objetivo"],
+      ["Experiencia entrenando", res.experiencia ?? "Sin dato", "experiencia"],
       ["Disponibilidad", res.disponibilidad, "dias"],
       ["Lesiones o molestias", res.lesiones, "molestias"],
       ["Lugar", res.lugar, "lugar"],
@@ -195,7 +197,7 @@ export function CuestionarioInicial({
           <h1 className="a-t-h" id="cuestionario-inicial-titulo">Cuestionario inicial</h1>
           {obligatorio ? (
             <span className="a-t-sec a-muted" data-testid="cuestionario-obligatorio-badge">
-              Tu coach te pidió completarlo antes de empezar. Son 4 preguntas y se envía una sola vez.
+              Tu coach te pidió completarlo antes de empezar. Son 5 preguntas y se envía una sola vez.
             </span>
           ) : (
             <span className="a-t-sec a-muted" data-testid="cuestionario-opcional-badge">
@@ -223,7 +225,33 @@ export function CuestionarioInicial({
           </>
         )}
 
-        <p className="a-eb a-t-label">2 · Disponibilidad</p>
+        <p className="a-eb a-t-label">2 · Experiencia entrenando</p>
+        <div className="a-qgroup" role="group" aria-label="Experiencia entrenando">
+          {EXPERIENCIAS.map((x) =>
+            opcion(`opt-experiencia-${x.id}`, r.experiencia === x.id, () => cambiar({ experiencia: x.id }), x.label, true),
+          )}
+        </div>
+        {error("experiencia")}
+        <label className="a-consent-check" data-testid="label-entrena-fuerza">
+          <input
+            type="checkbox"
+            checked={r.entrenaFuerza}
+            onChange={(e) => cambiar({ entrenaFuerza: e.target.checked })}
+            data-testid="checkbox-entrena-fuerza"
+          />
+          <span className="a-t-sec">Entreno fuerza actualmente</span>
+        </label>
+        <label className="a-t-label" htmlFor="cuestionario-disciplina">Deporte o disciplina (opcional)</label>
+        <input
+          id="cuestionario-disciplina"
+          className="a-fin a-t-body"
+          value={r.disciplina}
+          onChange={(e) => cambiar({ disciplina: e.target.value })}
+          placeholder="Por ejemplo: fútbol, crossfit, natación."
+          data-testid="input-disciplina"
+        />
+
+        <p className="a-eb a-t-label">3 · Disponibilidad</p>
         <p className="a-t-sec a-muted m-0">Días por semana</p>
         <div className="a-chips" role="group" aria-label="Días por semana">
           {DIAS_OPCIONES.map((n) => opcion(`opt-dias-${n}`, r.dias === n, () => cambiar({ dias: n }), n))}
@@ -235,7 +263,7 @@ export function CuestionarioInicial({
         </div>
         {error("minutos")}
 
-        <p className="a-eb a-t-label">3 · ¿Tenés lesiones o molestias?</p>
+        <p className="a-eb a-t-label">4 · ¿Tenés lesiones o molestias?</p>
         <div className="a-chips" role="group" aria-label="Lesiones o molestias">
           {opcion("opt-lesiones-no", r.tieneLesiones === false, () => cambiar({ tieneLesiones: false }), "No")}
           {opcion("opt-lesiones-si", r.tieneLesiones === true, () => cambiar({ tieneLesiones: true }), "Sí")}
@@ -265,7 +293,7 @@ export function CuestionarioInicial({
           </>
         )}
 
-        <p className="a-eb a-t-label">4 · ¿Dónde entrenás?</p>
+        <p className="a-eb a-t-label">5 · ¿Dónde entrenás?</p>
         <div className="a-chips" role="group" aria-label="Lugar">
           {LUGARES.map((l) => opcion(`opt-lugar-${l.id}`, r.lugar === l.id, () => cambiar({ lugar: l.id }), l.label))}
         </div>
