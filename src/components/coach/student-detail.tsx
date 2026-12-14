@@ -1,5 +1,5 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel, CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
   TrendingUp,
@@ -3169,7 +3169,14 @@ export function StudentDetail({
             suscripcionNode={puedeVerFinanzas ? suscripcionNode : undefined}
             historialPagosNode={puedeVerFinanzas ? historialPagosNode : undefined}
             contratacionNode={puedeVerFinanzas ? contratacionNode : undefined}
-            clasesFijasNode={isLiveStudent ? <ClasesFijasPanel alumnoId={alumno.id} /> : undefined}
+            clasesFijasNode={
+              isLiveStudent ? (
+                <>
+                  <CupoClasesPanel alumnoId={alumno.id} />
+                  <ClasesFijasPanel alumnoId={alumno.id} />
+                </>
+              ) : undefined
+            }
             chatResponsableNode={chatPanelNode}
             entrenadorApoyoNode={entrenadorApoyoNode}
             nivelVistaNode={nivelVistaNode}

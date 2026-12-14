@@ -792,6 +792,13 @@ http
       // GOZS-1442: `sync_alumno` se responde como RPC no desplegada (PGRST202): la Athlete App cae a
       // sus lecturas de siempre, que son las que estos E2E siembran y verifican. El camino nuevo lo
       // cubren `sync-alumno-db.spec.ts` (base migrada) y `athlete-sync-por-version.spec.ts` (cliente).
+      // GOZS-1494: cupo mensual de clases del ciclo (sin días fijos / pase libre), mismo contrato que
+      // `public.cupo_clases_alumno`. Sin fixture, ningún alumno tiene cupo y la ficha no muestra el bloque.
+      if (rpcName === "cupo_clases_alumno") {
+        const filas = Array.isArray(fixtures.cupo_clases_alumno) ? fixtures.cupo_clases_alumno : [];
+        return send(200, filas.filter((f) => !f.alumno_id || f.alumno_id === body?.p_alumno_id));
+      }
+
       if (rpcName === "sync_alumno") {
         return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
       }

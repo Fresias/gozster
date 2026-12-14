@@ -47,13 +47,16 @@ import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
+import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
 export interface ActividadConfiguracion {
   actividad: ActividadTipo;
-  veces_por_semana: number | null; // 1..7 o null si pase_libre
+  veces_por_semana: number | null; // 1..7 o null si pase_libre (o rutinas online: sin cantidad de días)
   pase_libre: boolean;
+  /** GOZS-1494: Funcional/Boxeo sin clases fijas; la frecuencia es un cupo mensual (Nx = N × 4 clases). */
+  sin_dias_fijos?: boolean;
 }
 
 export interface HorarioClaseDisponible {
@@ -226,7 +229,7 @@ export function mensajeWhatsApp(
           : act.actividad === "BOXEO"
           ? "Boxeo"
           : "Rutinas online";
-      const detalle = act.pase_libre ? "Pase libre" : `${act.veces_por_semana}x por semana`;
+      const detalle = detalleFrecuenciaActividad(act);
       lineas.push(`• ${nombreAct}: ${detalle}`);
     });
   }
@@ -319,6 +322,7 @@ export async function persistirDatosPostAlta(
           actividad: a.actividad,
           veces_por_semana: a.veces_por_semana,
           pase_libre: a.pase_libre,
+          sin_dias_fijos: Boolean(a.sin_dias_fijos),
         })) as any,
         { onConflict: "alumno_id,actividad" },
       );
@@ -514,7 +518,7 @@ export function AltaExitosaResumen({
                   ? "Boxeo"
                   : "Rutinas online"}
                 {" · "}
-                {a.pase_libre ? "Pase libre" : `${a.veces_por_semana}x/sem`}
+                {detalleFrecuenciaActividad(a, "x/sem")}
               </Chip>
             ))}
           </div>
@@ -574,6 +578,8 @@ export function AltaExitosaResumen({
     </div>
   );
 }
+
+type ConfigActividadAlta = { habilitada: boolean; veces_por_semana: number; pase_libre: boolean; sin_dias_fijos: boolean };
 
 /** Actividades del alta: datos de presentación; los `data-testid` son los de siempre. */
 const ACTIVIDADES_ALTA = [
@@ -639,11 +645,11 @@ export function InviteStudentModal({
 
   // Estado de actividades y frecuencias (GOZS-224 / GOZS-246)
   const [actividades, setActividades] = React.useState<
-    Record<ActividadTipo, { habilitada: boolean; veces_por_semana: number; pase_libre: boolean }>
+    Record<ActividadTipo, ConfigActividadAlta>
   >({
-    FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false },
-    BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false },
-    RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false },
+    FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+    BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+    RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
   });
 
   // Estado de clases fijas vinculadas (GOZS-225 / GOZS-246)
@@ -712,9 +718,9 @@ export function InviteStudentModal({
     setMedioPagoInicial("TRANSFERENCIA");
     setNotaPagoInicial("");
     setActividades({
-      FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false },
-      BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false },
-      RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false },
+      FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+      BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+      RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
     });
     setClasesFijasSeleccionadas([]);
   }, []);
@@ -759,6 +765,19 @@ export function InviteStudentModal({
     }));
   };
 
+  // GOZS-1494: sin días fijos, la actividad no lleva clases fijas (se quitan las elegidas).
+  const setSinDiasFijos = (act: ActividadTipo, sinDiasFijos: boolean) => {
+    setActividades((prev) => ({
+      ...prev,
+      [act]: { ...prev[act], sin_dias_fijos: sinDiasFijos },
+    }));
+    if (sinDiasFijos) {
+      setClasesFijasSeleccionadas((prevFijas) =>
+        prevFijas.filter((id) => horariosDisponibles.find((item) => item.id === id)?.actividad !== act),
+      );
+    }
+  };
+
   const toggleClaseFija = (horarioId: string) => {
     setClasesFijasSeleccionadas((prev) =>
       prev.includes(horarioId) ? prev.filter((id) => id !== horarioId) : [...prev, horarioId],
@@ -790,7 +809,7 @@ export function InviteStudentModal({
 
   // Filtrar horarios según las actividades presenciales habilitadas
   const horariosFiltrados = horariosDisponibles.filter(
-    (h) => actividades[h.actividad]?.habilitada,
+    (h) => actividades[h.actividad]?.habilitada && !actividades[h.actividad]?.sin_dias_fijos,
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -862,14 +881,20 @@ export function InviteStudentModal({
 
       // Preparar actividades seleccionadas
       const actividadesConfiguradas: ActividadConfiguracion[] = (
-        Object.entries(actividades) as [ActividadTipo, { habilitada: boolean; veces_por_semana: number; pase_libre: boolean }][]
+        Object.entries(actividades) as [ActividadTipo, ConfigActividadAlta][]
       )
         .filter(([_, cfg]) => cfg.habilitada)
-        .map(([act, cfg]) => ({
-          actividad: act,
-          veces_por_semana: cfg.pase_libre ? null : cfg.veces_por_semana,
-          pase_libre: cfg.pase_libre,
-        }));
+        .map(([act, cfg]) =>
+          // Rutinas online: precio fijo mensual, sin cantidad de días (GOZS-1494).
+          act === "RUTINAS"
+            ? { actividad: act, veces_por_semana: null, pase_libre: false, sin_dias_fijos: false }
+            : {
+                actividad: act,
+                veces_por_semana: cfg.pase_libre ? null : cfg.veces_por_semana,
+                pase_libre: cfg.pase_libre,
+                sin_dias_fijos: !cfg.pase_libre && cfg.sin_dias_fijos,
+              },
+        );
 
       // Preparar clases fijas asignadas
       const clasesFijasAsignadas = horariosDisponibles.filter((h) =>
@@ -1254,12 +1279,12 @@ export function InviteStudentModal({
                               }
                               description={
                                 cfg.habilitada
-                                  ? cfg.pase_libre
-                                    ? "Pase libre"
-                                    : `${cfg.veces_por_semana}x/semana`
+                                  ? detalleFrecuenciaActividad({ actividad: def.tipo, ...cfg }, "x/semana")
                                   : undefined
                               }
                             >
+                              {def.tipo === "RUTINAS" ? null : (
+                              <div className="grid gap-2">
                               <div className="flex flex-wrap items-center gap-2">
                                 <ChipButton
                                   pressed={cfg.pase_libre}
@@ -1285,6 +1310,25 @@ export function InviteStudentModal({
                                   </ChipButton>
                                 ))}
                               </div>
+                              {!cfg.pase_libre && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <ChipButton
+                                    pressed={cfg.sin_dias_fijos}
+                                    icon={cfg.sin_dias_fijos ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined}
+                                    onClick={() => setSinDiasFijos(def.tipo, !cfg.sin_dias_fijos)}
+                                    data-testid={`alta-sin-dias-fijos-${def.tipo}`}
+                                  >
+                                    Sin días fijos
+                                  </ChipButton>
+                                  {cfg.sin_dias_fijos && (
+                                    <span className="s-t-sec text-muted-foreground" data-testid={`alta-cupo-mensual-${def.tipo}`}>
+                                      {cupoMensualPorFrecuencia(cfg.veces_por_semana)} clases por mes, se descuentan con cada asistencia
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              </div>
+                              )}
                             </OptionCard>
                           </div>
                         );

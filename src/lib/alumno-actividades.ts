@@ -180,3 +180,24 @@ export function derivarLabelsActividadAlumno(params: {
   if (tienePlan) labels.push({ codigo: "P", titulo: "Plan / Rutina asignada" });
   return labels;
 }
+
+/** GOZS-1494: sin días fijos, la frecuencia semanal es un cupo mensual fijo (2x = 8, 4x = 16). */
+export function cupoMensualPorFrecuencia(vecesPorSemana: number): number {
+  return vecesPorSemana * 4;
+}
+
+/**
+ * Texto de la frecuencia de una actividad del alumno. Rutinas online es precio fijo mensual (sin días);
+ * sin días fijos suma el cupo mensual. `semana` es el sufijo de la frecuencia (`x/semana`, `x/sem`…).
+ */
+export function detalleFrecuenciaActividad(
+  a: { actividad: ActividadAlumno; veces_por_semana: number | null; pase_libre: boolean; sin_dias_fijos?: boolean },
+  semana = "x por semana",
+): string {
+  if (a.actividad === "RUTINAS") return "Precio fijo mensual";
+  if (a.pase_libre || a.veces_por_semana === null) return "Pase libre";
+  const base = `${a.veces_por_semana}${semana}`;
+  return a.sin_dias_fijos
+    ? `${base} · ${cupoMensualPorFrecuencia(a.veces_por_semana)} clases por mes, sin días fijos`
+    : base;
+}
