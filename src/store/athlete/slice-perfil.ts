@@ -3,6 +3,7 @@ import { type MolestiaSesion, nivelMolestia } from "@/lib/athlete/molestias";
 import { normalizarRpeReal } from "@/lib/athlete/registro-series-mapper";
 import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
 import { CONSENT_VERSION, type ConsentimientoDatosPendiente, esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
+import { filaCuestionarioInicial } from "@/lib/cuestionario-inicial";
 import { calculateEpley1RM } from "@/lib/strength-metrics";
 import { supabase } from "@/lib/supabase/client";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
@@ -231,36 +232,28 @@ export const crearSlicePerfil = (set: AthleteSet, get: AthleteGet) =>
           set({ toastSesion: { mensaje: SIN_ALUMNO_ID_MSG, tipo: "neutral" } });
           return { success: false, error: SIN_ALUMNO_ID_MSG };
         }
-        const nowIso = new Date().toISOString();
         const prev = get().cuestionarioInicial;
+        // GOZS-1495: se envía una sola vez y no se edita; un segundo envío local no reescribe nada.
+        if (prev?.completado_at && prev.alumno_id === studentId) {
+          return { success: true };
+        }
+        const nowIso = new Date().toISOString();
         const fullRecord: AlumnoCuestionarioInicial = {
-          id: prev?.id || `cuest-${Date.now()}`,
+          id: `cuest-${Date.now()}`,
           alumno_id: studentId,
-          objetivo_principal:
-            data.objetivo_principal !== undefined
-              ? data.objetivo_principal
-              : (prev?.objetivo_principal ?? null),
-          experiencia_previa:
-            data.experiencia_previa !== undefined
-              ? data.experiencia_previa
-              : (prev?.experiencia_previa ?? null),
-          dias_disponibles_semana:
-            data.dias_disponibles_semana !== undefined
-              ? data.dias_disponibles_semana
-              : (prev?.dias_disponibles_semana ?? null),
-          molestias_o_lesiones_previas:
-            data.molestias_o_lesiones_previas !== undefined
-              ? data.molestias_o_lesiones_previas
-              : (prev?.molestias_o_lesiones_previas ?? null),
-          equipamiento_disponible:
-            data.equipamiento_disponible !== undefined
-              ? data.equipamiento_disponible
-              : (prev?.equipamiento_disponible ?? null),
-          respuestas_extra:
-            data.respuestas_extra !== undefined
-              ? data.respuestas_extra
-              : (prev?.respuestas_extra ?? {}),
-          completado_at: prev?.completado_at || nowIso,
+          objetivo_principal: data.objetivo_principal ?? null,
+          objetivo_detalle: data.objetivo_detalle ?? null,
+          experiencia_previa: data.experiencia_previa ?? null,
+          dias_disponibles_semana: data.dias_disponibles_semana ?? null,
+          minutos_por_sesion: data.minutos_por_sesion ?? null,
+          tiene_lesiones: data.tiene_lesiones ?? null,
+          zonas_lesion: data.zonas_lesion ?? [],
+          molestias_o_lesiones_previas: data.molestias_o_lesiones_previas ?? null,
+          equipamiento_disponible: data.equipamiento_disponible ?? null,
+          lugar_entrenamiento: data.lugar_entrenamiento ?? null,
+          lugar_detalle: data.lugar_detalle ?? null,
+          respuestas_extra: data.respuestas_extra ?? {},
+          completado_at: nowIso,
           updated_at: nowIso,
         };
 
@@ -278,20 +271,7 @@ export const crearSlicePerfil = (set: AthleteSet, get: AthleteGet) =>
           if (supabase && useOfflineQueueStore.getState().isOnline) {
             const { error } = await supabase
               .from("alumno_cuestionario_inicial")
-              .upsert(
-                {
-                  alumno_id: studentId,
-                  objetivo_principal: fullRecord.objetivo_principal,
-                  experiencia_previa: fullRecord.experiencia_previa,
-                  dias_disponibles_semana: fullRecord.dias_disponibles_semana,
-                  molestias_o_lesiones_previas: fullRecord.molestias_o_lesiones_previas,
-                  equipamiento_disponible: fullRecord.equipamiento_disponible,
-                  respuestas_extra: fullRecord.respuestas_extra,
-                  completado_at: fullRecord.completado_at,
-                  updated_at: fullRecord.updated_at,
-                },
-                { onConflict: "alumno_id" }
-              );
+              .upsert(filaCuestionarioInicial(fullRecord), { onConflict: "alumno_id", ignoreDuplicates: true });
             if (error) {
               console.warn("Aviso guardando cuestionario inicial en Supabase:", error.message);
             } else {

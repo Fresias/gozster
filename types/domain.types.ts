@@ -119,6 +119,8 @@ type RefinedTables = Omit<
       sexo?: "M" | "F" | null;
       nombre_preferido?: string | null;
       onboarding_completado?: boolean;
+      /** GOZS-1495: el coach pidió el cuestionario inicial en el alta (bloquea la app hasta enviarlo). */
+      cuestionario_requerido?: boolean;
       profesor_apoyo_id?: string | null;
       apoyo_acceso_financiero?: boolean;
       /** GOZS-1412: permiso financiero del perfil del entrenador (solo lo cambia un ADMIN). */
