@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { RutinasLibrary } from "@/components/coach/rutinas-library";
 import {
   clasificarRutinas,
-  determinarPestanaPorDefecto,
   filtrarRutinas,
   filtrarRutinasPorTag,
 } from "@/lib/rutinas-biblioteca";
@@ -62,29 +61,29 @@ const datasetVacio: LiveSupabaseDataset = {
 };
 
 describe("GOZS-386: Coach Studio - Biblioteca de Rutinas (/studio/rutinas) Tabs y EmptyState", () => {
-  describe("Criterio 1: Apertura inmediata en pestaña 'De alumnos' cuando existen 14 rutinas de alumnos y 0 plantillas maestras", () => {
-    it("determinarPestanaPorDefecto resuelve 'alumnos' si plantillas=0 y deAlumnos>0", () => {
+  // GOZS-1492 reemplaza la apertura en 'De alumnos': Plantillas abre siempre y el EmptyState lleva a 'De alumnos'.
+  describe("Criterio 1 (GOZS-1492): con 14 rutinas de alumnos y 0 plantillas abre en Plantillas y llega a 'De alumnos' en un toque", () => {
+    it("GIVEN 14 rutinas de alumnos y 0 plantillas maestras, WHEN el entrenador ingresa a /studio/rutinas, THEN abre en 'Mis Plantillas' y 'Ver rutinas de alumnos' muestra las 14", () => {
       const { plantillas, deAlumnos } = clasificarRutinas(datasetCon14AlumnosY0Plantillas.planes);
       expect(plantillas).toHaveLength(0);
       expect(deAlumnos).toHaveLength(14);
-      expect(determinarPestanaPorDefecto(datasetCon14AlumnosY0Plantillas.planes)).toBe("alumnos");
-    });
 
-    it("GIVEN una base con 14 rutinas de alumnos y 0 plantillas maestras, WHEN el entrenador ingresa a /studio/rutinas, THEN la vista abre inmediatamente en la pestaña 'De alumnos'", () => {
-      const { container, getByTestId, queryByTestId } = render(
+      const { container, getByTestId, getAllByTestId } = render(
         <RutinasLibrary initialDataset={datasetCon14AlumnosY0Plantillas} />
       );
 
       assertNoDemoLiteralsInLiveMode(container);
 
+      expect(getByTestId("tab-plantillas-maestras").getAttribute("aria-selected")).toBe("true");
+      expect(getByTestId("empty-state-plantillas")).toBeTruthy();
+
+      fireEvent.click(getByTestId("btn-ver-rutinas-alumnos"));
       const tabAlumnos = getByTestId("tab-de-alumnos");
       expect(tabAlumnos.getAttribute("aria-selected")).toBe("true");
-
+      expect(container.textContent).toMatch(/De alumnos\s*14/);
+      expect(getAllByTestId("rutina-item")).toHaveLength(14);
       expect(container.textContent).toContain("Alumno Prueba 1");
       expect(container.textContent).toContain("Rutina Alumno 1 (Fuerza)");
-      expect(container.textContent).toMatch(/De alumnos\s*14/);
-
-      expect(queryByTestId("empty-state-plantillas")).toBeNull();
     });
   });
 
@@ -143,7 +142,7 @@ describe("GOZS-386: Coach Studio - Biblioteca de Rutinas (/studio/rutinas) Tabs 
 
       // Verificación sobre el DOM montado con render(...) y fireEvent
       const { container, getByTestId, getAllByTestId } = render(
-        <RutinasLibrary initialDataset={datasetCon14AlumnosY0Plantillas} />
+        <RutinasLibrary initialDataset={datasetCon14AlumnosY0Plantillas} defaultSubTab="alumnos" />
       );
       assertNoDemoLiteralsInLiveMode(container);
 

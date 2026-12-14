@@ -97,3 +97,29 @@ export function asignarGrupo<T extends ItemSuperserie & { id: string }>(lista: T
   resto.splice(pos, 0, { ...ex, es_superserie: true, grupo_superserie: grupo });
   return resto;
 }
+
+/** Número visible de cada grupo dentro del día (1, 2, 3… por orden de aparición): cada día reinicia. */
+export function numerosSuperserieDelDia(lista: ItemSuperserie[]): Map<number, number> {
+  const numeros = new Map<number, number>();
+  for (const e of lista) {
+    const g = grupoDe(e);
+    if (g !== null && !numeros.has(g)) numeros.set(g, numeros.size + 1);
+  }
+  return numeros;
+}
+
+/** Regla de dominio: el primer ejercicio de cada superserie (en el orden del día) define las series del grupo. */
+export function igualarSeriesAlPrimero<T extends ItemSuperserie & { series: number | null }>(lista: T[]): T[] {
+  const seriesDe = new Map<number, number | null>();
+  for (const e of lista) {
+    const g = grupoDe(e);
+    if (g !== null && !seriesDe.has(g)) seriesDe.set(g, e.series);
+  }
+  if (seriesDe.size === 0) return lista;
+  return lista.map((e) => {
+    const g = grupoDe(e);
+    if (g === null) return e;
+    const series = seriesDe.get(g)!;
+    return e.series === series ? e : { ...e, series };
+  });
+}

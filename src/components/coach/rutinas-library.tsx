@@ -28,7 +28,6 @@ import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/component
 import { useVolverFoco } from "@/components/coach/use-volver-foco";
 import {
   clasificarRutinas,
-  determinarPestanaPorDefecto,
   entrenadoresCompartidosDePlan,
   entrenadoresElegiblesParaCompartir,
   esPlantillaCompartidaSoloLectura,
@@ -141,9 +140,8 @@ export function RutinasLibrary({
   const nombreAlumno = (id: string | null) =>
     dataset.alumnos.find((a) => a.id === id)?.nombre_completo ?? "Alumno";
 
-  const [subTab, setSubTab] = React.useState<string>(() =>
-    defaultSubTab ?? determinarPestanaPorDefecto(initialDataset.planes),
-  );
+  // GOZS-1492: Plantillas es la primera pestaña y la que abre siempre (reemplaza el criterio de GOZS-386).
+  const [subTab, setSubTab] = React.useState<string>(defaultSubTab ?? "plantillas");
 
   const misPlantillasFiltradas = React.useMemo(
     () => filtrarRutinas(misPlantillas, selectedTag, busqueda),
@@ -504,7 +502,7 @@ export function RutinasLibrary({
       <li
         key={plan.id}
         data-testid="rutina-item"
-        className="s-card s-cambia flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+        className="s-card s-card--reactiva s-cambia flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -1067,8 +1065,8 @@ export function RutinasLibrary({
                     aria-label="Vistas de rutinas"
                     data-testid="rutinas-sub-tabs"
                     options={[
-                      { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
                       { value: "plantillas", label: "Mis Plantillas", badge: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
+                      { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
                       { value: "compartidas", label: "Compartidas conmigo", badge: compartidasFiltradas.length, testId: "tab-compartidas-conmigo" },
                       { value: "borradores", label: "Borradores", badge: borradoresFiltrados.length, testId: "tab-borradores" },
                       { value: "archivadas", label: "Archivadas", badge: archivadasFiltradas.length, testId: "tab-archivadas" },
@@ -1076,18 +1074,18 @@ export function RutinasLibrary({
                   >
                   <TabsList variant="segmented" data-testid="rutinas-sub-tabs">
                     <TabsTrigger
-                      value="alumnos"
-                      data-testid="tab-de-alumnos"
-                      aria-label="De alumnos"
-                              >
-                      De alumnos <span className="s-contador">{vigentesFiltradas.length}</span>
-                    </TabsTrigger>
-                    <TabsTrigger
                       value="plantillas"
                       data-testid="tab-plantillas-maestras"
                       aria-label="Mis plantillas"
                               >
                       Mis Plantillas <span className="s-contador">{misPlantillasFiltradas.length}</span>
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="alumnos"
+                      data-testid="tab-de-alumnos"
+                      aria-label="De alumnos"
+                              >
+                      De alumnos <span className="s-contador">{vigentesFiltradas.length}</span>
                     </TabsTrigger>
                     <TabsTrigger
                       value="compartidas"
