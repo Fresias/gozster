@@ -13,19 +13,17 @@ export const TEXTO_EJERCICIO_PROPIO =
 export const TEXTO_RUTINA_CON_ARCHIVADOS =
   "Esta rutina usa ejercicios archivados";
 
-/** 11 bloques oficiales de la Enciclopedia GOZS v1.2. */
+/** 9 bloques oficiales definidos por el entrenador (GOZS-1520). */
 export const BLOQUES_CATALOGO_V12 = [
   { num: 1, nombre: "Bisagra de cadera" },
-  { num: 2, nombre: "Rodilla dominante" },
-  { num: 3, nombre: "Empuje (horizontal y vertical)" },
-  { num: 4, nombre: "Tracción (vertical y horizontal)" },
-  { num: 5, nombre: "Core y zona media" },
-  { num: 6, nombre: "Bíceps, tríceps y hombros" },
-  { num: 7, nombre: "Accesorios de tren inferior" },
-  { num: 8, nombre: "Potencia, balísticos y pliometría" },
-  { num: 9, nombre: "Acarreos y locomoción" },
-  { num: 10, nombre: "Movilidad, prehab y flexibilidad" },
-  { num: 11, nombre: "Acondicionamiento y cardio" },
+  { num: 2, nombre: "Dominante rodilla" },
+  { num: 3, nombre: "Empuje" },
+  { num: 4, nombre: "Tracción" },
+  { num: 5, nombre: "Core / Zona media" },
+  { num: 6, nombre: "Accesorios tren inferior" },
+  { num: 7, nombre: "Potencia (balísticos y plio)" },
+  { num: 8, nombre: "Movilidad-flexi-prehab" },
+  { num: 9, nombre: "Acondicionamiento-cardio" },
 ] as const;
 
 /** 12 tags oficiales de equipamiento (v1.2). */
@@ -497,7 +495,7 @@ export interface ResultadoSustitutosMolestia {
 
 /**
  * Resuelve los sustitutos oficiales para un ejercicio y una molestia a partir de las
- * 58 reglas de `sustitutos_por_molestia` y los 11 `avisos_por_bloque`.
+ * 56 reglas de `sustitutos_por_molestia` y los 9 `avisos_por_bloque` (GOZS-1520).
  */
 export function obtenerSustitutosPorMolestia(params: {
   ejercicioActual?: Pick<

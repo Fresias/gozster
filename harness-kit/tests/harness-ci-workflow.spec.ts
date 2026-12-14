@@ -291,5 +291,19 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(pasos.indexOf("::add-mask::")).toBeLessThan(pasos.indexOf("actions/checkout"));
       expect(content).toMatch(/if: always\(\)[\s\S]*rm -rf "\$RUNNER_TEMP\/restore"/);
     });
+
+    it("GIVEN limpiar-ejercicios-propios.yml (GOZS-1522) THEN solo se dispara a mano, develop y dry-run por defecto, destino_ref obligatorio y --aplicar solo con aplicar=true", () => {
+      const content = readFileSync(path.join(repoRoot, ".github", "workflows", "limpiar-ejercicios-propios.yml"), "utf8");
+      const onSection = content.slice(content.indexOf("on:"), content.indexOf("concurrency:"));
+      expect(onSection).toMatch(/^\s*workflow_dispatch:/m);
+      expect(onSection).not.toMatch(/^\s*(push|pull_request|pull_request_target|schedule):/m);
+      expect(onSection).toMatch(/entorno:[\s\S]*?options: \[develop, production\][\s\S]*?default: develop/);
+      expect(onSection).toMatch(/destino_ref:[\s\S]*?required: true/);
+      expect(onSection).toMatch(/aplicar:[\s\S]*?default: false/);
+      expect(content).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      expect(content).toMatch(/environment: \$\{\{ github\.event\.inputs\.entorno \}\}/);
+      expect(content).toMatch(/if \[ "\$APLICAR" = "true" \]; then ARGS\+=\(--aplicar\); fi/);
+      expect(content.match(/--aplicar/g)).toHaveLength(1);
+    });
   });
 });

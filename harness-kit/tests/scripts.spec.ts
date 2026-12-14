@@ -167,6 +167,97 @@ describe("H-04: harness-gate.sh — Append-Only en migraciones", () => {
     const res = runBash(gateScript, [], dir);
     expect(res.code).toBe(0);
   });
+
+  it("GOZS-1533: GIVEN una migración solo en develop (no en origin/main) WHEN una rama la renombra con git mv y corre --base origin/develop THEN pasa exit 0 (staged y commiteado)", () => {
+    const { dir, migrationsDir } = createTempGitRepo();
+    const git = (cmd: string[]) =>
+      execFileSync("git", cmd, { cwd: dir, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+
+    // Crear rama develop por delante de origin/main con dos migraciones con versión duplicada
+    git(["checkout", "-b", "develop", "main"]);
+    writeFileSync(path.join(migrationsDir, "20260201120000_uno.sql"), "-- uno\n");
+    writeFileSync(path.join(migrationsDir, "20260201120000_dos.sql"), "-- dos\n");
+    git(["add", "."]);
+    git(["commit", "-m", "add duplicate version migrations on develop"]);
+    git(["update-ref", "refs/remotes/origin/develop", "HEAD"]);
+
+    // Rama de fix desde develop que renombra una de las dos migraciones no promovidas a main
+    git(["checkout", "-b", "fix/dup-migration", "develop"]);
+    git(["mv", "supabase/migrations/20260201120000_dos.sql", "supabase/migrations/20260201120100_dos.sql"]);
+
+    // Antes de commitear (staged)
+    const stagedRes = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(stagedRes.code).toBe(0);
+
+    // Después de commitear
+    git(["commit", "-m", "rename dev-only migration"]);
+    const committedRes = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(committedRes.code).toBe(0);
+  });
+
+  it("GOZS-1533 (trampa): GIVEN una migración que ya existe en origin/main WHEN una rama desde develop la renombra, modifica o borra (incluso --cached) con --base origin/develop THEN bloquea exit 1", () => {
+    const { dir, migrationsDir } = createTempGitRepo();
+    const git = (cmd: string[]) =>
+      execFileSync("git", cmd, { cwd: dir, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+
+    git(["checkout", "-b", "develop", "main"]);
+    writeFileSync(path.join(migrationsDir, "20260201120000_uno.sql"), "-- uno\n");
+    git(["add", "."]);
+    git(["commit", "-m", "add dev migration"]);
+    git(["update-ref", "refs/remotes/origin/develop", "HEAD"]);
+
+    // Caso 1: git mv commiteado de una migración de origin/main
+    git(["checkout", "-b", "fix/touch-prod-rename", "develop"]);
+    git(["mv", "supabase/migrations/20260101000000_initial.sql", "supabase/migrations/20260101000100_initial.sql"]);
+    git(["commit", "-m", "rename prod migration"]);
+    const renameRes = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(renameRes.code).toBe(1);
+    expect(renameRes.stderr || renameRes.stdout).toContain("Migrations are strictly append-only");
+    expect(renameRes.stderr || renameRes.stdout).toContain("20260101000000_initial.sql");
+
+    // Caso 2: modificación sin commitear de una migración de origin/main
+    git(["checkout", "-b", "fix/touch-prod-edit", "develop"]);
+    writeFileSync(path.join(migrationsDir, "20260101000000_initial.sql"), "-- tampered!\n");
+    const editRes = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(editRes.code).toBe(1);
+    expect(editRes.stderr || editRes.stdout).toContain("20260101000000_initial.sql");
+
+    // Caso 3: borrado solo en índice (git rm --cached) dejando el archivo en disco
+    git(["checkout", "--", "supabase/migrations/20260101000000_initial.sql"]);
+    git(["rm", "--cached", "supabase/migrations/20260101000000_initial.sql"]);
+    const cachedRes = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(cachedRes.code).toBe(1);
+    expect(cachedRes.stderr || cachedRes.stdout).toContain("20260101000000_initial.sql");
+  });
+
+  it("GOZS-1533: GIVEN un hotfix en origin/main posterior al merge-base con develop WHEN corre --base origin/develop THEN no produce falso positivo", () => {
+    const { dir, migrationsDir } = createTempGitRepo();
+    const git = (cmd: string[]) =>
+      execFileSync("git", cmd, { cwd: dir, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+
+    // develop sale de main antes del hotfix
+    git(["checkout", "-b", "develop", "main"]);
+    writeFileSync(path.join(migrationsDir, "20260201120000_dev.sql"), "-- dev\n");
+    git(["add", "."]);
+    git(["commit", "-m", "dev migration"]);
+    git(["update-ref", "refs/remotes/origin/develop", "HEAD"]);
+
+    // origin/main avanza con un hotfix que todavía no bajó a develop
+    git(["checkout", "main"]);
+    writeFileSync(path.join(migrationsDir, "20260205000000_prod_hotfix.sql"), "-- hotfix\n");
+    git(["add", "."]);
+    git(["commit", "-m", "prod hotfix migration"]);
+    git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+    // Rama nueva desde develop agregando una migración
+    git(["checkout", "-b", "feat/after-hotfix", "develop"]);
+    writeFileSync(path.join(migrationsDir, "20260206000000_feat.sql"), "-- feat\n");
+    git(["add", "."]);
+    git(["commit", "-m", "feat migration"]);
+
+    const res = runBash(gateScript, ["--base", "origin/develop"], dir);
+    expect(res.code).toBe(0);
+  });
 });
 
 describe("H-04: harness-gate.sh — Sello .harness/complete.json e invalidación", () => {
