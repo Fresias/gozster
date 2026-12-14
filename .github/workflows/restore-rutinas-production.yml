@@ -1,0 +1,110 @@
+name: Restore rutinas desde respaldo (production)
+
+# GOZS-1482 · Herramienta descartable: recupera las rutinas del prod viejo desde el respaldo cifrado
+# en R2 al prod actual, mapeando usuarios por email. Dry-run por defecto (la transacción termina en
+# ROLLBACK); la ejecución real (`aplicar`) solo con el OK escrito de Gabriel en GOZS-1482.
+# El reporte enmascara los emails: los logs de Actions de este repo son públicos.
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: "Objeto en R2 (bajo backups/)"
+        type: string
+        default: "gozster-prod-2026-12-13T19-35-23Z.sql.gz.enc"
+      destino_ref:
+        description: "Ref del proyecto destino; debe coincidir con SUPABASE_DB_URL o no se toca nada"
+        type: string
+        required: true
+      entrenadores:
+        description: "Emails de los entrenadores a restaurar, separados por coma (obligatorio; GOZS-1482: solo Gonzalo)"
+        type: string
+        required: true
+      aplicar:
+        description: "Ejecución real (COMMIT). Sin marcar = dry-run (ROLLBACK)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: restore-rutinas-production
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    name: Restaurar rutinas (dry-run salvo aplicar=true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+
+    steps:
+      # El repo es público: los emails de `entrenadores` se enmascaran antes de que cualquier
+      # paso los imprima (el encabezado `env:` de cada paso muestra sus valores). Se leen del
+      # payload del evento para que este paso no los imprima.
+      - name: Mask entrenadores
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -r '.inputs.entrenadores // ""' "$GITHUB_EVENT_PATH" | tr ',' '\n' | while IFS= read -r email; do
+            email="$(echo "$email" | tr -d '[:space:]')"
+            [ -n "$email" ] && echo "::add-mask::$email"
+          done
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install PostgreSQL 17 client (psql)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          psql --version
+
+      - name: Download, verify and decrypt backup
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          BACKUP_NAME: ${{ github.event.inputs.backup }}
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$BACKUP_NAME" in
+            gozster-prod-*.sql.gz.enc) ;;
+            *) echo "ERROR: nombre de respaldo inválido" >&2; exit 1 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/restore"
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 cp "s3://${R2_BUCKET_NAME}/backups/${BACKUP_NAME}" "$RUNNER_TEMP/restore/${BACKUP_NAME}" --endpoint-url "$endpoint" --only-show-errors
+          aws s3 cp "s3://${R2_BUCKET_NAME}/backups/${BACKUP_NAME}.sha256" "$RUNNER_TEMP/restore/${BACKUP_NAME}.sha256" --endpoint-url "$endpoint" --only-show-errors
+          (cd "$RUNNER_TEMP/restore" && bash "$GITHUB_WORKSPACE/scripts/backup-restore-verify.sh" verify "./${BACKUP_NAME}" --output "./restored.sql")
+
+      - name: Restore rutinas (dry-run salvo aplicar=true)
+        shell: bash
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          DESTINO_REF: ${{ github.event.inputs.destino_ref }}
+          ENTRENADORES: ${{ github.event.inputs.entrenadores }}
+          APLICAR: ${{ github.event.inputs.aplicar == 'true' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--destino-ref "$DESTINO_REF" --entrenadores "$ENTRENADORES")
+          if [ "$APLICAR" = "true" ]; then ARGS+=(--aplicar); fi
+          node scripts/restaurar-rutinas-respaldo.mjs "$RUNNER_TEMP/restore/restored.sql" "${ARGS[@]}"
+
+      - name: Remove decrypted files
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/restore"
