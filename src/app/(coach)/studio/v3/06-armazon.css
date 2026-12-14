@@ -186,6 +186,9 @@
 @media (min-width: 768px) { .theme-studio[data-v3] .s-cab--movil { display: none; } }
 .theme-studio[data-v3] .s-app[data-plegada="true"] .s-lado__marca { flex-direction: column; height: auto; gap: 8px; }
 .theme-studio[data-v3] .s-cab__titulo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* Con el constructor de rutinas abierto, el encabezado (buscar alumno) se va con el scroll: lo que
+   sigue a la vista es la búsqueda de ejercicios del constructor (GOZS-1489). */
+.theme-studio[data-v3] .s-main:has([data-constructor-rutina]) > .s-cab { position: relative; }
 
 /* `main` del armazón: toma de `s-pagina` el relleno, el ancho y la entrada (M5/M6), pero sigue siendo un
    bloque. Como rejilla, una vista con `mx-auto` mide su contenido mínimo y desborda a `main` (R1). */

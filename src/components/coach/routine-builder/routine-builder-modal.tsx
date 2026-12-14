@@ -1283,7 +1283,13 @@ export function RoutineBuilderModal({
           />
         ) : (
           <>
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            {/* Fija al hacer scroll (md+): el acceso a la búsqueda de ejercicios queda a mano (GOZS-1489) */}
+            <div
+              className={`flex flex-wrap items-end justify-between gap-3 md:sticky md:top-0 md:z-10 md:py-2 ${
+                embedded ? "bg-card" : "bg-background"
+              }`}
+              data-testid="builder-exercise-search-bar"
+            >
               <Field
                 label="Nombre del día:"
                 className="w-full md:max-w-sm md:flex-1"
@@ -2036,7 +2042,7 @@ export function RoutineBuilderModal({
 
   if (embedded) {
     return (
-      <Card className="flex w-full flex-col" data-testid="routine-builder-modal">
+      <Card className="flex w-full flex-col" data-testid="routine-builder-modal" data-constructor-rutina="">
         <div className="border-b border-border p-4 lg:p-5">{cabecera}</div>
         <div className="p-4 lg:p-5">{cuerpo}</div>
         {ventanas}
