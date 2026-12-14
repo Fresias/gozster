@@ -3172,7 +3172,14 @@ export function StudentDetail({
             clasesFijasNode={
               isLiveStudent ? (
                 <>
-                  <CupoClasesPanel alumnoId={alumno.id} />
+                  {/* Se vuelve a pedir el cupo cuando cambian las actividades (p. ej. al editar «Sin días fijos»). */}
+                  <CupoClasesPanel
+                    key={alumnoActividadesStudio
+                      .filter((a) => a.alumno_id === alumno.id)
+                      .map((a) => `${a.actividad}:${a.veces_por_semana}:${a.pase_libre}:${a.sin_dias_fijos}`)
+                      .join("|")}
+                    alumnoId={alumno.id}
+                  />
                   <ClasesFijasPanel alumnoId={alumno.id} />
                 </>
               ) : undefined
