@@ -1111,7 +1111,7 @@ isOneToOne: false
 { Args: { "p_alumno_id": string,"p_nombre"?: string,"p_plan_id": string }; Returns: string
                            },
 "asignar_suscripcion_y_cobro":
-{ Args: { "p_actividad"?: string,"p_alumno_id": string,"p_concepto"?: string,"p_es_adicional"?: boolean,"p_medio_pago"?: string,"p_monto"?: number,"p_nota"?: string,"p_pagado"?: boolean,"p_pase_libre"?: boolean,"p_plan_id"?: string,"p_veces_por_semana"?: number }; Returns: {
+{ Args: { "p_actividad"?: string,"p_alumno_id": string,"p_concepto"?: string,"p_es_adicional"?: boolean,"p_fecha_pago"?: string,"p_medio_pago"?: string,"p_monto"?: number,"p_nota"?: string,"p_pagado"?: boolean,"p_pase_libre"?: boolean,"p_plan_id"?: string,"p_veces_por_semana"?: number }; Returns: {
               "cobro_id": string,"concepto": string,"contratacion_id": string,"estado_cobro": string,"monto": number,"pago_id": string
             }[]
                            },

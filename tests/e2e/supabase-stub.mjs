@@ -1245,7 +1245,11 @@ http
         (Array.isArray(fixtures.cobros) || Array.isArray(fixtures.planes_membresia))
       ) {
         const ahoraIso = new Date().toISOString();
-        const hoy = getHoyArgentinaIso();
+        // GOZS-1493: el ciclo arranca en la fecha de pago (hoy si no viene); futura → 22023.
+        const hoy = body?.p_fecha_pago ?? getHoyArgentinaIso();
+        if (hoy > getHoyArgentinaIso()) {
+          return send(400, { code: "22023", message: "La fecha de pago no puede ser futura" });
+        }
         const alumnoId = body?.p_alumno_id;
         const planId = body?.p_plan_id ?? null;
         const plan = (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).find(
