@@ -467,6 +467,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           nombre: ejMaestro?.nombre || `Ejercicio #${idx + 1}`,
           musculos_principales: ejMaestro?.musculos_principales || [],
           descanso_segundos: er.descanso_segundos || 60,
+          descanso_max_segundos: er.descanso_max_segundos ?? null,
           rpe_objetivo: er.rpe_objetivo || 8,
           rpe_objetivo_prescripto: rpePrescripto,
           repeticiones_objetivo: er.repeticiones || "10-12",

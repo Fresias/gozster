@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { DraftNumberInput } from "@/components/ui/draft-number-input";
+import { RangoSegundosInput } from "@/components/ui/rango-segundos-input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -1135,12 +1136,29 @@ export function RoutineBuilderWeeklyBoard({
                       {(control) => (
                         <NumberField
                           control={
-                            <DraftNumberInput
-                              min="0"
-                              max="900"
-                              step="15"
-                              value={ex.descanso_segundos}
-                              onValue={(n) => handleUpdateDescanso(ex.id, n)}
+                            <RangoSegundosInput
+                              value={{ min: ex.descanso_segundos, max: ex.descanso_max_segundos ?? null }}
+                              onValue={({ min, max }) => {
+                                if (controlledUpdateDescanso || controlledUpdateExercise) {
+                                  handleUpdateDescanso(ex.id, min);
+                                  handleUpdateExercise(ex.id, "descanso_max_segundos", max);
+                                  return;
+                                }
+                                // GOZS-1499: mínimo y tope juntos, para no pisar un rango a medio escribir ("60/")
+                                setInternalDays((prev) =>
+                                  prev.map((d, i) =>
+                                    i === selectedDayIdx
+                                      ? {
+                                          ...d,
+                                          ejercicios: d.ejercicios.map((e) =>
+                                            e.id === ex.id ? { ...e, descanso_segundos: min, descanso_max_segundos: max } : e
+                                          ),
+                                        }
+                                      : d
+                                  )
+                                );
+                              }}
+                              placeholder="90 · 60/90"
                               data-testid={`board-exercise-rest-input-${ex.id}`}
                               {...control}
                             />

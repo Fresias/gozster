@@ -176,6 +176,7 @@ type RefinedTables = Omit<
       tipo_serie?: "NORMAL" | "WARMUP" | "DROPSET";
       tipo_medicion?: "REPS" | "TIEMPO";
       tiempo_objetivo_segundos?: number | null;
+      descanso_max_segundos?: number | null;
       es_unilateral?: boolean;
     }
   >;
