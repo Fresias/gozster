@@ -177,8 +177,9 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     una(vuelta, "new", { nombre: "s-vt-entra-x" });
   });
 
-  test("Inicio (ficha 09): Mes → Semana es `atras` + `segmentado`; la pastilla viaja 350 ms con resorte rápido y las etiquetas se capturan aparte", async ({ page }) => {
-    await abrirEn(page, "/studio");
+  // GOZS-1496: el selector de período se mudó de Inicio a Cobros; el segmentado es el mismo.
+  test("Cobros (ficha 09): Mes → Semana es `atras` + `segmentado`; la pastilla viaja 350 ms con resorte rápido y las etiquetas se capturan aparte", async ({ page }) => {
+    await abrirEn(page, "/studio/cobros");
     const selector = page.getByTestId("selector-periodo");
     await expect(selector).toBeVisible({ timeout: 45_000 });
     await transicionQuieta(page);
@@ -192,6 +193,7 @@ test.describe("GOZS-1376 · pestañas con dirección y control segmentado", () =
     await transicionQuieta(page);
     const ida = await medir(page, () => selector.getByRole("tab", { name: "Trimestre" }).click());
     expect(ida.tipos.sort()).toEqual(["adelante", "segmentado"]);
+    await expect(page.getByTestId("cobros-kpis")).toContainText("en los últimos 3 meses");
   });
 
   test("ficha (ficha 20, trampa): la pestaña ya no vive en Zustand y anima; el panel sale 150 ms y entra 400 ms desde los 100 ms", async ({ page }) => {

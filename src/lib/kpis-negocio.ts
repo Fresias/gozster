@@ -6,6 +6,7 @@ import type {
   PlanMembresia,
 } from "@/types/database.types";
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
+import type { PagoMensualInput } from "@/lib/kpi-anual";
 
 export interface PeriodoKpisNegocio {
   p_desde: string; // "YYYY-MM-DD"
@@ -91,6 +92,40 @@ export function rangoPeriodo(
     desde: `${anioStr}-${mesStr}-01`,
     hasta: `${anioStr}-${mesStr}-${String(ultimoDia).padStart(2, "0")}`,
   };
+}
+
+export type PeriodoCobros = "semana" | "mes" | "trimestre";
+
+/**
+ * GOZS-1496: rango del selector de Cobros. Semana y mes como `rangoPeriodo`; "trimestre" son los
+ * últimos 3 meses (el mes en curso y los dos anteriores, en hora AR), no el trimestre calendario.
+ */
+export function rangoPeriodoCobros(periodo: PeriodoCobros, fecha: Date = new Date()): RangoPeriodoResultado {
+  if (periodo !== "trimestre") return rangoPeriodo(periodo, fecha);
+  const { hasta } = rangoPeriodo("mes", fecha);
+  const [anio, mes] = hasta.split("-").map(Number);
+  const inicio = new Date(Date.UTC(anio!, mes! - 3, 1));
+  return { desde: `${inicio.getUTCFullYear()}-${pad2(inicio.getUTCMonth() + 1)}-01`, hasta };
+}
+
+/**
+ * GOZS-1496: total cobrado y cantidad de pagos confirmados dentro del rango. El día de cada pago es
+ * el civil de Argentina (misma regla que `confirmado_at AT TIME ZONE` de `obtener_kpis_negocio`):
+ * un pago del último día del mes a las 23:30 AR (02:30 UTC del día 1) cuenta en ese mes, no en el siguiente.
+ */
+export function totalCobradoEnRango(
+  pagos: ReadonlyArray<Pick<PagoMensualInput, "monto" | "montoCobrado" | "fechaPago">>,
+  rango: RangoPeriodoResultado,
+): { total: number; cantidad: number } {
+  let total = 0;
+  let cantidad = 0;
+  for (const p of pagos) {
+    const dia = fechaArIso(p.fechaPago);
+    if (dia < rango.desde || dia > rango.hasta) continue;
+    total += Number(p.montoCobrado ?? p.monto ?? 0);
+    cantidad++;
+  }
+  return { total, cantidad };
 }
 
 /**

@@ -277,7 +277,7 @@ describe("GOZS-885 · handlers reales de acciones secundarias en flushQueue()", 
 
 describe("GOZS-885 · guardado online exitoso no deja eventos colgados", () => {
   it("saveCuestionarioInicial online confirmado limpia su evento: el próximo flushQueue() no lo reenvía", async () => {
-    useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, studentId: ALUMNO } }));
+    useAthleteStore.setState((s) => ({ cuestionarioInicial: null, currentSession: { ...s.currentSession, studentId: ALUMNO } }));
     const r = await useAthleteStore.getState().saveCuestionarioInicial({ objetivo_principal: "Movilidad" });
     expect(r.success).toBe(true);
     expect(cola().pendingEvents.some((e) => e.action === "UPSERT_CUESTIONARIO_INICIAL")).toBe(false);
@@ -288,7 +288,7 @@ describe("GOZS-885 · guardado online exitoso no deja eventos colgados", () => {
   });
 
   it("saveCuestionarioInicial sin señal no llama a la red y deja el evento para flushQueue()", async () => {
-    useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, studentId: ALUMNO } }));
+    useAthleteStore.setState((s) => ({ cuestionarioInicial: null, currentSession: { ...s.currentSession, studentId: ALUMNO } }));
     useOfflineQueueStore.setState({ isOnline: false });
     await useAthleteStore.getState().saveCuestionarioInicial({ objetivo_principal: "Movilidad" });
     expect(llamadas).toHaveLength(0);
@@ -296,7 +296,7 @@ describe("GOZS-885 · guardado online exitoso no deja eventos colgados", () => {
   });
 
   it("saveCuestionarioInicial con error online conserva el evento para reintentar", async () => {
-    useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, studentId: ALUMNO } }));
+    useAthleteStore.setState((s) => ({ cuestionarioInicial: null, currentSession: { ...s.currentSession, studentId: ALUMNO } }));
     erroresPendientes = [{ message: "network" }];
     await useAthleteStore.getState().saveCuestionarioInicial({ objetivo_principal: "Movilidad" });
     expect(cola().pendingEvents.filter((e) => e.action === "UPSERT_CUESTIONARIO_INICIAL")).toHaveLength(1);
