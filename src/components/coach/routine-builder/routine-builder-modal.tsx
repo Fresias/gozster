@@ -45,7 +45,13 @@ import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/g
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
-import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/superseries";
+import {
+  asignarGrupo,
+  igualarSeriesAlPrimero,
+  moverEjercicio,
+  normalizarSuperseries,
+  numerosSuperserieDelDia,
+} from "@/lib/superseries";
 import {
   BLOQUES_CATALOGO_V12,
   EQUIPAMIENTO_TAGS_V12,
@@ -536,13 +542,14 @@ export function RoutineBuilderModal({
   const currentDay = days[selectedDayIdx] || days[0];
   const diaId = currentDay?.id ?? "";
 
-  // Toda acción sobre el día actual termina normalizando: ningún grupo queda de 1 ni partido
+  // Toda acción sobre el día actual termina normalizando: ningún grupo queda de 1 ni partido,
+  // y cada superserie toma las series de su primer ejercicio (sumar, unir, mover o quitar)
   const actualizarDiaActual = (fn: (lista: BuilderExercise[]) => BuilderExercise[]) => {
     setDays((prev) =>
       normalizarSuperseries(
         prev.map((d, idx) => (idx === selectedDayIdx ? { ...d, ejercicios: fn(d.ejercicios) } : d)),
         openCircuit
-      )
+      ).map((d, idx) => (idx === selectedDayIdx ? { ...d, ejercicios: igualarSeriesAlPrimero(d.ejercicios) } : d))
     );
   };
 
@@ -1072,6 +1079,8 @@ export function RoutineBuilderModal({
   }
 
   // Studio v3 (L08): las fichas del mismo grupo de superserie comparten un riel de tinta (K46)
+  // Etiqueta visible por día (A1, A2…): cada día reinicia aunque el número interno del grupo sea global
+  const numerosSuperserie = numerosSuperserieDelDia(currentDay?.ejercicios ?? []);
   const bloquesDelDia: Array<{ grupo: number | null; items: Array<{ ej: BuilderExercise; index: number }> }> = [];
   (currentDay?.ejercicios ?? []).forEach((ej, index) => {
     const ultimo = bloquesDelDia[bloquesDelDia.length - 1];
@@ -1332,7 +1341,7 @@ export function RoutineBuilderModal({
                 {bloquesDelDia.map((bloque) => {
                   const tarjetas = bloque.items.map(({ ej, index }) => {
                     const isSuperset = ej.es_superserie;
-                    const groupLabel = isSuperset ? `Superserie A${ej.grupo_superserie || 1}` : null;
+                    const groupLabel = isSuperset ? `Superserie A${numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1}` : null;
                     const esSuperserie = ej.grupo_superserie !== null;
                     const esUltimoDeSuperserie =
                       esSuperserie &&
@@ -1490,7 +1499,7 @@ export function RoutineBuilderModal({
                             <div className="s-bloque s-t-sec flex items-center gap-2 text-muted-foreground">
                               <LinkIcon className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
                               <span>
-                                Bloque de Superserie A{ej.grupo_superserie || 1} • Ejecutar consecutivamente sin descanso previo
+                                Bloque de Superserie A{numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1} • Ejecutar consecutivamente sin descanso previo
                               </span>
                             </div>
                             <div
@@ -1701,7 +1710,7 @@ export function RoutineBuilderModal({
                                 value=""
                                 onChange={(ev) => handleMoveToGroup(ej.id, ev.target.value)}
                                 placeholder="Mover a…"
-                                options={otros.map((g) => ({ value: String(g), label: `Superserie A${g}` }))}
+                                options={otros.map((g) => ({ value: String(g), label: `Superserie A${numerosSuperserie.get(g) ?? g}` }))}
                               />
                             )}
                             <div className="flex flex-wrap gap-2">
