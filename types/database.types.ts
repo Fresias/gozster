@@ -1115,6 +1115,9 @@ isOneToOne: false
               "cobro_id": string,"concepto": string,"contratacion_id": string,"estado_cobro": string,"monto": number,"pago_id": string
             }[]
                            },
+"buscar_ejercicios_biblioteca":
+{ Args: { "p_bloque_num"?: number,"p_busqueda"?: string,"p_enfoques"?: string[],"p_equipamiento"?: string,"p_grupo"?: string,"p_limite"?: number,"p_offset"?: number,"p_patron"?: string }; Returns: Json
+                           },
 "calcular_volumen_semanal":
 { Args: { "p_alumno_id": string,"p_fecha_inicio"?: string }; Returns: number
                            },
@@ -1316,6 +1319,9 @@ isOneToOne: false
       } },
 "marcar_mensajes_leidos":
 { Args: { "p_conversacion_id": string }; Returns: number
+                           },
+"normalizar_busqueda_ejercicio":
+{ Args: { "p_texto": string }; Returns: string
                            },
 "obtener_agenda_rango":
 { Args: { "p_desde": string,"p_hasta": string }; Returns: Json

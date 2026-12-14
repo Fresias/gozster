@@ -53,7 +53,6 @@ import {
   numerosSuperserieDelDia,
 } from "@/lib/superseries";
 import {
-  BLOQUES_CATALOGO_V12,
   EQUIPAMIENTO_TAGS_V12,
   esEjercicioArchivado,
   esEjercicioPropio,
@@ -68,6 +67,13 @@ import {
 } from "@/lib/catalogo-ejercicios-v12";
 import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
+import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
+import {
+  coincideFiltrosPrincipales,
+  facetasDesdeCatalogo,
+  FILTROS_PRINCIPALES_VACIOS,
+  type FiltrosPrincipales,
+} from "@/lib/filtros-ejercicios";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { QuickSwapModal } from "../quick-swap-modal";
@@ -415,7 +421,9 @@ export function RoutineBuilderModal({
   const [openCircuit, setOpenCircuit] = React.useState<number | null>(null);
   const [showCatalogModal, setShowCatalogModal] = React.useState(false);
   const [catalogSearch, setCatalogSearch] = React.useState("");
-  const [catalogBloque, setCatalogBloque] = React.useState("");
+  // GOZS-1501: mismos filtros principales que la pestaña Ejercicios (patrón → sub-patrón, enfoque).
+  const [catalogPrincipales, setCatalogPrincipales] = React.useState<FiltrosPrincipales>(FILTROS_PRINCIPALES_VACIOS);
+  const catalogBloque = catalogPrincipales.bloque === null ? "" : String(catalogPrincipales.bloque);
   const [catalogFamilia, setCatalogFamilia] = React.useState("");
   const [catalogEquipamiento, setCatalogEquipamiento] = React.useState("");
   const [catalogGrupoMacro, setCatalogGrupoMacro] = React.useState("");
@@ -973,6 +981,8 @@ export function RoutineBuilderModal({
     [catalogoEjercicios, catalogBloque],
   );
 
+  const catalogFacetas = React.useMemo(() => facetasDesdeCatalogo(catalogoEjercicios), [catalogoEjercicios]);
+
   const filteredCatalog = React.useMemo(
     () =>
       ordenarPorRelevanciaBusqueda(filtrarCatalogoEjercicios(catalogoEjercicios, {
@@ -986,11 +996,12 @@ export function RoutineBuilderModal({
         soloUnilateral: catalogSoloUnilateral,
         soloAltoRendimiento: catalogSoloAltoRendimiento,
         incluirArchivados: false,
-      }), catalogSearch),
+      }).filter((ej) => coincideFiltrosPrincipales(ej, catalogPrincipales)), catalogSearch),
     [
       catalogoEjercicios,
       catalogSearch,
       catalogBloque,
+      catalogPrincipales,
       catalogFamilia,
       catalogEquipamiento,
       catalogGrupoMacro,
@@ -1892,22 +1903,16 @@ export function RoutineBuilderModal({
               onClear={() => setCatalogSearch("")}
               data-testid="catalog-search-input"
             />
+            <FiltrosPrincipalesEjercicios
+              facetas={catalogFacetas}
+              valor={catalogPrincipales}
+              onChange={(v) => {
+                if (v.bloque !== catalogPrincipales.bloque) setCatalogFamilia("");
+                setCatalogPrincipales(v);
+              }}
+              testIdPrefix="catalog"
+            />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="catalog-filtros-v12">
-              <Select
-                size="sm"
-                aria-label="Filtrar catálogo por bloque"
-                value={catalogBloque}
-                onChange={(e) => {
-                  setCatalogBloque(e.target.value);
-                  setCatalogFamilia("");
-                }}
-                placeholder="Todos los bloques (11)"
-                options={BLOQUES_CATALOGO_V12.map((b) => ({
-                  value: String(b.num),
-                  label: `${b.num}. ${b.nombre}`,
-                }))}
-                data-testid="catalog-filtro-bloque"
-              />
               <Select
                 size="sm"
                 aria-label="Filtrar catálogo por familia"
