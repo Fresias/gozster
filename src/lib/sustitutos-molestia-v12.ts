@@ -1,5 +1,7 @@
-// Generado desde supabase/seed_data/Enciclopedia_Ejercicios_GOZS_BASE_MAESTRA_v1.2_saneada_v2.json (GOZS-1391).
-// 58 reglas activas de sustitutos_por_molestia (alineadas a cuidar_molestia) + 11 avisos_por_bloque.
+// Generado para GOZS-1520 (taxonomía de 9 bloques) a partir de las reglas v1.2 de
+// supabase/seed_data/Enciclopedia_Ejercicios_GOZS_BASE_MAESTRA_v1.2_saneada_v2.json: cada opción queda
+// en el bloque nuevo de su ejercicio. Debe coincidir con 20261224120000_recategorizar_bloques_gozs_1520.sql.
+// 56 reglas de sustitutos_por_molestia + 9 avisos_por_bloque.
 
 export interface ReglaSustitutoMolestia {
   bloque_num: number;
@@ -77,7 +79,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 2,
-    "bloque": "Rodilla dominante",
+    "bloque": "Dominante rodilla",
     "zona_molestia": "Rodilla",
     "opciones_codigos": [
       "RD140",
@@ -89,7 +91,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 2,
-    "bloque": "Rodilla dominante",
+    "bloque": "Dominante rodilla",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "RD41",
@@ -101,7 +103,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 2,
-    "bloque": "Rodilla dominante",
+    "bloque": "Dominante rodilla",
     "zona_molestia": "Cadera",
     "opciones_codigos": [
       "RD51",
@@ -113,7 +115,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 2,
-    "bloque": "Rodilla dominante",
+    "bloque": "Dominante rodilla",
     "zona_molestia": "Tobillo",
     "opciones_codigos": [
       "RD04",
@@ -125,7 +127,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 3,
-    "bloque": "Empuje (horizontal y vertical)",
+    "bloque": "Empuje",
     "zona_molestia": "Hombro",
     "opciones_codigos": [
       "EH42",
@@ -137,7 +139,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 3,
-    "bloque": "Empuje (horizontal y vertical)",
+    "bloque": "Empuje",
     "zona_molestia": "Codo",
     "opciones_codigos": [
       "EH57",
@@ -149,7 +151,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 3,
-    "bloque": "Empuje (horizontal y vertical)",
+    "bloque": "Empuje",
     "zona_molestia": "Muñeca",
     "opciones_codigos": [
       "EH24",
@@ -161,7 +163,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 3,
-    "bloque": "Empuje (horizontal y vertical)",
+    "bloque": "Empuje",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "EH57",
@@ -172,8 +174,16 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
+    "bloque_num": 3,
+    "bloque": "Empuje",
+    "zona_molestia": "Cuello",
+    "opciones_codigos": [
+      "TR02"
+    ]
+  },
+  {
     "bloque_num": 4,
-    "bloque": "Tracción (vertical y horizontal)",
+    "bloque": "Tracción",
     "zona_molestia": "Hombro",
     "opciones_codigos": [
       "TV18",
@@ -185,7 +195,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 4,
-    "bloque": "Tracción (vertical y horizontal)",
+    "bloque": "Tracción",
     "zona_molestia": "Codo",
     "opciones_codigos": [
       "TV51",
@@ -197,7 +207,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 4,
-    "bloque": "Tracción (vertical y horizontal)",
+    "bloque": "Tracción",
     "zona_molestia": "Muñeca",
     "opciones_codigos": [
       "TV09",
@@ -209,7 +219,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 4,
-    "bloque": "Tracción (vertical y horizontal)",
+    "bloque": "Tracción",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "TH13",
@@ -221,7 +231,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 4,
-    "bloque": "Tracción (vertical y horizontal)",
+    "bloque": "Tracción",
     "zona_molestia": "Agarre",
     "opciones_codigos": [
       "TV18",
@@ -232,8 +242,18 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
+    "bloque_num": 4,
+    "bloque": "Tracción",
+    "zona_molestia": "Cuello",
+    "opciones_codigos": [
+      "BI14",
+      "HO15",
+      "HO17"
+    ]
+  },
+  {
     "bloque_num": 5,
-    "bloque": "Core y zona media",
+    "bloque": "Core / Zona media",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "CR01",
@@ -245,7 +265,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 5,
-    "bloque": "Core y zona media",
+    "bloque": "Core / Zona media",
     "zona_molestia": "Hombro",
     "opciones_codigos": [
       "CR03",
@@ -257,7 +277,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 5,
-    "bloque": "Core y zona media",
+    "bloque": "Core / Zona media",
     "zona_molestia": "Muñeca",
     "opciones_codigos": [
       "CR10",
@@ -269,7 +289,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 5,
-    "bloque": "Core y zona media",
+    "bloque": "Core / Zona media",
     "zona_molestia": "Cuello",
     "opciones_codigos": [
       "CR10",
@@ -281,7 +301,7 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
   },
   {
     "bloque_num": 5,
-    "bloque": "Core y zona media",
+    "bloque": "Core / Zona media",
     "zona_molestia": "Cadera / flexores",
     "opciones_codigos": [
       "CR01",
@@ -292,104 +312,68 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 6,
-    "bloque": "Bíceps, tríceps y hombros",
-    "zona_molestia": "Hombro",
+    "bloque_num": 5,
+    "bloque": "Core / Zona media",
+    "zona_molestia": "Rodilla",
     "opciones_codigos": [
-      "BI14",
-      "BI21",
-      "TR02",
-      "TR14",
-      "HO25"
+      "AC01",
+      "AC13",
+      "AC27"
+    ]
+  },
+  {
+    "bloque_num": 5,
+    "bloque": "Core / Zona media",
+    "zona_molestia": "Agarre",
+    "opciones_codigos": [
+      "AC09",
+      "AC19"
+    ]
+  },
+  {
+    "bloque_num": 5,
+    "bloque": "Core / Zona media",
+    "zona_molestia": "Tobillo",
+    "opciones_codigos": [
+      "AC12",
+      "AC14",
+      "AC33",
+      "AC50"
     ]
   },
   {
     "bloque_num": 6,
-    "bloque": "Bíceps, tríceps y hombros",
-    "zona_molestia": "Codo",
-    "opciones_codigos": [
-      "BI23",
-      "BI26",
-      "TR05",
-      "TR26",
-      "HO06"
-    ]
-  },
-  {
-    "bloque_num": 6,
-    "bloque": "Bíceps, tríceps y hombros",
-    "zona_molestia": "Muñeca",
-    "opciones_codigos": [
-      "BI21",
-      "BI23",
-      "TR02",
-      "TR05",
-      "HO06"
-    ]
-  },
-  {
-    "bloque_num": 6,
-    "bloque": "Bíceps, tríceps y hombros",
-    "zona_molestia": "Espalda baja",
-    "opciones_codigos": [
-      "BI14",
-      "BI05",
-      "TR14",
-      "HO03",
-      "HO15"
-    ]
-  },
-  {
-    "bloque_num": 6,
-    "bloque": "Bíceps, tríceps y hombros",
-    "zona_molestia": "Cuello",
-    "opciones_codigos": [
-      "BI14",
-      "TR02",
-      "HO15",
-      "HO17",
-      "HO25"
-    ]
-  },
-  {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque": "Accesorios tren inferior",
     "zona_molestia": "Tendón de Aquiles",
     "opciones_codigos": [
       "AI10",
       "AI09",
       "AI11",
-      "AI17",
-      "AI24"
+      "AI17"
     ]
   },
   {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque_num": 6,
+    "bloque": "Accesorios tren inferior",
     "zona_molestia": "Tobillo",
     "opciones_codigos": [
-      "AI17",
-      "AI22",
-      "AI23",
-      "AI24",
-      "AI27"
+      "AI17"
     ]
   },
   {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque_num": 6,
+    "bloque": "Accesorios tren inferior",
     "zona_molestia": "Ingle / aductor",
     "opciones_codigos": [
       "AI29",
       "AI30",
       "AI35",
-      "AI42",
       "AI48"
     ]
   },
   {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque_num": 6,
+    "bloque": "Accesorios tren inferior",
     "zona_molestia": "Rodilla",
     "opciones_codigos": [
       "AI06",
@@ -400,20 +384,18 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque_num": 6,
+    "bloque": "Accesorios tren inferior",
     "zona_molestia": "Cadera",
     "opciones_codigos": [
       "AI29",
-      "AI42",
-      "AI47",
       "AI57",
       "AI64"
     ]
   },
   {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque_num": 6,
+    "bloque": "Accesorios tren inferior",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "AI06",
@@ -424,8 +406,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "zona_molestia": "Rodilla",
     "opciones_codigos": [
       "PO02",
@@ -436,8 +418,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "zona_molestia": "Tendón de Aquiles",
     "opciones_codigos": [
       "PO02",
@@ -448,8 +430,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "PO21",
@@ -460,8 +442,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "zona_molestia": "Hombro",
     "opciones_codigos": [
       "PO02",
@@ -472,8 +454,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "zona_molestia": "Isquiosurales",
     "opciones_codigos": [
       "PO21",
@@ -484,8 +466,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "zona_molestia": "Tobillo",
     "opciones_codigos": [
       "PO02",
@@ -496,80 +478,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "zona_molestia": "Espalda baja",
-    "opciones_codigos": [
-      "AC39",
-      "AC35",
-      "AC41",
-      "AC14",
-      "AC46"
-    ]
-  },
-  {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "zona_molestia": "Hombro",
-    "opciones_codigos": [
-      "AC01",
-      "AC03",
-      "AC13",
-      "AC39",
-      "AC41"
-    ]
-  },
-  {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "zona_molestia": "Muñeca",
-    "opciones_codigos": [
-      "AC09",
-      "AC10",
-      "AC19",
-      "AC39",
-      "AC41"
-    ]
-  },
-  {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "zona_molestia": "Rodilla",
-    "opciones_codigos": [
-      "AC39",
-      "AC01",
-      "AC13",
-      "AC27",
-      "AC44"
-    ]
-  },
-  {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "zona_molestia": "Agarre",
-    "opciones_codigos": [
-      "AC09",
-      "AC19",
-      "AC35",
-      "AC39",
-      "AC41"
-    ]
-  },
-  {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "zona_molestia": "Tobillo",
-    "opciones_codigos": [
-      "AC12",
-      "AC14",
-      "AC33",
-      "AC44",
-      "AC50"
-    ]
-  },
-  {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "MO14",
@@ -580,8 +490,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "zona_molestia": "Hombro",
     "opciones_codigos": [
       "MO15",
@@ -592,8 +502,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "zona_molestia": "Rodilla",
     "opciones_codigos": [
       "MO36",
@@ -604,8 +514,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "zona_molestia": "Cadera",
     "opciones_codigos": [
       "MO14",
@@ -616,8 +526,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "zona_molestia": "Cuello",
     "opciones_codigos": [
       "MO12",
@@ -628,8 +538,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "zona_molestia": "Muñeca",
     "opciones_codigos": [
       "MO02",
@@ -640,8 +550,35 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
+    "zona_molestia": "Tendón de Aquiles",
+    "opciones_codigos": [
+      "AI24"
+    ]
+  },
+  {
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
+    "zona_molestia": "Tobillo",
+    "opciones_codigos": [
+      "AI22",
+      "AI23",
+      "AI24",
+      "AI27"
+    ]
+  },
+  {
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
+    "zona_molestia": "Ingle / aductor",
+    "opciones_codigos": [
+      "AI42"
+    ]
+  },
+  {
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "zona_molestia": "Rodilla",
     "opciones_codigos": [
       "CA10",
@@ -652,8 +589,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "zona_molestia": "Tendón de Aquiles",
     "opciones_codigos": [
       "CA05",
@@ -664,8 +601,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "zona_molestia": "Espalda baja",
     "opciones_codigos": [
       "CA05",
@@ -676,8 +613,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "zona_molestia": "Hombro",
     "opciones_codigos": [
       "CA05",
@@ -688,8 +625,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "zona_molestia": "Tobillo",
     "opciones_codigos": [
       "CA05",
@@ -700,8 +637,8 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
     ]
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "zona_molestia": "Muñeca",
     "opciones_codigos": [
       "CA05",
@@ -709,6 +646,16 @@ export const SUSTITUTOS_MOLESTIA_V12: readonly ReglaSustitutoMolestia[] = [
       "CA17",
       "CA21",
       "CA16"
+    ]
+  },
+  {
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
+    "zona_molestia": "Agarre",
+    "opciones_codigos": [
+      "AC35",
+      "AC39",
+      "AC41"
     ]
   }
 ] as const;
@@ -721,52 +668,42 @@ export const AVISOS_POR_BLOQUE_V12: readonly AvisoBloqueCatalogo[] = [
   },
   {
     "bloque_num": 2,
-    "bloque": "Rodilla dominante",
+    "bloque": "Dominante rodilla",
     "aviso": "Sugerencias iniciales por criterio general (menor carga articular, apoyo, rango controlado). Deben validarse según cada caso y la indicación del profesional tratante."
   },
   {
     "bloque_num": 3,
-    "bloque": "Empuje (horizontal y vertical)",
+    "bloque": "Empuje",
     "aviso": "Sugerencias iniciales por criterio general (trayectoria guiada, agarre neutro, apoyo y rango controlado). Deben validarse según cada caso y la indicación del profesional tratante."
   },
   {
     "bloque_num": 4,
-    "bloque": "Tracción (vertical y horizontal)",
+    "bloque": "Tracción",
     "aviso": "Sugerencias iniciales por criterio general (agarre neutro, trayectoria guiada, apoyo en pecho). Deben validarse según cada caso y la indicación del profesional tratante."
   },
   {
     "bloque_num": 5,
-    "bloque": "Core y zona media",
+    "bloque": "Core / Zona media",
     "aviso": "Sugerencias iniciales por criterio general (columna neutra, menor palanca, apoyo controlado y sin sobrecarga articular). Deben validarse según cada caso y la indicación del profesional tratante."
   },
   {
     "bloque_num": 6,
-    "bloque": "Bíceps, tríceps y hombros",
-    "aviso": "Sugerencias iniciales por criterio general (agarre neutro, trayectoria guiada, apoyo corporal y carga controlada). Deben validarse según cada caso y la indicación del profesional tratante."
-  },
-  {
-    "bloque_num": 7,
-    "bloque": "Accesorios de tren inferior",
+    "bloque": "Accesorios tren inferior",
     "aviso": "Sugerencias iniciales por criterio general (carga isométrica o guiada, menor impacto articular y rango controlado). Deben validarse según cada caso y la indicación del profesional tratante."
   },
   {
-    "bloque_num": 8,
-    "bloque": "Potencia, balísticos y pliometría",
+    "bloque_num": 7,
+    "bloque": "Potencia (balísticos y plio)",
     "aviso": "Sugerencias iniciales por criterio general (menor impacto articular, menor pico excéntrico o cambio de plano). En molestias tendinosas o agudas, validar siempre con el profesional tratante antes de reintroducir pliometría o sprints."
   },
   {
-    "bloque_num": 9,
-    "bloque": "Acarreos y locomoción",
-    "aviso": "Sugerencias iniciales por criterio general (menor carga axial, sin demanda de agarre o trabajo concéntrico puro con trineo). Deben validarse según cada caso y la indicación del profesional tratante."
-  },
-  {
-    "bloque_num": 10,
-    "bloque": "Movilidad, prehab y flexibilidad",
+    "bloque_num": 8,
+    "bloque": "Movilidad-flexi-prehab",
     "aviso": "Sugerencias iniciales de descarga y movilidad suave sin dolor punzante ni pinzamiento. Ante dolor agudo o irradiado, validar siempre con el profesional tratante."
   },
   {
-    "bloque_num": 11,
-    "bloque": "Acondicionamiento y cardio",
+    "bloque_num": 9,
+    "bloque": "Acondicionamiento-cardio",
     "aviso": "Sugerencias iniciales de acondicionamiento con cero o mínimo impacto articular (bicicleta, natación, SkiErg sentado, Air Bike solo brazos). Deben validarse según cada caso y la indicación médica."
   }
 ] as const;
