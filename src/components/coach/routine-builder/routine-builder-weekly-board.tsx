@@ -10,6 +10,7 @@ import { DraftNumberInput } from "@/components/ui/draft-number-input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { NumberField } from "@/components/ui/number-field";
@@ -120,6 +121,11 @@ export interface RoutineBuilderWeeklyBoardProps {
   errorMessage?: string | null;
   /** Nombre de la copia creada en "Mis plantillas" tras "Guardar como plantilla". */
   plantillaGuardada?: string | null;
+  /** GOZS-1497: nombre de la plantilla creada con «Guardar también como plantilla». */
+  copiaPlantilla?: string | null;
+  /** GOZS-1497: casilla «Guardar también como plantilla» (solo rutina nueva de un alumno). */
+  tambienPlantilla?: boolean;
+  onTambienPlantillaChange?: (valor: boolean) => void;
   onSwitchToClassic?: () => void;
   /**
    * GOZS-1488: dentro de RoutineBuilderModal el tablero dibuja la misma tarjeta de ejercicio, el mismo
@@ -184,6 +190,9 @@ export function RoutineBuilderWeeklyBoard({
   saveSuccess: controlledSaveSuccess,
   errorMessage: controlledErrorMessage,
   plantillaGuardada: controlledPlantillaGuardada,
+  copiaPlantilla,
+  tambienPlantilla,
+  onTambienPlantillaChange,
   onSwitchToClassic,
   renderEjercicio,
   onOpenCatalog,
@@ -686,6 +695,20 @@ export function RoutineBuilderWeeklyBoard({
             ]}
           />
 
+          {tambienPlantilla !== undefined && onTambienPlantillaChange && (
+            <Checkbox
+              label={
+                <>
+                  Guardar también como plantilla{" "}
+                  <span className="s-t-sec text-muted-foreground">(copia aparte)</span>
+                </>
+              }
+              checked={tambienPlantilla}
+              onChange={(e) => onTambienPlantillaChange(e.target.checked)}
+              disabled={isSaving || saveSuccess}
+              data-testid="board-save-also-template-checkbox"
+            />
+          )}
           {esEdicionAlumno && (
             <StudioButton
               variant="outline"
@@ -763,6 +786,8 @@ export function RoutineBuilderWeeklyBoard({
           <AlertDescription>
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              : copiaPlantilla
+              ? `Plan guardado. También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
               : "Plan guardado con éxito."}
           </AlertDescription>
         </Alert>

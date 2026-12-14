@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado, volverDeFicha } from "@/lib/ficha-en-url";
+import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -472,6 +473,14 @@ export function CoachStudioView({
   const filtroActividad = store.filtroActividad ?? "TODAS";
   const setFiltroActividad = store.setFiltroActividad;
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
+  // GOZS-1497: además de las genéricas, mis plantillas y las rutinas de mis otros alumnos (RLS ya acota `planes`).
+  const rutinasAsignables = React.useMemo(
+    () =>
+      assignRoutineTarget
+        ? construirRutinasAsignables({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }, assignRoutineTarget.id)
+        : [],
+    [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
+  );
   const isInviteModalOpen = store.isInviteModalOpen;
   const setIsInviteModalOpen = store.setInviteModalOpen;
   // GOZS-1379 (fila 19, M11): la fila del alumno recién dado de alta entra con `[data-nuevo]` al cerrar el diálogo
@@ -887,7 +896,7 @@ export function CoachStudioView({
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
-  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno);
+  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
   React.useEffect(() => {
     if (necesitaArbolRutinas) {
       void useCoachStudioStore.getState().asegurarArbolRutinas();
@@ -2182,6 +2191,7 @@ export function CoachStudioView({
           isOpen={true}
           onClose={() => setAssignRoutineTarget(null)}
           alumno={assignRoutineTarget}
+          rutinas={rutinasAsignables}
           onConfirmAssign={async (alumnoId, plantillaId) => {
             await asignarPlanDesdePlantilla(alumnoId, plantillaId);
             setAssignRoutineTarget(null);

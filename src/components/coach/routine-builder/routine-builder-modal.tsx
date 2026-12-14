@@ -44,6 +44,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
+import { guardarRutinaComoPlantilla } from "@/services/rutinas-service";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
 import {
   asignarGrupo,
@@ -371,6 +372,7 @@ export function RoutineBuilderModal({
     versionRef.current = planInicial?.updated_at;
     setNeedsNewVersion(false);
     setAsignarAlumno(false);
+    setTambienPlantilla(false);
     setErrorMessage(null);
     setTocados(new Set());
     setVerErrores(false);
@@ -454,6 +456,10 @@ export function RoutineBuilderModal({
   const [asignarAlumno, setAsignarAlumno] = React.useState(false);
   // Nombre con el que quedó la copia en "Mis plantillas" (modo "plantilla")
   const [plantillaGuardada, setPlantillaGuardada] = React.useState<string | null>(null);
+  // GOZS-1497: rutina nueva para un alumno + copia independiente en Plantillas
+  const [tambienPlantilla, setTambienPlantilla] = React.useState(false);
+  const [copiaPlantilla, setCopiaPlantilla] = React.useState<string | null>(null);
+  const ofreceTambienPlantilla = Boolean(alumnoId) && !planInicial && !soloLectura;
   // Editando el plan asignado de un alumno: los cambios aplican solo a ese plan
   const esEdicionAlumno = Boolean(planInicial?.alumno_id) && !soloLectura;
   // Errores visibles: por campo al salir de él (blur) y todos tras intentar guardar
@@ -887,6 +893,7 @@ export function RoutineBuilderModal({
     setIsSaving(true);
     setErrorMessage(null);
     setPlantillaGuardada(null);
+    setCopiaPlantilla(null);
     const comoPlantilla = modo === "plantilla";
     const payload = buildGuardarRutinaPayload({
       planId: planInicial?.id,
@@ -933,10 +940,34 @@ export function RoutineBuilderModal({
       if (onRoutineSaved && planData) {
         onRoutineSaved(planData as PlanEntrenamiento);
       }
-      setTimeout(() => {
-        setSaveSuccess(false);
-        onClose();
-      }, 1500);
+
+      // GOZS-1497: la plantilla es un clon del plan recién guardado (otra fila, otros días): editar
+      // una no cambia la otra. Si falla, la rutina del alumno ya quedó guardada y se avisa sin cerrar.
+      let plantillaFallo = false;
+      if (ofreceTambienPlantilla && tambienPlantilla && "alumno_id" in payload) {
+        const nombrePlantilla = nombreUnico(payload.nombre, nombresExistentes ?? []);
+        try {
+          const plantillaId = await guardarRutinaComoPlantilla(planId as string, nombrePlantilla);
+          setCopiaPlantilla(nombrePlantilla);
+          const { data: plantillaData } = await supabase
+            .from("planes_entrenamiento")
+            .select("*")
+            .eq("id", plantillaId)
+            .single();
+          if (onRoutineSaved && plantillaData) onRoutineSaved(plantillaData as PlanEntrenamiento);
+        } catch {
+          plantillaFallo = true;
+          setErrorMessage(
+            `La rutina de ${alumnoNombre ?? "el alumno"} se guardó, pero no pudimos crear la plantilla. Podés crearla desde Rutinas › De alumnos con «Guardar como plantilla».`,
+          );
+        }
+      }
+      if (!plantillaFallo) {
+        setTimeout(() => {
+          setSaveSuccess(false);
+          onClose();
+        }, 1500);
+      }
     } catch (err: any) {
       const { mensaje, detalle, needsNewVersion: nueva } = clasificarErrorGuardado(err, modo);
       if (err?.code !== "GZ010" && esErrorDeRed(err)) pendienteRef.current = modo;
@@ -1791,6 +1822,8 @@ export function RoutineBuilderModal({
             <CheckCircle className="s-ic s-ic-16 inline-block align-text-bottom" aria-hidden="true" />{" "}
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              : copiaPlantilla
+              ? `¡Rutina guardada! También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
               : "¡Rutina guardada con éxito!"}
           </span>
         ) : undefined
@@ -1821,6 +1854,20 @@ export function RoutineBuilderModal({
               checked={asignarAlumno}
               onChange={(e) => setAsignarAlumno(e.target.checked)}
               disabled={isSaving}
+            />
+          )}
+          {ofreceTambienPlantilla && (
+            <Checkbox
+              label={
+                <>
+                  Guardar también como plantilla{" "}
+                  <span className="s-t-sec text-muted-foreground">(copia aparte: editar una no cambia la otra)</span>
+                </>
+              }
+              checked={tambienPlantilla}
+              onChange={(e) => setTambienPlantilla(e.target.checked)}
+              disabled={isSaving || saveSuccess}
+              data-testid="save-routine-also-template-checkbox"
             />
           )}
           {esEdicionAlumno && (
@@ -2063,6 +2110,9 @@ export function RoutineBuilderModal({
         isSaving={isSaving}
         saveSuccess={saveSuccess}
         plantillaGuardada={plantillaGuardada}
+        copiaPlantilla={copiaPlantilla}
+        tambienPlantilla={ofreceTambienPlantilla ? tambienPlantilla : undefined}
+        onTambienPlantillaChange={setTambienPlantilla}
         errorMessage={errorMessage}
         onSwitchToClassic={() => handleSetViewMode("modal")}
         renderEjercicio={renderTarjetaEjercicio}
