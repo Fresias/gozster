@@ -17,7 +17,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ActionBar } from "@/components/ui/action-bar";
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AlertCircle,
@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Copy,
   Dumbbell,
   Lightbulb,
   LinkIcon,
@@ -55,6 +56,8 @@ import {
   normalizarSuperseries,
   numerosSuperserieDelDia,
 } from "@/lib/superseries";
+import { agregarDiaCopiado, duplicarDia } from "@/lib/copiar-dia";
+import { fetchArbolRutinas } from "@/services/alumnos-service";
 import {
   BLOQUES_CATALOGO_V12,
   EQUIPAMIENTO_TAGS_V12,
@@ -470,6 +473,16 @@ export function RoutineBuilderModal({
   const [asignarAlumno, setAsignarAlumno] = React.useState(false);
   // Nombre con el que quedó la copia en "Mis plantillas" (modo "plantilla")
   const [plantillaGuardada, setPlantillaGuardada] = React.useState<string | null>(null);
+  // GOZS-1498: "Copiar día a otra rutina" (null = ventana cerrada)
+  const [copiaDia, setCopiaDia] = React.useState<{
+    destino: string;
+    copiando: boolean;
+    error: string | null;
+    hecho: string | null;
+  } | null>(null);
+  const planesCoach = useCoachStudioStore((s) => s.planes) ?? [];
+  const alumnosCoach = useCoachStudioStore((s) => s.alumnos) ?? [];
+  const coachId = useCoachStudioStore((s) => s.currentUserId);
   // GOZS-1497: rutina nueva para un alumno + copia independiente en Plantillas
   const [tambienPlantilla, setTambienPlantilla] = React.useState(false);
   const [copiaPlantilla, setCopiaPlantilla] = React.useState<string | null>(null);
@@ -624,6 +637,68 @@ export function RoutineBuilderModal({
     setOpenCircuit(null);
     setDays(days.filter((_, i) => i !== index).map((d, i) => ({ ...d, orden: i + 1 })));
     setSelectedDayIdx(Math.min(selectedDayIdx > index ? selectedDayIdx - 1 : selectedDayIdx, days.length - 2));
+  };
+
+  // GOZS-1498: la copia (IDs y superseries propias) entra a continuación del día y queda seleccionada
+  const handleDuplicateDay = (index: number = selectedDayIdx) => {
+    if (!days[index]) return;
+    setOpenCircuit(null);
+    setDays(normalizarSuperseries(duplicarDia(days, index), null));
+    setSelectedDayIdx(index + 1);
+  };
+
+  // Rutinas propias donde se puede pegar el día: ni esta, ni las archivadas (INACTIVO)
+  const rutinasDestino = planesCoach
+    .filter((p) => p.id !== planInicial?.id && p.estado !== "INACTIVO" && (!coachId || p.profesor_id === coachId))
+    .map((p) => {
+      const alumno = p.alumno_id ? alumnosCoach.find((a) => a.id === p.alumno_id) : null;
+      const duenio = p.alumno_id ? alumno?.nombre_completo ?? "Alumno" : "Plantilla";
+      return { value: p.id, label: `${p.nombre} · ${duenio}` };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, "es"));
+
+  // GOZS-1498: lee la rutina destino fresca y la guarda en sitio con el día copiado al final
+  const handleCopyDayToRoutine = async () => {
+    const dia = currentDay;
+    if (!copiaDia?.destino || !dia || copiaDia.copiando) return;
+    setCopiaDia({ ...copiaDia, copiando: true, error: null, hecho: null });
+    try {
+      const { data: destino, error: planErr } = await supabase
+        .from("planes_entrenamiento")
+        .select("*")
+        .eq("id", copiaDia.destino)
+        .single();
+      if (planErr || !destino) throw planErr ?? new Error("Rutina destino no encontrada");
+      const arbol = await fetchArbolRutinas([destino.id]);
+      if (!arbol) throw new Error("No se pudo leer la rutina destino");
+      const diasDestino = mapPlanToBuilderDays(destino.id, arbol.dias, arbol.ejerciciosEnRutina, catalogoEjercicios);
+      const [diaLimpio] = normalizarSuperseries([dia], null, true);
+      const payload = {
+        ...buildGuardarRutinaPayload({
+          planId: destino.id,
+          version: destino.updated_at,
+          comoNueva: false,
+          nombre: destino.nombre,
+          comentarios: destino.comentarios ?? "",
+          tags: destino.tags ?? [],
+          alumnoId: destino.alumno_id ?? undefined,
+          days: normalizarSuperseries(agregarDiaCopiado(diasDestino, diaLimpio!), null, true),
+        }),
+        // El guardado en sitio pisa `etiqueta`: se conserva la de la rutina destino
+        etiqueta: destino.etiqueta,
+      };
+      const { error } = await supabase.rpc("guardar_rutina", { p_payload: payload });
+      if (error) throw error;
+      void useCoachStudioStore.getState().recargarRutinasAfectadas?.([destino.id]);
+      setCopiaDia({ destino: copiaDia.destino, copiando: false, error: null, hecho: destino.nombre });
+    } catch (err: any) {
+      setCopiaDia({
+        destino: copiaDia.destino,
+        copiando: false,
+        error: clasificarErrorGuardado(err, "nueva").mensaje,
+        hecho: null,
+      });
+    }
   };
 
   const handleAddExerciseToCurrentDay = (ej: Ejercicio) => {
@@ -1598,6 +1673,30 @@ export function RoutineBuilderModal({
       >
         <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
       </StudioIconButton>
+      {!soloLectura && currentDay && (
+        <>
+          <Ayuda texto="Duplicar día">
+            <StudioIconButton
+              variant="outline"
+              onClick={() => handleDuplicateDay(selectedDayIdx)}
+              aria-label="Duplicar día"
+              data-testid="duplicate-day"
+            >
+              <Copy className="s-ic s-ic-20" aria-hidden="true" />
+            </StudioIconButton>
+          </Ayuda>
+          <Ayuda texto="Copiar día a otra rutina">
+            <StudioIconButton
+              variant="outline"
+              onClick={() => setCopiaDia({ destino: "", copiando: false, error: null, hecho: null })}
+              aria-label="Copiar día a otra rutina"
+              data-testid="copy-day-to-routine"
+            >
+              <ArrowRightLeft className="s-ic s-ic-20" aria-hidden="true" />
+            </StudioIconButton>
+          </Ayuda>
+        </>
+      )}
     </>
   );
 
@@ -2100,6 +2199,60 @@ export function RoutineBuilderModal({
         onSwapSuccess={() => setSwapTarget(null)}
       />
 
+      {/* GOZS-1498: copiar el día actual al final de otra rutina del coach */}
+      <Dialog open={copiaDia !== null} onOpenChange={(abierto) => !abierto && !copiaDia?.copiando && setCopiaDia(null)}>
+        <DialogContent layout="sections" size="sm" aria-labelledby="copiar-dia-titulo" data-testid="copy-day-dialog">
+          <DialogHeader>
+            <DialogTitle id="copiar-dia-titulo">
+              Copiar “{currentDay?.nombre.trim() || "Sin nombre"}” a otra rutina
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-3">
+            {rutinasDestino.length === 0 ? (
+              <p className="s-t-sec text-muted-foreground" data-testid="copy-day-sin-destinos">
+                No tenés otras rutinas activas o en borrador donde copiar este día.
+              </p>
+            ) : (
+              <Field label="Rutina destino">
+                <Select
+                  value={copiaDia?.destino ?? ""}
+                  onChange={(e) => copiaDia && setCopiaDia({ ...copiaDia, destino: e.target.value, error: null, hecho: null })}
+                  disabled={copiaDia?.copiando}
+                  placeholder="Elegí una rutina"
+                  options={rutinasDestino}
+                  data-testid="copy-day-target-select"
+                />
+              </Field>
+            )}
+            <p className="s-t-sec text-muted-foreground">
+              Se agrega al final con sus ejercicios, series, reps, superseries y notas, tal como se ve ahora.
+            </p>
+            {copiaDia?.error && (
+              <Alert variant="destructive" icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />} data-testid="copy-day-error">
+                <AlertDescription>{copiaDia.error}</AlertDescription>
+              </Alert>
+            )}
+            {copiaDia?.hecho && (
+              <Alert variant="success" icon={<CheckCircle className="s-ic s-ic-16" aria-hidden="true" />} data-testid="copy-day-success">
+                <AlertDescription>Día copiado al final de “{copiaDia.hecho}”.</AlertDescription>
+              </Alert>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <StudioButton variant="outline" onClick={() => setCopiaDia(null)} disabled={copiaDia?.copiando}>
+              {copiaDia?.hecho ? "Cerrar" : "Cancelar"}
+            </StudioButton>
+            <StudioButton
+              loading={copiaDia?.copiando}
+              onClick={() => void handleCopyDayToRoutine()}
+              disabled={!copiaDia?.destino || copiaDia.copiando || Boolean(copiaDia.hecho)}
+              data-testid="copy-day-confirm"
+            >
+              Copiar día
+            </StudioButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <SustituirEjercicioModal
         isOpen={sustituirTarget !== null}
         onClose={() => setSustituirTarget(null)}
