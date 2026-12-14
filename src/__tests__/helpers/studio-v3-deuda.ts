@@ -58,6 +58,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
   "src/components/coach/studio-shell-mas.tsx": "L01",
+  // GOZS-1530: ficha «También entrena», se abre desde el menú de cuenta del armazón.
+  "src/components/coach/tambien-entrena-dialog.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
   "src/app/(coach)/studio/cargando.tsx": "L01",
   // GOZS-1299: datos de Studio una vez (layout) y secciones de cliente; sin estilos propios.
