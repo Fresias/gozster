@@ -1144,7 +1144,8 @@ export function RoutineBuilderWeeklyBoard({
   const biblioteca = (
     <aside
       aria-label="Biblioteca de ejercicios del catálogo"
-      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:relative lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
+      // `sticky` también es el bloque contenedor de la vista previa absoluta (GOZS-1486), como lo era `relative`.
+      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:sticky lg:top-4 lg:col-span-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
         isCatalogDrawerOpen ? "flex" : "hidden lg:flex"
       }`}
       data-testid="board-catalog-panel"
@@ -1403,7 +1404,12 @@ export function RoutineBuilderWeeklyBoard({
 
   if (embedded) {
     return (
-      <Card className="flex w-full flex-col" style={{ minHeight: 640 }} data-testid="routine-builder-weekly-board">
+      <Card
+        className="flex w-full flex-col"
+        style={{ minHeight: 640 }}
+        data-testid="routine-builder-weekly-board"
+        data-constructor-rutina=""
+      >
         <header className="border-b border-border p-4 lg:p-6">{cabecera}</header>
         <div className="p-4 lg:p-6">{cuerpo}</div>
         {vistaPrevia}
