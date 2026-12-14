@@ -186,14 +186,31 @@ elif git rev-parse --verify "HEAD~1" >/dev/null 2>&1; then
   RESOLVED_BASE="HEAD~1"
 fi
 
-COMMITTED_MIGRATION_CHANGES=""
-if [ -n "$RESOLVED_BASE" ]; then
-  COMMITTED_MIGRATION_CHANGES="$(git diff --name-status "$RESOLVED_BASE...HEAD" -- supabase/migrations/ 2>/dev/null || true)"
+# Append-only protects migrations already promoted to production (origin/main / main);
+# migrations that exist only on an integration branch (e.g. develop) may still be renamed or fixed.
+MIGRATION_BASE=""
+if git rev-parse --verify "origin/main" >/dev/null 2>&1; then
+  MIGRATION_BASE="origin/main"
+elif git rev-parse --verify "main" >/dev/null 2>&1; then
+  MIGRATION_BASE="main"
+elif [ -n "$RESOLVED_BASE" ]; then
+  MIGRATION_BASE="$RESOLVED_BASE"
 fi
 
-WORKING_MIGRATION_CHANGES="$(git diff --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)"
+MIGRATION_MERGE_BASE=""
+if [ -n "$MIGRATION_BASE" ]; then
+  MIGRATION_MERGE_BASE="$(git merge-base "$MIGRATION_BASE" HEAD 2>/dev/null || true)"
+fi
 
-ALTERED_MIGRATIONS="$(printf '%s\n%s' "$COMMITTED_MIGRATION_CHANGES" "$WORKING_MIGRATION_CHANGES" | grep -v '^[[:space:]]*$' | grep -E '^[MDR]' | sort -u || true)"
+if [ -n "$MIGRATION_MERGE_BASE" ]; then
+  STAGED_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --cached --name-status "$MIGRATION_MERGE_BASE" -- supabase/migrations/ 2>/dev/null || true)"
+  WORKING_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --name-status "$MIGRATION_MERGE_BASE" -- supabase/migrations/ 2>/dev/null || true)"
+else
+  STAGED_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --cached --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)"
+  WORKING_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)"
+fi
+
+ALTERED_MIGRATIONS="$(printf '%s\n%s' "$STAGED_MIGRATION_CHANGES" "$WORKING_MIGRATION_CHANGES" | grep -v '^[[:space:]]*$' | grep -E '^[MDR]' | sort -u || true)"
 
 if [ -n "$ALTERED_MIGRATIONS" ]; then
   echo "ERROR: Migrations are strictly append-only! The following migration(s) were modified or deleted:" >&2
