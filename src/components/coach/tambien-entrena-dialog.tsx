@@ -13,6 +13,16 @@ import {
   type EstadoTambienEntrena,
 } from "@/services/tambien-entrena-service";
 import { listarEntrenadoresStaff } from "@/services/rutinas-service";
+import { invalidarVistaAlumnos } from "@/store/use-vista-alumnos";
+import { invalidarKpisNegocio } from "@/store/use-kpis-negocio-cache";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+
+/** Invalida cachés de directorio/KPIs y recarga alumnos tras guardar «También entrena». */
+export function refrescarStoresTambienEntrena(): Promise<void> {
+  invalidarVistaAlumnos();
+  invalidarKpisNegocio();
+  return useCoachStudioStore.getState().loadLiveSupabaseData().catch(() => {});
+}
 
 export interface TambienEntrenaDialogProps {
   open: boolean;
@@ -23,6 +33,8 @@ export interface TambienEntrenaDialogProps {
   esAdmin: boolean;
   /** Avisa el estado guardado del propio usuario (para «Mi entrenamiento»). */
   onGuardadoPropio?: (tambienEntrena: boolean) => void;
+  /** Avisa tras guardar cualquier cambio (propio o desde ADMIN) para refrescar listados y KPIs. */
+  onGuardado?: () => void | Promise<unknown>;
   /** Inyectables para tests. */
   cargarStaff?: () => Promise<EntrenadorStaff[]>;
   leerEstado?: (perfilId: string) => Promise<EstadoTambienEntrena>;
@@ -41,6 +53,7 @@ export function TambienEntrenaDialog({
   currentUserId,
   esAdmin,
   onGuardadoPropio,
+  onGuardado = refrescarStoresTambienEntrena,
   cargarStaff = () => listarEntrenadoresStaff(),
   leerEstado = (id) => leerTambienEntrena(id),
   guardar = (p) => configurarTambienEntrena(p),
@@ -102,6 +115,7 @@ export function TambienEntrenaDialog({
       }
       setStatusMsg(activo ? "Listo: también entrena." : "Listo: ya no figura como alumno.");
       if (esPropio) onGuardadoPropio?.(activo);
+      void Promise.resolve(onGuardado()).catch(() => {});
     } finally {
       setIsSaving(false);
     }

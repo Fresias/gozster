@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
+import { esAlumno } from "@/lib/es-alumno";
 import { supabase } from "@/lib/supabase/client";
 import type {
   AlumnoActividad,
@@ -289,17 +290,22 @@ async function queryAlumnosPerfiles(
       .order("nombre_completo", { ascending: true });
   }
   if (currentUserRol === "ENTRENADOR" && currentUserId) {
+    let res: { data: unknown; error: { message?: string } | null };
     if (typeof (perfilesQuery as any).or === "function") {
-      return (perfilesQuery as any)
+      res = await (perfilesQuery as any)
         .or(`profesor_asignado_id.eq.${currentUserId},profesor_apoyo_id.eq.${currentUserId}`)
         .order("nombre_completo", { ascending: true });
-    }
-    if (typeof (perfilesQuery as any).eq === "function") {
-      return (perfilesQuery as any)
+    } else if (typeof (perfilesQuery as any).eq === "function") {
+      res = await (perfilesQuery as any)
         .eq("profesor_asignado_id", currentUserId)
         .order("nombre_completo", { ascending: true });
+    } else {
+      res = await (perfilesQuery as any).order("nombre_completo", { ascending: true });
     }
-    return (perfilesQuery as any).order("nombre_completo", { ascending: true });
+    if (!res.error && Array.isArray(res.data)) {
+      return { ...res, data: (res.data as Perfil[]).filter(esAlumno) };
+    }
+    return res;
   }
   if (typeof (perfilesQuery as any).or === "function") {
     return (perfilesQuery as any)

@@ -20,6 +20,7 @@ export function HojaMasStudio({
   pathname,
   onAltaAlumno,
   tambienEntrena = false,
+  onTambienEntrena,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -27,6 +28,8 @@ export function HojaMasStudio({
   onAltaAlumno: () => void;
   /** GOZS-1530: el usuario también entrena; el acceso a la Athlete App es «Mi entrenamiento». */
   tambienEntrena?: boolean;
+  /** GOZS-1530: abre la ficha «También entrena» desde la sección de cuenta en móvil. */
+  onTambienEntrena?: () => void;
 }) {
   const cerrar = () => onOpenChange(false);
   const actual = (href: string) => (pathname === href ? "page" : undefined);
@@ -132,6 +135,21 @@ export function HojaMasStudio({
               <span className="s-t-body">Tema visual</span>
               <ThemeToggle />
             </div>
+            {onTambienEntrena && (
+              <Button
+                variant="outline"
+                size="lg"
+                block
+                onClick={() => {
+                  cerrar();
+                  onTambienEntrena();
+                }}
+                data-testid="mas-tambien-entrena"
+              >
+                <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
+                <span>También entreno…</span>
+              </Button>
+            )}
             <Button
               variant="destructive-soft"
               size="lg"

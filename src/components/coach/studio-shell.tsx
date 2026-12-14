@@ -10,7 +10,7 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
-import { TambienEntrenaDialog } from "@/components/coach/tambien-entrena-dialog";
+import { refrescarStoresTambienEntrena, TambienEntrenaDialog } from "@/components/coach/tambien-entrena-dialog";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import {
   cancelarIntencionPendiente,
@@ -1494,6 +1494,7 @@ export function StudioShell({
           pathname={pathname}
           onAltaAlumno={handleOpenAltaAlumno}
           tambienEntrena={tambienEntrena}
+          onTambienEntrena={sesionStaff ? () => setTambienEntrenaOpen(true) : undefined}
         />
       ) : isMobileMenuOpen ? (
         <span role="status" aria-busy="true" className="sr-only" data-testid="studio-mas-cargando">
@@ -1525,6 +1526,7 @@ export function StudioShell({
           currentUserId={sesionStaff.id}
           esAdmin={sesionStaff.esAdmin}
           onGuardadoPropio={setTambienEntrena}
+          onGuardado={refrescarStoresTambienEntrena}
         />
       ) : null}
 

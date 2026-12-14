@@ -184,6 +184,8 @@ function matchesCondition(actual, cond) {
   return true;
 }
 
+const esAlumnoRow = (p) => p?.rol === "ALUMNO" || p?.tambien_entrena === true;
+
 function buildActivePerfilRow(activeUser) {
   return {
     id: activeUser.id,
@@ -868,8 +870,8 @@ http
             rol === "ALUMNO"
               ? p.id === uid
               : rol === "ENTRENADOR"
-                ? p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid
-                : p.rol === "ALUMNO" || p.profesor_asignado_id != null,
+                ? (p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid) && esAlumnoRow(p)
+                : esAlumnoRow(p),
           );
         const ids = new Set(alumnos.map((a) => a.id));
         const deAlumnos = (t) => (Array.isArray(fixtures[t]) ? fixtures[t] : []).filter((r) => ids.has(r.alumno_id));
@@ -920,7 +922,7 @@ http
             String(plan?.nombre ?? "").toLowerCase().includes(q);
           const matchSin =
             !filtro.sin_entrenar ||
-            (a.rol === "ALUMNO" && (a.estado_membresia ?? "ACTIVA") === "ACTIVA" &&
+            (esAlumnoRow(a) && (a.estado_membresia ?? "ACTIVA") === "ACTIVA" &&
               (!a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000));
           return matchQ && matchSin && (!filtro.actividad || actividadesDe(a).has(filtro.actividad));
         });
@@ -1041,7 +1043,7 @@ http
               ? [["or", `(profesor_asignado_id.eq.${uid},profesor_apoyo_id.eq.${uid})`]]
               : [["or", "(rol.eq.ALUMNO,tambien_entrena.eq.true)"]]),
           ["order", "nombre_completo.asc"],
-        ]);
+        ]).filter((p) => rol === "ALUMNO" || esAlumnoRow(p));
         const ids = alumnos.map((a) => a.id);
         const porAlumnos = (t, orden) =>
           ids.length === 0 ? [] : consultar(t, [["select", "*"], ["alumno_id", `in.(${ids.join(",")})`], ["order", orden]]);
@@ -1116,15 +1118,16 @@ http
       if (rpcName === "vista_ranking") {
         const falloRanking = fallosTabla.vista_ranking ?? fallosTabla.v_prs;
         if (falloRanking) return send(falloRanking, { code: "PGRST000", message: "Fallo forzado en vista_ranking" });
-        const yo = buildActivePerfilRow(activeUser).id;
+        const perfilYo = buildActivePerfilRow(activeUser);
+        const yo = esAlumnoRow(perfilYo) ? null : perfilYo.id;
         const limite = Math.min(Math.max(Number(body.p_limite) || 50, 1), 500);
         const cursor = body.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
         const reservas = (Array.isArray(fixtures.reservas) ? fixtures.reservas : [])
           .filter((r) => body.p_clase_id && r.clase_id === body.p_clase_id && (r.estado === "ANOTADO" || r.estado === "AUSENTE"))
           .map((r) => ({ id: r.id, clase_id: r.clase_id, alumno_id: r.alumno_id, estado: r.estado, created_at: r.created_at ?? null, updated_at: r.updated_at ?? null }));
         const inscriptos = new Set(reservas.map((r) => r.alumno_id));
-        // Solo compiten alumnos (20261218130000_vista_ranking_solo_alumnos.sql).
-        const staff = new Set((Array.isArray(fixtures.alumnos) ? fixtures.alumnos : []).filter((a) => a.rol && a.rol !== "ALUMNO").map((a) => a.id));
+        // Compiten alumnos y staff con `tambien_entrena = true` (GOZS-1530).
+        const staff = new Set(getAllPerfiles(activeUser).filter((p) => !esAlumnoRow(p)).map((p) => p.id));
         const aLaVista = (derivePrs() ?? []).filter(
           (p) => p.alumno_id !== yo && !staff.has(p.alumno_id) && (inscriptos.size === 0 || inscriptos.has(p.alumno_id)),
         );

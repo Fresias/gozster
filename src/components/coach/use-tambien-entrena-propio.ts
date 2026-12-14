@@ -16,25 +16,30 @@ export interface ClienteTambienEntrena {
     } | null>;
   };
   from: (tabla: "perfiles") => {
-    select: (cols: "tambien_entrena") => {
-      eq: (col: "id", id: string) => { maybeSingle: () => PromiseLike<{ data: { tambien_entrena?: boolean } | null }> };
+    select: (cols: "rol, tambien_entrena") => {
+      eq: (col: "id", id: string) => {
+        maybeSingle: () => PromiseLike<{ data: { rol?: unknown; tambien_entrena?: boolean } | null }>;
+      };
     };
   };
 }
 
+const normalizarRol = (rol: unknown): string | null =>
+  typeof rol === "string" && rol.trim() ? rol.trim().toUpperCase() : null;
+
 /**
  * GOZS-1530: sesión de staff y su bandera «También entrena». La sesión sale del almacenamiento local
- * (sin viaje a Auth); la bandera, del propio perfil (RLS: cada uno lee el suyo). Si algo falla queda
- * en `null`/`false`: el acceso sigue siendo «Vista del alumno».
+ * (sin viaje a Auth); rol y bandera, del propio perfil en una sola lectura (RLS: cada uno lee el
+ * suyo). Si algo falla queda en `null`/`false`: el acceso sigue siendo «Vista del alumno».
  */
 export async function leerTambienEntrenaPropio(
   client: ClienteTambienEntrena,
 ): Promise<{ sesion: SesionStaff | null; tambienEntrena: boolean }> {
   const user = (await client.auth.getSession())?.data?.session?.user;
   if (!user?.id) return { sesion: null, tambienEntrena: false };
-  const sesion = { id: user.id, esAdmin: user.app_metadata?.rol === "ADMIN" };
-  const { data } = await client.from("perfiles").select("tambien_entrena").eq("id", user.id).maybeSingle();
-  return { sesion, tambienEntrena: data?.tambien_entrena === true };
+  const { data } = await client.from("perfiles").select("rol, tambien_entrena").eq("id", user.id).maybeSingle();
+  const rol = normalizarRol(user.app_metadata?.rol) ?? normalizarRol(data?.rol);
+  return { sesion: { id: user.id, esAdmin: rol === "ADMIN" }, tambienEntrena: data?.tambien_entrena === true };
 }
 
 export function useTambienEntrenaPropio() {

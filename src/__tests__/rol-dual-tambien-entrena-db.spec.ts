@@ -9,7 +9,10 @@ import { aplicarMigracion, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./he
 // se siembran los perfiles como quedaron en prod por SQL (atajo `profesor_asignado_id`) y recién ahí se
 // aplica la migración: el backfill tiene que activarlos solo.
 
-const MIGRACION = "20261227120000_rol_dual_tambien_entrena.sql";
+const MIGRACIONES = [
+  "20261227120000_rol_dual_tambien_entrena.sql",
+  "20261227120100_rol_dual_qa_ajustes.sql",
+];
 
 const id = (n: number) => `15300000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const U = {
@@ -57,7 +60,7 @@ const ordenar = (xs: string[]) => [...xs].sort();
 beforeAll(async () => {
   db = await PGlite.create({ extensions: { pgcrypto } });
   await db.exec(STUBS);
-  const previas = listarMigraciones().filter((f) => f < MIGRACION);
+  const previas = listarMigraciones().filter((f) => f < MIGRACIONES[0]!);
   for (const f of previas) await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf-8"));
 
   // Estado de prod antes de la migración: el atajo por SQL.
@@ -78,7 +81,7 @@ beforeAll(async () => {
     SET session_replication_role = origin;
   `);
 
-  await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
+  for (const m of MIGRACIONES) await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
 }, 300_000);
 
 afterAll(async () => {
@@ -98,7 +101,7 @@ describe("GOZS-1530 · rol dual formal (tambien_entrena)", () => {
 
   it("la migración es reaplicable y no reactiva a quien apagó la bandera", async () => {
     await db.query(`UPDATE public.perfiles SET tambien_entrena = false WHERE id = $1`, [U.COACH_SELF]);
-    await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8"));
+    for (const m of MIGRACIONES) await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
     expect((await flags())[U.COACH_SELF]).toBe(false);
     await db.query(`UPDATE public.perfiles SET tambien_entrena = true WHERE id = $1`, [U.COACH_SELF]);
   });
@@ -171,6 +174,9 @@ describe("GOZS-1530 · rol dual formal (tambien_entrena)", () => {
     await expect(como(U.ADMIN, `SELECT public.configurar_tambien_entrena($1, true, $2)`, [U.AL_1, U.COACH_A])).rejects.toThrow(
       /solo para entrenadores/,
     );
+    await expect(
+      como(U.AL_1, `UPDATE public.perfiles SET tambien_entrena = true WHERE id = $1`, [U.AL_1]),
+    ).rejects.toThrow(/administrador o el propio entrenador/);
   });
 
   it("un admin activa a otro entrenador y el propio entrenador lo desactiva: deja de ser alumno", async () => {
@@ -181,10 +187,78 @@ describe("GOZS-1530 · rol dual formal (tambien_entrena)", () => {
     expect(await activos(U.COACH_SIN)).toBe(0);
   });
 
-  it("ranking y KPIs compilan con el predicado nuevo", async () => {
-    await expect(como(U.ADMIN, `SELECT public.vista_ranking()`)).resolves.toBeTruthy();
-    await expect(como(U.ADMIN, `SELECT * FROM public.obtener_kpis_negocio(CURRENT_DATE - 30, CURRENT_DATE)`)).resolves.toBeTruthy();
-    await expect(como(U.ADMIN, `SELECT * FROM public.obtener_metricas_retencion(NULL)`)).resolves.toBeTruthy();
-    await expect(como(U.ADMIN, `SELECT * FROM public.obtener_ranking_funcional_alumno(NULL)`)).resolves.toBeTruthy();
+  it("ranking, KPIs y retención incluyen al staff con «También entrena» (incluido el propio llamante) y excluyen al resto", async () => {
+    const EJ = id(0xf1);
+    await db.exec(`
+      INSERT INTO public.ejercicios (id, nombre) VALUES ('${EJ}', 'Back Squat 1530') ON CONFLICT (id) DO NOTHING;
+      UPDATE public.perfiles SET sexo = 'M', peso_corporal_kg = 80
+       WHERE id IN ('${U.ADMIN}', '${U.COACH_SELF}', '${U.COACH_SIN}', '${U.AL_1}');
+      INSERT INTO public.alumno_actividades (alumno_id, actividad, pase_libre) VALUES
+        ('${U.ADMIN}', 'FUNCIONAL', true),
+        ('${U.COACH_SELF}', 'FUNCIONAL', true),
+        ('${U.COACH_SIN}', 'FUNCIONAL', true),
+        ('${U.AL_1}', 'FUNCIONAL', true)
+      ON CONFLICT DO NOTHING;
+      INSERT INTO private.marcas_alumno_ejercicio (alumno_id, ejercicio_id, mejor_peso, mejor_reps, mejor_fecha, mejor_serie_id) VALUES
+        ('${U.ADMIN}', '${EJ}', 140, 1, '2026-12-10T12:00:00Z', gen_random_uuid()),
+        ('${U.COACH_SELF}', '${EJ}', 130, 1, '2026-12-10T12:00:00Z', gen_random_uuid()),
+        ('${U.COACH_SIN}', '${EJ}', 200, 1, '2026-12-10T12:00:00Z', gen_random_uuid()),
+        ('${U.AL_1}', '${EJ}', 110, 1, '2026-12-10T12:00:00Z', gen_random_uuid())
+      ON CONFLICT (alumno_id, ejercicio_id) DO UPDATE SET mejor_peso = EXCLUDED.mejor_peso;
+    `);
+
+    // vista_ranking: COACH_SELF compite en su propio ranking (con y sin ejercicio); ADMIN también se ve; COACH_SIN queda afuera.
+    const rSelf = await como<{ v: { ejercicio_id: string | null; filas: { alumno_id: string }[] } }>(
+      U.COACH_SELF,
+      `SELECT public.vista_ranking() AS v`,
+    );
+    expect(rSelf.rows[0]!.v.ejercicio_id).toBe(EJ);
+    expect(rSelf.rows[0]!.v.filas.map((f) => f.alumno_id)).toEqual([U.COACH_SELF]);
+
+    const rAdmin = await como<{ v: { filas: { alumno_id: string }[] } }>(
+      U.ADMIN,
+      `SELECT public.vista_ranking($1::uuid) AS v`,
+      [EJ],
+    );
+    const idsAdmin = rAdmin.rows[0]!.v.filas.map((f) => f.alumno_id);
+    expect(idsAdmin).toEqual([U.ADMIN, U.COACH_SELF, U.AL_1]);
+    expect(idsAdmin).not.toContain(U.COACH_SIN);
+
+    // obtener_kpis_negocio: activos_fin cuenta ADMIN, COACH_SELF, COACH_A, AL_1 y AL_2 (= 5), excluye COACH_B y COACH_SIN.
+    const kpis = await como<{ activos_fin: string | number }>(
+      U.ADMIN,
+      `SELECT activos_fin FROM public.obtener_kpis_negocio(CURRENT_DATE - 30, CURRENT_DATE)`,
+    );
+    expect(Number(kpis.rows[0]!.activos_fin)).toBe(5);
+
+    // obtener_metricas_retencion: global (= 5), COACH_SELF (= 1) y COACH_B (= 2: ADMIN + COACH_A).
+    const retGlobal = await como<{ cantActivas: string | number }>(
+      U.ADMIN,
+      `SELECT "cantActivas" FROM public.obtener_metricas_retencion(NULL)`,
+    );
+    expect(Number(retGlobal.rows[0]!.cantActivas)).toBe(5);
+    const retSelf = await como<{ cantActivas: string | number }>(
+      U.COACH_SELF,
+      `SELECT "cantActivas" FROM public.obtener_metricas_retencion($1::uuid)`,
+      [U.COACH_SELF],
+    );
+    expect(Number(retSelf.rows[0]!.cantActivas)).toBe(1);
+    const retCoachB = await como<{ cantActivas: string | number }>(
+      U.COACH_B,
+      `SELECT "cantActivas" FROM public.obtener_metricas_retencion($1::uuid)`,
+      [U.COACH_B],
+    );
+    expect(Number(retCoachB.rows[0]!.cantActivas)).toBe(2);
+
+    // obtener_ranking_funcional_alumno: ADMIN, COACH_SELF y AL_1 compiten; COACH_SIN queda afuera.
+    const rfAdmin = await como<{ nombre_corto: string; es_usuario_actual: boolean }>(
+      U.ADMIN,
+      `SELECT nombre_corto, es_usuario_actual FROM public.obtener_ranking_funcional_alumno($1::uuid)`,
+      [EJ],
+    );
+    expect(rfAdmin.rows.map((r) => r.nombre_corto)).toEqual(["Admin D.", "Coach S.", "Alumno U."]);
+    expect(rfAdmin.rows.find((r) => r.nombre_corto === "Admin D.")?.es_usuario_actual).toBe(true);
+    expect(rfAdmin.rows.filter((r) => r.nombre_corto === "Coach S.")).toHaveLength(1);
+    expect(rfAdmin.rows.find((r) => r.nombre_corto === "Coach S.")?.es_usuario_actual).toBe(false);
   });
 });

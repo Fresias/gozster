@@ -61,9 +61,14 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
 import { esAlumno } from "@/lib/es-alumno";
 import { TambienEntrenaDialog } from "@/components/coach/tambien-entrena-dialog";
 import { StudioShell } from "@/components/coach/studio-shell";
+import { HojaMasStudio } from "@/components/coach/studio-shell-mas";
 import { AthleteShell } from "@/components/athlete/athlete-shell";
 import { useAthleteStore } from "@/store/use-athlete-store";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useVistaAlumnos } from "@/store/use-vista-alumnos";
+import { claveKpisNegocio, faltaParaVencerKpis, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { leerTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
+import { fetchAlumnosParaAgenda } from "@/services/alumnos-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 const STAFF = [
@@ -85,6 +90,26 @@ describe("GOZS-1530 · predicado esAlumno", () => {
     expect(esAlumno({ rol: "ADMIN" })).toBe(false);
     expect(esAlumno(null)).toBe(false);
   });
+
+  it("queryAlumnosPerfiles (rama ENTRENADOR) filtra con esAlumno y excluye entrenadores sin la bandera", async () => {
+    const rows = [
+      { id: "al-1", nombre_completo: "Ana", rol: "ALUMNO", tambien_entrena: false, profesor_asignado_id: "coach-1" },
+      { id: "coach-dual", nombre_completo: "Beto", rol: "ENTRENADOR", tambien_entrena: true, profesor_asignado_id: "coach-1" },
+      { id: "coach-sin", nombre_completo: "Carlos", rol: "ENTRENADOR", tambien_entrena: false, profesor_asignado_id: "coach-1" },
+    ];
+    const client = {
+      from: () => ({
+        select: () => ({
+          or: () => ({
+            order: async () => ({ data: rows, error: null }),
+          }),
+        }),
+      }),
+    } as any;
+    const res = await fetchAlumnosParaAgenda(client, { userId: "coach-1", userRol: "ENTRENADOR" });
+    expect(res.datasetError).toBeNull();
+    expect(res.alumnos.map((a) => a.id)).toEqual(["al-1", "coach-dual"]);
+  });
 });
 
 /** Espera a que la ficha termine de leer el estado (el interruptor se habilita). */
@@ -100,6 +125,7 @@ describe("GOZS-1530 · ficha «También entrena»", () => {
       currentUserId: "coach-1",
       esAdmin: false,
       onGuardadoPropio: vi.fn(),
+      onGuardado: vi.fn(),
       cargarStaff: vi.fn(async () => STAFF),
       leerEstado: vi.fn(async () => ({ tambienEntrena: false, titularId: null })),
       guardar: vi.fn(async () => ({ ok: true })),
@@ -174,6 +200,37 @@ describe("GOZS-1530 · ficha «También entrena»", () => {
     await vi.waitFor(() => expect(getByTestId("error-tambien-entrena").textContent).toContain("Solo un administrador"));
     expect(queryByTestId("aviso-tambien-entrena")).toBeNull();
     expect(p.onGuardadoPropio).not.toHaveBeenCalled();
+    expect(p.onGuardado).not.toHaveBeenCalled();
+  });
+
+  it("al guardar (propio o desde ADMIN) invalida useVistaAlumnos, useKpisNegocioCache y recarga alumnos del store", async () => {
+    const recargar = vi.fn(async () => {});
+    const origLoad = useCoachStudioStore.getState().loadLiveSupabaseData;
+    useCoachStudioStore.setState({ loadLiveSupabaseData: recargar });
+    try {
+      const clave = claveKpisNegocio("coach-1", "ADMIN", "mes");
+      useKpisNegocioCache.getState().guardar(clave, { activosFin: 1 } as any);
+      expect(faltaParaVencerKpis(clave)).toBeGreaterThan(0);
+      const versionInicial = useVistaAlumnos.getState().version;
+
+      // Sin sobreescribir onGuardado: corre el refresco real por defecto (ADMIN editando a otro).
+      const leerEstado = vi.fn(async () => ({ tambienEntrena: false, titularId: null }));
+      const p = props({ esAdmin: true, leerEstado, onGuardado: undefined });
+      const { getByTestId } = render(<TambienEntrenaDialog {...p} />);
+      await vi.waitFor(() => expect(getByTestId("select-perfil-tambien-entrena").textContent).toContain("Coach Tres"));
+      fireEvent.change(getByTestId("select-perfil-tambien-entrena"), { target: { value: "coach-3" } });
+      await vi.waitFor(() => expect(leerEstado).toHaveBeenCalledWith("coach-3"));
+      await listo(getByTestId);
+
+      fireEvent.click(getByTestId("toggle-tambien-entrena"));
+      fireEvent.click(getByTestId("btn-guardar-tambien-entrena"));
+
+      await vi.waitFor(() => expect(recargar).toHaveBeenCalledTimes(1));
+      expect(useVistaAlumnos.getState().version).toBeGreaterThan(versionInicial);
+      expect(faltaParaVencerKpis(clave)).toBe(0);
+    } finally {
+      useCoachStudioStore.setState({ loadLiveSupabaseData: origLoad });
+    }
   });
 });
 
@@ -182,28 +239,73 @@ describe("GOZS-1530 · navegación entre Studio y la Athlete App", () => {
     tambienEntrenaPropio = true;
   });
 
-  it("lee la bandera del propio perfil desde la sesión local (y si es admin)", async () => {
-    const cliente = (tambien: boolean | null, rol = "ENTRENADOR") => ({
-      auth: { getSession: async () => ({ data: { session: { user: { id: "coach-1", app_metadata: { rol } } } } }) },
+  it("lee rol y bandera del propio perfil en una lectura, normaliza mayúsculas y cae a perfiles.rol", async () => {
+    const selectSpy = vi.fn();
+    const cliente = (
+      tambien: boolean | null,
+      appRol?: unknown,
+      perfilRol?: unknown,
+    ) => ({
+      auth: { getSession: async () => ({ data: { session: { user: { id: "coach-1", app_metadata: { rol: appRol } } } } }) },
       from: () => ({
-        select: () => ({
-          eq: (_c: "id", id: string) => ({
-            maybeSingle: async () => ({ data: id === "coach-1" && tambien !== null ? { tambien_entrena: tambien } : null }),
-          }),
-        }),
+        select: (cols: "rol, tambien_entrena") => {
+          selectSpy(cols);
+          return {
+            eq: (_c: "id", id: string) => ({
+              maybeSingle: async () => ({
+                data: id === "coach-1" && tambien !== null ? { rol: perfilRol, tambien_entrena: tambien } : null,
+              }),
+            }),
+          };
+        },
       }),
     });
-    await expect(leerTambienEntrenaPropio(cliente(true))).resolves.toEqual({
+    await expect(leerTambienEntrenaPropio(cliente(true, "ENTRENADOR"))).resolves.toEqual({
       sesion: { id: "coach-1", esAdmin: false },
       tambienEntrena: true,
     });
-    await expect(leerTambienEntrenaPropio(cliente(false, "ADMIN"))).resolves.toEqual({
+    expect(selectSpy).toHaveBeenCalledWith("rol, tambien_entrena");
+    await expect(leerTambienEntrenaPropio(cliente(false, " admin "))).resolves.toEqual({
       sesion: { id: "coach-1", esAdmin: true },
       tambienEntrena: false,
     });
-    await expect(leerTambienEntrenaPropio(cliente(null))).resolves.toMatchObject({ tambienEntrena: false });
-    const sinSesion = { ...cliente(true), auth: { getSession: async () => ({ data: { session: null } }) } };
+    await expect(leerTambienEntrenaPropio(cliente(true, undefined, " admin "))).resolves.toEqual({
+      sesion: { id: "coach-1", esAdmin: true },
+      tambienEntrena: true,
+    });
+    await expect(leerTambienEntrenaPropio(cliente(true, "", "entrenador"))).resolves.toEqual({
+      sesion: { id: "coach-1", esAdmin: false },
+      tambienEntrena: true,
+    });
+    await expect(leerTambienEntrenaPropio(cliente(null, "ENTRENADOR"))).resolves.toMatchObject({ tambienEntrena: false });
+    const sinSesion = { ...cliente(true, "ENTRENADOR"), auth: { getSession: async () => ({ data: { session: null } }) } };
     await expect(leerTambienEntrenaPropio(sinSesion)).resolves.toEqual({ sesion: null, tambienEntrena: false });
+  });
+
+  it("en móvil, HojaMasStudio expone «También entreno…» en Cuenta y cierra la hoja al abrir el diálogo", () => {
+    const onOpenChange = vi.fn();
+    const onTambienEntrena = vi.fn();
+    const { getByTestId, unmount } = render(
+      <HojaMasStudio
+        open={true}
+        onOpenChange={onOpenChange}
+        pathname="/studio"
+        onAltaAlumno={vi.fn()}
+        tambienEntrena={false}
+        onTambienEntrena={onTambienEntrena}
+      />,
+    );
+    const btn = getByTestId("mas-tambien-entrena");
+    expect(btn.textContent).toContain("También entreno…");
+    fireEvent.click(btn);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onTambienEntrena).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const { queryByTestId } = render(
+      <HojaMasStudio open={true} onOpenChange={vi.fn()} pathname="/studio" onAltaAlumno={vi.fn()} />,
+    );
+    expect(queryByTestId("mas-tambien-entrena")).toBeNull();
   });
 
   it("GIVEN usuario con «También entrena» THEN Studio muestra «Mi entrenamiento» hacia /athlete", () => {
