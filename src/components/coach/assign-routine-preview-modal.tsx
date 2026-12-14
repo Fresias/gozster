@@ -26,6 +26,7 @@ import {
 } from "@/services/plantillas-genericas";
 import { obtenerPlantillasGenericasDisponibles } from "@/services/rutinas-service";
 import {
+  etiquetasDeRutinas,
   filtrarRutinasAsignables,
   type FiltrosRutinasAsignables,
   type RutinaAsignable,
@@ -49,7 +50,12 @@ export interface AssignRoutinePreviewModalProps {
   onCrearNueva?: (alumno: Perfil) => void;
 }
 
-const FILTROS_INICIALES: FiltrosRutinasAsignables = { busqueda: "", origen: "todas", alumnoId: "" };
+const FILTROS_INICIALES: FiltrosRutinasAsignables = {
+  busqueda: "",
+  origen: "todas",
+  alumnoId: "",
+  etiqueta: "",
+};
 const SIN_RUTINAS: readonly RutinaAsignable[] = [];
 
 /**
@@ -89,6 +95,7 @@ export function AssignRoutinePreviewModal({
     for (const r of rutinas) if (r.alumnoId && r.alumnoNombre) vistos.set(r.alumnoId, r.alumnoNombre);
     return [...vistos].sort((a, b) => a[1].localeCompare(b[1], "es"));
   }, [rutinas]);
+  const etiquetas = React.useMemo(() => etiquetasDeRutinas(todas), [todas]);
   const cargando = idsDisponibles === null;
   const [selectedPlantillaId, setSelectedPlantillaId] = React.useState<string>(
     plantillas[0]?.id || "",
@@ -203,7 +210,7 @@ export function AssignRoutinePreviewModal({
               </p>
 
               {todas.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-3" data-testid="filtros-rutinas-asignables">
+                <div className="grid gap-3 sm:grid-cols-2" data-testid="filtros-rutinas-asignables">
                   <Field label="Buscar por nombre">
                     <SearchInput
                       value={filtros.busqueda}
@@ -241,6 +248,19 @@ export function AssignRoutinePreviewModal({
                         options={[
                           { value: "", label: "Todos" },
                           ...alumnosConRutinas.map(([id, nombre]) => ({ value: id, label: nombre })),
+                        ]}
+                      />
+                    </Field>
+                  )}
+                  {etiquetas.length > 0 && (
+                    <Field label="Enfoque">
+                      <Select
+                        value={filtros.etiqueta}
+                        onChange={(e) => setFiltros((f) => ({ ...f, etiqueta: e.target.value }))}
+                        data-testid="filtro-etiqueta-rutina"
+                        options={[
+                          { value: "", label: "Todos" },
+                          ...etiquetas.map((t) => ({ value: t, label: t })),
                         ]}
                       />
                     </Field>

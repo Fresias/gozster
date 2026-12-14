@@ -22,6 +22,8 @@ export interface RutinaAsignable extends PlantillaGenerica {
   /** Dueño de la rutina cuando `origen === "alumno"`. */
   alumnoId?: string;
   alumnoNombre?: string;
+  /** GOZS-1524: enfoque de la rutina (`planes_entrenamiento.tags`); vacío = sin etiqueta. */
+  tags?: readonly string[];
 }
 
 export const ETIQUETA_ORIGEN: Record<OrigenRutina, string> = {
@@ -90,6 +92,7 @@ export function construirRutinasAsignables(
       categoria: origen === "alumno" ? `Rutina de ${alumnoNombre}` : ETIQUETA_ORIGEN.mia,
       dias,
       origen,
+      tags: plan.tags ?? [],
       ...(origen === "alumno" ? { alumnoId: plan.alumno_id!, alumnoNombre } : {}),
     });
   }
@@ -108,6 +111,15 @@ export interface FiltrosRutinasAsignables {
   origen: OrigenRutina | "todas";
   /** Id del alumno dueño; "" = todos. */
   alumnoId: string;
+  /** GOZS-1524: etiqueta/enfoque exacto; "" = todas (incluye las rutinas sin etiqueta). */
+  etiqueta?: string;
+}
+
+/** GOZS-1524: etiquetas presentes en las rutinas visibles, sin repetir y ordenadas. */
+export function etiquetasDeRutinas(rutinas: readonly RutinaAsignable[]): string[] {
+  const vistas = new Set<string>();
+  for (const r of rutinas) for (const t of r.tags ?? []) if (t.trim()) vistas.add(t);
+  return [...vistas].sort((a, b) => a.localeCompare(b, "es"));
 }
 
 const normalizar = (s: string) =>
@@ -115,13 +127,14 @@ const normalizar = (s: string) =>
 
 export function filtrarRutinasAsignables(
   rutinas: readonly RutinaAsignable[],
-  { busqueda, origen, alumnoId }: FiltrosRutinasAsignables,
+  { busqueda, origen, alumnoId, etiqueta }: FiltrosRutinasAsignables,
 ): RutinaAsignable[] {
   const q = normalizar(busqueda);
   return rutinas.filter(
     (r) =>
       (origen === "todas" || r.origen === origen) &&
       (!alumnoId || r.alumnoId === alumnoId) &&
+      (!etiqueta || (r.tags ?? []).includes(etiqueta)) &&
       (!q || normalizar(r.nombre).includes(q)),
   );
 }
