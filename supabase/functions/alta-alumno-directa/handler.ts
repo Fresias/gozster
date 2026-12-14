@@ -52,6 +52,11 @@ export interface PerfilAlumno {
   profesor_asignado_id: string;
   /** Auxiliar: arranca sin permiso financiero. */
   acceso_financiero?: false;
+  /**
+   * Auxiliar (GOZS-1530): figura como alumno del ADMIN que lo creó, igual que los auxiliares previos
+   * (backfill). Su ficha en el directorio es donde el ADMIN le habilita los montos (GOZS-1412).
+   */
+  tambien_entrena?: true;
   debe_cambiar_password: true;
   telefono: string | null;
   sexo?: "M" | "F" | null;
@@ -203,7 +208,7 @@ export function crearHandler(deps: AltaAlumnoDeps, origenesPermitidos: string | 
       rol: rolPerfil,
       estado_membresia: "ACTIVA",
       profesor_asignado_id: entrenadorId,
-      ...(rolPerfil === "ENTRENADOR" ? { acceso_financiero: false as const } : {}),
+      ...(rolPerfil === "ENTRENADOR" ? { acceso_financiero: false as const, tambien_entrena: true as const } : {}),
       debe_cambiar_password: true,
       telefono,
       ...(sexo ? { sexo } : {}),

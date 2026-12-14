@@ -25,7 +25,7 @@ import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
-import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
+import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
@@ -223,10 +223,13 @@ function ControlesSesion({
   isOnline,
   pendingSeriesCount,
   syncingSeriesCount,
+  puedeIrAStudio = false,
 }: {
   isOnline: boolean;
   pendingSeriesCount: number;
   syncingSeriesCount: number;
+  /** GOZS-1530: entrenador/admin con «También entrena» vuelve a Studio desde su app de alumno. */
+  puedeIrAStudio?: boolean;
 }) {
   return (
     <>
@@ -235,6 +238,12 @@ function ControlesSesion({
         pendingSeriesCount={pendingSeriesCount}
         syncingSeriesCount={syncingSeriesCount}
       />
+      {puedeIrAStudio && (
+        <Link href="/studio" className="a-icon-btn" aria-label="Ir a Studio" data-testid="athlete-ir-a-studio">
+          <ClipboardList width={18} height={18} className="a-i" />
+          <span className="sr-only">Ir a Studio</span>
+        </Link>
+      )}
       <AthleteThemeButton />
       <button
         type="button"
@@ -395,6 +404,10 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     (s) => s.mostrarTimerDescanso !== false && esDescansoVisible(s.restTimer),
   );
   const onboardingCompletado = useAthleteStore((s) => s.onboardingCompletado);
+  const puedeIrAStudio = useAthleteStore((s) => {
+    const perfil = s.planAlumno?.alumnos[0];
+    return Boolean(perfil && perfil.rol !== "ALUMNO" && perfil.tambien_entrena === true);
+  });
   const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
   const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
   const consentimientoModalAbierto = useAthleteStore((s) => s.consentimientoModalAbierto);
@@ -541,6 +554,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
             isOnline={isOnline}
             pendingSeriesCount={pendingSeriesCount}
             syncingSeriesCount={syncingSeriesCount}
+            puedeIrAStudio={puedeIrAStudio}
           />
         </header>
 

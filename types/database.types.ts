@@ -615,14 +615,14 @@ isOneToOne: false
                   ]
                 },"perfiles": {
                   Row: {
-                    "acceso_financiero": boolean,"apoyo_acceso_financiero": boolean,"created_at": string,"cuestionario_requerido": boolean,"debe_cambiar_password": boolean,"email": string | null,"estado_cuenta": string,"estado_membresia": Database["public"]['Enums']["estado_membresia"],"fecha_baja": string | null,"fecha_vencimiento_cuota": string | null,"id": string,"nivel_vista_alumno": string,"nombre_completo": string,"nombre_preferido": string | null,"onboarding_completado": boolean,"peso_corporal_kg": number | null,"profesor_asignado_id": string | null,"profesor_apoyo_id": string | null,"rol": Database["public"]['Enums']["rol_usuario"],"sexo": string | null,"telefono": string | null,"ultimo_entreno_at": string | null,"updated_at": string
+                    "acceso_financiero": boolean,"apoyo_acceso_financiero": boolean,"created_at": string,"cuestionario_requerido": boolean,"debe_cambiar_password": boolean,"email": string | null,"estado_cuenta": string,"estado_membresia": Database["public"]['Enums']["estado_membresia"],"fecha_baja": string | null,"fecha_vencimiento_cuota": string | null,"id": string,"nivel_vista_alumno": string,"nombre_completo": string,"nombre_preferido": string | null,"onboarding_completado": boolean,"peso_corporal_kg": number | null,"profesor_asignado_id": string | null,"profesor_apoyo_id": string | null,"rol": Database["public"]['Enums']["rol_usuario"],"sexo": string | null,"tambien_entrena": boolean,"telefono": string | null,"ultimo_entreno_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"cuestionario_requerido"?: boolean,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id": string,"nivel_vista_alumno"?: string,"nombre_completo": string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
+                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"cuestionario_requerido"?: boolean,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id": string,"nivel_vista_alumno"?: string,"nombre_completo": string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"tambien_entrena"?: boolean,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"cuestionario_requerido"?: boolean,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id"?: string,"nivel_vista_alumno"?: string,"nombre_completo"?: string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
+                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"cuestionario_requerido"?: boolean,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id"?: string,"nivel_vista_alumno"?: string,"nombre_completo"?: string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"tambien_entrena"?: boolean,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1184,6 +1184,9 @@ isOneToOne: false
 "completar_onboarding_alumno":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"configurar_tambien_entrena":
+{ Args: { "p_activo": boolean,"p_perfil_id": string,"p_titular_id"?: string }; Returns: undefined
+                           },
 "contar_alumnos":
 { Args: { "p_filtro"?: Json }; Returns: Json
                            },
@@ -1220,6 +1223,9 @@ isOneToOne: false
                            },
 "es_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"es_alumno":
+{ Args: { "p_rol": Database["public"]["Enums"]["rol_usuario"],"p_tambien_entrena": boolean }; Returns: boolean
                            },
 "es_entrenador_de":
 { Args: { "p_alumno_id": string }; Returns: boolean

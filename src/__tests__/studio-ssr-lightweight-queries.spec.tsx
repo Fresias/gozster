@@ -197,7 +197,7 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(resAdmin.alumnos).toHaveLength(1);
     expect(adminMock.calls[0]?.filters).toContainEqual({
       op: "or",
-      args: ["rol.eq.ALUMNO,profesor_asignado_id.not.is.null"],
+      args: ["rol.eq.ALUMNO,tambien_entrena.eq.true"],
     });
   });
 

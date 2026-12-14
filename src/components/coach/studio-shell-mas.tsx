@@ -19,11 +19,14 @@ export function HojaMasStudio({
   onOpenChange,
   pathname,
   onAltaAlumno,
+  tambienEntrena = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pathname: string | null;
   onAltaAlumno: () => void;
+  /** GOZS-1530: el usuario también entrena; el acceso a la Athlete App es «Mi entrenamiento». */
+  tambienEntrena?: boolean;
 }) {
   const cerrar = () => onOpenChange(false);
   const actual = (href: string) => (pathname === href ? "page" : undefined);
@@ -118,8 +121,8 @@ export function HojaMasStudio({
               <span>Alta de alumno</span>
             </Button>
             <Link href="/athlete" onClick={cerrar} className="s-btn s-btn--contorno s-btn--lg s-btn--bloque">
-              <StudioNavLinkIcon icon={Smartphone} className="s-ic s-ic-16" />
-              <span>Vista del alumno</span>
+              <StudioNavLinkIcon icon={tambienEntrena ? Dumbbell : Smartphone} className="s-ic s-ic-16" />
+              <span>{tambienEntrena ? "Mi entrenamiento" : "Vista del alumno"}</span>
             </Link>
           </div>
 

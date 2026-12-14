@@ -35,6 +35,7 @@ import {
 
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
 import { crearKpisNegocioVacios, type KpisNegocio } from "@/lib/kpis-negocio";
+import { esAlumno } from "@/lib/es-alumno";
 
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
 // chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
@@ -237,7 +238,7 @@ export function CoachDashboardView({
 
   // Students requiring routine
   const alumnosSinPlan = alumnos.filter((a) => {
-    if (a.rol !== "ALUMNO") return false;
+    if (!esAlumno(a)) return false;
     const isActiva = a.estado_membresia === "ACTIVA";
     if (!isActiva) return false;
     if (filtroActividad !== "TODAS") {

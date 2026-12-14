@@ -65,7 +65,7 @@ export interface LiveSupabaseDataset {
 export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"];
 
 const PERFILES_DATASET_COLUMNS =
-  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido";
+  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido, tambien_entrena";
 
 const PLANES_DATASET_COLUMNS =
   "id, profesor_id, alumno_id, nombre, estado, comentarios, created_at, updated_at, fecha_inicio, fecha_fin, tipo, etiqueta, plan_origen_id, tags";
@@ -303,7 +303,7 @@ async function queryAlumnosPerfiles(
   }
   if (typeof (perfilesQuery as any).or === "function") {
     return (perfilesQuery as any)
-      .or("rol.eq.ALUMNO,profesor_asignado_id.not.is.null")
+      .or("rol.eq.ALUMNO,tambien_entrena.eq.true")
       .order("nombre_completo", { ascending: true });
   }
   return (perfilesQuery as any)

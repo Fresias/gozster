@@ -78,6 +78,7 @@ import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Toast } from "@/components/ui/toast";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { esAlumno } from "@/lib/es-alumno";
 import {
   StudioAviso,
   StudioButton,
@@ -735,7 +736,7 @@ export function CoachStudioView({
       };
 
   const alumnosSinPlan = alumnos.filter((a) => {
-    if (a.rol !== "ALUMNO") return false;
+    if (!esAlumno(a)) return false;
     const isActiva = a.estado_membresia === "ACTIVA";
     if (!isActiva) return false;
     const planActivo = planes.find((p) => p.alumno_id === a.id && p.estado === "ACTIVO");

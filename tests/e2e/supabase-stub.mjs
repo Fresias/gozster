@@ -987,7 +987,7 @@ http
             ? [["id", `eq.${uid}`]]
             : rol === "ENTRENADOR"
               ? [["or", `(profesor_asignado_id.eq.${uid},profesor_apoyo_id.eq.${uid})`]]
-              : [["or", "(rol.eq.ALUMNO,profesor_asignado_id.not.is.null)"]]),
+              : [["or", "(rol.eq.ALUMNO,tambien_entrena.eq.true)"]]),
           ["order", "nombre_completo.asc"],
         ]);
         const ids = alumnos.map((a) => a.id);
