@@ -222,4 +222,48 @@ describe("GOZS-1495: cuestionario inicial obligatorio (RLS)", () => {
       expect(res.affectedRows).toBe(1);
     });
   });
+
+  describe("GOZS-1523: experiencia entrenando", () => {
+    const MIGRACION_1523 = "20261225120000_cuestionario_experiencia.sql";
+    const INSERT_CON_EXPERIENCIA = `
+      INSERT INTO public.alumno_cuestionario_inicial
+        (alumno_id, objetivo_principal, dias_disponibles_semana, minutos_por_sesion, tiene_lesiones, lugar_entrenamiento,
+         experiencia_nivel, entrena_fuerza_actualmente, experiencia_disciplina)
+      VALUES ($1, 'Salud', 2, 45, false, 'CASA', $2, true, 'Natación')`;
+
+    beforeAll(async () => {
+      // Idempotencia: reaplicar la migración no falla ni toca las filas ya enviadas.
+      await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_1523), "utf-8"));
+    });
+
+    it("trampa: el cuestionario enviado antes del cambio se conserva, sigue completado y queda sin dato de experiencia", async () => {
+      const { rows } = await db.query<{ completado_at: string | null; experiencia_nivel: string | null; entrena_fuerza_actualmente: boolean | null; experiencia_disciplina: string | null }>(
+        `SELECT completado_at, experiencia_nivel, entrena_fuerza_actualmente, experiencia_disciplina
+           FROM public.alumno_cuestionario_inicial WHERE alumno_id = $1`,
+        [ALUMNO],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.completado_at).not.toBeNull();
+      expect(rows[0]).toMatchObject({ experiencia_nivel: null, entrena_fuerza_actualmente: null, experiencia_disciplina: null });
+    });
+
+    it("rechaza un nivel de experiencia fuera de la lista cerrada", async () => {
+      expect(
+        await codigoError(como("authenticated", ALUMNO_AJENO, INSERT_CON_EXPERIENCIA, [ALUMNO_AJENO, "EXPERTO"])),
+      ).toBe("23514");
+    });
+
+    it("el alumno la envía con el resto y su coach la ve", async () => {
+      const res = await como("authenticated", ALUMNO_AJENO, INSERT_CON_EXPERIENCIA, [ALUMNO_AJENO, "MAS_2_ANOS"]);
+      expect(res.affectedRows).toBe(1);
+      const { rows } = await como<{ experiencia_nivel: string; entrena_fuerza_actualmente: boolean; experiencia_disciplina: string }>(
+        "authenticated",
+        OTRO_COACH,
+        `SELECT experiencia_nivel, entrena_fuerza_actualmente, experiencia_disciplina
+           FROM public.alumno_cuestionario_inicial WHERE alumno_id = $1`,
+        [ALUMNO_AJENO],
+      );
+      expect(rows).toEqual([{ experiencia_nivel: "MAS_2_ANOS", entrena_fuerza_actualmente: true, experiencia_disciplina: "Natación" }]);
+    });
+  });
 });

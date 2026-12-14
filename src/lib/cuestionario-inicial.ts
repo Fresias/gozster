@@ -33,6 +33,15 @@ export const LUGARES = [
 ] as const;
 export type Lugar = (typeof LUGARES)[number]["id"];
 
+/** GOZS-1523: experiencia entrenando (mismas claves que chk_cuestionario_experiencia_nivel). */
+export const EXPERIENCIAS = [
+  { id: "NUNCA", label: "Nunca entrené" },
+  { id: "MENOS_6_MESES", label: "Menos de 6 meses" },
+  { id: "DE_6_MESES_A_2_ANOS", label: "6 meses a 2 años" },
+  { id: "MAS_2_ANOS", label: "Más de 2 años" },
+] as const;
+export type Experiencia = (typeof EXPERIENCIAS)[number]["id"];
+
 export const DIAS_OPCIONES = [1, 2, 3, 4, 5, 6, 7] as const;
 export const MINUTOS_OPCIONES = [30, 45, 60, 75, 90, 120] as const;
 
@@ -40,6 +49,9 @@ export const MINUTOS_OPCIONES = [30, 45, 60, 75, 90, 120] as const;
 export interface RespuestasCuestionario {
   objetivo: Objetivo | null;
   objetivoDetalle: string;
+  experiencia: Experiencia | null;
+  entrenaFuerza: boolean;
+  disciplina: string;
   dias: number | null;
   minutos: number | null;
   tieneLesiones: boolean | null;
@@ -52,6 +64,9 @@ export interface RespuestasCuestionario {
 export const RESPUESTAS_VACIAS: RespuestasCuestionario = {
   objetivo: null,
   objetivoDetalle: "",
+  experiencia: null,
+  entrenaFuerza: false,
+  disciplina: "",
   dias: null,
   minutos: null,
   tieneLesiones: null,
@@ -61,13 +76,14 @@ export const RESPUESTAS_VACIAS: RespuestasCuestionario = {
   lugarDetalle: "",
 };
 
-export type CampoCuestionario = "objetivo" | "objetivoDetalle" | "dias" | "minutos" | "lesiones" | "zonas" | "lugar" | "lugarDetalle";
+export type CampoCuestionario = "objetivo" | "objetivoDetalle" | "experiencia" | "dias" | "minutos" | "lesiones" | "zonas" | "lugar" | "lugarDetalle";
 
 /** Valida en el borde. Devuelve un mensaje por campo incompleto (vacío si se puede enviar). */
 export function validarCuestionario(r: RespuestasCuestionario): Partial<Record<CampoCuestionario, string>> {
   const e: Partial<Record<CampoCuestionario, string>> = {};
   if (!r.objetivo) e.objetivo = "Elegí tu objetivo.";
   else if (r.objetivo === "Otro" && !r.objetivoDetalle.trim()) e.objetivoDetalle = "Contanos cuál es tu objetivo.";
+  if (!r.experiencia) e.experiencia = "Elegí cuánta experiencia tenés entrenando.";
   if (r.dias === null) e.dias = "Elegí cuántos días por semana podés entrenar.";
   if (r.minutos === null) e.minutos = "Elegí cuántos minutos por sesión tenés.";
   if (r.tieneLesiones === null) e.lesiones = "Indicá si tenés lesiones o molestias.";
@@ -85,6 +101,9 @@ export function aRegistroCuestionario(
   return {
     objetivo_principal: r.objetivo,
     objetivo_detalle: r.objetivo === "Otro" ? r.objetivoDetalle.trim() : null,
+    experiencia_nivel: r.experiencia,
+    entrena_fuerza_actualmente: r.entrenaFuerza,
+    experiencia_disciplina: r.disciplina.trim() || null,
     dias_disponibles_semana: r.dias,
     minutos_por_sesion: r.minutos,
     tiene_lesiones: r.tieneLesiones,
@@ -96,6 +115,7 @@ export function aRegistroCuestionario(
 }
 
 const etiquetaZona = (id: string) => ZONAS_LESION.find((z) => z.id === id)?.label ?? id;
+const etiquetaExperiencia = (id: string) => EXPERIENCIAS.find((x) => x.id === id)?.label ?? id;
 const etiquetaLugar = (id: string) => LUGARES.find((l) => l.id === id)?.label ?? id;
 
 /** Texto legible de cada respuesta, para el resumen del alumno y la ficha en Studio. */
@@ -104,6 +124,16 @@ export function resumenCuestionario(c: AlumnoCuestionarioInicial) {
     ? c.objetivo_detalle
       ? `${c.objetivo_principal}: ${c.objetivo_detalle}`
       : c.objetivo_principal
+    : null;
+  // Enviado antes de GOZS-1523: sin nivel de experiencia → null ("sin dato" en la vista).
+  const experiencia = c.experiencia_nivel
+    ? [
+        etiquetaExperiencia(c.experiencia_nivel),
+        c.entrena_fuerza_actualmente ? "entrena fuerza actualmente" : "no entrena fuerza actualmente",
+        c.experiencia_disciplina,
+      ]
+        .filter(Boolean)
+        .join(" · ")
     : null;
   const dias = c.dias_disponibles_semana ? `${c.dias_disponibles_semana} días por semana` : null;
   const disponibilidad = dias
@@ -126,7 +156,7 @@ export function resumenCuestionario(c: AlumnoCuestionarioInicial) {
       ? `${etiquetaLugar(c.lugar_entrenamiento)}: ${c.lugar_detalle}`
       : etiquetaLugar(c.lugar_entrenamiento)
     : c.equipamiento_disponible || null;
-  return { objetivo, disponibilidad, lesiones, lugar };
+  return { objetivo, experiencia, disponibilidad, lesiones, lugar };
 }
 
 /**
@@ -147,6 +177,9 @@ export function filaCuestionarioInicial(p: Partial<AlumnoCuestionarioInicial> & 
     objetivo_principal: p.objetivo_principal ?? null,
     objetivo_detalle: p.objetivo_detalle ?? null,
     experiencia_previa: p.experiencia_previa ?? null,
+    experiencia_nivel: p.experiencia_nivel ?? null,
+    entrena_fuerza_actualmente: p.entrena_fuerza_actualmente ?? null,
+    experiencia_disciplina: p.experiencia_disciplina ?? null,
     dias_disponibles_semana: p.dias_disponibles_semana ?? null,
     minutos_por_sesion: p.minutos_por_sesion ?? null,
     tiene_lesiones: p.tiene_lesiones ?? null,
