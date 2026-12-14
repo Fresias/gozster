@@ -82,10 +82,8 @@ async function verificarPie(page: Page, botones: string[], contexto: string) {
     expect(b.right, `${contexto}: ${b.id} no se corta a la derecha`).toBeLessThanOrEqual(r.modal.right);
     expect(b.recortado, `${contexto}: ${b.id} texto completo`).toBe(false);
   }
-  for (let i = 0; i < r.rects.length; i++) {
-    for (let j = i + 1; j < r.rects.length; j++) {
-      const a = r.rects[i];
-      const b = r.rects[j];
+  for (const [i, a] of r.rects.entries()) {
+    for (const b of r.rects.slice(i + 1)) {
       const sePisan =
         a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
       expect(sePisan, `${contexto}: ${a.id} se superpone con ${b.id}`).toBe(false);
