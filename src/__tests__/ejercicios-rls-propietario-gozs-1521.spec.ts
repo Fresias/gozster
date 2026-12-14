@@ -97,7 +97,7 @@ describe("GOZS-1521 · RLS de ejercicios por propietario", () => {
       ALUMNO_A,
       `SELECT public.sync_alumno('{}'::jsonb) AS r`,
     );
-    const ejercicios = rows[0].r.plan.ejercicios;
+    const ejercicios = rows[0]!.r.plan.ejercicios;
     expect(ejercicios.map((e) => [e.id, e.nombre, e.url_video])).toEqual([[PROPIO_A, "Propio A 1521", "https://video.test/propio-a"]]);
   });
 
@@ -107,21 +107,21 @@ describe("GOZS-1521 · RLS de ejercicios por propietario", () => {
     const del = await como(COACH_B, `DELETE FROM public.ejercicios WHERE id = $1`, [PROPIO_A_LIBRE]);
     expect(del.affectedRows).toBe(0);
     const { rows } = await db.query<{ nombre: string }>(`SELECT nombre FROM public.ejercicios WHERE id = $1`, [PROPIO_A]);
-    expect(rows[0].nombre).toBe("Propio A 1521");
+    expect(rows[0]!.nombre).toBe("Propio A 1521");
   });
 
   it("un entrenador no puede editar ni borrar el catálogo global", async () => {
     expect((await como(COACH_A, `UPDATE public.ejercicios SET nombre = 'Pisado' WHERE id = $1`, [GLOBAL])).affectedRows).toBe(0);
     expect((await como(COACH_A, `DELETE FROM public.ejercicios WHERE id = $1`, [GLOBAL])).affectedRows).toBe(0);
     const { rows } = await db.query<{ nombre: string }>(`SELECT nombre FROM public.ejercicios WHERE id = $1`, [GLOBAL]);
-    expect(rows[0].nombre).toBe("Global 1521");
+    expect(rows[0]!.nombre).toBe("Global 1521");
   });
 
   it("un admin edita un ejercicio global y se guarda", async () => {
     const res = await como(ADMIN, `UPDATE public.ejercicios SET nombre = 'Global 1521 editado' WHERE id = $1`, [GLOBAL]);
     expect(res.affectedRows).toBe(1);
     const { rows } = await db.query<{ nombre: string }>(`SELECT nombre FROM public.ejercicios WHERE id = $1`, [GLOBAL]);
-    expect(rows[0].nombre).toBe("Global 1521 editado");
+    expect(rows[0]!.nombre).toBe("Global 1521 editado");
   });
 
   it("el creador edita y borra lo suyo, pero no lo puede volver global ni pasárselo a otro", async () => {
