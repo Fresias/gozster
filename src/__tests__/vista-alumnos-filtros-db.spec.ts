@@ -7,6 +7,7 @@ import { compararBajaMasReciente, estaDeBaja } from "@/lib/baja-alumno";
 import { claveDia } from "@/lib/clases";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio } from "@/lib/estado-cuota-directorio";
+import { esAlumnoInactivo } from "@/lib/gestion-alumnos";
 
 // GOZS-1445 (T-21a, decisión (a) del PM): los filtros del directorio de Alumnos (pestaña, cuota,
 // actividad, «sin entrenar» y búsqueda) y sus contadores corren en la base. Paridad: para cada
@@ -26,8 +27,8 @@ const BAJA_HOY = id(903);
 
 type Fila = { id: string; nombre_completo: string; fecha_baja: string | null };
 type Pagina = { filas: Fila[]; siguiente: Record<string, string> | null };
-type Conteo = { todos: number; al_dia: number; pendiente: number; nuevos: number; activos: number; baja: number };
-type Filtro = { q?: string; pestana?: "activos" | "baja"; cuota?: "al_dia" | "pendiente" | "nuevos"; actividad?: string; sin_entrenar?: boolean };
+type Conteo = { todos: number; al_dia: number; pendiente: number; debe: number; nuevos: number; activos: number; inactivos: number; baja: number };
+type Filtro = { q?: string; pestana?: "activos" | "baja" | "inactivos"; cuota?: "al_dia" | "pendiente" | "nuevos" | "debe"; actividad?: string; sin_entrenar?: boolean };
 
 let db: PGlite;
 
@@ -206,9 +207,13 @@ function cliente(d: Dataset, viewer: string, filtro: Filtro) {
     !filtro.cuota ||
     (filtro.cuota === "al_dia" && financiero && cuota(a) === "AL_DIA") ||
     (filtro.cuota === "pendiente" && financiero && ["PENDIENTE", "VENCIDA"].includes(cuota(a))) ||
+    (filtro.cuota === "debe" && financiero && cuota(a) === "VENCIDA") ||
     (filtro.cuota === "nuevos" && esAlumnoNuevo(a.created_at, ahora));
+  // GOZS-1502: «Inactivos» = no dado de baja y membresía no activa o sin entrenar 7+ días.
+  const inactivo = (a: Dataset["alumnos"][number]) => esAlumnoInactivo(a as never, ahora);
   const enPestana = (a: Dataset["alumnos"][number]) =>
-    !filtro.pestana || (filtro.pestana === "baja") === estaDeBaja(a as never);
+    !filtro.pestana ||
+    (filtro.pestana === "inactivos" ? inactivo(a) : (filtro.pestana === "baja") === estaDeBaja(a as never));
   // De baja: la más reciente primero; a igual fecha, id descendente (desempate del keyset).
   const filas = sinPestana.filter((a) => enCuota(a) && enPestana(a));
   if (filtro.pestana === "baja") {
@@ -221,8 +226,10 @@ function cliente(d: Dataset, viewer: string, filtro: Filtro) {
       todos: conPestana.length,
       al_dia: conPestana.filter((a) => financiero && cuota(a) === "AL_DIA").length,
       pendiente: conPestana.filter((a) => financiero && ["PENDIENTE", "VENCIDA"].includes(cuota(a))).length,
+      debe: conPestana.filter((a) => financiero && cuota(a) === "VENCIDA").length,
       nuevos: conPestana.filter((a) => esAlumnoNuevo(a.created_at, ahora)).length,
       activos: sinPestana.filter((a) => enCuota(a) && !estaDeBaja(a as never)).length,
+      inactivos: sinPestana.filter((a) => enCuota(a) && inactivo(a)).length,
       baja: sinPestana.filter((a) => enCuota(a) && estaDeBaja(a as never)).length,
     },
     estados: d.alumnos.map(cuota),
@@ -249,8 +256,8 @@ describe("GOZS-1445 · filtros y contadores del directorio en la base", () => {
   it("PARIDAD: cada chip, pestaña, actividad y «sin entrenar» da las mismas filas y conteos que el cliente", async () => {
     for (const viewer of [COACH, SIN_PERMISO]) {
       const d = await dataset(viewer);
-      for (const pestana of ["activos", "baja"] as const)
-        for (const cuota of [undefined, "al_dia", "pendiente", "nuevos"] as const)
+      for (const pestana of ["activos", "baja", "inactivos"] as const)
+        for (const cuota of [undefined, "al_dia", "pendiente", "nuevos", "debe"] as const)
           for (const actividad of [undefined, "FUNCIONAL", "BOXEO", "RUTINAS"])
             for (const sin_entrenar of [false, true])
               for (const q of [undefined, "fuerza", "ba"]) {

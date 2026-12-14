@@ -68,6 +68,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/error.tsx": "L01",
   // L02 · Inicio y directorio
   "src/app/(coach)/studio/page.tsx": "L02",
+  // GOZS-1502: Gestión de alumnos (botón «Alumnos»), mismo lote que el directorio.
+  "src/app/(coach)/studio/alumnos/page.tsx": "L02",
+  "src/components/coach/gestion-alumnos.tsx": "L02",
   "src/components/coach/coach-studio-view.tsx": "L02",
   "src/components/coach/business-kpi-strip.tsx": "L02",
   // GOZS-1412: *** de los montos sin permiso financiero (Inicio, Cobros, Ingresos y ficha).
