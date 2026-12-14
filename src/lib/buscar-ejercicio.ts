@@ -39,3 +39,33 @@ export function coincideBusquedaEjercicio(
   );
   return palabras.every((p) => texto.includes(p));
 }
+
+/**
+ * Qué tan bien coincide el nombre con la búsqueda (sin mayúsculas ni tildes):
+ * 0 exacto, 1 empieza con, 2 contiene, 3 coincide por otro campo (alias, código, músculo…).
+ */
+export function nivelCoincidenciaNombre(nombre: string, busqueda: string): 0 | 1 | 2 | 3 {
+  const q = normalizarBusqueda(busqueda);
+  const n = normalizarBusqueda(nombre);
+  if (!q) return 3;
+  if (n === q) return 0;
+  if (n.startsWith(q)) return 1;
+  if (n.includes(q)) return 2;
+  return 3;
+}
+
+/**
+ * Ordena los resultados de una búsqueda: nombre exacto, después "empieza con",
+ * después "contiene" y al final el resto. Dentro de cada nivel conserva el orden recibido.
+ * Búsqueda vacía => mismo orden.
+ */
+export function ordenarPorRelevanciaBusqueda<T extends { nombre: string }>(
+  ejercicios: readonly T[],
+  busqueda: string
+): T[] {
+  if (!normalizarBusqueda(busqueda)) return [...ejercicios];
+  return ejercicios
+    .map((ej, i) => ({ ej, i, nivel: nivelCoincidenciaNombre(ej.nombre, busqueda) }))
+    .sort((a, b) => a.nivel - b.nivel || a.i - b.i)
+    .map((x) => x.ej);
+}

@@ -66,6 +66,7 @@ import {
   TEXTO_EJERCICIO_PROPIO,
   TEXTO_RUTINA_CON_ARCHIVADOS,
 } from "@/lib/catalogo-ejercicios-v12";
+import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
@@ -630,6 +631,8 @@ export function RoutineBuilderModal({
 
     // Entra al final del día; con un circuito abierto queda en él y se acomoda con ▲/▼ o al guardar
     actualizarDiaActual((lista) => [...lista, newExercise]);
+    // GOZS-1486: la próxima búsqueda arranca vacía (el campo toma el foco al reabrir el catálogo).
+    setCatalogSearch("");
     setShowCatalogModal(false);
   };
 
@@ -972,7 +975,7 @@ export function RoutineBuilderModal({
 
   const filteredCatalog = React.useMemo(
     () =>
-      filtrarCatalogoEjercicios(catalogoEjercicios, {
+      ordenarPorRelevanciaBusqueda(filtrarCatalogoEjercicios(catalogoEjercicios, {
         busqueda: catalogSearch,
         bloque: catalogBloque || null,
         familia: catalogFamilia || null,
@@ -983,7 +986,7 @@ export function RoutineBuilderModal({
         soloUnilateral: catalogSoloUnilateral,
         soloAltoRendimiento: catalogSoloAltoRendimiento,
         incluirArchivados: false,
-      }),
+      }), catalogSearch),
     [
       catalogoEjercicios,
       catalogSearch,
@@ -1909,6 +1912,7 @@ export function RoutineBuilderModal({
             <SearchInput
               placeholder="Buscar ejercicio por nombre, alias o código..."
               aria-label="Buscar ejercicio por nombre, alias o código"
+              autoFocus
               value={catalogSearch}
               onChange={(e) => setCatalogSearch(e.target.value)}
               onClear={() => setCatalogSearch("")}
