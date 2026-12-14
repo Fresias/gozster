@@ -19,9 +19,10 @@ import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
-import { normalizarSuperseries, moverEjercicio, asignarGrupo } from "@/lib/superseries";
+import { normalizarSuperseries, moverEjercicio, asignarGrupo, numerosSuperserieDelDia } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
+import { ExerciseHoverPreview, ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
+import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
 import {
   type BuilderDay,
   type BuilderExercise,
@@ -251,6 +252,8 @@ export function RoutineBuilderWeeklyBoard({
 
   // Filtros de biblioteca lateral
   const [catalogSearch, setCatalogSearch] = React.useState("");
+  const catalogSearchRef = React.useRef<HTMLInputElement>(null);
+  const [catalogHover, setCatalogHover] = React.useState<Ejercicio | null>(null);
   const [selectedCategory, setSelectedCategory] = React.useState<string>("Todos");
   const [boardBloque, setBoardBloque] = React.useState("");
   const [boardFamilia, setBoardFamilia] = React.useState("");
@@ -551,7 +554,7 @@ export function RoutineBuilderWeeklyBoard({
 
   // Filtrado de biblioteca de ejercicios (v1.2, excluye archivados)
   const catalogoFiltrado = React.useMemo(() => {
-    return filtrarCatalogoEjercicios(catalogoEjercicios, {
+    const filtrados = filtrarCatalogoEjercicios(catalogoEjercicios, {
       busqueda: catalogSearch,
       grupoMuscular: selectedCategory,
       bloque: boardBloque || null,
@@ -563,6 +566,7 @@ export function RoutineBuilderWeeklyBoard({
       soloAltoRendimiento: boardSoloAltoRendimiento,
       incluirArchivados: false,
     });
+    return ordenarPorRelevanciaBusqueda(filtrados, catalogSearch);
   }, [
     catalogoEjercicios,
     catalogSearch,
@@ -900,7 +904,7 @@ export function RoutineBuilderWeeklyBoard({
         />
       ) : (
         <ul className="flex flex-col gap-3">
-          {currentDay?.ejercicios.map((ex, exIdx) => {
+          {currentDay?.ejercicios.map((ex, exIdx, lista) => {
             const esSuperserie = ex.es_superserie && ex.grupo_superserie !== null;
             const errorReps = ex.repeticiones.trim() !== "" ? mensajeErrorReps(ex.repeticiones) : null;
             const pistaReps = pistaRangoReps(ex.repeticiones);
@@ -1000,7 +1004,7 @@ export function RoutineBuilderWeeklyBoard({
                       {esSuperserie && (
                         <div className="mt-1">
                           <Chip variant="ink" data-testid={`board-superserie-badge-${ex.id}`}>
-                            Superserie #{ex.grupo_superserie}
+                            Superserie #{numerosSuperserieDelDia(lista).get(ex.grupo_superserie!)}
                           </Chip>
                         </div>
                       )}
@@ -1157,7 +1161,7 @@ export function RoutineBuilderWeeklyBoard({
   const biblioteca = (
     <aside
       aria-label="Biblioteca de ejercicios del catálogo"
-      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
+      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:relative lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
         isCatalogDrawerOpen ? "flex" : "hidden lg:flex"
       }`}
       data-testid="board-catalog-panel"
@@ -1180,6 +1184,7 @@ export function RoutineBuilderWeeklyBoard({
 
       {/* Búsqueda en catálogo */}
       <SearchInput
+        ref={catalogSearchRef}
         value={catalogSearch}
         onChange={(e) => setCatalogSearch(e.target.value)}
         onClear={() => setCatalogSearch("")}
@@ -1292,8 +1297,15 @@ export function RoutineBuilderWeeklyBoard({
         </ChipButton>
       </div>
 
+      {/* Vista previa al pasar el mouse (solo desktop), al costado de la biblioteca: no tapa ni agrega */}
+      {catalogHover && catalogoFiltrado.some((e) => e.id === catalogHover.id) && (
+        <div className="pointer-events-none absolute right-full top-0 z-10 mr-4 hidden w-72 lg:block">
+          <ExerciseHoverPreview exercise={catalogHover} />
+        </div>
+      )}
+
       {/* Listado de ejercicios del catálogo */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" onMouseLeave={() => setCatalogHover(null)}>
         {catalogoFiltrado.length === 0 ? (
           <EmptyState
             size="compact"
@@ -1311,6 +1323,7 @@ export function RoutineBuilderWeeklyBoard({
                   e.dataTransfer.setData("application/json", JSON.stringify(ej));
                 }}
                 onDragEnd={() => setDraggedExerciseId(null)}
+                onMouseEnter={() => setCatalogHover(ej)}
                 data-testid={`board-catalog-item-${ej.id}`}
               >
                 <ListRow
@@ -1341,7 +1354,12 @@ export function RoutineBuilderWeeklyBoard({
                     <IconButton
                       variant="outline"
                       aria-label={`Agregar ${ej.nombre} a ${currentDay?.nombre ?? "este día"}`}
-                      onClick={() => handleAddExerciseToCurrentDay(ej)}
+                      onClick={() => {
+                        handleAddExerciseToCurrentDay(ej);
+                        // GOZS-1486: listo para buscar el siguiente sin borrar a mano.
+                        setCatalogSearch("");
+                        catalogSearchRef.current?.focus();
+                      }}
                       data-testid={`board-catalog-add-${ej.id}`}
                     >
                       <Plus className="s-ic s-ic-16" aria-hidden="true" />

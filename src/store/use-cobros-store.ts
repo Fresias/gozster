@@ -138,6 +138,21 @@ export function vencimientoVisible(c: Pick<CobroItem, "estado" | "fechaVencimien
   return c.estado === "PAGADO" && c.vigenciaHasta ? c.vigenciaHasta : c.fechaVencimiento;
 }
 
+/**
+ * GOZS-1485: vigencia del contrato después de pagar esta cuota (mismo criterio que registrar_pago).
+ * Solo la cuota del ciclo vigente (vence en o después de la vigencia) la corre un mes, anclada al
+ * día de vencimiento y contada desde la fecha que vencía; una cuota anterior no la mueve.
+ */
+export function vigenciaTrasPagar(
+  c: Pick<CobroItem, "fechaVencimiento" | "vigenciaHasta" | "diaVencimiento">,
+): string | null {
+  if (!c.vigenciaHasta || !c.fechaVencimiento) return null;
+  const vence = c.fechaVencimiento.slice(0, 10);
+  const vigencia = c.vigenciaHasta.slice(0, 10);
+  if (vence < vigencia) return null;
+  return computeAnchoredRenewalDate(vence, c.diaVencimiento);
+}
+
 function isDemoCobro(c: CobroItem): boolean {
   return (
     c.id.startsWith("demo-") ||
@@ -671,7 +686,13 @@ export const useCobrosStore = create<CobrosState>()(
           notas,
         };
 
+        // GOZS-1485: pagar la cuota del ciclo vigente corre la vigencia del contrato, igual que registrar_pago.
+        const vigenciaNueva = vigenciaTrasPagar(item);
+
         const cobrosActualizados = get().cobros.map((c) => {
+          if (vigenciaNueva && c.id !== item.id && (c.contratacionId || c.id) === (item.contratacionId || item.id)) {
+            return { ...c, vigenciaHasta: vigenciaNueva };
+          }
           if (c.id === item.id) {
             return {
               ...c,
@@ -681,6 +702,7 @@ export const useCobrosStore = create<CobrosState>()(
               descuento,
               notaDescuento: notas ?? cobroRemoto?.notas ?? undefined,
               fechaVencimiento: nuevaFechaFin,
+              ...(vigenciaNueva ? { vigenciaHasta: vigenciaNueva } : {}),
               ultimoPago: {
                 id: pagoId,
                 monto,

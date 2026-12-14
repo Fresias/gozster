@@ -22,7 +22,6 @@ export const CLASES_DE_PANTALLAS = [
   "items-center",
   "justify-between",
   "lg:hidden",
-  "md:hidden",
   "md:w-72",
   "min-h-11",
   "min-h-12",

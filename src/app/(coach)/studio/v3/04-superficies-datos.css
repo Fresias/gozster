@@ -38,6 +38,24 @@
 }
 .theme-studio[data-v3] .s-card--accion:active { transform: scale(0.99); transition-duration: var(--s-d-presion); }
 .theme-studio[data-v3] .s-card--sel { border-color: var(--s-fg); box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-1); }
+/* Destacada (GOZS-1492): lo primero que mira el coach en el Inicio. Borde fuerte (≥ 3:1 en los dos temas),
+   filete de tinta arriba y una elevación más que el resto. */
+.theme-studio[data-v3] .s-card--destacada {
+  border-color: var(--s-line-strong);
+  border-top: 3px solid var(--s-fg);
+  box-shadow: var(--s-elev-2);
+}
+/* Tarjeta con controles adentro (rutina, GOZS-1492): cambia al pasar el mouse y cuando el teclado enfoca uno de sus controles. */
+.theme-studio[data-v3] .s-card--reactiva {
+  transition: box-shadow var(--s-mo-efecto), border-color var(--s-mo-efecto-rapido);
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-studio[data-v3] .s-card--reactiva:hover { border-color: var(--s-line-strong); box-shadow: var(--s-elev-2); }
+}
+.theme-studio[data-v3] .s-card--reactiva:has(:focus-visible) {
+  border-color: var(--s-fg);
+  box-shadow: inset 0 0 0 1px var(--s-fg), var(--s-elev-2);
+}
 
 /* ───────── K5 Indicador ───────── */
 .theme-studio[data-v3] .s-kpi {
