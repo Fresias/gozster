@@ -205,7 +205,7 @@ describe("GOZS-1500 · persistencia de la sustitución", () => {
     buildGuardarRutinaPayload({ planId: plan.id, comoNueva: false, nombre: plan.nombre, comentarios: "", days: d });
 
   it("trampa: superserie posición 2 → mismo grupo, misma posición y misma fila al guardar", () => {
-    const fila2 = guardar(sustituirEjercicioEnDias(days, FILA_REMO, porId.get("ej-curl")!)).dias[0].ejercicios[2];
+    const fila2 = guardar(sustituirEjercicioEnDias(days, FILA_REMO, porId.get("ej-curl")!)).dias[0]!.ejercicios[2];
     expect(fila2).toMatchObject({
       id: FILA_REMO,
       ejercicio_id: "ej-curl",
@@ -223,7 +223,7 @@ describe("GOZS-1500 · persistencia de la sustitución", () => {
     const antes = structuredClone(historial);
 
     const payload = guardar(sustituirEjercicioEnDias(days, FILA_SENTADILLA, porId.get("ej-goblet")!));
-    const filaGuardada = payload.dias[0].ejercicios[0];
+    const filaGuardada = payload.dias[0]!.ejercicios[0];
 
     // Edición en sitio: misma fila (id) con el nuevo ejercicio y la prescripción intacta
     expect(filaGuardada).toMatchObject({
@@ -238,6 +238,6 @@ describe("GOZS-1500 · persistencia de la sustitución", () => {
     expect(JSON.stringify(payload)).not.toMatch(/registro_|sesion/);
     expect(historial).toEqual(antes);
     // El estado original del constructor no se muta
-    expect(days[0].ejercicios[0].ejercicio_id).toBe("ej-sentadilla");
+    expect(days[0]!.ejercicios[0]!.ejercicio_id).toBe("ej-sentadilla");
   });
 });
