@@ -171,6 +171,7 @@ export function insertarDias(db: Db, planId: string, dias: any[]) {
       const fila = {
         id: randomUUID(), dia_id: dia.id, ejercicio_id: x.ejercicio_id, orden: j + 1,
         series: x.series, repeticiones: x.repeticiones, descanso_segundos: x.descanso_segundos ?? 90,
+        descanso_max_segundos: x.descanso_max_segundos ?? null, // GOZS-1499 (20261221100000)
         rpe_objetivo: x.rpe_objetivo === null || x.rpe_objetivo === undefined || String(x.rpe_objetivo).trim() === "" ? null : String(x.rpe_objetivo),
         notas: x.notas ?? null,
         es_superserie: grupoValido, grupo_superserie: grupoValido ? x.grupo_superserie : null,

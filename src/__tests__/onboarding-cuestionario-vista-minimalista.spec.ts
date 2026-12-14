@@ -170,14 +170,7 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       expect(res.rows[0]?.dias_disponibles_semana).toBe(4);
     });
 
-    it("el alumno puede actualizar su propio cuestionario inicial y updated_at se actualiza", async () => {
-      const antes = await db.query<{ updated_at: string }>(
-        `SELECT updated_at::text FROM public.alumno_cuestionario_inicial WHERE alumno_id = '${ALUMNO}'`
-      );
-
-      // Pequeño delay para asegurar que el timestamp cambie
-      await new Promise((r) => setTimeout(r, 10));
-
+    it("GOZS-1495: el alumno NO puede modificar su cuestionario ya enviado (no se edita)", async () => {
       await como(
         "authenticated",
         ALUMNO,
@@ -189,9 +182,8 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       const despues = await db.query<{ dias_disponibles_semana: number; objetivo_principal: string; updated_at: string }>(
         `SELECT dias_disponibles_semana, objetivo_principal, updated_at::text FROM public.alumno_cuestionario_inicial WHERE alumno_id = '${ALUMNO}'`
       );
-      expect(despues.rows[0]?.dias_disponibles_semana).toBe(5);
-      expect(despues.rows[0]?.objetivo_principal).toBe("Ganancia de masa muscular");
-      expect(despues.rows[0]?.updated_at).toBeDefined();
+      expect(despues.rows[0]?.dias_disponibles_semana).toBe(4);
+      expect(despues.rows[0]?.objetivo_principal).toBe("Hipertrofia y fuerza");
     });
 
     it("el entrenador asignado puede ver el cuestionario de su alumno", async () => {
@@ -253,7 +245,7 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       const r = await db.query<{ objetivo_principal: string }>(
         `SELECT objetivo_principal FROM public.alumno_cuestionario_inicial WHERE alumno_id = '${ALUMNO}'`
       );
-      expect(r.rows[0]?.objetivo_principal).toBe("Ganancia de masa muscular");
+      expect(r.rows[0]?.objetivo_principal).toBe("Hipertrofia y fuerza");
     });
 
     it("usuario anónimo (anon) no puede leer ni escribir en alumno_cuestionario_inicial", async () => {
@@ -482,7 +474,7 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       expect(cuestionarioCode).toContain("No bloquea tu entrenamiento");
       // La v7 genera los testids del resumen desde una lista: cuestionario-resumen-<clave>
       expect(cuestionarioCode).toContain("data-testid={`cuestionario-resumen-${clave}`}");
-      for (const clave of ["objetivo", "experiencia", "dias", "equipamiento", "molestias"]) {
+      for (const clave of ["objetivo", "dias", "molestias", "lugar"]) {
         expect(cuestionarioCode).toContain(`"${clave}"]`);
       }
       expect(cuestionarioCode).toContain('data-testid="input-molestias"');
@@ -493,7 +485,8 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       expect(cuestionarioCode).toContain("a-btn a-gym");
 
       expect(cuestionarioCode).toContain('data-testid="cuestionario-resumen-card"');
-      expect(cuestionarioCode).toContain('data-testid="btn-editar-cuestionario"');
+      // GOZS-1495: una vez enviado no se edita.
+      expect(cuestionarioCode).not.toContain('data-testid="btn-editar-cuestionario"');
     });
 
     it("Coach Studio (StudentDetail) permite alternar vista SIMPLE/TECNICA y visualizar el cuestionario", () => {
@@ -504,11 +497,9 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       expect(studentDetailCode).toContain('data-testid="coach-cuestionario-card"');
       expect(studentDetailCode).toContain('data-testid="coach-cuestionario-badge-completado"');
       expect(studentDetailCode).toContain('data-testid="coach-cuestionario-badge-pendiente"');
-      expect(studentDetailCode).toContain('data-testid="coach-cuestionario-objetivo"');
-      expect(studentDetailCode).toContain('data-testid="coach-cuestionario-experiencia"');
-      expect(studentDetailCode).toContain('data-testid="coach-cuestionario-dias"');
-      expect(studentDetailCode).toContain('data-testid="coach-cuestionario-equipamiento"');
-      expect(studentDetailCode).toContain('data-testid="coach-cuestionario-molestias"');
+      // GOZS-1495: las filas (objetivo, dias, molestias, lugar…) se generan desde resumenCuestionario;
+      // el render real se verifica en cuestionario-inicial-obligatorio-ui.spec.tsx.
+      expect(studentDetailCode).toContain("data-testid={`coach-cuestionario-${clave}`}");
     });
 
     it("CoachStudioView propaga onActualizarNivelVista a StudentDetail", () => {

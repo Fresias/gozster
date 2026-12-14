@@ -56,6 +56,8 @@ export interface LiveWorkoutExercise {
   nombre: string;
   musculos_principales: string[];
   descanso_segundos: number;
+  /** GOZS-1499: tope del rango de descanso ("60/90"); el temporizador usa `descanso_segundos` (el mínimo). */
+  descanso_max_segundos?: number | null;
   rpe_objetivo: number | string;
   /** RPE explícito prescripto por el coach (null si quedó vacío; GH #794 evita descontar RIR con el fallback 8). */
   rpe_objetivo_prescripto?: number | string | null;

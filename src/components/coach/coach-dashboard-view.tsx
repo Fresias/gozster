@@ -2,6 +2,7 @@
 
 import { obtenerMetricasRetencionRpc, type MetricasRetencionRpc } from "@/services/analiticas-service";
 import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
+import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -160,6 +161,18 @@ export function CoachDashboardView({
   const { isOnline, pendingEvents } = useOfflineQueueStore();
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
+  // GOZS-1497: mis plantillas y las rutinas de mis otros alumnos; el árbol de días se pide al abrir.
+  const { dias, ejerciciosEnRutina, ejercicios } = store;
+  const rutinasAsignables = React.useMemo(
+    () =>
+      assignRoutineTarget
+        ? construirRutinasAsignables({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }, assignRoutineTarget.id)
+        : [],
+    [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
+  );
+  React.useEffect(() => {
+    if (assignRoutineTarget) void useCoachStudioStore.getState().asegurarArbolRutinas();
+  }, [assignRoutineTarget]);
 
   // Retention metrics from RPC sincronizadas con KpisNegocio (GOZS-401)
   // Con las filas de esta pantalla y no con el store: el servidor y el navegador calculan lo mismo.
@@ -422,6 +435,7 @@ export function CoachDashboardView({
         isOpen={!!assignRoutineTarget}
         onClose={() => setAssignRoutineTarget(null)}
         alumno={assignRoutineTarget}
+        rutinas={rutinasAsignables}
         onConfirmAssign={async (alumnoId, plantillaId) => {
           await asignarPlanDesdePlantilla(alumnoId, plantillaId);
           setAssignRoutineTarget(null);

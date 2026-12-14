@@ -44,7 +44,10 @@ import { Segmented } from "@/components/ui/segmented";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
+import { guardarRutinaComoPlantilla } from "@/services/rutinas-service";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
+import { formatRangoSegundos, leerRangoSegundos, pistaRangoSegundos } from "@/lib/rango-segundos";
+import { RangoSegundosInput } from "@/components/ui/rango-segundos-input";
 import {
   asignarGrupo,
   igualarSeriesAlPrimero,
@@ -71,6 +74,8 @@ import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { QuickSwapModal } from "../quick-swap-modal";
+import { SustituirEjercicioModal } from "./sustituir-ejercicio-modal";
+import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
@@ -92,6 +97,8 @@ export interface BuilderExercise {
   series: number | null;
   repeticiones: string;
   descanso_segundos: number | null;
+  /** GOZS-1499: tope del rango de descanso ("60/90" → 60 y 90); null = descanso fijo. */
+  descanso_max_segundos?: number | null;
   rpe_objetivo: number | string | null;
   tempo: string;
   tempo_activo: boolean;
@@ -187,16 +194,21 @@ export function buildGuardarRutinaPayload(input: {
             .slice(idx + 1)
             .some((other) => other.grupo_superserie !== null && other.grupo_superserie === e.grupo_superserie);
         const esIntermedioSuperserie = esSuperserie && !esUltimoDeSuperserie;
-        const descanso_segundos =
-          esIntermedioSuperserie || e.tipo_serie === "DROPSET" ? 0 : e.descanso_segundos;
+        const sinDescanso = esIntermedioSuperserie || e.tipo_serie === "DROPSET";
+        const descanso_segundos = sinDescanso ? 0 : e.descanso_segundos;
+        const descanso_max_segundos = sinDescanso ? null : (e.descanso_max_segundos ?? null);
+        // TIEMPO: "30/45" viaja normalizado en repeticiones y el mínimo en tiempo_objetivo_segundos (temporizador)
+        const tiempo = e.tipo_medicion === "TIEMPO" ? leerRangoSegundos(e.repeticiones) : null;
+        const tiempoMin = tiempo !== null && Number.isInteger(tiempo.min) ? tiempo.min! : null;
 
         return {
           ...(enSitio ? idPersistido(e.id) : {}),
           ejercicio_id: e.ejercicio_id,
           nombre: e.nombre,
           series: e.series,
-          repeticiones: e.repeticiones,
+          repeticiones: tiempoMin !== null ? formatRangoSegundos(tiempoMin, tiempo!.max) : e.repeticiones,
           descanso_segundos,
+          descanso_max_segundos,
           rpe_objetivo: e.rpe_objetivo,
           notas: e.notas || null,
           es_superserie: e.es_superserie,
@@ -206,7 +218,7 @@ export function buildGuardarRutinaPayload(input: {
           tipo_serie: e.tipo_serie,
           force_rpe_required: e.force_rpe_required,
           tipo_medicion: e.tipo_medicion ?? "REPS",
-          tiempo_objetivo_segundos: e.tiempo_objetivo_segundos ?? null,
+          tiempo_objetivo_segundos: tiempoMin ?? e.tiempo_objetivo_segundos ?? null,
           es_unilateral: Boolean(e.es_unilateral),
         };
       }),
@@ -266,6 +278,7 @@ export function mapPlanToBuilderDays(
           series: er.series,
           repeticiones: er.repeticiones,
           descanso_segundos: er.descanso_segundos,
+          descanso_max_segundos: er.descanso_max_segundos ?? null,
           rpe_objetivo: er.rpe_objetivo ?? null,
           tempo: er.tempo ?? "2-0-1-0",
           tempo_activo: Boolean((er as any).tempo_activo),
@@ -371,6 +384,7 @@ export function RoutineBuilderModal({
     versionRef.current = planInicial?.updated_at;
     setNeedsNewVersion(false);
     setAsignarAlumno(false);
+    setTambienPlantilla(false);
     setErrorMessage(null);
     setTocados(new Set());
     setVerErrores(false);
@@ -424,6 +438,8 @@ export function RoutineBuilderModal({
   const [catalogSoloUnilateral, setCatalogSoloUnilateral] = React.useState(false);
   const [catalogSoloAltoRendimiento, setCatalogSoloAltoRendimiento] = React.useState(false);
   const [swapTarget, setSwapTarget] = React.useState<BuilderExercise | null>(null);
+  // GOZS-1500: sustitución general (sin molestia) conservando la prescripción
+  const [sustituirTarget, setSustituirTarget] = React.useState<BuilderExercise | null>(null);
   const [previewEjercicio, setPreviewEjercicio] = React.useState<{
     data: ExercisePreviewData;
     catalogo: Ejercicio | null;
@@ -454,6 +470,10 @@ export function RoutineBuilderModal({
   const [asignarAlumno, setAsignarAlumno] = React.useState(false);
   // Nombre con el que quedó la copia en "Mis plantillas" (modo "plantilla")
   const [plantillaGuardada, setPlantillaGuardada] = React.useState<string | null>(null);
+  // GOZS-1497: rutina nueva para un alumno + copia independiente en Plantillas
+  const [tambienPlantilla, setTambienPlantilla] = React.useState(false);
+  const [copiaPlantilla, setCopiaPlantilla] = React.useState<string | null>(null);
+  const ofreceTambienPlantilla = Boolean(alumnoId) && !planInicial && !soloLectura;
   // Editando el plan asignado de un alumno: los cambios aplican solo a ese plan
   const esEdicionAlumno = Boolean(planInicial?.alumno_id) && !soloLectura;
   // Errores visibles: por campo al salir de él (blur) y todos tras intentar guardar
@@ -471,7 +491,7 @@ export function RoutineBuilderModal({
             .some((other) => other.grupo_superserie !== null && other.grupo_superserie === e.grupo_superserie);
         const esIntermedio = esSuperserie && !esUltimo;
         return esIntermedio || e.tipo_serie === "DROPSET"
-          ? { ...e, descanso_segundos: 0 }
+          ? { ...e, descanso_segundos: 0, descanso_max_segundos: null }
           : e;
       }),
     }));
@@ -650,6 +670,17 @@ export function RoutineBuilderModal({
                 e.id === exId ? { ...e, [field]: value } : e
               ),
             }
+          : d
+      )
+    );
+  };
+
+  // GOZS-1499: campos que cambian juntos (mínimo y tope de un rango) en una sola actualización
+  const handleUpdateCampos = (exId: string, campos: Partial<BuilderExercise>) => {
+    setDays((prev) =>
+      prev.map((d, idx) =>
+        idx === selectedDayIdx
+          ? { ...d, ejercicios: d.ejercicios.map((e) => (e.id === exId ? { ...e, ...campos } : e)) }
           : d
       )
     );
@@ -887,6 +918,7 @@ export function RoutineBuilderModal({
     setIsSaving(true);
     setErrorMessage(null);
     setPlantillaGuardada(null);
+    setCopiaPlantilla(null);
     const comoPlantilla = modo === "plantilla";
     const payload = buildGuardarRutinaPayload({
       planId: planInicial?.id,
@@ -933,10 +965,34 @@ export function RoutineBuilderModal({
       if (onRoutineSaved && planData) {
         onRoutineSaved(planData as PlanEntrenamiento);
       }
-      setTimeout(() => {
-        setSaveSuccess(false);
-        onClose();
-      }, 1500);
+
+      // GOZS-1497: la plantilla es un clon del plan recién guardado (otra fila, otros días): editar
+      // una no cambia la otra. Si falla, la rutina del alumno ya quedó guardada y se avisa sin cerrar.
+      let plantillaFallo = false;
+      if (ofreceTambienPlantilla && tambienPlantilla && "alumno_id" in payload) {
+        const nombrePlantilla = nombreUnico(payload.nombre, nombresExistentes ?? []);
+        try {
+          const plantillaId = await guardarRutinaComoPlantilla(planId as string, nombrePlantilla);
+          setCopiaPlantilla(nombrePlantilla);
+          const { data: plantillaData } = await supabase
+            .from("planes_entrenamiento")
+            .select("*")
+            .eq("id", plantillaId)
+            .single();
+          if (onRoutineSaved && plantillaData) onRoutineSaved(plantillaData as PlanEntrenamiento);
+        } catch {
+          plantillaFallo = true;
+          setErrorMessage(
+            `La rutina de ${alumnoNombre ?? "el alumno"} se guardó, pero no pudimos crear la plantilla. Podés crearla desde Rutinas › De alumnos con «Guardar como plantilla».`,
+          );
+        }
+      }
+      if (!plantillaFallo) {
+        setTimeout(() => {
+          setSaveSuccess(false);
+          onClose();
+        }, 1500);
+      }
     } catch (err: any) {
       const { mensaje, detalle, needsNewVersion: nueva } = clasificarErrorGuardado(err, modo);
       if (err?.code !== "GZ010" && esErrorDeRed(err)) pendienteRef.current = modo;
@@ -1016,21 +1072,7 @@ export function RoutineBuilderModal({
   );
 
   const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
-    setDays((prev) =>
-      prev.map((d) => ({
-        ...d,
-        ejercicios: d.ejercicios.map((e) =>
-          e.id === builderExId
-            ? {
-                ...e,
-                ejercicio_id: nuevo.id,
-                nombre: nuevo.nombre,
-                url_video: nuevo.url_video ?? null,
-              }
-            : e,
-        ),
-      })),
-    );
+    setDays((prev) => sustituirEjercicioEnDias(prev, builderExId, nuevo));
   };
 
   // GOZS-1488: la misma tarjeta (y los mismos handlers) en la vista diaria y en el Tablero Semanal
@@ -1051,7 +1093,12 @@ export function RoutineBuilderModal({
     const claveReps = claveEjercicio(ej.id, "reps");
     const claveDescanso = claveEjercicio(ej.id, "descanso");
     const claveRpe = claveEjercicio(ej.id, "rpe");
-    const pistaReps = pistaRangoReps(ej.repeticiones);
+    const pistaReps =
+      ej.tipo_medicion === "TIEMPO"
+        ? pistaRangoSegundos(leerRangoSegundos(ej.repeticiones), 1)
+        : pistaRangoReps(ej.repeticiones);
+    const descansoLeido = { min: ej.descanso_segundos, max: ej.descanso_max_segundos ?? null };
+    const pistaDescanso = isRestDisabled ? null : pistaRangoSegundos(descansoLeido, 0);
     const otros = [
       ...new Set(
         currentDay!.ejercicios
@@ -1136,12 +1183,24 @@ export function RoutineBuilderModal({
               <Button
                 variant="ghost"
                 size="sm"
+                onClick={() => setSustituirTarget(ej)}
+                aria-label={`Sustituir ${ej.nombre}`}
+                data-testid={`builder-sustituir-btn-${ej.id}`}
+              >
+                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                Sustituir
+              </Button>
+            )}
+            {!soloLectura && (
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setSwapTarget(ej)}
                 aria-label={`Sustituir ${ej.nombre} por molestia`}
                 data-testid={`builder-quick-swap-btn-${ej.id}`}
               >
-                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                Sustituir
+                <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
+                Por molestia
               </Button>
             )}
             <Ayuda texto="Indicar si el ejercicio se realiza de forma unilateral (ambos lados se registrarán unificados en la app)">
@@ -1253,17 +1312,16 @@ export function RoutineBuilderModal({
                   <NumberField
                     invalid={Boolean(errorDe(claveReps))}
                     control={
-                      <DraftNumberInput
-                        min="1"
-                        max="900"
-                        step="1"
-                        value={ej.tiempo_objetivo_segundos ?? null}
-                        onValue={(n) => {
-                          handleUpdateExercise(ej.id, "tiempo_objetivo_segundos", n);
-                          handleUpdateExercise(ej.id, "repeticiones", n !== null ? String(n) : "");
-                        }}
+                      <RangoSegundosInput
+                        value={leerRangoSegundos(ej.repeticiones)}
+                        onValue={({ min }, texto) =>
+                          handleUpdateCampos(ej.id, {
+                            tiempo_objetivo_segundos: Number.isInteger(min) ? min : null,
+                            repeticiones: texto,
+                          })
+                        }
                         data-testid="exercise-time-input"
-                        placeholder="30"
+                        placeholder="30 · 30/45"
                         {...propsCampo(claveReps)}
                         {...control}
                       />
@@ -1298,6 +1356,7 @@ export function RoutineBuilderModal({
             )}
           </div>
 
+          <div className="space-y-1">
           <Field
             label={esSuperserie && esUltimoDeSuperserie ? "Descanso de ronda (s):" : "Descanso (s):"}
             error={errorDe(claveDescanso)}
@@ -1316,13 +1375,13 @@ export function RoutineBuilderModal({
                 disabled={isRestDisabled}
                 invalid={Boolean(errorDe(claveDescanso))}
                 control={
-                  <DraftNumberInput
-                    step="1"
-                    min="0"
-                    max="900"
+                  <RangoSegundosInput
                     disabled={isRestDisabled}
-                    value={isRestDisabled ? 0 : ej.descanso_segundos}
-                    onValue={(n) => handleUpdateExercise(ej.id, "descanso_segundos", n)}
+                    value={isRestDisabled ? { min: 0, max: null } : descansoLeido}
+                    onValue={({ min, max }) =>
+                      handleUpdateCampos(ej.id, { descanso_segundos: min, descanso_max_segundos: max })
+                    }
+                    placeholder="90 · 60/90"
                     data-testid="exercise-rest-input"
                     {...propsCampo(claveDescanso)}
                     {...control}
@@ -1331,6 +1390,12 @@ export function RoutineBuilderModal({
               />
             )}
           </Field>
+          {!errorDe(claveDescanso) && pistaDescanso && (
+            <p className="s-t-sec text-subtle-foreground" data-testid="exercise-rest-range-hint">
+              {pistaDescanso}
+            </p>
+          )}
+          </div>
 
           <Field label="RPE Objetivo:" error={errorDe(claveRpe)}>
             <Input
@@ -1791,6 +1856,8 @@ export function RoutineBuilderModal({
             <CheckCircle className="s-ic s-ic-16 inline-block align-text-bottom" aria-hidden="true" />{" "}
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              : copiaPlantilla
+              ? `¡Rutina guardada! También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
               : "¡Rutina guardada con éxito!"}
           </span>
         ) : undefined
@@ -1821,6 +1888,20 @@ export function RoutineBuilderModal({
               checked={asignarAlumno}
               onChange={(e) => setAsignarAlumno(e.target.checked)}
               disabled={isSaving}
+            />
+          )}
+          {ofreceTambienPlantilla && (
+            <Checkbox
+              label={
+                <>
+                  Guardar también como plantilla{" "}
+                  <span className="s-t-sec text-muted-foreground">(copia aparte: editar una no cambia la otra)</span>
+                </>
+              }
+              checked={tambienPlantilla}
+              onChange={(e) => setTambienPlantilla(e.target.checked)}
+              disabled={isSaving || saveSuccess}
+              data-testid="save-routine-also-template-checkbox"
             />
           )}
           {esEdicionAlumno && (
@@ -2018,6 +2099,18 @@ export function RoutineBuilderModal({
         }}
         onSwapSuccess={() => setSwapTarget(null)}
       />
+
+      <SustituirEjercicioModal
+        isOpen={sustituirTarget !== null}
+        onClose={() => setSustituirTarget(null)}
+        ejercicioActual={sustituirTarget ? catalogoPorId.get(sustituirTarget.ejercicio_id) ?? null : null}
+        nombreActual={sustituirTarget?.nombre ?? ""}
+        catalogoEjercicios={catalogoEjercicios}
+        onSustituir={(nuevo) => {
+          if (sustituirTarget) handleReplaceExerciseFromSwap(sustituirTarget.id, nuevo);
+          setSustituirTarget(null);
+        }}
+      />
     </>
   );
 
@@ -2063,6 +2156,9 @@ export function RoutineBuilderModal({
         isSaving={isSaving}
         saveSuccess={saveSuccess}
         plantillaGuardada={plantillaGuardada}
+        copiaPlantilla={copiaPlantilla}
+        tambienPlantilla={ofreceTambienPlantilla ? tambienPlantilla : undefined}
+        onTambienPlantillaChange={setTambienPlantilla}
         errorMessage={errorMessage}
         onSwitchToClassic={() => handleSetViewMode("modal")}
         renderEjercicio={renderTarjetaEjercicio}
