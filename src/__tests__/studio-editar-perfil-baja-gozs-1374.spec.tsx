@@ -217,7 +217,7 @@ describe("GOZS-1374 · Editar perfil", () => {
     fireEvent.change(r.getByTestId("editar-actividad-BOXEO"), { target: { value: "" } });
     await enviar(formDe(r));
     expect(onGuardar).toHaveBeenCalledWith({
-      actividades: [{ actividad: "BOXEO", veces_por_semana: 2, pase_libre: false }],
+      actividades: [{ actividad: "BOXEO", veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false }],
     });
   });
 });

@@ -74,7 +74,7 @@ export interface CambiosPerfilAlumno {
     Pick<Perfil, "nombre_completo" | "nombre_preferido" | "telefono" | "sexo" | "peso_corporal_kg">
   >;
   /** Lista completa de actividades habilitadas: las que no vienen se quitan. */
-  actividades?: Pick<AlumnoActividad, "actividad" | "veces_por_semana" | "pase_libre">[];
+  actividades?: Pick<AlumnoActividad, "actividad" | "veces_por_semana" | "pase_libre" | "sin_dias_fijos">[];
   /** Arancel (precio pactado) de la contratación vigente; solo con permiso financiero. */
   arancel?: { contratacionId: string; precio: number };
 }
@@ -905,6 +905,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
                 actividad: act,
                 veces_por_semana: vecesPorSemana ?? plan?.limite_semanal ?? null,
                 pase_libre: Boolean(paseLibre ?? !plan?.limite_semanal),
+                sin_dias_fijos: false,
                 created_at: nowIso,
                 updated_at: nowIso,
               },

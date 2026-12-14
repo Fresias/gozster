@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,8 +13,10 @@ import {
   asignarClaseFijaRpc,
   listarClasesFijasAlumno,
   listarHorariosActivos,
+  obtenerCupoClasesAlumno,
   quitarClaseFijaRpc,
   type ClaseFijaAlumno,
+  type CupoClasesAlumno,
   type HorarioFijo,
 } from "@/services/clases-fijas-service";
 
@@ -115,6 +118,91 @@ export function ClasesFijasPanel({ alumnoId }: { alumnoId: string }) {
             {error}
           </p>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const NOMBRE_ACTIVIDAD: Record<CupoClasesAlumno["actividad"], string> = { FUNCIONAL: "Funcional", BOXEO: "Boxeo" };
+const fechaCorta = (iso: string) => {
+  const [, m, d] = iso.split("-");
+  return `${d}/${m}`;
+};
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/**
+ * GOZS-1494: clases del ciclo de cobro vigente para quien no tiene días fijos.
+ * Con cupo (2x = 8, 4x = 16) muestra las restantes y avisa al llegar a 0 (no bloquea);
+ * en pase libre no hay contador, solo asistencias. Sin filas (días fijos o rutinas) no renderiza.
+ */
+export function CupoClasesPanel({ alumnoId }: { alumnoId: string }) {
+  const [filas, setFilas] = React.useState<CupoClasesAlumno[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let vigente = true;
+    obtenerCupoClasesAlumno(alumnoId)
+      .then((r) => vigente && setFilas(r))
+      .catch((e: unknown) => vigente && setError(e instanceof Error ? e.message : "No pudimos cargar las clases del ciclo."));
+    return () => {
+      vigente = false;
+    };
+  }, [alumnoId]);
+
+  if (error) {
+    return (
+      <p role="alert" className="s-field__error s-c-error s-t-body m-0 text-danger-soft-foreground" data-testid="cupo-clases-error">
+        <AlertCircle className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+        {error}
+      </p>
+    );
+  }
+  if (!filas || filas.length === 0) return null;
+
+  return (
+    <Card data-testid="cupo-clases-panel">
+      <CardHeader>
+        <CardTitle>Clases del ciclo</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {filas.map((f) => {
+          const ciclo = `Ciclo ${fechaCorta(f.ciclo_inicio)} al ${fechaCorta(f.ciclo_fin)}`;
+          if (f.cupo_mensual === null || f.clases_restantes === null) {
+            return (
+              <div key={f.actividad} data-testid={`cupo-clases-${f.actividad}`} className="space-y-1">
+                <p className="s-t-strong m-0">{NOMBRE_ACTIVIDAD[f.actividad]} · Pase libre</p>
+                <p className="s-t-body m-0" data-testid={`cupo-asistencias-${f.actividad}`}>
+                  {plural(f.clases_usadas, "asistencia", "asistencias")} en el ciclo
+                </p>
+                <p className="s-t-sec m-0 text-muted-foreground">{ciclo}</p>
+              </div>
+            );
+          }
+          const agotado = f.clases_restantes <= 0;
+          const restantes = Math.max(f.clases_restantes, 0);
+          return (
+            <div key={f.actividad} data-testid={`cupo-clases-${f.actividad}`} className="space-y-1">
+              <p className="s-t-strong m-0">{NOMBRE_ACTIVIDAD[f.actividad]} · sin días fijos</p>
+              <p className="s-t-body m-0" data-testid={`cupo-restantes-${f.actividad}`}>
+                {plural(restantes, "clase restante", "clases restantes")} de {f.cupo_mensual}
+              </p>
+              <p className="s-t-sec m-0 text-muted-foreground">
+                {plural(f.clases_usadas, "asistencia", "asistencias")} · {ciclo}
+              </p>
+              {agotado && (
+                <Alert variant="warning" data-testid={`cupo-agotado-${f.actividad}`}>
+                  <AlertTitle>Cupo agotado</AlertTitle>
+                  <AlertDescription>
+                    {f.clases_usadas > f.cupo_mensual
+                      ? `Usó ${f.clases_usadas} de ${f.cupo_mensual} clases: ${plural(f.clases_usadas - f.cupo_mensual, "clase", "clases")} por encima del cupo.`
+                      : `Usó las ${f.cupo_mensual} clases del ciclo.`}{" "}
+                    Las asistencias se siguen registrando.
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+          );
+        })}
       </CardContent>
     </Card>
   );

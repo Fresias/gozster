@@ -73,3 +73,25 @@ export async function listarClasesFijasAlumno(
       : [];
   });
 }
+
+/** GOZS-1494: cupo mensual (sin días fijos) o asistencias (pase libre) del ciclo de cobro vigente. */
+export interface CupoClasesAlumno {
+  actividad: "FUNCIONAL" | "BOXEO";
+  pase_libre: boolean;
+  /** null en pase libre: sin cupo, solo asistencias. */
+  cupo_mensual: number | null;
+  clases_usadas: number;
+  /** Puede quedar negativo: llegar a 0 no bloquea la asistencia. */
+  clases_restantes: number | null;
+  ciclo_inicio: string;
+  ciclo_fin: string;
+}
+
+export async function obtenerCupoClasesAlumno(
+  alumnoId: string,
+  client: SupabaseClient<Database> = supabase,
+): Promise<CupoClasesAlumno[]> {
+  const { data, error } = await client.rpc("cupo_clases_alumno", { p_alumno_id: alumnoId });
+  if (error) throw new Error("No pudimos cargar las clases del ciclo.");
+  return (Array.isArray(data) ? data : []) as CupoClasesAlumno[];
+}

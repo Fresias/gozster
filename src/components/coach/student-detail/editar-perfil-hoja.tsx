@@ -10,10 +10,11 @@ import { ChipButton } from "@/components/ui/chip";
 import { StudioButton } from "@/components/coach/glass";
 import { Check, Dumbbell, Flame, Loader2, Lock, Smartphone } from "@/components/ui/icons";
 import type { AlumnoActividad, Perfil } from "@/types/database.types";
+import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 import type { CambiosPerfilAlumno, ResultadoMutacionAlumno } from "@/store/use-coach-studio";
 
 type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
-type ConfigActividad = { habilitada: boolean; veces_por_semana: number; pase_libre: boolean };
+type ConfigActividad = { habilitada: boolean; veces_por_semana: number; pase_libre: boolean; sin_dias_fijos: boolean };
 
 /** Mismas actividades y defaults que el Alta (`invite-student-modal.tsx`). */
 const ACTIVIDADES = [
@@ -32,7 +33,8 @@ export interface EditarPerfilHojaProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   alumno: Perfil;
-  actividades: Pick<AlumnoActividad, "actividad" | "veces_por_semana" | "pase_libre">[];
+  actividades: (Pick<AlumnoActividad, "actividad" | "veces_por_semana" | "pase_libre"> &
+    Partial<Pick<AlumnoActividad, "sin_dias_fijos">>)[];
   /** El arancel solo existe en el DOM con permiso financiero y una contratación a la que aplicarlo. */
   puedeVerFinanzas: boolean;
   contratacionArancel: { id: string; precio_pactado: number | null } | null;
@@ -59,6 +61,7 @@ function formularioInicial(p: EditarPerfilHojaProps): Formulario {
           habilitada: Boolean(actual),
           veces_por_semana: actual?.veces_por_semana ?? def.defecto,
           pase_libre: actual?.pase_libre ?? false,
+          sin_dias_fijos: actual?.sin_dias_fijos ?? false,
         },
       ];
     }),
@@ -152,11 +155,19 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
     if (form.peso !== inicial.peso) perfil.peso_corporal_kg = aNumero(form.peso);
     if (Object.keys(perfil).length > 0) cambios.perfil = perfil;
     if (JSON.stringify(form.actividades) !== JSON.stringify(inicial.actividades)) {
-      cambios.actividades = ACTIVIDADES.filter((d) => form.actividades[d.tipo].habilitada).map((d) => ({
-        actividad: d.tipo,
-        veces_por_semana: form.actividades[d.tipo].pase_libre ? null : form.actividades[d.tipo].veces_por_semana,
-        pase_libre: form.actividades[d.tipo].pase_libre,
-      }));
+      cambios.actividades = ACTIVIDADES.filter((d) => form.actividades[d.tipo].habilitada).map((d) => {
+        const cfg = form.actividades[d.tipo];
+        // Rutinas online: precio fijo mensual, sin cantidad de días (GOZS-1494).
+        if (d.tipo === "RUTINAS") {
+          return { actividad: d.tipo, veces_por_semana: null, pase_libre: false, sin_dias_fijos: false };
+        }
+        return {
+          actividad: d.tipo,
+          veces_por_semana: cfg.pase_libre ? null : cfg.veces_por_semana,
+          pase_libre: cfg.pase_libre,
+          sin_dias_fijos: !cfg.pase_libre && cfg.sin_dias_fijos,
+        };
+      });
     }
     if (mostrarArancel && form.arancel !== inicial.arancel) {
       cambios.arancel = { contratacionId: contratacionArancel!.id, precio: aNumero(form.arancel)! };
@@ -327,9 +338,11 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
                         </span>
                       }
                       description={
-                        cfg.habilitada ? (cfg.pase_libre ? "Pase libre" : `${cfg.veces_por_semana}x/semana`) : undefined
+                        cfg.habilitada ? detalleFrecuenciaActividad({ actividad: def.tipo, ...cfg }, "x/semana") : undefined
                       }
                     >
+                      {def.tipo === "RUTINAS" ? null : (
+                      <div className="grid gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <ChipButton
                           pressed={cfg.pase_libre}
@@ -349,6 +362,25 @@ export function EditarPerfilHoja(props: EditarPerfilHojaProps) {
                           </ChipButton>
                         ))}
                       </div>
+                      {!cfg.pase_libre && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <ChipButton
+                            pressed={cfg.sin_dias_fijos}
+                            icon={cfg.sin_dias_fijos ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined}
+                            onClick={() => setActividad(def.tipo, { sin_dias_fijos: !cfg.sin_dias_fijos })}
+                            data-testid={`editar-sin-dias-fijos-${def.tipo}`}
+                          >
+                            Sin días fijos
+                          </ChipButton>
+                          {cfg.sin_dias_fijos && (
+                            <span className="s-t-sec text-muted-foreground">
+                              {cupoMensualPorFrecuencia(cfg.veces_por_semana)} clases por mes, se descuentan con cada asistencia
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      </div>
+                      )}
                     </OptionCard>
                   </div>
                 );
