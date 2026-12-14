@@ -1,5 +1,5 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel, CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
   TrendingUp,
@@ -3162,7 +3162,21 @@ export function StudentDetail({
             suscripcionNode={puedeVerFinanzas ? suscripcionNode : undefined}
             historialPagosNode={puedeVerFinanzas ? historialPagosNode : undefined}
             contratacionNode={puedeVerFinanzas ? contratacionNode : undefined}
-            clasesFijasNode={isLiveStudent ? <ClasesFijasPanel alumnoId={alumno.id} /> : undefined}
+            clasesFijasNode={
+              isLiveStudent ? (
+                <>
+                  {/* Se vuelve a pedir el cupo cuando cambian las actividades (p. ej. al editar «Sin días fijos»). */}
+                  <CupoClasesPanel
+                    key={alumnoActividadesStudio
+                      .filter((a) => a.alumno_id === alumno.id)
+                      .map((a) => `${a.actividad}:${a.veces_por_semana}:${a.pase_libre}:${a.sin_dias_fijos}`)
+                      .join("|")}
+                    alumnoId={alumno.id}
+                  />
+                  <ClasesFijasPanel alumnoId={alumno.id} />
+                </>
+              ) : undefined
+            }
             chatResponsableNode={chatPanelNode}
             entrenadorApoyoNode={entrenadorApoyoNode}
             nivelVistaNode={nivelVistaNode}

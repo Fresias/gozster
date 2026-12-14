@@ -63,14 +63,14 @@ isOneToOne: false
                   ]
                 },"alumno_actividades": {
                   Row: {
-                    "actividad": string,"alumno_id": string,"created_at": string,"id": string,"pase_libre": boolean,"updated_at": string,"veces_por_semana": number | null
+                    "actividad": string,"alumno_id": string,"created_at": string,"id": string,"pase_libre": boolean,"sin_dias_fijos": boolean,"updated_at": string,"veces_por_semana": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actividad": string,"alumno_id": string,"created_at"?: string,"id"?: string,"pase_libre"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
+                    "actividad": string,"alumno_id": string,"created_at"?: string,"id"?: string,"pase_libre"?: boolean,"sin_dias_fijos"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
                   }
                   Update: {
-                    "actividad"?: string,"alumno_id"?: string,"created_at"?: string,"id"?: string,"pase_libre"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
+                    "actividad"?: string,"alumno_id"?: string,"created_at"?: string,"id"?: string,"pase_libre"?: boolean,"sin_dias_fijos"?: boolean,"updated_at"?: string,"veces_por_semana"?: number | null
                   }
                   Relationships: [
                     {
@@ -1213,6 +1213,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"cupo_clases_alumno":
+{ Args: { "p_alumno_id": string }; Returns: {
+              "actividad": string,"ciclo_fin": string,"ciclo_inicio": string,"clases_restantes": number,"clases_usadas": number,"cupo_mensual": number,"pase_libre": boolean
+            }[]
+                           },
 "detectar_sobrecarga_progresiva":
 { Args: { "p_alumno_id": string,"p_ejercicio_id": string }; Returns: {
               "fecha": string,"hubo_sobrecarga": boolean,"peso_max_kg": number,"sesion_id": string,"volumen_ejercicio_kg": number

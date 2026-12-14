@@ -87,7 +87,7 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
       expect(msg).toContain("TempPass#2026");
       expect(msg).toContain("Tus actividades:");
       expect(msg).toContain("• Funcional: 2x por semana");
-      expect(msg).toContain("• Rutinas online: Pase libre");
+      expect(msg).toContain("• Rutinas online: Precio fijo mensual");
       expect(msg).toContain("Tus clases fijas semanales:");
       expect(msg).toContain("• Lunes 18:00 hs (Funcional)");
       expect(msg).toContain("• Miércoles 18:00 hs (Funcional)");

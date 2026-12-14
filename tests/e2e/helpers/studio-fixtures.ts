@@ -273,6 +273,7 @@ export function construirFixturesStudio(
         actividad: esOnline ? "RUTINAS" : actividad ?? "FUNCIONAL",
         veces_por_semana: esOnline ? null : 2,
         pase_libre: esOnline || plan.id === planPaseLibre.id,
+        sin_dias_fijos: false,
         created_at: isoTsOffset(fechaRef, -30),
         updated_at: isoTsOffset(fechaRef, -2),
       });
