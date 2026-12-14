@@ -1,0 +1,41 @@
+{
+  "candidate_id": "c1-limpiar-ejercicios",
+  "probe_branch": "probe/c1-limpiar-ejercicios-mxng8fxa",
+  "probe_cmd": "npx vitest run harness-kit/tests/harness-ci-workflow.spec.ts",
+  "passed": true,
+  "exit_code": 0,
+  "duration_ms": 9676,
+  "tests": {
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode qa-harness-audit --debt-mode warn|error GIVEN 14 lecciones sin procesar WHEN --debt-mode error THEN sale con 0; con 15 lecciones WHEN --debt-mode warn THEN sale con 0 e imprime ::warning y con --debt-mode error sale con 1 sin tocar harness/ real": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN harness-merge-check.yml THEN usa pull_request_target, no hace checkout del head ni npm ci, pasa --event-action y declara issues: write": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml THEN no menciona harness-merge-check.mjs, incluye include-hidden-files: true, verify solo tiene contents: read y conserva job name Typecheck, Lint & Test": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml THEN contiene npm run build": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml (GOZS-1436) THEN el job build corre next experimental-analyze sin romper el build y sube .next/diagnostics/analyze como artefacto": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml (GOZS-1462) THEN el job build corre el spec del armazón estático de Studio sobre su .next, después del build y sin continue-on-error": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml THEN el job principal ejecuta qa-harness-audit con --debt-mode warn y el job harness-debt usa fetch-depth: 2, notifica vía harness-debt-notify y audita con --debt-mode error": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN workflows de GitHub THEN ningún uses apunta a @v4 de checkout o setup-node": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml paralelizado (GOZS-651) THEN ejecuta typecheck, build, test-db y test-rest en paralelo, agrega en verify con if: always() y consolida post-merge en un solo job": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN deploy-production.yml (GOZS-1042 / GOZS-731 / GOZS-688) THEN ejecuta check-migrations con CLI v3 fail-closed y sin job ni secretos de Vercel": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN ci.yml (GOZS-835) WHEN se abre un PR o se hace push a develop o main THEN dispara sobre [main, develop] manteniendo post-merge, harness-debt y deploy-production exclusivos de main": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN harness-merge-check.yml (GOZS-835) WHEN se abre o actualiza un PR contra develop o main THEN pull_request_target apunta a [main, develop]": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN restore-rutinas-production.yml (GOZS-1482) THEN solo se dispara a mano, dry-run por defecto, entrenadores obligatorio sin emails en el YAML y enmascarado antes de cualquier otro paso": "passed",
+    "harness-kit/tests/harness-ci-workflow.spec.ts::Harness² CI Workflows & Audit Debt Mode Static workflow verification (.github/workflows) GIVEN limpiar-ejercicios-propios.yml (GOZS-1522) THEN solo se dispara a mano, develop y dry-run por defecto, destino_ref obligatorio y --aplicar solo con aplicar=true": "passed"
+  },
+  "target_components": [],
+  "timestamp": "2026-12-14T15:50:27.870Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/harness-ci-workflow.spec.ts (14 tests) 6344ms\n   ✓ Harness² CI Workflows & Audit Debt Mode > qa-harness-audit --debt-mode warn|error > GIVEN 14 lecciones sin procesar WHEN --debt-mode error THEN sale con 0; con 15 lecciones WHEN --debt-mode warn THEN sale con 0 e imprime ::warning y con --debt-mode error sale con 1 sin tocar harness/ real  6330ms\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  12:50:20\n   Duration  6.70s (transform 42ms, setup 0ms, collect 54ms, tests 6.34s, environment 0ms, prepare 107ms)\n\nJSON report written to [repo]/.harness/probes/vitest-c1-limpiar-ejercicios-mxng8gtr.json\n",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/harness-ci-workflow.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-limpiar-ejercicios-mxng8gtr.json\n",
+  "files_touched": [
+    ".github/workflows/limpiar-ejercicios-propios.yml",
+    "harness-kit/tests/harness-ci-workflow.spec.ts"
+  ],
+  "in_scope_files": [
+    ".github/workflows/limpiar-ejercicios-propios.yml",
+    "harness-kit/tests/harness-ci-workflow.spec.ts"
+  ],
+  "out_of_scope_files": [],
+  "strict_scope": false,
+  "strict_scope_violation": false,
+  "telemetry": null,
+  "branch_kept": false
+}
