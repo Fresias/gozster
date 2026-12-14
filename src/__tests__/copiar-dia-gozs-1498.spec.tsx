@@ -157,7 +157,7 @@ const ejercicio = (id: string, nombre: string): Ejercicio =>
 
 const catalogo = [ejercicio("ej-a", "Press de banca"), ejercicio("ej-b", "Remo con barra"), ejercicio("ej-c", "Sentadilla")];
 
-const planDe = (id: string, nombre: string, extra: Partial<PlanEntrenamiento> = {}) =>
+const planDe = (id: string, nombre: string, extra: Record<string, unknown> = {}) =>
   ({
     id,
     profesor_id: "prof-1",
