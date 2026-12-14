@@ -105,6 +105,18 @@ const rawV12 = JSON.parse(fs.readFileSync(JSON_PATH, "utf-8")) as {
   }>;
 };
 
+// GOZS-1520: el catálogo vigente usa la taxonomía de 9 bloques (misma asignación que la migración 20261226120000).
+const TAXONOMIA_9 = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, "../../supabase/seed_data/taxonomia-9-bloques-gozs-1520.json"), "utf-8"),
+) as {
+  bloques: Array<{ num: number; nombre: string }>;
+  asignacion_codigo_a_bloque_num_y_patron: Record<string, [number, string]>;
+};
+const bloqueVigente = (codigo: string) => {
+  const [num, patron] = TAXONOMIA_9.asignacion_codigo_a_bloque_num_y_patron[codigo]!;
+  return { num, nombre: TAXONOMIA_9.bloques.find((b) => b.num === num)!.nombre, patron };
+};
+
 const CATALOGO_V12: Ejercicio[] = rawV12.ejercicios.map((e) => ({
   id: `uuid-${e.id}`,
   codigo: e.id,
@@ -114,9 +126,9 @@ const CATALOGO_V12: Ejercicio[] = rawV12.ejercicios.map((e) => ({
   url_video: e.video_1?.url ?? null,
   url_video_2: e.video_2?.url ?? null,
   estado_video: e.estado_video,
-  bloque_num: e.bloque_num,
-  bloque: e.bloque,
-  patron_movimiento: e.patron_movimiento,
+  bloque_num: bloqueVigente(e.id).num,
+  bloque: bloqueVigente(e.id).nombre,
+  patron_movimiento: bloqueVigente(e.id).patron,
   familia: e.familia,
   material: e.material,
   equipamiento_tags: e.equipamiento_tags,
@@ -174,8 +186,8 @@ const CATALOGO_MIXTO: Ejercicio[] = [...CATALOGO_V12, EJ_ARCHIVADO, EJ_PROPIO];
 const porCodigo = (c: string) => CATALOGO_V12.find((e) => e.codigo === c)!;
 
 describe("GOZS-1391 · Taxonomía, filtros v1.2, sustitutos por molestia y búsqueda", () => {
-  it("cubre los 11 bloques, 12 tags de equipamiento, 12 grupos macro, niveles, unilateral, alto rendimiento y excluye archivados", () => {
-    expect(BLOQUES_CATALOGO_V12).toHaveLength(11);
+  it("cubre los 9 bloques, 12 tags de equipamiento, 12 grupos macro, niveles, unilateral, alto rendimiento y excluye archivados", () => {
+    expect(BLOQUES_CATALOGO_V12).toHaveLength(9);
     expect(EQUIPAMIENTO_TAGS_V12).toHaveLength(12);
     expect(GRUPOS_MUSCULARES_MACRO_V12).toHaveLength(12);
     expect(GRUPOS_MUSCULARES_MACRO_V12).toContain("Bíceps y antebrazo");
@@ -232,9 +244,9 @@ describe("GOZS-1391 · Taxonomía, filtros v1.2, sustitutos por molestia y búsq
     );
   });
 
-  it("las 58 reglas de sustitutos_por_molestia y los 11 avisos_por_bloque resuelven sustitutos activos sin discrepancias de nombres", () => {
-    expect(SUSTITUTOS_MOLESTIA_V12).toHaveLength(58);
-    expect(AVISOS_POR_BLOQUE_V12).toHaveLength(11);
+  it("las 56 reglas de sustitutos_por_molestia y los 9 avisos_por_bloque resuelven sustitutos activos sin discrepancias de nombres", () => {
+    expect(SUSTITUTOS_MOLESTIA_V12).toHaveLength(56);
+    expect(AVISOS_POR_BLOQUE_V12).toHaveLength(9);
 
     for (const regla of SUSTITUTOS_MOLESTIA_V12) {
       // Buscar un ejercicio del mismo bloque que no esté en opciones_codigos (o cualquiera del bloque)
