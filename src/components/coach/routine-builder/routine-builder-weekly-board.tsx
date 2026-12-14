@@ -121,6 +121,15 @@ export interface RoutineBuilderWeeklyBoardProps {
   /** Nombre de la copia creada en "Mis plantillas" tras "Guardar como plantilla". */
   plantillaGuardada?: string | null;
   onSwitchToClassic?: () => void;
+  /**
+   * GOZS-1488: dentro de RoutineBuilderModal el tablero dibuja la misma tarjeta de ejercicio, el mismo
+   * catálogo, los comentarios/etiquetas, el orden de días y las ventanas de la vista diaria (mismo estado).
+   */
+  renderEjercicio?: (ej: BuilderExercise, index: number) => React.ReactNode;
+  onOpenCatalog?: () => void;
+  extrasPlan?: React.ReactNode;
+  accionesDia?: React.ReactNode;
+  ventanas?: React.ReactNode;
 }
 
 const CATEGORIAS_MUSCULARES = [
@@ -176,6 +185,11 @@ export function RoutineBuilderWeeklyBoard({
   errorMessage: controlledErrorMessage,
   plantillaGuardada: controlledPlantillaGuardada,
   onSwitchToClassic,
+  renderEjercicio,
+  onOpenCatalog,
+  extrasPlan,
+  accionesDia,
+  ventanas,
 }: RoutineBuilderWeeklyBoardProps) {
   const [internalPlantillaGuardada, setInternalPlantillaGuardada] = React.useState<string | null>(null);
   const plantillaGuardada = controlledPlantillaGuardada !== undefined ? controlledPlantillaGuardada : internalPlantillaGuardada;
@@ -825,6 +839,7 @@ export function RoutineBuilderWeeklyBoard({
         <ChipButton variant="add" onClick={handleAddDay} className="shrink-0" data-testid="board-add-day-btn">
           Día
         </ChipButton>
+        {accionesDia}
       </div>
     </nav>
   );
@@ -918,6 +933,7 @@ export function RoutineBuilderWeeklyBoard({
                 data-arrastrando={draggedExerciseId === ex.id ? "true" : undefined}
                 data-testid={`board-exercise-card-${ex.id}`}
               >
+                {renderEjercicio ? renderEjercicio(ex, exIdx) : (
                 <Card selected={Boolean(esSuperserie)} className="flex flex-col gap-3 p-3 lg:p-4">
                   {/* Fila superior: asa, orden, nombre, ficha de superserie y controles */}
                   <div className="flex flex-wrap items-center gap-3">
@@ -1121,6 +1137,7 @@ export function RoutineBuilderWeeklyBoard({
                     </Field>
                   </div>
                 </Card>
+                )}
               </li>
             );
           })}
@@ -1132,7 +1149,7 @@ export function RoutineBuilderWeeklyBoard({
         variant="outline"
         size="lg"
         block
-        onClick={() => setIsCatalogDrawerOpen(true)}
+        onClick={() => (onOpenCatalog ? onOpenCatalog() : setIsCatalogDrawerOpen(true))}
         data-testid="board-add-exercise-btn"
       >
         <Plus className="s-ic s-ic-16" aria-hidden="true" />
@@ -1360,6 +1377,7 @@ export function RoutineBuilderWeeklyBoard({
 
   const cuerpo = (
     <div className="space-y-4">
+      {extrasPlan && <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{extrasPlan}</div>}
       {diasDelPlan}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {ejerciciosDelDia}
@@ -1413,6 +1431,7 @@ export function RoutineBuilderWeeklyBoard({
         <header className="border-b border-border p-4 lg:p-6">{cabecera}</header>
         <div className="p-4 lg:p-6">{cuerpo}</div>
         {vistaPrevia}
+        {ventanas}
       </Card>
     );
   }
@@ -1429,6 +1448,7 @@ export function RoutineBuilderWeeklyBoard({
         <DialogHeader>{cabecera}</DialogHeader>
         <DialogBody>{cuerpo}</DialogBody>
         {vistaPrevia}
+        {ventanas}
       </DialogContent>
     </Dialog>
   );

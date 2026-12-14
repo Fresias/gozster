@@ -65,7 +65,8 @@ test.describe("GOZS-1486: búsqueda de ejercicios del constructor", () => {
 
     const buscar = page.getByTestId("board-catalog-search-input");
     await buscar.fill("press");
-    const tarjetasTablero = page.locator('[data-testid^="board-exercise-rest-input-"]');
+    // GOZS-1488: dentro del constructor el tablero dibuja la tarjeta de la vista diaria; se cuenta el contenedor
+    const tarjetasTablero = page.locator('[data-testid^="board-exercise-card-"]');
     const antes = await tarjetasTablero.count();
 
     await page.getByTestId(`board-catalog-item-${id}`).hover();
