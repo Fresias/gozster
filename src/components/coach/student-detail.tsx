@@ -551,6 +551,8 @@ export function StudentDetail({
   );
   const [cuestionarioError, setCuestionarioError] = React.useState<string | null>(null);
   const [recargaCuestionario, setRecargaCuestionario] = React.useState(0);
+  // GOZS-1495: el dataset de Studio (RPC y directorio) no trae la bandera; se confirma en perfiles.
+  const [cuestionarioRequerido, setCuestionarioRequerido] = React.useState(alumno.cuestionario_requerido === true);
   const [isUpdatingNivel, setIsUpdatingNivel] = React.useState(false);
   const [errorNivelVista, setErrorNivelVista] = React.useState<string | null>(null);
 
@@ -567,6 +569,7 @@ export function StudentDetail({
   }, [alumno.id, alumno.nivel_vista_alumno]);
 
   React.useEffect(() => {
+    setCuestionarioRequerido(alumno.cuestionario_requerido === true);
     if (cuestionarioProp !== undefined) {
       setCuestionario(cuestionarioProp);
       setCuestionarioError(null);
@@ -604,6 +607,16 @@ export function StudentDetail({
         setCuestionarioError(null);
         if (data) {
           setCuestionario(data as AlumnoCuestionarioInicial);
+          return;
+        }
+        // Sin cuestionario: ¿lo pidió el coach en el alta? Si la lectura falla, queda lo que trajo el perfil.
+        const perfil = await supabase
+          .from("perfiles")
+          .select("cuestionario_requerido")
+          .eq("id", alumno.id)
+          .maybeSingle();
+        if (isMounted && !perfil.error && perfil.data) {
+          setCuestionarioRequerido((perfil.data as { cuestionario_requerido?: boolean }).cuestionario_requerido === true);
         }
       } catch (e) {
         marcarFalloCuestionario(e);
@@ -613,7 +626,7 @@ export function StudentDetail({
     return () => {
       isMounted = false;
     };
-  }, [alumno.id, cuestionarioProp, recargaCuestionario]);
+  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, recargaCuestionario]);
 
   // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
   // cliente del coach (RLS lo permite) y arma el modelo con la función pura.
@@ -1636,7 +1649,7 @@ export function StudentDetail({
                 className="text-xs font-bold text-muted-foreground"
                 data-testid="coach-cuestionario-badge-pendiente"
               >
-                {alumno.cuestionario_requerido ? "Pendiente (pedido en el alta)" : "Pendiente (Opcional)"}
+                {cuestionarioRequerido ? "Pendiente (pedido en el alta)" : "Pendiente (Opcional)"}
               </Badge>
             )}
           </div>
@@ -1645,7 +1658,7 @@ export function StudentDetail({
               ? "No se pudo verificar el estado del cuestionario."
               : cuestionario?.completado_at
                 ? "Respuestas registradas por el alumno en su Athlete App."
-                : alumno.cuestionario_requerido
+                : cuestionarioRequerido
                   ? "Lo pediste en el alta: el alumno lo completa al entrar a su Athlete App."
                   : "El alumno aún no ha completado el cuestionario inicial opcional."}
           </CardDescription>
@@ -1711,7 +1724,7 @@ export function StudentDetail({
           ) : (
             <div className="border border-dashed border-border p-4 text-center" data-testid="coach-cuestionario-empty">
               <p className="text-xs text-muted-foreground">
-                {alumno.cuestionario_requerido
+                {cuestionarioRequerido
                   ? "Todavía no lo envió. La app no lo deja avanzar hasta completarlo."
                   : "El alumno puede acceder a su rutina normalmente sin necesidad de completar este cuestionario."}
               </p>

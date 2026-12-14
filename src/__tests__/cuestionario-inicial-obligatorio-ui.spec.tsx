@@ -6,14 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const sb = vi.hoisted(() => ({
   upserts: [] as Array<{ tabla: string; fila: Record<string, unknown>; opts?: Record<string, unknown> }>,
   servidor: null as Record<string, unknown> | null,
+  /** Respuesta de maybeSingle por tabla (si no está, se usa `servidor`). */
+  porTabla: {} as Record<string, Record<string, unknown> | null>,
 }));
 
 vi.mock("@/lib/supabase/client", () => {
-  const consulta = () => {
+  const consulta = (tabla: string) => {
     const q: Record<string, unknown> = {
       select: () => q,
       eq: () => q,
-      maybeSingle: async () => ({ data: sb.servidor, error: null }),
+      maybeSingle: async () => ({ data: tabla in sb.porTabla ? sb.porTabla[tabla] : sb.servidor, error: null }),
     };
     return q;
   };
@@ -21,7 +23,7 @@ vi.mock("@/lib/supabase/client", () => {
     supabase: {
       auth: { getUser: async () => ({ data: { user: { id: "00000000-0000-4000-8000-000000001495" } } }) },
       from: (tabla: string) => ({
-        ...consulta(),
+        ...consulta(tabla),
         upsert: async (fila: Record<string, unknown>, opts?: Record<string, unknown>) => {
           sb.upserts.push({ tabla, fila, opts });
           return { data: null, error: null };
@@ -63,6 +65,7 @@ import { CuestionarioInicialGate } from "@/components/athlete/cuestionario-inici
 import { debeOcultarNavegacion } from "@/components/athlete/athlete-shell";
 import { StudentDetail } from "@/components/coach/student-detail";
 import { persistirDatosPostAlta, type DatosPostAlta } from "@/components/coach/invite-student-modal";
+import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -246,7 +249,8 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     updated_at: "2026-12-01T10:00:00Z",
   } as Perfil;
 
-  const ficha = (a: Perfil, cuestionario: AlumnoCuestionarioInicial | null) =>
+  /** Sin `cuestionario` la ficha lo lee de la base, como en Studio real. */
+  const ficha = (a: Perfil, cuestionario?: AlumnoCuestionarioInicial | null) =>
     render(
       <StudentDetail
         alumno={a}
@@ -265,7 +269,11 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
       />,
     );
 
-  beforeEach(() => useCoachStudioStore.setState({ isLiveDatabase: true }));
+  beforeEach(() => {
+    useCoachStudioStore.setState({ isLiveDatabase: true });
+    sb.servidor = null;
+    sb.porTabla = {};
+  });
 
   it("GIVEN el alumno lo envió WHEN el coach abre su ficha THEN ve las respuestas (solo lectura)", async () => {
     const r = ficha(alumno, {
@@ -300,6 +308,60 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     await flush();
     expect(r.getByTestId("coach-cuestionario-badge-pendiente").textContent).toContain("pedido en el alta");
     expect(r.getByTestId("coach-cuestionario-empty").textContent).toContain("no lo deja avanzar");
+  });
+
+  it.each([
+    [true, "Pendiente (pedido en el alta)"],
+    [false, "Pendiente (Opcional)"],
+  ])(
+    "QA ronda 1: el alumno llega del dataset de Studio sin la bandera; la ficha la lee de perfiles (pedido = %s)",
+    async (pedido, badge) => {
+      // Igual que obtener_dataset_studio / vista_alumnos: el Perfil no trae cuestionario_requerido.
+      sb.porTabla = { alumno_cuestionario_inicial: null, perfiles: { cuestionario_requerido: pedido } };
+      const r = ficha(alumno);
+      await flush();
+      expect(r.getByTestId("coach-cuestionario-badge-pendiente").textContent).toBe(badge);
+    },
+  );
+
+  it("QA ronda 1: el dataset de respaldo (sin RPC) proyecta cuestionario_requerido de perfiles", async () => {
+    const selects: string[] = [];
+    // Cliente falso: la RPC no está desplegada (PGRST202) y perfiles devuelve solo las columnas pedidas.
+    const builder = (tabla: string): any => {
+      let columnas = "";
+      const q: any = new Proxy(
+        {},
+        {
+          get(_t, prop) {
+            if (prop === "then") {
+              const fila = { id: ALUMNO, nombre_completo: "Alumna Real", rol: "ALUMNO", cuestionario_requerido: true };
+              const data =
+                tabla === "perfiles"
+                  ? [Object.fromEntries(Object.entries(fila).filter(([k]) => columnas.split(/,\s*/).includes(k)))]
+                  : [];
+              return (ok: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok);
+            }
+            if (prop === "select") {
+              return (c: string) => {
+                columnas = c ?? "";
+                if (tabla === "perfiles") selects.push(columnas);
+                return q;
+              };
+            }
+            return () => q;
+          },
+        },
+      );
+      return q;
+    };
+    const cliente = {
+      auth: { getUser: async () => ({ data: { user: { id: "c0ac0000-0000-4000-8000-000000000001" } } }) },
+      rpc: async () => ({ data: null, error: { code: "PGRST202", message: "no existe" } }),
+      from: (tabla: string) => builder(tabla),
+    } as any;
+    const dataset = await fetchLiveDatasetFromSupabase(cliente, { incluirCatalogo: false, userRol: "ADMIN" });
+    expect(selects.some((c) => c.split(/,\s*/).includes("cuestionario_requerido"))).toBe(true);
+    expect(dataset.alumnos.find((a) => a.id === ALUMNO)?.cuestionario_requerido).toBe(true);
   });
 
   it.each([
