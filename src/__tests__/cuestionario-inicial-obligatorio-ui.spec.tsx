@@ -71,8 +71,9 @@ import type { AlumnoCuestionarioInicial, Perfil } from "@/types/database.types";
 
 const ALUMNO = "00000000-0000-4000-8000-000000001495";
 
+/** Drena microtareas (efectos async, store y cola) sin esperas de tiempo. */
 const flush = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 50; i++) await Promise.resolve();
 };
 
 function alumnoConPedido(requerido: boolean) {
