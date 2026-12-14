@@ -8,7 +8,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // Filtros por bloque/patrón/enfoque/grupo/equipamiento, página acotada, ranking GOZS-1486 y RLS
 // de `ejercicios` (GOZS-1521): la RPC es SECURITY INVOKER, así que nunca muestra lo ajeno.
 
-const MIG = "20261225120000_buscar_ejercicios_biblioteca.sql";
+const MIG = "20261225120100_buscar_ejercicios_biblioteca.sql";
 const SQL_MIG = fs.readFileSync(path.join(MIGRATIONS_DIR, MIG), "utf-8");
 
 const ADMIN = "00000000-0000-4000-8000-0000001501ad";
