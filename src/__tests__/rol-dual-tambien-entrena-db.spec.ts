@@ -9,7 +9,7 @@ import { aplicarMigracion, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./he
 // se siembran los perfiles como quedaron en prod por SQL (atajo `profesor_asignado_id`) y recién ahí se
 // aplica la migración: el backfill tiene que activarlos solo.
 
-const MIGRACION = "20261226120000_rol_dual_tambien_entrena.sql";
+const MIGRACION = "20261227120000_rol_dual_tambien_entrena.sql";
 
 const id = (n: number) => `15300000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const U = {
