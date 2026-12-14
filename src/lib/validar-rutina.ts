@@ -4,13 +4,18 @@
  */
 
 import { parsePyramidSeriesCount, validarRpeObjetivo } from "./routine-helpers";
+import { leerRangoSegundos, mensajeErrorRangoSegundos } from "./rango-segundos";
 
 interface EjercicioValidable {
   id: string;
   series: number | null;
   repeticiones: string;
   descanso_segundos: number | null;
+  /** GOZS-1499: tope del rango de descanso ("60/90"); NaN = rango incompleto. */
+  descanso_max_segundos?: number | null;
   rpe_objetivo: number | string | null;
+  /** TIEMPO: `repeticiones` lleva la duración en segundos ("30" o "30/45"). */
+  tipo_medicion?: "REPS" | "TIEMPO";
 }
 
 interface DiaValidable {
@@ -85,11 +90,16 @@ export function validarRutina(input: { nombre: string; days: DiaValidable[] }): 
       if (!Number.isInteger(e.series) || e.series! < 1 || e.series! > 20) {
         errores[claveEjercicio(e.id, "series")] = "Series: entre 1 y 20";
       }
-      const errorReps = mensajeErrorReps(e.repeticiones);
+      const errorReps =
+        e.tipo_medicion === "TIEMPO"
+          ? mensajeErrorRangoSegundos(leerRangoSegundos(e.repeticiones), { etiqueta: "Tiempo", minimo: 1 })
+          : mensajeErrorReps(e.repeticiones);
       if (errorReps) errores[claveEjercicio(e.id, "reps")] = errorReps;
-      if (!Number.isInteger(e.descanso_segundos) || e.descanso_segundos! < 0 || e.descanso_segundos! > 900) {
-        errores[claveEjercicio(e.id, "descanso")] = "Descanso: entre 0 y 900 s";
-      }
+      const errorDescanso = mensajeErrorRangoSegundos(
+        { min: e.descanso_segundos, max: e.descanso_max_segundos ?? null },
+        { etiqueta: "Descanso", minimo: 0 },
+      );
+      if (errorDescanso) errores[claveEjercicio(e.id, "descanso")] = errorDescanso;
       if (e.rpe_objetivo !== null && e.rpe_objetivo !== undefined && String(e.rpe_objetivo).trim() !== "") {
         const pyramidSeries = parsePyramidSeriesCount(e.repeticiones);
         const expectedSeries = pyramidSeries ?? (typeof e.series === "number" && e.series > 0 ? e.series : null);

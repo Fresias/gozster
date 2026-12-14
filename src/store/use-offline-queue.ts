@@ -13,6 +13,7 @@ import { crearBackoff } from "@/lib/sync-backoff";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { acotarDuracionParaPersistir } from "@/lib/athlete/sesion-vigencia";
 import type { AlumnoCuestionarioInicial, EstadoConversacion } from "@/types/database.types";
+import { filaCuestionarioInicial } from "@/lib/cuestionario-inicial";
 
 export interface OfflineSyncEvent {
   id: string;
@@ -593,20 +594,10 @@ async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendO
   if (!esAlumnoIdReal(p.alumno_id) || !esUuidTxt(p.alumno_id)) {
     return { status: "rejected", motivo: "invalid_payload", tabla: "alumno_cuestionario_inicial" };
   }
-  const res = await supabase.from("alumno_cuestionario_inicial").upsert(
-    {
-      alumno_id: p.alumno_id,
-      objetivo_principal: p.objetivo_principal ?? null,
-      experiencia_previa: p.experiencia_previa ?? null,
-      dias_disponibles_semana: p.dias_disponibles_semana ?? null,
-      molestias_o_lesiones_previas: p.molestias_o_lesiones_previas ?? null,
-      equipamiento_disponible: p.equipamiento_disponible ?? null,
-      respuestas_extra: p.respuestas_extra ?? {},
-      completado_at: p.completado_at ?? undefined,
-      updated_at: p.updated_at ?? new Date().toISOString(),
-    },
-    { onConflict: "alumno_id" },
-  );
+  // GOZS-1495: se escribe una sola vez; un reenvío tras un envío ya confirmado no pisa nada (DO NOTHING).
+  const res = await supabase
+    .from("alumno_cuestionario_inicial")
+    .upsert(filaCuestionarioInicial({ ...p, alumno_id: p.alumno_id }), { onConflict: "alumno_id", ignoreDuplicates: true });
   return toOutcome(res.error, "alumno_cuestionario_inicial");
 }
 

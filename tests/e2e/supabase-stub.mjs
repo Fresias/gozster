@@ -809,8 +809,9 @@ http
       if (rpcName === "vista_alumnos" || rpcName === "contar_alumnos") {
         if (fallosTabla.perfiles) return send(fallosTabla.perfiles, { code: "PGRST000", message: "Fallo forzado en perfiles" });
         const filtro = body?.p_filtro && typeof body.p_filtro === "object" ? body.p_filtro : {};
-        if (filtro.pestana && !["activos", "baja"].includes(filtro.pestana)) return send(400, { code: "22023", message: "filtro inválido: pestana" });
-        if (filtro.cuota && !["al_dia", "pendiente", "nuevos"].includes(filtro.cuota)) return send(400, { code: "22023", message: "filtro inválido: cuota" });
+        // GOZS-1502 (20261222120000_gestion_alumnos_filtros.sql): pestaña `inactivos` y cuota `debe`.
+        if (filtro.pestana && !["activos", "baja", "inactivos"].includes(filtro.pestana)) return send(400, { code: "22023", message: "filtro inválido: pestana" });
+        if (filtro.cuota && !["al_dia", "pendiente", "nuevos", "debe"].includes(filtro.cuota)) return send(400, { code: "22023", message: "filtro inválido: cuota" });
         if (filtro.actividad && !["FUNCIONAL", "BOXEO", "RUTINAS"].includes(filtro.actividad)) return send(400, { code: "22023", message: "filtro inválido: actividad" });
 
         const uid = activeUser.id;
@@ -882,8 +883,13 @@ http
           !filtro.cuota ||
           (filtro.cuota === "nuevos" && nuevo(a)) ||
           (filtro.cuota === "al_dia" && financiero && cuotaDe(a) === "AL_DIA") ||
-          (filtro.cuota === "pendiente" && financiero && ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a)));
-        const enPestana = (a) => !filtro.pestana || (filtro.pestana === "baja") === deBaja(a);
+          (filtro.cuota === "pendiente" && financiero && ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))) ||
+          (filtro.cuota === "debe" && financiero && cuotaDe(a) === "VENCIDA");
+        const inactivo = (a) =>
+          !deBaja(a) &&
+          ((a.estado_membresia ?? "ACTIVA") !== "ACTIVA" || !a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000);
+        const enPestana = (a) =>
+          !filtro.pestana || (filtro.pestana === "inactivos" ? inactivo(a) : (filtro.pestana === "baja") === deBaja(a));
 
         if (rpcName === "contar_alumnos") {
           const conPestana = base.filter(enPestana);
@@ -891,8 +897,10 @@ http
             todos: conPestana.length,
             al_dia: financiero ? conPestana.filter((a) => cuotaDe(a) === "AL_DIA").length : 0,
             pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
+            debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
             nuevos: conPestana.filter(nuevo).length,
             activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
+            inactivos: base.filter((a) => enCuota(a) && inactivo(a)).length,
             baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
           });
         }
@@ -917,7 +925,12 @@ http
         const candidatas = base.filter((a) => enCuota(a) && enPestana(a) && despues(a)).sort(comparar);
         const filas = candidatas.slice(0, limite).map((a) => {
           const plan = planes.find((p) => p.alumno_id === a.id);
-          return { ...a, plan_activo: plan ? { id: plan.id, nombre: plan.nombre } : null };
+          return {
+            ...a,
+            plan_activo: plan ? { id: plan.id, nombre: plan.nombre } : null,
+            cuota: financiero ? cuotaDe(a) : null,
+            actividades: [...actividadesDe(a)],
+          };
         });
         const ultima = filas[filas.length - 1];
         const siguiente =
@@ -1252,7 +1265,11 @@ http
         (Array.isArray(fixtures.cobros) || Array.isArray(fixtures.planes_membresia))
       ) {
         const ahoraIso = new Date().toISOString();
-        const hoy = getHoyArgentinaIso();
+        // GOZS-1493: el ciclo arranca en la fecha de pago (hoy si no viene); futura → 22023.
+        const hoy = body?.p_fecha_pago ?? getHoyArgentinaIso();
+        if (hoy > getHoyArgentinaIso()) {
+          return send(400, { code: "22023", message: "La fecha de pago no puede ser futura" });
+        }
         const alumnoId = body?.p_alumno_id;
         const planId = body?.p_plan_id ?? null;
         const plan = (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).find(
@@ -1661,7 +1678,9 @@ http
           .map((c) => c.trim())
           .filter(Boolean);
         const items = Array.isArray(body) ? body : [body];
-        const inserted = items.map((item) => {
+        // GOZS-1495: `upsert(..., { ignoreDuplicates: true })` = ON CONFLICT DO NOTHING (no pisa la fila existente).
+        const ignorarDuplicados = /resolution=ignore-duplicates/.test(String(req.headers.prefer || ""));
+        const inserted = items.flatMap((item) => {
           const idx = fixtures[tabla].findIndex((existing) => {
             if (item.id && existing.id === item.id) return true;
             if (onConflictCols.length > 0) {
@@ -1671,6 +1690,7 @@ http
             }
             return false;
           });
+          if (idx >= 0 && ignorarDuplicados) return [];
           const row = {
             id: item.id || (idx >= 0 ? fixtures[tabla][idx].id : undefined) || crypto.randomUUID(),
             created_at: item.created_at || (idx >= 0 ? fixtures[tabla][idx].created_at : undefined) || new Date().toISOString(),
@@ -1679,7 +1699,7 @@ http
           };
           if (idx >= 0) fixtures[tabla][idx] = { ...fixtures[tabla][idx], ...row };
           else fixtures[tabla].push(row);
-          return idx >= 0 ? fixtures[tabla][idx] : row;
+          return [idx >= 0 ? fixtures[tabla][idx] : row];
         });
         return send(201, single ? inserted[0] : inserted);
       }

@@ -46,7 +46,7 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
-import type { PlanMembresiaConVigencia } from "@/lib/planes";
+import { getHoyFechaString, type PlanMembresiaConVigencia } from "@/lib/planes";
 import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
@@ -163,8 +163,13 @@ export function esMontoSuscripcionValido(valor: string): boolean {
   return valor.trim() !== "" && !Number.isNaN(Number(valor)) && Number(valor) >= 0;
 }
 
+/** GOZS-1493: la fecha de pago del alta es obligatoria y puede ser pasada, nunca futura. */
+export function esFechaPagoAltaValida(valor: string, hoy: string = getHoyFechaString()): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(valor)) && valor <= hoy;
+}
+
 export interface CampoFaltanteAlta {
-  id: "alta-email" | "alta-monto-suscripcion";
+  id: "alta-email" | "alta-monto-suscripcion" | "alta-fecha-pago";
   label: string;
 }
 
@@ -177,6 +182,7 @@ export const CHIPS_ARANCEL_RAPIDO = [
 export function obtenerCamposFaltantesAlta(
   esValido: boolean,
   montoValido: boolean,
+  fechaPagoValida = true,
 ): CampoFaltanteAlta[] {
   const faltantes: CampoFaltanteAlta[] = [];
   if (!esValido) {
@@ -184,6 +190,9 @@ export function obtenerCamposFaltantesAlta(
   }
   if (!montoValido) {
     faltantes.push({ id: "alta-monto-suscripcion", label: "Arancel mensual ($)" });
+  }
+  if (!fechaPagoValida) {
+    faltantes.push({ id: "alta-fecha-pago", label: "Fecha de pago" });
   }
   return faltantes;
 }
@@ -256,12 +265,16 @@ export interface DatosPostAlta {
   alumnoTelefono: string | null;
   sexo?: "F" | "M";
   pesoNum?: number;
+  /** GOZS-1495: el coach pide el cuestionario inicial (obligatorio en la Athlete App). */
+  cuestionarioRequerido?: boolean;
   actividades: ActividadConfiguracion[];
   clasesFijas: HorarioClaseDisponible[];
   monto: number;
   pagado: boolean;
   medioPago: "TRANSFERENCIA" | "EFECTIVO";
   nota: string | null;
+  /** GOZS-1493: fecha del pago (`YYYY-MM-DD`); el ciclo y su vencimiento arrancan ese día. */
+  fechaPago?: string | null;
   planId: string | null;
   planNombre: string | null;
 }
@@ -298,17 +311,24 @@ export async function persistirDatosPostAlta(
     }).catch(() => {});
   };
 
-  // 1. Sexo y peso corporal en perfiles
-  const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number } = {};
+  // 1. Sexo, peso corporal y pedido de cuestionario en perfiles
+  const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number; cuestionario_requerido?: boolean } = {};
   const { sexo, pesoNum } = d;
   if (sexo === "F" || sexo === "M") perfilUpdate.sexo = sexo;
   if (pesoNum && !isNaN(pesoNum) && pesoNum > 0) perfilUpdate.peso_corporal_kg = pesoNum;
+  if (d.cuestionarioRequerido) perfilUpdate.cuestionario_requerido = true;
   if (Object.keys(perfilUpdate).length > 0) {
     try {
       const { error } = await supabase.from("perfiles" as any).update(perfilUpdate as any).eq("id", d.alumnoId);
       if (error) throw error;
     } catch (e) {
-      fallo("perfil", "No pudimos guardar el sexo/peso en el perfil.", e);
+      fallo(
+        "perfil",
+        d.cuestionarioRequerido
+          ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
+          : "No pudimos guardar el sexo/peso en el perfil.",
+        e,
+      );
     }
   }
 
@@ -390,6 +410,7 @@ export async function persistirDatosPostAlta(
             nota: d.nota,
             vecesPorSemana: actividadPrincipal?.veces_por_semana ?? null,
             paseLibre: d.actividades.length > 1 || Boolean(actividadPrincipal?.pase_libre),
+            fechaPago: d.fechaPago ?? null,
           },
           supabase,
         );
@@ -635,6 +656,7 @@ export function InviteStudentModal({
   const [telefono, setTelefono] = React.useState("");
   const [sexo, setSexo] = React.useState<"F" | "M">("F");
   const [pesoCorporalKg, setPesoCorporalKg] = React.useState<string>("");
+  const [pedirCuestionario, setPedirCuestionario] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [alta, setAlta] = React.useState<AltaExitosa | null>(null);
   const [copiado, setCopiado] = React.useState(false);
@@ -642,6 +664,7 @@ export function InviteStudentModal({
   const submittingRef = React.useRef(false);
   const emailInputRef = React.useRef<HTMLInputElement | null>(null);
   const montoInputRef = React.useRef<HTMLInputElement | null>(null);
+  const fechaPagoInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Estado de actividades y frecuencias (GOZS-224 / GOZS-246)
   const [actividades, setActividades] = React.useState<
@@ -662,6 +685,7 @@ export function InviteStudentModal({
   const [pagoInicialRealizado, setPagoInicialRealizado] = React.useState<boolean>(false);
   const [medioPagoInicial, setMedioPagoInicial] = React.useState<"TRANSFERENCIA" | "EFECTIVO">("TRANSFERENCIA");
   const [notaPagoInicial, setNotaPagoInicial] = React.useState<string>("");
+  const [fechaPagoInicial, setFechaPagoInicial] = React.useState<string>(getHoyFechaString);
 
   const planSugerido = React.useMemo<{ plan: PlanMembresiaConVigencia | null; precio: number | null }>(() => {
     const planesActivos = planesCobros.filter((p) => p.activo !== false);
@@ -708,6 +732,7 @@ export function InviteStudentModal({
     setTelefono("");
     setSexo("F");
     setPesoCorporalKg("");
+    setPedirCuestionario(false);
     setError(null);
     setAlta(null);
     setCopiado(false);
@@ -717,6 +742,7 @@ export function InviteStudentModal({
     setPagoInicialRealizado(false);
     setMedioPagoInicial("TRANSFERENCIA");
     setNotaPagoInicial("");
+    setFechaPagoInicial(getHoyFechaString());
     setActividades({
       FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
       BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
@@ -798,12 +824,22 @@ export function InviteStudentModal({
   // El nombre es opcional: basta un email válido para dar de alta.
   const esValido = EMAIL_RE.test(emailLimpio);
   const montoValido = esMontoSuscripcionValido(montoSuscripcion);
-  const camposFaltantes = obtenerCamposFaltantesAlta(esValido, esAuxiliar || montoValido);
+  const hoyFecha = getHoyFechaString();
+  const fechaPagoValida = esFechaPagoAltaValida(fechaPagoInicial, hoyFecha);
+  const camposFaltantes = obtenerCamposFaltantesAlta(
+    esValido,
+    esAuxiliar || montoValido,
+    esAuxiliar || fechaPagoValida,
+  );
   const primerCampoFaltante = camposFaltantes[0] ?? null;
 
   const enfocarCampoFaltante = (campoId: CampoFaltanteAlta["id"]) => {
     const target =
-      campoId === "alta-email" ? emailInputRef.current : montoInputRef.current;
+      campoId === "alta-email"
+        ? emailInputRef.current
+        : campoId === "alta-fecha-pago"
+          ? fechaPagoInputRef.current
+          : montoInputRef.current;
     enfocarElementoFormulario(target);
   };
 
@@ -824,6 +860,11 @@ export function InviteStudentModal({
 
     if (!esAuxiliar && !montoValido) {
       setError("Ingresá un monto de suscripción válido.");
+      return;
+    }
+
+    if (!esAuxiliar && !fechaPagoValida) {
+      setError("Ingresá la fecha de pago: puede ser hoy o pasada, no futura.");
       return;
     }
 
@@ -910,12 +951,14 @@ export function InviteStudentModal({
         alumnoTelefono: telefono.trim() || null,
         sexo,
         pesoNum,
+        cuestionarioRequerido: pedirCuestionario,
         actividades: actividadesConfiguradas,
         clasesFijas: clasesFijasAsignadas,
         monto: montoNum,
         pagado: pagoInicialRealizado,
         medioPago: medioPagoInicial,
         nota: notaPagoInicial.trim() || null,
+        fechaPago: fechaPagoInicial,
         planId: esUuid(planSugerido.plan?.id) ? planSugerido.plan!.id : null,
         planNombre: planSugerido.plan?.nombre ?? null,
       };
@@ -1250,6 +1293,18 @@ export function InviteStudentModal({
 
                   {!esAuxiliar && (
                   <>
+                  {/* GOZS-1495: cuestionario inicial obligatorio en la Athlete App */}
+                  <div className="s-opciones">
+                    <OptionCard
+                      type="checkbox"
+                      checked={pedirCuestionario}
+                      onChange={(ev) => setPedirCuestionario(ev.target.checked)}
+                      data-testid="alta-pedir-cuestionario"
+                      title="Pedir cuestionario inicial"
+                      description="Al entrar a la app, el alumno completa objetivo, disponibilidad, lesiones y lugar antes de poder usarla. Lo ves en su ficha."
+                    />
+                  </div>
+
                   {/* 2. Actividades y frecuencia semanal */}
                   <section id={SECCION_ACTIVIDADES} className="s-bloque s-bloque--borde grid gap-3">
                     <div>
@@ -1474,6 +1529,32 @@ export function InviteStudentModal({
                         />
                       </div>
 
+                      <Field label="Fecha de pago" htmlFor="alta-fecha-pago">
+                        <Input
+                          ref={fechaPagoInputRef}
+                          id="alta-fecha-pago"
+                          name="fecha_pago"
+                          data-testid="alta-fecha-pago"
+                          type="date"
+                          required
+                          aria-required="true"
+                          max={hoyFecha}
+                          aria-invalid={!fechaPagoValida}
+                          aria-describedby="alta-fecha-pago-ayuda"
+                          value={fechaPagoInicial}
+                          onChange={(ev) => setFechaPagoInicial(ev.target.value)}
+                        />
+                      </Field>
+                      <p
+                        id="alta-fecha-pago-ayuda"
+                        data-testid="alta-fecha-pago-ayuda"
+                        className={fechaPagoValida ? "s-t-sec text-subtle-foreground" : "s-msj s-msj--aviso"}
+                      >
+                        {fechaPagoValida
+                          ? "El vencimiento se cuenta desde esta fecha. Puede ser pasada."
+                          : "La fecha de pago es obligatoria y no puede ser futura."}
+                      </p>
+
                       <Field label="Medio de pago" htmlFor="alta-medio-pago">
                         <Select
                           id="alta-medio-pago"
@@ -1544,7 +1625,7 @@ export function InviteStudentModal({
                   <StudioButton
                     type="submit"
                     loading={loading}
-                    disabled={loading || !esValido || !montoValido}
+                    disabled={loading || !esValido || !montoValido || (!esAuxiliar && !fechaPagoValida)}
                     data-testid="invite-student-submit"
                   >
                     <Check className="s-ic s-ic-16" aria-hidden="true" />

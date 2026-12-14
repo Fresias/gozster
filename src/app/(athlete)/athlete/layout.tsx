@@ -5,6 +5,7 @@ import { AthleteSessionNavigator } from "@/components/athlete/athlete-session-na
 import { FondoGenerativo } from "@/components/athlete/fondo-generativo";
 import { OnboardingAlumno } from "@/components/athlete/onboarding-alumno";
 import { ConsentimientoDatosGate } from "@/components/athlete/consentimiento-datos-gate";
+import { CuestionarioInicialGate } from "@/components/athlete/cuestionario-inicial-gate";
 import { AthleteSwShell } from "@/components/athlete/athlete-sw-shell";
 import "./athlete-v7.css";
 
@@ -43,9 +44,11 @@ export default function AthleteAppLayout({
       style={{ isolation: "isolate" }}
     >
       <FondoGenerativo />
-      {/* Consentimiento Ley 25.326 (GOZS-1118) antes del onboarding (GOZS-145) y para alumnos existentes. */}
+      {/* Consentimiento Ley 25.326 (GOZS-1118) antes del onboarding (GOZS-145) y para alumnos existentes.
+          Después, el cuestionario inicial si el coach lo pidió en el alta (GOZS-1495). */}
       <ConsentimientoDatosGate>
         <OnboardingAlumno />
+        <CuestionarioInicialGate />
       </ConsentimientoDatosGate>
       <AthleteSessionNavigator />
       <AthleteSwShell />
