@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado, volverDeFicha } from "@/lib/ficha-en-url";
+import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -472,6 +473,14 @@ export function CoachStudioView({
   const filtroActividad = store.filtroActividad ?? "TODAS";
   const setFiltroActividad = store.setFiltroActividad;
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
+  // GOZS-1497: además de las genéricas, mis plantillas y las rutinas de mis otros alumnos (RLS ya acota `planes`).
+  const rutinasAsignables = React.useMemo(
+    () =>
+      assignRoutineTarget
+        ? construirRutinasAsignables({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }, assignRoutineTarget.id)
+        : [],
+    [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
+  );
   const isInviteModalOpen = store.isInviteModalOpen;
   const setIsInviteModalOpen = store.setInviteModalOpen;
   // GOZS-1379 (fila 19, M11): la fila del alumno recién dado de alta entra con `[data-nuevo]` al cerrar el diálogo
@@ -479,6 +488,8 @@ export function CoachStudioView({
   const altaPendienteRef = React.useRef<string | null>(null);
   const [alumnoNuevoId, setAlumnoNuevoId] = React.useState<string | null>(null);
   const [localIsBuilderOpen, setLocalIsBuilderOpen] = React.useState(false);
+  // GOZS-1497: «Crear rutina nueva» desde «Asignar rutina»: el constructor abre vacío para ese alumno.
+  const [nuevaRutinaPara, setNuevaRutinaPara] = React.useState<Perfil | null>(null);
 
   // GOZS-1496: Inicio muestra solo el mes en curso; el selector de período vive en Cobros.
   const tipoPeriodo: TipoRangoPeriodo = "mes";
@@ -690,9 +701,12 @@ export function CoachStudioView({
     }
   }, [alumnos]);
 
-  const isBuilderModalVisible = isRoutineBuilderOpen || localIsBuilderOpen;
+  // «(copia N)» al guardar como rutina nueva o como plantilla, igual que en Rutinas
+  const nombresPlanes = React.useMemo(() => planes.map((p) => p.nombre), [planes]);
+  const isBuilderModalVisible = isRoutineBuilderOpen || localIsBuilderOpen || nuevaRutinaPara !== null;
   const handleCloseBuilderModal = () => {
     setLocalIsBuilderOpen(false);
+    setNuevaRutinaPara(null);
     setRoutineBuilderOpen(false);
   };
 
@@ -887,7 +901,7 @@ export function CoachStudioView({
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
-  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno);
+  const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
   React.useEffect(() => {
     if (necesitaArbolRutinas) {
       void useCoachStudioStore.getState().asegurarArbolRutinas();
@@ -2165,9 +2179,14 @@ export function CoachStudioView({
           isOpen={true}
           onClose={() => setAssignRoutineTarget(null)}
           alumno={assignRoutineTarget}
+          rutinas={rutinasAsignables}
           onConfirmAssign={async (alumnoId, plantillaId) => {
             await asignarPlanDesdePlantilla(alumnoId, plantillaId);
             setAssignRoutineTarget(null);
+          }}
+          onCrearNueva={(alumno) => {
+            setAssignRoutineTarget(null);
+            setNuevaRutinaPara(alumno);
           }}
         />
       )}
@@ -2195,9 +2214,10 @@ export function CoachStudioView({
           isOpen={isBuilderModalVisible}
           onClose={handleCloseBuilderModal}
           catalogoEjercicios={ejercicios}
-          alumnoId={selectedAlumno?.id}
-          alumnoNombre={selectedAlumno?.nombre_completo || "Plantilla Maestra"}
-          planInicial={activePlan}
+          alumnoId={nuevaRutinaPara?.id ?? selectedAlumno?.id}
+          alumnoNombre={(nuevaRutinaPara ?? selectedAlumno)?.nombre_completo || "Plantilla Maestra"}
+          planInicial={nuevaRutinaPara ? null : activePlan}
+          nombresExistentes={nombresPlanes}
           diasIniciales={dias}
           ejerciciosEnRutinaIniciales={ejerciciosEnRutina}
           onRoutineSaved={(newPlan) =>

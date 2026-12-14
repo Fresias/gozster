@@ -114,7 +114,8 @@ test.describe("GOZS-1381: plantillas genéricas asignables", () => {
   test("(trampa) sin las filas en la base, el modal no ofrece ninguna genérica", async ({ page }) => {
     const bundle = await prepararStudio(page);
     await page.request.put(`${STUB_URL}/__e2e/fixtures`, {
-      data: { ...bundle.fixtures, plantillas_genericas_disponibles: [] },
+      // GOZS-1497: el modal también ofrece plantillas propias y rutinas de alumnos; sin planes, solo quedarían genéricas
+      data: { ...bundle.fixtures, plantillas_genericas_disponibles: [], planes_entrenamiento: [] },
     });
     const alumno = alumnosSinRutina(bundle)[0]!;
     let asignaciones = 0;
