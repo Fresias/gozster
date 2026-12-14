@@ -6,7 +6,12 @@ import type { Database, Json, Perfil } from "@/types/database.types";
  * (`contar_alumnos`). Los filtros corren en la base; el cliente no filtra lo cargado.
  * Las filas tienen las mismas columnas que los alumnos del dataset de Studio, más el plan activo.
  */
-export type AlumnoVista = Perfil & { plan_activo: { id: string; nombre: string } | null };
+export type AlumnoVista = Perfil & {
+  plan_activo: { id: string; nombre: string } | null;
+  /** GOZS-1502: estado de cuota (null sin acceso financiero) y modalidades del alumno. */
+  cuota?: "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null;
+  actividades?: string[];
+};
 
 /** Posición después de la última fila entregada. Lleva su orden: no sirve para la otra pestaña. */
 export type CursorVistaAlumnos =
@@ -20,8 +25,10 @@ export interface PaginaVistaAlumnos {
 
 export interface FiltroDirectorio {
   q?: string | null;
-  pestana: "activos" | "baja";
-  cuota?: "al_dia" | "pendiente" | "nuevos" | null;
+  /** GOZS-1502: `inactivos` = no dados de baja con membresía no activa o sin entrenar 7+ días. */
+  pestana: "activos" | "baja" | "inactivos";
+  /** GOZS-1502: `debe` = solo cuota vencida. */
+  cuota?: "al_dia" | "pendiente" | "nuevos" | "debe" | null;
   actividad?: "FUNCIONAL" | "BOXEO" | "RUTINAS" | null;
   sin_entrenar?: boolean;
 }
@@ -34,6 +41,9 @@ export interface ConteoDirectorio {
   nuevos: number;
   activos: number;
   baja: number;
+  /** GOZS-1502 (opcionales: stubs y semillas previas no los traen). */
+  debe?: number;
+  inactivos?: number;
 }
 
 export const VISTA_ALUMNOS_LIMITE = 50;

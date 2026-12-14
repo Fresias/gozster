@@ -72,7 +72,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 const DYNAMIC_STUDIO_ROUTES = [
   "/studio",
-  "/studio#alumnos-directory",
+  "/studio/alumnos", // GOZS-1502: «Alumnos» es la Gestión de alumnos
   "/studio/rutinas",
   "/studio/agenda",
   "/studio/ranking-funcional",
