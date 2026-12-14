@@ -5,7 +5,7 @@ import { ViewTransition } from "react";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
-import { abrirFichaEnUrl, cerrarFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado } from "@/lib/ficha-en-url";
+import { abrirFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado, volverDeFicha } from "@/lib/ficha-en-url";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -2099,7 +2099,8 @@ export function CoachStudioView({
           activeTab={activeTab}
           onTabChange={setActiveTab}
           onBack={() => {
-            cerrarFichaEnUrl();
+            // GOZS-1490: a la pantalla de origen (Cobros, Rutinas…) o, sin origen, a la lista de Inicio.
+            volverDeFicha((url) => router.push(url));
             void cargarMolestias();
           }}
           rutinaActiva={activePlan}

@@ -3234,12 +3234,13 @@ export function StudentDetail({
         {...bloqueCascada("cabecera", 0)}
       >
         <div className="flex min-w-0 items-center gap-4">
-          {/* En móvil no hay breadcrumb en la topbar: el regreso vive acá */}
+          {/* GOZS-1490: «Volver» visible en todos los anchos; lleva a la pantalla de origen. */}
           <StudioButton
             variant="outline"
             size="sm"
             onClick={onBack}
-            className="gap-1.5 md:hidden"
+            className="gap-1.5"
+            data-testid="ficha-volver-btn"
           >
             <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
             <span>Volver</span>

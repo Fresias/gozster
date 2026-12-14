@@ -6,7 +6,7 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
+import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -260,6 +260,7 @@ export function CoachDashboardView({
 
   // GOZS-1297: la ficha vive en la URL; se llega con el tipo de transición de entrada.
   const handleSelectAlumno = (alumnoId: string) => {
+    anotarOrigenFicha();
     router.push(rutaFichaAlumno(alumnoId), { transitionTypes: [TIPO_FICHA_ENTRA] });
   };
 
