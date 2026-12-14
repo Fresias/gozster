@@ -1,194 +1,142 @@
 -- ============================================================================
--- GOZS-1522 · Limpiar los ejercicios creados por usuarios (creado_por no nulo)
+-- GOZS-1522 · Borrar los ejercicios creados por usuarios (creado_por no nulo)
 --
 -- Lo arma y lo corre scripts/limpiar-ejercicios-propios.mjs dentro de UNA transacción:
---   BEGIN; <carga: le_reemplazos> <este archivo> COMMIT|ROLLBACK;
+--   BEGIN; <este archivo> COMMIT|ROLLBACK;
 -- El dry-run es la misma corrida terminada en ROLLBACK: la base queda igual y el reporte dice qué
 -- se haría con cada ejercicio propio.
 --
--- Propuesta por ejercicio:
--- - borrar: nada lo referencia (rutinas, series, sustituciones, dolor, ranking, alertas...).
--- - reemplazar: tiene uso y hay un ejercicio del catálogo (creado_por NULL) con el mismo nombre
---   normalizado (minúsculas, sin tildes ni signos, sin el sufijo « (Propio…)»/« (restaurado)»), o el
---   que Gabriel indicó en `le_reemplazos`. Se reapuntan TODAS las columnas con FK a ejercicios al
---   del catálogo y después se borra el propio.
--- - conservar: tiene uso y no hay equivalente, o reapuntarlo chocaría con series del ejercicio del
---   catálogo en la misma sesión (UNIQUE (sesion_id, ejercicio_id, numero_serie)).
--- Las FK se descubren en pg_catalog (no hay lista fija que se desactualice). Las tablas que
--- describen al ejercicio en sí (alternativas, relaciones) o son derivadas (marcas) no cuentan como
--- uso: se van con el ejercicio por ON DELETE CASCADE; las marcas las recalcula el trigger de series.
--- Idempotente: la segunda corrida ya no encuentra nada para borrar ni reemplazar.
+-- Decisión de Gabriel (2026-12-14): lo de la biblioteca queda y lo creado por una persona se borra,
+-- sin reemplazos por el catálogo.
+-- - borrar: se saca de las rutinas que lo usan (ejercicios_en_rutina), se cierran los huecos de
+--   `orden` del día, una superserie que queda con un solo ejercicio pasa a ejercicio normal (misma
+--   regla que guardar_rutina, GOZS-315) y después se borra el ejercicio.
+-- - conservar: lo referencia historial (series, sustituciones, dolor, ranking, alertas...). No se
+--   pierde historial: se reporta y la corrida sigue con el resto.
+-- Las FK se descubren en pg_catalog. Las tablas que describen al ejercicio en sí (alternativas,
+-- relaciones) o son derivadas (marcas) no cuentan como uso: se van por ON DELETE CASCADE.
+-- Rutinas y días tocados llevan updated_at = now() para que los clientes vean el cambio.
+-- Idempotente: la segunda corrida ya no encuentra ejercicios para borrar.
 -- ============================================================================
 
 CREATE TEMP TABLE le_reporte (orden int NOT NULL, seccion text NOT NULL, detalle text NOT NULL, clave text NOT NULL DEFAULT '') ON COMMIT DROP;
 
--- Nombre normalizado para comparar contra el catálogo.
-CREATE OR REPLACE FUNCTION pg_temp.le_norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-  SELECT btrim(regexp_replace(
-    translate(lower(regexp_replace(coalesce(t, ''), '\s*\((propio|restaurado)[^)]*\)\s*$', '', 'i')),
-              'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc'),
-    '[^a-z0-9]+', ' ', 'g'))
+CREATE OR REPLACE FUNCTION pg_temp.le_mask(p_email text, p_id uuid) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN nullif(btrim(p_email), '') IS NULL THEN '(' || left(p_id::text, 8) || ')'
+    ELSE left(split_part(lower(btrim(p_email)), '@', 1), 2) || '***@' || split_part(lower(btrim(p_email)), '@', 2)
+  END
 $$;
 
 -- ---------------------------------------------------------------------------
--- 1) Columnas que referencian a public.ejercicios
+-- 1) Columnas que referencian a public.ejercicios y uso de cada propio como historial
 -- ---------------------------------------------------------------------------
 CREATE TEMP TABLE le_fk ON COMMIT DROP AS
 SELECT format('%I.%I', n.nspname, cl.relname) AS tabla,
-       a.attname::text AS columna,
-       format('%I.%I', n.nspname, cl.relname) IN (
-         'public.ejercicios_alternativas', 'public.ejercicios_relaciones', 'private.marcas_alumno_ejercicio'
-       ) AS propia_del_ejercicio
+       a.attname::text AS columna
 FROM pg_constraint c
 JOIN pg_class cl ON cl.oid = c.conrelid
 JOIN pg_namespace n ON n.oid = cl.relnamespace
 JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-WHERE c.contype = 'f' AND c.confrelid = 'public.ejercicios'::regclass AND cardinality(c.conkey) = 1;
+WHERE c.contype = 'f' AND c.confrelid = 'public.ejercicios'::regclass AND cardinality(c.conkey) = 1
+  AND format('%I.%I', n.nspname, cl.relname) NOT IN (
+    'public.ejercicios_en_rutina',
+    'public.ejercicios_alternativas', 'public.ejercicios_relaciones', 'private.marcas_alumno_ejercicio');
 
-CREATE TEMP TABLE le_uso (ejercicio_id uuid NOT NULL, tabla text NOT NULL, columna text NOT NULL, n bigint NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE le_historial (ejercicio_id uuid NOT NULL, tabla text NOT NULL, n bigint NOT NULL) ON COMMIT DROP;
 DO $$
 DECLARE f record;
 BEGIN
-  FOR f IN SELECT * FROM le_fk WHERE NOT propia_del_ejercicio ORDER BY tabla, columna LOOP
+  FOR f IN SELECT * FROM le_fk ORDER BY tabla, columna LOOP
     EXECUTE format(
-      'INSERT INTO le_uso SELECT t.%1$I, %2$L, %3$L, count(*) FROM %2$s t
+      'INSERT INTO le_historial SELECT t.%1$I, %2$L, count(*) FROM %3$s t
         WHERE t.%1$I IN (SELECT id FROM public.ejercicios WHERE creado_por IS NOT NULL) GROUP BY t.%1$I',
-      f.columna, f.tabla, f.columna);
+      f.columna, f.tabla || '.' || f.columna, f.tabla);
   END LOOP;
 END $$;
 
 -- ---------------------------------------------------------------------------
--- 2) Ejercicios propios con su uso y su equivalente en el catálogo
+-- 2) Ejercicios propios, rutinas de las que salen y decisión
 -- ---------------------------------------------------------------------------
 CREATE TEMP TABLE le_propio ON COMMIT DROP AS
 SELECT e.id,
        e.nombre,
-       pg_temp.le_norm(e.nombre) AS norm,
-       CASE
-         WHEN nullif(btrim(p.email), '') IS NULL THEN '(creador ' || left(e.creado_por::text, 8) || ')'
-         ELSE left(split_part(lower(btrim(p.email)), '@', 1), 2) || '***@' || split_part(lower(btrim(p.email)), '@', 2)
-       END AS creador_mask,
-       (SELECT count(DISTINCT d.plan_id) FROM public.ejercicios_en_rutina er
-          JOIN public.dias_rutina d ON d.id = er.dia_id WHERE er.ejercicio_id = e.id) AS rutinas,
-       (SELECT count(*) FROM public.registro_series s WHERE s.ejercicio_id = e.id) AS series,
-       coalesce((SELECT sum(u.n) FROM le_uso u WHERE u.ejercicio_id = e.id), 0) AS referencias,
-       NULL::uuid AS catalogo_id,
-       NULL::text AS via,
-       NULL::text AS decision,
-       NULL::text AS motivo
+       pg_temp.le_mask(p.email, e.creado_por) AS creador_mask,
+       (SELECT string_agg(h.tabla || ' ' || h.n, ', ' ORDER BY h.tabla) FROM le_historial h WHERE h.ejercicio_id = e.id) AS historial
 FROM public.ejercicios e
 LEFT JOIN public.perfiles p ON p.id = e.creado_por
 WHERE e.creado_por IS NOT NULL;
 
--- Reemplazo indicado a mano (solo vale si el destino es del catálogo).
-UPDATE le_propio p SET catalogo_id = r.catalogo_id, via = 'indicado'
-FROM le_reemplazos r
-JOIN public.ejercicios c ON c.id = r.catalogo_id AND c.creado_por IS NULL
-WHERE r.propio_id = p.id;
+ALTER TABLE le_propio ADD COLUMN decision text;
+UPDATE le_propio SET decision = CASE WHEN historial IS NULL THEN 'borrar' ELSE 'conservar' END;
 
--- Mismo nombre normalizado; con varios candidatos, el no archivado y después el menor id.
-UPDATE le_propio p SET catalogo_id = (
-    SELECT c.id FROM public.ejercicios c
-    WHERE c.creado_por IS NULL AND pg_temp.le_norm(c.nombre) = p.norm
-    ORDER BY (to_jsonb(c) ->> 'archivado') IS NOT DISTINCT FROM 'true', c.id LIMIT 1),
-  via = 'nombre'
-WHERE p.catalogo_id IS NULL AND p.norm <> '';
-UPDATE le_propio SET via = NULL WHERE catalogo_id IS NULL;
+CREATE TEMP TABLE le_rutina ON COMMIT DROP AS
+SELECT DISTINCT er.ejercicio_id, pl.id AS plan_id,
+       pl.nombre || ' (' || CASE WHEN pl.alumno_id IS NULL THEN 'plantilla'
+                                 ELSE 'alumno ' || pg_temp.le_mask(al.email, pl.alumno_id) END || ')' AS etiqueta
+FROM public.ejercicios_en_rutina er
+JOIN le_propio lp ON lp.id = er.ejercicio_id
+JOIN public.dias_rutina d ON d.id = er.dia_id
+JOIN public.planes_entrenamiento pl ON pl.id = d.plan_id
+LEFT JOIN public.perfiles al ON al.id = pl.alumno_id;
 
--- Sin equivalente: el del catálogo con más palabras en común, solo como sugerencia para el reporte.
-ALTER TABLE le_propio ADD COLUMN sugerido text;
-UPDATE le_propio p SET sugerido = (
-    SELECT c.nombre FROM public.ejercicios c
-    CROSS JOIN LATERAL (
-      SELECT count(*) AS comunes FROM (
-        SELECT unnest(string_to_array(p.norm, ' '))
-        INTERSECT
-        SELECT unnest(string_to_array(pg_temp.le_norm(c.nombre), ' '))) x) k
-    WHERE c.creado_por IS NULL AND k.comunes > 0
-    ORDER BY k.comunes::numeric / greatest(cardinality(string_to_array(p.norm, ' ')),
-                                           cardinality(string_to_array(pg_temp.le_norm(c.nombre), ' '))) DESC,
-             c.nombre
-    LIMIT 1)
-WHERE p.catalogo_id IS NULL;
-
-UPDATE le_propio p SET decision = CASE
-    WHEN p.referencias = 0 THEN 'borrar'
-    WHEN p.catalogo_id IS NULL THEN 'conservar'
-    WHEN EXISTS (
-      SELECT 1 FROM public.registro_series a
-      JOIN public.registro_series b ON b.sesion_id = a.sesion_id AND b.numero_serie = a.numero_serie
-      WHERE a.ejercicio_id = p.id AND b.ejercicio_id = p.catalogo_id) THEN 'conservar'
-    ELSE 'reemplazar'
-  END,
-  motivo = CASE
-    WHEN p.referencias = 0 THEN 'sin uso'
-    WHEN p.catalogo_id IS NULL THEN 'sin equivalente en el catálogo'
-    WHEN EXISTS (
-      SELECT 1 FROM public.registro_series a
-      JOIN public.registro_series b ON b.sesion_id = a.sesion_id AND b.numero_serie = a.numero_serie
-      WHERE a.ejercicio_id = p.id AND b.ejercicio_id = p.catalogo_id) THEN 'choca con series del catálogo en la misma sesión'
-    ELSE 'equivalente por ' || p.via
-  END;
-
--- Reemplazos indicados que no se pudieron usar (id inexistente o que no es del catálogo).
-INSERT INTO le_reporte (orden, seccion, detalle, clave)
-SELECT 3, 'Reemplazo indicado ignorado', r.propio_id || ' → ' || r.catalogo_id ||
-       CASE WHEN NOT EXISTS (SELECT 1 FROM le_propio p WHERE p.id = r.propio_id) THEN ' (el primero no es un ejercicio propio)'
-            ELSE ' (el segundo no es del catálogo)' END, r.propio_id::text
-FROM le_reemplazos r
-WHERE NOT EXISTS (SELECT 1 FROM le_propio p WHERE p.id = r.propio_id AND p.via = 'indicado');
-
--- Reporte por ejercicio (antes de tocar nada).
 INSERT INTO le_reporte (orden, seccion, detalle, clave)
 SELECT 2, upper(p.decision),
-       p.nombre || ' · ' || p.creador_mask || ' · rutinas ' || p.rutinas || ' · series ' || p.series ||
-       ' · otras refs ' || (p.referencias - p.series - coalesce((SELECT sum(u.n) FROM le_uso u
-                              WHERE u.ejercicio_id = p.id AND u.tabla = 'public.ejercicios_en_rutina'), 0)) ||
-       CASE WHEN p.catalogo_id IS NOT NULL THEN ' · catálogo: ' || (SELECT c.nombre FROM public.ejercicios c WHERE c.id = p.catalogo_id)
-            WHEN p.sugerido IS NOT NULL THEN ' · más parecido: ' || p.sugerido
-            ELSE '' END ||
-       ' · ' || p.motivo || ' · id ' || p.id,
+       p.nombre || ' · ' || p.creador_mask ||
+       CASE WHEN p.decision = 'conservar' THEN ' · tiene historial: ' || p.historial ELSE '' END ||
+       ' · sale de ' || (SELECT count(*) FROM le_rutina r WHERE r.ejercicio_id = p.id) || ' rutinas' ||
+       coalesce(': ' || (SELECT string_agg(r.etiqueta, '; ' ORDER BY r.etiqueta) FROM le_rutina r WHERE r.ejercicio_id = p.id), '') ||
+       ' · id ' || p.id,
        p.decision || p.nombre
 FROM le_propio p;
 
 -- ---------------------------------------------------------------------------
--- 3) Reapuntar y borrar
+-- 3) Sacar de las rutinas, ordenar y borrar
 -- ---------------------------------------------------------------------------
--- La serie reapuntada no es una molestia nueva: que no dispare alertas de dolor.
-SELECT set_config('app.skip_serie_pain_alert', 'true', true);
+CREATE TEMP TABLE le_dia ON COMMIT DROP AS
+SELECT DISTINCT er.dia_id
+FROM public.ejercicios_en_rutina er
+JOIN le_propio p ON p.id = er.ejercicio_id AND p.decision = 'borrar';
 
-CREATE TEMP TABLE le_reapuntadas (tabla text NOT NULL, columna text NOT NULL, n bigint NOT NULL) ON COMMIT DROP;
-DO $$
-DECLARE
-  f record;
-  v_n bigint;
-BEGIN
-  FOR f IN SELECT * FROM le_fk WHERE NOT propia_del_ejercicio ORDER BY tabla, columna LOOP
-    EXECUTE format(
-      'UPDATE %1$s t SET %2$I = p.catalogo_id FROM le_propio p WHERE p.decision = ''reemplazar'' AND t.%2$I = p.id',
-      f.tabla, f.columna);
-    GET DIAGNOSTICS v_n = ROW_COUNT;
-    IF v_n > 0 THEN INSERT INTO le_reapuntadas VALUES (f.tabla, f.columna, v_n); END IF;
-  END LOOP;
-END $$;
+CREATE TEMP TABLE le_quitadas (n bigint NOT NULL) ON COMMIT DROP;
+WITH q AS (
+  DELETE FROM public.ejercicios_en_rutina er USING le_propio p
+  WHERE er.ejercicio_id = p.id AND p.decision = 'borrar'
+  RETURNING 1)
+INSERT INTO le_quitadas SELECT count(*) FROM q;
+
+-- Huecos de `orden` en los días tocados: 1..n en el mismo orden relativo.
+UPDATE public.ejercicios_en_rutina er SET orden = x.nuevo
+FROM (
+  SELECT e.id, row_number() OVER (PARTITION BY e.dia_id ORDER BY e.orden, e.id) AS nuevo
+  FROM public.ejercicios_en_rutina e JOIN le_dia d ON d.dia_id = e.dia_id) x
+WHERE x.id = er.id AND er.orden <> x.nuevo;
+
+-- Superserie que quedó con un solo ejercicio en el día: pasa a ejercicio normal.
+UPDATE public.ejercicios_en_rutina e
+SET es_superserie = false, grupo_superserie = NULL
+WHERE e.es_superserie
+  AND e.dia_id IN (SELECT dia_id FROM le_dia)
+  AND (SELECT count(*) FROM public.ejercicios_en_rutina o
+       WHERE o.dia_id = e.dia_id AND o.es_superserie AND o.grupo_superserie = e.grupo_superserie) < 2;
+
+UPDATE public.dias_rutina d SET updated_at = now() WHERE d.id IN (SELECT dia_id FROM le_dia);
+UPDATE public.planes_entrenamiento p SET updated_at = now()
+WHERE p.id IN (SELECT d.plan_id FROM public.dias_rutina d JOIN le_dia x ON x.dia_id = d.id);
 
 DELETE FROM public.ejercicios e USING le_propio p
-WHERE e.id = p.id AND p.decision IN ('borrar', 'reemplazar');
+WHERE e.id = p.id AND p.decision = 'borrar';
 
 -- ---------------------------------------------------------------------------
 -- 4) Resumen
 -- ---------------------------------------------------------------------------
 INSERT INTO le_reporte (orden, seccion, detalle)
-SELECT 1, 'Resumen', format('%s ejercicios propios: %s a borrar, %s a reemplazar por el catálogo, %s a conservar',
-  count(*), count(*) FILTER (WHERE decision = 'borrar'), count(*) FILTER (WHERE decision = 'reemplazar'),
-  count(*) FILTER (WHERE decision = 'conservar'))
+SELECT 1, 'Resumen', format('%s ejercicios propios: %s a borrar, %s a conservar por historial · %s filas de rutina quitadas en %s rutinas',
+  count(*), count(*) FILTER (WHERE decision = 'borrar'), count(*) FILTER (WHERE decision = 'conservar'),
+  (SELECT n FROM le_quitadas),
+  (SELECT count(DISTINCT d.plan_id) FROM public.dias_rutina d JOIN le_dia x ON x.dia_id = d.id))
 FROM le_propio;
 
-INSERT INTO le_reporte (orden, seccion, detalle, clave)
-SELECT 4, 'Filas reapuntadas', tabla || '.' || columna || ': ' || n, tabla || columna FROM le_reapuntadas;
-
 INSERT INTO le_reporte (orden, seccion, detalle)
-SELECT 5, 'Después', format('%s ejercicios propios quedan (%s sin uso)',
-  count(*),
-  count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM le_propio p WHERE p.id = e.id AND p.referencias > 0)))
+SELECT 5, 'Después', format('%s ejercicios propios quedan', count(*))
 FROM public.ejercicios e WHERE e.creado_por IS NOT NULL;
