@@ -480,8 +480,8 @@ export function CoachStudioView({
   const [alumnoNuevoId, setAlumnoNuevoId] = React.useState<string | null>(null);
   const [localIsBuilderOpen, setLocalIsBuilderOpen] = React.useState(false);
 
-  // Selector de período reactivo ('semana', 'mes', 'trimestre') y KPIs únicos (GOZS-379)
-  const [tipoPeriodo, setTipoPeriodo] = React.useState<TipoRangoPeriodo>("mes");
+  // GOZS-1496: Inicio muestra solo el mes en curso; el selector de período vive en Cobros.
+  const tipoPeriodo: TipoRangoPeriodo = "mes";
   const [activeRole, setActiveRole] = React.useState<string>(userRole ?? "ENTRENADOR");
   const [activeUserId, setActiveUserId] = React.useState<string | null>(userId ?? null);
 
@@ -1639,24 +1639,8 @@ export function CoachStudioView({
               </p>
             </div>
 
-            {/* Acciones de Cabecera: Segmented Periodo + Alta de Alumno (P02) */}
-            {/* Bajo sm el período sigue oculto, pero el alta se ve (GOZS-1282). */}
+            {/* Acciones de Cabecera: Alta de Alumno (P02). El período pasó a Cobros (GOZS-1496). */}
             <div className="flex items-center gap-3">
-              <div className="hidden sm:flex items-center" data-testid="periodo-selector-container">
-                <StudioTabs<TipoRangoPeriodo>
-                  data-testid="selector-periodo"
-                  value={tipoPeriodo}
-                  onChange={(val) => setTipoPeriodo(val)}
-                  options={[
-                    { value: "semana", label: "Semana" },
-                    { value: "mes", label: "Mes" },
-                    { value: "trimestre", label: "Trimestre" },
-                  ]}
-                  aria-label="Selector de período"
-                  size="sm"
-                />
-              </div>
-
               <StudioButton
                 variant="default"
                 size="sm"
@@ -1680,7 +1664,6 @@ export function CoachStudioView({
               puedeVer={puedeVerMontos(activeRole, accesoFinanciero)}
               rol={activeRole}
               periodo={tipoPeriodo}
-              onPeriodoChange={(p) => setTipoPeriodo(p)}
               totalAlumnos={alumnos.length}
               alumnosAlDia={isLiveInicio ? alumnos.filter((a) => puedeVerFinanzasDe(a) && esCuotaAlDia(a)).length : undefined}
               sinEntrenarNombres={alumnosSinEntrenarInicio.map((a) => a.nombreCompleto)}

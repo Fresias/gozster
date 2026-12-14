@@ -177,20 +177,8 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await expect(kpiSinRutina).toContainText("4");
     await expect(kpiSinEntrenar).toContainText("Sin entrenar");
 
-    // B. Selector de período reactivo (Semana / Mes / Trimestre)
-    const periodoSelector = page.getByTestId("selector-periodo");
-    await expect(periodoSelector).toBeVisible();
-
-    // Cambiar a Semana
-    await periodoSelector.getByText("Semana", { exact: true }).click();
-    await expect(page.getByTestId("periodo-selector-container")).toBeVisible();
-
-    // Cambiar a Trimestre
-    await periodoSelector.getByText("Trimestre", { exact: true }).click();
-    await expect(page.getByTestId("periodo-selector-container")).toBeVisible();
-
-    // Volver a Mes
-    await periodoSelector.getByText("Mes", { exact: true }).click();
+    // B. GOZS-1496: Inicio muestra solo el mes en curso; el selector de período vive en Cobros.
+    await expect(page.getByTestId("selector-periodo")).toHaveCount(0);
 
     // C. Bloque 'Para revisar hoy' con orden prioritario de alertas
     const paraRevisar = page.getByTestId("para-revisar-hoy-container");
