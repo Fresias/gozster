@@ -92,7 +92,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
+import { rangoPeriodoCobros, totalCobradoEnRango, type KpisNegocio, type PeriodoCobros } from "@/lib/kpis-negocio";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
@@ -205,6 +205,8 @@ export interface CobrosPanelProps {
   initialSheetPagoOpen?: boolean;
   initialCobroSeleccionado?: CobroItem;
   initialRowMenuOpen?: boolean;
+  /** GOZS-1496: período inicial del selector de Cobros (por defecto, el mes en curso). */
+  initialPeriodo?: PeriodoCobros;
   kpis?: KpisNegocio;
   initialDataset?: CobrosSupabaseDataset;
   initialPerfiles?: Array<
@@ -238,6 +240,7 @@ export function CobrosPanel({
   initialSheetPagoOpen,
   initialCobroSeleccionado,
   initialRowMenuOpen,
+  initialPeriodo = "mes",
   kpis: propKpis,
   initialDataset,
   initialPerfiles,
@@ -678,11 +681,24 @@ export function CobrosPanel({
     };
   }, [cobros, hoyIso]);
   const cantPagosMes = cobros.filter((c) => c.estado === "PAGADO").length;
+  // GOZS-1496: el selector de período vive en Cobros. "Mes" conserva el KPI de siempre; semana y
+  // últimos 3 meses suman los pagos confirmados del historial con el día civil AR de cada pago.
+  const [periodo, setPeriodo] = React.useState<PeriodoCobros>(initialPeriodo);
+  const cobradoPeriodo = React.useMemo(
+    () => (periodo === "mes" ? null : totalCobradoEnRango(pagosHistorial ?? [], rangoPeriodoCobros(periodo))),
+    [periodo, pagosHistorial],
+  );
   const cantCuotasPorVencer = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
   const usarPropKpis = propKpis != null && propKpis.cobrado !== null;
-  const cobradoValor =
+  const cobradoMesValor =
     (usarPropKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
     (usarPropKpis ? optimisticCobradoDelta : 0);
+  const cobradoValor = cobradoPeriodo ? cobradoPeriodo.total : cobradoMesValor;
+  // Con páginas de pagos todavía en camino, la suma de semana/trimestre sería parcial (GOZS-1446).
+  const cobradoPeriodoCargando = cobradoPeriodo !== null && pagosIncompletos;
+  const cantPagosPeriodo = cobradoPeriodo ? cobradoPeriodo.cantidad : cantPagosMes;
+  const textoPeriodo =
+    periodo === "semana" ? "esta semana" : periodo === "trimestre" ? "en los últimos 3 meses" : "este mes";
   const porCobrarValor = Math.max(
     0,
     (usarPropKpis ? (propKpis.porCobrar ?? 0) : kpis.cobranzaPendiente) -
@@ -695,8 +711,9 @@ export function CobrosPanel({
   );
   // Tasa de cobro en montos: cobrado / (cobrado + por cobrar + vencido). La leyenda dice esos
   // mismos montos (GOZS-1423), no una cuenta de contratos que podía contradecir el porcentaje.
-  const facturadoValor = cobradoValor + porCobrarValor + vencidoValor;
-  const tasaCobroPctValor = facturadoValor > 0 ? Math.round((cobradoValor / facturadoValor) * 100) : 0;
+  // GOZS-1496: siempre sobre el mes; por cobrar y vencido son el estado de hoy, no del período.
+  const facturadoValor = cobradoMesValor + porCobrarValor + vencidoValor;
+  const tasaCobroPctValor = facturadoValor > 0 ? Math.round((cobradoMesValor / facturadoValor) * 100) : 0;
   // Filas de la tabla: cada cuota impaga y, por contrato al día, su última cuota pagada (GOZS-1423).
   const filasCobros = React.useMemo(() => filasCobrosPorContrato(cobros), [cobros]);
   const alumnosAlDiaValor =
@@ -1218,17 +1235,41 @@ export function CobrosPanel({
         </Alert>
       )}
 
+      {/* GOZS-1496: el selector semana/mes/trimestre se mudó del Inicio a Cobros. */}
+      <div className="flex items-center" data-testid="periodo-selector-container">
+        <StudioTabs<PeriodoCobros>
+          data-testid="selector-periodo"
+          value={periodo}
+          onChange={setPeriodo}
+          options={[
+            { value: "semana", label: "Semana" },
+            { value: "mes", label: "Mes" },
+            { value: "trimestre", label: "Trimestre" },
+          ]}
+          aria-label="Selector de período"
+          size="sm"
+        />
+      </div>
+
       {/* KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle */}
       <div className="s-grilla-kpi" data-testid="cobros-kpis" suppressHydrationWarning>
         <StudioKpi
           destacado
           label="Cobrado"
           valueTestId="kpi-ingresos-mes"
-          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-cobrado-oculto" /> : formatearDinero(cobradoValor)}</span>}
+          value={
+            <span suppressHydrationWarning aria-busy={cobradoPeriodoCargando || undefined}>
+              {ocultarMontos ? <MontoOculto testId="cobros-cobrado-oculto" /> : cobradoPeriodoCargando ? "…" : formatearDinero(cobradoValor)}
+            </span>
+          }
           subtitle={
             // Sin «·» entre el texto y el enlace: al partirse, el separador quedaba colgando (GOZS-1282).
             <span className="flex flex-wrap items-center gap-x-2">
-              <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes</span>
+              <span>
+                {cobradoPeriodoCargando
+                  ? "Cargando pagos…"
+                  : `${cantPagosPeriodo} ${cantPagosPeriodo === 1 ? "pago" : "pagos"} ${textoPeriodo}`}
+              </span>
               <StudioButton
                 type="button"
                 variant="link"
@@ -1276,7 +1317,7 @@ export function CobrosPanel({
           value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : `${tasaCobroPctValor}%`}</span>}
           subtitle={
             <span suppressHydrationWarning>
-              {formatearDinero(cobradoValor)} de {formatearDinero(facturadoValor)} facturado ·{" "}
+              {formatearDinero(cobradoMesValor)} de {formatearDinero(facturadoValor)} facturado ·{" "}
               {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
             </span>
           }

@@ -276,5 +276,20 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       const onSection = content.slice(content.indexOf("on:"), content.indexOf("concurrency:"));
       expect(onSection).toMatch(/pull_request_target:\s*\r?\n\s*branches:\s*\[main,\s*develop\]/);
     });
+
+    it("GIVEN restore-rutinas-production.yml (GOZS-1482) THEN solo se dispara a mano, dry-run por defecto, entrenadores obligatorio sin emails en el YAML y enmascarado antes de cualquier otro paso", () => {
+      const content = readFileSync(path.join(repoRoot, ".github", "workflows", "restore-rutinas-production.yml"), "utf8");
+      const onSection = content.slice(content.indexOf("on:"), content.indexOf("concurrency:"));
+      expect(onSection).toMatch(/^\s*workflow_dispatch:/m);
+      expect(onSection).not.toMatch(/^\s*(push|pull_request|pull_request_target|schedule):/m);
+      expect(onSection).toMatch(/entrenadores:[\s\S]*?required: true/);
+      expect(onSection).toMatch(/aplicar:[\s\S]*?default: false/);
+      expect(content).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+      expect(content).toMatch(/environment: production/);
+      const pasos = content.slice(content.indexOf("steps:"));
+      expect(pasos.indexOf("::add-mask::")).toBeGreaterThan(-1);
+      expect(pasos.indexOf("::add-mask::")).toBeLessThan(pasos.indexOf("actions/checkout"));
+      expect(content).toMatch(/if: always\(\)[\s\S]*rm -rf "\$RUNNER_TEMP\/restore"/);
+    });
   });
 });

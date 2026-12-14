@@ -79,7 +79,9 @@ export interface IslaRoutineWorkbenchProps {
   initialQuickSwapExercise?: string;
 }
 
-function formatDescanso(segundos?: number | null): string {
+function formatDescanso(segundos?: number | null, max?: number | null): string {
+  // GOZS-1499: rango de descanso "60/90 s"
+  if (segundos != null && typeof max === "number" && max > segundos) return `${segundos}/${max} s`;
   if (segundos == null || segundos === 0) return "0 s";
   if (segundos % 60 === 0) {
     return `${segundos / 60} min`;
@@ -467,7 +469,7 @@ export function IslaRoutineWorkbench({
                                 {getUltimaCarga(item, ejercicioInfo, historialCargas)}
                               </TableCell>
                               <TableCell className="s-t-num whitespace-nowrap text-foreground">
-                                {formatDescanso(item.descanso_segundos)}
+                                {formatDescanso(item.descanso_segundos, item.descanso_max_segundos)}
                               </TableCell>
                               <TableCell className="whitespace-nowrap">
                                 {item.rpe_objetivo ? (

@@ -267,18 +267,12 @@ test.describe("@multi-viewport Regresión Visual y E2E Multi-Viewport (UX-S a UX
     // ─── UX-I: Vista Inicio ────────────────────────────────────────────────
     await ejecutarEscenario(
       "UX-I",
-      "Inicio (Fila de 4 KPIs, Selector de Período y Bloques Centrales)",
+      "Inicio (Fila de 4 KPIs y Bloques Centrales)",
       async () => {
         await page.goto("/studio");
         await page.waitForLoadState("domcontentloaded");
 
-        // Fila superior con selector de período (en 390 px se oculta, como Movil.html)
-        if ((page.viewportSize()?.width ?? 1440) >= 640) {
-          await expect(
-            page.getByTestId("periodo-selector-container").or(page.getByTestId("selector-periodo")).first()
-          ).toBeVisible({ timeout: 15_000 });
-        }
-
+        // GOZS-1496: el selector de período ya no está en Inicio (pasó a Cobros).
         // Bloques de trabajo diario
         await expect(
           page.getByTestId("para-revisar-hoy-container")

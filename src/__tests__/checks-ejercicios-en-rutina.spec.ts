@@ -96,7 +96,7 @@ describe("CHECKs directos (cualquier cliente)", () => {
     const r = await db.query<{ conname: string; convalidated: boolean }>(
       `SELECT conname, convalidated FROM pg_constraint WHERE conname LIKE 'chk\\_eer\\_%' OR conname IN
        ('chk_planes_comentarios_largo','chk_planes_nombre_no_vacio','chk_dias_nombre_no_vacio')`);
-    expect(r.rows).toHaveLength(8);
+    expect(r.rows).toHaveLength(9); // GOZS-1499: + chk_eer_descanso_max_rango
     expect(r.rows.every((x) => x.convalidated)).toBe(true);
   });
 });

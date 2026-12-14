@@ -83,14 +83,14 @@ isOneToOne: false
                   ]
                 },"alumno_cuestionario_inicial": {
                   Row: {
-                    "alumno_id": string,"completado_at": string,"dias_disponibles_semana": number | null,"equipamiento_disponible": string | null,"experiencia_previa": string | null,"id": string,"molestias_o_lesiones_previas": string | null,"objetivo_principal": string | null,"respuestas_extra": NonNullable<Json>,"updated_at": string
+                    "alumno_id": string,"completado_at": string,"dias_disponibles_semana": number | null,"equipamiento_disponible": string | null,"experiencia_previa": string | null,"id": string,"lugar_detalle": string | null,"lugar_entrenamiento": string | null,"minutos_por_sesion": number | null,"molestias_o_lesiones_previas": string | null,"objetivo_detalle": string | null,"objetivo_principal": string | null,"respuestas_extra": NonNullable<Json>,"tiene_lesiones": boolean | null,"updated_at": string,"zonas_lesion": string[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "alumno_id": string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"equipamiento_disponible"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"molestias_o_lesiones_previas"?: string | null,"objetivo_principal"?: string | null,"respuestas_extra"?: NonNullable<Json>,"updated_at"?: string
+                    "alumno_id": string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"equipamiento_disponible"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"lugar_detalle"?: string | null,"lugar_entrenamiento"?: string | null,"minutos_por_sesion"?: number | null,"molestias_o_lesiones_previas"?: string | null,"objetivo_detalle"?: string | null,"objetivo_principal"?: string | null,"respuestas_extra"?: NonNullable<Json>,"tiene_lesiones"?: boolean | null,"updated_at"?: string,"zonas_lesion"?: string[]
                   }
                   Update: {
-                    "alumno_id"?: string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"equipamiento_disponible"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"molestias_o_lesiones_previas"?: string | null,"objetivo_principal"?: string | null,"respuestas_extra"?: NonNullable<Json>,"updated_at"?: string
+                    "alumno_id"?: string,"completado_at"?: string,"dias_disponibles_semana"?: number | null,"equipamiento_disponible"?: string | null,"experiencia_previa"?: string | null,"id"?: string,"lugar_detalle"?: string | null,"lugar_entrenamiento"?: string | null,"minutos_por_sesion"?: number | null,"molestias_o_lesiones_previas"?: string | null,"objetivo_detalle"?: string | null,"objetivo_principal"?: string | null,"respuestas_extra"?: NonNullable<Json>,"tiene_lesiones"?: boolean | null,"updated_at"?: string,"zonas_lesion"?: string[]
                   }
                   Relationships: [
                     {
@@ -395,14 +395,14 @@ isOneToOne: false
                   Relationships: []
                 },"ejercicios_en_rutina": {
                   Row: {
-                    "created_at": string,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
+                    "created_at": string,"descanso_max_segundos": number | null,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"descanso_segundos"?: number,"dia_id": string,"ejercicio_id": string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden": number,"repeticiones": string,"rpe_objetivo"?: string | null,"series": number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
+                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id": string,"ejercicio_id": string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden": number,"repeticiones": string,"rpe_objetivo"?: string | null,"series": number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"descanso_segundos"?: number,"dia_id"?: string,"ejercicio_id"?: string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden"?: number,"repeticiones"?: string,"rpe_objetivo"?: string | null,"series"?: number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
+                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id"?: string,"ejercicio_id"?: string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden"?: number,"repeticiones"?: string,"rpe_objetivo"?: string | null,"series"?: number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -615,14 +615,14 @@ isOneToOne: false
                   ]
                 },"perfiles": {
                   Row: {
-                    "acceso_financiero": boolean,"apoyo_acceso_financiero": boolean,"created_at": string,"debe_cambiar_password": boolean,"email": string | null,"estado_cuenta": string,"estado_membresia": Database["public"]['Enums']["estado_membresia"],"fecha_baja": string | null,"fecha_vencimiento_cuota": string | null,"id": string,"nivel_vista_alumno": string,"nombre_completo": string,"nombre_preferido": string | null,"onboarding_completado": boolean,"peso_corporal_kg": number | null,"profesor_asignado_id": string | null,"profesor_apoyo_id": string | null,"rol": Database["public"]['Enums']["rol_usuario"],"sexo": string | null,"telefono": string | null,"ultimo_entreno_at": string | null,"updated_at": string
+                    "acceso_financiero": boolean,"apoyo_acceso_financiero": boolean,"created_at": string,"cuestionario_requerido": boolean,"debe_cambiar_password": boolean,"email": string | null,"estado_cuenta": string,"estado_membresia": Database["public"]['Enums']["estado_membresia"],"fecha_baja": string | null,"fecha_vencimiento_cuota": string | null,"id": string,"nivel_vista_alumno": string,"nombre_completo": string,"nombre_preferido": string | null,"onboarding_completado": boolean,"peso_corporal_kg": number | null,"profesor_asignado_id": string | null,"profesor_apoyo_id": string | null,"rol": Database["public"]['Enums']["rol_usuario"],"sexo": string | null,"telefono": string | null,"ultimo_entreno_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id": string,"nivel_vista_alumno"?: string,"nombre_completo": string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
+                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"cuestionario_requerido"?: boolean,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id": string,"nivel_vista_alumno"?: string,"nombre_completo": string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id"?: string,"nivel_vista_alumno"?: string,"nombre_completo"?: string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
+                    "acceso_financiero"?: boolean,"apoyo_acceso_financiero"?: boolean,"created_at"?: string,"cuestionario_requerido"?: boolean,"debe_cambiar_password"?: boolean,"email"?: string | null,"estado_cuenta"?: string,"estado_membresia"?: Database["public"]['Enums']["estado_membresia"],"fecha_baja"?: string | null,"fecha_vencimiento_cuota"?: string | null,"id"?: string,"nivel_vista_alumno"?: string,"nombre_completo"?: string,"nombre_preferido"?: string | null,"onboarding_completado"?: boolean,"peso_corporal_kg"?: number | null,"profesor_asignado_id"?: string | null,"profesor_apoyo_id"?: string | null,"rol"?: Database["public"]['Enums']["rol_usuario"],"sexo"?: string | null,"telefono"?: string | null,"ultimo_entreno_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1111,7 +1111,7 @@ isOneToOne: false
 { Args: { "p_alumno_id": string,"p_nombre"?: string,"p_plan_id": string }; Returns: string
                            },
 "asignar_suscripcion_y_cobro":
-{ Args: { "p_actividad"?: string,"p_alumno_id": string,"p_concepto"?: string,"p_es_adicional"?: boolean,"p_medio_pago"?: string,"p_monto"?: number,"p_nota"?: string,"p_pagado"?: boolean,"p_pase_libre"?: boolean,"p_plan_id"?: string,"p_veces_por_semana"?: number }; Returns: {
+{ Args: { "p_actividad"?: string,"p_alumno_id": string,"p_concepto"?: string,"p_es_adicional"?: boolean,"p_fecha_pago"?: string,"p_medio_pago"?: string,"p_monto"?: number,"p_nota"?: string,"p_pagado"?: boolean,"p_pase_libre"?: boolean,"p_plan_id"?: string,"p_veces_por_semana"?: number }; Returns: {
               "cobro_id": string,"concepto": string,"contratacion_id": string,"estado_cobro": string,"monto": number,"pago_id": string
             }[]
                            },
@@ -1369,6 +1369,7 @@ isOneToOne: false
 "quick_swap_ejercicio":
 { Args: { "p_alerta_id"?: string,"p_ejercicio_en_rutina_id": string,"p_motivo"?: string,"p_nuevo_ejercicio_id": string }; Returns: {
               "created_at": string,
+"descanso_max_segundos": number | null,
 "descanso_segundos": number,
 "dia_id": string,
 "ejercicio_id": string,
