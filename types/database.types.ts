@@ -395,14 +395,14 @@ isOneToOne: false
                   Relationships: []
                 },"ejercicios_en_rutina": {
                   Row: {
-                    "created_at": string,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
+                    "created_at": string,"descanso_max_segundos": number | null,"descanso_segundos": number,"dia_id": string,"ejercicio_id": string,"es_superserie": boolean,"es_unilateral": boolean,"force_rpe_required": boolean,"grupo_superserie": number | null,"id": string,"notas": string | null,"orden": number,"repeticiones": string,"rpe_objetivo": string | null,"series": number,"tempo": string | null,"tempo_activo": boolean,"tiempo_objetivo_segundos": number | null,"tipo_medicion": string,"tipo_serie": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"descanso_segundos"?: number,"dia_id": string,"ejercicio_id": string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden": number,"repeticiones": string,"rpe_objetivo"?: string | null,"series": number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
+                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id": string,"ejercicio_id": string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden": number,"repeticiones": string,"rpe_objetivo"?: string | null,"series": number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"descanso_segundos"?: number,"dia_id"?: string,"ejercicio_id"?: string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden"?: number,"repeticiones"?: string,"rpe_objetivo"?: string | null,"series"?: number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
+                    "created_at"?: string,"descanso_max_segundos"?: number | null,"descanso_segundos"?: number,"dia_id"?: string,"ejercicio_id"?: string,"es_superserie"?: boolean,"es_unilateral"?: boolean,"force_rpe_required"?: boolean,"grupo_superserie"?: number | null,"id"?: string,"notas"?: string | null,"orden"?: number,"repeticiones"?: string,"rpe_objetivo"?: string | null,"series"?: number,"tempo"?: string | null,"tempo_activo"?: boolean,"tiempo_objetivo_segundos"?: number | null,"tipo_medicion"?: string,"tipo_serie"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1369,6 +1369,7 @@ isOneToOne: false
 "quick_swap_ejercicio":
 { Args: { "p_alerta_id"?: string,"p_ejercicio_en_rutina_id": string,"p_motivo"?: string,"p_nuevo_ejercicio_id": string }; Returns: {
               "created_at": string,
+"descanso_max_segundos": number | null,
 "descanso_segundos": number,
 "dia_id": string,
 "ejercicio_id": string,

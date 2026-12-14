@@ -73,7 +73,7 @@ const PLANES_DATASET_COLUMNS =
 const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden";
 
 const EJERCICIOS_EN_RUTINA_DATASET_COLUMNS =
-  "id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, rpe_objetivo, notas, es_superserie, grupo_superserie, tempo, force_rpe_required, tempo_activo, tipo_serie, tipo_medicion, tiempo_objetivo_segundos, es_unilateral";
+  "id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, descanso_max_segundos, rpe_objetivo, notas, es_superserie, grupo_superserie, tempo, force_rpe_required, tempo_activo, tipo_serie, tipo_medicion, tiempo_objetivo_segundos, es_unilateral";
 
 const DIAS_CON_EJERCICIOS_SELECT = `${DIAS_RUTINA_DATASET_COLUMNS}, ejercicios_en_rutina(${EJERCICIOS_EN_RUTINA_DATASET_COLUMNS})`;
 

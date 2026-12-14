@@ -45,6 +45,8 @@ import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/g
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
+import { formatRangoSegundos, leerRangoSegundos, pistaRangoSegundos } from "@/lib/rango-segundos";
+import { RangoSegundosInput } from "@/components/ui/rango-segundos-input";
 import {
   asignarGrupo,
   igualarSeriesAlPrimero,
@@ -92,6 +94,8 @@ export interface BuilderExercise {
   series: number | null;
   repeticiones: string;
   descanso_segundos: number | null;
+  /** GOZS-1499: tope del rango de descanso ("60/90" → 60 y 90); null = descanso fijo. */
+  descanso_max_segundos?: number | null;
   rpe_objetivo: number | string | null;
   tempo: string;
   tempo_activo: boolean;
@@ -187,16 +191,21 @@ export function buildGuardarRutinaPayload(input: {
             .slice(idx + 1)
             .some((other) => other.grupo_superserie !== null && other.grupo_superserie === e.grupo_superserie);
         const esIntermedioSuperserie = esSuperserie && !esUltimoDeSuperserie;
-        const descanso_segundos =
-          esIntermedioSuperserie || e.tipo_serie === "DROPSET" ? 0 : e.descanso_segundos;
+        const sinDescanso = esIntermedioSuperserie || e.tipo_serie === "DROPSET";
+        const descanso_segundos = sinDescanso ? 0 : e.descanso_segundos;
+        const descanso_max_segundos = sinDescanso ? null : (e.descanso_max_segundos ?? null);
+        // TIEMPO: "30/45" viaja normalizado en repeticiones y el mínimo en tiempo_objetivo_segundos (temporizador)
+        const tiempo = e.tipo_medicion === "TIEMPO" ? leerRangoSegundos(e.repeticiones) : null;
+        const tiempoMin = tiempo !== null && Number.isInteger(tiempo.min) ? tiempo.min! : null;
 
         return {
           ...(enSitio ? idPersistido(e.id) : {}),
           ejercicio_id: e.ejercicio_id,
           nombre: e.nombre,
           series: e.series,
-          repeticiones: e.repeticiones,
+          repeticiones: tiempoMin !== null ? formatRangoSegundos(tiempoMin, tiempo!.max) : e.repeticiones,
           descanso_segundos,
+          descanso_max_segundos,
           rpe_objetivo: e.rpe_objetivo,
           notas: e.notas || null,
           es_superserie: e.es_superserie,
@@ -206,7 +215,7 @@ export function buildGuardarRutinaPayload(input: {
           tipo_serie: e.tipo_serie,
           force_rpe_required: e.force_rpe_required,
           tipo_medicion: e.tipo_medicion ?? "REPS",
-          tiempo_objetivo_segundos: e.tiempo_objetivo_segundos ?? null,
+          tiempo_objetivo_segundos: tiempoMin ?? e.tiempo_objetivo_segundos ?? null,
           es_unilateral: Boolean(e.es_unilateral),
         };
       }),
@@ -266,6 +275,7 @@ export function mapPlanToBuilderDays(
           series: er.series,
           repeticiones: er.repeticiones,
           descanso_segundos: er.descanso_segundos,
+          descanso_max_segundos: er.descanso_max_segundos ?? null,
           rpe_objetivo: er.rpe_objetivo ?? null,
           tempo: er.tempo ?? "2-0-1-0",
           tempo_activo: Boolean((er as any).tempo_activo),
@@ -471,7 +481,7 @@ export function RoutineBuilderModal({
             .some((other) => other.grupo_superserie !== null && other.grupo_superserie === e.grupo_superserie);
         const esIntermedio = esSuperserie && !esUltimo;
         return esIntermedio || e.tipo_serie === "DROPSET"
-          ? { ...e, descanso_segundos: 0 }
+          ? { ...e, descanso_segundos: 0, descanso_max_segundos: null }
           : e;
       }),
     }));
@@ -650,6 +660,17 @@ export function RoutineBuilderModal({
                 e.id === exId ? { ...e, [field]: value } : e
               ),
             }
+          : d
+      )
+    );
+  };
+
+  // GOZS-1499: campos que cambian juntos (mínimo y tope de un rango) en una sola actualización
+  const handleUpdateCampos = (exId: string, campos: Partial<BuilderExercise>) => {
+    setDays((prev) =>
+      prev.map((d, idx) =>
+        idx === selectedDayIdx
+          ? { ...d, ejercicios: d.ejercicios.map((e) => (e.id === exId ? { ...e, ...campos } : e)) }
           : d
       )
     );
@@ -1051,7 +1072,12 @@ export function RoutineBuilderModal({
     const claveReps = claveEjercicio(ej.id, "reps");
     const claveDescanso = claveEjercicio(ej.id, "descanso");
     const claveRpe = claveEjercicio(ej.id, "rpe");
-    const pistaReps = pistaRangoReps(ej.repeticiones);
+    const pistaReps =
+      ej.tipo_medicion === "TIEMPO"
+        ? pistaRangoSegundos(leerRangoSegundos(ej.repeticiones), 1)
+        : pistaRangoReps(ej.repeticiones);
+    const descansoLeido = { min: ej.descanso_segundos, max: ej.descanso_max_segundos ?? null };
+    const pistaDescanso = isRestDisabled ? null : pistaRangoSegundos(descansoLeido, 0);
     const otros = [
       ...new Set(
         currentDay!.ejercicios
@@ -1253,17 +1279,16 @@ export function RoutineBuilderModal({
                   <NumberField
                     invalid={Boolean(errorDe(claveReps))}
                     control={
-                      <DraftNumberInput
-                        min="1"
-                        max="900"
-                        step="1"
-                        value={ej.tiempo_objetivo_segundos ?? null}
-                        onValue={(n) => {
-                          handleUpdateExercise(ej.id, "tiempo_objetivo_segundos", n);
-                          handleUpdateExercise(ej.id, "repeticiones", n !== null ? String(n) : "");
-                        }}
+                      <RangoSegundosInput
+                        value={leerRangoSegundos(ej.repeticiones)}
+                        onValue={({ min }, texto) =>
+                          handleUpdateCampos(ej.id, {
+                            tiempo_objetivo_segundos: Number.isInteger(min) ? min : null,
+                            repeticiones: texto,
+                          })
+                        }
                         data-testid="exercise-time-input"
-                        placeholder="30"
+                        placeholder="30 · 30/45"
                         {...propsCampo(claveReps)}
                         {...control}
                       />
@@ -1298,6 +1323,7 @@ export function RoutineBuilderModal({
             )}
           </div>
 
+          <div className="space-y-1">
           <Field
             label={esSuperserie && esUltimoDeSuperserie ? "Descanso de ronda (s):" : "Descanso (s):"}
             error={errorDe(claveDescanso)}
@@ -1316,13 +1342,13 @@ export function RoutineBuilderModal({
                 disabled={isRestDisabled}
                 invalid={Boolean(errorDe(claveDescanso))}
                 control={
-                  <DraftNumberInput
-                    step="1"
-                    min="0"
-                    max="900"
+                  <RangoSegundosInput
                     disabled={isRestDisabled}
-                    value={isRestDisabled ? 0 : ej.descanso_segundos}
-                    onValue={(n) => handleUpdateExercise(ej.id, "descanso_segundos", n)}
+                    value={isRestDisabled ? { min: 0, max: null } : descansoLeido}
+                    onValue={({ min, max }) =>
+                      handleUpdateCampos(ej.id, { descanso_segundos: min, descanso_max_segundos: max })
+                    }
+                    placeholder="90 · 60/90"
                     data-testid="exercise-rest-input"
                     {...propsCampo(claveDescanso)}
                     {...control}
@@ -1331,6 +1357,12 @@ export function RoutineBuilderModal({
               />
             )}
           </Field>
+          {!errorDe(claveDescanso) && pistaDescanso && (
+            <p className="s-t-sec text-subtle-foreground" data-testid="exercise-rest-range-hint">
+              {pistaDescanso}
+            </p>
+          )}
+          </div>
 
           <Field label="RPE Objetivo:" error={errorDe(claveRpe)}>
             <Input
