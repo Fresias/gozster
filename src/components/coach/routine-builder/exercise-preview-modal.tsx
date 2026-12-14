@@ -454,7 +454,7 @@ export function ExerciseHoverPreview({
   const equipamiento = exercise.equipamiento_tags ?? [];
   return (
     <div
-      className={`space-y-2 rounded-lg border border-border bg-background p-3 shadow-md ${className ?? ""}`}
+      className={`space-y-2 rounded-lg border border-border bg-background p-3 shadow-m3-2 ${className ?? ""}`}
       data-testid="exercise-hover-preview"
     >
       {miniatura ? (
