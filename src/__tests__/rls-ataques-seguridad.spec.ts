@@ -1560,10 +1560,11 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         const creado = await como<{ id: string; usa_barra: boolean }>(
           "authenticated",
           caso.sub,
-          `INSERT INTO public.ejercicios (nombre, musculos_principales, usa_barra)
-           VALUES ($1, ARRAY['Pecho'], $2)
+          // GOZS-1521: el entrenador solo crea ejercicios propios (creado_por = auth.uid()).
+          `INSERT INTO public.ejercicios (nombre, musculos_principales, usa_barra, creado_por)
+           VALUES ($1, ARRAY['Pecho'], $2, $3)
            RETURNING id, usa_barra`,
-          [caso.nombre, caso.inicial],
+          [caso.nombre, caso.inicial, caso.sub],
         );
         expect(creado.rows, `INSERT ${caso.rolNombre}`).toHaveLength(1);
         expect(creado.rows[0]!.usa_barra).toBe(caso.inicial);

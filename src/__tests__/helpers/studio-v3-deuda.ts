@@ -107,6 +107,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/rutinas/page.tsx": "L07",
   "src/components/coach/rutinas-library.tsx": "L07",
   "src/components/coach/ejercicios-library-tab.tsx": "L07",
+  "src/app/(coach)/studio/ejercicios/page.tsx": "L07",
+  "src/components/coach/filtros-principales-ejercicios.tsx": "L07",
   "src/components/coach/assign-routine-preview-modal.tsx": "L07",
   "src/components/coach/quick-swap-modal.tsx": "L07",
   "src/components/coach/routine-builder/exercise-preview-modal.tsx": "L07",

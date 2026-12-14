@@ -789,6 +789,54 @@ http
         return send(200, { filas, siguiente });
       }
 
+      // GOZS-1501: Biblioteca de ejercicios paginada, mismo contrato que `public.buscar_ejercicios_biblioteca`:
+      // { total, items, facetas }. Filtros, ranking (exacto, empieza con, contiene) y página de 1..100.
+      if (rpcName === "buscar_ejercicios_biblioteca") {
+        const norm = (s) =>
+          String(s ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+        const q = norm(body?.p_busqueda);
+        const palabras = q.split(" ").filter(Boolean);
+        const activos = (Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : []).filter((e) => e.archivado !== true);
+        const enfoques = Array.isArray(body?.p_enfoques) && body.p_enfoques.length > 0 ? body.p_enfoques : null;
+        const rango = (e) => {
+          const n = norm(e.nombre);
+          if (!q) return 3;
+          if (n === q) return 0;
+          if (n.startsWith(q)) return 1;
+          return n.includes(q) ? 2 : 3;
+        };
+        const filtrados = activos
+          .filter((e) => body?.p_bloque_num == null || e.bloque_num === Number(body.p_bloque_num))
+          .filter((e) => !body?.p_patron || e.patron_movimiento === body.p_patron)
+          .filter((e) => !enfoques || enfoques.includes(e.enfoque))
+          .filter((e) => !body?.p_grupo || (e.grupo_muscular_macro ?? []).includes(body.p_grupo))
+          .filter((e) => !body?.p_equipamiento || (e.equipamiento_tags ?? []).includes(body.p_equipamiento))
+          .filter((e) => {
+            const texto = norm(
+              [e.codigo, e.nombre, ...(e.alias_busqueda ?? []), ...(e.musculos_principales ?? []), ...(e.grupo_muscular_macro ?? []), e.familia]
+                .filter(Boolean)
+                .join(" "),
+            );
+            return palabras.every((p) => texto.includes(p));
+          })
+          .sort((a, b) => rango(a) - rango(b) || String(a.nombre).localeCompare(String(b.nombre)));
+        const limite = Math.min(Math.max(Number(body?.p_limite) || 48, 1), 100);
+        const offset = Math.max(Number(body?.p_offset) || 0, 0);
+        const facetas = new Map();
+        for (const e of activos) {
+          if (e.bloque_num == null) continue;
+          const k = `${e.bloque_num}|${e.bloque ?? ""}|${e.patron_movimiento ?? ""}`;
+          const f = facetas.get(k) ?? { bloque_num: e.bloque_num, bloque: e.bloque ?? null, patron_movimiento: e.patron_movimiento ?? null, total: 0 };
+          f.total += 1;
+          facetas.set(k, f);
+        }
+        return send(200, {
+          total: filtrados.length,
+          items: filtrados.slice(offset, offset + limite),
+          facetas: [...facetas.values()],
+        });
+      }
+
       // GOZS-1442: `sync_alumno` se responde como RPC no desplegada (PGRST202): la Athlete App cae a
       // sus lecturas de siempre, que son las que estos E2E siembran y verifican. El camino nuevo lo
       // cubren `sync-alumno-db.spec.ts` (base migrada) y `athlete-sync-por-version.spec.ts` (cliente).
