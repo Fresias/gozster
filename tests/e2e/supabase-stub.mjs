@@ -1671,7 +1671,9 @@ http
           .map((c) => c.trim())
           .filter(Boolean);
         const items = Array.isArray(body) ? body : [body];
-        const inserted = items.map((item) => {
+        // GOZS-1495: `upsert(..., { ignoreDuplicates: true })` = ON CONFLICT DO NOTHING (no pisa la fila existente).
+        const ignorarDuplicados = /resolution=ignore-duplicates/.test(String(req.headers.prefer || ""));
+        const inserted = items.flatMap((item) => {
           const idx = fixtures[tabla].findIndex((existing) => {
             if (item.id && existing.id === item.id) return true;
             if (onConflictCols.length > 0) {
@@ -1681,6 +1683,7 @@ http
             }
             return false;
           });
+          if (idx >= 0 && ignorarDuplicados) return [];
           const row = {
             id: item.id || (idx >= 0 ? fixtures[tabla][idx].id : undefined) || crypto.randomUUID(),
             created_at: item.created_at || (idx >= 0 ? fixtures[tabla][idx].created_at : undefined) || new Date().toISOString(),
@@ -1689,7 +1692,7 @@ http
           };
           if (idx >= 0) fixtures[tabla][idx] = { ...fixtures[tabla][idx], ...row };
           else fixtures[tabla].push(row);
-          return idx >= 0 ? fixtures[tabla][idx] : row;
+          return [idx >= 0 ? fixtures[tabla][idx] : row];
         });
         return send(201, single ? inserted[0] : inserted);
       }

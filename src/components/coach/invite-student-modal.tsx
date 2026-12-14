@@ -262,6 +262,8 @@ export interface DatosPostAlta {
   alumnoTelefono: string | null;
   sexo?: "F" | "M";
   pesoNum?: number;
+  /** GOZS-1495: el coach pide el cuestionario inicial (obligatorio en la Athlete App). */
+  cuestionarioRequerido?: boolean;
   actividades: ActividadConfiguracion[];
   clasesFijas: HorarioClaseDisponible[];
   monto: number;
@@ -306,17 +308,24 @@ export async function persistirDatosPostAlta(
     }).catch(() => {});
   };
 
-  // 1. Sexo y peso corporal en perfiles
-  const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number } = {};
+  // 1. Sexo, peso corporal y pedido de cuestionario en perfiles
+  const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number; cuestionario_requerido?: boolean } = {};
   const { sexo, pesoNum } = d;
   if (sexo === "F" || sexo === "M") perfilUpdate.sexo = sexo;
   if (pesoNum && !isNaN(pesoNum) && pesoNum > 0) perfilUpdate.peso_corporal_kg = pesoNum;
+  if (d.cuestionarioRequerido) perfilUpdate.cuestionario_requerido = true;
   if (Object.keys(perfilUpdate).length > 0) {
     try {
       const { error } = await supabase.from("perfiles" as any).update(perfilUpdate as any).eq("id", d.alumnoId);
       if (error) throw error;
     } catch (e) {
-      fallo("perfil", "No pudimos guardar el sexo/peso en el perfil.", e);
+      fallo(
+        "perfil",
+        d.cuestionarioRequerido
+          ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
+          : "No pudimos guardar el sexo/peso en el perfil.",
+        e,
+      );
     }
   }
 
@@ -641,6 +650,7 @@ export function InviteStudentModal({
   const [telefono, setTelefono] = React.useState("");
   const [sexo, setSexo] = React.useState<"F" | "M">("F");
   const [pesoCorporalKg, setPesoCorporalKg] = React.useState<string>("");
+  const [pedirCuestionario, setPedirCuestionario] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [alta, setAlta] = React.useState<AltaExitosa | null>(null);
   const [copiado, setCopiado] = React.useState(false);
@@ -716,6 +726,7 @@ export function InviteStudentModal({
     setTelefono("");
     setSexo("F");
     setPesoCorporalKg("");
+    setPedirCuestionario(false);
     setError(null);
     setAlta(null);
     setCopiado(false);
@@ -915,6 +926,7 @@ export function InviteStudentModal({
         alumnoTelefono: telefono.trim() || null,
         sexo,
         pesoNum,
+        cuestionarioRequerido: pedirCuestionario,
         actividades: actividadesConfiguradas,
         clasesFijas: clasesFijasAsignadas,
         monto: montoNum,
@@ -1256,6 +1268,18 @@ export function InviteStudentModal({
 
                   {!esAuxiliar && (
                   <>
+                  {/* GOZS-1495: cuestionario inicial obligatorio en la Athlete App */}
+                  <div className="s-opciones">
+                    <OptionCard
+                      type="checkbox"
+                      checked={pedirCuestionario}
+                      onChange={(ev) => setPedirCuestionario(ev.target.checked)}
+                      data-testid="alta-pedir-cuestionario"
+                      title="Pedir cuestionario inicial"
+                      description="Al entrar a la app, el alumno completa objetivo, disponibilidad, lesiones y lugar antes de poder usarla. Lo ves en su ficha."
+                    />
+                  </div>
+
                   {/* 2. Actividades y frecuencia semanal */}
                   <section id={SECCION_ACTIVIDADES} className="s-bloque s-bloque--borde grid gap-3">
                     <div>
