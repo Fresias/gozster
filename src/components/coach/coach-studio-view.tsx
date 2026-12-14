@@ -488,6 +488,8 @@ export function CoachStudioView({
   const altaPendienteRef = React.useRef<string | null>(null);
   const [alumnoNuevoId, setAlumnoNuevoId] = React.useState<string | null>(null);
   const [localIsBuilderOpen, setLocalIsBuilderOpen] = React.useState(false);
+  // GOZS-1497: «Crear rutina nueva» desde «Asignar rutina»: el constructor abre vacío para ese alumno.
+  const [nuevaRutinaPara, setNuevaRutinaPara] = React.useState<Perfil | null>(null);
 
   // Selector de período reactivo ('semana', 'mes', 'trimestre') y KPIs únicos (GOZS-379)
   const [tipoPeriodo, setTipoPeriodo] = React.useState<TipoRangoPeriodo>("mes");
@@ -699,9 +701,12 @@ export function CoachStudioView({
     }
   }, [alumnos]);
 
-  const isBuilderModalVisible = isRoutineBuilderOpen || localIsBuilderOpen;
+  // «(copia N)» al guardar como rutina nueva o como plantilla, igual que en Rutinas
+  const nombresPlanes = React.useMemo(() => planes.map((p) => p.nombre), [planes]);
+  const isBuilderModalVisible = isRoutineBuilderOpen || localIsBuilderOpen || nuevaRutinaPara !== null;
   const handleCloseBuilderModal = () => {
     setLocalIsBuilderOpen(false);
+    setNuevaRutinaPara(null);
     setRoutineBuilderOpen(false);
   };
 
@@ -2196,6 +2201,10 @@ export function CoachStudioView({
             await asignarPlanDesdePlantilla(alumnoId, plantillaId);
             setAssignRoutineTarget(null);
           }}
+          onCrearNueva={(alumno) => {
+            setAssignRoutineTarget(null);
+            setNuevaRutinaPara(alumno);
+          }}
         />
       )}
 
@@ -2222,9 +2231,10 @@ export function CoachStudioView({
           isOpen={isBuilderModalVisible}
           onClose={handleCloseBuilderModal}
           catalogoEjercicios={ejercicios}
-          alumnoId={selectedAlumno?.id}
-          alumnoNombre={selectedAlumno?.nombre_completo || "Plantilla Maestra"}
-          planInicial={activePlan}
+          alumnoId={nuevaRutinaPara?.id ?? selectedAlumno?.id}
+          alumnoNombre={(nuevaRutinaPara ?? selectedAlumno)?.nombre_completo || "Plantilla Maestra"}
+          planInicial={nuevaRutinaPara ? null : activePlan}
+          nombresExistentes={nombresPlanes}
           diasIniciales={dias}
           ejerciciosEnRutinaIniciales={ejerciciosEnRutina}
           onRoutineSaved={(newPlan) =>

@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Zap } from "@/components/ui/icons";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Info, Plus, Zap } from "@/components/ui/icons";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import { Field } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
@@ -45,6 +45,8 @@ export interface AssignRoutinePreviewModalProps {
   idsDisponibles?: readonly string[] | null;
   /** GOZS-1497: plantillas propias y rutinas de otros alumnos (`construirRutinasAsignables`). */
   rutinas?: readonly RutinaAsignable[];
+  /** GOZS-1497: abre el constructor vacío para este alumno (ofrece «Guardar también como plantilla»). */
+  onCrearNueva?: (alumno: Perfil) => void;
 }
 
 const FILTROS_INICIALES: FiltrosRutinasAsignables = { busqueda: "", origen: "todas", alumnoId: "" };
@@ -66,6 +68,7 @@ export function AssignRoutinePreviewModal({
   plantillas: catalogo = PLANTILLAS_GENERICAS,
   idsDisponibles: idsDisponiblesProp,
   rutinas = SIN_RUTINAS,
+  onCrearNueva,
 }: AssignRoutinePreviewModalProps) {
   const [idsCargados, setIdsCargados] = React.useState<readonly string[] | null>(null);
   const idsDisponibles = idsDisponiblesProp !== undefined ? idsDisponiblesProp : idsCargados;
@@ -419,6 +422,16 @@ export function AssignRoutinePreviewModal({
               >
                 Cancelar
               </StudioButton>
+              {onCrearNueva && (
+                <StudioButton
+                  variant="outline"
+                  onClick={() => onCrearNueva(alumnoVisible)}
+                  data-testid="btn-crear-rutina-nueva"
+                >
+                  <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                  Crear rutina nueva
+                </StudioButton>
+              )}
               <StudioButton
                 variant="default"
                 disabled={!plantillaSeleccionada}

@@ -35,6 +35,7 @@ vi.mock("@/services/rutinas-service", async (importOriginal) => {
 
 import { AssignRoutinePreviewModal } from "@/components/coach/assign-routine-preview-modal";
 import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
+import { RoutineBuilderWeeklyBoard } from "@/components/coach/routine-builder/routine-builder-weekly-board";
 import {
   construirRutinasAsignables,
   filtrarRutinasAsignables,
@@ -193,6 +194,15 @@ describe("GOZS-1497 · modal «Asignar rutina»", () => {
     await vi.waitFor(() => expect(p.onConfirmAssign).toHaveBeenCalledWith(ANA, "p-juan"));
   });
 
+  it("«Crear rutina nueva» abre el constructor para ese alumno (punto de entrada de la casilla)", () => {
+    const onCrearNueva = vi.fn();
+    const { getByTestId } = render(<AssignRoutinePreviewModal {...props()} onCrearNueva={onCrearNueva} />);
+    fireEvent.click(getByTestId("btn-crear-rutina-nueva"));
+    expect(onCrearNueva).toHaveBeenCalledWith(ALUMNOS[0]);
+    // Sin quien abra el constructor (p. ej. Métricas) el botón no aparece
+    expect(renderToStaticMarkup(createElement(AssignRoutinePreviewModal, props()))).not.toContain("btn-crear-rutina-nueva");
+  });
+
   it("una búsqueda sin coincidencias lo dice y no deja continuar", () => {
     const { getByTestId, queryByTestId } = render(<AssignRoutinePreviewModal {...props()} />);
     fireEvent.change(getByTestId("buscar-rutina-asignable"), { target: { value: "zzz" } });
@@ -274,5 +284,26 @@ describe("GOZS-1497 · constructor: «Guardar también como plantilla»", () => 
       createElement(RoutineBuilderModal, { isOpen: true, onClose: vi.fn(), catalogoEjercicios: [] }),
     );
     expect(plantilla).not.toContain("save-routine-also-template-checkbox");
+  });
+});
+
+describe("GOZS-1497 · tablero semanal: «Guardar también como plantilla»", () => {
+  const base = { isOpen: true, catalogoEjercicios: [], alumnoId: ANA, alumnoNombre: "Ana Pérez", planInicial: null };
+
+  it("la casilla del tablero escribe en el mismo estado que la vista por pasos", () => {
+    const onTambienPlantillaChange = vi.fn();
+    const { getByTestId } = render(
+      <RoutineBuilderWeeklyBoard {...base} tambienPlantilla={false} onTambienPlantillaChange={onTambienPlantillaChange} />,
+    );
+    fireEvent.change(getByTestId("board-save-also-template-checkbox"), { target: { value: "on", checked: true } });
+    expect(onTambienPlantillaChange).toHaveBeenCalledWith(true);
+  });
+
+  it("sin la prop (editar una rutina o plantilla) no se muestra; tras guardar avisa las dos entidades", () => {
+    expect(renderToStaticMarkup(createElement(RoutineBuilderWeeklyBoard, base))).not.toContain("board-save-also-template-checkbox");
+    const html = renderToStaticMarkup(
+      createElement(RoutineBuilderWeeklyBoard, { ...base, days: [], saveSuccess: true, copiaPlantilla: "Fuerza Ana (copia)" }),
+    );
+    expect(html).toContain("También quedó la plantilla “Fuerza Ana (copia)” en Plantillas: son independientes.");
   });
 });
