@@ -41,6 +41,7 @@ test.describe("GOZS-1495 · cuestionario inicial obligatorio", () => {
 
     // GIVEN "Lesiones: sí" WHEN envía sin zona THEN se le pide la zona.
     await page.getByTestId("opt-objetivo-Fuerza").click();
+    await page.getByTestId("opt-experiencia-MENOS_6_MESES").click();
     await page.getByTestId("opt-dias-3").click();
     await page.getByTestId("opt-minutos-60").click();
     await page.getByTestId("opt-lesiones-si").click();

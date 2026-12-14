@@ -1698,6 +1698,7 @@ export function StudentDetail({
                   cuestionario.molestias_o_lesiones_previas !== "Ninguna reportada");
               const filas: Array<[string, string | null, string, boolean?]> = [
                 ["Objetivo", res.objetivo, "objetivo"],
+                ["Experiencia", res.experiencia ?? "Sin dato", "experiencia-entrenando"],
                 ["Disponibilidad", res.disponibilidad, "dias"],
                 ["Lesiones o molestias", res.lesiones, "molestias", conLesiones],
                 ["Lugar", res.lugar, "lugar"],

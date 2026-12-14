@@ -94,9 +94,10 @@ function alumnoConPedido(requerido: boolean) {
   });
 }
 
-/** Contesta las cuatro preguntas (lesiones sí/no y, opcionalmente, una zona). */
+/** Contesta las cinco preguntas (lesiones sí/no y, opcionalmente, una zona). */
 function contestar(r: ReturnType<typeof render>, opciones: { lesiones: "si" | "no"; zona?: string }) {
   fireEvent.click(r.getByTestId("opt-objetivo-Fuerza"));
+  fireEvent.click(r.getByTestId("opt-experiencia-MAS_2_ANOS"));
   fireEvent.click(r.getByTestId("opt-dias-3"));
   fireEvent.click(r.getByTestId("opt-minutos-60"));
   fireEvent.click(r.getByTestId(`opt-lesiones-${opciones.lesiones}`));
@@ -159,8 +160,8 @@ describe("GOZS-1495 · Athlete App: cuestionario bloqueante", () => {
 
   it("un campo sin elegir no se toma como respuesta (vacío ≠ 0)", () => {
     const errores = validarCuestionario(RESPUESTAS_VACIAS);
-    expect(Object.keys(errores).sort()).toEqual(["dias", "lesiones", "lugar", "minutos", "objetivo"]);
-    expect(validarCuestionario({ ...RESPUESTAS_VACIAS, objetivo: "Otro", dias: 2, minutos: 30, tieneLesiones: false, lugar: "OTRO" }))
+    expect(Object.keys(errores).sort()).toEqual(["dias", "experiencia", "lesiones", "lugar", "minutos", "objetivo"]);
+    expect(validarCuestionario({ ...RESPUESTAS_VACIAS, objetivo: "Otro", experiencia: "NUNCA", dias: 2, minutos: 30, tieneLesiones: false, lugar: "OTRO" }))
       .toEqual({ objetivoDetalle: "Contanos cuál es tu objetivo.", lugarDetalle: "Contanos dónde entrenás." });
   });
 
@@ -282,6 +283,9 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
       objetivo_principal: "Otro",
       objetivo_detalle: "Correr una maratón",
       experiencia_previa: null,
+      experiencia_nivel: "DE_6_MESES_A_2_ANOS",
+      entrena_fuerza_actualmente: true,
+      experiencia_disciplina: null,
       dias_disponibles_semana: 4,
       minutos_por_sesion: 75,
       tiene_lesiones: true,
@@ -401,3 +405,153 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
   });
 });
 
+
+describe("GOZS-1523 · Cuestionario inicial: experiencia entrenando", () => {
+  const alumno = {
+    id: ALUMNO,
+    nombre_completo: "Alumna Real",
+    email: "alumna.real@ficticio.ar",
+    telefono: null,
+    rol: "ALUMNO",
+    estado_membresia: "ACTIVA",
+    profesor_asignado_id: null,
+    fecha_baja: null,
+    fecha_vencimiento_cuota: null,
+    ultimo_entreno_at: null,
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+  } as Perfil;
+
+  const ficha = (cuestionario: AlumnoCuestionarioInicial) =>
+    render(
+      <StudentDetail
+        alumno={alumno}
+        activeTab="rutina_actual"
+        onTabChange={vi.fn()}
+        onBack={vi.fn()}
+        rutinaActiva={null}
+        historialPlanes={[]}
+        dias={[]}
+        ejerciciosEnRutina={[]}
+        ejerciciosCatalogo={[]}
+        onOpenHistoricalLoads={vi.fn()}
+        onClonarUltimaRutina={vi.fn().mockResolvedValue(null)}
+        isOffline={false}
+        cuestionario={cuestionario}
+      />,
+    );
+
+  /** Fila enviada antes de GOZS-1523: no trae ninguna columna de experiencia. */
+  const cuestionarioAnterior = {
+    id: "c-viejo",
+    alumno_id: ALUMNO,
+    objetivo_principal: "Fuerza",
+    objetivo_detalle: null,
+    experiencia_previa: null,
+    dias_disponibles_semana: 3,
+    minutos_por_sesion: 60,
+    tiene_lesiones: false,
+    zonas_lesion: [],
+    molestias_o_lesiones_previas: null,
+    equipamiento_disponible: null,
+    lugar_entrenamiento: "GYM",
+    lugar_detalle: null,
+    respuestas_extra: {},
+    completado_at: "2026-12-10T10:00:00Z",
+    updated_at: "2026-12-10T10:00:00Z",
+  } as unknown as AlumnoCuestionarioInicial;
+
+  beforeEach(() => {
+    sb.upserts.length = 0;
+    sb.servidor = null;
+    sb.porTabla = {};
+    resetBackoffCola();
+    useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
+    useCoachStudioStore.setState({ isLiveDatabase: true });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("GIVEN completa el cuestionario WHEN no elige experiencia THEN no puede enviarlo", async () => {
+    alumnoConPedido(true);
+    const r = render(<CuestionarioInicialGate />);
+    await flush();
+    fireEvent.click(r.getByTestId("opt-objetivo-Fuerza"));
+    fireEvent.click(r.getByTestId("opt-dias-3"));
+    fireEvent.click(r.getByTestId("opt-minutos-60"));
+    fireEvent.click(r.getByTestId("opt-lesiones-no"));
+    fireEvent.click(r.getByTestId("opt-lugar-GYM"));
+    // Tildar la casilla o escribir la disciplina no reemplaza elegir una opción.
+    fireEvent.change(r.getByTestId("checkbox-entrena-fuerza"), { target: { value: "on", checked: true } });
+    fireEvent.change(r.getByTestId("input-disciplina"), { target: { value: "Fútbol" } });
+    await enviar(r);
+    await flush();
+
+    expect(r.getByTestId("cuestionario-error-experiencia").textContent).toBe("Elegí cuánta experiencia tenés entrenando.");
+    expect(sb.upserts).toHaveLength(0);
+    expect(useOfflineQueueStore.getState().pendingEvents).toHaveLength(0);
+    expect(useAthleteStore.getState().cuestionarioInicial).toBeNull();
+    expect(r.getByTestId("cuestionario-gate")).toBeTruthy();
+  });
+
+  it("GIVEN lo envió con experiencia, casilla y disciplina THEN se guarda con el resto y el coach lo ve en la ficha", async () => {
+    alumnoConPedido(true);
+    const r = render(<CuestionarioInicialGate />);
+    await flush();
+    contestar(r, { lesiones: "no" });
+    fireEvent.click(r.getByTestId("opt-experiencia-DE_6_MESES_A_2_ANOS"));
+    fireEvent.change(r.getByTestId("checkbox-entrena-fuerza"), { target: { value: "on", checked: true } });
+    fireEvent.change(r.getByTestId("input-disciplina"), { target: { value: "  Boxeo  " } });
+    await enviar(r);
+    await flush();
+
+    expect(sb.upserts).toHaveLength(1);
+    expect(sb.upserts[0]?.fila).toMatchObject({
+      alumno_id: ALUMNO,
+      objetivo_principal: "Fuerza",
+      experiencia_nivel: "DE_6_MESES_A_2_ANOS",
+      entrena_fuerza_actualmente: true,
+      experiencia_disciplina: "Boxeo",
+      lugar_entrenamiento: "GYM",
+    });
+
+    const enviado = useAthleteStore.getState().cuestionarioInicial as AlumnoCuestionarioInicial;
+    const f = ficha(enviado);
+    await flush();
+    expect(f.getByTestId("coach-cuestionario-experiencia-entrenando").textContent).toBe(
+      "6 meses a 2 años · entrena fuerza actualmente · Boxeo",
+    );
+  });
+
+  it("sin casilla ni disciplina se guarda false/null y la ficha lo dice", async () => {
+    alumnoConPedido(false);
+    const r = render(<CuestionarioInicialGate />);
+    useAthleteStore.setState({ cuestionarioInicial: null });
+    await useAthleteStore.getState().saveCuestionarioInicial({
+      objetivo_principal: "Salud",
+      experiencia_nivel: "NUNCA",
+      entrena_fuerza_actualmente: false,
+      experiencia_disciplina: null,
+    });
+    await flush();
+    expect(sb.upserts[0]?.fila).toMatchObject({ experiencia_nivel: "NUNCA", entrena_fuerza_actualmente: false, experiencia_disciplina: null });
+    r.unmount();
+    const f = ficha(useAthleteStore.getState().cuestionarioInicial as AlumnoCuestionarioInicial);
+    await flush();
+    expect(f.getByTestId("coach-cuestionario-experiencia-entrenando").textContent).toBe("Nunca entrené · no entrena fuerza actualmente");
+  });
+
+  it("trampa: completó el cuestionario antes de este cambio → no se le vuelve a pedir y la ficha dice 'Sin dato'", async () => {
+    alumnoConPedido(true);
+    useAthleteStore.setState({ cuestionarioInicial: cuestionarioAnterior });
+    sb.servidor = cuestionarioAnterior as unknown as Record<string, unknown>;
+    const r = render(<CuestionarioInicialGate />);
+    await flush();
+    expect(r.queryByTestId("cuestionario-gate")).toBeNull();
+    expect(r.queryByTestId("opt-experiencia-NUNCA")).toBeNull();
+
+    const f = ficha(cuestionarioAnterior);
+    await flush();
+    expect(f.getByTestId("coach-cuestionario-experiencia-entrenando").textContent).toBe("Sin dato");
+    expect(f.getByTestId("coach-cuestionario-objetivo").textContent).toBe("Fuerza");
+  });
+});
