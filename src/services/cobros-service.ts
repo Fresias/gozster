@@ -31,6 +31,8 @@ export interface AsignarSuscripcionYCobroParams {
   nota?: string | null;
   vecesPorSemana?: number | null;
   paseLibre?: boolean;
+  /** GOZS-1493: fecha del pago (`YYYY-MM-DD`, hoy o pasada); el ciclo arranca ese día. Sin ella, hoy. */
+  fechaPago?: string | null;
 }
 
 export interface AsignarSuscripcionYCobroResultado {
@@ -165,6 +167,7 @@ export async function asignarSuscripcionYCobro(
     p_nota: params.nota ?? null,
     p_veces_por_semana: params.vecesPorSemana ?? null,
     p_pase_libre: params.paseLibre ?? false,
+    ...(params.fechaPago ? { p_fecha_pago: params.fechaPago } : {}),
   });
 
   if (error) {
