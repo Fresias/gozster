@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __stubDir = path.dirname(fileURLToPath(import.meta.url));
-// GOZS-1520: sustitutos y avisos con la taxonomía de 9 bloques (mismos datos que la migración 20261224120000).
+// GOZS-1520: sustitutos y avisos con la taxonomía de 9 bloques (mismos datos que la migración 20261226120000).
 const TAXONOMIA_JSON_PATH = path.resolve(
   __stubDir,
   "../../supabase/seed_data/taxonomia-9-bloques-gozs-1520.json",

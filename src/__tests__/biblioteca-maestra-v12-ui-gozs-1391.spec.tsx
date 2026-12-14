@@ -105,7 +105,7 @@ const rawV12 = JSON.parse(fs.readFileSync(JSON_PATH, "utf-8")) as {
   }>;
 };
 
-// GOZS-1520: el catálogo vigente usa la taxonomía de 9 bloques (misma asignación que la migración 20261224120000).
+// GOZS-1520: el catálogo vigente usa la taxonomía de 9 bloques (misma asignación que la migración 20261226120000).
 const TAXONOMIA_9 = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../../supabase/seed_data/taxonomia-9-bloques-gozs-1520.json"), "utf-8"),
 ) as {

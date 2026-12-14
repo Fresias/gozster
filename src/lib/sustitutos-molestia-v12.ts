@@ -1,6 +1,6 @@
 // Generado para GOZS-1520 (taxonomía de 9 bloques) a partir de las reglas v1.2 de
 // supabase/seed_data/Enciclopedia_Ejercicios_GOZS_BASE_MAESTRA_v1.2_saneada_v2.json: cada opción queda
-// en el bloque nuevo de su ejercicio. Debe coincidir con 20261224120000_recategorizar_bloques_gozs_1520.sql.
+// en el bloque nuevo de su ejercicio. Debe coincidir con 20261226120000_recategorizar_bloques_gozs_1520.sql.
 // 56 reglas de sustitutos_por_molestia + 9 avisos_por_bloque.
 
 export interface ReglaSustitutoMolestia {

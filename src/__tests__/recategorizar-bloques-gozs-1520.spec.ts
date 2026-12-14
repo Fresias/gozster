@@ -10,7 +10,7 @@ import { AVISOS_POR_BLOQUE_V12, SUSTITUTOS_MOLESTIA_V12 } from "@/lib/sustitutos
 // GOZS-1520: el catálogo global pasa de 11 a 9 bloques. La migración solo cambia
 // bloque_num / bloque / patron_movimiento: ni id ni rutinas, y nunca ejercicios propios.
 
-const MIGRACION = "20261224120000_recategorizar_bloques_gozs_1520.sql";
+const MIGRACION = "20261226120000_recategorizar_bloques_gozs_1520.sql";
 const SQL_1520 = fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8");
 
 const NUEVE = [
@@ -70,7 +70,8 @@ describe("GOZS-1520 · Recategorización del catálogo a 9 bloques (PGlite)", ()
       expect(granjero.bloque).toBe("Acarreos y locomoción");
 
       // Trampa 1: rutina de alumno que usa ejercicios recategorizados.
-      // Trampa 2: ejercicio propio de un entrenador con un bloque viejo.
+      // Trampa 2: ejercicio propio (codigo NULL) con bloque y patrón que el mapeo de respaldo
+      // reescribiría si la migración no filtrara por creado_por IS NULL.
       await db.exec(`
         INSERT INTO auth.users (id, email) VALUES
           ('${COACH_ID}', 'coach1520@gozs.test'),
@@ -86,7 +87,7 @@ describe("GOZS-1520 · Recategorización del catálogo a 9 bloques (PGlite)", ()
         VALUES ('${DIA_ID}', '${triceps.id}', 1, 3, '12', 60),
                ('${DIA_ID}', '${granjero.id}', 2, 3, '30', 90);
         INSERT INTO public.ejercicios (id, nombre, comentario, musculos_principales, creado_por, bloque_num, bloque, patron_movimiento)
-        VALUES ('${EJ_PROPIO_ID}', 'Curl casero del coach', 'Nota', ARRAY['Bíceps'], '${COACH_ID}', 6, 'Bíceps, tríceps y hombros', 'Bíceps y flexores de codo');
+        VALUES ('${EJ_PROPIO_ID}', 'Sentadilla casera del coach', 'Nota', ARRAY['Cuádriceps'], '${COACH_ID}', 2, 'Rodilla dominante', 'Rodilla dominante');
       `);
       const rutinaAntes = await db.query(
         `SELECT id, dia_id, ejercicio_id, orden, series, repeticiones FROM public.ejercicios_en_rutina WHERE dia_id = $1 ORDER BY orden`,
