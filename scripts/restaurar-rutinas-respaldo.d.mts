@@ -14,7 +14,7 @@ export const TABLAS_HISTORIAL: string[];
 
 export function decodificarCampoCopy(raw: string): string | null;
 export function extraerDelDump(lineas: AsyncIterable<string> | Iterable<string>): Promise<Extraccion>;
-export function armarCarga(extraccion: Extraccion, entrenadores?: string[]): string;
+export function armarCarga(extraccion: Extraccion, entrenadores?: string[], rutinas?: string[]): string;
 export function armarCorrida(carga: string, sqlRestaurar: string, aplicar: boolean): string;
 export function refDeUrl(url: string): string | null;
 export function entornoPg(url: string): Record<string, string>;

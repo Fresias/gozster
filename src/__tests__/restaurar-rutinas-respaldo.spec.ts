@@ -39,7 +39,24 @@ const OTRO_COACH = "00000000-0000-4000-8000-0000000014b3";
 const E_OTRO = "14820000-0000-4000-8000-0000000000e3";
 const RECREADO = "Búlgara con pausa GOZS-1482 (restaurado)";
 
-const TABLAS = ["perfiles", "ejercicios", "planes_entrenamiento", "dias_rutina", "ejercicios_en_rutina", "planes_compartidos"];
+const TABLAS = [
+  "perfiles",
+  "ejercicios",
+  "planes_entrenamiento",
+  "dias_rutina",
+  "ejercicios_en_rutina",
+  "planes_compartidos",
+  "registro_sesiones",
+  "registro_series",
+  "alumno_historial_dolor",
+  "sustituciones_ejercicios",
+];
+
+// Historial del prod viejo
+const S_LUCAS = "14820000-0000-4000-8000-0000000005a1"; // Fuerza Lucas, Día 1, COMPLETADA
+const S_LUCAS_EN_CURSO = "14820000-0000-4000-8000-0000000005a2"; // Fuerza Lucas, Día 2, quedó abierta
+const S_AUSENTE = "14820000-0000-4000-8000-0000000005a3"; // alumno sin cuenta
+const S_FANTASMA = "14820000-0000-4000-8000-0000000005a4"; // Lucas en un plan del entrenador sin cuenta (trampa)
 
 function perfilesSql(filas: [string, string, string, string, string | null][]): string {
   const users = filas.map(([id, email]) => `('${id}', '${email}')`).join(", ");
@@ -82,6 +99,18 @@ const SEED_VIEJO = `
     ('14820000-0000-4000-8000-0000000000f3', '14820000-0000-4000-8000-0000000000d3', '${E_CAT_OLD}', 1, 5, '5', 120, NULL, false, NULL, NULL),
     ('14820000-0000-4000-8000-0000000000f4', '14820000-0000-4000-8000-0000000000d4', '${E_PROPIO}', 1, 3, '10', 60, NULL, false, NULL, NULL),
     ('14820000-0000-4000-8000-0000000000f5', '14820000-0000-4000-8000-0000000000d5', '${E_PROPIO}', 1, 3, '10', 60, NULL, false, NULL, NULL);
+  INSERT INTO public.registro_sesiones (id, alumno_id, dia_id, estado, fecha) VALUES
+    ('${S_LUCAS}', '${L_OLD}', '14820000-0000-4000-8000-0000000000d2', 'COMPLETADA', '2026-12-01T10:00:00Z'),
+    ('${S_LUCAS_EN_CURSO}', '${L_OLD}', '14820000-0000-4000-8000-0000000000d3', 'EN_CURSO', '2026-12-03T10:00:00Z'),
+    ('${S_AUSENTE}', '${X_OLD}', '14820000-0000-4000-8000-0000000000d4', 'COMPLETADA', '2026-12-02T10:00:00Z'),
+    ('${S_FANTASMA}', '${L_OLD}', '14820000-0000-4000-8000-0000000000d5', 'COMPLETADA', '2026-12-04T10:00:00Z');
+  INSERT INTO public.registro_series (id, sesion_id, alumno_id, ejercicio_id, numero_serie, peso_kg, reps_hechas, completada, pain_reported) VALUES
+    ('14820000-0000-4000-8000-0000000005b1', '${S_LUCAS}', '${L_OLD}', '${E_PROPIO}', 1, 40, 10, true, true),
+    ('14820000-0000-4000-8000-0000000005b2', '${S_LUCAS}', '${L_OLD}', '${E_CAT_OLD}', 1, 20, 12, true, false),
+    ('14820000-0000-4000-8000-0000000005b3', '${S_AUSENTE}', '${X_OLD}', '${E_PROPIO}', 1, 30, 10, true, false),
+    ('14820000-0000-4000-8000-0000000005b4', '${S_FANTASMA}', '${L_OLD}', '${E_PROPIO}', 1, 30, 10, true, false);
+  INSERT INTO public.alumno_historial_dolor (id, alumno_id, ejercicio_id, ejercicio_en_rutina_id, sesion_id, zona_articular, eva) VALUES
+    ('14820000-0000-4000-8000-0000000005c1', '${L_OLD}', '${E_PROPIO}', '14820000-0000-4000-8000-0000000000f2', '${S_LUCAS}', 'RODILLA', 3);
 `;
 
 function codificarCampoCopy(v: string | null): string {
@@ -123,10 +152,6 @@ async function armarDumpViejo(db: PGlite): Promise<string> {
     partes.push("\\.", "");
   }
   partes.push(
-    "COPY public.registro_sesiones (id, alumno_id, fecha) FROM stdin;",
-    `s1\t${L_OLD}\t2026-12-01`,
-    `s2\t${L_OLD}\t2026-12-03`,
-    "\\.",
     "COPY public.clases (id, nombre) FROM stdin;",
     "c1\tFuncional",
     "\\.",
@@ -137,10 +162,10 @@ async function armarDumpViejo(db: PGlite): Promise<string> {
 
 type Reporte = { seccion: string; detalle: string }[];
 
-async function correr(db: PGlite, dump: string, aplicar: boolean): Promise<Reporte> {
+async function correr(db: PGlite, dump: string, aplicar: boolean, rutinas: string[] = []): Promise<Reporte> {
   const extraccion = await extraerDelDump(dump.split("\n"));
   const restaurar = fs.readFileSync(RUTA_SQL_RESTAURAR, "utf8");
-  const corrida = armarCorrida(armarCarga(extraccion, [GONZALO, "fantasma@test.local"]), restaurar, aplicar);
+  const corrida = armarCorrida(armarCarga(extraccion, [GONZALO, "fantasma@test.local"], rutinas), restaurar, aplicar);
   // Mismo SQL que psql: separo la última sentencia (COMMIT/ROLLBACK) para leer el reporte antes.
   const fin = aplicar ? "COMMIT;" : "ROLLBACK;";
   const cuerpo = corrida.slice(0, corrida.lastIndexOf(fin));
@@ -211,8 +236,9 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     const ex = await extraerDelDump(dump.split("\n"));
     expect(Object.keys(ex.filas.perfiles?.[0] ?? {}).sort()).toEqual(["email", "id", "rol"]);
     expect((ex.filas.ejercicios ?? []).map((e) => e.id).sort()).toEqual([E_PROPIO, E_CAT_OLD].sort());
-    expect(ex.historial.registro_sesiones).toBe(2);
-    expect(ex.sesionesPorAlumno[L_OLD]).toBe(2);
+    expect(ex.historial.registro_sesiones).toBe(4);
+    expect(ex.sesionesPorAlumno[L_OLD]).toBe(3);
+    expect(ex.filas.registro_series).toHaveLength(4);
     expect(ex.filas).not.toHaveProperty("clases");
   });
 
@@ -239,8 +265,12 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     );
     expect(texto).toContain(`ejercicios no mapeados (se recrean como ejercicio del entrenador) | ${RECREADO}`);
     expect(texto).toContain("ejercicios | mapeados por nombre: 1");
-    expect(texto).toContain("historial en el respaldo (fuera de alcance) | registro_sesiones de alumnos encontrados: 2");
-    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 3, dias_rutina: 4, ejercicios_en_rutina: 5, ejercicios: 1 });
+    expect(texto).toContain("historial a restaurar | lu***@gmail.com: 2 sesiones, 2 series, 1 molestias");
+    expect(texto).toContain("historial omitido | au***@test.local: 1 sesiones (1 series) · alumno sin cuenta");
+    expect(texto).toContain("historial omitido | lu***@gmail.com: 1 sesiones (1 series) · rutina no restaurada");
+    expect(texto).toContain("aviso | 1 sesiones EN_CURSO entran cerradas (COMPLETADA, cierre_automatico)");
+    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 3, dias_rutina: 4, ejercicios_en_rutina: 5, ejercicios: 1,
+      registro_sesiones: 2, registro_series: 2, alumno_historial_dolor: 1 });
     // Ningún email completo en el reporte (los logs de Actions son públicos).
     expect(texto.join("\n")).not.toMatch(/gonzasalas2016|lucasimonazzi9/);
 
@@ -265,6 +295,14 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
       "«Plantilla Gonza» → plantilla de go***@gmail.com",
       "«Rutina Ausente» → plantilla de go***@gmail.com (alumno au***@test.local sin cuenta)",
     ]);
+  });
+
+  it("--rutinas: solo las que coinciden por nombre (ILIKE); el historial sigue al filtro", async () => {
+    const reporte = await correr(db, dump, false, ["fuerza%"]);
+    const texto = reporte.map((r) => `${r.seccion} | ${r.detalle}`);
+    expect(texto.filter((t) => t.startsWith("rutinas a restaurar"))).toEqual(["rutinas a restaurar | «Fuerza Lucas» · asignada a lu***@gmail.com"]);
+    expect(texto).toContain("rutinas omitidas | go***@gmail.com: 2 rutinas · fuera_de_filtro");
+    expect(insertadas(reporte)).toMatchObject({ planes_entrenamiento: 1, registro_sesiones: 2 });
   });
 
   it("trampa: la rutina de un entrenador sin cuenta con ese email se omite y no queda asignada a otro", async () => {
@@ -306,6 +344,67 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
     expect(await contar(db, `SELECT count(*) AS n FROM public.ejercicios WHERE id = '${E_CAT_OLD}'`)).toBe(0);
   });
 
+  it("historial: la sesión de Lucas vuelve con sus series y molestia, colgada de su rutina restaurada y sin avisos nuevos", async () => {
+    const sesiones = (
+      await db.query<{ estado: string; cierre_automatico: boolean; dia: string; plan: string; profesor_id: string; series: number }>(
+        `SELECT s.estado, s.cierre_automatico, d.nombre AS dia, p.nombre AS plan, p.profesor_id,
+                (SELECT count(*)::int FROM public.registro_series r WHERE r.sesion_id = s.id) AS series
+         FROM public.registro_sesiones s JOIN public.dias_rutina d ON d.id = s.dia_id
+         JOIN public.planes_entrenamiento p ON p.id = d.plan_id
+         WHERE s.alumno_id = '${L_NEW}' ORDER BY s.fecha`,
+      )
+    ).rows;
+    expect(sesiones).toEqual([
+      { estado: "COMPLETADA", cierre_automatico: false, dia: "Día 1", plan: "Fuerza Lucas", profesor_id: G_NEW, series: 2 },
+      { estado: "COMPLETADA", cierre_automatico: true, dia: "Día 2", plan: "Fuerza Lucas", profesor_id: G_NEW, series: 0 },
+    ]);
+    const series = (
+      await db.query<{ ejercicio: string; peso_kg: number; reps_hechas: number; alumno_id: string }>(
+        `SELECT ej.nombre AS ejercicio, r.peso_kg::float AS peso_kg, r.reps_hechas, r.alumno_id FROM public.registro_series r
+         JOIN public.ejercicios ej ON ej.id = r.ejercicio_id WHERE r.alumno_id = '${L_NEW}' ORDER BY r.peso_kg DESC`,
+      )
+    ).rows;
+    expect(series).toEqual([
+      { ejercicio: RECREADO, peso_kg: 40, reps_hechas: 10, alumno_id: L_NEW },
+      { ejercicio: CATALOGO, peso_kg: 20, reps_hechas: 12, alumno_id: L_NEW },
+    ]);
+    expect(await contar(db, `SELECT count(*) AS n FROM public.alumno_historial_dolor WHERE alumno_id = '${L_NEW}' AND zona_articular = 'RODILLA'`)).toBe(1);
+    // Hechos viejos: ni push de sesión completada ni alertas de dolor.
+    expect(await contar(db, `SELECT count(*) AS n FROM public.push_cola WHERE sesion_id IN (SELECT id FROM public.registro_sesiones WHERE alumno_id = '${L_NEW}')`)).toBe(0);
+    expect(await contar(db, `SELECT count(*) AS n FROM public.alertas_entrenador WHERE alumno_id = '${L_NEW}'`)).toBe(0);
+    // Los triggers pausados volvieron a quedar activos.
+    expect(
+      await contar(db, `SELECT count(*) AS n FROM pg_trigger WHERE tgname IN ('trg_notificar_sesion_completada', 'trg_crear_alerta_dolor', 'trg_alumno_historial_dolor_alerta_critica') AND tgenabled = 'D'`),
+    ).toBe(0);
+  });
+
+  it("historial (trampa): ninguna sesión queda colgada de un plan de otro entrenador; la del alumno sin cuenta se omite", async () => {
+    expect(
+      await contar(
+        db,
+        `SELECT count(*) AS n FROM public.registro_sesiones s JOIN public.dias_rutina d ON d.id = s.dia_id
+         JOIN public.planes_entrenamiento p ON p.id = d.plan_id
+         WHERE s.id IN (SELECT md5('gozs-1482:registro_sesiones:' || x)::uuid FROM unnest(ARRAY['${S_LUCAS}', '${S_LUCAS_EN_CURSO}', '${S_AUSENTE}', '${S_FANTASMA}']) x)
+           AND p.profesor_id IS DISTINCT FROM '${G_NEW}'`,
+      ),
+    ).toBe(0);
+    for (const omitida of [S_FANTASMA, S_AUSENTE]) {
+      expect(await contar(db, `SELECT count(*) AS n FROM public.registro_sesiones WHERE id = md5('gozs-1482:registro_sesiones:${omitida}')::uuid`)).toBe(0);
+    }
+  });
+
+  it("historial: Lucas ve sus sesiones y series (RLS de alumno) y Gonzalo también (RLS de entrenador)", async () => {
+    for (const [sub, sesiones, series] of [[L_NEW, 2, 2], [G_NEW, 2, 2]] as const) {
+      await db.exec(`SET ROLE authenticated; SELECT set_config('request.jwt.claims', '{"sub":"${sub}","role":"authenticated"}', false);`);
+      try {
+        expect(await contar(db, `SELECT count(*) AS n FROM public.registro_sesiones WHERE alumno_id = '${L_NEW}'`)).toBe(sesiones);
+        expect(await contar(db, `SELECT count(*) AS n FROM public.registro_series WHERE alumno_id = '${L_NEW}'`)).toBe(series);
+      } finally {
+        await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claims', '', false);`);
+      }
+    }
+  });
+
   it("alumno sin cuenta: la rutina de Gonzalo entra como plantilla suya sin asignar, con sus días y ejercicios", async () => {
     const fila = (
       await db.query<{ tipo: string; alumno_id: string | null; estado: string; dias: number; ejercicios: number }>(
@@ -338,7 +437,10 @@ describe("restaurar-rutinas-respaldo (GOZS-1482)", () => {
 
   it("idempotente: volver a correr inserta 0 filas", async () => {
     const reporte = await correr(db, dump, true);
-    expect(insertadas(reporte)).toEqual({ ejercicios: 0, planes_entrenamiento: 0, dias_rutina: 0, ejercicios_en_rutina: 0, planes_compartidos: 0 });
+    expect(insertadas(reporte)).toEqual({
+      ejercicios: 0, planes_entrenamiento: 0, dias_rutina: 0, ejercicios_en_rutina: 0, planes_compartidos: 0,
+      registro_sesiones: 0, registro_series: 0, alumno_historial_dolor: 0, sustituciones_ejercicios: 0,
+    });
   });
 
   it("las 3 plantillas base y el catálogo siguen intactos", async () => {

@@ -16,7 +16,13 @@
 --   Lo que no existe se recrea como ejercicio del entrenador (creado_por) y se reporta.
 -- - updated_at = now() en lo insertado: Athlete sincroniza por delta de updated_at y una fila con
 --   la fecha vieja quedaría detrás del último sync del alumno.
--- - Historial (registro_sesiones/series) y Storage: fuera de alcance; solo se reporta el volumen.
+-- - Filtro opcional por nombre de rutina (rr_rutinas, patrones ILIKE). Vacío = todas.
+-- - Historial (registro_sesiones, registro_series, alumno_historial_dolor, sustituciones_ejercicios):
+--   solo el de alumnos con cuenta en el destino y de días de rutinas restauradas del mismo alumno.
+--   Una sesión nunca se cuelga de un plan que no se restauró (de otro entrenador o fuera de filtro).
+--   Durante la carga se pausan los triggers que avisan (push de sesión completada, alertas de
+--   dolor): son hechos viejos. Una sesión EN_CURSO entra cerrada (COMPLETADA, cierre_automatico).
+-- - Storage (videos) y alertas_entrenador: fuera de alcance; solo se reporta el volumen.
 -- ============================================================================
 
 -- `clave` ordena dentro de una sección (el detalle por rutina sale por día y por ejercicio).
@@ -93,6 +99,8 @@ UPDATE rr_plan SET decision = CASE
   WHEN profesor_old IS NULL THEN 'sin_entrenador'
   WHEN EXISTS (SELECT 1 FROM rr_entrenadores)
        AND coalesce(profesor_email, '') NOT IN (SELECT lower(btrim(email)) FROM rr_entrenadores) THEN 'fuera_de_alcance'
+  WHEN EXISTS (SELECT 1 FROM rr_rutinas)
+       AND NOT EXISTS (SELECT 1 FROM rr_rutinas r WHERE fila->>'nombre' ILIKE r.patron) THEN 'fuera_de_filtro'
   WHEN profesor_new IS NULL OR profesor_rol NOT IN ('ENTRENADOR', 'ADMIN') THEN 'entrenador_sin_cuenta'
   WHEN alumno_old IS NOT NULL AND alumno_new IS NULL THEN 'plantilla_alumno_sin_cuenta'
   ELSE 'restaurar'
@@ -145,20 +153,110 @@ JOIN rr_dia d ON d.old_id = (s.fila->>'dia_id')::uuid
 WHERE s.tabla = 'ejercicios_en_rutina';
 
 -- ---------------------------------------------------------------------------
--- 3) Ejercicios usados por las rutinas a restaurar
+-- 2b) Historial: sesiones, series, molestias y sustituciones
 -- ---------------------------------------------------------------------------
+CREATE TEMP TABLE rr_ses ON COMMIT DROP AS
+SELECT (s.fila->>'id')::uuid AS old_id,
+       md5('gozs-1482:registro_sesiones:' || (s.fila->>'id'))::uuid AS new_id,
+       s.fila,
+       pa.new_id AS alumno_new,
+       coalesce(pa.email_mask, '(alumno ' || left(s.fila->>'alumno_id', 8) || ' sin perfil)') AS alumno_mask,
+       d.new_id AS dia_new,
+       d.profesor_new,
+       p.alumno_new AS plan_alumno_new,
+       ds.new_id AS dia_sugerido_new,
+       NULL::text AS decision
+FROM rr_src s
+LEFT JOIN rr_persona pa ON pa.old_id = (s.fila->>'alumno_id')::uuid
+LEFT JOIN rr_dia d ON d.old_id = (s.fila->>'dia_id')::uuid
+LEFT JOIN rr_plan p ON p.new_id = d.plan_new
+LEFT JOIN rr_dia ds ON ds.old_id = (s.fila->>'dia_sugerido_id')::uuid
+WHERE s.tabla = 'registro_sesiones';
+
+-- rr_dia solo tiene días de planes restaurados (entrenador con cuenta, dentro del filtro): una sesión
+-- de un plan que no se restaura queda afuera, nunca colgada de otro plan.
+UPDATE rr_ses SET decision = CASE
+  WHEN alumno_new IS NULL THEN 'alumno sin cuenta'
+  WHEN fila->>'dia_id' IS NULL THEN 'sesión sin día de rutina'
+  WHEN dia_new IS NULL THEN 'rutina no restaurada'
+  WHEN plan_alumno_new IS DISTINCT FROM alumno_new THEN 'la rutina no es del alumno'
+  ELSE 'restaurar'
+END;
+
+CREATE TEMP TABLE rr_serie ON COMMIT DROP AS
+SELECT md5('gozs-1482:registro_series:' || (s.fila->>'id'))::uuid AS new_id,
+       s.fila,
+       x.new_id AS sesion_new,
+       x.alumno_new,
+       x.alumno_mask,
+       x.profesor_new,
+       (s.fila->>'ejercicio_id')::uuid AS ejercicio_old
+FROM rr_src s
+JOIN rr_ses x ON x.old_id = (s.fila->>'sesion_id')::uuid AND x.decision = 'restaurar'
+WHERE s.tabla = 'registro_series';
+
+CREATE TEMP TABLE rr_dolor ON COMMIT DROP AS
+SELECT (s.fila->>'id')::uuid AS old_id,
+       md5('gozs-1482:alumno_historial_dolor:' || (s.fila->>'id'))::uuid AS new_id,
+       s.fila,
+       pa.new_id AS alumno_new,
+       coalesce(pa.email_mask, '(alumno ' || left(s.fila->>'alumno_id', 8) || ' sin perfil)') AS alumno_mask,
+       CASE WHEN x.decision = 'restaurar' THEN x.new_id END AS sesion_new,
+       e.new_id AS eer_new,
+       coalesce(x.profesor_new, e.profesor_new) AS profesor_new,
+       (s.fila->>'ejercicio_id')::uuid AS ejercicio_old,
+       CASE
+         WHEN pa.new_id IS NULL THEN 'alumno sin cuenta'
+         WHEN s.fila->>'sesion_id' IS NOT NULL AND x.decision IS DISTINCT FROM 'restaurar' THEN 'sesión no restaurada'
+         WHEN s.fila->>'sesion_id' IS NULL AND e.new_id IS NULL THEN 'rutina no restaurada'
+         ELSE 'restaurar'
+       END AS decision
+FROM rr_src s
+LEFT JOIN rr_persona pa ON pa.old_id = (s.fila->>'alumno_id')::uuid
+LEFT JOIN rr_ses x ON x.old_id = (s.fila->>'sesion_id')::uuid
+LEFT JOIN rr_eer e ON e.old_id = (s.fila->>'ejercicio_en_rutina_id')::uuid
+WHERE s.tabla = 'alumno_historial_dolor';
+
+CREATE TEMP TABLE rr_sust ON COMMIT DROP AS
+SELECT md5('gozs-1482:sustituciones_ejercicios:' || (s.fila->>'id'))::uuid AS new_id,
+       s.fila,
+       p.new_id AS plan_new,
+       p.profesor_new,
+       e.new_id AS eer_new,
+       dl.new_id AS dolor_new,
+       rp.new_id AS responsable_new,
+       (s.fila->>'ejercicio_original_id')::uuid AS original_old,
+       (s.fila->>'ejercicio_sustituto_id')::uuid AS sustituto_old
+FROM rr_src s
+JOIN rr_plan p ON p.old_id = (s.fila->>'plan_id')::uuid AND p.decision = 'restaurar'
+LEFT JOIN rr_eer e ON e.old_id = (s.fila->>'ejercicio_en_rutina_id')::uuid
+LEFT JOIN rr_dolor dl ON dl.old_id = (s.fila->>'reporte_dolor_id')::uuid AND dl.decision = 'restaurar'
+LEFT JOIN rr_persona rp ON rp.old_id = (s.fila->>'responsable_id')::uuid
+WHERE s.tabla = 'sustituciones_ejercicios';
+
+-- ---------------------------------------------------------------------------
+-- 3) Ejercicios usados por las rutinas y el historial a restaurar
+-- ---------------------------------------------------------------------------
+CREATE TEMP TABLE rr_ej_uso ON COMMIT DROP AS
+SELECT ejercicio_old, profesor_new, 1 AS prio, old_id::text AS desempate FROM rr_eer
+UNION ALL SELECT ejercicio_old, profesor_new, 2, new_id::text FROM rr_serie
+UNION ALL SELECT ejercicio_old, profesor_new, 3, new_id::text FROM rr_dolor WHERE decision = 'restaurar'
+UNION ALL SELECT original_old, profesor_new, 4, new_id::text FROM rr_sust
+UNION ALL SELECT sustituto_old, profesor_new, 4, new_id::text FROM rr_sust;
+
 CREATE TEMP TABLE rr_ej ON COMMIT DROP AS
-SELECT DISTINCT ON (e.ejercicio_old)
-       e.ejercicio_old AS old_id,
+SELECT DISTINCT ON (u.ejercicio_old)
+       u.ejercicio_old AS old_id,
        s.fila,
        (SELECT pc.new_id FROM rr_persona pc
          WHERE pc.old_id = (s.fila->>'creado_por')::uuid AND pc.rol_dst IN ('ENTRENADOR', 'ADMIN')) AS creador_new,
-       e.profesor_new AS primer_profesor,
+       u.profesor_new AS primer_profesor,
        NULL::uuid AS new_id,
        NULL::text AS via
-FROM rr_eer e
-LEFT JOIN rr_src s ON s.tabla = 'ejercicios' AND (s.fila->>'id')::uuid = e.ejercicio_old
-ORDER BY e.ejercicio_old, e.old_id;
+FROM rr_ej_uso u
+LEFT JOIN rr_src s ON s.tabla = 'ejercicios' AND (s.fila->>'id')::uuid = u.ejercicio_old
+WHERE u.ejercicio_old IS NOT NULL
+ORDER BY u.ejercicio_old, u.prio, u.desempate;
 
 UPDATE rr_ej r SET new_id = d.id, via = 'id'
 FROM public.ejercicios d WHERE d.id = r.old_id;
@@ -296,18 +394,44 @@ FROM rr_ej WHERE via = 'recreado';
 
 INSERT INTO rr_reporte
 SELECT 42, 'ejercicios faltantes (sus filas no se restauran)', format('%s (%s filas)', r.old_id, count(*))
-FROM rr_ej r JOIN rr_eer e ON e.ejercicio_old = r.old_id
+FROM rr_ej r JOIN rr_ej_uso u ON u.ejercicio_old = r.old_id
 WHERE r.via = 'faltante' GROUP BY r.old_id;
 
 INSERT INTO rr_reporte
-SELECT 50, 'historial en el respaldo (fuera de alcance)', format('%s: %s filas', tabla, n)
+SELECT 50, 'historial en el respaldo', format('%s: %s filas', tabla, n)
 FROM rr_historial;
 
 INSERT INTO rr_reporte
-SELECT 51, 'historial en el respaldo (fuera de alcance)',
-       format('registro_sesiones de alumnos encontrados: %s', coalesce(sum(h.n), 0))
-FROM rr_sesiones_alumno h
-WHERE h.alumno_id IN (SELECT alumno_old FROM rr_plan WHERE decision = 'restaurar' AND alumno_old IS NOT NULL);
+SELECT 51, 'historial a restaurar',
+       format('%s: %s sesiones, %s series, %s molestias', a.alumno_mask,
+              (SELECT count(*) FROM rr_ses x WHERE x.alumno_new = a.alumno_new AND x.decision = 'restaurar'),
+              (SELECT count(*) FROM rr_serie sr JOIN rr_ej j ON j.old_id = sr.ejercicio_old AND j.new_id IS NOT NULL
+                WHERE sr.alumno_new = a.alumno_new),
+              (SELECT count(*) FROM rr_dolor dl JOIN rr_ej j ON j.old_id = dl.ejercicio_old AND j.new_id IS NOT NULL
+                WHERE dl.alumno_new = a.alumno_new AND dl.decision = 'restaurar'))
+FROM (SELECT DISTINCT alumno_new, alumno_mask FROM rr_ses WHERE decision = 'restaurar'
+      UNION SELECT DISTINCT alumno_new, alumno_mask FROM rr_dolor WHERE decision = 'restaurar') a;
+
+INSERT INTO rr_reporte
+SELECT 52, 'historial omitido',
+       format('%s: %s sesiones (%s series) · %s', x.alumno_mask, count(*),
+              (SELECT count(*) FROM rr_src sr WHERE sr.tabla = 'registro_series'
+                 AND (sr.fila->>'sesion_id')::uuid IN (SELECT y.old_id FROM rr_ses y
+                   WHERE y.alumno_mask = x.alumno_mask AND y.decision = x.decision)),
+              x.decision)
+FROM rr_ses x WHERE x.decision <> 'restaurar' GROUP BY x.alumno_mask, x.decision;
+
+INSERT INTO rr_reporte
+SELECT 52, 'historial omitido', format('%s: %s molestias · %s', alumno_mask, count(*), decision)
+FROM rr_dolor WHERE decision <> 'restaurar' GROUP BY alumno_mask, decision;
+
+INSERT INTO rr_reporte
+SELECT 53, 'aviso', format('%s sesiones EN_CURSO entran cerradas (COMPLETADA, cierre_automatico)', count(*))
+FROM rr_ses WHERE decision = 'restaurar' AND fila->>'estado' = 'EN_CURSO' HAVING count(*) > 0;
+
+INSERT INTO rr_reporte
+SELECT 53, 'aviso', format('%s sesiones pierden su clase (clase_id): las clases no se restauran', count(*))
+FROM rr_ses WHERE decision = 'restaurar' AND fila->>'clase_id' IS NOT NULL HAVING count(*) > 0;
 
 -- ---------------------------------------------------------------------------
 -- 5) Inserción (idempotente)
@@ -362,6 +486,105 @@ WITH ins AS (
   ON CONFLICT (id) DO NOTHING
   RETURNING 1)
 INSERT INTO rr_reporte SELECT 63, 'filas insertadas', format('ejercicios_en_rutina: %s', count(*)) FROM ins;
+
+-- Hechos viejos: sin push de «sesión completada» ni alertas de dolor nuevas. ALTER TABLE es
+-- transaccional: con ROLLBACK (o un error) los triggers vuelven a quedar como estaban.
+CREATE TEMP TABLE rr_triggers_pausados ON COMMIT DROP AS
+SELECT c.relname AS tabla, g.tgname AS trigger
+FROM pg_trigger g
+JOIN pg_class c ON c.oid = g.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND NOT g.tgisinternal AND g.tgenabled <> 'D'
+  AND (c.relname, g.tgname) IN (
+    ('registro_sesiones', 'trg_notificar_sesion_completada'),
+    ('registro_series', 'trg_crear_alerta_dolor'),
+    ('alumno_historial_dolor', 'trg_alumno_historial_dolor_alerta_critica'));
+
+DO $$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT tabla, trigger FROM rr_triggers_pausados LOOP
+    EXECUTE format('ALTER TABLE public.%I DISABLE TRIGGER %I', t.tabla, t.trigger);
+  END LOOP;
+END $$;
+
+WITH ins AS (
+  INSERT INTO public.registro_sesiones
+  SELECT (jsonb_populate_record(NULL::public.registro_sesiones, x.fila || jsonb_build_object(
+            'id', x.new_id,
+            'alumno_id', x.alumno_new,
+            'dia_id', x.dia_new,
+            'dia_sugerido_id', x.dia_sugerido_new,
+            'clase_id', NULL,
+            'estado', CASE WHEN x.fila->>'estado' = 'EN_CURSO' THEN 'COMPLETADA' ELSE x.fila->>'estado' END,
+            'cierre_automatico', CASE WHEN x.fila->>'estado' = 'EN_CURSO' THEN 'true' ELSE x.fila->>'cierre_automatico' END,
+            'finalizada_at', coalesce(x.fila->>'finalizada_at',
+                                      CASE WHEN x.fila->>'estado' = 'EN_CURSO' THEN coalesce(x.fila->>'updated_at', x.fila->>'fecha') END),
+            'updated_at', now()))).*
+  FROM rr_ses x
+  WHERE x.decision = 'restaurar'
+  ON CONFLICT (id) DO NOTHING
+  RETURNING 1)
+INSERT INTO rr_reporte SELECT 65, 'filas insertadas', format('registro_sesiones: %s', count(*)) FROM ins;
+
+WITH ins AS (
+  INSERT INTO public.registro_series
+  SELECT (jsonb_populate_record(NULL::public.registro_series, sr.fila || jsonb_build_object(
+            'id', sr.new_id,
+            'sesion_id', sr.sesion_new,
+            'alumno_id', sr.alumno_new,
+            'ejercicio_id', j.new_id,
+            'updated_at', now()))).*
+  FROM rr_serie sr
+  JOIN rr_ej j ON j.old_id = sr.ejercicio_old AND j.new_id IS NOT NULL
+  ON CONFLICT (id) DO NOTHING
+  RETURNING 1)
+INSERT INTO rr_reporte SELECT 66, 'filas insertadas', format('registro_series: %s', count(*)) FROM ins;
+
+WITH ins AS (
+  INSERT INTO public.alumno_historial_dolor
+  SELECT (jsonb_populate_record(NULL::public.alumno_historial_dolor, dl.fila || jsonb_build_object(
+            'id', dl.new_id,
+            'alumno_id', dl.alumno_new,
+            'sesion_id', dl.sesion_new,
+            'ejercicio_en_rutina_id', dl.eer_new,
+            'ejercicio_id', j.new_id,
+            'updated_at', now()))).*
+  FROM rr_dolor dl
+  JOIN rr_ej j ON j.old_id = dl.ejercicio_old AND j.new_id IS NOT NULL
+  WHERE dl.decision = 'restaurar'
+  ON CONFLICT (id) DO NOTHING
+  RETURNING 1)
+INSERT INTO rr_reporte SELECT 67, 'filas insertadas', format('alumno_historial_dolor: %s', count(*)) FROM ins;
+
+WITH ins AS (
+  INSERT INTO public.sustituciones_ejercicios
+  SELECT (jsonb_populate_record(NULL::public.sustituciones_ejercicios, su.fila || jsonb_build_object(
+            'id', su.new_id,
+            'plan_id', su.plan_new,
+            'ejercicio_en_rutina_id', su.eer_new,
+            'reporte_dolor_id', su.dolor_new,
+            'responsable_id', su.responsable_new,
+            'ejercicio_original_id', jo.new_id,
+            'ejercicio_sustituto_id', js.new_id))).*
+  FROM rr_sust su
+  JOIN rr_ej jo ON jo.old_id = su.original_old AND jo.new_id IS NOT NULL
+  JOIN rr_ej js ON js.old_id = su.sustituto_old AND js.new_id IS NOT NULL
+  ON CONFLICT (id) DO NOTHING
+  RETURNING 1)
+INSERT INTO rr_reporte SELECT 68, 'filas insertadas', format('sustituciones_ejercicios: %s', count(*)) FROM ins;
+
+DO $$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT tabla, trigger FROM rr_triggers_pausados LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER %I', t.tabla, t.trigger);
+  END LOOP;
+END $$;
+
+INSERT INTO rr_reporte
+SELECT 69, 'control', 'triggers pausados durante la carga: ' || coalesce(string_agg(tabla || '.' || trigger, ', ' ORDER BY tabla), 'ninguno')
+FROM rr_triggers_pausados;
 
 WITH ins AS (
   INSERT INTO public.planes_compartidos

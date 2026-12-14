@@ -3,14 +3,15 @@
 // GOZS-1482 · Recuperar rutinas desde un respaldo de producción (pg_dump plano)
 //
 //   node scripts/restaurar-rutinas-respaldo.mjs <restored.sql> --destino-ref <ref> [--aplicar]
-//        [--entrenadores a@x.com,b@y.com]
+//        [--entrenadores a@x.com,b@y.com] [--rutinas "Fuerza + potencia MMA,FER 5 DIAS%"]
 //
 // Requiere SUPABASE_DB_URL (base destino) y psql en el PATH. Herramienta descartable: la corre
 // .github/workflows/restore-rutinas-production.yml en el environment `production`.
 //
 // 1. Lee del dump solo los bloques COPY de public que hacen falta (perfiles: id/email/rol;
-//    planes, días, ejercicios en rutina, ejercicios usados y planes compartidos) y el volumen del
-//    historial. auth.users no se lee: perfiles.email se sincroniza desde Auth.
+//    planes, días, ejercicios en rutina, ejercicios usados, planes compartidos y el historial:
+//    sesiones, series, molestias y sustituciones). auth.users no se lee: perfiles.email se
+//    sincroniza desde Auth. --rutinas limita por nombre (patrones ILIKE); el historial sigue al filtro.
 // 2. Arma un .sql con BEGIN, la carga en tablas temporales, scripts/restaurar-rutinas-respaldo.sql
 //    y ROLLBACK (dry-run, por defecto) o COMMIT (--aplicar).
 // 3. Lo corre con psql: la URL va por variables PG* (nunca por argv) y el reporte sale por stdout
@@ -36,14 +37,19 @@ export const TABLAS_FILAS = {
   ejercicios_en_rutina: null,
   ejercicios: null,
   planes_compartidos: null,
+  registro_sesiones: null,
+  registro_series: null,
+  alumno_historial_dolor: null,
+  sustituciones_ejercicios: null,
 };
 
-/** Tablas de historial: solo se cuenta el volumen. */
+/** Tablas de historial: se cuenta su volumen en el respaldo (alertas_entrenador no se restaura). */
 export const TABLAS_HISTORIAL = [
   "registro_sesiones",
   "registro_series",
   "sustituciones_ejercicios",
   "alumno_historial_dolor",
+  "alertas_entrenador",
 ];
 
 const TAG = "$gozs1482$";
@@ -86,7 +92,7 @@ function columnasCopy(lista) {
 
 /**
  * Recorre las líneas del dump y devuelve las filas de TABLAS_FILAS, el volumen de TABLAS_HISTORIAL
- * y las sesiones por alumno. Solo conserva los ejercicios que usa alguna fila de ejercicios_en_rutina.
+ * y las sesiones por alumno. Solo conserva los ejercicios que usa alguna rutina o el historial.
  * @param {AsyncIterable<string> | Iterable<string>} lineas
  */
 export async function extraerDelDump(lineas) {
@@ -118,7 +124,7 @@ export async function extraerDelDump(lineas) {
         const alumno = idx >= 0 ? decodificarCampoCopy(linea.split("\t")[idx]) : null;
         if (alumno) sesionesPorAlumno[alumno] = (sesionesPorAlumno[alumno] ?? 0) + 1;
       }
-      continue;
+      if (!(tabla in TABLAS_FILAS)) continue;
     }
     const valores = linea.split("\t");
     if (valores.length !== columnas.length) {
@@ -133,7 +139,14 @@ export async function extraerDelDump(lineas) {
   }
   if (actual) throw new Error(`COPY public.${actual.tabla} sin terminador \\.`);
 
-  const usados = new Set(filas.ejercicios_en_rutina.map((f) => f.ejercicio_id));
+  const usados = new Set(
+    [
+      ...filas.ejercicios_en_rutina.map((f) => f.ejercicio_id),
+      ...filas.registro_series.map((f) => f.ejercicio_id),
+      ...filas.alumno_historial_dolor.map((f) => f.ejercicio_id),
+      ...filas.sustituciones_ejercicios.flatMap((f) => [f.ejercicio_original_id, f.ejercicio_sustituto_id]),
+    ].filter(Boolean),
+  );
   filas.ejercicios = filas.ejercicios.filter((f) => usados.has(f.id));
   return { filas, historial, sesionesPorAlumno };
 }
@@ -145,15 +158,17 @@ function literalJson(valor) {
 }
 
 /**
- * SQL de carga en tablas temporales (rr_src, rr_historial, rr_sesiones_alumno, rr_entrenadores).
+ * SQL de carga en tablas temporales (rr_src, rr_historial, rr_sesiones_alumno, rr_entrenadores, rr_rutinas).
  * @param {Awaited<ReturnType<typeof extraerDelDump>>} extraccion
  * @param {string[]} entrenadores emails a los que se limita la restauración (vacío = todos)
+ * @param {string[]} rutinas patrones ILIKE sobre el nombre de la rutina (vacío = todas)
  */
-export function armarCarga(extraccion, entrenadores = []) {
+export function armarCarga(extraccion, entrenadores = [], rutinas = []) {
   const src = Object.entries(extraccion.filas).flatMap(([tabla, lista]) => lista.map((fila) => ({ tabla, fila })));
   const sesiones = Object.entries(extraccion.sesionesPorAlumno).map(([alumno_id, n]) => ({ alumno_id, n }));
   const historial = Object.entries(extraccion.historial).map(([tabla, n]) => ({ tabla, n }));
   const emails = entrenadores.map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const patrones = rutinas.map((r) => r.trim()).filter(Boolean);
   return [
     "CREATE TEMP TABLE rr_src (tabla text NOT NULL, fila jsonb NOT NULL) ON COMMIT DROP;",
     `INSERT INTO rr_src SELECT x->>'tabla', x->'fila' FROM jsonb_array_elements(${literalJson(src)}) x;`,
@@ -163,6 +178,8 @@ export function armarCarga(extraccion, entrenadores = []) {
     `INSERT INTO rr_sesiones_alumno SELECT (x->>'alumno_id')::uuid, (x->>'n')::bigint FROM jsonb_array_elements(${literalJson(sesiones)}) x;`,
     "CREATE TEMP TABLE rr_entrenadores (email text NOT NULL) ON COMMIT DROP;",
     `INSERT INTO rr_entrenadores SELECT x #>> '{}' FROM jsonb_array_elements(${literalJson(emails)}) x;`,
+    "CREATE TEMP TABLE rr_rutinas (patron text NOT NULL) ON COMMIT DROP;",
+    `INSERT INTO rr_rutinas SELECT x #>> '{}' FROM jsonb_array_elements(${literalJson(patrones)}) x;`,
     "",
   ].join("\n");
 }
@@ -205,12 +222,13 @@ export function entornoPg(url) {
 }
 
 function leerArgs(argv) {
-  const args = { dump: null, destinoRef: null, aplicar: false, entrenadores: [] };
+  const args = { dump: null, destinoRef: null, aplicar: false, entrenadores: [], rutinas: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--aplicar") args.aplicar = true;
     else if (a === "--destino-ref") args.destinoRef = argv[++i];
     else if (a === "--entrenadores") args.entrenadores = (argv[++i] ?? "").split(",");
+    else if (a === "--rutinas") args.rutinas = (argv[++i] ?? "").split(",");
     else if (!args.dump) args.dump = a;
     else throw new Error(`Argumento desconocido: ${a}`);
   }
@@ -221,7 +239,7 @@ async function main() {
   const args = leerArgs(process.argv.slice(2));
   const url = process.env.SUPABASE_DB_URL;
   if (!args.dump || !args.destinoRef || !url) {
-    console.error("Uso: SUPABASE_DB_URL=... node scripts/restaurar-rutinas-respaldo.mjs <restored.sql> --destino-ref <ref> [--aplicar] [--entrenadores a,b]");
+    console.error("Uso: SUPABASE_DB_URL=... node scripts/restaurar-rutinas-respaldo.mjs <restored.sql> --destino-ref <ref> [--aplicar] [--entrenadores a,b] [--rutinas p1,p2]");
     process.exit(2);
   }
   const ref = refDeUrl(url);
@@ -241,7 +259,7 @@ async function main() {
   const dir = await mkdtemp(path.join(tmpdir(), "gozs-1482-"));
   try {
     const archivo = path.join(dir, "corrida.sql");
-    const sql = armarCorrida(armarCarga(extraccion, args.entrenadores), await readFile(RUTA_SQL_RESTAURAR, "utf8"), args.aplicar);
+    const sql = armarCorrida(armarCarga(extraccion, args.entrenadores, args.rutinas), await readFile(RUTA_SQL_RESTAURAR, "utf8"), args.aplicar);
     await writeFile(archivo, sql, { mode: 0o600 });
     const r = spawnSync("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-P", "pager=off", "-f", archivo], {
       env: { ...process.env, ...entornoPg(url), SUPABASE_DB_URL: "" },
