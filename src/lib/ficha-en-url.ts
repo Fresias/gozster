@@ -17,6 +17,29 @@ export function rutaFichaAlumno(id: string): string {
   return `/studio?${PARAM_ALUMNO}=${encodeURIComponent(id)}`;
 }
 
+/**
+ * GOZS-1490 · Pantalla desde la que se llegó a la ficha desde otra sección (Cobros, Rutinas, Panel…),
+ * para que «Volver» lleve ahí. Vive en memoria: con la URL pegada en una pestaña nueva (o recargando) no
+ * hay origen y «Volver» va al Inicio de Studio, nunca fuera de la app con `history.back()`.
+ */
+let origenFicha: string | null = null;
+
+/** Anota la pantalla actual como origen; se llama justo antes de navegar a la ficha desde otra sección. */
+export function anotarOrigenFicha(): void {
+  origenFicha = window.location.pathname + window.location.search;
+}
+
+/** «Volver» de la ficha: a la pantalla de origen si se llegó desde otra sección; si no, a la lista de Inicio. */
+export function volverDeFicha(push: (url: string) => void): void {
+  const origen = origenFicha;
+  if (!origen) {
+    cerrarFichaEnUrl();
+    return;
+  }
+  origenFicha = null;
+  push(origen);
+}
+
 /** Scroll de la lista en el momento de abrir la ficha: se restaura al volver. */
 let scrollLista = 0;
 export function scrollListaGuardado(): number {
@@ -39,7 +62,11 @@ export function abrirFichaEnUrl(id: string): void {
   const url = new URL(window.location.href);
   const actual = url.searchParams.get(PARAM_ALUMNO);
   if (actual === id) return;
-  if (!actual) scrollLista = window.scrollY;
+  if (!actual) {
+    scrollLista = window.scrollY;
+    // Abierta desde la lista de Inicio: «Volver» vuelve a esa lista.
+    origenFicha = null;
+  }
   url.searchParams.set(PARAM_ALUMNO, id);
   url.hash = "";
   navegar(url, TIPO_FICHA_ENTRA);
@@ -49,6 +76,7 @@ export function abrirFichaEnUrl(id: string): void {
 export function cerrarFichaEnUrl(): void {
   const url = new URL(window.location.href);
   if (!url.searchParams.has(PARAM_ALUMNO)) return;
+  origenFicha = null;
   url.searchParams.delete(PARAM_ALUMNO);
   url.hash = "";
   navegar(url, TIPO_FICHA_SALE);

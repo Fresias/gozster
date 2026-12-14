@@ -2200,9 +2200,6 @@ export const HOJA_VIDRIO = String.raw`
   }
 }
 @media (width >= 48rem) {
-  :is(.md\:hidden):where(.s-vidrio, .s-vidrio *) {
-    display: none;
-  }
   :is(.md\:w-72):where(.s-vidrio, .s-vidrio *) {
     width: calc(var(--spacing) * 72);
   }
