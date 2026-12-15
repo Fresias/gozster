@@ -769,7 +769,7 @@ export async function fetchFichaAlumnoComercialLazy(
 export async function fetchAlumnosDirectorioLazy(
   client: SupabaseClient<Database> = supabase,
   options?: { cursorInicial?: CursorVistaAlumnos | null; maxPaginas?: number },
-): Promise<{ alumnos: Perfil[]; completo: boolean }> {
+): Promise<{ alumnos: Perfil[]; completo: boolean; siguienteCursor: CursorVistaAlumnos | null }> {
   const maxPaginas = options?.maxPaginas ?? 20;
   const acumulados = new Map<string, Perfil>();
   let cursor: CursorVistaAlumnos | null = options?.cursorInicial ?? null;
@@ -793,6 +793,7 @@ export async function fetchAlumnosDirectorioLazy(
       }
       if (!pagina.siguiente) {
         completo = true;
+        cursor = null;
         break;
       }
       cursor = pagina.siguiente;
@@ -802,7 +803,11 @@ export async function fetchAlumnosDirectorioLazy(
     completo = false;
   }
 
-  return { alumnos: [...acumulados.values()], completo };
+  return {
+    alumnos: [...acumulados.values()],
+    completo,
+    siguienteCursor: completo ? null : cursor,
+  };
 }
 
 /**

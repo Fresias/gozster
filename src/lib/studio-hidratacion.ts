@@ -171,6 +171,8 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     planesPendientes: Boolean(dataset.planesPendientes),
     hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
     cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,
+    directorioCargaFallida: false,
+    directorioConsultado: false,
     syncVersiones: dataset.syncVersiones ?? null,
     contadoresDirectorio: dataset.contadoresDirectorio ?? null,
     datasetError: dataset.datasetError ?? null,

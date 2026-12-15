@@ -186,6 +186,10 @@ interface CoachStudioState {
   /** true si `directorio_p1` quedó paginado (`siguiente !== null`) y faltan páginas para selectores. */
   hayMasAlumnosDirectorio: boolean;
   cursorDirectorioSiguiente: CursorVistaAlumnos | null;
+  /** true si el último intento lazy de directorio se cortó o falló; corta bucles automáticos hasta reintento explícito o nuevo sync. */
+  directorioCargaFallida: boolean;
+  /** true cuando ya se consultó el directorio al menos una vez desde la última hidratación. */
+  directorioConsultado: boolean;
   /** Últimas versiones del protocolo delta `sync_studio`. */
   syncVersiones: SyncStudioVersiones | null;
   /** Contadores de directorio devueltos por `sync_studio`. */
@@ -201,7 +205,7 @@ interface CoachStudioState {
   /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
   asegurarPlanesRutinas: () => Promise<void>;
   /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
-  asegurarAlumnosDirectorio: () => Promise<void>;
+  asegurarAlumnosDirectorio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** ADR-007 T05b: carga comercial y de actividades acotada a 1 alumno al abrir su ficha. */
   cargarFichaAlumnoLazy: (alumnoId: string) => Promise<void>;
   /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
@@ -439,6 +443,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     planesPendientes: false,
     hayMasAlumnosDirectorio: false,
     cursorDirectorioSiguiente: null,
+    directorioCargaFallida: false,
+    directorioConsultado: false,
     syncVersiones: null,
     contadoresDirectorio: null,
     datasetError: null,
@@ -485,6 +491,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         cursorDirectorioSiguiente: bloques.directorio_p1
           ? (bloques.directorio_p1.siguiente ?? null)
           : prev.cursorDirectorioSiguiente,
+        directorioCargaFallida: bloques.directorio_p1 ? false : prev.directorioCargaFallida,
+        directorioConsultado: bloques.directorio_p1 ? false : prev.directorioConsultado,
         syncVersiones: res.versiones ?? prev.syncVersiones,
         contadoresDirectorio: res.contadores ?? prev.contadoresDirectorio,
         isLoading: false,
@@ -513,7 +521,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           alumnoIds: actual.alumnos.map((a) => a.id),
         });
         if (res.planesError) {
-          set({ planesError: res.planesError, planesPendientes: false });
+          set({ planesError: res.planesError, planesPendientes: false, arbolRutinasPendiente: false });
           return;
         }
         set({
@@ -538,10 +546,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return promesa;
     },
 
-    asegurarAlumnosDirectorio: async () => {
+    asegurarAlumnosDirectorio: async (opciones) => {
       const state = get();
       if (!state.isLiveDatabase) return;
+      if (!opciones?.forzar && state.directorioCargaFallida) return;
       if (state.alumnos.length > 0 && !state.hayMasAlumnosDirectorio) return;
+      if (!opciones?.forzar && state.alumnos.length === 0 && !state.hayMasAlumnosDirectorio && state.directorioConsultado) {
+        return;
+      }
       if (alumnosDirectorioEnCurso) return alumnosDirectorioEnCurso;
 
       const promesa = (async () => {
@@ -549,9 +561,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         const cursorInicial = actual.alumnos.length > 0 ? actual.cursorDirectorioSiguiente : null;
         const res = await fetchAlumnosDirectorioLazy(supabase, { cursorInicial });
         if (res.alumnos.length === 0) {
-          if (res.completo) {
-            set({ hayMasAlumnosDirectorio: false, cursorDirectorioSiguiente: null });
-          }
+          set({
+            hayMasAlumnosDirectorio: res.completo ? false : actual.hayMasAlumnosDirectorio,
+            cursorDirectorioSiguiente: res.completo ? null : (res.siguienteCursor ?? actual.cursorDirectorioSiguiente),
+            directorioCargaFallida: !res.completo,
+            directorioConsultado: true,
+          });
           return;
         }
         set((prev) => {
@@ -564,7 +579,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           return {
             alumnos: combinados,
             hayMasAlumnosDirectorio: !res.completo,
-            cursorDirectorioSiguiente: null,
+            cursorDirectorioSiguiente: res.completo ? null : res.siguienteCursor,
+            directorioCargaFallida: !res.completo,
+            directorioConsultado: true,
           };
         });
       })().finally(() => {
@@ -646,10 +663,13 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     asegurarArbolRutinas: async () => {
       const state = get();
-      if (state.planesPendientes || (state.isLiveDatabase && state.planes.length === 0 && state.arbolRutinasPendiente)) {
+      if (
+        state.planesPendientes ||
+        (state.isLiveDatabase && state.planes.length === 0 && state.arbolRutinasPendiente && !state.planesError)
+      ) {
         await get().asegurarPlanesRutinas();
       }
-      if (!get().arbolRutinasPendiente) return;
+      if (!get().arbolRutinasPendiente || get().planesError) return;
       await get().cargarArbolRutinas();
     },
 

@@ -22,6 +22,7 @@ import { render } from "@/test-utils/no-demo-literals";
 
 const COACH_ID = "00000000-0000-4000-8000-00000000c0ac";
 const ALUMNO_ID = "11111111-1111-4111-8111-111111111101";
+const ALUMNO_P2_ID = "11111111-1111-4111-8111-111111111102";
 const PLAN_MEM_ID = "22222222-2222-4222-8222-222222222201";
 const CONTRATACION_ID = "33333333-3333-4333-8333-333333333301";
 const COBRO_ID = "44444444-4444-4444-8444-444444444401";
@@ -63,6 +64,17 @@ const filaAlumnoBase = {
   cuota: "PENDIENTE" as const,
   actividades: ["FUNCIONAL"],
 };
+
+const filaAlumnoPagina2 = {
+  ...filaAlumnoBase,
+  id: ALUMNO_P2_ID,
+  email: "bruno@test.dev",
+  nombre_completo: "Bruno Paz",
+  telefono: "+5491100000002",
+};
+
+const CURSOR_P2 = { nombre: "Ana García", id: ALUMNO_ID };
+const CURSOR_P3 = { nombre: "Bruno Paz", id: ALUMNO_P2_ID };
 
 const planMembresiaBase = {
   id: PLAN_MEM_ID,
@@ -160,11 +172,15 @@ function payloadSyncStudioBase() {
 const net = vi.hoisted(() => ({
   tablas: [] as string[],
   rpcs: [] as RpcCall[],
+  directorioSiguiente: null as { nombre: string; id: string } | null,
+  vistaAlumnosHandler: null as ((args?: Record<string, unknown>) => { data: unknown; error: unknown }) | null,
+  planesErrorSimulado: null as { message: string } | null,
 }));
 
 function buildTableChain(tabla: string) {
   net.tablas.push(tabla);
   let data: unknown = [];
+  let error: unknown = null;
   if (tabla === "perfiles") data = [filaAlumnoBase];
   if (tabla === "cobros") data = [cobroBase];
   if (tabla === "contrataciones") data = [contratacionBase];
@@ -176,7 +192,14 @@ function buildTableChain(tabla: string) {
   if (tabla === "v_estado_alumno") {
     data = [{ alumno_id: ALUMNO_ID, estado: "PENDIENTE", al_dia: false, fecha_vencimiento: "2026-12-20", cobros_vencidos: 0 }];
   }
-  if (tabla === "planes_entrenamiento") data = [planRutinaBase];
+  if (tabla === "planes_entrenamiento") {
+    if (net.planesErrorSimulado) {
+      data = null;
+      error = net.planesErrorSimulado;
+    } else {
+      data = [planRutinaBase];
+    }
+  }
   if (tabla === "planes_compartidos") data = [];
   if (tabla === "dias_rutina") {
     data = [{ id: DIA_ID, plan_id: PLAN_RUTINA_ID, nombre: "Día 1", orden: 1, ejercicios_en_rutina: [] }];
@@ -192,13 +215,14 @@ function buildTableChain(tabla: string) {
   }
   chain.maybeSingle = async () => ({
     data: Array.isArray(data) ? (data[0] ?? null) : data,
-    error: null,
+    error,
   });
   chain.single = async () => ({
     data: Array.isArray(data) ? (data[0] ?? null) : data,
-    error: null,
+    error,
   });
-  chain.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data, error: null, count: Array.isArray(data) ? data.length : 0 }).then(resolve);
+  chain.then = (resolve: (v: unknown) => unknown) =>
+    Promise.resolve({ data, error, count: Array.isArray(data) ? data.length : 0 }).then(resolve);
   return chain;
 }
 
@@ -222,9 +246,16 @@ const supabaseMock = vi.hoisted(() => ({
   rpc: async (nombre: string, args?: Record<string, unknown>) => {
     net.rpcs.push({ nombre, args });
     if (nombre === "sync_studio") {
-      return { data: payloadSyncStudioBase(), error: null };
+      const payload = payloadSyncStudioBase();
+      if (net.directorioSiguiente) {
+        payload.bloques.directorio_p1.siguiente = net.directorioSiguiente as unknown as null;
+      }
+      return { data: payload, error: null };
     }
     if (nombre === "vista_alumnos") {
+      if (net.vistaAlumnosHandler) {
+        return net.vistaAlumnosHandler(args);
+      }
       return { data: { filas: [filaAlumnoBase], siguiente: null }, error: null };
     }
     if (nombre === "contar_alumnos") {
@@ -306,6 +337,9 @@ vi.mock("next/navigation", () => ({
 import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import { StudioDatosProvider } from "@/components/coach/studio-datos";
 import { CobrosStudio } from "@/components/coach/secciones/cobros-studio";
+import { RutinasStudio } from "@/components/coach/secciones/rutinas-studio";
+import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
+import { RankingFuncionalStudio } from "@/components/coach/secciones/ranking-studio";
 import { ChatFab } from "@/components/coach/chat-fab";
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -331,6 +365,9 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
   beforeEach(() => {
     net.tablas = [];
     net.rpcs = [];
+    net.directorioSiguiente = null;
+    net.vistaAlumnosHandler = null;
+    net.planesErrorSimulado = null;
     useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
     useCobrosStore.setState(useCobrosStore.getInitialState(), true);
     useClasesStore.setState(useClasesStore.getInitialState(), true);
@@ -468,6 +505,141 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
     expect(useCoachStudioStore.getState().contrataciones.some((c) => c.id === CONTRATACION_ID)).toBe(true);
     expect(useCoachStudioStore.getState().alumnoActividades.some((a) => a.alumno_id === ALUMNO_ID)).toBe(true);
     expect(net.rpcs.some((r) => r.nombre === MONOLITO_DATASET || r.nombre === MONOLITO_BOOTSTRAP)).toBe(false);
+  });
+
+  it("TRAMPA · Carga fría RutinasStudio: hidrata vía StudioDatosProvider y dispara asegurarArbolRutinas al hidratar sin quedar con lista vacía", async () => {
+    const datos = await cargarDatosStudio();
+    net.tablas = [];
+    net.rpcs = [];
+
+    const view = render(
+      <StudioDatosProvider datos={datos}>
+        <RutinasStudio />
+      </StudioDatosProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(useCoachStudioStore.getState().planes.some((p) => p.id === PLAN_RUTINA_ID)).toBe(true);
+      expect(useCoachStudioStore.getState().dias.some((d) => d.id === DIA_ID)).toBe(true);
+      expect(view.container.textContent).toContain("De alumnos");
+      expect(view.container.textContent).toContain("De alumnos 1");
+    });
+    const tabAlumnos = Array.from(view.container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("De alumnos"),
+    );
+    expect(tabAlumnos).toBeDefined();
+    tabAlumnos!.click();
+    await vi.waitFor(() => {
+      expect(view.container.textContent).toContain("Fuerza Base");
+    });
+    view.unmount();
+    expect(net.tablas).toContain("planes_entrenamiento");
+    expect(net.tablas).toContain("dias_rutina");
+    expect(net.rpcs.some((r) => r.nombre === MONOLITO_DATASET || r.nombre === MONOLITO_BOOTSTRAP)).toBe(false);
+  });
+
+  it("TRAMPA · RutinasStudio propaga planesError desde useCoachStudioStore hacia useDatasetVivo (no oculta error como lista vacía)", async () => {
+    const datos = await cargarDatosStudio();
+    net.tablas = [];
+    net.rpcs = [];
+    net.planesErrorSimulado = { message: "fallo red rutinas" };
+
+    const view = render(
+      <StudioDatosProvider datos={datos}>
+        <RutinasStudio />
+      </StudioDatosProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(view.container.querySelector('[data-testid="rutinas-load-error"]')).not.toBeNull();
+      expect(view.container.textContent).toContain("No se pudieron cargar las rutinas");
+    });
+    view.unmount();
+  });
+
+  it("TRAMPA · AgendaStudio con directorio paginado (>50 alumnos): dispara vista_alumnos aunque alumnosDisponibles ya tenga página 1", async () => {
+    net.directorioSiguiente = CURSOR_P2;
+    const datos = await cargarDatosStudio();
+    net.tablas = [];
+    net.rpcs = [];
+    net.vistaAlumnosHandler = () => ({
+      data: { filas: [filaAlumnoPagina2], siguiente: null },
+      error: null,
+    });
+
+    const view = render(
+      <StudioDatosProvider datos={datos}>
+        <AgendaStudio />
+      </StudioDatosProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(useCoachStudioStore.getState().alumnos.some((a) => a.id === ALUMNO_P2_ID)).toBe(true);
+      expect(useCoachStudioStore.getState().hayMasAlumnosDirectorio).toBe(false);
+    });
+    view.unmount();
+    const llamadasDir = net.rpcs.filter((r) => r.nombre === "vista_alumnos");
+    expect(llamadasDir.length).toBe(1);
+    expect(llamadasDir[0]?.args?.p_cursor).toEqual(CURSOR_P2);
+  });
+
+  it("TRAMPA · Carga fría RankingFuncionalStudio con directorio paginado: reacciona a la hidratación de StudioDatosProvider y trae página 2+", async () => {
+    net.directorioSiguiente = CURSOR_P2;
+    const datos = await cargarDatosStudio();
+    net.tablas = [];
+    net.rpcs = [];
+    net.vistaAlumnosHandler = () => ({
+      data: { filas: [filaAlumnoPagina2], siguiente: null },
+      error: null,
+    });
+
+    const view = render(
+      <StudioDatosProvider datos={datos}>
+        <RankingFuncionalStudio clases={[]} vistaInicial={null} initialSyncError={null} />
+      </StudioDatosProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(useCoachStudioStore.getState().alumnos.some((a) => a.id === ALUMNO_P2_ID)).toBe(true);
+    });
+    view.unmount();
+    const llamadasDir = net.rpcs.filter((r) => r.nombre === "vista_alumnos");
+    expect(llamadasDir.length).toBe(1);
+    expect(llamadasDir[0]?.args?.p_cursor).toEqual(CURSOR_P2);
+  });
+
+  it("TRAMPA · Corte/error parcial en directorio (completo: false): conserva cursorDirectorioSiguiente y corta bucle automático de recargas", async () => {
+    net.directorioSiguiente = CURSOR_P2;
+    const datos = await cargarDatosStudio();
+    net.tablas = [];
+    net.rpcs = [];
+    let intento = 0;
+    net.vistaAlumnosHandler = () => {
+      intento += 1;
+      if (intento === 1) {
+        return { data: { filas: [filaAlumnoPagina2], siguiente: CURSOR_P3 }, error: null };
+      }
+      return { data: null, error: { message: "timeout pagina 3" } };
+    };
+
+    const view = render(
+      <StudioDatosProvider datos={datos}>
+        <AgendaStudio />
+      </StudioDatosProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(useCoachStudioStore.getState().alumnos.some((a) => a.id === ALUMNO_P2_ID)).toBe(true);
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    view.unmount();
+
+    const llamadasDir = net.rpcs.filter((r) => r.nombre === "vista_alumnos");
+    expect(llamadasDir.length).toBe(2);
+    expect(llamadasDir[0]?.args?.p_cursor).toEqual(CURSOR_P2);
+    expect(llamadasDir[1]?.args?.p_cursor).toEqual(CURSOR_P3);
+    expect(useCoachStudioStore.getState().hayMasAlumnosDirectorio).toBe(true);
+    expect(useCoachStudioStore.getState().cursorDirectorioSiguiente).toEqual(CURSOR_P3);
   });
 
   it("Retiro definitivo: 0 referencias a los monolitos en código fuente de producción (src/) y migración append-only > 20261229030000", () => {

@@ -24,12 +24,18 @@ function Ranking(props: Props) {
   const { dataset } = useDatos();
   const alumnosStore = useCoachStudioStore((s) => s.alumnos);
   const ejerciciosStore = useCoachStudioStore((s) => s.ejercicios);
+  const isLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
+  const hayMasAlumnosDirectorio = useCoachStudioStore((s) => s.hayMasAlumnosDirectorio);
   const alumnos = alumnosStore.length > 0 ? alumnosStore : dataset.alumnos;
   const ejercicios = ejerciciosStore.length > 0 ? ejerciciosStore : dataset.ejercicios;
 
+  // ADR-007 T05b: reacciona también a la hidratación diferida de `StudioDatosProvider` en carga fría.
   React.useEffect(() => {
-    void useCoachStudioStore.getState().asegurarAlumnosDirectorio();
-  }, []);
+    if (!isLiveDatabase) return;
+    if (alumnosStore.length === 0 || hayMasAlumnosDirectorio) {
+      void useCoachStudioStore.getState().asegurarAlumnosDirectorio();
+    }
+  }, [isLiveDatabase, alumnosStore.length, hayMasAlumnosDirectorio]);
 
   return (
     <RankingFuncional
