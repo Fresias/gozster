@@ -200,8 +200,8 @@ import {
 } from "@/lib/studio-hidratacion";
 import { pedirEnLaIntencion } from "@/lib/intencion-studio";
 import {
-  fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
+  fetchPlanesYCompartidosLazy,
 } from "@/services/alumnos-service";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { activarUsuarioStorage } from "@/lib/session-scope";
@@ -514,30 +514,27 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     unmount();
   });
 
-  // GOZS-1407: el dataset del layout (sin árbol) es 1 llamada a `obtener_dataset_studio`
-  // (studio-carga-tanda3-gozs-1407.spec.ts); las recargas con árbol siguen con estas lecturas en paralelo.
-  it("2.4 fetchLiveDatasetFromSupabase (con árbol) dispara planes_membresia, planes_compartidos y listar_entrenadores_staff en paralelo con perfiles", async () => {
-    let resolverPerfiles!: (v: { data: unknown[]; error: null }) => void;
-    mocks.tableDeferred.perfiles = new Promise((r) => {
-      resolverPerfiles = r;
+  // ADR-007 T05b: planes y compartidos se leen en paralelo bajo demanda sin volcar perfiles ni cobros.
+  it("2.4 fetchPlanesYCompartidosLazy dispara planes_entrenamiento y planes_compartidos en paralelo sin tocar perfiles ni cobros", async () => {
+    let resolverPlanes!: (v: { data: unknown[]; error: null }) => void;
+    mocks.tableDeferred.planes_entrenamiento = new Promise((r) => {
+      resolverPlanes = r;
     });
 
-    const promesa = fetchLiveDatasetFromSupabase(mockClientRef.current, {
-      userId: COACH_ID,
-      userRol: "ENTRENADOR",
-      incluirCatalogo: false,
-    });
+    const promesa = fetchPlanesYCompartidosLazy(
+      { userId: COACH_ID, userRol: "ENTRENADOR", alumnoIds: [] },
+      mockClientRef.current,
+    );
 
-    // Antes de que `perfiles` resuelva, las 3 lecturas independientes ya fueron disparadas en Tanda 1
     await vi.waitFor(() => {
-      expect(contarTabla("perfiles")).toBe(1);
-      expect(contarTabla("planes_membresia")).toBe(1);
+      expect(contarTabla("planes_entrenamiento")).toBe(1);
       expect(contarTabla("planes_compartidos")).toBe(1);
-      expect(mocks.rpcs).toContain("listar_entrenadores_staff");
     });
 
-    resolverPerfiles({ data: [], error: null });
+    resolverPlanes({ data: [], error: null });
     await promesa;
+    expect(contarTabla("perfiles")).toBe(0);
+    expect(contarTabla("cobros")).toBe(0);
   });
 
   it("2.5 Clases de hoy: muestra skeleton mientras carga (sin falso vacío) y reusa caché fresca de Agenda con 0 queries", async () => {

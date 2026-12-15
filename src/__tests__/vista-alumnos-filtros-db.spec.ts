@@ -237,7 +237,37 @@ function cliente(d: Dataset, viewer: string, filtro: Filtro) {
 }
 
 async function dataset(sub: string): Promise<Dataset> {
-  const r = await como<{ d: Dataset }>(sub, `SELECT public.obtener_dataset_studio() AS d`);
+  const r = await como<{ d: Dataset }>(
+    sub,
+    `WITH yo AS (
+       SELECT rol::text AS rol,
+              (rol = 'ADMIN' OR (rol IS DISTINCT FROM 'ALUMNO' AND public.tiene_acceso_financiero())) AS acceso_financiero
+       FROM public.perfiles WHERE id = auth.uid()
+     ),
+     al AS (
+       SELECT p.id, p.nombre_completo, p.email, p.rol::text AS rol, p.estado_membresia::text AS estado_membresia,
+              p.estado_cuenta::text AS estado_cuenta, p.fecha_baja, p.fecha_vencimiento_cuota,
+              p.ultimo_entreno_at, p.created_at, p.profesor_asignado_id, p.profesor_apoyo_id
+       FROM public.perfiles p, yo
+       WHERE public.es_alumno(p.rol, p.tambien_entrena)
+         AND (
+           yo.rol = 'ADMIN'
+           OR (yo.rol = 'ENTRENADOR' AND (p.profesor_asignado_id = auth.uid() OR p.profesor_apoyo_id = auth.uid()))
+           OR (yo.rol = 'ALUMNO' AND p.id = auth.uid())
+         )
+       ORDER BY p.nombre_completo, p.id
+     )
+     SELECT jsonb_build_object(
+       'rol', (SELECT rol FROM yo),
+       'acceso_financiero', (SELECT acceso_financiero FROM yo),
+       'alumnos', COALESCE((SELECT jsonb_agg(to_jsonb(al)) FROM al), '[]'::jsonb),
+       'planes', COALESCE((SELECT jsonb_agg(to_jsonb(pl) ORDER BY pl.created_at DESC) FROM public.planes_entrenamiento pl WHERE pl.alumno_id IN (SELECT id FROM al)), '[]'::jsonb),
+       'alumno_actividades', COALESCE((SELECT jsonb_agg(to_jsonb(aa) ORDER BY aa.created_at ASC) FROM public.alumno_actividades aa WHERE aa.alumno_id IN (SELECT id FROM al)), '[]'::jsonb),
+       'contrataciones', COALESCE((SELECT jsonb_agg(to_jsonb(ct) ORDER BY ct.created_at DESC) FROM public.contrataciones ct WHERE ct.alumno_id IN (SELECT id FROM al) AND (SELECT acceso_financiero FROM yo)), '[]'::jsonb),
+       'cobros', COALESCE((SELECT jsonb_agg(to_jsonb(cb) ORDER BY cb.fecha_vencimiento DESC) FROM public.cobros cb WHERE cb.alumno_id IN (SELECT id FROM al) AND (SELECT acceso_financiero FROM yo)), '[]'::jsonb),
+       'estados_alumno', COALESCE((SELECT jsonb_agg(to_jsonb(ea) ORDER BY ea.alumno_id ASC) FROM public.v_estado_alumno ea WHERE ea.alumno_id IN (SELECT id FROM al) AND (SELECT acceso_financiero FROM yo)), '[]'::jsonb)
+     ) AS d`,
+  );
   return r.rows[0]!.d;
 }
 

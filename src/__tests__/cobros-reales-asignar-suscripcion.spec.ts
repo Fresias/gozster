@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchFichaAlumnoComercialLazy } from "@/services/alumnos-service";
 import {
   asignarSuscripcionYCobro,
   fetchCobrosDatasetFromSupabase,
@@ -395,39 +395,33 @@ describe("GOZS-641: Cobros reales Supabase, asignar_suscripcion_y_cobro y regist
   });
 
   describe("3. Servicios TypeScript (alumnos-service y cobros-service)", () => {
-    it("fetchLiveDatasetFromSupabase incluye alumnoActividades, contrataciones, planesMembresia y cobros reales", async () => {
+    it("fetchFichaAlumnoComercialLazy incluye alumnoActividades, contrataciones y cobros reales del alumno", async () => {
       const datosPorTabla: Record<string, unknown[]> = {
-        perfiles: [{ id: ALU_A1, nombre_completo: "Alumno Multi", rol: "ALUMNO" }],
-        planes_entrenamiento: [],
-        dias_rutina: [],
-        ejercicios_en_rutina: [],
-        ejercicios: [],
         alumno_actividades: [{ id: "aa-1", alumno_id: ALU_A1, actividad: "BOXEO", veces_por_semana: 2, pase_libre: false }],
         contrataciones: [{ id: "c-1", alumno_id: ALU_A1, estado: "VIGENTE", tipo_servicio: "PRESENCIAL" }],
-        planes_membresia: [{ id: PLAN_BOXEO_2X, nombre: "Boxeo 2x", precio: 22000 }],
         cobros: [{ id: "cb-1", alumno_id: ALU_A1, monto: 10000, estado: "PENDIENTE", concepto: "Boxeo (adicional)" }],
+        v_estado_alumno: [{ alumno_id: ALU_A1, estado: "PENDIENTE", al_dia: false, fecha_vencimiento: null, cobros_vencidos: 0 }],
       };
 
       const mockClient = {
+        rpc: vi.fn().mockResolvedValue({ data: { alumno_id: ALU_A1, actividades: [] }, error: null }),
         from: vi.fn((table: string) => ({
           select: vi.fn().mockReturnValue({
-            or: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: datosPorTabla[table] ?? [], error: null }),
-            }),
             eq: vi.fn().mockReturnValue({
               order: vi.fn().mockResolvedValue({ data: datosPorTabla[table] ?? [], error: null }),
+              then: (res: (v: unknown) => unknown) =>
+                Promise.resolve({ data: datosPorTabla[table] ?? [], error: null }).then(res),
             }),
             order: vi.fn().mockResolvedValue({ data: datosPorTabla[table] ?? [], error: null }),
           }),
         })),
       } as any;
 
-      const dataset = await fetchLiveDatasetFromSupabase(mockClient);
-      expect(dataset.alumnoActividades).toHaveLength(1);
-      expect(dataset.contrataciones).toHaveLength(1);
-      expect(dataset.planesMembresia).toHaveLength(1);
-      expect(dataset.cobros).toHaveLength(1);
-      expect(dataset.cobros![0]!.concepto).toBe("Boxeo (adicional)");
+      const ficha = await fetchFichaAlumnoComercialLazy(ALU_A1, mockClient);
+      expect(ficha?.alumnoActividades).toHaveLength(1);
+      expect(ficha?.contrataciones).toHaveLength(1);
+      expect(ficha?.cobros).toHaveLength(1);
+      expect(ficha?.cobros[0]!.concepto).toBe("Boxeo (adicional)");
     });
 
     it("cobros-service carga dataset real e invoca RPCs asignar_suscripcion_y_cobro y registrar_pago", async () => {

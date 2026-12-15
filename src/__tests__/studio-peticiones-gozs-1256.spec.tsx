@@ -295,10 +295,10 @@ describe("GOZS-1256 · Inicio: v_dolor_activo y obtener_kpis_negocio 1 vez por c
   });
 });
 
-// GOZS-1407 / ADR-007 T01 (GOZS-1538): el arranque de Studio es 1 única RPC (`bootstrap_studio`)
-// que consolida perfil, dataset sin árbol y directorio. GOZS-1437: estancados salió del layout.
+// ADR-007 T05b (GOZS-1543): el arranque de Studio es 1 única RPC incremental (`sync_studio`)
+// que consolida perfil, staff, membresías y directorio p1. GOZS-1437: estancados salió del layout.
 describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila", () => {
-  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → bootstrap_studio (1 RPC, 0 perfiles)", async () => {
+  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → sync_studio (1 RPC, 0 perfiles)", async () => {
     // Simulador de red por tandas: cada petición queda pendiente; cuando no se lanza nada más,
     // se resuelven todas las pendientes juntas (1 tanda = 1 ida y vuelta en fila).
     let tanda = 1;
@@ -345,15 +345,17 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
       rpc: (n: string) =>
         pedir(`rpc:${n}`, {
           data:
-            n === "bootstrap_studio"
+            n === "sync_studio"
               ? {
-                  user_id: coachId,
-                  rol: "ENTRENADOR",
-                  nombre_completo: "Coach",
-                  acceso_financiero: false,
-                  dataset: { rol: "ENTRENADOR", alumnos: [{ id: "a1", nombre_completo: "Ana" }] },
-                  directorio_p1: { filas: [{ id: "a1", nombre_completo: "Ana" }], siguiente: null },
-                  contadores: { todos: 1, activos: 1, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+                  sin_cambios: false,
+                  versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+                  bloques: {
+                    perfil: { user_id: coachId, rol: "ENTRENADOR", nombre_completo: "Coach", acceso_financiero: false },
+                    staff: [],
+                    planes_membresia: [],
+                    directorio_p1: { filas: [{ id: "a1", nombre_completo: "Ana" }], siguiente: null },
+                    contadores: { todos: 1, activos: 1, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+                  },
                 }
               : [],
           error: null,
@@ -384,7 +386,7 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
     expect(datos.coachName).toBe("Coach");
     expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(2);
     expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(0);
-    expect(log.filter((l) => l.quien === "rpc:bootstrap_studio").map((l) => l.tanda)).toEqual([2]);
+    expect(log.filter((l) => l.quien === "rpc:sync_studio").map((l) => l.tanda)).toEqual([2]);
     expect(datos.dataset.alumnos.map((a) => a.id)).toEqual(["a1"]);
     expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);
     expect(log.some((l) => l.quien.startsWith("registro_series"))).toBe(false);

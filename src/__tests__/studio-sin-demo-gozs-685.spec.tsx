@@ -94,7 +94,7 @@ describe("GOZS-685 (F-1): Studio sin datos demo con DB vacía y profesores reale
       planesMembresia: [],
       cobros: [],
     };
-    useCobrosStore.getState().hydrateFromLiveDataset(emptyDataset);
+    useCobrosStore.getState().hidratarDesdeSyncStudio(emptyDataset);
 
     expect(useCoachStudioStore.getState().alumnos).toEqual([]);
     expect(useCoachStudioStore.getState().planes).toEqual([]);
