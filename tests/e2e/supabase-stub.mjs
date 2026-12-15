@@ -1069,6 +1069,114 @@ http
         };
       };
 
+      // ADR-007 T05a (GOZS-1542): protocolo delta incremental `sync_studio(p_versiones DEFAULT NULL)`.
+      // Devuelve solo los bloques cuya versión difiere; sin cambios responde `sin_cambios: true, bloques: {}`.
+      if (rpcName === "sync_studio") {
+        for (const tabla of ["perfiles", "planes_membresia", "ejercicios"]) {
+          if (fallosTabla[tabla]) {
+            return send(fallosTabla[tabla], { code: "PGRST000", message: `Fallo forzado en ${tabla}` });
+          }
+        }
+
+        const md5 = (s) => crypto.createHash("md5").update(String(s)).digest("hex");
+        const perfiles = getAllPerfiles(activeUser);
+        const perfilYo = buildActivePerfilRow(activeUser);
+        const rol = perfilYo.rol ?? null;
+        const esAdmin = rol === "ADMIN";
+        const accesoFinanciero = esAdmin || (rol !== "ALUMNO" && perfilYo.acceso_financiero === true);
+
+        const perfilBloque = {
+          user_id: activeUser.id,
+          rol: rol ?? "ENTRENADOR",
+          nombre_completo: perfilYo.nombre_completo ?? "",
+          acceso_financiero: accesoFinanciero,
+        };
+        const verPerfil = md5(
+          [rol ?? "", perfilBloque.nombre_completo, String(accesoFinanciero), perfilYo.updated_at ?? ""].join("|"),
+        );
+
+        const staffData =
+          rol !== "ALUMNO"
+            ? (Array.isArray(fixtures.entrenadores_staff)
+                ? fixtures.entrenadores_staff
+                : perfiles
+                    .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && (p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja)
+                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador" }))
+                    .sort((a, b) => String(a.nombre_completo).localeCompare(String(b.nombre_completo)) || String(a.id).localeCompare(String(b.id))))
+            : [];
+        const verStaff = rol !== "ALUMNO" ? md5(`${rol ?? ""}|${JSON.stringify(staffData)}`) : md5("ALUMNO|[]");
+
+        const planesRaw = Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : [];
+        const planesOrdenados = [...planesRaw]
+          .sort((a, b) => Number(a.precio ?? 0) - Number(b.precio ?? 0) || String(a.id ?? "").localeCompare(String(b.id ?? "")))
+          .map((pm) => ({
+            id: pm.id,
+            nombre: pm.nombre,
+            limite_semanal: pm.limite_semanal ?? null,
+            cantidad_actividades: pm.cantidad_actividades ?? 1,
+            duracion_meses: pm.duracion_meses ?? 1,
+            precio: accesoFinanciero ? pm.precio : null,
+            activo: pm.activo ?? true,
+            notas: pm.notas ?? null,
+          }));
+        const verPlanesMembresia = md5(
+          [rol ?? "", String(accesoFinanciero), JSON.stringify(planesOrdenados), planesRaw.map((pm) => pm.updated_at ?? "").join(",")].join("|"),
+        );
+
+        const dirRes = calcularDirectorioAlumnos({ pestana: "activos" }, { cursorRaw: null, limiteRaw: 50 });
+        if (dirRes.error) return send(dirRes.error.status, dirRes.error.body);
+        const verDirectorio = md5(
+          [
+            String(esAdmin),
+            rol ?? "",
+            String(accesoFinanciero),
+            JSON.stringify(dirRes.contadores),
+            JSON.stringify(dirRes.pagina),
+          ].join("|"),
+        );
+
+        const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
+        const maxEjUpdated = ejercicios.reduce(
+          (max, e) => (String(e.updated_at ?? "") > max ? String(e.updated_at ?? "") : max),
+          "",
+        );
+        const verCatalogo = md5(`${ejercicios.length}|${maxEjUpdated}|${ejercicios.map((e) => e.id ?? "").join(",")}`);
+
+        const vIn = body?.p_versiones && typeof body.p_versiones === "object" ? body.p_versiones : {};
+        const bloques = {};
+        let cambios = false;
+
+        if (vIn.perfil !== verPerfil) {
+          cambios = true;
+          bloques.perfil = perfilBloque;
+        }
+        if (vIn.staff !== verStaff && rol !== "ALUMNO") {
+          cambios = true;
+          bloques.staff = staffData;
+        }
+        if (vIn.planes_membresia !== verPlanesMembresia) {
+          cambios = true;
+          bloques.planes_membresia = planesOrdenados;
+        }
+        if (vIn.directorio !== verDirectorio) {
+          cambios = true;
+          bloques.contadores = dirRes.contadores;
+          bloques.directorio_p1 = dirRes.pagina;
+        }
+
+        return send(200, {
+          sin_cambios: !cambios,
+          versiones: {
+            perfil: verPerfil,
+            staff: verStaff,
+            planes_membresia: verPlanesMembresia,
+            directorio: verDirectorio,
+            catalogo: verCatalogo,
+          },
+          bloques,
+        });
+      }
+
       // ADR-007 T01 (GOZS-1538): arranque consolidado de /studio en 1 RPC (`bootstrap_studio`).
       if (rpcName === "bootstrap_studio") {
         const dsRes = calcularDatasetStudio();

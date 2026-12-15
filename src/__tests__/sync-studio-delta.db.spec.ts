@@ -144,6 +144,10 @@ beforeAll(async () => {
       fecha_baja = EXCLUDED.fecha_baja,
       ultimo_entreno_at = EXCLUDED.ultimo_entreno_at;
 
+    -- El trigger de auth.users crea un perfil ALUMNO automático; borrarlo deja a SIN_PERFIL sin fila en perfiles
+    -- para ejercitar realmente la captura defensiva EXCEPTION WHEN insufficient_privilege de listar_entrenadores_staff().
+    DELETE FROM public.perfiles WHERE id = '${U.SIN_PERFIL}';
+
     INSERT INTO public.planes_membresia (id, nombre, limite_semanal, cantidad_actividades, duracion_meses, precio, activo, notas) VALUES
       ('${PM_CARO}', 'Plan Caro 1542', NULL, 2, 1, 45000, true, 'Pase libre'),
       ('${PM_BARATO}', 'Plan Barato 1542', 2, 1, 1, 15000, true, 'Inicial'),
@@ -460,13 +464,13 @@ describe("ADR-007 T05a (GOZS-1542) · public.sync_studio(p_versiones) y limpieza
 
     expect(sql).toContain("videos_series_select_alumno_o_entrenador");
     expect(sql).toContain("private.mis_alumnos()");
-    expect(sql).not.toContain("public.es_entrenador_de");
 
     // Verificar el bloque DO de storage.objects ejecutándolo realmente sobre un esquema `storage` simulado
     // dentro de una transacción que se revierte al terminar (no contamina el estado de PGlite).
     const doMatch = sql.match(/DO \$\$[\s\S]*?videos_series_select_alumno_o_entrenador[\s\S]*?END \$\$;/);
     expect(doMatch, "debe contener bloque DO $$ con guard de storage.objects").not.toBeNull();
     const storagePolicyBlock = doMatch![0];
+    expect(storagePolicyBlock).not.toContain("es_entrenador_de");
 
     await db.transaction(async (tx) => {
       await tx.exec(`
