@@ -681,9 +681,9 @@ export interface FichaAlumnoComercialLazy {
 }
 
 /**
- * Carga lazy acotada a 1 alumno al abrir su ficha (`StudentDetail`): invoca
- * `obtener_ficha_alumno_actividades(p_alumno_id)` y consulta solo las filas del alumno en
- * `contrataciones`, `cobros`, `alumno_actividades` y `v_estado_alumno`.
+ * Carga lazy acotada a 1 alumno al abrir su ficha (`StudentDetail`): consulta únicamente las filas
+ * de ese alumno (`.eq("alumno_id", alumnoId)`) en `contrataciones`, `cobros`, `alumno_actividades`
+ * y `v_estado_alumno` bajo RLS. (Nota: `obtener_ficha_alumno_actividades` fue podada en GOZS-691).
  */
 export async function fetchFichaAlumnoComercialLazy(
   alumnoId: string,
@@ -694,14 +694,7 @@ export async function fetchFichaAlumnoComercialLazy(
     const safe = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
       Promise.resolve().then(fn).catch(() => fallback);
 
-    const [fichaRpcRes, contratacionesRes, cobrosRes, actividadesRes, estadoRes] = await Promise.all([
-      safe(
-        () =>
-          typeof (client as any).rpc === "function"
-            ? Promise.resolve((client as any).rpc("obtener_ficha_alumno_actividades", { p_alumno_id: alumnoId }))
-            : Promise.resolve({ data: null, error: null }),
-        { data: null, error: null } as { data: unknown; error: unknown },
-      ),
+    const [contratacionesRes, cobrosRes, actividadesRes, estadoRes] = await Promise.all([
       safe(
         () =>
           Promise.resolve(
@@ -753,26 +746,10 @@ export async function fetchFichaAlumnoComercialLazy(
     const cobros = !cobrosRes?.error && Array.isArray(cobrosRes?.data)
       ? (cobrosRes.data as Cobro[])
       : [];
-
-    let alumnoActividades: AlumnoActividad[] =
+    const alumnoActividades: AlumnoActividad[] =
       !actividadesRes?.error && Array.isArray(actividadesRes?.data)
         ? (actividadesRes.data as AlumnoActividad[])
         : [];
-    // Si la tabla devolvió vacío pero `obtener_ficha_alumno_actividades` trajo actividades, reconstruirlas.
-    const fichaData = fichaRpcRes?.data as
-      | { actividades?: Array<{ actividad: string; veces_por_semana?: number | null; pase_libre?: boolean | null }> }
-      | null
-      | undefined;
-    if (alumnoActividades.length === 0 && Array.isArray(fichaData?.actividades) && fichaData.actividades.length > 0) {
-      alumnoActividades = fichaData.actividades.map((a, idx) => ({
-        id: `${alumnoId}-${a.actividad}-${idx}`,
-        alumno_id: alumnoId,
-        actividad: a.actividad as AlumnoActividad["actividad"],
-        veces_por_semana: a.veces_por_semana ?? null,
-        pase_libre: a.pase_libre ?? false,
-      })) as AlumnoActividad[];
-    }
-
     const estadosAlumno =
       !estadoRes?.error && Array.isArray(estadoRes?.data)
         ? (estadoRes.data as EstadoAlumno[])

@@ -305,7 +305,7 @@ describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde p
       .registrarRenovacionManual({ contratacion, monto: 20000, medioPago: "EFECTIVO" });
 
     expect(llamadas("renovar_contratacion")).toBe(1);
-    expect(llamadas("obtener_ficha_alumno_actividades")).toBe(1);
+    expect(red.estado.tablas).toContain("v_estado_alumno");
     expect(red.estado.tablas).not.toContain("perfiles");
     expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(useCoachStudioStore.getState().estadosAlumno).toEqual([{ alumno_id: ALUMNO_NUEVO, estado: "AL_DIA" }]);

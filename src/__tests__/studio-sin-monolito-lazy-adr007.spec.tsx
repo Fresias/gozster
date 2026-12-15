@@ -463,7 +463,8 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
     expect(typeof storeApi.cargarFichaAlumnoLazy).toBe("function");
     await storeApi.cargarFichaAlumnoLazy!(ALUMNO_ID);
 
-    expect(net.rpcs.some((r) => r.nombre === "obtener_ficha_alumno_actividades")).toBe(true);
+    expect(net.tablas).toContain("contrataciones");
+    expect(net.tablas).toContain("alumno_actividades");
     expect(useCoachStudioStore.getState().contrataciones.some((c) => c.id === CONTRATACION_ID)).toBe(true);
     expect(useCoachStudioStore.getState().alumnoActividades.some((a) => a.alumno_id === ALUMNO_ID)).toBe(true);
     expect(net.rpcs.some((r) => r.nombre === MONOLITO_DATASET || r.nombre === MONOLITO_BOOTSTRAP)).toBe(false);

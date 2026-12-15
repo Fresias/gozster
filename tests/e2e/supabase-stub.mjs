@@ -1121,47 +1121,6 @@ http
         return send(200, rpcName === "contar_alumnos" ? dirRes.contadores : dirRes.pagina);
       }
 
-      // Ficha de alumno lazy (GOZS-1543): actividades + última suscripción/cobro de 1 alumno.
-      if (rpcName === "obtener_ficha_alumno_actividades") {
-        const alumnoId = body?.p_alumno_id ?? null;
-        const actividades = (Array.isArray(fixtures.alumno_actividades) ? fixtures.alumno_actividades : [])
-          .filter((a) => a.alumno_id === alumnoId)
-          .map((a) => ({
-            actividad: a.actividad,
-            veces_por_semana: a.veces_por_semana ?? null,
-            pase_libre: a.pase_libre ?? false,
-          }))
-          .sort((a, b) => String(a.actividad).localeCompare(String(b.actividad)));
-        const contrataciones = (Array.isArray(fixtures.contrataciones) ? fixtures.contrataciones : [])
-          .filter((c) => c.alumno_id === alumnoId)
-          .sort((a, b) => String(b.fecha_inicio ?? b.created_at ?? "").localeCompare(String(a.fecha_inicio ?? a.created_at ?? "")));
-        const ultima = contrataciones[0] ?? null;
-        const cobros = ultima
-          ? (Array.isArray(fixtures.cobros) ? fixtures.cobros : [])
-              .filter((co) => co.contratacion_id === ultima.id)
-              .sort((a, b) => String(b.periodo ?? b.fecha_vencimiento ?? "").localeCompare(String(a.periodo ?? a.fecha_vencimiento ?? "")))
-          : [];
-        const ultimoCobro = cobros[0] ?? null;
-        const planMem = ultima?.plan_membresia_id
-          ? (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).find((pm) => pm.id === ultima.plan_membresia_id)
-          : null;
-        return send(200, {
-          alumno_id: alumnoId,
-          actividades,
-          ultima_suscripcion: ultima
-            ? {
-                contratacion_id: ultima.id,
-                estado: ultima.estado,
-                fecha_fin: ultima.fecha_fin ?? null,
-                monto: ultima.precio_pactado ?? planMem?.precio ?? null,
-                ultimo_cobro: ultimoCobro
-                  ? { periodo: ultimoCobro.periodo ?? null, monto: ultimoCobro.monto, estado: ultimoCobro.estado }
-                  : null,
-              }
-            : null,
-        });
-      }
-
       if (rpcName === "obtener_agenda_rango") {
         const tablasRpc = ["clases", "reservas", "clases_profesores", "feedback_clase"];
         const forzada = tablasRpc.find((t) => fallosTabla[t]);

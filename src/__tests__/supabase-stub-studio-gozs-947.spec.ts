@@ -369,7 +369,7 @@ describe("GOZS-947 · Ampliación de tests/e2e/supabase-stub.mjs para Coach Stud
     expect(verifyDeleted).toEqual([]);
   });
 
-  it("GOZS-1543 · retira rpc/bootstrap_studio y rpc/obtener_dataset_studio del stub y expone rpc/obtener_ficha_alumno_actividades", async () => {
+  it("GOZS-1543 · retira rpc/bootstrap_studio y rpc/obtener_dataset_studio del stub (404 PGRST202)", async () => {
     const bundle = construirFixturesStudio({ fechaRef: new Date("2026-12-07T15:00:00.000Z") });
     await fetch(`${baseUrl}/__e2e/fixtures`, {
       method: "PUT",
@@ -400,17 +400,7 @@ describe("GOZS-947 · Ampliación de tests/e2e/supabase-stub.mjs para Coach Stud
     const syncData = (await syncRes.json()) as {
       bloques: { directorio_p1: { filas: Array<{ id: string }> } };
     };
-    const alumnoId = syncData.bloques.directorio_p1.filas[0]!.id;
-    expect(alumnoId).toBeTruthy();
-    const fichaRes = await fetch(`${baseUrl}/rest/v1/rpc/obtener_ficha_alumno_actividades`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ p_alumno_id: alumnoId }),
-    });
-    expect(fichaRes.status).toBe(200);
-    const ficha = (await fichaRes.json()) as { alumno_id: string; actividades: unknown[] };
-    expect(ficha.alumno_id).toBe(alumnoId);
-    expect(Array.isArray(ficha.actividades)).toBe(true);
+    expect(syncData.bloques.directorio_p1.filas.length).toBeGreaterThan(0);
   });
 
   it("GOZS-1542 · expone rpc/sync_studio con control de versiones, delta parcial e invalidación por acceso_financiero", async () => {
