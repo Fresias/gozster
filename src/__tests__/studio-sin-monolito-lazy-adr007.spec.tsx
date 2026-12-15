@@ -630,8 +630,10 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
 
     await vi.waitFor(() => {
       expect(useCoachStudioStore.getState().alumnos.some((a) => a.id === ALUMNO_P2_ID)).toBe(true);
+      expect(useCoachStudioStore.getState().directorioCargaFallida).toBe(true);
     });
-    await new Promise((r) => setTimeout(r, 80));
+    // Un nuevo intento automático (ej. re-ejecución de efecto al cambiar alumnos.length) no vuelve a consultar.
+    await useCoachStudioStore.getState().asegurarAlumnosDirectorio();
     view.unmount();
 
     const llamadasDir = net.rpcs.filter((r) => r.nombre === "vista_alumnos");
