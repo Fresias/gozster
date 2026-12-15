@@ -221,29 +221,72 @@ describe("ADR-007 T04 (GOZS-1541) · Proyección incremental private.directorio_
     );
     expect((await resumenDirecto(U.AL_TRIGGERS))!.cuota).toBe("PENDIENTE");
 
-    // 4. Dos planes ACTIVO -> elige el de `created_at DESC, id DESC` (incluso si el viejo se actualiza después)
+    // 4. Dos planes ACTIVO (escenario legado antes de uq_planes_un_activo_por_alumno) -> elige el de
+    //    `created_at DESC, id DESC` (no updated_at), con paridad exacta contra `datos_directorio`.
     const planViejo = uid(5, 21);
     const planNuevo = uid(5, 22);
     const planMismoTsMenorId = "15410005-0000-4000-8000-000000000023";
     const planMismoTsMayorId = "15410005-0000-4000-8000-000000000024";
-    await db.exec(`
-      INSERT INTO public.planes_entrenamiento (id, profesor_id, alumno_id, nombre, estado, created_at, updated_at) VALUES
-        ('${planViejo}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Plan Viejo Editado', 'ACTIVO', '2026-11-01T10:00:00Z', '2026-12-14T10:00:00Z'),
-        ('${planNuevo}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Plan Reciente', 'ACTIVO', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z');
-    `);
-    let r = (await resumenDirecto(U.AL_TRIGGERS))!;
-    expect(r.plan_activo_id).toBe(planNuevo);
-    expect(r.plan_activo_nombre).toBe("Plan Reciente");
+    await db.transaction(async (tx) => {
+      // Relajamos el índice único únicamente dentro de una transacción con rollback para ejercitar
+      // el desempate real con 2 planes ACTIVO simultáneos.
+      await tx.exec(`DROP INDEX IF EXISTS public.uq_planes_un_activo_por_alumno`);
+      await tx.exec(`
+        INSERT INTO public.planes_entrenamiento (id, profesor_id, alumno_id, nombre, estado, created_at, updated_at) VALUES
+          ('${planViejo}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Plan Viejo Editado', 'ACTIVO', '2026-11-01T10:00:00Z', '2026-12-14T10:00:00Z'),
+          ('${planNuevo}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Plan Reciente', 'ACTIVO', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z');
+      `);
+      let proj = (
+        await tx.query<FilaResumen>(
+          `SELECT alumno_id::text, cuota, actividades, plan_activo_id::text, plan_activo_nombre
+             FROM private.directorio_alumnos_resumen WHERE alumno_id = $1`,
+          [U.AL_TRIGGERS],
+        )
+      ).rows[0]!;
+      let vivo = (
+        await tx.query<{ plan_activo_id: string | null; plan_activo_nombre: string | null }>(
+          `SELECT plan_activo_id::text, plan_activo_nombre FROM private.datos_directorio($1)`,
+          [U.AL_TRIGGERS],
+        )
+      ).rows[0]!;
+      expect(proj.plan_activo_id).toBe(planNuevo);
+      expect(proj.plan_activo_nombre).toBe("Plan Reciente");
+      expect(proj.plan_activo_id).toBe(vivo.plan_activo_id);
 
-    // Desempate por id DESC a igual created_at
+      // Desempate por id DESC a igual created_at
+      await tx.exec(`
+        INSERT INTO public.planes_entrenamiento (id, profesor_id, alumno_id, nombre, estado, created_at) VALUES
+          ('${planMismoTsMenorId}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Empate Menor', 'ACTIVO', '2026-12-10T10:00:00Z'),
+          ('${planMismoTsMayorId}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Empate Mayor', 'ACTIVO', '2026-12-10T10:00:00Z');
+      `);
+      proj = (
+        await tx.query<FilaResumen>(
+          `SELECT alumno_id::text, cuota, actividades, plan_activo_id::text, plan_activo_nombre
+             FROM private.directorio_alumnos_resumen WHERE alumno_id = $1`,
+          [U.AL_TRIGGERS],
+        )
+      ).rows[0]!;
+      vivo = (
+        await tx.query<{ plan_activo_id: string | null; plan_activo_nombre: string | null }>(
+          `SELECT plan_activo_id::text, plan_activo_nombre FROM private.datos_directorio($1)`,
+          [U.AL_TRIGGERS],
+        )
+      ).rows[0]!;
+      expect(proj.plan_activo_id).toBe(planMismoTsMayorId);
+      expect(proj.plan_activo_nombre).toBe("Empate Mayor");
+      expect(proj.plan_activo_id).toBe(vivo.plan_activo_id);
+
+      await tx.rollback();
+    });
+
+    // Insertar un plan ACTIVO real (respetando uq_planes_un_activo_por_alumno) para el resto del flujo
     await db.exec(`
       INSERT INTO public.planes_entrenamiento (id, profesor_id, alumno_id, nombre, estado, created_at) VALUES
-        ('${planMismoTsMenorId}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Empate Menor', 'ACTIVO', '2026-12-10T10:00:00Z'),
-        ('${planMismoTsMayorId}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Empate Mayor', 'ACTIVO', '2026-12-10T10:00:00Z');
+        ('${planNuevo}', '${U.COACH_TITULAR}', '${U.AL_TRIGGERS}', 'Plan Reciente', 'ACTIVO', '2026-12-01T10:00:00Z');
     `);
-    r = (await resumenDirecto(U.AL_TRIGGERS))!;
-    expect(r.plan_activo_id).toBe(planMismoTsMayorId);
-    expect(r.plan_activo_nombre).toBe("Empate Mayor");
+    const rPlan = (await resumenDirecto(U.AL_TRIGGERS))!;
+    expect(rPlan.plan_activo_id).toBe(planNuevo);
+    expect(rPlan.plan_activo_nombre).toBe("Plan Reciente");
 
     // 5. Cobro VENCIDO -> cuota = 'VENCIDA'
     await db.query(`UPDATE public.cobros SET estado = 'VENCIDO', fecha_vencimiento = CURRENT_DATE - 3 WHERE id = $1`, [
