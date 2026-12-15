@@ -56,7 +56,26 @@ function crearMockSupabase(params: {
     },
     error: null,
   });
-  const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+  const rpc = vi.fn().mockImplementation(async (nombre: string) => {
+    if (nombre === "bootstrap_studio") {
+      return {
+        data: {
+          user_id: params.userId ?? null,
+          rol: params.rol ?? "ENTRENADOR",
+          nombre_completo: "Coach Test",
+          acceso_financiero: false,
+          dataset: {
+            rol: params.rol ?? "ENTRENADOR",
+            alumnos: params.dataByTable?.perfiles ?? [],
+          },
+          directorio_p1: { filas: params.dataByTable?.perfiles ?? [], siguiente: null },
+          contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+        },
+        error: null,
+      };
+    }
+    return { data: [], error: null };
+  });
 
   const client = {
     auth: { getUser },
@@ -249,18 +268,16 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(res.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
   });
 
-  it("Datos de Studio (layout, GOZS-1299) resuelven auth.getUser() y perfiles.rol una sola vez; CoachDashboardPage no consulta (GOZS-1408)", async () => {
+  it("Datos de Studio (layout, GOZS-1299 / ADR-007 T01) resuelven auth.getUser() una vez y bootstrap_studio sin rest:perfiles; CoachDashboardPage no consulta (GOZS-1408)", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
 
     const studioMock = crearMockSupabase({ userId: coachId, rol: "ENTRENADOR" });
     serverClient.current = studioMock.client;
     await cargarDatosStudio();
     expect(studioMock.getUser).toHaveBeenCalledTimes(1);
-    expect(
-      studioMock.calls.filter(
-        (c) => c.table === "perfiles" && (c.select === "id, rol" || c.select === "rol, nombre_completo"),
-      ),
-    ).toHaveLength(1);
+    expect(studioMock.rpc).toHaveBeenCalledTimes(1);
+    expect(studioMock.rpc).toHaveBeenCalledWith("bootstrap_studio", expect.any(Object));
+    expect(studioMock.calls.filter((c) => c.table === "perfiles")).toHaveLength(0);
 
     const dashMock = crearMockSupabase({ userId: coachId, rol: "ADMIN" });
     serverClient.current = dashMock.client;

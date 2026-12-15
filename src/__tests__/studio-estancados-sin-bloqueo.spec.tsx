@@ -69,6 +69,21 @@ const red = vi.hoisted(() => {
         estado.soltarEstancados.push(() => res({ data: estado.filasEstancados, error: null }));
       });
     }
+    if (nombre === "bootstrap_studio") {
+      const n = estado.alumnos.length;
+      return Promise.resolve({
+        data: {
+          user_id: coachActual.id,
+          rol: "ENTRENADOR",
+          nombre_completo: "Coach Prueba",
+          acceso_financiero: false,
+          dataset: { rol: "ENTRENADOR", alumnos: estado.alumnos },
+          directorio_p1: { filas: estado.alumnos, siguiente: null },
+          contadores: { todos: n, al_dia: 0, pendiente: 0, nuevos: 0, activos: n, baja: 0, debe: 0, inactivos: 0 },
+        },
+        error: null,
+      });
+    }
     if (nombre === "obtener_dataset_studio") {
       return Promise.resolve({ data: { rol: "ENTRENADOR", alumnos: estado.alumnos }, error: null });
     }

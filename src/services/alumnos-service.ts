@@ -394,8 +394,8 @@ export async function fetchAlumnosYEjerciciosParaRanking(
   }
 }
 
-/** Respuesta de `obtener_dataset_studio` (GOZS-1407): mismas columnas y orden que las lecturas sueltas. */
-interface DatasetStudioRpc {
+/** Respuesta de `obtener_dataset_studio` (GOZS-1407) y del bloque `dataset` de `bootstrap_studio` (GOZS-1538). */
+export interface DatasetStudioRpc {
   rol: string | null;
   acceso_financiero?: boolean | null;
   alumnos: Perfil[];
@@ -407,6 +407,59 @@ interface DatasetStudioRpc {
   estados_alumno: EstadoAlumno[];
   planes_compartidos: PlanCompartido[];
   entrenadores_staff: EntrenadorStaff[];
+}
+
+/**
+ * Transforma el bloque JSONB crudo de `obtener_dataset_studio` / `bootstrap_studio.dataset`
+ * al contrato camelCase de `LiveSupabaseDataset`. Compartido por el arranque SSR (`bootstrap_studio`)
+ * y por las recargas desde cliente (`obtener_dataset_studio`).
+ */
+export function mapearDatasetStudioRpc(
+  d: DatasetStudioRpc | null | undefined,
+  options?: {
+    currentUserId?: string | null;
+    currentUserRol?: string | null;
+    ejercicios?: Ejercicio[];
+    ejerciciosError?: string | null;
+    incluirCatalogo?: boolean;
+  },
+): LiveSupabaseDataset {
+  const incluirCatalogo = options?.incluirCatalogo !== false;
+  const sinCatalogo = incluirCatalogo ? {} : { catalogoPendiente: true, ejerciciosError: null };
+  if (!d || !Array.isArray(d.alumnos)) {
+    return {
+      ...emptyDataset(),
+      datasetError: "No se pudieron cargar los alumnos.",
+      planesError: "No se pudieron cargar las rutinas.",
+      ...sinCatalogo,
+    };
+  }
+
+  return {
+    alumnos: d.alumnos,
+    planes: d.planes ?? [],
+    dias: [],
+    ejerciciosEnRutina: [],
+    ejercicios: incluirCatalogo ? (options?.ejercicios ?? []) : [],
+    ejerciciosError: incluirCatalogo ? (options?.ejerciciosError ?? null) : null,
+    datasetError: null,
+    planesError: null,
+    arbolRutinasPendiente: true,
+    alumnoActividades: d.alumno_actividades ?? [],
+    contrataciones: d.contrataciones ?? [],
+    planesMembresia: d.planes_membresia ?? [],
+    cobros: d.cobros ?? [],
+    estadosAlumno: d.estados_alumno ?? [],
+    currentUserId: options?.currentUserId ?? null,
+    currentUserRol:
+      options?.currentUserRol !== undefined
+        ? normalizeRolOption(options.currentUserRol)
+        : normalizeRolOption(d.rol),
+    accesoFinanciero: d.acceso_financiero === true,
+    planesCompartidos: d.planes_compartidos ?? [],
+    entrenadoresStaff: d.entrenadores_staff ?? [],
+    ...sinCatalogo,
+  };
 }
 
 /**
@@ -438,11 +491,7 @@ async function fetchDatasetStudioRpc(
   const d = rpcRes.data as unknown as DatasetStudioRpc | null;
   if (rpcError || !d || !Array.isArray(d.alumnos)) {
     console.warn("Aviso cargando el dataset de Studio (sin datos de respaldo):", rpcError?.message ?? "");
-    return {
-      ...emptyDataset(),
-      datasetError: "No se pudieron cargar los alumnos.",
-      planesError: "No se pudieron cargar las rutinas.",
-    };
+    return mapearDatasetStudioRpc(null, { incluirCatalogo });
   }
 
   const ejerciciosFallo = ejerciciosRes.error as { code?: string; message?: string } | null;
@@ -450,28 +499,13 @@ async function fetchDatasetStudioRpc(
     console.warn("Aviso cargando catálogo de ejercicios de Supabase:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
   }
 
-  return {
-    alumnos: d.alumnos,
-    planes: d.planes ?? [],
-    dias: [],
-    ejerciciosEnRutina: [],
+  return mapearDatasetStudioRpc(d, {
+    currentUserId,
+    currentUserRol: options?.userRol !== undefined ? options.userRol : undefined,
     ejercicios: ejerciciosFallo ? [] : ejerciciosRes.data ?? [],
     ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
-    datasetError: null,
-    planesError: null,
-    arbolRutinasPendiente: true,
-    alumnoActividades: d.alumno_actividades ?? [],
-    contrataciones: d.contrataciones ?? [],
-    planesMembresia: d.planes_membresia ?? [],
-    cobros: d.cobros ?? [],
-    estadosAlumno: d.estados_alumno ?? [],
-    currentUserId,
-    currentUserRol:
-      options?.userRol !== undefined ? normalizeRolOption(options.userRol) : normalizeRolOption(d.rol),
-    accesoFinanciero: d.acceso_financiero === true,
-    planesCompartidos: d.planes_compartidos ?? [],
-    entrenadoresStaff: d.entrenadores_staff ?? [],
-  };
+    incluirCatalogo,
+  });
 }
 
 /**

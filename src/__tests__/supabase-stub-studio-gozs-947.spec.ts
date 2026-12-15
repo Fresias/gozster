@@ -368,4 +368,70 @@ describe("GOZS-947 · Ampliación de tests/e2e/supabase-stub.mjs para Coach Stud
     ).json()) as unknown[];
     expect(verifyDeleted).toEqual([]);
   });
+
+  it("GOZS-1538 · expone rpc/bootstrap_studio con las 8 claves de contadores y conserva compatibilidad hacia atrás", async () => {
+    const bundle = construirFixturesStudio({ fechaRef: new Date("2026-12-07T15:00:00.000Z") });
+    await fetch(`${baseUrl}/__e2e/fixtures`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(bundle.fixtures),
+    });
+
+    const bootRes = await fetch(`${baseUrl}/rest/v1/rpc/bootstrap_studio`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ p_limite: 50, p_filtro: { pestana: "activos" } }),
+    });
+    expect(bootRes.status).toBe(200);
+    const boot = (await bootRes.json()) as {
+      user_id: string;
+      rol: string;
+      nombre_completo: string;
+      acceso_financiero: boolean;
+      dataset: { alumnos: unknown[] };
+      directorio_p1: { filas: unknown[]; siguiente: unknown } | null;
+      contadores: Record<string, number> | null;
+    };
+
+    const dsRes = await fetch(`${baseUrl}/rest/v1/rpc/obtener_dataset_studio`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(dsRes.status).toBe(200);
+    const ds = (await dsRes.json()) as { alumnos: unknown[] };
+
+    expect(boot.user_id).toBeTruthy();
+    expect(boot.rol).toBeTruthy();
+    expect(boot.dataset.alumnos).toHaveLength(ds.alumnos.length);
+    expect(boot.directorio_p1).not.toBeNull();
+    expect(Array.isArray(boot.directorio_p1!.filas)).toBe(true);
+    expect(Object.keys(boot.contadores ?? {}).sort()).toEqual([
+      "activos",
+      "al_dia",
+      "baja",
+      "debe",
+      "inactivos",
+      "nuevos",
+      "pendiente",
+      "todos",
+    ]);
+
+    // Cuando el rol es ALUMNO, omite directorio_p1 y contadores (null).
+    await fetch(`${baseUrl}/__e2e/fixtures`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ rol: "ALUMNO", perfil: { nombre_completo: "Alumno E2E" } }),
+    });
+    const alumnoRes = await fetch(`${baseUrl}/rest/v1/rpc/bootstrap_studio`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(alumnoRes.status).toBe(200);
+    const alumnoBoot = (await alumnoRes.json()) as { rol: string; directorio_p1: unknown; contadores: unknown };
+    expect(alumnoBoot.rol).toBe("ALUMNO");
+    expect(alumnoBoot.directorio_p1).toBeNull();
+    expect(alumnoBoot.contadores).toBeNull();
+  });
 });
