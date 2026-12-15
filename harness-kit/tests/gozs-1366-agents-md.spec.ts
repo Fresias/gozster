@@ -82,7 +82,7 @@ describe("GOZS-1366: roster y un solo idioma", () => {
 describe("GOZS-1366: reglas por ruta en .claude/rules", () => {
   it("GIVEN harness/rules THEN el render las publica en .claude/rules y quedan en harness.lock", () => {
     const sources = readdirSync(path.join(repoRoot, "harness", "rules")).filter((f) => f.endsWith(".md")).sort();
-    expect(sources).toEqual(["e2e.md", "hojas.md", "migraciones.md", "pwa.md"]);
+    expect(sources).toEqual(["arquitectura-ultraligera.md", "e2e.md", "hojas.md", "migraciones.md", "pwa.md"]);
     const lock = JSON.parse(read("harness/harness.lock")) as { artifacts: Record<string, string> };
     for (const f of sources) {
       expect(read(`.claude/rules/${f}`)).toBe(read(`harness/rules/${f}`));
@@ -91,7 +91,7 @@ describe("GOZS-1366: reglas por ruta en .claude/rules", () => {
   });
 
   it("GIVEN un agente que edita supabase/migrations/x.sql THEN carga la regla de migraciones; si solo edita src/ no", () => {
-    expect(loadedFor("supabase/migrations/x.sql")).toEqual(["migraciones.md"]);
+    expect(loadedFor("supabase/migrations/x.sql")).toEqual(["arquitectura-ultraligera.md", "migraciones.md"]);
     expect(loadedFor("src/lib/utils.ts")).toEqual([]);
     expect(read(".claude/rules/migraciones.md")).toContain("`db.append-only`");
   });
@@ -141,5 +141,38 @@ describe("GOZS-1366: render de harness/rules", () => {
     const out = path.join(tmp, ".claude", "rules", "r.md");
     expect(existsSync(out)).toBe(true);
     expect(readFileSync(out, "utf8")).toBe(rule);
+  });
+});
+
+describe("GOZS-1546: ADR-007 arquitectura-ultraligera y Next.js 16.5", () => {
+  it("GIVEN AGENTS.md y harness/systemprompt.md THEN reflejan Next.js 16.5 y no Next.js 15", () => {
+    for (const doc of [read("AGENTS.md"), read("harness/systemprompt.md")]) {
+      expect(doc).toContain("sobre Next.js 16.5");
+      expect(doc).not.toContain("sobre Next.js 15");
+    }
+  });
+
+  it("GIVEN .claude/rules/arquitectura-ultraligera.md THEN se carga para rutas de studio, athlete, coach, studio-* y migraciones y no para src/lib/utils.ts", () => {
+    expect(loadedFor("src/app/(coach)/studio/page.tsx")).toContain("arquitectura-ultraligera.md");
+    expect(loadedFor("src/app/(athlete)/athlete/page.tsx")).toContain("arquitectura-ultraligera.md");
+    expect(loadedFor("src/components/coach/studio-shell.tsx")).toContain("arquitectura-ultraligera.md");
+    expect(loadedFor("src/lib/studio-cache.ts")).toContain("arquitectura-ultraligera.md");
+    expect(loadedFor("supabase/migrations/20261228_test.sql")).toContain("arquitectura-ultraligera.md");
+    expect(loadedFor("src/lib/utils.ts")).toEqual([]);
+  });
+
+  it("GIVEN .claude/rules/arquitectura-ultraligera.md THEN contiene las 6 invariantes de ADR-007 sin la nota de instalación", () => {
+    const rule = read(".claude/rules/arquitectura-ultraligera.md");
+    for (const term of [
+      "Shell estático puro",
+      "Un solo viaje en arranque",
+      "LATERAL",
+      "userId",
+      "Server Actions",
+      "Realtime diferido",
+    ]) {
+      expect(rule, term).toContain(term);
+    }
+    expect(rule).not.toContain("Instalación (vía rama de arnés separada)");
   });
 });
