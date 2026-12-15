@@ -850,16 +850,23 @@ http
         return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
       }
 
-      // GOZS-1445 (T-21a): el directorio de Alumnos pide páginas (`vista_alumnos`) y contadores
-      // (`contar_alumnos`) a la base. Mismo alcance que el dataset y los mismos predicados que
-      // 20261218160000_vista_alumnos_keyset.sql: búsqueda, pestaña, cuota, actividad y sin entrenar.
-      if (rpcName === "vista_alumnos" || rpcName === "contar_alumnos") {
-        if (fallosTabla.perfiles) return send(fallosTabla.perfiles, { code: "PGRST000", message: "Fallo forzado en perfiles" });
-        const filtro = body?.p_filtro && typeof body.p_filtro === "object" ? body.p_filtro : {};
+      // Helpers compartidos entre `vista_alumnos`, `contar_alumnos`, `obtener_dataset_studio`
+      // y `bootstrap_studio` (ADR-007 T01, GOZS-1538) manteniendo compatibilidad hacia atrás.
+      const calcularDirectorioAlumnos = (filtroRaw, { cursorRaw = null, limiteRaw = 50 } = {}) => {
+        if (fallosTabla.perfiles) {
+          return { error: { status: fallosTabla.perfiles, body: { code: "PGRST000", message: "Fallo forzado en perfiles" } } };
+        }
+        const filtro = filtroRaw && typeof filtroRaw === "object" ? filtroRaw : {};
         // GOZS-1502 (20261222120000_gestion_alumnos_filtros.sql): pestaña `inactivos` y cuota `debe`.
-        if (filtro.pestana && !["activos", "baja", "inactivos"].includes(filtro.pestana)) return send(400, { code: "22023", message: "filtro inválido: pestana" });
-        if (filtro.cuota && !["al_dia", "pendiente", "nuevos", "debe"].includes(filtro.cuota)) return send(400, { code: "22023", message: "filtro inválido: cuota" });
-        if (filtro.actividad && !["FUNCIONAL", "BOXEO", "RUTINAS"].includes(filtro.actividad)) return send(400, { code: "22023", message: "filtro inválido: actividad" });
+        if (filtro.pestana && !["activos", "baja", "inactivos"].includes(filtro.pestana)) {
+          return { error: { status: 400, body: { code: "22023", message: "filtro inválido: pestana" } } };
+        }
+        if (filtro.cuota && !["al_dia", "pendiente", "nuevos", "debe"].includes(filtro.cuota)) {
+          return { error: { status: 400, body: { code: "22023", message: "filtro inválido: cuota" } } };
+        }
+        if (filtro.actividad && !["FUNCIONAL", "BOXEO", "RUTINAS"].includes(filtro.actividad)) {
+          return { error: { status: 400, body: { code: "22023", message: "filtro inválido: actividad" } } };
+        }
 
         const uid = activeUser.id;
         const perfilYo = buildActivePerfilRow(activeUser);
@@ -938,28 +945,26 @@ http
         const enPestana = (a) =>
           !filtro.pestana || (filtro.pestana === "inactivos" ? inactivo(a) : (filtro.pestana === "baja") === deBaja(a));
 
-        if (rpcName === "contar_alumnos") {
-          const conPestana = base.filter(enPestana);
-          return send(200, {
-            todos: conPestana.length,
-            al_dia: financiero ? conPestana.filter((a) => cuotaDe(a) === "AL_DIA").length : 0,
-            pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
-            debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
-            nuevos: conPestana.filter(nuevo).length,
-            activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
-            inactivos: base.filter((a) => enCuota(a) && inactivo(a)).length,
-            baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
-          });
-        }
+        const conPestana = base.filter(enPestana);
+        const contadores = {
+          todos: conPestana.length,
+          al_dia: financiero ? conPestana.filter((a) => cuotaDe(a) === "AL_DIA").length : 0,
+          pendiente: financiero ? conPestana.filter((a) => ["PENDIENTE", "VENCIDA"].includes(cuotaDe(a))).length : 0,
+          debe: financiero ? conPestana.filter((a) => cuotaDe(a) === "VENCIDA").length : 0,
+          nuevos: conPestana.filter(nuevo).length,
+          activos: base.filter((a) => enCuota(a) && !deBaja(a)).length,
+          inactivos: base.filter((a) => enCuota(a) && inactivo(a)).length,
+          baja: base.filter((a) => enCuota(a) && deBaja(a)).length,
+        };
 
         const baja = filtro.pestana === "baja";
         const claveBaja = (a) => a.fecha_baja ?? "";
         const comparar = baja
           ? (a, b) => claveBaja(b).localeCompare(claveBaja(a)) || String(b.id).localeCompare(String(a.id))
           : (a, b) => String(a.nombre_completo ?? "").localeCompare(String(b.nombre_completo ?? "")) || String(a.id).localeCompare(String(b.id));
-        const cursor = body?.p_cursor && typeof body.p_cursor === "object" ? body.p_cursor : null;
+        const cursor = cursorRaw && typeof cursorRaw === "object" ? cursorRaw : null;
         if (cursor && (cursor.orden ?? "nombre") !== (baja ? "baja" : "nombre")) {
-          return send(400, { code: "22023", message: "vista_alumnos: cursor inválido (es de otro orden)" });
+          return { error: { status: 400, body: { code: "22023", message: "vista_alumnos: cursor inválido (es de otro orden)" } } };
         }
         const despues = (a) => {
           if (!cursor) return true;
@@ -968,7 +973,7 @@ http
             : { nombre_completo: cursor.nombre, id: cursor.id, fecha_baja: null };
           return comparar(ref, a) < 0;
         };
-        const limite = Math.min(Math.max(Number(body?.p_limite) || 50, 1), 100);
+        const limite = Math.min(Math.max(Number(limiteRaw) || 50, 1), 100);
         const candidatas = base.filter((a) => enCuota(a) && enPestana(a) && despues(a)).sort(comparar);
         const filas = candidatas.slice(0, limite).map((a) => {
           const plan = planes.find((p) => p.alumno_id === a.id);
@@ -986,19 +991,24 @@ http
               ? { orden: "baja", fecha_baja: ultima.fecha_baja ?? "-infinity", id: ultima.id }
               : { orden: "nombre", nombre: ultima.nombre_completo, id: ultima.id }
             : null;
-        return send(200, { filas, siguiente });
-      }
+        return { pagina: { filas, siguiente }, contadores };
+      };
 
-      // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
-      // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
-      // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
-      if (rpcName === "obtener_agenda_rango" || rpcName === "obtener_dataset_studio") {
-        const tablasRpc =
-          rpcName === "obtener_agenda_rango"
-            ? ["clases", "reservas", "clases_profesores", "feedback_clase"]
-            : ["perfiles", "planes_entrenamiento", "alumno_actividades", "contrataciones", "cobros", "planes_membresia", "v_estado_alumno", "planes_compartidos"];
-        const forzada = tablasRpc.find((t) => fallosTabla[t]);
-        if (forzada) return send(fallosTabla[forzada], { code: "PGRST000", message: `Fallo forzado en ${forzada}` });
+      const calcularDatasetStudio = () => {
+        const tablasDataset = [
+          "perfiles",
+          "planes_entrenamiento",
+          "alumno_actividades",
+          "contrataciones",
+          "cobros",
+          "planes_membresia",
+          "v_estado_alumno",
+          "planes_compartidos",
+        ];
+        const forzada = tablasDataset.find((t) => fallosTabla[t]);
+        if (forzada) {
+          return { error: { status: fallosTabla[forzada], body: { code: "PGRST000", message: `Fallo forzado en ${forzada}` } } };
+        }
 
         const perfiles = getAllPerfiles(activeUser);
         const consultar = (t, params) => {
@@ -1007,34 +1017,9 @@ http
           if (!Array.isArray(rows)) return [];
           return applyPostgrestQuery(t, rows, new URLSearchParams(params), activeUser, null);
         };
-        const nombreDe = new Map(perfiles.map((p) => [p.id, p.nombre_completo ?? null]));
-
-        if (rpcName === "obtener_agenda_rango") {
-          const clases = consultar("clases", [
-            ["select", "*"],
-            ["inicio", `gte.${body?.p_desde}`],
-            ["inicio", `lt.${body?.p_hasta}`],
-            ["order", "inicio.asc"],
-          ]);
-          const idsClases = new Set(clases.map((c) => c.id));
-          const reservas = consultar("reservas", [["select", "*"], ["order", "created_at.asc"]])
-            .filter((r) => idsClases.has(r.clase_id) && r.estado !== "CANCELADO")
-            .map((r) => {
-              const nombre = nombreDe.get(r.alumno_id) ?? r.alumno_nombre ?? null;
-              return { ...r, perfiles: nombre ? { nombre_completo: nombre } : null };
-            });
-          const idsReservas = new Set(reservas.map((r) => r.id));
-          const profesores = (Array.isArray(fixtures.clases_profesores) ? fixtures.clases_profesores : [])
-            .filter((cp) => idsClases.has(cp.clase_id))
-            .map((cp) => ({ clase_id: cp.clase_id, profesor_id: cp.profesor_id, nombre_completo: nombreDe.get(cp.profesor_id) ?? cp.profesor_nombre ?? null }));
-          const feedbacks = (Array.isArray(fixtures.feedback_clase) ? fixtures.feedback_clase : [])
-            .filter((f) => idsReservas.has(f.reserva_id))
-            .map((f) => ({ reserva_id: f.reserva_id, sensacion: f.sensacion }));
-          return send(200, { clases, reservas, profesores, feedbacks });
-        }
-
         const uid = activeUser.id;
-        const rol = buildActivePerfilRow(activeUser).rol ?? null;
+        const perfilYo = buildActivePerfilRow(activeUser);
+        const rol = perfilYo.rol ?? null;
         const alumnos = consultar("perfiles", [
           ["select", "*"],
           ...(rol === "ALUMNO"
@@ -1061,24 +1046,111 @@ http
               .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
         // GOZS-1412: igual que tiene_acceso_financiero() + RLS: sin permiso no viajan montos.
         const accesoFinanciero =
-          rol === "ADMIN" || (rol === "ENTRENADOR" && buildActivePerfilRow(activeUser).acceso_financiero === true);
+          rol === "ADMIN" || (rol === "ENTRENADOR" && perfilYo.acceso_financiero === true);
         const conMontos = (filas) => (accesoFinanciero ? filas : []);
+        return {
+          perfilYo,
+          dataset: {
+            rol,
+            acceso_financiero: accesoFinanciero,
+            alumnos,
+            planes,
+            alumno_actividades: porAlumnos("alumno_actividades", "created_at.asc"),
+            contrataciones: conMontos(porAlumnos("contrataciones", "created_at.desc")),
+            planes_membresia: consultar("planes_membresia", [["select", "*"], ["order", "precio.asc"]]).map((pm) =>
+              accesoFinanciero ? pm : { ...pm, precio: null },
+            ),
+            cobros: conMontos(porAlumnos("cobros", "fecha_vencimiento.desc")),
+            estados_alumno: rol === "ALUMNO" || accesoFinanciero ? porAlumnos("v_estado_alumno", "alumno_id.asc") : [],
+            planes_compartidos:
+              rol === "ALUMNO" ? [] : consultar("planes_compartidos", [["select", "*"], ["order", "created_at.desc"]]),
+            entrenadores_staff: rol === "ALUMNO" ? [] : staff,
+          },
+        };
+      };
+
+      // ADR-007 T01 (GOZS-1538): arranque consolidado de /studio en 1 RPC (`bootstrap_studio`).
+      if (rpcName === "bootstrap_studio") {
+        const dsRes = calcularDatasetStudio();
+        if (dsRes.error) return send(dsRes.error.status, dsRes.error.body);
+        const { perfilYo, dataset } = dsRes;
+        const rolEfectivo = perfilYo.rol ?? dataset.rol ?? "ENTRENADOR";
+        let directorioP1 = null;
+        let contadores = null;
+        if (rolEfectivo !== "ALUMNO") {
+          const filtro = body?.p_filtro && typeof body.p_filtro === "object" ? body.p_filtro : { pestana: "activos" };
+          const dirRes = calcularDirectorioAlumnos(filtro, { cursorRaw: null, limiteRaw: body?.p_limite ?? 50 });
+          if (dirRes.error) return send(dirRes.error.status, dirRes.error.body);
+          directorioP1 = dirRes.pagina;
+          contadores = dirRes.contadores;
+        }
         return send(200, {
-          rol,
-          acceso_financiero: accesoFinanciero,
-          alumnos,
-          planes,
-          alumno_actividades: porAlumnos("alumno_actividades", "created_at.asc"),
-          contrataciones: conMontos(porAlumnos("contrataciones", "created_at.desc")),
-          planes_membresia: consultar("planes_membresia", [["select", "*"], ["order", "precio.asc"]]).map((pm) =>
-            accesoFinanciero ? pm : { ...pm, precio: null },
-          ),
-          cobros: conMontos(porAlumnos("cobros", "fecha_vencimiento.desc")),
-          estados_alumno: rol === "ALUMNO" || accesoFinanciero ? porAlumnos("v_estado_alumno", "alumno_id.asc") : [],
-          planes_compartidos:
-            rol === "ALUMNO" ? [] : consultar("planes_compartidos", [["select", "*"], ["order", "created_at.desc"]]),
-          entrenadores_staff: rol === "ALUMNO" ? [] : staff,
+          user_id: activeUser.id,
+          rol: rolEfectivo,
+          nombre_completo: perfilYo.nombre_completo ?? "",
+          acceso_financiero: dataset.acceso_financiero === true,
+          dataset,
+          directorio_p1: directorioP1,
+          contadores,
         });
+      }
+
+      // GOZS-1445 (T-21a): el directorio de Alumnos pide páginas (`vista_alumnos`) y contadores
+      // (`contar_alumnos`) a la base. Mismo alcance que el dataset y los mismos predicados que
+      // 20261218160000_vista_alumnos_keyset.sql: búsqueda, pestaña, cuota, actividad y sin entrenar.
+      if (rpcName === "vista_alumnos" || rpcName === "contar_alumnos") {
+        const dirRes = calcularDirectorioAlumnos(body?.p_filtro, {
+          cursorRaw: rpcName === "vista_alumnos" ? body?.p_cursor : null,
+          limiteRaw: body?.p_limite ?? 50,
+        });
+        if (dirRes.error) return send(dirRes.error.status, dirRes.error.body);
+        return send(200, rpcName === "contar_alumnos" ? dirRes.contadores : dirRes.pagina);
+      }
+
+      // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
+      // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
+      // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
+      if (rpcName === "obtener_dataset_studio") {
+        const dsRes = calcularDatasetStudio();
+        if (dsRes.error) return send(dsRes.error.status, dsRes.error.body);
+        return send(200, dsRes.dataset);
+      }
+
+      if (rpcName === "obtener_agenda_rango") {
+        const tablasRpc = ["clases", "reservas", "clases_profesores", "feedback_clase"];
+        const forzada = tablasRpc.find((t) => fallosTabla[t]);
+        if (forzada) return send(fallosTabla[forzada], { code: "PGRST000", message: `Fallo forzado en ${forzada}` });
+
+        const perfiles = getAllPerfiles(activeUser);
+        const consultar = (t, params) => {
+          let rows = t === "perfiles" ? perfiles : Array.isArray(fixtures[t]) ? fixtures[t] : null;
+          if (rows === null && t === "v_estado_alumno") rows = deriveEstadoAlumno();
+          if (!Array.isArray(rows)) return [];
+          return applyPostgrestQuery(t, rows, new URLSearchParams(params), activeUser, null);
+        };
+        const nombreDe = new Map(perfiles.map((p) => [p.id, p.nombre_completo ?? null]));
+
+        const clases = consultar("clases", [
+          ["select", "*"],
+          ["inicio", `gte.${body?.p_desde}`],
+          ["inicio", `lt.${body?.p_hasta}`],
+          ["order", "inicio.asc"],
+        ]);
+        const idsClases = new Set(clases.map((c) => c.id));
+        const reservas = consultar("reservas", [["select", "*"], ["order", "created_at.asc"]])
+          .filter((r) => idsClases.has(r.clase_id) && r.estado !== "CANCELADO")
+          .map((r) => {
+            const nombre = nombreDe.get(r.alumno_id) ?? r.alumno_nombre ?? null;
+            return { ...r, perfiles: nombre ? { nombre_completo: nombre } : null };
+          });
+        const idsReservas = new Set(reservas.map((r) => r.id));
+        const profesores = (Array.isArray(fixtures.clases_profesores) ? fixtures.clases_profesores : [])
+          .filter((cp) => idsClases.has(cp.clase_id))
+          .map((cp) => ({ clase_id: cp.clase_id, profesor_id: cp.profesor_id, nombre_completo: nombreDe.get(cp.profesor_id) ?? cp.profesor_nombre ?? null }));
+        const feedbacks = (Array.isArray(fixtures.feedback_clase) ? fixtures.feedback_clase : [])
+          .filter((f) => idsReservas.has(f.reserva_id))
+          .map((f) => ({ reserva_id: f.reserva_id, sensacion: f.sensacion }));
+        return send(200, { clases, reservas, profesores, feedbacks });
       }
 
       // GOZS-1446 (T-21b): página de pagos del período con keyset (created_at, id) DESC, como
