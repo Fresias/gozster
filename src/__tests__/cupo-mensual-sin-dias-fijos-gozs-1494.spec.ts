@@ -1,6 +1,17 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import { type PGlite, type Transaction } from "@electric-sql/pglite";
-import { crearDbMigrada } from "./helpers/pglite-migrada";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import {
+  aplicarMigracion,
+  crearDbMigrada,
+  listarMigraciones,
+  MIGRATIONS_DIR,
+  STUBS,
+} from "./helpers/pglite-migrada";
+
+const MIGRACION_CUPO = "20261223120000_cupo_mensual_sin_dias_fijos.sql";
 
 /**
  * GOZS-1494: Funcional/Boxeo sin días fijos → cupo mensual (2x = 8, 4x = 16) por ciclo de cobro,
@@ -216,4 +227,92 @@ describe("GOZS-1494: cupo mensual por asistencias (sin días fijos)", () => {
       ]),
     ).rejects.toThrow(/chk_alumno_actividades_frecuencia/);
   });
+});
+
+describe("GOZS-1548: migración 20261223120000 con filas RUTINAS preexistentes", () => {
+  it(
+    "TRAMPA: GIVEN filas previas de RUTINAS (veces_por_semana=3 y pase_libre=true) WHEN corre 20261223120000 THEN normaliza sin error 23514 y deja activo chk_alumno_actividades_frecuencia",
+    async () => {
+      const RUTINA_VECES = "00000000-0000-0000-0000-0000001548a1";
+      const RUTINA_PASE_LIBRE = "00000000-0000-0000-0000-0000001548a2";
+      const dbPre = await PGlite.create({ extensions: { pgcrypto } });
+
+      try {
+        await dbPre.exec(STUBS);
+        for (const archivo of listarMigraciones().filter((f) => f < MIGRACION_CUPO)) {
+          await aplicarMigracion(dbPre, fs.readFileSync(path.join(MIGRATIONS_DIR, archivo), "utf-8"));
+        }
+
+        await dbPre.exec(`
+          INSERT INTO auth.users (id, email) VALUES
+            ('${COACH}', 'c1548@t'),
+            ('${RUTINA_VECES}', 'r1-1548@t'),
+            ('${RUTINA_PASE_LIBRE}', 'r2-1548@t');
+          INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia) VALUES
+            ('${COACH}', 'c1548@t', 'Coach 1548', 'ENTRENADOR', NULL, 'ACTIVA'),
+            ('${RUTINA_VECES}', 'r1-1548@t', 'Rutinas Veces', 'ALUMNO', '${COACH}', 'ACTIVA'),
+            ('${RUTINA_PASE_LIBRE}', 'r2-1548@t', 'Rutinas Pase Libre', 'ALUMNO', '${COACH}', 'ACTIVA')
+          ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id,
+            estado_membresia = EXCLUDED.estado_membresia;
+          INSERT INTO public.alumno_actividades (alumno_id, actividad, veces_por_semana, pase_libre) VALUES
+            ('${RUTINA_VECES}', 'RUTINAS', 3, false),
+            ('${RUTINA_PASE_LIBRE}', 'RUTINAS', NULL, true);
+        `);
+
+        const sqlCupo = fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_CUPO), "utf-8");
+        await aplicarMigracion(dbPre, sqlCupo);
+
+        const normalizadas = await dbPre.query<{
+          alumno_id: string;
+          actividad: string;
+          veces_por_semana: number | null;
+          pase_libre: boolean;
+          sin_dias_fijos: boolean;
+        }>(
+          `SELECT alumno_id::text, actividad, veces_por_semana, pase_libre, sin_dias_fijos
+             FROM public.alumno_actividades
+            WHERE alumno_id IN ($1::uuid, $2::uuid)
+            ORDER BY alumno_id`,
+          [RUTINA_VECES, RUTINA_PASE_LIBRE],
+        );
+
+        expect(normalizadas.rows).toEqual([
+          {
+            alumno_id: RUTINA_VECES,
+            actividad: "RUTINAS",
+            veces_por_semana: null,
+            pase_libre: false,
+            sin_dias_fijos: false,
+          },
+          {
+            alumno_id: RUTINA_PASE_LIBRE,
+            actividad: "RUTINAS",
+            veces_por_semana: null,
+            pase_libre: false,
+            sin_dias_fijos: false,
+          },
+        ]);
+
+        // Verificar que chk_alumno_actividades_frecuencia quedó activo y rechaza combinaciones inválidas.
+        await expect(
+          dbPre.query(
+            `INSERT INTO public.alumno_actividades (alumno_id, actividad, veces_por_semana, pase_libre)
+             VALUES ($1::uuid, 'FUNCIONAL', NULL, false)`,
+            [RUTINA_VECES],
+          ),
+        ).rejects.toThrow(/chk_alumno_actividades_frecuencia/);
+
+        await expect(
+          dbPre.query(
+            `INSERT INTO public.alumno_actividades (alumno_id, actividad, veces_por_semana, pase_libre)
+             VALUES ($1::uuid, 'BOXEO', 3, true)`,
+            [RUTINA_PASE_LIBRE],
+          ),
+        ).rejects.toThrow(/chk_alumno_actividades_frecuencia/);
+      } finally {
+        await dbPre.close();
+      }
+    },
+    180_000,
+  );
 });
