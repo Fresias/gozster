@@ -850,8 +850,7 @@ http
         return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
       }
 
-      // Helpers compartidos entre `vista_alumnos`, `contar_alumnos`, `obtener_dataset_studio`
-      // y `bootstrap_studio` (ADR-007 T01, GOZS-1538) manteniendo compatibilidad hacia atrás.
+      // Helpers compartidos entre `vista_alumnos`, `contar_alumnos` y `sync_studio` (ADR-007).
       const calcularDirectorioAlumnos = (filtroRaw, { cursorRaw = null, limiteRaw = 50 } = {}) => {
         if (fallosTabla.perfiles) {
           return { error: { status: fallosTabla.perfiles, body: { code: "PGRST000", message: "Fallo forzado en perfiles" } } };
@@ -994,82 +993,15 @@ http
         return { pagina: { filas, siguiente }, contadores };
       };
 
-      const calcularDatasetStudio = () => {
-        const tablasDataset = [
-          "perfiles",
-          "planes_entrenamiento",
-          "alumno_actividades",
-          "contrataciones",
-          "cobros",
-          "planes_membresia",
-          "v_estado_alumno",
-          "planes_compartidos",
-        ];
-        const forzada = tablasDataset.find((t) => fallosTabla[t]);
-        if (forzada) {
-          return { error: { status: fallosTabla[forzada], body: { code: "PGRST000", message: `Fallo forzado en ${forzada}` } } };
-        }
+      // ADR-007 T05b (GOZS-1543): funciones monolíticas retiradas de la base (PostgREST devuelve 404 PGRST202).
+      if (rpcName === "obtener_dataset_studio" || rpcName === "bootstrap_studio") {
+        return send(404, {
+          code: "PGRST202",
+          message: `Could not find the function public.${rpcName} in the schema cache`,
+        });
+      }
 
-        const perfiles = getAllPerfiles(activeUser);
-        const consultar = (t, params) => {
-          let rows = t === "perfiles" ? perfiles : Array.isArray(fixtures[t]) ? fixtures[t] : null;
-          if (rows === null && t === "v_estado_alumno") rows = deriveEstadoAlumno();
-          if (!Array.isArray(rows)) return [];
-          return applyPostgrestQuery(t, rows, new URLSearchParams(params), activeUser, null);
-        };
-        const uid = activeUser.id;
-        const perfilYo = buildActivePerfilRow(activeUser);
-        const rol = perfilYo.rol ?? null;
-        const alumnos = consultar("perfiles", [
-          ["select", "*"],
-          ...(rol === "ALUMNO"
-            ? [["id", `eq.${uid}`]]
-            : rol === "ENTRENADOR"
-              ? [["or", `(profesor_asignado_id.eq.${uid},profesor_apoyo_id.eq.${uid})`]]
-              : [["or", "(rol.eq.ALUMNO,tambien_entrena.eq.true)"]]),
-          ["order", "nombre_completo.asc"],
-        ]).filter((p) => rol === "ALUMNO" || esAlumnoRow(p));
-        const ids = alumnos.map((a) => a.id);
-        const porAlumnos = (t, orden) =>
-          ids.length === 0 ? [] : consultar(t, [["select", "*"], ["alumno_id", `in.(${ids.join(",")})`], ["order", orden]]);
-        const planes = consultar("planes_entrenamiento", [
-          ["select", "*"],
-          rol === "ALUMNO"
-            ? ["alumno_id", `eq.${uid}`]
-            : ["or", `(${["alumno_id.is.null", `profesor_id.eq.${uid}`, ...(ids.length ? [`alumno_id.in.(${ids.join(",")})`] : [])].join(",")})`],
-          ["order", "created_at.desc"],
-        ]);
-        const staff = Array.isArray(fixtures.entrenadores_staff)
-          ? fixtures.entrenadores_staff
-          : perfiles
-              .filter((p) => p.rol === "ADMIN" || p.rol === "ENTRENADOR")
-              .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
-        // GOZS-1412: igual que tiene_acceso_financiero() + RLS: sin permiso no viajan montos.
-        const accesoFinanciero =
-          rol === "ADMIN" || (rol === "ENTRENADOR" && perfilYo.acceso_financiero === true);
-        const conMontos = (filas) => (accesoFinanciero ? filas : []);
-        return {
-          perfilYo,
-          dataset: {
-            rol,
-            acceso_financiero: accesoFinanciero,
-            alumnos,
-            planes,
-            alumno_actividades: porAlumnos("alumno_actividades", "created_at.asc"),
-            contrataciones: conMontos(porAlumnos("contrataciones", "created_at.desc")),
-            planes_membresia: consultar("planes_membresia", [["select", "*"], ["order", "precio.asc"]]).map((pm) =>
-              accesoFinanciero ? pm : { ...pm, precio: null },
-            ),
-            cobros: conMontos(porAlumnos("cobros", "fecha_vencimiento.desc")),
-            estados_alumno: rol === "ALUMNO" || accesoFinanciero ? porAlumnos("v_estado_alumno", "alumno_id.asc") : [],
-            planes_compartidos:
-              rol === "ALUMNO" ? [] : consultar("planes_compartidos", [["select", "*"], ["order", "created_at.desc"]]),
-            entrenadores_staff: rol === "ALUMNO" ? [] : staff,
-          },
-        };
-      };
-
-      // ADR-007 T05a (GOZS-1542): protocolo delta incremental `sync_studio(p_versiones DEFAULT NULL)`.
+      // ADR-007 T05a/T05b (GOZS-1542 / GOZS-1543): protocolo delta incremental `sync_studio(p_versiones DEFAULT NULL)`.
       // Devuelve solo los bloques cuya versión difiere; sin cambios responde `sin_cambios: true, bloques: {}`.
       if (rpcName === "sync_studio") {
         for (const tabla of ["perfiles", "planes_membresia", "ejercicios"]) {
@@ -1177,32 +1109,6 @@ http
         });
       }
 
-      // ADR-007 T01 (GOZS-1538): arranque consolidado de /studio en 1 RPC (`bootstrap_studio`).
-      if (rpcName === "bootstrap_studio") {
-        const dsRes = calcularDatasetStudio();
-        if (dsRes.error) return send(dsRes.error.status, dsRes.error.body);
-        const { perfilYo, dataset } = dsRes;
-        const rolEfectivo = perfilYo.rol ?? dataset.rol ?? "ENTRENADOR";
-        let directorioP1 = null;
-        let contadores = null;
-        if (rolEfectivo !== "ALUMNO") {
-          const filtro = body?.p_filtro && typeof body.p_filtro === "object" ? body.p_filtro : { pestana: "activos" };
-          const dirRes = calcularDirectorioAlumnos(filtro, { cursorRaw: null, limiteRaw: body?.p_limite ?? 50 });
-          if (dirRes.error) return send(dirRes.error.status, dirRes.error.body);
-          directorioP1 = dirRes.pagina;
-          contadores = dirRes.contadores;
-        }
-        return send(200, {
-          user_id: activeUser.id,
-          rol: rolEfectivo,
-          nombre_completo: perfilYo.nombre_completo ?? "",
-          acceso_financiero: dataset.acceso_financiero === true,
-          dataset,
-          directorio_p1: directorioP1,
-          contadores,
-        });
-      }
-
       // GOZS-1445 (T-21a): el directorio de Alumnos pide páginas (`vista_alumnos`) y contadores
       // (`contar_alumnos`) a la base. Mismo alcance que el dataset y los mismos predicados que
       // 20261218160000_vista_alumnos_keyset.sql: búsqueda, pestaña, cuota, actividad y sin entrenar.
@@ -1213,15 +1119,6 @@ http
         });
         if (dirRes.error) return send(dirRes.error.status, dirRes.error.body);
         return send(200, rpcName === "contar_alumnos" ? dirRes.contadores : dirRes.pagina);
-      }
-
-      // GOZS-1407: la Agenda y el dataset del layout de Studio llegan en 1 RPC cada uno. Se arman con
-      // las mismas lecturas (y filtros) que la app hacía tabla por tabla; un fallo forzado en
-      // cualquiera de esas tablas hace fallar la RPC entera, como en Postgres.
-      if (rpcName === "obtener_dataset_studio") {
-        const dsRes = calcularDatasetStudio();
-        if (dsRes.error) return send(dsRes.error.status, dsRes.error.body);
-        return send(200, dsRes.dataset);
       }
 
       if (rpcName === "obtener_agenda_rango") {

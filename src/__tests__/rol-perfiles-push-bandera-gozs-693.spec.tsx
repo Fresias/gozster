@@ -48,16 +48,23 @@ function clienteCon(perfil: { rol: string; nombre_completo: string } | null) {
     },
     from: vi.fn().mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
     rpc: vi.fn().mockImplementation(async (nombre: string) => {
-      if (nombre === "bootstrap_studio") {
+      if (nombre === "sync_studio") {
         return {
           data: {
-            user_id: "coach-1",
-            rol: perfil?.rol ?? "ENTRENADOR",
-            nombre_completo: perfil?.nombre_completo ?? "",
-            acceso_financiero: false,
-            dataset: { rol: perfil?.rol ?? null, alumnos: [] },
-            directorio_p1: { filas: [], siguiente: null },
-            contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+            sin_cambios: false,
+            versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+            bloques: {
+              perfil: {
+                user_id: "coach-1",
+                rol: perfil?.rol ?? "ENTRENADOR",
+                nombre_completo: perfil?.nombre_completo ?? "",
+                acceso_financiero: false,
+              },
+              staff: [],
+              planes_membresia: [],
+              directorio_p1: { filas: [], siguiente: null },
+              contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+            },
           },
           error: null,
         };

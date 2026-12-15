@@ -146,15 +146,16 @@ export function useDatasetVivo(inicial: LiveSupabaseDataset): [LiveSupabaseDatas
   const dias = useCoachStudioStore((s) => s.dias);
   const ejerciciosEnRutina = useCoachStudioStore((s) => s.ejerciciosEnRutina);
   const ejercicios = useCoachStudioStore((s) => s.ejercicios);
+  const planesError = useCoachStudioStore((s) => s.planesError);
   const isLive = useCoachStudioStore((s) => s.isLiveDatabase);
   const compartido = isLive && resto !== null && datasetYaHidratado(inicial);
 
   const vivo = React.useMemo<LiveSupabaseDataset>(
     () =>
       compartido && resto
-        ? { ...resto, alumnos, planes, dias, ejerciciosEnRutina, ejercicios }
+        ? { ...resto, alumnos, planes, dias, ejerciciosEnRutina, ejercicios, planesError }
         : local,
-    [compartido, resto, alumnos, planes, dias, ejerciciosEnRutina, ejercicios, local],
+    [compartido, resto, alumnos, planes, dias, ejerciciosEnRutina, ejercicios, planesError, local],
   );
 
   const vivoRef = React.useRef(vivo);
@@ -174,6 +175,7 @@ export function useDatasetVivo(inicial: LiveSupabaseDataset): [LiveSupabaseDatas
         dias: siguiente.dias,
         ejerciciosEnRutina: siguiente.ejerciciosEnRutina,
         ejercicios: siguiente.ejercicios,
+        planesError: siguiente.planesError ?? null,
       });
       useRestoDatasetStudio.setState({ resto: siguiente });
     },

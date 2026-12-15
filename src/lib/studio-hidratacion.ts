@@ -39,6 +39,9 @@ export const volcandoDatasetStudio = (): boolean => volcando;
  * errores): la Biblioteca lo lee y lo cambia acá, así sobrevive al cambio de sección.
  */
 export const useRestoDatasetStudio = create<{ resto: LiveSupabaseDataset | null }>(() => ({ resto: null }));
+if (typeof globalThis !== "undefined") {
+  (globalThis as Record<string, unknown>).__restoDatasetStudioStore = useRestoDatasetStudio;
+}
 
 /** true si este dataset ya está en los stores y el store de Studio sigue vivo (no se reinició). */
 export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefined): boolean {
@@ -165,9 +168,16 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     currentUserId: dataset.currentUserId ?? null,
     currentUserRol: dataset.currentUserRol ?? null,
     arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
+    planesPendientes: Boolean(dataset.planesPendientes),
+    hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
+    cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,
+    directorioCargaFallida: false,
+    directorioConsultado: false,
+    syncVersiones: dataset.syncVersiones ?? null,
+    contadoresDirectorio: dataset.contadoresDirectorio ?? null,
     datasetError: dataset.datasetError ?? null,
     planesError: dataset.planesError ?? null,
   });
   useRestoDatasetStudio.setState({ resto: dataset });
-  useCobrosStore.getState().hydrateFromLiveDataset(dataset);
+  useCobrosStore.getState().hidratarDesdeSyncStudio(dataset);
 }

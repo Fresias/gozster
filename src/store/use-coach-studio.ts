@@ -26,13 +26,18 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useChatStore } from "@/store/use-chat-store";
 import {
+  fetchAlumnosDirectorioLazy,
   fetchArbolRutinas,
   fetchEstadosAlumno,
+  fetchFichaAlumnoComercialLazy,
   fetchHistorialCargasAlumno,
-  fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
+  fetchPlanesYCompartidosLazy,
+  syncStudioDesdeSupabase,
   type EstadoAlumno,
+  type SyncStudioVersiones,
 } from "@/services/alumnos-service";
+import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { fusionarRutinaGuardada } from "@/lib/rutinas-biblioteca";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
@@ -84,18 +89,6 @@ export interface CambiosPerfilAlumno {
 export type ResultadoMutacionAlumno =
   | { ok: true }
   | { ok: false; error: "offline" | "permiso" | "red"; detalle?: string };
-
-/**
- * GOZS-1438: opciones de las recargas después de escribir. Sin árbol de rutinas, el dataset sale en
- * 1 viaje (`obtener_dataset_studio`); con el usuario del store no hace falta preguntarle a Auth.
- */
-function opcionesRecarga(currentUserId: string | null) {
-  return {
-    incluirCatalogo: false,
-    incluirArbolRutinas: false,
-    ...(currentUserId ? { userId: currentUserId } : {}),
-  } as const;
-}
 
 /** Árbol ya cargado de los planes que siguen vigentes, mientras se pide el nuevo aparte. */
 function arbolDePlanesVigentes(
@@ -188,13 +181,33 @@ interface CoachStudioState {
   currentUserRol: string | null;
   /** true cuando el dataset SSR llegó sin días/ejercicios y todavía no se pidieron bajo demanda. */
   arbolRutinasPendiente: boolean;
+  /** ADR-007 T05b: true cuando `sync_studio` omitió `planes_entrenamiento` hasta entrar a Rutinas o ficha. */
+  planesPendientes: boolean;
+  /** true si `directorio_p1` quedó paginado (`siguiente !== null`) y faltan páginas para selectores. */
+  hayMasAlumnosDirectorio: boolean;
+  cursorDirectorioSiguiente: CursorVistaAlumnos | null;
+  /** true si el último intento lazy de directorio se cortó o falló; corta bucles automáticos hasta reintento explícito o nuevo sync. */
+  directorioCargaFallida: boolean;
+  /** true cuando ya se consultó el directorio al menos una vez desde la última hidratación. */
+  directorioConsultado: boolean;
+  /** Últimas versiones del protocolo delta `sync_studio`. */
+  syncVersiones: SyncStudioVersiones | null;
+  /** Contadores de directorio devueltos por `sync_studio`. */
+  contadoresDirectorio: ConteoDirectorio | null;
   /** Fallo al cargar alumnos (perfiles) o de conexión en la última carga en vivo; null si cargó bien. */
   datasetError: string | null;
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
   planesError: string | null;
-  loadLiveSupabaseData: () => Promise<void>;
+  /** ADR-007 T05b: sincroniza el núcleo chico de Studio vía `public.sync_studio(p_versiones)`. */
+  sincronizarStudio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
+  asegurarPlanesRutinas: () => Promise<void>;
+  /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
+  asegurarAlumnosDirectorio: (opciones?: { forzar?: boolean }) => Promise<void>;
+  /** ADR-007 T05b: carga comercial y de actividades acotada a 1 alumno al abrir su ficha. */
+  cargarFichaAlumnoLazy: (alumnoId: string) => Promise<void>;
   /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
   cargarArbolRutinas: () => Promise<void>;
   /** GOZS-1403: pide el árbol días/ejercicios solo si sigue pendiente (lazy al entrar/señalar Rutinas o abrir ficha). */
@@ -393,6 +406,9 @@ export function calcularMetricasRetencion({
 }
 
 let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
+let planesRutinasEnCurso: Promise<void> | null = null;
+let alumnosDirectorioEnCurso: Promise<void> | null = null;
+const fichasLazyEnCurso = new Map<string, Promise<void>>();
 
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
@@ -424,47 +440,195 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     currentUserId: null,
     currentUserRol: null,
     arbolRutinasPendiente: false,
+    planesPendientes: false,
+    hayMasAlumnosDirectorio: false,
+    cursorDirectorioSiguiente: null,
+    directorioCargaFallida: false,
+    directorioConsultado: false,
+    syncVersiones: null,
+    contadoresDirectorio: null,
     datasetError: null,
     planesError: null,
 
-    loadLiveSupabaseData: async () => {
+    sincronizarStudio: async (opciones) => {
       set({ isLoading: true });
-      // GOZS-1438: 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
-      const teniaArbol = !get().arbolRutinasPendiente;
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
-      if (dataset) {
-        const ejerciciosPrevios = get().ejercicios;
-        const arbol = dataset.arbolRutinasPendiente
-          ? arbolDePlanesVigentes(get(), dataset.planes)
-          : { dias: dataset.dias, ejerciciosEnRutina: dataset.ejerciciosEnRutina };
+      const prev = get();
+      const res = await syncStudioDesdeSupabase(supabase, {
+        versiones: opciones?.forzar ? null : prev.syncVersiones,
+        currentUserId: prev.currentUserId,
+        currentUserRol: prev.currentUserRol,
+      });
+
+      if (!res.ok) {
         set({
-          alumnos: dataset.alumnos,
-          planes: dataset.planes,
-          dias: arbol.dias,
-          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
-          ejercicios:
-            dataset.catalogoPendiente || (dataset.ejercicios.length === 0 && ejerciciosPrevios.length > 0)
-              ? ejerciciosPrevios
-              : dataset.ejercicios,
-          contrataciones: dataset.contrataciones ?? [],
-          estadosAlumno: dataset.estadosAlumno,
-          alumnoActividades: dataset.alumnoActividades ?? [],
-          historialCargas: {},
-          sustituciones: [],
-          isLiveDatabase: true,
-          currentUserId: dataset.currentUserId ?? get().currentUserId,
-          currentUserRol: dataset.currentUserRol ?? get().currentUserRol,
-          arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
           isLoading: false,
-          datasetError: dataset.datasetError ?? null,
-          planesError: dataset.planesError ?? null,
+          isLiveDatabase: true,
+          datasetError: res.dataset.datasetError ?? "No se pudieron cargar los alumnos.",
         });
-        useCobrosStore.getState().hydrateFromLiveDataset(dataset);
-        // Si el árbol estaba a la vista, se vuelve a pedir (mientras tanto queda el de los planes vigentes).
-        if (teniaArbol) void get().asegurarArbolRutinas().catch(() => {});
-      } else {
-        set({ isLoading: false });
+        return;
       }
+
+      if (res.sinCambios) {
+        set({
+          isLoading: false,
+          isLiveDatabase: true,
+          datasetError: null,
+          syncVersiones: res.versiones ?? prev.syncVersiones,
+        });
+        return;
+      }
+
+      const bloques = res.bloques;
+      const nuevosAlumnos = bloques.directorio_p1 ? (bloques.directorio_p1.filas as Perfil[]) : prev.alumnos;
+      set({
+        alumnos: nuevosAlumnos,
+        isLiveDatabase: true,
+        currentUserId: res.userId ?? prev.currentUserId,
+        currentUserRol: res.userRole ?? prev.currentUserRol,
+        hayMasAlumnosDirectorio: bloques.directorio_p1
+          ? Boolean(bloques.directorio_p1.siguiente)
+          : prev.hayMasAlumnosDirectorio,
+        cursorDirectorioSiguiente: bloques.directorio_p1
+          ? (bloques.directorio_p1.siguiente ?? null)
+          : prev.cursorDirectorioSiguiente,
+        directorioCargaFallida: bloques.directorio_p1 ? false : prev.directorioCargaFallida,
+        directorioConsultado: bloques.directorio_p1 ? false : prev.directorioConsultado,
+        syncVersiones: res.versiones ?? prev.syncVersiones,
+        contadoresDirectorio: res.contadores ?? prev.contadoresDirectorio,
+        isLoading: false,
+        datasetError: null,
+      });
+
+      if (bloques.planes_membresia) {
+        useCobrosStore.getState().hidratarDesdeSyncStudio({
+          alumnos: nuevosAlumnos,
+          planesMembresia: bloques.planes_membresia,
+        });
+      }
+    },
+
+    asegurarPlanesRutinas: async () => {
+      const state = get();
+      if (!state.planesPendientes && state.planes.length > 0) return;
+      if (!state.isLiveDatabase && !state.planesPendientes) return;
+      if (planesRutinasEnCurso) return planesRutinasEnCurso;
+
+      const promesa = (async () => {
+        const actual = get();
+        const res = await fetchPlanesYCompartidosLazy({
+          userId: actual.currentUserId,
+          userRol: actual.currentUserRol,
+          alumnoIds: actual.alumnos.map((a) => a.id),
+        });
+        if (res.planesError) {
+          set({ planesError: res.planesError, planesPendientes: false, arbolRutinasPendiente: false });
+          return;
+        }
+        set({
+          planes: res.planes,
+          planesPendientes: false,
+          planesError: null,
+        });
+        const restoStore = (globalThis as {
+          __restoDatasetStudioStore?: {
+            setState: (fn: (s: { resto: Record<string, unknown> | null }) => { resto: Record<string, unknown> | null }) => void;
+          };
+        }).__restoDatasetStudioStore;
+        if (restoStore) {
+          restoStore.setState((s) =>
+            s.resto ? { resto: { ...s.resto, planesCompartidos: res.planesCompartidos } } : s,
+          );
+        }
+      })().finally(() => {
+        planesRutinasEnCurso = null;
+      });
+      planesRutinasEnCurso = promesa;
+      return promesa;
+    },
+
+    asegurarAlumnosDirectorio: async (opciones) => {
+      const state = get();
+      if (!state.isLiveDatabase) return;
+      if (!opciones?.forzar && state.directorioCargaFallida) return;
+      if (state.alumnos.length > 0 && !state.hayMasAlumnosDirectorio) return;
+      if (!opciones?.forzar && state.alumnos.length === 0 && !state.hayMasAlumnosDirectorio && state.directorioConsultado) {
+        return;
+      }
+      if (alumnosDirectorioEnCurso) return alumnosDirectorioEnCurso;
+
+      const promesa = (async () => {
+        const actual = get();
+        const cursorInicial = actual.alumnos.length > 0 ? actual.cursorDirectorioSiguiente : null;
+        const res = await fetchAlumnosDirectorioLazy(supabase, { cursorInicial });
+        if (res.alumnos.length === 0) {
+          set({
+            hayMasAlumnosDirectorio: res.completo ? false : actual.hayMasAlumnosDirectorio,
+            cursorDirectorioSiguiente: res.completo ? null : (res.siguienteCursor ?? actual.cursorDirectorioSiguiente),
+            directorioCargaFallida: !res.completo,
+            directorioConsultado: true,
+          });
+          return;
+        }
+        set((prev) => {
+          const porId = new Map<string, Perfil>();
+          for (const a of prev.alumnos) porId.set(a.id, a);
+          for (const a of res.alumnos) porId.set(a.id, a);
+          const combinados = [...porId.values()].sort((a, b) =>
+            (a.nombre_completo ?? "").localeCompare(b.nombre_completo ?? ""),
+          );
+          return {
+            alumnos: combinados,
+            hayMasAlumnosDirectorio: !res.completo,
+            cursorDirectorioSiguiente: res.completo ? null : res.siguienteCursor,
+            directorioCargaFallida: !res.completo,
+            directorioConsultado: true,
+          };
+        });
+      })().finally(() => {
+        alumnosDirectorioEnCurso = null;
+      });
+      alumnosDirectorioEnCurso = promesa;
+      return promesa;
+    },
+
+    cargarFichaAlumnoLazy: async (alumnoId) => {
+      if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
+      const existente = fichasLazyEnCurso.get(alumnoId);
+      if (existente) return existente;
+
+      const promesa = (async () => {
+        const res = await fetchFichaAlumnoComercialLazy(alumnoId, supabase);
+        if (!res) return;
+
+        set((prev) => {
+          const otrasContrataciones = prev.contrataciones.filter((c) => c.alumno_id !== alumnoId);
+          const otrasActividades = prev.alumnoActividades.filter((a) => a.alumno_id !== alumnoId);
+          const estadosActualizados =
+            res.estadosAlumno !== undefined
+              ? [
+                  ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== alumnoId),
+                  ...res.estadosAlumno,
+                ]
+              : prev.estadosAlumno;
+          return {
+            contrataciones: [...otrasContrataciones, ...res.contrataciones],
+            alumnoActividades: [...otrasActividades, ...res.alumnoActividades],
+            estadosAlumno: estadosActualizados,
+          };
+        });
+
+        const alumno = get().alumnos.find((a) => a.id === alumnoId);
+        useCobrosStore.getState().fusionarCobrosAlumno({
+          alumnoId,
+          cobros: res.cobros,
+          contrataciones: res.contrataciones,
+          perfiles: alumno ? [alumno] : [],
+        });
+      })().finally(() => {
+        fichasLazyEnCurso.delete(alumnoId);
+      });
+      fichasLazyEnCurso.set(alumnoId, promesa);
+      return promesa;
     },
 
     loadHistorialCargasAlumno: async (alumnoId) => {
@@ -498,7 +662,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     },
 
     asegurarArbolRutinas: async () => {
-      if (!get().arbolRutinasPendiente) return;
+      const state = get();
+      if (
+        state.planesPendientes ||
+        (state.isLiveDatabase && state.planes.length === 0 && state.arbolRutinasPendiente && !state.planesError)
+      ) {
+        await get().asegurarPlanesRutinas();
+      }
+      if (!get().arbolRutinasPendiente || get().planesError) return;
       await get().cargarArbolRutinas();
     },
 
@@ -987,11 +1158,25 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         },
       }));
 
-      // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase (sin el catálogo, que no se usa).
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
-      if (dataset) useCobrosStore.getState().hydrateFromLiveDataset(dataset);
-      // Si la vista no se pudo leer se conserva el estado previo (GOZS-694).
-      if (dataset?.estadosAlumno) set({ estadosAlumno: dataset.estadosAlumno });
+      // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado (sin volcado masivo).
+      const ficha = await fetchFichaAlumnoComercialLazy(contratacion.alumno_id, supabase);
+      if (ficha) {
+        const alumno = get().alumnos.find((a) => a.id === contratacion.alumno_id);
+        useCobrosStore.getState().fusionarCobrosAlumno({
+          alumnoId: contratacion.alumno_id,
+          cobros: ficha.cobros,
+          contrataciones: ficha.contrataciones,
+          perfiles: alumno ? [alumno] : [],
+        });
+        if (ficha.estadosAlumno) {
+          set((prev) => ({
+            estadosAlumno: [
+              ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== contratacion.alumno_id),
+              ...ficha.estadosAlumno!,
+            ],
+          }));
+        }
+      }
 
       return actualizada;
     },
@@ -1471,13 +1656,17 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       plantillaId: string = PLANTILLA_ADAPTACION_ID,
     ) => {
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
-      // GOZS-1438: planes en 1 viaje y, en paralelo, solo el árbol del clon; el catálogo no cambia.
-      const [dataset, arbolClon] = await Promise.all([
-        fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId)),
-        fetchArbolRutinas([nuevoPlanId]),
-      ]);
-      const nuevoPlan = dataset?.planes.find((p) => p.id === nuevoPlanId) ?? null;
-      const plantilla = dataset?.planes.find((p) => p.id === plantillaId);
+      // ADR-007 T05b: solo planes_entrenamiento + árbol del clon (sin cobros, contrataciones ni catálogo).
+      const recarga = await fetchPlanesYArbolAfectado({
+        userId: get().currentUserId,
+        userRol: get().currentUserRol,
+        alumnoIds: get().alumnos.map((a) => a.id),
+        planIdsAfectados: [nuevoPlanId],
+      });
+      const planesFrescos = recarga && !recarga.planesError ? recarga.planes : null;
+      const arbolClon = recarga?.arbolAfectado;
+      const nuevoPlan = planesFrescos?.find((p) => p.id === nuevoPlanId) ?? null;
+      const plantilla = planesFrescos?.find((p) => p.id === plantillaId);
       if (nuevoPlan && (!nuevoPlan.tags || nuevoPlan.tags.length === 0) && plantilla?.tags && plantilla.tags.length > 0) {
         nuevoPlan.tags = [...plantilla.tags];
       }
@@ -1485,7 +1674,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const nombreAlumno = alumno?.nombre_completo ?? "alumno";
 
       // La RPC ya asignó: si la recarga no trae el clon (dataset de respaldo) no se pisa el estado.
-      if (!nuevoPlan) {
+      if (!nuevoPlan || !planesFrescos) {
         set({
           toast: {
             id: `toast-${Date.now()}`,
@@ -1499,10 +1688,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       const vigentes = arbolDePlanesVigentes(
         get(),
-        dataset.planes.filter((p) => p.id !== nuevoPlanId),
+        planesFrescos.filter((p) => p.id !== nuevoPlanId),
       );
       set({
-        planes: dataset.planes,
+        planes: planesFrescos,
+        planesPendientes: false,
         dias: [...vigentes.dias, ...(arbolClon?.dias ?? [])].sort((a, b) => a.orden - b.orden),
         ejerciciosEnRutina: [...vigentes.ejerciciosEnRutina, ...(arbolClon?.ejerciciosEnRutina ?? [])].sort(
           (a, b) => a.orden - b.orden,

@@ -100,8 +100,8 @@ import {
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import {
   fetchCatalogoEjercicios,
-  fetchLiveDatasetFromSupabase,
   fetchVersionCatalogoEjercicios,
+  syncStudioDesdeSupabase,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -184,46 +184,54 @@ afterEach(() => {
 });
 
 describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () => {
-  it("GIVEN incluirCatalogo: false WHEN se arma el dataset THEN no se lee `ejercicios` y queda marcado como pendiente, sin error", async () => {
-    const dataset = await fetchLiveDatasetFromSupabase(red.cliente as any, {
-      userId: COACH,
-      userRol: "ENTRENADOR",
-      incluirCatalogo: false,
+  it("GIVEN arranque vía sync_studio WHEN se arma el dataset THEN no se lee `ejercicios` y queda marcado como pendiente, sin error", async () => {
+    const clienteSync = {
+      ...red.cliente,
+      rpc: async () => ({
+        data: {
+          sin_cambios: false,
+          versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+          bloques: {
+            perfil: { user_id: COACH, rol: "ENTRENADOR", nombre_completo: "Coach", acceso_financiero: false },
+            staff: [],
+            planes_membresia: [],
+            directorio_p1: { filas: [], siguiente: null },
+            contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+          },
+        },
+        error: null,
+      }),
+    };
+    const { dataset } = await syncStudioDesdeSupabase(clienteSync as any, {
+      currentUserId: COACH,
+      currentUserRol: "ENTRENADOR",
     });
 
     expect(red.estado.ejercicios).toEqual([]);
     expect(dataset.ejercicios).toEqual([]);
     expect(dataset.catalogoPendiente).toBe(true);
     expect(dataset.ejerciciosError).toBeNull();
-    // El resto del dataset se sigue leyendo.
-    expect(red.estado.otras).toContain("planes_entrenamiento");
   });
 
-  it("GIVEN el pedido de siempre (sin opción) WHEN se arma el dataset THEN trae el catálogo y no lo marca pendiente", async () => {
-    const dataset = await fetchLiveDatasetFromSupabase(red.cliente as any, { userId: COACH, userRol: "ENTRENADOR" });
+  it("GIVEN fetchCatalogoEjercicios WHEN lee la base THEN trae el catálogo completo", async () => {
+    const res = await fetchCatalogoEjercicios(red.cliente as any);
 
     expect(lecturas()).toBe("catalogo");
-    expect(dataset.ejercicios).toHaveLength(2);
-    expect(dataset.catalogoPendiente).toBeUndefined();
+    expect(res.ejercicios).toHaveLength(2);
+    expect(res.error).toBeNull();
   });
 
   it("GIVEN el layout y las recargas que no usan el catálogo THEN lo piden sin catálogo", () => {
     const fuente = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
     const layout = fuente("src/components/coach/studio-datos-servidor.tsx");
-    // ADR-007 T01 (GOZS-1538): el layout usa 1 única RPC `bootstrap_studio` (sin catálogo ni árbol)
-    // y todos sus mapeos marcan `incluirCatalogo: false`; el cliente completa el catálogo aparte.
-    expect(layout).toContain('supabase.rpc("bootstrap_studio",');
-    expect(layout.match(/incluirCatalogo: false/g)).toHaveLength(
-      layout.match(/mapearDatasetStudioRpc\(/g)?.length ?? -1,
-    );
+    // ADR-007 T05b (GOZS-1543): el layout usa 1 única RPC `sync_studio` (sin catálogo ni árbol).
+    expect(layout).toContain("syncStudioDesdeSupabase(");
     expect(layout).toContain("catalogoAparte");
 
     const store = fuente("src/store/use-coach-studio.ts");
-    // GOZS-1438: las 3 recargas del store comparten `opcionesRecarga` (sin catálogo y sin árbol: 1 viaje).
-    expect(store.match(/fetchLiveDatasetFromSupabase\(undefined, opcionesRecarga\(/g)).toHaveLength(3);
-    expect(store).toMatch(/function opcionesRecarga[\s\S]{0,200}incluirCatalogo: false/);
+    expect(store).toContain("syncStudioDesdeSupabase(");
     const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
-    expect(biblioteca).toMatch(/fetchLiveDatasetFromSupabase\(undefined, \{\s*incluirCatalogo: false,/);
+    expect(biblioteca).toContain("fetchPlanesYCompartidosLazy(");
     // La Biblioteca de Ejercicios, que es quien edita el catálogo, sí lo relee.
     expect(biblioteca).toContain("onRecargar={() => recargar(true)}");
   });
@@ -487,12 +495,12 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
   });
 });
 
-describe("Carga de Studio · Ajuste 1.3 (loadLiveSupabaseData) y Ajuste 2 (privacidad en Cache API)", () => {
-  it("GIVEN catálogo ya cargado en el store WHEN corre loadLiveSupabaseData THEN no relee ejercicios y conserva el catálogo existente", async () => {
+describe("Carga de Studio · Ajuste 1.3 (sincronizarStudio) y Ajuste 2 (privacidad en Cache API)", () => {
+  it("GIVEN catálogo ya cargado en el store WHEN corre sincronizarStudio THEN no relee ejercicios y conserva el catálogo existente", async () => {
     useCoachStudioStore.setState({ ejercicios: [SENTADILLA, REMO], isLiveDatabase: true });
     red.estado.ejercicios = [];
 
-    await useCoachStudioStore.getState().loadLiveSupabaseData();
+    await useCoachStudioStore.getState().sincronizarStudio();
 
     expect(red.estado.ejercicios).toEqual([]);
     expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);

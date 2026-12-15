@@ -120,14 +120,25 @@ async function agendaDe(sub: string): Promise<Agenda> {
   return r.rows[0]!.a;
 }
 
-async function datasetDe(sub: string): Promise<Dataset> {
-  const r = await como<{ d: Dataset }>("authenticated", sub, `SELECT public.obtener_dataset_studio() AS d`);
+interface SyncStudioRes {
+  sin_cambios: boolean;
+  bloques: {
+    perfil: { user_id: string; rol: string; acceso_financiero: boolean };
+    staff?: Array<{ id: string }>;
+    planes_membresia: Array<{ id: string }>;
+    directorio_p1: { filas: Array<{ id: string }> };
+    contadores: Record<string, number>;
+  };
+}
+
+async function syncDe(sub: string): Promise<SyncStudioRes> {
+  const r = await como<{ d: SyncStudioRes }>("authenticated", sub, `SELECT public.sync_studio(NULL) AS d`);
   return r.rows[0]!.d;
 }
 
 const ids = (filas: Array<{ id: string }>) => filas.map((f) => f.id).sort();
 
-describe("GOZS-1407 · trampa: RPC compuestas de Studio respetan RLS (multi-coach y alumno)", () => {
+describe("GOZS-1407 / ADR-007 T05b · trampa: RPC compuestas de Studio respetan RLS (multi-coach y alumno)", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
@@ -135,35 +146,31 @@ describe("GOZS-1407 · trampa: RPC compuestas de Studio respetan RLS (multi-coac
     await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 120_000);
 
-  it("las dos RPC son SECURITY INVOKER y anon no las puede ejecutar", async () => {
+  it("las dos RPC activas (obtener_agenda_rango y sync_studio) son SECURITY INVOKER y anon no las puede ejecutar", async () => {
     const r = await db.query<{ proname: string; prosecdef: boolean }>(
       `SELECT proname, prosecdef FROM pg_proc
         WHERE pronamespace = 'public'::regnamespace
-          AND proname IN ('obtener_agenda_rango','obtener_dataset_studio') ORDER BY proname`,
+          AND proname IN ('obtener_agenda_rango','sync_studio') ORDER BY proname`,
     );
     expect(r.rows).toEqual([
       { proname: "obtener_agenda_rango", prosecdef: false },
-      { proname: "obtener_dataset_studio", prosecdef: false },
+      { proname: "sync_studio", prosecdef: false },
     ]);
     await expect(
       como("anon", null, `SELECT public.obtener_agenda_rango($1::timestamptz, $2::timestamptz)`, [DESDE, HASTA]),
     ).rejects.toThrow(/permission denied/);
-    await expect(como("anon", null, `SELECT public.obtener_dataset_studio()`)).rejects.toThrow(/permission denied/);
+    await expect(como("anon", null, `SELECT public.sync_studio(NULL)`)).rejects.toThrow(/permission denied/);
   });
 
-  it("coach A (control positivo): ve sus reservas con nombre, sus profesores y sus feedbacks", async () => {
+  it("coach A (control positivo): ve sus reservas con nombre, sus profesores, sus feedbacks y su directorio", async () => {
     const a = await agendaDe(COACH_A);
     expect(ids(a.reservas)).toEqual([RESERVA_A, RESERVA_A2].sort());
     expect(a.reservas.find((r) => r.id === RESERVA_A)?.perfiles?.nombre_completo).toBe("Alumno A");
     expect(a.profesores).toContainEqual({ clase_id: CLASE_A, profesor_id: COACH_A, nombre_completo: "Coach A" });
     expect(a.feedbacks.map((f) => f.reserva_id).sort()).toEqual([RESERVA_A, RESERVA_A2].sort());
 
-    const d = await datasetDe(COACH_A);
-    expect(ids(d.alumnos)).toEqual([ALUMNO_A, ALUMNO_A2].sort());
-    expect(ids(d.cobros)).toEqual([COBRO_A]);
-    expect(ids(d.contrataciones)).toEqual([CONTRATACION_A]);
-    expect(ids(d.planes)).toContain(PLAN_A);
-    expect(d.estados_alumno.map((e) => e.alumno_id)).toContain(ALUMNO_A);
+    const d = await syncDe(COACH_A);
+    expect(ids(d.bloques.directorio_p1.filas)).toEqual([ALUMNO_A, ALUMNO_A2].sort());
   });
 
   it("coach B llama a obtener_agenda_rango: ninguna reserva ni feedback de A", async () => {
@@ -174,11 +181,9 @@ describe("GOZS-1407 · trampa: RPC compuestas de Studio respetan RLS (multi-coac
     for (const id of IDS_DE_A) expect(texto, id).not.toContain(id);
   });
 
-  it("coach B llama a obtener_dataset_studio: ninguna fila de A en ningún bloque", async () => {
-    const d = await datasetDe(COACH_B);
-    expect(ids(d.alumnos)).toEqual([ALUMNO_B]);
-    expect(ids(d.cobros)).toEqual([COBRO_B]);
-    expect(ids(d.contrataciones)).toEqual([CONTRATACION_B]);
+  it("coach B llama a sync_studio: ninguna fila de A en ningún bloque", async () => {
+    const d = await syncDe(COACH_B);
+    expect(ids(d.bloques.directorio_p1.filas)).toEqual([ALUMNO_B]);
     const texto = JSON.stringify(d);
     for (const id of IDS_DE_A) expect(texto, id).not.toContain(id);
   });
@@ -196,31 +201,29 @@ describe("GOZS-1407 · trampa: RPC compuestas de Studio respetan RLS (multi-coac
     expect(ids(a.reservas)).toEqual([RESERVA_A]);
     expect(a.feedbacks.map((f) => f.reserva_id)).toEqual([RESERVA_A]);
 
-    const d = await datasetDe(ALUMNO_A);
-    expect(ids(d.alumnos)).toEqual([ALUMNO_A]);
-    expect(ids(d.cobros)).toEqual([COBRO_A]);
-    expect(d.planes_compartidos).toEqual([]);
-    expect(d.entrenadores_staff).toEqual([]);
+    const d = await syncDe(ALUMNO_A);
+    expect(ids(d.bloques.directorio_p1.filas)).toEqual([ALUMNO_A]);
+    expect(d.bloques.staff).toBeUndefined();
 
     const texto = JSON.stringify({ a, d });
     for (const id of [ALUMNO_A2, RESERVA_A2, ...IDS_DE_B]) expect(texto, id).not.toContain(id);
   });
 
-  it("el dataset de A es idéntico a las lecturas de develop (mismos filtros, mismo orden)", async () => {
-    const d = await datasetDe(COACH_A);
+  it("sync_studio de A coincide con las lecturas RLS directas (mismos alumnos y orden de membresías)", async () => {
+    const d = await syncDe(COACH_A);
     const alumnos = await como<{ id: string }>(
       "authenticated",
       COACH_A,
       `SELECT id FROM public.perfiles
-        WHERE profesor_asignado_id = $1 OR profesor_apoyo_id = $1 ORDER BY nombre_completo`,
+        WHERE profesor_asignado_id = $1 OR profesor_apoyo_id = $1 ORDER BY nombre_completo, id`,
       [COACH_A],
     );
-    expect(d.alumnos.map((a) => a.id)).toEqual(alumnos.rows.map((a) => a.id));
+    expect(d.bloques.directorio_p1.filas.map((a) => a.id)).toEqual(alumnos.rows.map((a) => a.id));
     const membresias = await como<{ id: string }>(
       "authenticated",
       COACH_A,
-      `SELECT id FROM public.planes_membresia ORDER BY precio`,
+      `SELECT id FROM public.planes_membresia ORDER BY precio ASC, id ASC`,
     );
-    expect((d.planes_membresia as Array<{ id: string }>).map((p) => p.id)).toEqual(membresias.rows.map((p) => p.id));
+    expect(d.bloques.planes_membresia.map((p) => p.id)).toEqual(membresias.rows.map((p) => p.id));
   });
 });

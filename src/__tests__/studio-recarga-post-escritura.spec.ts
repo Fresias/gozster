@@ -59,7 +59,7 @@ const red = vi.hoisted(() => {
   };
   const rpc = (fn: string, args?: unknown) => {
     estado.rpcs.push({ fn, args });
-    if (fn === "obtener_dataset_studio") {
+    if (fn === "sync_studio") {
       if (estado.datasetPgrst202) {
         return Promise.resolve({ data: null, error: { code: "PGRST202", message: "no existe" } });
       }
@@ -191,19 +191,29 @@ const cobroFila = {
   updated_at: "2026-11-10T00:00:00+00:00",
 };
 
-const datasetRpc = (extra: Record<string, unknown> = {}) => ({
-  rol: "ENTRENADOR",
-  acceso_financiero: true,
-  alumnos: [perfil(ALUMNO, "Ana Pérez"), perfil(ALUMNO_NUEVO, "Bruno Alta")],
-  planes: [plan(PLAN_A), plan(PLAN_B, { alumno_id: ALUMNO_NUEVO })],
-  alumno_actividades: [],
-  contrataciones: [],
-  planes_membresia: [],
-  cobros: [],
-  estados_alumno: [{ alumno_id: ALUMNO_NUEVO, estado: "AL_DIA" }],
-  planes_compartidos: [],
-  entrenadores_staff: [],
-  ...extra,
+const syncRpc = (extra: {
+  rol?: string;
+  acceso_financiero?: boolean;
+  alumnos?: unknown[];
+  planes_membresia?: unknown[];
+} = {}) => ({
+  sin_cambios: false,
+  versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+  bloques: {
+    perfil: {
+      user_id: COACH,
+      rol: extra.rol ?? "ENTRENADOR",
+      nombre_completo: "Coach",
+      acceso_financiero: extra.acceso_financiero ?? true,
+    },
+    staff: [],
+    planes_membresia: extra.planes_membresia ?? [],
+    directorio_p1: {
+      filas: extra.alumnos ?? [perfil(ALUMNO, "Ana Pérez"), perfil(ALUMNO_NUEVO, "Bruno Alta")],
+      siguiente: null,
+    },
+    contadores: { todos: 2, activos: 2, nuevos: 1, al_dia: 1, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+  },
 });
 
 const lecturasSueltas = () => red.estado.tablas.filter((t) => LECTURAS_SUELTAS.includes(t));
@@ -218,12 +228,18 @@ beforeEach(() => {
     filas: {
       perfiles: [perfil(ALUMNO, "Ana Pérez"), perfil(ALUMNO_NUEVO, "Bruno Alta")],
       planes_entrenamiento: [plan(PLAN_A), plan(PLAN_B, { alumno_id: ALUMNO_NUEVO })],
+      planes_compartidos: [],
       cobros: [cobroFila],
+      contrataciones: [],
+      alumno_actividades: [],
+      v_estado_alumno: [{ alumno_id: ALUMNO_NUEVO, estado: "AL_DIA" }],
       dias_rutina: [dia("d-a1", PLAN_A), dia("d-b1", PLAN_B)],
     },
-    dataset: datasetRpc(),
+    dataset: syncRpc(),
     datasetPgrst202: false,
-    respuestasRpc: {},
+    respuestasRpc: {
+      obtener_ficha_alumno_actividades: { alumno_id: ALUMNO_NUEVO, actividades: [], ultima_suscripcion: null },
+    },
   });
   useCoachStudioStore.setState({
     alumnos: [perfil(ALUMNO, "Ana Pérez")] as never,
@@ -242,50 +258,39 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("GOZS-1438 · recarga después de un alta", () => {
-  it("GIVEN un alta de alumno terminada WHEN se recarga el dataset THEN sale 1 `rpc/obtener_dataset_studio` y ninguna lectura suelta", async () => {
-    await useCoachStudioStore.getState().loadLiveSupabaseData();
+describe("GOZS-1438 / ADR-007 T05b · recarga después de un alta", () => {
+  it("GIVEN un alta de alumno terminada WHEN se sincroniza Studio THEN sale 1 `rpc/sync_studio` y ninguna lectura suelta", async () => {
+    await useCoachStudioStore.getState().sincronizarStudio({ forzar: true });
 
-    expect(llamadas("obtener_dataset_studio")).toBe(1);
+    expect(llamadas("sync_studio")).toBe(1);
     expect(lecturasSueltas()).toEqual([]);
-    // El usuario ya está en el store: no hace falta preguntarle a Auth.
     expect(red.estado.getUser).toBe(0);
     expect(useCoachStudioStore.getState().alumnos.map((a) => a.nombre_completo)).toContain("Bruno Alta");
   });
 
-  it("GIVEN el árbol de rutinas ya estaba a la vista WHEN se recarga THEN se pide aparte (dias_rutina) y vuelve a estar completo", async () => {
-    await useCoachStudioStore.getState().loadLiveSupabaseData();
-
-    await vi.waitFor(() => expect(useCoachStudioStore.getState().arbolRutinasPendiente).toBe(false));
-    expect(red.estado.arbolPedido).toEqual([[PLAN_A, PLAN_B]]);
-    expect(useCoachStudioStore.getState().dias.map((d) => d.id).sort()).toEqual(["d-a1", "d-b1"]);
-    expect(lecturasSueltas()).toEqual([]);
-  });
-
-  it("TRAMPA · GIVEN `obtener_dataset_studio` responde PGRST202 WHEN se recarga después de escribir THEN el respaldo por lecturas sueltas trae el dato nuevo", async () => {
+  it("TRAMPA · GIVEN `sync_studio` responde error WHEN se sincroniza THEN informa datasetError sin lecturas sueltas de respaldo", async () => {
     red.estado.datasetPgrst202 = true;
 
-    await useCoachStudioStore.getState().loadLiveSupabaseData();
+    await useCoachStudioStore.getState().sincronizarStudio({ forzar: true });
 
-    expect(llamadas("obtener_dataset_studio")).toBe(1);
-    expect(red.estado.tablas).toContain("perfiles");
-    expect(useCoachStudioStore.getState().alumnos.map((a) => a.nombre_completo)).toContain("Bruno Alta");
-    expect(useCoachStudioStore.getState().datasetError).toBeNull();
+    expect(llamadas("sync_studio")).toBe(1);
+    expect(lecturasSueltas()).toEqual([]);
+    expect(useCoachStudioStore.getState().datasetError).toBeTruthy();
   });
 
-  it("TRAMPA · GIVEN un auxiliar sin permiso financiero WHEN recarga THEN sigue sin ver cobros", async () => {
-    red.estado.dataset = datasetRpc({ rol: "ENTRENADOR", acceso_financiero: false, cobros: [] });
+  it("TRAMPA · GIVEN un auxiliar sin permiso financiero WHEN sincroniza THEN no consulta cobros ni ve cuotas", async () => {
+    red.estado.dataset = syncRpc({ rol: "ENTRENADOR", acceso_financiero: false });
     useCobrosStore.setState({ cobros: [] });
 
-    await useCoachStudioStore.getState().loadLiveSupabaseData();
+    await useCoachStudioStore.getState().sincronizarStudio({ forzar: true });
 
     expect(red.estado.tablas).not.toContain("cobros");
     expect(useCobrosStore.getState().cobros.filter((c) => c.id === CUOTA)).toEqual([]);
   });
 });
 
-describe("GOZS-1438 · renovación de cobro y asignación desde plantilla", () => {
-  it("GIVEN una renovación confirmada WHEN se releen cuotas y estados THEN es 1 viaje por RPC, sin lecturas sueltas", async () => {
+describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde plantilla", () => {
+  it("GIVEN una renovación confirmada WHEN se relee el alumno THEN consulta su ficha lazy sin volcado masivo", async () => {
     red.estado.respuestasRpc.renovar_contratacion = [{ fecha_fin: "2027-01-10", estado: "ACTIVA" }];
     const contratacion = {
       id: CONTRATO,
@@ -300,27 +305,30 @@ describe("GOZS-1438 · renovación de cobro y asignación desde plantilla", () =
       .registrarRenovacionManual({ contratacion, monto: 20000, medioPago: "EFECTIVO" });
 
     expect(llamadas("renovar_contratacion")).toBe(1);
-    expect(llamadas("obtener_dataset_studio")).toBe(1);
-    expect(lecturasSueltas()).toEqual([]);
+    expect(red.estado.tablas).toContain("v_estado_alumno");
+    expect(red.estado.tablas).not.toContain("perfiles");
+    expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(useCoachStudioStore.getState().estadosAlumno).toEqual([{ alumno_id: ALUMNO_NUEVO, estado: "AL_DIA" }]);
   });
 
-  it("GIVEN una rutina asignada desde plantilla WHEN se recarga THEN planes por RPC y solo el árbol del clon", async () => {
+  it("GIVEN una rutina asignada desde plantilla WHEN se recarga THEN solo planes_entrenamiento + árbol del clon (sin cobros ni perfiles)", async () => {
     red.estado.respuestasRpc.asignar_rutina_a_alumno = PLAN_CLON;
-    red.estado.dataset = datasetRpc({
-      planes: [plan(PLAN_CLON, { plan_origen_id: PLANTILLA }), plan(PLAN_A), plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA" })],
-    });
+    red.estado.filas.planes_entrenamiento = [
+      plan(PLAN_CLON, { plan_origen_id: PLANTILLA }),
+      plan(PLAN_A),
+      plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA" }),
+    ];
     red.estado.filas.dias_rutina = [dia("d-a1", PLAN_A), dia("d-c1", PLAN_CLON)];
 
     const nuevo = await useCoachStudioStore.getState().asignarPlanDesdePlantilla(ALUMNO, PLANTILLA);
 
     expect(nuevo?.id).toBe(PLAN_CLON);
-    expect(llamadas("obtener_dataset_studio")).toBe(1);
-    expect(lecturasSueltas()).toEqual([]);
+    expect(red.estado.tablas).toContain("planes_entrenamiento");
+    expect(red.estado.tablas).not.toContain("perfiles");
+    expect(red.estado.tablas).not.toContain("cobros");
     expect(red.estado.arbolPedido).toEqual([[PLAN_CLON]]);
     const st = useCoachStudioStore.getState();
     expect(st.planes.map((p) => p.id)).toContain(PLAN_CLON);
-    // El árbol de los otros planes que ya estaba a la vista se conserva.
     expect(st.dias.map((d) => d.id).sort()).toEqual(["d-a1", "d-c1"]);
   });
 });
@@ -332,7 +340,7 @@ describe("GOZS-1438 · guardar una rutina desde el constructor (Studio)", () => 
 
     await useCoachStudioStore.getState().aplicarRutinaGuardada(guardado);
 
-    expect(llamadas("obtener_dataset_studio")).toBe(0);
+    expect(llamadas("sync_studio")).toBe(0);
     expect(lecturasSueltas()).toEqual([]);
     expect(red.estado.arbolPedido).toEqual([[PLAN_A]]);
     const st = useCoachStudioStore.getState();
@@ -421,10 +429,10 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     useCoachStudioStore.setState({ isLiveDatabase: false });
   });
 
-  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN 1 RPC + el árbol aparte, sin lecturas sueltas, y se ve la rutina", async () => {
-    red.estado.dataset = datasetRpc({
-      planes: [plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Hipertrofia base" })],
-    });
+  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo planes_entrenamiento + árbol (sin cobros ni perfiles)", async () => {
+    red.estado.filas.planes_entrenamiento = [
+      plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Hipertrofia base" }),
+    ];
     red.estado.filas.dias_rutina = [dia("d-p1", PLANTILLA)];
     const { getByTestId, getByText } = render(
       React.createElement(RutinasLibrary, {
@@ -437,8 +445,9 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
 
     await vi.waitFor(() => expect(getByText("Hipertrofia base")).toBeTruthy());
     await vi.waitFor(() => expect(red.estado.arbolPedido).toEqual([[PLANTILLA]]));
-    expect(llamadas("obtener_dataset_studio")).toBe(1);
-    expect(lecturasSueltas()).toEqual([]);
+    expect(red.estado.tablas).toContain("planes_entrenamiento");
+    expect(red.estado.tablas).not.toContain("cobros");
+    expect(red.estado.tablas).not.toContain("perfiles");
   });
 
   it("GIVEN una rutina guardada desde el constructor WHEN termina THEN la Biblioteca muestra el cambio sin recargar el dataset completo", async () => {
@@ -454,7 +463,7 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
 
     await vi.waitFor(() => expect(getByText("Plantilla recién guardada")).toBeTruthy());
     await vi.waitFor(() => expect(red.estado.arbolPedido).toEqual([[PLANTILLA]]));
-    expect(llamadas("obtener_dataset_studio")).toBe(0);
+    expect(llamadas("sync_studio")).toBe(0);
     expect(lecturasSueltas()).toEqual([]);
   });
 });

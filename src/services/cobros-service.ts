@@ -108,6 +108,7 @@ export async function fetchPaginaPagos(
 
 export async function fetchCobrosDatasetFromSupabase(
   client: SupabaseClient<Database> = supabase,
+  options?: { omitirPagos?: boolean },
 ): Promise<CobrosSupabaseDataset> {
   const [
     cobrosRes,
@@ -119,7 +120,9 @@ export async function fetchCobrosDatasetFromSupabase(
     client.from("cobros").select("*").order("fecha_vencimiento", { ascending: false }),
     client.from("contrataciones").select("*").order("created_at", { ascending: false }),
     client.from("planes_membresia").select("*").order("precio", { ascending: true }),
-    client.from("pagos").select("*").order("created_at", { ascending: false }),
+    options?.omitirPagos
+      ? Promise.resolve({ data: [], error: null })
+      : client.from("pagos").select("*").order("created_at", { ascending: false }),
     client.from("alumno_actividades").select("*").order("created_at", { ascending: true }),
   ]);
 

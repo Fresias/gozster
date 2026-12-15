@@ -17,11 +17,11 @@ import { invalidarVistaAlumnos } from "@/store/use-vista-alumnos";
 import { invalidarKpisNegocio } from "@/store/use-kpis-negocio-cache";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
-/** Invalida cachés de directorio/KPIs y recarga alumnos tras guardar «También entrena». */
+/** Invalida cachés de directorio/KPIs y sincroniza Studio tras guardar «También entrena». */
 export function refrescarStoresTambienEntrena(): Promise<void> {
   invalidarVistaAlumnos();
   invalidarKpisNegocio();
-  return useCoachStudioStore.getState().loadLiveSupabaseData().catch(() => {});
+  return useCoachStudioStore.getState().sincronizarStudio({ forzar: true }).catch(() => {});
 }
 
 export interface TambienEntrenaDialogProps {

@@ -203,7 +203,7 @@ describe("GOZS-1423 · Inicio y sidebar en una sesión nueva cuentan las cuotas 
   });
 
   it("GIVEN el dataset de esta carga hidratado WHEN se miran el sidebar, Inicio y el directorio THEN coinciden en 2 cuotas vencidas", () => {
-    useCobrosStore.getState().hydrateFromLiveDataset(DATASET);
+    useCobrosStore.getState().hidratarDesdeSyncStudio(DATASET);
 
     expect(renderSidebar()).toContain('aria-label="2 cuotas vencidas"');
     expect(textoVisible(renderInicio())).toContain("2 cuotas en mora");

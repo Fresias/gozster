@@ -7,10 +7,17 @@ import { ConDatos, useDatos } from "./base";
 
 function Rutinas() {
   const { dataset } = useDatos();
-  // GOZS-1403: árbol días → ejercicios bajo demanda al entrar a /studio/rutinas.
+  const isLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
+  const planesPendientes = useCoachStudioStore((s) => s.planesPendientes);
+  const arbolRutinasPendiente = useCoachStudioStore((s) => s.arbolRutinasPendiente);
+  // GOZS-1403 / ADR-007 T05b: planes y árbol días → ejercicios bajo demanda al entrar a
+  // /studio/rutinas, reaccionando también a la hidratación diferida de `StudioDatosProvider`.
   React.useEffect(() => {
-    void useCoachStudioStore.getState().asegurarArbolRutinas();
-  }, [dataset]);
+    if (!isLiveDatabase && !planesPendientes && !arbolRutinasPendiente) return;
+    if (planesPendientes || arbolRutinasPendiente) {
+      void useCoachStudioStore.getState().asegurarArbolRutinas();
+    }
+  }, [dataset, isLiveDatabase, planesPendientes, arbolRutinasPendiente]);
   return <RutinasLibrary initialDataset={dataset} />;
 }
 

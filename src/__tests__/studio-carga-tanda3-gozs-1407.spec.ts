@@ -100,7 +100,7 @@ import { AGENDA_FRESCURA_MS, useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { inicioMinimoConsultaAgenda } from "@/lib/clases";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
 
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
 const ALUMNO = "11111111-1111-4111-8111-111111111101";
@@ -267,97 +267,75 @@ describe("GOZS-1407 · Reintento si falla el prefetch de N+1", () => {
   });
 });
 
-describe("GOZS-1407 · Dataset del layout en un solo viaje", () => {
-  it("GIVEN un coach con alumnos, planes, cobros y staff WHEN el layout pide el dataset THEN 1 llamada a rpc/obtener_dataset_studio, 0 selects y la misma forma de antes", async () => {
+describe("GOZS-1407 / ADR-007 T05b · Núcleo del layout en un solo viaje vía sync_studio", () => {
+  it("GIVEN un coach con alumnos, membresías y staff WHEN el layout sincroniza THEN 1 llamada a rpc/sync_studio, 0 selects y sin cobros/rutinas", async () => {
     const alumno = { id: ALUMNO, nombre_completo: "Ana Pérez", rol: "ALUMNO", profesor_asignado_id: COACH };
-    const plan = { id: "p1", profesor_id: COACH, alumno_id: ALUMNO, nombre: "Rutina" };
-    const actividad = { id: "aa1", alumno_id: ALUMNO, actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false };
-    const contratacion = { id: "ct1", alumno_id: ALUMNO, tipo_servicio: "PRESENCIAL", estado: "VIGENTE" };
     const membresia = { id: "pm1", nombre: "Mensual", precio: 50000 };
-    const cobro = { id: "cb1", contratacion_id: "ct1", alumno_id: ALUMNO, monto: 50000, estado: "PAGADO" };
-    const estadoAlumno = { alumno_id: ALUMNO, estado: "AL_DIA", al_dia: true, fecha_vencimiento: null, cobros_vencidos: 0 };
-    const compartido = { id: "pc1", plan_id: "p9", profesor_id: COACH, compartido_por: PROFE, created_at: "x" };
     const staff = { id: PROFE, nombre_completo: "Profe Uno" };
+    const contadores = { todos: 1, activos: 1, nuevos: 0, al_dia: 1, pendiente: 0, debe: 0, inactivos: 0, baja: 0 };
 
     const rpcOriginal = red.cliente.rpc;
     red.cliente.rpc = ((fn: string, args?: unknown) => {
       red.estado.rpcs.push({ fn, args });
-      if (fn !== "obtener_dataset_studio") return Promise.resolve({ data: [], error: null });
+      if (fn !== "sync_studio") return Promise.resolve({ data: [], error: null });
       return Promise.resolve({
         data: {
-          rol: "ENTRENADOR",
-          acceso_financiero: true,
-          alumnos: [alumno],
-          planes: [plan],
-          alumno_actividades: [actividad],
-          contrataciones: [contratacion],
-          planes_membresia: [membresia],
-          cobros: [cobro],
-          estados_alumno: [estadoAlumno],
-          planes_compartidos: [compartido],
-          entrenadores_staff: [staff],
+          sin_cambios: false,
+          versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+          bloques: {
+            perfil: { user_id: COACH, rol: "ENTRENADOR", nombre_completo: "Coach", acceso_financiero: true },
+            staff: [staff],
+            planes_membresia: [membresia],
+            contadores,
+            directorio_p1: { filas: [alumno], siguiente: null },
+          },
         },
         error: null,
       });
     }) as typeof red.cliente.rpc;
 
     try {
-      const dataset = await fetchLiveDatasetFromSupabase(red.cliente as any, {
-        userId: COACH,
-        userRol: "ENTRENADOR",
-        incluirArbolRutinas: false,
-        incluirCatalogo: false,
-      });
-
-      expect(red.estado.rpcs.map((r) => r.fn)).toEqual(["obtener_dataset_studio"]);
-      expect(red.estado.tablas).toEqual([]);
-      expect(dataset).toEqual({
-        alumnos: [alumno],
-        planes: [plan],
-        dias: [],
-        ejerciciosEnRutina: [],
-        ejercicios: [],
-        ejerciciosError: null,
-        datasetError: null,
-        planesError: null,
-        arbolRutinasPendiente: true,
-        catalogoPendiente: true,
-        alumnoActividades: [actividad],
-        contrataciones: [contratacion],
-        planesMembresia: [membresia],
-        cobros: [cobro],
-        estadosAlumno: [estadoAlumno],
+      const sync = await syncStudioDesdeSupabase(red.cliente as any, {
         currentUserId: COACH,
         currentUserRol: "ENTRENADOR",
-        // GOZS-1412: el permiso financiero del usuario viaja en el mismo viaje.
-        accesoFinanciero: true,
-        planesCompartidos: [compartido],
-        entrenadoresStaff: [staff],
       });
+
+      expect(red.estado.rpcs.map((r) => r.fn)).toEqual(["sync_studio"]);
+      expect(red.estado.tablas).toEqual([]);
+      expect(sync.ok).toBe(true);
+      expect(sync.dataset.alumnos).toEqual([alumno]);
+      expect(sync.dataset.planes).toEqual([]);
+      expect(sync.dataset.planesPendientes).toBe(true);
+      expect(sync.dataset.arbolRutinasPendiente).toBe(true);
+      expect(sync.dataset.catalogoPendiente).toBe(true);
+      expect(sync.dataset.cobros).toBeUndefined();
+      expect(sync.dataset.planesMembresia).toEqual([membresia]);
+      expect(sync.dataset.entrenadoresStaff).toEqual([staff]);
+      expect(sync.dataset.accesoFinanciero).toBe(true);
+      expect(sync.dataset.currentUserId).toBe(COACH);
+      expect(sync.dataset.currentUserRol).toBe("ENTRENADOR");
     } finally {
       red.cliente.rpc = rpcOriginal;
     }
   });
 
-  it("GIVEN la RPC falla WHEN el layout pide el dataset THEN informa el error sin datos de respaldo, como antes", async () => {
+  it("GIVEN la RPC falla WHEN el layout sincroniza THEN informa el error sin datos de respaldo", async () => {
     const rpcOriginal = red.cliente.rpc;
     red.cliente.rpc = ((fn: string, args?: unknown) => {
       red.estado.rpcs.push({ fn, args });
       return Promise.resolve({ data: null, error: { message: "timeout", code: "57014" } });
     }) as typeof red.cliente.rpc;
     try {
-      const dataset = await fetchLiveDatasetFromSupabase(red.cliente as any, {
-        userId: COACH,
-        userRol: "ENTRENADOR",
-        incluirArbolRutinas: false,
-        incluirCatalogo: false,
+      const sync = await syncStudioDesdeSupabase(red.cliente as any, {
+        currentUserId: COACH,
+        currentUserRol: "ENTRENADOR",
       });
-      expect(red.estado.rpcs.map((r) => r.fn)).toEqual(["obtener_dataset_studio"]);
-      expect(dataset.alumnos).toEqual([]);
-      expect(dataset.cobros).toEqual([]);
-      expect(dataset.datasetError).toBe("No se pudieron cargar los alumnos.");
-      expect(dataset.planesError).toBe("No se pudieron cargar las rutinas.");
-      expect(dataset.catalogoPendiente).toBe(true);
+      expect(red.estado.rpcs.map((r) => r.fn)).toEqual(["sync_studio"]);
+      expect(sync.ok).toBe(false);
+      expect(sync.dataset.alumnos).toEqual([]);
+      expect(sync.dataset.cobros).toBeUndefined();
+      expect(sync.dataset.datasetError).toBe("No se pudieron cargar los alumnos.");
+      expect(sync.dataset.catalogoPendiente).toBe(true);
     } finally {
       red.cliente.rpc = rpcOriginal;
     }

@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchAlumnosParaAgenda, fetchPlanesYCompartidosLazy } from "@/services/alumnos-service";
 import { aplicarMigracion, crearDbMigrada, listarMigraciones, MIGRATIONS_DIR, STUBS } from "./helpers/pglite-migrada";
 
 const IDX_MIGRATION = "20261123070000_indices_fks_dedup_y_v_estado_alumno.sql";
@@ -175,7 +175,7 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
     });
   });
 
-  describe("2. fetchLiveDatasetFromSupabase: proyección explícita y filtros por coach/alumno", () => {
+  describe("2. Consultas lazy de alumnos y planes: proyección explícita y filtros por coach/alumno", () => {
     interface QueryCall {
       table: string;
       select: string;
@@ -232,12 +232,11 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
       return { client, calls };
     }
 
-    it("para un ENTRENADOR selecciona columnas explícitas (sin select('*')) y filtra las 9 tablas por coach y alumnos", async () => {
+    it("para un ENTRENADOR selecciona columnas explícitas (sin select('*')) y filtra perfiles y planes por coach y alumnos", async () => {
       const coachId = "00000000-0000-4000-8000-0000000000c1";
       const alu1 = "00000000-0000-4000-8000-0000000000a1";
       const alu2 = "00000000-0000-4000-8000-0000000000a2";
       const plan1 = "00000000-0000-4000-8000-000000000101";
-      const dia1 = "00000000-0000-4000-8000-000000000201";
 
       const { client, calls } = crearMockPostgrest({
         userId: coachId,
@@ -247,43 +246,22 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
             { id: alu1, nombre_completo: "Ana", rol: "ALUMNO", profesor_asignado_id: coachId },
             { id: alu2, nombre_completo: "Beto", rol: "ALUMNO", profesor_asignado_id: coachId },
           ],
-          // GOZS-1256: días y ejercicios en rutina llegan anidados en el plan.
           planes_entrenamiento: [
-            {
-              id: plan1,
-              alumno_id: alu1,
-              profesor_id: coachId,
-              nombre: "Plan A",
-              estado: "ACTIVO",
-              dias_rutina: [
-                {
-                  id: dia1,
-                  plan_id: plan1,
-                  nombre: "Día 1",
-                  orden: 1,
-                  ejercicios_en_rutina: [{ id: "er-1", dia_id: dia1, ejercicio_id: "ej-1", orden: 1 }],
-                },
-              ],
-            },
+            { id: plan1, alumno_id: alu1, profesor_id: coachId, nombre: "Plan A", estado: "ACTIVO" },
           ],
-          ejercicios: [{ id: "ej-1", nombre: "Sentadilla" }],
-          alumno_actividades: [{ id: "aa-1", alumno_id: alu1, actividad: "FUNCIONAL" }],
-          contrataciones: [{ id: "ct-1", alumno_id: alu1, estado: "VIGENTE" }],
-          planes_membresia: [{ id: "pm-1", nombre: "Pase Libre", precio: 35000, activo: true }],
-          cobros: [{ id: "cb-1", alumno_id: alu1, monto: 35000, estado: "PENDIENTE" }],
+          planes_compartidos: [],
         },
       });
 
-      const dataset = await fetchLiveDatasetFromSupabase(client);
+      const agenda = await fetchAlumnosParaAgenda(client);
+      const planesRes = await fetchPlanesYCompartidosLazy(
+        { userId: coachId, userRol: "ENTRENADOR", alumnoIds: [alu1, alu2] },
+        client,
+      );
 
-      expect(dataset.alumnos).toHaveLength(2);
-      expect(dataset.planes).toHaveLength(1);
-      expect(dataset.dias).toHaveLength(1);
-      expect(dataset.ejerciciosEnRutina).toHaveLength(1);
-      expect(dataset.planes[0]).not.toHaveProperty("dias_rutina");
-      expect(dataset.dias[0]).not.toHaveProperty("ejercicios_en_rutina");
+      expect(agenda.alumnos).toHaveLength(2);
+      expect(planesRes.planes).toHaveLength(1);
 
-      // Ninguna consulta usa select("*")
       for (const call of calls) {
         expect(call.select.trim()).not.toBe("*");
         expect(call.select).not.toContain("*");
@@ -292,7 +270,6 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
       const byTable = (t: string) =>
         calls.filter((c) => c.table === t && !(t === "perfiles" && c.select === "id, rol"))[0]!;
 
-      // Perfiles filtrados por profesor_asignado_id o profesor_apoyo_id (GOZS-718 / GOZS-760) y sin columnas no usadas
       expect(byTable("perfiles").select).toContain("profesor_apoyo_id");
       expect(byTable("perfiles").select).toContain("apoyo_acceso_financiero");
       expect(byTable("perfiles").select).not.toContain("debe_cambiar_password");
@@ -302,20 +279,10 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
         args: [`profesor_asignado_id.eq.${coachId},profesor_apoyo_id.eq.${coachId}`],
       });
 
-      // Planes filtrados por plantillas + profesor_id + alumnos del coach
       expect(byTable("planes_entrenamiento").filters).toContainEqual({
         op: "or",
         args: [`alumno_id.is.null,profesor_id.eq.${coachId},alumno_id.in.(${alu1},${alu2})`],
       });
-
-      // Días y ejercicios en rutina anidados en los planes del coach (GOZS-1256): sin lecturas aparte.
-      expect(byTable("planes_entrenamiento").select).toContain("dias_rutina(");
-      expect(byTable("planes_entrenamiento").select).toContain("ejercicios_en_rutina(");
-      expect(calls.some((c) => c.table === "dias_rutina" || c.table === "ejercicios_en_rutina")).toBe(false);
-      // Tablas dependientes filtradas por IDs relacionados
-      expect(byTable("alumno_actividades").filters).toContainEqual({ op: "in", args: ["alumno_id", [alu1, alu2]] });
-      expect(byTable("contrataciones").filters).toContainEqual({ op: "in", args: ["alumno_id", [alu1, alu2]] });
-      expect(byTable("cobros").filters).toContainEqual({ op: "in", args: ["alumno_id", [alu1, alu2]] });
     });
 
     it("para un ALUMNO filtra perfiles y planes por su propio id sin consultar plantillas ajenas", async () => {
@@ -326,28 +293,19 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
         dataByTable: {
           perfiles: [{ id: aluId, nombre_completo: "Alumno Solo", rol: "ALUMNO" }],
           planes_entrenamiento: [],
-          ejercicios: [],
-          alumno_actividades: [],
-          contrataciones: [],
-          planes_membresia: [],
-          cobros: [],
         },
       });
 
-      const dataset = await fetchLiveDatasetFromSupabase(client);
-      expect(dataset.alumnos).toHaveLength(1);
-      expect(dataset.dias).toEqual([]);
-      expect(dataset.ejerciciosEnRutina).toEqual([]);
+      const agenda = await fetchAlumnosParaAgenda(client);
+      await fetchPlanesYCompartidosLazy({ userId: aluId, userRol: "ALUMNO" }, client);
+      expect(agenda.alumnos).toHaveLength(1);
 
       const perfilCall = calls.find((c) => c.table === "perfiles" && c.select !== "id, rol")!;
       expect(perfilCall.filters).toContainEqual({ op: "eq", args: ["id", aluId] });
 
       const planCall = calls.find((c) => c.table === "planes_entrenamiento")!;
       expect(planCall.filters).toContainEqual({ op: "eq", args: ["alumno_id", aluId] });
-
-      // Con 0 planes, evita consultas vacías a dias_rutina y ejercicios_en_rutina
-      expect(calls.some((c) => c.table === "dias_rutina")).toBe(false);
-      expect(calls.some((c) => c.table === "ejercicios_en_rutina")).toBe(false);
+      expect(calls.some((c) => c.table === "planes_compartidos")).toBe(false);
     });
   });
 });

@@ -20,7 +20,7 @@ vi.mock("@/lib/kpis-negocio", async (importOriginal) => {
 import {
   fetchAlumnosParaAgenda,
   fetchAlumnosYEjerciciosParaRanking,
-  fetchLiveDatasetFromSupabase,
+  syncStudioDesdeSupabase,
 } from "@/services/alumnos-service";
 import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
@@ -57,19 +57,23 @@ function crearMockSupabase(params: {
     error: null,
   });
   const rpc = vi.fn().mockImplementation(async (nombre: string) => {
-    if (nombre === "bootstrap_studio") {
+    if (nombre === "sync_studio") {
       return {
         data: {
-          user_id: params.userId ?? null,
-          rol: params.rol ?? "ENTRENADOR",
-          nombre_completo: "Coach Test",
-          acceso_financiero: false,
-          dataset: {
-            rol: params.rol ?? "ENTRENADOR",
-            alumnos: params.dataByTable?.perfiles ?? [],
+          sin_cambios: false,
+          versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+          bloques: {
+            perfil: {
+              user_id: params.userId ?? null,
+              rol: params.rol ?? "ENTRENADOR",
+              nombre_completo: "Coach Test",
+              acceso_financiero: false,
+            },
+            staff: [],
+            planes_membresia: [],
+            directorio_p1: { filas: params.dataByTable?.perfiles ?? [], siguiente: null },
+            contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
           },
-          directorio_p1: { filas: params.dataByTable?.perfiles ?? [], siguiente: null },
-          contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
         },
         error: null,
       };
@@ -153,10 +157,10 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     vi.clearAllMocks();
   });
 
-  it("fetchLiveDatasetFromSupabase con { userId, userRol } NO llama auth.getUser() ni re-consulta perfiles(id, rol)", async () => {
+  it("syncStudioDesdeSupabase con { currentUserId, currentUserRol } NO llama auth.getUser() ni consulta perfiles", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
     const aluId = "00000000-0000-4000-8000-0000000000a1";
-    const { client, calls, getUser } = crearMockSupabase({
+    const { client, calls, getUser, rpc } = crearMockSupabase({
       userId: coachId,
       rol: "ENTRENADOR",
       dataByTable: {
@@ -164,21 +168,17 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
       },
     });
 
-    const ds = await fetchLiveDatasetFromSupabase(client, {
-      userId: coachId,
-      userRol: "ENTRENADOR",
+    const sync = await syncStudioDesdeSupabase(client, {
+      currentUserId: coachId,
+      currentUserRol: "ENTRENADOR",
     });
 
     expect(getUser).not.toHaveBeenCalled();
-    expect(calls.filter((c) => c.table === "perfiles" && c.select === "id, rol")).toHaveLength(0);
-    expect(ds.currentUserId).toBe(coachId);
-    expect(ds.currentUserRol).toBe("ENTRENADOR");
-    expect(ds.alumnos).toHaveLength(1);
-    const perfilesAlumnos = calls.find((c) => c.table === "perfiles" && c.select.includes("nombre_completo"));
-    expect(perfilesAlumnos?.filters).toContainEqual({
-      op: "or",
-      args: [`profesor_asignado_id.eq.${coachId},profesor_apoyo_id.eq.${coachId}`],
-    });
+    expect(rpc).toHaveBeenCalledWith("sync_studio", { p_versiones: null });
+    expect(calls).toHaveLength(0);
+    expect(sync.dataset.currentUserId).toBe(coachId);
+    expect(sync.dataset.currentUserRol).toBe("ENTRENADOR");
+    expect(sync.dataset.alumnos).toHaveLength(1);
   });
 
   it("fetchAlumnosParaAgenda solo consulta perfiles de alumnos (respeta scoping ENTRENADOR/ADMIN y omite las otras 12 queries)", async () => {
@@ -268,7 +268,7 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(res.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
   });
 
-  it("Datos de Studio (layout, GOZS-1299 / ADR-007 T01) resuelven auth.getUser() una vez y bootstrap_studio sin rest:perfiles; CoachDashboardPage no consulta (GOZS-1408)", async () => {
+  it("Datos de Studio (layout, GOZS-1299 / ADR-007 T05b) resuelven auth.getUser() una vez y sync_studio sin rest:perfiles; CoachDashboardPage no consulta (GOZS-1408)", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
 
     const studioMock = crearMockSupabase({ userId: coachId, rol: "ENTRENADOR" });
@@ -276,7 +276,7 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     await cargarDatosStudio();
     expect(studioMock.getUser).toHaveBeenCalledTimes(1);
     expect(studioMock.rpc).toHaveBeenCalledTimes(1);
-    expect(studioMock.rpc).toHaveBeenCalledWith("bootstrap_studio", expect.any(Object));
+    expect(studioMock.rpc).toHaveBeenCalledWith("sync_studio", { p_versiones: null });
     expect(studioMock.calls.filter((c) => c.table === "perfiles")).toHaveLength(0);
 
     const dashMock = crearMockSupabase({ userId: coachId, rol: "ADMIN" });

@@ -1115,9 +1115,6 @@ isOneToOne: false
               "cobro_id": string,"concepto": string,"contratacion_id": string,"estado_cobro": string,"monto": number,"pago_id": string
             }[]
                            },
-"bootstrap_studio":
-{ Args: { "p_filtro"?: Json,"p_limite"?: number }; Returns: Json
-                           },
 "buscar_ejercicios_biblioteca":
 { Args: { "p_bloque_num"?: number,"p_busqueda"?: string,"p_enfoques"?: string[],"p_equipamiento"?: string,"p_grupo"?: string,"p_limite"?: number,"p_offset"?: number,"p_patron"?: string }; Returns: Json
                            },
@@ -1344,9 +1341,6 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "alumno_id": string,"dias_sin_pr": number
             }[]
-                           },
-"obtener_dataset_studio":
-{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "obtener_kpis_negocio":
 { Args: { "p_desde": string,"p_hasta": string }; Returns: {

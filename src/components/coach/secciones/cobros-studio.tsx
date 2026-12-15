@@ -20,37 +20,44 @@ interface Props {
 }
 
 /**
- * GOZS-1408: Cobros arma su dataset con lo que el layout ya trajo (cobros, contrataciones, planes,
- * actividades y alumnos) más los pagos que lee la página; no relee esas tablas en cada visita.
+ * GOZS-1408 / ADR-007 T05b (GOZS-1543): cuando el arranque de Studio viene de `sync_studio`,
+ * `dataset.cobros` llega `undefined` (0 consultas a cobros en `/studio` Inicio) y `CobrosPanel`
+ * carga cuotas/contrataciones bajo demanda reutilizando los `pagos` de `vista_pagos`.
+ * Si un caller inyecta un `dataset` con `cobros` precargados (tests), se conserva esa vía.
  */
 function Cobros({ pagos, ...props }: Props) {
   const { dataset } = useDatos();
-  const initialDataset = React.useMemo<CobrosSupabaseDataset>(
-    () => ({
-      cobros: dataset.cobros ?? [],
-      contrataciones: dataset.contrataciones ?? [],
-      planesMembresia: dataset.planesMembresia ?? [],
-      alumnoActividades: dataset.alumnoActividades ?? [],
-      pagos,
-    }),
-    [dataset, pagos],
+  const cobrosPrecargados = Array.isArray(dataset.cobros);
+  const initialDataset = React.useMemo<CobrosSupabaseDataset | undefined>(
+    () =>
+      cobrosPrecargados
+        ? {
+            cobros: dataset.cobros ?? [],
+            contrataciones: dataset.contrataciones ?? [],
+            planesMembresia: dataset.planesMembresia ?? [],
+            alumnoActividades: dataset.alumnoActividades ?? [],
+            pagos,
+          }
+        : undefined,
+    [cobrosPrecargados, dataset, pagos],
   );
   // GOZS-1412: el permiso financiero es del perfil del usuario; sin él, Cobros enmascara los montos.
   const accesoFinanciero = dataset.accesoFinanciero ?? null;
   const initialPerfiles = React.useMemo(() => {
-    if (!props.currentUserId) return [];
+    if (!cobrosPrecargados || !props.currentUserId) return [];
     const viewer = { userId: props.currentUserId, rol: props.userRole, accesoFinanciero };
     return puedeVerFinanzas(viewer) ? dataset.alumnos : [];
-  }, [dataset.alumnos, props.currentUserId, props.userRole, accesoFinanciero]);
+  }, [cobrosPrecargados, dataset.alumnos, props.currentUserId, props.userRole, accesoFinanciero]);
 
   return (
     <CobrosPanel
       {...props}
       initialDataset={initialDataset}
       initialPerfiles={initialPerfiles}
+      pagosIniciales={cobrosPrecargados ? undefined : pagos}
       accesoFinanciero={accesoFinanciero}
       isLiveMode={true}
-      datasetDelLayout
+      datasetDelLayout={cobrosPrecargados}
     />
   );
 }
