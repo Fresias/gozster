@@ -43,6 +43,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // GOZS-1540 (ADR-007 T03): React Compiler estable vía Babel + SWC (sin experimental.turbopackRustReactCompiler).
+  reactCompiler: true,
   // `*.dev.tsx` (p. ej. la galería en src/app/dev/galeria) solo existe fuera de producción.
   pageExtensions: isDev ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"],
   // GOZS-1444 (ADR-006): el armazón de Studio se prerenderiza y sale del CDN; lo que depende del
