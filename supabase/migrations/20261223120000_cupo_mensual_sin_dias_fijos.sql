@@ -60,6 +60,13 @@ UPDATE public.alumno_actividades
 SET veces_por_semana = NULL, pase_libre = false, sin_dias_fijos = false
 WHERE actividad = 'RUTINAS'
   AND (veces_por_semana IS NOT NULL OR pase_libre OR sin_dias_fijos);
+
+ALTER TABLE public.alumno_actividades
+  ADD CONSTRAINT chk_alumno_actividades_frecuencia CHECK (
+    CASE
+      WHEN actividad = 'RUTINAS' THEN NOT pase_libre AND veces_por_semana IS NULL
+      ELSE (pase_libre AND veces_por_semana IS NULL) OR (NOT pase_libre AND veces_por_semana IS NOT NULL)
+    END
   );
 
 ALTER TABLE public.alumno_actividades
