@@ -88,7 +88,13 @@ describe("GOZS-1109 (B-1): obtener_kpis_negocio.alumnos_al_dia con 4 estados + E
     db = await crearDbMigrada();
     // Verificar idempotencia de la migración nueva
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
+    // GOZS-1412 reescribió la vista y la RPC: se re-aplican sus migraciones para volver al contrato vigente.
+    for (const m of ["20261213120000_entrenador_auxiliar_acceso_financiero.sql", "20261213130000_auxiliar_finanzas_alumnos_del_admin.sql"]) {
+      await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, m), "utf-8"));
+    }
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
 
     // 1. ALU_PAGADO: alta con arancel $50.000 y pago confirmado
     const altaPagado = await como<{ cobro_id: string }>(
@@ -170,7 +176,9 @@ describe("GOZS-1109 (B-1): obtener_kpis_negocio.alumnos_al_dia con 4 estados + E
     }
   });
 
-  it("privacidad por rol: ENTRENADOR recibe alumnos_al_dia = 1 y montos NULL; ALUMNO y anon rechazados", async () => {
+  it("privacidad por rol: ENTRENADOR sin permiso financiero recibe alumnos_al_dia = 1 y montos NULL; ALUMNO y anon rechazados", async () => {
+    // GOZS-1412: sin el permiso del perfil (lo da el ADMIN), los montos llegan en NULL.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = false WHERE id = '${COACH}'`);
     const rCoach = await como<KpisRow>(
       "authenticated",
       COACH,

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { STUDIO_COACH_ID, construirFixturesStudio } from "./helpers/studio-fixtures";
 
 /**
@@ -48,6 +49,7 @@ async function abrirStudio(page: Page, ruta = "/studio") {
     },
   ]);
   await page.goto(ruta);
+  await esperarSeccionRevelada(page);
   await page.waitForLoadState("domcontentloaded");
 }
 
@@ -185,6 +187,7 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
       },
     ]);
     await page.goto("/studio");
+    await esperarSeccionRevelada(page);
     await page.waitForLoadState("domcontentloaded");
 
     // 1. Ni Martina (ATENDIDO) ni Cecilia (RESUELTO) aparecen como pendientes en 'Para revisar hoy'

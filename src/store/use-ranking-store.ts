@@ -4,11 +4,13 @@ import { userScopedStorage } from "@/lib/user-storage";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { supabase } from "@/lib/supabase/client";
 import { esUuid } from "@/lib/athlete/uuid";
-import { prsDeClasesDesdeVista } from "@/lib/ranking-prs";
+import { prsDeClasesDesdeVista, RANKING_PAGINA, type ReservaRanking, type VistaRanking } from "@/lib/ranking-prs";
+export { RANKING_PAGINA, type ReservaRanking, type VistaRanking };
 import type { RankingFuncionalFila } from "@/lib/mi-progreso";
 import type { Perfil, PrView, RankingPR, Reserva } from "@/types/database.types";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { crearCacheFresca } from "@/lib/frescura";
 
 export interface RankingCalculadoItem {
   alumno_id: string;
@@ -79,6 +81,22 @@ export const RANKING_SYNC_ERROR_MSG = "No se pudo actualizar el ranking";
 export const RANKING_GENERAL_ID = "general";
 export const RANKING_ALUMNO_ERROR_MSG = "No se pudo cargar tu ranking de Funcional";
 
+/** Tope de páginas por ejercicio (100 × 20 marcas): corta un cursor que no avanza. */
+const RANKING_MAX_PAGINAS = 20;
+/** GOZS-1448: volver a una clase o ejercicio ya visto dentro de esta ventana no repite la lectura. */
+export const RANKING_FRESCURA_MS = 30_000;
+const vistasFrescas = crearCacheFresca<true>(RANKING_FRESCURA_MS);
+/** Lecturas en curso por clave: dos pedidos iguales seguidos comparten la misma. */
+const vistasEnCurso = new Map<string, Promise<void>>();
+const claveVista = (claseId: string | null, ejercicioId: string | null) => `${claseId ?? "-"}|${ejercicioId ?? "-"}`;
+/** Clave de `ejercicioSugerido`: la clase o, sin clase, el ranking general. */
+export const claveSugerido = (claseId: string | null) => claseId ?? RANKING_GENERAL_ID;
+
+function esVistaRanking(v: unknown): v is VistaRanking {
+  const o = v as VistaRanking | null;
+  return !!o && Array.isArray(o.filas) && Array.isArray(o.reservas) && (o.modo === "clase" || o.modo === "general");
+}
+
 /**
  * Señal de frescura del ranking (GOZS-885). Pura: la reutilizan Coach Studio y
  * la vista de ranking del alumno. Prioridad: sin señal > error > sincronizando.
@@ -119,13 +137,22 @@ export interface RankingState {
 
   setClaseId: (id: string | null) => void;
   setEjercicioId: (id: string | null) => void;
+  /** GOZS-1448: inscriptos por clase según la última `vista_ranking` (efímero). */
+  inscriptosPorClase: Record<string, ReservaRanking[]>;
+  /** GOZS-1448: ejercicio con más marcas por clase (o `general`) que eligió el servidor (efímero). */
+  ejercicioSugerido: Record<string, string | null>;
   /**
-   * Marcas de la clase. Con `alumnoIds` (los inscriptos que ya están en pantalla) es un solo viaje a
-   * `v_prs`; sin ellos se leen antes las reservas de la clase (GOZS-1408).
+   * GOZS-1448 (T-21d): ranking de una clase o, sin clase o con la clase vacía, el general, en una sola
+   * RPC (`vista_ranking`). Sin ejercicio, el servidor sugiere uno. Las páginas siguientes se piden
+   * enseguida: el orden del ranking (carga / peso corporal, por sexo) necesita todas las marcas del
+   * ejercicio, que son a lo sumo una por alumno. `inicial` es la primera página que ya trajo el servidor:
+   * se vuelca al store y se sigue desde su cursor. Dentro de `RANKING_FRESCURA_MS` no se repite.
    */
-  cargarPrsClase: (claseId: string, ejercicioId?: string, alumnoIds?: readonly string[]) => Promise<void>;
-  /** GOZS-1408: mejores marcas de los alumnos del coach (v_prs, RLS) para el ranking general. */
-  cargarMarcasGenerales: () => Promise<void>;
+  cargarVistaRanking: (
+    claseId: string | null,
+    ejercicioId: string | null,
+    opciones?: { forzar?: boolean; inicial?: VistaRanking },
+  ) => Promise<void>;
   cargarRankingAlumno: () => Promise<void>;
   sincronizarMarcasPendientes: () => Promise<void>;
   registrarPr: (datos: {
@@ -302,87 +329,106 @@ export const useRankingStore = create<RankingState>()(
 
       limpiarAviso: () => set({ aviso: null, error: null, rankingAlumnoError: null }),
 
-      cargarPrsClase: async (claseId, ejercicioId, alumnoIds) => {
-        if (!claseId || !esUuid(claseId) || typeof supabase?.from !== "function") {
-          return;
+      inscriptosPorClase: {},
+      ejercicioSugerido: {},
+
+      cargarVistaRanking: async (claseIdPedida, ejercicioPedido, opciones = {}) => {
+        const claseId = claseIdPedida && esUuid(claseIdPedida) ? claseIdPedida : null;
+        const ejercicio = ejercicioPedido && esUuid(ejercicioPedido) ? ejercicioPedido : null;
+        const clave = claveVista(claseId, ejercicio);
+        const { inicial } = opciones;
+        if (!inicial && !opciones.forzar && vistasFrescas.faltaParaVencer(clave) > 0) return;
+        const enCurso = vistasEnCurso.get(clave);
+        if (!inicial && enCurso) return enCurso;
+
+        // Primera página: aplica reservas, ejercicio sugerido y marcas (reemplaza las de esa clase y ese
+        // ejercicio). Las siguientes solo suman marcas.
+        const aplicar = (vista: VistaRanking, primera: boolean) => {
+          const destino = vista.modo === "clase" && claseId ? claseId : RANKING_GENERAL_ID;
+          const reservas: ReservaRanking[] = vista.modo === "clase" ? vista.reservas : [];
+          const filas = vista.filas.map((f) => ({ ...f, peso_kg: Number(f.peso_kg), reps: Number(f.reps) }));
+          const alumnosDe = vista.modo === "clase"
+            ? vista.reservas.map((r) => ({ clase_id: destino, alumno_id: r.alumno_id }))
+            : [...new Set(filas.map((f) => f.alumno_id))].map((alumno_id) => ({ clase_id: destino, alumno_id }));
+          const nuevas = prsDeClasesDesdeVista(filas, alumnosDe);
+          set((state) => ({
+            prs: [
+              ...(primera
+                ? state.prs.filter(
+                    (p) =>
+                      !p.id.startsWith("demo-") &&
+                      !(p.clase_id === destino && (vista.ejercicio_id === null || p.ejercicio_id === vista.ejercicio_id)),
+                  )
+                : state.prs),
+              ...nuevas,
+            ],
+            ...(primera && claseId
+              ? { inscriptosPorClase: { ...state.inscriptosPorClase, [claseId]: reservas } }
+              : {}),
+            ...(primera && !ejercicio
+              ? { ejercicioSugerido: { ...state.ejercicioSugerido, [claveSugerido(claseId)]: vista.ejercicio_id } }
+              : {}),
+          }));
+        };
+
+        const fallar = (mensaje: string) =>
+          set({ cargando: false, syncError: `${RANKING_SYNC_ERROR_MSG}: ${mensaje}.` });
+
+        const marcarFresca = (v: VistaRanking | null) => {
+          vistasFrescas.guardar(clave, true);
+          if (!ejercicio && v?.ejercicio_id) vistasFrescas.guardar(claveVista(claseId, v.ejercicio_id), true);
+        };
+
+        // Pide desde `desde` (null: la primera página) hasta que no haya cursor.
+        const leer = async (desde: VistaRanking | null): Promise<void> => {
+          let vista = desde;
+          try {
+            // GOZS-1408: la identidad publicada por el layout evita otro GET /auth/v1/user.
+            const { userId } = await obtenerIdentidadAlumno(supabase);
+            if (!userId) return;
+            set({ cargando: true });
+            for (let pagina = vista ? 1 : 0; pagina < RANKING_MAX_PAGINAS && (!vista || vista.cursor); pagina++) {
+              const { data, error } = await supabase.rpc("vista_ranking", {
+                // Las páginas siguientes van con el ejercicio que resolvió la primera.
+                p_ejercicio_id: (vista ? vista.ejercicio_id : ejercicio) ?? undefined,
+                p_clase_id: claseId ?? undefined,
+                p_cursor: vista?.cursor ?? undefined,
+                p_limite: RANKING_PAGINA,
+              });
+              if (error || !esVistaRanking(data)) {
+                fallar(error?.message ?? "respuesta inválida del servidor");
+                return;
+              }
+              // Fresca antes de aplicar: aplicar re-renderiza y la pantalla pide enseguida la vista resuelta
+              // (la clase con el ejercicio sugerido), que es esta misma.
+              if (!vista) marcarFresca(data);
+              aplicar(data, !vista);
+              vista = data;
+            }
+            set({ cargando: false, ultimaSincronizacionAt: new Date().toISOString(), syncError: null });
+          } catch (e) {
+            fallar(e instanceof Error ? e.message : "error de red");
+          }
+        };
+
+        let desde: VistaRanking | null = null;
+        if (inicial) {
+          if (!esVistaRanking(inicial)) return;
+          marcarFresca(inicial);
+          aplicar(inicial, true);
+          set({ ultimaSincronizacionAt: new Date().toISOString(), syncError: null });
+          if (!inicial.cursor) return;
+          desde = inicial;
         }
+        if (typeof supabase?.rpc !== "function") return;
         // Sin señal se conservan los datos previos y no se gasta red.
         if (!useOfflineQueueStore.getState().isOnline) return;
+        const lectura = leer(desde);
+        vistasEnCurso.set(clave, lectura);
         try {
-          // GOZS-1408: la identidad publicada por el layout evita otro GET /auth/v1/user.
-          const { userId } = await obtenerIdentidadAlumno(supabase);
-          if (!userId) return;
-          set({ cargando: true });
-          let reservas: { clase_id: string; alumno_id: string }[];
-          let errorReservas: { message: string } | null = null;
-          if (alumnoIds) {
-            reservas = alumnoIds.map((alumno_id) => ({ clase_id: claseId, alumno_id }));
-          } else {
-            const reservasRes = await supabase
-              .from("reservas")
-              .select("clase_id, alumno_id")
-              .eq("clase_id", claseId)
-              .in("estado", ["ANOTADO", "AUSENTE"]);
-            reservas = (reservasRes.data ?? []) as { clase_id: string; alumno_id: string }[];
-            errorReservas = reservasRes.error;
-          }
-          const leerPrs = () => {
-            const consulta = supabase
-              .from("v_prs")
-              .select("*")
-              .in("alumno_id", reservas.map((r) => r.alumno_id));
-            return ejercicioId && esUuid(ejercicioId) ? consulta.eq("ejercicio_id", ejercicioId) : consulta;
-          };
-          const { data, error } = errorReservas
-            ? { data: null, error: errorReservas }
-            : reservas.length === 0
-              ? { data: [], error: null }
-              : await leerPrs();
-          if (!error && Array.isArray(data)) {
-            const reales = prsDeClasesDesdeVista(data as PrView[], reservas);
-            set((state) => ({
-              prs: [
-                ...state.prs.filter(
-                  (p) => p.clase_id !== claseId && !p.id.startsWith("demo-"),
-                ),
-                ...reales,
-              ],
-              cargando: false,
-              ultimaSincronizacionAt: new Date().toISOString(),
-              syncError: null,
-            }));
-          } else {
-            set({ cargando: false, syncError: `${RANKING_SYNC_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.` });
-          }
-        } catch (e) {
-          set({
-            cargando: false,
-            syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.`,
-          });
-        }
-      },
-
-      cargarMarcasGenerales: async () => {
-        if (typeof supabase?.from !== "function") return;
-        if (!useOfflineQueueStore.getState().isOnline) return;
-        try {
-          const { userId } = await obtenerIdentidadAlumno(supabase);
-          if (!userId) return;
-          const { data, error } = await supabase.from("v_prs").select("*");
-          if (error || !Array.isArray(data)) {
-            set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${error?.message ?? "respuesta inválida del servidor"}.` });
-            return;
-          }
-          const filas = data as PrView[];
-          const generales = prsDeClasesDesdeVista(
-            filas,
-            [...new Set(filas.map((f) => f.alumno_id))].map((alumno_id) => ({ clase_id: RANKING_GENERAL_ID, alumno_id })),
-          );
-          set((state) => ({
-            prs: [...state.prs.filter((p) => p.clase_id !== RANKING_GENERAL_ID), ...generales],
-          }));
-        } catch (e) {
-          set({ syncError: `${RANKING_SYNC_ERROR_MSG}: ${e instanceof Error ? e.message : "error de red"}.` });
+          await lectura;
+        } finally {
+          if (vistasEnCurso.get(clave) === lectura) vistasEnCurso.delete(clave);
         }
       },
 
@@ -692,6 +738,8 @@ export const useRankingStore = create<RankingState>()(
 registerScopedStore({
   id: "ranking",
   reset: () => {
+    vistasFrescas.vaciar();
+    vistasEnCurso.clear();
     useRankingStore.setState(useRankingStore.getInitialState(), true);
   },
   rehydrate: () => useRankingStore.persist.rehydrate(),

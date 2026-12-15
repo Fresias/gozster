@@ -2,6 +2,7 @@
 
 > **Fuente:** GOZS-943 (épica GOZS-682). Escrito con lo que pasó en los dos pases reales a producción: PR #749 (30/11, merge commit `3a7145aa`) y PR #772 (1/12, squash `17ec9233`).
 > **Alcance:** cada promoción de `develop` (`gozster-dev`) a `main` (`gozster-prod` + Vercel Production).
+> **Región (GOZS-1434, ADR-006):** `gozster-dev` y `gozster-prod` en Supabase `sa-east-1` (São Paulo); las funciones de Vercel en `gru1`, fijado en `vercel.json`. Si un proyecto se muda, `vercel.json` se muda con él: una función lejos de la base suma un RTT por consulta.
 > **Documentos relacionados:** `docs/architecture/migraciones-supabase.md` (migraciones), `docs/architecture/backups-r2.md` (backups y restore), `docs/qa/ci-pr-failure-handling-protocol.md` (CI roja).
 
 ## 1. Roles
@@ -38,16 +39,16 @@ Copiar este checklist en el issue del pase y tildarlo con evidencia (link, SHA o
   npx playwright test tests/e2e/qa-prelaunch- tests/e2e/qa-g5-studio-base-vacia.e2e.ts tests/e2e/rutinas-biblioteca.e2e.ts
   ```
   Si un spec falla por un cambio de UX intencional (pasó en GOZS-709 con P-01/P-03), se corrige el **spec** en un PR a `develop` (GOZS-946). Nunca `.skip`.
-- [ ] **Edge Functions cambiadas redesplegadas en dev (`cutvhrxgrwwfntetdsdo`)**, antes del humo y de `@dogfood-user`. `.github/workflows/deploy-dev.yml` solo aplica migraciones SQL y el SHA del badge `DEV · PREVIEW · <sha7>` solo valida el frontend: una función vieja en dev pasa desapercibida.
+- [ ] **Edge Functions cambiadas redesplegadas en dev (`twxlqjjyyuftcpmipitp`)**, antes del humo y de `@dogfood-user`. `.github/workflows/deploy-dev.yml` solo aplica migraciones SQL y el SHA del badge `DEV · PREVIEW · <sha7>` solo valida el frontend: una función vieja en dev pasa desapercibida.
   ```bash
   git diff --stat origin/main origin/develop -- supabase/functions   # si toca _shared/, redesplegar todas las que lo importan
-  npx supabase functions deploy <funcion> --project-ref cutvhrxgrwwfntetdsdo
+  npx supabase functions deploy <funcion> --project-ref twxlqjjyyuftcpmipitp
   ```
 - [ ] **Humo en `gozster-dev`** sobre el deploy de `develop`: login coach, alta de alumno, asignar plan, sesión del atleta con al menos una serie, y que el Studio muestre la sesión. La **alta de alumno se hace desde `/studio`**, nunca desde el panel de Supabase: el panel omite CORS (`GOZSTER_ALLOWED_ORIGINS`), `must_change_password` y `rol: "ALUMNO"`, así que un humo por el panel da verde con la Edge Function rota.
 - [ ] **Corrida `@dogfood-user` sobre el SHA congelado** (el badge debe mostrar `DEV · PREVIEW · <sha7>` del freeze). Modo **`warn`** (no bloquea el pase) hasta cerrar la calibración GOZS-1089. Pasarle la lista de fingerprints conocidos para que no los reporte como nuevos (ej. `coach:/studio:alta:friccion`) y adjuntar su reporte al issue del pase. Al **cerrar** el pase, limpiar los datos `dogfood-*` (primero dry-run, después `--execute`):
   ```bash
-  node scripts/reset-dogfood-dev.mjs --project-ref cutvhrxgrwwfntetdsdo
-  node scripts/reset-dogfood-dev.mjs --project-ref cutvhrxgrwwfntetdsdo --execute   # requiere SUPABASE_ACCESS_TOKEN, DOGFOOD_COACH_EMAIL y SUPABASE_SERVICE_ROLE_KEY de dev
+  node scripts/reset-dogfood-dev.mjs --project-ref twxlqjjyyuftcpmipitp
+  node scripts/reset-dogfood-dev.mjs --project-ref twxlqjjyyuftcpmipitp --execute   # requiere SUPABASE_ACCESS_TOKEN, DOGFOOD_COACH_EMAIL y SUPABASE_SERVICE_ROLE_KEY de dev
   ```
 - [ ] **Migraciones nuevas revisadas:** `git diff --stat origin/main origin/develop -- supabase/migrations` muestra solo archivos **nuevos** y todos son expand/contract (§4).
 - [ ] **Backup cifrado del momento** en R2 (§3, paso 1).
@@ -195,6 +196,7 @@ La PR de promoción se enlaza en los tres comentarios.
 **Cierre técnico:**
 
 - Si la promoción entró por squash, sincronizar `main` → `develop` (en el pase #772 fue el commit `64725580`, `chore: sync main into develop`). Si no se hace, el próximo pase muestra commits que ya están en producción.
+- **La PR automática de sync `main` → `develop` (`sync-main-to-develop.yml`) se mergea siempre con merge commit (`gh pr merge <n> --merge`), nunca con squash.** Con squash, `develop` recibe el contenido pero no la historia de `main`, y el próximo sync choca en los mismos archivos: pasó con #1017, que dejó trabado a #1040. Si el sync automático trae conflictos, como su head es `main` no se resuelve ahí. Se hace el merge en una rama `chore/<n>-harness-…` desde `develop`, con `git merge origin/main` y resolviendo a favor de `main`, y se **pushea directo a `develop`** (ver lecciones abajo). No sirve una PR desde esa rama: `harness/merge-check` solo reconoce como sync una PR con head `main`, y en cualquier otra rechaza el registro PPC que ya está en `main` (#1041, resuelto con el push `55a5cec`). La PR automática se cierra sola.
 - Confirmar `gh api repos/Fresias/gozster --jq .allow_merge_commit` según §8.3 y el ruleset `Proteger` en `active`.
 - Reactivar autopilots y avisar del fin del freeze.
 
@@ -219,6 +221,6 @@ Si la lección cambia el protocolo, se edita este documento en la misma PR.
 |---|---|---|---|
 | 8.1 | `PRODUCTION_BACKUP_ENABLED=true` (O-1C de GOZS-708) | **Hecho.** Variable del repo en `true`, restore validado el 29/11 | Cerrado. El cron diario (`06:00 UTC`) corre solo. Drill de restore mensual según `backups-r2.md` §3.3 |
 | 8.2 | Secrets `VERCEL_*` vs integración Git de Vercel | Production se publica por la **integración Git nativa**. `PRODUCTION_DEPLOY_ENABLED` no está definida y el entorno `production` solo tiene `SUPABASE_DB_URL` + R2 | **Mantener la integración Git nativa** ($0, sin token largo en GitHub). Las migraciones se aplican por CLI (§3 paso 2). Pendiente aparte: que el job `deploy` de `deploy-production.yml` no falle cuando no hay credenciales de Vercel |
-| 8.3 | Merge commits en `Fresias/gozster` / sync `develop` ↔ `main` | `allow_merge_commit=false`, solo squash. El ruleset `Proteger` permite merge, squash y rebase | **Propuesta (a confirmar por Gabriel):** activar `allow_merge_commit` de forma permanente y usarlo **solo** en las PRs de promoción `develop → main`. Las PRs a `develop` siguen con squash. Así no hace falta el sync manual de §7. Si Gabriel lo rechaza, queda squash + sync obligatorio |
+| 8.3 | Merge commits en `Fresias/gozster` / sync `develop` ↔ `main` | Al 13/12: `allow_merge_commit=true` y `allow_squash_merge=true`. El ruleset `Proteger` permite merge, squash y rebase | Merge commit **solo** en las PRs de promoción `develop → main` y en las de sync `main → develop` (§7). Las PRs de producto a `develop` y las de arnés a `main` siguen con squash |
 | 8.4 | Playwright en CI | **Hecho parcial** (GOZS-995, PR #768): job `E2E Smoke (selective, warn)` corre `--grep @smoke` en modo **warn** (no bloquea) | Sigue en warn hasta cerrar la calibración L-003. Mientras tanto, el set completo de §2 es gate **manual** del pase |
 | 8.5 | Deploy de Edge Functions en el workflow de producción | **No existe**: es manual (§3 paso 3) | Manual por ahora (son 2 funciones y cambian poco). Se automatiza junto con 8.2 en un issue aparte cuando el entorno `production` tenga `SUPABASE_ACCESS_TOKEN` |

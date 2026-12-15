@@ -17,7 +17,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ActionBar } from "@/components/ui/action-bar";
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AlertCircle,
@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Copy,
   Dumbbell,
   Lightbulb,
   LinkIcon,
@@ -44,10 +45,20 @@ import { Segmented } from "@/components/ui/segmented";
 import { StudioButton, StudioIconButton, StudioTabs } from "@/components/coach/glass";
 import { useVolverFoco } from "../use-volver-foco";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
+import { guardarRutinaComoPlantilla } from "@/services/rutinas-service";
 import { validarRutina, claveRutina, claveDia, claveEjercicio, pistaRangoReps } from "@/lib/validar-rutina";
-import { asignarGrupo, moverEjercicio, normalizarSuperseries } from "@/lib/superseries";
+import { formatRangoSegundos, leerRangoSegundos, pistaRangoSegundos } from "@/lib/rango-segundos";
+import { RangoSegundosInput } from "@/components/ui/rango-segundos-input";
 import {
-  BLOQUES_CATALOGO_V12,
+  asignarGrupo,
+  igualarSeriesAlPrimero,
+  moverEjercicio,
+  normalizarSuperseries,
+  numerosSuperserieDelDia,
+} from "@/lib/superseries";
+import { agregarDiaCopiado, duplicarDia } from "@/lib/copiar-dia";
+import { fetchArbolRutinas } from "@/services/alumnos-service";
+import {
   EQUIPAMIENTO_TAGS_V12,
   esEjercicioArchivado,
   esEjercicioPropio,
@@ -60,10 +71,20 @@ import {
   TEXTO_EJERCICIO_PROPIO,
   TEXTO_RUTINA_CON_ARCHIVADOS,
 } from "@/lib/catalogo-ejercicios-v12";
+import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
 import { CatalogoEjerciciosLista } from "./catalogo-ejercicios-lista";
+import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
+import {
+  coincideFiltrosPrincipales,
+  facetasDesdeCatalogo,
+  FILTROS_PRINCIPALES_VACIOS,
+  type FiltrosPrincipales,
+} from "@/lib/filtros-ejercicios";
 import { parsePyramidSeriesCount } from "@/lib/routine-helpers";
 import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { QuickSwapModal } from "../quick-swap-modal";
+import { SustituirEjercicioModal } from "./sustituir-ejercicio-modal";
+import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
@@ -85,6 +106,8 @@ export interface BuilderExercise {
   series: number | null;
   repeticiones: string;
   descanso_segundos: number | null;
+  /** GOZS-1499: tope del rango de descanso ("60/90" → 60 y 90); null = descanso fijo. */
+  descanso_max_segundos?: number | null;
   rpe_objetivo: number | string | null;
   tempo: string;
   tempo_activo: boolean;
@@ -180,16 +203,21 @@ export function buildGuardarRutinaPayload(input: {
             .slice(idx + 1)
             .some((other) => other.grupo_superserie !== null && other.grupo_superserie === e.grupo_superserie);
         const esIntermedioSuperserie = esSuperserie && !esUltimoDeSuperserie;
-        const descanso_segundos =
-          esIntermedioSuperserie || e.tipo_serie === "DROPSET" ? 0 : e.descanso_segundos;
+        const sinDescanso = esIntermedioSuperserie || e.tipo_serie === "DROPSET";
+        const descanso_segundos = sinDescanso ? 0 : e.descanso_segundos;
+        const descanso_max_segundos = sinDescanso ? null : (e.descanso_max_segundos ?? null);
+        // TIEMPO: "30/45" viaja normalizado en repeticiones y el mínimo en tiempo_objetivo_segundos (temporizador)
+        const tiempo = e.tipo_medicion === "TIEMPO" ? leerRangoSegundos(e.repeticiones) : null;
+        const tiempoMin = tiempo !== null && Number.isInteger(tiempo.min) ? tiempo.min! : null;
 
         return {
           ...(enSitio ? idPersistido(e.id) : {}),
           ejercicio_id: e.ejercicio_id,
           nombre: e.nombre,
           series: e.series,
-          repeticiones: e.repeticiones,
+          repeticiones: tiempoMin !== null ? formatRangoSegundos(tiempoMin, tiempo!.max) : e.repeticiones,
           descanso_segundos,
+          descanso_max_segundos,
           rpe_objetivo: e.rpe_objetivo,
           notas: e.notas || null,
           es_superserie: e.es_superserie,
@@ -199,7 +227,7 @@ export function buildGuardarRutinaPayload(input: {
           tipo_serie: e.tipo_serie,
           force_rpe_required: e.force_rpe_required,
           tipo_medicion: e.tipo_medicion ?? "REPS",
-          tiempo_objetivo_segundos: e.tiempo_objetivo_segundos ?? null,
+          tiempo_objetivo_segundos: tiempoMin ?? e.tiempo_objetivo_segundos ?? null,
           es_unilateral: Boolean(e.es_unilateral),
         };
       }),
@@ -259,6 +287,7 @@ export function mapPlanToBuilderDays(
           series: er.series,
           repeticiones: er.repeticiones,
           descanso_segundos: er.descanso_segundos,
+          descanso_max_segundos: er.descanso_max_segundos ?? null,
           rpe_objetivo: er.rpe_objetivo ?? null,
           tempo: er.tempo ?? "2-0-1-0",
           tempo_activo: Boolean((er as any).tempo_activo),
@@ -364,6 +393,7 @@ export function RoutineBuilderModal({
     versionRef.current = planInicial?.updated_at;
     setNeedsNewVersion(false);
     setAsignarAlumno(false);
+    setTambienPlantilla(false);
     setErrorMessage(null);
     setTocados(new Set());
     setVerErrores(false);
@@ -408,7 +438,9 @@ export function RoutineBuilderModal({
   const [openCircuit, setOpenCircuit] = React.useState<number | null>(null);
   const [showCatalogModal, setShowCatalogModal] = React.useState(false);
   const [catalogSearch, setCatalogSearch] = React.useState("");
-  const [catalogBloque, setCatalogBloque] = React.useState("");
+  // GOZS-1501: mismos filtros principales que la pestaña Ejercicios (patrón → sub-patrón, enfoque).
+  const [catalogPrincipales, setCatalogPrincipales] = React.useState<FiltrosPrincipales>(FILTROS_PRINCIPALES_VACIOS);
+  const catalogBloque = catalogPrincipales.bloque === null ? "" : String(catalogPrincipales.bloque);
   const [catalogFamilia, setCatalogFamilia] = React.useState("");
   const [catalogEquipamiento, setCatalogEquipamiento] = React.useState("");
   const [catalogGrupoMacro, setCatalogGrupoMacro] = React.useState("");
@@ -417,6 +449,8 @@ export function RoutineBuilderModal({
   const [catalogSoloUnilateral, setCatalogSoloUnilateral] = React.useState(false);
   const [catalogSoloAltoRendimiento, setCatalogSoloAltoRendimiento] = React.useState(false);
   const [swapTarget, setSwapTarget] = React.useState<BuilderExercise | null>(null);
+  // GOZS-1500: sustitución general (sin molestia) conservando la prescripción
+  const [sustituirTarget, setSustituirTarget] = React.useState<BuilderExercise | null>(null);
   const [previewEjercicio, setPreviewEjercicio] = React.useState<{
     data: ExercisePreviewData;
     catalogo: Ejercicio | null;
@@ -447,6 +481,20 @@ export function RoutineBuilderModal({
   const [asignarAlumno, setAsignarAlumno] = React.useState(false);
   // Nombre con el que quedó la copia en "Mis plantillas" (modo "plantilla")
   const [plantillaGuardada, setPlantillaGuardada] = React.useState<string | null>(null);
+  // GOZS-1498: "Copiar día a otra rutina" (null = ventana cerrada)
+  const [copiaDia, setCopiaDia] = React.useState<{
+    destino: string;
+    copiando: boolean;
+    error: string | null;
+    hecho: string | null;
+  } | null>(null);
+  const planesCoach = useCoachStudioStore((s) => s.planes) ?? [];
+  const alumnosCoach = useCoachStudioStore((s) => s.alumnos) ?? [];
+  const coachId = useCoachStudioStore((s) => s.currentUserId);
+  // GOZS-1497: rutina nueva para un alumno + copia independiente en Plantillas
+  const [tambienPlantilla, setTambienPlantilla] = React.useState(false);
+  const [copiaPlantilla, setCopiaPlantilla] = React.useState<string | null>(null);
+  const ofreceTambienPlantilla = Boolean(alumnoId) && !planInicial && !soloLectura;
   // Editando el plan asignado de un alumno: los cambios aplican solo a ese plan
   const esEdicionAlumno = Boolean(planInicial?.alumno_id) && !soloLectura;
   // Errores visibles: por campo al salir de él (blur) y todos tras intentar guardar
@@ -464,7 +512,7 @@ export function RoutineBuilderModal({
             .some((other) => other.grupo_superserie !== null && other.grupo_superserie === e.grupo_superserie);
         const esIntermedio = esSuperserie && !esUltimo;
         return esIntermedio || e.tipo_serie === "DROPSET"
-          ? { ...e, descanso_segundos: 0 }
+          ? { ...e, descanso_segundos: 0, descanso_max_segundos: null }
           : e;
       }),
     }));
@@ -536,13 +584,14 @@ export function RoutineBuilderModal({
   const currentDay = days[selectedDayIdx] || days[0];
   const diaId = currentDay?.id ?? "";
 
-  // Toda acción sobre el día actual termina normalizando: ningún grupo queda de 1 ni partido
+  // Toda acción sobre el día actual termina normalizando: ningún grupo queda de 1 ni partido,
+  // y cada superserie toma las series de su primer ejercicio (sumar, unir, mover o quitar)
   const actualizarDiaActual = (fn: (lista: BuilderExercise[]) => BuilderExercise[]) => {
     setDays((prev) =>
       normalizarSuperseries(
         prev.map((d, idx) => (idx === selectedDayIdx ? { ...d, ejercicios: fn(d.ejercicios) } : d)),
         openCircuit
-      )
+      ).map((d, idx) => (idx === selectedDayIdx ? { ...d, ejercicios: igualarSeriesAlPrimero(d.ejercicios) } : d))
     );
   };
 
@@ -598,6 +647,68 @@ export function RoutineBuilderModal({
     setSelectedDayIdx(Math.min(selectedDayIdx > index ? selectedDayIdx - 1 : selectedDayIdx, days.length - 2));
   };
 
+  // GOZS-1498: la copia (IDs y superseries propias) entra a continuación del día y queda seleccionada
+  const handleDuplicateDay = (index: number = selectedDayIdx) => {
+    if (!days[index]) return;
+    setOpenCircuit(null);
+    setDays(normalizarSuperseries(duplicarDia(days, index), null));
+    setSelectedDayIdx(index + 1);
+  };
+
+  // Rutinas propias donde se puede pegar el día: ni esta, ni las archivadas (INACTIVO)
+  const rutinasDestino = planesCoach
+    .filter((p) => p.id !== planInicial?.id && p.estado !== "INACTIVO" && (!coachId || p.profesor_id === coachId))
+    .map((p) => {
+      const alumno = p.alumno_id ? alumnosCoach.find((a) => a.id === p.alumno_id) : null;
+      const duenio = p.alumno_id ? alumno?.nombre_completo ?? "Alumno" : "Plantilla";
+      return { value: p.id, label: `${p.nombre} · ${duenio}` };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, "es"));
+
+  // GOZS-1498: lee la rutina destino fresca y la guarda en sitio con el día copiado al final
+  const handleCopyDayToRoutine = async () => {
+    const dia = currentDay;
+    if (!copiaDia?.destino || !dia || copiaDia.copiando) return;
+    setCopiaDia({ ...copiaDia, copiando: true, error: null, hecho: null });
+    try {
+      const { data: destino, error: planErr } = await supabase
+        .from("planes_entrenamiento")
+        .select("*")
+        .eq("id", copiaDia.destino)
+        .single();
+      if (planErr || !destino) throw planErr ?? new Error("Rutina destino no encontrada");
+      const arbol = await fetchArbolRutinas([destino.id]);
+      if (!arbol) throw new Error("No se pudo leer la rutina destino");
+      const diasDestino = mapPlanToBuilderDays(destino.id, arbol.dias, arbol.ejerciciosEnRutina, catalogoEjercicios);
+      const [diaLimpio] = normalizarSuperseries([dia], null, true);
+      const payload = {
+        ...buildGuardarRutinaPayload({
+          planId: destino.id,
+          version: destino.updated_at,
+          comoNueva: false,
+          nombre: destino.nombre,
+          comentarios: destino.comentarios ?? "",
+          tags: destino.tags ?? [],
+          alumnoId: destino.alumno_id ?? undefined,
+          days: normalizarSuperseries(agregarDiaCopiado(diasDestino, diaLimpio!), null, true),
+        }),
+        // El guardado en sitio pisa `etiqueta`: se conserva la de la rutina destino
+        etiqueta: destino.etiqueta,
+      };
+      const { error } = await supabase.rpc("guardar_rutina", { p_payload: payload });
+      if (error) throw error;
+      void useCoachStudioStore.getState().recargarRutinasAfectadas?.([destino.id]);
+      setCopiaDia({ destino: copiaDia.destino, copiando: false, error: null, hecho: destino.nombre });
+    } catch (err: any) {
+      setCopiaDia({
+        destino: copiaDia.destino,
+        copiando: false,
+        error: clasificarErrorGuardado(err, "nueva").mensaje,
+        hecho: null,
+      });
+    }
+  };
+
   const handleAddExerciseToCurrentDay = (ej: Ejercicio) => {
     if (!currentDay) return;
     const newExercise: BuilderExercise = {
@@ -623,6 +734,8 @@ export function RoutineBuilderModal({
 
     // Entra al final del día; con un circuito abierto queda en él y se acomoda con ▲/▼ o al guardar
     actualizarDiaActual((lista) => [...lista, newExercise]);
+    // GOZS-1486: la próxima búsqueda arranca vacía (el campo toma el foco al reabrir el catálogo).
+    setCatalogSearch("");
     setShowCatalogModal(false);
   };
 
@@ -640,6 +753,17 @@ export function RoutineBuilderModal({
                 e.id === exId ? { ...e, [field]: value } : e
               ),
             }
+          : d
+      )
+    );
+  };
+
+  // GOZS-1499: campos que cambian juntos (mínimo y tope de un rango) en una sola actualización
+  const handleUpdateCampos = (exId: string, campos: Partial<BuilderExercise>) => {
+    setDays((prev) =>
+      prev.map((d, idx) =>
+        idx === selectedDayIdx
+          ? { ...d, ejercicios: d.ejercicios.map((e) => (e.id === exId ? { ...e, ...campos } : e)) }
           : d
       )
     );
@@ -877,6 +1001,7 @@ export function RoutineBuilderModal({
     setIsSaving(true);
     setErrorMessage(null);
     setPlantillaGuardada(null);
+    setCopiaPlantilla(null);
     const comoPlantilla = modo === "plantilla";
     const payload = buildGuardarRutinaPayload({
       planId: planInicial?.id,
@@ -923,10 +1048,34 @@ export function RoutineBuilderModal({
       if (onRoutineSaved && planData) {
         onRoutineSaved(planData as PlanEntrenamiento);
       }
-      setTimeout(() => {
-        setSaveSuccess(false);
-        onClose();
-      }, 1500);
+
+      // GOZS-1497: la plantilla es un clon del plan recién guardado (otra fila, otros días): editar
+      // una no cambia la otra. Si falla, la rutina del alumno ya quedó guardada y se avisa sin cerrar.
+      let plantillaFallo = false;
+      if (ofreceTambienPlantilla && tambienPlantilla && "alumno_id" in payload) {
+        const nombrePlantilla = nombreUnico(payload.nombre, nombresExistentes ?? []);
+        try {
+          const plantillaId = await guardarRutinaComoPlantilla(planId as string, nombrePlantilla);
+          setCopiaPlantilla(nombrePlantilla);
+          const { data: plantillaData } = await supabase
+            .from("planes_entrenamiento")
+            .select("*")
+            .eq("id", plantillaId)
+            .single();
+          if (onRoutineSaved && plantillaData) onRoutineSaved(plantillaData as PlanEntrenamiento);
+        } catch {
+          plantillaFallo = true;
+          setErrorMessage(
+            `La rutina de ${alumnoNombre ?? "el alumno"} se guardó, pero no pudimos crear la plantilla. Podés crearla desde Rutinas › De alumnos con «Guardar como plantilla».`,
+          );
+        }
+      }
+      if (!plantillaFallo) {
+        setTimeout(() => {
+          setSaveSuccess(false);
+          onClose();
+        }, 1500);
+      }
     } catch (err: any) {
       const { mensaje, detalle, needsNewVersion: nueva } = clasificarErrorGuardado(err, modo);
       if (err?.code !== "GZ010" && esErrorDeRed(err)) pendienteRef.current = modo;
@@ -963,9 +1112,11 @@ export function RoutineBuilderModal({
     [catalogoEjercicios, catalogBloque],
   );
 
+  const catalogFacetas = React.useMemo(() => facetasDesdeCatalogo(catalogoEjercicios), [catalogoEjercicios]);
+
   const filteredCatalog = React.useMemo(
     () =>
-      filtrarCatalogoEjercicios(catalogoEjercicios, {
+      ordenarPorRelevanciaBusqueda(filtrarCatalogoEjercicios(catalogoEjercicios, {
         busqueda: catalogSearch,
         bloque: catalogBloque || null,
         familia: catalogFamilia || null,
@@ -976,11 +1127,12 @@ export function RoutineBuilderModal({
         soloUnilateral: catalogSoloUnilateral,
         soloAltoRendimiento: catalogSoloAltoRendimiento,
         incluirArchivados: false,
-      }),
+      }).filter((ej) => coincideFiltrosPrincipales(ej, catalogPrincipales)), catalogSearch),
     [
       catalogoEjercicios,
       catalogSearch,
       catalogBloque,
+      catalogPrincipales,
       catalogFamilia,
       catalogEquipamiento,
       catalogGrupoMacro,
@@ -1006,72 +1158,562 @@ export function RoutineBuilderModal({
   );
 
   const handleReplaceExerciseFromSwap = (builderExId: string, nuevo: Ejercicio) => {
-    setDays((prev) =>
-      prev.map((d) => ({
-        ...d,
-        ejercicios: d.ejercicios.map((e) =>
-          e.id === builderExId
-            ? {
-                ...e,
-                ejercicio_id: nuevo.id,
-                nombre: nuevo.nombre,
-                url_video: nuevo.url_video ?? null,
+    setDays((prev) => sustituirEjercicioEnDias(prev, builderExId, nuevo));
+  };
+
+  // GOZS-1488: la misma tarjeta (y los mismos handlers) en la vista diaria y en el Tablero Semanal
+  const renderTarjetaEjercicio = (ej: BuilderExercise, index: number) => {
+    const isSuperset = ej.es_superserie;
+    const groupLabel = isSuperset ? `Superserie A${numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1}` : null;
+    const esSuperserie = ej.grupo_superserie !== null;
+    const esUltimoDeSuperserie =
+      esSuperserie &&
+      !currentDay!.ejercicios
+        .slice(index + 1)
+        .some((e) => e.grupo_superserie !== null && e.grupo_superserie === ej.grupo_superserie);
+    const esIntermedioSuperserie = esSuperserie && !esUltimoDeSuperserie;
+    const isRestDisabled = ej.tipo_serie === "DROPSET" || esIntermedioSuperserie;
+    const ayudaWarmup =
+      "Calentamiento / Aproximación: no computa para el tonelaje acumulado ni récords 1RM";
+    const claveSeries = claveEjercicio(ej.id, "series");
+    const claveReps = claveEjercicio(ej.id, "reps");
+    const claveDescanso = claveEjercicio(ej.id, "descanso");
+    const claveRpe = claveEjercicio(ej.id, "rpe");
+    const pistaReps =
+      ej.tipo_medicion === "TIEMPO"
+        ? pistaRangoSegundos(leerRangoSegundos(ej.repeticiones), 1)
+        : pistaRangoReps(ej.repeticiones);
+    const descansoLeido = { min: ej.descanso_segundos, max: ej.descanso_max_segundos ?? null };
+    const pistaDescanso = isRestDisabled ? null : pistaRangoSegundos(descansoLeido, 0);
+    const otros = [
+      ...new Set(
+        currentDay!.ejercicios
+          .map((e) => e.grupo_superserie)
+          .filter((g): g is number => g !== null && g !== ej.grupo_superserie)
+      ),
+    ];
+
+    const ejCatalogo = catalogoPorId.get(ej.ejercicio_id);
+    const esArchivado = ejCatalogo ? esEjercicioArchivado(ejCatalogo) : false;
+    const esPropio = ejCatalogo ? esEjercicioPropio(ejCatalogo) : false;
+
+    return (
+      <Card key={ej.id} selected={isSuperset} className="flex flex-col gap-3 p-4 lg:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="s-t-num grid size-6 shrink-0 place-items-center rounded-full bg-muted text-foreground">
+              #{index + 1}
+            </span>
+            <h4 className="s-t-bs text-foreground">
+              <Button
+                variant="link"
+                onClick={() => abrirPreviewRutina(ej)}
+                data-testid={`preview-ejercicio-${ej.id}`}
+              >
+                {ej.nombre}
+              </Button>
+            </h4>
+            {esArchivado && (
+              <Chip variant="warning" data-testid={`badge-archivado-${ej.id}`}>
+                Archivado
+              </Chip>
+            )}
+            {esPropio && (
+              <Chip
+                variant="warning"
+                icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
+                title={TEXTO_EJERCICIO_PROPIO}
+                data-testid={`indicador-propio-${ej.id}`}
+              >
+                (!) {TEXTO_EJERCICIO_PROPIO}
+              </Chip>
+            )}
+            {isSuperset && <Chip variant="ink">{groupLabel}</Chip>}
+            {ej.tipo_serie !== "NORMAL" &&
+              (ej.tipo_serie === "WARMUP" ? (
+                <Ayuda texto={ayudaWarmup}>
+                  <Chip
+                    variant="warning"
+                    tabIndex={0}
+                    data-testid={`badge-tipo-serie-${ej.id}`}
+                  >
+                    Warmup
+                  </Chip>
+                </Ayuda>
+              ) : (
+                <Chip variant="error" data-testid={`badge-tipo-serie-${ej.id}`}>
+                  Dropset
+                </Chip>
+              ))}
+            {ej.tempo_activo && (
+              <Chip data-testid={`tempo-badge-${ej.id}`}>
+                Tempo <span className="tabular-nums">{ej.tempo || "3-0-1-0"}</span>
+              </Chip>
+            )}
+            {ej.force_rpe_required && (
+              <Chip variant="warning" data-testid={`rpe-badge-${ej.id}`}>
+                RPE Obligatorio
+              </Chip>
+            )}
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => abrirPreviewRutina(ej)}
+              aria-label={`Ver técnica de ${ej.nombre}`}
+              data-testid={`preview-btn-${ej.id}`}
+            >
+              <Video className="s-ic s-ic-16" aria-hidden="true" />
+              Ver Técnica
+            </Button>
+            {!soloLectura && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSustituirTarget(ej)}
+                aria-label={`Sustituir ${ej.nombre}`}
+                data-testid={`builder-sustituir-btn-${ej.id}`}
+              >
+                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
+                Sustituir
+              </Button>
+            )}
+            {!soloLectura && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSwapTarget(ej)}
+                aria-label={`Sustituir ${ej.nombre} por molestia`}
+                data-testid={`builder-quick-swap-btn-${ej.id}`}
+              >
+                <AlertCircle className="s-ic s-ic-16" aria-hidden="true" />
+                Por molestia
+              </Button>
+            )}
+            <Ayuda texto="Indicar si el ejercicio se realiza de forma unilateral (ambos lados se registrarán unificados en la app)">
+              <ChipButton
+                pressed={Boolean(ej.es_unilateral)}
+                icon={
+                  ej.es_unilateral ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined
+                }
+                onClick={() => handleUpdateExercise(ej.id, "es_unilateral", !ej.es_unilateral)}
+                data-testid={`unilateral-toggle-${ej.id}`}
+              >
+                {ej.es_unilateral ? "Unilateral" : "Bilateral"}
+              </ChipButton>
+            </Ayuda>
+          </div>
+
+          {/* Ordenar y borrar: 48 px con dedo (R3) */}
+          <div className="ml-auto flex items-center gap-1">
+            <IconButton
+              variant="outline"
+              disabled={index === 0}
+              onClick={() => handleMoveExercise(index, "UP")}
+              aria-label={`Subir orden de ${ej.nombre}`}
+            >
+              <ChevronUp className="s-ic s-ic-20" aria-hidden="true" />
+            </IconButton>
+            <IconButton
+              variant="outline"
+              disabled={index === currentDay!.ejercicios.length - 1}
+              onClick={() => handleMoveExercise(index, "DOWN")}
+              aria-label={`Bajar orden de ${ej.nombre}`}
+            >
+              <ChevronDown className="s-ic s-ic-20" aria-hidden="true" />
+            </IconButton>
+            {!soloLectura && (
+              <IconButton
+                variant="outline"
+                onClick={() => handleRemoveExercise(ej.id)}
+                aria-label={`Eliminar ${ej.nombre}`}
+              >
+                <Trash2 className="s-ic s-ic-20 text-danger-soft-foreground" aria-hidden="true" />
+              </IconButton>
+            )}
+          </div>
+        </div>
+
+        {/* Avisos de la superserie */}
+        {isSuperset && (
+          <div className="space-y-2">
+            <div className="s-bloque s-t-sec flex items-center gap-2 text-muted-foreground">
+              <LinkIcon className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
+              <span>
+                Bloque de Superserie A{numerosSuperserie.get(ej.grupo_superserie ?? -1) ?? 1} • Ejecutar consecutivamente sin descanso previo
+              </span>
+            </div>
+            <div
+              className="s-bloque s-t-sec flex items-center gap-2 text-muted-foreground"
+              data-testid="superserie-hint"
+            >
+              <Lightbulb className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
+              <span>
+                <strong>Recomendación:</strong> Agregá todos los ejercicios a la superserie antes de fijar las series; al definir el valor en el primero se propagará automáticamente a todo el circuito.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Parámetros de entrenamiento: 2 columnas, 3 desde 768 y 6 desde 1024 */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          <Field label="Series:" error={errorDe(claveSeries)}>
+            {(control) => (
+              <NumberField
+                invalid={Boolean(errorDe(claveSeries))}
+                control={
+                  <DraftNumberInput
+                    min="1"
+                    max="20"
+                    step="1"
+                    value={ej.series}
+                    onValue={(n) => handleUpdateSeries(ej.id, n)}
+                    data-testid="exercise-series-input"
+                    {...propsCampo(claveSeries)}
+                    {...control}
+                  />
+                }
+              />
+            )}
+          </Field>
+
+          <div className="space-y-1">
+            <Field
+              label={ej.tipo_medicion === "TIEMPO" ? "Tiempo (s):" : "Reps:"}
+              error={errorDe(claveReps)}
+              labelAccessory={
+                <Segmented
+                  size="sm"
+                  value={ej.tipo_medicion === "TIEMPO" ? "TIEMPO" : "REPS"}
+                  onChange={(tipo) => handleUpdateMedicion(ej.id, tipo)}
+                  aria-label="Unidad de medición"
+                  options={[
+                    { value: "REPS", label: "Reps", testId: `medicion-reps-${ej.id}` },
+                    { value: "TIEMPO", label: "Tiempo", testId: `medicion-tiempo-${ej.id}` },
+                  ]}
+                />
               }
-            : e,
-        ),
-      })),
+            >
+              {(control) =>
+                ej.tipo_medicion === "TIEMPO" ? (
+                  <NumberField
+                    invalid={Boolean(errorDe(claveReps))}
+                    control={
+                      <RangoSegundosInput
+                        value={leerRangoSegundos(ej.repeticiones)}
+                        onValue={({ min }, texto) =>
+                          handleUpdateCampos(ej.id, {
+                            tiempo_objetivo_segundos: Number.isInteger(min) ? min : null,
+                            repeticiones: texto,
+                          })
+                        }
+                        data-testid="exercise-time-input"
+                        placeholder="30 · 30/45"
+                        {...propsCampo(claveReps)}
+                        {...control}
+                      />
+                    }
+                  />
+                ) : (
+                  <Input
+                    type="text"
+                    className="s-t-num"
+                    value={ej.repeticiones}
+                    readOnly={ej.tipo_serie === "DROPSET"}
+                    onChange={(e) => handleUpdateReps(ej.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === " " && ej.tipo_serie !== "DROPSET") {
+                        e.preventDefault();
+                      }
+                    }}
+                    placeholder="10 · 10-8-6 · 8/12"
+                    maxLength={20}
+                    pattern="^\d{1,3}(-\d{1,3})*$|^\d{1,2}x\d{1,3}$|^\d{1,3}\/\d{1,3}$|^AL FALLO$|^al fallo$"
+                    data-testid="exercise-reps-input"
+                    {...propsCampo(claveReps)}
+                    {...control}
+                  />
+                )
+              }
+            </Field>
+            {!errorDe(claveReps) && pistaReps && (
+              <p className="s-t-sec text-subtle-foreground" data-testid="exercise-reps-range-hint">
+                {pistaReps}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+          <Field
+            label={esSuperserie && esUltimoDeSuperserie ? "Descanso de ronda (s):" : "Descanso (s):"}
+            error={errorDe(claveDescanso)}
+            labelAccessory={
+              esIntermedioSuperserie ? (
+                <span className="s-t-sec text-subtle-foreground" data-testid="superserie-descanso-inmediato">
+                  0s (inmediato: superserie)
+                </span>
+              ) : ej.tipo_serie === "DROPSET" ? (
+                <span className="s-t-sec text-subtle-foreground">0s (bloqueado)</span>
+              ) : undefined
+            }
+          >
+            {(control) => (
+              <NumberField
+                disabled={isRestDisabled}
+                invalid={Boolean(errorDe(claveDescanso))}
+                control={
+                  <RangoSegundosInput
+                    disabled={isRestDisabled}
+                    value={isRestDisabled ? { min: 0, max: null } : descansoLeido}
+                    onValue={({ min, max }) =>
+                      handleUpdateCampos(ej.id, { descanso_segundos: min, descanso_max_segundos: max })
+                    }
+                    placeholder="90 · 60/90"
+                    data-testid="exercise-rest-input"
+                    {...propsCampo(claveDescanso)}
+                    {...control}
+                  />
+                }
+              />
+            )}
+          </Field>
+          {!errorDe(claveDescanso) && pistaDescanso && (
+            <p className="s-t-sec text-subtle-foreground" data-testid="exercise-rest-range-hint">
+              {pistaDescanso}
+            </p>
+          )}
+          </div>
+
+          <Field label="RPE Objetivo:" error={errorDe(claveRpe)}>
+            <Input
+              type="text"
+              className="s-t-num"
+              value={ej.rpe_objetivo === null ? "" : String(ej.rpe_objetivo)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                handleUpdateExercise(ej.id, "rpe_objetivo", raw === "" ? null : raw);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === " ") {
+                  e.preventDefault();
+                }
+              }}
+              placeholder="8 · 6-7-8-9"
+              maxLength={30}
+              data-testid="exercise-rpe-input"
+              {...propsCampo(claveRpe)}
+            />
+          </Field>
+
+          <Field
+            label="Tempo:"
+            labelAccessory={
+              <Switch
+                label="On"
+                checked={ej.tempo_activo}
+                onChange={(e) => handleUpdateExercise(ej.id, "tempo_activo", e.target.checked)}
+                data-testid={`tempo-active-checkbox-${ej.id}`}
+                aria-label={`Activar tempo para ${ej.nombre}`}
+              />
+            }
+          >
+            <Input
+              type="text"
+              className="s-t-num"
+              placeholder="0"
+              value={ej.tempo}
+              disabled={!ej.tempo_activo}
+              onChange={(e) => handleUpdateExercise(ej.id, "tempo", e.target.value)}
+              data-testid={`tempo-input-${ej.id}`}
+            />
+          </Field>
+
+          <div className="flex flex-col justify-end gap-2">
+            <Button
+              variant={isSuperset ? "default" : "outline"}
+              block
+              aria-pressed={isSuperset}
+              onClick={() => handleToggleSuperset(ej.id)}
+              data-testid={`superserie-toggle-${ej.id}`}
+            >
+              {openCircuit !== null && openCircuit === ej.grupo_superserie ? (
+                "Cerrar circuito"
+              ) : isSuperset ? (
+                <>
+                  <Check className="s-ic s-ic-16" aria-hidden="true" />
+                  Superserie A
+                </>
+              ) : (
+                <>
+                  <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                  Superserie
+                </>
+              )}
+            </Button>
+            {openCircuit === null && otros.length > 0 && (
+              <Select
+                size="sm"
+                aria-label="Mover a otra superserie"
+                value=""
+                onChange={(ev) => handleMoveToGroup(ej.id, ev.target.value)}
+                placeholder="Mover a…"
+                options={otros.map((g) => ({ value: String(g), label: `Superserie A${numerosSuperserie.get(g) ?? g}` }))}
+              />
+            )}
+            <div className="flex flex-wrap gap-2">
+              {(["WARMUP", "DROPSET"] as const).map((tipo) => {
+                const isWarmup = tipo === "WARMUP";
+                const isSelected = ej.tipo_serie === tipo;
+                const ficha = (
+                  <ChipButton
+                    pressed={isSelected}
+                    tone={isSelected ? (tipo === "DROPSET" ? "error" : "warning") : undefined}
+                    onClick={() => handleToggleTipoSerie(ej.id, tipo)}
+                    aria-label={isWarmup ? `Warmup: ${ayudaWarmup}` : "Dropset"}
+                    data-testid={`btn-tipo-serie-${tipo.toLowerCase()}-${ej.id}`}
+                    className="min-w-0 flex-1 justify-center"
+                  >
+                    {tipo === "DROPSET" ? "Dropset" : "Warmup"}
+                  </ChipButton>
+                );
+                return isWarmup ? (
+                  <Ayuda key={tipo} texto={ayudaWarmup}>
+                    {ficha}
+                  </Ayuda>
+                ) : (
+                  <React.Fragment key={tipo}>{ficha}</React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Fila inferior: notas del coach, tempo y RPE obligatorio */}
+        <div className="flex flex-col gap-3 border-t border-border pt-3 md:flex-row md:items-center">
+          <div className="w-full md:flex-1">
+            <Input
+              type="text"
+              placeholder="Notas técnicas del coach para el atleta..."
+              aria-label={`Notas de ${ej.nombre}`}
+              value={ej.notas}
+              onChange={(e) => handleUpdateExercise(ej.id, "notas", e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <Checkbox
+              label="Activar Tempo"
+              checked={ej.tempo_activo}
+              onChange={(e) => handleUpdateExercise(ej.id, "tempo_activo", e.target.checked)}
+              data-testid={`tempo-toggle-${ej.id}`}
+            />
+            <Checkbox
+              label="RPE obligatorio"
+              checked={ej.force_rpe_required}
+              onChange={(e) => handleUpdateExercise(ej.id, "force_rpe_required", e.target.checked)}
+              data-testid={`force-rpe-checkbox-${ej.id}`}
+            />
+          </div>
+        </div>
+      </Card>
     );
   };
 
-  if (viewMode === "tablero") {
-    return (
-      <RoutineBuilderWeeklyBoard
-        isOpen={isOpen}
-        embedded={embedded}
-        onClose={handleClose}
-        catalogoEjercicios={catalogoEjercicios}
-        alumnoId={alumnoId}
-        alumnoNombre={alumnoNombre}
-        planInicial={planInicial}
-        soloLectura={soloLectura}
-        nombresExistentes={nombresExistentes}
-        planName={planName}
-        onPlanNameChange={setPlanName}
-        comentarios={comentarios}
-        onComentariosChange={setComentarios}
-        selectedTags={selectedTags}
-        onToggleTag={handleToggleTag}
-        estado={estado}
-        onEstadoChange={setEstado}
-        days={days}
-        onDaysChange={setDays}
-        selectedDayIdx={selectedDayIdx}
-        onSelectDayIdx={irADia}
-        onAddDay={handleAddDay}
-        onRemoveDay={handleRemoveDay}
-        onAddExerciseToCurrentDay={handleAddExerciseToCurrentDay}
-        onUpdateExercise={handleUpdateExercise}
-        onUpdateSeries={handleUpdateSeries}
-        onUpdateReps={handleUpdateReps}
-        onUpdateDescanso={(exId, val) => handleUpdateExercise(exId, "descanso_segundos", val)}
-        onRemoveExercise={handleRemoveExercise}
-        onMoveExercise={(exId, dir) => {
-          if (!currentDay) return;
-          const idx = currentDay.ejercicios.findIndex((e) => e.id === exId);
-          if (idx >= 0) handleMoveExercise(idx, dir);
-        }}
-        onToggleSuperserie={handleToggleSuperset}
-        onSave={handleSaveToSupabase}
-        isSaving={isSaving}
-        saveSuccess={saveSuccess}
-        plantillaGuardada={plantillaGuardada}
-        errorMessage={errorMessage}
-        onSwitchToClassic={() => handleSetViewMode("modal")}
-      />
-    );
-  }
+  // GOZS-1488: comentarios, etiquetas y orden de días, compartidos con el Tablero Semanal
+  const comentariosYEtiquetas = (
+    <>
+      <Field label="Comentarios Globales / Recomendaciones:">
+        <Input
+          type="text"
+          value={comentarios}
+          onChange={(e) => setComentarios(e.target.value)}
+          placeholder="Ej. Enfocarse en sobrecarga progresiva y control excéntrico"
+        />
+      </Field>
+      {/* Selector de etiquetas del plan (GOZS-360) */}
+      <div className="space-y-2 md:col-span-2">
+        <p id="routine-tags-rotulo" className="s-t-strong text-foreground">
+          Etiquetas del plan:
+        </p>
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-labelledby="routine-tags-rotulo"
+          data-testid="routine-tags-selector"
+        >
+          {TAGS_RUTINA_PREDEFINIDAS.map((tag) => {
+            const isSelected = selectedTags.includes(tag);
+            return (
+              <ChipButton
+                key={tag}
+                pressed={isSelected}
+                icon={
+                  isSelected ? (
+                    <Check className="s-ic s-ic-16" aria-hidden="true" />
+                  ) : (
+                    <Plus className="s-ic s-ic-16" aria-hidden="true" />
+                  )
+                }
+                onClick={() => handleToggleTag(tag)}
+                data-testid={`tag-${tag.toLowerCase().replace(/\s+/g, "-")}`}
+              >
+                {tag}
+              </ChipButton>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+
+  const moverDia = (
+    <>
+      <StudioIconButton
+        variant="outline"
+        disabled={selectedDayIdx === 0}
+        onClick={() => handleMoveDay(selectedDayIdx, "UP")}
+        aria-label="Mover día a la izquierda"
+        data-testid="move-day-up"
+      >
+        <ChevronLeft className="s-ic s-ic-20" aria-hidden="true" />
+      </StudioIconButton>
+      <StudioIconButton
+        variant="outline"
+        disabled={selectedDayIdx >= days.length - 1}
+        onClick={() => handleMoveDay(selectedDayIdx, "DOWN")}
+        aria-label="Mover día a la derecha"
+        data-testid="move-day-down"
+      >
+        <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
+      </StudioIconButton>
+      {!soloLectura && currentDay && (
+        <>
+          <Ayuda texto="Duplicar día">
+            <StudioIconButton
+              variant="outline"
+              onClick={() => handleDuplicateDay(selectedDayIdx)}
+              aria-label="Duplicar día"
+              data-testid="duplicate-day"
+            >
+              <Copy className="s-ic s-ic-20" aria-hidden="true" />
+            </StudioIconButton>
+          </Ayuda>
+          <Ayuda texto="Copiar día a otra rutina">
+            <StudioIconButton
+              variant="outline"
+              onClick={() => setCopiaDia({ destino: "", copiando: false, error: null, hecho: null })}
+              aria-label="Copiar día a otra rutina"
+              data-testid="copy-day-to-routine"
+            >
+              <ArrowRightLeft className="s-ic s-ic-20" aria-hidden="true" />
+            </StudioIconButton>
+          </Ayuda>
+        </>
+      )}
+    </>
+  );
 
   // Studio v3 (L08): las fichas del mismo grupo de superserie comparten un riel de tinta (K46)
+  // Etiqueta visible por día (A1, A2…): cada día reinicia aunque el número interno del grupo sea global
+  const numerosSuperserie = numerosSuperserieDelDia(currentDay?.ejercicios ?? []);
   const bloquesDelDia: Array<{ grupo: number | null; items: Array<{ ej: BuilderExercise; index: number }> }> = [];
   (currentDay?.ejercicios ?? []).forEach((ej, index) => {
     const ultimo = bloquesDelDia[bloquesDelDia.length - 1];
@@ -1170,47 +1812,7 @@ export function RoutineBuilderModal({
             {...propsCampo(claveRutina)}
           />
         </Field>
-        <Field label="Comentarios Globales / Recomendaciones:">
-          <Input
-            type="text"
-            value={comentarios}
-            onChange={(e) => setComentarios(e.target.value)}
-            placeholder="Ej. Enfocarse en sobrecarga progresiva y control excéntrico"
-          />
-        </Field>
-        {/* Selector de etiquetas del plan (GOZS-360) */}
-        <div className="space-y-2 md:col-span-2">
-          <p id="routine-tags-rotulo" className="s-t-strong text-foreground">
-            Etiquetas del plan:
-          </p>
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-labelledby="routine-tags-rotulo"
-            data-testid="routine-tags-selector"
-          >
-            {TAGS_RUTINA_PREDEFINIDAS.map((tag) => {
-              const isSelected = selectedTags.includes(tag);
-              return (
-                <ChipButton
-                  key={tag}
-                  pressed={isSelected}
-                  icon={
-                    isSelected ? (
-                      <Check className="s-ic s-ic-16" aria-hidden="true" />
-                    ) : (
-                      <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                    )
-                  }
-                  onClick={() => handleToggleTag(tag)}
-                  data-testid={`tag-${tag.toLowerCase().replace(/\s+/g, "-")}`}
-                >
-                  {tag}
-                </ChipButton>
-              );
-            })}
-          </div>
-        </div>
+        {comentariosYEtiquetas}
       </div>
 
       {/* Tira de días: las pestañas se desplazan solas; las acciones quedan fijas a la derecha (R6) */}
@@ -1228,24 +1830,7 @@ export function RoutineBuilderModal({
           ))}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <StudioIconButton
-            variant="outline"
-            disabled={selectedDayIdx === 0}
-            onClick={() => handleMoveDay(selectedDayIdx, "UP")}
-            aria-label="Mover día a la izquierda"
-            data-testid="move-day-up"
-          >
-            <ChevronLeft className="s-ic s-ic-20" aria-hidden="true" />
-          </StudioIconButton>
-          <StudioIconButton
-            variant="outline"
-            disabled={selectedDayIdx >= days.length - 1}
-            onClick={() => handleMoveDay(selectedDayIdx, "DOWN")}
-            aria-label="Mover día a la derecha"
-            data-testid="move-day-down"
-          >
-            <ChevronRight className="s-ic s-ic-20" aria-hidden="true" />
-          </StudioIconButton>
+          {moverDia}
           <Ayuda texto={days.length <= 1 ? "Una rutina necesita al menos un día" : undefined}>
             <span className="inline-flex">
               <StudioIconButton
@@ -1283,7 +1868,13 @@ export function RoutineBuilderModal({
           />
         ) : (
           <>
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            {/* Fija al hacer scroll (md+): el acceso a la búsqueda de ejercicios queda a mano (GOZS-1489) */}
+            <div
+              className={`flex flex-wrap items-end justify-between gap-3 md:sticky md:top-0 md:z-10 md:py-2 ${
+                embedded ? "bg-card" : "bg-background"
+              }`}
+              data-testid="builder-exercise-search-bar"
+            >
               <Field
                 label="Nombre del día:"
                 className="w-full md:max-w-sm md:flex-1"
@@ -1330,437 +1921,7 @@ export function RoutineBuilderModal({
             ) : (
               <div className="space-y-3">
                 {bloquesDelDia.map((bloque) => {
-                  const tarjetas = bloque.items.map(({ ej, index }) => {
-                    const isSuperset = ej.es_superserie;
-                    const groupLabel = isSuperset ? `Superserie A${ej.grupo_superserie || 1}` : null;
-                    const esSuperserie = ej.grupo_superserie !== null;
-                    const esUltimoDeSuperserie =
-                      esSuperserie &&
-                      !currentDay!.ejercicios
-                        .slice(index + 1)
-                        .some((e) => e.grupo_superserie !== null && e.grupo_superserie === ej.grupo_superserie);
-                    const esIntermedioSuperserie = esSuperserie && !esUltimoDeSuperserie;
-                    const isRestDisabled = ej.tipo_serie === "DROPSET" || esIntermedioSuperserie;
-                    const ayudaWarmup =
-                      "Calentamiento / Aproximación: no computa para el tonelaje acumulado ni récords 1RM";
-                    const claveSeries = claveEjercicio(ej.id, "series");
-                    const claveReps = claveEjercicio(ej.id, "reps");
-                    const claveDescanso = claveEjercicio(ej.id, "descanso");
-                    const claveRpe = claveEjercicio(ej.id, "rpe");
-                    const pistaReps = pistaRangoReps(ej.repeticiones);
-                    const otros = [
-                      ...new Set(
-                        currentDay!.ejercicios
-                          .map((e) => e.grupo_superserie)
-                          .filter((g): g is number => g !== null && g !== ej.grupo_superserie)
-                      ),
-                    ];
-
-                    const ejCatalogo = catalogoPorId.get(ej.ejercicio_id);
-                    const esArchivado = ejCatalogo ? esEjercicioArchivado(ejCatalogo) : false;
-                    const esPropio = ejCatalogo ? esEjercicioPropio(ejCatalogo) : false;
-
-                    return (
-                      <Card key={ej.id} selected={isSuperset} className="flex flex-col gap-3 p-4 lg:p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="s-t-num grid size-6 shrink-0 place-items-center rounded-full bg-muted text-foreground">
-                              #{index + 1}
-                            </span>
-                            <h4 className="s-t-bs text-foreground">
-                              <Button
-                                variant="link"
-                                onClick={() => abrirPreviewRutina(ej)}
-                                data-testid={`preview-ejercicio-${ej.id}`}
-                              >
-                                {ej.nombre}
-                              </Button>
-                            </h4>
-                            {esArchivado && (
-                              <Chip variant="warning" data-testid={`badge-archivado-${ej.id}`}>
-                                Archivado
-                              </Chip>
-                            )}
-                            {esPropio && (
-                              <Chip
-                                variant="warning"
-                                icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />}
-                                title={TEXTO_EJERCICIO_PROPIO}
-                                data-testid={`indicador-propio-${ej.id}`}
-                              >
-                                (!) {TEXTO_EJERCICIO_PROPIO}
-                              </Chip>
-                            )}
-                            {isSuperset && <Chip variant="ink">{groupLabel}</Chip>}
-                            {ej.tipo_serie !== "NORMAL" &&
-                              (ej.tipo_serie === "WARMUP" ? (
-                                <Ayuda texto={ayudaWarmup}>
-                                  <Chip
-                                    variant="warning"
-                                    tabIndex={0}
-                                    data-testid={`badge-tipo-serie-${ej.id}`}
-                                  >
-                                    Warmup
-                                  </Chip>
-                                </Ayuda>
-                              ) : (
-                                <Chip variant="error" data-testid={`badge-tipo-serie-${ej.id}`}>
-                                  Dropset
-                                </Chip>
-                              ))}
-                            {ej.tempo_activo && (
-                              <Chip data-testid={`tempo-badge-${ej.id}`}>
-                                Tempo <span className="tabular-nums">{ej.tempo || "3-0-1-0"}</span>
-                              </Chip>
-                            )}
-                            {ej.force_rpe_required && (
-                              <Chip variant="warning" data-testid={`rpe-badge-${ej.id}`}>
-                                RPE Obligatorio
-                              </Chip>
-                            )}
-                            <Button
-                              variant="link"
-                              size="sm"
-                              onClick={() => abrirPreviewRutina(ej)}
-                              aria-label={`Ver técnica de ${ej.nombre}`}
-                              data-testid={`preview-btn-${ej.id}`}
-                            >
-                              <Video className="s-ic s-ic-16" aria-hidden="true" />
-                              Ver Técnica
-                            </Button>
-                            {!soloLectura && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setSwapTarget(ej)}
-                                aria-label={`Sustituir ${ej.nombre} por molestia`}
-                                data-testid={`builder-quick-swap-btn-${ej.id}`}
-                              >
-                                <ArrowRightLeft className="s-ic s-ic-16" aria-hidden="true" />
-                                Sustituir
-                              </Button>
-                            )}
-                            <Ayuda texto="Indicar si el ejercicio se realiza de forma unilateral (ambos lados se registrarán unificados en la app)">
-                              <ChipButton
-                                pressed={Boolean(ej.es_unilateral)}
-                                icon={
-                                  ej.es_unilateral ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined
-                                }
-                                onClick={() => handleUpdateExercise(ej.id, "es_unilateral", !ej.es_unilateral)}
-                                data-testid={`unilateral-toggle-${ej.id}`}
-                              >
-                                {ej.es_unilateral ? "Unilateral" : "Bilateral"}
-                              </ChipButton>
-                            </Ayuda>
-                          </div>
-
-                          {/* Ordenar y borrar: 48 px con dedo (R3) */}
-                          <div className="ml-auto flex items-center gap-1">
-                            <IconButton
-                              variant="outline"
-                              disabled={index === 0}
-                              onClick={() => handleMoveExercise(index, "UP")}
-                              aria-label={`Subir orden de ${ej.nombre}`}
-                            >
-                              <ChevronUp className="s-ic s-ic-20" aria-hidden="true" />
-                            </IconButton>
-                            <IconButton
-                              variant="outline"
-                              disabled={index === currentDay!.ejercicios.length - 1}
-                              onClick={() => handleMoveExercise(index, "DOWN")}
-                              aria-label={`Bajar orden de ${ej.nombre}`}
-                            >
-                              <ChevronDown className="s-ic s-ic-20" aria-hidden="true" />
-                            </IconButton>
-                            {!soloLectura && (
-                              <IconButton
-                                variant="outline"
-                                onClick={() => handleRemoveExercise(ej.id)}
-                                aria-label={`Eliminar ${ej.nombre}`}
-                              >
-                                <Trash2 className="s-ic s-ic-20 text-danger-soft-foreground" aria-hidden="true" />
-                              </IconButton>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Avisos de la superserie */}
-                        {isSuperset && (
-                          <div className="space-y-2">
-                            <div className="s-bloque s-t-sec flex items-center gap-2 text-muted-foreground">
-                              <LinkIcon className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
-                              <span>
-                                Bloque de Superserie A{ej.grupo_superserie || 1} • Ejecutar consecutivamente sin descanso previo
-                              </span>
-                            </div>
-                            <div
-                              className="s-bloque s-t-sec flex items-center gap-2 text-muted-foreground"
-                              data-testid="superserie-hint"
-                            >
-                              <Lightbulb className="s-ic s-ic-16 shrink-0" aria-hidden="true" />
-                              <span>
-                                <strong>Recomendación:</strong> Agregá todos los ejercicios a la superserie antes de fijar las series; al definir el valor en el primero se propagará automáticamente a todo el circuito.
-                              </span>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Parámetros de entrenamiento: 2 columnas, 3 desde 768 y 6 desde 1024 */}
-                        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-                          <Field label="Series:" error={errorDe(claveSeries)}>
-                            {(control) => (
-                              <NumberField
-                                invalid={Boolean(errorDe(claveSeries))}
-                                control={
-                                  <DraftNumberInput
-                                    min="1"
-                                    max="20"
-                                    step="1"
-                                    value={ej.series}
-                                    onValue={(n) => handleUpdateSeries(ej.id, n)}
-                                    data-testid="exercise-series-input"
-                                    {...propsCampo(claveSeries)}
-                                    {...control}
-                                  />
-                                }
-                              />
-                            )}
-                          </Field>
-
-                          <div className="space-y-1">
-                            <Field
-                              label={ej.tipo_medicion === "TIEMPO" ? "Tiempo (s):" : "Reps:"}
-                              error={errorDe(claveReps)}
-                              labelAccessory={
-                                <Segmented
-                                  size="sm"
-                                  value={ej.tipo_medicion === "TIEMPO" ? "TIEMPO" : "REPS"}
-                                  onChange={(tipo) => handleUpdateMedicion(ej.id, tipo)}
-                                  aria-label="Unidad de medición"
-                                  options={[
-                                    { value: "REPS", label: "Reps", testId: `medicion-reps-${ej.id}` },
-                                    { value: "TIEMPO", label: "Tiempo", testId: `medicion-tiempo-${ej.id}` },
-                                  ]}
-                                />
-                              }
-                            >
-                              {(control) =>
-                                ej.tipo_medicion === "TIEMPO" ? (
-                                  <NumberField
-                                    invalid={Boolean(errorDe(claveReps))}
-                                    control={
-                                      <DraftNumberInput
-                                        min="1"
-                                        max="900"
-                                        step="1"
-                                        value={ej.tiempo_objetivo_segundos ?? null}
-                                        onValue={(n) => {
-                                          handleUpdateExercise(ej.id, "tiempo_objetivo_segundos", n);
-                                          handleUpdateExercise(ej.id, "repeticiones", n !== null ? String(n) : "");
-                                        }}
-                                        data-testid="exercise-time-input"
-                                        placeholder="30"
-                                        {...propsCampo(claveReps)}
-                                        {...control}
-                                      />
-                                    }
-                                  />
-                                ) : (
-                                  <Input
-                                    type="text"
-                                    className="s-t-num"
-                                    value={ej.repeticiones}
-                                    readOnly={ej.tipo_serie === "DROPSET"}
-                                    onChange={(e) => handleUpdateReps(ej.id, e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === " " && ej.tipo_serie !== "DROPSET") {
-                                        e.preventDefault();
-                                      }
-                                    }}
-                                    placeholder="10 · 10-8-6 · 8/12"
-                                    maxLength={20}
-                                    pattern="^\d{1,3}(-\d{1,3})*$|^\d{1,2}x\d{1,3}$|^\d{1,3}\/\d{1,3}$|^AL FALLO$|^al fallo$"
-                                    data-testid="exercise-reps-input"
-                                    {...propsCampo(claveReps)}
-                                    {...control}
-                                  />
-                                )
-                              }
-                            </Field>
-                            {!errorDe(claveReps) && pistaReps && (
-                              <p className="s-t-sec text-subtle-foreground" data-testid="exercise-reps-range-hint">
-                                {pistaReps}
-                              </p>
-                            )}
-                          </div>
-
-                          <Field
-                            label={esSuperserie && esUltimoDeSuperserie ? "Descanso de ronda (s):" : "Descanso (s):"}
-                            error={errorDe(claveDescanso)}
-                            labelAccessory={
-                              esIntermedioSuperserie ? (
-                                <span className="s-t-sec text-subtle-foreground" data-testid="superserie-descanso-inmediato">
-                                  0s (inmediato: superserie)
-                                </span>
-                              ) : ej.tipo_serie === "DROPSET" ? (
-                                <span className="s-t-sec text-subtle-foreground">0s (bloqueado)</span>
-                              ) : undefined
-                            }
-                          >
-                            {(control) => (
-                              <NumberField
-                                disabled={isRestDisabled}
-                                invalid={Boolean(errorDe(claveDescanso))}
-                                control={
-                                  <DraftNumberInput
-                                    step="1"
-                                    min="0"
-                                    max="900"
-                                    disabled={isRestDisabled}
-                                    value={isRestDisabled ? 0 : ej.descanso_segundos}
-                                    onValue={(n) => handleUpdateExercise(ej.id, "descanso_segundos", n)}
-                                    data-testid="exercise-rest-input"
-                                    {...propsCampo(claveDescanso)}
-                                    {...control}
-                                  />
-                                }
-                              />
-                            )}
-                          </Field>
-
-                          <Field label="RPE Objetivo:" error={errorDe(claveRpe)}>
-                            <Input
-                              type="text"
-                              className="s-t-num"
-                              value={ej.rpe_objetivo === null ? "" : String(ej.rpe_objetivo)}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                handleUpdateExercise(ej.id, "rpe_objetivo", raw === "" ? null : raw);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === " ") {
-                                  e.preventDefault();
-                                }
-                              }}
-                              placeholder="8 · 6-7-8-9"
-                              maxLength={30}
-                              data-testid="exercise-rpe-input"
-                              {...propsCampo(claveRpe)}
-                            />
-                          </Field>
-
-                          <Field
-                            label="Tempo:"
-                            labelAccessory={
-                              <Switch
-                                label="On"
-                                checked={ej.tempo_activo}
-                                onChange={(e) => handleUpdateExercise(ej.id, "tempo_activo", e.target.checked)}
-                                data-testid={`tempo-active-checkbox-${ej.id}`}
-                                aria-label={`Activar tempo para ${ej.nombre}`}
-                              />
-                            }
-                          >
-                            <Input
-                              type="text"
-                              className="s-t-num"
-                              placeholder="0"
-                              value={ej.tempo}
-                              disabled={!ej.tempo_activo}
-                              onChange={(e) => handleUpdateExercise(ej.id, "tempo", e.target.value)}
-                              data-testid={`tempo-input-${ej.id}`}
-                            />
-                          </Field>
-
-                          <div className="flex flex-col justify-end gap-2">
-                            <Button
-                              variant={isSuperset ? "default" : "outline"}
-                              block
-                              aria-pressed={isSuperset}
-                              onClick={() => handleToggleSuperset(ej.id)}
-                              data-testid={`superserie-toggle-${ej.id}`}
-                            >
-                              {openCircuit !== null && openCircuit === ej.grupo_superserie ? (
-                                "Cerrar circuito"
-                              ) : isSuperset ? (
-                                <>
-                                  <Check className="s-ic s-ic-16" aria-hidden="true" />
-                                  Superserie A
-                                </>
-                              ) : (
-                                <>
-                                  <Plus className="s-ic s-ic-16" aria-hidden="true" />
-                                  Superserie
-                                </>
-                              )}
-                            </Button>
-                            {openCircuit === null && otros.length > 0 && (
-                              <Select
-                                size="sm"
-                                aria-label="Mover a otra superserie"
-                                value=""
-                                onChange={(ev) => handleMoveToGroup(ej.id, ev.target.value)}
-                                placeholder="Mover a…"
-                                options={otros.map((g) => ({ value: String(g), label: `Superserie A${g}` }))}
-                              />
-                            )}
-                            <div className="flex flex-wrap gap-2">
-                              {(["WARMUP", "DROPSET"] as const).map((tipo) => {
-                                const isWarmup = tipo === "WARMUP";
-                                const isSelected = ej.tipo_serie === tipo;
-                                const ficha = (
-                                  <ChipButton
-                                    pressed={isSelected}
-                                    tone={isSelected ? (tipo === "DROPSET" ? "error" : "warning") : undefined}
-                                    onClick={() => handleToggleTipoSerie(ej.id, tipo)}
-                                    aria-label={isWarmup ? `Warmup: ${ayudaWarmup}` : "Dropset"}
-                                    data-testid={`btn-tipo-serie-${tipo.toLowerCase()}-${ej.id}`}
-                                    className="min-w-0 flex-1 justify-center"
-                                  >
-                                    {tipo === "DROPSET" ? "Dropset" : "Warmup"}
-                                  </ChipButton>
-                                );
-                                return isWarmup ? (
-                                  <Ayuda key={tipo} texto={ayudaWarmup}>
-                                    {ficha}
-                                  </Ayuda>
-                                ) : (
-                                  <React.Fragment key={tipo}>{ficha}</React.Fragment>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Fila inferior: notas del coach, tempo y RPE obligatorio */}
-                        <div className="flex flex-col gap-3 border-t border-border pt-3 md:flex-row md:items-center">
-                          <div className="w-full md:flex-1">
-                            <Input
-                              type="text"
-                              placeholder="Notas técnicas del coach para el atleta..."
-                              aria-label={`Notas de ${ej.nombre}`}
-                              value={ej.notas}
-                              onChange={(e) => handleUpdateExercise(ej.id, "notas", e.target.value)}
-                            />
-                          </div>
-                          <div className="flex flex-wrap items-center gap-4">
-                            <Checkbox
-                              label="Activar Tempo"
-                              checked={ej.tempo_activo}
-                              onChange={(e) => handleUpdateExercise(ej.id, "tempo_activo", e.target.checked)}
-                              data-testid={`tempo-toggle-${ej.id}`}
-                            />
-                            <Checkbox
-                              label="RPE obligatorio"
-                              checked={ej.force_rpe_required}
-                              onChange={(e) => handleUpdateExercise(ej.id, "force_rpe_required", e.target.checked)}
-                              data-testid={`force-rpe-checkbox-${ej.id}`}
-                            />
-                          </div>
-                        </div>
-                      </Card>
-                    );
-                  });
+                  const tarjetas = bloque.items.map(({ ej, index }) => renderTarjetaEjercicio(ej, index));
 
                   return bloque.grupo !== null ? (
                     <div
@@ -1805,6 +1966,8 @@ export function RoutineBuilderModal({
             <CheckCircle className="s-ic s-ic-16 inline-block align-text-bottom" aria-hidden="true" />{" "}
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              : copiaPlantilla
+              ? `¡Rutina guardada! También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
               : "¡Rutina guardada con éxito!"}
           </span>
         ) : undefined
@@ -1835,6 +1998,20 @@ export function RoutineBuilderModal({
               checked={asignarAlumno}
               onChange={(e) => setAsignarAlumno(e.target.checked)}
               disabled={isSaving}
+            />
+          )}
+          {ofreceTambienPlantilla && (
+            <Checkbox
+              label={
+                <>
+                  Guardar también como plantilla{" "}
+                  <span className="s-t-sec text-muted-foreground">(copia aparte: editar una no cambia la otra)</span>
+                </>
+              }
+              checked={tambienPlantilla}
+              onChange={(e) => setTambienPlantilla(e.target.checked)}
+              disabled={isSaving || saveSuccess}
+              data-testid="save-routine-also-template-checkbox"
             />
           )}
           {esEdicionAlumno && (
@@ -1900,27 +2077,22 @@ export function RoutineBuilderModal({
             <SearchInput
               placeholder="Buscar ejercicio por nombre, alias o código..."
               aria-label="Buscar ejercicio por nombre, alias o código"
+              autoFocus
               value={catalogSearch}
               onChange={(e) => setCatalogSearch(e.target.value)}
               onClear={() => setCatalogSearch("")}
               data-testid="catalog-search-input"
             />
+            <FiltrosPrincipalesEjercicios
+              facetas={catalogFacetas}
+              valor={catalogPrincipales}
+              onChange={(v) => {
+                if (v.bloque !== catalogPrincipales.bloque) setCatalogFamilia("");
+                setCatalogPrincipales(v);
+              }}
+              testIdPrefix="catalog"
+            />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="catalog-filtros-v12">
-              <Select
-                size="sm"
-                aria-label="Filtrar catálogo por bloque"
-                value={catalogBloque}
-                onChange={(e) => {
-                  setCatalogBloque(e.target.value);
-                  setCatalogFamilia("");
-                }}
-                placeholder="Todos los bloques (11)"
-                options={BLOQUES_CATALOGO_V12.map((b) => ({
-                  value: String(b.num),
-                  label: `${b.num}. ${b.nombre}`,
-                }))}
-                data-testid="catalog-filtro-bloque"
-              />
               <Select
                 size="sm"
                 aria-label="Filtrar catálogo por familia"
@@ -2031,12 +2203,134 @@ export function RoutineBuilderModal({
         }}
         onSwapSuccess={() => setSwapTarget(null)}
       />
+
+      {/* GOZS-1498: copiar el día actual al final de otra rutina del coach */}
+      <Dialog open={copiaDia !== null} onOpenChange={(abierto) => !abierto && !copiaDia?.copiando && setCopiaDia(null)}>
+        <DialogContent layout="sections" size="sm" aria-labelledby="copiar-dia-titulo" data-testid="copy-day-dialog">
+          <DialogHeader>
+            <DialogTitle id="copiar-dia-titulo">
+              Copiar “{currentDay?.nombre.trim() || "Sin nombre"}” a otra rutina
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-3">
+            {rutinasDestino.length === 0 ? (
+              <p className="s-t-sec text-muted-foreground" data-testid="copy-day-sin-destinos">
+                No tenés otras rutinas activas o en borrador donde copiar este día.
+              </p>
+            ) : (
+              <Field label="Rutina destino">
+                <Select
+                  value={copiaDia?.destino ?? ""}
+                  onChange={(e) => copiaDia && setCopiaDia({ ...copiaDia, destino: e.target.value, error: null, hecho: null })}
+                  disabled={copiaDia?.copiando}
+                  placeholder="Elegí una rutina"
+                  options={rutinasDestino}
+                  data-testid="copy-day-target-select"
+                />
+              </Field>
+            )}
+            <p className="s-t-sec text-muted-foreground">
+              Se agrega al final con sus ejercicios, series, reps, superseries y notas, tal como se ve ahora.
+            </p>
+            {copiaDia?.error && (
+              <Alert variant="destructive" icon={<AlertCircle className="s-ic s-ic-16" aria-hidden="true" />} data-testid="copy-day-error">
+                <AlertDescription>{copiaDia.error}</AlertDescription>
+              </Alert>
+            )}
+            {copiaDia?.hecho && (
+              <Alert variant="success" icon={<CheckCircle className="s-ic s-ic-16" aria-hidden="true" />} data-testid="copy-day-success">
+                <AlertDescription>Día copiado al final de “{copiaDia.hecho}”.</AlertDescription>
+              </Alert>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <StudioButton variant="outline" onClick={() => setCopiaDia(null)} disabled={copiaDia?.copiando}>
+              {copiaDia?.hecho ? "Cerrar" : "Cancelar"}
+            </StudioButton>
+            <StudioButton
+              loading={copiaDia?.copiando}
+              onClick={() => void handleCopyDayToRoutine()}
+              disabled={!copiaDia?.destino || copiaDia.copiando || Boolean(copiaDia.hecho)}
+              data-testid="copy-day-confirm"
+            >
+              Copiar día
+            </StudioButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <SustituirEjercicioModal
+        isOpen={sustituirTarget !== null}
+        onClose={() => setSustituirTarget(null)}
+        ejercicioActual={sustituirTarget ? catalogoPorId.get(sustituirTarget.ejercicio_id) ?? null : null}
+        nombreActual={sustituirTarget?.nombre ?? ""}
+        catalogoEjercicios={catalogoEjercicios}
+        onSustituir={(nuevo) => {
+          if (sustituirTarget) handleReplaceExerciseFromSwap(sustituirTarget.id, nuevo);
+          setSustituirTarget(null);
+        }}
+      />
     </>
   );
 
+  if (viewMode === "tablero") {
+    return (
+      <RoutineBuilderWeeklyBoard
+        isOpen={isOpen}
+        embedded={embedded}
+        onClose={handleClose}
+        catalogoEjercicios={catalogoEjercicios}
+        alumnoId={alumnoId}
+        alumnoNombre={alumnoNombre}
+        planInicial={planInicial}
+        soloLectura={soloLectura}
+        nombresExistentes={nombresExistentes}
+        planName={planName}
+        onPlanNameChange={setPlanName}
+        comentarios={comentarios}
+        onComentariosChange={setComentarios}
+        selectedTags={selectedTags}
+        onToggleTag={handleToggleTag}
+        estado={estado}
+        onEstadoChange={setEstado}
+        days={days}
+        onDaysChange={setDays}
+        selectedDayIdx={selectedDayIdx}
+        onSelectDayIdx={irADia}
+        onAddDay={handleAddDay}
+        onRemoveDay={handleRemoveDay}
+        onAddExerciseToCurrentDay={handleAddExerciseToCurrentDay}
+        onUpdateExercise={handleUpdateExercise}
+        onUpdateSeries={handleUpdateSeries}
+        onUpdateReps={handleUpdateReps}
+        onUpdateDescanso={(exId, val) => handleUpdateExercise(exId, "descanso_segundos", val)}
+        onRemoveExercise={handleRemoveExercise}
+        onMoveExercise={(exId, dir) => {
+          if (!currentDay) return;
+          const idx = currentDay.ejercicios.findIndex((e) => e.id === exId);
+          if (idx >= 0) handleMoveExercise(idx, dir);
+        }}
+        onToggleSuperserie={handleToggleSuperset}
+        onSave={handleSaveToSupabase}
+        isSaving={isSaving}
+        saveSuccess={saveSuccess}
+        plantillaGuardada={plantillaGuardada}
+        copiaPlantilla={copiaPlantilla}
+        tambienPlantilla={ofreceTambienPlantilla ? tambienPlantilla : undefined}
+        onTambienPlantillaChange={setTambienPlantilla}
+        errorMessage={errorMessage}
+        onSwitchToClassic={() => handleSetViewMode("modal")}
+        renderEjercicio={renderTarjetaEjercicio}
+        onOpenCatalog={() => setShowCatalogModal(true)}
+        extrasPlan={comentariosYEtiquetas}
+        accionesDia={moverDia}
+        ventanas={ventanas}
+      />
+    );
+  }
+
   if (embedded) {
     return (
-      <Card className="flex w-full flex-col" data-testid="routine-builder-modal">
+      <Card className="flex w-full flex-col" data-testid="routine-builder-modal" data-constructor-rutina="">
         <div className="border-b border-border p-4 lg:p-5">{cabecera}</div>
         <div className="p-4 lg:p-5">{cuerpo}</div>
         {ventanas}

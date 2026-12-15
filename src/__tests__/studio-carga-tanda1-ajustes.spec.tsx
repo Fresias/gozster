@@ -569,8 +569,8 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
     expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
-    for (let i = 0; i < 20 && !estado.red.tablas.includes("rpc:obtener_agenda_rango"); i++) await Promise.resolve();
-    expect(estado.red.tablas).toContain("rpc:obtener_agenda_rango");
+    // GOZS-1449: la lectura de la grilla sale de un módulo que se importa al señalar Agenda.
+    await vi.waitFor(() => expect(estado.red.tablas).toContain("rpc:obtener_agenda_rango"));
 
     // 4) Focus dispara a 0 ms.
     olvidarIntencionStudio();
@@ -710,8 +710,8 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
 
     await vi.advanceTimersByTimeAsync(1);
     expect(estado.red.routerPrefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
-    for (let i = 0; i < 20 && !estado.red.tablas.includes("rpc:obtener_agenda_rango"); i++) await Promise.resolve();
-    expect(estado.red.tablas).toContain("rpc:obtener_agenda_rango");
+    // GOZS-1449: la lectura de la grilla sale de un módulo que se importa al señalar Agenda.
+    await vi.waitFor(() => expect(estado.red.tablas).toContain("rpc:obtener_agenda_rango"));
     expect(estado.red.tablas).toContain("clases_fijas");
     expect(estado.red.rpc).toContain("feriados_en_rango");
 

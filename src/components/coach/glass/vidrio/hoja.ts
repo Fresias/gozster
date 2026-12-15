@@ -415,6 +415,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.h-8):where(.s-vidrio, .s-vidrio *) {
   height: calc(var(--spacing) * 8);
 }
+:is(.h-9):where(.s-vidrio, .s-vidrio *) {
+  height: calc(var(--spacing) * 9);
+}
 :is(.h-10):where(.s-vidrio, .s-vidrio *) {
   height: calc(var(--spacing) * 10);
 }
@@ -642,6 +645,9 @@ export const HOJA_VIDRIO = String.raw`
 :is(.touch-pan-y):where(.s-vidrio, .s-vidrio *) {
   --tw-pan-y: pan-y;
   touch-action: var(--tw-pan-x, ) var(--tw-pan-y, ) var(--tw-pinch-zoom, );
+}
+:is(.touch-manipulation):where(.s-vidrio, .s-vidrio *) {
+  touch-action: manipulation;
 }
 :is(.touch-none):where(.s-vidrio, .s-vidrio *) {
   touch-action: none;
@@ -2194,9 +2200,6 @@ export const HOJA_VIDRIO = String.raw`
   }
 }
 @media (width >= 48rem) {
-  :is(.md\:hidden):where(.s-vidrio, .s-vidrio *) {
-    display: none;
-  }
   :is(.md\:w-72):where(.s-vidrio, .s-vidrio *) {
     width: calc(var(--spacing) * 72);
   }

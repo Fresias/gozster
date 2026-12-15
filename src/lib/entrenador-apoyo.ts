@@ -3,6 +3,8 @@ import type { Perfil } from "@/types/database.types";
 export interface EntrenadorApoyoViewer {
   userId?: string | null;
   rol?: string | null;
+  /** GOZS-1412: permiso financiero del perfil del usuario (`perfiles.acceso_financiero`). */
+  accesoFinanciero?: boolean | null;
 }
 
 export interface CoachCandidato {
@@ -11,10 +13,7 @@ export interface CoachCandidato {
   rol: "ENTRENADOR" | "ADMIN" | "ALUMNO";
 }
 
-type PerfilVinculo = Pick<
-  Perfil,
-  "id" | "profesor_asignado_id" | "profesor_apoyo_id" | "apoyo_acceso_financiero"
->;
+type PerfilVinculo = Pick<Perfil, "id" | "profesor_asignado_id" | "profesor_apoyo_id">;
 
 /** Devuelve true si el usuario actual es el entrenador titular del alumno. */
 export function esEntrenadorTitular(
@@ -37,8 +36,8 @@ export function esEntrenadorDeApoyo(
 }
 
 /**
- * Puede asignar/quitar entrenador de apoyo y habilitar/revocar acceso financiero ($):
- * solo ADMIN o el entrenador titular del alumno (en línea con fn_proteger_campos_perfil).
+ * Puede asignar/quitar entrenador de apoyo: solo ADMIN o el entrenador titular del alumno
+ * (en línea con fn_proteger_campos_perfil).
  * Si no hay userId (modo demo / render aislado sin sesión), permite operar salvo rol ALUMNO.
  */
 export function puedeGestionarEntrenadorApoyo(
@@ -52,24 +51,25 @@ export function puedeGestionarEntrenadorApoyo(
 }
 
 /**
- * Puede ver y operar dinero, membresías, cobros y pagos del alumno:
+ * GOZS-1412: puede ver y operar dinero (cobros, cuotas, pagos, membresías y totales):
  * - ADMIN siempre;
- * - Titular siempre;
- * - Entrenador de apoyo solo cuando `apoyo_acceso_financiero === true`
- *   (en línea con `es_entrenador_financiero_de` y `v_estado_alumno`).
+ * - ENTRENADOR solo con el permiso financiero de su perfil, que otorga el ADMIN
+ *   (en línea con `tiene_acceso_financiero` / `es_entrenador_financiero_de`);
+ * - sin sesión (modo demo / render aislado) se permite, salvo rol ALUMNO.
  */
-export function puedeVerFinanzasAlumno(
-  alumno: Pick<
-    Perfil,
-    "profesor_asignado_id" | "profesor_apoyo_id" | "apoyo_acceso_financiero"
-  >,
+export function puedeVerFinanzas(viewer?: EntrenadorApoyoViewer | null): boolean {
+  if (viewer?.rol === "ADMIN") return true;
+  if (viewer?.rol === "ALUMNO") return false;
+  if (viewer?.userId) return viewer.accesoFinanciero === true;
+  return true;
+}
+
+/** GOZS-1412: solo el ADMIN habilita o revoca el permiso financiero de un entrenador. */
+export function puedeGestionarPermisoFinanciero(
+  perfil: Pick<Perfil, "rol">,
   viewer?: EntrenadorApoyoViewer | null,
 ): boolean {
-  if (viewer?.rol === "ADMIN") return true;
-  if (esEntrenadorDeApoyo(alumno, viewer)) {
-    return alumno.apoyo_acceso_financiero === true;
-  }
-  return true;
+  return viewer?.rol === "ADMIN" && perfil.rol === "ENTRENADOR";
 }
 
 /**

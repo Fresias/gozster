@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
 import type { ZonaPlausibilidad } from "@/lib/plausibilidad-series";
 
@@ -116,6 +117,8 @@ export function CorregirSerieSheet({
     onClose();
     disparadorRef.current?.focus();
   }, [onClose]);
+
+  useCerrarConAtras(true, cerrarHoja);
 
   const manejarTeclaHoja = React.useCallback(
     (e: Pick<KeyboardEvent, "key" | "shiftKey" | "defaultPrevented" | "preventDefault">) => {

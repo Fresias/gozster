@@ -46,7 +46,10 @@ export const TABLAS = [
   { nombre: "dias_rutina", fks: { plan_id: "planes_entrenamiento" } },
   { nombre: "ejercicios_en_rutina", fks: { dia_id: "dias_rutina", ejercicio_id: "ejercicios" } },
   { nombre: "registro_sesiones", fks: { alumno_id: "perfiles", dia_id: "dias_rutina", dia_sugerido_id: "dias_rutina" } },
-  { nombre: "registro_series", fks: { ejercicio_id: "ejercicios", sesion_id: "registro_sesiones" } },
+  {
+    nombre: "registro_series",
+    fks: { alumno_id: "perfiles", ejercicio_id: "ejercicios", sesion_id: "registro_sesiones" },
+  },
   { nombre: "conversaciones", fks: { alumno_id: "perfiles", responsable_id: "perfiles" } },
   { nombre: "mensajes", fks: { conversacion_id: "conversaciones", remitente_id: "perfiles" } },
   { nombre: "push_suscripciones", fks: { usuario_id: "perfiles" } },
@@ -106,7 +109,8 @@ export const TABLAS = [
   {
     nombre: "planes_compartidos",
     fks: { plan_id: "planes_entrenamiento", profesor_id: "perfiles", compartido_por: "perfiles" },
-  },
+  },  // GOZS-1436: Web Vitals sin datos personales (retención 90 días).
+  { nombre: "web_vitals", fks: {} },
 ];
 
 /** JSON estable: claves ordenadas, para que el hash no dependa del orden de columnas. */

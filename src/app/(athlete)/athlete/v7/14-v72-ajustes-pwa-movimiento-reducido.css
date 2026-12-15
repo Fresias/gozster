@@ -244,3 +244,16 @@
     transform: translateX(20px) scale(1);
   }
 }
+
+/* GOZS-1382 (C1): sin señal, el encabezado queda fijo arriba para que la píldora «Sin señal»
+   siga a la vista al hacer scroll en Día y Ejercicio. Con señal, el encabezado se desplaza
+   como siempre. Debajo de las hojas (z-index 20) y con fondo para que el contenido no se
+   lea por detrás; el relleno superior cubre la zona del notch. */
+.theme-athlete[data-v7] .a-app:has(.a-net-btn.a-sin) .a-ahead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: calc(env(safe-area-inset-top, 0px) * -1) calc(var(--md-sys-measurement-space150) * -1) 0;
+  padding: env(safe-area-inset-top, 0px) var(--md-sys-measurement-space150) 0;
+  background: var(--a-bg);
+}

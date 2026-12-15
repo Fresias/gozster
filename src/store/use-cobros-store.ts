@@ -11,11 +11,15 @@ import {
   validarVigenciaFutura,
 } from "@/lib/planes";
 import { supabase } from "@/lib/supabase/client";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import {
   fetchCobrosDatasetFromSupabase,
+  fetchPaginaPagos,
   registrarPagoReal,
   type CobrosSupabaseDataset,
+  type CursorPagos,
+  type PeriodoPagos,
 } from "@/services/cobros-service";
 import {
   type ActividadKpi,
@@ -47,6 +51,8 @@ export interface CobroItem {
   notaDescuento?: string;
   diaVencimiento: number;
   fechaVencimiento: string;
+  /** fecha_fin persistida de la contratación: hasta cuándo cubre lo pagado (GOZS-1423). */
+  vigenciaHasta?: string;
   estado: EstadoCobro;
   ultimoPago?: {
     id: string;
@@ -86,6 +92,67 @@ export function ultimaSuscripcionPorContrato(items: CobroItem[]): CobroItem[] {
   return [...porContrato.values()];
 }
 
+/** Cuota impaga con vencimiento pasado: la única regla de «en mora» de Inicio, sidebar y Cobros. */
+export function esCobroVencido(
+  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
+  hoyIso: string,
+): boolean {
+  return (
+    c.estado === "VENCIDO" ||
+    (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIso && c.estado !== "PAGADO")
+  );
+}
+
+/** Cantidad de cuotas en mora (GOZS-1423: misma cifra en Inicio, sidebar y Cobros). */
+export function contarCuotasVencidas(
+  items: Array<Pick<CobroItem, "estado" | "fechaVencimiento">>,
+  hoyIso: string,
+): number {
+  return items.filter((c) => esCobroVencido(c, hoyIso)).length;
+}
+
+/** Misma cuenta sobre las filas crudas de `cobros` (dataset del layout, antes de hidratar el store). */
+export function contarCuotasVencidasDataset(cobros: Cobro[], hoyIso: string): number {
+  return contarCuotasVencidas(
+    cobros.map((c) => ({ estado: c.estado as EstadoCobro, fechaVencimiento: c.fecha_vencimiento ?? "" })),
+    hoyIso,
+  );
+}
+
+/**
+ * Filas de la tabla de Cobros (GOZS-1423): cada cuota impaga de cada contrato y, si el
+ * contrato no debe nada, su última cuota pagada. Una cuota vencida nunca queda escondida
+ * detrás de una pagada más reciente del mismo contrato.
+ */
+export function filasCobrosPorContrato(items: CobroItem[]): CobroItem[] {
+  const impagas = items.filter((c) => c.estado !== "PAGADO");
+  const conDeuda = new Set(impagas.map((c) => c.contratacionId || c.id));
+  const pagadasAlDia = ultimaSuscripcionPorContrato(
+    items.filter((c) => c.estado === "PAGADO" && !conDeuda.has(c.contratacionId || c.id)),
+  );
+  return [...impagas, ...pagadasAlDia];
+}
+
+/** Vencimiento que se muestra: una cuota pagada vence cuando termina la vigencia de su contratación. */
+export function vencimientoVisible(c: Pick<CobroItem, "estado" | "fechaVencimiento" | "vigenciaHasta">): string {
+  return c.estado === "PAGADO" && c.vigenciaHasta ? c.vigenciaHasta : c.fechaVencimiento;
+}
+
+/**
+ * GOZS-1485: vigencia del contrato después de pagar esta cuota (mismo criterio que registrar_pago).
+ * Solo la cuota del ciclo vigente (vence en o después de la vigencia) la corre un mes, anclada al
+ * día de vencimiento y contada desde la fecha que vencía; una cuota anterior no la mueve.
+ */
+export function vigenciaTrasPagar(
+  c: Pick<CobroItem, "fechaVencimiento" | "vigenciaHasta" | "diaVencimiento">,
+): string | null {
+  if (!c.vigenciaHasta || !c.fechaVencimiento) return null;
+  const vence = c.fechaVencimiento.slice(0, 10);
+  const vigencia = c.vigenciaHasta.slice(0, 10);
+  if (vence < vigencia) return null;
+  return computeAnchoredRenewalDate(vence, c.diaVencimiento);
+}
+
 function isDemoCobro(c: CobroItem): boolean {
   return (
     c.id.startsWith("demo-") ||
@@ -110,6 +177,14 @@ export function mapearPlanesMembresia(planes: PlanMembresia[]): PlanMembresiaCon
     ...p,
     actividad_tipo: inferirActividadPlan(p),
   }));
+}
+
+/** GOZS-1446: una sola recorrida de páginas a la vez (dos montajes seguidos no duplican pedidos). */
+let paginasPagosEnCurso = false;
+
+/** GOZS-1446: clave del período de pagos (`desde|hasta`) para saber si ya se recorrió entero. */
+export function clavePeriodoPagos(periodo: PeriodoPagos): string {
+  return `${periodo.desde}|${periodo.hasta}`;
 }
 
 export function mapearCobrosDataset(
@@ -201,6 +276,7 @@ export function mapearCobrosDataset(
       notaDescuento: c.notas ?? pagoConfirmado?.nota ?? undefined,
       diaVencimiento,
       fechaVencimiento: c.fecha_vencimiento,
+      vigenciaHasta: contratacion?.fecha_fin ?? undefined,
       estado: c.estado !== "PAGADO" && c.fecha_vencimiento < hoyGimnasio ? "VENCIDO" : c.estado,
       ultimoPago: pagoConfirmado
         ? {
@@ -277,10 +353,27 @@ interface CobrosState {
   busqueda: string;
   cargando: boolean;
   isLiveMode: boolean;
+  /**
+   * true cuando las cuotas vienen del servidor en esta carga (dataset del layout o cargarCobros).
+   * No se persiste: lo que quedó en localStorage de otra visita no alimenta contadores (GOZS-1423).
+   */
+  cuotasFrescas: boolean;
   accionEnCurso: string | null;
   error: string | null;
   aviso: string | null;
   comprobanteActivo: ComprobanteInterno | null;
+  /**
+   * GOZS-1446 (T-21b): período de pagos ya recorrido entero por `vista_pagos` (`desde|hasta`). Al volver a
+   * Cobros con el período completo no se piden de nuevo las páginas siguientes: la primera llega con la
+   * página de servidor y trae lo nuevo. No se persiste.
+   */
+  pagosPeriodoCompleto: string | null;
+  /**
+   * true desde que el navegador empieza a pedir las páginas siguientes hasta que termina el período.
+   * Si una página falla queda en true: el KPI anual no muestra un total parcial (R-06) y Reintentar
+   * (`cargarCobros`, que trae todos los pagos) lo limpia.
+   */
+  pagosIncompletos: boolean;
 
   setFiltroEstado: (filtro: FiltroCobros) => void;
   setFiltroActividadKpiAnual: (filtro: ActividadKpi) => void;
@@ -297,8 +390,20 @@ interface CobrosState {
   }) => void;
 
   cargarCobros: () => Promise<void>;
+  /**
+   * GOZS-1446: pide con keyset las páginas siguientes de pagos del período y las suma a las ya vistas;
+   * completa el último pago de las cuotas pagadas que la primera página no traía.
+   */
+  cargarPaginasPagos: (params: {
+    periodo: PeriodoPagos;
+    cursor: CursorPagos;
+    dataset: Omit<CobrosSupabaseDataset, "pagos">;
+    perfiles?: Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>;
+  }) => Promise<void>;
   registrarPago: (params: {
     contratacionId: string;
+    /** Cuota exacta a pagar (un contrato puede tener varias impagas, GOZS-1423). */
+    cobroId?: string;
     monto: number;
     montoLista?: number;
     medioPago: "TRANSFERENCIA" | "EFECTIVO";
@@ -382,10 +487,13 @@ export const useCobrosStore = create<CobrosState>()(
       busqueda: "",
       cargando: false,
       isLiveMode: false,
+      cuotasFrescas: false,
       accionEnCurso: null,
       error: null,
       aviso: null,
       comprobanteActivo: null,
+      pagosPeriodoCompleto: null,
+      pagosIncompletos: false,
 
       setFiltroEstado: (filtroEstado) => set({ filtroEstado }),
       setFiltroActividadKpiAnual: (filtroActividadKpiAnual) => set({ filtroActividadKpiAnual }),
@@ -430,10 +538,12 @@ export const useCobrosStore = create<CobrosState>()(
         set((state) => ({
           isLiveMode: true,
           cobros: hasLiveCobros ? mapped.cobros : state.cobros.filter((c) => !isDemoCobro(c)),
+          cuotasFrescas: state.cuotasFrescas || hasLiveCobros,
           planes: hasLivePlanes
             ? mapped.planes
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
           pagosHistorial: [],
+          pagosPeriodoCompleto: null,
         }));
       },
 
@@ -466,8 +576,10 @@ export const useCobrosStore = create<CobrosState>()(
             cobros: mapped.cobros,
             planes: mapped.planes,
             pagosHistorial: mapped.pagosHistorial,
+            pagosIncompletos: false,
             cargando: false,
             isLiveMode: true,
+            cuotasFrescas: true,
             error: null,
           });
         } catch (err: unknown) {
@@ -476,21 +588,56 @@ export const useCobrosStore = create<CobrosState>()(
         }
       },
 
-      registrarPago: async ({ contratacionId, monto, montoLista, medioPago, notas, fechaPago }) => {
-        const item = get().cobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
+      cargarPaginasPagos: async ({ periodo, cursor, dataset, perfiles = [] }) => {
+        const clave = clavePeriodoPagos(periodo);
+        if (paginasPagosEnCurso) return;
+        paginasPagosEnCurso = true;
+        set({ pagosIncompletos: true });
+        let siguiente: CursorPagos | null = cursor;
+        try {
+          while (siguiente) {
+            const pagina = await fetchPaginaPagos(supabase, periodo, siguiente);
+            const mapped = mapearCobrosDataset({ ...dataset, pagos: pagina.filas }, perfiles);
+            const ultimoPorCobro = new Map(mapped.cobros.map((c) => [c.id, c.ultimoPago]));
+            set((state) => {
+              const vistos = new Set((state.pagosHistorial ?? []).map((p) => p.id));
+              return {
+                pagosHistorial: [
+                  ...(state.pagosHistorial ?? []),
+                  ...mapped.pagosHistorial.filter((p) => !vistos.has(p.id)),
+                ],
+                // Las páginas van de la más nueva a la más vieja: el primer pago que aparece es el último.
+                cobros: state.cobros.map((c) =>
+                  c.ultimoPago || c.estado !== "PAGADO" || !ultimoPorCobro.get(c.id)
+                    ? c
+                    : { ...c, ultimoPago: ultimoPorCobro.get(c.id) },
+                ),
+              };
+            });
+            siguiente = pagina.cursor;
+          }
+          set({ pagosIncompletos: false, pagosPeriodoCompleto: clave });
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : "error de red";
+          set({ error: `No se pudieron cargar todos los pagos: ${msg}` });
+        } finally {
+          paginasPagosEnCurso = false;
+        }
+      },
+
+      registrarPago: async ({ contratacionId, cobroId, monto, montoLista, medioPago, notas, fechaPago }) => {
+        const item =
+          (cobroId ? get().cobros.find((c) => c.id === cobroId) : undefined) ??
+          get().cobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
         if (!item) {
           throw new Error("Contratación no encontrada");
         }
 
         set({ accionEnCurso: contratacionId, error: null, aviso: null });
 
-        let user: { id: string } | null = null;
-        try {
-          const authRes = await supabase.auth.getUser();
-          user = authRes.data?.user ?? null;
-        } catch {
-          user = null;
-        }
+        // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
+        const { userId } = await obtenerIdentidadAlumno(supabase);
+        const user: { id: string } | null = userId ? { id: userId } : null;
 
         let cobroRemoto: Cobro | null = null;
         if (user && esUuid(item.id)) {
@@ -539,7 +686,13 @@ export const useCobrosStore = create<CobrosState>()(
           notas,
         };
 
+        // GOZS-1485: pagar la cuota del ciclo vigente corre la vigencia del contrato, igual que registrar_pago.
+        const vigenciaNueva = vigenciaTrasPagar(item);
+
         const cobrosActualizados = get().cobros.map((c) => {
+          if (vigenciaNueva && c.id !== item.id && (c.contratacionId || c.id) === (item.contratacionId || item.id)) {
+            return { ...c, vigenciaHasta: vigenciaNueva };
+          }
           if (c.id === item.id) {
             return {
               ...c,
@@ -549,6 +702,7 @@ export const useCobrosStore = create<CobrosState>()(
               descuento,
               notaDescuento: notas ?? cobroRemoto?.notas ?? undefined,
               fechaVencimiento: nuevaFechaFin,
+              ...(vigenciaNueva ? { vigenciaHasta: vigenciaNueva } : {}),
               ultimoPago: {
                 id: pagoId,
                 monto,

@@ -101,7 +101,7 @@ function datosDelLayout(): DatosStudio {
     planesError: null,
     arbolRutinasPendiente: true,
   };
-  return { coachName: "Coach Prueba", userRole: "ENTRENADOR", userId: COACH, dataset, estancados: [] };
+  return { coachName: "Coach Prueba", userRole: "ENTRENADOR", userId: COACH, dataset };
 }
 
 const pedidos = (tabla: string) => red.estado.tablas.filter((t) => t === tabla).length;
@@ -276,8 +276,10 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
       expect(shell, evento).toContain(`${evento}={adelantarDesdeEnlace}`);
     }
     // La precarga es por intención, no por estar a la vista: ningún enlace del armazón la prende sola.
-    expect(shell).not.toMatch(/prefetch=\{true\}|prefetch="(auto|full)"/);
-    expect(shell.match(/prefetch=\{false\}/g)?.length ?? 0).toBeGreaterThanOrEqual(16);
+    // GOZS-1449: la hoja «Más» del armazón vive en su propio módulo diferido; sus enlaces cuentan igual.
+    const armazonCompleto = shell + fuente("src/components/coach/studio-shell-mas.tsx");
+    expect(armazonCompleto).not.toMatch(/prefetch=\{true\}|prefetch="(auto|full)"/);
+    expect(armazonCompleto.match(/prefetch=\{false\}/g)?.length ?? 0).toBeGreaterThanOrEqual(16);
   });
 
   it("GIVEN el riel de vidrio THEN Inicio, Rutinas y Agenda avisan la intención y el botón la escucha", () => {

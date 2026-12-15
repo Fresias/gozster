@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useAthleteStore, type LiveWorkoutExercise, type LiveWorkoutSet } from "@/store/use-athlete-store";
 import { esEscrituraDatosSaludBloqueada } from "@/lib/legal/consentimiento-datos";
 import { ejercicioBloqueado } from "@/lib/athlete/molestias";
@@ -11,7 +12,9 @@ import {
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { isWarmup } from "@/lib/serie-tipo";
+import { esMismoDiaLocal } from "@/lib/athlete-dias";
 import { parseRepRange } from "@/lib/routine-helpers";
+import { formatRangoSegundos, leerRangoSegundos } from "@/lib/rango-segundos";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
 import { AnilloProgreso } from "@/components/athlete/anillo-progreso";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
@@ -49,19 +52,28 @@ const formatAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 function formatEjercicioMeta(ej: LiveWorkoutExercise): string {
   const totalSeries = ej.series.length;
   const labelSeries = totalSeries === 1 ? "serie" : "series";
+  // GOZS-1499: un rango de descanso (60/90) se muestra; el temporizador arranca en el mínimo
+  const descanso =
+    typeof ej.descanso_max_segundos === "number" && ej.descanso_max_segundos > ej.descanso_segundos
+      ? ` · descanso ${formatRangoSegundos(ej.descanso_segundos, ej.descanso_max_segundos)} s`
+      : "";
   if (ej.tipo_medicion === "TIEMPO") {
+    // "30/45" (GOZS-1499) se muestra tal cual; un valor suelto, como antes
+    const rangoT = leerRangoSegundos(ej.repeticiones_objetivo);
     const t =
-      ej.tiempo_objetivo_segundos ??
-      (parseInt(ej.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30);
-    return `${t} s · ${totalSeries} ${labelSeries}`;
+      Number.isInteger(rangoT.min) && rangoT.max !== null && !Number.isNaN(rangoT.max)
+        ? formatRangoSegundos(rangoT.min!, rangoT.max)
+        : ej.tiempo_objetivo_segundos ??
+          (parseInt(ej.repeticiones_objetivo.replace(/\D/g, ""), 10) || 30);
+    return `${t} s · ${totalSeries} ${labelSeries}${descanso}`;
   }
   // Rango "/" (8/12) se lee como "8 a 12 reps"
   const rango = parseRepRange(ej.repeticiones_objetivo);
   const reps = rango ? `${rango.min} a ${rango.max}` : ej.repeticiones_objetivo;
   if (ej.es_unilateral) {
-    return `${reps} reps por lado · ${totalSeries} ${labelSeries}`;
+    return `${reps} reps por lado · ${totalSeries} ${labelSeries}${descanso}`;
   }
-  return `${reps} reps · ${totalSeries} ${labelSeries}`;
+  return `${reps} reps · ${totalSeries} ${labelSeries}${descanso}`;
 }
 
 function formatSetLogText(ej: LiveWorkoutExercise, s: LiveWorkoutSet): string {
@@ -144,6 +156,9 @@ export function RutinaDelDia() {
   } = useLiveWorkout();
 
   const [confirmingFinish, setConfirmingFinish] = React.useState(false);
+  const diaTerminadoHoy = (sesionesCompletadas ?? []).some(
+    (s) => s.dia_id === currentSession.dia_id && esMismoDiaLocal(s.fecha),
+  );
   const [ssTooltipGrupo, setSsTooltipGrupo] = React.useState<number | null>(null);
   // GOZS-939: long-press en una fila abre la vista previa (video + indicaciones).
   const [previewExercise, setPreviewExercise] = React.useState<LiveWorkoutExercise | null>(null);
@@ -621,6 +636,18 @@ export function RutinaDelDia() {
             </button>
           )}
         </>
+      ) : completedSetsCount === 0 && diaTerminadoHoy ? (
+        // GOZS-1382 (C2): la sesión en curso queda vacía al terminar el día; las series ya están en el historial.
+        <section className="a-card a-state" data-testid="registro-dia-container">
+          <span className="a-ic">
+            <ClipboardList width={22} height={22} className="a-i" />
+          </span>
+          <b className="a-t-bs">Ya terminaste este día hoy</b>
+          <span className="a-t-sec a-muted">Tus series quedaron guardadas en tu historial.</span>
+          <Link href="/athlete/historial" className="a-btn a-soft" data-testid="registro-dia-ver-historial">
+            Ver historial
+          </Link>
+        </section>
       ) : completedSetsCount === 0 ? (
         <section className="a-card a-state" data-testid="registro-dia-container">
           <span className="a-ic">

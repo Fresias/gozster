@@ -128,7 +128,7 @@ export function ClasesHoyAtajosChat({
       role="region"
       aria-labelledby="clases-t"
       data-testid="clases-hoy-container"
-      className={cn("flex flex-col h-full", className)}
+      className={cn("s-card--destacada flex flex-col h-full", className)}
     >
       <div className="s-card__cab flex items-center justify-between px-4 py-3 border-b border-border">
         <h2 id="clases-t" className="s-t-bs text-base font-semibold text-foreground m-0">

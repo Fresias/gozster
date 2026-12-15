@@ -83,6 +83,26 @@ function crearCliente(opts: {
           ];
           return resolve({ data: planes, error: null });
         }
+        // GOZS-1407 / ADR-007 T01 (GOZS-1538): el arranque de Studio es 1 llamada a `bootstrap_studio`.
+        if (p.tabla === "rpc:bootstrap_studio") {
+          const rol = opts.rolPerfil ?? "ENTRENADOR";
+          return resolve({
+            data: {
+              user_id: COACH,
+              rol,
+              nombre_completo: "Coach",
+              acceso_financiero: false,
+              dataset: {
+                rol,
+                alumnos: [{ id: ALUMNO, nombre_completo: "Ana" }],
+                planes: [plan(PLAN_A, ALUMNO), plan(PLAN_B, null)],
+              },
+              directorio_p1: { filas: [{ id: ALUMNO, nombre_completo: "Ana" }], siguiente: null },
+              contadores: { todos: 1, activos: 1, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+            },
+            error: null,
+          });
+        }
         // GOZS-1407: el dataset del layout (sin árbol) es 1 llamada a `obtener_dataset_studio`.
         if (p.tabla === "rpc:obtener_dataset_studio") {
           return resolve({
@@ -154,10 +174,10 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     expect(getUser).not.toHaveBeenCalled();
     expect(Math.max(...peticiones.map((p) => p.tanda))).toBeLessThanOrEqual(2);
     expect(tocaArbol(peticiones)).toEqual([]);
-    // GOZS-1407: el dataset es 1 llamada a `obtener_dataset_studio`; el alcance del coach lo pone
-    // Postgres con el JWT (auth.uid() + RLS, ver studio-rpc-aislamiento-gozs-1407.spec.ts).
-    expect(peticiones.filter((p) => p.tabla === "rpc:obtener_dataset_studio")).toHaveLength(1);
-    expect(peticiones.some((p) => p.tabla === "perfiles" && p.ops.some(([n]) => n === "or"))).toBe(false);
+    // ADR-007 T01 (GOZS-1538): el arranque de Studio es 1 única RPC (`bootstrap_studio`);
+    // el alcance del coach lo pone Postgres con el JWT (auth.uid() + RLS).
+    expect(peticiones.filter((p) => p.tabla === "rpc:bootstrap_studio")).toHaveLength(1);
+    expect(peticiones.filter((p) => p.tabla === "perfiles")).toHaveLength(0);
     expect(datos.dataset.alumnos.map((a) => a.id)).toEqual([ALUMNO]);
     const ds = datos.dataset;
     expect(ds.arbolRutinasPendiente).toBe(true);
@@ -167,14 +187,15 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     expect(datos.userRole).toBe("ENTRENADOR");
   });
 
-  it("GIVEN claims sin app_metadata.rol WHEN renderiza THEN lee perfiles.rol (sin getUser) antes del dataset", async () => {
+  it("GIVEN claims sin app_metadata.rol WHEN renderiza THEN resuelve rol vía bootstrap_studio (sin getUser ni rest:perfiles)", async () => {
     const { client, peticiones, getUser } = crearCliente({ claims: { sub: COACH } });
     clientes.server = client;
 
     const datos = await cargarDatosStudio();
 
     expect(getUser).not.toHaveBeenCalled();
-    expect(peticiones.find((p) => p.tabla === "perfiles" && p.select === "rol, nombre_completo")?.tanda).toBe(1);
+    expect(peticiones.filter((p) => p.tabla === "perfiles")).toHaveLength(0);
+    expect(peticiones.filter((p) => p.tabla === "rpc:bootstrap_studio")).toHaveLength(1);
     expect(datos.userRole).toBe("ENTRENADOR");
   });
 
@@ -203,7 +224,7 @@ describe("GOZS-1299 · Inicio y Rutinas no leen la base (el dataset es del layou
     const { client, peticiones, getClaims, getUser } = crearCliente({ claims: CLAIMS_COACH });
     clientes.server = client;
 
-    await CoachStudioPage({ searchParams: Promise.resolve({ estado: "activos" }) });
+    CoachStudioPage();
     StudioRutinasPage();
 
     expect(peticiones).toEqual([]);

@@ -71,6 +71,13 @@ import {
 } from "@/components/ui/icons";
 import { StudioButton, StudioIconButton, StudioInput } from "@/components/coach/glass";
 import type { Ejercicio, EjercicioEnRutina } from "@/types/database.types";
+import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
+import {
+  FILTROS_PRINCIPALES_VACIOS,
+  type BloqueFaceta,
+  type FiltrosPrincipales,
+} from "@/lib/filtros-ejercicios";
+import type { FiltrosBiblioteca, PaginaBiblioteca } from "@/services/biblioteca-ejercicios-service";
 
 export interface EjerciciosLibraryTabProps {
   ejercicios: Ejercicio[];
@@ -86,12 +93,26 @@ export interface EjerciciosLibraryTabProps {
   ejerciciosError?: string | null;
   /** El catálogo todavía está llegando: con la lista vacía se avisa, en vez de decir que no hay ejercicios. */
   cargando?: boolean;
+  /**
+   * GOZS-1501 (pestaña Ejercicios): la lista sale del servidor por páginas, con los filtros
+   * principales (patrón y enfoque) y secundarios (grupo muscular y equipamiento). Sin esta prop la
+   * lista se filtra en memoria como antes (pestaña de Rutinas).
+   */
+  buscarPagina?: (filtros: FiltrosBiblioteca, offset: number) => Promise<PaginaBiblioteca>;
+  /** Quién puede editar o eliminar cada ejercicio. Sin definir, todos muestran las acciones. */
+  puedeEditar?: (ej: Ejercicio) => boolean;
 }
+
+const MSG_ERROR_PAGINA = "No se pudo cargar la biblioteca de ejercicios.";
 
 const MSG_ERROR_GUARDAR =
   "No pudimos guardar el ejercicio. Revisá tu conexión e intentá de nuevo.";
 const MSG_ERROR_ELIMINAR =
   "No pudimos eliminar el ejercicio. Revisá tu conexión e intentá de nuevo o cancelá.";
+// GOZS-1521: la RLS deja editar o borrar solo los ejercicios propios (el catálogo global, solo un
+// admin). PostgREST no da error si la RLS filtra la fila: responde 0 filas, y eso no es un guardado.
+const MSG_SIN_PERMISO_EDITAR = "Solo podés editar los ejercicios que creaste.";
+const MSG_SIN_PERMISO_ELIMINAR = "Solo podés eliminar los ejercicios que creaste.";
 
 /**
  * GOZS-1377 (F3, filas 14 y 15): tipos de transición de vista de la Biblioteca.
@@ -144,7 +165,10 @@ export function EjerciciosLibraryTab({
   onRecargar,
   ejerciciosError,
   cargando = false,
+  buscarPagina,
+  puedeEditar,
 }: EjerciciosLibraryTabProps) {
+  const modoServidor = typeof buscarPagina === "function";
   const coachIdRef = React.useRef<string | null>(currentUserId);
   React.useEffect(() => {
     if (currentUserId) {
@@ -185,6 +209,59 @@ export function EjerciciosLibraryTab({
   const [soloAltoRendimiento, setSoloAltoRendimiento] = React.useState(false);
   const [soloBarra, setSoloBarra] = React.useState(false);
   const [limiteVisible, setLimiteVisible] = React.useState(LOTE_EJERCICIOS_BIBLIOTECA);
+
+  // GOZS-1501: modo servidor (pestaña Ejercicios). La página se pide a la RPC con los filtros vigentes;
+  // una respuesta vieja (filtros ya cambiados) se descarta por número de pedido.
+  const [principales, setPrincipales] = React.useState<FiltrosPrincipales>(FILTROS_PRINCIPALES_VACIOS);
+  const [pagina, setPagina] = React.useState<{ items: Ejercicio[]; total: number } | null>(null);
+  const [facetas, setFacetas] = React.useState<BloqueFaceta[]>([]);
+  const [paginaCargando, setPaginaCargando] = React.useState(false);
+  const [paginaError, setPaginaError] = React.useState<string | null>(null);
+  const [recargaPagina, setRecargaPagina] = React.useState(0);
+  const pedidoRef = React.useRef(0);
+  const filtrosServidor = React.useMemo<FiltrosBiblioteca>(
+    () => ({
+      busqueda,
+      bloque: principales.bloque,
+      patron: principales.patron,
+      enfoque: principales.enfoque,
+      grupo: grupoMuscular !== "Todos" ? grupoMuscular : null,
+      equipamiento: equipamientoFiltro || null,
+    }),
+    [busqueda, principales, grupoMuscular, equipamientoFiltro],
+  );
+  const pedirPagina = React.useCallback(
+    async (offset: number) => {
+      if (!buscarPagina) return;
+      const pedido = ++pedidoRef.current;
+      setPaginaCargando(true);
+      setPaginaError(null);
+      try {
+        const res = await buscarPagina(filtrosServidor, offset);
+        if (pedido !== pedidoRef.current) return;
+        setFacetas(res.facetas);
+        setPagina((prev) =>
+          offset > 0 && prev ? { items: [...prev.items, ...res.items], total: res.total } : { items: res.items, total: res.total },
+        );
+      } catch (err) {
+        if (pedido !== pedidoRef.current) return;
+        setPaginaError(MSG_ERROR_PAGINA);
+        void reportarErrorApp({
+          contexto: "coach.ejercicios.biblioteca",
+          mensajeHumano: MSG_ERROR_PAGINA,
+          error: err,
+          payloadResumen: { offset },
+        });
+      } finally {
+        if (pedido === pedidoRef.current) setPaginaCargando(false);
+      }
+    },
+    [buscarPagina, filtrosServidor],
+  );
+  React.useEffect(() => {
+    if (!buscarPagina) return;
+    void pedirPagina(0);
+  }, [buscarPagina, pedirPagina, recargaPagina]);
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingEjercicio, setEditingEjercicio] = React.useState<Ejercicio | null>(null);
@@ -279,6 +356,8 @@ export function EjerciciosLibraryTab({
 
   const hayFiltrosActivos = Boolean(
     busqueda ||
+      principales.bloque !== null ||
+      principales.enfoque ||
       grupoMuscular !== "Todos" ||
       bloqueFiltro ||
       familiaFiltro ||
@@ -349,13 +428,20 @@ export function EjerciciosLibraryTab({
       setSoloUnilateral(false);
       setSoloAltoRendimiento(false);
       setSoloBarra(false);
+      setPrincipales(FILTROS_PRINCIPALES_VACIOS);
     });
 
   const ejerciciosVisibles = React.useMemo(
-    () => filteredEjercicios.slice(0, limiteVisible),
-    [filteredEjercicios, limiteVisible],
+    () => (modoServidor ? pagina?.items ?? [] : filteredEjercicios.slice(0, limiteVisible)),
+    [modoServidor, pagina, filteredEjercicios, limiteVisible],
   );
-  const restantes = Math.max(0, filteredEjercicios.length - ejerciciosVisibles.length);
+  /** Total que coincide con los filtros: en modo servidor lo cuenta la RPC. */
+  const totalFiltrado = modoServidor ? pagina?.total ?? 0 : filteredEjercicios.length;
+  const restantes = Math.max(0, totalFiltrado - ejerciciosVisibles.length);
+  const mostrarMas = () => {
+    if (modoServidor) void pedirPagina(ejerciciosVisibles.length);
+    else setLimiteVisible((prev) => prev + LOTE_EJERCICIOS_BIBLIOTECA);
+  };
 
   const sugerenciasOficiales = React.useMemo(() => {
     if (editingEjercicio || !dialogOpen) return [];
@@ -458,7 +544,7 @@ export function EjerciciosLibraryTab({
         try {
           const supabase = createClient();
           if (supabase && typeof supabase.from === "function") {
-            const { error: sbError } = await supabase
+            const { data: filas, error: sbError } = await supabase
               .from("ejercicios")
               .update({
                 nombre: actualizado.nombre,
@@ -470,9 +556,14 @@ export function EjerciciosLibraryTab({
                 usa_barra: usaBarra,
                 updated_at: actualizado.updated_at,
               })
-              .eq("id", editingEjercicio.id);
+              .eq("id", editingEjercicio.id)
+              .select("id");
 
             if (sbError) throw sbError;
+            if (!Array.isArray(filas) || filas.length === 0) {
+              setFormError(MSG_SIN_PERMISO_EDITAR);
+              return;
+            }
           }
         } catch (sbErr) {
           reportarFalloGuardado(sbErr, { operacion: "update", ejercicio_id: editingEjercicio.id });
@@ -512,6 +603,7 @@ export function EjerciciosLibraryTab({
       }
 
       setDialogOpen(false);
+      if (modoServidor) setRecargaPagina((n) => n + 1);
       if (onRecargar) {
         void onRecargar();
       }
@@ -535,11 +627,16 @@ export function EjerciciosLibraryTab({
       try {
         const supabase = createClient();
         if (supabase && typeof supabase.from === "function") {
-          const { error: sbError } = await supabase
+          const { data: filas, error: sbError } = await supabase
             .from("ejercicios")
             .delete()
-            .eq("id", deletingEjercicio.id);
+            .eq("id", deletingEjercicio.id)
+            .select("id");
           if (sbError) throw sbError;
+          if (!Array.isArray(filas) || filas.length === 0) {
+            setDeleteError(MSG_SIN_PERMISO_ELIMINAR);
+            return;
+          }
         }
       } catch (sbErr) {
         setDeleteError(MSG_ERROR_ELIMINAR);
@@ -555,6 +652,7 @@ export function EjerciciosLibraryTab({
       onEjercicioDeleted?.(deletingEjercicio.id);
       setDeleteDialogOpen(false);
       setDeletingEjercicio(null);
+      if (modoServidor) setRecargaPagina((n) => n + 1);
       if (onRecargar) {
         void onRecargar();
       }
@@ -574,6 +672,7 @@ export function EjerciciosLibraryTab({
       >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {/* Fichas de filtro por grupo muscular (R6: se desplazan dentro de su contenedor) */}
+          {!modoServidor && (
           <div className="s-desplaza w-full min-w-0 py-0.5 sm:w-auto">
             <div
               className="flex w-max items-center gap-1.5"
@@ -616,6 +715,7 @@ export function EjerciciosLibraryTab({
               </ChipButton>
             </div>
           </div>
+          )}
 
           {/* Búsqueda y botón de acción */}
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -645,7 +745,40 @@ export function EjerciciosLibraryTab({
           </div>
         </div>
 
+        {modoServidor && (
+          <>
+            {/* GOZS-1501: principales patrón y enfoque; secundarios grupo muscular y equipamiento. */}
+            <FiltrosPrincipalesEjercicios
+              facetas={facetas}
+              valor={principales}
+              onChange={(v) => setPrincipales(v)}
+              testIdPrefix="biblioteca"
+            />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="biblioteca-secundarios">
+              <Select
+                size="sm"
+                aria-label="Filtrar por grupo muscular"
+                value={grupoMuscular === "Todos" ? "" : grupoMuscular}
+                onChange={(e) => setGrupoMuscular(e.target.value || "Todos")}
+                placeholder="Todos los grupos musculares"
+                options={GRUPOS_MUSCULARES_MACRO_V12}
+                data-testid="biblioteca-filtro-grupo"
+              />
+              <Select
+                size="sm"
+                aria-label="Filtrar por equipamiento"
+                value={equipamientoFiltro}
+                onChange={(e) => setEquipamientoFiltro(e.target.value)}
+                placeholder="Todo el equipamiento"
+                options={EQUIPAMIENTO_TAGS_V12}
+                data-testid="biblioteca-filtro-equipamiento"
+              />
+            </div>
+          </>
+        )}
+
         {/* Filtros avanzados v1.2: bloque, familia, equipamiento (12), nivel y exclusión por molestia */}
+        {!modoServidor && (
         <div
           className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5"
           data-testid="ejercicios-filtros-v12"
@@ -707,10 +840,34 @@ export function EjerciciosLibraryTab({
             data-testid="filtro-excluir-molestia"
           />
         </div>
+        )}
       </div>
 
       {/* Listado de Ejercicios */}
-      {ejerciciosError && ejercicios.length === 0 ? (
+      {modoServidor && paginaError && !pagina ? (
+        <div role="alert" className="s-vacio" data-testid="ejercicios-load-error">
+          <span className="s-vacio__ic s-c-error">
+            <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
+          </span>
+          <h3 className="s-vacio__titulo">No se pudo cargar la biblioteca de ejercicios</h3>
+          <p className="s-vacio__texto">{paginaError} Revisá tu conexión e intentá de nuevo.</p>
+          <div className="s-vacio__accion">
+            <StudioButton
+              size="sm"
+              variant="outline"
+              onClick={() => setRecargaPagina((n) => n + 1)}
+              loading={paginaCargando}
+              data-testid="btn-reintentar-carga-ejercicios"
+            >
+              Reintentar
+            </StudioButton>
+          </div>
+        </div>
+      ) : modoServidor && !pagina ? (
+        <p role="status" className="s-t-sec text-muted-foreground" data-testid="ejercicios-cargando">
+          Cargando ejercicios…
+        </p>
+      ) : !modoServidor && ejerciciosError && ejercicios.length === 0 ? (
         <div role="alert" className="s-vacio" data-testid="ejercicios-load-error">
           <span className="s-vacio__ic s-c-error">
             <AlertTriangle className="s-ic s-ic-24" aria-hidden="true" />
@@ -732,11 +889,11 @@ export function EjerciciosLibraryTab({
             </div>
           )}
         </div>
-      ) : cargando && ejercicios.length === 0 ? (
+      ) : !modoServidor && cargando && ejercicios.length === 0 ? (
         <p role="status" className="s-t-sec text-muted-foreground" data-testid="ejercicios-cargando">
           Cargando ejercicios…
         </p>
-      ) : filteredEjercicios.length === 0 ? (
+      ) : totalFiltrado === 0 ? (
         <EmptyState
           icon={<Search className="s-ic s-ic-24" aria-hidden="true" />}
           title="No se encontraron ejercicios"
@@ -776,11 +933,11 @@ export function EjerciciosLibraryTab({
               <p className="s-t-sec text-muted-foreground" data-testid="ejercicios-conteo">
                 {restantes > 0
                   ? hayFiltrosActivos
-                    ? `Mostrando ${ejerciciosVisibles.length} de ${filteredEjercicios.length} ejercicios filtrados (${totalActivos} activos)`
-                    : `Mostrando ${ejerciciosVisibles.length} de ${filteredEjercicios.length} ejercicios`
+                    ? `Mostrando ${ejerciciosVisibles.length} de ${totalFiltrado} ejercicios filtrados (${totalActivos} activos)`
+                    : `Mostrando ${ejerciciosVisibles.length} de ${totalFiltrado} ejercicios`
                   : hayFiltrosActivos
-                    ? `${filteredEjercicios.length} ${filteredEjercicios.length === 1 ? "ejercicio" : "ejercicios"} de ${totalActivos} activos`
-                    : `${filteredEjercicios.length} ${filteredEjercicios.length === 1 ? "ejercicio" : "ejercicios"}`}
+                    ? `${totalFiltrado} ${totalFiltrado === 1 ? "ejercicio" : "ejercicios"} de ${totalActivos} activos`
+                    : `${totalFiltrado} ${totalFiltrado === 1 ? "ejercicio" : "ejercicios"}`}
               </p>
               {hayFiltrosActivos && (
                 <StudioButton
@@ -904,6 +1061,7 @@ export function EjerciciosLibraryTab({
 
                       {/* Editar y Eliminar van en un menú «⋯»: como botones con texto no entraban en la
                           tarjeta angosta (tres columnas) y «Eliminar» quedaba fuera del borde. */}
+                      {(!puedeEditar || puedeEditar(ej)) && (
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           className="s-icon-btn s-icon-btn--sm shrink-0"
@@ -933,6 +1091,7 @@ export function EjerciciosLibraryTab({
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
+                      )}
                     </div>
                   </Card>
                 );
@@ -953,12 +1112,13 @@ export function EjerciciosLibraryTab({
                 data-testid="ejercicios-paginacion"
               >
                 <span className="s-t-sec text-muted-foreground">
-                  Mostrando {ejerciciosVisibles.length} de {filteredEjercicios.length} ejercicios
+                  Mostrando {ejerciciosVisibles.length} de {totalFiltrado} ejercicios
                 </span>
                 <StudioButton
                   variant="outline"
                   size="sm"
-                  onClick={() => setLimiteVisible((prev) => prev + LOTE_EJERCICIOS_BIBLIOTECA)}
+                  onClick={mostrarMas}
+                  loading={modoServidor && paginaCargando}
                   data-testid="btn-mostrar-mas-ejercicios"
                 >
                   Mostrar más ({Math.min(LOTE_EJERCICIOS_BIBLIOTECA, restantes)} de {restantes} restantes)
@@ -1082,15 +1242,17 @@ export function EjerciciosLibraryTab({
                   >
                     Ampliar visor
                   </StudioButton>
-                  <StudioButton
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleOpenEdit(activePreview)}
-                    data-testid="btn-edit-from-preview"
-                  >
-                    <Pencil className="s-ic s-ic-16" aria-hidden="true" />
-                    Editar
-                  </StudioButton>
+                  {(!puedeEditar || puedeEditar(activePreview)) && (
+                    <StudioButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleOpenEdit(activePreview)}
+                      data-testid="btn-edit-from-preview"
+                    >
+                      <Pencil className="s-ic s-ic-16" aria-hidden="true" />
+                      Editar
+                    </StudioButton>
+                  )}
                 </div>
               </Card>
             ) : (

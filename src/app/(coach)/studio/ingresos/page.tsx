@@ -1,7 +1,5 @@
 import { IngresosStudio } from "@/components/coach/secciones/ingresos-studio";
 
-export const dynamic = "force-dynamic";
-
 export const metadata = {
   title: "Flujo de facturación y cobranza | Coach Studio GOZSter",
   description: "Flujo de lo que facturás, lo que cobrás y lo que está vencido.",

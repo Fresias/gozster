@@ -10,70 +10,140 @@ import * as pushNotifications from "@/lib/push-notifications";
 const ROOT_DIR = path.resolve(__dirname, "../..");
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
 
-function createSwSandbox(fetchMock: ReturnType<typeof vi.fn>) {
-  const listeners = new Map<string, (event: any) => void>();
-  const cacheStores = new Map<string, Map<string, Response>>();
+const ORIGEN_SW = "https://gozster.app";
+const CACHE_DOCS = "gozs-shell-docs-v2";
+const CACHE_FIJOS = "gozs-shell-fijos-v2";
 
-  const getOrCreateStore = (name: string) => {
-    let store = cacheStores.get(name);
-    if (!store) {
-      store = new Map<string, Response>();
-      cacheStores.set(name, store);
-    }
+type LlamadaRed = { ruta: string; modo?: string; init?: { cache?: string } };
+
+/** Respuesta same-origin (`type: "basic"`) con `redirected`/`url` controlables, clonable N veces. */
+function respuestaSw(cuerpo: string, { status = 200, redirected = false, url = "" } = {}): Response {
+  const r = new Response(cuerpo, { status, headers: { "content-type": "text/html" } });
+  Object.defineProperty(r, "type", { value: "basic" });
+  Object.defineProperty(r, "redirected", { value: redirected });
+  Object.defineProperty(r, "url", { value: url });
+  r.clone = () => respuestaSw(cuerpo, { status, redirected, url });
+  return r;
+}
+
+const htmlShell = (build: string, chunks: string[]) =>
+  `<html><head><meta name="gozs-build" content="${build}"/>${chunks
+    .map((c) => `<script src="/_next/static/chunks/${c}.js"></script>`)
+    .join("")}</head><body>${build}</body></html>`;
+
+async function textoDe(r: Response | null | undefined): Promise<string> {
+  if (!r) throw new Error("sin respuesta");
+  return r.text();
+}
+
+/**
+ * Cache Storage, fetch y eventos del SW simulados en memoria (adaptado de la referencia T-10,
+ * `codigo/referencia/sw.prueba.mjs`). No reemplaza el E2E en navegador.
+ */
+function crearEntornoSw() {
+  const almacenes = new Map<string, Map<string, Response>>();
+  const clave = (r: Request | string | { url: string }) => {
+    if (typeof r === "string") return r.startsWith("http") ? new URL(r).pathname + new URL(r).search : r;
+    const u = new URL(r.url);
+    return u.pathname + u.search;
+  };
+  const tienda = (nombre: string) => {
+    if (!almacenes.has(nombre)) almacenes.set(nombre, new Map());
+    return almacenes.get(nombre)!;
+  };
+  const red = {
+    rutas: new Map<string, Response>(),
+    fallan: new Set<string>(),
+    pedidos: [] as string[],
+    llamadas: [] as LlamadaRed[],
+    caida: false,
+    colgada: false,
+  };
+  const fetchMock = vi.fn(async (r: Request | string | { url: string; mode?: string }, init?: { cache?: string }) => {
+    const url = typeof r === "string" ? new URL(r, ORIGEN_SW) : new URL(r.url);
+    red.pedidos.push(url.pathname);
+    red.llamadas.push({ ruta: url.pathname, modo: typeof r === "string" ? undefined : (r as { mode?: string }).mode, init });
+    if (red.colgada) return new Promise<Response>(() => {});
+    if (red.caida || red.fallan.has(url.pathname)) throw new TypeError("Failed to fetch");
+    const def = red.rutas.get(url.pathname);
+    if (!def) return respuestaSw("", { status: 404 });
+    return def.clone();
+  });
+  const abrir = async (nombre: string) => {
+    const m = tienda(nombre);
     return {
-      add: vi.fn(async (url: string) => {
-        const res = await fetchMock(url);
-        if (!res || !res.ok) throw new Error(`Failed to fetch ${url}`);
-        store!.set(url, res);
-      }),
-      match: vi.fn(async (req: Request | string) => {
-        const key = typeof req === "string" ? req : new URL(req.url).pathname;
-        return store!.get(key);
-      }),
-      put: vi.fn(async (req: Request | string, res: Response) => {
-        const key = typeof req === "string" ? req : new URL(req.url).pathname;
-        store!.set(key, res);
-      }),
+      match: async (r: Request | string) => m.get(clave(r))?.clone(),
+      put: async (r: Request | string, res: Response) => void m.set(clave(r), res),
+      add: async (u: string) => {
+        const res = await fetchMock(u);
+        if (!res || !res.ok) throw new Error(`Failed to fetch ${u}`);
+        m.set(clave(u), res);
+      },
+      keys: async () => [...m.keys()].map((k) => ({ url: ORIGEN_SW + k })),
+      delete: async (r: Request | string) => m.delete(clave(r)),
     };
   };
-
   const cachesMock = {
-    open: vi.fn(async (name: string) => getOrCreateStore(name)),
-    keys: vi.fn(async () => Array.from(cacheStores.keys())),
-    delete: vi.fn(async (name: string) => cacheStores.delete(name)),
+    open: vi.fn(abrir),
+    keys: vi.fn(async () => [...almacenes.keys()]),
+    delete: vi.fn(async (n: string) => almacenes.delete(n)),
+    has: vi.fn(async (n: string) => almacenes.has(n)),
+    match: vi.fn(async (r: Request | string) => {
+      for (const m of almacenes.values()) if (m.has(clave(r))) return m.get(clave(r))!.clone();
+      return undefined;
+    }),
   };
-
-  const selfMock: Record<string, any> = {
-    location: { origin: "https://gozster.app" },
+  const oyentes = new Map<string, (event: any) => void>();
+  const mensajes: unknown[] = [];
+  const self = {
+    location: { origin: ORIGEN_SW },
+    addEventListener: (t: string, f: (event: any) => void) => void oyentes.set(t, f),
     skipWaiting: vi.fn(async () => undefined),
     clients: {
       claim: vi.fn(async () => undefined),
-      matchAll: vi.fn(async () => []),
+      matchAll: vi.fn(async () => [{ url: `${ORIGEN_SW}/athlete`, postMessage: (m: unknown) => mensajes.push(m) }]),
       openWindow: vi.fn(async () => undefined),
     },
-    registration: {
-      showNotification: vi.fn(async () => undefined),
-    },
-    addEventListener: (type: string, handler: (event: any) => void) => {
-      listeners.set(type, handler);
-    },
+    registration: { showNotification: vi.fn(async () => undefined) },
   };
-
-  const swCode = fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf-8");
-  const context = vm.createContext({
-    self: selfMock,
+  const ctx = vm.createContext({
+    self,
     caches: cachesMock,
-    clients: selfMock.clients,
     fetch: fetchMock,
     URL,
     Response,
     Request,
+    Headers,
     Promise,
+    clients: self.clients,
+    console,
   });
-  vm.runInContext(swCode, context);
+  vm.runInContext(fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf-8"), ctx);
 
-  return { listeners, cacheStores, cachesMock, selfMock };
+  const navegarSinEsperarFondo = (ruta: string, { modo = "navigate" }: { modo?: string } = {}) => {
+    const pendientes: Promise<unknown>[] = [];
+    let respuesta: Promise<Response> | null = null;
+    oyentes.get("fetch")!({
+      request: { url: ORIGEN_SW + ruta, method: "GET", mode: modo },
+      respondWith: (p: Promise<Response>) => (respuesta = Promise.resolve(p)),
+      waitUntil: (p: Promise<unknown>) => pendientes.push(Promise.resolve(p).catch(() => {})),
+    });
+    return { respuesta: respuesta as Promise<Response> | null, pendientes };
+  };
+  const navegar = async (ruta: string, opciones: { modo?: string } = {}) => {
+    const { respuesta, pendientes } = navegarSinEsperarFondo(ruta, opciones);
+    const r = respuesta ? await respuesta : null;
+    for (let i = 0; i < pendientes.length; i++) await pendientes[i];
+    return r;
+  };
+  const disparar = async (tipo: string, extra: Record<string, unknown> = {}) => {
+    const pendientes: Promise<unknown>[] = [];
+    oyentes.get(tipo)!({ ...extra, waitUntil: (p: Promise<unknown>) => pendientes.push(Promise.resolve(p)) });
+    for (let i = 0; i < pendientes.length; i++) await pendientes[i];
+  };
+  return { almacenes, red, oyentes, mensajes, self, navegar, navegarSinEsperarFondo, disparar };
 }
+
 
 describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y sw.js offline", () => {
   beforeEach(() => {
@@ -136,6 +206,24 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       );
       expect(layoutSource).toContain("ServiceWorkerRegister");
       expect(layoutSource).toContain("<ServiceWorkerRegister />");
+    });
+
+    it("GOZS-1441: emite <meta name=\"gozs-build\"> con NEXT_PUBLIC_GIT_COMMIT_SHA y, sin SHA, con sin-build", async () => {
+      try {
+        vi.resetModules();
+        vi.stubEnv("NEXT_PUBLIC_GIT_COMMIT_SHA", "abc1234");
+        const conSha = await import("@/app/layout");
+        expect(conSha.metadata.other?.["gozs-build"]).toBe("abc1234");
+
+        vi.resetModules();
+        vi.stubEnv("NEXT_PUBLIC_GIT_COMMIT_SHA", "");
+        const sinSha = await import("@/app/layout");
+        expect(sinSha.metadata.other?.["gozs-build"]).toBe("sin-build");
+        expect(sinSha.metadata.other?.["apple-mobile-web-app-capable"]).toBe("yes");
+      } finally {
+        vi.unstubAllEnvs();
+        vi.resetModules();
+      }
     });
 
     async function runServiceWorkerRegisterMount(nodeEnv: string) {
@@ -217,67 +305,50 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
   });
 
   describe("3. public/sw.js (push, notificationclick y estrategia offline segura)", () => {
-    it("conserva listeners push y notificationclick y registra install, activate y fetch", () => {
-      const fetchMock = vi.fn();
-      const { listeners } = createSwSandbox(fetchMock);
+    it("conserva listeners push y notificationclick y registra install, activate, fetch y message", () => {
+      const { oyentes } = crearEntornoSw();
 
-      expect(listeners.has("install")).toBe(true);
-      expect(listeners.has("activate")).toBe(true);
-      expect(listeners.has("fetch")).toBe(true);
-      expect(listeners.has("push")).toBe(true);
-      expect(listeners.has("notificationclick")).toBe(true);
+      for (const tipo of ["install", "activate", "fetch", "push", "notificationclick", "message"]) {
+        expect(oyentes.has(tipo)).toBe(true);
+      }
     });
 
     it("en install pre-cachea íconos esenciales sin fallar si un asset opcional falla", async () => {
-      const fetchMock = vi.fn(async (url: string) => {
-        if (url === "/apple-touch-icon.png") {
-          throw new Error("Transient error");
-        }
-        return new Response("ok", { status: 200 });
-      });
-      const { listeners, cacheStores, selfMock } = createSwSandbox(fetchMock);
+      const e = crearEntornoSw();
+      e.red.rutas.set("/manifest.json", respuestaSw("{}"));
+      e.red.rutas.set("/icon-192.png", respuestaSw("png"));
+      e.red.fallan.add("/apple-touch-icon.png");
 
-      let waitPromise: Promise<unknown> | undefined;
-      listeners.get("install")!({
-        waitUntil: (p: Promise<unknown>) => {
-          waitPromise = p;
-        },
-      });
-      await waitPromise;
+      await e.disparar("install");
 
-      const shellCache = cacheStores.get("gozs-shell-v1");
-      expect(shellCache).toBeDefined();
-      expect(shellCache!.has("/manifest.json")).toBe(true);
-      expect(shellCache!.has("/icon-192.png")).toBe(true);
-      expect(selfMock.skipWaiting).toHaveBeenCalledTimes(1);
+      const fijos = e.almacenes.get(CACHE_FIJOS);
+      expect(fijos).toBeDefined();
+      expect(fijos!.has("/manifest.json")).toBe(true);
+      expect(fijos!.has("/icon-192.png")).toBe(true);
+      expect(fijos!.has("/apple-touch-icon.png")).toBe(false);
+      expect(e.self.skipWaiting).toHaveBeenCalledTimes(1);
     });
 
-    it("en activate limpia caches viejos gozs-shell-* y llama clients.claim()", async () => {
-      const fetchMock = vi.fn();
-      const { listeners, cacheStores, selfMock } = createSwSandbox(fetchMock);
+    it("en activate borra el caché fijo del SW anterior (gozs-shell-v1) y conserva los actuales y los de estáticos", async () => {
+      const e = crearEntornoSw();
+      for (const nombre of ["gozs-shell-v0", "gozs-shell-v1", CACHE_DOCS, CACHE_FIJOS, "gozs-static-b1", "unrelated-cache"]) {
+        e.almacenes.set(nombre, new Map());
+      }
 
-      cacheStores.set("gozs-shell-v0", new Map());
-      cacheStores.set("gozs-shell-v1", new Map());
-      cacheStores.set("unrelated-cache", new Map());
+      await e.disparar("activate");
 
-      let waitPromise: Promise<unknown> | undefined;
-      listeners.get("activate")!({
-        waitUntil: (p: Promise<unknown>) => {
-          waitPromise = p;
-        },
-      });
-      await waitPromise;
-
-      expect(cacheStores.has("gozs-shell-v0")).toBe(false);
-      expect(cacheStores.has("gozs-shell-v1")).toBe(true);
-      expect(cacheStores.has("unrelated-cache")).toBe(true);
-      expect(selfMock.clients.claim).toHaveBeenCalledTimes(1);
+      expect(e.almacenes.has("gozs-shell-v0")).toBe(false);
+      expect(e.almacenes.has("gozs-shell-v1")).toBe(false);
+      expect(e.almacenes.has(CACHE_DOCS)).toBe(true);
+      expect(e.almacenes.has(CACHE_FIJOS)).toBe(true);
+      expect(e.almacenes.has("gozs-static-b1")).toBe(true);
+      expect(e.almacenes.has("unrelated-cache")).toBe(true);
+      expect(e.self.clients.claim).toHaveBeenCalledTimes(1);
     });
 
     it("excluye del caché /api/, /auth/, /rest/, Supabase, POST y orígenes externos", () => {
-      const fetchMock = vi.fn();
-      const { listeners } = createSwSandbox(fetchMock);
-      const onFetch = listeners.get("fetch")!;
+      const { oyentes } = crearEntornoSw();
+      const onFetch = oyentes.get("fetch")!;
 
       const excludedRequests = [
         { url: "https://gozster.app/api/health", method: "GET", mode: "cors" },
@@ -286,93 +357,259 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
         { url: "https://gozster.app/supabase/storage", method: "GET", mode: "cors" },
         { url: "https://xyz.supabase.co/rest/v1/series", method: "GET", mode: "cors" },
         { url: "https://cdn.external.dev/icon-192.png", method: "GET", mode: "cors" },
-        { url: "https://gozster.app/athlete", method: "POST", mode: "cors" },
+        { url: "https://gozster.app/athlete", method: "POST", mode: "navigate" },
+        { url: "https://gozster.app/_next/static/chunks/a.js", method: "POST", mode: "cors" },
       ];
 
       for (const req of excludedRequests) {
         const respondWith = vi.fn();
-        onFetch({ request: req, respondWith });
+        onFetch({ request: req, respondWith, waitUntil: vi.fn() });
         expect(respondWith).not.toHaveBeenCalled();
       }
     });
 
-    it("sirve navegaciones a /athlete network-first y cae al shell cacheado en modo offline", async () => {
-      let isOnline = true;
-      const fetchMock = vi.fn(async () => {
-        if (!isOnline) throw new Error("Network offline");
-        return {
-          ok: true,
-          type: "basic",
-          redirected: false,
-          status: 200,
-          text: async () => "<html>Athlete Shell</html>",
-          clone() {
-            return this;
-          },
-        } as unknown as Response;
-      });
-      const { listeners } = createSwSandbox(fetchMock);
-      const onFetch = listeners.get("fetch")!;
+    it("navegación a /athlete con documento guardado: responde desde caché sin esperar a la red", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
 
-      const navRequest = {
-        url: "https://gozster.app/athlete",
-        method: "GET",
-        mode: "navigate",
-      };
-
-      let onlinePromise: Promise<Response> | undefined;
-      onFetch({
-        request: navRequest,
-        respondWith: (p: Promise<Response>) => {
-          onlinePromise = p;
-        },
-      });
-      const onlineRes = await onlinePromise!;
-      expect(await onlineRes.text()).toBe("<html>Athlete Shell</html>");
-
-      // Sin señal: cae al shell cacheado
-      isOnline = false;
-      let offlinePromise: Promise<Response> | undefined;
-      onFetch({
-        request: navRequest,
-        respondWith: (p: Promise<Response>) => {
-          offlinePromise = p;
-        },
-      });
-      const offlineRes = await offlinePromise!;
-      expect(offlineRes.status).toBe(200);
-      expect(await offlineRes.text()).toBe("<html>Athlete Shell</html>");
+      // La red queda colgada (Slow 3G): la respuesta igual sale del caché.
+      e.red.colgada = true;
+      const { respuesta } = e.navegarSinEsperarFondo("/athlete");
+      const tope = new Promise<never>((_, rechazar) =>
+        setTimeout(() => rechazar(new Error("la respuesta esperó a la red")), 1_000),
+      );
+      expect(await textoDe(await Promise.race([respuesta!, tope]))).toMatch(/b1/);
     });
 
-    it("usa caché stale-while-revalidate para /_next/static/, .woff2 y PNGs", async () => {
-      let fetchCalls = 0;
-      const fetchMock = vi.fn(async (req: Request | string) => {
-        fetchCalls += 1;
-        const url = typeof req === "string" ? req : req.url;
-        return {
-          ok: true,
-          type: "basic",
-          status: 200,
-          bodyText: `asset:${url}#${fetchCalls}`,
-          clone() {
-            return this;
-          },
-        } as unknown as Response;
-      });
-      const { listeners, cacheStores } = createSwSandbox(fetchMock);
-      const onFetch = listeners.get("fetch")!;
+    it("/_next/static/ se sirve de caché sin revalidar; .woff2 y PNG siguen stale-while-revalidate en el caché fijo", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["app"])));
+      e.red.rutas.set("/_next/static/chunks/app.js", respuestaSw("APP"));
+      e.red.rutas.set("/fonts/inter.woff2", respuestaSw("FONT"));
+      e.red.rutas.set("/icon-512.png", respuestaSw("PNG"));
+      await e.navegar("/athlete");
+      e.red.pedidos.length = 0;
 
-      for (const assetPath of ["/_next/static/chunks/app.js", "/fonts/inter.woff2", "/icon-512.png"]) {
-        let p1: Promise<Response> | undefined;
-        onFetch({
-          request: { url: `https://gozster.app${assetPath}`, method: "GET", mode: "no-cors" },
-          respondWith: (p: Promise<Response>) => {
-            p1 = p;
-          },
-        });
-        await p1;
-        expect(cacheStores.get("gozs-shell-v1")?.has(assetPath)).toBe(true);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/app.js", { modo: "no-cors" }))).toBe("APP");
+      expect(e.red.pedidos).toEqual([]);
+
+      await e.navegar("/fonts/inter.woff2", { modo: "no-cors" });
+      await e.navegar("/icon-512.png", { modo: "no-cors" });
+      expect(e.almacenes.get(CACHE_FIJOS)?.has("/fonts/inter.woff2")).toBe(true);
+      expect(e.almacenes.get(CACHE_FIJOS)?.has("/icon-512.png")).toBe(true);
+    });
+  });
+
+  describe("4. GOZS-1441 (T-10): shell de /athlete desde caché con reemplazo atómico por build", () => {
+    it("primera visita: primero red; guarda el documento y sus estáticos en el caché de su build", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a", "b"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      e.red.rutas.set("/_next/static/chunks/b.js", respuestaSw("B"));
+
+      const r = await e.navegar("/athlete");
+
+      expect(await textoDe(r)).toMatch(/b1/);
+      expect([...e.almacenes.get("gozs-static-b1")!.keys()].sort()).toEqual([
+        "/_next/static/chunks/a.js",
+        "/_next/static/chunks/b.js",
+      ]);
+      expect(e.almacenes.get(CACHE_DOCS)!.has("/athlete")).toBe(true);
+    });
+
+    it("primera visita: un chunk que la página pide mientras el documento se guarda queda en el caché de su build y sobrevive a la limpieza", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      e.red.rutas.set("/_next/static/chunks/pestana.js", respuestaSw("PESTANA"));
+
+      const primera = e.navegarSinEsperarFondo("/athlete");
+      await primera.respuesta;
+      // Prefetch de otra pestaña antes de que termine de guardarse el documento.
+      await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" });
+      for (let i = 0; i < primera.pendientes.length; i++) await primera.pendientes[i];
+
+      e.red.caida = true;
+      await e.navegar("/athlete"); // sirve del caché y limpia builds sin uso
+      expect(e.almacenes.has("gozs-static-sin-build")).toBe(false);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" }))).toBe("PESTANA");
+    });
+
+    it("lo pedido por la página que el SW tomó sin documento guardado pasa al caché del build al guardar el primero", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      e.red.rutas.set("/_next/static/chunks/pestana.js", respuestaSw("PESTANA"));
+
+      // La página de la primera carga (sin controlar) quedó tomada por clients.claim y hace prefetch.
+      await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" });
+      await e.navegar("/athlete");
+      e.red.caida = true;
+      await e.navegar("/athlete");
+
+      expect(e.almacenes.has("gozs-static-sin-build")).toBe(false);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/pestana.js", { modo: "no-cors" }))).toBe("PESTANA");
+    });
+
+    it("apertura repetida: responde desde caché aunque la red esté caída y los estáticos no se vuelven a pedir", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+      e.red.caida = true;
+      e.red.pedidos.length = 0;
+
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b1/);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/a.js", { modo: "no-cors" }))).toBe("A");
+      // Solo el intento de revalidación del documento; ningún estático.
+      expect(e.red.pedidos).toEqual(["/athlete"]);
+    });
+
+    it("deploy nuevo: la apertura sirve el shell viejo completo, guarda el nuevo y la siguiente (sin señal) ya es el nuevo", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", ["c"])));
+      e.red.rutas.delete("/_next/static/chunks/a.js"); // Vercel ya no sirve los archivos del deploy viejo
+      e.red.rutas.set("/_next/static/chunks/c.js", respuestaSw("C"));
+
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b1/);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/a.js", { modo: "no-cors" }))).toBe("A");
+
+      e.red.caida = true;
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b2/);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/c.js", { modo: "no-cors" }))).toBe("C");
+      expect(e.almacenes.has("gozs-static-b1")).toBe(false);
+    });
+
+    it("TRAMPA: si un estático del shell nuevo no baja, el documento guardado no se reemplaza", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["a"])));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", ["c"]))); // c.js responde 404
+      await e.navegar("/athlete");
+
+      e.red.caida = true;
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b1/);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/a.js", { modo: "no-cors" }))).toBe("A");
+    });
+
+    it("TRAMPA: revalidación redirigida a /login: no guarda el login como shell y avisa gozs:sin-sesion a la página", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+
+      e.red.rutas.set(
+        "/athlete",
+        respuestaSw("<html>login</html>", { redirected: true, url: `${ORIGEN_SW}/login?redirectTo=%2Fathlete` }),
+      );
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b1/);
+      expect(e.mensajes).toEqual([{ type: "gozs:sin-sesion" }]);
+
+      e.red.caida = true;
+      const offline = await textoDe(await e.navegar("/athlete"));
+      expect(offline).toMatch(/b1/);
+      expect(offline).not.toMatch(/login/);
+    });
+
+    it("TRAMPA: si la página no escuchaba cuando llegó el aviso, gozs:listo lo repite; una revalidación con sesión lo apaga", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      e.red.rutas.set(
+        "/athlete",
+        respuestaSw("<html>login</html>", { redirected: true, url: `${ORIGEN_SW}/login?redirectTo=%2Fathlete` }),
+      );
+      await e.navegar("/athlete");
+
+      const pagina = vi.fn();
+      await e.disparar("message", { data: { type: "gozs:listo" }, source: { postMessage: pagina } });
+      expect(pagina).toHaveBeenCalledWith({ type: "gozs:sin-sesion" });
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      const otraPagina = vi.fn();
+      await e.disparar("message", { data: { type: "gozs:listo" }, source: { postMessage: otraPagina } });
+      expect(otraPagina).not.toHaveBeenCalled();
+    });
+
+    it("la revalidación pide el documento con redirect: follow (no reutiliza el Request de navegación, que no sigue redirecciones)", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      e.red.llamadas.length = 0;
+
+      await e.navegar("/athlete");
+
+      const revalidacion = e.red.llamadas.find((l) => l.ruta === "/athlete");
+      expect(revalidacion).toBeDefined();
+      expect(revalidacion!.modo).not.toBe("navigate");
+      expect(revalidacion!.init?.cache).toBe("no-store");
+    });
+
+    it("no intercepta /api, /auth, /rest, supabase, otros métodos ni la navegación de Studio o /login", async () => {
+      const e = crearEntornoSw();
+      for (const ruta of ["/api/x", "/auth/v1/user", "/rest/v1/perfiles", "/algo-supabase", "/studio", "/studio/agenda", "/login"]) {
+        expect(await e.navegar(ruta)).toBeNull();
       }
+    });
+
+    it("ruta interna sin documento propio usa el shell de /athlete sin señal", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+      e.red.caida = true;
+
+      expect(await textoDe(await e.navegar("/athlete/historial"))).toMatch(/b1/);
+    });
+
+    it("un estático compartido por dos builds queda en el caché del build nuevo y sobrevive a la limpieza del viejo", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", ["framework", "a"])));
+      e.red.rutas.set("/_next/static/chunks/framework.js", respuestaSw("FW"));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+
+      // Deploy nuevo: el chunk con el mismo hash se reutiliza; Vercel sigue sirviéndolo, pero no hace falta pedirlo.
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", ["framework", "c"])));
+      e.red.rutas.set("/_next/static/chunks/c.js", respuestaSw("C"));
+      await e.navegar("/athlete");
+
+      e.red.caida = true;
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b2/);
+      expect(e.almacenes.has("gozs-static-b1")).toBe(false);
+      expect(await textoDe(await e.navegar("/_next/static/chunks/framework.js", { modo: "no-cors" }))).toBe("FW");
+    });
+
+    it("sin <meta gozs-build> el documento cae en gozs-static-sin-build", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(`<html><head><script src="/_next/static/chunks/a.js"></script></head><body>local</body></html>`));
+      e.red.rutas.set("/_next/static/chunks/a.js", respuestaSw("A"));
+      await e.navegar("/athlete");
+
+      expect(e.almacenes.get("gozs-static-sin-build")?.has("/_next/static/chunks/a.js")).toBe(true);
+    });
+
+    it("gozs:descartar-shell borra los documentos guardados y confirma por el puerto; la próxima navegación va a la red", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      await e.navegar("/athlete");
+
+      const confirmado = vi.fn();
+      await e.disparar("message", { data: { type: "gozs:descartar-shell" }, ports: [{ postMessage: confirmado }] });
+
+      expect(e.almacenes.has(CACHE_DOCS)).toBe(false);
+      expect(confirmado).toHaveBeenCalledTimes(1);
+
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b2", [])));
+      e.red.pedidos.length = 0;
+      expect(await textoDe(await e.navegar("/athlete"))).toMatch(/b2/);
+      expect(e.red.pedidos[0]).toBe("/athlete");
     });
   });
 });

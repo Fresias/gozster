@@ -3,7 +3,7 @@
 // El entrenador da de alta a un alumno con una contraseña temporal segura; el
 // alumno debe cambiarla en su primer inicio de sesión (perfiles.debe_cambiar_password).
 //
-// POST { email, nombre_completo?, telefono? }
+// POST { email, nombre_completo?, telefono?, rol?: "ALUMNO" | "ENTRENADOR_AUXILIAR" (solo ADMIN, GOZS-1412) }
 // Authorization: Bearer <access_token del ENTRENADOR o ADMIN>
 // 201 { alumno_id, email, password_temporal, email_enviado, mensaje } | 400 | 401 | 403 | 409
 //

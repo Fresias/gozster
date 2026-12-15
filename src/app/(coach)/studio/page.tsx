@@ -1,14 +1,10 @@
 import { InicioStudio } from "@/components/coach/secciones/inicio-studio";
 
-export const dynamic = "force-dynamic";
-
 // GOZS-1299: el dataset, el perfil y los estancados los trae el layout una sola vez
 // (`cargarDatosStudio`); esta página no lee la base.
-export default async function CoachStudioPage({
-  searchParams,
-}: {
-  searchParams?: Promise<{ estado?: string }>;
-}) {
-  const resolvedParams = searchParams ? await searchParams : undefined;
-  return <InicioStudio initialEstado={resolvedParams?.estado} />;
+// GOZS-1444: tampoco lee `searchParams` en el servidor. `?estado=` lo lee `CoachStudioView` con
+// `useSearchParams`, dentro del límite de carga de `InicioStudio`: la página entera es armazón
+// prerenderizado y al volver a Inicio no hay un pedido al servidor que la reemplace.
+export default function CoachStudioPage() {
+  return <InicioStudio />;
 }

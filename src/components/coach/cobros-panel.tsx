@@ -13,9 +13,12 @@ import {
   type CobroItem,
   type ComprobanteInterno,
   type FiltroCobros,
-  ultimaSuscripcionPorContrato,
+  esCobroVencido,
+  filasCobrosPorContrato,
+  vencimientoVisible,
 } from "@/store/use-cobros-store";
-import type { CobrosSupabaseDataset } from "@/services/cobros-service";
+import { clavePeriodoPagos } from "@/store/use-cobros-store";
+import type { CobrosSupabaseDataset, CursorPagos, PeriodoPagos } from "@/services/cobros-service";
 import type { Perfil } from "@/types/database.types";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { type ActividadKpi } from "@/lib/kpi-anual";
@@ -89,8 +92,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { StudioButton, StudioInput, StudioKpi, StudioRowActions, StudioTabs } from "@/components/coach/glass";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
-import { puedeVerFinanzasAlumno } from "@/lib/entrenador-apoyo";
+import { rangoPeriodoCobros, totalCobradoEnRango, type KpisNegocio, type PeriodoCobros } from "@/lib/kpis-negocio";
+import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
+import { MONTO_OCULTO, MontoOculto } from "@/components/coach/monto-oculto";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 
 function useRetornarFoco() {
@@ -110,13 +114,14 @@ function useRetornarFoco() {
   return { guardar, restaurar };
 }
 
-export function esCobroVencido(
-  c: Pick<CobroItem, "estado" | "fechaVencimiento">,
-  hoyIso: string,
-): boolean {
-  return (
-    c.estado === "VENCIDO" ||
-    (Boolean(c.fechaVencimiento) && c.fechaVencimiento.slice(0, 10) < hoyIso && c.estado !== "PAGADO")
+export { esCobroVencido };
+
+function tieneDescuentoCobro(c: CobroItem): boolean {
+  return Boolean(
+    (c.montoLista && c.monto < c.montoLista) ||
+      (c.ultimoPago?.montoLista && c.ultimoPago.monto < c.ultimoPago.montoLista) ||
+      (c.descuento && c.descuento > 0) ||
+      (c.ultimoPago?.descuento && c.ultimoPago.descuento > 0),
   );
 }
 
@@ -200,11 +205,13 @@ export interface CobrosPanelProps {
   initialSheetPagoOpen?: boolean;
   initialCobroSeleccionado?: CobroItem;
   initialRowMenuOpen?: boolean;
+  /** GOZS-1496: período inicial del selector de Cobros (por defecto, el mes en curso). */
+  initialPeriodo?: PeriodoCobros;
   kpis?: KpisNegocio;
   initialDataset?: CobrosSupabaseDataset;
   initialPerfiles?: Array<
     Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono"> &
-      Partial<Pick<Perfil, "profesor_asignado_id" | "profesor_apoyo_id" | "apoyo_acceso_financiero">>
+      Partial<Pick<Perfil, "profesor_asignado_id" | "profesor_apoyo_id">>
   >;
   isLiveMode?: boolean;
   currentUserId?: string | null;
@@ -216,6 +223,14 @@ export interface CobrosPanelProps {
    * vivos (otra visita, o lo que se registró desde entonces), no se pisan: solo se suman los pagos.
    */
   datasetDelLayout?: boolean;
+  /** GOZS-1412: permiso financiero del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  accesoFinanciero?: boolean | null;
+  /**
+   * GOZS-1446 (T-21b): `initialDataset.pagos` es la primera página del período; con cursor, el navegador
+   * pide las siguientes por `vista_pagos` y las suma al store.
+   */
+  cursorPagos?: CursorPagos | null;
+  periodoPagos?: PeriodoPagos;
 }
 
 export function CobrosPanel({
@@ -225,6 +240,7 @@ export function CobrosPanel({
   initialSheetPagoOpen,
   initialCobroSeleccionado,
   initialRowMenuOpen,
+  initialPeriodo = "mes",
   kpis: propKpis,
   initialDataset,
   initialPerfiles,
@@ -233,6 +249,9 @@ export function CobrosPanel({
   userRole = null,
   initialError = null,
   datasetDelLayout = false,
+  accesoFinanciero = null,
+  cursorPagos = null,
+  periodoPagos,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -255,6 +274,9 @@ export function CobrosPanel({
     setComprobanteActivo,
     limpiarMensajes,
     cargarCobros,
+    cargarPaginasPagos,
+    pagosIncompletos,
+    pagosHistorial,
     registrarPago,
     recuperarMontoOriginal,
     obtenerComprobante,
@@ -268,37 +290,12 @@ export function CobrosPanel({
     () => (initialDataset ? mapearCobrosDataset(initialDataset, initialPerfiles ?? []) : null),
     [initialDataset, initialPerfiles],
   );
-  const alumnosStudio = useCoachStudioStore((s) => s.alumnos);
-  const alumnosSinAccesoFinanciero = React.useMemo(() => {
-    if (!currentUserId) return new Set<string>();
-    const viewer = { userId: currentUserId, rol: userRole };
-    const bloqueados = new Set<string>();
-    for (const p of [...(initialPerfiles ?? []), ...alumnosStudio]) {
-      if (
-        "profesor_asignado_id" in p &&
-        !puedeVerFinanzasAlumno(
-          {
-            profesor_asignado_id: p.profesor_asignado_id ?? null,
-            profesor_apoyo_id: p.profesor_apoyo_id ?? null,
-            apoyo_acceso_financiero: p.apoyo_acceso_financiero ?? false,
-          },
-          viewer,
-        )
-      ) {
-        bloqueados.add(p.id);
-      }
-    }
-    return bloqueados;
-  }, [currentUserId, userRole, initialPerfiles, alumnosStudio]);
+  // GOZS-1412: sin permiso financiero la base no devuelve cobros ni montos; la pantalla sigue
+  // operable y cada monto se muestra como ***.
+  const ocultarMontos = !puedeVerFinanzas({ userId: currentUserId, rol: userRole, accesoFinanciero });
 
   const cobrosRaw = storeIsLiveMode ? storeCobros : (mappedInitial?.cobros ?? storeCobros);
-  const cobros = React.useMemo(
-    () =>
-      alumnosSinAccesoFinanciero.size === 0
-        ? cobrosRaw
-        : cobrosRaw.filter((c) => !alumnosSinAccesoFinanciero.has(c.alumnoId)),
-    [cobrosRaw, alumnosSinAccesoFinanciero],
-  );
+  const cobros = React.useMemo(() => (ocultarMontos ? [] : cobrosRaw), [cobrosRaw, ocultarMontos]);
   const planes = storeIsLiveMode ? storePlanes : (mappedInitial?.planes ?? storePlanes);
 
   const cobrosSearchRef = React.useRef<HTMLInputElement>(null);
@@ -517,7 +514,6 @@ export function CobrosPanel({
   const [optimisticVencidoDelta, setOptimisticVencidoDelta] = React.useState(0);
   const [optimisticPorCobrarDelta, setOptimisticPorCobrarDelta] = React.useState(0);
   const [optimisticAlumnosAlDiaDelta, setOptimisticAlumnosAlDiaDelta] = React.useState(0);
-  const [optimisticAlumnosMorososDelta, setOptimisticAlumnosMorososDelta] = React.useState(0);
 
   // Modal KPI Anual (Enero a Diciembre y desagregado por actividad)
   const [localKpiAnualAbierto, setLocalKpiAnualAbierto] = React.useState<boolean>(
@@ -567,11 +563,28 @@ export function CobrosPanel({
 
   const kpiAnualResultado = React.useMemo(() => {
     return kpiIngresosAnual(undefined, filtroActividad);
-  }, [kpiIngresosAnual, filtroActividad, cobros]);
+    // GOZS-1446: las páginas de pagos que llegan después cambian `pagosHistorial` sin tocar las cuotas.
+  }, [kpiIngresosAnual, filtroActividad, cobros, pagosHistorial]);
 
   React.useEffect(() => {
     if (mappedInitial) {
       const actual = useCobrosStore.getState();
+      // GOZS-1446: páginas siguientes del período, salvo que ya se hayan recorrido en esta sesión.
+      const clave = periodoPagos ? clavePeriodoPagos(periodoPagos) : null;
+      const pedirPaginasSiguientes = (yaCompleto: boolean) => {
+        if (!initialDataset || !periodoPagos || !cursorPagos || yaCompleto) return;
+        void cargarPaginasPagos({
+          periodo: periodoPagos,
+          cursor: cursorPagos,
+          dataset: {
+            cobros: initialDataset.cobros,
+            contrataciones: initialDataset.contrataciones,
+            planesMembresia: initialDataset.planesMembresia,
+            alumnoActividades: initialDataset.alumnoActividades,
+          },
+          perfiles: initialPerfiles ?? [],
+        });
+      };
       if (datasetDelLayout && actual.isLiveMode && actual.cobros.length > 0) {
         const delLayout = new Map(mappedInitial.cobros.map((c) => [c.id, c]));
         const idsHistorial = new Set(mappedInitial.pagosHistorial.map((p) => p.id));
@@ -585,22 +598,26 @@ export function CobrosPanel({
           ],
           cargando: false,
         });
+        pedirPaginasSiguientes(clave !== null && actual.pagosPeriodoCompleto === clave);
         return;
       }
       useCobrosStore.setState({
         cobros: mappedInitial.cobros,
         planes: mappedInitial.planes,
         pagosHistorial: mappedInitial.pagosHistorial,
+        pagosPeriodoCompleto: cursorPagos ? null : clave,
+        pagosIncompletos: false,
         isLiveMode: true,
         cargando: false,
       });
+      pedirPaginasSiguientes(false);
     } else {
       if (isLiveMode) {
         useCobrosStore.setState({ isLiveMode: true });
       }
       void cargarCobros();
     }
-  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout]);
+  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, cargarPaginasPagos]);
 
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
   const errorVisible = error ?? errorInicial;
@@ -652,7 +669,6 @@ export function CobrosPanel({
       if (!alumnosConImpagoSet.has(id)) alumnosAlDia++;
     }
     const alumnosMorosos = alumnosMorososSet.size;
-    const totalEsperado = ingresosMes + cobranzaPendiente + cobranzaVencida;
     return {
       ingresosMes,
       cobranzaPendiente,
@@ -660,17 +676,29 @@ export function CobrosPanel({
       alumnosMorosos,
       alumnosAlDia,
       totalCobros: cobros.length,
-      tasaCobranzaPct: totalEsperado > 0 ? Math.round((ingresosMes / totalEsperado) * 100) : 0,
       totalDescuentos,
       cobrosConDescuento,
     };
   }, [cobros, hoyIso]);
   const cantPagosMes = cobros.filter((c) => c.estado === "PAGADO").length;
+  // GOZS-1496: el selector de período vive en Cobros. "Mes" conserva el KPI de siempre; semana y
+  // últimos 3 meses suman los pagos confirmados del historial con el día civil AR de cada pago.
+  const [periodo, setPeriodo] = React.useState<PeriodoCobros>(initialPeriodo);
+  const cobradoPeriodo = React.useMemo(
+    () => (periodo === "mes" ? null : totalCobradoEnRango(pagosHistorial ?? [], rangoPeriodoCobros(periodo))),
+    [periodo, pagosHistorial],
+  );
   const cantCuotasPorVencer = cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length;
   const usarPropKpis = propKpis != null && propKpis.cobrado !== null;
-  const cobradoValor =
+  const cobradoMesValor =
     (usarPropKpis ? (propKpis.cobrado ?? 0) : kpis.ingresosMes) +
     (usarPropKpis ? optimisticCobradoDelta : 0);
+  const cobradoValor = cobradoPeriodo ? cobradoPeriodo.total : cobradoMesValor;
+  // Con páginas de pagos todavía en camino, la suma de semana/trimestre sería parcial (GOZS-1446).
+  const cobradoPeriodoCargando = cobradoPeriodo !== null && pagosIncompletos;
+  const cantPagosPeriodo = cobradoPeriodo ? cobradoPeriodo.cantidad : cantPagosMes;
+  const textoPeriodo =
+    periodo === "semana" ? "esta semana" : periodo === "trimestre" ? "en los últimos 3 meses" : "este mes";
   const porCobrarValor = Math.max(
     0,
     (usarPropKpis ? (propKpis.porCobrar ?? 0) : kpis.cobranzaPendiente) -
@@ -681,27 +709,18 @@ export function CobrosPanel({
     (usarPropKpis ? (propKpis.vencido ?? 0) : kpis.cobranzaVencida) -
       (usarPropKpis ? optimisticVencidoDelta : 0)
   );
-  const tasaCobroPctValor = usarPropKpis
-    ? Math.round(
-        (((propKpis.cobrado ?? 0) + optimisticCobradoDelta) /
-          Math.max(
-            1,
-            (propKpis.cobrado ?? 0) +
-              optimisticCobradoDelta +
-              Math.max(0, (propKpis.porCobrar ?? 0) - optimisticPorCobrarDelta) +
-              Math.max(0, (propKpis.vencido ?? 0) - optimisticVencidoDelta)
-          )) *
-          100
-      )
-    : kpis.tasaCobranzaPct;
+  // Tasa de cobro en montos: cobrado / (cobrado + por cobrar + vencido). La leyenda dice esos
+  // mismos montos (GOZS-1423), no una cuenta de contratos que podía contradecir el porcentaje.
+  // GOZS-1496: siempre sobre el mes; por cobrar y vencido son el estado de hoy, no del período.
+  const facturadoValor = cobradoMesValor + porCobrarValor + vencidoValor;
+  const tasaCobroPctValor = facturadoValor > 0 ? Math.round((cobradoMesValor / facturadoValor) * 100) : 0;
+  // Filas de la tabla: cada cuota impaga y, por contrato al día, su última cuota pagada (GOZS-1423).
+  const filasCobros = React.useMemo(() => filasCobrosPorContrato(cobros), [cobros]);
   const alumnosAlDiaValor =
     (usarPropKpis ? (propKpis.alumnos_al_dia ?? propKpis.alumnosAlDia ?? 0) : kpis.alumnosAlDia) +
     (usarPropKpis ? optimisticAlumnosAlDiaDelta : 0);
-  const alumnosMorososValor = Math.max(
-    0,
-    (usarPropKpis ? (propKpis.alumnos_morosos ?? propKpis.alumnosMorosos ?? 0) : kpis.alumnosMorosos) -
-      (usarPropKpis ? optimisticAlumnosMorososDelta : 0)
-  );
+  // Mismos alumnos que las filas «Vencido» de la tabla (GOZS-1423).
+  const alumnosMorososValor = kpis.alumnosMorosos;
 
   const cobrosConDescuento = React.useMemo(() => {
     return cobros.filter(
@@ -713,21 +732,9 @@ export function CobrosPanel({
     );
   }, [cobros]);
 
-  const cobrosFiltrados = React.useMemo(() => {
-    return ultimaSuscripcionPorContrato(cobros).filter((c) => {
-      // Filtro de estado (VENCIDOS y PENDIENTES/"Por vencer" estrictamente disjuntos)
-      if (filtroEstado === "PENDIENTES" && !esCobroPorVencer(c, hoyIso)) return false;
-      if (filtroEstado === "VENCIDOS" && !esCobroVencido(c, hoyIso)) return false;
-      if (filtroEstado === "PAGADOS" && c.estado !== "PAGADO") return false;
-      if (filtroEstado === "DESCUENTOS") {
-        const tieneDesc =
-          (c.montoLista && c.monto < c.montoLista) ||
-          (c.ultimoPago?.montoLista && c.ultimoPago.monto < c.ultimoPago.montoLista) ||
-          Boolean(c.descuento && c.descuento > 0) ||
-          Boolean(c.ultimoPago?.descuento && c.ultimoPago.descuento > 0);
-        if (!tieneDesc) return false;
-      }
-
+  // Filas visibles antes del filtro de estado: las pills cuentan exactamente estas filas (GOZS-1423).
+  const filasBuscadas = React.useMemo(() => {
+    return filasCobros.filter((c) => {
       if (busqueda.trim()) {
         const query = busqueda.toLowerCase().trim();
         const coincideNombre = c.alumnoNombre.toLowerCase().includes(query);
@@ -740,7 +747,18 @@ export function CobrosPanel({
 
       return true;
     });
-  }, [cobros, filtroEstado, busqueda, hoyIso]);
+  }, [filasCobros, busqueda]);
+
+  const cobrosFiltrados = React.useMemo(() => {
+    return filasBuscadas.filter((c) => {
+      // Filtro de estado (VENCIDOS y PENDIENTES/"Por vencer" estrictamente disjuntos)
+      if (filtroEstado === "PENDIENTES" && !esCobroPorVencer(c, hoyIso)) return false;
+      if (filtroEstado === "VENCIDOS" && !esCobroVencido(c, hoyIso)) return false;
+      if (filtroEstado === "PAGADOS" && c.estado !== "PAGADO") return false;
+      if (filtroEstado === "DESCUENTOS" && !tieneDescuentoCobro(c)) return false;
+      return true;
+    });
+  }, [filasBuscadas, filtroEstado, hoyIso]);
 
   const cobrosOrdenados = React.useMemo(() => {
     return [...cobrosFiltrados].sort((a, b) => {
@@ -828,6 +846,7 @@ export function CobrosPanel({
 
       const comprobante = await registrarPago({
         contratacionId,
+        cobroId: cobroSeleccionado.id,
         monto: montoNum,
         montoLista: cobroSeleccionado.montoLista ?? cobroSeleccionado.monto,
         medioPago: pagoMedio,
@@ -838,7 +857,6 @@ export function CobrosPanel({
       // Mutación optimista reactiva de KPIs
       if (estadoAnterior === "VENCIDO") {
         setOptimisticVencidoDelta((prev) => prev + montoNum);
-        setOptimisticAlumnosMorososDelta((prev) => prev + 1);
         setOptimisticAlumnosAlDiaDelta((prev) => prev + 1);
       } else if (estadoAnterior === "PENDIENTE") {
         setOptimisticPorCobrarDelta((prev) => prev + montoNum);
@@ -877,8 +895,9 @@ export function CobrosPanel({
     }
   };
 
+  // GOZS-1412: sin permiso financiero ningún monto de esta pantalla se pinta (***).
   const formatearDinero = (monto: number) =>
-    `$${monto.toLocaleString("es-AR")}`;
+    ocultarMontos ? MONTO_OCULTO : `$${monto.toLocaleString("es-AR")}`;
 
   const formatearFecha = (fechaStr: string) => {
     if (!fechaStr) return "—";
@@ -940,8 +959,8 @@ export function CobrosPanel({
         mobile: "meta",
         cell: ({ row }) => (
           <div title={`Día ${row.diaVencimiento} anclado`}>
-            <span className="block s-t-num text-foreground">{formatearFecha(row.fechaVencimiento)}</span>
-            <span className="block s-t-sec text-muted-foreground">{diasRelativos(row.fechaVencimiento)}</span>
+            <span className="block s-t-num text-foreground">{formatearFecha(vencimientoVisible(row))}</span>
+            <span className="block s-t-sec text-muted-foreground">{diasRelativos(vencimientoVisible(row))}</span>
           </div>
         ),
       },
@@ -1216,17 +1235,41 @@ export function CobrosPanel({
         </Alert>
       )}
 
+      {/* GOZS-1496: el selector semana/mes/trimestre se mudó del Inicio a Cobros. */}
+      <div className="flex items-center" data-testid="periodo-selector-container">
+        <StudioTabs<PeriodoCobros>
+          data-testid="selector-periodo"
+          value={periodo}
+          onChange={setPeriodo}
+          options={[
+            { value: "semana", label: "Semana" },
+            { value: "mes", label: "Mes" },
+            { value: "trimestre", label: "Trimestre" },
+          ]}
+          aria-label="Selector de período"
+          size="sm"
+        />
+      </div>
+
       {/* KPIs con la misma tarjeta que Inicio (K5): rótulo, cifra y detalle */}
       <div className="s-grilla-kpi" data-testid="cobros-kpis" suppressHydrationWarning>
         <StudioKpi
           destacado
           label="Cobrado"
           valueTestId="kpi-ingresos-mes"
-          value={<span suppressHydrationWarning>{formatearDinero(cobradoValor)}</span>}
+          value={
+            <span suppressHydrationWarning aria-busy={cobradoPeriodoCargando || undefined}>
+              {ocultarMontos ? <MontoOculto testId="cobros-cobrado-oculto" /> : cobradoPeriodoCargando ? "…" : formatearDinero(cobradoValor)}
+            </span>
+          }
           subtitle={
             // Sin «·» entre el texto y el enlace: al partirse, el separador quedaba colgando (GOZS-1282).
             <span className="flex flex-wrap items-center gap-x-2">
-              <span>{cantPagosMes} {cantPagosMes === 1 ? "pago" : "pagos"} este mes</span>
+              <span>
+                {cobradoPeriodoCargando
+                  ? "Cargando pagos…"
+                  : `${cantPagosPeriodo} ${cantPagosPeriodo === 1 ? "pago" : "pagos"} ${textoPeriodo}`}
+              </span>
               <StudioButton
                 type="button"
                 variant="link"
@@ -1248,7 +1291,7 @@ export function CobrosPanel({
         <StudioKpi
           label="Por cobrar"
           valueTestId="kpi-cobranza-pendiente"
-          value={<span suppressHydrationWarning>{formatearDinero(porCobrarValor)}</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-por-cobrar-oculto" /> : formatearDinero(porCobrarValor)}</span>}
           subtitle={
             <>
               {cantCuotasPorVencer} {cantCuotasPorVencer === 1 ? "cuota próxima" : "cuotas próximas"} a vencer
@@ -1260,7 +1303,7 @@ export function CobrosPanel({
           label="Vencido"
           tone="danger"
           valueTestId="kpi-vencido"
-          value={<span suppressHydrationWarning>{formatearDinero(vencidoValor)}</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-vencido-oculto" /> : formatearDinero(vencidoValor)}</span>}
           subtitle={
             <span data-testid="kpi-alumnos-morosos" suppressHydrationWarning>
               {alumnosMorososValor} {alumnosMorososValor === 1 ? "alumno" : "alumnos"} con cuota vencida
@@ -1271,10 +1314,10 @@ export function CobrosPanel({
         <StudioKpi
           label="Tasa de cobro"
           valueTestId="kpi-tasa-cobranza"
-          value={<span suppressHydrationWarning>{tasaCobroPctValor}%</span>}
+          value={<span suppressHydrationWarning>{ocultarMontos ? <MontoOculto testId="cobros-tasa-oculta" /> : `${tasaCobroPctValor}%`}</span>}
           subtitle={
             <span suppressHydrationWarning>
-              {cantPagosMes} de {cobros.length} {cobros.length === 1 ? "contrato pago" : "contratos pagos"} ·{" "}
+              {formatearDinero(cobradoMesValor)} de {formatearDinero(facturadoValor)} facturado ·{" "}
               {alumnosAlDiaValor} {alumnosAlDiaValor === 1 ? "alumno" : "alumnos"} al día
             </span>
           }
@@ -1421,29 +1464,29 @@ export function CobrosPanel({
             <div className="s-barra__filtros flex-wrap" role="group" aria-label="Filtro de estados">
               {(
                 [
-                  { key: "TODOS", label: "Todos", count: cobros.length, testId: "filtro-todos-btn" },
+                  { key: "TODOS", label: "Todos", count: filasBuscadas.length, testId: "filtro-todos-btn" },
                   {
                     key: "VENCIDOS",
                     label: "Vencidos",
-                    count: cobros.filter((c) => esCobroVencido(c, hoyIso)).length,
+                    count: filasBuscadas.filter((c) => esCobroVencido(c, hoyIso)).length,
                     testId: "filtro-vencidos-btn",
                   },
                   {
                     key: "PENDIENTES",
                     label: "Por vencer",
-                    count: cobros.filter((c) => esCobroPorVencer(c, hoyIso)).length,
+                    count: filasBuscadas.filter((c) => esCobroPorVencer(c, hoyIso)).length,
                     testId: "filtro-pendientes-btn",
                   },
                   {
                     key: "PAGADOS",
                     label: "Pagados",
-                    count: cobros.filter((c) => c.estado === "PAGADO").length,
+                    count: filasBuscadas.filter((c) => c.estado === "PAGADO").length,
                     testId: "filtro-pagados-btn",
                   },
                   {
                     key: "DESCUENTOS",
                     label: "Con descuento",
-                    count: cobrosConDescuento.length,
+                    count: filasBuscadas.filter(tieneDescuentoCobro).length,
                     testId: "filtro-descuentos-btn",
                   },
                 ] as const
@@ -2174,6 +2217,14 @@ export function CobrosPanel({
                 </DialogDescription>
               </DialogHeader>
 
+              {/* GOZS-1446: mientras faltan páginas de pagos del período, no se muestra un total parcial. */}
+              {pagosIncompletos ? (
+                <DialogBody data-testid="kpi-anual-cargando" aria-busy="true">
+                  <p role="status" className="s-t-sec text-muted-foreground">
+                    Cargando los pagos del año…
+                  </p>
+                </DialogBody>
+              ) : (
               <DialogBody className="space-y-6" data-testid="kpi-anual-contenedor">
                 <div>
                   <span className="s-t-label text-muted-foreground block">Total Facturado</span>
@@ -2356,6 +2407,7 @@ export function CobrosPanel({
                   </Card>
                 </div>
               </DialogBody>
+              )}
 
               <DialogFooter>
                 <StudioButton

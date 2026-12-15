@@ -42,14 +42,12 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
       expect(html).toContain("clases hoy");
       expect(html).toContain("alertas para revisar");
 
-      // Selector de periodo Segmented en la cabecera
-      expect(html).toContain('data-testid="periodo-selector-container"');
-      expect(html).toContain('data-testid="selector-periodo"');
-      expect(html).toContain("Semana");
-      expect(html).toContain("Mes");
-      expect(html).toContain("Trimestre");
+      // GOZS-1496: Inicio ya no tiene selector de período (se mudó a Cobros)
+      expect(html).not.toContain('data-testid="periodo-selector-container"');
+      expect(html).not.toContain('data-testid="selector-periodo"');
+      expect(html).not.toContain("Trimestre");
 
-      // Botón primario 'Alta de alumno' en la fila del H1 a la derecha del Segmented
+      // Botón primario 'Alta de alumno' en la fila del H1
       expect(html).toContain('data-testid="open-invite-student-btn"');
       expect(html).toContain("Alta de alumno");
     });
@@ -102,9 +100,10 @@ describe("GOZS-409: [OLA-2][INICIO] 100% Fidelidad Visual, Datos en Vivo y KPIs 
         />
       );
 
-      // Cifra principal oculta con "—"
+      // Cifra principal oculta con "***" (GOZS-1412)
       expect(html).toContain('data-testid="kpi-ingresos"');
-      expect(html).toContain("—");
+      expect(html).toContain('data-testid="kpi-cobrado-oculto"');
+      expect(html).toContain("***");
       // Cero signos $ en el valor principal
       const match = html.match(/data-testid="kpi-ingresos"[^>]*>[\s\S]*?<\/div>/);
       expect(match?.[0]).not.toContain("$");

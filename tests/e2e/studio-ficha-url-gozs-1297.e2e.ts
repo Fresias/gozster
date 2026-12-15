@@ -8,7 +8,13 @@ import { abrirStudio, prepararStudio, type StudioFixturesBundle } from "./helper
  * `ficha-entra`»: un `selectAlumno(id)` síncrono también muestra la ficha, pero sin transición.
  * El tipo se lee en el navegador con `:active-view-transition-type()` cuadro a cuadro, y las
  * animaciones de `::view-transition-*` con getAnimations(), en la misma evaluación que dura la transición.
+ *
+ * GOZS-1385 · WebKit (`@safari-escritorio`): Studio no anima (lib/transicion-soporte.ts), así que ahí la ficha tiene
+ * que abrir y cerrar igual, sin pedidos de red y sin ninguna transición de vista.
  */
+
+/** Tipos que tiene que dejar ver el cambio: en WebKit, ninguno. */
+const tiposEn = (browserName: string, tipo: string) => (browserName === "webkit" ? [] : [tipo]);
 
 interface MedidaTransicion {
   tipos: string[];
@@ -67,6 +73,11 @@ async function medir(page: Page, accion: () => Promise<void>) {
   const pedidos: string[] = [];
   const anotar = (r: Request) => {
     const u = new URL(r.url());
+    // GOZS-1385: el prefetch de los enlaces de otras secciones (`next-router-prefetch`) no es volver a pedir la ficha
+    // ni el dataset: Next lo larga cuando el navegador queda ocioso, y en WebKit (sin requestIdleCallback) suele caer
+    // dentro de la ventana. Un prefetch de /studio mismo sí cuenta.
+    const prefetchDeOtraSeccion = r.headers()["next-router-prefetch"] !== undefined && u.pathname !== "/studio";
+    if (prefetchDeOtraSeccion) return;
     if (u.origin === new URL(page.url()).origin && (u.pathname.startsWith("/studio") || r.headers()["rsc"] || u.searchParams.has("_rsc"))) {
       pedidos.push(`${r.method()} ${u.pathname}${u.search}`);
     }
@@ -102,7 +113,7 @@ const filaDe = (page: Page, nombre: string) =>
   page.getByTestId("alumnos-directory").getByRole("button", { name: `Ver ficha de ${nombre}` }).first();
 
 test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
-  test("desde la fila: transición `ficha-entra` sin pedidos de red; lista sale y ficha entra por el eje X y el avatar viaja", async ({ page }) => {
+  test("@safari-escritorio desde la fila: transición `ficha-entra` sin pedidos de red; lista sale y ficha entra por el eje X y el avatar viaja", async ({ page, browserName }) => {
     const { ids } = await abrirInicio(page);
     const fila = filaDe(page, "Cecilia Godoy");
     await fila.scrollIntoViewIfNeeded();
@@ -111,8 +122,12 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
 
     await expect(ficha(page)).toContainText("Cecilia Godoy");
     expect(new URL(page.url()).searchParams.get("alumno")).toBe(ids.ceciliaId);
-    expect(m.tipos, "tipo de la transición de vista").toEqual(["ficha-entra"]);
+    expect(m.tipos, "tipo de la transición de vista").toEqual(tiposEn(browserName, "ficha-entra"));
     expect(m.pedidos, "abrir la ficha no vuelve a pedir /studio al servidor").toEqual([]);
+    if (browserName === "webkit") {
+      expect(m.animaciones, "en WebKit no corre ninguna transición de vista").toEqual([]);
+      return;
+    }
     // Lista ↔ ficha por el eje X (s-vt-detalle): lo viejo sale y lo nuevo entra.
     expect(m.animaciones.some((a) => a.startsWith("::view-transition-old(") && a.endsWith("|s-vt-sale-x"))).toBe(true);
     expect(m.animaciones.some((a) => a.startsWith("::view-transition-new(") && a.endsWith("|s-vt-entra-x"))).toBe(true);
@@ -122,7 +137,7 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
     expect(m.animaciones.some((a) => a.endsWith("|s-vt-entra-y") || a.endsWith("|s-vt-sale-y"))).toBe(false);
   });
 
-  test("desde el buscador del encabezado: transición `ficha-entra` sin pedidos de red", async ({ page }) => {
+  test("@safari-escritorio desde el buscador del encabezado: transición `ficha-entra` sin pedidos de red", async ({ page, browserName }) => {
     const { ids } = await abrirInicio(page);
     const buscador = page.getByTestId("studio-quick-search-input");
     await buscador.fill("Cecilia");
@@ -132,11 +147,11 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
     const m = await medir(page, () => resultado.click());
 
     await expect(ficha(page)).toContainText("Cecilia Godoy");
-    expect(m.tipos).toEqual(["ficha-entra"]);
+    expect(m.tipos).toEqual(tiposEn(browserName, "ficha-entra"));
     expect(m.pedidos).toEqual([]);
   });
 
-  test("desde Inicio («Para revisar hoy»): transición `ficha-entra` sin pedidos de red", async ({ page }) => {
+  test("@safari-escritorio desde Inicio («Para revisar hoy»): transición `ficha-entra` sin pedidos de red", async ({ page, browserName }) => {
     await abrirInicio(page);
     const item = page.getByTestId("revisar-item-molestia").first();
     await expect(item).toBeVisible();
@@ -145,21 +160,25 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
 
     await expect(ficha(page)).toBeVisible();
     expect(new URL(page.url()).searchParams.get("alumno")).toBeTruthy();
-    expect(m.tipos).toEqual(["ficha-entra"]);
+    expect(m.tipos).toEqual(tiposEn(browserName, "ficha-entra"));
     expect(m.pedidos).toEqual([]);
   });
 
-  test("con la lista desplazada: al abrir sube arriba y al volver (Alumnos › …) la lista queda en el mismo scroll, con `ficha-sale`", async ({ page }) => {
+  test("@safari-escritorio con la lista desplazada: al abrir sube arriba y al volver (Alumnos › …) la lista queda en el mismo scroll, con `ficha-sale`", async ({ page, browserName }) => {
     await abrirInicio(page);
     const fila = filaDe(page, "Cecilia Godoy");
     // Lista desplazada hasta la mitad, con la fila a la vista (un avatar fuera de pantalla no viaja).
     const scrollMitad = await page.evaluate(() => Math.round((document.documentElement.scrollHeight - innerHeight) / 2));
     await page.evaluate((y) => scrollTo(0, y), scrollMitad);
     await fila.scrollIntoViewIfNeeded();
-    const scrollLista = await page.evaluate(() => scrollY);
-    expect(scrollLista).toBeGreaterThan(0);
-
+    // GOZS-1385: el scroll que cuenta es el del momento del clic. Si la fila no recibe el puntero al primer intento
+    // (por ejemplo, con una transición todavía en curso), Playwright vuelve a desplazar la página antes de hacer clic.
+    await page.evaluate(() => {
+      addEventListener("click", () => ((window as unknown as { __scrollClic: number }).__scrollClic = scrollY), { capture: true, once: true });
+    });
     await fila.click();
+    const scrollLista = await page.evaluate(() => (window as unknown as { __scrollClic: number }).__scrollClic);
+    expect(scrollLista).toBeGreaterThan(0);
     await expect(ficha(page)).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(0);
     await transicionQuieta(page);
@@ -168,7 +187,7 @@ test.describe("GOZS-1297 · ficha del alumno en la URL", () => {
       page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Alumnos" }).click(),
     );
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();
-    expect(m.tipos).toEqual(["ficha-sale"]);
+    expect(m.tipos).toEqual(tiposEn(browserName, "ficha-sale"));
     expect(m.pedidos).toEqual([]);
     expect(new URL(page.url()).searchParams.has("alumno")).toBe(false);
     expect(await page.evaluate(() => scrollY)).toBe(scrollLista);

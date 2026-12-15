@@ -29,7 +29,7 @@ import {
   resolverRelacionesEjercicio,
   TEXTO_EJERCICIO_PROPIO,
 } from "@/lib/catalogo-ejercicios-v12";
-import { getYouTubeEmbedUrl, getYouTubeSearchUrl } from "@/lib/youtube";
+import { getYouTubeEmbedUrl, getYouTubeSearchUrl, getYouTubeThumbnailUrl } from "@/lib/youtube";
 import type { Ejercicio } from "@/types/database.types";
 import { useVolverFoco } from "../use-volver-foco";
 
@@ -435,5 +435,69 @@ export function ExercisePreviewModal({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Resumen de la ficha para la vista previa al pasar el mouse (GOZS-1486): miniatura del video
+ * y datos clave, con los mismos bloques que `ExercisePreviewModal`. Es solo lectura: no agrega nada.
+ */
+export function ExerciseHoverPreview({
+  exercise,
+  className,
+}: {
+  exercise: ExercisePreviewData;
+  className?: string;
+}) {
+  const miniatura = getYouTubeThumbnailUrl(exercise.url_video) ?? getYouTubeThumbnailUrl(exercise.url_video_2);
+  const musculos = [...exercise.musculos_principales, ...(exercise.musculos_secundarios ?? [])];
+  const equipamiento = exercise.equipamiento_tags ?? [];
+  return (
+    <div
+      className={`space-y-2 rounded-lg border border-border bg-background p-3 shadow-m3-2 ${className ?? ""}`}
+      data-testid="exercise-hover-preview"
+    >
+      {miniatura ? (
+        <VideoFrame className="w-full">
+          <img
+            src={miniatura}
+            alt={`Video de ${exercise.nombre}`}
+            className="absolute inset-0 h-full w-full object-cover"
+            loading="lazy"
+          />
+        </VideoFrame>
+      ) : (
+        <VideoFrame className="w-full" empty emptyText="Sin video en el catálogo" />
+      )}
+      <p className="s-t-strong text-foreground">{exercise.nombre}</p>
+      {(exercise.codigo || exercise.nivel || exercise.lateralidad) && (
+        <div className="flex flex-wrap gap-1.5">
+          {exercise.codigo && (
+            <Chip variant="outline" className="font-mono">
+              {exercise.codigo}
+            </Chip>
+          )}
+          {exercise.nivel && <Chip variant="outline">{exercise.nivel}</Chip>}
+          {exercise.lateralidad && <Chip variant="outline">{exercise.lateralidad}</Chip>}
+        </div>
+      )}
+      {(exercise.bloque || exercise.familia) && (
+        <p className="s-t-sec text-muted-foreground">
+          {[exercise.bloque, exercise.familia].filter(Boolean).join(" · ")}
+        </p>
+      )}
+      {musculos.length > 0 && (
+        <p className="s-t-sec text-muted-foreground">
+          <span className="s-t-label">Músculos: </span>
+          {musculos.join(", ")}
+        </p>
+      )}
+      {equipamiento.length > 0 && (
+        <p className="s-t-sec text-muted-foreground">
+          <span className="s-t-label">Equipamiento: </span>
+          {equipamiento.join(", ")}
+        </p>
+      )}
+    </div>
   );
 }

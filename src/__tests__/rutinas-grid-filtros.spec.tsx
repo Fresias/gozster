@@ -56,16 +56,19 @@ const datasetVacioEnVivo: LiveSupabaseDataset = {
 };
 
 describe("FIX-08 / GOZS-386: RutinasLibrary (Grilla, Pestañas y Filtros) montada con render(...) y datos en vivo", () => {
-  it("GIVEN 14 rutinas de alumnos en vivo y 0 plantillas maestras WHEN se monta RutinasLibrary con render(...) THEN abre en 'De alumnos', renderiza los 14 planes en el DOM y no contiene literales demo", () => {
+  it("GIVEN 14 rutinas de alumnos en vivo y 0 plantillas maestras WHEN se monta RutinasLibrary con render(...) THEN abre en 'Mis Plantillas', desde 'De alumnos' renderiza los 14 planes en el DOM y no contiene literales demo", () => {
     const { container, getByTestId, getAllByTestId, queryByTestId } = render(
       <RutinasLibrary initialDataset={datasetEnVivo} />
     );
 
     assertNoDemoLiteralsInLiveMode(container);
 
+    // GOZS-1492: abre en 'Mis Plantillas' aunque no haya plantillas; 'De alumnos' queda a un toque.
+    expect(getByTestId("tab-plantillas-maestras").getAttribute("aria-selected")).toBe("true");
     const tabAlumnos = getByTestId("tab-de-alumnos");
-    expect(tabAlumnos.getAttribute("aria-selected")).toBe("true");
     expect(tabAlumnos.textContent).toMatch(/De alumnos\s*14/);
+    fireEvent.click(getByTestId("btn-ver-rutinas-alumnos"));
+    expect(getByTestId("tab-de-alumnos").getAttribute("aria-selected")).toBe("true");
 
     const items = getAllByTestId("rutina-item");
     expect(items).toHaveLength(14);
@@ -77,7 +80,7 @@ describe("FIX-08 / GOZS-386: RutinasLibrary (Grilla, Pestañas y Filtros) montad
 
   it("GIVEN el componente montado con render(...) WHEN el usuario acciona los chips de filtro por objetivo ('Fuerza', 'Hipertrofia') THEN filtra reactivamente los nodos DOM de la lista", () => {
     const { container, getByTestId, getAllByTestId } = render(
-      <RutinasLibrary initialDataset={datasetEnVivo} />
+      <RutinasLibrary initialDataset={datasetEnVivo} defaultSubTab="alumnos" />
     );
 
     assertNoDemoLiteralsInLiveMode(container);
@@ -115,7 +118,7 @@ describe("FIX-08 / GOZS-386: RutinasLibrary (Grilla, Pestañas y Filtros) montad
 
   it("GIVEN el buscador reactivo montado en el DOM WHEN se escribe un término de búsqueda THEN filtra las rutinas en el DOM y permite limpiar la búsqueda", () => {
     const { container, getByTestId, getAllByTestId, getByLabelText } = render(
-      <RutinasLibrary initialDataset={datasetEnVivo} />
+      <RutinasLibrary initialDataset={datasetEnVivo} defaultSubTab="alumnos" />
     );
 
     assertNoDemoLiteralsInLiveMode(container);

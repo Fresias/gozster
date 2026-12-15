@@ -98,6 +98,8 @@ describe("GOZS-185 QA: casos límite de agenda y cobros (PGlite)", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 60_000);
 
   describe("veces por semana vs pase libre", () => {

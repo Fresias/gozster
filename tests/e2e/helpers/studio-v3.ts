@@ -117,12 +117,23 @@ export async function prepararStudio(
   return bundle;
 }
 
+/**
+ * GOZS-1444 (armazón prerenderizado): la sección llega por streaming en un `<div hidden id="S:n">` y React
+ * la revela con un retardo (~130 ms después de pintarla en `main`). Mientras tanto hay una copia oculta con
+ * los mismos `data-testid`, que un localizador estricto cuenta dos veces. El usuario no la ve; los tests
+ * esperan a que no quede ninguna antes de buscar por `data-testid`.
+ */
+export async function esperarSeccionRevelada(page: Page): Promise<void> {
+  await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'));
+}
+
 /** Abre una ruta de Studio y espera a que el armazón y las fuentes estén listos. */
 export async function abrirStudio(page: Page, ruta: string): Promise<void> {
   await page.goto(`${APP_URL}${ruta}`);
   await page.locator(".theme-studio[data-v3]").first().waitFor({ state: "attached" });
   await page.locator("main").first().waitFor({ state: "visible" });
   await page.locator("main .s-carga").waitFor({ state: "detached" });
+  await esperarSeccionRevelada(page);
   await page.evaluate(() => document.fonts.ready);
 }
 

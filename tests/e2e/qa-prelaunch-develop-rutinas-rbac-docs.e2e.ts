@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import { FORBIDDEN_DEMO_LITERALS } from "@/test-utils/no-demo-literals";
 
 // GOZS-930 · Suite permanente pre-corte sobre develop (datos 100 % sintéticos, G4/G5; cero cambios en src/):
@@ -130,6 +131,7 @@ const FIXTURES_RUTINAS: Fila = {
 async function abrirBiblioteca(page: Page) {
   await iniciarSesion(page, "ADMIN", FIXTURES_RUTINAS);
   await page.goto("/studio/rutinas");
+  await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
 }
 
@@ -290,20 +292,26 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
     test("RBAC-01 · ADMIN (control) ve los montos del negocio en el Inicio (/studio)", async ({ page }) => {
       await iniciarSesion(page, "ADMIN", fixtures);
       await page.goto("/studio");
+      await esperarSeccionRevelada(page);
       await expect(page.getByTestId("business-kpi-strip")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId("kpi-ingresos-total")).toContainText("987.654");
     });
 
-    test("RBAC-02 · ENTRENADOR ve KPIs operativos y ningún monto en /studio, /studio/dashboard y /studio/metricas", async ({ page }) => {
+    test("RBAC-02 · ENTRENADOR sin permiso financiero ve KPIs operativos y ningún monto en /studio, /studio/dashboard y /studio/metricas", async ({ page }) => {
       const errores = vigilarConsola(page);
-      await iniciarSesion(page, "ENTRENADOR", fixtures);
+      // GOZS-1412: el permiso es del perfil y arranca apagado; el stub devuelve los montos en NULL.
+      await iniciarSesion(page, "ENTRENADOR", {
+        ...fixtures,
+        perfil: { nombre_completo: "Staff Sintético QA", profesor_asignado_id: COACH_ID, acceso_financiero: false },
+      });
 
       // La tira de KPIs de negocio vive en el Inicio; /studio/dashboard es "Métricas & Retención".
       await page.goto("/studio");
+      await esperarSeccionRevelada(page);
       await expect(page.getByTestId("business-kpi-strip")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId("kpi-activos")).toBeVisible();
       await expect(page.getByTestId("kpi-alumnos-al-dia")).toHaveText(/^\d+/);
-      await expect(page.getByTestId("kpi-ingresos-total")).toHaveText("—");
+      await expect(page.getByTestId("kpi-cobrado-oculto")).toContainText("***");
       await expect(page.getByTestId("kpi-ingresos-desagregado")).toHaveCount(0);
       const txt = await textoDePantalla(page);
       for (const monto of ["987.654", "987654", "600.000", "387.654", "12.345"]) {
@@ -312,6 +320,7 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
 
       for (const ruta of ["/studio/dashboard", "/studio/metricas"]) {
         await page.goto(ruta);
+        await esperarSeccionRevelada(page);
         await expect(page.locator("main, [data-testid]").first()).toBeVisible({ timeout: 60_000 });
         const txtRuta = await textoDePantalla(page);
         for (const monto of ["987.654", "987654", "600.000", "387.654"]) {
@@ -351,6 +360,7 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       const errores = vigilarConsola(page);
       await iniciarSesion(page, "ADMIN", { alumnos: [], planes_entrenamiento: [] });
       await page.goto("/studio/documentacion");
+      await esperarSeccionRevelada(page);
       await expect(page.getByTestId("documentacion-pagina")).toBeVisible({ timeout: 60_000 });
       expect((await page.getByTestId("documentacion-pagina").innerText()).length).toBeGreaterThan(500);
 

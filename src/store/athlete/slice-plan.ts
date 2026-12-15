@@ -9,7 +9,16 @@ import { calcular1RMHistorico, calcular1RMSerie, estimarPesoParaReps } from "@/l
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { supabase } from "@/lib/supabase/client";
 import { getStorageUser } from "@/lib/user-storage";
-import { fetchPlanAlumno, fetchSesionEnCursoAlumno, fetchSesionesRecientesAlumno } from "@/services/alumnos-service";
+import { bloqueValido, sincronizarAlumno, type BloquePlanSync, type BloqueRachaSync, type BloqueSesionesSync } from "@/lib/athlete/sync-alumno";
+import {
+  elegirSesionEnCursoVigente,
+  fetchPlanAlumno,
+  fetchSesionEnCursoAlumno,
+  fetchSesionesRecientesAlumno,
+  type LiveSupabaseDataset,
+  type SesionEnCursoRemota,
+  type SesionFechaResumen,
+} from "@/services/alumnos-service";
 import type { NivelVistaAlumno } from "@/types/database.types";
 import { useOfflineQueueStore } from "../use-offline-queue";
 import { actualizarPrimerAlumnoEnPlan, aplicarSeriesRemotasASesion, fusionarSesionesSemanaDesdeServidor, type PerfilConNombrePreferido, sincronizarUsaBarra } from "./helpers-sesion";
@@ -21,11 +30,60 @@ import type { AthleteGet, AthleteSet, AthleteStoreState, LiveWorkoutExercise, Li
 let activeLoadPlanPromise: Promise<void> | null = null;
 let lastPlanLoaded: { at: number; user: string | null } | null = null;
 
+/**
+ * GOZS-1421: true mientras corre `cargarPlanAlumno`. Esa carga decide la sesión efectiva (local o
+ * EN_CURSO remota) y lee sus molestias al terminar, así que nadie más tiene que leerlas antes.
+ */
+export function hayCargaPlanEnCurso(): boolean {
+  return activeLoadPlanPromise !== null;
+}
+
+/**
+ * GOZS-1443: usuario con un cambio de plan avisado por Realtime que todavía no se aplicó (llegó con una
+ * sesión en curso o sin red). Vive en memoria: si la app se cierra, la próxima apertura (T-12) lo trae.
+ */
+let cambioPlanPendientePara: string | null = null;
+
+/** Sesión abierta del alumno: el día está abierto o ya tiene series hechas (EN_CURSO). */
+function haySesionEnCurso(get: AthleteGet, alumnoId: string): boolean {
+  if (get().diaActivoId !== null) return true;
+  return (
+    derivarEstadoSesionLocal({
+      session: get().currentSession,
+      sessionStartedAt: get().sessionStartedAt,
+      sesionesCompletadas: get().sesionesCompletadas,
+      alumnoId,
+      exigirUuid: true,
+    }) === "EN_CURSO"
+  );
+}
+
 export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
   ({
+    atenderSenalPlan: () => {
+      const usuario = getStorageUser();
+      if (!usuario) return Promise.resolve();
+      cambioPlanPendientePara = usuario;
+      // Aplicar el plan nuevo sobre una sesión abierta la reiniciaría (día con otro id, descanso en
+      // curso): se espera a que termine.
+      if (haySesionEnCurso(get, usuario)) return Promise.resolve();
+      return get().cargarPlanAlumno({ forzar: true });
+    },
+
     cargarPlanAlumno: (opts) => {
       const cooldownMs = opts?.cooldownMs ?? 0;
+      const usuarioActual = getStorageUser();
+      const forzar =
+        opts?.forzar === true ||
+        (usuarioActual !== null &&
+          cambioPlanPendientePara === usuarioActual &&
+          !haySesionEnCurso(get, usuarioActual));
+      if (forzar && activeLoadPlanPromise) {
+        // La carga en curso pudo leer el plan antes del cambio: se repite al terminar.
+        return activeLoadPlanPromise.then(() => get().cargarPlanAlumno({ forzar: true }));
+      }
       if (
+        !forzar &&
         cooldownMs > 0 &&
         get().planAlumno &&
         lastPlanLoaded &&
@@ -64,23 +122,60 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
               })
             : "VACIA";
 
+          // GOZS-1442: 1 viaje (`sync_alumno`) con la versión de cada bloque; vuelve solo lo que cambió.
+          // Sin la RPC (PGRST202) o sin el bloque del plan, se usan las lecturas de siempre.
+          const sync = alumnoId && onlineAlInicio ? await sincronizarAlumno(alumnoId, { reusar: !forzar }) : null;
+          const datosSync = sync?.ok ? sync.datos : null;
+          const versionesPrevias = get().versionesSync;
+          const versionesPropias = alumnoId && versionesPrevias?.usuario === alumnoId ? versionesPrevias : null;
+          const bloquePlan = bloqueValido<BloquePlanSync>(datosSync?.plan, ["alumnos", "planes", "dias", "ejerciciosEnRutina", "ejercicios"])
+            ? datosSync!.plan!
+            : null;
+          // `sinCambios` solo sirve si el plan guardado es el de esa versión y de este alumno.
+          const planGuardado = get().planAlumno;
+          const planDesdeSync: LiveSupabaseDataset | null = !bloquePlan
+            ? null
+            : bloquePlan.sinCambios
+              ? versionesPropias?.plan === bloquePlan.version && planGuardado?.alumnos[0]?.id === alumnoId
+                ? planGuardado
+                : null
+              : (({ version: _v, sinCambios: _s, ...dataset }) => dataset as LiveSupabaseDataset)(bloquePlan);
+          const viaSync = planDesdeSync !== null;
+          const bloqueSesiones =
+            viaSync && bloqueValido<BloqueSesionesSync>(datosSync?.sesiones, ["recientes", "enCurso"]) ? datosSync!.sesiones! : null;
+          const bloqueRacha = viaSync && bloqueValido<BloqueRachaSync>(datosSync?.racha, ["diamantes"]) ? datosSync!.racha! : null;
+
           // GOZS-1403: disparar en paralelo las lecturas independientes del árbol de plan.
-          const planPromise = alumnoId ? fetchPlanAlumno(alumnoId) : Promise.resolve(null);
-          const sesionesRecientesPromise =
-            alumnoId && onlineAlInicio && typeof fetchSesionesRecientesAlumno === "function"
+          const planPromise = viaSync
+            ? Promise.resolve(planDesdeSync)
+            : alumnoId
+              ? fetchPlanAlumno(alumnoId)
+              : Promise.resolve(null);
+          const sesionesRecientesPromise: Promise<SesionFechaResumen[] | null> | null = bloqueSesiones
+            ? Promise.resolve(bloqueSesiones.sinCambios ? null : bloqueSesiones.recientes)
+            : alumnoId && onlineAlInicio && typeof fetchSesionesRecientesAlumno === "function"
               ? Promise.resolve().then(() => fetchSesionesRecientesAlumno(alumnoId))
               : null;
           sesionesRecientesPromise?.catch(() => {});
-          const sesionEnCursoPromise =
-            alumnoId &&
-            estadoPrevInicial !== "EN_CURSO" &&
-            onlineAlInicio &&
-            typeof fetchSesionEnCursoAlumno === "function"
+          // La sesión en curso del servidor solo se aplica más abajo si la local no está EN_CURSO
+          // (las series sin señal todavía en la cola mandan sobre el estado del servidor).
+          const sesionEnCursoPromise: Promise<SesionEnCursoRemota | null> | null = bloqueSesiones
+            ? Promise.resolve(bloqueSesiones.sinCambios ? null : elegirSesionEnCursoVigente(bloqueSesiones.enCurso))
+            : alumnoId &&
+                estadoPrevInicial !== "EN_CURSO" &&
+                onlineAlInicio &&
+                typeof fetchSesionEnCursoAlumno === "function"
               ? Promise.resolve().then(() => fetchSesionEnCursoAlumno(alumnoId))
               : null;
           sesionEnCursoPromise?.catch(() => {});
           let logrosDisparadosPara: string | null = null;
-          if (alumnoId && onlineAlInicio && typeof get().cargarLogrosRacha === "function") {
+          if (bloqueRacha && alumnoId) {
+            logrosDisparadosPara = alumnoId;
+            if (!bloqueRacha.sinCambios) {
+              const diamantes = Number(bloqueRacha.diamantes) || 0;
+              set((state) => ({ diamantesRacha: Math.max(diamantes, state.ciclosLogroRegistrados.length) }));
+            }
+          } else if (alumnoId && onlineAlInicio && typeof get().cargarLogrosRacha === "function") {
             logrosDisparadosPara = alumnoId;
             void Promise.resolve(get().cargarLogrosRacha(alumnoId)).catch(() => {});
           }
@@ -104,6 +199,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           });
 
           lastPlanLoaded = { at: Date.now(), user: getStorageUser() };
+          if (forzar && cambioPlanPendientePara === alumnoId) cambioPlanPendientePara = null;
           const onboardingServidor = perfilAlumno?.onboarding_completado;
           const diasDelPlan = (planNormalizado ?? plan).dias;
           const diaSugeridoActual = get().diaSugeridoId;
@@ -264,6 +360,18 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           ) {
             void get().cargarLogrosRacha(studentId);
           }
+          // GOZS-1442: las versiones se guardan recién con los bloques aplicados (mismo usuario).
+          if (viaSync && alumnoId && studentId === alumnoId && getStorageUser() === alumnoId) {
+            const previas = versionesPropias ?? { usuario: alumnoId, plan: null, sesiones: null, racha: null };
+            set({
+              versionesSync: {
+                usuario: alumnoId,
+                plan: bloquePlan!.version,
+                sesiones: bloqueSesiones ? bloqueSesiones.version : previas.sesiones,
+                racha: bloqueRacha ? bloqueRacha.version : previas.racha,
+              },
+            });
+          }
         } catch (err) {
           console.warn("No se pudo cargar el plan del alumno (se conserva el cacheado):", err);
           if (!get().planAlumno) {
@@ -359,6 +467,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
           nombre: ejMaestro?.nombre || `Ejercicio #${idx + 1}`,
           musculos_principales: ejMaestro?.musculos_principales || [],
           descanso_segundos: er.descanso_segundos || 60,
+          descanso_max_segundos: er.descanso_max_segundos ?? null,
           rpe_objetivo: er.rpe_objetivo || 8,
           rpe_objetivo_prescripto: rpePrescripto,
           repeticiones_objetivo: er.repeticiones || "10-12",

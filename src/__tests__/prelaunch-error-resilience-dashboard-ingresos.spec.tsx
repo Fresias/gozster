@@ -121,7 +121,8 @@ describe("GOZS-912: /studio/ingresos propaga el error de KPIs", () => {
   });
 
   it("GIVEN sin error (base vacía) THEN no hay banner y se ven ceros reales", () => {
-    const { queryByTestId, container } = render(<StudioSankeyView kpis={crearKpisNegocioVacios()} isLiveMode />);
+    // GOZS-1412: sin rol, los KPIs vacíos traen montos NULL (se ven como ***); los ceros reales son de quien ve montos.
+    const { queryByTestId, container } = render(<StudioSankeyView kpis={crearKpisNegocioVacios("ADMIN")} isLiveMode />);
     expect(queryByTestId("sankey-error-carga")).toBeNull();
     expect(container.textContent).not.toContain(montoDemo);
     expect(container.textContent).toContain("$0");

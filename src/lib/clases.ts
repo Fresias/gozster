@@ -902,7 +902,16 @@ export async function obtenerResumenClasesAlumno(
     p_desde: pDesde ?? null,
   });
   if (error) throw error;
-  const row = Array.isArray(data) ? data[0] : data;
+  return normalizarResumenClasesAlumno(Array.isArray(data) ? data[0] : data);
+}
+
+/** Fila de `resumen_clases_alumno` (de la RPC o del bloque `clases` de `sync_alumno`, GOZS-1442). */
+export function normalizarResumenClasesAlumno(
+  row:
+    | { usadas_semana?: number | null; limite_semanal?: number | null; racha_semanas?: number | null; asistencias?: unknown }
+    | null
+    | undefined,
+): ResumenClasesAlumno {
   return {
     usadas_semana: row?.usadas_semana ?? 0,
     limite_semanal: row?.limite_semanal ?? null,

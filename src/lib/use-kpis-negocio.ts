@@ -82,6 +82,7 @@ export function useKpisNegocio({
     isError,
     error,
     refetch: fetchKpis,
-    puedeVer: puedeVerMontos(rol),
+    // GOZS-1412: un ENTRENADOR con permiso financiero recibe montos reales (no NULL).
+    puedeVer: puedeVerMontos(rol) || (kpis?.cobrado ?? null) !== null,
   };
 }

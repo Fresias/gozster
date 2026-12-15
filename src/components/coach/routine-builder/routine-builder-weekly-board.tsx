@@ -7,9 +7,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Chip, ChipButton } from "@/components/ui/chip";
 import { DraftNumberInput } from "@/components/ui/draft-number-input";
+import { RangoSegundosInput } from "@/components/ui/rango-segundos-input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { NumberField } from "@/components/ui/number-field";
@@ -19,9 +21,10 @@ import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
-import { normalizarSuperseries, moverEjercicio, asignarGrupo } from "@/lib/superseries";
+import { normalizarSuperseries, moverEjercicio, asignarGrupo, numerosSuperserieDelDia } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
+import { ExerciseHoverPreview, ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
+import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
 import {
   type BuilderDay,
   type BuilderExercise,
@@ -33,7 +36,6 @@ import {
 } from "./routine-builder-modal";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 import {
-  BLOQUES_CATALOGO_V12,
   EQUIPAMIENTO_TAGS_V12,
   esEjercicioArchivado,
   esEjercicioPropio,
@@ -46,6 +48,13 @@ import {
   TEXTO_EJERCICIO_PROPIO,
   TEXTO_RUTINA_CON_ARCHIVADOS,
 } from "@/lib/catalogo-ejercicios-v12";
+import { FiltrosPrincipalesEjercicios } from "@/components/coach/filtros-principales-ejercicios";
+import {
+  coincideFiltrosPrincipales,
+  facetasDesdeCatalogo,
+  FILTROS_PRINCIPALES_VACIOS,
+  type FiltrosPrincipales,
+} from "@/lib/filtros-ejercicios";
 import { QuickSwapModal } from "../quick-swap-modal";
 import {
   AlertCircle,
@@ -119,7 +128,21 @@ export interface RoutineBuilderWeeklyBoardProps {
   errorMessage?: string | null;
   /** Nombre de la copia creada en "Mis plantillas" tras "Guardar como plantilla". */
   plantillaGuardada?: string | null;
+  /** GOZS-1497: nombre de la plantilla creada con «Guardar también como plantilla». */
+  copiaPlantilla?: string | null;
+  /** GOZS-1497: casilla «Guardar también como plantilla» (solo rutina nueva de un alumno). */
+  tambienPlantilla?: boolean;
+  onTambienPlantillaChange?: (valor: boolean) => void;
   onSwitchToClassic?: () => void;
+  /**
+   * GOZS-1488: dentro de RoutineBuilderModal el tablero dibuja la misma tarjeta de ejercicio, el mismo
+   * catálogo, los comentarios/etiquetas, el orden de días y las ventanas de la vista diaria (mismo estado).
+   */
+  renderEjercicio?: (ej: BuilderExercise, index: number) => React.ReactNode;
+  onOpenCatalog?: () => void;
+  extrasPlan?: React.ReactNode;
+  accionesDia?: React.ReactNode;
+  ventanas?: React.ReactNode;
 }
 
 const CATEGORIAS_MUSCULARES = [
@@ -174,7 +197,15 @@ export function RoutineBuilderWeeklyBoard({
   saveSuccess: controlledSaveSuccess,
   errorMessage: controlledErrorMessage,
   plantillaGuardada: controlledPlantillaGuardada,
+  copiaPlantilla,
+  tambienPlantilla,
+  onTambienPlantillaChange,
   onSwitchToClassic,
+  renderEjercicio,
+  onOpenCatalog,
+  extrasPlan,
+  accionesDia,
+  ventanas,
 }: RoutineBuilderWeeklyBoardProps) {
   const [internalPlantillaGuardada, setInternalPlantillaGuardada] = React.useState<string | null>(null);
   const plantillaGuardada = controlledPlantillaGuardada !== undefined ? controlledPlantillaGuardada : internalPlantillaGuardada;
@@ -237,8 +268,12 @@ export function RoutineBuilderWeeklyBoard({
 
   // Filtros de biblioteca lateral
   const [catalogSearch, setCatalogSearch] = React.useState("");
+  const catalogSearchRef = React.useRef<HTMLInputElement>(null);
+  const [catalogHover, setCatalogHover] = React.useState<Ejercicio | null>(null);
   const [selectedCategory, setSelectedCategory] = React.useState<string>("Todos");
-  const [boardBloque, setBoardBloque] = React.useState("");
+  // GOZS-1501: mismos filtros principales que la pestaña Ejercicios (patrón → sub-patrón, enfoque).
+  const [boardPrincipales, setBoardPrincipales] = React.useState<FiltrosPrincipales>(FILTROS_PRINCIPALES_VACIOS);
+  const boardBloque = boardPrincipales.bloque === null ? "" : String(boardPrincipales.bloque);
   const [boardFamilia, setBoardFamilia] = React.useState("");
   const [boardEquipamiento, setBoardEquipamiento] = React.useState("");
   const [boardNivel, setBoardNivel] = React.useState("");
@@ -535,9 +570,11 @@ export function RoutineBuilderWeeklyBoard({
     [catalogoEjercicios, boardBloque],
   );
 
+  const boardFacetas = React.useMemo(() => facetasDesdeCatalogo(catalogoEjercicios), [catalogoEjercicios]);
+
   // Filtrado de biblioteca de ejercicios (v1.2, excluye archivados)
   const catalogoFiltrado = React.useMemo(() => {
-    return filtrarCatalogoEjercicios(catalogoEjercicios, {
+    const filtrados = filtrarCatalogoEjercicios(catalogoEjercicios, {
       busqueda: catalogSearch,
       grupoMuscular: selectedCategory,
       bloque: boardBloque || null,
@@ -548,12 +585,14 @@ export function RoutineBuilderWeeklyBoard({
       soloUnilateral: boardSoloUnilateral,
       soloAltoRendimiento: boardSoloAltoRendimiento,
       incluirArchivados: false,
-    });
+    }).filter((ej) => coincideFiltrosPrincipales(ej, boardPrincipales));
+    return ordenarPorRelevanciaBusqueda(filtrados, catalogSearch);
   }, [
     catalogoEjercicios,
     catalogSearch,
     selectedCategory,
     boardBloque,
+    boardPrincipales,
     boardFamilia,
     boardEquipamiento,
     boardNivel,
@@ -668,6 +707,20 @@ export function RoutineBuilderWeeklyBoard({
             ]}
           />
 
+          {tambienPlantilla !== undefined && onTambienPlantillaChange && (
+            <Checkbox
+              label={
+                <>
+                  Guardar también como plantilla{" "}
+                  <span className="s-t-sec text-muted-foreground">(copia aparte)</span>
+                </>
+              }
+              checked={tambienPlantilla}
+              onChange={(e) => onTambienPlantillaChange(e.target.checked)}
+              disabled={isSaving || saveSuccess}
+              data-testid="board-save-also-template-checkbox"
+            />
+          )}
           {esEdicionAlumno && (
             <StudioButton
               variant="outline"
@@ -745,6 +798,8 @@ export function RoutineBuilderWeeklyBoard({
           <AlertDescription>
             {plantillaGuardada
               ? `Guardada como plantilla “${plantillaGuardada}” en Mis plantillas. El plan del alumno no cambió.`
+              : copiaPlantilla
+              ? `Plan guardado. También quedó la plantilla “${copiaPlantilla}” en Plantillas: son independientes.`
               : "Plan guardado con éxito."}
           </AlertDescription>
         </Alert>
@@ -821,6 +876,7 @@ export function RoutineBuilderWeeklyBoard({
         <ChipButton variant="add" onClick={handleAddDay} className="shrink-0" data-testid="board-add-day-btn">
           Día
         </ChipButton>
+        {accionesDia}
       </div>
     </nav>
   );
@@ -885,7 +941,7 @@ export function RoutineBuilderWeeklyBoard({
         />
       ) : (
         <ul className="flex flex-col gap-3">
-          {currentDay?.ejercicios.map((ex, exIdx) => {
+          {currentDay?.ejercicios.map((ex, exIdx, lista) => {
             const esSuperserie = ex.es_superserie && ex.grupo_superserie !== null;
             const errorReps = ex.repeticiones.trim() !== "" ? mensajeErrorReps(ex.repeticiones) : null;
             const pistaReps = pistaRangoReps(ex.repeticiones);
@@ -914,6 +970,7 @@ export function RoutineBuilderWeeklyBoard({
                 data-arrastrando={draggedExerciseId === ex.id ? "true" : undefined}
                 data-testid={`board-exercise-card-${ex.id}`}
               >
+                {renderEjercicio ? renderEjercicio(ex, exIdx) : (
                 <Card selected={Boolean(esSuperserie)} className="flex flex-col gap-3 p-3 lg:p-4">
                   {/* Fila superior: asa, orden, nombre, ficha de superserie y controles */}
                   <div className="flex flex-wrap items-center gap-3">
@@ -984,7 +1041,7 @@ export function RoutineBuilderWeeklyBoard({
                       {esSuperserie && (
                         <div className="mt-1">
                           <Chip variant="ink" data-testid={`board-superserie-badge-${ex.id}`}>
-                            Superserie #{ex.grupo_superserie}
+                            Superserie #{numerosSuperserieDelDia(lista).get(ex.grupo_superserie!)}
                           </Chip>
                         </div>
                       )}
@@ -1090,12 +1147,29 @@ export function RoutineBuilderWeeklyBoard({
                       {(control) => (
                         <NumberField
                           control={
-                            <DraftNumberInput
-                              min="0"
-                              max="900"
-                              step="15"
-                              value={ex.descanso_segundos}
-                              onValue={(n) => handleUpdateDescanso(ex.id, n)}
+                            <RangoSegundosInput
+                              value={{ min: ex.descanso_segundos, max: ex.descanso_max_segundos ?? null }}
+                              onValue={({ min, max }) => {
+                                if (controlledUpdateDescanso || controlledUpdateExercise) {
+                                  handleUpdateDescanso(ex.id, min);
+                                  handleUpdateExercise(ex.id, "descanso_max_segundos", max);
+                                  return;
+                                }
+                                // GOZS-1499: mínimo y tope juntos, para no pisar un rango a medio escribir ("60/")
+                                setInternalDays((prev) =>
+                                  prev.map((d, i) =>
+                                    i === selectedDayIdx
+                                      ? {
+                                          ...d,
+                                          ejercicios: d.ejercicios.map((e) =>
+                                            e.id === ex.id ? { ...e, descanso_segundos: min, descanso_max_segundos: max } : e
+                                          ),
+                                        }
+                                      : d
+                                  )
+                                );
+                              }}
+                              placeholder="90 · 60/90"
                               data-testid={`board-exercise-rest-input-${ex.id}`}
                               {...control}
                             />
@@ -1117,6 +1191,7 @@ export function RoutineBuilderWeeklyBoard({
                     </Field>
                   </div>
                 </Card>
+                )}
               </li>
             );
           })}
@@ -1128,7 +1203,7 @@ export function RoutineBuilderWeeklyBoard({
         variant="outline"
         size="lg"
         block
-        onClick={() => setIsCatalogDrawerOpen(true)}
+        onClick={() => (onOpenCatalog ? onOpenCatalog() : setIsCatalogDrawerOpen(true))}
         data-testid="board-add-exercise-btn"
       >
         <Plus className="s-ic s-ic-16" aria-hidden="true" />
@@ -1140,7 +1215,8 @@ export function RoutineBuilderWeeklyBoard({
   const biblioteca = (
     <aside
       aria-label="Biblioteca de ejercicios del catálogo"
-      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
+      // `sticky` también es el bloque contenedor de la vista previa absoluta (GOZS-1486), como lo era `relative`.
+      className={`col-span-1 flex-col gap-3 border-t border-border pt-4 lg:sticky lg:top-4 lg:col-span-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 ${
         isCatalogDrawerOpen ? "flex" : "hidden lg:flex"
       }`}
       data-testid="board-catalog-panel"
@@ -1163,6 +1239,7 @@ export function RoutineBuilderWeeklyBoard({
 
       {/* Búsqueda en catálogo */}
       <SearchInput
+        ref={catalogSearchRef}
         value={catalogSearch}
         onChange={(e) => setCatalogSearch(e.target.value)}
         onClear={() => setCatalogSearch("")}
@@ -1199,23 +1276,18 @@ export function RoutineBuilderWeeklyBoard({
         ))}
       </div>
 
+      <FiltrosPrincipalesEjercicios
+        facetas={boardFacetas}
+        valor={boardPrincipales}
+        onChange={(v) => {
+          if (v.bloque !== boardPrincipales.bloque) setBoardFamilia("");
+          setBoardPrincipales(v);
+        }}
+        testIdPrefix="board"
+      />
+
       {/* Filtros v1.2 del panel lateral */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="board-catalog-filtros-v12">
-        <Select
-          size="sm"
-          aria-label="Filtrar por bloque"
-          value={boardBloque}
-          onChange={(e) => {
-            setBoardBloque(e.target.value);
-            setBoardFamilia("");
-          }}
-          placeholder="Bloque (11)"
-          options={BLOQUES_CATALOGO_V12.map((b) => ({
-            value: String(b.num),
-            label: `${b.num}. ${b.nombre}`,
-          }))}
-          data-testid="board-filtro-bloque"
-        />
         <Select
           size="sm"
           aria-label="Filtrar por familia"
@@ -1275,8 +1347,15 @@ export function RoutineBuilderWeeklyBoard({
         </ChipButton>
       </div>
 
+      {/* Vista previa al pasar el mouse (solo desktop), al costado de la biblioteca: no tapa ni agrega */}
+      {catalogHover && catalogoFiltrado.some((e) => e.id === catalogHover.id) && (
+        <div className="pointer-events-none absolute right-full top-0 z-10 mr-4 hidden w-72 lg:block">
+          <ExerciseHoverPreview exercise={catalogHover} />
+        </div>
+      )}
+
       {/* Listado de ejercicios del catálogo */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" onMouseLeave={() => setCatalogHover(null)}>
         {catalogoFiltrado.length === 0 ? (
           <EmptyState
             size="compact"
@@ -1294,6 +1373,7 @@ export function RoutineBuilderWeeklyBoard({
                   e.dataTransfer.setData("application/json", JSON.stringify(ej));
                 }}
                 onDragEnd={() => setDraggedExerciseId(null)}
+                onMouseEnter={() => setCatalogHover(ej)}
                 data-testid={`board-catalog-item-${ej.id}`}
               >
                 <ListRow
@@ -1324,7 +1404,12 @@ export function RoutineBuilderWeeklyBoard({
                     <IconButton
                       variant="outline"
                       aria-label={`Agregar ${ej.nombre} a ${currentDay?.nombre ?? "este día"}`}
-                      onClick={() => handleAddExerciseToCurrentDay(ej)}
+                      onClick={() => {
+                        handleAddExerciseToCurrentDay(ej);
+                        // GOZS-1486: listo para buscar el siguiente sin borrar a mano.
+                        setCatalogSearch("");
+                        catalogSearchRef.current?.focus();
+                      }}
                       data-testid={`board-catalog-add-${ej.id}`}
                     >
                       <Plus className="s-ic s-ic-16" aria-hidden="true" />
@@ -1341,6 +1426,7 @@ export function RoutineBuilderWeeklyBoard({
 
   const cuerpo = (
     <div className="space-y-4">
+      {extrasPlan && <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{extrasPlan}</div>}
       {diasDelPlan}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {ejerciciosDelDia}
@@ -1385,10 +1471,16 @@ export function RoutineBuilderWeeklyBoard({
 
   if (embedded) {
     return (
-      <Card className="flex w-full flex-col" style={{ minHeight: 640 }} data-testid="routine-builder-weekly-board">
+      <Card
+        className="flex w-full flex-col"
+        style={{ minHeight: 640 }}
+        data-testid="routine-builder-weekly-board"
+        data-constructor-rutina=""
+      >
         <header className="border-b border-border p-4 lg:p-6">{cabecera}</header>
         <div className="p-4 lg:p-6">{cuerpo}</div>
         {vistaPrevia}
+        {ventanas}
       </Card>
     );
   }
@@ -1405,6 +1497,7 @@ export function RoutineBuilderWeeklyBoard({
         <DialogHeader>{cabecera}</DialogHeader>
         <DialogBody>{cuerpo}</DialogBody>
         {vistaPrevia}
+        {ventanas}
       </DialogContent>
     </Dialog>
   );

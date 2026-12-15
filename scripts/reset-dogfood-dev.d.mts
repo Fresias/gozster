@@ -19,8 +19,8 @@ export interface OpcionesReset {
   borrarUsuarioAuth(id: string): Promise<void>;
 }
 
-export const PROYECTO_DEV: "cutvhrxgrwwfntetdsdo";
-export const PROYECTO_PRODUCCION: "infyzltyhhzawjwgezed";
+export const PROYECTO_DEV: "twxlqjjyyuftcpmipitp";
+export const PROYECTO_PRODUCCION: "ccchaswmjffcrgorqlpv";
 export const TABLAS_PROTEGIDAS: string[];
 export function validarProyecto(ref: string | undefined): string;
 export function validarEmailCoach(email: string | undefined): string;

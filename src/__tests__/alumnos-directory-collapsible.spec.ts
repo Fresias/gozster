@@ -26,7 +26,8 @@ describe("GOZS-131 / GOZS-380: tabla de alumnos colapsable, abierta por defecto 
     expect(view).toContain("aria-expanded={isAlumnosExpanded}");
     // Objetivo Inicio.html: el título "Alumnos" abre la toolbar; el total vive en el chip "Todos {n}"
     expect(view).toContain('aria-controls="directorio-alumnos-body"');
-    expect(view).toContain('label: "Todos", count: alumnos.length');
+    // GOZS-1445: en modo real el total sale de `contar_alumnos` (directorio-alumnos-paginado.spec.tsx).
+    expect(view).toContain('label: "Todos", count: directorioEnBase ? conteoDirectorio?.todos : alumnos.length');
   });
 
   it("la card envolvente aplica siempre", () => {
@@ -39,11 +40,11 @@ describe("GOZS-131 / GOZS-380: tabla de alumnos colapsable, abierta por defecto 
     expect(view).not.toContain("Cuadro 1.1</span>");
   });
 
-  it("utiliza la primitiva DataTable con pageSize={15} y paginación activa", () => {
+  it("utiliza la primitiva DataTable; en modo real sin paginador (páginas de la base y scroll, GOZS-1445)", () => {
     expect(view).toContain("<DataTable");
     expect(view).toContain("columns={columnsAlumnos}");
     expect(view).toContain("pageSize={15}");
-    expect(view).toContain("showPagination={true}");
+    expect(view).toContain("showPagination={!directorioEnBase}");
   });
 
   it("persiste la preferencia de colapso/apertura manual en localStorage bajo 'gozster_directorio_alumnos_expanded'", () => {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { X } from "@/components/athlete/icons";
 import { usePresencia } from "@/components/athlete/use-presencia";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -141,6 +142,7 @@ export function AthleteSheet({
   const { item: montada, saliendo } = usePresencia(isOpen);
 
   useAtraparFocoEnHoja(isOpen, sheetRef, titleRef, onClose);
+  useCerrarConAtras(isOpen, onClose);
 
   React.useEffect(() => {
     if (!isOpen) return;

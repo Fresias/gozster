@@ -50,9 +50,9 @@ export interface QuickSwapModalProps {
   dolorDetalle?: string;
   zona?: string;
   catalogoEjercicios: Ejercicio[];
-  /** Reglas opcionales (58 grupos de sustitutos_por_molestia); si faltan se cargan de Supabase / v1.2. */
+  /** Reglas opcionales (56 grupos de sustitutos_por_molestia); si faltan se cargan de Supabase / v1.2. */
   sustitutosMolestia?: readonly ReglaSustitutoMolestia[];
-  /** Avisos opcionales por bloque (11 avisos_por_bloque). */
+  /** Avisos opcionales por bloque (9 avisos_por_bloque). */
   avisosBloque?: readonly AvisoBloqueCatalogo[];
   onSwapSuccess: (originalExercise: string, newExercise: string, motivo?: string) => void;
   /** Callback directo opcional cuando se invoca desde el constructor antes de guardar la rutina. */
