@@ -1552,6 +1552,9 @@ isOneToOne: false
 "sync_alumno":
 { Args: { "p_versiones"?: Json }; Returns: Json
                            },
+"sync_studio":
+{ Args: { "p_versiones"?: Json }; Returns: Json
+                           },
 "transferir_conversacion_gozs":
 { Args: { "p_conversacion_id": string,"p_motivo"?: string,"p_nuevo_responsable_id": string }; Returns: {
               "alumno_id": string,
