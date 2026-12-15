@@ -434,4 +434,95 @@ describe("GOZS-947 · Ampliación de tests/e2e/supabase-stub.mjs para Coach Stud
     expect(alumnoBoot.directorio_p1).toBeNull();
     expect(alumnoBoot.contadores).toBeNull();
   });
+
+  it("GOZS-1542 · expone rpc/sync_studio con control de versiones, delta parcial e invalidación por acceso_financiero", async () => {
+    const bundle = construirFixturesStudio({ fechaRef: new Date("2026-12-07T15:00:00.000Z") });
+    await fetch(`${baseUrl}/__e2e/fixtures`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...bundle.fixtures,
+        rol: "ENTRENADOR",
+        perfil: { nombre_completo: "Coach Stub 1542", acceso_financiero: false },
+      }),
+    });
+
+    type SyncPayload = {
+      sin_cambios: boolean;
+      versiones: Record<string, string>;
+      bloques: {
+        perfil?: { user_id: string; rol: string; nombre_completo: string; acceso_financiero: boolean };
+        staff?: unknown[];
+        planes_membresia?: Array<{ id: string; precio: number | null; nombre: string }>;
+        contadores?: Record<string, number>;
+        directorio_p1?: { filas: Array<{ id: string; cuota: string | null }>; siguiente: unknown };
+      };
+    };
+
+    const callSync = async (p_versiones: Record<string, string> | null): Promise<SyncPayload> => {
+      const res = await fetch(`${baseUrl}/rest/v1/rpc/sync_studio`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ p_versiones }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as SyncPayload;
+    };
+
+    // 1) Primera sincronización (sin versiones)
+    const r1 = await callSync(null);
+    expect(r1.sin_cambios).toBe(false);
+    expect(Object.keys(r1.versiones).sort()).toEqual([
+      "catalogo",
+      "directorio",
+      "perfil",
+      "planes_membresia",
+      "staff",
+    ]);
+    expect(r1.bloques.perfil?.acceso_financiero).toBe(false);
+    expect(r1.bloques.planes_membresia?.every((p) => p.precio === null)).toBe(true);
+    expect(r1.bloques.directorio_p1?.filas.every((f) => f.cuota === null)).toBe(true);
+
+    // 2) Sin cambios -> sin_cambios: true, bloques: {} y < 400 bytes
+    const r2 = await callSync(r1.versiones);
+    expect(r2.sin_cambios).toBe(true);
+    expect(r2.bloques).toEqual({});
+    expect(Buffer.byteLength(JSON.stringify(r2), "utf8")).toBeLessThan(400);
+
+    // 3) Actualización solo de planes_membresia -> devuelve solo bloque planes_membresia
+    const planesActualizados = (bundle.fixtures.planes_membresia as Array<Record<string, unknown>>).map((p, idx) =>
+      idx === 0 ? { ...p, precio: 99999, updated_at: "2026-12-15T12:00:00Z" } : p,
+    );
+    await fetch(`${baseUrl}/__e2e/fixtures`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...bundle.fixtures,
+        rol: "ENTRENADOR",
+        perfil: { nombre_completo: "Coach Stub 1542", acceso_financiero: false },
+        planes_membresia: planesActualizados,
+      }),
+    });
+    const r3 = await callSync(r1.versiones);
+    expect(r3.sin_cambios).toBe(false);
+    expect(Object.keys(r3.bloques)).toEqual(["planes_membresia"]);
+
+    // 4) Cambio de acceso_financiero false -> true invalida perfil, planes_membresia y directorio
+    await fetch(`${baseUrl}/__e2e/fixtures`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...bundle.fixtures,
+        rol: "ENTRENADOR",
+        perfil: { nombre_completo: "Coach Stub 1542", acceso_financiero: true },
+        planes_membresia: planesActualizados,
+      }),
+    });
+    const r4 = await callSync(r3.versiones);
+    expect(r4.sin_cambios).toBe(false);
+    expect(r4.bloques.perfil?.acceso_financiero).toBe(true);
+    expect(r4.bloques.planes_membresia?.some((p) => p.precio === 99999)).toBe(true);
+    expect(r4.bloques.directorio_p1).toBeDefined();
+    expect(r4.bloques.contadores).toBeDefined();
+  });
 });
