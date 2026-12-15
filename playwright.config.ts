@@ -106,6 +106,7 @@ export function createPlaywrightConfig(env: PlaywrightEnv = process.env): Playwr
         env: {
           NEXT_PUBLIC_SUPABASE_URL: stub.origin,
           NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "e2e-anon-key",
+          E2E_DISABLE_DEV_INDICATORS: "1",
         },
       },
     ],

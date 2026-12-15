@@ -3,11 +3,12 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-// Origen de Supabase (REST, Storage, Edge Functions) y su Realtime (wss).
+// Origen de Supabase (REST, Storage, Edge Functions) y su Realtime (ws en http local, wss en https).
 let supabaseOrigins = "https://*.supabase.co wss://*.supabase.co";
 try {
   const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
-  supabaseOrigins += ` ${url.origin} wss://${url.host}`;
+  const wsProtocol = url.protocol === "http:" ? "ws:" : "wss:";
+  supabaseOrigins += ` ${url.origin} ${wsProtocol}//${url.host}`;
 } catch {
   // Sin URL válida: queda el comodín de *.supabase.co.
 }
@@ -43,6 +44,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // GOZS-1547: desactiva el botón flotante de Next DevTools (<nextjs-portal>) en corridas E2E
+  // para que no tape la barra inferior móvil (390×844) en `next dev`.
+  ...(process.env.E2E_DISABLE_DEV_INDICATORS === "1" ? { devIndicators: false as const } : {}),
   // GOZS-1540 (ADR-007 T03): React Compiler estable vía Babel + SWC (sin experimental.turbopackRustReactCompiler).
   reactCompiler: true,
   // `*.dev.tsx` (p. ej. la galería en src/app/dev/galeria) solo existe fuera de producción.

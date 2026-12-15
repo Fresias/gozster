@@ -20,7 +20,13 @@ const session = {
   user: { id: COACH, aud: "authenticated", role: "authenticated", email: "coach-e2e@gozster.test", app_metadata: {}, user_metadata: {} },
 };
 
-const alumno = (id: string, nombre_completo: string) => ({ id, nombre_completo, rol: "ALUMNO", email: `${id}@gozster.test` });
+const alumno = (id: string, nombre_completo: string) => ({
+  id,
+  nombre_completo,
+  rol: "ALUMNO",
+  email: `${id}@gozster.test`,
+  profesor_asignado_id: COACH,
+});
 const plan = (over: Partial<PlanEntrenamiento> & Pick<PlanEntrenamiento, "id" | "nombre">): PlanEntrenamiento => ({
   profesor_id: COACH,
   alumno_id: null,
@@ -43,28 +49,20 @@ const ANA_NUEVA = plan({ id: "p-ana-clon", nombre: "Fuerza Base", alumno_id: ANA
 const ALUMNOS = [alumno(ANA, "Ana Pérez"), alumno(BRUNO, "Bruno Díaz")];
 
 /**
- * El SSR del stub no lista alumnos (solo atiende `rol=eq.ALUMNO`; la carga actual usa `or=(profesor_asignado_id…)`).
- * Se fuerza un fallo SSR de planes y se usa "Reintentar": la recarga del navegador sí pasa por `page.route`,
- * que sirve a los alumnos sintéticos, y por el stub para planes (fixtures).
+ * Publica las fixtures en el stub (incluyendo `profesor_asignado_id: COACH` para `obtener_dataset_studio` /
+ * `bootstrap_studio`) y abre `/studio/rutinas` autenticado como COACH.
  */
 async function abrirBiblioteca(page: Page) {
-  await page.request.put(`${STUB}/__e2e/fixtures`, { data: { alumnos: ALUMNOS, planes_entrenamiento: [PLANTILLA, ANA_VIEJA] } });
-  await page.request.put(`${STUB}/__e2e/fallos`, { data: { planes_entrenamiento: 500 } });
+  const res = await page.request.put(`${STUB}/__e2e/fixtures`, {
+    data: { alumnos: ALUMNOS, planes_entrenamiento: [PLANTILLA, ANA_VIEJA] },
+  });
+  expect(res.ok()).toBe(true);
   await page.context().addCookies([
     { name: "sb-localhost-auth-token", value: `base64-${b64url(session)}`, url: APP },
   ]);
-  await page.route("**/rest/v1/perfiles?*", (route) => {
-    const url = decodeURIComponent(route.request().url());
-    if (route.request().method() !== "GET" || !(url.includes("profesor_asignado_id") || url.includes("rol.eq.ALUMNO"))) return route.continue();
-    return route.fulfill({ json: ALUMNOS });
-  });
   await page.goto("/studio/rutinas");
   await esperarSeccionRevelada(page);
   await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
-  const reintentar = page.getByTestId("btn-reintentar-carga-rutinas");
-  await expect(reintentar).toBeVisible();
-  await page.request.put(`${STUB}/__e2e/fallos`, { data: {} });
-  await reintentar.click();
   await expect(page.getByTestId("rutinas-load-error")).toHaveCount(0);
 }
 
@@ -97,10 +95,11 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     await expect(page.getByTestId("rutina-item").filter({ hasText: "Fuerza Base" })).toContainText("STANDARD");
 
     const enviado = await interceptar(page, async (route) => {
-      // Tras la RPC, la recarga del navegador ve el estado que deja asignar_rutina_a_alumno.
-      await page.route("**/rest/v1/planes_entrenamiento?*", (r) =>
-        r.fulfill({ json: [ANA_NUEVA, PLANTILLA, ANA_ARCHIVADA] }),
-      );
+      // Tras la RPC, la recarga del navegador (planes_entrenamiento / obtener_dataset_studio) lee el estado actualizado del stub.
+      const res = await page.request.put(`${STUB}/__e2e/fixtures`, {
+        data: { alumnos: ALUMNOS, planes_entrenamiento: [ANA_NUEVA, PLANTILLA, ANA_ARCHIVADA] },
+      });
+      expect(res.ok()).toBe(true);
       await route.fulfill({ json: ANA_NUEVA.id });
     });
 
@@ -199,7 +198,10 @@ test.describe("GOZS-297: biblioteca /studio/rutinas", () => {
     const enviado: unknown[] = [];
     await page.route("**/rest/v1/rpc/guardar_rutina", async (route) => {
       enviado.push(route.request().postDataJSON());
-      await page.route("**/rest/v1/planes_entrenamiento?*", (r) => r.fulfill({ json: [COPIA, PLANTILLA, ANA_VIEJA] }));
+      const res = await page.request.put(`${STUB}/__e2e/fixtures`, {
+        data: { alumnos: ALUMNOS, planes_entrenamiento: [COPIA, PLANTILLA, ANA_VIEJA] },
+      });
+      expect(res.ok()).toBe(true);
       await route.fulfill({ json: COPIA.id });
     });
 
