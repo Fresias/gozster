@@ -27,6 +27,10 @@ function Ranking(props: Props) {
   const alumnos = alumnosStore.length > 0 ? alumnosStore : dataset.alumnos;
   const ejercicios = ejerciciosStore.length > 0 ? ejerciciosStore : dataset.ejercicios;
 
+  React.useEffect(() => {
+    void useCoachStudioStore.getState().asegurarAlumnosDirectorio();
+  }, []);
+
   return (
     <RankingFuncional
       {...props}

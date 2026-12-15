@@ -167,7 +167,7 @@ export interface StudentDetailProps {
   onHeaderMenuOpenChange?: (open: boolean) => void;
   currentUserId?: string | null;
   currentUserRole?: string | null;
-  /** GOZS-1412: permiso financiero del perfil del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  /** GOZS-1412: permiso financiero del perfil del usuario (`sync_studio.bloques.perfil.acceso_financiero`). */
   currentUserAccesoFinanciero?: boolean | null;
   onActualizarEntrenadorApoyo?: (
     alumnoId: string,

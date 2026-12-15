@@ -382,14 +382,26 @@ interface CobrosState {
   setComprobanteActivo: (comprobante: ComprobanteInterno | null) => void;
   limpiarMensajes: () => void;
   syncWithLiveAlumnos: (alumnos: { id: string }[]) => void;
-  hydrateFromLiveDataset: (dataset: {
+  hidratarDesdeSyncStudio: (dataset: {
     alumnos?: Perfil[];
     cobros?: Cobro[];
     contrataciones?: Contratacion[];
     planesMembresia?: PlanMembresia[];
   }) => void;
+  /** Fusiona los cobros lazy de un único alumno (ficha) sin pisar el resto ni marcar carga global. */
+  fusionarCobrosAlumno: (params: {
+    alumnoId: string;
+    cobros: Cobro[];
+    contrataciones: Contratacion[];
+    planesMembresia?: PlanMembresia[];
+    perfiles?: Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>;
+  }) => void;
 
-  cargarCobros: () => Promise<void>;
+  cargarCobros: (opciones?: {
+    pagosIniciales?: Pago[];
+    periodoPagos?: PeriodoPagos;
+    cursorPagos?: CursorPagos | null;
+  }) => Promise<void>;
   /**
    * GOZS-1446: pide con keyset las páginas siguientes de pagos del período y las suma a las ya vistas;
    * completa el último pago de las cuotas pagadas que la primera página no traía.
@@ -513,7 +525,7 @@ export const useCobrosStore = create<CobrosState>()(
         }));
       },
 
-      hydrateFromLiveDataset: (dataset) => {
+      hidratarDesdeSyncStudio: (dataset) => {
         const alumnos = dataset.alumnos ?? [];
         const hasLiveCobros = Array.isArray(dataset.cobros);
         const hasLivePlanes = Array.isArray(dataset.planesMembresia);
@@ -542,46 +554,108 @@ export const useCobrosStore = create<CobrosState>()(
           planes: hasLivePlanes
             ? mapped.planes
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
-          pagosHistorial: [],
-          pagosPeriodoCompleto: null,
+          ...(hasLiveCobros ? { pagosHistorial: [], pagosPeriodoCompleto: null } : {}),
         }));
       },
 
-      cargarCobros: async () => {
-        let user: { id: string } | null = null;
+      fusionarCobrosAlumno: ({ alumnoId, cobros, contrataciones, planesMembresia, perfiles = [] }) => {
+        if (!alumnoId) return;
+        const planesActuales = planesMembresia ?? get().planes;
+        const mapped = mapearCobrosDataset(
+          {
+            cobros,
+            contrataciones,
+            planesMembresia: planesActuales,
+            pagos: [],
+            alumnoActividades: [],
+          },
+          perfiles,
+        );
+        set((state) => ({
+          isLiveMode: true,
+          cobros: [
+            ...state.cobros.filter((c) => !isDemoCobro(c) && c.alumnoId !== alumnoId),
+            ...mapped.cobros,
+          ],
+        }));
+      },
+
+      cargarCobros: async (opciones) => {
+        let userId: string | null = null;
         try {
-          const authRes = await supabase.auth.getUser();
-          user = authRes.data?.user ?? null;
+          const identidad = await obtenerIdentidadAlumno(supabase);
+          userId = identidad.userId;
         } catch {
-          user = null;
+          userId = null;
+        }
+        if (!userId && typeof supabase.auth?.getUser === "function") {
+          try {
+            const authRes = await supabase.auth.getUser();
+            userId = authRes.data?.user?.id ?? null;
+          } catch {
+            userId = null;
+          }
         }
 
-        if (!user) {
+        if (!userId) {
           set({ cargando: false });
           return;
         }
 
+        const usaPagosIniciales = Array.isArray(opciones?.pagosIniciales);
         set({ cargando: true, error: null, isLiveMode: true });
         try {
-          const [dataset, perfilesRes] = await Promise.all([
-            fetchCobrosDatasetFromSupabase(supabase),
+          const [datasetBase, perfilesRes] = await Promise.all([
+            fetchCobrosDatasetFromSupabase(supabase, { omitirPagos: usaPagosIniciales }),
             supabase.from("perfiles").select("id, nombre_completo, email, telefono"),
           ]);
           if (perfilesRes.error) {
             throw new Error(`No se pudieron cargar los perfiles de alumnos: ${perfilesRes.error.message}`);
           }
+          const dataset: CobrosSupabaseDataset = usaPagosIniciales
+            ? { ...datasetBase, pagos: opciones!.pagosIniciales! }
+            : datasetBase;
           const perfiles = (perfilesRes.data as Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>) ?? [];
           const mapped = mapearCobrosDataset(dataset, perfiles);
+          const clave = opciones?.periodoPagos ? clavePeriodoPagos(opciones.periodoPagos) : null;
+          const tieneMasPagos = Boolean(usaPagosIniciales && opciones?.cursorPagos && opciones?.periodoPagos);
+
+          // Sincronizar contrataciones y actividades en el store de Studio (sin dependencia circular)
+          // para acciones dependientes en CobrosPanel (ej. validar eliminación de plan).
+          const studioStore = (globalThis as { __coachStudioStore?: { setState: (p: Record<string, unknown>) => void } })
+            .__coachStudioStore;
+          if (studioStore) {
+            studioStore.setState({
+              contrataciones: dataset.contrataciones,
+              alumnoActividades: dataset.alumnoActividades,
+            });
+          }
+
           set({
             cobros: mapped.cobros,
             planes: mapped.planes,
             pagosHistorial: mapped.pagosHistorial,
+            pagosPeriodoCompleto: tieneMasPagos ? null : clave,
             pagosIncompletos: false,
             cargando: false,
             isLiveMode: true,
             cuotasFrescas: true,
             error: null,
           });
+
+          if (tieneMasPagos) {
+            void get().cargarPaginasPagos({
+              periodo: opciones!.periodoPagos!,
+              cursor: opciones!.cursorPagos!,
+              dataset: {
+                cobros: dataset.cobros,
+                contrataciones: dataset.contrataciones,
+                planesMembresia: dataset.planesMembresia,
+                alumnoActividades: dataset.alumnoActividades,
+              },
+              perfiles,
+            });
+          }
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "No se pudieron cargar los cobros desde Supabase.";
           set({ cargando: false, error: msg, isLiveMode: true });

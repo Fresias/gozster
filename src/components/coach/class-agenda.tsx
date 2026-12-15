@@ -506,6 +506,20 @@ export function ClassAgenda({
   const cancelDialogRef = React.useRef<HTMLDialogElement>(null);
   const studioAlumnos = useCoachStudioStore((s) => s.alumnos);
   const studioLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
+  const hayMasAlumnosDirectorio = useCoachStudioStore((s) => s.hayMasAlumnosDirectorio);
+
+  // ADR-007 T05b: si Agenda monta en modo real sin alumnos precargados (o directorio paginado),
+  // carga el directorio bajo demanda vía `vista_alumnos` sin arrays vacíos silenciosos.
+  React.useEffect(() => {
+    const esLive = Boolean(isLiveModeProp) || studioLiveDatabase;
+    if (!esLive) return;
+    if (
+      (!alumnosDisponibles || alumnosDisponibles.length === 0) &&
+      (studioAlumnos.length === 0 || hayMasAlumnosDirectorio)
+    ) {
+      void useCoachStudioStore.getState().asegurarAlumnosDirectorio();
+    }
+  }, [isLiveModeProp, studioLiveDatabase, alumnosDisponibles, studioAlumnos.length, hayMasAlumnosDirectorio]);
 
   // Modal Crear Clase (única o recurrente estilo Google Calendar)
   const createDialogRef = React.useRef<HTMLDialogElement>(null);

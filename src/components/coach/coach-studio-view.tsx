@@ -269,7 +269,7 @@ export function CoachStudioView({
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
     isLoading,
-    loadLiveSupabaseData,
+    sincronizarStudio,
     getPlanesAlumnoCronologico,
     getRutinaActivaAlumno,
     getContratacionAlumno,
@@ -289,9 +289,9 @@ export function CoachStudioView({
       hidratarStudioUnaVez(initialDataset);
       setHydratedDataset(initialDataset);
     } else {
-      loadLiveSupabaseData();
+      void sincronizarStudio();
     }
-  }, [hasInitialData, initialDataset, loadLiveSupabaseData]);
+  }, [hasInitialData, initialDataset, sincronizarStudio]);
 
   // GOZS-1449: la ficha va diferida; en Inicio se adelanta con el navegador ocioso para que el primer
   // clic en una fila no espere el chunk.
@@ -437,9 +437,18 @@ export function CoachStudioView({
     [estadosAlumnoLive],
   );
 
-  // GOZS-1445: el predicado vive en src/lib (lo repite `private.datos_directorio` en la base).
+  // GOZS-1445 / ADR-007 T05b: si el alumno viene de `vista_alumnos` / `sync_studio` con `cuota`
+  // proyectada en servidor y aún no se cargaron cobros/v_estado_alumno en cliente, se usa ese valor.
   const resolverEstadoCuota = React.useCallback(
-    (alumno: Perfil) => resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId),
+    (alumno: Perfil) => {
+      const cuotaVista = (alumno as Perfil & { cuota?: "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null }).cuota;
+      const tieneComercialLocal =
+        Boolean(cobroEstadoPorAlumnoId?.has(alumno.id)) || Boolean(estadoAlumnoPorId?.has(alumno.id));
+      if (!tieneComercialLocal && cuotaVista) {
+        return cuotaVista;
+      }
+      return resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId);
+    },
     [cobroEstadoPorAlumnoId, estadoAlumnoPorId],
   );
 
@@ -864,7 +873,10 @@ export function CoachStudioView({
     : filtradosSinPestana.length === 0;
 
   const selectedAlumno = idAlumnoUrl
-    ? alumnos.find((a) => a.id === idAlumnoUrl) ?? store.alumnos.find((a) => a.id === idAlumnoUrl) ?? null
+    ? alumnos.find((a) => a.id === idAlumnoUrl) ??
+      store.alumnos.find((a) => a.id === idAlumnoUrl) ??
+      (listaDirectorio?.filas.find((a) => a.id === idAlumnoUrl) as Perfil | undefined) ??
+      null
     : null;
   const dolorActivoAlumno = React.useMemo(
     () =>
@@ -902,6 +914,7 @@ export function CoachStudioView({
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
+  const cargarFichaAlumnoLazy = store.cargarFichaAlumnoLazy;
   const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
   React.useEffect(() => {
     if (necesitaArbolRutinas) {
@@ -909,8 +922,11 @@ export function CoachStudioView({
     }
   }, [necesitaArbolRutinas]);
   React.useEffect(() => {
-    if (idAlumnoFichaLive) void loadHistorialCargasAlumno(idAlumnoFichaLive);
-  }, [idAlumnoFichaLive, loadHistorialCargasAlumno]);
+    if (idAlumnoFichaLive) {
+      void loadHistorialCargasAlumno(idAlumnoFichaLive);
+      void cargarFichaAlumnoLazy(idAlumnoFichaLive);
+    }
+  }, [idAlumnoFichaLive, loadHistorialCargasAlumno, cargarFichaAlumnoLazy]);
   // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
   // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
   // Se lee de lo que este render ya tiene (dataset del servidor o estado suscripto), no con `get()`:
@@ -1035,13 +1051,21 @@ export function CoachStudioView({
               ? store.contrataciones
               : (initialDataset?.contrataciones ?? []))
           : store.contrataciones;
-        const actividades = obtenerActividadesAlumno({
+        const actividadesLocales = obtenerActividadesAlumno({
           alumnoId: alumno.id,
           alumnoActividades: alumnoActividadesEfectivas,
           contrataciones: contratacionesEfectivas,
           planes,
           alumno,
-        }).map((act) => ETIQUETAS_ACTIVIDAD[act]);
+        });
+        const actividadesVista = (alumno as Perfil & { actividades?: string[] }).actividades;
+        const actividades = (
+          actividadesLocales.length > 0
+            ? actividadesLocales
+            : Array.isArray(actividadesVista)
+              ? actividadesVista.filter((a): a is keyof typeof ETIQUETAS_ACTIVIDAD => a in ETIQUETAS_ACTIVIDAD)
+              : []
+        ).map((act) => ETIQUETAS_ACTIVIDAD[act]);
         const labels = derivarLabelsActividadAlumno({
           alumnoId: alumno.id,
           alumnoActividades: alumnoActividadesEfectivas,
@@ -1618,7 +1642,7 @@ export function CoachStudioView({
           <StudioButton
             size="sm"
             variant="outline"
-            onClick={() => void loadLiveSupabaseData()}
+            onClick={() => void sincronizarStudio({ forzar: true })}
             data-testid="btn-reintentar-carga-studio"
           >
             Reintentar
@@ -2204,7 +2228,7 @@ export function CoachStudioView({
           puedeAltaAuxiliar={activeRole === "ADMIN"}
           onInvited={(alumnoId) => {
             if (alumnoId) altaPendienteRef.current = alumnoId;
-            return loadLiveSupabaseData();
+            return sincronizarStudio({ forzar: true });
           }}
         />
       )}
