@@ -63,16 +63,17 @@ function crearFichaDiferida() {
       cargarFichaAlumno().then(
         (m) => m.StudentDetail,
         (error: unknown) => {
-          fichaDiferida = crearFichaDiferida();
+          FichaDiferida = crearFichaDiferida();
           throw error;
         },
       ),
     { loading: () => <FichaAlumnoEsqueleto /> },
   );
 }
-let fichaDiferida = crearFichaDiferida();
+// PascalCase obligatorio con React Compiler (`reactCompiler: true`, GOZS-1540): si el identificador
+// empieza en minúscula, el compilador inlina el alias local y JSX emite el tag HTML `<fichaDiferida />`.
+let FichaDiferida = crearFichaDiferida();
 
 export function StudentDetailDiferida(props: StudentDetailProps) {
-  const Ficha = fichaDiferida;
-  return <Ficha {...props} />;
+  return <FichaDiferida {...props} />;
 }
