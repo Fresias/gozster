@@ -125,6 +125,8 @@ type RefinedTables = Omit<
       apoyo_acceso_financiero?: boolean;
       /** GOZS-1412: permiso financiero del perfil del entrenador (solo lo cambia un ADMIN). */
       acceso_financiero?: boolean;
+      /** GOZS-1530: entrenador/admin que también entrena (lo cambia un ADMIN o el propio usuario). */
+      tambien_entrena?: boolean;
     }
   >;
   ejercicios: RefineTable<

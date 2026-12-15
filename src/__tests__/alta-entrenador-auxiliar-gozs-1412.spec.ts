@@ -65,6 +65,7 @@ describe("GOZS-1412: alta de entrenador auxiliar (handler)", () => {
         rol: "ENTRENADOR",
         profesor_asignado_id: ADMIN,
         acceso_financiero: false,
+        tambien_entrena: true,
         debe_cambiar_password: true,
       }),
     );
@@ -86,6 +87,7 @@ describe("GOZS-1412: alta de entrenador auxiliar (handler)", () => {
       const perfil = vi.mocked(d.upsertPerfil).mock.calls[0]![0] as PerfilAlumno;
       expect(perfil.rol).toBe("ALUMNO");
       expect(perfil).not.toHaveProperty("acceso_financiero");
+      expect(perfil).not.toHaveProperty("tambien_entrena");
     }
     const d = deps();
     const res = await crearHandler(d, "*")(post({ email: "al@gozs.com", rol: "ADMIN" }, "tok-admin"));
@@ -124,10 +126,11 @@ describe("GOZS-1412: perfil del auxiliar creado por la Edge Function (PGlite)", 
     await como(
       "service_role",
       null,
-      `INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, acceso_financiero, debe_cambiar_password)
-       VALUES ($1, 'aux@t1412b', 'Aux', 'ENTRENADOR', 'ACTIVA', $2, false, true)
+      `INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, acceso_financiero, tambien_entrena, debe_cambiar_password)
+       VALUES ($1, 'aux@t1412b', 'Aux', 'ENTRENADOR', 'ACTIVA', $2, false, true, true)
        ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, profesor_asignado_id = EXCLUDED.profesor_asignado_id,
-         acceso_financiero = EXCLUDED.acceso_financiero, debe_cambiar_password = EXCLUDED.debe_cambiar_password`,
+         acceso_financiero = EXCLUDED.acceso_financiero, tambien_entrena = EXCLUDED.tambien_entrena,
+         debe_cambiar_password = EXCLUDED.debe_cambiar_password`,
       [NUEVO_ID, ADMIN],
     );
     const p = await db.query<Record<string, unknown>>(

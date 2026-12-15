@@ -12,7 +12,7 @@ import {
   GlassDropdownMenuTrigger,
 } from "@/components/liquid-glass/glass-dropdown-menu";
 import { GlassSwap } from "@/components/liquid-glass/glass-layer";
-import { ChevronsLeft, ChevronsRight, LogOut, Moon, Sun } from "@/components/ui/icons";
+import { ChevronsLeft, ChevronsRight, Dumbbell, LogOut, Moon, Sun } from "@/components/ui/icons";
 import { useTheme } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 import { AMBITO_VIDRIO } from "../interruptor";
@@ -163,6 +163,12 @@ export function RielVidrio({
               <span>{cuenta.estado}</span>
             </div>
             <GlassDropdownMenuSeparator />
+            {cuenta.onTambienEntrena ? (
+              <GlassDropdownMenuItem onSelect={() => cuenta.onTambienEntrena?.()} data-testid="menu-tambien-entrena">
+                <Dumbbell />
+                También entreno…
+              </GlassDropdownMenuItem>
+            ) : null}
             <GlassDropdownMenuItem destructive aria-label="Cerrar sesión" onSelect={() => cuenta.onCerrarSesion()}>
               <LogOut />
               Cerrar Sesión

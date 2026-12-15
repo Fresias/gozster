@@ -10,6 +10,8 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
+import { refrescarStoresTambienEntrena, TambienEntrenaDialog } from "@/components/coach/tambien-entrena-dialog";
+import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import {
   cancelarIntencionPendiente,
   pedirEnLaIntencion,
@@ -263,6 +265,9 @@ export function StudioShell({
   }, [isChatOpen, isOnline]);
 
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
+  // GOZS-1530: con «También entrena», el acceso a la Athlete App es «Mi entrenamiento».
+  const { sesionStaff, tambienEntrena, setTambienEntrena } = useTambienEntrenaPropio();
+  const [tambienEntrenaOpen, setTambienEntrenaOpen] = React.useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState(false);
   // Vidrio (fase 2): el riel de íconos reemplaza a la barra lateral; «fijo» deja los nombres a la vista.
   const vidrio = useVidrio();
@@ -378,6 +383,9 @@ export function StudioShell({
       active = false;
     };
   }, []);
+
+  const etiquetaAthlete = tambienEntrena ? "Mi entrenamiento" : "Vista del alumno";
+  const iconoAthlete = tambienEntrena ? Dumbbell : Smartphone;
 
   // Alumnos para buscador rápido
   // Badge de Cobros: cuotas vencidas del mismo store que usa la vista Cobros (sin números fijos).
@@ -719,6 +727,12 @@ export function StudioShell({
         <ThemeToggle />
       </div>
       <DropdownMenuSeparator />
+      {sesionStaff && (
+        <DropdownMenuItem onClick={() => setTambienEntrenaOpen(true)} data-testid="menu-tambien-entrena">
+          <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
+          <span>También entreno…</span>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem
         variant="destructive"
         onClick={() => void cerrarSesion()}
@@ -752,8 +766,8 @@ export function StudioShell({
         pie={[
           {
             id: "alumno",
-            etiqueta: "Vista del alumno",
-            icono: <Smartphone aria-hidden="true" />,
+            etiqueta: etiquetaAthlete,
+            icono: tambienEntrena ? <Dumbbell aria-hidden="true" /> : <Smartphone aria-hidden="true" />,
             activo: Boolean(isAthleteActive),
             onSelect: irDesdeRiel("/athlete"),
           },
@@ -764,6 +778,7 @@ export function StudioShell({
           detalle: userEmail || "coach@gozster.ar",
           estado: isOnline ? "Sincronizado" : "Sin conexión · reintentando",
           onCerrarSesion: () => void cerrarSesion(),
+          onTambienEntrena: sesionStaff ? () => setTambienEntrenaOpen(true) : undefined,
         }}
         fijo={rielFijo}
         onFijoChange={fijarRiel}
@@ -1091,17 +1106,18 @@ export function StudioShell({
             <TooltipTrigger asChild>
               <Link
                 href="/athlete"
-                aria-label="Vista del alumno"
+                aria-label={etiquetaAthlete}
                 aria-current={isAthleteActive ? "page" : undefined}
                 className={navClase}
+                data-testid={tambienEntrena ? "studio-mi-entrenamiento" : undefined}
               >
-                <StudioNavLinkIcon icon={Smartphone} className="s-ic s-ic-20" />
-                {!isSidebarCollapsed && <span className="hidden lg:inline">Vista del alumno</span>}
+                <StudioNavLinkIcon icon={iconoAthlete} className="s-ic s-ic-20" />
+                {!isSidebarCollapsed && <span className="hidden lg:inline">{etiquetaAthlete}</span>}
               </Link>
             </TooltipTrigger>
             {conTooltip && (
               <TooltipContent side="right" align="center">
-                Vista del alumno
+                {etiquetaAthlete}
               </TooltipContent>
             )}
           </Tooltip>
@@ -1477,6 +1493,8 @@ export function StudioShell({
           onOpenChange={setIsMobileMenuOpen}
           pathname={pathname}
           onAltaAlumno={handleOpenAltaAlumno}
+          tambienEntrena={tambienEntrena}
+          onTambienEntrena={sesionStaff ? () => setTambienEntrenaOpen(true) : undefined}
         />
       ) : isMobileMenuOpen ? (
         <span role="status" aria-busy="true" className="sr-only" data-testid="studio-mas-cargando">
@@ -1500,6 +1518,17 @@ export function StudioShell({
 
       {/* Avisos de vidrio (abajo a la derecha). Con el vidrio apagado no se monta nada: cada pantalla dibuja el suyo. */}
       {vidrio ? <StudioToaster titulo="Avisos" data-testid="studio-avisos" /> : null}
+
+      {sesionStaff && tambienEntrenaOpen ? (
+        <TambienEntrenaDialog
+          open={tambienEntrenaOpen}
+          onOpenChange={setTambienEntrenaOpen}
+          currentUserId={sesionStaff.id}
+          esAdmin={sesionStaff.esAdmin}
+          onGuardadoPropio={setTambienEntrena}
+          onGuardado={refrescarStoresTambienEntrena}
+        />
+      ) : null}
 
       {/* K0 i · Contenedor de capas con el ámbito, al final del armazón */}
       <div id="s-capas" className="theme-studio s-capas" data-v3="" data-motion="base" />

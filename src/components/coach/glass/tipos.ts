@@ -247,6 +247,8 @@ export interface StudioRailCuenta {
   /** Estado de conexión, ya redactado («Sincronizado»). */
   estado: string;
   onCerrarSesion: () => void;
+  /** GOZS-1530: abre «También entreno» (ficha de entrenador). */
+  onTambienEntrena?: () => void;
 }
 
 export interface StudioRailProps {

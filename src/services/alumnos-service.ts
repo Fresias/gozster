@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
+import { esAlumno } from "@/lib/es-alumno";
 import { supabase } from "@/lib/supabase/client";
 import type {
   AlumnoActividad,
@@ -65,7 +66,7 @@ export interface LiveSupabaseDataset {
 export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"];
 
 const PERFILES_DATASET_COLUMNS =
-  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido";
+  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido, tambien_entrena";
 
 const PLANES_DATASET_COLUMNS =
   "id, profesor_id, alumno_id, nombre, estado, comentarios, created_at, updated_at, fecha_inicio, fecha_fin, tipo, etiqueta, plan_origen_id, tags";
@@ -289,21 +290,26 @@ async function queryAlumnosPerfiles(
       .order("nombre_completo", { ascending: true });
   }
   if (currentUserRol === "ENTRENADOR" && currentUserId) {
+    let res: { data: unknown; error: { message?: string } | null };
     if (typeof (perfilesQuery as any).or === "function") {
-      return (perfilesQuery as any)
+      res = await (perfilesQuery as any)
         .or(`profesor_asignado_id.eq.${currentUserId},profesor_apoyo_id.eq.${currentUserId}`)
         .order("nombre_completo", { ascending: true });
-    }
-    if (typeof (perfilesQuery as any).eq === "function") {
-      return (perfilesQuery as any)
+    } else if (typeof (perfilesQuery as any).eq === "function") {
+      res = await (perfilesQuery as any)
         .eq("profesor_asignado_id", currentUserId)
         .order("nombre_completo", { ascending: true });
+    } else {
+      res = await (perfilesQuery as any).order("nombre_completo", { ascending: true });
     }
-    return (perfilesQuery as any).order("nombre_completo", { ascending: true });
+    if (!res.error && Array.isArray(res.data)) {
+      return { ...res, data: (res.data as Perfil[]).filter(esAlumno) };
+    }
+    return res;
   }
   if (typeof (perfilesQuery as any).or === "function") {
     return (perfilesQuery as any)
-      .or("rol.eq.ALUMNO,profesor_asignado_id.not.is.null")
+      .or("rol.eq.ALUMNO,tambien_entrena.eq.true")
       .order("nombre_completo", { ascending: true });
   }
   return (perfilesQuery as any)

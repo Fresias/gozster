@@ -7,6 +7,7 @@ import type {
 } from "@/types/database.types";
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
 import type { PagoMensualInput } from "@/lib/kpi-anual";
+import { esAlumno } from "@/lib/es-alumno";
 
 export interface PeriodoKpisNegocio {
   p_desde: string; // "YYYY-MM-DD"
@@ -495,7 +496,7 @@ export function derivarKpisNegocio(
   const fechaDesde = rango ? rango.desde : inicioMes;
   const fechaHasta = rango ? rango.hasta : hoyIso;
   const esActivo = (a: Perfil) => a.estado_membresia === "ACTIVA";
-  const activos = new Set(g.alumnos.filter((a) => a.rol === "ALUMNO" && esActivo(a)).map((a) => a.id));
+  const activos = new Set(g.alumnos.filter((a) => esAlumno(a) && esActivo(a)).map((a) => a.id));
   const precioPlan = (id: string | null) => planesMembresia.find((p) => p.id === id);
 
   const pagoEnRango = (p: { confirmado_at: string | null }) => {
@@ -549,7 +550,7 @@ export function derivarKpisNegocio(
   const altas = [...primeraPorAlumno.values()].filter((f) => f >= fechaDesde && f <= fechaHasta).length;
   const bajas = g.alumnos.filter(
     (a) =>
-      a.rol === "ALUMNO" &&
+      esAlumno(a) &&
       (a.estado_membresia === "INACTIVA" || a.estado_membresia === "BAJA") &&
       a.fecha_baja !== null &&
       a.fecha_baja >= fechaDesde &&
@@ -619,7 +620,7 @@ export function derivarKpisNegocio(
     alumnosMorosos,
 
     sin_entrenar_7d_ids: g.alumnos
-      .filter((a) => (a.rol === "ALUMNO" || !a.rol) && esSinEntrenar7d(a, ahora.getTime()))
+      .filter((a) => (esAlumno(a) || !a.rol) && esSinEntrenar7d(a, ahora.getTime()))
       .map((a) => a.id),
     altas_mes: altas,
     bajas_mes: bajas,
