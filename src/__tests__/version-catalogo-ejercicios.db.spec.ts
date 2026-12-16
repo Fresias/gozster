@@ -7,7 +7,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 // ADR-007 T10c (GOZS-1565, OPT-10): versión del catálogo de ejercicios desde una fila única
 // mantenida por triggers, sin recorrer `public.ejercicios` en `sync_studio`. Datos inventados.
 
-const MIG = "20261229050000_version_catalogo_sin_conteo.sql";
+const MIG = "20261229060000_version_catalogo_sin_conteo.sql";
 const SQL_MIG = fs.readFileSync(path.join(MIGRATIONS_DIR, MIG), "utf-8");
 
 const ADMIN = "00000000-0000-4000-8000-0000001565ad";
