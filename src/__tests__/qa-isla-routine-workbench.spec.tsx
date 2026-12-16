@@ -344,7 +344,7 @@ describe("GOZS-383: Coach Studio - Ficha de Alumno: Isla de Rutina Actual (Tabs,
       expect(html).toContain("3 × 8-12");
       expect(html).toContain("90 s");
       expect(html).toContain('data-testid="workbench-superserie-connector"');
-      expect(html).toContain("Superserie G1");
+      expect(html).toContain("Superserie A1");
     });
   });
 

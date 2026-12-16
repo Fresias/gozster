@@ -183,9 +183,9 @@ export async function activarUsuarioStorage(userId: string) {
  * 3. Purga localStorage y sessionStorage de datos de usuario (purgeStoredUserData)
  * 4. Resetea los stores en memoria de Zustand
  * 5. Elimina entradas sensibles de caches del Service Worker
- * 6. Redirige de inmediato a /login
+ * 6. Redirige de inmediato a /login (`?sesionExpirada=1` si la sesión venció, GOZS-1576)
  */
-export async function cerrarSesion() {
+export async function cerrarSesion(opts?: { sesionExpirada?: boolean }) {
   // ADR-007 T07: el SDK se pide diferido; si su chunk no baja (sin señal), el cierre local sigue igual.
   const client = await obtenerClienteNavegador().catch(() => null);
   let userId = getStorageUser();
@@ -229,7 +229,7 @@ export async function cerrarSesion() {
 
   // 6. Redirige de inmediato a /login
   if (typeof window !== "undefined" && window.location) {
-    window.location.replace("/login");
+    window.location.replace(opts?.sesionExpirada === true ? "/login?sesionExpirada=1" : "/login");
   }
 }
 
