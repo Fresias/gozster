@@ -152,14 +152,27 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       expect(content).toMatch(/run:\s*npm\s+run\s+build/);
     });
 
-    it("GIVEN ci.yml (GOZS-1436) THEN el job build corre next experimental-analyze sin romper el build y sube .next/diagnostics/analyze como artefacto", () => {
+    it("GIVEN ci.yml (GOZS-1546 / ADR-007 T03) THEN el job build corre npm run build -- --analyze, exige check-bundle-budget.mjs --require-analyze sin continue-on-error (con guardia de existencia) y sube .next/diagnostics/analyze como artefacto", () => {
       const content = readFileSync(ciWorkflowPath, "utf8");
       const buildBlock = content.slice(content.indexOf("\n  build:"), content.indexOf("\n  test-db:"));
-      const analyzeAt = buildBlock.indexOf("npx next experimental-analyze --output");
-      expect(analyzeAt).toBeGreaterThan(buildBlock.indexOf("run: npm run build"));
-      const analyzeStep = buildBlock.slice(buildBlock.lastIndexOf("- name:", analyzeAt), analyzeAt);
-      expect(analyzeStep).toContain("continue-on-error: true");
-      const uploadStep = buildBlock.slice(buildBlock.indexOf("actions/upload-artifact@v7", analyzeAt));
+      expect(buildBlock).not.toContain("experimental-analyze");
+
+      const buildAnalyzeAt = buildBlock.indexOf("run: npm run build -- --analyze");
+      expect(buildAnalyzeAt).toBeGreaterThan(-1);
+      const buildStep = buildBlock.slice(buildBlock.lastIndexOf("- name:", buildAnalyzeAt), buildAnalyzeAt);
+      expect(buildStep).not.toContain("continue-on-error");
+
+      const budgetCmd = "node scripts/check-bundle-budget.mjs .next --require-analyze";
+      const budgetAt = buildBlock.indexOf(budgetCmd);
+      expect(budgetAt).toBeGreaterThan(buildAnalyzeAt);
+      const budgetStep = buildBlock.slice(buildBlock.lastIndexOf("- name:", budgetAt), budgetAt + budgetCmd.length);
+      expect(budgetStep).not.toMatch(/^\s*continue-on-error\s*:/m);
+      expect(budgetStep).toContain("[ ! -f scripts/check-bundle-budget.mjs ]");
+      expect(budgetStep.indexOf("[ ! -f scripts/check-bundle-budget.mjs ]")).toBeLessThan(budgetStep.indexOf(budgetCmd));
+
+      const uploadAt = buildBlock.indexOf("actions/upload-artifact@v7", budgetAt);
+      expect(uploadAt).toBeGreaterThan(budgetAt);
+      const uploadStep = buildBlock.slice(uploadAt);
       expect(uploadStep).toMatch(/name:\s*bundle-analyze/);
       expect(uploadStep).toMatch(/path:\s*\.next\/diagnostics\/analyze/);
       expect(uploadStep).toContain("include-hidden-files: true");
@@ -171,7 +184,7 @@ describe("Harness² CI Workflows & Audit Debt Mode", () => {
       const buildBlock = content.slice(content.indexOf("\n  build:"), content.indexOf("\n  test-db:"));
       const specAt = buildBlock.indexOf("src/__tests__/studio-shell-estatico-sin-datos.spec.ts");
       expect(specAt).toBeGreaterThan(buildBlock.indexOf("run: npm run build"));
-      expect(specAt).toBeLessThan(buildBlock.indexOf("npx next experimental-analyze"));
+      expect(specAt).toBeLessThan(buildBlock.indexOf("scripts/check-bundle-budget.mjs"));
       const stepStart = buildBlock.lastIndexOf("- name:", specAt);
       const step = buildBlock.slice(stepStart, buildBlock.indexOf("- name:", specAt));
       expect(step).not.toContain("continue-on-error");

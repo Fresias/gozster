@@ -67,10 +67,11 @@ jobs:
 
       - name: Build Next.js application
         # GOZS-687: sin fallback a dev, el build exige estas variables (definidas en GitHub Actions).
+        # GOZS-1546 (ADR-007 T03): --analyze en Next.js 16.5 genera .next/diagnostics/analyze en la misma compilación y preserva postbuild.
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-        run: npm run build
+        run: npm run build -- --analyze
 
       - name: Studio shell sin datos (GOZS-1444 R-01)
         # GOZS-1462: el spec inspecciona el .next de este build; el job de tests unitarios no compila
@@ -88,13 +89,15 @@ jobs:
           test -f .next/prerender-manifest.json || { echo "::error::falta .next/prerender-manifest.json"; exit 1; }
           npx vitest run --project unit "$SPEC"
 
-      - name: Bundle analysis (next experimental-analyze)
-        # GOZS-1436 (T-03): informativo, sin umbral; no rompe el build.
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-        continue-on-error: true
-        run: npx next experimental-analyze --output
+      - name: Presupuesto de JS inicial (ADR-007 T03)
+        # GOZS-1546 (ADR-007 T03): paso bloqueante y obligatorio. Sin el script en la rama
+        # (main antes de la promoción de develop) se omite con notice.
+        run: |
+          if [ ! -f scripts/check-bundle-budget.mjs ]; then
+            echo "::notice::scripts/check-bundle-budget.mjs no existe en esta rama; se omite"
+            exit 0
+          fi
+          node scripts/check-bundle-budget.mjs .next --require-analyze
 
       - name: Upload bundle analysis artifact
         if: always()

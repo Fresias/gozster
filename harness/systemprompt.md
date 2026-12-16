@@ -1,6 +1,6 @@
 # GOZSter — Agentes
 
-**Coach Studio** (web) y **Athlete App** (PWA offline-first) sobre Next.js 15, Zustand y Supabase.
+**Coach Studio** (web) y **Athlete App** (PWA offline-first) sobre Next.js 16.5, Zustand y Supabase.
 
 ## Comandos y gate
 - `npm ci`, `npm run dev`.
