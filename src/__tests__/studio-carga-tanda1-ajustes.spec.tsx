@@ -664,10 +664,11 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
       vista.container,
       (el) => el.tagName === "BUTTON" && el.getAttribute?.("aria-label") === "Inicio",
     )[0];
-    const btnCobros = vista.getByTestId("sidebar-cobros-link") as any;
+    // GOZS-1554: Cobros ya tiene intención propia; Ranking sigue sin ella.
+    const btnSinIntencion = vista.getByTestId("sidebar-ranking-link") as any;
     expect(btnAgenda).toBeTruthy();
     expect(btnInicio).toBeTruthy();
-    expect(btnCobros).toBeTruthy();
+    expect(btnSinIntencion).toBeTruthy();
 
     const iconoAgenda = buscarTodos(btnAgenda, (el) => el.className?.includes("s-rielv__icono"))[0] ?? btnAgenda;
 
@@ -692,10 +693,10 @@ describe("GOZS-1402 · Ajuste 4: anti sobre-disparo en hover de Agenda en Studio
     expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
     expect(estado.red.tablas).toEqual([]);
 
-    // 2) Hover fugaz (< 80 ms) al pasar a otro ítem sin intención propia (Cobros) -> cancela y 0 llamadas.
+    // 2) Hover fugaz (< 80 ms) al pasar a otro ítem sin intención propia (Ranking) -> cancela y 0 llamadas.
     entrarEnAgenda();
     vi.advanceTimersByTime(40);
-    despacharConBurbujeo(btnCobros, "onPointerOver", "pointerover");
+    despacharConBurbujeo(btnSinIntencion, "onPointerOver", "pointerover");
     vi.advanceTimersByTime(300);
     expect(estado.red.routerPrefetch).not.toHaveBeenCalled();
     expect(estado.red.tablas).toEqual([]);
