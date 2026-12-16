@@ -1,5 +1,6 @@
 import type { Perfil } from "@/types/database.types";
 import { estaDeBaja } from "@/lib/baja-alumno";
+import { superaDiasSinEntrenar } from "@/lib/sin-entrenar";
 import type { FiltroDirectorio } from "@/services/vista-alumnos-service";
 
 /**
@@ -11,15 +12,17 @@ import type { FiltroDirectorio } from "@/services/vista-alumnos-service";
 export const DIAS_INACTIVO = 7;
 const DIA_MS = 86_400_000;
 
-/** Lo repite `vista_alumnos` (pestaña `inactivos`): no dado de baja y membresía no activa o sin entrenar 7+ días. */
+/**
+ * Lo repite `vista_alumnos` (pestaña `inactivos`): no dado de baja y membresía no activa o sin entrenar
+ * 7+ días contados desde max(última sesión, alta) (GOZS-1570).
+ */
 export function esAlumnoInactivo(
-  alumno: Pick<Perfil, "estado_cuenta" | "estado_membresia" | "ultimo_entreno_at">,
+  alumno: Pick<Perfil, "estado_cuenta" | "estado_membresia" | "ultimo_entreno_at"> & { created_at?: string | null },
   ahora: number = Date.now(),
 ): boolean {
   if (estaDeBaja(alumno)) return false;
   if (alumno.estado_membresia !== "ACTIVA") return true;
-  if (!alumno.ultimo_entreno_at) return true;
-  return Date.parse(alumno.ultimo_entreno_at) < ahora - DIAS_INACTIVO * DIA_MS;
+  return superaDiasSinEntrenar(alumno, ahora);
 }
 
 /** Días enteros desde el último entrenamiento; null si nunca entrenó. */
