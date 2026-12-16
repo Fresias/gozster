@@ -2,8 +2,6 @@
 
 Versión: `2026-12-v1` (Ley N° 25.326 · Disposición AAIP 10/2008)
 
-**Responsable:** {{RESPONSABLE_NOMBRE}} (CUIT {{CUIT}}), con domicilio en {{DOMICILIO}}. Contacto: {{EMAIL_PRIVACIDAD}}.
-
 **Qué datos tratamos:** (a) datos de cuenta: nombre, email y teléfono; (b) datos de entrenamiento: rutinas, series, cargas, repeticiones, RPE, asistencia y duración de sesiones; (c) **datos de salud (sensibles)**: molestias o dolores informados, peso corporal, sexo y respuestas del cuestionario inicial; (d) datos de membresía y cobros.
 
 **Para qué:** prescribir y ajustar tu entrenamiento, que tu entrenador vea tu progreso y tus molestias para adaptar la carga, calcular métricas (1RM estimado, volumen) y gestionar tu membresía. **No** vendemos tus datos ni los usamos para publicidad de terceros.
@@ -12,9 +10,9 @@ Versión: `2026-12-v1` (Ley N° 25.326 · Disposición AAIP 10/2008)
 
 **Carácter de los datos:** los datos de cuenta y de entrenamiento son necesarios para prestar el servicio. Los datos de salud son **voluntarios**: nadie está obligado a proporcionarlos. Si no los aceptás, tu entrenador no podrá ver molestias ni ajustar la carga en base a ellas.
 
-**Conservación:** mientras tu cuenta esté activa y hasta {{PLAZO}} después de la baja, salvo obligación legal.
+**Conservación:** mientras tu cuenta esté activa y, después de la baja, durante el plazo que exija la normativa aplicable.
 
-**Tus derechos:** podés pedir acceso, rectificación, actualización o supresión de tus datos, y revocar este consentimiento, escribiendo a {{EMAIL_PRIVACIDAD}}. El acceso se responde en 10 días corridos y la rectificación o supresión en 5 días hábiles.
+**Tus derechos:** podés pedir acceso, rectificación, actualización o supresión de tus datos, y revocar este consentimiento, a través de tu entrenador o del responsable de la plataforma. El acceso se responde en 10 días corridos y la rectificación o supresión en 5 días hábiles.
 
 **Actividad física:** GOZSter es una herramienta de registro y no reemplaza la evaluación médica. Antes de entrenar debés contar con tu apto físico vigente.
 
