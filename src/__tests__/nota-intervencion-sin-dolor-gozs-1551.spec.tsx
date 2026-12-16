@@ -95,7 +95,7 @@ describe("GOZS-1551: Nota de intervención sin dolor activo no usa un id sintét
     await fireEvent.blur(textarea);
 
     expect(rpcMock).toHaveBeenCalledTimes(1);
-    const [nombre, args] = rpcMock.mock.calls[0];
+    const [nombre, args] = rpcMock.mock.calls[0] as [string, Record<string, unknown>];
     expect(nombre).toBe("actualizar_estado_dolor");
     expect(args.p_reporte_id).toBe(UUID_REPORTE);
     expect(args.p_reporte_id).toMatch(UUID_REGEX);
