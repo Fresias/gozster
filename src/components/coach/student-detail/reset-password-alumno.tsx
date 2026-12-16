@@ -3,6 +3,7 @@
 import * as React from "react";
 import { FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/browser";
+import { cerrarPorSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 import { Alert } from "@/components/ui/alert";
 import { Check, Copy } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
@@ -28,6 +29,7 @@ export type EstadoReset =
 export function mensajeErrorReset(status: number): string {
   switch (status) {
     case 401:
+      return MENSAJE_SESION_VENCIDA;
     case 403:
       return "No tenés permisos para resetear la contraseña de este alumno. Solo su entrenador asignado o un administrador puede hacerlo.";
     case 404:
@@ -48,7 +50,10 @@ export async function resetearPasswordAlumno(
     });
     if (error) {
       if (error instanceof FunctionsHttpError) {
-        return { ok: false, error: mensajeErrorReset(error.context?.status ?? 0) };
+        const status = error.context?.status ?? 0;
+        // GOZS-1576: 401 = sesión vencida o revocada → cerrar sesión y volver a /login.
+        if (status === 401) void cerrarPorSesionVencida();
+        return { ok: false, error: mensajeErrorReset(status) };
       }
       return { ok: false, error: "No pudimos conectar con el servidor. Revisá tu conexión e intentá otra vez." };
     }
