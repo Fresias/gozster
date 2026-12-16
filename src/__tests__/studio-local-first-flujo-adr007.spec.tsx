@@ -319,12 +319,11 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       expect(vista.queryByTestId("studio-loading-skeleton")).toBeNull();
       expect(vista.container.textContent).toContain("Coach Local First");
       expect(vista.container.textContent).toContain("Ana Previa");
-      // ADR-007 T07 (GOZS-1545): el catálogo ya no está en el primer paint; la copia local entra en idle.
+      // ADR-007 T07 (GOZS-1545): el catálogo ya no está en el primer paint; la copia local entra en
+      // idle y solo después de que termine el `sync_studio` del arranque (un solo viaje).
       expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
       await correrIdlePendientes();
-      await vi.waitFor(() => {
-        expect(useCoachStudioStore.getState().ejercicios.map((e) => e.id)).toEqual(["ej-1"]);
-      });
+      expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
 
       // Se envió 1 sola RPC `sync_studio` con las versiones guardadas y 0 requests separados a `ejercicios`
       expect(mocks.rpcsInvocadas).toEqual([
@@ -339,6 +338,10 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       });
       await Promise.resolve();
       await Promise.resolve();
+      await correrIdlePendientes();
+      await vi.waitFor(() => {
+        expect(useCoachStudioStore.getState().ejercicios.map((e) => e.id)).toEqual(["ej-1"]);
+      });
 
       // Al volver el foco a la pestaña (`useAlVolverFocoVentana` de `use-volver-foco.ts`), revalida en background
       mocks.setSyncHandler(async () => ({

@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 export interface AlumnoRiesgoAbandono {
   id: string;
@@ -118,7 +119,8 @@ export function ClasesHoyAtajosChat({
   // trae el store de clases en su chunk diferido.
   React.useEffect(() => {
     if (!isLiveMode || clasesProp !== undefined) return;
-    void useClasesStore.getState().cargarClasesHoyStudio();
+    // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+    return despuesDelArranqueStudio(() => void useClasesStore.getState().cargarClasesHoyStudio());
   }, [isLiveMode, clasesProp]);
 
   const conteoHoy = listas ? clasesHoy.length : null;

@@ -104,6 +104,7 @@ import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
 import { elegirConversacionChat } from "@/store/chat-store-registro";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -636,8 +637,8 @@ export function CoachStudioView({
     if (!isLiveInicio) return;
     const espera = molestiasActivasCache.faltaParaVencer(activeUserId);
     if (espera <= 0) {
-      void cargarMolestias();
-      return;
+      // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+      return despuesDelArranqueStudio(() => void cargarMolestias());
     }
     const timer = setTimeout(() => void cargarMolestias(), espera);
     return () => clearTimeout(timer);
@@ -678,8 +679,8 @@ export function CoachStudioView({
     vigilarCambiosDeKpis();
     const espera = isLiveInicio ? faltaParaVencerKpis(claveKpis) : 0;
     if (espera <= 0) {
-      void actualizarKpis();
-      return;
+      // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+      return despuesDelArranqueStudio(() => void actualizarKpis());
     }
     const timer = setTimeout(() => void actualizarKpis(), espera);
     return () => clearTimeout(timer);

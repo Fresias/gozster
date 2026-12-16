@@ -48,6 +48,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
 import type { Json } from "@/types/database.types";
+import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
 
 export interface SyncStudioRespuesta {
   sin_cambios: boolean;
@@ -160,6 +161,9 @@ export function StudioLocalFirstProvider({
   const [sincronizando, setSincronizando] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [epoca, setEpoca] = React.useState(0);
+  // ADR-007 T07 (GOZS-1545): mientras corre el primer `sync_studio`, las lecturas secundarias esperan
+  // (`despuesDelArranqueStudio`). Se arma en el primer render, antes de los efectos de las secciones.
+  React.useState(armarArranqueStudio);
 
   const snapshotRef = React.useRef<StudioSnapshotGuardado | null>(null);
   snapshotRef.current = snapshot;
@@ -255,6 +259,7 @@ export function StudioLocalFirstProvider({
         setListo(true);
       } finally {
         setSincronizando(false);
+        abrirArranqueStudio();
       }
     },
     [aplicarSnapshot, entregarDatos],
@@ -279,6 +284,7 @@ export function StudioLocalFirstProvider({
         void purgarSnapshotStudio();
         limpiarMemoriaStudioPorCambioCuenta();
         entregarDatos(construirDatosStudioDesdeSnapshot(null, { userId: null }));
+        abrirArranqueStudio();
         setListo(true);
         return;
       }
@@ -320,6 +326,7 @@ export function StudioLocalFirstProvider({
     return () => {
       cancelado = true;
       desuscribirInvalidacion();
+      abrirArranqueStudio();
     };
   }, [aplicarSnapshot, ejecutarSync, entregarDatos]);
 

@@ -20,6 +20,7 @@ import {
 } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 /**
  * GOZS-1299: el dataset de Studio se trae una vez en el layout y se vuelca a los stores una sola vez.
@@ -96,13 +97,21 @@ let cancelarCatalogoIdle: (() => void) | null = null;
  */
 export function programarCatalogoEnIdle(opciones: Parameters<typeof cargarCatalogoEjercicios>[0]): void {
   cancelarCatalogoIdle?.();
-  cancelarCatalogoIdle = programarEnIdle(
+  // ADR-007 T07: además, nunca antes de que termine el `sync_studio` del arranque.
+  let cancelarEspera: (() => void) | null = null;
+  const cancelarIdle = programarEnIdle(
     () => {
-      cancelarCatalogoIdle = null;
-      void cargarCatalogoEjercicios(opciones);
+      cancelarEspera = despuesDelArranqueStudio(() => {
+        cancelarCatalogoIdle = null;
+        void cargarCatalogoEjercicios(opciones);
+      });
     },
     { timeoutMs: 5_000, fallbackDelayMs: 3_000 },
   );
+  cancelarCatalogoIdle = () => {
+    cancelarIdle();
+    cancelarEspera?.();
+  };
 }
 
 /**

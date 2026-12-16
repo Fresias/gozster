@@ -3,6 +3,7 @@
 import * as React from "react";
 import { programarEnIdle } from "@/lib/realtime-lazy";
 import { useChatStore } from "@/store/use-chat-store";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 /**
  * ADR-007 T07 (GOZS-1545): todo lo del chat que el armazón de Studio hacía al montarse (badge de no
@@ -34,7 +35,7 @@ export function ChatSincronizacion({
     };
     // GOZS-1403: el sync de badges del chat va en idle para no competir con la carga inicial.
     const cancelarIdle = navigator.onLine
-      ? programarEnIdle(() => void useChatStore.getState().syncWithSupabase(), {
+      ? programarEnIdle(() => despuesDelArranqueStudio(() => void useChatStore.getState().syncWithSupabase()), {
           timeoutMs: 2000,
           fallbackDelayMs: 1200,
         })

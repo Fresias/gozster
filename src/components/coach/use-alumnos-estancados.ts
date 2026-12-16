@@ -3,6 +3,7 @@
 import * as React from "react";
 import { crearCacheFresca } from "@/lib/frescura";
 import { fetchAlumnosEstancados, type AlumnoEstancado } from "@/services/alumnos-service";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 /** GOZS-1437: la marca de estancado cambia como mucho una vez por día; 5 minutos alcanzan. */
 export const ESTANCADOS_FRESCURA_MS = 5 * 60_000;
@@ -44,16 +45,20 @@ export function useAlumnosEstancados(userId: string | null): AlumnoEstancado[] |
   React.useEffect(() => {
     if (!userId || cache.faltaParaVencer(userId) > 0) return;
     let vigente = true;
-    pedir(userId)
-      .catch(() => {
-        // Sin red: sin marca, y no se guarda en la caché para volver a pedir en la próxima entrada.
-        if (cache.leer(userId) === null) sinDato.add(userId);
-      })
-      .finally(() => {
-        if (vigente) setVersion((v) => v + 1);
-      });
+    // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+    const cancelar = despuesDelArranqueStudio(() => {
+      pedir(userId)
+        .catch(() => {
+          // Sin red: sin marca, y no se guarda en la caché para volver a pedir en la próxima entrada.
+          if (cache.leer(userId) === null) sinDato.add(userId);
+        })
+        .finally(() => {
+          if (vigente) setVersion((v) => v + 1);
+        });
+    });
     return () => {
       vigente = false;
+      cancelar();
     };
   }, [userId]);
 
