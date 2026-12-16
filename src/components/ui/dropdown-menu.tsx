@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Check } from "./icons";
 import { usePresencia } from "./use-presencia";
+import { useAlCambiarVisibilidad } from "@/lib/seccion-visible";
 
 interface DropdownMenuContextValue {
   open: boolean;
@@ -62,6 +63,10 @@ export function DropdownMenu({
     };
   });
   React.useLayoutEffect(() => () => cerrarAlOcultar.current(), []);
+  // GOZS-1581: desde que las secciones se ocultan con `content-visibility` (sin limpiar efectos), lo mismo al ocultarse.
+  useAlCambiarVisibilidad((visible) => {
+    if (!visible) cerrarAlOcultar.current();
+  });
 
   return (
     <DropdownMenuContext.Provider value={{ open, setOpen, triggerRef, contentRef }}>

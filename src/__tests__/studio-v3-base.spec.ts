@@ -53,7 +53,10 @@ describe("Studio v3 · Fase 0 · Base (ámbito, tokens, fuentes, movimiento redu
         .filter((s) => !s.includes(AMBITO))
         // Pseudo-elementos de transición de vista: cuelgan de <html>, no de .theme-studio. Solo se admiten los
         // que nombran una clase propia `s-vt-*` (13-transiciones-vista.css), que solo React pone desde Studio.
-        .filter((s) => !/^::view-transition-(group|old|new)\(\.?s-vt-[\w-]+\)$/.test(s));
+        .filter((s) => !/^::view-transition-(group|old|new)\(\.?s-vt-[\w-]+\)$/.test(s))
+        // GOZS-1581: reglas de la raíz con la marca que StudioShell pone en <html> mientras está montado (antes,
+        // `:root:has(.theme-studio[data-v3])`, que Chrome volvía a evaluar con cada nodo insertado).
+        .filter((s) => !/^:root(\.dark)?\[data-studio-v3\]/.test(s));
       expect(fuera).toEqual([]);
     });
 

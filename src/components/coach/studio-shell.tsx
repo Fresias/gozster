@@ -181,15 +181,19 @@ function ConFichaUrl({
 }
 
 /** Ancho de escritorio (≥ 1 024 px): entre 768 y 1 023 la barra es riel aunque el estado diga «expandida». */
+// GOZS-1581: una sola `MediaQueryList`. El armazón se renderiza en cada cambio de pestaña y crear una en cada
+// lectura del snapshot salía en el perfil del clic.
+let anchoEscritorio: MediaQueryList | null = null;
+const consultaAncho = () => (anchoEscritorio ??= window.matchMedia("(min-width: 1024px)"));
 function suscribirAncho(cambio: () => void) {
-  const mq = window.matchMedia("(min-width: 1024px)");
+  const mq = consultaAncho();
   mq.addEventListener("change", cambio);
   return () => mq.removeEventListener("change", cambio);
 }
 function useEsEscritorioAncho() {
   return React.useSyncExternalStore(
     suscribirAncho,
-    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => consultaAncho().matches,
     () => true,
   );
 }
@@ -207,6 +211,13 @@ export function StudioShell({
   // GOZS-1560 (T10b): pintura del Inicio antes de hidratar (`#gozs-prepintado`) y su retiro.
   const mainRef = React.useRef<HTMLElement | null>(null);
   usePrepintadoStudio(mainRef, pathname);
+  // GOZS-1581: marca de Studio en <html> para las reglas de la raíz (13-transiciones-vista.css), en lugar de
+  // `:root:has(.theme-studio[data-v3])`, que cada inserción en el documento invalidaba.
+  React.useLayoutEffect(() => {
+    const raiz = document.documentElement;
+    raiz.setAttribute("data-studio-v3", "");
+    return () => raiz.removeAttribute("data-studio-v3");
+  }, []);
 
   const isDashboardActive = pathname === "/studio/dashboard";
   const isStudioActive = pathname === "/studio";

@@ -78,6 +78,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
+import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
 import {
   Sheet,
   SheetContent,
@@ -137,6 +138,31 @@ export function sumarUnDiaIso(fechaIso: string): string {
   return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
 }
 
+// GOZS-1581: formateadores creados una vez, al cargar el módulo (en ocio, con la precarga de las secciones).
+// Crear un `Intl.DateTimeFormat` por celda o por render salía en el perfil de Cobros con la CPU a un cuarto.
+const FORMATO_DIA_MES = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: ZONA_GIMNASIO });
+const FORMATO_FECHA = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: ZONA_GIMNASIO,
+});
+const FORMATO_FECHA_HORA = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: ZONA_GIMNASIO,
+});
+const FORMATO_MONTO = new Intl.NumberFormat("es-AR");
+const FORMATO_MES_ANIO = new Intl.DateTimeFormat("es-AR", {
+  month: "long",
+  year: "numeric",
+  timeZone: ZONA_GIMNASIO,
+});
+
 export function formatearFechaCortaPagoAr(iso: string): string {
   const valor = iso.trim();
   if (!valor) return iso;
@@ -144,22 +170,14 @@ export function formatearFechaCortaPagoAr(iso: string): string {
     ? new Date(`${valor}T12:00:00Z`)
     : new Date(valor);
   if (Number.isNaN(fecha.getTime())) return iso;
-  const partes = new Intl.DateTimeFormat("es-AR", {
-    day: "numeric",
-    month: "short",
-    timeZone: ZONA_GIMNASIO,
-  }).formatToParts(fecha);
+  const partes = FORMATO_DIA_MES.formatToParts(fecha);
   const dia = partes.find((p) => p.type === "day")?.value ?? "";
   const mes = (partes.find((p) => p.type === "month")?.value ?? "").replace(/\./g, "");
   return `${dia} ${mes}`.trim();
 }
 
 export function formatearMesAnioAr(fecha: Date = new Date()): string {
-  const t = new Intl.DateTimeFormat("es-AR", {
-    month: "long",
-    year: "numeric",
-    timeZone: ZONA_GIMNASIO,
-  }).format(fecha);
+  const t = FORMATO_MES_ANIO.format(fecha);
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
@@ -167,24 +185,11 @@ export function formatearFechaHoraPagoAr(iso: string): string {
   const valor = iso.trim();
   if (!valor) return iso;
   if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
-    return new Intl.DateTimeFormat("es-AR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      timeZone: ZONA_GIMNASIO,
-    }).format(new Date(`${valor}T12:00:00Z`));
+    return FORMATO_FECHA.format(new Date(`${valor}T12:00:00Z`));
   }
   const f = new Date(valor);
   if (Number.isNaN(f.getTime())) return iso;
-  return new Intl.DateTimeFormat("es-AR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: ZONA_GIMNASIO,
-  }).format(f);
+  return FORMATO_FECHA_HORA.format(f);
 }
 
 export function diasRelativosAr(fechaStr: string, hoyIso: string): string {
@@ -569,7 +574,10 @@ export function CobrosPanel({
     // GOZS-1446: las páginas de pagos que llegan después cambian `pagosHistorial` sin tocar las cuotas.
   }, [kpiIngresosAnual, filtroActividad, cobros, pagosHistorial]);
 
-  React.useEffect(() => {
+  // GOZS-1581: esto corría cada vez que Cobros se mostraba (el efecto volvía a correr con `<Activity>`). Ahora
+  // corre al montar o cambiar sus datos con Cobros a la vista y al volver a mostrarse; oculta no sincroniza.
+  const estaVisible = useEstaVisible();
+  const sincronizarCobros = React.useCallback(() => {
     if (mappedInitial) {
       const actual = useCobrosStore.getState();
       // GOZS-1446: páginas siguientes del período, salvo que ya se hayan recorrido en esta sesión.
@@ -628,6 +636,12 @@ export function CobrosPanel({
       }
     }
   }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, pagosIniciales, cargarPaginasPagos]);
+  React.useEffect(() => {
+    if (estaVisible()) sincronizarCobros();
+  }, [estaVisible, sincronizarCobros]);
+  useAlCambiarVisibilidad((visible) => {
+    if (visible) sincronizarCobros();
+  });
 
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
   const errorVisible = error ?? errorInicial;
@@ -907,7 +921,7 @@ export function CobrosPanel({
 
   // GOZS-1412: sin permiso financiero ningún monto de esta pantalla se pinta (***).
   const formatearDinero = (monto: number) =>
-    ocultarMontos ? MONTO_OCULTO : `$${monto.toLocaleString("es-AR")}`;
+    ocultarMontos ? MONTO_OCULTO : `$${FORMATO_MONTO.format(monto)}`;
 
   const formatearFecha = (fechaStr: string) => {
     if (!fechaStr) return "—";

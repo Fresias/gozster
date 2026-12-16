@@ -57,6 +57,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
+import { useEstaVisible } from "@/lib/seccion-visible";
 import {
   ProveedorVidrio,
   StudioButton,
@@ -772,9 +773,11 @@ export function ClassAgenda({
     setDia(claveDia(instante));
   }, [testAhoraMs, vidrio]);
 
-  // Atajos de teclado (Sección 4)
+  // Atajos de teclado (Sección 4). GOZS-1581: solo con la Agenda a la vista (oculta sigue montada).
+  const estaVisible = useEstaVisible();
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!estaVisible()) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -819,7 +822,7 @@ export function ClassAgenda({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
+  }, [estaVisible, irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
 
   // Clases relevantes para la semana y para el día
   const setClavesSemana = React.useMemo(

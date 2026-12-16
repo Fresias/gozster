@@ -17,12 +17,16 @@ import {
   type PaginaAuditoria,
 } from "@/services/auditoria-service";
 import { claveAuditoria, useAuditoriaStore } from "@/store/use-auditoria-store";
+import { despuesDelPintado } from "@/lib/despues-del-pintado";
 
 const FORMATO_FECHA = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "short",
   timeStyle: "short",
   timeZone: "America/Argentina/Buenos_Aires",
 });
+
+/** Registros que entran por cuadro (GOZS-1581). */
+const TRAMO_REGISTROS = 10;
 
 /** Flecha entre el valor anterior y el nuevo: es texto del dato, no un ícono (I8). */
 const FLECHA_DATO = String.fromCharCode(0x2192);
@@ -53,6 +57,16 @@ export function AuditoriaHistorial({
 
   // Antes de sembrar (y en el HTML del servidor) se ve la página del servidor tal cual.
   const filas = historial?.filas ?? primeraPagina.filas;
+
+  // GOZS-1581 (ADR-007 T10g): los registros entran de a tramos, uno por cuadro. Pintar los 50 de una página
+  // juntos (cada uno con hasta 6 campos) era una tarea de 190 ms con la CPU a un cuarto: 50 ms de React y
+  // 140 ms de layout. De a 10, cada tramo queda lejos de una tarea larga y el primero se ve enseguida.
+  const [hasta, setHasta] = React.useState(TRAMO_REGISTROS);
+  const faltan = hasta < filas.length;
+  React.useEffect(() => {
+    if (!faltan) return;
+    return despuesDelPintado(() => React.startTransition(() => setHasta((h) => h + TRAMO_REGISTROS)));
+  }, [faltan, hasta]);
   const haySiguiente = Boolean(historial ? historial.siguiente : primeraPagina.siguiente);
   const hayFiltro = Boolean(entidad || accion);
 
@@ -70,7 +84,7 @@ export function AuditoriaHistorial({
   return (
     <Card className="p-4 lg:p-5">
       <Timeline data-testid="auditoria-lista">
-        {filas.map((r) => {
+        {filas.slice(0, hasta).map((r) => {
           const campos = resumirCambio(r.valores_anteriores, r.valores_nuevos);
           return (
             <TimelineItem
