@@ -1,5 +1,6 @@
-// GOZS-1447 (T-21c): «Historial de cambios» por páginas. La primera llega con la página del servidor
-// y «Ver cambios anteriores» pide la siguiente desde el navegador con el cursor de `vista_auditoria`.
+// GOZS-1447 (T-21c): «Historial de cambios» por páginas. «Ver cambios anteriores» pide la siguiente
+// desde el navegador con el cursor de `vista_auditoria`. GOZS-1554 (ADR-007 T06b): la página es armazón
+// estático y la primera página también la pide el navegador (sin cursor).
 import { expect, test, type Page } from "@playwright/test";
 
 const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
@@ -57,8 +58,9 @@ test.describe("GOZS-1447 · Historial de cambios por páginas", () => {
     await page.goto("/studio/auditoria");
     const registros = page.getByTestId("auditoria-registro");
     await expect(registros).toHaveCount(50, { timeout: 60_000 });
-    // La primera página la pidió el servidor, no el navegador.
-    expect(pedidosNavegador).toHaveLength(0);
+    // La primera página la pide el navegador, una sola vez y sin cursor.
+    expect(pedidosNavegador).toHaveLength(1);
+    expect(JSON.parse(pedidosNavegador[0]!).p_cursor ?? null).toBeNull();
 
     const masAnteriores = page.getByTestId("auditoria-cargar-mas");
     await masAnteriores.click();
@@ -66,7 +68,8 @@ test.describe("GOZS-1447 · Historial de cambios por páginas", () => {
     await masAnteriores.click();
     await expect(registros).toHaveCount(120);
     await expect(masAnteriores).toHaveCount(0);
-    expect(pedidosNavegador).toHaveLength(2);
+    expect(pedidosNavegador).toHaveLength(3);
+    for (const cuerpo of pedidosNavegador.slice(1)) expect(JSON.parse(cuerpo).p_cursor).toBeTruthy();
 
     const motivos = await page.getByTestId("auditoria-registro").allInnerTexts();
     const numeros = motivos.map((t) => Number(/Cambio sintético (\d+)/.exec(t)?.[1]));

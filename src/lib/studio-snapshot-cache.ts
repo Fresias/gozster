@@ -249,6 +249,68 @@ export async function leerSnapshotStudio(
   }
 }
 
+interface PrecargaSnapshot {
+  userId: string;
+  generacion: number;
+  promesa: Promise<StudioSnapshotGuardado | null>;
+  resuelta: boolean;
+  snapshot: StudioSnapshotGuardado | null;
+}
+
+let precarga: PrecargaSnapshot | null = null;
+
+/**
+ * GOZS-1554 (T06b): arranca la lectura de `gozs-studio-snapshot-v1` apenas se evalúa el chunk de
+ * Studio, antes de hidratar, para que el proveedor encuentre el snapshot ya leído al montar. Repetir
+ * la llamada con el mismo `userId` devuelve la misma lectura mientras la generación no cambie.
+ */
+export function precargarSnapshotStudio(
+  userId: string | null | undefined,
+): Promise<StudioSnapshotGuardado | null> {
+  const normalizado = normalizarUserId(userId);
+  if (!normalizado || !almacen()) return Promise.resolve(null);
+  if (precarga && precarga.userId === normalizado && precarga.generacion === generacion) {
+    return precarga.promesa;
+  }
+  const entrada: PrecargaSnapshot = {
+    userId: normalizado,
+    generacion,
+    promesa: Promise.resolve(null),
+    resuelta: false,
+    snapshot: null,
+  };
+  entrada.promesa = (async () => {
+    // Purgar restos de otra cuenta avanza la generación: la entrada vale para la que queda después
+    // de esa purga. Una purga posterior (SIGNED_OUT en el medio de la lectura) la deja vieja.
+    await sincronizarUsuarioSnapshotStudio(normalizado);
+    entrada.generacion = generacion;
+    const snapshot = await leerSnapshotStudio(normalizado);
+    entrada.resuelta = true;
+    entrada.snapshot = snapshot;
+    return snapshot;
+  })();
+  precarga = entrada;
+  return entrada.promesa;
+}
+
+/**
+ * Resultado ya resuelto de la precarga del `userId`: el snapshot, `null` si no hay, o `undefined`
+ * si la lectura sigue en curso, nunca empezó o quedó vieja por una purga o un cambio de cuenta.
+ */
+export function snapshotPrecargado(
+  userId: string | null | undefined,
+): StudioSnapshotGuardado | null | undefined {
+  const normalizado = normalizarUserId(userId);
+  if (!normalizado || !precarga || !precarga.resuelta) return undefined;
+  if (precarga.userId !== normalizado || precarga.generacion !== generacion) return undefined;
+  return precarga.snapshot;
+}
+
+/** El proveedor ya usó la precarga: las lecturas siguientes van a la Cache API vigente. */
+export function olvidarPrecargaSnapshotStudio(): void {
+  precarga = null;
+}
+
 /** Guarda el snapshot en Cache API si la generación sigue vigente; retorna `false` si fue invalidada. */
 export async function guardarSnapshotStudio(
   snapshot: StudioSnapshotGuardado,

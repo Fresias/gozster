@@ -30,6 +30,11 @@ export interface ContextoDatosStudioLocalFirst {
   readonly __localFirst: true;
   datos: DatosStudio | null;
   promesa: Promise<DatosStudio> | null;
+  /**
+   * GOZS-1554: true cuando ya se sabe si hay snapshot local. Hasta entonces (prerender, hidratación
+   * y la lectura de la Cache API) las secciones muestran un marcador neutro, no el esqueleto.
+   */
+  lecturaLocalResuelta?: boolean;
 }
 
 type ValorContextoDatos = DatosOPromesa | ContextoDatosStudioLocalFirst | null;
@@ -202,10 +207,22 @@ export function useDatosStudioSinSuspender(): {
 }
 
 /**
+ * GOZS-1554: lugar de la sección mientras se lee el snapshot local. Sin brillo ni bloques: en una
+ * recarga con snapshot dura menos que un cuadro y no tiene que verse como una carga.
+ */
+function CargaLocalPendiente() {
+  return (
+    <div role="status" aria-busy="true" data-testid="studio-carga-local" className="min-h-[50dvh]">
+      <span className="sr-only">Cargando Coach Studio</span>
+    </div>
+  );
+}
+
+/**
  * Envuelve una sección que usa el dataset.
  * - Bajo `StudioLocalFirstProvider` (ADR-007 T06):
- *   - Si `esperarDatos` (secciones cliente que llaman `useDatos()`): muestra `respaldo` en SSR y
- *     primera visita sin snapshot; en cuanto hidrata desde `gozs-studio-snapshot-v1` (< 80 ms) o
+ *   - Si `esperarDatos` (secciones cliente que llaman `useDatos()`): en SSR, hidratación y mientras
+ *     se lee el snapshot muestra un marcador neutro (GOZS-1554); `respaldo` solo en primera visita sin snapshot; en cuanto hidrata desde `gozs-studio-snapshot-v1` (< 80 ms) o
  *     llega el primer `sync_studio`, muestra `children` sin volver al esqueleto al abrir modales.
  *   - Si `!esperarDatos` (páginas servidor con `<Suspense>` propio como Agenda/Auditoría/Cobros/Ranking):
  *     mantiene el límite `<React.Suspense>` en primera carga/prerender para servir el shell estático.
@@ -235,6 +252,9 @@ export function ConDatosStudio({
   if (esLocalFirst(valor)) {
     if (esperarDatos) {
       if (valor.datos === null) {
+        // GOZS-1554: con snapshot, el directorio reemplaza a este marcador antes del primer cuadro;
+        // el esqueleto queda para cuando ya se sabe que no hay copia local (primera visita).
+        if (valor.lecturaLocalResuelta === false) return <CargaLocalPendiente />;
         return <ViewTransition exit="s-vt-revela" default="none">{respaldo}</ViewTransition>;
       }
       return <ViewTransition enter="s-vt-revela" default="none">{children}</ViewTransition>;
