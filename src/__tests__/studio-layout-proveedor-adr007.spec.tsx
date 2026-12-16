@@ -86,8 +86,8 @@ describe("ADR-007 T06b (GOZS-1554) · Layout de /studio: el proveedor sobrevive 
 
     // La sección se montó de cero (key nuevo) y en ese primer render ya tiene los datos del proveedor.
     expect(montajes).toBe(1);
+    // Con el proveedor remontado, este primer render saldría "sin datos" y pediría `sync_studio` otra vez.
     expect(vista.queryByTestId("seccion-auditoria")?.textContent).toBe("con datos");
-    await new Promise((r) => setTimeout(r, 0));
     expect(mocks.rpcs.filter((r) => r === "sync_studio")).toHaveLength(1);
     vista.unmount();
   });

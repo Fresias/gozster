@@ -7,8 +7,8 @@
  *
  * Cada vuelta del bucle es una recarga: `vi.resetModules()` vuelve a evaluar los módulos de Studio
  * como lo hace una página nueva (estado de módulo vacío, stores nuevos), con la misma Cache API.
- * Entre la evaluación del chunk y la hidratación pasa al menos una tarea del navegador; acá, un
- * `setTimeout(0)`. El directorio tiene que estar en el primer render síncrono, sin `await` de por
+ * Entre la evaluación del chunk y la hidratación el navegador completa la lectura de la Cache API que
+ * arrancó el módulo; acá se espera esa misma promesa. El directorio tiene que estar en el primer render síncrono, sin `await` de por
  * medio, y el esqueleto no se tiene que montar nunca, ni siquiera después de que responda `sync_studio`.
  */
 
@@ -112,14 +112,17 @@ const snapshot = {
   },
 };
 
-const tarea = () => new Promise<void>((r) => setTimeout(r, 0));
-
-/** Página nueva: módulos de Studio evaluados de cero, con la Cache API del navegador tal cual quedó. */
+/**
+ * Página nueva: módulos de Studio evaluados de cero, con la Cache API del navegador tal cual quedó.
+ * Entre la evaluación del chunk y la hidratación el navegador termina la lectura que arrancó el módulo:
+ * acá se espera esa misma lectura (misma promesa, deduplicada por `userId` y generación).
+ */
 async function cargarModulosDeStudio() {
   vi.resetModules();
   const provider = await import("@/components/coach/studio-local-first-provider");
   const datos = await import("@/components/coach/studio-datos");
-  await tarea();
+  const cache = await import("@/lib/studio-snapshot-cache");
+  await cache.precargarSnapshotStudio(mocks.getCookieUserId());
   return { ...provider, ...datos };
 }
 
@@ -168,8 +171,7 @@ describe("ADR-007 T06b (GOZS-1554) · Recarga caliente de /studio desde gozs-stu
 
       // `sync_studio` revalida en segundo plano y tampoco trae el esqueleto de vuelta.
       await vi.waitFor(() => expect(mocks.rpcsInvocadas).toContain("sync_studio"));
-      await tarea();
-      expect(vista.queryByTestId("directorio")?.textContent ?? "").toContain("Bruno Directorio");
+      await vi.waitFor(() => expect(vista.queryByTestId("directorio")?.textContent ?? "").toContain("Bruno Directorio"));
       expect(montajesEsqueleto, `recarga ${recarga}: el esqueleto se montó tras sync_studio`).toBe(0);
 
       vista.unmount();
