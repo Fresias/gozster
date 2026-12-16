@@ -1,6 +1,6 @@
 # L-003B — Unhobbling del arnés (GOZS-1300 / GOZS-1302)
 
-- **Estado:** `blocked` (ventana abierta en `GOZS-1304`; medición y cierre al terminar la ventana). Cambios del arnés en `GOZS-1302`; cierre anticipado de L-003 en `GOZS-1301`.
+- **Estado:** `completed` (cerrada en `GOZS-1556` al terminar los 7 días; hipótesis refutada, con mejora en 3 de 4 metas). Ventana abierta en `GOZS-1304`; cambios del arnés en `GOZS-1302`; cierre anticipado de L-003 en `GOZS-1301`.
 - **Ventana:** `2026-12-09T03:55:47Z` → `2026-12-16T03:55:47Z` (7 días corridos). PR de `GOZS-1302` mergeado en `main` (`88e2addc`) e instalador de claude-code reinstalado desde ese commit con `--check` en código 0 en `DESKTOP-S4P202B`.
 - **Hipótesis:** con las reglas de direccionamiento en `observe` y el gate sellado corriendo una sola vez, claude-code baja a ship p90 < 300 s, C4 ≤ 1,0, sesiones con 3 o más verificaciones completas ≤ 10 % y llamadas por sesión p50 ≤ 24, sin aflojar los límites de seguridad.
 - **Línea base (L-003, 2,02 días):** ship p90 529 s · C4 claude-code 2,00 · sesiones con 3 o más verificaciones completas 30,7 % (claude-code 35,1 %) · llamadas p50 claude-code 28.
@@ -62,8 +62,58 @@ Un archivo por runtime: si se pasan dos del mismo runtime, se suman. Los días q
 
 | Fecha y hora (UTC) | Modelo | Qué se cortó |
 |---|---|---|
-| — | — | — |
+| 2026-12-14T18:54Z | Claude Max (Opus 5.5 y Sonnet 5.5) | Límite semanal: todos los agentes pasan a Antigravity hasta 2026-12-16T00:51Z (en `multica runtime usage`, 0 tokens de Claude el 2026-12-15). |
+
+El tramo en Antigravity de 2026-12-11T01:22Z a 23:02Z no tiene motivo registrado. Claude registra solo 213 k tokens de output ese día (contra 1,7 a 2,8 M los días vecinos), lo que apunta también a un límite del plan, pero no está confirmado.
 
 ## Resultados
 
-Pendiente hasta el cierre de la ventana.
+Cierre en `GOZS-1556` con la ventana completa (`2026-12-09T03:55:47Z` → `2026-12-16T03:55:47Z`). Comando de la sección anterior, `--compare` contra el deep-dive de L-003 regenerado (14.453 eventos y 131 sesiones, igual que en `GOZS-1301`). Los números de cada corte están en `LEDGER.json` (`metrics.after.cuts`).
+
+### Veredicto
+
+**Hipótesis refutada: 0 de 4 metas cumplidas.** Tres de las cuatro mejoran mucho respecto de L-003 y quedan cerca de la meta. La cuarta (llamadas por sesión) empeora, pero el plegado F7 la vuelve no comparable: medida por PR queda casi igual.
+
+| Meta | L-003 | Completa | Post-F7 | Limpia | Limpia post-F7 | Limpia post-GOZS-1366 | Meta | Estado |
+|---|---|---|---|---|---|---|---|---|
+| harness-ship p90 | 529 s | 351 s | 351 s | 348 s | 350 s | 346 s | < 300 s | no cumplida (−34 %) |
+| C4 claude-code | 2,00 | 1,09 | 1,25 | 1,08 | 1,25 | 1,23 | ≤ 1,0 | no cumplida (−46 %) |
+| Sesiones con 3 o más verificaciones completas | 30,7 % | 19,8 % | 19,6 % | 20,5 % | 20,5 % | 18,8 % | ≤ 10 % | no cumplida (−36 %) |
+| Llamadas por sesión p50, claude-code | 28 | 44 | 45,5 | 45 | 47 | 46 | ≤ 24 | no cumplida (+57 %) |
+
+Cortes: **completa** = toda la ventana; **post-F7** = desde `2026-12-09T17:19Z`; **limpia** = hasta `2026-12-14T18:54Z` (antes del segundo tramo en Antigravity); **limpia post-F7** = `17:19Z` → `2026-12-14T18:54Z`; **limpia post-GOZS-1366** = desde el merge de `GOZS-1366` (`2026-12-09T21:18:44Z`) → `2026-12-14T18:54Z`. Los cinco cortes dan el mismo veredicto, así que ni el eval F7, ni `GOZS-1366`, ni los tramos en Antigravity lo explican.
+
+### Observadas
+
+| Métrica | L-003 | Completa | Limpia post-F7 |
+|---|---|---|---|
+| harness-ship p50 | 204 s | 114 s | 25 s |
+| Verificaciones completas ≥ 3, claude-code | 35,1 % | 21,3 % | 21,5 % |
+| C4 total (todas) | 2,41 | 1,67 | 1,55 |
+| C4 antigravity | 4,45 | 4,41 | 4,14 |
+| Llamadas por PR (todas las sesiones / sesiones que crean PR) | 153 | 189 | 162 |
+| Sesiones que crean PR | 48 | 112 | 89 |
+| Tokens de output por sesión, Claude Max | 30.994 | 39.389 | 44.704 |
+| Participación de Claude Max en los tokens de output | 69,4 % | 67,8 % | 74,3 % |
+| Tokens de output por sesión, Gemini | 67.713 | 89.383 | 133.016 |
+| `shell.rm-rf` (bloqueos) | 19 | 139 | 114 |
+| `git.repo-rewire` (bloqueos) | 7 | 27 | 19 |
+
+### Lectura
+
+- **Gate una sola vez (F3/F4):** funcionó a medias. La mediana de `harness-ship` cae de 204 s a 114 s (25 s en el corte limpio, porque el sello se reutiliza) y el p90 de veces que se corre el gate por sesión con PR baja de 5 a 3. El p90 de `harness-ship` sigue en ~350 s: es el costo de un gate completo en este host, no gates apilados. Bajar de 300 s pide acelerar el gate en sí, no más reglas.
+- **Reglas de direccionamiento en observe (F10):** C4 de claude-code cae a la mitad. `shell.native-read` registró 3.291 hits en observe (10,2 por sesión): en `enforce` habría sido la mayor fuente de fricción de la ventana. Se queda en observe.
+- **Llamadas por sesión:** suben de 28 a 44, pero el dato no se compara 1 a 1. Con F7, `fullstack-eng` hace en una sesión lo que en L-003 eran dos (backend y frontend), y la mezcla de modelos cambió: 249 sesiones de Opus 5.5 (60 acciones por sesión) contra 19 de Sonnet 5.5 (37). Por PR, en los cortes post-F7, pasa de 153 a 162-165 llamadas (+6 %). La telemetría no registra issue ni rama, así que este proxy es lo más cercano a "por issue".
+- **Antigravity** sigue en C4 ~4,4. Su instalador no se reinstaló para L-003B: los 108 bloqueos de `multica.prefer-ctx`, todos de antigravity, son del arnés anterior.
+- **Límites de seguridad:** ninguno se aflojó, pero dos subieron. `shell.rm-rf` pasa de 19 a 139, en buena parte por borrar temporales fuera del repo (`rm reply.md` o `Remove-Item` de carpetas scratch después de publicar el comentario, que el brief de Multica pide). `git.repo-rewire` pasa de 7 a 27: 11 por renombrar la rama `agent/*` y 5 por crear worktrees. Las dos merecen revisar falsos positivos, con medición propia, igual que F8 en `GOZS-1305`.
+- **Consumo:** los tokens de output por sesión de Claude suben un 27 % (44 % en el corte limpio post-F7), lo que coincide con sesiones más largas de `fullstack-eng` en Opus 5.5.
+
+### Caveats
+
+- **Antigravity durante la ventana:** de 2026-12-11T01:22Z a 23:02Z (motivo no registrado) y de 2026-12-14T18:54Z a 2026-12-16T00:51Z (límite semanal del plan Max, ver tabla). Los cortes limpios excluyen el segundo tramo. El primero queda dentro, pero solo mueve las métricas de antigravity y de "(todas)"; las de claude-code no cambian de estado en ningún corte.
+- **Eval F7:** sus corridas (sin PR) inflan las llamadas por PR del corte completo (189). Los cortes post-F7 las excluyen.
+- **`window.durationDays = 2`** en `LEDGER.json` es la ventana before (L-003, 2,02 días; invariante de `GOZS-767`). La after duró los 7 días planeados (`window.after.durationDays`).
+
+### Siguiente
+
+Las medidas de `GOZS-1305` (F8, F9, F11) quedan habilitadas, una variable por vez. Candidatas nuevas: los falsos positivos de `shell.rm-rf` (temporales fuera del repo) y de `git.repo-rewire`, la velocidad del gate en sí para el p90 de `harness-ship` y la reinstalación del instalador de antigravity si se sigue usando.

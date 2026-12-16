@@ -416,17 +416,23 @@ describe("harness-render: carga y validación de contratos", () => {
       });
     });
 
-    it("GOZS-1302: GIVEN L-003B registrada WHEN corre el test THEN es válida, blocked con start_condition y metas antes de after.start", () => {
+    it("GOZS-1302: GIVEN L-003B registrada WHEN corre el test THEN es válida, con start_condition y metas antes de after.start", () => {
       const ledger = loadRealLedger();
       const entry = ledger.entries.find((e) => e.id === "L-003B") as Record<string, any> | undefined;
       expect(entry).toBeDefined();
       expect(() => assertValidLedger(ledger, ledgerLibraryDir)).not.toThrow();
-      expect(entry!.status).toBe("blocked");
       expect(String(entry!.start_condition)).toMatch(/GOZS-1302/);
       // GOZS-1304: la ventana se abre después del merge de GOZS-1302; las metas siguen registradas antes de after.start.
-      expect(entry!.closed_at).toBeUndefined();
       expect(entry!.window?.after?.start).toBe("2026-12-09T03:55:47Z");
-      expect(entry!.window?.durationDays).toBe(7);
+      // GOZS-1556: cerrada al terminar los 7 días; durationDays es la ventana before (L-003, 2,02 días).
+      expect(entry!.status).toBe("completed");
+      expect(entry!.closed_at).toBe("2026-12-16T03:55:47Z");
+      expect(entry!.window?.after?.end).toBe("2026-12-16T03:55:47Z");
+      expect(entry!.window?.after?.durationDays).toBe(7);
+      expect(entry!.window?.durationDays).toBe(2);
+      expect(Object.keys(entry!.metrics?.after?.cuts ?? {})).toEqual(
+        expect.arrayContaining(["full", "postF7", "clean", "cleanPostF7"]),
+      );
       const targets = JSON.parse(readFileSync(path.join(ledgerLibraryDir, entry!.targets), "utf8"));
       const goals = Object.fromEntries(
         targets.metrics.filter((m: any) => m.target.type !== "observe").map((m: any) => [m.id, m.target.value]),
