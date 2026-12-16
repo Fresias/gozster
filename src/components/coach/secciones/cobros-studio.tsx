@@ -2,11 +2,20 @@
 
 import * as React from "react";
 import { CobrosPanel } from "@/components/coach/cobros-panel";
+import StudioCargando from "@/app/(coach)/studio/cargando";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
-import type { CobrosSupabaseDataset, CursorPagos, PeriodoPagos } from "@/services/cobros-service";
+import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
+import { supabase } from "@/lib/supabase/client";
+import {
+  fetchPaginaPagos,
+  periodoPagosCobros,
+  type CobrosSupabaseDataset,
+  type CursorPagos,
+  type PeriodoPagos,
+} from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
 import { ConDatos, useDatos } from "./base";
+import { useSeccionCacheada } from "./use-seccion-cacheada";
 
 interface Props {
   pagos: Pago[];
@@ -66,6 +75,65 @@ export function CobrosStudio(props: Props) {
   return (
     <ConDatos>
       <Cobros {...props} />
+    </ConDatos>
+  );
+}
+
+interface DatosCobros {
+  pagos: Pago[];
+  cursorPagos: CursorPagos | null;
+  periodoPagos: PeriodoPagos;
+  kpis: KpisNegocio;
+  initialError: string | null;
+}
+
+const mensaje = (e: unknown) => (e instanceof Error ? e.message : "error de red");
+
+/**
+ * GOZS-1554: lo que antes leía la página de servidor (primera página de `vista_pagos` y KPIs del
+ * negocio, en paralelo), ahora desde el navegador con la sesión del cliente y la misma RLS.
+ */
+export async function cargarDatosCobros(userRole: string): Promise<DatosCobros> {
+  const periodoPagos = periodoPagosCobros();
+  const errores: string[] = [];
+  const [pagosRes, kpis] = await Promise.all([
+    fetchPaginaPagos(supabase, periodoPagos).catch((e: unknown) => {
+      errores.push(`No se pudieron cargar los pagos: ${mensaje(e)}`);
+      return { filas: [] as Pago[], cursor: null };
+    }),
+    obtenerKpisNegocio(supabase, { rol: userRole }).catch((e: unknown) => {
+      errores.push(`No se pudieron cargar los indicadores: ${mensaje(e)}`);
+      return crearKpisNegocioVacios(userRole);
+    }),
+  ]);
+  return {
+    pagos: pagosRes.filas,
+    cursorPagos: pagosRes.cursor,
+    periodoPagos,
+    kpis,
+    initialError: errores.length > 0 ? `${errores.join(". ")}.` : null,
+  };
+}
+
+function CobrosCliente() {
+  const { userId, userRole } = useDatos();
+  const rol = userRole || "ENTRENADOR";
+  const cargar = React.useCallback(() => cargarDatosCobros(rol), [rol]);
+  const datos = useSeccionCacheada(`cobros:${rol}`, userId, cargar);
+  // Primera visita de la sesión: el esqueleto hasta que lleguen los pagos. Al volver, ya están.
+  if (!datos) return <StudioCargando />;
+  return <Cobros {...datos} currentUserId={userId} userRole={rol} />;
+}
+
+/**
+ * GOZS-1554 (ADR-007 T06b): página de Cobros sin Server Component que lea datos. La ruta queda
+ * estática (vuelve desde la caché del router, sin `_rsc`) y los datos de la visita anterior se
+ * pintan de inmediato mientras se revalidan.
+ */
+export function CobrosStudioCliente() {
+  return (
+    <ConDatos>
+      <CobrosCliente />
     </ConDatos>
   );
 }

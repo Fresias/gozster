@@ -55,9 +55,11 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
     const beta = await documentoDe(request, BETA);
     const armazon = prefijoComun(alfa, beta);
 
-    // El tramo común es el armazón de verdad: navegación de Studio y esqueleto de la sección.
+    // El tramo común es el armazón de verdad: navegación de Studio y lugar de la sección. GOZS-1554: en
+    // /studio es el marcador neutro de carga local; el esqueleto solo lo monta el navegador sin snapshot.
     expect(armazon).toContain('aria-label="Navegación Coach Studio"');
-    expect(armazon).toContain('data-testid="studio-loading-skeleton"');
+    expect(armazon).toContain('data-testid="studio-carga-local"');
+    expect(armazon).not.toContain('data-testid="studio-loading-skeleton"');
     // ADR-007 T06: 0 llamadas a Supabase en SSR → ningún dato personal en ningún documento HTML.
     for (const doc of [armazon, alfa, beta]) {
       for (const dato of [ALFA.nombre, ALFA.email, ALFA.id, BETA.nombre, BETA.email, BETA.id]) {

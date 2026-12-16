@@ -35,7 +35,13 @@ const RUTAS_STUDIO = [
 ] as const;
 
 /** Secciones cuyo contenido depende del entrenador: el armazón trae su esqueleto, no sus datos. */
-const CON_ESQUELETO = ["/studio", "/studio/agenda", "/studio/auditoria", "/studio/cobros", "/studio/ranking-funcional"];
+const CON_ESQUELETO = ["/studio/agenda", "/studio/ranking-funcional"];
+/**
+ * GOZS-1554 (ADR-007 T06b): secciones local-first. El armazón trae un marcador neutro, no el esqueleto:
+ * en una recarga con snapshot el directorio lo reemplaza antes del primer cuadro, y el esqueleto queda
+ * para la primera visita sin snapshot (lo monta el navegador al confirmar que no hay copia local).
+ */
+const CON_CARGA_LOCAL = ["/studio", "/studio/auditoria", "/studio/cobros"];
 
 type RutaPrerender = { renderingMode?: string; experimentalPPR?: boolean };
 
@@ -82,6 +88,15 @@ describe.runIf(hayBuild)("GOZS-1444: el armazón prerenderizado de Studio no tra
     "GIVEN un F5 en %s WHEN llega el primer byte THEN el armazón ya trae el esqueleto de la sección",
     (ruta) => {
       expect(htmlPrerenderizado(ruta)).toContain('data-testid="studio-loading-skeleton"');
+    },
+  );
+
+  it.each(CON_CARGA_LOCAL)(
+    "GIVEN un F5 en %s WHEN llega el primer byte THEN el armazón trae el marcador de carga local y no el esqueleto",
+    (ruta) => {
+      const html = htmlPrerenderizado(ruta);
+      expect(html).toContain('data-testid="studio-carga-local"');
+      expect(html).not.toContain('data-testid="studio-loading-skeleton"');
     },
   );
 });

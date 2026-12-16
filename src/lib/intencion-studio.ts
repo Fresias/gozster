@@ -4,14 +4,21 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
  * Pedir en la intención: cuando el entrenador señala, enfoca o presiona un destino de Studio, se
  * adelanta lo que ese destino va a necesitar, sin esperar a que la sección esté montada.
  *
- * Solo para las secciones cuya página no trae datos del servidor (Inicio, Agenda y Rutinas): su
- * ruta se puede precargar completa sin riesgo de mostrar datos viejos, porque los datos llegan
- * aparte. Cobros, Ranking, Dashboard y Métricas quedan afuera mientras sus datos vengan con la página.
+ * Solo para las secciones cuya página no trae datos del servidor (Inicio, Agenda, Rutinas y, desde
+ * GOZS-1554, Cobros y Auditoría): su ruta se puede precargar completa sin riesgo de mostrar datos
+ * viejos, porque los datos llegan aparte. Ranking, Dashboard y Métricas quedan afuera mientras sus
+ * datos vengan con la página.
  *
  * GOZS-1449: además de la ruta, se adelanta el módulo diferido de la sección (la ficha del alumno en
  * Inicio; el store de clases en Agenda, que ya no viaja en el armazón de las demás secciones).
  */
-const SIN_DATOS_DE_SERVIDOR: ReadonlySet<string> = new Set(["/studio", "/studio/agenda", "/studio/rutinas"]);
+const SIN_DATOS_DE_SERVIDOR: ReadonlySet<string> = new Set([
+  "/studio",
+  "/studio/agenda",
+  "/studio/rutinas",
+  "/studio/cobros",
+  "/studio/auditoria",
+]);
 
 /** Un mismo destino no se vuelve a pedir si se lo acaba de señalar (el puntero dispara muchos eventos). */
 const REPETIR_MS = 2_000;
