@@ -47,10 +47,10 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
 
       // GOZS-1579: el RPE que exige el coach bloquea el registro en las dos vistas (sin excepción por nivelVistaAlumno).
       if (faltaRpeObligatorio(targetExercise, targetSet)) {
-        set({ rpeValidationError: mensajeRpeObligatorio(targetExercise.nombre) });
+        set({ rpeValidationError: mensajeRpeObligatorio(targetExercise.nombre), rpeValidationExId: targetExercise.id });
         return;
       }
-      set({ rpeValidationError: null });
+      set({ rpeValidationError: null, rpeValidationExId: null });
 
       const completedAt = new Date().toISOString();
       const estimated1RM = calculateEpley1RM(

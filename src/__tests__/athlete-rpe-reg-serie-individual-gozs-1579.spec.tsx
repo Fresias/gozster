@@ -67,7 +67,7 @@ function ej(over: Partial<Ej> = {}): Ej {
   };
 }
 
-function montar(vista: "SIMPLE" | "TECNICA", ejercicio: Ej) {
+function montar(vista: "SIMPLE" | "TECNICA", ejercicio: Ej, otros: Ej[] = []) {
   useOfflineQueueStore.setState({ isOnline: false, pendingEvents: [], syncError: null });
   useAthleteStore.setState({
     onboardingCompletado: true,
@@ -90,7 +90,7 @@ function montar(vista: "SIMPLE" | "TECNICA", ejercicio: Ej) {
       studentName: "Lucía",
       dia_id: "33333333-3333-4333-8333-333333333333",
       molestias: [],
-      ejercicios: [ejercicio],
+      ejercicios: [ejercicio, ...otros],
     },
   });
 }
@@ -234,5 +234,56 @@ describe("GOZS-1579 · RPE reg en la serie individual", () => {
     montar("SIMPLE", ej({ tipo_medicion: "TIEMPO", tiempo_objetivo_segundos: 45, repeticiones_objetivo: "45s", force_rpe_required: true }));
     useAthleteStore.getState().completeSet("sq", 1);
     expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(true);
+  });
+
+  it("QA r1 · el aviso de RPE obligatorio no queda pegado al abrir otro ejercicio obligatorio", () => {
+    const pm = ej({ id: "pm", ejercicio_id: "cat-pm", nombre: "Press militar", force_rpe_required: true });
+    montar("SIMPLE", ej({ force_rpe_required: true }), [pm]);
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    expect(ui.getByTestId("rpe-obligatorio-error").textContent).toContain("Sentadilla");
+    ui.unmount();
+
+    // El alumno vuelve y abre Press militar sin intentar registrarlo todavía.
+    useAthleteStore.setState({ ejercicioAbiertoId: "pm" });
+    const ui2 = render(<EjercicioActivo />);
+    expect(ui2.getByTestId("rpe-reg-pm")).toBeTruthy();
+    expect(ui2.queryByTestId("rpe-obligatorio-error")).toBeNull();
+    expect(ui2.getByTestId("rpe-reg-pm").getAttribute("aria-invalid")).toBeNull();
+
+    // Al intentar registrar Press militar, el aviso aparece con su nombre.
+    fireEvent.click(ui2.getByTestId("registrar-serie-btn"));
+    expect(ui2.getByTestId("rpe-obligatorio-error").textContent).toContain("Press militar");
+    expect(ui2.getByTestId("rpe-obligatorio-error").textContent).not.toContain("Sentadilla");
+  });
+
+  it("QA r1 · unilateral con el mismo peso: sin RPE obligatorio no registra ni guarda el par", () => {
+    montar("SIMPLE", ej({ es_unilateral: true, force_rpe_required: true }));
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    const st = useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!;
+    expect(st.completada).toBe(false);
+    expect(st.peso_kg).toBe(80);
+    expect(ui.getByTestId("rpe-obligatorio-error").textContent).toContain("RPE reg");
+    expect(ui.queryByTestId("log-row-sq-1")).toBeNull();
+  });
+
+  it("QA r1 · unilateral con D/I separados: sin RPE obligatorio no registra y conserva los lados cargados", () => {
+    montar("SIMPLE", ej({ es_unilateral: true, force_rpe_required: true }));
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("uni-mode-split"));
+    fireEvent.click(ui.getByRole("button", { name: "Sumar 2,5 kg izquierda" }));
+    fireEvent.click(ui.getByRole("button", { name: "Restar una repetición izquierda" }));
+    expect(ui.getByTestId("uni-side-I").textContent).toMatch(/\b7\s*reps/);
+
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
+    expect(ui.getByTestId("rpe-obligatorio-error")).toBeTruthy();
+
+    // Los lados siguen como los cargó el alumno: D/I activo, izquierda 82,5 kg × 7.
+    expect(ui.getByTestId("uni-mode-split").getAttribute("aria-pressed")).toBe("true");
+    expect(ui.getByLabelText("Peso izquierda en kilogramos").getAttribute("value")).toBe("82,5");
+    expect(ui.getByTestId("uni-side-I").textContent).toMatch(/\b7\s*reps/);
+    expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.peso_kg).toBe(80);
   });
 });

@@ -26,13 +26,15 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
     repRange, sugerencia, handleRegistrarSerie, handleRegistrarParUnilateral, handleAdjustReps,
     handleDirectUpdateReps, setPesoDraft, uniSplit, uniIzqKg, uniIzqReps, repsVacio, setRepsVacio,
     justLogged, ejecutarRegistroConFeedback, ej, esTiempo, esDrop, esUni, ultima, refUltima,
-    displayTiempo, meta, rpeObjetivo, camposSerieVacios, setRpeSheetSS, rpeValidationError,
+    displayTiempo, meta, rpeObjetivo, camposSerieVacios, setRpeSheetSS, rpeValidationError, rpeValidationExId,
   } = vm;
   if (!serie) return null; // el padre solo lo monta con abierta && serie
   // GOZS-1579: Vista técnica siempre; Vista normal solo si el coach exige RPE. Nunca en ejercicios por tiempo.
   const mostrarRpeReg = !esTiempo && (!isSimpleView || Boolean(ej.force_rpe_required));
   const rpeReal = serie.rpe_real && serie.rpe_real >= 6 && serie.rpe_real <= 10 ? serie.rpe_real : null;
-  const avisoRpe = mostrarRpeReg && Boolean(ej.force_rpe_required) && !rpeReal && Boolean(rpeValidationError);
+  // El aviso solo se ve en el ejercicio cuyo registro se intentó (no queda pegado al abrir otro).
+  const avisoRpe =
+    mostrarRpeReg && Boolean(ej.force_rpe_required) && !rpeReal && Boolean(rpeValidationError) && rpeValidationExId === ej.id;
   return (
     <section
       className={`a-setcard ${esDrop ? "a-drop" : ""}`}
