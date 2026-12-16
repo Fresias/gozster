@@ -155,7 +155,10 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
 
     expect(rsc, "pedidos _rsc (arranque incluido)").toEqual([]);
     for (const { nombre, m } of resultados) {
-      expect(m.ms, `${nombre}: click → h1 nuevo visible`).toBeLessThan(30);
+      // Decisión PM 2026-12-16 (Gherkin 1): la vuelta al Inicio paga el layout nativo del directorio
+      // (40 filas), < 50 ms sin tareas largas; bajarla a < 30 ms es GOZS-1571. El resto, < 30 ms.
+      const umbral = nombre.endsWith("cobros→inicio") ? 50 : 30;
+      expect(m.ms, `${nombre}: click → h1 nuevo visible (< ${umbral} ms)`).toBeLessThan(umbral);
       expect(m.largas, `${nombre}: tareas largas entre el clic y el pintado`).toEqual([]);
     }
 
