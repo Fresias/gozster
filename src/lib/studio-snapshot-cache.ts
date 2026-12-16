@@ -8,7 +8,7 @@
  *   `resetStores()`, `cerrarSesion()` o cambio de usuario en PC compartida (R-01).
  */
 
-import type { BloquesInicioStudio } from "@/store/use-inicio-studio-sync";
+import { CLAVES_BLOQUES_INICIO, type BloquesInicioStudio } from "@/store/use-inicio-studio-sync";
 import { purgarPrepintadoStudio } from "@/lib/studio-prepintado";
 
 export const NOMBRE_CACHE_STUDIO = "gozs-studio-snapshot-v1";
@@ -60,6 +60,58 @@ export interface StudioSnapshotGuardado {
   };
   /** GOZS-1560 (OPT-02): bloques del Inicio (molestias, clases de hoy, estancados, KPIs del mes). */
   inicio?: BloquesInicioStudio;
+}
+
+export interface SyncStudioRespuesta {
+  sin_cambios: boolean;
+  versiones: VersionesStudio;
+  bloques: Partial<{
+    perfil: StudioSnapshotGuardado["perfil"];
+    staff: unknown[];
+    planes_membresia: unknown[];
+    contadores: Partial<ContadoresDirectorioSnapshot>;
+    directorio_p1: { filas: unknown[]; siguiente: unknown | null };
+  }> &
+    BloquesInicioStudio;
+}
+
+/** Bloque que llegó: reemplaza. Bloque ausente (sin cambios, con error o no pedido): queda lo anterior. */
+function bloquesInicioDe(
+  previo: StudioSnapshotGuardado | null,
+  b: SyncStudioRespuesta["bloques"],
+): BloquesInicioStudio {
+  const inicio: Record<string, unknown> = { ...(previo?.inicio ?? {}) };
+  for (const clave of CLAVES_BLOQUES_INICIO) {
+    if (b[clave] !== undefined) inicio[clave] = b[clave];
+  }
+  return inicio as BloquesInicioStudio;
+}
+
+/** Fusiona una respuesta de `sync_studio` sobre el snapshot previo (bloque y versión van juntos). */
+export function fusionarSyncEnSnapshot(
+  previo: StudioSnapshotGuardado | null,
+  userId: string,
+  resp: SyncStudioRespuesta,
+): StudioSnapshotGuardado {
+  const b = resp.bloques ?? {};
+  const versiones = { ...(previo?.versiones ?? {}), ...(resp.versiones ?? {}) };
+  return {
+    esquema: VERSION_ESQUEMA_STUDIO,
+    userId,
+    guardadoEn: Date.now(),
+    versiones,
+    perfil: b.perfil ?? previo?.perfil ?? {
+      user_id: userId,
+      rol: "ENTRENADOR",
+      nombre_completo: "",
+      acceso_financiero: false,
+    },
+    staff: b.staff ?? previo?.staff ?? [],
+    planes_membresia: b.planes_membresia ?? previo?.planes_membresia ?? [],
+    contadores: b.contadores ?? previo?.contadores ?? {},
+    directorio_p1: b.directorio_p1 ?? previo?.directorio_p1 ?? { filas: [], siguiente: null },
+    inicio: bloquesInicioDe(previo, b),
+  };
 }
 
 export interface ClienteAuthSnapshot {
@@ -325,10 +377,22 @@ export function olvidarPrecargaSnapshotStudio(): void {
   precarga = null;
 }
 
-/** Guarda el snapshot en Cache API si la generación sigue vigente; retorna `false` si fue invalidada. */
-export async function guardarSnapshotStudio(
+/**
+ * GOZS-1568: todas las escrituras del snapshot pasan por esta cola, de a una. La lectura-modificación-
+ * escritura de `actualizarSnapshotStudioLocal` no puede intercalarse con el `guardarSnapshotStudio` de
+ * un `sync_studio`: si lo hiciera, la escritura que termina última pisa a la otra con datos viejos.
+ */
+let colaEscrituras: Promise<unknown> = Promise.resolve();
+
+function enColaEscritura<T>(tarea: () => Promise<T>): Promise<T> {
+  const resultado = colaEscrituras.then(tarea, tarea);
+  colaEscrituras = resultado.catch(() => undefined);
+  return resultado;
+}
+
+async function escribirSnapshot(
   snapshot: StudioSnapshotGuardado,
-  generacionEsperada?: number,
+  generacionEsperada: number | undefined,
 ): Promise<boolean> {
   const normalizado = normalizarUserId(snapshot.userId);
   if (!normalizado) return false;
@@ -363,29 +427,81 @@ export async function guardarSnapshotStudio(
   }
 }
 
+/** Guarda el snapshot en Cache API si la generación sigue vigente; retorna `false` si fue invalidada. */
+export function guardarSnapshotStudio(
+  snapshot: StudioSnapshotGuardado,
+  generacionEsperada?: number,
+): Promise<boolean> {
+  return enColaEscritura(() => escribirSnapshot(snapshot, generacionEsperada));
+}
+
+type ClaveVersion = keyof VersionesStudio;
+
+/** Qué partes del snapshot cubre cada versión de `sync_studio`. */
+const PARTES_POR_VERSION: ReadonlyArray<
+  [ClaveVersion, (s: StudioSnapshotGuardado) => readonly unknown[]]
+> = [
+  ["perfil", (s) => [s.perfil]],
+  ["staff", (s) => [s.staff]],
+  ["planes_membresia", (s) => [s.planes_membresia]],
+  ["directorio", (s) => [s.directorio_p1, s.contadores]],
+  ...CLAVES_BLOQUES_INICIO.map(
+    (k) => [k, (s: StudioSnapshotGuardado) => [s.inicio?.[k]]] as [
+      ClaveVersion,
+      (s: StudioSnapshotGuardado) => readonly unknown[],
+    ],
+  ),
+];
+
+/**
+ * GOZS-1568: un bloque que cambió sin que cambiara su versión ya no es el que describe esa versión
+ * (es una edición local). Se le quita la versión: el próximo `sync_studio` lo vuelve a pedir, en vez de
+ * contestar `sin_cambios` y dejar datos de otra versión. Si el cambio trae su propia versión (fusión de
+ * una respuesta del servidor), bloque y versión ya van juntos y se conservan.
+ */
+function versionesCoherentes(
+  antes: StudioSnapshotGuardado,
+  despues: StudioSnapshotGuardado,
+): VersionesStudio {
+  const versiones: VersionesStudio = { ...(despues.versiones ?? {}) };
+  for (const [claveVersion, partes] of PARTES_POR_VERSION) {
+    const previas = partes(antes);
+    const nuevas = partes(despues);
+    const cambio = nuevas.some((parte, i) => parte !== previas[i]);
+    if (cambio && versiones[claveVersion] === antes.versiones?.[claveVersion]) {
+      delete versiones[claveVersion];
+    }
+  }
+  return versiones;
+}
+
 /**
  * Actualiza el snapshot local guardado del coach tras una mutación confirmada en Supabase.
  * Si no existe snapshot previo o la sesión cambió en el medio, no escribe nada y retorna `false`.
+ * La lectura y la escritura van juntas en la cola: `updater` siempre recibe el último snapshot guardado.
  */
-export async function actualizarSnapshotStudioLocal(
+export function actualizarSnapshotStudioLocal(
   userId: string | null | undefined,
   updater: (actual: StudioSnapshotGuardado) => StudioSnapshotGuardado,
 ): Promise<boolean> {
   const normalizado = normalizarUserId(userId);
-  if (!normalizado) return false;
+  if (!normalizado) return Promise.resolve(false);
   const gen = obtenerGeneracionSnapshotStudio();
-  const actual = await leerSnapshotStudio(normalizado);
-  if (!actual || obtenerGeneracionSnapshotStudio() !== gen) {
-    return false;
-  }
-  const siguiente = updater(actual);
-  return guardarSnapshotStudio(
-    {
-      ...siguiente,
-      esquema: VERSION_ESQUEMA_STUDIO,
-      userId: normalizado,
-      guardadoEn: Date.now(),
-    },
-    gen,
-  );
+  return enColaEscritura(async () => {
+    const actual = await leerSnapshotStudio(normalizado);
+    if (!actual || obtenerGeneracionSnapshotStudio() !== gen) {
+      return false;
+    }
+    const siguiente = updater(actual);
+    return escribirSnapshot(
+      {
+        ...siguiente,
+        versiones: versionesCoherentes(actual, siguiente),
+        esquema: VERSION_ESQUEMA_STUDIO,
+        userId: normalizado,
+        guardadoEn: Date.now(),
+      },
+      gen,
+    );
+  });
 }
