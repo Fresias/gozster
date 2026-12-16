@@ -25,7 +25,7 @@ import {
   alumnoTieneActividad,
 } from "@/lib/alumno-actividades";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useChatStore } from "@/store/use-chat-store";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
 import {
   fetchAlumnosDirectorioLazy,
   fetchArbolRutinas,
@@ -782,7 +782,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ isWhatsAppEnabled: !state.isWhatsAppEnabled })),
 
     openChatForAlumno: (alumnoId) => {
-      useChatStore.getState().setAlumnoConversacionId(alumnoId);
+      // ADR-007 T07: el store de chat no viaja en el JS inicial de Studio (registro liviano).
+      elegirConversacionChat(alumnoId);
       set({ chatAlumnoId: alumnoId, isChatOpen: true });
     },
 

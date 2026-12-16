@@ -106,6 +106,7 @@ import {
 } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio } from "@/types/database.types";
+import { correrIdlePendientes, instalarIdleManual } from "@/__tests__/helpers/supabase-diferido";
 
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
 const OTRO_COACH = "00000000-0000-4000-8000-00000000c0ad";
@@ -164,6 +165,7 @@ const esperarGuardado = async (userId = COACH) => {
 };
 
 beforeEach(() => {
+  instalarIdleManual();
   red.estado.ejercicios = [];
   red.estado.otras = [];
   red.estado.catalogo = [SENTADILLA, REMO] as unknown as Array<Record<string, unknown>>;
@@ -416,6 +418,8 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
     red.estado.ejercicios = [];
 
     expect(hidratarStudioUnaVez(datasetDelLayout())).toBe(true);
+    // ADR-007 T07: la lectura del catálogo pendiente sale en idle, no en el arranque.
+    await correrIdlePendientes();
     await vi.waitFor(() => expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false));
 
     expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);
@@ -429,6 +433,8 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
     expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(true);
     expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
 
+    // ADR-007 T07: se completa solo cuando el navegador queda ocioso (después del primer paint).
+    await correrIdlePendientes();
     await vi.waitFor(() => expect(useCoachStudioStore.getState().ejercicios).toHaveLength(2));
     expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false);
   });

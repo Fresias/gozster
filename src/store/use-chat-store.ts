@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
 import { registerScopedStore } from "@/lib/session-store-registry";
+import { registrarChatStore } from "@/store/chat-store-registro";
 import { obtenerSupabase, supabaseSiCargado, type ClienteSupabase } from "@/lib/supabase/perezoso";
 import { programarRealtimeResync } from "@/lib/realtime-lazy";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
@@ -1192,6 +1193,8 @@ export const useChatStore = create<ChatStoreState>()(
     },
   ),
 );
+
+registrarChatStore(useChatStore);
 
 registerScopedStore({
   id: "chat",

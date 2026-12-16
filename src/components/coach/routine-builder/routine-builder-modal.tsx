@@ -88,6 +88,7 @@ import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
+import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 
 export const TAGS_RUTINA_PREDEFINIDAS = [
   "Fuerza",
@@ -341,6 +342,8 @@ export function RoutineBuilderModal({
   embedded = false,
   initialMode = "modal",
 }: RoutineBuilderModalProps) {
+  // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
+  useCatalogoBajoDemanda();
   const studioBuilderMode = useCoachStudioStore((s) => s.routineBuilderMode);
   const setStudioBuilderMode = useCoachStudioStore((s) => s.setRoutineBuilderMode);
   const [viewMode, setViewMode] = React.useState<"modal" | "tablero">(

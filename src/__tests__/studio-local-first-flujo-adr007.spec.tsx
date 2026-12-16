@@ -13,7 +13,7 @@
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
+import { beforeEach, describe, expect, it, vi, beforeAll, afterEach } from "vitest";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 const mocks = vi.hoisted(() => {
@@ -140,7 +140,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { DataTable } from "@/components/ui/data-table";
 import type { Ejercicio, EjercicioEnRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
-import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
+import { correrIdlePendientes, desinstalarIdleManual, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 (globalThis as unknown as { React: typeof React }).React = React;
 
@@ -236,6 +236,7 @@ function VistaConsumidora() {
 beforeAll(async () => {
   await precargarSupabaseDiferido();
 });
+afterEach(() => desinstalarIdleManual());
 
 describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mutaciones Optimistas y Prefetch", () => {
   beforeEach(async () => {
@@ -301,6 +302,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       },
     });
 
+    instalarIdleManual();
     const vista = render(
       <StudioLocalFirstProvider cooldownFocoMs={0}>
         <ConDatosStudio respaldo={<div data-testid="studio-loading-skeleton">cargando</div>}>
@@ -317,7 +319,12 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       expect(vista.queryByTestId("studio-loading-skeleton")).toBeNull();
       expect(vista.container.textContent).toContain("Coach Local First");
       expect(vista.container.textContent).toContain("Ana Previa");
-      expect(useCoachStudioStore.getState().ejercicios.map((e) => e.id)).toEqual(["ej-1"]);
+      // ADR-007 T07 (GOZS-1545): el catálogo ya no está en el primer paint; la copia local entra en idle.
+      expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
+      await correrIdlePendientes();
+      await vi.waitFor(() => {
+        expect(useCoachStudioStore.getState().ejercicios.map((e) => e.id)).toEqual(["ej-1"]);
+      });
 
       // Se envió 1 sola RPC `sync_studio` con las versiones guardadas y 0 requests separados a `ejercicios`
       expect(mocks.rpcsInvocadas).toEqual([

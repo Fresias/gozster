@@ -4,8 +4,11 @@ import * as React from "react";
 import { RutinasLibrary } from "@/components/coach/rutinas-library";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { ConDatos, useDatos } from "./base";
+import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 
 function Rutinas() {
+  // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
+  useCatalogoBajoDemanda();
   const { dataset } = useDatos();
   const isLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
   const planesPendientes = useCoachStudioStore((s) => s.planesPendientes);

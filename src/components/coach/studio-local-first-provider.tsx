@@ -26,7 +26,7 @@ import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { leerUsuarioIdDesdeCookieSupabase } from "@/lib/session-scope";
 import {
-  cargarCatalogoEjercicios,
+  programarCatalogoEnIdle,
   hidratarStudioUnaVez,
   resetearHidratacionStudio,
 } from "@/lib/studio-hidratacion";
@@ -229,7 +229,8 @@ export function StudioLocalFirstProvider({
           // `cargarCatalogoEjercicios` evita cualquier request extra de versión.
           const cambioCatalogo =
             versionCatalogoPrev !== null && versionCatalogoPrev !== versionCatalogoNueva;
-          void cargarCatalogoEjercicios({
+          // ADR-007 T07: fuera del arranque; en idle (o antes, si se abre una sección que lo usa).
+          programarCatalogoEnIdle({
             userId,
             forzar: cambioCatalogo,
             versionConocida: versionCatalogoNueva,

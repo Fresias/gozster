@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase/client";
 import { buscarEjerciciosBiblioteca, type FiltrosBiblioteca } from "@/services/biblioteca-ejercicios-service";
 import type { Ejercicio } from "@/types/database.types";
 import { ConDatos, useDatos } from "./base";
+import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 
 const EjerciciosLibraryTab = dynamic(() =>
   import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
@@ -20,6 +21,8 @@ const porNombre = (a: Ejercicio, b: Ejercicio) => a.nombre.localeCompare(b.nombr
  * así el ejercicio nuevo aparece también en el constructor. Editar: solo lo propio (o un admin).
  */
 function Ejercicios() {
+  // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
+  useCatalogoBajoDemanda();
   const { dataset: inicial } = useDatos();
   const [dataset, setDataset] = useDatasetVivo(inicial);
   const userId = dataset.currentUserId ?? null;

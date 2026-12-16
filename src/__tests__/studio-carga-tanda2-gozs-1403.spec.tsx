@@ -206,7 +206,7 @@ import {
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { activarUsuarioStorage } from "@/lib/session-scope";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { abrirRealtimeDiferido, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
+import { abrirRealtimeDiferido, desinstalarIdleManual, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 const AGENDA = "rpc:obtener_agenda_rango";
 const contarTabla = (tabla: string) => mocks.queries.filter((q) => q.tabla === tabla).length;
@@ -348,6 +348,7 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     expect(mocks.realtimeCb).toBeTypeOf("function");
     mocks.realtimeCb?.();
     unsub();
+    desinstalarIdleManual();
     await useClasesStore.getState().cargarAgenda(semanaN(1));
     expect(contarTabla(AGENDA)).toBeGreaterThanOrEqual(AGENDA_LRU_MAX + 3);
 
@@ -594,6 +595,9 @@ describe("GOZS-1403 · Bloque 3: Split de rutas, next/dynamic, idle chat y desac
   });
 
   it("3.2 StudioShell difiere syncWithSupabase de Chat a idle y sincroniza de inmediato si el usuario abre el chat", async () => {
+    // ADR-007 T07 (GOZS-1545): el chat del armazón vive en un módulo que baja después de hidratar;
+    // se carga antes de los relojes falsos para que su import() resuelva en microtareas.
+    await import("@/components/coach/chat-sincronizacion");
     vi.useFakeTimers();
     const prevWindow = (globalThis as any).window;
     const prevDocument = (globalThis as any).document;
@@ -649,6 +653,7 @@ describe("GOZS-1403 · Bloque 3: Split de rutas, next/dynamic, idle chat y desac
           <div>contenido</div>
         </StudioShell>,
       );
+      await vi.advanceTimersByTimeAsync(0);
       expect(syncSpy).toHaveBeenCalledTimes(1);
       vistaAbierta.unmount();
       vistaAbierta = null;

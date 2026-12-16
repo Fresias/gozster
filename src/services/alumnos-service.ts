@@ -26,6 +26,7 @@ import type {
   RegistroSesion,
 } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { EJERCICIOS_DATASET_COLUMNS } from "@/services/ejercicios-columnas";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -117,8 +118,6 @@ function aplanarArbolRutinas(diasAnidados: DiaConEjercicios[]): {
   return { dias, ejerciciosEnRutina };
 }
 
-const EJERCICIOS_DATASET_COLUMNS =
-  "id, codigo, archivado, nombre, comentario, url_video, url_video_2, estado_video, creado_por, bloque_num, bloque, patron_movimiento, familia, material, equipamiento_tags, lateralidad, apoyo_agarre_posicion, nivel, tipo_contraccion, enfoque, alto_rendimiento, musculos_principales, musculos_secundarios, grupo_muscular_macro, que_cambia, tipo_registro, genera_pr, cuidar_molestia, alias_busqueda, regresiones_codigos, progresiones_codigos, usa_barra";
 
 const PAGE_SIZE_EJERCICIOS = 1000;
 
@@ -129,11 +128,15 @@ const PAGE_SIZE_EJERCICIOS = 1000;
  */
 async function fetchTodosLosEjercicios(
   client: SupabaseClient<Database>,
+  opciones?: { soloConDueno?: boolean },
 ): Promise<{ data: Ejercicio[] | null; error: unknown }> {
-  const firstRes = await client
-    .from("ejercicios")
-    .select(EJERCICIOS_DATASET_COLUMNS)
-    .order("nombre", { ascending: true });
+  // ADR-007 T07: con la biblioteca global ya cacheada, solo hacen falta las filas con dueño (propias
+  // o en uso), que la RLS acota a lo que este entrenador puede ver.
+  const consulta = () => {
+    const q = client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS);
+    return (opciones?.soloConDueno ? q.not("creado_por", "is", null) : q).order("nombre", { ascending: true });
+  };
+  const firstRes = await consulta();
 
   if (firstRes?.error || !Array.isArray(firstRes?.data)) {
     return {
@@ -149,10 +152,7 @@ async function fetchTodosLosEjercicios(
 
   let offset = acumulado.length;
   while (true) {
-    const q = client
-      .from("ejercicios")
-      .select(EJERCICIOS_DATASET_COLUMNS)
-      .order("nombre", { ascending: true }) as any;
+    const q = consulta() as any;
     if (typeof q?.range !== "function") break;
     const pageRes = await q.range(offset, offset + PAGE_SIZE_EJERCICIOS - 1);
     if (pageRes?.error || !Array.isArray(pageRes?.data) || pageRes.data.length === 0) break;
@@ -835,12 +835,55 @@ export async function fetchEstadosAlumno(
 
 const ERROR_CATALOGO = "No se pudo cargar la biblioteca de ejercicios.";
 
-/** Catálogo completo de ejercicios, leído aparte del dataset (lo pide el navegador una vez). */
+/** Ruta que sirve la biblioteca global desde la caché remota (ADR-007 T07, GOZS-1545). */
+export const RUTA_CATALOGO_GLOBAL = "/api/catalogo-ejercicios";
+
+const esEjercicio = (x: unknown): x is Ejercicio =>
+  typeof x === "object" && x !== null && typeof (x as Ejercicio).id === "string" && typeof (x as Ejercicio).nombre === "string";
+
+/**
+ * Biblioteca global (`creado_por IS NULL`) desde `'use cache: remote'`. null si la ruta no está
+ * (sin señal, entorno sin clave de servicio, respuesta inválida): el llamador lee como siempre.
+ */
+async function fetchCatalogoGlobalCacheado(): Promise<Ejercicio[] | null> {
+  try {
+    const res = await fetch(RUTA_CATALOGO_GLOBAL, { credentials: "same-origin" });
+    if (!res.ok) return null;
+    const cuerpo = (await res.json()) as { ejercicios?: unknown };
+    const filas = cuerpo?.ejercicios;
+    if (!Array.isArray(filas) || !filas.every(esEjercicio)) return null;
+    // Defensa: de la caché compartida solo se aceptan filas sin dueño.
+    return filas.filter((e) => e.creado_por == null);
+  } catch {
+    return null;
+  }
+}
+
+/** Global + con dueño, en orden por nombre y sin repetir ids. */
+function fusionarCatalogo(global: Ejercicio[], conDueno: Ejercicio[]): Ejercicio[] {
+  const porId = new Map<string, Ejercicio>();
+  for (const e of global) porId.set(e.id, e);
+  for (const e of conDueno) porId.set(e.id, e);
+  return [...porId.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+/**
+ * Catálogo completo de ejercicios, leído aparte del dataset (lo pide el navegador una vez).
+ * ADR-007 T07: la parte global llega de la caché remota y solo las filas con dueño (RLS) se leen con
+ * la sesión del entrenador; si la caché no responde, se lee todo como antes.
+ */
 export async function fetchCatalogoEjercicios(
   clientParam?: SupabaseClient<Database>,
 ): Promise<{ ejercicios: Ejercicio[]; error: string | null }> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
+    const global = await fetchCatalogoGlobalCacheado();
+    if (global) {
+      const conDueno = await fetchTodosLosEjercicios(client, { soloConDueno: true });
+      if (!conDueno.error && Array.isArray(conDueno.data)) {
+        return { ejercicios: fusionarCatalogo(global, conDueno.data), error: null };
+      }
+    }
     const res = await fetchTodosLosEjercicios(client);
     if (res.error || !Array.isArray(res.data)) return { ejercicios: [], error: ERROR_CATALOGO };
     return { ejercicios: res.data, error: null };

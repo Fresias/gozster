@@ -1,4 +1,6 @@
+import * as React from "react";
 import { create } from "zustand";
+import { programarEnIdle } from "@/lib/realtime-lazy";
 import {
   guardarCatalogo,
   leerCatalogoGuardado,
@@ -45,6 +47,8 @@ if (typeof globalThis !== "undefined") {
 
 /** Limpia el estado de hidratación en memoria (logout / cambio de cuenta en PC compartida). */
 export function resetearHidratacionStudio(): void {
+  cancelarCatalogoIdle?.();
+  cancelarCatalogoIdle = null;
   ultimoHidratado = null;
   useRestoDatasetStudio.setState({ resto: null });
 }
@@ -72,14 +76,47 @@ export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide al entrar/señalar Rutinas o abrir una ficha,
   // no en cada carga global de Inicio/Agenda/Cobros.
   // El catálogo tampoco viaja en el documento: lo completa el navegador, una vez por pestaña.
+  // ADR-007 T07 (GOZS-1545): fuera del arranque. Se pide al abrir Rutinas, Ejercicios o un selector
+  // de ejercicios (`useCatalogoBajoDemanda`) y, si no, se precarga en idle después del primer paint.
   // ADR-007 T06: si `sync_studio` ya informó `versiones.catalogo`, se coordina sin pedir versión aparte.
   if (dataset.catalogoPendiente) {
-    void cargarCatalogoEjercicios({
+    programarCatalogoEnIdle({
       userId: dataset.currentUserId,
       versionConocida: dataset.syncVersiones?.catalogo ?? null,
     });
   }
   return true;
+}
+
+let cancelarCatalogoIdle: (() => void) | null = null;
+
+/**
+ * ADR-007 T07 (GOZS-1545): precarga del catálogo cuando el navegador queda ocioso, nunca en el
+ * camino del primer paint. Una sola pendiente: la última programación reemplaza a la anterior.
+ */
+export function programarCatalogoEnIdle(opciones: Parameters<typeof cargarCatalogoEjercicios>[0]): void {
+  cancelarCatalogoIdle?.();
+  cancelarCatalogoIdle = programarEnIdle(
+    () => {
+      cancelarCatalogoIdle = null;
+      void cargarCatalogoEjercicios(opciones);
+    },
+    { timeoutMs: 5_000, fallbackDelayMs: 3_000 },
+  );
+}
+
+/**
+ * ADR-007 T07 (GOZS-1545): Rutinas, Ejercicios y los selectores de ejercicios piden el catálogo al
+ * montarse (si ya está en el store no hay viaje; si hay copia local vigente, tampoco).
+ */
+export function useCatalogoBajoDemanda(): void {
+  // Solo si el dataset hidratado dejó el catálogo pendiente (no vino en el dataset ni llegó aún).
+  const pendiente = useRestoDatasetStudio((s) => s.resto?.catalogoPendiente === true);
+  const versionCatalogo = useCoachStudioStore((s) => s.syncVersiones?.catalogo ?? null);
+  React.useEffect(() => {
+    if (!pendiente) return;
+    void cargarCatalogoEjercicios({ versionConocida: versionCatalogo });
+  }, [pendiente, versionCatalogo]);
 }
 
 let catalogoEnCurso: Promise<void> | null = null;

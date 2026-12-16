@@ -9,17 +9,32 @@ import { vi } from "vitest";
 const pendientes = new Map<number, () => void>();
 let siguienteId = 1;
 
-/** Reemplaza `requestIdleCallback` por una cola manual (llamar en `beforeEach`). */
+type GlobalIdle = Record<"requestIdleCallback" | "cancelIdleCallback", unknown>;
+let originales: { ric: unknown; cic: unknown } | null = null;
+
+/** Reemplaza `requestIdleCallback` por una cola manual (llamar en `beforeEach` o en el test). */
 export function instalarIdleManual(): void {
   pendientes.clear();
-  vi.stubGlobal("requestIdleCallback", (cb: () => void) => {
+  const g = globalThis as unknown as GlobalIdle;
+  originales ??= { ric: g.requestIdleCallback, cic: g.cancelIdleCallback };
+  g.requestIdleCallback = (cb: () => void) => {
     const id = siguienteId++;
     pendientes.set(id, cb);
     return id;
-  });
-  vi.stubGlobal("cancelIdleCallback", (id: number) => {
+  };
+  g.cancelIdleCallback = (id: number) => {
     pendientes.delete(id);
-  });
+  };
+}
+
+/** Devuelve `requestIdleCallback` a como estaba (para no filtrar la cola manual a otros tests). */
+export function desinstalarIdleManual(): void {
+  if (!originales) return;
+  const g = globalThis as unknown as GlobalIdle;
+  g.requestIdleCallback = originales.ric;
+  g.cancelIdleCallback = originales.cic;
+  originales = null;
+  pendientes.clear();
 }
 
 /** Ejecuta los callbacks idle pendientes y espera a que los canales queden abiertos. */
@@ -42,3 +57,6 @@ export async function precargarSupabaseDiferido(): Promise<void> {
   const { obtenerSupabase, obtenerClienteNavegador } = await import("@/lib/supabase/perezoso");
   await Promise.allSettled([obtenerSupabase(), obtenerClienteNavegador()]);
 }
+
+/** Alias para lo que no es Realtime (p. ej. la precarga del catálogo en idle). */
+export const correrIdlePendientes = abrirRealtimeDiferido;

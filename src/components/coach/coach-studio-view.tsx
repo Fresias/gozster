@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
-import { useChatStore } from "@/store/use-chat-store";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
 import {
   type DolorActivo,
@@ -104,6 +103,7 @@ import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -2328,7 +2328,8 @@ export function CoachStudioView({
           onToggle={() => {
             if (isChatOpen) {
               setChatAlumnoId(null);
-              useChatStore.getState().setAlumnoConversacionId(null);
+              // ADR-007 T07: el store de chat no viaja en el JS inicial (registro liviano).
+              elegirConversacionChat(null);
             }
             setChatOpen(!isChatOpen);
           }}

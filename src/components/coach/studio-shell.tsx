@@ -31,7 +31,6 @@ import {
   type StudioSearchLayer,
 } from "@/components/coach/glass";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
 import { claveDia } from "@/lib/hora-gimnasio";
@@ -81,6 +80,7 @@ import {
 import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
 
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
@@ -97,6 +97,13 @@ const TambienEntrenaDialog = dynamic(
 const cargarHojaMas = () => import("@/components/coach/studio-shell-mas");
 type HojaMasComponente = Awaited<ReturnType<typeof cargarHojaMas>>["HojaMasStudio"];
 let hojaMasCargada: HojaMasComponente | null = null;
+
+// ADR-007 T07 (GOZS-1545): badge, sync y Realtime del chat (con su store) bajan después de hidratar.
+// Carga a mano (como la hoja «Más»): un chunk que no baja sin señal no rompe el armazón.
+const cargarChatSincronizacion = () => import("@/components/coach/chat-sincronizacion");
+type ModuloChatSincronizacion = Awaited<ReturnType<typeof cargarChatSincronizacion>>;
+/** Olvida la conversación elegida al abrir el chat general. */
+const olvidarConversacionChat = () => elegirConversacionChat(null);
 
 /** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
 export function StudioNavLinkIcon({
@@ -203,7 +210,6 @@ export function StudioShell({
   const isAthleteActive = pathname?.startsWith("/athlete");
 
   const store = useCoachStudioStore();
-  const conversations = useChatStore((s) => s.conversations);
   const { isOnline, setOnlineStatus } = useOfflineQueueStore();
   // GOZS-1297: la ficha abierta sale de la URL (`/studio?alumno=<id>`). Se lee con <ConFichaUrl> solo en
   // /studio; al hacer clic, de window.location.
@@ -212,60 +218,37 @@ export function StudioShell({
   const isChatOpen = store.isChatOpen;
   const chatAlumnoId = store.chatAlumnoId;
 
-  const unreadMessagesCount = React.useMemo(() => {
-    return Object.values(conversations || {}).reduce(
-      (sum, c) => sum + (c.unreadCount || 0),
-      0
+  const [unreadMessagesCount, setUnreadMessagesCount] = React.useState(0);
+  const [chatSincronizacion, setChatSincronizacion] = React.useState<ModuloChatSincronizacion | null>(null);
+  React.useEffect(() => {
+    let vigente = true;
+    void cargarChatSincronizacion().then(
+      (m) => {
+        if (vigente) setChatSincronizacion(m);
+      },
+      () => {},
     );
-  }, [conversations]);
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   // GOZS-1380: con «reducir movimiento», las transiciones de vista no dejan animaciones residuales en <html>.
   React.useEffect(() => limpiarTransicionesVistaSiReduce(document, window), []);
 
   React.useEffect(() => {
     setOnlineStatus(navigator.onLine);
-    const handleOnline = () => {
-      setOnlineStatus(true);
-      void useChatStore.getState().syncWithSupabase();
-    };
+    const handleOnline = () => setOnlineStatus(true);
     const handleOffline = () => setOnlineStatus(false);
-
-    // GOZS-1403: diferir el sync de badges del chat a idle para no competir con la carga inicial.
-    let cancelIdle: (() => void) | null = null;
-    if (navigator.onLine) {
-      const syncBadges = () => {
-        void useChatStore.getState().syncWithSupabase();
-      };
-      const w = typeof window !== "undefined" ? (window as unknown as {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-        cancelIdleCallback?: (id: number) => void;
-      }) : null;
-      if (w && typeof w.requestIdleCallback === "function") {
-        const idleId = w.requestIdleCallback(syncBadges, { timeout: 2000 });
-        cancelIdle = () => w.cancelIdleCallback?.(idleId);
-      } else {
-        const timerId = setTimeout(syncBadges, 1200);
-        cancelIdle = () => clearTimeout(timerId);
-      }
-    }
-    const unsubscribeChat = useChatStore.getState().subscribeToRealtime();
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
-      cancelIdle?.();
-      unsubscribeChat();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
   }, [setOnlineStatus]);
 
-  // Si el entrenador abre Mensajes antes del idle, sincronizar inmediatamente.
-  React.useEffect(() => {
-    if (isChatOpen && isOnline) {
-      void useChatStore.getState().syncWithSupabase();
-    }
-  }, [isChatOpen, isOnline]);
 
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
   // GOZS-1530: con «También entrena», el acceso a la Athlete App es «Mi entrenamiento».
@@ -1286,7 +1269,7 @@ export function StudioShell({
               onClick={() => {
                 if (!isChatOpen) {
                   store.setChatAlumnoId(null);
-                  useChatStore.getState().setAlumnoConversacionId(null);
+                  olvidarConversacionChat();
                 }
                 setChatOpen(!isChatOpen);
               }}
@@ -1385,6 +1368,13 @@ export function StudioShell({
         </ViewTransition>
       </div>
 
+      {chatSincronizacion ? (
+        <chatSincronizacion.ChatSincronizacion
+          isChatOpen={isChatOpen}
+          isOnline={isOnline}
+          onNoLeidos={setUnreadMessagesCount}
+        />
+      ) : null}
       {/* Sheet de Mensajes en rutas secundarias donde CoachStudioView/CoachDashboardView no montan ChatFab */}
       {!isStudioActive && !isDashboardActive && isChatOpen && (
         <ChatFab
@@ -1394,7 +1384,7 @@ export function StudioShell({
           onToggle={() => {
             if (isChatOpen) {
               store.setChatAlumnoId(null);
-              useChatStore.getState().setAlumnoConversacionId(null);
+              olvidarConversacionChat();
             }
             setChatOpen(!isChatOpen);
           }}

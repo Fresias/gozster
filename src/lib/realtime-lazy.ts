@@ -20,14 +20,31 @@ export interface OpcionesRealtimeLazy {
   fallbackDelayMs?: number;
 }
 
+/**
+ * Corre `tarea` cuando el navegador queda ocioso (`requestIdleCallback`, fallback `setTimeout`).
+ * Devuelve la cancelación: si llega antes, `tarea` no corre nunca.
+ */
+export function programarEnIdle(
+  tarea: () => void,
+  { timeoutMs = 2500, fallbackDelayMs = 1200 }: { timeoutMs?: number; fallbackDelayMs?: number } = {},
+): () => void {
+  if (typeof globalThis.requestIdleCallback === "function") {
+    const id = globalThis.requestIdleCallback(() => tarea(), { timeout: timeoutMs });
+    return () => {
+      if (typeof globalThis.cancelIdleCallback === "function") globalThis.cancelIdleCallback(id);
+    };
+  }
+  const timer = setTimeout(tarea, fallbackDelayMs);
+  return () => clearTimeout(timer);
+}
+
 /** Programa la conexión diferida y devuelve el cleanup (idempotente). */
 export function programarRealtimeResync(opciones: OpcionesRealtimeLazy): () => void {
   const { conectar, timeoutMs = 2500, fallbackDelayMs = 1200 } = opciones;
 
   let cancelado = false;
   let canalActivo: CanalDesuscribible | null = null;
-  let idleId: number | null = null;
-  let timerId: ReturnType<typeof setTimeout> | null = null;
+  let cancelarIdle: (() => void) | null = null;
 
   const cerrar = (canal: CanalDesuscribible | null | undefined) => {
     if (!canal) return;
@@ -39,8 +56,7 @@ export function programarRealtimeResync(opciones: OpcionesRealtimeLazy): () => v
   };
 
   const ejecutar = () => {
-    idleId = null;
-    timerId = null;
+    cancelarIdle = null;
     if (cancelado) return;
 
     let pendiente: Promise<CanalDesuscribible> | CanalDesuscribible;
@@ -62,23 +78,13 @@ export function programarRealtimeResync(opciones: OpcionesRealtimeLazy): () => v
       });
   };
 
-  if (typeof globalThis.requestIdleCallback === "function") {
-    idleId = globalThis.requestIdleCallback(ejecutar, { timeout: timeoutMs });
-  } else {
-    timerId = setTimeout(ejecutar, fallbackDelayMs);
-  }
+  cancelarIdle = programarEnIdle(ejecutar, { timeoutMs, fallbackDelayMs });
 
   return () => {
     if (cancelado) return;
     cancelado = true;
-    if (idleId !== null && typeof globalThis.cancelIdleCallback === "function") {
-      globalThis.cancelIdleCallback(idleId);
-    }
-    idleId = null;
-    if (timerId !== null) {
-      clearTimeout(timerId);
-      timerId = null;
-    }
+    cancelarIdle?.();
+    cancelarIdle = null;
     const aCerrar = canalActivo;
     canalActivo = null;
     cerrar(aCerrar);
