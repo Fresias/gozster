@@ -122,12 +122,15 @@ test.describe("@mobile QA pre-lanzamiento · flujos críticos (GOZS-806)", () =>
 
     await page.getByTestId("peso-increment-btn").click();
     await page.getByTestId("reps-increment-btn").click();
-    await page.getByTestId("vista-tecnica-resumen").click();
-    const grupoRpe = page.getByRole("group", { name: "Tu RPE" });
+    // GOZS-1579: el RPE se registra desde la celda "RPE reg" (hoja de RPE), por la misma vía del store.
+    await page.getByTestId(`rpe-reg-${EJ_SQ}`).click();
+    const grupoRpe = page.getByRole("group", { name: "Atajos de RPE" });
     await expect(grupoRpe).toBeVisible();
     const rpe8 = grupoRpe.getByRole("button", { name: "8", exact: true });
     await rpe8.click();
     await expect(rpe8).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("ss-rpe-guardar").click();
+    await expect(page.getByTestId(`rpe-reg-${EJ_SQ}`)).toContainText("8");
     await page.getByTestId("registrar-serie-btn").click();
     await expect(page.getByTestId(`log-row-${EJ_SQ}-1`)).toBeVisible();
 

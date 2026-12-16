@@ -148,11 +148,13 @@ describe("GOZS-1047 · Opción C — Banda de Objetivos Unificada para RPE objet
     expect(htmlNumerico).not.toContain('data-testid="vista-tecnica"');
   });
 
-  it("2. Vista Técnica (isSimpleView === false): muestra .a-goal-band con única instancia de input-rpe y conserva extras técnicos", () => {
+  it("2. Vista Técnica (isSimpleView === false): muestra la banda Objetivo | RPE obj | RPE reg con única instancia de input-rpe y conserva extras técnicos", () => {
     montarEstado(ejercicioBase({ rpe_objetivo: 8, repeticiones_objetivo: "AL FALLO", usa_barra: true }), "TECNICA");
     const html = renderToStaticMarkup(<EjercicioActivo />);
 
-    expect(html).toContain('class="a-goal-band"');
+    // GOZS-1579: en Vista técnica la banda pasa a 3 celdas y "RPE reg" reemplaza a "Tu RPE".
+    expect(html).toContain('class="a-tri" data-testid="rpe-tri-ej-sq"');
+    expect(html).toContain('data-testid="rpe-reg-ej-sq"');
     expect(html).toContain('data-testid="vista-tecnica"');
 
     // Única instancia de data-testid="input-rpe" y data-testid="rpe-prescribed-badge" (cero duplicación)
@@ -167,7 +169,7 @@ describe("GOZS-1047 · Opción C — Banda de Objetivos Unificada para RPE objet
     expect(vistaTecnicaBlock).not.toContain('data-testid="rpe-prescribed-badge"');
     expect(vistaTecnicaBlock).toContain("Tipo de serie");
     expect(vistaTecnicaBlock).toContain("1RM estimado");
-    expect(vistaTecnicaBlock).toContain("Tu RPE");
+    expect(vistaTecnicaBlock).not.toContain("Tu RPE");
     expect(vistaTecnicaBlock).toContain("Calculadora de barra y discos");
   });
 

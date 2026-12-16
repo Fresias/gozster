@@ -34,6 +34,8 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
         const itemRef = itemUltima && itemSet ? serieDeReferencia(itemUltima, itemSet.numero_serie) : null;
         const itemRpeObj = itemSet && !itemTiempo ? obtenerRpeExplicitoParaSerie(item, itemSet.numero_serie) : null;
         const itemRpeReal = itemSet?.rpe_real && itemSet.rpe_real >= 6 && itemSet.rpe_real <= 10 ? itemSet.rpe_real : null;
+        // GOZS-1579: RPE reg en Vista técnica siempre y en Vista normal si el coach lo exige.
+        const itemMuestraReg = !itemTiempo && (!isSimpleView || Boolean(item.force_rpe_required));
         const izqVals = ssIzqByEx[item.id] ?? {
           kg: itemSet?.peso_kg ?? 0,
           reps: itemSet?.reps_hechas ?? 10,
@@ -187,9 +189,9 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                 )}
               </div>
 
-              {itemSet && !itemSet.completada && !itemTiempo && (itemRpeObj !== null || item.force_rpe_required) && (
+              {itemSet && !itemSet.completada && !itemTiempo && (itemRpeObj !== null || itemMuestraReg) && (
                 <div
-                  className={`a-tri${isSimpleView ? " a-tri-2" : ""}`}
+                  className={`a-tri${itemMuestraReg ? "" : " a-tri-2"}`}
                   data-testid={`ss-tri-${item.id}`}
                 >
                   <div className="a-tri-cell">
@@ -225,7 +227,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                       )}
                     </div>
                   </div>
-                  {!isSimpleView && (
+                  {itemMuestraReg && (
                     <button
                       type="button"
                       className={`a-tri-cell a-tri-reg${itemRpeReal ? " a-set" : item.force_rpe_required ? " a-req" : ""}`}
