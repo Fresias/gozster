@@ -34,7 +34,7 @@ import type { SemillaDirectorio } from "@/services/vista-alumnos-service";
 
 const COACH = "00000000-0000-4000-8000-0000000c1568";
 
-/** Cache API en memoria; `put` tarda un poco, como en el navegador (ahí se colaba la otra escritura). */
+/** Cache API en memoria; `put` cede varios turnos antes de escribir, como el I/O del navegador (ahí se colaba la otra escritura). */
 function crearCacheStorageMemoria() {
   const buckets = new Map<string, Map<string, Response>>();
   return {
@@ -45,7 +45,7 @@ function crearCacheStorageMemoria() {
         match: async (k: string) => map.get(k)?.clone() ?? undefined,
         put: async (k: string, resp: Response) => {
           const copia = resp.clone();
-          await new Promise((r) => setTimeout(r, 5));
+          for (let i = 0; i < 50; i += 1) await Promise.resolve();
           map.set(k, copia);
         },
         delete: async (k: string) => map.delete(k),
