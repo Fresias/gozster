@@ -306,8 +306,7 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
       const antes = await jsMs();
       await p.enlace.click();
       await expect(h1Visible(page)).toHaveText(p.h1);
-      // harness-allow: la ventana del criterio son 500 ms desde el clic; se espera dentro de la página.
-      await page.evaluate(() => new Promise((r) => setTimeout(r, 500)));
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 500))); // harness-allow: la ventana del criterio son 500 ms desde el clic.
       medidas.push({ nombre: p.nombre, js: (await jsMs()) - antes });
     }
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
