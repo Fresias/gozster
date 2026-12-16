@@ -1,7 +1,8 @@
 // <CicloSuperserie> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Check, TriangleAlert } from "@/components/athlete/icons";
-import { resolverDescansoRondaSuperserie, SS_CAMPOS_ERROR_ID } from "./helpers";
+import { faltaRpeObligatorio } from "@/store/use-athlete-store";
+import { resolverDescansoRondaSuperserie, RPE_OBLIGATORIO_ERROR_ID, SS_CAMPOS_ERROR_ID } from "./helpers";
 import { ListaSuperserie } from "./lista-superserie";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
@@ -10,9 +11,14 @@ export function CicloSuperserie({ vm }: { vm: EjercicioActivoVM }) {
     isOnline, atypicalPrompt, setAtypicalPrompt, ejercicioEstaBloqueado,
     handleRegistrarVueltaSuperserie, ssSplitByEx, ssIzqByEx, justLogged,
     ejecutarRegistroConFeedback, ej, ssGrupo, ssEjercicios, totalVueltasSS, vueltaActivaSS,
-    ssCamposInvalidos,
+    ssCamposInvalidos, rpeValidationError,
   } = vm;
   if (vueltaActivaSS === null) return null; // el padre solo lo monta con vueltaActivaSS !== null
+  // GOZS-1579: el aviso solo se ve mientras a algún ejercicio de la vuelta le falte el RPE obligatorio.
+  const faltaRpeEnVuelta = ssEjercicios.some((item) => {
+    const st = item.series.find((s) => s.numero_serie === vueltaActivaSS);
+    return Boolean(st && !st.completada && faltaRpeObligatorio(item, st));
+  });
   return (
     <section
       className="a-setcard a-ss-cycle"
@@ -98,6 +104,11 @@ export function CicloSuperserie({ vm }: { vm: EjercicioActivoVM }) {
         {ssCamposInvalidos && (
           <p id={SS_CAMPOS_ERROR_ID} className="a-ferr a-t-sec mb-2" role="status" data-testid="ss-campos-error">
             Completá peso y reps (1 o más) en cada ejercicio para registrar la vuelta.
+          </p>
+        )}
+        {rpeValidationError && faltaRpeEnVuelta && (
+          <p id={RPE_OBLIGATORIO_ERROR_ID} className="a-ferr a-t-sec mb-2" role="alert" data-testid="rpe-obligatorio-error">
+            {rpeValidationError}
           </p>
         )}
         <button

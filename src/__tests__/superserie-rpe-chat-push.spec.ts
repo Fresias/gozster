@@ -53,7 +53,7 @@ describe("GOZS-281: FE App - superserie violeta, aviso RPE sin bloqueo, chat y p
       expect(hasPendingRpe).toBe(true);
     });
 
-    it("en flujo normal de la app: completeSet completa la serie SIN BLOQUEO y emite recordatorio", () => {
+    it("GOZS-1579: en Vista normal completeSet también bloquea sin RPE obligatorio", () => {
       const store = useAthleteStore.getState();
       store.setNivelVistaAlumno("SIMPLE");
 
@@ -76,12 +76,9 @@ describe("GOZS-281: FE App - superserie violeta, aviso RPE sin bloqueo, chat y p
         .find((e) => e.id === ejId)
         ?.series.find((s) => s.numero_serie === setNum);
 
-      // NO debe bloquearse: la serie queda completada
-      expect(completedSet?.completada).toBe(true);
-      // El bloqueo estricto es nulo
-      expect(updatedState.rpeValidationError).toBeNull();
-      // Emite el recordatorio no bloqueante
-      expect(updatedState.rpeReminderNotification).toContain("Recordatorio: Registrá el RPE");
+      // GOZS-1579: el RPE que exige el coach es obligatorio en las dos vistas.
+      expect(completedSet?.completada).toBe(false);
+      expect(updatedState.rpeValidationError).toContain("Tu coach exige el RPE");
     });
 
     it("clearRpeReminderNotification limpia el aviso no bloqueante", () => {
@@ -89,8 +86,7 @@ describe("GOZS-281: FE App - superserie violeta, aviso RPE sin bloqueo, chat y p
       store.setNivelVistaAlumno("SIMPLE");
 
       const targetExercise = store.currentSession.ejercicios.find((ej) => ej.force_rpe_required)!;
-      store.updateSetField(targetExercise.id, 1, "rpe_real", 0);
-      store.completeSet(targetExercise.id, 1);
+      useAthleteStore.setState({ rpeReminderNotification: `Recordatorio: Registrá el RPE en "${targetExercise.nombre}".` });
 
       expect(useAthleteStore.getState().rpeReminderNotification).not.toBeNull();
       useAthleteStore.getState().clearRpeReminderNotification();

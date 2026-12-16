@@ -6,7 +6,7 @@ import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
 export function HojaEjercicio({ vm }: { vm: EjercicioActivoVM }) {
   const {
-    updateSetField, rpeSheetSS, setRpeSheetSS, rpeAyuda, setRpeAyuda,
+    updateSetField, rpeSheetSS, setRpeSheetSS, rpeAyuda, setRpeAyuda, clearRpeValidationError,
   } = vm;
   return (
     <AthleteSheet
@@ -73,6 +73,7 @@ export function HojaEjercicio({ vm }: { vm: EjercicioActivoVM }) {
             data-testid="ss-rpe-guardar"
             onClick={() => {
               updateSetField(rpeSheetSS.exId, rpeSheetSS.num, "rpe_real", rpeSheetSS.valor);
+              clearRpeValidationError();
               setRpeSheetSS(null);
             }}
           >

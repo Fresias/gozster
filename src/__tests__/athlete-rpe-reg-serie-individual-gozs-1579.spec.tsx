@@ -118,10 +118,14 @@ describe("GOZS-1579 · RPE reg en la serie individual", () => {
     expect(ui.getByTestId("rpe-reg-sq").textContent).toContain("Editar");
   });
 
-  it("Vista normal + RPE obligatorio sin RPE objetivo: RPE obj muestra — y la hoja arranca en 8", () => {
+  it("Vista normal + RPE obligatorio sin RPE objetivo: Objetivo | RPE reg, sin RPE obj ni —, y la hoja arranca en 8", () => {
     montar("SIMPLE", ej({ force_rpe_required: true }));
     const ui = render(<EjercicioActivo />);
-    expect(ui.getByTestId("rpe-tri-sq").textContent).toContain("—");
+    const banda = ui.getByTestId("rpe-tri-sq");
+    expect(banda.className).toContain("a-tri-2");
+    expect(banda.textContent).not.toContain("RPE obj");
+    expect(banda.textContent).toContain("Oblig.");
+    expect(banda.textContent?.replace("RPE reg—", "")).not.toContain("—");
     expect(ui.queryByTestId("input-rpe")).toBeNull();
     fireEvent.click(ui.getByTestId("rpe-reg-sq"));
     expect(ui.getByTestId("ss-rpe-sheet-valor").textContent).toBe("8");
@@ -144,10 +148,11 @@ describe("GOZS-1579 · RPE reg en la serie individual", () => {
     expect(ui2.queryByText("RPE obj")).toBeNull();
   });
 
-  it("Vista técnica sin RPE objetivo ni obligatorio: banda de 3 celdas con — y RPE reg opcional; sin 'Tu RPE' en el desplegable", () => {
+  it("Vista técnica sin RPE objetivo ni obligatorio: Objetivo | RPE reg opcional, sin RPE obj; sin 'Tu RPE' en el desplegable", () => {
     montar("TECNICA", ej());
     const ui = render(<EjercicioActivo />);
-    expect(ui.getByTestId("rpe-tri-sq").textContent).toContain("—");
+    expect(ui.getByTestId("rpe-tri-sq").className).toContain("a-tri-2");
+    expect(ui.getByTestId("rpe-tri-sq").textContent).not.toContain("RPE obj");
     const reg = ui.getByTestId("rpe-reg-sq");
     expect(reg.className).not.toContain("a-req");
     expect(reg.textContent).toContain("Opcional");
@@ -189,15 +194,45 @@ describe("GOZS-1579 · RPE reg en la serie individual", () => {
     }
   });
 
-  it("Reglas de cierre: Vista técnica bloquea sin rpe_real; Vista normal avisa sin bloquear", () => {
-    montar("TECNICA", ej({ force_rpe_required: true }));
-    useAthleteStore.getState().completeSet("sq", 1);
-    expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
-    expect(useAthleteStore.getState().rpeValidationError).toContain("Sentadilla");
+  it("RPE obligatorio en las dos vistas: completeSet bloquea sin rpe_real válido", () => {
+    for (const vista of ["TECNICA", "SIMPLE"] as const) {
+      montar(vista, ej({ force_rpe_required: true }));
+      useAthleteStore.getState().completeSet("sq", 1);
+      expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
+      expect(useAthleteStore.getState().rpeValidationError).toContain("Sentadilla");
+    }
+  });
 
+  it("Vista normal: 'Registrar serie' sin RPE obligatorio no registra y avisa señalando RPE reg; con RPE registra", () => {
     montar("SIMPLE", ej({ force_rpe_required: true }));
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
+    expect(ui.getByTestId("rpe-obligatorio-error").textContent).toContain("RPE reg");
+    expect(ui.getByTestId("rpe-reg-sq").getAttribute("aria-invalid")).toBe("true");
+    expect(ui.getByTestId("rpe-reg-sq").getAttribute("aria-describedby")).toBe("rpe-obligatorio-error");
+
+    fireEvent.click(ui.getByTestId("rpe-reg-sq"));
+    fireEvent.click(ui.getByTestId("ss-rpe-guardar"));
+    expect(ui.queryByTestId("rpe-obligatorio-error")).toBeNull();
+    // El candado anti doble toque (600 ms) es por montaje: se remonta para el segundo intento, como al volver a la tarjeta.
+    ui.unmount();
+    const ui2 = render(<EjercicioActivo />);
+    fireEvent.click(ui2.getByTestId("registrar-serie-btn"));
+    expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(true);
+  });
+
+  it("Vista técnica sin RPE obligatorio: registra la serie aunque no cargue el RPE", () => {
+    montar("TECNICA", ej());
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(true);
+    expect(ui.queryByTestId("rpe-obligatorio-error")).toBeNull();
+  });
+
+  it("Ejercicio por tiempo con RPE obligatorio: no hay celda RPE reg, así que no bloquea", () => {
+    montar("SIMPLE", ej({ tipo_medicion: "TIEMPO", tiempo_objetivo_segundos: 45, repeticiones_objetivo: "45s", force_rpe_required: true }));
     useAthleteStore.getState().completeSet("sq", 1);
     expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(true);
-    expect(useAthleteStore.getState().rpeReminderNotification).toContain("Sentadilla");
   });
 });

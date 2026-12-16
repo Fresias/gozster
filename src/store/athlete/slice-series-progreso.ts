@@ -12,7 +12,13 @@ import { getStorageUser } from "@/lib/user-storage";
 import type { RegistroSerie, RegistroSesion } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { haySenal, programarFlushColaSiOnline, useOfflineQueueStore } from "../use-offline-queue";
-import { cambioDiaDeSesion, esAlumnoRealId, resolverAlumnoIdParaEscritura } from "./helpers-sesion";
+import {
+  cambioDiaDeSesion,
+  esAlumnoRealId,
+  faltaRpeObligatorio,
+  mensajeRpeObligatorio,
+  resolverAlumnoIdParaEscritura,
+} from "./helpers-sesion";
 import { MSG_ERROR_HISTORIAL, MSG_ERROR_PROGRESO, sesionesProtegidas } from "./helpers-sync";
 import { DEFAULT_ATHLETE_ID } from "./sesion-default";
 import type { AthleteGet, AthleteSet, AthleteStoreState } from "./types";
@@ -39,27 +45,12 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
 
       if (!targetExercise || !targetSet) return;
 
-      // Hevy control del coach: coach_force_rpe_enabled
-      // Si el alumno está en modo técnica mantiene el bloqueo para retrocompatibilidad;
-      // en modo estándar emite un recordatorio persistente en la app sin bloquear la ejecución.
-      if (
-        targetExercise.force_rpe_required &&
-        (!targetSet.rpe_real || targetSet.rpe_real < 6.0 || targetSet.rpe_real > 10.0)
-      ) {
-        if (get().nivelVistaAlumno === "TECNICA") {
-          set({
-            rpeValidationError: `El Coach exige registrar un RPE válido (6.0 a 10.0) en "${targetExercise.nombre}" antes de completar la serie.`,
-          });
-          return;
-        } else {
-          set({
-            rpeReminderNotification: `Recordatorio: Registrá el RPE en "${targetExercise.nombre}". Es obligatorio para tu coach, pero podés continuar entrenando sin bloqueo.`,
-            rpeValidationError: null,
-          });
-        }
-      } else {
-        set({ rpeValidationError: null });
+      // GOZS-1579: el RPE que exige el coach bloquea el registro en las dos vistas (sin excepción por nivelVistaAlumno).
+      if (faltaRpeObligatorio(targetExercise, targetSet)) {
+        set({ rpeValidationError: mensajeRpeObligatorio(targetExercise.nombre) });
+        return;
       }
+      set({ rpeValidationError: null });
 
       const completedAt = new Date().toISOString();
       const estimated1RM = calculateEpley1RM(

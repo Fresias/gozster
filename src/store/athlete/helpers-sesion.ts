@@ -386,3 +386,20 @@ export function sincronizarUsaBarra(
     };
   });
 }
+
+/**
+ * GOZS-1579: el RPE marcado por el coach (`force_rpe_required`) es obligatorio en las dos vistas.
+ * Los ejercicios por tiempo no tienen celda "RPE reg", así que nunca bloquean.
+ */
+export function faltaRpeObligatorio(
+  ej: Pick<LiveWorkoutExercise, "force_rpe_required" | "tipo_medicion">,
+  serie: Pick<LiveWorkoutSet, "rpe_real">,
+): boolean {
+  if (!ej.force_rpe_required || ej.tipo_medicion === "TIEMPO") return false;
+  const rpe = serie.rpe_real;
+  return typeof rpe !== "number" || !Number.isFinite(rpe) || rpe < 6 || rpe > 10;
+}
+
+export function mensajeRpeObligatorio(nombre: string): string {
+  return `Tu coach exige el RPE en "${nombre}". Tocá «RPE reg» y cargalo (6 a 10) para registrar.`;
+}

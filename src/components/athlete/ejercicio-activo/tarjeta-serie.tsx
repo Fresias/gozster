@@ -3,7 +3,7 @@ import * as React from "react";
 import { Check, History, Pause, Play, TrendingUp } from "@/components/athlete/icons";
 import { formatearCarga, formatearFechaCorta } from "@/lib/historial-ejercicio";
 import { motivoSugerencia, partesTitulo } from "@/lib/sugerencia-carga";
-import { fmtAr, mmss, RPE_TICKS } from "./helpers";
+import { fmtAr, mmss, RPE_OBLIGATORIO_ERROR_ID, RPE_TICKS } from "./helpers";
 import { VistaTecnica } from "./vista-tecnica";
 import { ControlesCargaSerie } from "./controles-carga-serie";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
@@ -26,12 +26,13 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
     repRange, sugerencia, handleRegistrarSerie, handleRegistrarParUnilateral, handleAdjustReps,
     handleDirectUpdateReps, setPesoDraft, uniSplit, uniIzqKg, uniIzqReps, repsVacio, setRepsVacio,
     justLogged, ejecutarRegistroConFeedback, ej, esTiempo, esDrop, esUni, ultima, refUltima,
-    displayTiempo, meta, rpeObjetivo, camposSerieVacios, setRpeSheetSS,
+    displayTiempo, meta, rpeObjetivo, camposSerieVacios, setRpeSheetSS, rpeValidationError,
   } = vm;
   if (!serie) return null; // el padre solo lo monta con abierta && serie
   // GOZS-1579: Vista técnica siempre; Vista normal solo si el coach exige RPE. Nunca en ejercicios por tiempo.
   const mostrarRpeReg = !esTiempo && (!isSimpleView || Boolean(ej.force_rpe_required));
   const rpeReal = serie.rpe_real && serie.rpe_real >= 6 && serie.rpe_real <= 10 ? serie.rpe_real : null;
+  const avisoRpe = mostrarRpeReg && Boolean(ej.force_rpe_required) && !rpeReal && Boolean(rpeValidationError);
   return (
     <section
       className={`a-setcard ${esDrop ? "a-drop" : ""}`}
@@ -46,37 +47,34 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
       </div>
 
       {mostrarRpeReg ? (
-        // GOZS-1579: banda Objetivo | RPE obj | RPE reg; "RPE reg" es el único lugar donde se carga el RPE.
-        <div className="a-tri" data-testid={`rpe-tri-${ej.id}`}>
+        // GOZS-1579: banda Objetivo | RPE obj (si hay) | RPE reg; "RPE reg" es el único lugar donde se carga el RPE.
+        <div className={`a-tri${rpeObjetivo === null ? " a-tri-2" : ""}`} data-testid={`rpe-tri-${ej.id}`}>
           <div className="a-tri-cell">
             <span className="a-goal-lbl">Objetivo</span>
             <span className="a-goal-val">{meta || ej.repeticiones_objetivo || "—"}</span>
           </div>
-          <div
-            className="a-tri-cell"
-            data-testid={rpeObjetivo !== null ? "input-rpe" : undefined}
-            role="note"
-            aria-label={
-              rpeObjetivo !== null
-                ? `RPE objetivo ${fmtAr.format(rpeObjetivo)}, prescrito por tu coach`
-                : "Sin RPE objetivo"
-            }
-          >
-            <span className="a-goal-lbl">RPE obj</span>
-            <div className="a-goal-rpe-row">
-              <span
-                className="a-goal-rpe-num"
-                data-testid={rpeObjetivo !== null ? "rpe-prescribed-badge" : undefined}
-              >
-                {rpeObjetivo !== null ? fmtAr.format(rpeObjetivo) : "—"}
-              </span>
-              {rpeObjetivo !== null && <TicksRpe valor={rpeObjetivo} />}
+          {rpeObjetivo !== null && (
+            <div
+              className="a-tri-cell"
+              data-testid="input-rpe"
+              role="note"
+              aria-label={`RPE objetivo ${fmtAr.format(rpeObjetivo)}, prescrito por tu coach`}
+            >
+              <span className="a-goal-lbl">RPE obj</span>
+              <div className="a-goal-rpe-row">
+                <span className="a-goal-rpe-num" data-testid="rpe-prescribed-badge">
+                  {fmtAr.format(rpeObjetivo)}
+                </span>
+                <TicksRpe valor={rpeObjetivo} />
+              </div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             className={`a-tri-cell a-tri-reg${rpeReal ? " a-set" : ej.force_rpe_required ? " a-req" : ""}`}
             aria-label={`RPE registrado de ${ej.nombre}`}
+            aria-invalid={avisoRpe || undefined}
+            aria-describedby={avisoRpe ? RPE_OBLIGATORIO_ERROR_ID : undefined}
             data-testid={`rpe-reg-${ej.id}`}
             onClick={() =>
               setRpeSheetSS({
@@ -290,6 +288,12 @@ export function TarjetaSerie({ vm }: { vm: EjercicioActivoVM }) {
 
       {!isSimpleView && !esTiempo && (
         <VistaTecnica vm={vm} />
+      )}
+
+      {avisoRpe && (
+        <p id={RPE_OBLIGATORIO_ERROR_ID} className="a-ferr a-t-sec" role="alert" data-testid="rpe-obligatorio-error">
+          {rpeValidationError}
+        </p>
       )}
 
       <button
