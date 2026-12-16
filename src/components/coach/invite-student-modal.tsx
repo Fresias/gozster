@@ -46,6 +46,7 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
+import { cerrarPorSesionVencida, esSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 import { getHoyFechaString, type PlanMembresiaConVigencia } from "@/lib/planes";
 import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 
@@ -130,6 +131,7 @@ function mensajePorStatus(status: number, serverMsg?: string): string {
     case 400:
       return serverMsg || "Datos inválidos. Revisá el email del alumno.";
     case 401:
+      return MENSAJE_SESION_VENCIDA;
     case 403:
       return "No tenés permisos para dar de alta alumnos. Iniciá sesión como entrenador.";
     case 409:
@@ -906,6 +908,12 @@ export function InviteStudentModal({
             serverMsg = body?.error;
           } catch {
             // Respuesta sin JSON legible; usamos el mensaje por status.
+          }
+          // GOZS-1576: un 401 (o un 403 sin sesión detrás) es sesión vencida, no falta de permiso.
+          if (await esSesionVencida(fnError, supabase)) {
+            setError(MENSAJE_SESION_VENCIDA);
+            void cerrarPorSesionVencida();
+            return;
           }
           setError(mensajePorStatus(status, serverMsg));
         } else {

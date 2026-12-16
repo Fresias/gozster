@@ -19,7 +19,8 @@ import {
   type TipoRangoPeriodo,
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
-import { clienteNavegadorSiCargado, obtenerClienteNavegador } from "@/lib/supabase/perezoso";
+import { clienteNavegadorSiCargado, obtenerClienteNavegador, type ClienteSupabase } from "@/lib/supabase/perezoso";
+import { cerrarPorSesionVencida, esSesionVencida } from "@/lib/sesion-vencida";
 import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
@@ -711,8 +712,9 @@ export function CoachStudioView({
     setKpisError(false);
     if (!isLiveInicio) return;
     const rango = calcularPeriodoMesEnCurso();
+    let supabase: ClienteSupabase | null = null;
     try {
-      const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
+      supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
       const nuevosKpis = await obtenerKpisNegocio(supabase, {
         desde: rango.p_desde,
         hasta: rango.p_hasta,
@@ -720,7 +722,12 @@ export function CoachStudioView({
       });
       // Se guarda bajo la clave del pedido; `guardar` no re-renderiza si el valor no cambió.
       if (nuevosKpis) guardarKpis(claveKpis, nuevosKpis);
-    } catch {
+    } catch (err) {
+      // GOZS-1576: sesión vencida o revocada → «Tu sesión expiró» en /login, no «No se pudieron cargar».
+      if (supabase && (await esSesionVencida(err, supabase))) {
+        void cerrarPorSesionVencida();
+        return;
+      }
       // FIX-08: En modo live NUNCA hacer fallback a datos sintéticos
       setKpisError(true);
     }
