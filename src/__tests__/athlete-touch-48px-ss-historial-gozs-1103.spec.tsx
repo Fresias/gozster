@@ -172,7 +172,9 @@ describe("GOZS-1103 · C-N1 reglas @media (pointer: coarse) >= 48×48 px en athl
     montarSesion([ejercicioBase()], "TECNICA");
     const html = renderToStaticMarkup(<EjercicioActivo />);
     expect(html).toContain('<div class="a-tec-body">');
-    expect(html).toMatch(/<div class="a-tec-body">[\s\S]*?<div class="a-lblrow">[\s\S]*?<button[^>]*class="a-q"[^>]*>\?<\/button><\/div><div class="a-rpe-row"/);
+    // GOZS-1579: "Tu RPE" y su "?" salieron de Vista técnica; el RPE se registra en la celda RPE reg.
+    expect(html).toMatch(/<div class="a-tec-body"><div class="a-kv">/);
+    expect(html).not.toMatch(/<div class="a-tec-body">[\s\S]*?class="a-rpe-row"/);
   });
 });
 
