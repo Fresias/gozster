@@ -4,15 +4,15 @@ import { resolverIdentidadStudio, resolverRolStudio } from "@/lib/supabase/studi
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 import { fetchPaginaPagos, periodoPagosCobros, type CursorPagos } from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
-import { ConDatos } from "@/components/coach/secciones/base";
+import { ConDatosServidor } from "@/components/coach/secciones/base";
 
 // GOZS-1444: el armazón se prerenderiza; la consulta (cookies vía createClient) va bajo `<ConDatos>`:
 // límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
 export default function CobrosPage() {
   return (
-    <ConDatos>
+    <ConDatosServidor>
       <CobrosConDatos />
-    </ConDatos>
+    </ConDatosServidor>
   );
 }
 

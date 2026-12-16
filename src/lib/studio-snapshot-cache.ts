@@ -1,0 +1,294 @@
+/**
+ * ADR-007 T06 (GOZS-1544): Snapshot local-first de Coach Studio en la Cache API del navegador.
+ *
+ * Sigue el patrón auditado de `src/lib/catalogo-ejercicios-cache.ts`:
+ * - Clave aislada por `userId` (`/__studio-snapshot/<userId>`).
+ * - Nunca usa `localStorage` (reservado a la cola offline de Athlete).
+ * - Generación monotónica: invalida respuestas y escrituras en vuelo ante `SIGNED_OUT`,
+ *   `resetStores()`, `cerrarSesion()` o cambio de usuario en PC compartida (R-01).
+ */
+
+export const NOMBRE_CACHE_STUDIO = "gozs-studio-snapshot-v1";
+export const VERSION_ESQUEMA_STUDIO = 1;
+
+export interface VersionesStudio {
+  perfil?: string;
+  staff?: string;
+  planes_membresia?: string;
+  directorio?: string;
+  catalogo?: string;
+}
+
+export interface ContadoresDirectorioSnapshot {
+  todos: number;
+  activos: number;
+  nuevos: number;
+  al_dia: number;
+  pendiente: number;
+  debe: number;
+  inactivos: number;
+  baja: number;
+}
+
+export interface StudioSnapshotGuardado {
+  esquema: number;
+  userId: string;
+  guardadoEn: number;
+  versiones: VersionesStudio;
+  perfil: {
+    user_id: string;
+    rol: string;
+    nombre_completo: string;
+    acceso_financiero: boolean;
+  };
+  staff: unknown[];
+  planes_membresia: unknown[];
+  contadores: Partial<ContadoresDirectorioSnapshot>;
+  directorio_p1: {
+    filas: unknown[];
+    siguiente: unknown | null;
+  };
+}
+
+export interface ClienteAuthSnapshot {
+  auth?: {
+    onAuthStateChange?: (
+      cb: (event: string, session: { user?: { id?: string } | null } | null) => void,
+    ) => unknown;
+  } | null;
+}
+
+const clave = (userId: string) => `/__studio-snapshot/${encodeURIComponent(userId)}`;
+
+let usuarioActivo: string | null = null;
+let generacion = 0;
+let authsEscuchados = new WeakSet<object>();
+const listenersInvalidacion = new Set<(motivo: "SIGNED_OUT" | "USER_CHANGE") => void>();
+
+function almacen(): CacheStorage | null {
+  return typeof caches === "undefined" ? null : caches;
+}
+
+function normalizarUserId(userId: string | null | undefined): string | null {
+  return typeof userId === "string" && userId.trim().length > 0 ? userId.trim() : null;
+}
+
+function coincideConUsuario(entrada: Request | string, userId: string): boolean {
+  const raw = typeof entrada === "string" ? entrada : entrada.url;
+  const esperada = clave(userId);
+  if (raw === esperada || raw.endsWith(esperada)) return true;
+  try {
+    return new URL(raw, "https://gozster.local").pathname === esperada;
+  } catch {
+    return false;
+  }
+}
+
+function notificarInvalidacion(motivo: "SIGNED_OUT" | "USER_CHANGE"): void {
+  for (const listener of [...listenersInvalidacion]) {
+    try {
+      listener(motivo);
+    } catch {
+      // Un listener defectuoso no debe impedir purgar el resto.
+    }
+  }
+}
+
+/** Suscribe un callback a invalidaciones de sesión (SIGNED_OUT / cambio de usuario). */
+export function suscribirInvalidacionSnapshotStudio(
+  listener: (motivo: "SIGNED_OUT" | "USER_CHANGE") => void,
+): () => void {
+  listenersInvalidacion.add(listener);
+  return () => {
+    listenersInvalidacion.delete(listener);
+  };
+}
+
+/** Generación monotónica de sesión del snapshot: avanza en purga, SIGNED_OUT o cambio de cuenta. */
+export function obtenerGeneracionSnapshotStudio(): number {
+  return generacion;
+}
+
+/** Purga atómica de `gozs-studio-snapshot-v1` y avance sincrónico de generación. */
+export async function purgarSnapshotStudio(): Promise<void> {
+  generacion += 1;
+  usuarioActivo = null;
+  const cacheStorage = almacen();
+  if (!cacheStorage) return;
+  try {
+    if (typeof cacheStorage.delete === "function") {
+      await cacheStorage.delete(NOMBRE_CACHE_STUDIO);
+      return;
+    }
+    const cache = await cacheStorage.open(NOMBRE_CACHE_STUDIO);
+    const entradas = await cache.keys();
+    await Promise.all(entradas.map((e) => cache.delete(e)));
+  } catch {
+    // Entorno sin permiso o sin soporte Cache API: degradación limpia.
+  }
+}
+
+/**
+ * Registra el `userId` autenticado actual y purga `gozs-studio-snapshot-v1` si el usuario cambió
+ * en memoria o si existen entradas previas de otro usuario en la Cache API.
+ */
+export async function sincronizarUsuarioSnapshotStudio(
+  userId: string | null | undefined,
+): Promise<void> {
+  const normalizado = normalizarUserId(userId);
+  if (!normalizado) {
+    await purgarSnapshotStudio();
+    return;
+  }
+  if (usuarioActivo && usuarioActivo !== normalizado) {
+    await purgarSnapshotStudio();
+  }
+  usuarioActivo = normalizado;
+
+  const cacheStorage = almacen();
+  if (!cacheStorage) return;
+  try {
+    const cache = await cacheStorage.open(NOMBRE_CACHE_STUDIO);
+    const entradas = await cache.keys();
+    if (entradas.some((e) => !coincideConUsuario(e, normalizado))) {
+      await purgarSnapshotStudio();
+      usuarioActivo = normalizado;
+    }
+  } catch {
+    // Ignorar fallos de Cache API.
+  }
+}
+
+/**
+ * Suscribe `onAuthStateChange` (una vez por instancia de cliente) para purgar inmediatamente
+ * `gozs-studio-snapshot-v1` ante `SIGNED_OUT` o cambio de cuenta en el mismo navegador.
+ */
+export function vigilarSesionSnapshotStudio(
+  cliente: ClienteAuthSnapshot | null | undefined,
+  userId?: string | null,
+): void {
+  if (userId) {
+    void sincronizarUsuarioSnapshotStudio(userId);
+  }
+  const auth = cliente?.auth;
+  if (!auth || typeof auth.onAuthStateChange !== "function") return;
+  if (authsEscuchados.has(auth)) return;
+  authsEscuchados.add(auth);
+
+  try {
+    auth.onAuthStateChange((event, session) => {
+      const nextUserId = normalizarUserId(session?.user?.id);
+      if (event === "SIGNED_OUT" || !nextUserId) {
+        void purgarSnapshotStudio();
+        notificarInvalidacion("SIGNED_OUT");
+        return;
+      }
+      if (usuarioActivo && usuarioActivo !== nextUserId) {
+        void purgarSnapshotStudio();
+        usuarioActivo = nextUserId;
+        notificarInvalidacion("USER_CHANGE");
+        return;
+      }
+      usuarioActivo = nextUserId;
+    });
+  } catch {
+    // Sin suscripción: cerrarSesion y sincronizarUsuarioSnapshotStudio siguen purgando la caché.
+  }
+}
+
+/** Reinicia el estado en memoria de vigilancia de sesión (logout y pruebas). */
+export function olvidarVigiliaSnapshotStudio(): void {
+  generacion += 1;
+  usuarioActivo = null;
+  authsEscuchados = new WeakSet<object>();
+}
+
+/** Lee el snapshot local del `userId` indicado; si hay restos de otra cuenta, purga y retorna `null`. */
+export async function leerSnapshotStudio(
+  userId: string | null | undefined,
+): Promise<StudioSnapshotGuardado | null> {
+  const normalizado = normalizarUserId(userId);
+  if (!normalizado) return null;
+  await sincronizarUsuarioSnapshotStudio(normalizado);
+
+  const cacheStorage = almacen();
+  if (!cacheStorage) return null;
+
+  try {
+    const cache = await cacheStorage.open(NOMBRE_CACHE_STUDIO);
+    const resp = await cache.match(clave(normalizado));
+    if (!resp) return null;
+    const data = (await resp.json()) as Partial<StudioSnapshotGuardado>;
+    if (
+      data?.esquema !== VERSION_ESQUEMA_STUDIO ||
+      data?.userId !== normalizado ||
+      !data?.perfil
+    ) {
+      return null;
+    }
+    return data as StudioSnapshotGuardado;
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda el snapshot en Cache API si la generación sigue vigente; retorna `false` si fue invalidada. */
+export async function guardarSnapshotStudio(
+  snapshot: StudioSnapshotGuardado,
+  generacionEsperada?: number,
+): Promise<boolean> {
+  const normalizado = normalizarUserId(snapshot.userId);
+  if (!normalizado) return false;
+  if (generacionEsperada !== undefined && generacionEsperada !== generacion) {
+    return false;
+  }
+  const cacheStorage = almacen();
+  if (!cacheStorage) return false;
+
+  try {
+    await sincronizarUsuarioSnapshotStudio(normalizado);
+    if (generacionEsperada !== undefined && generacionEsperada !== generacion) {
+      return false;
+    }
+    const cache = await cacheStorage.open(NOMBRE_CACHE_STUDIO);
+    const body = JSON.stringify({
+      ...snapshot,
+      esquema: VERSION_ESQUEMA_STUDIO,
+      userId: normalizado,
+    });
+    await cache.put(
+      clave(normalizado),
+      new Response(body, { headers: { "content-type": "application/json" } }),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Actualiza el snapshot local guardado del coach tras una mutación confirmada en Supabase.
+ * Si no existe snapshot previo o la sesión cambió en el medio, no escribe nada y retorna `false`.
+ */
+export async function actualizarSnapshotStudioLocal(
+  userId: string | null | undefined,
+  updater: (actual: StudioSnapshotGuardado) => StudioSnapshotGuardado,
+): Promise<boolean> {
+  const normalizado = normalizarUserId(userId);
+  if (!normalizado) return false;
+  const gen = obtenerGeneracionSnapshotStudio();
+  const actual = await leerSnapshotStudio(normalizado);
+  if (!actual || obtenerGeneracionSnapshotStudio() !== gen) {
+    return false;
+  }
+  const siguiente = updater(actual);
+  return guardarSnapshotStudio(
+    {
+      ...siguiente,
+      esquema: VERSION_ESQUEMA_STUDIO,
+      userId: normalizado,
+      guardadoEn: Date.now(),
+    },
+    gen,
+  );
+}

@@ -1,0 +1,347 @@
+"use client";
+
+/**
+ * ADR-007 T06 (GOZS-1544): Proveedor Local-First de Coach Studio.
+ *
+ * 1. Lee `userId` sincrónicamente desde `leerUsuarioIdDesdeCookieSupabase()` (0 RTT).
+ * 2. Hidrata snapshot local desde `gozs-studio-snapshot-v1` (Cache API aislada por `userId`)
+ *    → pinta UI útil en `< 80 ms` (0 spinners) y alimenta `DatosStudioContext` + stores.
+ * 3. Dispara 1 sola RPC `sync_studio(versionesGuardadas)` en background al montar y al volver el
+ *    foco (`useAlVolverFocoVentana` de `use-volver-foco.ts`).
+ * 4. Coordina `versiones.catalogo` con `cargarCatalogoEjercicios()` para evitar un request separado
+ *    de versión cuando la copia local del catálogo coincide.
+ * 5. Ante `SIGNED_OUT` o cambio de cuenta, purga `gozs-studio-snapshot-v1`, descarta respuestas en
+ *    vuelo por generación monotónica y reinicia los stores para garantizar 0 fugas (R-01).
+ */
+
+import * as React from "react";
+import {
+  construirDatosStudioDesdeSnapshot,
+  DatosStudioContext,
+  type ContextoDatosStudioLocalFirst,
+  type DatosStudio,
+} from "@/components/coach/studio-datos";
+import { useAlVolverFocoVentana } from "@/components/coach/use-volver-foco";
+import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
+import { leerUsuarioIdDesdeCookieSupabase } from "@/lib/session-scope";
+import {
+  cargarCatalogoEjercicios,
+  hidratarStudioUnaVez,
+  resetearHidratacionStudio,
+} from "@/lib/studio-hidratacion";
+import {
+  guardarSnapshotStudio,
+  leerSnapshotStudio,
+  obtenerGeneracionSnapshotStudio,
+  purgarSnapshotStudio,
+  suscribirInvalidacionSnapshotStudio,
+  VERSION_ESQUEMA_STUDIO,
+  vigilarSesionSnapshotStudio,
+  type ContadoresDirectorioSnapshot,
+  type StudioSnapshotGuardado,
+  type VersionesStudio,
+} from "@/lib/studio-snapshot-cache";
+import { supabase } from "@/lib/supabase/client";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCobrosStore } from "@/store/use-cobros-store";
+import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
+import type { Json } from "@/types/database.types";
+
+export interface SyncStudioRespuesta {
+  sin_cambios: boolean;
+  versiones: VersionesStudio;
+  bloques: Partial<{
+    perfil: StudioSnapshotGuardado["perfil"];
+    staff: unknown[];
+    planes_membresia: unknown[];
+    contadores: Partial<ContadoresDirectorioSnapshot>;
+    directorio_p1: { filas: unknown[]; siguiente: unknown | null };
+  }>;
+}
+
+export interface EstadoStudioLocalFirst {
+  listo: boolean;
+  sincronizando: boolean;
+  error: string | null;
+  snapshot: StudioSnapshotGuardado | null;
+  resincronizar: () => Promise<void>;
+}
+
+const ContextoStudioLocalFirst = React.createContext<EstadoStudioLocalFirst | null>(null);
+
+export function fusionarSyncEnSnapshot(
+  previo: StudioSnapshotGuardado | null,
+  userId: string,
+  resp: SyncStudioRespuesta,
+): StudioSnapshotGuardado {
+  const b = resp.bloques ?? {};
+  return {
+    esquema: VERSION_ESQUEMA_STUDIO,
+    userId,
+    guardadoEn: Date.now(),
+    versiones: { ...(previo?.versiones ?? {}), ...(resp.versiones ?? {}) },
+    perfil: b.perfil ?? previo?.perfil ?? {
+      user_id: userId,
+      rol: "ENTRENADOR",
+      nombre_completo: "",
+      acceso_financiero: false,
+    },
+    staff: b.staff ?? previo?.staff ?? [],
+    planes_membresia: b.planes_membresia ?? previo?.planes_membresia ?? [],
+    contadores: b.contadores ?? previo?.contadores ?? {},
+    directorio_p1: b.directorio_p1 ?? previo?.directorio_p1 ?? { filas: [], siguiente: null },
+  };
+}
+
+function limpiarMemoriaStudioPorCambioCuenta(): void {
+  olvidarIdentidadAlumno();
+  resetearHidratacionStudio();
+  useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
+  useCobrosStore.setState({
+    cobros: [],
+    planes: [],
+    pagosHistorial: [],
+    comprobanteActivo: null,
+    error: null,
+    aviso: null,
+  });
+}
+
+function aplicarDatosAStudio(datos: DatosStudio): void {
+  if (datos.userId) {
+    publicarIdentidadValidada(supabase, datos.userId);
+    vigilarSesionCatalogo(supabase, datos.userId);
+  }
+  hidratarStudioUnaVez(datos.dataset);
+  recibirSemillaDirectorio(datos.semillaDirectorio);
+}
+
+interface PromesaDiferida<T> {
+  promesa: Promise<T>;
+  resolver: (valor: T) => void;
+  resuelta: boolean;
+}
+
+function crearPromesaDiferida<T>(): PromesaDiferida<T> {
+  let resolver!: (valor: T) => void;
+  const defer: PromesaDiferida<T> = {
+    promesa: null as unknown as Promise<T>,
+    resolver: () => {},
+    resuelta: false,
+  };
+  defer.promesa = new Promise<T>((res) => {
+    resolver = (valor: T) => {
+      if (defer.resuelta) return;
+      defer.resuelta = true;
+      res(valor);
+    };
+  });
+  defer.resolver = resolver;
+  return defer;
+}
+
+export function StudioLocalFirstProvider({
+  onAplicarSnapshot,
+  cooldownFocoMs,
+  children,
+}: {
+  onAplicarSnapshot?: (snapshot: StudioSnapshotGuardado) => void;
+  cooldownFocoMs?: number;
+  children: React.ReactNode;
+}) {
+  const [snapshot, setSnapshot] = React.useState<StudioSnapshotGuardado | null>(null);
+  const [datos, setDatos] = React.useState<DatosStudio | null>(null);
+  const [listo, setListo] = React.useState(false);
+  const [sincronizando, setSincronizando] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const snapshotRef = React.useRef<StudioSnapshotGuardado | null>(null);
+  snapshotRef.current = snapshot;
+  const onAplicarRef = React.useRef(onAplicarSnapshot);
+  onAplicarRef.current = onAplicarSnapshot;
+  const diferidaRef = React.useRef<PromesaDiferida<DatosStudio> | null>(null);
+  if (diferidaRef.current === null) {
+    diferidaRef.current = crearPromesaDiferida<DatosStudio>();
+  }
+
+  const entregarDatos = React.useCallback((siguienteDatos: DatosStudio) => {
+    aplicarDatosAStudio(siguienteDatos);
+    setDatos(siguienteDatos);
+    diferidaRef.current?.resolver(siguienteDatos);
+  }, []);
+
+  const aplicarSnapshot = React.useCallback(
+    (siguiente: StudioSnapshotGuardado) => {
+      snapshotRef.current = siguiente;
+      setSnapshot(siguiente);
+      const datosConstruidos = construirDatosStudioDesdeSnapshot(siguiente);
+      entregarDatos(datosConstruidos);
+      onAplicarRef.current?.(siguiente);
+    },
+    [entregarDatos],
+  );
+
+  const ejecutarSync = React.useCallback(
+    async (userId: string, base: StudioSnapshotGuardado | null) => {
+      const gen = obtenerGeneracionSnapshotStudio();
+      setSincronizando(true);
+      setError(null);
+      try {
+        const { data, error: rpcError } = await supabase.rpc("sync_studio", {
+          p_versiones: (base?.versiones ?? null) as unknown as Json,
+        });
+        if (gen !== obtenerGeneracionSnapshotStudio()) {
+          return;
+        }
+        if (rpcError || !data) {
+          const msg = rpcError?.message ?? "No se pudo sincronizar Studio";
+          setError(msg);
+          if (!base) {
+            entregarDatos(
+              construirDatosStudioDesdeSnapshot(null, {
+                userId,
+                errorMensaje: "No se pudieron cargar los alumnos.",
+              }),
+            );
+          }
+          setListo(true);
+          return;
+        }
+        const resp = data as unknown as SyncStudioRespuesta;
+        const versionCatalogoPrev = base?.versiones?.catalogo ?? null;
+        const versionCatalogoNueva = resp.versiones?.catalogo ?? versionCatalogoPrev;
+
+        if (!resp.sin_cambios || !base) {
+          const siguiente = fusionarSyncEnSnapshot(base, userId, resp);
+          if (gen !== obtenerGeneracionSnapshotStudio()) {
+            return;
+          }
+          aplicarSnapshot(siguiente);
+          await guardarSnapshotStudio(siguiente, gen);
+        } else if (versionCatalogoNueva) {
+          // Sin cambios en bloques de Studio: si el catálogo local sigue en la misma versión,
+          // `cargarCatalogoEjercicios` evita cualquier request extra de versión.
+          const cambioCatalogo =
+            versionCatalogoPrev !== null && versionCatalogoPrev !== versionCatalogoNueva;
+          void cargarCatalogoEjercicios({
+            userId,
+            forzar: cambioCatalogo,
+            versionConocida: versionCatalogoNueva,
+          });
+        }
+        setListo(true);
+      } catch (e) {
+        if (gen !== obtenerGeneracionSnapshotStudio()) {
+          return;
+        }
+        const msg = e instanceof Error ? e.message : "Error de red al sincronizar Studio";
+        setError(msg);
+        if (!base) {
+          entregarDatos(
+            construirDatosStudioDesdeSnapshot(null, {
+              userId,
+              errorMensaje: "No se pudieron cargar los alumnos: error de conexión.",
+            }),
+          );
+        }
+        setListo(true);
+      } finally {
+        setSincronizando(false);
+      }
+    },
+    [aplicarSnapshot, entregarDatos],
+  );
+
+  React.useEffect(() => {
+    let cancelado = false;
+
+    const desuscribirInvalidacion = suscribirInvalidacionSnapshotStudio(() => {
+      if (cancelado) return;
+      snapshotRef.current = null;
+      setSnapshot(null);
+      setDatos(null);
+      setListo(false);
+      limpiarMemoriaStudioPorCambioCuenta();
+    });
+
+    const userId = leerUsuarioIdDesdeCookieSupabase();
+    vigilarSesionCatalogo(supabase, userId);
+    vigilarSesionSnapshotStudio(supabase, userId);
+
+    const usuarioEnStore = useCoachStudioStore.getState().currentUserId;
+    if (usuarioEnStore && usuarioEnStore !== userId) {
+      limpiarMemoriaStudioPorCambioCuenta();
+    }
+
+    if (!userId) {
+      void purgarSnapshotStudio();
+      limpiarMemoriaStudioPorCambioCuenta();
+      entregarDatos(construirDatosStudioDesdeSnapshot(null, { userId: null }));
+      setListo(true);
+      return () => {
+        cancelado = true;
+        desuscribirInvalidacion();
+      };
+    }
+
+    // Publica identidad de la cookie antes de que efectos de secciones (ej. Agenda) consulten Auth.
+    publicarIdentidadValidada(supabase, userId);
+
+    void (async () => {
+      const genInicial = obtenerGeneracionSnapshotStudio();
+      const local = await leerSnapshotStudio(userId);
+      if (cancelado || genInicial !== obtenerGeneracionSnapshotStudio()) return;
+      if (local) {
+        aplicarSnapshot(local);
+        setListo(true);
+      }
+      await ejecutarSync(userId, local);
+    })();
+
+    return () => {
+      cancelado = true;
+      desuscribirInvalidacion();
+    };
+  }, [aplicarSnapshot, ejecutarSync, entregarDatos]);
+
+  const resincronizar = React.useCallback(async () => {
+    const userId = leerUsuarioIdDesdeCookieSupabase();
+    if (!userId) return;
+    await ejecutarSync(userId, snapshotRef.current);
+  }, [ejecutarSync]);
+
+  // ADR-007 T06: revalidación SWR en background al volver el foco a la pestaña.
+  useAlVolverFocoVentana(
+    () => {
+      void resincronizar();
+    },
+    { activo: listo, cooldownMs: cooldownFocoMs },
+  );
+
+  const value = React.useMemo<EstadoStudioLocalFirst>(
+    () => ({ listo, sincronizando, error, snapshot, resincronizar }),
+    [listo, sincronizando, error, snapshot, resincronizar],
+  );
+
+  const contextoDatos = React.useMemo<ContextoDatosStudioLocalFirst>(
+    () => ({
+      __localFirst: true,
+      datos,
+      promesa: datos ? null : (diferidaRef.current?.promesa ?? null),
+    }),
+    [datos],
+  );
+
+  return (
+    <ContextoStudioLocalFirst.Provider value={value}>
+      <DatosStudioContext.Provider value={contextoDatos}>
+        {children}
+      </DatosStudioContext.Provider>
+    </ContextoStudioLocalFirst.Provider>
+  );
+}
+
+export function useStudioLocalFirst(): EstadoStudioLocalFirst | null {
+  return React.useContext(ContextoStudioLocalFirst);
+}

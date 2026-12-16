@@ -528,7 +528,7 @@ export function StudioShell({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => precalentarArbolIntencion(pathname, router), []);
   const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
-    if (e?.type === "pointerenter" || e?.type === "pointerover") {
+    if (e?.type === "pointerenter" || e?.type === "pointerover" || e?.type === "mouseenter") {
       programarIntencionHover(href, pathname, router);
       return;
     }

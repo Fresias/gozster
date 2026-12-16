@@ -33,10 +33,17 @@ describe("GOZS-1436 · lecturas de Studio con el cliente medido", () => {
     createClient.mockImplementation(async () => clienteVacio());
   });
 
-  it("cargarDatosStudio usa medir: dataset", async () => {
-    const { cargarDatosStudio } = await import("@/components/coach/studio-datos-servidor");
-    await cargarDatosStudio().catch(() => {});
-    expect(createClient).toHaveBeenCalledWith({ medir: "dataset" });
+  it("el layout de /studio es shell estático (ADR-007 T06) y emite 0 llamadas createClient en SSR", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const layoutSource = fs.readFileSync(
+      path.resolve(__dirname, "../app/(coach)/studio/layout.tsx"),
+      "utf8",
+    );
+    expect(layoutSource).toContain('export const ensureStatic = "shell"');
+    expect(layoutSource).toContain("StudioLocalFirstProvider");
+    expect(layoutSource).not.toContain("studio-datos-servidor");
+    expect(layoutSource).not.toContain("createClient");
   });
 
   it.each([

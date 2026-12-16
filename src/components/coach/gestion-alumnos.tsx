@@ -9,6 +9,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/ui/status-badge";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
+import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import { formatearFechaBaja } from "@/lib/baja-alumno";
 import {
   diasSinEntrenar,
@@ -231,6 +232,8 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
           data={filas}
           showPagination={false}
           onRowClick={abrirFicha}
+          onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id)}
+          onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id)}
           rowTestId={(row) => `gestion-fila-${row.id}`}
           tableTestId="gestion-tabla"
           containerClassName="border-0 shadow-none rounded-none"

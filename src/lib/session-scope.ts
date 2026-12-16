@@ -4,8 +4,15 @@ import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { cerrarSenalPlan } from "@/lib/athlete/senal-plan";
 import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import {
+  olvidarVigiliaSnapshotStudio,
+  purgarSnapshotStudio,
+  sincronizarUsuarioSnapshotStudio,
+} from "@/lib/studio-snapshot-cache";
 
 export function resetStores() {
+  // ADR-007 T06: avanza generación y purga `gozs-studio-snapshot-v1` al reiniciar stores en memoria.
+  void purgarSnapshotStudio();
   // Cada store activo en este bundle se autoregistra en `session-store-registry.ts`, evitando
   // arrastrar stores de otras áreas (p. ej. `useAthleteStore` y `useRankingStore` en Studio y /login).
   for (const s of getRegisteredScopedStores()) {
@@ -155,6 +162,7 @@ export async function resolverUsuarioSesionLocal(
 export async function activarUsuarioStorage(userId: string) {
   if (getStorageUser() === userId) return;
   void sincronizarUsuarioCatalogo(userId);
+  void sincronizarUsuarioSnapshotStudio(userId);
   setStorageUser(null); // el reset se escribe en memoria, nunca sobre los datos del usuario previo
   resetStores();
   purgeStoredUserData(null); // claves legado sin id de usuario
@@ -191,6 +199,7 @@ export async function cerrarSesion() {
 
   olvidarIdentidadAlumno();
   olvidarVigiliaCatalogo();
+  olvidarVigiliaSnapshotStudio();
   // GOZS-1443: el canal de la señal del plan no sobrevive al cierre de sesión.
   cerrarSenalPlan();
 
@@ -207,7 +216,8 @@ export async function cerrarSesion() {
   // 4. Purga localStorage y sessionStorage de datos de usuario
   purgeStoredUserData(userId);
 
-  // 5. Elimina entradas de caches del Service Worker
+  // 5. Elimina el snapshot local de Studio y entradas de caches del Service Worker antes de redirigir
+  await purgarSnapshotStudio();
   if (typeof caches !== "undefined") {
     await caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).catch(() => {});
   }

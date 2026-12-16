@@ -334,8 +334,28 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
-import { StudioDatosProvider } from "@/components/coach/studio-datos";
+import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { armarSemillaDirectorio } from "@/services/vista-alumnos-service";
+
+async function cargarDatosStudio(): Promise<DatosStudio> {
+  const sync = await syncStudioDesdeSupabase(supabaseMock as any, {
+    versiones: null,
+    currentUserId: COACH_ID,
+    currentUserRol: "ADMIN",
+  });
+  const semillaDirectorio =
+    !sync.ok || sync.userRole.toUpperCase() === "ALUMNO"
+      ? null
+      : armarSemillaDirectorio(sync.userId, sync.directorioP1, sync.contadores);
+  return {
+    userRole: sync.userRole,
+    coachName: sync.coachName,
+    userId: sync.userId,
+    dataset: sync.dataset,
+    semillaDirectorio,
+  };
+}
 import { CobrosStudio } from "@/components/coach/secciones/cobros-studio";
 import { RutinasStudio } from "@/components/coach/secciones/rutinas-studio";
 import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";

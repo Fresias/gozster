@@ -18,6 +18,7 @@ const REPETIR_MS = 2_000;
 /** Micro-delay en hover de Agenda para no disparar 5 queries al cruzar el cursor accidentalmente. */
 export const HOVER_AGENDA_DELAY_MS = 80;
 let ultima: { ruta: string; cuando: number } | null = null;
+let ultimaFicha: { alumnoId: string; cuando: number } | null = null;
 let temporizadorHoverAgenda: ReturnType<typeof setTimeout> | null = null;
 
 interface RouterIntencion {
@@ -122,9 +123,36 @@ export function precalentarArbolIntencion(
   return () => window.clearTimeout(id);
 }
 
+/**
+ * ADR-007 T06: prefetch por intención al señalar o presionar un alumno para abrir su ficha.
+ * Adelanta el chunk diferido de `student-detail` y dispara `cargarFichaAlumnoLazy(alumnoId)`
+ * (deduplicado durante `REPETIR_MS` para evitar ráfagas al recorrer la tabla).
+ */
+export function adelantarFichaAlumno(
+  alumnoId: string | null | undefined,
+  ahora: number = Date.now(),
+): void {
+  if (!alumnoId) return;
+  if (
+    ultimaFicha &&
+    ultimaFicha.alumnoId === alumnoId &&
+    ahora - ultimaFicha.cuando >= 0 &&
+    ahora - ultimaFicha.cuando < REPETIR_MS
+  ) {
+    return;
+  }
+  ultimaFicha = { alumnoId, cuando: ahora };
+  import("@/components/coach/student-detail").catch(() => {});
+  const state = useCoachStudioStore.getState();
+  if (state.isLiveDatabase) {
+    void state.cargarFichaAlumnoLazy(alumnoId).catch(() => {});
+  }
+}
+
 /** Para pruebas: olvida el último destino pedido y cancela cualquier hover pendiente. */
 export function olvidarIntencionStudio(): void {
   cancelarIntencionPendiente();
   ultima = null;
+  ultimaFicha = null;
   precalentadas = false;
 }

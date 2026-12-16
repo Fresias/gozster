@@ -365,11 +365,13 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
     vi.doMock("@/components/coach/coach-studio-view", () => ({ CoachStudioView: () => null }));
     vi.stubGlobal("React", React); // page.tsx usa JSX sin importar React (runtime clásico en vitest)
     vi.resetModules();
-    // GOZS-1299: la carga de Inicio la hace una vez el layout de Studio (`cargarDatosStudio`).
-    const { cargarDatosStudio } = await import("@/components/coach/studio-datos-servidor");
+    // ADR-007 T06: la carga inicial de Studio es 1 única RPC `sync_studio` desde cliente (sin SSR).
+    const { syncStudioDesdeSupabase } = await import("@/services/alumnos-service");
 
     let terminado = false;
-    const render = Promise.resolve(cargarDatosStudio()).finally(() => {
+    const render = Promise.resolve(
+      syncStudioDesdeSupabase(servidor as any, { versiones: null, currentUserId: coachId }),
+    ).finally(() => {
       terminado = true;
     });
     while (!terminado) {
@@ -384,9 +386,9 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
 
     expect(datos.userRole).toBe("ENTRENADOR");
     expect(datos.coachName).toBe("Coach");
-    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(2);
+    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(1);
     expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(0);
-    expect(log.filter((l) => l.quien === "rpc:sync_studio").map((l) => l.tanda)).toEqual([2]);
+    expect(log.filter((l) => l.quien === "rpc:sync_studio").map((l) => l.tanda)).toEqual([1]);
     expect(datos.dataset.alumnos.map((a) => a.id)).toEqual(["a1"]);
     expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);
     expect(log.some((l) => l.quien.startsWith("registro_series"))).toBe(false);

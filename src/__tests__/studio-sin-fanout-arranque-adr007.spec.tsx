@@ -138,7 +138,32 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => supabaseMock,
 }));
 
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { armarSemillaDirectorio } from "@/services/vista-alumnos-service";
+import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
+import type { DatosStudio } from "@/components/coach/studio-datos";
+
+async function cargarDatosStudio(): Promise<DatosStudio> {
+  const { userId, rolClaim } = await resolverIdentidadStudio(supabaseMock as any);
+  const sync = await syncStudioDesdeSupabase(supabaseMock as any, {
+    versiones: null,
+    currentUserId: userId,
+    currentUserRol: rolClaim,
+  });
+  const resolvedUserId = sync.userId || userId;
+  const userRole = sync.userRole || rolClaim || "ENTRENADOR";
+  const semillaDirectorio =
+    !sync.ok || userRole.toUpperCase() === "ALUMNO"
+      ? null
+      : armarSemillaDirectorio(resolvedUserId, sync.directorioP1, sync.contadores);
+  return {
+    userRole,
+    coachName: sync.coachName,
+    userId: resolvedUserId,
+    dataset: sync.dataset,
+    semillaDirectorio,
+  };
+}
 
 describe("ADR-007 T01/T05b (GOZS-1538 / GOZS-1543) · Arranque /studio sin fan-out vía sync_studio", () => {
   beforeEach(() => {

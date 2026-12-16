@@ -223,10 +223,10 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
 
   it("GIVEN el layout y las recargas que no usan el catálogo THEN lo piden sin catálogo", () => {
     const fuente = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
-    const layout = fuente("src/components/coach/studio-datos-servidor.tsx");
-    // ADR-007 T05b (GOZS-1543): el layout usa 1 única RPC `sync_studio` (sin catálogo ni árbol).
-    expect(layout).toContain("syncStudioDesdeSupabase(");
-    expect(layout).toContain("catalogoAparte");
+    const provider = fuente("src/components/coach/studio-local-first-provider.tsx");
+    // ADR-007 T06 (GOZS-1544): Studio hidrata en cliente con 1 única RPC `sync_studio` y coordina el catálogo con `versionConocida`.
+    expect(provider).toContain('rpc("sync_studio"');
+    expect(provider).toContain("versionConocida");
 
     const store = fuente("src/store/use-coach-studio.ts");
     expect(store).toContain("syncStudioDesdeSupabase(");

@@ -6,7 +6,7 @@ import {
   pedirPaginaAuditoria,
   type PaginaAuditoria,
 } from "@/services/auditoria-service";
-import { ConDatos } from "@/components/coach/secciones/base";
+import { ConDatosServidor } from "@/components/coach/secciones/base";
 
 type Params = Promise<{ entidad?: string; accion?: string }> | undefined;
 
@@ -14,9 +14,9 @@ type Params = Promise<{ entidad?: string; accion?: string }> | undefined;
 // límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
 export default function StudioAuditoriaPage({ searchParams }: { searchParams?: Params }) {
   return (
-    <ConDatos>
+    <ConDatosServidor>
       <AuditoriaConDatos searchParams={searchParams} />
-    </ConDatos>
+    </ConDatosServidor>
   );
 }
 

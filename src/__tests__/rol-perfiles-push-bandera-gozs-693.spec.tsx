@@ -33,7 +33,7 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
   return { ...mod, useOfflineQueueStore: hook };
 });
 
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
 import { AthleteChat } from "@/components/athlete/athlete-chat";
 import { pushHabilitado } from "@/lib/push-notifications";
 import { useChatStore } from "@/store/use-chat-store";
@@ -75,8 +75,8 @@ function clienteCon(perfil: { rol: string; nombre_completo: string } | null) {
 }
 
 async function propsDelStudio() {
-  // GOZS-1299: rol y nombre del coach los resuelve una vez el layout de Studio (`cargarDatosStudio`).
-  return cargarDatosStudio();
+  // ADR-007 T06: rol y nombre del coach los resuelve `sync_studio` desde `perfiles.rol` (nunca user_metadata).
+  return syncStudioDesdeSupabase(serverClient.current as any);
 }
 
 describe("GOZS-693: rol desde perfiles y push detrás de bandera", () => {

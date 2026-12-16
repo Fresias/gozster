@@ -22,7 +22,7 @@ import {
   fetchAlumnosYEjerciciosParaRanking,
   syncStudioDesdeSupabase,
 } from "@/services/alumnos-service";
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
@@ -273,7 +273,12 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
 
     const studioMock = crearMockSupabase({ userId: coachId, rol: "ENTRENADOR" });
     serverClient.current = studioMock.client;
-    await cargarDatosStudio();
+    const { userId, rolClaim } = await resolverIdentidadStudio(studioMock.client as any);
+    await syncStudioDesdeSupabase(studioMock.client as any, {
+      versiones: null,
+      currentUserId: userId,
+      currentUserRol: rolClaim,
+    });
     expect(studioMock.getUser).toHaveBeenCalledTimes(1);
     expect(studioMock.rpc).toHaveBeenCalledTimes(1);
     expect(studioMock.rpc).toHaveBeenCalledWith("sync_studio", { p_versiones: null });

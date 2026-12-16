@@ -215,12 +215,14 @@ describe("ADR-007 T06 · Aislamiento multi-cuenta de snapshot Studio (R-01)", ()
   });
 
   it("ESCENARIO TRAMPA: un SIGNED_OUT durante un sync en vuelo invalida la escritura tardía", async () => {
-    let authCb: ((event: string, session: { user?: { id?: string } | null } | null) => void) | null = null;
+    const authRef: { cb: ((event: string, session: { user?: { id?: string } | null } | null) => void) | null } = {
+      cb: null,
+    };
     vigilarSesionSnapshotStudio(
       {
         auth: {
           onAuthStateChange: (cb) => {
-            authCb = cb;
+            authRef.cb = cb;
           },
         },
       },
@@ -228,7 +230,7 @@ describe("ADR-007 T06 · Aislamiento multi-cuenta de snapshot Studio (R-01)", ()
     );
 
     const genAntesDelLogout = obtenerGeneracionSnapshotStudio();
-    authCb?.("SIGNED_OUT", null);
+    authRef.cb?.("SIGNED_OUT", null);
 
     const escrito = await guardarSnapshotStudio(snapshotCoachA, genAntesDelLogout);
     expect(escrito).toBe(false);
@@ -318,26 +320,23 @@ describe("ADR-007 T06 · Aislamiento multi-cuenta de snapshot Studio (R-01)", ()
 
     // Repetir con cerrarSesion(): debe purgar snapshot ANTES de window.location.replace("/login").
     await guardarSnapshotStudio(snapshotCoachA);
-    let cacheVaciaAlRedirigir = false;
-    const originalLocation = window.location;
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        ...originalLocation,
-        replace: vi.fn(() => {
-          // Al momento del redirect, la generación ya avanzó y la caché fue purgada.
-          cacheVaciaAlRedirigir = true;
-        }),
-      },
+    const orden: string[] = [];
+    const deleteSpy = vi.spyOn(caches, "delete").mockImplementation(async (name) => {
+      if (name === NOMBRE_CACHE_STUDIO) orden.push("purge-snapshot");
+      return true;
     });
-    const deleteSpy = vi.spyOn(caches, "delete");
+    const replaceSpy = vi.fn((url: string) => {
+      orden.push(`redirect:${url}`);
+    });
+    vi.stubGlobal("window", { location: { replace: replaceSpy } });
     try {
       await cerrarSesion();
       expect(deleteSpy).toHaveBeenCalledWith(NOMBRE_CACHE_STUDIO);
-      expect(cacheVaciaAlRedirigir).toBe(true);
-      expect(await caches.has(NOMBRE_CACHE_STUDIO)).toBe(false);
+      expect(replaceSpy).toHaveBeenCalledWith("/login");
+      expect(orden.indexOf("purge-snapshot")).toBeGreaterThanOrEqual(0);
+      expect(orden.indexOf("purge-snapshot")).toBeLessThan(orden.indexOf("redirect:/login"));
     } finally {
-      Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+      vi.unstubAllGlobals();
     }
   });
 });
