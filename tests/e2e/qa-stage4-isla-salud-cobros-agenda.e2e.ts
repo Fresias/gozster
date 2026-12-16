@@ -157,6 +157,9 @@ test.describe("Stage 4 QA Suite: Auditoría E2E de Isla Salud, Cobros y Agenda (
     await expect(page.getByTestId("alert-salud-empty")).toBeVisible();
     await expect(page.getByTestId("alert-salud-empty")).toContainText("Sin dolores activos.");
     await expect(page.getByTestId("alert-salud")).toHaveCount(0);
+
+    // GOZS-1551: sin reporte de dolor no hay dónde guardar la nota, así que el campo no es editable.
+    await expect(islaSalud.getByTestId("nota-intervencion-textarea")).toBeDisabled();
   });
 
   test("UX-F (GOZS-1244 trampa): Molestias ya ATENDIDO o RESUELTO no figuran como pendientes en Inicio ni inventan datos demo en la ficha", async ({
