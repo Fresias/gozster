@@ -47,16 +47,24 @@ async function intentarAlta(page: Page) {
   await page.getByTestId("invite-student-submit").click();
 }
 
-/** En /login, con el aviso, y sin nada persistido de la cuenta del coach (localStorage ni Cache API). */
+const CLAVE_PREPINTADO = "gozs:studio-prepintado";
+
+/** Lo que queda persistido de la cuenta: claves con su id, el prepintado de Studio y la Cache API (snapshot). */
+async function restosDeLaCuenta(page: Page) {
+  return page.evaluate(
+    async ({ id, prepintado }) => ({
+      claves: Object.keys(localStorage).filter((k) => k.includes(id) || k === prepintado),
+      cachesAbiertas: typeof caches === "undefined" ? [] : await caches.keys(),
+    }),
+    { id: COACH_ID, prepintado: CLAVE_PREPINTADO },
+  );
+}
+
+/** En /login, con el aviso, y sin snapshot de la cuenta del coach. */
 async function esperarLoginSinSnapshot(page: Page) {
   await page.waitForURL(/\/login\?sesionExpirada=1/, { timeout: 30_000 });
   await expect(page.getByTestId("login-sesion-expirada")).toContainText("Tu sesión expiró");
-  const restos = await page.evaluate(async (id) => {
-    const claves = Object.keys(localStorage).filter((k) => k.includes(id));
-    const cachesAbiertas = typeof caches === "undefined" ? [] : await caches.keys();
-    return { claves, cachesAbiertas };
-  }, COACH_ID);
-  expect(restos).toEqual({ claves: [], cachesAbiertas: [] });
+  expect(await restosDeLaCuenta(page)).toEqual({ claves: [], cachesAbiertas: [] });
 }
 
 test.describe("GOZS-1576 · sesión vencida vs. falta de permiso", () => {
@@ -68,6 +76,9 @@ test.describe("GOZS-1576 · sesión vencida vs. falta de permiso", () => {
     await abrirStudio(page);
     // El snapshot de la cuenta existe antes del cierre: la purga se verifica sobre algo real.
     await page.evaluate((id) => localStorage.setItem(`gozster-cobros:${id}`, "{}"), COACH_ID);
+    await expect
+      .poll(async () => (await restosDeLaCuenta(page)).cachesAbiertas.length, { timeout: 15_000 })
+      .toBeGreaterThan(0);
 
     await intentarAlta(page);
     await esperarLoginSinSnapshot(page);
