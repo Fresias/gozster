@@ -1,5 +1,5 @@
 import * as React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 // GOZS-1437 (T-04, ADR-006): `obtener_alumnos_estancados` recorre todas las series de los alumnos
 // visibles (15 s con 500 mil series en la base de prueba). Iba en el `Promise.all` del layout, así que
@@ -142,6 +142,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRankingStore } from "@/store/use-ranking-store";
 import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 (globalThis as any).React = React;
 
@@ -216,6 +217,12 @@ async function soltarEstancados() {
   red.estado.soltarEstancados.splice(0).forEach((soltar) => soltar());
   await vaciar();
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   red.estado.rpc = [];

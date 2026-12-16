@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { supabase } from "@/lib/supabase/client";
 import { useClasesStore } from "@/store/use-clases-store";
+import { abrirRealtimeDiferido, instalarIdleManual } from "@/__tests__/helpers/supabase-diferido";
 
 describe("GOZS-672: subscribeToRealtime escucha feedback_clase en el canal existente", () => {
   beforeEach(() => {
+    instalarIdleManual();
     useClasesStore.setState({
       clases: [],
       misReservas: [],
@@ -19,7 +21,7 @@ describe("GOZS-672: subscribeToRealtime escucha feedback_clase en el canal exist
     vi.restoreAllMocks();
   });
 
-  it("maneja INSERT, UPDATE y DELETE en feedbacksPorReserva sin crear canal nuevo ni refetch", () => {
+  it("maneja INSERT, UPDATE y DELETE en feedbacksPorReserva sin crear canal nuevo ni refetch", async () => {
     const handlersByTable: Record<string, (payload: unknown) => void> = {};
     const mockChannel = {
       on: vi.fn(
@@ -41,6 +43,8 @@ describe("GOZS-672: subscribeToRealtime escucha feedback_clase en el canal exist
     const cargarClasesAlumnoSpy = vi.spyOn(useClasesStore.getState(), "cargarClasesAlumno");
 
     const unsubscribe = useClasesStore.getState().subscribeToRealtime();
+
+    await abrirRealtimeDiferido();
 
     expect(channelSpy).toHaveBeenCalledTimes(1);
     expect(channelSpy).toHaveBeenCalledWith("clases-reservas-global");

@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { LiveSupabaseDataset, SesionFechaResumen } from "@/services/alumnos-service";
 import type {
   AlumnoActividad,
@@ -130,6 +130,7 @@ export function sincronizarAlumno(userId: string, opciones: { reusar?: boolean }
 
   const promesa = (async (): Promise<ResultadoSyncAlumno> => {
     try {
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (typeof supabase?.rpc !== "function") return { ok: false, noDesplegada: false };
       const res = await supabase.rpc("sync_alumno", { p_versiones: armarVersiones(userId) as Json });
       if (!res || res.error) {

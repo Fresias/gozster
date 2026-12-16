@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import {
   toRegistroSerieRow,
   toRegistroSeriePartialUpdateRow,
@@ -10,10 +10,9 @@ import {
   type RegistroSeriePartialUpdateRow,
 } from "@/lib/athlete/registro-series-mapper";
 import { crearBackoff } from "@/lib/sync-backoff";
-import { reportarErrorApp } from "@/lib/reportar-error-app";
+import { reportarErrorAppDiferido as reportarErrorApp } from "@/lib/reportar-error-app-diferido";
 import { acotarDuracionParaPersistir } from "@/lib/athlete/sesion-vigencia";
 import type { AlumnoCuestionarioInicial, EstadoConversacion } from "@/types/database.types";
-import { filaCuestionarioInicial } from "@/lib/cuestionario-inicial";
 
 export interface OfflineSyncEvent {
   id: string;
@@ -169,12 +168,16 @@ export function sesionesConPendientes(
 function crearAuthPerezoso(): () => Promise<string | null> {
   let pendiente: Promise<string | null> | null = null;
   return () =>
-    (pendiente ??= supabase
-      ? supabase.auth.getUser().then(
-          (r) => r.data.user?.id ?? null,
-          () => null,
-        )
-      : Promise.resolve(null));
+    (pendiente ??= obtenerSupabase().then(
+      (supabase) =>
+        supabase
+          ? supabase.auth.getUser().then(
+              (r) => r.data.user?.id ?? null,
+              () => null,
+            )
+          : null,
+      () => null,
+    ));
 }
 
 type SetPayload = {
@@ -205,6 +208,7 @@ async function upsertSeries<Row extends object>(
   accion: string,
 ): Promise<{ okIds: string[]; rechazadasIds: string[]; retry: boolean }> {
   const res = { okIds: [] as string[], rechazadasIds: [] as string[], retry: false };
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (filas.length === 0 || !supabase) return res;
   const lote = await supabase
     .from("registro_series")
@@ -270,6 +274,7 @@ async function sendSessionGroup(
   authUid: () => Promise<string | null>,
 ): Promise<ResultadoGrupo> {
   const out: ResultadoGrupo = { removeIds: [], retry: false, rejected: false };
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { ...out, retry: true };
 
   // Sin ejercicio no se puede atribuir la serie: reintentar no lo arregla.
@@ -456,6 +461,7 @@ export function claveSerieSintetica(
 async function enviarEdicionSerieHistorialConDetalle(
   p: Record<string, unknown>,
 ): Promise<SendOutcome> {
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const serieId = p.serieId;
   if (typeof serieId !== "string") {
@@ -499,6 +505,7 @@ async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
     contenido?: string;
     requiere_lectura_inicio?: boolean;
   };
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const contenido = typeof p.contenido === "string" ? p.contenido.trim() : "";
   if (!contenido) return { status: "rejected", motivo: "invalid_payload", tabla: "mensajes" };
@@ -539,6 +546,7 @@ async function sendFeedbackClaseEvent(ev: OfflineSyncEvent): Promise<SendOutcome
     reservaId?: string;
     sensacion?: 1 | 2 | 3 | 4;
   };
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   if (!p.reservaId || !UUID_REGEX.test(p.reservaId) || !p.sensacion) {
     return { status: "rejected", motivo: "invalid_payload", tabla: "feedback_clase" };
@@ -558,6 +566,7 @@ async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
     numeroCiclo?: number;
     tipo?: string;
   };
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const numeroCiclo = Number(p.numeroCiclo);
   if (!Number.isInteger(numeroCiclo) || numeroCiclo < 1) {
@@ -589,11 +598,14 @@ async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
 const esUuidTxt = (v: unknown): v is string => typeof v === "string" && UUID_REGEX.test(v);
 
 async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const p = ev.payload as Partial<AlumnoCuestionarioInicial>;
   if (!esAlumnoIdReal(p.alumno_id) || !esUuidTxt(p.alumno_id)) {
     return { status: "rejected", motivo: "invalid_payload", tabla: "alumno_cuestionario_inicial" };
   }
+  // ADR-007 T07: el armado de la fila (solo para este evento del alumno) baja recién acá.
+  const { filaCuestionarioInicial } = await import("@/lib/cuestionario-inicial");
   // GOZS-1495: se escribe una sola vez; un reenvío tras un envío ya confirmado no pisa nada (DO NOTHING).
   const res = await supabase
     .from("alumno_cuestionario_inicial")
@@ -602,6 +614,7 @@ async function sendCuestionarioInicialEvent(ev: OfflineSyncEvent): Promise<SendO
 }
 
 async function sendTransferirConversacionEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const p = ev.payload as { conversacion_id?: unknown; nuevo_responsable_id?: unknown; motivo?: unknown };
   if (!esUuidTxt(p.conversacion_id) || !esUuidTxt(p.nuevo_responsable_id)) {
@@ -616,6 +629,7 @@ async function sendTransferirConversacionEvent(ev: OfflineSyncEvent): Promise<Se
 }
 
 async function sendCambiarEstadoConversacionEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const p = ev.payload as { conversacion_id?: unknown; estado?: EstadoConversacion };
   if (!esUuidTxt(p.conversacion_id) || typeof p.estado !== "string" || !p.estado) {
@@ -629,6 +643,7 @@ async function sendCambiarEstadoConversacionEvent(ev: OfflineSyncEvent): Promise
 }
 
 async function sendUpdateNivelVistaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   if (!supabase) return { status: "retry" };
   const p = ev.payload as { alumnoId?: unknown; nivel?: unknown };
   if (!esAlumnoIdReal(p.alumnoId) || !esUuidTxt(p.alumnoId) || (p.nivel !== "SIMPLE" && p.nivel !== "TECNICA")) {
@@ -904,6 +919,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>()(
       flushQueue: async () => {
         cancelarFlushProgramado();
         // Sin cliente Supabase no hay servidor que confirme: nada se descarta.
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (!supabase) return;
         while (activeFlushPromise) await activeFlushPromise;
         activeFlushPromise = flushUnaVez().finally(() => {

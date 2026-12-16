@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ConDatosStudio, useDatosStudio } from "@/components/coach/studio-datos";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase } from "@/lib/supabase/perezoso";
 import StudioCargando from "@/app/(coach)/studio/cargando";
 
 /**
@@ -34,7 +34,7 @@ export function useDatos() {
   // (por eso es de layout): los stores no le vuelven a preguntar a Auth quién es el usuario.
   const userId = datos.userId;
   React.useLayoutEffect(() => {
-    if (userId) publicarIdentidadValidada(supabase, userId);
+    if (userId) void obtenerSupabase().then((supabase) => publicarIdentidadValidada(supabase, userId));
   }, [userId]);
   return datos;
 }

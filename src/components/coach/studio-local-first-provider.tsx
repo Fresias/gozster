@@ -8,8 +8,9 @@
  *    → pinta UI útil en `< 80 ms` (0 spinners) y alimenta `DatosStudioContext` + stores.
  * 3. Dispara 1 sola RPC `sync_studio(versionesGuardadas)` en background al montar y al volver el
  *    foco (`useAlVolverFocoVentana` de `use-volver-foco.ts`).
- * 4. Coordina `versiones.catalogo` con `cargarCatalogoEjercicios()` para evitar un request separado
- *    de versión cuando la copia local del catálogo coincide.
+ * 4. Coordina `versiones.catalogo` con la carga del catálogo para evitar un request separado de
+ *    versión cuando la copia local coincide. ADR-007 T07: esa carga va en idle (`programarCatalogoEnIdle`)
+ *    o al abrir Rutinas/Ejercicios/selectores, nunca en el arranque.
  * 5. Ante `SIGNED_OUT` o cambio de cuenta, purga `gozs-studio-snapshot-v1`, descarta respuestas en
  *    vuelo por generación monotónica y reinicia los stores para garantizar 0 fugas (R-01).
  */
@@ -26,7 +27,7 @@ import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { leerUsuarioIdDesdeCookieSupabase } from "@/lib/session-scope";
 import {
-  cargarCatalogoEjercicios,
+  programarCatalogoEnIdle,
   hidratarStudioUnaVez,
   resetearHidratacionStudio,
 } from "@/lib/studio-hidratacion";
@@ -44,11 +45,12 @@ import {
   type StudioSnapshotGuardado,
   type VersionesStudio,
 } from "@/lib/studio-snapshot-cache";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
 import type { Json } from "@/types/database.types";
+import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
 
 export interface SyncStudioRespuesta {
   sin_cambios: boolean;
@@ -116,9 +118,12 @@ function limpiarMemoriaStudioPorCambioCuenta(): void {
 }
 
 function aplicarDatosAStudio(datos: DatosStudio): void {
-  if (datos.userId) {
-    publicarIdentidadValidada(supabase, datos.userId);
-    vigilarSesionCatalogo(supabase, datos.userId);
+  const userId = datos.userId;
+  if (userId) {
+    void obtenerSupabase().then((supabase) => {
+      publicarIdentidadValidada(supabase, userId);
+      vigilarSesionCatalogo(supabase, userId);
+    });
   }
   hidratarStudioUnaVez(datos.dataset);
   recibirSemillaDirectorio(datos.semillaDirectorio);
@@ -163,6 +168,9 @@ export function StudioLocalFirstProvider({
   const [sincronizando, setSincronizando] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [epoca, setEpoca] = React.useState(0);
+  // ADR-007 T07 (GOZS-1545): mientras corre el primer `sync_studio`, las lecturas secundarias esperan
+  // (`despuesDelArranqueStudio`). Se arma en el primer render, antes de los efectos de las secciones.
+  React.useState(armarArranqueStudio);
   // false mientras no se sabe si hay snapshot local: las secciones no muestran el esqueleto todavía.
   const [lecturaLocalResuelta, setLecturaLocalResuelta] = React.useState(false);
 
@@ -198,6 +206,7 @@ export function StudioLocalFirstProvider({
       setSincronizando(true);
       setError(null);
       try {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const { data, error: rpcError } = await supabase.rpc("sync_studio", {
           p_versiones: (base?.versiones ?? null) as unknown as Json,
         });
@@ -234,7 +243,8 @@ export function StudioLocalFirstProvider({
           // `cargarCatalogoEjercicios` evita cualquier request extra de versión.
           const cambioCatalogo =
             versionCatalogoPrev !== null && versionCatalogoPrev !== versionCatalogoNueva;
-          void cargarCatalogoEjercicios({
+          // ADR-007 T07: fuera del arranque; en idle (o antes, si se abre una sección que lo usa).
+          programarCatalogoEnIdle({
             userId,
             forzar: cambioCatalogo,
             versionConocida: versionCatalogoNueva,
@@ -258,6 +268,7 @@ export function StudioLocalFirstProvider({
         setListo(true);
       } finally {
         setSincronizando(false);
+        abrirArranqueStudio();
       }
     },
     [aplicarSnapshot, entregarDatos],
@@ -288,7 +299,7 @@ export function StudioLocalFirstProvider({
 
     const arrancar = (userId: string | null) => {
       const miCorrida = ++corrida;
-      vigilarSesionCatalogo(supabase, userId);
+      void obtenerSupabase().then((supabase) => vigilarSesionCatalogo(supabase, userId));
 
       const usuarioEnStore = useCoachStudioStore.getState().currentUserId;
       if (usuarioEnStore && usuarioEnStore !== userId) {
@@ -299,13 +310,14 @@ export function StudioLocalFirstProvider({
         void purgarSnapshotStudio();
         limpiarMemoriaStudioPorCambioCuenta();
         entregarDatos(construirDatosStudioDesdeSnapshot(null, { userId: null }));
+        abrirArranqueStudio();
         setLecturaLocalResuelta(true);
         setListo(true);
         return;
       }
 
       // Publica identidad de la cookie antes de que efectos de secciones (ej. Agenda) consulten Auth.
-      publicarIdentidadValidada(supabase, userId);
+      void obtenerSupabase().then((supabase) => publicarIdentidadValidada(supabase, userId));
 
       void (async () => {
         // La misma lectura que arrancó al evaluarse el módulo (o una nueva tras un cambio de cuenta).
@@ -340,12 +352,13 @@ export function StudioLocalFirstProvider({
       }
     });
 
-    vigilarSesionSnapshotStudio(supabase);
+    void obtenerSupabase().then((supabase) => vigilarSesionSnapshotStudio(supabase));
     arrancar(leerUsuarioIdDesdeCookieSupabase());
 
     return () => {
       cancelado = true;
       desuscribirInvalidacion();
+      abrirArranqueStudio();
     };
   }, [aplicarSnapshot, ejecutarSync, entregarDatos]);
 

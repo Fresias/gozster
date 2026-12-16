@@ -6,9 +6,7 @@ import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado, volverDeFicha } from "@/lib/ficha-en-url";
-import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
-import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { Segmented } from "@/components/ui/segmented";
@@ -20,15 +18,12 @@ import {
   type TipoRangoPeriodo,
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
-import { createClient } from "@/lib/supabase/browser";
+import { clienteNavegadorSiCargado, obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
 import { adelantarFichaAlumno } from "@/lib/intencion-studio";
-import { useChatStore } from "@/store/use-chat-store";
-import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
-import { useClasesDeHoy } from "@/components/coach/clases-hoy-atajos-chat";
 import {
   type DolorActivo,
   type EstadoDolor,
@@ -72,6 +67,7 @@ import {
   Check,
 } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
@@ -106,7 +102,9 @@ import { claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/us
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -116,8 +114,30 @@ const AssignPlanModal = dynamic(() =>
   import("@/components/coach/assign-plan-modal").then((m) => m.AssignPlanModal),
   { loading: () => null },
 );
-const AssignRoutinePreviewModal = dynamic(() =>
-  import("@/components/coach/assign-routine-preview-modal").then((m) => m.AssignRoutinePreviewModal),
+// ADR-007 T07 (GOZS-1545): las rutinas asignables (genéricas + mías + de otros alumnos) se arman
+// dentro del chunk del modal: ni el armado ni el catálogo de genéricas viajan en el JS inicial.
+const AssignRoutinePreviewModal = dynamic(
+  () =>
+    Promise.all([
+      import("@/components/coach/assign-routine-preview-modal"),
+      import("@/lib/rutinas-asignables"),
+    ]).then(([modal, asignables]) => {
+      type PropsModal = React.ComponentProps<typeof modal.AssignRoutinePreviewModal>;
+      function AsignarRutinaConAsignables({
+        datosRutinas,
+        ...props
+      }: Omit<PropsModal, "rutinas"> & {
+        datosRutinas: Parameters<typeof asignables.construirRutinasAsignables>[0];
+      }) {
+        const alumnoId = props.alumno?.id;
+        const rutinas = React.useMemo(
+          () => (alumnoId ? asignables.construirRutinasAsignables(datosRutinas, alumnoId) : []),
+          [datosRutinas, alumnoId],
+        );
+        return <modal.AssignRoutinePreviewModal {...props} rutinas={rutinas} />;
+      }
+      return AsignarRutinaConAsignables;
+    }),
   { loading: () => null },
 );
 const AthletePreviewModal = dynamic(() =>
@@ -146,6 +166,12 @@ const QuickSwapModal = dynamic(() =>
 const WhatsAppTemplateModal = dynamic(() =>
   import("@/components/coach/whatsapp-template-modal").then((m) => m.WhatsAppTemplateModal),
   { loading: () => null },
+);
+// ADR-007 T07 (GOZS-1545): «Clases de hoy» trae el store de clases (~35 KB, compartido con Agenda y
+// Athlete); sale del JS inicial y baja en paralelo a la hidratación. El hueco conserva el alto.
+const ClasesHoyAtajosChat = dynamic(
+  () => import("@/components/coach/clases-hoy-atajos-chat").then((m) => m.ClasesHoyAtajosChat),
+  { loading: () => <Skeleton className="h-full min-h-48" /> },
 );
 const StudioSankeyModal = dynamic(() =>
   import("@/components/coach/studio-sankey-modal").then((m) => m.StudioSankeyModal),
@@ -485,12 +511,9 @@ export function CoachStudioView({
   const setFiltroActividad = store.setFiltroActividad;
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
   // GOZS-1497: además de las genéricas, mis plantillas y las rutinas de mis otros alumnos (RLS ya acota `planes`).
-  const rutinasAsignables = React.useMemo(
-    () =>
-      assignRoutineTarget
-        ? construirRutinasAsignables({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }, assignRoutineTarget.id)
-        : [],
-    [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
+  const datosRutinasAsignables = React.useMemo(
+    () => ({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }),
+    [planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
   );
   const isInviteModalOpen = store.isInviteModalOpen;
   const setIsInviteModalOpen = store.setInviteModalOpen;
@@ -520,7 +543,7 @@ export function CoachStudioView({
     let active = true;
     async function detectRole() {
       try {
-        const supabase = createClient();
+        const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
         const { data: { user } } = await supabase.auth.getUser();
         if (!active || !user) return;
         if (!userId) {
@@ -581,15 +604,11 @@ export function CoachStudioView({
     const restringidosIds = new Set(alumnos.filter((a) => !puedeVerFinanzasDe(a)).map((a) => a.id));
     return cobrosInicio.filter((c) => c.estado === "VENCIDO" && !restringidosIds.has(c.alumnoId));
   }, [cobrosInicio, isLiveInicio, alumnos, puedeVerFinanzasDe]);
-  const { clasesHoy: clasesHoyInicio, listas: clasesHoyListas } = useClasesDeHoy({ isLiveMode: isLiveInicio });
+  // null = todavía no se sabe (bloque diferido cargando o primera lectura en curso): el saludo muestra «—».
+  const [conteoClasesHoy, setConteoClasesHoy] = React.useState<number | null>(null);
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
 
-  // GOZS-1403: al entrar a Inicio en modo real, leer las clases de hoy (1 query liviana o caché
-  // de Agenda si ya está fresca) para no mostrar el falso vacío inicial de «Clases de hoy».
-  React.useEffect(() => {
-    if (!isLiveInicio) return;
-    void useClasesStore.getState().cargarClasesHoyStudio();
-  }, [isLiveInicio]);
+  // GOZS-1403: la lectura de las clases de hoy la dispara el propio bloque «Clases de hoy» (diferido).
 
   // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
   // GOZS-1256: dependen de isLiveInicio (no de store.isLiveDatabase): al hidratar el store con el
@@ -597,7 +616,7 @@ export function CoachStudioView({
   const cargarMolestias = React.useCallback(async () => {
     if (!isLiveInicio) return;
     try {
-      const supabase = createClient();
+      const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
       const { data, error } = await supabase
         .from("v_dolor_activo")
         .select("*")
@@ -618,8 +637,8 @@ export function CoachStudioView({
     if (!isLiveInicio) return;
     const espera = molestiasActivasCache.faltaParaVencer(activeUserId);
     if (espera <= 0) {
-      void cargarMolestias();
-      return;
+      // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+      return despuesDelArranqueStudio(() => void cargarMolestias());
     }
     const timer = setTimeout(() => void cargarMolestias(), espera);
     return () => clearTimeout(timer);
@@ -640,7 +659,7 @@ export function CoachStudioView({
     if (!isLiveInicio) return;
     const rango = rangoPeriodo(tipoPeriodo);
     try {
-      const supabase = createClient();
+      const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
       const nuevosKpis = await obtenerKpisNegocio(supabase, {
         desde: rango.desde,
         hasta: rango.hasta,
@@ -660,8 +679,8 @@ export function CoachStudioView({
     vigilarCambiosDeKpis();
     const espera = isLiveInicio ? faltaParaVencerKpis(claveKpis) : 0;
     if (espera <= 0) {
-      void actualizarKpis();
-      return;
+      // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+      return despuesDelArranqueStudio(() => void actualizarKpis());
     }
     const timer = setTimeout(() => void actualizarKpis(), espera);
     return () => clearTimeout(timer);
@@ -847,13 +866,17 @@ export function CoachStudioView({
   }, [semillaDirectorio]);
   React.useEffect(() => {
     if (!directorioEnBase) return;
-    void useVistaAlumnos.getState().cargar(createClient(), usuarioDirectorio, filtroDirectorio);
+    void obtenerClienteNavegador().then((cliente) =>
+      useVistaAlumnos.getState().cargar(cliente, usuarioDirectorio, filtroDirectorio),
+    );
     // La clave resume el filtro; `version` sube con altas, bajas, ediciones y cobros.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directorioEnBase, claveDirectorio, versionDirectorio]);
   const cargarMasDirectorio = React.useCallback(() => {
     if (!directorioEnBase) return;
-    void useVistaAlumnos.getState().cargarMas(createClient(), usuarioDirectorio, filtroDirectorio);
+    void obtenerClienteNavegador().then((cliente) =>
+      useVistaAlumnos.getState().cargarMas(cliente, usuarioDirectorio, filtroDirectorio),
+    );
   }, [directorioEnBase, usuarioDirectorio, filtroDirectorio]);
 
   const listaDirectorio = listaGuardada ?? (semillaVigente
@@ -1673,10 +1696,10 @@ export function CoachStudioView({
               </div>
               <p className="text-sm text-muted-foreground tabular-nums m-0">
                 <span className="sm:hidden">
-                  {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {clasesHoyListas ? clasesHoyInicio.length : "—"} {clasesHoyListas && clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy
+                  {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {conteoClasesHoy ?? "—"} {conteoClasesHoy === 1 ? "clase" : "clases"} hoy
                 </span>
                 <span className="hidden sm:inline">
-                  {fechaSaludo} · {clasesHoyListas ? clasesHoyInicio.length : "—"} {clasesHoyListas && clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
+                  {fechaSaludo} · {conteoClasesHoy ?? "—"} {conteoClasesHoy === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
                 </span>
               </p>
             </div>
@@ -1748,6 +1771,7 @@ export function CoachStudioView({
                 isLiveMode={isLiveInicio}
                 alumnosSinEntrenar={alumnosSinEntrenarInicio}
                 onOpenChat={(alumnoId) => openChatForAlumno(alumnoId)}
+                onConteoHoy={setConteoClasesHoy}
               />
             </div>
           </div>
@@ -2209,7 +2233,7 @@ export function CoachStudioView({
           isOpen={true}
           onClose={() => setAssignRoutineTarget(null)}
           alumno={assignRoutineTarget}
-          rutinas={rutinasAsignables}
+          datosRutinas={datosRutinasAsignables}
           onConfirmAssign={async (alumnoId, plantillaId) => {
             await asignarPlanDesdePlantilla(alumnoId, plantillaId);
             setAssignRoutineTarget(null);
@@ -2305,7 +2329,8 @@ export function CoachStudioView({
           onToggle={() => {
             if (isChatOpen) {
               setChatAlumnoId(null);
-              useChatStore.getState().setAlumnoConversacionId(null);
+              // ADR-007 T07: el store de chat no viaja en el JS inicial (registro liviano).
+              elegirConversacionChat(null);
             }
             setChatOpen(!isChatOpen);
           }}

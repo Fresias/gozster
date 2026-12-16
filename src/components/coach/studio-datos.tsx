@@ -8,7 +8,7 @@ import { vigilarSesionCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, datasetYaHidratado, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import type { StudioSnapshotGuardado } from "@/lib/studio-snapshot-cache";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase } from "@/lib/supabase/perezoso";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
 import type { EntrenadorStaff, PlanMembresia } from "@/types/database.types";
@@ -135,7 +135,7 @@ export function StudioDatosProvider({
 }) {
   // Vigila SIGNED_OUT y cambio de userId para purgar la caché del catálogo en este navegador.
   React.useEffect(() => {
-    vigilarSesionCatalogo(supabase);
+    void obtenerSupabase().then((supabase) => vigilarSesionCatalogo(supabase));
   }, []);
   // Se empieza a leer apenas monta el armazón, en paralelo con el dataset que todavía viaja desde
   // el servidor: así el catálogo no llega más tarde que cuando venía dentro del documento.
@@ -158,8 +158,11 @@ export function StudioDatosProvider({
       datosLlegaron = true;
       if (vigente) {
         if (d.userId) {
-          publicarIdentidadValidada(supabase, d.userId);
-          vigilarSesionCatalogo(supabase, d.userId);
+          const userId = d.userId;
+          void obtenerSupabase().then((supabase) => {
+            publicarIdentidadValidada(supabase, userId);
+            vigilarSesionCatalogo(supabase, userId);
+          });
         }
         hidratarStudioUnaVez(d.dataset);
         // GOZS-1445: desde acá, en cualquier sección, un cobro o un alta deja vieja la semilla.

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { createClient } from "@/lib/supabase/browser";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 export interface SesionStaff {
   id: string;
@@ -48,15 +49,20 @@ export function useTambienEntrenaPropio() {
 
   React.useEffect(() => {
     let active = true;
-    leerTambienEntrenaPropio(createClient() as unknown as ClienteTambienEntrena)
-      .then((r) => {
-        if (!active) return;
-        setSesionStaff(r.sesion);
-        setTambienEntrena(r.tambienEntrena);
-      })
-      .catch(() => {});
+    // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+    const cancelar = despuesDelArranqueStudio(() => {
+      obtenerClienteNavegador()
+        .then((cliente) => leerTambienEntrenaPropio(cliente as unknown as ClienteTambienEntrena))
+        .then((r) => {
+          if (!active) return;
+          setSesionStaff(r.sesion);
+          setTambienEntrena(r.tambienEntrena);
+        })
+        .catch(() => {});
+    });
     return () => {
       active = false;
+      cancelar();
     };
   }, []);
 

@@ -5,7 +5,6 @@ import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { metadata } from "@/app/layout";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
-import * as pushNotifications from "@/lib/push-notifications";
 
 const ROOT_DIR = path.resolve(__dirname, "../..");
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
@@ -230,6 +229,9 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       vi.stubEnv("NODE_ENV", nodeEnv);
       const registerMock = vi.fn().mockResolvedValue({ scope: "/" });
       const requestPermissionMock = vi.fn();
+      // ADR-007 T07 (GOZS-1545): el componente carga el módulo con `import()`; se espía la misma
+      // instancia que va a recibir (el registro de módulos puede haberse reiniciado entre tests).
+      const pushNotifications = await import("@/lib/push-notifications");
       const registerSpy = vi.spyOn(pushNotifications, "registerServiceWorker");
 
       const originalWindow = (globalThis as any).window;
@@ -263,7 +265,11 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
         for (const runEffect of pendingEffects) {
           runEffect();
         }
-        await Promise.resolve();
+        // ADR-007 T07 (GOZS-1545): el registro baja con `import()` diferido; se drena antes de verificar.
+        for (let i = 0; i < 3; i++) {
+          await Promise.resolve();
+          await vi.dynamicImportSettled();
+        }
         return { registerMock, requestPermissionMock, registerSpy };
       } finally {
         internals.H = prevDispatcher;

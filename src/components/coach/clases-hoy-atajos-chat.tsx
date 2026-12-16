@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 export interface AlumnoRiesgoAbandono {
   id: string;
@@ -28,6 +29,11 @@ export interface ClasesHoyAtajosChatProps {
   /** En vivo nunca se completa con clases de demo (FIX-08). */
   isLiveMode?: boolean;
   onOpenChat?: (alumnoId: string, alumnoNombre: string) => void;
+  /**
+   * ADR-007 T07 (GOZS-1545): el bloque se carga diferido (con su store de clases) y le informa a
+   * Inicio cuántas clases hay hoy para el saludo; null mientras todavía no se sabe («—»).
+   */
+  onConteoHoy?: (conteo: number | null) => void;
   className?: string;
 }
 
@@ -98,14 +104,29 @@ export function ClasesHoyAtajosChat({
   totalSinEntrenar: totalSinEntrenarProp,
   isLiveMode = false,
   onOpenChat,
+  onConteoHoy,
   className,
 }: ClasesHoyAtajosChatProps) {
   const storeReservas = useClasesStore((s) => s.agendaReservas);
-  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy } = useClasesDeHoy({
+  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy, listas } = useClasesDeHoy({
     clases: clasesProp,
     fechaReferencia,
     isLiveMode,
   });
+
+  // GOZS-1403: en modo real, leer las clases de hoy (1 query liviana o caché de Agenda si ya está
+  // fresca) para no mostrar el falso vacío inicial. ADR-007 T07: lo dispara el bloque, que ya
+  // trae el store de clases en su chunk diferido.
+  React.useEffect(() => {
+    if (!isLiveMode || clasesProp !== undefined) return;
+    // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+    return despuesDelArranqueStudio(() => void useClasesStore.getState().cargarClasesHoyStudio());
+  }, [isLiveMode, clasesProp]);
+
+  const conteoHoy = listas ? clasesHoy.length : null;
+  React.useEffect(() => {
+    onConteoHoy?.(conteoHoy);
+  }, [conteoHoy, onConteoHoy]);
 
   const contarOcupados = React.useCallback(
     (claseId: string) => {

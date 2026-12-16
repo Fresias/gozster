@@ -41,7 +41,8 @@ import type {
   Reserva,
   SensacionClase,
 } from "@/types/database.types";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import { programarRealtimeResync } from "@/lib/realtime-lazy";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { bloqueValido, registrarProveedorVersionesSync, sincronizarAlumno, type BloqueClasesSync } from "@/lib/athlete/sync-alumno";
 
@@ -190,6 +191,7 @@ async function obtenerClasesFijasCacheadas(
   }
 
   const promesa = (async (): Promise<ClaseFijaItem[] | null> => {
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
     const fijasJoinRes = await supabase
       .from("clases_fijas")
       .select("id, alumno_id, horario_id, created_at, clases_horario(actividad, dia_semana, hora_inicio)");
@@ -285,6 +287,7 @@ function extraerMensajeRpcError(
 }
 
 async function getAuthenticatedUserId(): Promise<string | null> {
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   return (await obtenerIdentidadAlumno(supabase)).userId;
 }
 
@@ -560,6 +563,7 @@ export const useClasesStore = create<ClasesState>()(
           const { inicio } = semanaEnCurso();
           const isOnline = useOfflineQueueStore.getState().isOnline;
 
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (isOnline && typeof supabase?.from === "function") {
             const userId = await getAuthenticatedUserId();
             if (userId) {
@@ -814,7 +818,6 @@ export const useClasesStore = create<ClasesState>()(
       },
 
       subscribeToRealtime: (alumnoId?: string) => {
-        if (typeof supabase?.channel !== "function") return () => {};
         const channelName = alumnoId ? `clases-reservas-${alumnoId}` : "clases-reservas-global";
         // GOZS-1439: el alumno escucha solo sus reservas. `clases` es el calendario común (todos los
         // alumnos necesitan sus cambios) y `feedback_clase` no se escucha: solo lo escribe el propio
@@ -822,6 +825,13 @@ export const useClasesStore = create<ClasesState>()(
         const reservasCfg = alumnoId
           ? { event: "*" as const, schema: "public", table: "reservas", filter: `alumno_id=eq.${alumnoId}` }
           : { event: "*" as const, schema: "public", table: "reservas" };
+        // ADR-007 T07 (GOZS-1545): el canal (y el SDK) se abren en idle, fuera del primer paint;
+        // un unmount o SIGNED_OUT antes del idle cancela sin abrir el WebSocket.
+        if (!alumnoId) agendaALaVista += 1;
+        const cancelarRealtime = programarRealtimeResync({
+          conectar: async () => {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+        if (typeof supabase?.channel !== "function") return { desuscribir: () => {} };
         let canal = supabase
           .channel(channelName)
           .on(
@@ -933,16 +943,22 @@ export const useClasesStore = create<ClasesState>()(
           );
         }
         const channel = canal.subscribe();
-        if (!alumnoId) agendaALaVista += 1;
+        return {
+          desuscribir: () => {
+            if (typeof supabase?.removeChannel === "function") {
+              void supabase.removeChannel(channel);
+            }
+          },
+        };
+          },
+        });
 
         return () => {
           if (!alumnoId) {
             agendaALaVista = Math.max(0, agendaALaVista - 1);
             if (agendaALaVista === 0) cancelarRevalidacionAgenda();
           }
-          if (typeof supabase?.removeChannel === "function") {
-            void supabase.removeChannel(channel);
-          }
+          cancelarRealtime();
         };
       },
 
@@ -957,6 +973,7 @@ export const useClasesStore = create<ClasesState>()(
           const hoyClave = claveDia(base);
           const rangoHoy = rangoDeClavesAgenda(hoyClave, hoyClave);
           const isOnline = useOfflineQueueStore.getState().isOnline;
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (!isOnline || typeof supabase?.from !== "function") {
             set({ cargandoClasesHoy: false, clasesHoyCargadas: true });
             return;
@@ -1070,6 +1087,7 @@ export const useClasesStore = create<ClasesState>()(
 
       cargarResumenClases: async () => {
         const isOnline = useOfflineQueueStore.getState().isOnline;
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (!isOnline || typeof supabase?.rpc !== "function") return;
         const userId = await getAuthenticatedUserId();
         if (!userId) return;
@@ -1140,6 +1158,7 @@ export const useClasesStore = create<ClasesState>()(
           });
         };
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (!queue.isOnline || typeof supabase?.from !== "function") {
           encolar();
           return { ok: true, queued: true };
@@ -1205,6 +1224,7 @@ export const useClasesStore = create<ClasesState>()(
         };
 
         const userId = await getAuthenticatedUserId();
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(claseId) && typeof supabase?.from === "function") {
           try {
             claseActualizada = await actualizarNotaClase(
@@ -1239,6 +1259,7 @@ export const useClasesStore = create<ClasesState>()(
         set({ accionEnCurso: claseId, error: null, aviso: null });
         const userId = await getAuthenticatedUserId();
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(claseId)) {
           try {
             const { data, error } = await supabase.rpc("reservar_clase", {
@@ -1399,6 +1420,7 @@ export const useClasesStore = create<ClasesState>()(
         set({ accionEnCurso: reservaId, error: null, aviso: null });
         const userId = await getAuthenticatedUserId();
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(reservaId)) {
           try {
             const { data, error } = await supabase.rpc("cancelar_reserva", {
@@ -1538,6 +1560,7 @@ export const useClasesStore = create<ClasesState>()(
           const { inicio } = semanaEnCurso();
           const isOnline = useOfflineQueueStore.getState().isOnline;
 
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (isOnline && typeof supabase?.from === "function") {
             const userId = await getAuthenticatedUserId();
             if (userId) {
@@ -1813,6 +1836,7 @@ export const useClasesStore = create<ClasesState>()(
           return;
         }
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(reservaId)) {
           const { data, error } = await supabase.rpc("marcar_ausente", {
             p_reserva_id: reservaId,
@@ -1870,6 +1894,7 @@ export const useClasesStore = create<ClasesState>()(
         }
 
         const userId = await getAuthenticatedUserId();
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(claseId)) {
           const { error } = await supabase.rpc("eliminar_clase_vacia", {
             p_clase_id: claseId,
@@ -1921,6 +1946,7 @@ export const useClasesStore = create<ClasesState>()(
         const userId = await getAuthenticatedUserId();
         let syncedViaRpc = false;
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (isClaseUuid && isOnline) {
           try {
             const { data, error } = await supabase.rpc("cancelar_clase_con_aviso", {
@@ -2018,6 +2044,7 @@ export const useClasesStore = create<ClasesState>()(
           updated_at: new Date().toISOString(),
         };
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(claseId)) {
           const { data, error } = await supabase.rpc("reactivar_clase", {
             p_clase_id: claseId,
@@ -2068,6 +2095,7 @@ export const useClasesStore = create<ClasesState>()(
         const capacidad = datos.capacidad !== undefined ? datos.capacidad : null;
         const userId = await getAuthenticatedUserId();
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId) {
           const { data, error } = await supabase.rpc("crear_clases_agenda", {
             p_actividad: datos.actividad,
@@ -2128,6 +2156,7 @@ export const useClasesStore = create<ClasesState>()(
         const capacidad = datos.capacidad !== undefined ? datos.capacidad : null;
         const userId = await getAuthenticatedUserId();
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId) {
           const { data, error } = await supabase.rpc("crear_clases_agenda", {
             p_actividad: datos.actividad,
@@ -2193,6 +2222,7 @@ export const useClasesStore = create<ClasesState>()(
         };
 
         const userId = await getAuthenticatedUserId();
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(claseId)) {
           const payload: Database["public"]["Tables"]["clases"]["Update"] = {
             updated_at: updatedAt,
@@ -2292,6 +2322,7 @@ export const useClasesStore = create<ClasesState>()(
         const nombreAlumno = resolverNombreAlumno(alumnoId);
         const userId = await getAuthenticatedUserId();
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(claseId) && UUID_RE.test(alumnoId)) {
           const { data, error } = await supabase.rpc("anotar_alumno_coach", {
             p_clase_id: claseId,
@@ -2443,6 +2474,7 @@ export const useClasesStore = create<ClasesState>()(
         if (!reserva) return false;
 
         const userId = await getAuthenticatedUserId();
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (userId && UUID_RE.test(reservaId)) {
           const { error } = await supabase.rpc("quitar_reserva_coach", {
             p_reserva_id: reservaId,

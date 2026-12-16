@@ -134,6 +134,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
+  "src/components/coach/chat-sincronizacion.tsx": "L10",
   "src/components/coach/whatsapp-template-modal.tsx": "L10",
   // «Vista del alumno» (K57) queda fuera de fase (L10 §9): sigue con su deuda hasta que se decida.
   "src/components/coach/athlete-preview-modal.tsx": "L10-VISTA-ALUMNO",
