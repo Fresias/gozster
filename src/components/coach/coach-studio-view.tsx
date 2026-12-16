@@ -1322,7 +1322,7 @@ export function CoachStudioView({
         const planConFechas = planActivo && "alumno_id" in planActivo ? planActivo : null;
         const vigenciaInfo = getRutinaVigenciaInfo(planConFechas);
         const rutinaPillColor = vigenciaInfo.pillColorClass;
-        const rutinaTooltip = planActivo && !planConFechas ? `Rutina vigente: ${planActivo.nombre}` : vigenciaInfo.tooltip;
+        const rutinaTooltip = planActivo && !planConFechas ? "Rutina vigente: " + planActivo.nombre : vigenciaInfo.tooltip;
         const nombrePlan = planActivo ? planActivo.nombre : "Sin rutina";
         const diasRestantes = (vigenciaInfo as any).diasRestantes ?? null;
         const isPorVencer = diasRestantes !== null && diasRestantes <= 5 && diasRestantes >= 0;
