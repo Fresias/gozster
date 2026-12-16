@@ -66,7 +66,7 @@ import { AthleteShell } from "@/components/athlete/athlete-shell";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useVistaAlumnos } from "@/store/use-vista-alumnos";
-import { claveKpisNegocio, faltaParaVencerKpis, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import { claveKpisMesEnCurso, faltaParaVencerKpis, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { leerTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import { fetchAlumnosParaAgenda } from "@/services/alumnos-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
@@ -205,10 +205,10 @@ describe("GOZS-1530 · ficha «También entrena»", () => {
 
   it("al guardar (propio o desde ADMIN) invalida useVistaAlumnos, useKpisNegocioCache y recarga alumnos del store", async () => {
     const recargar = vi.fn(async () => {});
-    const origLoad = useCoachStudioStore.getState().loadLiveSupabaseData;
-    useCoachStudioStore.setState({ loadLiveSupabaseData: recargar });
+    const origLoad = useCoachStudioStore.getState().sincronizarStudio;
+    useCoachStudioStore.setState({ sincronizarStudio: recargar });
     try {
-      const clave = claveKpisNegocio("coach-1", "ADMIN", "mes");
+      const clave = claveKpisMesEnCurso("coach-1", "ADMIN");
       useKpisNegocioCache.getState().guardar(clave, { activosFin: 1 } as any);
       expect(faltaParaVencerKpis(clave)).toBeGreaterThan(0);
       const versionInicial = useVistaAlumnos.getState().version;
@@ -229,7 +229,7 @@ describe("GOZS-1530 · ficha «También entrena»", () => {
       expect(useVistaAlumnos.getState().version).toBeGreaterThan(versionInicial);
       expect(faltaParaVencerKpis(clave)).toBe(0);
     } finally {
-      useCoachStudioStore.setState({ loadLiveSupabaseData: origLoad });
+      useCoachStudioStore.setState({ sincronizarStudio: origLoad });
     }
   });
 });

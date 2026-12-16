@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/browser";
+import { clienteNavegadorSiCargado, obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import type { Database } from "@/types/database.types";
 
 type JsonValue = Exclude<
@@ -123,7 +123,7 @@ function construirPayloadResumen(
  */
 export async function reportarErrorApp(params: ReportarErrorAppParams): Promise<boolean> {
   try {
-    const supabase = createClient();
+    const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
     const { data, error: authError } = await supabase.auth.getUser();
     const userId = data?.user?.id;
     if (authError || !userId) {

@@ -48,8 +48,8 @@ import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import {
   fetchArbolRutinas,
   fetchCatalogoEjercicios,
-  fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
+  fetchPlanesYCompartidosLazy,
   fetchVersionCatalogoEjercicios,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
@@ -237,28 +237,37 @@ export function RutinasLibrary({
     // bajar (son más de 800 filas) y se conserva el que está a la vista. Se relee solo si falta o
     // si lo pide la Biblioteca de Ejercicios (`conCatalogo`), que es quien lo edita.
     const pedirCatalogo = conCatalogo || dataset.ejercicios.length === 0;
-    // GOZS-1438: dataset en 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
-    const [sinArbol, catalogo, versionCatalogo] = await Promise.all([
-      fetchLiveDatasetFromSupabase(undefined, {
-        incluirCatalogo: false,
-        incluirArbolRutinas: false,
-        ...(dataset.currentUserId ? { userId: dataset.currentUserId } : {}),
+    // ADR-007 T05b: recarga acotada a `planes_entrenamiento` + `planes_compartidos` (sin cobros ni perfiles).
+    const [planesRes, catalogo, versionCatalogo] = await Promise.all([
+      fetchPlanesYCompartidosLazy({
+        userId: dataset.currentUserId,
+        userRol: dataset.currentUserRol,
+        alumnoIds: dataset.alumnos.map((a) => a.id),
       }),
       pedirCatalogo ? fetchCatalogoEjercicios() : null,
       pedirCatalogo ? fetchVersionCatalogoEjercicios() : null,
     ]);
-    const arbol = sinArbol.arbolRutinasPendiente ? await fetchArbolRutinas(sinArbol.planes.map((p) => p.id)) : null;
+    const arbol = !planesRes.planesError
+      ? await fetchArbolRutinas(planesRes.planes.map((p) => p.id))
+      : null;
     // Si el árbol no llegó, queda el ya cargado de los planes que siguen vigentes.
-    const vigentes = new Set(sinArbol.planes.map((p) => p.id));
+    const planesActualizados = planesRes.planesError ? dataset.planes : planesRes.planes;
+    const vigentes = new Set(planesActualizados.map((p) => p.id));
     const diasPrevios = dataset.dias.filter((d) => vigentes.has(d.plan_id));
     const diaIdsPrevios = new Set(diasPrevios.map((d) => d.id));
-    const fresco: LiveSupabaseDataset = arbol
-      ? { ...sinArbol, ...arbol, arbolRutinasPendiente: false }
-      : {
-          ...sinArbol,
-          dias: diasPrevios,
-          ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
-        };
+    const fresco: LiveSupabaseDataset = {
+      ...dataset,
+      planes: planesActualizados,
+      planesCompartidos: planesRes.planesError ? dataset.planesCompartidos : planesRes.planesCompartidos,
+      planesError: planesRes.planesError,
+      planesPendientes: false,
+      ...(arbol
+        ? { ...arbol, arbolRutinasPendiente: false }
+        : {
+            dias: diasPrevios,
+            ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
+          }),
+    };
     if (catalogo && !catalogo.error && versionCatalogo && catalogo.ejercicios.length > 0) {
       const userId =
         fresco.currentUserId ??
@@ -266,14 +275,10 @@ export function RutinasLibrary({
         (await resolverUsuarioSesionLocal().catch(() => null));
       void guardarCatalogo(userId, versionCatalogo, catalogo.ejercicios);
     }
-    if (!fresco.catalogoPendiente) {
-      setDataset(fresco);
-      return fresco;
-    }
     setDataset((prev) => ({
       ...fresco,
       ejercicios: catalogo && !catalogo.error ? catalogo.ejercicios : prev.ejercicios,
-      ejerciciosError: catalogo ? catalogo.error : null,
+      ejerciciosError: catalogo ? catalogo.error : prev.ejerciciosError,
       catalogoPendiente: false,
     }));
     return fresco;

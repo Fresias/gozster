@@ -4,7 +4,7 @@
  */
 
 import { crearCacheFresca } from '@/lib/frescura';
-import { supabase } from '@/lib/supabase/client';
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type NivelDolor = 'bajo' | 'medio' | 'alto';
@@ -195,8 +195,9 @@ export function sincronizarAlertaConHistorial(caso: Partial<DolorActivo>): {
  */
 export async function actualizarEstadoDolor(
   params: ActualizarEstadoDolorParams,
-  client: SupabaseClient | any = supabase
+  clientParam?: SupabaseClient | any
 ): Promise<{ ok: boolean; data?: any; error?: string }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { reporteId, nuevoEstado, nota } = params;
 
   try {

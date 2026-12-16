@@ -2,25 +2,10 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 
-// URL y clave anon publicable: compartidas por el cliente de navegador, el de servidor y el middleware.
-// No se permite fallback por defecto para evitar conectar producción a otro entorno por error.
-const envSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-const envSupabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 
-if (!envSupabaseUrl) {
-  throw new Error(
-    "Falta la variable de entorno NEXT_PUBLIC_SUPABASE_URL. Configurala antes de compilar o ejecutar la aplicación.",
-  );
-}
-
-if (!envSupabaseAnonKey) {
-  throw new Error(
-    "Falta la variable de entorno NEXT_PUBLIC_SUPABASE_ANON_KEY. Configurala antes de compilar o ejecutar la aplicación.",
-  );
-}
-
-export const SUPABASE_URL: string = envSupabaseUrl;
-export const SUPABASE_ANON_KEY: string = envSupabaseAnonKey;
+// ADR-007 T07: las constantes viven en `env.ts` (sin SDK); se reexportan por compatibilidad.
+export { SUPABASE_ANON_KEY, SUPABASE_URL };
 
 let browserClient: SupabaseClient<Database> | undefined;
 

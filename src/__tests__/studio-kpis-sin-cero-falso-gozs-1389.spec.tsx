@@ -8,7 +8,7 @@ import { ProveedorVidrio, precargarVidrio } from "@/components/coach/glass";
 import { mapearRpcAKpis, obtenerKpisNegocio } from "@/lib/kpis-negocio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import { claveKpisMesEnCurso, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import type { Perfil } from "@/types/database.types";
 
 // GOZS-1389: al volver a Inicio, los KPIs nunca pintan un «$0» que no es el dato real. Sin dato todavía
@@ -110,7 +110,7 @@ describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
 
   it("GIVEN KPIs ya cargados en la sesión ($125.000) WHEN se vuelve a Inicio THEN el primer render muestra $125.000", () => {
     const kpis = mapearRpcAKpis(filaRpc(125_000), "nov.", "ADMIN");
-    useKpisNegocioCache.getState().guardar(claveKpisNegocio(COACH, "ADMIN", "mes"), kpis);
+    useKpisNegocioCache.getState().guardar(claveKpisMesEnCurso(COACH, "ADMIN"), kpis);
 
     const html = renderInicio();
     const cobrado = textoTarjeta(html, "kpi-ingresos");
@@ -122,7 +122,7 @@ describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
 
   it("GIVEN otro coach en la misma pestaña WHEN entra a Inicio THEN no ve los KPIs cacheados del anterior", () => {
     const kpis = mapearRpcAKpis(filaRpc(125_000), "nov.", "ADMIN");
-    useKpisNegocioCache.getState().guardar(claveKpisNegocio("otro-coach", "ADMIN", "mes"), kpis);
+    useKpisNegocioCache.getState().guardar(claveKpisMesEnCurso("otro-coach", "ADMIN"), kpis);
 
     const html = renderInicio();
     expect(textoTarjeta(html, "kpi-ingresos")).not.toContain("$125.000");
@@ -131,7 +131,7 @@ describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
 
   it("GIVEN un coach con $0 real WHEN termina la carga THEN se muestra «$0» y no el hueco", () => {
     const kpis = mapearRpcAKpis(filaRpc(0), "nov.", "ADMIN");
-    useKpisNegocioCache.getState().guardar(claveKpisNegocio(COACH, "ADMIN", "mes"), kpis);
+    useKpisNegocioCache.getState().guardar(claveKpisMesEnCurso(COACH, "ADMIN"), kpis);
 
     const html = renderInicio();
     expect(textoTarjeta(html, "kpi-ingresos")).toMatch(/\$0(?![\d.,])/);
@@ -148,7 +148,7 @@ describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
   });
 
   it("GIVEN la actualización en segundo plano trae el mismo valor WHEN se guarda THEN el estado no cambia (no hay re-render)", () => {
-    const clave = claveKpisNegocio(COACH, "ADMIN", "mes");
+    const clave = claveKpisMesEnCurso(COACH, "ADMIN");
     const cache = useKpisNegocioCache.getState();
     cache.guardar(clave, mapearRpcAKpis(filaRpc(125_000), "nov.", "ADMIN"));
     const antes = useKpisNegocioCache.getState().porClave;

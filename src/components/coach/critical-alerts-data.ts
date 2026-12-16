@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import {
   actualizarEstadoDolor,
   derivarEvaDesdeSeveridad,
@@ -193,6 +193,7 @@ export async function fetchCriticalAlerts(): Promise<CriticalAlert[]> {
   }
 
   // 2. Consultar public.alumno_historial_dolor (Ficha Biomecánica / reportes de la Athlete App)
+  const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const { data: historialData } = await supabase
       .from("alumno_historial_dolor")

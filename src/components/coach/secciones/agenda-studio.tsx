@@ -14,6 +14,9 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
  * layout (cobros, contrataciones, planes ni estancados): `ClassAgenda` arranca `cargarAgenda`
  * en paralelo al dataset del layout y recibe los alumnos apenas se hidratan en el store.
  */
+const sinSuscripcion = () => () => {};
+const SIN_ALUMNOS: never[] = [];
+
 export function AgendaStudio() {
   const { enProveedor, datos: datosSincronos, promesa } = useDatosStudioSinSuspender();
   if (!enProveedor) {
@@ -29,6 +32,8 @@ export function AgendaStudio() {
       return;
     }
     if (!promesa) return;
+    // Una promesa nueva es una cuenta nueva (ADR-007 T06): no se siguen mostrando los datos previos.
+    setDatosResueltos(null);
     let vigente = true;
     void promesa.then((d) => {
       if (!vigente) return;
@@ -67,6 +72,12 @@ export function AgendaStudio() {
       : datosActuales.dataset.alumnos
     : alumnosStore;
   const initialError = datosActuales?.dataset.datasetError ?? storeDatasetError ?? null;
+
+  // GOZS-1567: la página va dentro de `<Activity>` (`SeccionCliente`), que se hidrata en un paso
+  // aparte, cuando los alumnos ya pudieron llegar al store. Al hidratar se pinta lo mismo que el
+  // servidor (sin alumnos ni error); llegan en el render siguiente.
+  const hidratando = React.useSyncExternalStore(sinSuscripcion, () => false, () => true);
+  if (hidratando) return <ClassAgenda isLiveMode={true} alumnosDisponibles={SIN_ALUMNOS} initialError={null} />;
 
   return <ClassAgenda isLiveMode={true} alumnosDisponibles={alumnos} initialError={initialError} />;
 }

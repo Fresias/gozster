@@ -164,7 +164,8 @@ describe("Carga de Studio · pedir en la intención: qué destinos se adelantan"
     expect(r.prefetch.mock.calls).toEqual([["/studio", { kind: "full" }]]);
   });
 
-  it.each(["/studio/cobros", "/studio/ranking-funcional", "/studio/dashboard", "/studio/metricas", "/studio/ingresos", "/studio/auditoria", "/studio/documentacion", "/athlete", "/"])(
+  // GOZS-1554: Cobros y Auditoría salieron de esta lista (sus datos ya no vienen con la página).
+  it.each(["/studio/ranking-funcional", "/studio/dashboard", "/studio/metricas", "/studio/ingresos", "/studio/documentacion", "/athlete", "/"])(
     "GIVEN %s (su página trae datos del servidor o no es de Studio) WHEN se lo señala THEN no se precarga ni se pide nada",
     (href) => {
       const r = router();
@@ -282,12 +283,12 @@ describe("Carga de Studio · pedir en la intención: enganche en el armazón", (
     expect(armazonCompleto.match(/prefetch=\{false\}/g)?.length ?? 0).toBeGreaterThanOrEqual(16);
   });
 
-  it("GIVEN el riel de vidrio THEN Inicio, Rutinas y Agenda avisan la intención y el botón la escucha", () => {
+  it("GIVEN el riel de vidrio THEN Inicio, Rutinas, Agenda, Cobros y Auditoría avisan la intención y el botón la escucha", () => {
     const shell = fuente("src/components/coach/studio-shell.tsx");
-    for (const href of ["/studio", "/studio/rutinas", "/studio/agenda"]) {
+    for (const href of ["/studio", "/studio/rutinas", "/studio/agenda", "/studio/cobros", "/studio/auditoria"]) {
       expect(shell, href).toContain(`onIntencion: adelantar("${href}")`);
     }
-    for (const href of ["/studio/cobros", "/studio/dashboard", "/studio/ranking-funcional"]) {
+    for (const href of ["/studio/dashboard", "/studio/ranking-funcional"]) {
       expect(shell, href).not.toContain(`onIntencion: adelantar("${href}")`);
     }
     const armazon = fuente("src/components/coach/glass/vidrio/armazon.tsx");

@@ -134,7 +134,9 @@ test.describe("GOZS-1299 · Studio: datos una sola vez, una transición por camb
     medidas.push(await irA(page, "Inicio", page.getByTestId("alumnos-directory")));
     console.log(`GOZS-1299 medicion-otras ${JSON.stringify(medidas)}`);
 
-    for (const m of medidas) expect(m.transiciones, `${m.seccion}: transiciones`).toBe(1);
+    // GOZS-1567 (ADR-007 T10d): Historial → Inicio es un cambio entre secciones cliente; se pinta en el
+    // mismo cuadro del clic, sin transición de vista. El resto pasa por el router de Next y anima una vez.
+    for (const m of medidas) expect(m.transiciones, `${m.seccion}: transiciones`).toBe(m.seccion === "Inicio" ? 0 : 1);
     // Volver a Inicio no repite el dataset.
     expect(medidas.at(-1)!.pedidosDataset).toEqual([]);
   });

@@ -1,7 +1,10 @@
-// GOZSter Service Worker: push + shell de /athlete servido desde caché (GOZS-1441, T-10).
+// GOZSter Service Worker: push + shell de /athlete y /studio servido desde caché (GOZS-1441, T-10;
+// GOZS-1560, T10b).
 //
-// - Navegación a /athlete*: si hay documento guardado se responde con él y se revalida en segundo
-//   plano; si no, primero red.
+// - Navegación a /athlete* y a /studio: si hay documento guardado se responde con él y se revalida en
+//   segundo plano; si no, primero red. Los dos son armazones estáticos sin datos de ninguna cuenta
+//   (ADR-007): los datos llegan después, de cachés aisladas por userId. `cerrarSesion()` borra todos
+//   los cachés antes de ir a /login (R-01).
 // - Reemplazo atómico: el documento nuevo se guarda solo cuando todos sus /_next/static están en el
 //   caché de su build. Si uno falla, sigue el anterior (Vercel solo sirve los archivos del deploy
 //   vigente: un shell sin sus archivos se rompería sin señal).
@@ -9,8 +12,8 @@
 //   de builds que ningún documento guardado usa se borran al servir una navegación.
 // - /_next/static/ lleva hash: de caché sin revalidar.
 // - Revalidación redirigida a /login: no se guarda y se avisa a la página (`gozs:sin-sesion`).
-// Sin cambios: no intercepta /api, /auth, /rest, Supabase ni otros orígenes; solo GET; Studio no
-// se intercepta.
+// Sin cambios: no intercepta /api, /auth, /rest, Supabase ni otros orígenes; solo GET; de Studio
+// solo el documento de /studio (Inicio); sus secciones siguen yendo a la red.
 
 const DOCS = 'gozs-shell-docs-v2';
 const ESTATICOS = 'gozs-static-';
@@ -60,6 +63,7 @@ const esEstaticoConHash = (pathname) => pathname.startsWith('/_next/static/');
 const esEstaticoSinHash = (pathname) =>
   pathname.endsWith('.woff2') || pathname.endsWith('.png') || pathname === '/manifest.json';
 const esShellAthlete = (pathname) => pathname === '/athlete' || pathname.startsWith('/athlete/');
+const esShellStudio = (pathname) => pathname === '/studio';
 
 function buildDelHtml(html) {
   const m =
@@ -86,7 +90,7 @@ async function buildActual() {
   if (buildEnUsoPendiente) return buildEnUsoPendiente;
   // El SW puede haberse reiniciado: el build en uso es el del shell guardado.
   const docs = await caches.open(DOCS);
-  const guardado = await docs.match('/athlete');
+  const guardado = (await docs.match('/athlete')) || (await docs.match('/studio'));
   return (guardado && guardado.headers.get(CABECERA_BUILD)) || SIN_BUILD;
 }
 
@@ -185,10 +189,13 @@ async function revalidarShell(url) {
 
 async function documentoGuardado(pathname) {
   const docs = await caches.open(DOCS);
-  return (await docs.match(pathname)) || (await docs.match('/athlete'));
+  const exacto = await docs.match(pathname);
+  if (exacto || !esShellAthlete(pathname)) return exacto;
+  // Las pestañas de /athlete comparten armazón; /studio solo responde con su propio documento.
+  return docs.match('/athlete');
 }
 
-async function responderNavegacionAthlete(event, url) {
+async function responderNavegacionShell(event, url) {
   const guardado = await documentoGuardado(url.pathname);
   if (guardado) {
     buildEnUso = guardado.headers.get(CABECERA_BUILD) || SIN_BUILD;
@@ -266,14 +273,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (request.mode === 'navigate' && esShellAthlete(url.pathname)) {
+  if (request.mode === 'navigate' && (esShellAthlete(url.pathname) || esShellStudio(url.pathname))) {
     event.respondWith(
-      responderNavegacionAthlete(event, url).catch(
+      responderNavegacionShell(event, url).catch(
         async () => (await documentoGuardado(url.pathname)) || Response.error()
       )
     );
   }
-  // Studio, /login y el resto de las navegaciones: sin interceptar.
+  // Secciones de Studio, /login y el resto de las navegaciones: sin interceptar.
 });
 
 // La página pide descartar el shell (tras un ChunkLoadError) antes de recargar; confirma por el

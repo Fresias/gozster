@@ -140,7 +140,7 @@ export function CoachDashboardView({
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
     getHistorialCargasAlumno,
-    loadLiveSupabaseData,
+    sincronizarStudio,
     filtroActividad,
     setFiltroActividad,
   } = store;
@@ -155,9 +155,9 @@ export function CoachDashboardView({
       }, 0);
       return () => clearTimeout(timer);
     } else {
-      loadLiveSupabaseData();
+      void sincronizarStudio();
     }
-  }, [initialDataset, loadLiveSupabaseData]);
+  }, [initialDataset, sincronizarStudio]);
 
   const { isOnline, pendingEvents } = useOfflineQueueStore();
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);

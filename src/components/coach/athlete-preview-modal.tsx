@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type {
   DiaRutina,
   Ejercicio,
@@ -28,15 +29,42 @@ export function AthletePreviewModal({
   dataset,
   onSelectAlumno,
 }: AthletePreviewModalProps) {
+  const storeAlumnos = useCoachStudioStore((s) => s.alumnos);
+  const storePlanes = useCoachStudioStore((s) => s.planes);
+  const storeDias = useCoachStudioStore((s) => s.dias);
+  const storeEjerciciosEnRutina = useCoachStudioStore((s) => s.ejerciciosEnRutina);
+  const storeEjercicios = useCoachStudioStore((s) => s.ejercicios);
+  const isLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
+
+  // ADR-007 T05b: si se abre la vista previa tras un arranque liviano (`sync_studio`),
+  // cargar planes/árbol y directorio completo bajo demanda sin arrays vacíos silenciosos.
+  React.useEffect(() => {
+    if (!isOpen || !isLiveDatabase) return;
+    const st = useCoachStudioStore.getState();
+    if (dataset.alumnos.length === 0 || st.hayMasAlumnosDirectorio) {
+      void st.asegurarAlumnosDirectorio();
+    }
+    if (dataset.planes.length === 0 || dataset.dias.length === 0 || st.planesPendientes || st.arbolRutinasPendiente) {
+      void st.asegurarArbolRutinas();
+    }
+  }, [isOpen, isLiveDatabase, dataset.alumnos.length, dataset.planes.length, dataset.dias.length]);
+
+  const alumnosEfectivos = dataset.alumnos.length > 0 ? dataset.alumnos : storeAlumnos;
+  const planesEfectivos = dataset.planes.length > 0 ? dataset.planes : storePlanes;
+  const diasEfectivos = dataset.dias.length > 0 ? dataset.dias : storeDias;
+  const ejerciciosEnRutinaEfectivos =
+    dataset.ejerciciosEnRutina.length > 0 ? dataset.ejerciciosEnRutina : storeEjerciciosEnRutina;
+  const ejerciciosEfectivos = dataset.ejercicios.length > 0 ? dataset.ejercicios : storeEjercicios;
+
   // Encontrar alumno por id o por nombre aproximado (ej: "Alumno")
   const alumno: Perfil | undefined = React.useMemo(() => {
     if (alumnoId) {
-      const found = dataset.alumnos.find((a) => a.id === alumnoId);
+      const found = alumnosEfectivos.find((a) => a.id === alumnoId);
       if (found) return found;
     }
     if (alumnoNombre) {
       const q = alumnoNombre.trim().toLowerCase();
-      const found = dataset.alumnos.find(
+      const found = alumnosEfectivos.find(
         (a) =>
           a.nombre_completo.toLowerCase().includes(q) ||
           a.nombre_completo.toLowerCase().startsWith(q),
@@ -44,24 +72,24 @@ export function AthletePreviewModal({
       if (found) return found;
     }
     // Fallback: primer alumno con plan o primero de la lista
-    return dataset.alumnos[0];
-  }, [alumnoId, alumnoNombre, dataset.alumnos]);
+    return alumnosEfectivos[0];
+  }, [alumnoId, alumnoNombre, alumnosEfectivos]);
 
   // Plan activo o primer plan del alumno
   const plan: PlanEntrenamiento | undefined = React.useMemo(() => {
     if (!alumno) return undefined;
     return (
-      dataset.planes.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ??
-      dataset.planes.find((p) => p.alumno_id === alumno.id)
+      planesEfectivos.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ??
+      planesEfectivos.find((p) => p.alumno_id === alumno.id)
     );
-  }, [alumno, dataset.planes]);
+  }, [alumno, planesEfectivos]);
 
   const dias: DiaRutina[] = React.useMemo(() => {
     if (!plan) return [];
-    return dataset.dias
+    return diasEfectivos
       .filter((d) => d.plan_id === plan.id)
       .sort((a, b) => a.orden - b.orden);
-  }, [plan, dataset.dias]);
+  }, [plan, diasEfectivos]);
 
   const [selectedDiaId, setSelectedDiaId] = React.useState<string | null>(null);
   const [completedSeries, setCompletedSeries] = React.useState<Record<string, boolean>>({});
@@ -80,13 +108,13 @@ export function AthletePreviewModal({
   const currentDia = dias.find((d) => d.id === selectedDiaId) ?? dias[0];
 
   const ejerciciosDia: EjercicioEnRutina[] = currentDia
-    ? dataset.ejerciciosEnRutina
+    ? ejerciciosEnRutinaEfectivos
         .filter((e) => e.dia_id === currentDia.id)
         .sort((a, b) => a.orden - b.orden)
     : [];
 
   const getEjercicioCatalogo = (ejId: string): Ejercicio | undefined => {
-    return dataset.ejercicios.find((e) => e.id === ejId);
+    return ejerciciosEfectivos.find((e) => e.id === ejId);
   };
 
   const nombreMostrado = alumno?.nombre_completo ?? alumnoNombre ?? "Alumno Demo";
@@ -141,7 +169,7 @@ export function AthletePreviewModal({
               className="min-h-10 rounded-xl border border-border bg-card px-3 py-1.5 text-xs text-foreground font-medium shadow-xs"
               data-testid="preview-selector-alumno"
             >
-              {dataset.alumnos.map((a) => (
+              {alumnosEfectivos.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.nombre_completo}
                 </option>

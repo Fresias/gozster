@@ -223,7 +223,7 @@ export interface CobrosPanelProps {
    * vivos (otra visita, o lo que se registró desde entonces), no se pisan: solo se suman los pagos.
    */
   datasetDelLayout?: boolean;
-  /** GOZS-1412: permiso financiero del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  /** GOZS-1412: permiso financiero del perfil del usuario (`sync_studio.bloques.perfil.acceso_financiero`). */
   accesoFinanciero?: boolean | null;
   /**
    * GOZS-1446 (T-21b): `initialDataset.pagos` es la primera página del período; con cursor, el navegador
@@ -231,6 +231,8 @@ export interface CobrosPanelProps {
    */
   cursorPagos?: CursorPagos | null;
   periodoPagos?: PeriodoPagos;
+  /** ADR-007 T05b: primera página de `vista_pagos` cuando `cobros` se carga bajo demanda en cliente. */
+  pagosIniciales?: import("@/types/database.types").Pago[];
 }
 
 export function CobrosPanel({
@@ -252,6 +254,7 @@ export function CobrosPanel({
   accesoFinanciero = null,
   cursorPagos = null,
   periodoPagos,
+  pagosIniciales,
 }: CobrosPanelProps = {}): React.JSX.Element {
   const {
     cobros: storeCobros,
@@ -615,9 +618,14 @@ export function CobrosPanel({
       if (isLiveMode) {
         useCobrosStore.setState({ isLiveMode: true });
       }
-      void cargarCobros();
+      // GOZS-1559: al volver a Cobros dentro de la ventana de frescura no se releen las cuotas.
+      if (Array.isArray(pagosIniciales)) {
+        void cargarCobros({ pagosIniciales, periodoPagos, cursorPagos, reusarSiFresco: true });
+      } else {
+        void cargarCobros({ reusarSiFresco: true });
+      }
     }
-  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, cargarPaginasPagos]);
+  }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, pagosIniciales, cargarPaginasPagos]);
 
   const [errorInicial, setErrorInicial] = React.useState<string | null>(initialError);
   const errorVisible = error ?? errorInicial;

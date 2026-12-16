@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { registerServiceWorker } from "@/lib/push-notifications";
 
 export function ServiceWorkerRegister() {
   useEffect(() => {
@@ -10,7 +9,9 @@ export function ServiceWorkerRegister() {
       typeof window !== "undefined" &&
       "serviceWorker" in navigator
     ) {
-      void registerServiceWorker();
+      // ADR-007 T07 (GOZS-1545): el registro (y el módulo de push con su cliente de Supabase) baja
+      // después del primer paint, fuera del JS inicial.
+      void import("@/lib/push-notifications").then((m) => m.registerServiceWorker());
     }
   }, []);
 

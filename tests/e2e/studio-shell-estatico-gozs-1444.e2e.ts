@@ -50,25 +50,23 @@ function prefijoComun(a: string, b: string): string {
 }
 
 test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", () => {
-  test("dos entrenadores reciben el mismo armazón y cada uno solo sus datos en su stream", async ({ request }) => {
+  test("dos entrenadores reciben el mismo armazón estático con 0 datos de usuario en SSR (ADR-007 T06)", async ({ request }) => {
     const alfa = await documentoDe(request, ALFA);
     const beta = await documentoDe(request, BETA);
     const armazon = prefijoComun(alfa, beta);
 
-    // El tramo común es el armazón de verdad: navegación de Studio y esqueleto de la sección.
+    // El tramo común es el armazón de verdad: navegación de Studio y lugar de la sección. GOZS-1554: en
+    // /studio es el marcador neutro de carga local; el esqueleto solo lo monta el navegador sin snapshot.
     expect(armazon).toContain('aria-label="Navegación Coach Studio"');
-    expect(armazon).toContain('data-testid="studio-loading-skeleton"');
-    // Ningún dato de ninguno de los dos en el armazón.
-    for (const dato of [ALFA.nombre, ALFA.email, ALFA.id, BETA.nombre, BETA.email, BETA.id]) {
-      expect(armazon, dato).not.toContain(dato);
+    expect(armazon).toContain('data-testid="studio-carga-local"');
+    expect(armazon).not.toContain('data-testid="studio-loading-skeleton"');
+    // ADR-007 T06: 0 llamadas a Supabase en SSR → ningún dato personal en ningún documento HTML.
+    for (const doc of [armazon, alfa, beta]) {
+      for (const dato of [ALFA.nombre, ALFA.email, ALFA.id, BETA.nombre, BETA.email, BETA.id]) {
+        expect(doc, dato).not.toContain(dato);
+      }
+      expect([...new Set(doc.match(EMAIL) ?? [])].filter((e) => !EMAILS_PERMITIDOS_EN_ARMAZON.has(e))).toEqual([]);
     }
-    // Ni ningún otro email fuera de la lista explícita de permitidos.
-    expect([...new Set(armazon.match(EMAIL) ?? [])].filter((e) => !EMAILS_PERMITIDOS_EN_ARMAZON.has(e))).toEqual([]);
-    // Cada uno recibe lo suyo en su stream, y nada del otro.
-    expect(alfa.slice(armazon.length)).toContain(ALFA.nombre);
-    expect(alfa).not.toContain(BETA.nombre);
-    expect(beta.slice(armazon.length)).toContain(BETA.nombre);
-    expect(beta).not.toContain(ALFA.nombre);
   });
 
   // El armazón se hidrata primero y la sección (stream) después: el límite de carga de `ConDatos` tiene
@@ -92,7 +90,8 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
     await page.getByRole("navigation", { name: "Navegación Coach Studio" }).getByRole("link", { name: "Rutinas", exact: true }).click();
     await page.getByTestId("rutina-acciones-btn").first().click();
-    await expect(page.locator('main [role="menu"]')).toBeVisible();
+    // GOZS-1567: Inicio queda montado y oculto; su menú cerrado (`hidden`) sigue en el DOM.
+    await expect(page.locator('main [role="menu"]:visible')).toBeVisible();
 
     await page.goBack();
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();

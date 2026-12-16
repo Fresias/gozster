@@ -96,6 +96,14 @@ const makeSessionCompleted = (id = "ses-done"): Omit<OfflineSyncEvent, "createdA
   },
 });
 
+/** ADR-007 T07 (GOZS-1545): la cola reporta por `import()` diferido; se drena antes de contar. */
+async function drenarReportesDiferidos() {
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 5; j++) await Promise.resolve();
+    await vi.dynamicImportSettled();
+  }
+}
+
 describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -131,6 +139,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
       queue().enqueueEvent(makeSessionCompleted("s3"));
 
       await queue().flushQueue();
+
+      await drenarReportesDiferidos();
 
       expect(reportarErrorAppMock).toHaveBeenCalledTimes(1);
       const arg = reportarErrorAppMock.mock.calls[0]![0];
@@ -182,6 +192,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
         .map((l) => (l.payload as { numero_serie: number }).numero_serie);
       expect(individuales).toEqual([1, 2, 3]);
 
+      await drenarReportesDiferidos();
+
       expect(reportarErrorAppMock).toHaveBeenCalledTimes(1);
       expect(reportarErrorAppMock).toHaveBeenCalledWith({
         contexto: "offline_queue_rechazo",
@@ -211,6 +223,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
     queue().enqueueEvent(makeSet("unica", 1));
     await queue().flushQueue();
 
+    await drenarReportesDiferidos();
+
     expect(reportarErrorAppMock).toHaveBeenCalledTimes(1);
     expect(reportarErrorAppMock).toHaveBeenCalledWith({
       contexto: "offline_queue_rechazo",
@@ -236,6 +250,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
     });
 
     await queue().flushQueue();
+
+    await drenarReportesDiferidos();
 
     expect(reportarErrorAppMock).toHaveBeenCalledTimes(2);
     expect(reportarErrorAppMock.mock.calls[0]![0]).toMatchObject({
@@ -294,6 +310,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
 
     await queue().flushQueue();
 
+    await drenarReportesDiferidos();
+
     expect(reportarErrorAppMock).toHaveBeenCalledTimes(3);
     expect(reportarErrorAppMock.mock.calls[0]![0]).toMatchObject({
       contexto: "offline_queue_rechazo",
@@ -346,6 +364,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
 
       await queue().flushQueue();
 
+      await drenarReportesDiferidos();
+
       expect(reportarErrorAppMock).not.toHaveBeenCalled();
       expect(queue().pendingEvents.map((e) => e.id)).toEqual(["t1", "t2"]);
       expect(queue().isFlushing).toBe(false);
@@ -360,6 +380,7 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
     queue().enqueueEvent(makeSet("rej-async", 1));
 
     await expect(queue().flushQueue()).resolves.toBeUndefined();
+    await drenarReportesDiferidos();
     expect(reportarErrorAppMock).toHaveBeenCalledTimes(1);
     expect(queue().isFlushing).toBe(false);
     expect(queue().pendingEvents).toEqual([]);
@@ -371,6 +392,7 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
     queue().enqueueEvent(makeSet("rej-sync", 2));
 
     await expect(queue().flushQueue()).resolves.toBeUndefined();
+    await drenarReportesDiferidos();
     expect(reportarErrorAppMock).toHaveBeenCalledTimes(2);
     expect(queue().isFlushing).toBe(false);
     expect(queue().pendingEvents).toEqual([]);
@@ -383,6 +405,8 @@ describe("GOZS-1068 · Telemetría errores_app ante rechazos en cola offline", (
 
     queue().enqueueEvent(makeSet("largo", 1));
     await queue().flushQueue();
+
+    await drenarReportesDiferidos();
 
     expect(reportarErrorAppMock).toHaveBeenCalledTimes(1);
     const detalle = reportarErrorAppMock.mock.calls[0]![0].error as string;

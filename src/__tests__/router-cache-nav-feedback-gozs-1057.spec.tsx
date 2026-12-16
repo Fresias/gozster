@@ -79,9 +79,11 @@ const DYNAMIC_STUDIO_ROUTES = [
   "/studio/cobros",
   "/studio/dashboard",
   "/studio/auditoria",
+  // GOZS-1559 (ADR-007 T10a): tampoco las estáticas. Su prefetch por viewport eran `_rsc` en el arranque
+  // de /studio que el entrenador no pidió.
+  "/studio/documentacion",
+  "/athlete",
 ] as const;
-
-const STATIC_PREFETCH_ROUTES = ["/studio/documentacion", "/athlete"] as const;
 
 describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} sidebar Studio y useLinkStatus", () => {
   beforeEach(() => {
@@ -104,8 +106,8 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
     });
   });
 
-  describe("2. StudioShell — prefetch={false} en rutas dinámicas y prefetch habilitado en rutas estáticas", () => {
-    it("pasa prefetch={false} en todos los <Link> dinámicos renderizados y mantiene prefetch en /studio/documentacion y /athlete", () => {
+  describe("2. StudioShell — prefetch={false} en todos los destinos (GOZS-1559: 0 _rsc en el arranque)", () => {
+    it("pasa prefetch={false} en todos los <Link> renderizados, /studio/documentacion y /athlete incluidos", () => {
       renderToStaticMarkup(
         <StudioShell>
           <div>Contenido</div>
@@ -119,20 +121,9 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
           expect(link.prefetch, `Link dinámico ${route} debe pasar prefetch={false}`).toBe(false);
         }
       }
-
-      for (const route of STATIC_PREFETCH_ROUTES) {
-        const matching = capturedLinks.filter((l) => l.href === route);
-        expect(matching.length, `Se esperaba al menos un Link para ${route}`).toBeGreaterThan(0);
-        for (const link of matching) {
-          expect(
-            link.prefetch,
-            `Link estático ${route} debe mantener prefetch habilitado`,
-          ).not.toBe(false);
-        }
-      }
     });
 
-    it("también aplica prefetch={false} en los <Link> dinámicos del menú móvil (Sheet) y conserva prefetch en rutas estáticas", () => {
+    it("también aplica prefetch={false} en los <Link> del menú móvil (Sheet)", () => {
       const shellSource = fs.readFileSync(
         path.resolve(__dirname, "../components/coach/studio-shell.tsx"),
         "utf-8",
@@ -146,17 +137,6 @@ describe("GOZS-1057 (Refs #795): Fase 1 — staleTimes.static, prefetch={false} 
           expect(tag, `Todos los <Link href="${route}"> deben incluir prefetch={false}`).toContain(
             "prefetch={false}",
           );
-        }
-      }
-
-      for (const route of STATIC_PREFETCH_ROUTES) {
-        const matchingTags = linkTags.filter((tag) => tag.includes(`href="${route}"`));
-        expect(matchingTags.length, `Se esperaban tags <Link> para ${route}`).toBeGreaterThan(0);
-        for (const tag of matchingTags) {
-          expect(
-            tag,
-            `Los <Link href="${route}"> no deben desactivar prefetch`,
-          ).not.toContain("prefetch={false}");
         }
       }
     });

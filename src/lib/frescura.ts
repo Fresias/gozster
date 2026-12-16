@@ -31,3 +31,9 @@ export function crearCacheFresca<T>(frescuraMs: number): CacheFresca<T> {
     vaciar: () => entradas.clear(),
   };
 }
+
+/**
+ * GOZS-1559 (ADR-007 T10a): ventana de frescura de las secciones de Studio que lee el navegador
+ * (Inicio, Cobros, Auditoría). Volver a una pestaña dentro de esta ventana no repite sus lecturas.
+ */
+export const SECCION_STUDIO_FRESCURA_MS = 30_000;

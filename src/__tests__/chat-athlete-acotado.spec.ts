@@ -168,6 +168,7 @@ vi.mock("@/lib/supabase/browser", () => ({ createClient: () => red.cliente }));
 import { useChatStore, MENSAJES_POR_PAGINA } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { abrirRealtimeDiferido, instalarIdleManual } from "@/__tests__/helpers/supabase-diferido";
 
 const ALUMNO_A = "11111111-1111-4111-8111-1111111111aa";
 const ALUMNO_B = "11111111-1111-4111-8111-1111111111bb";
@@ -198,6 +199,8 @@ function sembrarHistorial(opciones: { noLeidosStaff?: number[]; avisoInicio?: nu
 const llamadasA = (tabla: string) => red.estado.llamadas.filter((l) => l.tabla === tabla);
 
 beforeEach(() => {
+
+  instalarIdleManual();
   red.estado.llamadas = [];
   red.estado.rpc = [];
   red.estado.registros = [];
@@ -261,6 +264,7 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
   it("GIVEN A conectado WHEN el coach le escribe a B THEN el canal de A no recibe el evento ni dispara lecturas", async () => {
     await useChatStore.getState().syncWithSupabase(ALUMNO_A);
     const unsubscribe = useChatStore.getState().subscribeToRealtime(ALUMNO_A);
+    await abrirRealtimeDiferido();
     red.estado.llamadas = [];
 
     const destinos = red.emitir("mensajes", "INSERT", {
@@ -282,6 +286,7 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
   it("GIVEN A conectado WHEN el coach le escribe THEN el mensaje aparece sin recargar", async () => {
     await useChatStore.getState().syncWithSupabase(ALUMNO_A);
     const unsubscribe = useChatStore.getState().subscribeToRealtime(ALUMNO_A);
+    await abrirRealtimeDiferido();
 
     const nuevo = {
       id: idMensaje(900),
@@ -304,6 +309,7 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
 
   it("GIVEN A sin conversación al suscribirse WHEN la sincronización la trae THEN el canal pasa a filtrar por ella", async () => {
     const unsubscribe = useChatStore.getState().subscribeToRealtime(ALUMNO_A);
+    await abrirRealtimeDiferido();
     // Mientras no conoce su conversación, A no escucha la tabla mensajes entera.
     expect(red.estado.registros.filter((r) => r.cfg.table === "mensajes" && !r.cfg.filter)).toEqual([]);
     expect(red.emitir("mensajes", "INSERT", { id: idMensaje(2, "b"), conversacion_id: CONV_B, remitente_id: COACH })).toEqual([]);
@@ -320,6 +326,7 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
   it("GIVEN A sin conversación WHEN el coach la crea THEN A sincroniza y queda escuchando su conversación", async () => {
     red.estado.conversaciones = red.estado.conversaciones.filter((c) => c.id !== CONV_A);
     const unsubscribe = useChatStore.getState().subscribeToRealtime(ALUMNO_A);
+    await abrirRealtimeDiferido();
     await useChatStore.getState().syncWithSupabase(ALUMNO_A);
     expect(useChatStore.getState().conversations[ALUMNO_A]).toBeUndefined();
 
@@ -337,8 +344,9 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
     unsubscribe();
   });
 
-  it("GIVEN el canal de clases del alumno THEN reservas filtra por alumno_id y no escucha feedback_clase", () => {
+  it("GIVEN el canal de clases del alumno THEN reservas filtra por alumno_id y no escucha feedback_clase", async () => {
     const unsubscribe = useClasesStore.getState().subscribeToRealtime(ALUMNO_A);
+    await abrirRealtimeDiferido();
     const delAlumno = red.estado.registros.filter((r) => r.canal === `clases-reservas-${ALUMNO_A}`);
     const porTabla = Object.fromEntries(delAlumno.map((r) => [r.cfg.table, r.cfg.filter]));
 
@@ -351,9 +359,10 @@ describe("GOZS-1439 · Alcance 3 · canales del alumno con filter", () => {
     unsubscribe();
   });
 
-  it("Studio queda como está: canales globales sin filter", () => {
+  it("Studio queda como está: canales globales sin filter", async () => {
     const offChat = useChatStore.getState().subscribeToRealtime();
     const offClases = useClasesStore.getState().subscribeToRealtime();
+    await abrirRealtimeDiferido();
     const studio = red.estado.registros.filter((r) => ["chat-mensajes-studio", "clases-reservas-global"].includes(r.canal));
     expect(studio.map((r) => r.cfg.table).sort()).toEqual(["clases", "feedback_clase", "mensajes", "mensajes", "reservas"]);
     expect(studio.every((r) => r.cfg.filter === undefined)).toBe(true);
@@ -366,6 +375,7 @@ describe("GOZS-1439 · Escenario trampa · cola offline y eco de Realtime", () =
   it("GIVEN un mensaje enviado sin señal WHEN vuelve la señal, sincroniza y llega su eco THEN aparece una sola vez", async () => {
     await useChatStore.getState().syncWithSupabase(ALUMNO_A);
     const unsubscribe = useChatStore.getState().subscribeToRealtime(ALUMNO_A);
+    await abrirRealtimeDiferido();
 
     useOfflineQueueStore.setState({ isOnline: false });
     useChatStore.getState().sendMessage({

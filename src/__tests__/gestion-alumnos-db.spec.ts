@@ -77,7 +77,7 @@ function seed(): string {
     const nombre = `Alumno ${String(Math.floor(n / 4)).padStart(3, "0")}`;
     alumnos.push(
       `('${id(n)}', 'g${n}@t', '${nombre}', 'ALUMNO', '${COACH}', 'ACTIVA', ${entreno}, ` +
-        `'${baja ? "BAJA_ADMINISTRATIVA" : "ACTIVO"}', ${baja ? `now() - interval '${n} hours'` : "NULL"})`,
+        `'${baja ? "BAJA_ADMINISTRATIVA" : "ACTIVO"}', ${baja ? `now() - interval '${n} hours'` : "NULL"}, now() - interval '60 days')`,
     );
     contratos.push(
       `('${id(n + 5000)}', '${id(n)}', 'PRESENCIAL', 'VIGENTE', 5, CURRENT_DATE - 60, CURRENT_DATE + 40, '${PLAN_MEM}', '${n % 3 === 0 ? "BOXEO" : "FUNCIONAL"}')`,
@@ -93,11 +93,12 @@ function seed(): string {
       ('${COACH}', 'gc1@t', 'Coach Gestion', 'ENTRENADOR', true),
       ('${SIN_PERMISO}', 'gc2@t', 'Coach Sinpermiso', 'ENTRENADOR', false)
     ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, nombre_completo = EXCLUDED.nombre_completo, acceso_financiero = EXCLUDED.acceso_financiero;
-    INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, ultimo_entreno_at, estado_cuenta, fecha_baja)
+    INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia, ultimo_entreno_at, estado_cuenta, fecha_baja, created_at)
     VALUES ${alumnos.join(",\n")}
     ON CONFLICT (id) DO UPDATE SET nombre_completo = EXCLUDED.nombre_completo, rol = EXCLUDED.rol,
       profesor_asignado_id = EXCLUDED.profesor_asignado_id, estado_membresia = EXCLUDED.estado_membresia,
-      ultimo_entreno_at = EXCLUDED.ultimo_entreno_at, estado_cuenta = EXCLUDED.estado_cuenta, fecha_baja = EXCLUDED.fecha_baja;
+      ultimo_entreno_at = EXCLUDED.ultimo_entreno_at, estado_cuenta = EXCLUDED.estado_cuenta, fecha_baja = EXCLUDED.fecha_baja,
+      created_at = EXCLUDED.created_at;
     UPDATE public.perfiles SET profesor_apoyo_id = '${SIN_PERMISO}' WHERE profesor_asignado_id = '${COACH}';
     INSERT INTO public.planes_membresia (id, nombre, limite_semanal, cantidad_actividades, duracion_meses, precio) VALUES
       ('${PLAN_MEM}', 'Funcional 2x gestion', 2, 1, 1, 30000);

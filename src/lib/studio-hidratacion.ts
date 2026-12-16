@@ -1,4 +1,6 @@
+import * as React from "react";
 import { create } from "zustand";
+import { programarEnIdle } from "@/lib/realtime-lazy";
 import {
   guardarCatalogo,
   leerCatalogoGuardado,
@@ -10,7 +12,7 @@ import {
   leerUsuarioIdDesdeCookieSupabase,
   resolverUsuarioSesionLocal,
 } from "@/lib/session-scope";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import {
   fetchCatalogoEjercicios,
   fetchVersionCatalogoEjercicios,
@@ -18,6 +20,8 @@ import {
 } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { comoVolcado, volcandoStores } from "@/lib/volcado-stores";
 
 /**
  * GOZS-1299: el dataset de Studio se trae una vez en el layout y se vuelca a los stores una sola vez.
@@ -27,18 +31,29 @@ import { useCobrosStore } from "@/store/use-cobros-store";
  */
 let ultimoHidratado: LiveSupabaseDataset | null = null;
 
-let volcando = false;
 /**
- * true mientras `hidratarStudioUnaVez` escribe en los stores. Quien vigila los stores para saber si
- * el entrenador cambió algo lo consulta: volcar la foto del layout no es un cambio suyo.
+ * true mientras `hidratarStudioUnaVez` (u otra lectura, como la de Cobros) escribe en los stores. Quien
+ * vigila los stores para saber si el entrenador cambió algo lo consulta: volcar una foto de la base
+ * no es un cambio suyo.
  */
-export const volcandoDatasetStudio = (): boolean => volcando;
+export const volcandoDatasetStudio = volcandoStores;
 
 /**
  * Lo que el dataset trae y el store de Studio no guarda (plantillas compartidas, staff, identidad,
  * errores): la Biblioteca lo lee y lo cambia acá, así sobrevive al cambio de sección.
  */
 export const useRestoDatasetStudio = create<{ resto: LiveSupabaseDataset | null }>(() => ({ resto: null }));
+if (typeof globalThis !== "undefined") {
+  (globalThis as Record<string, unknown>).__restoDatasetStudioStore = useRestoDatasetStudio;
+}
+
+/** Limpia el estado de hidratación en memoria (logout / cambio de cuenta en PC compartida). */
+export function resetearHidratacionStudio(): void {
+  cancelarCatalogoIdle?.();
+  cancelarCatalogoIdle = null;
+  ultimoHidratado = null;
+  useRestoDatasetStudio.setState({ resto: null });
+}
 
 /** true si este dataset ya está en los stores y el store de Studio sigue vivo (no se reinició). */
 export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefined): boolean {
@@ -54,19 +69,59 @@ export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefin
 export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
   if (datasetYaHidratado(dataset)) return false;
   ultimoHidratado = dataset;
-  volcando = true;
-  try {
-    volcarDataset(dataset);
-  } finally {
-    volcando = false;
-  }
+  comoVolcado(() => volcarDataset(dataset));
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide al entrar/señalar Rutinas o abrir una ficha,
   // no en cada carga global de Inicio/Agenda/Cobros.
   // El catálogo tampoco viaja en el documento: lo completa el navegador, una vez por pestaña.
+  // ADR-007 T07 (GOZS-1545): fuera del arranque. Se pide al abrir Rutinas, Ejercicios o un selector
+  // de ejercicios (`useCatalogoBajoDemanda`) y, si no, se precarga en idle después del primer paint.
+  // ADR-007 T06: si `sync_studio` ya informó `versiones.catalogo`, se coordina sin pedir versión aparte.
   if (dataset.catalogoPendiente) {
-    void cargarCatalogoEjercicios({ userId: dataset.currentUserId });
+    programarCatalogoEnIdle({
+      userId: dataset.currentUserId,
+      versionConocida: dataset.syncVersiones?.catalogo ?? null,
+    });
   }
   return true;
+}
+
+let cancelarCatalogoIdle: (() => void) | null = null;
+
+/**
+ * ADR-007 T07 (GOZS-1545): precarga del catálogo cuando el navegador queda ocioso, nunca en el
+ * camino del primer paint. Una sola pendiente: la última programación reemplaza a la anterior.
+ */
+export function programarCatalogoEnIdle(opciones: Parameters<typeof cargarCatalogoEjercicios>[0]): void {
+  cancelarCatalogoIdle?.();
+  // ADR-007 T07: además, nunca antes de que termine el `sync_studio` del arranque.
+  let cancelarEspera: (() => void) | null = null;
+  const cancelarIdle = programarEnIdle(
+    () => {
+      cancelarEspera = despuesDelArranqueStudio(() => {
+        cancelarCatalogoIdle = null;
+        void cargarCatalogoEjercicios(opciones);
+      });
+    },
+    { timeoutMs: 5_000, fallbackDelayMs: 3_000 },
+  );
+  cancelarCatalogoIdle = () => {
+    cancelarIdle();
+    cancelarEspera?.();
+  };
+}
+
+/**
+ * ADR-007 T07 (GOZS-1545): Rutinas, Ejercicios y los selectores de ejercicios piden el catálogo al
+ * montarse (si ya está en el store no hay viaje; si hay copia local vigente, tampoco).
+ */
+export function useCatalogoBajoDemanda(): void {
+  // Solo si el dataset hidratado dejó el catálogo pendiente (no vino en el dataset ni llegó aún).
+  const pendiente = useRestoDatasetStudio((s) => s.resto?.catalogoPendiente === true);
+  const versionCatalogo = useCoachStudioStore((s) => s.syncVersiones?.catalogo ?? null);
+  React.useEffect(() => {
+    if (!pendiente) return;
+    void cargarCatalogoEjercicios({ versionConocida: versionCatalogo });
+  }, [pendiente, versionCatalogo]);
 }
 
 let catalogoEnCurso: Promise<void> | null = null;
@@ -91,6 +146,8 @@ function asentarCatalogo(error: string | null): void {
 export function cargarCatalogoEjercicios(opciones?: {
   forzar?: boolean;
   userId?: string | null;
+  /** ADR-007 T06: versión del catálogo provista por `sync_studio` para evitar un request separado de versión. */
+  versionConocida?: string | null;
 }): Promise<void> {
   if (catalogoEnCurso) return catalogoEnCurso;
   const forzar = opciones?.forzar === true;
@@ -98,6 +155,10 @@ export function cargarCatalogoEjercicios(opciones?: {
     asentarCatalogo(null);
     return Promise.resolve();
   }
+  const versionConocida =
+    typeof opciones?.versionConocida === "string" && opciones.versionConocida.trim().length > 0
+      ? opciones.versionConocida.trim()
+      : null;
   catalogoEnCurso = (async () => {
     // Resolver userId de forma síncrona (DatosStudio / store / cookie local de Supabase) antes de
     // caer a `getSession()`, evitando el bloqueo inicial en primera carga.
@@ -111,6 +172,7 @@ export function cargarCatalogoEjercicios(opciones?: {
         ? userIdSincrono.trim()
         : await resolverUsuarioSesionLocal().catch(() => null);
     await sincronizarUsuarioCatalogo(userId);
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
     vigilarSesionCatalogo(supabase);
     const generacion = obtenerGeneracionCatalogo();
     const guardado = forzar ? null : await leerCatalogoGuardado(userId);
@@ -120,7 +182,26 @@ export function cargarCatalogoEjercicios(opciones?: {
       asentarCatalogo(null);
     }
 
-    // Con copia: primero la versión, y el catálogo solo si cambió. Sin copia: las dos lecturas juntas.
+    // ADR-007 T06: cuando `sync_studio` ya informó `versiones.catalogo`, evitar un viaje extra
+    // a `fetchVersionCatalogoEjercicios()`: si la copia local coincide, no se emite ningún request.
+    if (versionConocida) {
+      if (guardado && guardado.version === versionConocida) {
+        asentarCatalogo(null);
+        return;
+      }
+      const { ejercicios, error } = await fetchCatalogoEjercicios();
+      if (obtenerGeneracionCatalogo() !== generacion) return;
+      if (error) {
+        asentarCatalogo(useCoachStudioStore.getState().ejercicios.length > 0 ? null : error);
+        return;
+      }
+      useCoachStudioStore.setState({ ejercicios });
+      asentarCatalogo(null);
+      void guardarCatalogo(userId, versionConocida, ejercicios);
+      return;
+    }
+
+    // Sin `versionConocida`: primero la versión (si hay copia), y el catálogo solo si cambió.
     const versionPromise = fetchVersionCatalogoEjercicios();
     if (guardado) {
       const version = await versionPromise;
@@ -165,9 +246,16 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     currentUserId: dataset.currentUserId ?? null,
     currentUserRol: dataset.currentUserRol ?? null,
     arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
+    planesPendientes: Boolean(dataset.planesPendientes),
+    hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
+    cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,
+    directorioCargaFallida: false,
+    directorioConsultado: false,
+    syncVersiones: dataset.syncVersiones ?? null,
+    contadoresDirectorio: dataset.contadoresDirectorio ?? null,
     datasetError: dataset.datasetError ?? null,
     planesError: dataset.planesError ?? null,
   });
   useRestoDatasetStudio.setState({ resto: dataset });
-  useCobrosStore.getState().hydrateFromLiveDataset(dataset);
+  useCobrosStore.getState().hidratarDesdeSyncStudio(dataset);
 }

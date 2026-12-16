@@ -17,7 +17,7 @@ import type { Cobro, Contratacion, Database, Perfil } from "@/types/database.typ
 
 const mocks = vi.hoisted(() => ({
   fetchEstadosAlumno: vi.fn(),
-  fetchLiveDatasetFromSupabase: vi.fn(),
+  fetchFichaAlumnoComercialLazy: vi.fn(),
   renovarContratacionRpc: vi.fn(),
   asignarSuscripcionYCobro: vi.fn(),
   getUser: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/services/alumnos-service", async (orig) => ({
   ...(await orig<object>()),
   fetchEstadosAlumno: mocks.fetchEstadosAlumno,
-  fetchLiveDatasetFromSupabase: mocks.fetchLiveDatasetFromSupabase,
+  fetchFichaAlumnoComercialLazy: mocks.fetchFichaAlumnoComercialLazy,
 }));
 vi.mock("@/services/contrataciones-service", async (orig) => ({
   ...(await orig<object>()),
@@ -181,32 +181,30 @@ describe("GOZS-694: fuente única para alumno al día", () => {
     });
   });
 
-  describe("fetchLiveDatasetFromSupabase lee v_estado_alumno", () => {
-    const perfiles = { data: [alumno(ANA, "Ana Prueba")], error: null };
-
-    it("GIVEN la vista responde WHEN se arma el dataset THEN trae estadosAlumno", async () => {
-      const { fetchLiveDatasetFromSupabase } = await realAlumnosService();
+  describe("fetchFichaAlumnoComercialLazy y fetchEstadosAlumno leen v_estado_alumno", () => {
+    it("GIVEN la vista responde WHEN se carga la ficha lazy THEN trae estadosAlumno", async () => {
+      const { fetchFichaAlumnoComercialLazy } = await realAlumnosService();
       const filas = [estado(ANA, "VENCIDA", false)];
-      const { client, tablas } = clienteFalso({ perfiles, v_estado_alumno: { data: filas, error: null } });
+      const { client, tablas } = clienteFalso({ v_estado_alumno: { data: filas, error: null } });
 
-      const dataset = await fetchLiveDatasetFromSupabase(client);
+      const ficha = await fetchFichaAlumnoComercialLazy(ANA, client);
 
       expect(tablas).toContain("v_estado_alumno");
-      expect(dataset.estadosAlumno).toEqual(filas);
+      expect(ficha?.estadosAlumno).toEqual(filas);
     });
 
-    it("GIVEN la vista devuelve error WHEN se arma el dataset THEN estadosAlumno queda undefined", async () => {
-      const { fetchLiveDatasetFromSupabase } = await realAlumnosService();
-      const { client } = clienteFalso({ perfiles, v_estado_alumno: { data: null, error: { message: "denegado" } } });
+    it("GIVEN la vista devuelve error WHEN se carga la ficha lazy THEN estadosAlumno queda undefined", async () => {
+      const { fetchFichaAlumnoComercialLazy } = await realAlumnosService();
+      const { client } = clienteFalso({ v_estado_alumno: { data: null, error: { message: "denegado" } } });
 
-      expect((await fetchLiveDatasetFromSupabase(client)).estadosAlumno).toBeUndefined();
+      expect((await fetchFichaAlumnoComercialLazy(ANA, client))?.estadosAlumno).toBeUndefined();
     });
 
-    it("GIVEN la vista devuelve { data: null, error: null } WHEN se arma el dataset THEN estadosAlumno queda undefined", async () => {
-      const { fetchLiveDatasetFromSupabase } = await realAlumnosService();
-      const { client } = clienteFalso({ perfiles, v_estado_alumno: { data: null, error: null } });
+    it("GIVEN la vista devuelve { data: null, error: null } WHEN se carga la ficha lazy THEN estadosAlumno queda undefined", async () => {
+      const { fetchFichaAlumnoComercialLazy } = await realAlumnosService();
+      const { client } = clienteFalso({ v_estado_alumno: { data: null, error: null } });
 
-      expect((await fetchLiveDatasetFromSupabase(client)).estadosAlumno).toBeUndefined();
+      expect((await fetchFichaAlumnoComercialLazy(ANA, client))?.estadosAlumno).toBeUndefined();
     });
 
     it("GIVEN fetchEstadosAlumno WHEN la vista responde, falla o trae null THEN devuelve filas o undefined", async () => {
@@ -275,9 +273,14 @@ describe("GOZS-694: fuente única para alumno al día", () => {
       });
     });
 
-    it("GIVEN registrarRenovacionManual WHEN el dataset trae la vista THEN actualiza estadosAlumno", async () => {
+    it("GIVEN registrarRenovacionManual WHEN la ficha trae la vista THEN actualiza estadosAlumno", async () => {
       mocks.renovarContratacionRpc.mockResolvedValue({ fechaFin: "2026-12-10", estado: "VIGENTE" });
-      mocks.fetchLiveDatasetFromSupabase.mockResolvedValue({ ...datasetStudio(nuevos), cobros: [] });
+      mocks.fetchFichaAlumnoComercialLazy.mockResolvedValue({
+        contrataciones: [contratacion],
+        cobros: [],
+        alumnoActividades: [],
+        estadosAlumno: nuevos,
+      });
 
       await useCoachStudioStore.getState().registrarRenovacionManual({ contratacion, monto: 5000, medioPago: "EFECTIVO" });
 
@@ -286,7 +289,12 @@ describe("GOZS-694: fuente única para alumno al día", () => {
 
     it("GIVEN registrarRenovacionManual WHEN la vista no se pudo leer THEN conserva el estado previo", async () => {
       mocks.renovarContratacionRpc.mockResolvedValue({ fechaFin: "2026-12-10", estado: "VIGENTE" });
-      mocks.fetchLiveDatasetFromSupabase.mockResolvedValue({ ...datasetStudio(undefined), cobros: [] });
+      mocks.fetchFichaAlumnoComercialLazy.mockResolvedValue({
+        contrataciones: [contratacion],
+        cobros: [],
+        alumnoActividades: [],
+        estadosAlumno: undefined,
+      });
 
       await useCoachStudioStore.getState().registrarRenovacionManual({ contratacion, monto: 5000, medioPago: "EFECTIVO" });
 

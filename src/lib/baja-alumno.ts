@@ -1,5 +1,5 @@
 import type { Perfil } from "@/types/database.types";
-import { ZONA_GIMNASIO } from "@/lib/clases";
+import { ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
 
 /**
  * GOZS-1374 · Baja administrativa reversible (ADR-001): `estado_cuenta = BAJA_ADMINISTRATIVA`

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 // Carga de Studio · frescura en Inicio y Dashboard: al volver a la sección se muestra la última
 // lectura y no se repite la consulta si tiene menos de 30 s. Vencido ese tiempo, o si cambió el
@@ -66,6 +66,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { invalidarKpisNegocio, KPIS_FRESCURA_MS, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 (globalThis as any).React = React;
 
@@ -134,6 +135,12 @@ async function abrirDashboard(userId: string | null = COACH) {
   await vaciarMicrotareas();
   return vista;
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -145,12 +145,10 @@ describe("GOZS-1412: perfil del auxiliar creado por la Edge Function (PGlite)", 
     });
 
     // Aparece en el directorio del ADMIN (su ficha es el perfil del auxiliar) con el permiso apagado.
-    const d = await como<{ d: { alumnos: Array<{ id: string; acceso_financiero: boolean }> } }>(
-      "authenticated",
-      ADMIN,
-      `SELECT public.obtener_dataset_studio() AS d`,
-    );
-    const aux = d.rows[0]!.d.alumnos.find((a) => a.id === NUEVO_ID);
+    const d = await como<{
+      s: { bloques: { directorio_p1: { filas: Array<{ id: string; acceso_financiero: boolean }> } } };
+    }>("authenticated", ADMIN, `SELECT public.sync_studio(NULL) AS s`);
+    const aux = d.rows[0]!.s.bloques.directorio_p1.filas.find((a) => a.id === NUEVO_ID);
     expect(aux).toMatchObject({ acceso_financiero: false });
 
     // El auxiliar arranca sin montos.

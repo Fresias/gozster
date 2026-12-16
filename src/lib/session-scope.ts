@@ -1,11 +1,18 @@
-import { createClient } from "@/lib/supabase/browser";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { getRegisteredScopedStores } from "@/lib/session-store-registry";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
-import { cerrarSenalPlan } from "@/lib/athlete/senal-plan";
 import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import {
+  olvidarVigiliaSnapshotStudio,
+  purgarSnapshotStudio,
+  sincronizarUsuarioSnapshotStudio,
+} from "@/lib/studio-snapshot-cache";
+import { cancelarRealtimeDiferido } from "@/lib/realtime-lazy";
 
 export function resetStores() {
+  // ADR-007 T06: avanza generación y purga `gozs-studio-snapshot-v1` al reiniciar stores en memoria.
+  void purgarSnapshotStudio();
   // Cada store activo en este bundle se autoregistra en `session-store-registry.ts`, evitando
   // arrastrar stores de otras áreas (p. ej. `useAthleteStore` y `useRankingStore` en Studio y /login).
   for (const s of getRegisteredScopedStores()) {
@@ -137,7 +144,7 @@ export async function resolverUsuarioSesionLocal(
   client?: { auth?: { getSession?: () => Promise<{ data?: { session?: { user?: { id?: string } | null } | null } | null }> } },
 ): Promise<string | null> {
   try {
-    const authClient = client ?? createClient();
+    const authClient = client ?? (await obtenerClienteNavegador());
     if (typeof authClient?.auth?.getSession === "function") {
       const { data } = await authClient.auth.getSession();
       const sessionUserId = data?.session?.user?.id;
@@ -155,6 +162,7 @@ export async function resolverUsuarioSesionLocal(
 export async function activarUsuarioStorage(userId: string) {
   if (getStorageUser() === userId) return;
   void sincronizarUsuarioCatalogo(userId);
+  void sincronizarUsuarioSnapshotStudio(userId);
   setStorageUser(null); // el reset se escribe en memoria, nunca sobre los datos del usuario previo
   resetStores();
   purgeStoredUserData(null); // claves legado sin id de usuario
@@ -178,9 +186,10 @@ export async function activarUsuarioStorage(userId: string) {
  * 6. Redirige de inmediato a /login (`?sesionExpirada=1` si la sesión venció, GOZS-1576)
  */
 export async function cerrarSesion(opts?: { sesionExpirada?: boolean }) {
-  const client = createClient();
+  // ADR-007 T07: el SDK se pide diferido; si su chunk no baja (sin señal), el cierre local sigue igual.
+  const client = await obtenerClienteNavegador().catch(() => null);
   let userId = getStorageUser();
-  if (!userId) {
+  if (!userId && client) {
     try {
       const { data } = await client.auth.getUser();
       if (data?.user?.id) userId = data.user.id;
@@ -190,12 +199,17 @@ export async function cerrarSesion(opts?: { sesionExpirada?: boolean }) {
   }
 
   olvidarIdentidadAlumno();
+  // ADR-007 T07: ningún canal Realtime (pendiente de idle o abierto) sobrevive al cierre de sesión.
+  cancelarRealtimeDiferido();
   olvidarVigiliaCatalogo();
+  olvidarVigiliaSnapshotStudio();
   // GOZS-1443: el canal de la señal del plan no sobrevive al cierre de sesión.
-  cerrarSenalPlan();
+  // ADR-007 T07: el módulo de la señal (Athlete) no viaja en el JS inicial de Studio; si nunca se
+  // cargó, no hay canal que cerrar.
+  await import("@/lib/athlete/senal-plan").then((m) => m.cerrarSenalPlan()).catch(() => {});
 
   // 1. Invoca supabase.auth.signOut()
-  await client.auth.signOut().catch(() => {});
+  await client?.auth.signOut().catch(() => {});
 
   // 2. Purga cookies SSR
   purgeAuthCookies();
@@ -207,7 +221,8 @@ export async function cerrarSesion(opts?: { sesionExpirada?: boolean }) {
   // 4. Purga localStorage y sessionStorage de datos de usuario
   purgeStoredUserData(userId);
 
-  // 5. Elimina entradas de caches del Service Worker
+  // 5. Elimina el snapshot local de Studio y entradas de caches del Service Worker antes de redirigir
+  await purgarSnapshotStudio();
   if (typeof caches !== "undefined") {
     await caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).catch(() => {});
   }

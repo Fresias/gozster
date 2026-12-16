@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { reportarErrorApp } from "@/lib/reportar-error-app";
+import { reportarErrorAppDiferido as reportarErrorApp } from "@/lib/reportar-error-app-diferido";
 import "./globals.css";
 
 export interface GlobalErrorProps {

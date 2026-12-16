@@ -90,8 +90,13 @@ function findElementByTestId(node: React.ReactNode, testId: string): React.React
   return null;
 }
 
+// ADR-007 T07 (GOZS-1545): el reportero baja con `import()` diferido; se drena la cola de tareas
+// además de las microtareas.
 async function flushMicrotasks() {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 5; j++) await Promise.resolve();
+    await vi.dynamicImportSettled();
+  }
 }
 
 describe("GOZS-857 (G12): Global Error Boundary src/app/global-error.tsx", () => {
@@ -103,7 +108,9 @@ describe("GOZS-857 (G12): Global Error Boundary src/app/global-error.tsx", () =>
     consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Un reporte diferido del test anterior no debe resolverse con los mocks del siguiente.
+    await flushMicrotasks();
     consoleErrorSpy.mockRestore();
     if (originalWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;

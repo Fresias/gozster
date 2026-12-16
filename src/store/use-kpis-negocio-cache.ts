@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { crearCacheFresca } from "@/lib/frescura";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
+import { calcularPeriodoMesEnCurso, type KpisNegocio } from "@/lib/kpis-negocio";
 import { volcandoDatasetStudio } from "@/lib/studio-hidratacion";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -11,6 +11,18 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 
 export const claveKpisNegocio = (userId: string | null, rol: string, periodo: string) =>
   `${userId ?? ""}|${rol}|${periodo}`;
+
+/** GOZS-1560 (OPT-11 b): el período de la clave son las fechas reales del pedido. */
+export const periodoKpis = (desde: string, hasta: string) => `${desde}..${hasta}`;
+
+/**
+ * GOZS-1560: Inicio, Dashboard e Ingresos piden el mismo rango (del día 1 del mes a hoy, hora de
+ * Argentina) y comparten la entrada. Un rango distinto nunca choca con este.
+ */
+export function claveKpisMesEnCurso(userId: string | null, rol: string, ahora: Date = new Date()): string {
+  const { p_desde, p_hasta } = calcularPeriodoMesEnCurso(ahora);
+  return claveKpisNegocio(userId, rol, periodoKpis(p_desde, p_hasta));
+}
 
 interface KpisNegocioCacheState {
   porClave: Record<string, KpisNegocio>;

@@ -16,7 +16,7 @@ import {
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchPlanesYArbolAfectado } from "@/services/alumnos-service";
 import type { Perfil } from "@/types/database.types";
 
 vi.mock("@/services/rutinas-service", () => ({
@@ -25,7 +25,7 @@ vi.mock("@/services/rutinas-service", () => ({
 }));
 vi.mock("@/services/alumnos-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/alumnos-service")>()),
-  fetchLiveDatasetFromSupabase: vi.fn(),
+  fetchPlanesYArbolAfectado: vi.fn(),
 }));
 
 const mockAlumnoSinRutina: Perfil = {
@@ -118,12 +118,11 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
         updated_at: "2026-10-29T10:00:00Z",
       } as const;
       vi.mocked(asignarRutinaAAlumno).mockResolvedValue(plan.id);
-      vi.mocked(fetchLiveDatasetFromSupabase).mockResolvedValue({
-        alumnos: [mockAlumnoSinRutina],
+      vi.mocked(fetchPlanesYArbolAfectado).mockResolvedValue({
         planes: [plan],
-        dias: [],
-        ejerciciosEnRutina: [],
-        ejercicios: [],
+        arbolAfectado: { dias: [], ejerciciosEnRutina: [] },
+        planIdsAfectados: [plan.id],
+        planesError: null,
       });
       useCoachStudioStore.setState({ alumnos: [mockAlumnoSinRutina, ...store.alumnos] });
 
@@ -143,12 +142,11 @@ describe("GOZS-245: 'Asignar rutina' abre preview de rutinas genéricas con conf
     it("RPC ok pero la recarga no trae el clon: éxito con aviso y sin pisar el estado", async () => {
       const alumnoId = mockAlumnoSinRutina.id;
       vi.mocked(asignarRutinaAAlumno).mockResolvedValue("plan-que-no-llega");
-      vi.mocked(fetchLiveDatasetFromSupabase).mockResolvedValue({
-        alumnos: [],
+      vi.mocked(fetchPlanesYArbolAfectado).mockResolvedValue({
         planes: [],
-        dias: [],
-        ejerciciosEnRutina: [],
-        ejercicios: [],
+        arbolAfectado: { dias: [], ejerciciosEnRutina: [] },
+        planIdsAfectados: ["plan-que-no-llega"],
+        planesError: null,
       });
       const planesAntes = [{ id: "previo" }] as never;
       useCoachStudioStore.setState({ alumnos: [mockAlumnoSinRutina], planes: planesAntes });

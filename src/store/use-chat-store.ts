@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { userScopedStorage } from "@/lib/user-storage";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { supabase } from "@/lib/supabase/client";
+import { registrarChatStore } from "@/store/chat-store-registro";
+import { obtenerSupabase, supabaseSiCargado, type ClienteSupabase } from "@/lib/supabase/perezoso";
+import { programarRealtimeResync } from "@/lib/realtime-lazy";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -230,6 +232,7 @@ export const useChatStore = create<ChatStoreState>()(
        */
       const sincronizarResumen = async (): Promise<void> => {
         try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (typeof supabase?.rpc !== "function") return;
           const { data, error } = await supabase.rpc("listar_conversaciones_resumen");
           if (error || !Array.isArray(data)) {
@@ -323,6 +326,7 @@ export const useChatStore = create<ChatStoreState>()(
       },
 
       loadStaffCoaches: async () => {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (typeof supabase?.from !== "function" && typeof fetch !== "function") return;
         try {
           const { userId: authId } = await obtenerIdentidadAlumno(supabase);
@@ -449,6 +453,7 @@ export const useChatStore = create<ChatStoreState>()(
           // Persistencia real en Supabase: asegura UUID de conversación vía RPC y guarda requiere_lectura_inicio
           void (async () => {
             try {
+              const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
               let convId = isUuid(conv.id) ? conv.id : null;
               if (!convId) {
                 const { data: rpcConvId, error: rpcErr } = await supabase.rpc(
@@ -618,6 +623,7 @@ export const useChatStore = create<ChatStoreState>()(
         }
 
         // Si es UUID válido y está online, invocamos RPC transferir_conversacion_gozs
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (isUuid(conversacionId) && isUuid(nuevoResponsableId)) {
           try {
             const { data, error } = await supabase.rpc(
@@ -678,6 +684,7 @@ export const useChatStore = create<ChatStoreState>()(
           return;
         }
 
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (conv?.id && isUuid(conv.id)) {
           try {
             await supabase
@@ -700,6 +707,7 @@ export const useChatStore = create<ChatStoreState>()(
           return;
         }
         try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           // GOZS-1439: una sola lectura acotada. `mensajes` trae la página más reciente y
           // `no_leidos` los mensajes del staff sin leer que quedaron fuera de ella (contador y
           // aviso de lectura obligatoria), sin bajar el historial completo.
@@ -826,6 +834,7 @@ export const useChatStore = create<ChatStoreState>()(
 
       cargarMensajesConversacion: async (alumnoId, opciones) => {
         const conv = get().conversations[alumnoId];
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (!conv || !isUuid(conv.id) || typeof supabase?.from !== "function") return;
         if (!useOfflineQueueStore.getState().isOnline) return;
         const anteriores = Boolean(opciones?.anteriores);
@@ -893,7 +902,14 @@ export const useChatStore = create<ChatStoreState>()(
         }
       },
 
-      subscribeToRealtime: (alumnoId?: string) => {
+      // ADR-007 T07 (GOZS-1545): el SDK y el canal se abren en idle, fuera del primer paint; el
+      // cleanup (unmount o SIGNED_OUT) antes del idle cancela sin abrir el WebSocket.
+      subscribeToRealtime: (alumnoId?: string) =>
+        programarRealtimeResync({
+          conectar: async () => {
+            const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+            // Con el SDK ya cargado, pasar al canal filtrado (cuando aparece la conversación) es inmediato.
+            const suscribirAhora = (): (() => void) => {
         if (typeof supabase?.channel !== "function") return () => {};
         // GOZS-1439: el alumno escucha solo su conversación (`mensajes` no tiene alumno_id); Studio
         // sigue con el canal global. Mientras el alumno no conoce su conversación escucha su
@@ -917,7 +933,7 @@ export const useChatStore = create<ChatStoreState>()(
             if (filtrado || !isUuid(state.conversations[alumnoId]?.id)) return;
             dejarDeObservar();
             quitar(espera);
-            filtrado = get().subscribeToRealtime(alumnoId);
+            filtrado = suscribirAhora();
           });
           return () => {
             dejarDeObservar();
@@ -1070,7 +1086,11 @@ export const useChatStore = create<ChatStoreState>()(
             void supabase.removeChannel(channel);
           }
         };
-      },
+            };
+            const desuscribir = suscribirAhora();
+            return { desuscribir };
+          },
+        }),
 
       markAsRead: (alumnoId: string, readerRole?: "ALUMNO" | "STAFF") => {
         if (!alumnoId) return;
@@ -1113,17 +1133,19 @@ export const useChatStore = create<ChatStoreState>()(
           };
         });
 
-        if (
-          hadUnreadTarget &&
-          isUuid(convBefore.id) &&
-          useOfflineQueueStore.getState().isOnline &&
-          typeof supabase?.rpc === "function"
-        ) {
-          Promise.resolve(
-            supabase.rpc("marcar_mensajes_leidos", {
-              p_conversacion_id: convBefore.id,
-            }),
-          ).catch(() => {});
+        if (hadUnreadTarget && isUuid(convBefore.id) && useOfflineQueueStore.getState().isOnline) {
+          const marcar = (supabase: ClienteSupabase) => {
+            if (typeof supabase?.rpc !== "function") return;
+            Promise.resolve(
+              supabase.rpc("marcar_mensajes_leidos", {
+                p_conversacion_id: convBefore.id,
+              }),
+            ).catch(() => {});
+          };
+          // Con el SDK ya cargado sale en el acto; si no, cuando llega el cliente diferido.
+          const cargado = supabaseSiCargado();
+          if (cargado) marcar(cargado);
+          else void obtenerSupabase().then(marcar, () => {});
         }
       },
 
@@ -1171,6 +1193,8 @@ export const useChatStore = create<ChatStoreState>()(
     },
   ),
 );
+
+registrarChatStore(useChatStore);
 
 registerScopedStore({
   id: "chat",

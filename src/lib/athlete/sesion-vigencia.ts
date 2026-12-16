@@ -1,4 +1,4 @@
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 import { esUuid } from "@/lib/athlete/uuid";
 
 /**

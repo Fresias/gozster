@@ -62,8 +62,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/tambien-entrena-dialog.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
   "src/app/(coach)/studio/cargando.tsx": "L01",
-  // GOZS-1299: datos de Studio una vez (layout) y secciones de cliente; sin estilos propios.
-  "src/components/coach/studio-datos-servidor.tsx": "L01",
+  // ADR-007 T06 (GOZS-1544): proveedor Local-First de Studio y secciones de cliente; sin estilos propios.
+  "src/components/coach/studio-local-first-provider.tsx": "L01",
+  "src/components/coach/studio-sw-shell.tsx": "L01",
   "src/components/coach/studio-datos.tsx": "L01",
   "src/components/coach/studio-secciones.tsx": "L01",
   "src/components/coach/secciones/*": "L01",
@@ -134,6 +135,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",
+  "src/components/coach/chat-sincronizacion.tsx": "L10",
   "src/components/coach/whatsapp-template-modal.tsx": "L10",
   // «Vista del alumno» (K57) queda fuera de fase (L10 §9): sigue con su deuda hasta que se decida.
   "src/components/coach/athlete-preview-modal.tsx": "L10-VISTA-ALUMNO",

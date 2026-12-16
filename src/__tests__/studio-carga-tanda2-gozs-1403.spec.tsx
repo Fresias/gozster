@@ -1,7 +1,7 @@
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 import type { DatosStudio } from "@/components/coach/studio-datos";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 
@@ -200,12 +200,13 @@ import {
 } from "@/lib/studio-hidratacion";
 import { pedirEnLaIntencion } from "@/lib/intencion-studio";
 import {
-  fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
+  fetchPlanesYCompartidosLazy,
 } from "@/services/alumnos-service";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { activarUsuarioStorage } from "@/lib/session-scope";
 import { registerScopedStore } from "@/lib/session-store-registry";
+import { abrirRealtimeDiferido, desinstalarIdleManual, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 const AGENDA = "rpc:obtener_agenda_rango";
 const contarTabla = (tabla: string) => mocks.queries.filter((q) => q.tabla === tabla).length;
@@ -265,6 +266,12 @@ function datosStudioFixture(): DatosStudio {
     },
   };
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -334,10 +341,14 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     expect(contarTabla(AGENDA)).toBe(AGENDA_LRU_MAX + 2);
 
     // Invalidación por Realtime: dispara relectura en la próxima cargarAgenda del mismo rango
+    // ADR-007 T07: el canal se abre en idle (`programarRealtimeResync`).
+    instalarIdleManual();
     const unsub = useClasesStore.getState().subscribeToRealtime();
+    await abrirRealtimeDiferido();
     expect(mocks.realtimeCb).toBeTypeOf("function");
     mocks.realtimeCb?.();
     unsub();
+    desinstalarIdleManual();
     await useClasesStore.getState().cargarAgenda(semanaN(1));
     expect(contarTabla(AGENDA)).toBeGreaterThanOrEqual(AGENDA_LRU_MAX + 3);
 
@@ -514,30 +525,27 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     unmount();
   });
 
-  // GOZS-1407: el dataset del layout (sin árbol) es 1 llamada a `obtener_dataset_studio`
-  // (studio-carga-tanda3-gozs-1407.spec.ts); las recargas con árbol siguen con estas lecturas en paralelo.
-  it("2.4 fetchLiveDatasetFromSupabase (con árbol) dispara planes_membresia, planes_compartidos y listar_entrenadores_staff en paralelo con perfiles", async () => {
-    let resolverPerfiles!: (v: { data: unknown[]; error: null }) => void;
-    mocks.tableDeferred.perfiles = new Promise((r) => {
-      resolverPerfiles = r;
+  // ADR-007 T05b: planes y compartidos se leen en paralelo bajo demanda sin volcar perfiles ni cobros.
+  it("2.4 fetchPlanesYCompartidosLazy dispara planes_entrenamiento y planes_compartidos en paralelo sin tocar perfiles ni cobros", async () => {
+    let resolverPlanes!: (v: { data: unknown[]; error: null }) => void;
+    mocks.tableDeferred.planes_entrenamiento = new Promise((r) => {
+      resolverPlanes = r;
     });
 
-    const promesa = fetchLiveDatasetFromSupabase(mockClientRef.current, {
-      userId: COACH_ID,
-      userRol: "ENTRENADOR",
-      incluirCatalogo: false,
-    });
+    const promesa = fetchPlanesYCompartidosLazy(
+      { userId: COACH_ID, userRol: "ENTRENADOR", alumnoIds: [] },
+      mockClientRef.current,
+    );
 
-    // Antes de que `perfiles` resuelva, las 3 lecturas independientes ya fueron disparadas en Tanda 1
     await vi.waitFor(() => {
-      expect(contarTabla("perfiles")).toBe(1);
-      expect(contarTabla("planes_membresia")).toBe(1);
+      expect(contarTabla("planes_entrenamiento")).toBe(1);
       expect(contarTabla("planes_compartidos")).toBe(1);
-      expect(mocks.rpcs).toContain("listar_entrenadores_staff");
     });
 
-    resolverPerfiles({ data: [], error: null });
+    resolverPlanes({ data: [], error: null });
     await promesa;
+    expect(contarTabla("perfiles")).toBe(0);
+    expect(contarTabla("cobros")).toBe(0);
   });
 
   it("2.5 Clases de hoy: muestra skeleton mientras carga (sin falso vacío) y reusa caché fresca de Agenda con 0 queries", async () => {
@@ -587,6 +595,9 @@ describe("GOZS-1403 · Bloque 3: Split de rutas, next/dynamic, idle chat y desac
   });
 
   it("3.2 StudioShell difiere syncWithSupabase de Chat a idle y sincroniza de inmediato si el usuario abre el chat", async () => {
+    // ADR-007 T07 (GOZS-1545): el chat del armazón vive en un módulo que baja después de hidratar;
+    // se carga antes de los relojes falsos para que su import() resuelva en microtareas.
+    await import("@/components/coach/chat-sincronizacion");
     vi.useFakeTimers();
     const prevWindow = (globalThis as any).window;
     const prevDocument = (globalThis as any).document;
@@ -642,6 +653,7 @@ describe("GOZS-1403 · Bloque 3: Split de rutas, next/dynamic, idle chat y desac
           <div>contenido</div>
         </StudioShell>,
       );
+      await vi.advanceTimersByTimeAsync(0);
       expect(syncSpy).toHaveBeenCalledTimes(1);
       vistaAbierta.unmount();
       vistaAbierta = null;

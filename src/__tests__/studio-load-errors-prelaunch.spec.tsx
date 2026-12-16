@@ -2,15 +2,40 @@ import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { RutinasLibrary } from "@/components/coach/rutinas-library";
-import { fetchLiveDatasetFromSupabase, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import {
+  fetchPlanesYCompartidosLazy,
+  syncStudioDesdeSupabase,
+  type LiveSupabaseDataset,
+} from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 type Res = { data: unknown; error: unknown };
 
-/** Cliente Supabase mínimo: cada tabla resuelve a un resultado fijo; los métodos de filtro encadenan. */
-function crearCliente(tablas: Record<string, Res>) {
+/** Cliente Supabase mínimo: cada tabla y RPC resuelve a un resultado fijo; los métodos de filtro encadenan. */
+function crearCliente(tablas: Record<string, Res>, syncRes?: Res) {
   return {
+    rpc: vi.fn(async (fn: string) => {
+      if (fn === "sync_studio") {
+        return (
+          syncRes ?? {
+            data: {
+              sin_cambios: false,
+              versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+              bloques: {
+                perfil: { user_id: "coach-1", rol: "ENTRENADOR", nombre_completo: "Coach", acceso_financiero: false },
+                staff: [],
+                planes_membresia: [],
+                directorio_p1: { filas: (tablas.perfiles?.data as unknown[]) ?? [], siguiente: null },
+                contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+              },
+            },
+            error: tablas.perfiles?.error ?? null,
+          }
+        );
+      }
+      return { data: [], error: null };
+    }),
     from: vi.fn((tabla: string) => {
       const res = tablas[tabla] ?? { data: [], error: null };
       const builder: any = {
@@ -33,12 +58,12 @@ const clienteDefault = vi.hoisted(() => ({ actual: null as any }));
 vi.mock("@/lib/supabase/client", () => ({
   supabase: {
     from: (tabla: string) => clienteDefault.actual.from(tabla),
+    rpc: (fn: string, args?: unknown) => clienteDefault.actual.rpc(fn, args),
   },
 }));
 
 const alumno = { id: "al-1", nombre_completo: "Alumno Uno", rol: "ALUMNO" };
 const plan = { id: "plan-1", alumno_id: "al-1", nombre: "Plan" };
-const ejercicio = { id: "ej-1", nombre: "Sentadilla" };
 const errorPg = { code: "PGRST301", message: "JWT expired" };
 
 function datasetVacio(extra: Partial<LiveSupabaseDataset> = {}): LiveSupabaseDataset {
@@ -57,79 +82,68 @@ function datasetVacio(extra: Partial<LiveSupabaseDataset> = {}): LiveSupabaseDat
 describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () => {
   beforeEach(() => {
     clienteDefault.actual = crearCliente({});
+    useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
   });
   afterEach(() => vi.restoreAllMocks());
 
-  describe("fetchLiveDatasetFromSupabase", () => {
-    it("GIVEN error en perfiles THEN datasetError poblado, alumnos=[] (sin datos demo) y planesError poblado", async () => {
+  describe("syncStudioDesdeSupabase y fetchPlanesYCompartidosLazy", () => {
+    it("GIVEN error en sync_studio THEN datasetError poblado y alumnos=[] (sin datos demo)", async () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
-      const ds = await fetchLiveDatasetFromSupabase(
-        crearCliente({
-          perfiles: { data: null, error: errorPg },
-          planes_entrenamiento: { data: [plan], error: null },
-        }),
+      const sync = await syncStudioDesdeSupabase(
+        crearCliente({ perfiles: { data: null, error: errorPg } }),
       );
-      expect(ds.datasetError).toBeTruthy();
-      expect(ds.planesError).toBeTruthy();
-      expect(ds.alumnos).toEqual([]);
-      expect(ds.planes).toEqual([]);
-      expect(ds.ejercicios).toEqual([]);
+      expect(sync.ok).toBe(false);
+      expect(sync.dataset.datasetError).toBeTruthy();
+      expect(sync.dataset.alumnos).toEqual([]);
+      expect(sync.dataset.planes).toEqual([]);
+      expect(sync.dataset.ejercicios).toEqual([]);
     });
 
-    it("GIVEN error en planes_entrenamiento THEN planesError poblado, planes=[], warn y resto del dataset intacto", async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const ds = await fetchLiveDatasetFromSupabase(
-        crearCliente({
-          perfiles: { data: [alumno], error: null },
-          planes_entrenamiento: { data: [plan], error: errorPg },
-          ejercicios: { data: [ejercicio], error: null },
-        }),
+    it("GIVEN error en planes_entrenamiento THEN planesError poblado y planes=[]", async () => {
+      const res = await fetchPlanesYCompartidosLazy(
+        { userId: "coach-1", userRol: "ENTRENADOR" },
+        crearCliente({ planes_entrenamiento: { data: null, error: errorPg } }),
       );
-      expect(ds.planesError).toBeTruthy();
-      expect(ds.planes).toEqual([]);
-      expect(ds.datasetError).toBeNull();
-      expect(ds.alumnos).toEqual([alumno]);
-      expect(ds.ejercicios).toEqual([ejercicio]);
-      expect(ds.ejerciciosError).toBeNull();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("rutinas"), "PGRST301", "JWT expired");
+      expect(res.planesError).toBeTruthy();
+      expect(res.planes).toEqual([]);
     });
 
     it("GIVEN carga exitosa THEN datasetError y planesError son null", async () => {
-      const ds = await fetchLiveDatasetFromSupabase(
-        crearCliente({
-          perfiles: { data: [alumno], error: null },
-          planes_entrenamiento: { data: [plan], error: null },
-        }),
+      const sync = await syncStudioDesdeSupabase(
+        crearCliente({ perfiles: { data: [alumno], error: null } }),
       );
-      expect(ds.datasetError).toBeNull();
-      expect(ds.planesError).toBeNull();
-      expect(ds.alumnos).toEqual([alumno]);
-      expect(ds.planes).toEqual([plan]);
+      const planesRes = await fetchPlanesYCompartidosLazy(
+        { userId: "coach-1", userRol: "ENTRENADOR" },
+        crearCliente({ planes_entrenamiento: { data: [plan], error: null } }),
+      );
+      expect(sync.dataset.datasetError).toBeNull();
+      expect(sync.dataset.alumnos).toEqual([alumno]);
+      expect(planesRes.planesError).toBeNull();
+      expect(planesRes.planes).toEqual([plan]);
     });
 
     it("GIVEN base vacía real sin errores THEN datasetError y planesError son null", async () => {
-      const ds = await fetchLiveDatasetFromSupabase(crearCliente({}));
-      expect(ds.alumnos).toEqual([]);
-      expect(ds.planes).toEqual([]);
-      expect(ds.datasetError).toBeNull();
-      expect(ds.planesError).toBeNull();
+      const sync = await syncStudioDesdeSupabase(crearCliente({}));
+      expect(sync.dataset.alumnos).toEqual([]);
+      expect(sync.dataset.planes).toEqual([]);
+      expect(sync.dataset.datasetError).toBeNull();
+      expect(sync.dataset.planesError).toBeNull();
     });
 
-    it("GIVEN excepción de conexión THEN datasetError y planesError no son nulos y alumnos=[]", async () => {
+    it("GIVEN excepción de conexión THEN datasetError no es nulo y alumnos=[]", async () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
-      const ds = await fetchLiveDatasetFromSupabase({
-        from: () => {
+      const sync = await syncStudioDesdeSupabase({
+        rpc: () => {
           throw new Error("Failed to fetch");
         },
       } as any);
-      expect(ds.datasetError).toBeTruthy();
-      expect(ds.planesError).toBeTruthy();
-      expect(ds.alumnos).toEqual([]);
+      expect(sync.dataset.datasetError).toBeTruthy();
+      expect(sync.dataset.alumnos).toEqual([]);
     });
   });
 
   describe("RutinasLibrary", () => {
-    it("GIVEN planesError y planes=[] THEN muestra alerta (no empty state) y Reintentar recarga el dataset", async () => {
+    it("GIVEN planesError y planes=[] THEN muestra alerta (no empty state) y Reintentar recarga planes", async () => {
       const { getByTestId, queryByTestId } = render(
         <RutinasLibrary
           initialDataset={datasetVacio({ planesError: "No se pudieron cargar las rutinas." })}
@@ -174,17 +188,16 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
     });
   });
 
-  describe("useCoachStudio.loadLiveSupabaseData", () => {
-    it("propaga datasetError/planesError ante fallo y los limpia al recuperarse", async () => {
+  describe("useCoachStudio.sincronizarStudio y asegurarPlanesRutinas", () => {
+    it("propaga datasetError ante fallo y lo limpia al recuperarse", async () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       expect(useCoachStudioStore.getState().datasetError).toBeNull();
       expect(useCoachStudioStore.getState().planesError).toBeNull();
 
       clienteDefault.actual = crearCliente({ perfiles: { data: null, error: errorPg } });
-      await useCoachStudioStore.getState().loadLiveSupabaseData();
+      await useCoachStudioStore.getState().sincronizarStudio();
       let estado = useCoachStudioStore.getState();
       expect(estado.datasetError).toBeTruthy();
-      expect(estado.planesError).toBeTruthy();
       expect(estado.alumnos).toEqual([]);
       expect(estado.isLoading).toBe(false);
 
@@ -192,7 +205,8 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
         perfiles: { data: [alumno], error: null },
         planes_entrenamiento: { data: [plan], error: null },
       });
-      await useCoachStudioStore.getState().loadLiveSupabaseData();
+      await useCoachStudioStore.getState().sincronizarStudio({ forzar: true });
+      await useCoachStudioStore.getState().asegurarPlanesRutinas();
       estado = useCoachStudioStore.getState();
       expect(estado.datasetError).toBeNull();
       expect(estado.planesError).toBeNull();
@@ -206,7 +220,8 @@ describe("GOZS-896: errores de carga de alumnos y rutinas en Coach Studio", () =
         perfiles: { data: [alumno], error: null },
         planes_entrenamiento: { data: null, error: errorPg },
       });
-      await useCoachStudioStore.getState().loadLiveSupabaseData();
+      await useCoachStudioStore.getState().sincronizarStudio({ forzar: true });
+      await useCoachStudioStore.getState().asegurarPlanesRutinas();
       const estado = useCoachStudioStore.getState();
       expect(estado.planesError).toBeTruthy();
       expect(estado.datasetError).toBeNull();

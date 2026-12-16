@@ -5,7 +5,6 @@ import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { metadata } from "@/app/layout";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
-import * as pushNotifications from "@/lib/push-notifications";
 
 const ROOT_DIR = path.resolve(__dirname, "../..");
 const PUBLIC_DIR = path.join(ROOT_DIR, "public");
@@ -230,6 +229,9 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       vi.stubEnv("NODE_ENV", nodeEnv);
       const registerMock = vi.fn().mockResolvedValue({ scope: "/" });
       const requestPermissionMock = vi.fn();
+      // ADR-007 T07 (GOZS-1545): el componente carga el módulo con `import()`; se espía la misma
+      // instancia que va a recibir (el registro de módulos puede haberse reiniciado entre tests).
+      const pushNotifications = await import("@/lib/push-notifications");
       const registerSpy = vi.spyOn(pushNotifications, "registerServiceWorker");
 
       const originalWindow = (globalThis as any).window;
@@ -263,7 +265,11 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
         for (const runEffect of pendingEffects) {
           runEffect();
         }
-        await Promise.resolve();
+        // ADR-007 T07 (GOZS-1545): el registro baja con `import()` diferido; se drena antes de verificar.
+        for (let i = 0; i < 3; i++) {
+          await Promise.resolve();
+          await vi.dynamicImportSettled();
+        }
         return { registerMock, requestPermissionMock, registerSpy };
       } finally {
         internals.H = prevDispatcher;
@@ -552,11 +558,50 @@ describe("GOZS-613: PWA manifest, metadata appleWebApp, ServiceWorkerRegister y 
       expect(revalidacion!.init?.cache).toBe("no-store");
     });
 
-    it("no intercepta /api, /auth, /rest, supabase, otros métodos ni la navegación de Studio o /login", async () => {
+    it("no intercepta /api, /auth, /rest, supabase, otros métodos ni las secciones de Studio o /login", async () => {
       const e = crearEntornoSw();
-      for (const ruta of ["/api/x", "/auth/v1/user", "/rest/v1/perfiles", "/algo-supabase", "/studio", "/studio/agenda", "/login"]) {
+      // GOZS-1560 (T10b): el documento de /studio (Inicio) sí se sirve desde caché; las secciones no.
+      for (const ruta of ["/api/x", "/auth/v1/user", "/rest/v1/perfiles", "/algo-supabase", "/studio/agenda", "/login"]) {
         expect(await e.navegar(ruta)).toBeNull();
       }
+    });
+
+    // GOZS-1560 (T10b): el documento de /studio se sirve desde caché como el de /athlete.
+    it("GOZS-1560: navegación a /studio con documento guardado responde desde caché sin esperar a la red y revalida", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/studio", respuestaSw(htmlShell("s1", [])));
+      // Primera visita: primero red, y queda guardado.
+      expect(await textoDe(await e.navegar("/studio"))).toMatch(/s1/);
+
+      e.red.colgada = true;
+      const { respuesta } = e.navegarSinEsperarFondo("/studio");
+      const tope = new Promise<never>((_, rechazar) =>
+        setTimeout(() => rechazar(new Error("la respuesta esperó a la red")), 1_000),
+      );
+      expect(await textoDe(await Promise.race([respuesta!, tope]))).toMatch(/s1/);
+      // La revalidación salió con un pedido nuevo (no el de navegación).
+      expect(e.red.llamadas.filter((l) => l.ruta === "/studio" && l.init?.cache === "no-store").length).toBeGreaterThan(0);
+    });
+
+    it("GOZS-1560: /studio nunca responde con el armazón de /athlete (sin documento propio va a la red)", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/athlete", respuestaSw(htmlShell("b1", [])));
+      e.red.rutas.set("/studio", respuestaSw(htmlShell("s1", [])));
+      await e.navegar("/athlete");
+      e.red.pedidos.length = 0;
+      expect(await textoDe(await e.navegar("/studio"))).toMatch(/s1/);
+      expect(e.red.pedidos).toContain("/studio");
+    });
+
+    it("GOZS-1560 (R-01): tras cerrar sesión (cerrarSesion borra todos los cachés) /studio vuelve a ir a la red", async () => {
+      const e = crearEntornoSw();
+      e.red.rutas.set("/studio", respuestaSw(htmlShell("s1", [])));
+      await e.navegar("/studio");
+      e.almacenes.clear();
+      e.red.rutas.set("/studio", respuestaSw(htmlShell("s2", [])));
+      e.red.pedidos.length = 0;
+      expect(await textoDe(await e.navegar("/studio"))).toMatch(/s2/);
+      expect(e.red.pedidos).toContain("/studio");
     });
 
     it("ruta interna sin documento propio usa el shell de /athlete sin señal", async () => {

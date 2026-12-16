@@ -1,5 +1,5 @@
 import * as React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 // GOZS-1437 (T-04, ADR-006): `obtener_alumnos_estancados` recorre todas las series de los alumnos
 // visibles (15 s con 500 mil series en la base de prueba). Iba en el `Promise.all` del layout, así que
@@ -69,23 +69,22 @@ const red = vi.hoisted(() => {
         estado.soltarEstancados.push(() => res({ data: estado.filasEstancados, error: null }));
       });
     }
-    if (nombre === "bootstrap_studio") {
+    if (nombre === "sync_studio") {
       const n = estado.alumnos.length;
       return Promise.resolve({
         data: {
-          user_id: coachActual.id,
-          rol: "ENTRENADOR",
-          nombre_completo: "Coach Prueba",
-          acceso_financiero: false,
-          dataset: { rol: "ENTRENADOR", alumnos: estado.alumnos },
-          directorio_p1: { filas: estado.alumnos, siguiente: null },
-          contadores: { todos: n, al_dia: 0, pendiente: 0, nuevos: 0, activos: n, baja: 0, debe: 0, inactivos: 0 },
+          sin_cambios: false,
+          versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+          bloques: {
+            perfil: { user_id: coachActual.id, rol: "ENTRENADOR", nombre_completo: "Coach Prueba", acceso_financiero: false },
+            staff: [],
+            planes_membresia: [],
+            directorio_p1: { filas: estado.alumnos, siguiente: null },
+            contadores: { todos: n, al_dia: 0, pendiente: 0, nuevos: 0, activos: n, baja: 0, debe: 0, inactivos: 0 },
+          },
         },
         error: null,
       });
-    }
-    if (nombre === "obtener_dataset_studio") {
-      return Promise.resolve({ data: { rol: "ENTRENADOR", alumnos: estado.alumnos }, error: null });
     }
     // GOZS-1445: el directorio pide su página y sus contadores a la base.
     if (nombre === "vista_alumnos") {
@@ -134,14 +133,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { render } from "@/test-utils/no-demo-literals";
-import { StudioDatosProvider } from "@/components/coach/studio-datos";
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { armarSemillaDirectorio } from "@/services/vista-alumnos-service";
 import { DashboardStudio, InicioStudio } from "@/components/coach/studio-secciones";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRankingStore } from "@/store/use-ranking-store";
 import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 (globalThis as any).React = React;
 
@@ -187,12 +188,27 @@ async function resueltaOPendiente<T>(p: Promise<T>): Promise<T | "pendiente"> {
   return valor;
 }
 
+async function cargarDatosStudioLocal(): Promise<DatosStudio> {
+  const sync = await syncStudioDesdeSupabase(red.servidor as any, {
+    versiones: null,
+    currentUserId: red.coachActual.id,
+    currentUserRol: "ENTRENADOR",
+  });
+  return {
+    userRole: sync.userRole,
+    coachName: sync.coachName,
+    userId: sync.userId,
+    dataset: sync.dataset,
+    semillaDirectorio: armarSemillaDirectorio(sync.userId, sync.directorioP1, sync.contadores),
+  };
+}
+
 /**
  * Lo que entrega el layout. El renderer de los specs no implementa `React.use`, así que la sección
  * recibe los datos ya resueltos; si el layout sigue esperando a estancados, el test falla acá.
  */
 async function datosDelLayout() {
-  const datos = await resueltaOPendiente(cargarDatosStudio());
+  const datos = await resueltaOPendiente(cargarDatosStudioLocal());
   if (datos === "pendiente") throw new Error("El layout de Studio quedó esperando a obtener_alumnos_estancados.");
   return datos;
 }
@@ -201,6 +217,12 @@ async function soltarEstancados() {
   red.estado.soltarEstancados.splice(0).forEach((soltar) => soltar());
   await vaciar();
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   red.estado.rpc = [];
@@ -217,7 +239,7 @@ beforeEach(() => {
 describe("GOZS-1437 · el layout de Studio no espera a estancados", () => {
   it("GIVEN una carga de /studio/agenda WHEN el layout trae los datos THEN no llama a obtener_alumnos_estancados y resuelve aunque la RPC no responda", async () => {
     nuevoCoach();
-    const datos = await resueltaOPendiente(cargarDatosStudio());
+    const datos = await resueltaOPendiente(cargarDatosStudioLocal());
 
     expect(datos, "el layout quedó esperando a estancados").not.toBe("pendiente");
     expect(llamadasEstancados()).toBe(0);

@@ -88,6 +88,7 @@ import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
+import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 
 export const TAGS_RUTINA_PREDEFINIDAS = [
   "Fuerza",
@@ -341,6 +342,8 @@ export function RoutineBuilderModal({
   embedded = false,
   initialMode = "modal",
 }: RoutineBuilderModalProps) {
+  // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
+  useCatalogoBajoDemanda();
   const studioBuilderMode = useCoachStudioStore((s) => s.routineBuilderMode);
   const setStudioBuilderMode = useCoachStudioStore((s) => s.setRoutineBuilderMode);
   const [viewMode, setViewMode] = React.useState<"modal" | "tablero">(
@@ -1019,6 +1022,7 @@ export function RoutineBuilderModal({
       days: normalizarSuperseries(days, null, true),
     });
 
+    let planesPreviosOptimista: PlanEntrenamiento[] | null = null;
     try {
       // Un campo inválido se rechaza acá, sin llamar a la RPC, y deja su fila en errores_app (catch)
       const claves = Object.keys(errores);
@@ -1028,6 +1032,25 @@ export function RoutineBuilderModal({
         const diaIdx = days.findIndex((d) => errores[claveDia(d.id)] || d.ejercicios.some((e) => claves.some((c) => c.startsWith(`ej.${e.id}.`))));
         if (diaIdx >= 0 && diaIdx !== selectedDayIdx) irADia(diaIdx);
         throw { code: "GZ010", message: `Revisá los campos marcados en rojo (${claves.length}).`, details: claves.join(", ") };
+      }
+      // ADR-007 T06: actualización optimista in-place del plan antes de la RPC con rollback en catch.
+      if (modo === "guardar" && planInicial?.id) {
+        const actuales = useCoachStudioStore.getState().planes;
+        if (actuales.some((p) => p.id === planInicial.id)) {
+          planesPreviosOptimista = actuales;
+          useCoachStudioStore.setState({
+            planes: actuales.map((p) =>
+              p.id === planInicial.id
+                ? {
+                    ...p,
+                    nombre: payload.nombre,
+                    comentarios: payload.comentarios ?? p.comentarios,
+                    ...(payload.estado ? { estado: payload.estado } : {}),
+                  }
+                : p,
+            ),
+          });
+        }
       }
       const { data: planId, error } = await supabase.rpc("guardar_rutina", { p_payload: payload });
       if (error) throw error;
@@ -1077,6 +1100,9 @@ export function RoutineBuilderModal({
         }, 1500);
       }
     } catch (err: any) {
+      if (planesPreviosOptimista) {
+        useCoachStudioStore.setState({ planes: planesPreviosOptimista });
+      }
       const { mensaje, detalle, needsNewVersion: nueva } = clasificarErrorGuardado(err, modo);
       if (err?.code !== "GZ010" && esErrorDeRed(err)) pendienteRef.current = modo;
       setErrorMessage(mensaje);
