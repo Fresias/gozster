@@ -94,6 +94,11 @@ export interface InviteStudentModalProps {
   horariosDisponibles?: HorarioClaseDisponible[];
   /** GOZS-1412: solo el ADMIN puede elegir el rol «Entrenador auxiliar» (la Edge Function lo revalida). */
   puedeAltaAuxiliar?: boolean;
+  /**
+   * GOZS-1575: el usuario puede registrar cobros (`puedeVerFinanzas`: ADMIN o ENTRENADOR con
+   * `acceso_financiero`). Sin permiso, el alta no ofrece el cobro inicial ni llama a la RPC de cobro.
+   */
+  puedeRegistrarCobro?: boolean;
 }
 
 /** Respuesta 201 de la Edge Function `alta-alumno-directa` enriquecida con actividades y clases fijas. */
@@ -277,6 +282,8 @@ export interface DatosPostAlta {
   fechaPago?: string | null;
   planId: string | null;
   planNombre: string | null;
+  /** GOZS-1575: false si el usuario no tiene acceso financiero; se omite el paso de cobro inicial. */
+  registrarCobro?: boolean;
 }
 
 /** Qué quedó realmente guardado tras el alta, y qué hay que avisarle al coach. */
@@ -378,7 +385,7 @@ export async function persistirDatosPostAlta(
 
   // 4. Cobro inicial y suscripción vía RPC transaccional (GOZS-642)
   let cobroRegistrado = false;
-  if (d.monto >= 0 && (d.monto > 0 || d.actividades.length > 0)) {
+  if (d.registrarCobro !== false && d.monto >= 0 && (d.monto > 0 || d.actividades.length > 0)) {
     const actividadPrincipal = d.actividades[0] ?? null;
     const cobroLocal = {
       alumnoId: d.alumnoId,
@@ -647,10 +654,13 @@ export function InviteStudentModal({
   onInvited,
   horariosDisponibles = HORARIOS_PREDETERMINADOS,
   puedeAltaAuxiliar = false,
+  puedeRegistrarCobro = true,
 }: InviteStudentModalProps) {
   const [rolAlta, setRolAlta] = React.useState<"ALUMNO" | "ENTRENADOR_AUXILIAR">("ALUMNO");
   // Un auxiliar no lleva actividades, clases fijas ni cobro: queda ENTRENADOR sin permiso financiero.
   const esAuxiliar = puedeAltaAuxiliar && rolAlta === "ENTRENADOR_AUXILIAR";
+  // GOZS-1575: el bloque de cobro solo aparece (y se valida) si el alta lo lleva y el usuario puede cobrar.
+  const conCobro = !esAuxiliar && puedeRegistrarCobro;
   const [nombreCompleto, setNombreCompleto] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [telefono, setTelefono] = React.useState("");
@@ -828,8 +838,8 @@ export function InviteStudentModal({
   const fechaPagoValida = esFechaPagoAltaValida(fechaPagoInicial, hoyFecha);
   const camposFaltantes = obtenerCamposFaltantesAlta(
     esValido,
-    esAuxiliar || montoValido,
-    esAuxiliar || fechaPagoValida,
+    !conCobro || montoValido,
+    !conCobro || fechaPagoValida,
   );
   const primerCampoFaltante = camposFaltantes[0] ?? null;
 
@@ -858,12 +868,12 @@ export function InviteStudentModal({
       return;
     }
 
-    if (!esAuxiliar && !montoValido) {
+    if (conCobro && !montoValido) {
       setError("Ingresá un monto de suscripción válido.");
       return;
     }
 
-    if (!esAuxiliar && !fechaPagoValida) {
+    if (conCobro && !fechaPagoValida) {
       setError("Ingresá la fecha de pago: puede ser hoy o pasada, no futura.");
       return;
     }
@@ -961,6 +971,7 @@ export function InviteStudentModal({
         fechaPago: fechaPagoInicial,
         planId: esUuid(planSugerido.plan?.id) ? planSugerido.plan!.id : null,
         planNombre: planSugerido.plan?.nombre ?? null,
+        registrarCobro: puedeRegistrarCobro,
       };
       const resultado: ResultadoPostAlta = data.alumno_id
         ? await persistirDatosPostAlta(supabase, datosPostAlta)
@@ -1026,7 +1037,9 @@ export function InviteStudentModal({
     ...(horariosFiltrados.length > 0
       ? [{ id: SECCION_CLASES, titulo: "Clases Fijas Semanales", falta: false }]
       : []),
-    { id: SECCION_COBRO, titulo: "Cobro Inicial & Suscripción", falta: !montoValido },
+    ...(conCobro
+      ? [{ id: SECCION_COBRO, titulo: "Cobro Inicial & Suscripción", falta: !montoValido }]
+      : []),
     ];
 
   const estadoDelPaso = (id: string, index: number, falta: boolean): StepStatus => {
@@ -1424,7 +1437,12 @@ export function InviteStudentModal({
                     </section>
                   )}
 
-                  {/* 4. Cobro Inicial & Suscripción (GOZS-351) */}
+                  {/* 4. Cobro Inicial & Suscripción (GOZS-351); sin acceso financiero, solo un aviso (GOZS-1575) */}
+                  {!conCobro ? (
+                    <p className="s-t-sec m-0 text-muted-foreground" data-testid="alta-cobro-sin-permiso">
+                      El cobro inicial lo registra quien tiene acceso financiero.
+                    </p>
+                  ) : (
                   <section
                     id={SECCION_COBRO}
                     className="s-bloque s-bloque--borde grid gap-4"
@@ -1583,6 +1601,7 @@ export function InviteStudentModal({
                       </Field>
                     </div>
                   </section>
+                  )}
                   </>
                   )}
                 </DialogBody>
@@ -1625,7 +1644,7 @@ export function InviteStudentModal({
                   <StudioButton
                     type="submit"
                     loading={loading}
-                    disabled={loading || !esValido || !montoValido || (!esAuxiliar && !fechaPagoValida)}
+                    disabled={loading || !esValido || (conCobro && (!montoValido || !fechaPagoValida))}
                     data-testid="invite-student-submit"
                   >
                     <Check className="s-ic s-ic-16" aria-hidden="true" />

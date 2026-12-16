@@ -2338,6 +2338,7 @@ function CoachStudioViewContenido({
             altaPendienteRef.current = null;
           }}
           puedeAltaAuxiliar={activeRole === "ADMIN"}
+          puedeRegistrarCobro={veFinanzas}
           onInvited={(alumnoId) => {
             if (alumnoId) altaPendienteRef.current = alumnoId;
             return sincronizarStudio({ forzar: true });
