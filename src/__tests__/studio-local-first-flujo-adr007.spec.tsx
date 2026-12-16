@@ -377,7 +377,13 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       </StudioLocalFirstProvider>,
     );
 
-    expect(vista.queryByTestId("studio-loading-skeleton")).not.toBeNull();
+    // GOZS-1554: mientras se lee la Cache API va un marcador neutro; sin snapshot, entra el esqueleto.
+    expect(vista.queryByTestId("studio-carga-local")).not.toBeNull();
+    expect(vista.queryByTestId("vista-consumidora")).toBeNull();
+    await vi.waitFor(() => {
+      expect(vista.queryByTestId("studio-loading-skeleton")).not.toBeNull();
+    });
+    expect(vista.queryByTestId("studio-carga-local")).toBeNull();
     expect(vista.queryByTestId("vista-consumidora")).toBeNull();
 
     await vi.waitFor(() => {

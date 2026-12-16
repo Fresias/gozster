@@ -47,9 +47,12 @@ export default function CoachStudioLayout({
       data-v3=""
       data-glass={VIDRIO_POR_ENTORNO ? "on" : "off"}
     >
-      <StudioShell isLiveMode>
-        <StudioLocalFirstProvider>{children}</StudioLocalFirstProvider>
-      </StudioShell>
+      {/* GOZS-1554: el proveedor va por encima del armazón. Adentro quedaba bajo el `key={pathname}` de
+          `<main>` y se remontaba en cada cambio de sección: perdía los datos, releía la Cache API y
+          volvía a pedir `sync_studio`. */}
+      <StudioLocalFirstProvider>
+        <StudioShell isLiveMode>{children}</StudioShell>
+      </StudioLocalFirstProvider>
     </div>
   );
 }

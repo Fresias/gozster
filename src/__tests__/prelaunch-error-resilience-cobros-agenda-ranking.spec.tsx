@@ -61,7 +61,7 @@ import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { ClassAgenda } from "@/components/coach/class-agenda";
 import { MiProgreso } from "@/components/athlete/mi-progreso";
 import { RankingFuncional } from "@/components/coach/ranking-funcional";
-import CobrosPage from "@/app/(coach)/studio/cobros/page";
+import { cargarDatosCobros } from "@/components/coach/secciones/cobros-studio";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import { StudioDatosProvider } from "@/components/coach/studio-datos";
 import { AgendaStudio } from "@/components/coach/studio-secciones";
@@ -99,24 +99,24 @@ describe("GOZS-904 · Cobros: errores de carga con Reintentar", () => {
     expect(error).toContain(ERROR_DB.message);
   });
 
-  it("GIVEN fallo SSR de pagos THEN la página pasa initialError a la sección de Cobros", async () => {
+  // GOZS-1554 (ADR-007 T06b): pagos y KPIs ya no los lee la página de servidor sino el navegador
+  // (`cargarDatosCobros`), con las mismas reglas de error y la misma única lectura de pagos.
+  it("GIVEN fallo de pagos THEN la carga de Cobros pasa initialError a la sección", async () => {
     // GOZS-1446: los pagos llegan por la RPC `vista_pagos` (primera página del período).
-    mocks.serverClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: ERROR_DB }) });
-    const el = (await resolverPaginaServidor(CobrosPage())) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el.props.initialError).toContain(`No se pudieron cargar los pagos: ${ERROR_DB.message}`);
+    mocks.browserClient = crearCliente({}, { rpc: vi.fn().mockResolvedValue({ data: null, error: ERROR_DB }) });
+    const datos = await cargarDatosCobros("ADMIN");
+    expect(datos.initialError).toContain(`No se pudieron cargar los pagos: ${ERROR_DB.message}`);
+    expect(datos.pagos).toEqual([]);
   });
 
-  it("GIVEN carga SSR correcta THEN initialError es null y solo se lee la primera página de pagos (GOZS-1408, GOZS-1446)", async () => {
-    // Sesión con app_metadata.rol (caso real, GOZS-1276): el rol no se busca en perfiles.
-    mocks.serverClient = crearCliente({}, {
-      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "coach-1", app_metadata: { rol: "ADMIN" } } }, error: null }) },
-    });
-    const from = vi.spyOn(mocks.serverClient, "from");
-    const el = (await resolverPaginaServidor(CobrosPage())) as React.ReactElement<{ initialError?: string | null }>;
-    expect(el.props.initialError).toBeNull();
+  it("GIVEN carga correcta THEN initialError es null y solo se lee la primera página de pagos (GOZS-1408, GOZS-1446)", async () => {
+    const from = vi.spyOn(mocks.browserClient, "from");
+    const datos = await cargarDatosCobros("ADMIN");
+    expect(datos.initialError).toBeNull();
     expect(from.mock.calls.map(([t]) => t)).toEqual([]);
-    expect(mocks.serverClient.rpc.mock.calls.map(([n]: [string]) => n)).toEqual(["vista_pagos"]);
+    expect(mocks.browserClient.rpc.mock.calls.map(([n]: [string]) => n)).toEqual(["vista_pagos"]);
     expect(mocks.fetchCobros).not.toHaveBeenCalled();
+    expect(mocks.serverClient.rpc).not.toHaveBeenCalled();
   });
 
   it("GIVEN initialError THEN CobrosPanel muestra role=alert y Reintentar dispara cargarCobros()", () => {

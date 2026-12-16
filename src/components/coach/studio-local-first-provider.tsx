@@ -33,9 +33,11 @@ import {
 } from "@/lib/studio-hidratacion";
 import {
   guardarSnapshotStudio,
-  leerSnapshotStudio,
   obtenerGeneracionSnapshotStudio,
+  olvidarPrecargaSnapshotStudio,
+  precargarSnapshotStudio,
   purgarSnapshotStudio,
+  snapshotPrecargado,
   suscribirInvalidacionSnapshotStudio,
   VERSION_ESQUEMA_STUDIO,
   vigilarSesionSnapshotStudio,
@@ -71,6 +73,11 @@ export interface EstadoStudioLocalFirst {
 }
 
 const ContextoStudioLocalFirst = React.createContext<EstadoStudioLocalFirst | null>(null);
+
+// GOZS-1554 (T06b): la lectura de `gozs-studio-snapshot-v1` arranca al evaluarse este chunk, antes
+// de hidratar. Al montar, el proveedor la encuentra resuelta y pinta el directorio antes del primer
+// cuadro, sin pasar por el esqueleto. En el servidor no hay cookie ni Cache API: no hace nada.
+void precargarSnapshotStudio(leerUsuarioIdDesdeCookieSupabase());
 
 export function fusionarSyncEnSnapshot(
   previo: StudioSnapshotGuardado | null,
@@ -164,6 +171,8 @@ export function StudioLocalFirstProvider({
   // ADR-007 T07 (GOZS-1545): mientras corre el primer `sync_studio`, las lecturas secundarias esperan
   // (`despuesDelArranqueStudio`). Se arma en el primer render, antes de los efectos de las secciones.
   React.useState(armarArranqueStudio);
+  // false mientras no se sabe si hay snapshot local: las secciones no muestran el esqueleto todavía.
+  const [lecturaLocalResuelta, setLecturaLocalResuelta] = React.useState(false);
 
   const snapshotRef = React.useRef<StudioSnapshotGuardado | null>(null);
   snapshotRef.current = snapshot;
@@ -265,6 +274,23 @@ export function StudioLocalFirstProvider({
     [aplicarSnapshot, entregarDatos],
   );
 
+  // GOZS-1554: si la precarga ya resolvió, el snapshot se aplica al terminar de hidratar y antes de
+  // pintar (el re-render de un layout effect es síncrono). El servidor y la hidratación ven el mismo
+  // marcador neutro, así que no hay desajuste de hidratación.
+  React.useLayoutEffect(() => {
+    const userId = leerUsuarioIdDesdeCookieSupabase();
+    const precargado = snapshotPrecargado(userId);
+    if (precargado === undefined) return;
+    // Primero los datos y después la marca: ningún render intermedio puede ver "resuelta sin datos".
+    if (precargado) {
+      aplicarSnapshot(precargado);
+      setListo(true);
+    }
+    setLecturaLocalResuelta(true);
+    // Solo al montar: los cambios de cuenta los atiende el efecto de arranque.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   React.useEffect(() => {
     let cancelado = false;
     // Cada arranque (montaje o cambio de cuenta) tiene su número: una lectura local tardía de
@@ -285,6 +311,7 @@ export function StudioLocalFirstProvider({
         limpiarMemoriaStudioPorCambioCuenta();
         entregarDatos(construirDatosStudioDesdeSnapshot(null, { userId: null }));
         abrirArranqueStudio();
+        setLecturaLocalResuelta(true);
         setListo(true);
         return;
       }
@@ -293,12 +320,16 @@ export function StudioLocalFirstProvider({
       void obtenerSupabase().then((supabase) => publicarIdentidadValidada(supabase, userId));
 
       void (async () => {
-        const local = await leerSnapshotStudio(userId);
+        // La misma lectura que arrancó al evaluarse el módulo (o una nueva tras un cambio de cuenta).
+        const local = await precargarSnapshotStudio(userId);
+        olvidarPrecargaSnapshotStudio();
         if (cancelado || miCorrida !== corrida) return;
-        if (local) {
+        // Si el layout effect ya lo aplicó, no se vuelve a hidratar el mismo snapshot.
+        if (local && snapshotRef.current !== local) {
           aplicarSnapshot(local);
           setListo(true);
         }
+        setLecturaLocalResuelta(true);
         await ejecutarSync(userId, local);
       })();
     };
@@ -314,6 +345,7 @@ export function StudioLocalFirstProvider({
       setSnapshot(null);
       setDatos(null);
       setListo(false);
+      setLecturaLocalResuelta(false);
       limpiarMemoriaStudioPorCambioCuenta();
       if (motivo === "USER_CHANGE") {
         arrancar(nuevoUserId ?? leerUsuarioIdDesdeCookieSupabase());
@@ -354,10 +386,11 @@ export function StudioLocalFirstProvider({
       __localFirst: true,
       datos,
       promesa: datos ? null : (diferidaRef.current?.promesa ?? null),
+      lecturaLocalResuelta,
     }),
     // `epoca` cambia al recrear la diferida tras un cambio de cuenta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [datos, epoca],
+    [datos, epoca, lecturaLocalResuelta],
   );
 
   return (

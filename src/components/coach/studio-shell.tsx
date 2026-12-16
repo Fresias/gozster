@@ -658,6 +658,7 @@ export function StudioShell({
           alerta: true,
           "aria-label": cuotasVencidasCount > 0 ? `Cobros, ${cuotasVencidasCount} cuotas vencidas` : undefined,
           onSelect: irDesdeRiel("/studio/cobros"),
+          onIntencion: adelantar("/studio/cobros"),
           "data-testid": "sidebar-cobros-link",
         },
         {
@@ -682,6 +683,7 @@ export function StudioShell({
           icono: <History aria-hidden="true" />,
           activo: isAuditoriaActive,
           onSelect: irDesdeRiel("/studio/auditoria"),
+          onIntencion: adelantar("/studio/auditoria"),
           "data-testid": "sidebar-auditoria-link",
         },
       ],
