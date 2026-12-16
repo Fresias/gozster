@@ -153,6 +153,7 @@ describe("ADR-007 T05b (GOZS-1543) · Retiro de bootstrap_studio/obtener_dataset
       rol: "ENTRENADOR",
       nombre_completo: "Coach A",
       acceso_financiero: true,
+      tambien_entrena: false,
     });
 
     // Con filtro por defecto `{"pestana":"activos"}`, excluye a Carlos Baja y a Beto Ajeno.
@@ -191,6 +192,7 @@ describe("ADR-007 T05b (GOZS-1543) · Retiro de bootstrap_studio/obtener_dataset
       rol: "ENTRENADOR",
       nombre_completo: "Coach B",
       acceso_financiero: false,
+      tambien_entrena: false,
     });
     expect(s.bloques.directorio_p1.filas.map((f) => f.id)).toEqual([ALUMNO_B1]);
 

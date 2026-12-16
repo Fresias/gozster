@@ -8,6 +8,9 @@
  *   `resetStores()`, `cerrarSesion()` o cambio de usuario en PC compartida (R-01).
  */
 
+import type { BloquesInicioStudio } from "@/store/use-inicio-studio-sync";
+import { purgarPrepintadoStudio } from "@/lib/studio-prepintado";
+
 export const NOMBRE_CACHE_STUDIO = "gozs-studio-snapshot-v1";
 export const VERSION_ESQUEMA_STUDIO = 1;
 
@@ -17,6 +20,11 @@ export interface VersionesStudio {
   planes_membresia?: string;
   directorio?: string;
   catalogo?: string;
+  // GOZS-1560 (OPT-02): bloques del Inicio, opcionales por presencia de clave.
+  dolor_activo?: string;
+  clases_hoy?: string;
+  estancados?: string;
+  kpis_mes?: string;
 }
 
 export interface ContadoresDirectorioSnapshot {
@@ -40,6 +48,8 @@ export interface StudioSnapshotGuardado {
     rol: string;
     nombre_completo: string;
     acceso_financiero: boolean;
+    /** GOZS-1560: bandera «También entrena» del propio perfil (ausente en snapshots anteriores). */
+    tambien_entrena?: boolean;
   };
   staff: unknown[];
   planes_membresia: unknown[];
@@ -48,6 +58,8 @@ export interface StudioSnapshotGuardado {
     filas: unknown[];
     siguiente: unknown | null;
   };
+  /** GOZS-1560 (OPT-02): bloques del Inicio (molestias, clases de hoy, estancados, KPIs del mes). */
+  inicio?: BloquesInicioStudio;
 }
 
 export interface ClienteAuthSnapshot {
@@ -129,6 +141,8 @@ async function existeCacheSnapshot(cacheStorage: CacheStorage): Promise<boolean>
 export async function purgarSnapshotStudio(): Promise<void> {
   generacion += 1;
   usuarioActivo = null;
+  // GOZS-1560 (R-01): la pintura previa del Inicio se va con el snapshot, sincrónicamente.
+  purgarPrepintadoStudio();
   const cacheStorage = almacen();
   if (!cacheStorage) return;
   try {

@@ -4,7 +4,7 @@ import * as React from "react";
 import { createClient } from "@/lib/supabase/browser";
 import { obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 import {
-  claveKpisNegocio,
+  claveKpisMesEnCurso,
   faltaParaVencerKpis,
   useKpisNegocioCache,
   vigilarCambiosDeKpis,
@@ -21,7 +21,8 @@ export function useKpisNegocioCliente(
   rol: string,
   mensajeError: string,
 ): { kpis: KpisNegocio | null; error: string | null; reintentar: () => void } {
-  const clave = claveKpisNegocio(userId, rol, "mes-en-curso");
+  // GOZS-1560: misma clave que Inicio (del día 1 a hoy): navegar entre las dos no repite el pedido.
+  const clave = claveKpisMesEnCurso(userId, rol);
   const kpis = useKpisNegocioCache((s) => s.porClave[clave] ?? null);
   const guardar = useKpisNegocioCache((s) => s.guardar);
   const [error, setError] = React.useState<string | null>(null);

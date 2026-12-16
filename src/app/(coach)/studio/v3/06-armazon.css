@@ -238,3 +238,25 @@
 .theme-studio[data-v3] .s-error-ruta__ic { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--s-r-full); background: var(--s-error-bg); color: var(--s-error-fg); }
 .theme-studio[data-v3] .s-error-ruta__texto { max-width: 72ch; color: var(--s-fg-2); }
 @media (max-width: 639px) { .theme-studio[data-v3] .s-error-ruta .s-btn { width: 100%; } }
+
+/* GOZS-1560 (T10b) · pintura del Inicio antes de hidratar. Mientras `#gozs-prepintado` tiene
+   contenido (lo pinta el script inline del layout), el contenido real de `<main>` hidrata debajo,
+   invisible y sin ocupar alto; `usePrepintadoStudio` lo vacía cuando el real ya está completo. La
+   copia no anima (sus entradas ya ocurrieron cuando se guardó). */
+.theme-studio[data-v3] .s-pagina:has(> .s-prepintado:not(:empty)) {
+  position: relative;
+}
+.theme-studio[data-v3] .s-pagina:has(> .s-prepintado:not(:empty)) > :not(.s-prepintado) {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.theme-studio[data-v3] .s-prepintado:empty {
+  display: none;
+}
+.theme-studio[data-v3] .s-prepintado * {
+  animation: none !important;
+  transition: none !important;
+}

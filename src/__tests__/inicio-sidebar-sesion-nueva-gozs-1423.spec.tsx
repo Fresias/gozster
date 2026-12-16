@@ -57,7 +57,7 @@ import { claveDia } from "@/lib/clases";
 import { mapearRpcAKpis } from "@/lib/kpis-negocio";
 import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import { claveKpisMesEnCurso, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import type { Cobro, Perfil } from "@/types/database.types";
 
@@ -186,7 +186,7 @@ describe("GOZS-1423 · Inicio y sidebar en una sesión nueva cuentan las cuotas 
     useCobrosStore.setState({ cobros: VIEJAS });
     useCoachStudioStore.setState({ isLiveDatabase: false, alumnos: DATASET.alumnos });
     useKpisNegocioCache.setState({ porClave: {} });
-    useKpisNegocioCache.getState().guardar(claveKpisNegocio(COACH, "ENTRENADOR", "mes"), mapearRpcAKpis(FILA_RPC, "dic.", "ENTRENADOR"));
+    useKpisNegocioCache.getState().guardar(claveKpisMesEnCurso(COACH, "ENTRENADOR"), mapearRpcAKpis(FILA_RPC, "dic.", "ENTRENADOR"));
   });
 
   it("GIVEN una sesión nueva sin pasar por Cobros WHEN se abre Inicio THEN «cuotas en mora» sale de las cuotas del dataset, no del RPC ni del navegador", () => {
