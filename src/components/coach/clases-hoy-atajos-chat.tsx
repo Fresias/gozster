@@ -244,7 +244,9 @@ export function ClasesHoyAtajosChat({
                   </span>
                 ) : (
                   <span className="s-t-num text-sm text-muted-foreground tabular-nums whitespace-nowrap">
-                    {`${ocupados} / ${c.capacidad}`}
+                    {c.capacidad == null
+                      ? `${ocupados} ${ocupados === 1 ? "inscripto" : "inscriptos"}`
+                      : `${ocupados} / ${c.capacidad}`}
                   </span>
                 )}
               </div>
