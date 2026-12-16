@@ -21,7 +21,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
-import { normalizarSuperseries, moverEjercicio, asignarGrupo, numerosSuperserieDelDia } from "@/lib/superseries";
+import { normalizarSuperseries, moverEjercicio, asignarGrupo, etiquetaSuperserieDelDia } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { ExerciseHoverPreview, ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
@@ -1041,7 +1041,7 @@ export function RoutineBuilderWeeklyBoard({
                       {esSuperserie && (
                         <div className="mt-1">
                           <Chip variant="ink" data-testid={`board-superserie-badge-${ex.id}`}>
-                            Superserie #{numerosSuperserieDelDia(lista).get(ex.grupo_superserie!)}
+                            {etiquetaSuperserieDelDia(lista, ex)}
                           </Chip>
                         </div>
                       )}

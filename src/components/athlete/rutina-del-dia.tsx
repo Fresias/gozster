@@ -12,7 +12,7 @@ import {
   normalizarNombrePreferido,
 } from "@/lib/athlete/nombre";
 import { isWarmup } from "@/lib/serie-tipo";
-import { esMismoDiaLocal } from "@/lib/athlete-dias";
+import { esMismoDiaLocal, estimarDuracionDiaMinutos } from "@/lib/athlete-dias";
 import { parseRepRange } from "@/lib/routine-helpers";
 import { formatRangoSegundos, leerRangoSegundos } from "@/lib/rango-segundos";
 import { PainReportModal } from "@/components/athlete/pain-report-modal";
@@ -83,11 +83,6 @@ function formatSetLogText(ej: LiveWorkoutExercise, s: LiveWorkoutSet): string {
   return `${formatAr.format(s.peso_kg)} kg × ${s.reps_hechas}`;
 }
 
-function estimarMinutosRutina(totalSets: number): number {
-  if (totalSets <= 0) return 15;
-  return Math.max(10, Math.round((totalSets * 1.95) / 5) * 5);
-}
-
 export function RutinaDelDia() {
   const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
   const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
@@ -156,6 +151,20 @@ export function RutinaDelDia() {
   } = useLiveWorkout();
 
   const [confirmingFinish, setConfirmingFinish] = React.useState(false);
+  // GOZS-1577 (C3): misma estimación que Inicio; con el día del plan, la misma entrada.
+  const duracionDiaMinutos = React.useMemo(() => {
+    const delPlan = currentSession.dia_id
+      ? (planAlumno?.ejerciciosEnRutina ?? []).filter((er) => er.dia_id === currentSession.dia_id)
+      : [];
+    const ejercicios =
+      delPlan.length > 0
+        ? delPlan
+        : currentSession.ejercicios.map((ej) => ({
+            series: ej.series.filter((s) => !isWarmup(s.set_type)).length,
+            descanso_segundos: ej.descanso_segundos,
+          }));
+    return estimarDuracionDiaMinutos(ejercicios, currentSession.ejercicios.length);
+  }, [planAlumno, currentSession.dia_id, currentSession.ejercicios]);
   const diaTerminadoHoy = (sesionesCompletadas ?? []).some(
     (s) => s.dia_id === currentSession.dia_id && esMismoDiaLocal(s.fecha),
   );
@@ -479,7 +488,7 @@ export function RutinaDelDia() {
           <h1 className="a-t-d">{cleanDiaTitle || "DÍA 1"}</h1>
           <div className="a-wk-subrow">
             <span className="a-t-sec a-muted">
-              {totalExercises} {totalExercises === 1 ? "ejercicio" : "ejercicios"} · ~{estimarMinutosRutina(totalSets)} min
+              {totalExercises} {totalExercises === 1 ? "ejercicio" : "ejercicios"} · ~{duracionDiaMinutos} min
             </span>
             {(sessionStartedAt !== null || completedSetsCount > 0) && (
               <span className="a-chip a-line a-t-label" data-testid="session-elapsed-chip">

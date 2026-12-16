@@ -19,6 +19,7 @@ import {
   X,
 } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/browser";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -768,6 +769,8 @@ export function InviteStudentModal({
     reset();
     onClose();
   }, [loading, reset, onClose]);
+  // GOZS-1577 (C4): Atrás del navegador cierra solo el modal; la pestaña de Studio no cambia.
+  useCerrarConAtras(isOpen, handleClose);
 
   const toggleActividad = (act: ActividadTipo) => {
     setActividades((prev) => {

@@ -120,6 +120,7 @@ import {
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 import { resumenCuestionario } from "@/lib/cuestionario-inicial";
 import { diasCalendarioAr } from "@/lib/fechas-ar";
+import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
 
 export interface StudentDetailProps {
   alumno: Perfil;
@@ -1975,8 +1976,8 @@ export function StudentDetail({
                     </p>
                   ) : (
                     currentPlanDias.map((dia) => {
-                      const ejerciciosDelDia = ejerciciosEnRutina.filter(
-                        (er) => er.dia_id === dia.id,
+                      const ejerciciosDelDia = ordenarPorPlan(
+                        ejerciciosEnRutina.filter((er) => er.dia_id === dia.id),
                       );
 
                       return (
@@ -2010,7 +2011,7 @@ export function StudentDetail({
                                           variant="warning"
                                           className="text-xs"
                                         >
-                                          Superserie G{item.grupo_superserie}
+                                          {etiquetaSuperserieDelDia(ejerciciosDelDia, item)}
                                         </Badge>
                                       )}
                                       {item.tempo_activo && item.tempo && (
