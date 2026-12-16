@@ -926,6 +926,9 @@ http
         };
         const deBaja = (a) => (a.estado_cuenta ? a.estado_cuenta === "BAJA_ADMINISTRATIVA" : a.estado_membresia === "BAJA");
         const nuevo = (a) => Boolean(a.created_at) && ahora - Date.parse(a.created_at) <= 90 * 86_400_000;
+        // GOZS-1570: días desde max(última sesión, alta), como `GREATEST(ultimo_entreno_at, created_at)` en SQL.
+        const instante = (iso) => (iso && !Number.isNaN(Date.parse(iso)) ? Date.parse(iso) : -Infinity);
+        const sinEntrenar7d = (a) => Math.max(instante(a.ultimo_entreno_at), instante(a.created_at)) < ahora - 7 * 86_400_000;
         const q = String(filtro.q ?? "").trim().toLowerCase();
         const base = alumnos.filter((a) => {
           const plan = planes.find((p) => p.alumno_id === a.id);
@@ -937,7 +940,7 @@ http
           const matchSin =
             !filtro.sin_entrenar ||
             (esAlumnoRow(a) && (a.estado_membresia ?? "ACTIVA") === "ACTIVA" &&
-              (!a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000));
+              sinEntrenar7d(a));
           return matchQ && matchSin && (!filtro.actividad || actividadesDe(a).has(filtro.actividad));
         });
         const enCuota = (a) =>
@@ -948,7 +951,7 @@ http
           (filtro.cuota === "debe" && financiero && cuotaDe(a) === "VENCIDA");
         const inactivo = (a) =>
           !deBaja(a) &&
-          ((a.estado_membresia ?? "ACTIVA") !== "ACTIVA" || !a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000);
+          ((a.estado_membresia ?? "ACTIVA") !== "ACTIVA" || sinEntrenar7d(a));
         const enPestana = (a) =>
           !filtro.pestana || (filtro.pestana === "inactivos" ? inactivo(a) : (filtro.pestana === "baja") === deBaja(a));
 

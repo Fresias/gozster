@@ -13,6 +13,7 @@ const COACH_X = uid(2); // ENTRENADOR con el alumno X
 const COACH_VACIO = uid(3); // ENTRENADOR con 0 alumnos
 const ALUMNO_X = uid(4);
 const ALUMNO_Y = uid(5); // alumno de COACH_X sin entrenar hace 10 días
+// Altas de hace 30 días: desde GOZS-1570 un alta reciente que nunca entrenó no cuenta como «Sin entrenar».
 const PLAN_X = uid(6);
 const SESION_X = uid(7);
 
@@ -52,17 +53,17 @@ beforeAll(async () => {
     INSERT INTO auth.users (id, email) VALUES
       ('${ADMIN_DUAL}', 'admin1561@t'), ('${COACH_X}', 'coachx1561@t'), ('${COACH_VACIO}', 'vacio1561@t'),
       ('${ALUMNO_X}', 'x1561@t'), ('${ALUMNO_Y}', 'y1561@t');
-    INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, tambien_entrena, estado_membresia, estado_cuenta, ultimo_entreno_at) VALUES
-      ('${ADMIN_DUAL}', 'admin1561@t', 'Admin Dual', 'ADMIN', NULL, true, 'ACTIVA', 'ACTIVO', NULL),
-      ('${COACH_X}', 'coachx1561@t', 'Coach X', 'ENTRENADOR', NULL, false, 'ACTIVA', 'ACTIVO', NULL),
-      ('${COACH_VACIO}', 'vacio1561@t', 'Coach Vacio', 'ENTRENADOR', NULL, false, 'ACTIVA', 'ACTIVO', NULL),
-      ('${ALUMNO_X}', 'x1561@t', 'Alumno X', 'ALUMNO', '${COACH_X}', false, 'ACTIVA', 'ACTIVO', NULL),
-      ('${ALUMNO_Y}', 'y1561@t', 'Alumno Y', 'ALUMNO', '${COACH_X}', false, 'ACTIVA', 'ACTIVO', now() - interval '10 days')
+    INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, tambien_entrena, estado_membresia, estado_cuenta, ultimo_entreno_at, created_at) VALUES
+      ('${ADMIN_DUAL}', 'admin1561@t', 'Admin Dual', 'ADMIN', NULL, true, 'ACTIVA', 'ACTIVO', NULL, now() - interval '30 days'),
+      ('${COACH_X}', 'coachx1561@t', 'Coach X', 'ENTRENADOR', NULL, false, 'ACTIVA', 'ACTIVO', NULL, now() - interval '30 days'),
+      ('${COACH_VACIO}', 'vacio1561@t', 'Coach Vacio', 'ENTRENADOR', NULL, false, 'ACTIVA', 'ACTIVO', NULL, now() - interval '30 days'),
+      ('${ALUMNO_X}', 'x1561@t', 'Alumno X', 'ALUMNO', '${COACH_X}', false, 'ACTIVA', 'ACTIVO', NULL, now() - interval '30 days'),
+      ('${ALUMNO_Y}', 'y1561@t', 'Alumno Y', 'ALUMNO', '${COACH_X}', false, 'ACTIVA', 'ACTIVO', now() - interval '10 days', now() - interval '30 days')
     ON CONFLICT (id) DO UPDATE SET
       rol = EXCLUDED.rol, nombre_completo = EXCLUDED.nombre_completo,
       profesor_asignado_id = EXCLUDED.profesor_asignado_id, tambien_entrena = EXCLUDED.tambien_entrena,
       estado_membresia = EXCLUDED.estado_membresia, estado_cuenta = EXCLUDED.estado_cuenta,
-      ultimo_entreno_at = EXCLUDED.ultimo_entreno_at;
+      ultimo_entreno_at = EXCLUDED.ultimo_entreno_at, created_at = EXCLUDED.created_at;
   `);
 }, 120_000);
 

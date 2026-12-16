@@ -8,6 +8,7 @@ import { claveDia } from "@/lib/clases";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio } from "@/lib/estado-cuota-directorio";
 import { esAlumnoInactivo } from "@/lib/gestion-alumnos";
+import { superaDiasSinEntrenar } from "@/lib/sin-entrenar";
 
 // GOZS-1445 (T-21a, decisión (a) del PM): los filtros del directorio de Alumnos (pestaña, cuota,
 // actividad, «sin entrenar» y búsqueda) y sus contadores corren en la base. Paridad: para cada
@@ -192,7 +193,7 @@ function cliente(d: Dataset, viewer: string, filtro: Filtro) {
       !q || a.nombre_completo.toLowerCase().includes(q) || (a.email?.toLowerCase().includes(q) ?? false) || (plan?.nombre.toLowerCase().includes(q) ?? false);
     const matchSin =
       !filtro.sin_entrenar ||
-      (a.rol === "ALUMNO" && a.estado_membresia === "ACTIVA" && (!a.ultimo_entreno_at || Date.parse(a.ultimo_entreno_at) < ahora - 7 * 86_400_000));
+      (a.rol === "ALUMNO" && a.estado_membresia === "ACTIVA" && superaDiasSinEntrenar(a, ahora));
     const matchAct = alumnoTieneActividad({
       alumnoId: a.id,
       actividad: (filtro.actividad ?? "TODAS") as FiltroActividad,
