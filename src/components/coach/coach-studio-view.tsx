@@ -264,12 +264,9 @@ export function CoachStudioView({
     ? (useHydratedStore ? store.dias : initialDataset!.dias)
     : store.dias;
 
-  // GOZS-1561: con los planes todavía diferidos, la rutina vigente sale de la fila del directorio.
-  const planesPendientes = hasInitialData
-    ? (useHydratedStore ? store.planesPendientes : Boolean(initialDataset!.planesPendientes))
-    : store.planesPendientes;
+  // GOZS-1561: el store no tiene todos los planes; sin uno ACTIVO de él, manda la fila del directorio.
   const planActivoDe = (alumno: Perfil) =>
-    planActivoDirectorio(alumno as Perfil & { plan_activo?: { id: string; nombre: string } | null }, planes, planesPendientes);
+    planActivoDirectorio(alumno as Perfil & { plan_activo?: { id: string; nombre: string } | null }, planes);
 
   const ejerciciosEnRutina = hasInitialData
     ? (useHydratedStore

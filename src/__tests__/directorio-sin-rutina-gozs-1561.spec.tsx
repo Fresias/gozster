@@ -81,15 +81,15 @@ import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido
 (globalThis as any).React = React;
 
 /** Lo que arma `sync_studio` (o el snapshot) al arrancar: filas del directorio y planes diferidos. */
-function datasetArranque(filas: unknown[]): LiveSupabaseDataset {
+function datasetArranque(filas: unknown[], cargados?: { planes: unknown[] }): LiveSupabaseDataset {
   return {
     alumnos: filas,
-    planes: [],
+    planes: cargados?.planes ?? [],
     dias: [],
     ejerciciosEnRutina: [],
     ejercicios: [],
-    planesPendientes: true,
-    arbolRutinasPendiente: true,
+    planesPendientes: !cargados,
+    arbolRutinasPendiente: !cargados,
     accesoFinanciero: true,
   } as unknown as LiveSupabaseDataset;
 }
@@ -161,5 +161,35 @@ describe("GOZS-1561 · directorio de /studio con planes diferidos", () => {
     const c = vista.container;
     expect(textoDe(c, "kpi-alumnos-al-dia").trim()).toBe("0");
     expect(textoDe(c, "kpi-sin-rutina")).toContain("Todos los alumnos con rutina asignada");
+  });
+
+  it("TRAMPA (QA ronda 1): GIVEN planes ya cargados sin el plan de X (otra página o rutina de otro entrenador) WHEN aparece X en el directorio THEN la fila muestra su rutina y el KPI no lo cuenta", () => {
+    h.estado.filas = [h.alumnoX];
+    const vista = (montada = render(
+      <CoachStudioView initialDataset={datasetArranque(h.estado.filas, { planes: [] })} userId={h.COACH} userRole="ENTRENADOR" semillaDirectorio={semilla()} />,
+    ));
+    const c = vista.container;
+    expect(filaDe(c)!.textContent).toContain("Fuerza Vigente");
+    expect(filaDe(c)!.textContent).not.toContain("Sin rutina");
+    expect(textoDe(c, "kpi-sin-rutina")).toContain("Todos los alumnos con rutina asignada");
+  });
+
+  it("GIVEN la rutina de X se finalizó en esta sesión (el store la tiene INACTIVO) WHEN la fila todavía trae plan_activo THEN dice «Sin rutina» y el KPI lo cuenta", () => {
+    h.estado.filas = [h.alumnoX];
+    const finalizado = {
+      id: h.alumnoX.plan_activo.id,
+      alumno_id: h.X,
+      profesor_id: h.COACH,
+      nombre: "Fuerza Vigente",
+      estado: "INACTIVO",
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-16T00:00:00Z",
+    };
+    const vista = (montada = render(
+      <CoachStudioView initialDataset={datasetArranque(h.estado.filas, { planes: [finalizado] })} userId={h.COACH} userRole="ENTRENADOR" semillaDirectorio={semilla()} />,
+    ));
+    const c = vista.container;
+    expect(filaDe(c)!.textContent).toContain("Sin rutina");
+    expect(textoDe(c, "kpi-sin-rutina")).toContain("1 sin rutina");
   });
 });
