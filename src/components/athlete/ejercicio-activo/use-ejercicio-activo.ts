@@ -100,6 +100,7 @@ export function useEjercicioActivo() {
     setToastSesion,
     nombrePreferido,
     rpeValidationError,
+    rpeValidationExId,
     clearRpeValidationError,
   } = useLiveWorkout();
 
@@ -341,7 +342,7 @@ export function useEjercicioActivo() {
   const t = serie && !isSimpleView && usaBarra ? discosPorLado(serie.peso_kg, barraKg) : null;
 
   return {
-    rpeValidationError, clearRpeValidationError,
+    rpeValidationError, rpeValidationExId, clearRpeValidationError,
     consentimientoDatos, consentimientoDatosCargado, setConsentimientoModalAbierto,
     datosSaludBloqueados, currentSession, updateSetField, applyWarmupSetsToExercise,
     registerWarmupSet, reportPainForSet, attachVideoForSet, reportarMolestia, isSimpleView,

@@ -11,11 +11,11 @@ export function CicloSuperserie({ vm }: { vm: EjercicioActivoVM }) {
     isOnline, atypicalPrompt, setAtypicalPrompt, ejercicioEstaBloqueado,
     handleRegistrarVueltaSuperserie, ssSplitByEx, ssIzqByEx, justLogged,
     ejecutarRegistroConFeedback, ej, ssGrupo, ssEjercicios, totalVueltasSS, vueltaActivaSS,
-    ssCamposInvalidos, rpeValidationError,
+    ssCamposInvalidos, rpeValidationError, rpeValidationExId,
   } = vm;
   if (vueltaActivaSS === null) return null; // el padre solo lo monta con vueltaActivaSS !== null
-  // GOZS-1579: el aviso solo se ve mientras a algún ejercicio de la vuelta le falte el RPE obligatorio.
-  const faltaRpeEnVuelta = ssEjercicios.some((item) => {
+  // GOZS-1579: el aviso solo se ve si lo disparó esta vuelta y mientras a algún ejercicio le falte el RPE obligatorio.
+  const faltaRpeEnVuelta = ssEjercicios.some((item) => item.id === rpeValidationExId) && ssEjercicios.some((item) => {
     const st = item.series.find((s) => s.numero_serie === vueltaActivaSS);
     return Boolean(st && !st.completada && faltaRpeObligatorio(item, st));
   });

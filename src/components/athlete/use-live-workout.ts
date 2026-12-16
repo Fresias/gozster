@@ -285,6 +285,7 @@ export function useLiveWorkout() {
   const {
     currentSession,
     rpeValidationError,
+    rpeValidationExId,
     clearRpeValidationError,
     rpeReminderNotification,
     clearRpeReminderNotification,
@@ -839,7 +840,7 @@ export function useLiveWorkout() {
   // GOZS-1579: si el coach exige RPE y falta, no se registra nada y se muestra el motivo junto a "RPE reg".
   const bloquearPorRpeObligatorio = (ex: LiveWorkoutExercise, st: LiveWorkoutSet) => {
     if (!faltaRpeObligatorio(ex, st)) return false;
-    useAthleteStore.setState({ rpeValidationError: mensajeRpeObligatorio(ex.nombre) });
+    useAthleteStore.setState({ rpeValidationError: mensajeRpeObligatorio(ex.nombre), rpeValidationExId: ex.id });
     return true;
   };
 
@@ -1344,6 +1345,7 @@ export function useLiveWorkout() {
   return {
     currentSession,
     rpeValidationError,
+    rpeValidationExId,
     clearRpeValidationError,
     rpeReminderNotification,
     clearRpeReminderNotification,

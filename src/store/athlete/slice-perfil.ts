@@ -288,7 +288,7 @@ export const crearSlicePerfil = (set: AthleteSet, get: AthleteGet) =>
 
         return { success: true };
       },
-      clearRpeValidationError: () => set({ rpeValidationError: null }),
+      clearRpeValidationError: () => set({ rpeValidationError: null, rpeValidationExId: null }),
       clearRpeReminderNotification: () => set({ rpeReminderNotification: null }),
 
       updateSetField: (exerciseId, setNumber, field, value) => {

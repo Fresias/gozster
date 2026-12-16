@@ -20,8 +20,10 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
     currentSession, updateSetField, isSimpleView, pasoPeso, ultimaVez, setVideoExercise,
     seriesTocadas, setRpeSheetSS, ssSplitByEx, setSsSplitByEx, ssIzqByEx, setSsIzqByEx,
     ssPesoDraft, setSsPesoDraft, ssRepsDraft, setSsRepsDraft, ssEjercicios, vueltaActivaSS,
-    lastActiveSSId, rpeValidationError,
+    lastActiveSSId, rpeValidationError, rpeValidationExId,
   } = vm;
+  // GOZS-1579: el aviso de RPE es de esta vuelta solo si lo disparó uno de sus ejercicios.
+  const avisoEnEstaVuelta = ssEjercicios.some((item) => item.id === rpeValidationExId);
   return (
     <div className="a-ss-inline-list">
       {ssEjercicios.map((item) => {
@@ -37,7 +39,8 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
         const itemRpeReal = itemSet?.rpe_real && itemSet.rpe_real >= 6 && itemSet.rpe_real <= 10 ? itemSet.rpe_real : null;
         // GOZS-1579: RPE reg en Vista técnica siempre y en Vista normal si el coach lo exige.
         const itemMuestraReg = !itemTiempo && (!isSimpleView || Boolean(item.force_rpe_required));
-        const itemAvisoRpe = itemMuestraReg && Boolean(item.force_rpe_required) && !itemRpeReal && Boolean(rpeValidationError);
+        const itemAvisoRpe =
+          itemMuestraReg && Boolean(item.force_rpe_required) && !itemRpeReal && Boolean(rpeValidationError) && avisoEnEstaVuelta;
         const izqVals = ssIzqByEx[item.id] ?? {
           kg: itemSet?.peso_kg ?? 0,
           reps: itemSet?.reps_hechas ?? 10,
