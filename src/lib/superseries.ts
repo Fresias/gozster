@@ -108,6 +108,21 @@ export function numerosSuperserieDelDia(lista: ItemSuperserie[]): Map<number, nu
   return numeros;
 }
 
+/**
+ * Etiqueta visible de la superserie de `e` en su día ("Superserie A1", "A2"…), igual en el constructor y la
+ * ficha (GOZS-1577). `lista` es el día en el orden del plan; null si `e` no es superserie.
+ */
+export function etiquetaSuperserieDelDia(lista: ItemSuperserie[], e: ItemSuperserie): string | null {
+  const g = grupoDe(e);
+  if (g === null) return null;
+  return `Superserie A${numerosSuperserieDelDia(lista).get(g) ?? 1}`;
+}
+
+/** Ordena los ejercicios de un día por `orden` (el orden del plan), sin mutar la entrada. */
+export function ordenarPorPlan<T extends { orden: number }>(lista: readonly T[]): T[] {
+  return [...lista].sort((a, b) => a.orden - b.orden);
+}
+
 /** Regla de dominio: el primer ejercicio de cada superserie (en el orden del día) define las series del grupo. */
 export function igualarSeriesAlPrimero<T extends ItemSuperserie & { series: number | null }>(lista: T[]): T[] {
   const seriesDe = new Map<number, number | null>();

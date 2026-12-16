@@ -16,6 +16,7 @@ import { ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
 import { StudioTabs } from "@/components/coach/glass";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
 
 export interface IslaRoutineWorkbenchProps {
   rutinaActiva: PlanEntrenamiento | null;
@@ -221,7 +222,7 @@ export function IslaRoutineWorkbench({
 
   const ejerciciosDelDia = React.useMemo(() => {
     if (!activeDiaId) return [];
-    return ejerciciosEnRutina.filter((er) => er.dia_id === activeDiaId);
+    return ordenarPorPlan(ejerciciosEnRutina.filter((er) => er.dia_id === activeDiaId));
   }, [activeDiaId, ejerciciosEnRutina]);
 
   const isLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
@@ -449,7 +450,7 @@ export function IslaRoutineWorkbench({
                                         data-testid="workbench-superserie-connector"
                                         className="s-chip s-chip--tinta"
                                       >
-                                        <LinkIcon className="s-ic s-ic-16" aria-hidden="true" /> Superserie G{item.grupo_superserie}
+                                        <LinkIcon className="s-ic s-ic-16" aria-hidden="true" /> {etiquetaSuperserieDelDia(ejerciciosDelDia, item)}
                                       </span>
                                     )}
                                   </div>

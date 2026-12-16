@@ -18,6 +18,7 @@ import {
   sanitizeRedirectTo,
 } from "@/lib/auth-redirect";
 import { cerrarSesionAlumno } from "@/lib/session-scope";
+import { MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 
 /**
  * Clave temporal (alta directa o reset del coach): bloquear hasta que elija una definitiva.
@@ -49,6 +50,8 @@ function LoginForm() {
   const recoveryErrorParam = searchParams.get("recoveryError") === "1";
   // El proxy redirige a /login?baja=1 a un alumno en baja administrativa (GOZS-1374).
   const bajaParam = searchParams.get("baja") === "1";
+  // `cerrarPorSesionVencida()` lleva a /login?sesionExpirada=1 ante un 401 (GOZS-1576).
+  const sesionExpiradaParam = searchParams.get("sesionExpirada") === "1";
   const [showRoleMismatch, setShowRoleMismatch] = React.useState(roleMismatchParam);
 
   React.useEffect(() => {
@@ -386,6 +389,16 @@ function LoginForm() {
           className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary"
         />
       </div>
+
+      {!error && sesionExpiradaParam && (
+        <div
+          role="status"
+          data-testid="login-sesion-expirada"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200"
+        >
+          {MENSAJE_SESION_VENCIDA}
+        </div>
+      )}
 
       {(error || recoveryErrorParam || bajaParam) && (
         <div

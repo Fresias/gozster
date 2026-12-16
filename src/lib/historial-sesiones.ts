@@ -186,6 +186,7 @@ export function formatearEncabezadoSesion(
  */
 export function agruparSeriesPorEjercicio(
   series: (RegistroSerie & { ejercicioNombre: string })[],
+  ordenPlan?: ReadonlyMap<string, number>,
 ): EjercicioEnSesionHistorial[] {
   const grupos = new Map<string, (RegistroSerie & { ejercicioNombre: string })[]>();
 
@@ -236,7 +237,18 @@ export function agruparSeriesPorEjercicio(
     });
   });
 
-  return resultado;
+  // GOZS-1577: con el plan del día, los ejercicios siguen su `orden` (Press → Remo en una superserie);
+  // los que no están en el plan quedan al final, en el orden en que llegaron (sort estable).
+  if (!ordenPlan || ordenPlan.size === 0) return resultado;
+  const posicion = (e: EjercicioEnSesionHistorial) => ordenPlan.get(e.ejercicioId) ?? Number.POSITIVE_INFINITY;
+  return [...resultado].sort((a, b) => posicion(a) - posicion(b));
+}
+
+/** Plan mínimo para ordenar el historial: ejercicio del día y su posición en el plan. */
+export interface EjercicioPlanOrden {
+  dia_id: string;
+  ejercicio_id: string;
+  orden: number;
 }
 
 /**
@@ -245,14 +257,25 @@ export function agruparSeriesPorEjercicio(
 export function normalizarSesionesDetalladas(
   entradas: HistoricalLoadEntry[],
   dias?: DiaRutina[],
+  ejerciciosPlan?: readonly EjercicioPlanOrden[],
 ): SesionHistoricaDetalle[] {
+  const ordenPorDia = new Map<string, Map<string, number>>();
+  for (const er of ejerciciosPlan ?? []) {
+    const delDia = ordenPorDia.get(er.dia_id) ?? new Map<string, number>();
+    // Si el ejercicio se repite en el día, cuenta su primera aparición.
+    if (!delDia.has(er.ejercicio_id) || er.orden < delDia.get(er.ejercicio_id)!) delDia.set(er.ejercicio_id, er.orden);
+    ordenPorDia.set(er.dia_id, delDia);
+  }
   return entradas
     .map((entry) => {
       const { sesion, series } = entry;
       const diaNombre = obtenerNombreDiaRutina(sesion.dia_id, dias);
       const fechaLegible = formatearFechaSesion(sesion.fecha, true);
       const encabezado = formatearEncabezadoSesion(sesion.fecha, diaNombre);
-      const ejercicios = agruparSeriesPorEjercicio(series);
+      const ejercicios = agruparSeriesPorEjercicio(
+        series,
+        sesion.dia_id ? ordenPorDia.get(sesion.dia_id) : undefined,
+      );
 
       const totalSeries = series.length;
       const totalEjercicios = ejercicios.length;

@@ -238,7 +238,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
       expect(html).toContain('data-testid="workbench-day-accordion"');
       expect(html).toContain('data-testid="workbench-exercise-row"');
       expect(html).toContain('data-testid="workbench-superserie-connector"');
-      expect(html).toContain("Superserie G1");
+      expect(html).toContain("Superserie A1");
       expect(html).toContain('data-testid="workbench-quick-swap-btn"');
     });
   });
