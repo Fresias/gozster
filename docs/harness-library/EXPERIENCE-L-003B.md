@@ -60,17 +60,19 @@ Un archivo por runtime: si se pasan dos del mismo runtime, se suman. Los días q
 
 ### Límites alcanzados del plan Max
 
-Fuente: el campo `error` de las corridas en `multica agent tasks` (PM, qa-eng y fullstack-eng) y `multica runtime usage`.
+Fuente: el campo `error` de las corridas en `multica agent tasks` (PM, qa-eng y fullstack-eng), `multica runtime usage` y, para el 11/12, lo que confirmó Gabriel (GOZS-1556, 2026-12-16).
 
 | Fecha y hora (UTC) | Modelo | Qué se cortó |
 |---|---|---|
-| 2026-12-13T01:34Z y 03:09Z (sábado 12/12, 22:34 y 00:09 ART) | Claude Max (Opus 5.5) | `You've hit your weekly limit · resets Dec 15, 9pm` en una corrida de fullstack-eng y otra de qa-eng. Pese al aviso, Claude siguió corriendo: Opus 5.5 registra 1,79 M tokens de output el 12-13 y 1,84 M el 12-14. |
+| 2026-12-09T12:18Z | Claude Max (Opus 5.5) | `You've hit your 5-hour limit · resets 11:30am` (14:30Z) en 2 corridas de fullstack-eng. Es antes del plegado F7, así que los cortes post-F7 lo excluyen. |
+| 2026-12-11T01:22Z → 23:02Z | Claude Max | Claude sin cuota por límite de uso, según Gabriel. Las corridas de Claude no lo registran como error: los agentes pasan a Antigravity y Claude registra solo 213 k tokens de output ese día. |
+| 2026-12-13T01:34Z → 03:15Z (sábado 12/12 22:34 ART → domingo 13/12 00:15 ART) | Claude Max (Opus 5.5) | `You've hit your weekly limit · resets Dec 15, 9pm` en 8 corridas de fullstack-eng y qa-eng. Pese al aviso, Claude siguió corriendo: Opus 5.5 registra 1,79 M tokens de output el 12-13 y 1,84 M el 12-14. |
 | 2026-12-14T18:40Z | Claude Max (Opus 5.5) | `You've hit your 5-hour limit` en una corrida del PM. Desde 18:54Z todas las corridas van a Antigravity, hasta las 00:45–00:51Z del 2026-12-16, cuando vence el reset anunciado del límite semanal (2026-12-15 21:00 ART = 2026-12-16 00:00Z). El 2026-12-15 no hay tokens de Claude. |
 | 2026-12-16T00:43Z | Gemini (Antigravity, cuota individual) | `Individual quota reached … Resets in 138h` en qa-eng. Ya había avisos de cuota de Gemini con reset de 2 a 4 h el 11/12 y el 15/12. |
 
 El corte limpio usa `2026-12-14T18:54Z` porque es cuando cambia el runtime. El aviso semanal del sábado 12/12 no cortó Claude: hubo dos días más de corridas en Opus 5.5.
 
-El tramo en Antigravity de 2026-12-11T01:22Z a 23:02Z no tiene motivo registrado. Ninguna corrida de Claude de esos agentes falla por límite ese día (la primera corrida en Antigravity es de qa-eng, a las 01:22Z), y Claude registra solo 213 k tokens de output. Durante ese tramo, Gemini avisa cuota a las 04:14Z y a las 21:34Z.
+El tramo en Antigravity de 2026-12-11T01:22Z a 23:02Z también fue por falta de cuota de Claude (lo confirmó Gabriel). Ninguna corrida de Claude de esos agentes falla por límite ese día, porque el cambio a Antigravity se hizo antes de que fallaran (la primera corrida en Antigravity es de qa-eng, a las 01:22Z). Durante ese tramo, Gemini avisa cuota a las 04:14Z y a las 21:34Z.
 
 ## Resultados
 
@@ -116,7 +118,7 @@ Cortes: **completa** = toda la ventana; **post-F7** = desde `2026-12-09T17:19Z`;
 
 ### Caveats
 
-- **Antigravity durante la ventana:** de 2026-12-11T01:22Z a 23:02Z (motivo no registrado) y de 2026-12-14T18:54Z a 2026-12-16T00:51Z (límites del plan Max: semanal avisado el 12/12 y de 5 h el 14/12, ver tabla). Los cortes limpios excluyen el segundo tramo. El primero queda dentro, pero solo mueve las métricas de antigravity y de "(todas)"; las de claude-code no cambian de estado en ningún corte.
+- **Antigravity durante la ventana:** de 2026-12-11T01:22Z a 23:02Z (Claude sin cuota, confirmado por Gabriel) y de 2026-12-14T18:54Z a 2026-12-16T00:51Z (límites del plan Max: semanal avisado el 12/12 y de 5 h el 14/12, ver tabla). Los cortes limpios excluyen el segundo tramo. El primero queda dentro, pero solo mueve las métricas de antigravity y de "(todas)"; las de claude-code no cambian de estado en ningún corte.
 - **Eval F7:** sus corridas (sin PR) inflan las llamadas por PR del corte completo (189). Los cortes post-F7 las excluyen.
 - **`window.durationDays = 2`** en `LEDGER.json` es la ventana before (L-003, 2,02 días; invariante de `GOZS-767`). La after duró los 7 días planeados (`window.after.durationDays`).
 
