@@ -86,7 +86,7 @@ import {
   StudioTabs,
 } from "@/components/coach/glass";
 import { contarCuotasVencidas, contarCuotasVencidasDataset, useCobrosStore } from "@/store/use-cobros-store";
-import { bloqueInicioDe as bloqueSyncDeCuenta, useInicioStudioSync } from "@/store/use-inicio-studio-sync";
+import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import {
   claveKpisNegocio,
   periodoKpis,
@@ -171,6 +171,8 @@ const WhatsAppTemplateModal = dynamic(() =>
   import("@/components/coach/whatsapp-template-modal").then((m) => m.WhatsAppTemplateModal),
   { loading: () => null },
 );
+/** GOZS-1560: bloques de `sync_studio` (KPIs, molestias) ya volcados a las cachés de la sesión. */
+const bloquesSyncGuardados = new WeakSet<object>();
 // ADR-007 T07 (GOZS-1545): «Clases de hoy» trae el store de clases (~35 KB, compartido con Agenda y
 // Athlete); sale del JS inicial y baja en paralelo a la hidratación. El hueco conserva el alto.
 const ClasesHoyAtajosChat = dynamic(
@@ -612,10 +614,13 @@ export function CoachStudioView({
     if (kpisMesSync.desde !== periodoMes.p_desde || kpisMesSync.hasta !== periodoMes.p_hasta) return null;
     return mapearRpcAKpis(kpisMesSync.fila, periodoMes.mesAnteriorLabel, activeRole);
   }, [kpisMesSync, periodoMes.p_desde, periodoMes.p_hasta, periodoMes.mesAnteriorLabel, activeRole]);
-  // El bloque más nuevo de `sync_studio` manda; la caché de la sesión (lecturas en vivo) lo sigue.
+  // Cada bloque nuevo de `sync_studio` entra a la caché de la sesión UNA vez (cuenta como lectura en
+  // ese momento): volver a Inicio no lo da por recién leído ni corre la revalidación por frescura.
   React.useEffect(() => {
-    if (kpisDesdeSync) guardarKpis(claveKpis, kpisDesdeSync);
-  }, [kpisDesdeSync, claveKpis, guardarKpis]);
+    if (!kpisMesSync || !kpisDesdeSync || bloquesSyncGuardados.has(kpisMesSync)) return;
+    bloquesSyncGuardados.add(kpisMesSync);
+    guardarKpis(claveKpis, kpisDesdeSync);
+  }, [kpisMesSync, kpisDesdeSync, claveKpis, guardarKpis]);
   const kpisVivos = kpisCache ?? kpisDesdeSync;
   const kpisSinModoReal = React.useMemo(() => crearKpisNegocioVacios(activeRole), [activeRole]);
   const kpis: KpisNegocio | null = isLiveInicio ? kpisVivos : kpisSinModoReal;
@@ -632,9 +637,11 @@ export function CoachStudioView({
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>(
     () => molestiasActivasCache.leer(activeUserId) ?? dolorSync ?? [],
   );
-  // Cada `sync_studio` con molestias nuevas reemplaza la lista y renueva la frescura de la caché.
+  // Cada `sync_studio` con molestias nuevas reemplaza la lista y cuenta como lectura en ese momento
+  // (una vez por bloque: volver a Inicio no lo da por recién leído).
   React.useEffect(() => {
-    if (!dolorSync) return;
+    if (!dolorSync || bloquesSyncGuardados.has(dolorSync)) return;
+    bloquesSyncGuardados.add(dolorSync);
     molestiasActivasCache.guardar(activeUserId, dolorSync);
     setMolestiasActivas(dolorSync);
   }, [dolorSync, activeUserId]);
@@ -681,9 +688,9 @@ export function CoachStudioView({
     const espera = molestiasActivasCache.faltaParaVencer(activeUserId);
     if (espera <= 0) {
       // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
-      // GOZS-1560: si ese viaje trajo `dolor_activo`, no hay lectura aparte (revalida el próximo sync).
+      // GOZS-1560: si ese viaje trajo `dolor_activo`, ya quedó como lectura fresca y no hay lectura aparte.
       return despuesDelArranqueStudio(() => {
-        if (!bloqueSyncDeCuenta(activeUserId, "dolorActivo")) void cargarMolestias();
+        if (molestiasActivasCache.faltaParaVencer(activeUserId) <= 0) void cargarMolestias();
       });
     }
     const timer = setTimeout(() => void cargarMolestias(), espera);
@@ -726,17 +733,16 @@ export function CoachStudioView({
     const espera = isLiveInicio ? faltaParaVencerKpis(claveKpis) : 0;
     if (espera <= 0) {
       // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
-      // GOZS-1560: si ese viaje trajo `kpis_mes` del mismo rango, no hay lectura aparte.
+      // GOZS-1560: si ese viaje trajo `kpis_mes` del mismo rango, ya quedó como lectura fresca en la
+      // caché (efecto de arriba) y no hay lectura aparte; vencida la frescura, se pide como siempre.
       return despuesDelArranqueStudio(() => {
-        const bloque = bloqueSyncDeCuenta(activeUserId, "kpisMes");
-        const rango = calcularPeriodoMesEnCurso();
-        if (bloque?.fila && bloque.desde === rango.p_desde && bloque.hasta === rango.p_hasta) return;
+        if (faltaParaVencerKpis(claveKpis) > 0) return;
         void actualizarKpis();
       });
     }
     const timer = setTimeout(() => void actualizarKpis(), espera);
     return () => clearTimeout(timer);
-  }, [actualizarKpis, isLiveInicio, claveKpis, activeUserId]);
+  }, [actualizarKpis, isLiveInicio, claveKpis]);
 
   // Estados para Modales de Quick Swap y WhatsApp
   const [quickSwapData, setQuickSwapData] = React.useState<{
