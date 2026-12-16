@@ -63,7 +63,9 @@ const clave = (userId: string) => `/__studio-snapshot/${encodeURIComponent(userI
 let usuarioActivo: string | null = null;
 let generacion = 0;
 let authsEscuchados = new WeakSet<object>();
-const listenersInvalidacion = new Set<(motivo: "SIGNED_OUT" | "USER_CHANGE") => void>();
+const listenersInvalidacion = new Set<
+  (motivo: "SIGNED_OUT" | "USER_CHANGE", nuevoUserId: string | null) => void
+>();
 
 function almacen(): CacheStorage | null {
   return typeof caches === "undefined" ? null : caches;
@@ -84,10 +86,13 @@ function coincideConUsuario(entrada: Request | string, userId: string): boolean 
   }
 }
 
-function notificarInvalidacion(motivo: "SIGNED_OUT" | "USER_CHANGE"): void {
+function notificarInvalidacion(
+  motivo: "SIGNED_OUT" | "USER_CHANGE",
+  nuevoUserId: string | null = null,
+): void {
   for (const listener of [...listenersInvalidacion]) {
     try {
-      listener(motivo);
+      listener(motivo, nuevoUserId);
     } catch {
       // Un listener defectuoso no debe impedir purgar el resto.
     }
@@ -96,7 +101,7 @@ function notificarInvalidacion(motivo: "SIGNED_OUT" | "USER_CHANGE"): void {
 
 /** Suscribe un callback a invalidaciones de sesión (SIGNED_OUT / cambio de usuario). */
 export function suscribirInvalidacionSnapshotStudio(
-  listener: (motivo: "SIGNED_OUT" | "USER_CHANGE") => void,
+  listener: (motivo: "SIGNED_OUT" | "USER_CHANGE", nuevoUserId: string | null) => void,
 ): () => void {
   listenersInvalidacion.add(listener);
   return () => {
@@ -198,7 +203,7 @@ export function vigilarSesionSnapshotStudio(
       if (usuarioActivo && usuarioActivo !== nextUserId) {
         void purgarSnapshotStudio();
         usuarioActivo = nextUserId;
-        notificarInvalidacion("USER_CHANGE");
+        notificarInvalidacion("USER_CHANGE", nextUserId);
         return;
       }
       usuarioActivo = nextUserId;
@@ -263,6 +268,10 @@ export async function guardarSnapshotStudio(
       return false;
     }
     const cache = await cacheStorage.open(NOMBRE_CACHE_STUDIO);
+    // Una purga pudo colarse durante el `open`: se repite el chequeo justo antes del `put`.
+    if (generacionEsperada !== undefined && generacionEsperada !== generacion) {
+      return false;
+    }
     const body = JSON.stringify({
       ...snapshot,
       esquema: VERSION_ESQUEMA_STUDIO,

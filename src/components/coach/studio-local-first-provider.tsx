@@ -155,6 +155,7 @@ export function StudioLocalFirstProvider({
   const [listo, setListo] = React.useState(false);
   const [sincronizando, setSincronizando] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [epoca, setEpoca] = React.useState(0);
 
   const snapshotRef = React.useRef<StudioSnapshotGuardado | null>(null);
   snapshotRef.current = snapshot;
@@ -255,50 +256,60 @@ export function StudioLocalFirstProvider({
 
   React.useEffect(() => {
     let cancelado = false;
-    let invalidado = false;
+    // Cada arranque (montaje o cambio de cuenta) tiene su número: una lectura local tardía de
+    // la cuenta anterior no puede aplicarse sobre la nueva.
+    let corrida = 0;
 
-    const desuscribirInvalidacion = suscribirInvalidacionSnapshotStudio(() => {
+    const arrancar = (userId: string | null) => {
+      const miCorrida = ++corrida;
+      vigilarSesionCatalogo(supabase, userId);
+
+      const usuarioEnStore = useCoachStudioStore.getState().currentUserId;
+      if (usuarioEnStore && usuarioEnStore !== userId) {
+        limpiarMemoriaStudioPorCambioCuenta();
+      }
+
+      if (!userId) {
+        void purgarSnapshotStudio();
+        limpiarMemoriaStudioPorCambioCuenta();
+        entregarDatos(construirDatosStudioDesdeSnapshot(null, { userId: null }));
+        setListo(true);
+        return;
+      }
+
+      // Publica identidad de la cookie antes de que efectos de secciones (ej. Agenda) consulten Auth.
+      publicarIdentidadValidada(supabase, userId);
+
+      void (async () => {
+        const local = await leerSnapshotStudio(userId);
+        if (cancelado || miCorrida !== corrida) return;
+        if (local) {
+          aplicarSnapshot(local);
+          setListo(true);
+        }
+        await ejecutarSync(userId, local);
+      })();
+    };
+
+    const desuscribirInvalidacion = suscribirInvalidacionSnapshotStudio((motivo, nuevoUserId) => {
       if (cancelado) return;
-      invalidado = true;
+      corrida += 1;
+      // La promesa publicada ya pudo resolverse con los datos de la cuenta anterior: los
+      // consumidores no suspensivos (Agenda) reciben una nueva, pendiente hasta la cuenta vigente.
+      diferidaRef.current = crearPromesaDiferida<DatosStudio>();
+      setEpoca((e) => e + 1);
       snapshotRef.current = null;
       setSnapshot(null);
       setDatos(null);
       setListo(false);
       limpiarMemoriaStudioPorCambioCuenta();
+      if (motivo === "USER_CHANGE") {
+        arrancar(nuevoUserId ?? leerUsuarioIdDesdeCookieSupabase());
+      }
     });
 
-    const userId = leerUsuarioIdDesdeCookieSupabase();
-    vigilarSesionCatalogo(supabase, userId);
     vigilarSesionSnapshotStudio(supabase);
-
-    const usuarioEnStore = useCoachStudioStore.getState().currentUserId;
-    if (usuarioEnStore && usuarioEnStore !== userId) {
-      limpiarMemoriaStudioPorCambioCuenta();
-    }
-
-    if (!userId) {
-      void purgarSnapshotStudio();
-      limpiarMemoriaStudioPorCambioCuenta();
-      entregarDatos(construirDatosStudioDesdeSnapshot(null, { userId: null }));
-      setListo(true);
-      return () => {
-        cancelado = true;
-        desuscribirInvalidacion();
-      };
-    }
-
-    // Publica identidad de la cookie antes de que efectos de secciones (ej. Agenda) consulten Auth.
-    publicarIdentidadValidada(supabase, userId);
-
-    void (async () => {
-      const local = await leerSnapshotStudio(userId);
-      if (cancelado || invalidado) return;
-      if (local) {
-        aplicarSnapshot(local);
-        setListo(true);
-      }
-      await ejecutarSync(userId, local);
-    })();
+    arrancar(leerUsuarioIdDesdeCookieSupabase());
 
     return () => {
       cancelado = true;
@@ -331,7 +342,9 @@ export function StudioLocalFirstProvider({
       datos,
       promesa: datos ? null : (diferidaRef.current?.promesa ?? null),
     }),
-    [datos],
+    // `epoca` cambia al recrear la diferida tras un cambio de cuenta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [datos, epoca],
   );
 
   return (

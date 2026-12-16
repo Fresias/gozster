@@ -102,6 +102,15 @@ function arbolDePlanesVigentes(
   return { dias, ejerciciosEnRutina: prev.ejerciciosEnRutina.filter((e) => diaIds.has(e.dia_id)) };
 }
 
+/**
+ * Rollback acotado de una mutación optimista: restaura solo el ítem `id` con su versión previa
+ * sobre la lista vigente, sin pisar cambios concurrentes (Realtime u otra mutación) en otros ítems.
+ */
+function restaurarItem<T extends { id: string }>(vigente: T[], previo: T | undefined, id: string): T[] {
+  if (!previo) return vigente;
+  return vigente.map((x) => (x.id === id ? previo : x));
+}
+
 function sinConexion(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
@@ -1288,7 +1297,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             console.warn("Aviso actualizando nivel_vista_alumno en Supabase:", error.message);
             if (!error.message?.includes("schema cache")) {
             set({
-              alumnos: prevAlumnos,
+              alumnos: restaurarItem(get().alumnos, target, alumnoId),
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
@@ -1303,7 +1312,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       } catch (err: any) {
         console.warn("Excepción actualizando nivel_vista_alumno en Supabase:", err?.message || err);
         set({
-          alumnos: prevAlumnos,
+          alumnos: restaurarItem(get().alumnos, target, alumnoId),
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
@@ -1343,7 +1352,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             .eq("id", alumnoId);
 
           if (error) {
-            if (target) set({ alumnos: prevAlumnos });
+            if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
             const msg = error.message || "No se pudo actualizar el entrenador de apoyo.";
             set({
               toast: {
@@ -1356,7 +1365,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             return { ok: false, error: msg };
           }
         } catch (err: unknown) {
-          if (target) set({ alumnos: prevAlumnos });
+          if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
             err instanceof Error ? err.message : "No se pudo actualizar el entrenador de apoyo.";
           set({
@@ -1406,7 +1415,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             .eq("id", alumnoId);
 
           if (error) {
-            if (target) set({ alumnos: prevAlumnos });
+            if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
             const msg = error.message || "No se pudo actualizar el permiso para ver montos ($).";
             set({
               toast: {
@@ -1419,7 +1428,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             return { ok: false, error: msg };
           }
         } catch (err: unknown) {
-          if (target) set({ alumnos: prevAlumnos });
+          if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
             err instanceof Error ? err.message : "No se pudo actualizar el permiso para ver montos ($).";
           set({
@@ -1493,10 +1502,26 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       });
 
       const revertirConAviso = (res: ResultadoMutacionAlumno) => {
+        const vigente = get();
         set({
-          alumnos: prevAlumnos,
-          alumnoActividades: prevActividades,
-          contrataciones: prevContrataciones,
+          alumnos: restaurarItem(
+            vigente.alumnos,
+            prevAlumnos.find((a) => a.id === alumnoId),
+            alumnoId,
+          ),
+          alumnoActividades: cambios.actividades
+            ? [
+                ...vigente.alumnoActividades.filter((a) => a.alumno_id !== alumnoId),
+                ...prevActividades.filter((a) => a.alumno_id === alumnoId),
+              ]
+            : vigente.alumnoActividades,
+          contrataciones: cambios.arancel
+            ? restaurarItem(
+                vigente.contrataciones,
+                prevContrataciones.find((c) => c.id === cambios.arancel!.contratacionId),
+                cambios.arancel.contratacionId,
+              )
+            : vigente.contrataciones,
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
@@ -1608,7 +1633,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       const revertirEstado = (res: ResultadoMutacionAlumno) => {
         set({
-          ...(target ? { alumnos: prevAlumnos } : {}),
+          ...(target ? { alumnos: restaurarItem(get().alumnos, target, alumnoId) } : {}),
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
@@ -1700,7 +1725,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       const revertir = (res: ResultadoMutacionAlumno) => {
         set({
-          ejerciciosEnRutina: prevEjercicios,
+          ejerciciosEnRutina: restaurarItem(
+            get().ejerciciosEnRutina,
+            prevEjercicios.find((e) => e.id === ejercicioEnRutinaId),
+            ejercicioEnRutinaId,
+          ),
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
@@ -1762,7 +1791,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       const revertir = (res: ResultadoMutacionAlumno) => {
         set({
-          planes: prevPlanes,
+          planes: restaurarItem(get().planes, target, planId),
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",

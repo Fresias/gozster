@@ -702,8 +702,6 @@ export const useCobrosStore = create<CobrosState>()(
 
       registrarPago: async ({ contratacionId, cobroId, monto, montoLista, medioPago, notas, fechaPago }) => {
         const prevCobros = get().cobros;
-        const prevPagosHistorial = get().pagosHistorial;
-        const prevComprobanteActivo = get().comprobanteActivo;
         const prevAviso = get().aviso;
 
         const item =
@@ -773,13 +771,14 @@ export const useCobrosStore = create<CobrosState>()(
         };
 
         // ADR-007 T06: actualización optimista inmediata antes de la RPC; ante error revierte exactamente.
-        set({
-          cobros: construirCobrosActualizados(prevCobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas),
-          pagosHistorial: [...(prevPagosHistorial ?? []), nuevoPagoRegistro],
+        // Se aplica sobre el estado vigente (`set((s) => …)`): otra fila puede tener un cobro en vuelo.
+        set((s) => ({
+          cobros: construirCobrosActualizados(s.cobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas),
+          pagosHistorial: [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
           accionEnCurso: contratacionId,
           error: null,
           aviso: null,
-        });
+        }));
 
         // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
         const { userId } = await obtenerIdentidadAlumno(supabase);
@@ -800,14 +799,21 @@ export const useCobrosStore = create<CobrosState>()(
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : "No se pudo registrar el pago en Supabase.";
             // Rollback determinista al estado exacto previo al click + aviso claro.
-            set({
-              cobros: prevCobros,
-              pagosHistorial: prevPagosHistorial,
-              comprobanteActivo: prevComprobanteActivo,
-              accionEnCurso: null,
+            // Solo se revierten las filas que tocó este pago, contra el estado vigente: un cobro
+            // concurrente de otra fila (o un cambio de Realtime) no se pisa.
+            const previoPorId = new Map(prevCobros.map((c) => [c.id, c] as const));
+            const idsTocados = new Set(
+              construirCobrosActualizados(prevCobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas)
+                .filter((c, i) => c !== prevCobros[i])
+                .map((c) => c.id),
+            );
+            set((s) => ({
+              cobros: s.cobros.map((c) => (idsTocados.has(c.id) ? (previoPorId.get(c.id) ?? c) : c)),
+              pagosHistorial: (s.pagosHistorial ?? []).filter((p) => p.id !== pagoId),
+              accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
               error: msg,
               aviso: prevAviso,
-            });
+            }));
             throw err;
           }
         }
@@ -831,7 +837,7 @@ export const useCobrosStore = create<CobrosState>()(
         };
 
         const cobrosActualizados = construirCobrosActualizados(
-          prevCobros,
+          get().cobros,
           (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
           cobroRemoto ? Number(cobroRemoto.monto) : monto,
           nuevaFechaFin,
@@ -839,13 +845,15 @@ export const useCobrosStore = create<CobrosState>()(
           notas ?? cobroRemoto?.notas ?? undefined,
         );
 
-        set({
+        set((s) => ({
           cobros: cobrosActualizados,
-          pagosHistorial: [...(prevPagosHistorial ?? []), nuevoPagoRegistro],
-          accionEnCurso: null,
+          pagosHistorial: (s.pagosHistorial ?? []).some((p) => p.id === pagoId)
+            ? s.pagosHistorial
+            : [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
+          accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
           comprobanteActivo: comprobante,
           aviso: `Pago de $${monto.toLocaleString("es-AR")} (${medioPago}) confirmado exitosamente.`,
-        });
+        }));
 
         // ADR-007 T06: actualiza el snapshot local en `gozs-studio-snapshot-v1` tras confirmar el cobro.
         if (userId) {

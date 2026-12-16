@@ -1269,6 +1269,22 @@ export const fireEvent = {
       return res;
     }
   },
+  pointerDown(element: HTMLElement, init?: Record<string, any>): any {
+    const el = element as unknown as TestHTMLElement;
+    const handler = el.__reactProps?.onPointerDown;
+    if (typeof handler === "function") {
+      const res = handler({
+        type: "pointerdown",
+        target: el,
+        currentTarget: el,
+        preventDefault: () => {},
+        stopPropagation: () => {},
+        ...init,
+      });
+      (el.__refresh ?? activeRefreshFn)?.();
+      return res;
+    }
+  },
   mouseLeave(element: HTMLElement, init?: Record<string, any>): any {
     const el = element as unknown as TestHTMLElement;
     const handler = el.__reactProps?.onMouseLeave;

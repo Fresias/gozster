@@ -78,6 +78,30 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// El grupo de botones de vidrio (WebGL + roving focus nativo) no corre en el DOM de prueba: se
+// reemplaza por botones planos que reciben las mismas props, para ejercitar el cableado real de
+// `Destino` (onMouseEnter / onPointerDown → onIntencion) en StudioRail.
+vi.mock("@/components/liquid-glass/glass-button-group", () => ({
+  GlassButtonGroup: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  GlassButtonGroupItem: ({ reveal: _reveal, children, ...rest }: Record<string, unknown> & { children?: React.ReactNode }) => (
+    <button type="button" {...rest}>
+      {children}
+    </button>
+  ),
+}));
+vi.mock("@/components/liquid-glass/glass-dropdown-menu", () => {
+  const Pasa = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+  return {
+    GlassDropdownMenu: Pasa,
+    GlassDropdownMenuContent: () => null,
+    GlassDropdownMenuItem: () => null,
+    GlassDropdownMenuSeparator: () => null,
+    GlassDropdownMenuTrigger: Pasa,
+  };
+});
+vi.mock("@/components/liquid-glass/glass-button", () => ({
+  GlassButton: ({ children }: { children?: React.ReactNode }) => <button type="button">{children}</button>,
+}));
 vi.mock("@/lib/supabase/client", () => ({ supabase: mocks.client }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => mocks.client }));
 vi.mock("@/lib/session-scope", async (importOriginal) => {
@@ -104,7 +128,14 @@ import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-
 import { ConDatosStudio, useDatosStudio, useDatosStudioSinSuspender } from "@/components/coach/studio-datos";
 import { resetearHidratacionStudio } from "@/lib/studio-hidratacion";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
-import { adelantarFichaAlumno, olvidarIntencionStudio } from "@/lib/intencion-studio";
+import {
+  adelantarFichaAlumno,
+  olvidarIntencionStudio,
+  pedirEnLaIntencion,
+  programarIntencionHover,
+} from "@/lib/intencion-studio";
+import { RielVidrio } from "@/components/coach/glass/vidrio/armazon";
+import type { StudioRailDestino } from "@/components/coach/glass/tipos";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { DataTable } from "@/components/ui/data-table";
@@ -557,11 +588,147 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
     });
   });
 
+  it("GIVEN dos mutaciones optimistas concurrentes sobre ítems distintos WHEN una falla y la otra confirma THEN el rollback solo revierte el ítem fallido", async () => {
+    publicarIdentidadValidada(mocks.client as any, COACH_ID);
+
+    // 1. Cobros de dos filas en vuelo a la vez: el 1 falla y el 2 confirma (en ese orden y al revés).
+    const C1 = "11111111-1111-4111-8111-111111111111";
+    const C2 = "22222222-2222-4222-8222-222222222222";
+    const base: Omit<CobroItem, "id" | "alumnoId" | "contratacionId"> = {
+      alumnoNombre: "Ana Previa",
+      alumnoEmail: "ana@test.dev",
+      alumnoTelefono: null,
+      servicioNombre: "Funcional",
+      actividad: "FUNCIONAL",
+      monto: 100,
+      diaVencimiento: 10,
+      fechaVencimiento: "2026-12-10",
+      estado: "VENCIDO",
+    };
+    const pendientes: Record<string, { res: (v: { data: unknown; error: unknown }) => void }> = {};
+    mocks.setSyncHandler(
+      (args) =>
+        new Promise((res) => {
+          pendientes[String(args?.p_cobro_id)] = { res };
+        }),
+    );
+    const estadoDe = (id: string) => useCobrosStore.getState().cobros.find((c) => c.id === id)?.estado;
+    const confirmar = (id: string) =>
+      pendientes[id]!.res({
+        data: { id, estado: "PAGADO", monto: 100, fecha_vencimiento: "2027-01-10", notas: null },
+        error: null,
+      });
+
+    for (const ordenFallaPrimero of [true, false]) {
+      for (const k of Object.keys(pendientes)) delete pendientes[k];
+      useCobrosStore.setState({
+        cobros: [
+          { ...base, id: C1, alumnoId: "a1", contratacionId: "k1" },
+          { ...base, id: C2, alumnoId: "a2", contratacionId: "k2" },
+        ],
+        pagosHistorial: [],
+        error: null,
+        aviso: null,
+      });
+      const p1 = useCobrosStore.getState().registrarPago({ contratacionId: "k1", cobroId: C1, monto: 100, medioPago: "EFECTIVO" });
+      const p2 = useCobrosStore.getState().registrarPago({ contratacionId: "k2", cobroId: C2, monto: 100, medioPago: "EFECTIVO" });
+      await vi.waitFor(() => expect(pendientes[C1] && pendientes[C2]).toBeTruthy());
+      if (ordenFallaPrimero) {
+        pendientes[C1]!.res({ data: null, error: { message: "sin red" } });
+        await expect(p1).rejects.toThrow("sin red");
+        confirmar(C2);
+        await p2;
+      } else {
+        confirmar(C2);
+        await p2;
+        pendientes[C1]!.res({ data: null, error: { message: "sin red" } });
+        await expect(p1).rejects.toThrow("sin red");
+      }
+      expect(estadoDe(C1)).toBe("VENCIDO");
+      expect(estadoDe(C2)).toBe("PAGADO");
+      expect(useCobrosStore.getState().pagosHistorial).toHaveLength(1);
+    }
+
+    // 2. Perfil de dos alumnos editado a la vez: la edición de A falla y la de B confirma.
+    const ALUMNO_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const ALUMNO_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const alumno = (id: string, nombre: string) =>
+      ({ id, nombre_completo: nombre, rol: "ALUMNO", estado_cuenta: "ACTIVO", profesor_asignado_id: COACH_ID }) as unknown as Perfil;
+    useCoachStudioStore.setState({
+      currentUserId: COACH_ID,
+      isLiveDatabase: true,
+      alumnos: [alumno(ALUMNO_A, "Ana Previa"), alumno(ALUMNO_B, "Beto Previo")],
+      toast: null,
+    });
+    const perfiles: Record<string, (v: { data: unknown; error: unknown }) => void> = {};
+    mocks.setFromHandler(() => ({
+      update: () => ({
+        eq: (_col: string, id: string) => ({
+          select: () =>
+            new Promise((res) => {
+              perfiles[id] = res;
+            }),
+        }),
+      }),
+    }));
+    const pA = useCoachStudioStore.getState().actualizarPerfilAlumno(ALUMNO_A, { perfil: { nombre_completo: "Ana Editada" } });
+    const pB = useCoachStudioStore.getState().actualizarPerfilAlumno(ALUMNO_B, { perfil: { nombre_completo: "Beto Editado" } });
+    await vi.waitFor(() => expect(perfiles[ALUMNO_A] && perfiles[ALUMNO_B]).toBeTruthy());
+    perfiles[ALUMNO_B]!({ data: [{ id: ALUMNO_B }], error: null });
+    expect((await pB).ok).toBe(true);
+    perfiles[ALUMNO_A]!({ data: null, error: { message: "connection reset" } });
+    expect((await pA).ok).toBe(false);
+    const nombres = useCoachStudioStore.getState().alumnos.map((a) => a.nombre_completo);
+    expect(nombres).toEqual(["Ana Previa", "Beto Editado"]);
+    mocks.setFromHandler(null);
+  });
+
   it("GIVEN tabs de StudioRail y filas de alumnos WHEN ocurre onMouseEnter u onPointerDown THEN dispara prefetch por intención", () => {
-    const raiz = path.resolve(__dirname, "../..");
-    const armazon = fs.readFileSync(path.join(raiz, "src/components/coach/glass/vidrio/armazon.tsx"), "utf8");
-    expect(armazon).toContain("onMouseEnter={destino.onIntencion}");
-    expect(armazon).toContain("onPointerDown={destino.onIntencion}");
+    // Tab de StudioRail renderizada: el evento real llega a `onIntencion` y termina en `router.prefetch`.
+    const router = { prefetch: vi.fn() };
+    const intencionTab = (href: string) => (e?: React.SyntheticEvent) => {
+      if (e?.type === "mouseenter") programarIntencionHover(href, "/studio", router);
+      else pedirEnLaIntencion(href, "/studio", router);
+    };
+    olvidarIntencionStudio();
+    const vistaRiel = render(
+      <RielVidrio
+        grupos={[
+          {
+            rotulo: "Principal",
+            destinos: [
+              {
+                id: "rutinas",
+                etiqueta: "Rutinas",
+                icono: null,
+                "data-testid": "tab-rutinas",
+                onSelect: () => {},
+                onIntencion: intencionTab("/studio/rutinas"),
+              } as StudioRailDestino,
+              {
+                id: "agenda",
+                etiqueta: "Agenda",
+                icono: null,
+                "data-testid": "tab-agenda",
+                onSelect: () => {},
+                onIntencion: intencionTab("/studio/agenda"),
+              } as StudioRailDestino,
+            ],
+          },
+        ]}
+        cuenta={{ iniciales: "CO", nombre: "Coach", estado: "Sincronizado", onCerrarSesion: () => {} }}
+        fijo={false}
+        onFijoChange={() => {}}
+        puedeFijar={false}
+      />,
+    );
+    fireEvent.mouseEnter(vistaRiel.getByTestId("tab-rutinas"), { type: "mouseenter" });
+    expect(router.prefetch).toHaveBeenCalledWith("/studio/rutinas", { kind: "full" });
+    router.prefetch.mockClear();
+    fireEvent.pointerDown(vistaRiel.getByTestId("tab-agenda"));
+    expect(router.prefetch).toHaveBeenCalledWith("/studio/agenda", { kind: "full" });
+    vistaRiel.unmount();
+    olvidarIntencionStudio();
 
     // Prefetch de ficha de alumno al señalar/presionar fila de DataTable (onMouseEnter + onPointerDown)
     const cargarFichaSpy = vi.fn(async () => {});
@@ -581,7 +748,7 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
     expect(cargarFichaSpy).toHaveBeenCalledWith(ALUMNO_ID);
     olvidarIntencionStudio();
     cargarFichaSpy.mockClear();
-    (fila as unknown as { __reactProps?: { onPointerDown?: () => void } }).__reactProps?.onPointerDown?.();
+    fireEvent.pointerDown(fila);
     expect(cargarFichaSpy).toHaveBeenCalledWith(ALUMNO_ID);
     vistaTabla.unmount();
   });

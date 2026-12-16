@@ -92,6 +92,7 @@ import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-
 import { cerrarSesion, resetStores } from "@/lib/session-scope";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { useDatosStudioSinSuspender } from "@/components/coach/studio-datos";
 
 (globalThis as unknown as { React: typeof React }).React = React;
 
@@ -338,5 +339,45 @@ describe("ADR-007 T06 · Aislamiento multi-cuenta de snapshot Studio (R-01)", ()
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it("ESCENARIO TRAMPA: USER_CHANGE en la misma pestaña recrea la promesa y re-sincroniza para Coach B (consumidor no suspensivo)", async () => {
+    await guardarSnapshotStudio(snapshotCoachA);
+    mocks.setCookieUserId(COACH_A);
+    mocks.setSyncHandler(async () => ({
+      data: { sin_cambios: true, versiones: snapshotCoachA.versiones, bloques: {} },
+      error: null,
+    }));
+    const promesas: Array<Promise<{ userId: string | null }> | null> = [];
+    function Sonda() {
+      const { datos, promesa } = useDatosStudioSinSuspender();
+      promesas.push(promesa);
+      return <div data-testid="sonda">{datos?.coachName ?? "sin-datos"}</div>;
+    }
+    const v = render(
+      <StudioLocalFirstProvider>
+        <Sonda />
+      </StudioLocalFirstProvider>,
+    );
+    await vi.waitFor(() => expect(v.getByTestId("sonda").textContent).toBe("Coach A Admin"));
+    const llamadasAntes = mocks.client.rpc.mock.calls.filter(([n]) => n === "sync_studio").length;
+    const promesasAntes = promesas.length;
+
+    // Coach B inicia sesión en otra pestaña: Supabase emite SIGNED_IN con B en esta pestaña.
+    mocks.setCookieUserId(COACH_B);
+    mocks.setSyncHandler(async () => ({ data: syncRespCoachB, error: null }));
+    React.act(() => mocks.emitAuth("SIGNED_IN", { user: { id: COACH_B } }));
+
+    // La promesa que ven los consumidores tras el cambio ya no es la resuelta con Coach A.
+    const promesaTrasCambio = promesas.slice(promesasAntes).find((p) => p !== null) ?? null;
+    expect(promesaTrasCambio).not.toBeNull();
+    await expect(promesaTrasCambio!.then((d) => d.userId)).resolves.toBe(COACH_B);
+
+    // Se re-sincroniza para B sin recargar y se pintan sus datos; nunca los de A.
+    await vi.waitFor(() => expect(v.getByTestId("sonda").textContent).toBe("Coach B Entrenador"));
+    const llamadasDespues = mocks.client.rpc.mock.calls.filter(([n]) => n === "sync_studio").length;
+    expect(llamadasDespues).toBe(llamadasAntes + 1);
+    expect(useCoachStudioStore.getState().currentUserId).not.toBe(COACH_A);
+    expect(v.container.textContent).not.toContain("Coach A Admin");
+    v.unmount();
   });
 });
