@@ -109,6 +109,17 @@ export function obtenerGeneracionSnapshotStudio(): number {
   return generacion;
 }
 
+async function existeCacheSnapshot(cacheStorage: CacheStorage): Promise<boolean> {
+  if (typeof cacheStorage.has === "function") {
+    return cacheStorage.has(NOMBRE_CACHE_STUDIO);
+  }
+  if (typeof cacheStorage.keys === "function") {
+    const nombres = await cacheStorage.keys();
+    return nombres.includes(NOMBRE_CACHE_STUDIO);
+  }
+  return true;
+}
+
 /** Purga atómica de `gozs-studio-snapshot-v1` y avance sincrónico de generación. */
 export async function purgarSnapshotStudio(): Promise<void> {
   generacion += 1;
@@ -116,6 +127,7 @@ export async function purgarSnapshotStudio(): Promise<void> {
   const cacheStorage = almacen();
   if (!cacheStorage) return;
   try {
+    if (!(await existeCacheSnapshot(cacheStorage))) return;
     if (typeof cacheStorage.delete === "function") {
       await cacheStorage.delete(NOMBRE_CACHE_STUDIO);
       return;

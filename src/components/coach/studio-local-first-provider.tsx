@@ -255,9 +255,11 @@ export function StudioLocalFirstProvider({
 
   React.useEffect(() => {
     let cancelado = false;
+    let invalidado = false;
 
     const desuscribirInvalidacion = suscribirInvalidacionSnapshotStudio(() => {
       if (cancelado) return;
+      invalidado = true;
       snapshotRef.current = null;
       setSnapshot(null);
       setDatos(null);
@@ -267,7 +269,7 @@ export function StudioLocalFirstProvider({
 
     const userId = leerUsuarioIdDesdeCookieSupabase();
     vigilarSesionCatalogo(supabase, userId);
-    vigilarSesionSnapshotStudio(supabase, userId);
+    vigilarSesionSnapshotStudio(supabase);
 
     const usuarioEnStore = useCoachStudioStore.getState().currentUserId;
     if (usuarioEnStore && usuarioEnStore !== userId) {
@@ -289,9 +291,8 @@ export function StudioLocalFirstProvider({
     publicarIdentidadValidada(supabase, userId);
 
     void (async () => {
-      const genInicial = obtenerGeneracionSnapshotStudio();
       const local = await leerSnapshotStudio(userId);
-      if (cancelado || genInicial !== obtenerGeneracionSnapshotStudio()) return;
+      if (cancelado || invalidado) return;
       if (local) {
         aplicarSnapshot(local);
         setListo(true);
