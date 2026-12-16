@@ -20,7 +20,10 @@ describe("GOZS-387: Coach Studio: Vista de Ingresos - Diagrama de Sankey Reactiv
   describe("Criterio 1: Desacoplamiento de CANONICAL_SANKEY_DATA y consumo estricto de KpisNegocio", () => {
     it("GIVEN la ruta /studio/ingresos/page.tsx THEN no importa ni depende de CANONICAL_SANKEY_DATA", () => {
       expect(pageSource).not.toContain("CANONICAL_SANKEY_DATA");
-      expect(pageSource).toContain("export const dynamic = \"force-dynamic\"");
+      // GOZS-1444: sin `force-dynamic` (cacheComponents); la página no lee sesión ni base, así que no se
+      // prerenderiza con datos del usuario (los KPIs los lee el navegador).
+      expect(pageSource).not.toMatch(/export const dynamic\b/);
+      expect(pageSource).not.toMatch(/createClient|cookies\(|getClaims|getUser|obtenerKpisNegocio/);
       // GOZS-1408: la página delega en la sección cliente, que lee los KPIs y renderiza el Sankey.
       expect(pageSource).toContain("<IngresosStudio");
       expect(

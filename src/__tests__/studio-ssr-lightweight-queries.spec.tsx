@@ -26,6 +26,7 @@ import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioAgendaPage from "@/app/(coach)/studio/agenda/page";
 import StudioRankingFuncionalPage from "@/app/(coach)/studio/ranking-funcional/page";
+import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 
 // Las páginas server usan el runtime JSX automático; en vitest es clásico.
 (globalThis as any).React = React;
@@ -55,7 +56,26 @@ function crearMockSupabase(params: {
     },
     error: null,
   });
-  const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+  const rpc = vi.fn().mockImplementation(async (nombre: string) => {
+    if (nombre === "bootstrap_studio") {
+      return {
+        data: {
+          user_id: params.userId ?? null,
+          rol: params.rol ?? "ENTRENADOR",
+          nombre_completo: "Coach Test",
+          acceso_financiero: false,
+          dataset: {
+            rol: params.rol ?? "ENTRENADOR",
+            alumnos: params.dataByTable?.perfiles ?? [],
+          },
+          directorio_p1: { filas: params.dataByTable?.perfiles ?? [], siguiente: null },
+          contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+        },
+        error: null,
+      };
+    }
+    return { data: [], error: null };
+  });
 
   const client = {
     auth: { getUser },
@@ -196,7 +216,7 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(resAdmin.alumnos).toHaveLength(1);
     expect(adminMock.calls[0]?.filters).toContainEqual({
       op: "or",
-      args: ["rol.eq.ALUMNO,profesor_asignado_id.not.is.null"],
+      args: ["rol.eq.ALUMNO,tambien_entrena.eq.true"],
     });
   });
 
@@ -248,18 +268,16 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(res.ejerciciosError).toBe("No se pudo cargar la biblioteca de ejercicios.");
   });
 
-  it("Datos de Studio (layout, GOZS-1299) resuelven auth.getUser() y perfiles.rol una sola vez; CoachDashboardPage no consulta (GOZS-1408)", async () => {
+  it("Datos de Studio (layout, GOZS-1299 / ADR-007 T01) resuelven auth.getUser() una vez y bootstrap_studio sin rest:perfiles; CoachDashboardPage no consulta (GOZS-1408)", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
 
     const studioMock = crearMockSupabase({ userId: coachId, rol: "ENTRENADOR" });
     serverClient.current = studioMock.client;
     await cargarDatosStudio();
     expect(studioMock.getUser).toHaveBeenCalledTimes(1);
-    expect(
-      studioMock.calls.filter(
-        (c) => c.table === "perfiles" && (c.select === "id, rol" || c.select === "rol, nombre_completo"),
-      ),
-    ).toHaveLength(1);
+    expect(studioMock.rpc).toHaveBeenCalledTimes(1);
+    expect(studioMock.rpc).toHaveBeenCalledWith("bootstrap_studio", expect.any(Object));
+    expect(studioMock.calls.filter((c) => c.table === "perfiles")).toHaveLength(0);
 
     const dashMock = crearMockSupabase({ userId: coachId, rol: "ADMIN" });
     serverClient.current = dashMock.client;
@@ -289,27 +307,33 @@ describe("GOZS-1056: SSR liviano en Coach Studio y eliminación de auth.getUser(
     expect(calls).toEqual([]);
   });
 
-  it("StudioRankingFuncionalPage (GOZS-1408) solo lee clases y reservas del rango: sin auth.getUser, alumnos, ejercicios, perfiles ni v_prs", async () => {
+  it("StudioRankingFuncionalPage (GOZS-1408/1448) lee las clases del rango y una vista_ranking de la clase a la vista: sin auth.getUser, reservas, alumnos, ejercicios, perfiles ni v_prs", async () => {
     const coachId = "00000000-0000-4000-8000-0000000000c1";
+    const BOXEO = "00000000-0000-4000-8000-00000000b0c1";
+    const FUNCIONAL = "00000000-0000-4000-8000-00000000f0c1";
     const { client, calls, getUser, rpc } = crearMockSupabase({
       userId: coachId,
       rol: "ENTRENADOR",
       appMetadataRol: "ENTRENADOR",
+      dataByTable: {
+        clases: [
+          { id: BOXEO, actividad: "BOXEO", estado: "PROGRAMADA", inicio: "2026-12-10T18:00:00Z" },
+          { id: FUNCIONAL, actividad: "FUNCIONAL", estado: "PROGRAMADA", inicio: "2026-12-10T19:00:00Z" },
+        ],
+      },
     });
     serverClient.current = client;
 
-    await StudioRankingFuncionalPage({});
+    await resolverPaginaServidor(StudioRankingFuncionalPage({}));
 
     expect(getUser).not.toHaveBeenCalled();
-    expect(rpc).not.toHaveBeenCalled();
-    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "perfiles", "ejercicios", "v_prs"]) {
+    for (const prohibida of [...TABLAS_PROHIBIDAS_AGENDA_RANKING, "perfiles", "ejercicios", "v_prs", "reservas"]) {
       expect(calls.some((c) => c.table === prohibida)).toBe(false);
     }
-    expect(calls.map((c) => c.table).sort()).toEqual(["clases", "reservas"]);
+    expect(calls.map((c) => c.table)).toEqual(["clases"]);
     const clases = calls.find((c) => c.table === "clases")!;
     expect(clases.filters.find((f) => f.op === "or")?.args[0]).toMatch(/^and\(inicio\.gte\..+,inicio\.lte\..+\)$/);
-    const reservas = calls.find((c) => c.table === "reservas")!;
-    expect(reservas.select).not.toContain("perfiles");
-    expect(reservas.filters.map((f) => f.op)).toEqual(expect.arrayContaining(["gte", "lte"]));
+    // La misma clase por defecto que la pantalla (la primera funcional programada), sin ejercicio: lo sugiere el servidor.
+    expect(rpc.mock.calls).toEqual([["vista_ranking", { p_ejercicio_id: undefined, p_clase_id: FUNCIONAL, p_limite: 100 }]]);
   });
 });

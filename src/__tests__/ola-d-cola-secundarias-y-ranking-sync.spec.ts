@@ -43,6 +43,13 @@ vi.mock("@/lib/supabase/client", () => {
     supabase: {
       auth: { getUser: async () => ({ data: { user: { id: "11111111-1111-4111-8111-111111111111" } } }) },
       rpc: async (fn: string, args: Record<string, unknown>) => {
+        // GOZS-1448: el ranking lee por `vista_ranking` (antes `v_prs` y `reservas`).
+        if (fn === "vista_ranking") {
+          rankingLecturas++;
+          if (rankingFalla === "throw") throw new Error("timeout de red");
+          if (rankingFalla === "error") return { data: null, error: { message: "boom" } };
+          return { data: { modo: "general", ejercicio_id: null, reservas: [], filas: [], cursor: null }, error: null };
+        }
         llamadas.push({ tipo: "rpc", destino: fn, args });
         return respuesta();
       },
@@ -82,6 +89,11 @@ vi.mock("@/store/use-offline-queue", async (orig) => {
 vi.mock("@/store/use-athlete-store", async (orig) => {
   const mod = await orig<typeof import("@/store/use-athlete-store")>();
   return { ...mod, useAthleteStore: comoHookSsr(mod.useAthleteStore) };
+});
+// GOZS-1449: Ranking lee la sesión en sincronización de la señal que publica el store de athlete.
+vi.mock("@/store/athlete/sesion-sincronizando", async (orig) => {
+  const mod = await orig<typeof import("@/store/athlete/sesion-sincronizando")>();
+  return { ...mod, useSesionSincronizando: comoHookSsr(mod.useSesionSincronizando) };
 });
 
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -265,7 +277,7 @@ describe("GOZS-885 · handlers reales de acciones secundarias en flushQueue()", 
 
 describe("GOZS-885 · guardado online exitoso no deja eventos colgados", () => {
   it("saveCuestionarioInicial online confirmado limpia su evento: el próximo flushQueue() no lo reenvía", async () => {
-    useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, studentId: ALUMNO } }));
+    useAthleteStore.setState((s) => ({ cuestionarioInicial: null, currentSession: { ...s.currentSession, studentId: ALUMNO } }));
     const r = await useAthleteStore.getState().saveCuestionarioInicial({ objetivo_principal: "Movilidad" });
     expect(r.success).toBe(true);
     expect(cola().pendingEvents.some((e) => e.action === "UPSERT_CUESTIONARIO_INICIAL")).toBe(false);
@@ -276,7 +288,7 @@ describe("GOZS-885 · guardado online exitoso no deja eventos colgados", () => {
   });
 
   it("saveCuestionarioInicial sin señal no llama a la red y deja el evento para flushQueue()", async () => {
-    useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, studentId: ALUMNO } }));
+    useAthleteStore.setState((s) => ({ cuestionarioInicial: null, currentSession: { ...s.currentSession, studentId: ALUMNO } }));
     useOfflineQueueStore.setState({ isOnline: false });
     await useAthleteStore.getState().saveCuestionarioInicial({ objetivo_principal: "Movilidad" });
     expect(llamadas).toHaveLength(0);
@@ -284,7 +296,7 @@ describe("GOZS-885 · guardado online exitoso no deja eventos colgados", () => {
   });
 
   it("saveCuestionarioInicial con error online conserva el evento para reintentar", async () => {
-    useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, studentId: ALUMNO } }));
+    useAthleteStore.setState((s) => ({ cuestionarioInicial: null, currentSession: { ...s.currentSession, studentId: ALUMNO } }));
     erroresPendientes = [{ message: "network" }];
     await useAthleteStore.getState().saveCuestionarioInicial({ objetivo_principal: "Movilidad" });
     expect(cola().pendingEvents.filter((e) => e.action === "UPSERT_CUESTIONARIO_INICIAL")).toHaveLength(1);
@@ -331,7 +343,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
     expect(resolverEstadoSincronizacionRanking(base)).toEqual({ tipo: "al-dia", ultimaSincronizacionAt: base.ultimaSincronizacionAt });
   });
 
-  describe("cargarPrsClase()", () => {
+  describe("cargarVistaRanking()", () => {
     beforeEach(() => {
       useRankingStore.setState({ prs: [], ultimaSincronizacionAt: null, syncError: null, cargando: false });
     });
@@ -340,7 +352,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
       const previo = { id: "pr-1", clase_id: CLASE } as never;
       useRankingStore.setState({ prs: [previo], ultimaSincronizacionAt: "2026-11-25T09:00:00.000Z" });
       useOfflineQueueStore.setState({ isOnline: false });
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(rankingLecturas).toBe(0);
       expect(useRankingStore.getState().prs).toEqual([previo]);
       expect(useRankingStore.getState().ultimaSincronizacionAt).toBe("2026-11-25T09:00:00.000Z");
@@ -348,7 +360,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
 
     it("respuesta OK sella ultimaSincronizacionAt y limpia syncError", async () => {
       useRankingStore.setState({ syncError: "viejo" });
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(rankingLecturas).toBeGreaterThan(0);
       expect(useRankingStore.getState().syncError).toBeNull();
       expect(useRankingStore.getState().ultimaSincronizacionAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -356,7 +368,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
 
     it("error del servidor deja syncError descriptivo en español (no se traga el fallo)", async () => {
       rankingFalla = "error";
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(useRankingStore.getState().syncError).toContain(RANKING_SYNC_ERROR_MSG);
       expect(useRankingStore.getState().syncError).toContain("boom");
       expect(useRankingStore.getState().cargando).toBe(false);
@@ -365,7 +377,7 @@ describe("GOZS-885 · señal de sincronización del Ranking", () => {
 
     it("excepción de red deja syncError descriptivo", async () => {
       rankingFalla = "throw";
-      await useRankingStore.getState().cargarPrsClase(CLASE);
+      await useRankingStore.getState().cargarVistaRanking(CLASE, null, { forzar: true });
       expect(useRankingStore.getState().syncError).toContain("timeout de red");
     });
 

@@ -219,6 +219,8 @@ describe("Issue #49: hardening de RLS y alta de alumnos por invitación", () => 
     });
 
     it("gestiona membresía y baja de su alumno", async () => {
+      // GOZS-1412: membresía y baja son datos financieros; el ADMIN le habilitó el permiso.
+      await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id = '${COACH}'`);
       await expect(
         como("authenticated", COACH, `UPDATE public.perfiles SET estado_membresia = 'INACTIVA', fecha_baja = now() WHERE id = '${ALUMNO_A}'`)
       ).resolves.toBeDefined();

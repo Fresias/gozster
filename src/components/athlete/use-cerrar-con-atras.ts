@@ -2,17 +2,39 @@
 
 import * as React from "react";
 
-// Overlays abiertos que reservaron una entrada de historial (tolera el doble efecto de StrictMode).
-let overlaysActivos = 0;
+// Niveles de historial reservados por los overlays abiertos (Día = 1, Ejercicio = 2, hojas encima).
+const nivelesAbiertos = new Set<number>();
+let conciliacionPendiente = false;
 
-function esEntradaOverlay(): boolean {
-  return Boolean((window.history.state as { gozOverlay?: boolean } | null)?.gozOverlay);
+function nivelDeEntrada(): number {
+  const state = window.history.state as { gozNivel?: number } | null;
+  return typeof state?.gozNivel === "number" ? state.gozNivel : 0;
+}
+
+function nivelMasAlto(): number {
+  return nivelesAbiertos.size === 0 ? 0 : Math.max(...nivelesAbiertos);
 }
 
 /**
- * Atrás del navegador cierra el overlay en vez de abandonar la ruta (Dogfood C5, GOZS-1097).
- * Al abrir agrega una entrada de historial con la misma URL; `popstate` la consume cerrando el overlay.
- * Si el overlay se cierra por otra vía (X, Escape), se descarta esa entrada para no dejar un Atrás "muerto".
+ * Descarta las entradas de historial de overlays que se cerraron por otra vía (X, Escape, CTA),
+ * para no dejar un Atrás "muerto". Se difiere un tick para tolerar el re-montaje de StrictMode
+ * y para cerrar varios niveles a la vez con un solo salto.
+ */
+function programarConciliacion() {
+  if (conciliacionPendiente) return;
+  conciliacionPendiente = true;
+  setTimeout(() => {
+    conciliacionPendiente = false;
+    const sobrantes = nivelDeEntrada() - nivelMasAlto();
+    if (sobrantes === 1) window.history.back();
+    else if (sobrantes > 1) window.history.go(-sobrantes);
+  }, 0);
+}
+
+/**
+ * Atrás del navegador cierra el overlay en vez de abandonar la ruta (Dogfood C5, GOZS-1097 y GOZS-1382).
+ * Cada overlay abierto reserva un nivel de historial con la misma URL, apilado sobre el anterior:
+ * Atrás cierra solo el de arriba (hoja → Ejercicio → Día → Inicio).
  */
 export function useCerrarConAtras(abierto: boolean, cerrar: () => void) {
   const cerrarRef = React.useRef(cerrar);
@@ -22,23 +44,19 @@ export function useCerrarConAtras(abierto: boolean, cerrar: () => void) {
 
   React.useEffect(() => {
     if (!abierto) return;
-    overlaysActivos += 1;
-    if (!esEntradaOverlay()) {
-      window.history.pushState({ ...(window.history.state ?? {}), gozOverlay: true }, "");
+    const nivel = nivelMasAlto() + 1;
+    nivelesAbiertos.add(nivel);
+    if (nivelDeEntrada() < nivel) {
+      window.history.pushState({ ...(window.history.state ?? {}), gozOverlay: true, gozNivel: nivel }, "");
     }
-    let cerradoPorAtras = false;
     const onPopState = () => {
-      cerradoPorAtras = true;
-      cerrarRef.current();
+      if (nivelDeEntrada() < nivel) cerrarRef.current();
     };
     window.addEventListener("popstate", onPopState);
     return () => {
-      overlaysActivos -= 1;
+      nivelesAbiertos.delete(nivel);
       window.removeEventListener("popstate", onPopState);
-      if (cerradoPorAtras) return;
-      setTimeout(() => {
-        if (overlaysActivos === 0 && esEntradaOverlay()) window.history.back();
-      }, 0);
+      programarConciliacion();
     };
   }, [abierto]);
 }

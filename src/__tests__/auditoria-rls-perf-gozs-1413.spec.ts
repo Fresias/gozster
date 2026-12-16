@@ -120,6 +120,8 @@ describe("GOZS-1413: RLS de auditoria_cambios más barata sin cambiar quién ve 
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero al titular (el apoyo queda sin permiso).
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE id IN ('${COACH_A}', '${COACH_B}')`);
   });
 
   const USUARIOS: Array<[string, string]> = [

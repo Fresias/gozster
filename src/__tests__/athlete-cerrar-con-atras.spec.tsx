@@ -30,6 +30,10 @@ function crearVentanaFalsa() {
       idx -= 1;
       listeners.forEach((l) => l());
     }),
+    go: vi.fn((delta: number) => {
+      idx = Math.max(0, idx + delta);
+      listeners.forEach((l) => l());
+    }),
   };
   return {
     history,
@@ -81,10 +85,113 @@ describe("Dogfood C5 (GOZS-1097): Atrás del navegador cierra Configuración / C
     const cerrar = vi.fn();
     const primero = render(<Overlay abierto cerrar={cerrar} />);
     primero.unmount();
-    render(<Overlay abierto cerrar={cerrar} />);
+    const segundo = render(<Overlay abierto cerrar={cerrar} />);
     vi.runAllTimers();
     expect(ventana.history.pushState).toHaveBeenCalledTimes(1);
     expect(ventana.history.back).not.toHaveBeenCalled();
     expect(ventana.history.state).toMatchObject({ gozOverlay: true });
+    segundo.unmount(); // no dejar el overlay abierto para el próximo test (el nivel es estado del módulo)
+    vi.runAllTimers();
+  });
+});
+
+/** Día y Ejercicio (página) con una hoja encima, como en la Athlete App. */
+function Pila({
+  dia,
+  ejercicio,
+  hoja,
+  cerrar,
+}: {
+  dia: boolean;
+  ejercicio: boolean;
+  hoja: boolean;
+  cerrar: { dia: () => void; ejercicio: () => void; hoja: () => void };
+}) {
+  useCerrarConAtras(dia, cerrar.dia);
+  useCerrarConAtras(dia && ejercicio, cerrar.ejercicio);
+  return <Overlay abierto={hoja} cerrar={cerrar.hoja} />;
+}
+
+describe("GOZS-1382 (C5): Atrás cierra la hoja, después Ejercicio, después Día, sin salir de la app", () => {
+  let ventana: ReturnType<typeof crearVentanaFalsa>;
+  let montada: { unmount: () => void } | null = null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    ventana = crearVentanaFalsa();
+    vi.stubGlobal("window", ventana);
+  });
+
+  afterEach(() => {
+    montada?.unmount();
+    montada = null;
+    vi.runAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function montarPila() {
+    const cerrar = { dia: vi.fn(), ejercicio: vi.fn(), hoja: vi.fn() };
+    const props = { dia: true, ejercicio: false, hoja: false, cerrar };
+    const ui = render(<Pila {...props} />);
+    montada = ui;
+    const set = (cambios: Partial<typeof props>) => {
+      Object.assign(props, cambios);
+      ui.rerender(<Pila {...props} />);
+      vi.runAllTimers();
+    };
+    vi.runAllTimers();
+    return { cerrar, set };
+  }
+
+  it("GIVEN Día → Ejercicio → hoja «Tengo una molestia» WHEN Atrás tres veces THEN cierra un nivel por vez y queda en la entrada inicial", () => {
+    const { cerrar, set } = montarPila();
+    set({ ejercicio: true });
+    set({ hoja: true });
+    expect(ventana.history.length).toBe(4); // inicio + Día + Ejercicio + hoja
+
+    ventana.history.back();
+    expect(cerrar.hoja).toHaveBeenCalledTimes(1);
+    expect(cerrar.ejercicio).not.toHaveBeenCalled();
+    expect(cerrar.dia).not.toHaveBeenCalled();
+    set({ hoja: false });
+
+    ventana.history.back();
+    expect(cerrar.ejercicio).toHaveBeenCalledTimes(1);
+    expect(cerrar.dia).not.toHaveBeenCalled();
+    set({ ejercicio: false });
+
+    ventana.history.back();
+    expect(cerrar.dia).toHaveBeenCalledTimes(1);
+    set({ dia: false });
+
+    // Solo los 3 Atrás del usuario: ningún retroceso extra que saque de la app.
+    expect(ventana.history.back).toHaveBeenCalledTimes(3);
+    expect(ventana.history.go).not.toHaveBeenCalled();
+    expect(ventana.history.state).toEqual({ __NA: true });
+  });
+
+  it("GIVEN Ejercicio abierto WHEN se vuelve con el botón de la app THEN descarta solo su entrada y Atrás sigue cerrando Día", () => {
+    const { cerrar, set } = montarPila();
+    set({ ejercicio: true });
+    set({ ejercicio: false }); // «Volver» de la app
+    expect(ventana.history.back).toHaveBeenCalledTimes(1);
+    expect(cerrar.dia).not.toHaveBeenCalled();
+    expect(ventana.history.state).toMatchObject({ gozNivel: 1 });
+
+    ventana.history.back();
+    expect(cerrar.dia).toHaveBeenCalledTimes(1);
+  });
+
+  it("GIVEN Día + Ejercicio + hoja WHEN se termina la sesión (todo cierra junto) THEN descarta las 3 entradas de un salto", () => {
+    const { cerrar, set } = montarPila();
+    set({ ejercicio: true });
+    set({ hoja: true });
+    set({ dia: false, ejercicio: false, hoja: false });
+    expect(ventana.history.go).toHaveBeenCalledWith(-3);
+    expect(ventana.history.state).toEqual({ __NA: true });
+    expect(cerrar.dia).not.toHaveBeenCalled();
+    expect(cerrar.ejercicio).not.toHaveBeenCalled();
+    expect(cerrar.hoja).not.toHaveBeenCalled();
   });
 });

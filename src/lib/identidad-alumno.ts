@@ -1,3 +1,4 @@
+import { resetSyncAlumno } from "@/lib/athlete/sync-alumno";
 import { getStorageUser } from "@/lib/user-storage";
 
 /**
@@ -57,6 +58,8 @@ function escucharCambiosDeSesion(auth: NonNullable<ClienteAuth["auth"]>): void {
 export function olvidarIdentidadAlumno(): void {
   publicada = null;
   enCurso = null;
+  // GOZS-1442: la respuesta compartida de `sync_alumno` es del usuario que se olvida.
+  resetSyncAlumno();
 }
 
 /**

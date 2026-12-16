@@ -133,10 +133,9 @@ describe("Vidrio de Studio · Fase 0 · hoja de Tailwind v4, aparte y acotada", 
     expect(guardadas === moduloClases(), `${CLASES_PANTALLAS} está viejo: corré \`npm run glass:css\``).toBe(true);
     const clases = clasesDePantallas();
     expect(clases).toEqual([...clases].sort());
-    expect(clases).toContain("md:hidden");
+    expect(clases).toContain("md:w-72");
     expect(clases.some((c: string) => c.startsWith("s-"))).toBe(false);
-    // `md:hidden` va después de `inline-flex`: es la que gana en el botón «Volver» de la ficha.
-    expect(hoja.indexOf(".md\\:hidden")).toBeGreaterThan(hoja.indexOf(":is(.inline-flex)"));
+    // GOZS-1490: el botón «Volver» de la ficha ya no se oculta en escritorio (no usa `md:hidden`).
     expect(hoja.indexOf(".md\\:w-72")).toBeGreaterThan(hoja.indexOf(":is(.w-full)"));
   });
 

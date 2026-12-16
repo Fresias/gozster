@@ -65,6 +65,8 @@ describe("GOZS-222: pagos con monto de lista, cobrado y nota (PGlite)", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 60_000);
 
   it("pago con 20% de descuento persiste lista, cobrado y nota; ingresos suma lo cobrado", async () => {

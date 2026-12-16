@@ -3,7 +3,15 @@ import * as React from "react";
 import { Check, Video } from "@/components/athlete/icons";
 import { obtenerRpeExplicitoParaSerie } from "@/components/athlete/use-live-workout";
 import { formatearCarga, serieDeReferencia } from "@/lib/historial-ejercicio";
-import { campoVacio, draftRepsInvalido, fmtAr, parsearPesoDecimal, parsearRepsEntero, RPE_TICKS } from "./helpers";
+import {
+  campoVacio,
+  draftRepsInvalido,
+  fmtAr,
+  parsearPesoDecimal,
+  parsearRepsEntero,
+  RPE_TICKS,
+  SS_CAMPOS_ERROR_ID,
+} from "./helpers";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
 export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
@@ -72,6 +80,8 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
               enterKeyHint="next"
               autoComplete="off"
               aria-label={ariaLabel}
+              aria-invalid={campoVacio(draft) || undefined}
+              aria-describedby={campoVacio(draft) ? SS_CAMPOS_ERROR_ID : undefined}
               data-testid={`ss-peso-input-${item.id}-${lado}`}
               value={draft ?? fmtAr.format(valor)}
               onFocus={(e) => {
@@ -116,6 +126,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
               autoComplete="off"
               aria-label={ariaLabel}
               aria-invalid={invalido || undefined}
+              aria-describedby={invalido ? SS_CAMPOS_ERROR_ID : undefined}
               data-testid={`ss-reps-input-${item.id}-${lado}`}
               value={draft ?? String(valor)}
               onFocus={(e) => {

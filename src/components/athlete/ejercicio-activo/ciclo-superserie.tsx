@@ -1,7 +1,7 @@
 // <CicloSuperserie> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { Check, TriangleAlert } from "@/components/athlete/icons";
-import { resolverDescansoRondaSuperserie } from "./helpers";
+import { resolverDescansoRondaSuperserie, SS_CAMPOS_ERROR_ID } from "./helpers";
 import { ListaSuperserie } from "./lista-superserie";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
@@ -94,10 +94,17 @@ export function CicloSuperserie({ vm }: { vm: EjercicioActivoVM }) {
       )}
 
       <div className="a-ss-sticky-cta" data-testid="ss-sticky-cta">
+        {/* GOZS-1382 (C3): explica por qué el CTA está deshabilitado; los campos inválidos lo referencian. */}
+        {ssCamposInvalidos && (
+          <p id={SS_CAMPOS_ERROR_ID} className="a-ferr a-t-sec mb-2" role="status" data-testid="ss-campos-error">
+            Completá peso y reps (1 o más) en cada ejercicio para registrar la vuelta.
+          </p>
+        )}
         <button
           type="button"
           className="a-btn a-gym a-pill"
           disabled={ejercicioEstaBloqueado || ssCamposInvalidos}
+          aria-describedby={ssCamposInvalidos ? SS_CAMPOS_ERROR_ID : undefined}
           data-testid="registrar-serie-btn"
           data-just-logged={justLogged ? "true" : undefined}
           aria-busy={justLogged || undefined}

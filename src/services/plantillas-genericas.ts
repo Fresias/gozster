@@ -5,7 +5,8 @@ export interface PlantillaEjercicioItem {
   series: number;
   repeticiones: string;
   descanso_segundos: number;
-  rpe_objetivo?: number | null;
+  /** Número o piramidal ("7-8-9") cuando viene de una rutina real (GOZS-1497). */
+  rpe_objetivo?: number | string | null;
   notas?: string | null;
 }
 

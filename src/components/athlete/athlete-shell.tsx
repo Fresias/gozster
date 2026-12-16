@@ -6,22 +6,30 @@ import { usePathname } from "next/navigation";
 import {
   DEFAULT_ATHLETE_ID,
   esDescansoVisible,
+  hayCargaPlanEnCurso,
   repararSesionesNoUuid,
   useAthleteStore,
 } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { activarUsuarioStorage, cerrarSesion, resolverUsuarioSesionLocal } from "@/lib/session-scope";
-import { getStorageUser } from "@/lib/user-storage";
+import {
+  activarUsuarioStorage,
+  cerrarSesion,
+  leerUsuarioIdDesdeCookieSupabase,
+  resetStores,
+  resolverUsuarioSesionLocal,
+} from "@/lib/session-scope";
+import { getStorageUser, setStorageUser } from "@/lib/user-storage";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { createClient } from "@/lib/supabase/browser";
 import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
-import { Check, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
+import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
+import { useCuestionarioPendiente } from "@/components/athlete/cuestionario-inicial-gate";
 
 const SERIES_SET_ACTIONS = new Set(["WORKOUT_SET_COMPLETED", "WORKOUT_SET_UPDATED"]);
 
@@ -36,8 +44,11 @@ export function debeOcultarNavegacion(params: {
   ejercicioAbiertoId: string | null;
   cierreAbierto: boolean;
   cuestionarioAbierto: boolean;
+  /** GOZS-1495: cuestionario pedido por el coach y sin enviar (bloquea la app). */
+  cuestionarioPendiente?: boolean;
 }): boolean {
   if (params.consentimientoVigente === false) return true;
+  if (params.cuestionarioPendiente) return true;
   if (!params.onboardingCompletado && params.pathname === "/athlete") return true;
   if (params.cierreAbierto) return true;
   if (params.cuestionarioAbierto || params.pathname.startsWith("/athlete/cuestionario")) {
@@ -212,10 +223,13 @@ function ControlesSesion({
   isOnline,
   pendingSeriesCount,
   syncingSeriesCount,
+  puedeIrAStudio = false,
 }: {
   isOnline: boolean;
   pendingSeriesCount: number;
   syncingSeriesCount: number;
+  /** GOZS-1530: entrenador/admin con «También entrena» vuelve a Studio desde su app de alumno. */
+  puedeIrAStudio?: boolean;
 }) {
   return (
     <>
@@ -224,6 +238,12 @@ function ControlesSesion({
         pendingSeriesCount={pendingSeriesCount}
         syncingSeriesCount={syncingSeriesCount}
       />
+      {puedeIrAStudio && (
+        <Link href="/studio" className="a-icon-btn" aria-label="Ir a Studio" data-testid="athlete-ir-a-studio">
+          <ClipboardList width={18} height={18} className="a-i" />
+          <span className="sr-only">Ir a Studio</span>
+        </Link>
+      )}
       <AthleteThemeButton />
       <button
         type="button"
@@ -250,6 +270,12 @@ function esErrorRedAuth(error: unknown): boolean {
 }
 
 export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promise<void> {
+  let avisado = false;
+  const avisarActivacion = () => {
+    if (avisado) return;
+    avisado = true;
+    alActivar?.();
+  };
   try {
     const client = createClient();
     const estaOnline = typeof navigator === "undefined" || navigator.onLine !== false;
@@ -258,10 +284,29 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
 
     if (estaOnline) {
       // Única validación en vivo de la carga (GOZS-1254): el resto reutiliza esta identidad.
-      const res = await obtenerIdentidadAlumno(client, { revalidar: true });
+      const validacion = obtenerIdentidadAlumno(client, { revalidar: true });
+      // T-09: mientras `GET /auth/v1/user` viaja, lo guardado en el teléfono se muestra con la
+      // identidad de la cookie local (sin red). La validación decide después si se queda.
+      const idLocal = leerUsuarioIdDesdeCookieSupabase();
+      if (idLocal) {
+        await activarUsuarioStorage(idLocal);
+        avisarActivacion();
+      }
+      const res = await validacion;
       userId = res.userId;
       if (!userId && (res.excepcion || esErrorRedAuth(res.error))) {
         falloDeRed = true;
+      }
+      if (idLocal && !userId && !falloDeRed) {
+        // Sesión revocada o vencida con la cookie todavía presente: lo mostrado sale de pantalla.
+        // Lo guardado no se borra (es del alumno); `cerrarSesion()` es quien purga.
+        setStorageUser(null);
+        resetStores();
+        // DEC-2: la sesión no vale → el alumno va a /login y vuelve a /athlete al entrar.
+        if (typeof window !== "undefined" && window.location) {
+          window.location.replace("/login?redirectTo=/athlete");
+        }
+        return;
       }
     }
 
@@ -272,7 +317,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     if (userId) {
       await activarUsuarioStorage(userId);
     }
-    alActivar?.();
+    avisarActivacion();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
       // GOZS-1403: paralelizar consentimientos_datos, alumno_historial_dolor y sincronizaciones
       // independientes una vez resuelta la identidad y activado el storage del usuario.
@@ -292,7 +337,9 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
           useAthleteStore
             .getState()
             .flushMolestiasPendientes()
-            .then(() => useAthleteStore.getState().cargarMolestiasDeSesion()),
+            // GOZS-1421: si el plan se está cargando, la sesión actual todavía no es la efectiva (en
+            // el primer login es la sesión por defecto con un uuid nuevo): las lee esa carga al final.
+            .then(() => (hayCargaPlanEnCurso() ? undefined : useAthleteStore.getState().cargarMolestiasDeSesion())),
           useAthleteStore.getState().sincronizarVideosPendientes(userId),
         );
       }
@@ -302,7 +349,7 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
   } catch {
     // Silencioso en modo offline o sin sesión
-    alActivar?.();
+    avisarActivacion();
     await useAthleteStore.getState().cargarConsentimientoDatos();
   }
 }
@@ -357,6 +404,10 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     (s) => s.mostrarTimerDescanso !== false && esDescansoVisible(s.restTimer),
   );
   const onboardingCompletado = useAthleteStore((s) => s.onboardingCompletado);
+  const puedeIrAStudio = useAthleteStore((s) => {
+    const perfil = s.planAlumno?.alumnos[0];
+    return Boolean(perfil && perfil.rol !== "ALUMNO" && perfil.tambien_entrena === true);
+  });
   const consentimientoDatos = useAthleteStore((s) => s.consentimientoDatos);
   const consentimientoDatosCargado = useAthleteStore((s) => s.consentimientoDatosCargado);
   const consentimientoModalAbierto = useAthleteStore((s) => s.consentimientoModalAbierto);
@@ -364,6 +415,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
   const ejercicioAbiertoId = useAthleteStore((s) => s.ejercicioAbiertoId);
   const cierreAbierto = useAthleteStore((s) => s.cierreAbierto);
   const cuestionarioAbierto = useAthleteStore((s) => s.cuestionarioAbierto);
+  const cuestionarioPendiente = useCuestionarioPendiente();
   const toastSesion = useAthleteStore((s) => s.toastSesion);
   const { item: toastVisible, saliendo: toastSaliendo } = usePresencia(toastSesion, "--a-mo-sale-corta-dur");
   const setToastSesion = useAthleteStore((s) => s.setToastSesion);
@@ -393,6 +445,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     ejercicioAbiertoId,
     cierreAbierto,
     cuestionarioAbierto,
+    cuestionarioPendiente,
   });
 
   const pendingSeriesCount = React.useMemo(
@@ -501,10 +554,11 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
             isOnline={isOnline}
             pendingSeriesCount={pendingSeriesCount}
             syncingSeriesCount={syncingSeriesCount}
+            puedeIrAStudio={puedeIrAStudio}
           />
         </header>
 
-        <main key={pathname} className="a-route mt-3 space-y-4">
+        <main key={pathname} className="a-route mt-3 space-y-4" inert={cuestionarioPendiente || undefined}>
           {children}
         </main>
       </div>

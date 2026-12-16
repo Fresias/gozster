@@ -1,5 +1,5 @@
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel, CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
   TrendingUp,
@@ -55,9 +55,13 @@ import {
   StudioMenu,
   StudioMenuContent,
   StudioMenuItem,
+  StudioMenuSeparator,
   StudioMenuTrigger,
   StudioTabs,
 } from "@/components/coach/glass";
+import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
+import { AvisoBaja, DarDeBajaDialog } from "@/components/coach/student-detail/dar-de-baja";
+import { estaDeBaja } from "@/lib/baja-alumno";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
@@ -85,7 +89,7 @@ import {
 import type { DolorActivo, EstadoDolor } from "@/lib/dolor";
 import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adherencia-card";
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
@@ -106,12 +110,15 @@ import {
   formatearDinero,
 } from "@/lib/alumno-ficha";
 import { EntrenadorApoyoPanel } from "@/components/coach/student-detail/entrenador-apoyo-panel";
+import { PermisoMontosPanel } from "@/components/coach/student-detail/permiso-montos-panel";
 import {
   esEntrenadorDeApoyo,
   puedeGestionarEntrenadorApoyo,
-  puedeVerFinanzasAlumno,
+  puedeGestionarPermisoFinanciero,
+  puedeVerFinanzas as calcularPuedeVerFinanzas,
 } from "@/lib/entrenador-apoyo";
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { resumenCuestionario } from "@/lib/cuestionario-inicial";
 import { diasCalendarioAr } from "@/lib/fechas-ar";
 
 export interface StudentDetailProps {
@@ -160,13 +167,16 @@ export interface StudentDetailProps {
   onHeaderMenuOpenChange?: (open: boolean) => void;
   currentUserId?: string | null;
   currentUserRole?: string | null;
+  /** GOZS-1412: permiso financiero del perfil del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  currentUserAccesoFinanciero?: boolean | null;
   onActualizarEntrenadorApoyo?: (
     alumnoId: string,
     profesorApoyoId: string | null,
   ) => Promise<{ ok: boolean; error?: string }>;
-  onActualizarAccesoFinancieroApoyo?: (
-    alumnoId: string,
-    acceso: boolean,
+  /** GOZS-1412: el ADMIN habilita o revoca «Puede ver montos ($)» en el perfil de un entrenador. */
+  onActualizarPermisoFinanciero?: (
+    perfilId: string,
+    permitido: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
   initialConfirmFinancieroOpen?: boolean;
 }
@@ -220,46 +230,42 @@ export function StudentDetail({
   onHeaderMenuOpenChange,
   currentUserId = null,
   currentUserRole = null,
+  currentUserAccesoFinanciero = null,
   onActualizarEntrenadorApoyo,
-  onActualizarAccesoFinancieroApoyo,
+  onActualizarPermisoFinanciero,
   initialConfirmFinancieroOpen = false,
 }: StudentDetailProps) {
   const [isCloning, setIsCloning] = React.useState(false);
   const [errorAccion, setErrorAccion] = React.useState<string | null>(null);
 
-  // Estado local sincronizado de entrenador de apoyo y permiso financiero ($) (GOZS-760)
-  const [apoyoState, setApoyoState] = React.useState<{
-    profesor_apoyo_id: string | null;
-    apoyo_acceso_financiero: boolean;
-  }>({
+  // Estado local sincronizado de entrenador de apoyo (GOZS-760)
+  const [apoyoState, setApoyoState] = React.useState<{ profesor_apoyo_id: string | null }>({
     profesor_apoyo_id: alumno.profesor_apoyo_id ?? null,
-    apoyo_acceso_financiero: Boolean(alumno.profesor_apoyo_id && alumno.apoyo_acceso_financiero),
   });
 
   React.useEffect(() => {
-    setApoyoState({
-      profesor_apoyo_id: alumno.profesor_apoyo_id ?? null,
-      apoyo_acceso_financiero: Boolean(alumno.profesor_apoyo_id && alumno.apoyo_acceso_financiero),
-    });
-  }, [alumno.id, alumno.profesor_apoyo_id, alumno.apoyo_acceso_financiero]);
+    setApoyoState({ profesor_apoyo_id: alumno.profesor_apoyo_id ?? null });
+  }, [alumno.id, alumno.profesor_apoyo_id]);
 
   const alumnoConApoyo = React.useMemo<Perfil>(
-    () => ({
-      ...alumno,
-      profesor_apoyo_id: apoyoState.profesor_apoyo_id,
-      apoyo_acceso_financiero: apoyoState.apoyo_acceso_financiero,
-    }),
+    () => ({ ...alumno, profesor_apoyo_id: apoyoState.profesor_apoyo_id }),
     [alumno, apoyoState],
   );
 
   const viewerPermisos = React.useMemo(
-    () => ({ userId: currentUserId, rol: currentUserRole }),
-    [currentUserId, currentUserRole],
+    () => ({ userId: currentUserId, rol: currentUserRole, accesoFinanciero: currentUserAccesoFinanciero }),
+    [currentUserId, currentUserRole, currentUserAccesoFinanciero],
   );
-  const puedeVerFinanzas = React.useMemo(
-    () => puedeVerFinanzasAlumno(alumnoConApoyo, viewerPermisos),
-    [alumnoConApoyo, viewerPermisos],
-  );
+  // GOZS-1412: el permiso financiero es del perfil del usuario, no del alumno.
+  const puedeVerFinanzas = calcularPuedeVerFinanzas(viewerPermisos);
+  // GOZS-1412: baja, reactivación y membresía no dependen del permiso financiero (fn_proteger_campos_perfil
+  // las deja a cualquier entrenador del alumno); un alumno nunca opera su propia cuenta.
+  const puedeOperarCuenta = currentUserRole !== "ALUMNO";
+  const gestionaPermisoMontos = puedeGestionarPermisoFinanciero(alumno, viewerPermisos);
+  const [permisoMontos, setPermisoMontos] = React.useState(alumno.acceso_financiero === true);
+  React.useEffect(() => {
+    setPermisoMontos(alumno.acceso_financiero === true);
+  }, [alumno.id, alumno.acceso_financiero]);
   const puedeGestionarApoyo = React.useMemo(
     () => puedeGestionarEntrenadorApoyo(alumnoConApoyo, viewerPermisos),
     [alumnoConApoyo, viewerPermisos],
@@ -270,19 +276,14 @@ export function StudentDetail({
   );
 
   const actualizarEntrenadorApoyoStore = useCoachStudioStore((s) => s.actualizarEntrenadorApoyo);
-  const actualizarAccesoFinancieroApoyoStore = useCoachStudioStore(
-    (s) => s.actualizarAccesoFinancieroApoyo,
-  );
+  const actualizarPermisoFinancieroStore = useCoachStudioStore((s) => s.actualizarPermisoFinanciero);
 
   const handleAsignarEntrenadorApoyo = React.useCallback(
     async (profesorApoyoId: string) => {
       const fn = onActualizarEntrenadorApoyo ?? actualizarEntrenadorApoyoStore;
       const res = await fn(alumno.id, profesorApoyoId);
       if (res.ok) {
-        setApoyoState({
-          profesor_apoyo_id: profesorApoyoId,
-          apoyo_acceso_financiero: false,
-        });
+        setApoyoState({ profesor_apoyo_id: profesorApoyoId });
       }
       return res;
     },
@@ -293,27 +294,19 @@ export function StudentDetail({
     const fn = onActualizarEntrenadorApoyo ?? actualizarEntrenadorApoyoStore;
     const res = await fn(alumno.id, null);
     if (res.ok) {
-      setApoyoState({
-        profesor_apoyo_id: null,
-        apoyo_acceso_financiero: false,
-      });
+      setApoyoState({ profesor_apoyo_id: null });
     }
     return res;
   }, [alumno.id, onActualizarEntrenadorApoyo, actualizarEntrenadorApoyoStore]);
 
-  const handleCambiarAccesoFinancieroApoyo = React.useCallback(
-    async (acceso: boolean) => {
-      const fn = onActualizarAccesoFinancieroApoyo ?? actualizarAccesoFinancieroApoyoStore;
-      const res = await fn(alumno.id, acceso);
-      if (res.ok) {
-        setApoyoState((prev) => ({
-          ...prev,
-          apoyo_acceso_financiero: acceso,
-        }));
-      }
+  const handleCambiarPermisoMontos = React.useCallback(
+    async (permitido: boolean) => {
+      const fn = onActualizarPermisoFinanciero ?? actualizarPermisoFinancieroStore;
+      const res = await fn(alumno.id, permitido);
+      if (res.ok) setPermisoMontos(permitido);
       return res;
     },
-    [alumno.id, onActualizarAccesoFinancieroApoyo, actualizarAccesoFinancieroApoyoStore],
+    [alumno.id, onActualizarPermisoFinanciero, actualizarPermisoFinancieroStore],
   );
 
   const handleAsignarRutina = () => {
@@ -324,9 +317,18 @@ export function StudentDetail({
     }
   };
 
+  // GOZS-1374: «Editar perfil» abre la hoja propia salvo que el padre inyecte otra acción.
+  const [editarPerfilAbierto, setEditarPerfilAbierto] = React.useState(false);
+  const [darDeBajaAbierto, setDarDeBajaAbierto] = React.useState(false);
+  const actualizarPerfilAlumno = useCoachStudioStore((s) => s.actualizarPerfilAlumno);
+  const cambiarEstadoCuentaAlumno = useCoachStudioStore((s) => s.cambiarEstadoCuentaAlumno);
+  const alumnoDeBaja = estaDeBaja(alumno);
+
   const handleEditarPerfil = () => {
     if (onEditProfile) {
       onEditProfile(alumno);
+    } else {
+      setEditarPerfilAbierto(true);
     }
   };
 
@@ -549,6 +551,8 @@ export function StudentDetail({
   );
   const [cuestionarioError, setCuestionarioError] = React.useState<string | null>(null);
   const [recargaCuestionario, setRecargaCuestionario] = React.useState(0);
+  // GOZS-1495: el dataset de Studio (RPC y directorio) no trae la bandera; se confirma en perfiles.
+  const [cuestionarioRequerido, setCuestionarioRequerido] = React.useState(alumno.cuestionario_requerido === true);
   const [isUpdatingNivel, setIsUpdatingNivel] = React.useState(false);
   const [errorNivelVista, setErrorNivelVista] = React.useState<string | null>(null);
 
@@ -565,6 +569,7 @@ export function StudentDetail({
   }, [alumno.id, alumno.nivel_vista_alumno]);
 
   React.useEffect(() => {
+    setCuestionarioRequerido(alumno.cuestionario_requerido === true);
     if (cuestionarioProp !== undefined) {
       setCuestionario(cuestionarioProp);
       setCuestionarioError(null);
@@ -602,6 +607,16 @@ export function StudentDetail({
         setCuestionarioError(null);
         if (data) {
           setCuestionario(data as AlumnoCuestionarioInicial);
+          return;
+        }
+        // Sin cuestionario: ¿lo pidió el coach en el alta? Si la lectura falla, queda lo que trajo el perfil.
+        const perfil = await supabase
+          .from("perfiles")
+          .select("cuestionario_requerido")
+          .eq("id", alumno.id)
+          .maybeSingle();
+        if (isMounted && !perfil.error && perfil.data) {
+          setCuestionarioRequerido((perfil.data as { cuestionario_requerido?: boolean }).cuestionario_requerido === true);
         }
       } catch (e) {
         marcarFalloCuestionario(e);
@@ -611,7 +626,7 @@ export function StudentDetail({
     return () => {
       isMounted = false;
     };
-  }, [alumno.id, cuestionarioProp, recargaCuestionario]);
+  }, [alumno.id, alumno.cuestionario_requerido, cuestionarioProp, recargaCuestionario]);
 
   // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
   // cliente del coach (RLS lo permite) y arma el modelo con la función pura.
@@ -1634,7 +1649,7 @@ export function StudentDetail({
                 className="text-xs font-bold text-muted-foreground"
                 data-testid="coach-cuestionario-badge-pendiente"
               >
-                Pendiente (Opcional)
+                {cuestionarioRequerido ? "Pendiente (pedido en el alta)" : "Pendiente (Opcional)"}
               </Badge>
             )}
           </div>
@@ -1643,7 +1658,9 @@ export function StudentDetail({
               ? "No se pudo verificar el estado del cuestionario."
               : cuestionario?.completado_at
                 ? "Respuestas registradas por el alumno en su Athlete App."
-                : "El alumno aún no ha completado el cuestionario inicial opcional."}
+                : cuestionarioRequerido
+                  ? "Lo pediste en el alta: el alumno lo completa al entrar a su Athlete App."
+                  : "El alumno aún no ha completado el cuestionario inicial opcional."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
@@ -1668,71 +1685,49 @@ export function StudentDetail({
               </StudioButton>
             </div>
           ) : cuestionario?.completado_at ? (
-            <div className="s-mosaico s-mosaico--3">
-              <div className="s-bloque">
-                <span className="s-t-label block">
-                  Objetivo Principal
-                </span>
-                <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-objetivo">
-                  {cuestionario.objetivo_principal || "No especificado"}
-                </p>
-              </div>
-              <div className="s-bloque">
-                <span className="s-t-label block">
-                  Experiencia Previa
-                </span>
-                <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-experiencia">
-                  {cuestionario.experiencia_previa || "No especificado"}
-                </p>
-              </div>
-              <div className="s-bloque">
-                <span className="s-t-label block">
-                  Días por Semana
-                </span>
-                <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-dias">
-                  {cuestionario.dias_disponibles_semana ? `${cuestionario.dias_disponibles_semana} días` : "No especificado"}
-                </p>
-              </div>
-              <div className="s-bloque">
-                <span className="s-t-label block">
-                  Equipamiento
-                </span>
-                <p className="mt-1 text-xs font-semibold text-foreground" data-testid="coach-cuestionario-equipamiento">
-                  {cuestionario.equipamiento_disponible || "No especificado"}
-                </p>
-              </div>
-              <div className="s-bloque">
-                <span className="s-t-label block">
-                  Molestias o Lesiones Previas
-                </span>
-                <p
-                  className={`mt-1 text-xs font-medium ${
-                    cuestionario.molestias_o_lesiones_previas &&
-                    cuestionario.molestias_o_lesiones_previas !== "Ninguna reportada"
-                      ? "text-warning-soft-foreground font-semibold"
-                      : "text-foreground"
-                  }`}
-                  data-testid="coach-cuestionario-molestias"
-                >
-                  {cuestionario.molestias_o_lesiones_previas || "Ninguna reportada"}
-                </p>
-              </div>
-              {cuestionario.respuestas_extra &&
-                typeof cuestionario.respuestas_extra === "object" && (
-                  <div className="s-bloque">
-                    <span className="s-t-label block">
-                      Comentarios Extra
-                    </span>
-                    <p className="mt-1 text-xs font-medium text-foreground" data-testid="coach-cuestionario-comentarios">
-                      {String((cuestionario.respuestas_extra as Record<string, any>).comentarios || "Sin comentarios adicionales")}
-                    </p>
-                  </div>
-                )}
-            </div>
+            (() => {
+              const res = resumenCuestionario(cuestionario);
+              const comentarios =
+                cuestionario.respuestas_extra && typeof cuestionario.respuestas_extra === "object"
+                  ? String((cuestionario.respuestas_extra as Record<string, unknown>).comentarios || "")
+                  : "";
+              const conLesiones =
+                cuestionario.tiene_lesiones === true ||
+                (cuestionario.tiene_lesiones === null &&
+                  Boolean(cuestionario.molestias_o_lesiones_previas) &&
+                  cuestionario.molestias_o_lesiones_previas !== "Ninguna reportada");
+              const filas: Array<[string, string | null, string, boolean?]> = [
+                ["Objetivo", res.objetivo, "objetivo"],
+                ["Experiencia", res.experiencia ?? "Sin dato", "experiencia-entrenando"],
+                ["Disponibilidad", res.disponibilidad, "dias"],
+                ["Lesiones o molestias", res.lesiones, "molestias", conLesiones],
+                ["Lugar", res.lugar, "lugar"],
+              ];
+              // Cuestionario opcional anterior (sin las preguntas de GOZS-1495).
+              if (cuestionario.experiencia_previa) filas.push(["Experiencia previa", cuestionario.experiencia_previa, "experiencia"]);
+              if (comentarios) filas.push(["Comentarios", comentarios, "comentarios"]);
+              return (
+                <div className="s-mosaico s-mosaico--3">
+                  {filas.map(([titulo, valor, clave, alerta]) => (
+                    <div key={clave} className="s-bloque">
+                      <span className="s-t-label block">{titulo}</span>
+                      <p
+                        className={`mt-1 text-xs font-semibold ${alerta ? "text-warning-soft-foreground" : "text-foreground"}`}
+                        data-testid={`coach-cuestionario-${clave}`}
+                      >
+                        {valor || "No especificado"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
           ) : (
             <div className="border border-dashed border-border p-4 text-center" data-testid="coach-cuestionario-empty">
               <p className="text-xs text-muted-foreground">
-                El alumno puede acceder a su rutina normalmente sin necesidad de completar este cuestionario.
+                {cuestionarioRequerido
+                  ? "Todavía no lo envió. La app no lo deja avanzar hasta completarlo."
+                  : "El alumno puede acceder a su rutina normalmente sin necesidad de completar este cuestionario."}
               </p>
             </div>
           )}
@@ -3124,7 +3119,8 @@ export function StudentDetail({
             : primeraContratacion?.tipo_servicio === "ASESORIA_ONLINE"
             ? "Rutinas Online"
             : undefined);
-        const fechaFinReal = cobroItem?.fechaVencimiento ?? primeraContratacion?.fecha_fin ?? null;
+        // GOZS-1423: una cuota pagada vence cuando termina la vigencia persistida de su contratación.
+        const fechaFinReal = (cobroItem ? vencimientoVisible(cobroItem) : null) ?? primeraContratacion?.fecha_fin ?? null;
         const montoReal = cobroItem
           ? montoSuscripcion.formateado
           : primeraContratacion?.precio_pactado != null
@@ -3132,16 +3128,24 @@ export function StudentDetail({
           : undefined;
 
         const entrenadorApoyoNode = (
-          <EntrenadorApoyoPanel
-            alumno={alumnoConApoyo}
-            coaches={availableTransferCoaches}
-            puedeGestionar={puedeGestionarApoyo}
-            esViewerApoyo={esApoyoViewer}
-            onAsignarApoyo={handleAsignarEntrenadorApoyo}
-            onQuitarApoyo={handleQuitarEntrenadorApoyo}
-            onCambiarAccesoFinanciero={handleCambiarAccesoFinancieroApoyo}
-            initialConfirmDialogOpen={initialConfirmFinancieroOpen}
-          />
+          <>
+            {gestionaPermisoMontos && (
+              <PermisoMontosPanel
+                nombre={alumno.nombre_completo || "Este entrenador"}
+                permitido={permisoMontos}
+                onCambiar={handleCambiarPermisoMontos}
+                initialConfirmDialogOpen={initialConfirmFinancieroOpen}
+              />
+            )}
+            <EntrenadorApoyoPanel
+              alumno={alumnoConApoyo}
+              coaches={availableTransferCoaches}
+              puedeGestionar={puedeGestionarApoyo}
+              esViewerApoyo={esApoyoViewer}
+              onAsignarApoyo={handleAsignarEntrenadorApoyo}
+              onQuitarApoyo={handleQuitarEntrenadorApoyo}
+            />
+          </>
         );
 
         return (
@@ -3159,7 +3163,21 @@ export function StudentDetail({
             suscripcionNode={puedeVerFinanzas ? suscripcionNode : undefined}
             historialPagosNode={puedeVerFinanzas ? historialPagosNode : undefined}
             contratacionNode={puedeVerFinanzas ? contratacionNode : undefined}
-            clasesFijasNode={isLiveStudent ? <ClasesFijasPanel alumnoId={alumno.id} /> : undefined}
+            clasesFijasNode={
+              isLiveStudent ? (
+                <>
+                  {/* Se vuelve a pedir el cupo cuando cambian las actividades (p. ej. al editar «Sin días fijos»). */}
+                  <CupoClasesPanel
+                    key={alumnoActividadesStudio
+                      .filter((a) => a.alumno_id === alumno.id)
+                      .map((a) => `${a.actividad}:${a.veces_por_semana}:${a.pase_libre}:${a.sin_dias_fijos}`)
+                      .join("|")}
+                    alumnoId={alumno.id}
+                  />
+                  <ClasesFijasPanel alumnoId={alumno.id} />
+                </>
+              ) : undefined
+            }
             chatResponsableNode={chatPanelNode}
             entrenadorApoyoNode={entrenadorApoyoNode}
             nivelVistaNode={nivelVistaNode}
@@ -3224,12 +3242,13 @@ export function StudentDetail({
         {...bloqueCascada("cabecera", 0)}
       >
         <div className="flex min-w-0 items-center gap-4">
-          {/* En móvil no hay breadcrumb en la topbar: el regreso vive acá */}
+          {/* GOZS-1490: «Volver» visible en todos los anchos; lleva a la pantalla de origen. */}
           <StudioButton
             variant="outline"
             size="sm"
             onClick={onBack}
-            className="gap-1.5 md:hidden"
+            className="gap-1.5"
+            data-testid="ficha-volver-btn"
           >
             <ArrowLeft className="s-ic s-ic-16" aria-hidden="true" />
             <span>Volver</span>
@@ -3264,17 +3283,18 @@ export function StudentDetail({
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-soft-foreground">
               {puedeVerFinanzas ? (
                 headerPaymentBadge
-              ) : (
+              ) : esApoyoViewer ? (
                 <Badge variant="secondary" data-testid="badge-entrenador-apoyo">
                   Entrenador de apoyo
                 </Badge>
-              )}
+              ) : null}
               {chatActivePainAlert && (
                 <Badge variant="warning">Dolor en {(chatActivePainAlert.zona || "articulación").toLowerCase()}</Badge>
               )}
               {isOffline && <Badge variant="warning">Offline</Badge>}
               <span className="truncate">
-                {alumno.email ?? "Sin email"} · alumno desde{" "}
+                {alumno.email ?? "Sin email"}
+                {alumno.telefono && <span data-testid="ficha-telefono"> · {alumno.telefono}</span>} · alumno desde{" "}
                 {new Date(alumno.created_at).toLocaleDateString("es-AR", {
                   month: "short",
                   year: "numeric",
@@ -3406,10 +3426,53 @@ export function StudentDetail({
               >
                 <span>Exportar ficha</span>
               </StudioMenuItem>
+              {/* GOZS-1374: ya de baja, la acción es «Reactivar» del aviso. GOZS-1412: el permiso
+                  financiero controla visibilidad, no operación; cualquier entrenador del alumno da de baja. */}
+              {puedeOperarCuenta && !alumnoDeBaja && (
+                <>
+                  <StudioMenuSeparator />
+                  <StudioMenuItem
+                    onSelect={() => setDarDeBajaAbierto(true)}
+                    data-testid="student-menu-dar-de-baja"
+                    className="cursor-pointer text-danger-soft-foreground focus:bg-danger-soft focus:text-danger-soft-foreground"
+                  >
+                    <span>Dar de baja</span>
+                  </StudioMenuItem>
+                </>
+              )}
             </StudioMenuContent>
           </StudioMenu>
         </div>
       </div>
+
+      {alumnoDeBaja && (
+        <AvisoBaja
+          nombre={alumno.nombre_completo}
+          fechaBaja={alumno.fecha_baja}
+          onReactivar={
+            puedeOperarCuenta ? () => cambiarEstadoCuentaAlumno(alumno.id, "ACTIVO") : undefined
+          }
+        />
+      )}
+
+      <EditarPerfilHoja
+        open={editarPerfilAbierto}
+        onOpenChange={setEditarPerfilAbierto}
+        alumno={alumno}
+        actividades={alumnoActividadesStudio.filter((a) => a.alumno_id === alumno.id)}
+        puedeVerFinanzas={puedeVerFinanzas}
+        contratacionArancel={
+          contratacionesRealesAlumno.length === 1 ? contratacionesRealesAlumno[0]! : null
+        }
+        onGuardar={(cambios) => actualizarPerfilAlumno(alumno.id, cambios)}
+      />
+
+      <DarDeBajaDialog
+        open={darDeBajaAbierto}
+        onOpenChange={setDarDeBajaAbierto}
+        nombre={alumno.nombre_completo}
+        onConfirmar={() => cambiarEstadoCuentaAlumno(alumno.id, "BAJA_ADMINISTRATIVA")}
+      />
 
       {/* Región accesible aria-live para anunciar reordenamiento y cambios de personalización */}
       <div

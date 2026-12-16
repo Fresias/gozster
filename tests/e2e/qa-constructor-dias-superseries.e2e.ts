@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   BASE, STUB, abrirRutinaDeAlumna, agregar, athleteApp, borrar, builder, chequeoBug, conectarBd, e, etiquetaSs,
   evidencia, guardarYComprobar, indice, irAlDia, mover, particion, prepararSesion, publicar, sembrar, tarjeta,
@@ -113,6 +114,7 @@ async function recorrido(page: Page, info: TestInfo) {
   // 1. El coach abre la rutina de la alumna desde la biblioteca.
   await publicar(page, db);
   await page.goto("/studio/rutinas");
+  await esperarSeccionRevelada(page);
   await abrirRutinaDeAlumna(page);
   const m = builder(page);
   const [d1, d2, d3, d4] = rutina as [Dia, Dia, Dia, Dia];

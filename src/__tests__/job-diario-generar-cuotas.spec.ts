@@ -88,6 +88,8 @@ describe("GOZS-713: generación automática de cuotas mensuales", () => {
     db = await crearDbMigrada();
     await aplicarMigracion(db, SQL); // idempotente
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 120_000);
 
   it("la migración es posterior a las de main y PRs abiertos y no toca el schedule", () => {

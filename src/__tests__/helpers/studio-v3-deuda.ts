@@ -57,6 +57,9 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   // L01 · armazón y componentes compartidos (fases 1 y 2)
   "src/components/ui/*": "L01",
   "src/components/coach/studio-shell.tsx": "L01",
+  "src/components/coach/studio-shell-mas.tsx": "L01",
+  // GOZS-1530: ficha «También entrena», se abre desde el menú de cuenta del armazón.
+  "src/components/coach/tambien-entrena-dialog.tsx": "L01",
   "src/app/(coach)/studio/layout.tsx": "L01",
   "src/app/(coach)/studio/cargando.tsx": "L01",
   // GOZS-1299: datos de Studio una vez (layout) y secciones de cliente; sin estilos propios.
@@ -67,8 +70,13 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/error.tsx": "L01",
   // L02 · Inicio y directorio
   "src/app/(coach)/studio/page.tsx": "L02",
+  // GOZS-1502: Gestión de alumnos (botón «Alumnos»), mismo lote que el directorio.
+  "src/app/(coach)/studio/alumnos/page.tsx": "L02",
+  "src/components/coach/gestion-alumnos.tsx": "L02",
   "src/components/coach/coach-studio-view.tsx": "L02",
   "src/components/coach/business-kpi-strip.tsx": "L02",
+  // GOZS-1412: *** de los montos sin permiso financiero (Inicio, Cobros, Ingresos y ficha).
+  "src/components/coach/monto-oculto.tsx": "L02",
   "src/components/coach/para-revisar-hoy.tsx": "L02",
   "src/components/coach/clases-hoy-atajos-chat.tsx": "L02",
   "src/components/coach/adherencia-card.tsx": "L02",
@@ -77,6 +85,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/retention-kpi-cards.tsx": "L02",
   // L03 · ficha (cuerpo)
   "src/components/coach/student-detail.tsx": "L03",
+  "src/components/coach/student-detail-diferida.tsx": "L03",
   // L04 · ficha (islas)
   "src/components/coach/student-detail/*": "L04",
   "src/components/coach/student-detail/islas/*": "L04",
@@ -98,10 +107,13 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/rutinas/page.tsx": "L07",
   "src/components/coach/rutinas-library.tsx": "L07",
   "src/components/coach/ejercicios-library-tab.tsx": "L07",
+  "src/app/(coach)/studio/ejercicios/page.tsx": "L07",
+  "src/components/coach/filtros-principales-ejercicios.tsx": "L07",
   "src/components/coach/assign-routine-preview-modal.tsx": "L07",
   "src/components/coach/quick-swap-modal.tsx": "L07",
   "src/components/coach/routine-builder/exercise-preview-modal.tsx": "L07",
   "src/components/coach/routine-builder/catalogo-ejercicios-lista.tsx": "L07",
+  "src/components/coach/routine-builder/sustituir-ejercicio-modal.tsx": "L07",
   // L08 · Constructor
   "src/components/coach/routine-builder/routine-builder-modal.tsx": "L08",
   "src/components/coach/routine-builder/routine-builder-weekly-board.tsx": "L08",
@@ -118,6 +130,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/components/coach/studio-sankey-modal.tsx": "L09",
   "src/components/coach/documentacion/documentacion-view.tsx": "L09",
   "src/components/coach/auditoria-cambios-panel.tsx": "L09",
+  "src/components/coach/auditoria-historial.tsx": "L09",
   // L10 · alta, chat y plantillas
   "src/components/coach/invite-student-modal.tsx": "L10",
   "src/components/coach/chat-fab.tsx": "L10",

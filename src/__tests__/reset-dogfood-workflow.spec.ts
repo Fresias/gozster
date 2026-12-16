@@ -27,6 +27,6 @@ describe("reset-dogfood-dev.yml (reset seguro dogfood-* en gozster-dev)", () => 
     const yml = readFileSync(WF_PATH, "utf8");
     expect(yml).toContain("node scripts/reset-dogfood-dev.mjs");
     expect(yml).toContain("--execute");
-    expect(yml).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}|sbp_[A-Za-z0-9]{10,}|infyzltyhhzawjwgezed/);
+    expect(yml).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}|sbp_[A-Za-z0-9]{10,}|infyzltyhhzawjwgezed|ccchaswmjffcrgorqlpv/);
   });
 });

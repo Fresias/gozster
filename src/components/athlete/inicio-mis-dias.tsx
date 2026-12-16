@@ -26,6 +26,7 @@ import {
   type DiaRutinaItem,
 } from "@/lib/athlete-dias";
 import { derivarEstadoSesionLocal } from "@/lib/athlete/sesion-vigencia";
+import { suscribirSenalPlan } from "@/lib/athlete/senal-plan";
 import {
   ACTIVIDAD_LABEL,
   SENSACIONES_CLASE,
@@ -67,6 +68,7 @@ import {
 } from "@/components/athlete/icons";
 import { InstalarAppCard } from "@/components/athlete/instalar-app-card";
 import { useAtraparFocoEnHoja } from "@/components/athlete/athlete-sheet";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 
 export interface IndicadorRachaSemanasProps {
   semanas: number;
@@ -309,6 +311,15 @@ export function InicioMisDias() {
     return subscribeClasesRealtime(resolvedAlumnoId);
   }, [resolvedAlumnoId, subscribeClasesRealtime]);
 
+  // GOZS-1443: «tu plan cambió» por Realtime → resincroniza con sync_alumno. El canal vive mientras
+  // Inicio está montado; con una sesión en curso el store deja el cambio para cuando termine.
+  React.useEffect(() => {
+    if (!resolvedAlumnoId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedAlumnoId)) {
+      return;
+    }
+    return suscribirSenalPlan(resolvedAlumnoId, () => void useAthleteStore.getState().atenderSenalPlan());
+  }, [resolvedAlumnoId]);
+
   React.useEffect(() => {
     if (!cargandoPlan || planAlumno !== null) {
       setMostrarCargando(false);
@@ -444,6 +455,7 @@ export function InicioMisDias() {
   }, []);
 
   useAtraparFocoEnHoja(isSheetOpen, daySheetRef, daySheetTitleRef, closeDaySheet);
+  useCerrarConAtras(isSheetOpen, closeDaySheet);
 
   React.useEffect(() => {
     if (!isSheetOpen) return;

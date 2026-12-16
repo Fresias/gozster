@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useCerrarConAtras } from "@/components/athlete/use-cerrar-con-atras";
 import { Info, TriangleAlert, X } from "@/components/athlete/icons";
 import { nivelMolestia, type NivelMolestia } from "@/lib/athlete/molestias";
 
@@ -169,6 +170,8 @@ export function PainReportModal({
       returnTarget.focus();
     }
   }, [onClose]);
+
+  useCerrarConAtras(isOpen, cerrarHoja);
 
   React.useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;

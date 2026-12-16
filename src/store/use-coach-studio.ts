@@ -34,6 +34,7 @@ import {
   type EstadoAlumno,
 } from "@/services/alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
+import { fusionarRutinaGuardada } from "@/lib/rutinas-biblioteca";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
@@ -51,6 +52,7 @@ import {
 import {
   PLANTILLA_ADAPTACION_ID,
 } from "@/services/plantillas-genericas";
+import { esAlumno } from "@/lib/es-alumno";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
 
@@ -65,6 +67,58 @@ export interface MetricasRetencion {
   cantActivas: number;
   cantSinPlanEntrenamiento: number;
   cantClientesPerdidosMes: number;
+}
+
+/** GOZS-1374 · Campos del perfil que el entrenador edita desde la ficha (el email no). */
+export interface CambiosPerfilAlumno {
+  perfil?: Partial<
+    Pick<Perfil, "nombre_completo" | "nombre_preferido" | "telefono" | "sexo" | "peso_corporal_kg">
+  >;
+  /** Lista completa de actividades habilitadas: las que no vienen se quitan. */
+  actividades?: Pick<AlumnoActividad, "actividad" | "veces_por_semana" | "pase_libre" | "sin_dias_fijos">[];
+  /** Arancel (precio pactado) de la contratación vigente; solo con permiso financiero. */
+  arancel?: { contratacionId: string; precio: number };
+}
+
+/** `offline`: sin conexión (Studio no encola) · `permiso`: RLS no dejó tocar la fila · `red`: el resto. */
+export type ResultadoMutacionAlumno =
+  | { ok: true }
+  | { ok: false; error: "offline" | "permiso" | "red"; detalle?: string };
+
+/**
+ * GOZS-1438: opciones de las recargas después de escribir. Sin árbol de rutinas, el dataset sale en
+ * 1 viaje (`obtener_dataset_studio`); con el usuario del store no hace falta preguntarle a Auth.
+ */
+function opcionesRecarga(currentUserId: string | null) {
+  return {
+    incluirCatalogo: false,
+    incluirArbolRutinas: false,
+    ...(currentUserId ? { userId: currentUserId } : {}),
+  } as const;
+}
+
+/** Árbol ya cargado de los planes que siguen vigentes, mientras se pide el nuevo aparte. */
+function arbolDePlanesVigentes(
+  prev: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] },
+  planes: PlanEntrenamiento[],
+): { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] } {
+  const planIds = new Set(planes.map((p) => p.id));
+  const dias = prev.dias.filter((d) => planIds.has(d.plan_id));
+  const diaIds = new Set(dias.map((d) => d.id));
+  return { dias, ejerciciosEnRutina: prev.ejerciciosEnRutina.filter((e) => diaIds.has(e.dia_id)) };
+}
+
+function sinConexion(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function errorDeMutacion(err: unknown): ResultadoMutacionAlumno {
+  const e = err as { code?: string; message?: string } | null;
+  const detalle = e?.message ?? (err instanceof Error ? err.message : undefined);
+  if (e?.code === "42501" || /permiso|permission|row-level security/i.test(detalle ?? "")) {
+    return { ok: false, error: "permiso", detalle };
+  }
+  return { ok: false, error: "red", detalle };
 }
 
 export interface SobrecargaProgresivaResultado {
@@ -147,6 +201,8 @@ interface CoachStudioState {
   asegurarArbolRutinas: () => Promise<void>;
   /** GOZS-1403: recarga liviana tras guardar, asignar o archivar una rutina (solo planes + árbol afectado). */
   recargarRutinasAfectadas: (planIdsAfectados?: string[]) => Promise<PlanEntrenamiento[] | null>;
+  /** GOZS-1438: aplica la fila que devolvió `guardar_rutina` y relee solo el árbol de ese plan. */
+  aplicarRutinaGuardada: (plan: PlanEntrenamiento) => Promise<void>;
 
   // Actions
   setChatAlumnoId: (alumnoId: string | null) => void;
@@ -211,10 +267,21 @@ interface CoachStudioState {
     alumnoId: string,
     profesorApoyoId: string | null,
   ) => Promise<{ ok: boolean; error?: string }>;
-  actualizarAccesoFinancieroApoyo: (
-    alumnoId: string,
+  /** GOZS-1412: el ADMIN habilita o revoca el permiso financiero del perfil de un entrenador. */
+  actualizarPermisoFinanciero: (
+    perfilId: string,
     accesoFinanciero: boolean,
   ) => Promise<{ ok: boolean; error?: string }>;
+
+  // Editar perfil y baja administrativa reversible (GOZS-1374)
+  actualizarPerfilAlumno: (
+    alumnoId: string,
+    cambios: CambiosPerfilAlumno,
+  ) => Promise<ResultadoMutacionAlumno>;
+  cambiarEstadoCuentaAlumno: (
+    alumnoId: string,
+    estado: "ACTIVO" | "BAJA_ADMINISTRATIVA",
+  ) => Promise<ResultadoMutacionAlumno>;
 
   // Sustituciones Trazables de Ejercicios (ADR-002)
   registrarSustitucion: (input: {
@@ -288,10 +355,10 @@ export function calcularMetricasRetencion({
     );
   }
 
-  // cantActivas: rol = 'ALUMNO' o alumno dual y estado_membresia = 'ACTIVA'
+  // cantActivas: es alumno (rol ALUMNO o «También entrena», GOZS-1530) y estado_membresia = 'ACTIVA'
   const activas = alumnosFiltrados.filter(
     (a) =>
-      (a.rol === "ALUMNO" || a.profesor_asignado_id !== null) &&
+      esAlumno(a) &&
       a.estado_membresia === "ACTIVA",
   );
 
@@ -303,13 +370,12 @@ export function calcularMetricasRetencion({
     return !planActivo;
   });
 
-  // cantClientesPerdidosMes: rol = 'ALUMNO' o alumno dual, estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
+  // cantClientesPerdidosMes: es alumno (GOZS-1530), estado IN ('INACTIVA', 'BAJA', 'ARCHIVED')
   // y fecha_baja >= inicio de mes actual (PostgreSQL date_trunc('month', now()))
   const now = new Date();
   const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
   const perdidosMes = alumnosFiltrados.filter((a) => {
-    const esAlumno = a.rol === "ALUMNO" || a.profesor_asignado_id !== null;
-    if (!esAlumno) return false;
+    if (!esAlumno(a)) return false;
     const isBaja =
       a.estado_membresia === "INACTIVA" ||
       a.estado_membresia === "BAJA";
@@ -363,14 +429,19 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     loadLiveSupabaseData: async () => {
       set({ isLoading: true });
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
+      // GOZS-1438: 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
+      const teniaArbol = !get().arbolRutinasPendiente;
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
       if (dataset) {
         const ejerciciosPrevios = get().ejercicios;
+        const arbol = dataset.arbolRutinasPendiente
+          ? arbolDePlanesVigentes(get(), dataset.planes)
+          : { dias: dataset.dias, ejerciciosEnRutina: dataset.ejerciciosEnRutina };
         set({
           alumnos: dataset.alumnos,
           planes: dataset.planes,
-          dias: dataset.dias,
-          ejerciciosEnRutina: dataset.ejerciciosEnRutina,
+          dias: arbol.dias,
+          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
           ejercicios:
             dataset.catalogoPendiente || (dataset.ejercicios.length === 0 && ejerciciosPrevios.length > 0)
               ? ejerciciosPrevios
@@ -389,6 +460,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           planesError: dataset.planesError ?? null,
         });
         useCobrosStore.getState().hydrateFromLiveDataset(dataset);
+        // Si el árbol estaba a la vista, se vuelve a pedir (mientras tanto queda el de los planes vigentes).
+        if (teniaArbol) void get().asegurarArbolRutinas().catch(() => {});
       } else {
         set({ isLoading: false });
       }
@@ -473,6 +546,16 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         };
       });
       return res.planes;
+    },
+
+    aplicarRutinaGuardada: async (plan) => {
+      const arbol = await fetchArbolRutinas([plan.id]);
+      // Sin el árbol nuevo no se puede aplicar la fila sola: recarga liviana de siempre.
+      if (!arbol) {
+        await get().recargarRutinasAfectadas([plan.id]);
+        return;
+      }
+      set((prev) => fusionarRutinaGuardada(prev, plan, arbol));
     },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
@@ -822,6 +905,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
                 actividad: act,
                 veces_por_semana: vecesPorSemana ?? plan?.limite_semanal ?? null,
                 pase_libre: Boolean(paseLibre ?? !plan?.limite_semanal),
+                sin_dias_fijos: false,
                 created_at: nowIso,
                 updated_at: nowIso,
               },
@@ -904,7 +988,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }));
 
       // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase (sin el catálogo, que no se usa).
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
+      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
       if (dataset) useCobrosStore.getState().hydrateFromLiveDataset(dataset);
       // Si la vista no se pudo leer se conserva el estado previo (GOZS-694).
       if (dataset?.estadosAlumno) set({ estadosAlumno: dataset.estadosAlumno });
@@ -1084,18 +1168,15 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return { ok: true };
     },
 
-    actualizarAccesoFinancieroApoyo: async (alumnoId: string, accesoFinanciero: boolean) => {
+    actualizarPermisoFinanciero: async (alumnoId: string, accesoFinanciero: boolean) => {
       const prevAlumnos = get().alumnos;
       const target = prevAlumnos.find((a) => a.id === alumnoId);
-      if (target && accesoFinanciero && !target.profesor_apoyo_id) {
-        return { ok: false, error: "Asigná primero un entrenador de apoyo." };
-      }
 
       if (target) {
         set({
           alumnos: prevAlumnos.map((a) =>
             a.id === alumnoId
-              ? { ...a, apoyo_acceso_financiero: accesoFinanciero }
+              ? { ...a, acceso_financiero: accesoFinanciero }
               : a,
           ),
         });
@@ -1105,17 +1186,17 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         try {
           const { error } = await supabase
             .from("perfiles")
-            .update({ apoyo_acceso_financiero: accesoFinanciero })
+            .update({ acceso_financiero: accesoFinanciero })
             .eq("id", alumnoId);
 
           if (error) {
             if (target) set({ alumnos: prevAlumnos });
-            const msg = error.message || "No se pudo actualizar el acceso financiero ($).";
+            const msg = error.message || "No se pudo actualizar el permiso para ver montos ($).";
             set({
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
-                title: "Error al actualizar acceso financiero ($)",
+                title: "Error al actualizar permiso para ver montos ($)",
                 message: msg,
               },
             });
@@ -1124,12 +1205,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         } catch (err: unknown) {
           if (target) set({ alumnos: prevAlumnos });
           const msg =
-            err instanceof Error ? err.message : "No se pudo actualizar el acceso financiero ($).";
+            err instanceof Error ? err.message : "No se pudo actualizar el permiso para ver montos ($).";
           set({
             toast: {
               id: `toast-${Date.now()}`,
               type: "warning",
-              title: "Error al actualizar acceso financiero ($)",
+              title: "Error al actualizar permiso para ver montos ($)",
               message: msg,
             },
           });
@@ -1142,11 +1223,155 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           id: `toast-${Date.now()}`,
           type: "success",
           title: accesoFinanciero
-            ? "Acceso financiero ($) habilitado"
-            : "Acceso financiero ($) revocado",
+            ? "Permiso para ver montos ($) habilitado"
+            : "Permiso para ver montos ($) revocado",
           message: accesoFinanciero
-            ? "El entrenador de apoyo ahora puede ver y gestionar dinero, membresías, cobros y pagos de este alumno."
-            : "El entrenador de apoyo vuelve a operar únicamente en entrenamiento.",
+            ? "Ahora ve cobros, cuotas, pagos y totales del negocio."
+            : "Los montos vuelven a mostrarse como ***.",
+        },
+      });
+      return { ok: true };
+    },
+
+    actualizarPerfilAlumno: async (alumnoId, cambios) => {
+      if (sinConexion()) return { ok: false, error: "offline" };
+      const estado = get();
+      const remoto = esUuid(alumnoId) && typeof supabase?.from === "function";
+
+      if (remoto) {
+        try {
+          if (cambios.perfil && Object.keys(cambios.perfil).length > 0) {
+            // `.select` devuelve las filas tocadas: 0 filas = la RLS no dejó (otro entrenador).
+            const { data, error } = await supabase
+              .from("perfiles")
+              .update(cambios.perfil)
+              .eq("id", alumnoId)
+              .select("id");
+            if (error) return errorDeMutacion(error);
+            if (!data || data.length === 0) return { ok: false, error: "permiso" };
+          }
+          if (cambios.actividades) {
+            const elegidas = cambios.actividades.map((a) => a.actividad);
+            if (elegidas.length > 0) {
+              const { error } = await supabase.from("alumno_actividades").upsert(
+                cambios.actividades.map((a) => ({ alumno_id: alumnoId, ...a })),
+                { onConflict: "alumno_id,actividad" },
+              );
+              if (error) return errorDeMutacion(error);
+            }
+            let borrar = supabase.from("alumno_actividades").delete().eq("alumno_id", alumnoId);
+            if (elegidas.length > 0) borrar = borrar.not("actividad", "in", `(${elegidas.join(",")})`);
+            const { error } = await borrar;
+            if (error) return errorDeMutacion(error);
+          }
+          if (cambios.arancel) {
+            const { data, error } = await supabase
+              .from("contrataciones")
+              .update({ precio_pactado: cambios.arancel.precio })
+              .eq("id", cambios.arancel.contratacionId)
+              .select("id");
+            if (error) return errorDeMutacion(error);
+            if (!data || data.length === 0) return { ok: false, error: "permiso" };
+          }
+        } catch (err: unknown) {
+          return errorDeMutacion(err);
+        }
+      }
+
+      const ahora = new Date().toISOString();
+      set({
+        alumnos: estado.alumnos.map((a) =>
+          a.id === alumnoId ? { ...a, ...cambios.perfil } : a,
+        ),
+        alumnoActividades: cambios.actividades
+          ? [
+              ...get().alumnoActividades.filter((a) => a.alumno_id !== alumnoId),
+              ...cambios.actividades.map((a) => {
+                const previa = get().alumnoActividades.find(
+                  (x) => x.alumno_id === alumnoId && x.actividad === a.actividad,
+                );
+                return {
+                  id: previa?.id ?? `act-${alumnoId}-${a.actividad}`,
+                  created_at: previa?.created_at ?? ahora,
+                  updated_at: ahora,
+                  alumno_id: alumnoId,
+                  ...a,
+                };
+              }),
+            ]
+          : get().alumnoActividades,
+        contrataciones: cambios.arancel
+          ? get().contrataciones.map((c) =>
+              c.id === cambios.arancel!.contratacionId
+                ? { ...c, precio_pactado: cambios.arancel!.precio }
+                : c,
+            )
+          : get().contrataciones,
+        toast: {
+          id: `toast-${Date.now()}`,
+          type: "success",
+          title: "Perfil actualizado",
+          message: "Los cambios ya se ven en la ficha.",
+        },
+      });
+      return { ok: true };
+    },
+
+    cambiarEstadoCuentaAlumno: async (alumnoId, estadoCuenta) => {
+      if (sinConexion()) return { ok: false, error: "offline" };
+      const prevAlumnos = get().alumnos;
+      const target = prevAlumnos.find((a) => a.id === alumnoId);
+      const darDeBaja = estadoCuenta === "BAJA_ADMINISTRATIVA";
+      // Solo se manda la cuenta: fecha_baja y membresía las decide el trigger de la base
+      // (20261213110000) y se toman de la fila que devuelve el `.select`.
+      const patch = { estado_cuenta: estadoCuenta };
+
+      // Optimista con la misma regla del trigger (el alumno cambia de pestaña al instante);
+      // se reemplaza por la fila real o se revierte si falla.
+      if (target) {
+        const m = target.estado_membresia;
+        const optimista: Pick<Perfil, "estado_cuenta" | "estado_membresia" | "fecha_baja"> = darDeBaja
+          ? {
+              estado_cuenta: estadoCuenta,
+              estado_membresia: m === "BAJA" || m === "INACTIVA" ? m : "BAJA",
+              fecha_baja: new Date().toISOString(),
+            }
+          : { estado_cuenta: estadoCuenta, estado_membresia: m === "BAJA" ? "ACTIVA" : m, fecha_baja: null };
+        set({
+          alumnos: prevAlumnos.map((a) => (a.id === alumnoId ? { ...a, ...optimista } : a)),
+        });
+      }
+
+      if (esUuid(alumnoId) && typeof supabase?.from === "function") {
+        try {
+          const { data, error } = await supabase
+            .from("perfiles")
+            .update(patch)
+            .eq("id", alumnoId)
+            .select("estado_cuenta, estado_membresia, fecha_baja");
+          const fila = data?.[0];
+          if (error || !fila) {
+            if (target) set({ alumnos: prevAlumnos });
+            return error ? errorDeMutacion(error) : { ok: false, error: "permiso" };
+          }
+          set({
+            alumnos: get().alumnos.map((a) => (a.id === alumnoId ? { ...a, ...fila } : a)),
+          });
+        } catch (err: unknown) {
+          if (target) set({ alumnos: prevAlumnos });
+          return errorDeMutacion(err);
+        }
+      }
+
+      const nombre = target?.nombre_completo ?? "El alumno";
+      set({
+        toast: {
+          id: `toast-${Date.now()}`,
+          type: "success",
+          title: darDeBaja ? "Alumno dado de baja" : "Alumno reactivado",
+          message: darDeBaja
+            ? `${nombre} pasó a «De baja». Su historial se conserva.`
+            : `${nombre} volvió a tu lista de alumnos activos.`,
         },
       });
       return { ok: true };
@@ -1246,8 +1471,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       plantillaId: string = PLANTILLA_ADAPTACION_ID,
     ) => {
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
-      // Se releen los planes y su árbol; el catálogo no cambia al asignar y no se vuelve a bajar.
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false });
+      // GOZS-1438: planes en 1 viaje y, en paralelo, solo el árbol del clon; el catálogo no cambia.
+      const [dataset, arbolClon] = await Promise.all([
+        fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId)),
+        fetchArbolRutinas([nuevoPlanId]),
+      ]);
       const nuevoPlan = dataset?.planes.find((p) => p.id === nuevoPlanId) ?? null;
       const plantilla = dataset?.planes.find((p) => p.id === plantillaId);
       if (nuevoPlan && (!nuevoPlan.tags || nuevoPlan.tags.length === 0) && plantilla?.tags && plantilla.tags.length > 0) {
@@ -1269,10 +1497,16 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         return null;
       }
 
+      const vigentes = arbolDePlanesVigentes(
+        get(),
+        dataset.planes.filter((p) => p.id !== nuevoPlanId),
+      );
       set({
         planes: dataset.planes,
-        dias: dataset.dias,
-        ejerciciosEnRutina: dataset.ejerciciosEnRutina,
+        dias: [...vigentes.dias, ...(arbolClon?.dias ?? [])].sort((a, b) => a.orden - b.orden),
+        ejerciciosEnRutina: [...vigentes.ejerciciosEnRutina, ...(arbolClon?.ejerciciosEnRutina ?? [])].sort(
+          (a, b) => a.orden - b.orden,
+        ),
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",

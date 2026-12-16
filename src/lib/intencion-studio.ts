@@ -1,6 +1,3 @@
-import { claveDia, rangoInicialAgenda } from "@/lib/clases";
-import { cargarFeriados } from "@/lib/feriados";
-import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
 /**
@@ -10,6 +7,9 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
  * Solo para las secciones cuya página no trae datos del servidor (Inicio, Agenda y Rutinas): su
  * ruta se puede precargar completa sin riesgo de mostrar datos viejos, porque los datos llegan
  * aparte. Cobros, Ranking, Dashboard y Métricas quedan afuera mientras sus datos vengan con la página.
+ *
+ * GOZS-1449: además de la ruta, se adelanta el módulo diferido de la sección (la ficha del alumno en
+ * Inicio; el store de clases en Agenda, que ya no viaja en el armazón de las demás secciones).
  */
 const SIN_DATOS_DE_SERVIDOR: ReadonlySet<string> = new Set(["/studio", "/studio/agenda", "/studio/rutinas"]);
 
@@ -86,20 +86,45 @@ export function pedirEnLaIntencion(
     void useCoachStudioStore.getState().asegurarArbolRutinas().catch(() => {});
   }
 
+  // Inicio: el chunk de la ficha del alumno. Sin red no pasa nada: la ficha lo vuelve a pedir al abrirse.
+  if (ruta === "/studio") import("@/components/coach/student-detail").catch(() => {});
+
   if (ruta === "/studio/agenda") {
-    // La misma lectura que hace Agenda al abrirse: la sección la encuentra en curso o ya hecha.
-    const { vista, testAhora, cargarAgenda } = useClasesStore.getState();
-    const rango = rangoInicialAgenda(vista, testAhora ? new Date(testAhora) : new Date(ahora));
-    if (!rango) return;
-    void cargarAgenda(rango).catch(() => {});
-    // Feriados de los años visibles: Agenda los pide al abrirse y `cargarFeriados` comparte la lectura.
-    const anios = new Set([rango.desde, new Date(new Date(rango.hasta).getTime() - 1)].map((d) => Number(claveDia(d).slice(0, 4))));
-    for (const anio of anios) void cargarFeriados(anio).catch(() => {});
+    import("@/lib/intencion-agenda").then((m) => m.adelantarAgenda(ahora)).catch(() => {});
   }
+}
+
+/**
+ * GOZS-1421: con el router de Next 16, `prefetch(ruta, { kind: "full" })` de una ruta cuyo árbol
+ * todavía no conoce hace dos viajes en fila: primero el árbol (`_tree`) y después la página. Un clic
+ * que llega en el medio pide la página otra vez (un RSC extra) y la URL espera igual a que termine la
+ * precarga: Inicio → Rutinas quedaba más lento que sin intención. Con el árbol ya en la caché, la
+ * intención es un solo viaje y el clic la reusa. Se pide una vez por sesión, con el navegador ocioso,
+ * con la precarga por defecto (árbol + cáscara; el servidor no lee el dataset).
+ */
+const PRECALENTAR: readonly string[] = ["/studio/rutinas"];
+let precalentadas = false;
+
+export function precalentarArbolIntencion(
+  rutaActual: string | null | undefined,
+  router: { prefetch: (href: string) => void },
+): () => void {
+  if (precalentadas || typeof window === "undefined") return () => {};
+  const correr = () => {
+    precalentadas = true;
+    for (const ruta of PRECALENTAR) if (ruta !== rutaActual) router.prefetch(ruta);
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(correr, { timeout: 2_000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(correr, 1_000);
+  return () => window.clearTimeout(id);
 }
 
 /** Para pruebas: olvida el último destino pedido y cancela cualquier hover pendiente. */
 export function olvidarIntencionStudio(): void {
   cancelarIntencionPendiente();
   ultima = null;
+  precalentadas = false;
 }

@@ -230,3 +230,68 @@ describe("GOZS-1127: detección y reparación del build .next para E2E_SERVER=st
     expect(envExplicit.E2E_APP_URL).toBe("http://localhost:3199");
   });
 });
+
+describe("GOZS-1547: devIndicators en E2E y CSP ws/wss según esquema de Supabase", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  async function loadNextConfig(env: Record<string, string>) {
+    vi.resetModules();
+    for (const [k, v] of Object.entries(env)) {
+      vi.stubEnv(k, v);
+    }
+    return (await import("../../next.config")).default;
+  }
+
+  async function extractConnectSrc(env: Record<string, string>): Promise<string> {
+    const cfg = await loadNextConfig(env);
+    const rules = (await cfg.headers?.()) ?? [];
+    const csp = rules[0]?.headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
+    const connectDirective = csp
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("connect-src "));
+    return connectDirective ?? "";
+  }
+
+  it("createPlaywrightConfig inyecta E2E_DISABLE_DEV_INDICATORS=1 en el webServer de Next", () => {
+    const devCfg = createPlaywrightConfig({});
+    const devServers = Array.isArray(devCfg.webServer) ? devCfg.webServer : [];
+    expect(devServers[1]?.env?.E2E_DISABLE_DEV_INDICATORS).toBe("1");
+
+    const startCfg = createPlaywrightConfig({ E2E_SERVER: "start" });
+    const startServers = Array.isArray(startCfg.webServer) ? startCfg.webServer : [];
+    expect(startServers[1]?.env?.E2E_DISABLE_DEV_INDICATORS).toBe("1");
+  });
+
+  it("next.config desactiva devIndicators solo cuando E2E_DISABLE_DEV_INDICATORS=1", async () => {
+    const disabled = await loadNextConfig({ E2E_DISABLE_DEV_INDICATORS: "1" });
+    expect(disabled.devIndicators).toBe(false);
+
+    const normal = await loadNextConfig({ E2E_DISABLE_DEV_INDICATORS: "" });
+    expect(normal.devIndicators).toBeUndefined();
+  });
+
+  it("next.config emite ws:// para NEXT_PUBLIC_SUPABASE_URL http:// en producción (stub E2E_SERVER=start)", async () => {
+    const connectSrc = await extractConnectSrc({
+      NODE_ENV: "production",
+      NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321",
+    });
+
+    expect(connectSrc).toContain("http://localhost:54321");
+    expect(connectSrc).toContain("ws://localhost:54321");
+    expect(connectSrc).not.toContain("wss://localhost:54321");
+  });
+
+  it("next.config conserva estrictamente wss:// (sin ws://) cuando NEXT_PUBLIC_SUPABASE_URL usa https:// en producción", async () => {
+    const connectSrc = await extractConnectSrc({
+      NODE_ENV: "production",
+      NEXT_PUBLIC_SUPABASE_URL: "https://ccchaswmjffcrgorqlpv.supabase.co",
+    });
+
+    expect(connectSrc).toContain("https://ccchaswmjffcrgorqlpv.supabase.co");
+    expect(connectSrc).toContain("wss://ccchaswmjffcrgorqlpv.supabase.co");
+    expect(connectSrc).not.toMatch(/\bws:\/\//);
+  });
+});

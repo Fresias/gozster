@@ -28,7 +28,6 @@ import { StudioButton, StudioInput, StudioSelect, StudioTabs } from "@/component
 import { useVolverFoco } from "@/components/coach/use-volver-foco";
 import {
   clasificarRutinas,
-  determinarPestanaPorDefecto,
   entrenadoresCompartidosDePlan,
   entrenadoresElegiblesParaCompartir,
   esPlantillaCompartidaSoloLectura,
@@ -42,10 +41,12 @@ import {
   TAGS_FILTRO_BIBLIOTECA,
   tagToSlug,
   tipoDePlan,
+  fusionarRutinaGuardada,
 } from "@/lib/rutinas-biblioteca";
 import { guardarCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { resolverUsuarioSesionLocal } from "@/lib/session-scope";
 import {
+  fetchArbolRutinas,
   fetchCatalogoEjercicios,
   fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
@@ -65,8 +66,12 @@ import {
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 
+// GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
+// chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
+// esqueleto (y pierde el foco) al abrirlo en la primera carga.
 const RoutineBuilderModal = dynamic(() =>
   import("@/components/coach/routine-builder/routine-builder-modal").then((m) => m.RoutineBuilderModal),
+  { loading: () => null },
 );
 const EjerciciosLibraryTab = dynamic(() =>
   import("@/components/coach/ejercicios-library-tab").then((m) => m.EjerciciosLibraryTab),
@@ -135,9 +140,8 @@ export function RutinasLibrary({
   const nombreAlumno = (id: string | null) =>
     dataset.alumnos.find((a) => a.id === id)?.nombre_completo ?? "Alumno";
 
-  const [subTab, setSubTab] = React.useState<string>(() =>
-    defaultSubTab ?? determinarPestanaPorDefecto(initialDataset.planes),
-  );
+  // GOZS-1492: Plantillas es la primera pestaña y la que abre siempre (reemplaza el criterio de GOZS-386).
+  const [subTab, setSubTab] = React.useState<string>(defaultSubTab ?? "plantillas");
 
   const misPlantillasFiltradas = React.useMemo(
     () => filtrarRutinas(misPlantillas, selectedTag, busqueda),
@@ -215,16 +219,46 @@ export function RutinasLibrary({
     return actualizado;
   };
 
+  /**
+   * GOZS-1438: la fila que devolvió `guardar_rutina` entra directo a la Biblioteca y solo se relee
+   * el árbol de ese plan (sin releer planes ni el dataset).
+   */
+  const aplicarRutinaGuardada = async (plan: PlanEntrenamiento) => {
+    const arbol = await fetchArbolRutinas([plan.id]);
+    if (!arbol) {
+      await recargarRutinas([plan.id]);
+      return;
+    }
+    setDataset((prev) => ({ ...prev, ...fusionarRutinaGuardada(prev, plan, arbol) }));
+  };
+
   const recargar = async (conCatalogo = false) => {
     // Guardar, asignar o archivar una rutina no cambia el catálogo de ejercicios: no se vuelve a
     // bajar (son más de 800 filas) y se conserva el que está a la vista. Se relee solo si falta o
     // si lo pide la Biblioteca de Ejercicios (`conCatalogo`), que es quien lo edita.
     const pedirCatalogo = conCatalogo || dataset.ejercicios.length === 0;
-    const [fresco, catalogo, versionCatalogo] = await Promise.all([
-      fetchLiveDatasetFromSupabase(undefined, { incluirCatalogo: false }),
+    // GOZS-1438: dataset en 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
+    const [sinArbol, catalogo, versionCatalogo] = await Promise.all([
+      fetchLiveDatasetFromSupabase(undefined, {
+        incluirCatalogo: false,
+        incluirArbolRutinas: false,
+        ...(dataset.currentUserId ? { userId: dataset.currentUserId } : {}),
+      }),
       pedirCatalogo ? fetchCatalogoEjercicios() : null,
       pedirCatalogo ? fetchVersionCatalogoEjercicios() : null,
     ]);
+    const arbol = sinArbol.arbolRutinasPendiente ? await fetchArbolRutinas(sinArbol.planes.map((p) => p.id)) : null;
+    // Si el árbol no llegó, queda el ya cargado de los planes que siguen vigentes.
+    const vigentes = new Set(sinArbol.planes.map((p) => p.id));
+    const diasPrevios = dataset.dias.filter((d) => vigentes.has(d.plan_id));
+    const diaIdsPrevios = new Set(diasPrevios.map((d) => d.id));
+    const fresco: LiveSupabaseDataset = arbol
+      ? { ...sinArbol, ...arbol, arbolRutinasPendiente: false }
+      : {
+          ...sinArbol,
+          dias: diasPrevios,
+          ejerciciosEnRutina: dataset.ejerciciosEnRutina.filter((e) => diaIdsPrevios.has(e.dia_id)),
+        };
     if (catalogo && !catalogo.error && versionCatalogo && catalogo.ejercicios.length > 0) {
       const userId =
         fresco.currentUserId ??
@@ -468,7 +502,7 @@ export function RutinasLibrary({
       <li
         key={plan.id}
         data-testid="rutina-item"
-        className="s-card s-cambia flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+        className="s-card s-card--reactiva s-cambia flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -1031,8 +1065,8 @@ export function RutinasLibrary({
                     aria-label="Vistas de rutinas"
                     data-testid="rutinas-sub-tabs"
                     options={[
-                      { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
                       { value: "plantillas", label: "Mis Plantillas", badge: misPlantillasFiltradas.length, testId: "tab-plantillas-maestras" },
+                      { value: "alumnos", label: "De alumnos", badge: vigentesFiltradas.length, testId: "tab-de-alumnos" },
                       { value: "compartidas", label: "Compartidas conmigo", badge: compartidasFiltradas.length, testId: "tab-compartidas-conmigo" },
                       { value: "borradores", label: "Borradores", badge: borradoresFiltrados.length, testId: "tab-borradores" },
                       { value: "archivadas", label: "Archivadas", badge: archivadasFiltradas.length, testId: "tab-archivadas" },
@@ -1040,18 +1074,18 @@ export function RutinasLibrary({
                   >
                   <TabsList variant="segmented" data-testid="rutinas-sub-tabs">
                     <TabsTrigger
-                      value="alumnos"
-                      data-testid="tab-de-alumnos"
-                      aria-label="De alumnos"
-                              >
-                      De alumnos <span className="s-contador">{vigentesFiltradas.length}</span>
-                    </TabsTrigger>
-                    <TabsTrigger
                       value="plantillas"
                       data-testid="tab-plantillas-maestras"
                       aria-label="Mis plantillas"
                               >
                       Mis Plantillas <span className="s-contador">{misPlantillasFiltradas.length}</span>
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="alumnos"
+                      data-testid="tab-de-alumnos"
+                      aria-label="De alumnos"
+                              >
+                      De alumnos <span className="s-contador">{vigentesFiltradas.length}</span>
                     </TabsTrigger>
                     <TabsTrigger
                       value="compartidas"
@@ -1251,7 +1285,7 @@ export function RutinasLibrary({
               diasIniciales={dataset.dias}
               ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
               onRoutineSaved={(newPlan) => {
-                void recargarRutinas(newPlan?.id ? [newPlan.id] : []);
+                void (newPlan?.id ? aplicarRutinaGuardada(newPlan) : recargarRutinas([]));
                 // GOZS-1408: una plantilla guardada desde el constructor se ve al volver a la biblioteca.
                 if (newPlan && tipoDePlan(newPlan) === "PLANTILLA") setSubTab("plantillas");
               }}

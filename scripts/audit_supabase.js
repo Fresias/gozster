@@ -11,7 +11,7 @@ const supabase = createClient(url, key);
 
 async function verify() {
   console.log('====================================================');
-  console.log('AUDITORIA EN VIVO: SUPABASE (PROYECTO cutvhrxgrwwfntetdsdo)');
+  console.log('AUDITORIA EN VIVO: SUPABASE (PROYECTO twxlqjjyyuftcpmipitp)');
   console.log('====================================================\n');
 
   const { data: perfiles, error: e1 } = await supabase.from('perfiles').select('*');

@@ -99,12 +99,26 @@ export function AthleteChat({
     setAthleteChatOpen,
     chatSyncError,
     syncWithSupabase,
+    cargarMensajesConversacion,
   } = useChatStore();
 
   const conversation = effectiveAthleteId
     ? getConversation(effectiveAthleteId, effectiveAthleteName)
     : null;
   const messages = conversation?.mensajes ?? [];
+  // GOZS-1439: al abrir se baja la página más reciente; los anteriores se piden a demanda. El scroll
+  // al final sigue al último mensaje, no a la cantidad (al pedir anteriores no salta).
+  const ultimoMensajeId = messages.at(-1)?.id ?? null;
+  const [cargandoAnteriores, setCargandoAnteriores] = React.useState(false);
+  const verAnteriores = async () => {
+    if (!effectiveAthleteId || cargandoAnteriores) return;
+    setCargandoAnteriores(true);
+    try {
+      await cargarMensajesConversacion(effectiveAthleteId, { anteriores: true });
+    } finally {
+      setCargandoAnteriores(false);
+    }
+  };
 
   const [pushStatus, setPushStatus] = React.useState<{
     isSubscribed: boolean;
@@ -178,7 +192,7 @@ export function AthleteChat({
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       markAsRead(effectiveAthleteId, "ALUMNO");
     }
-  }, [isOpen, messages.length, effectiveAthleteId, markAsRead]);
+  }, [isOpen, ultimoMensajeId, effectiveAthleteId, markAsRead]);
 
   const handleSend = (textToSend?: string) => {
     const text = (textToSend ?? message).trim();
@@ -297,7 +311,20 @@ export function AthleteChat({
               Comunícate directamente con el equipo GOZS.
             </p>
           ) : (
-            messages.map((msg) =>
+            <>
+            {conversation?.hayMasMensajes && (
+              <button
+                type="button"
+                className="a-mini a-ghost"
+                style={{ alignSelf: "center", minHeight: 44 }}
+                onClick={() => void verAnteriores()}
+                disabled={cargandoAnteriores || !isOnline}
+                data-testid="athlete-chat-ver-anteriores"
+              >
+                {cargandoAnteriores ? "Cargando…" : "Ver anteriores"}
+              </button>
+            )}
+            {messages.map((msg) =>
               msg.es_staff ? (
                 <div
                   key={msg.id}
@@ -325,7 +352,8 @@ export function AthleteChat({
                   </small>
                 </div>
               ),
-            )
+            )}
+            </>
           )}
           <div ref={messagesEndRef} />
         </div>

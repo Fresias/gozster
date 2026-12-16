@@ -290,7 +290,9 @@ export function AthletePreviewModal({
                             </div>
                             <div className="text-right">
                               <span className="inline-block px-2 py-0.5 rounded-lg bg-secondary text-[11px] font-semibold text-foreground">
-                                {ej.descanso_segundos || 90}s descanso
+                                {ej.descanso_max_segundos && ej.descanso_max_segundos > ej.descanso_segundos
+                                  ? `${ej.descanso_segundos}/${ej.descanso_max_segundos}`
+                                  : ej.descanso_segundos || 90}s descanso
                               </span>
                             </div>
                           </div>

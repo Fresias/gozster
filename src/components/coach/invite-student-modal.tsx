@@ -46,14 +46,17 @@ import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
-import type { PlanMembresiaConVigencia } from "@/lib/planes";
+import { getHoyFechaString, type PlanMembresiaConVigencia } from "@/lib/planes";
+import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
 export interface ActividadConfiguracion {
   actividad: ActividadTipo;
-  veces_por_semana: number | null; // 1..7 o null si pase_libre
+  veces_por_semana: number | null; // 1..7 o null si pase_libre (o rutinas online: sin cantidad de días)
   pase_libre: boolean;
+  /** GOZS-1494: Funcional/Boxeo sin clases fijas; la frecuencia es un cupo mensual (Nx = N × 4 clases). */
+  sin_dias_fijos?: boolean;
 }
 
 export interface HorarioClaseDisponible {
@@ -89,6 +92,8 @@ export interface InviteStudentModalProps {
   onInvited: (alumnoId?: string) => void | Promise<void>;
   /** Horarios disponibles para seleccionar clases fijas (opcional) */
   horariosDisponibles?: HorarioClaseDisponible[];
+  /** GOZS-1412: solo el ADMIN puede elegir el rol «Entrenador auxiliar» (la Edge Function lo revalida). */
+  puedeAltaAuxiliar?: boolean;
 }
 
 /** Respuesta 201 de la Edge Function `alta-alumno-directa` enriquecida con actividades y clases fijas. */
@@ -158,8 +163,13 @@ export function esMontoSuscripcionValido(valor: string): boolean {
   return valor.trim() !== "" && !Number.isNaN(Number(valor)) && Number(valor) >= 0;
 }
 
+/** GOZS-1493: la fecha de pago del alta es obligatoria y puede ser pasada, nunca futura. */
+export function esFechaPagoAltaValida(valor: string, hoy: string = getHoyFechaString()): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(valor)) && valor <= hoy;
+}
+
 export interface CampoFaltanteAlta {
-  id: "alta-email" | "alta-monto-suscripcion";
+  id: "alta-email" | "alta-monto-suscripcion" | "alta-fecha-pago";
   label: string;
 }
 
@@ -172,6 +182,7 @@ export const CHIPS_ARANCEL_RAPIDO = [
 export function obtenerCamposFaltantesAlta(
   esValido: boolean,
   montoValido: boolean,
+  fechaPagoValida = true,
 ): CampoFaltanteAlta[] {
   const faltantes: CampoFaltanteAlta[] = [];
   if (!esValido) {
@@ -179,6 +190,9 @@ export function obtenerCamposFaltantesAlta(
   }
   if (!montoValido) {
     faltantes.push({ id: "alta-monto-suscripcion", label: "Arancel mensual ($)" });
+  }
+  if (!fechaPagoValida) {
+    faltantes.push({ id: "alta-fecha-pago", label: "Fecha de pago" });
   }
   return faltantes;
 }
@@ -224,7 +238,7 @@ export function mensajeWhatsApp(
           : act.actividad === "BOXEO"
           ? "Boxeo"
           : "Rutinas online";
-      const detalle = act.pase_libre ? "Pase libre" : `${act.veces_por_semana}x por semana`;
+      const detalle = detalleFrecuenciaActividad(act);
       lineas.push(`• ${nombreAct}: ${detalle}`);
     });
   }
@@ -251,12 +265,16 @@ export interface DatosPostAlta {
   alumnoTelefono: string | null;
   sexo?: "F" | "M";
   pesoNum?: number;
+  /** GOZS-1495: el coach pide el cuestionario inicial (obligatorio en la Athlete App). */
+  cuestionarioRequerido?: boolean;
   actividades: ActividadConfiguracion[];
   clasesFijas: HorarioClaseDisponible[];
   monto: number;
   pagado: boolean;
   medioPago: "TRANSFERENCIA" | "EFECTIVO";
   nota: string | null;
+  /** GOZS-1493: fecha del pago (`YYYY-MM-DD`); el ciclo y su vencimiento arrancan ese día. */
+  fechaPago?: string | null;
   planId: string | null;
   planNombre: string | null;
 }
@@ -293,17 +311,24 @@ export async function persistirDatosPostAlta(
     }).catch(() => {});
   };
 
-  // 1. Sexo y peso corporal en perfiles
-  const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number } = {};
+  // 1. Sexo, peso corporal y pedido de cuestionario en perfiles
+  const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number; cuestionario_requerido?: boolean } = {};
   const { sexo, pesoNum } = d;
   if (sexo === "F" || sexo === "M") perfilUpdate.sexo = sexo;
   if (pesoNum && !isNaN(pesoNum) && pesoNum > 0) perfilUpdate.peso_corporal_kg = pesoNum;
+  if (d.cuestionarioRequerido) perfilUpdate.cuestionario_requerido = true;
   if (Object.keys(perfilUpdate).length > 0) {
     try {
       const { error } = await supabase.from("perfiles" as any).update(perfilUpdate as any).eq("id", d.alumnoId);
       if (error) throw error;
     } catch (e) {
-      fallo("perfil", "No pudimos guardar el sexo/peso en el perfil.", e);
+      fallo(
+        "perfil",
+        d.cuestionarioRequerido
+          ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
+          : "No pudimos guardar el sexo/peso en el perfil.",
+        e,
+      );
     }
   }
 
@@ -317,6 +342,7 @@ export async function persistirDatosPostAlta(
           actividad: a.actividad,
           veces_por_semana: a.veces_por_semana,
           pase_libre: a.pase_libre,
+          sin_dias_fijos: Boolean(a.sin_dias_fijos),
         })) as any,
         { onConflict: "alumno_id,actividad" },
       );
@@ -384,6 +410,7 @@ export async function persistirDatosPostAlta(
             nota: d.nota,
             vecesPorSemana: actividadPrincipal?.veces_por_semana ?? null,
             paseLibre: d.actividades.length > 1 || Boolean(actividadPrincipal?.pase_libre),
+            fechaPago: d.fechaPago ?? null,
           },
           supabase,
         );
@@ -512,7 +539,7 @@ export function AltaExitosaResumen({
                   ? "Boxeo"
                   : "Rutinas online"}
                 {" · "}
-                {a.pase_libre ? "Pase libre" : `${a.veces_por_semana}x/sem`}
+                {detalleFrecuenciaActividad(a, "x/sem")}
               </Chip>
             ))}
           </div>
@@ -573,6 +600,8 @@ export function AltaExitosaResumen({
   );
 }
 
+type ConfigActividadAlta = { habilitada: boolean; veces_por_semana: number; pase_libre: boolean; sin_dias_fijos: boolean };
+
 /** Actividades del alta: datos de presentación; los `data-testid` son los de siempre. */
 const ACTIVIDADES_ALTA = [
   {
@@ -617,12 +646,17 @@ export function InviteStudentModal({
   onClose,
   onInvited,
   horariosDisponibles = HORARIOS_PREDETERMINADOS,
+  puedeAltaAuxiliar = false,
 }: InviteStudentModalProps) {
+  const [rolAlta, setRolAlta] = React.useState<"ALUMNO" | "ENTRENADOR_AUXILIAR">("ALUMNO");
+  // Un auxiliar no lleva actividades, clases fijas ni cobro: queda ENTRENADOR sin permiso financiero.
+  const esAuxiliar = puedeAltaAuxiliar && rolAlta === "ENTRENADOR_AUXILIAR";
   const [nombreCompleto, setNombreCompleto] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [telefono, setTelefono] = React.useState("");
   const [sexo, setSexo] = React.useState<"F" | "M">("F");
   const [pesoCorporalKg, setPesoCorporalKg] = React.useState<string>("");
+  const [pedirCuestionario, setPedirCuestionario] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [alta, setAlta] = React.useState<AltaExitosa | null>(null);
   const [copiado, setCopiado] = React.useState(false);
@@ -630,14 +664,15 @@ export function InviteStudentModal({
   const submittingRef = React.useRef(false);
   const emailInputRef = React.useRef<HTMLInputElement | null>(null);
   const montoInputRef = React.useRef<HTMLInputElement | null>(null);
+  const fechaPagoInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Estado de actividades y frecuencias (GOZS-224 / GOZS-246)
   const [actividades, setActividades] = React.useState<
-    Record<ActividadTipo, { habilitada: boolean; veces_por_semana: number; pase_libre: boolean }>
+    Record<ActividadTipo, ConfigActividadAlta>
   >({
-    FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false },
-    BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false },
-    RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false },
+    FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+    BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+    RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
   });
 
   // Estado de clases fijas vinculadas (GOZS-225 / GOZS-246)
@@ -650,6 +685,7 @@ export function InviteStudentModal({
   const [pagoInicialRealizado, setPagoInicialRealizado] = React.useState<boolean>(false);
   const [medioPagoInicial, setMedioPagoInicial] = React.useState<"TRANSFERENCIA" | "EFECTIVO">("TRANSFERENCIA");
   const [notaPagoInicial, setNotaPagoInicial] = React.useState<string>("");
+  const [fechaPagoInicial, setFechaPagoInicial] = React.useState<string>(getHoyFechaString);
 
   const planSugerido = React.useMemo<{ plan: PlanMembresiaConVigencia | null; precio: number | null }>(() => {
     const planesActivos = planesCobros.filter((p) => p.activo !== false);
@@ -696,6 +732,7 @@ export function InviteStudentModal({
     setTelefono("");
     setSexo("F");
     setPesoCorporalKg("");
+    setPedirCuestionario(false);
     setError(null);
     setAlta(null);
     setCopiado(false);
@@ -705,10 +742,11 @@ export function InviteStudentModal({
     setPagoInicialRealizado(false);
     setMedioPagoInicial("TRANSFERENCIA");
     setNotaPagoInicial("");
+    setFechaPagoInicial(getHoyFechaString());
     setActividades({
-      FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false },
-      BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false },
-      RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false },
+      FUNCIONAL: { habilitada: true, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+      BOXEO: { habilitada: false, veces_por_semana: 2, pase_libre: false, sin_dias_fijos: false },
+      RUTINAS: { habilitada: false, veces_por_semana: 3, pase_libre: false, sin_dias_fijos: false },
     });
     setClasesFijasSeleccionadas([]);
   }, []);
@@ -753,6 +791,19 @@ export function InviteStudentModal({
     }));
   };
 
+  // GOZS-1494: sin días fijos, la actividad no lleva clases fijas (se quitan las elegidas).
+  const setSinDiasFijos = (act: ActividadTipo, sinDiasFijos: boolean) => {
+    setActividades((prev) => ({
+      ...prev,
+      [act]: { ...prev[act], sin_dias_fijos: sinDiasFijos },
+    }));
+    if (sinDiasFijos) {
+      setClasesFijasSeleccionadas((prevFijas) =>
+        prevFijas.filter((id) => horariosDisponibles.find((item) => item.id === id)?.actividad !== act),
+      );
+    }
+  };
+
   const toggleClaseFija = (horarioId: string) => {
     setClasesFijasSeleccionadas((prev) =>
       prev.includes(horarioId) ? prev.filter((id) => id !== horarioId) : [...prev, horarioId],
@@ -773,18 +824,28 @@ export function InviteStudentModal({
   // El nombre es opcional: basta un email válido para dar de alta.
   const esValido = EMAIL_RE.test(emailLimpio);
   const montoValido = esMontoSuscripcionValido(montoSuscripcion);
-  const camposFaltantes = obtenerCamposFaltantesAlta(esValido, montoValido);
+  const hoyFecha = getHoyFechaString();
+  const fechaPagoValida = esFechaPagoAltaValida(fechaPagoInicial, hoyFecha);
+  const camposFaltantes = obtenerCamposFaltantesAlta(
+    esValido,
+    esAuxiliar || montoValido,
+    esAuxiliar || fechaPagoValida,
+  );
   const primerCampoFaltante = camposFaltantes[0] ?? null;
 
   const enfocarCampoFaltante = (campoId: CampoFaltanteAlta["id"]) => {
     const target =
-      campoId === "alta-email" ? emailInputRef.current : montoInputRef.current;
+      campoId === "alta-email"
+        ? emailInputRef.current
+        : campoId === "alta-fecha-pago"
+          ? fechaPagoInputRef.current
+          : montoInputRef.current;
     enfocarElementoFormulario(target);
   };
 
   // Filtrar horarios según las actividades presenciales habilitadas
   const horariosFiltrados = horariosDisponibles.filter(
-    (h) => actividades[h.actividad]?.habilitada,
+    (h) => actividades[h.actividad]?.habilitada && !actividades[h.actividad]?.sin_dias_fijos,
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -797,8 +858,13 @@ export function InviteStudentModal({
       return;
     }
 
-    if (!montoValido) {
+    if (!esAuxiliar && !montoValido) {
       setError("Ingresá un monto de suscripción válido.");
+      return;
+    }
+
+    if (!esAuxiliar && !fechaPagoValida) {
+      setError("Ingresá la fecha de pago: puede ser hoy o pasada, no futura.");
       return;
     }
 
@@ -816,6 +882,7 @@ export function InviteStudentModal({
             telefono: telefono.trim() || undefined,
             sexo: sexo || undefined,
             peso_corporal_kg: pesoNum && !isNaN(pesoNum) ? pesoNum : undefined,
+            ...(esAuxiliar ? { rol: "ENTRENADOR_AUXILIAR" } : {}),
           },
         },
       );
@@ -844,16 +911,31 @@ export function InviteStudentModal({
         return;
       }
 
+      if (esAuxiliar) {
+        React.startTransition(() => {
+          addTransitionType("alta-ok");
+          setAlta(data);
+        });
+        await onInvited(data.alumno_id || undefined);
+        return;
+      }
+
       // Preparar actividades seleccionadas
       const actividadesConfiguradas: ActividadConfiguracion[] = (
-        Object.entries(actividades) as [ActividadTipo, { habilitada: boolean; veces_por_semana: number; pase_libre: boolean }][]
+        Object.entries(actividades) as [ActividadTipo, ConfigActividadAlta][]
       )
         .filter(([_, cfg]) => cfg.habilitada)
-        .map(([act, cfg]) => ({
-          actividad: act,
-          veces_por_semana: cfg.pase_libre ? null : cfg.veces_por_semana,
-          pase_libre: cfg.pase_libre,
-        }));
+        .map(([act, cfg]) =>
+          // Rutinas online: precio fijo mensual, sin cantidad de días (GOZS-1494).
+          act === "RUTINAS"
+            ? { actividad: act, veces_por_semana: null, pase_libre: false, sin_dias_fijos: false }
+            : {
+                actividad: act,
+                veces_por_semana: cfg.pase_libre ? null : cfg.veces_por_semana,
+                pase_libre: cfg.pase_libre,
+                sin_dias_fijos: !cfg.pase_libre && cfg.sin_dias_fijos,
+              },
+        );
 
       // Preparar clases fijas asignadas
       const clasesFijasAsignadas = horariosDisponibles.filter((h) =>
@@ -869,12 +951,14 @@ export function InviteStudentModal({
         alumnoTelefono: telefono.trim() || null,
         sexo,
         pesoNum,
+        cuestionarioRequerido: pedirCuestionario,
         actividades: actividadesConfiguradas,
         clasesFijas: clasesFijasAsignadas,
         monto: montoNum,
         pagado: pagoInicialRealizado,
         medioPago: medioPagoInicial,
         nota: notaPagoInicial.trim() || null,
+        fechaPago: fechaPagoInicial,
         planId: esUuid(planSugerido.plan?.id) ? planSugerido.plan!.id : null,
         planNombre: planSugerido.plan?.nombre ?? null,
       };
@@ -934,14 +1018,16 @@ export function InviteStudentModal({
     : "#";
 
 
-  const pasosDelIndice: { id: string; titulo: string; falta: boolean }[] = [
+  const pasosDelIndice: { id: string; titulo: string; falta: boolean }[] = esAuxiliar
+    ? [{ id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido }]
+    : [
     { id: SECCION_DATOS, titulo: "Datos personales", falta: !esValido },
     { id: SECCION_ACTIVIDADES, titulo: "Actividades y Frecuencia Semanal", falta: false },
     ...(horariosFiltrados.length > 0
       ? [{ id: SECCION_CLASES, titulo: "Clases Fijas Semanales", falta: false }]
       : []),
     { id: SECCION_COBRO, titulo: "Cobro Inicial & Suscripción", falta: !montoValido },
-  ];
+    ];
 
   const estadoDelPaso = (id: string, index: number, falta: boolean): StepStatus => {
     if (falta) return "incomplete";
@@ -1103,6 +1189,27 @@ export function InviteStudentModal({
                     aria-label="Datos personales"
                     className="s-bloque s-bloque--borde grid gap-4"
                   >
+                    {puedeAltaAuxiliar && (
+                      <Field label="Rol" htmlFor="alta-rol">
+                        <Select
+                          id="alta-rol"
+                          data-testid="alta-rol"
+                          value={rolAlta}
+                          onChange={(e) =>
+                            setRolAlta(e.target.value === "ENTRENADOR_AUXILIAR" ? "ENTRENADOR_AUXILIAR" : "ALUMNO")
+                          }
+                          disabled={loading}
+                        >
+                          <option value="ALUMNO">Alumno</option>
+                          <option value="ENTRENADOR_AUXILIAR">Entrenador auxiliar</option>
+                        </Select>
+                      </Field>
+                    )}
+                    {esAuxiliar && (
+                      <p className="s-t-sec m-0 text-muted-foreground" data-testid="alta-aviso-auxiliar">
+                        Queda vinculado a vos, entra a Studio con clave temporal y no ve montos hasta que lo habilites en su perfil.
+                      </p>
+                    )}
                     <div className="s-form s-form--2">
                       <Field label="Email" htmlFor="alta-email" required className="s-form__ancho">
                         <Input
@@ -1184,6 +1291,20 @@ export function InviteStudentModal({
                     </div>
                   </section>
 
+                  {!esAuxiliar && (
+                  <>
+                  {/* GOZS-1495: cuestionario inicial obligatorio en la Athlete App */}
+                  <div className="s-opciones">
+                    <OptionCard
+                      type="checkbox"
+                      checked={pedirCuestionario}
+                      onChange={(ev) => setPedirCuestionario(ev.target.checked)}
+                      data-testid="alta-pedir-cuestionario"
+                      title="Pedir cuestionario inicial"
+                      description="Al entrar a la app, el alumno completa objetivo, disponibilidad, lesiones y lugar antes de poder usarla. Lo ves en su ficha."
+                    />
+                  </div>
+
                   {/* 2. Actividades y frecuencia semanal */}
                   <section id={SECCION_ACTIVIDADES} className="s-bloque s-bloque--borde grid gap-3">
                     <div>
@@ -1213,12 +1334,12 @@ export function InviteStudentModal({
                               }
                               description={
                                 cfg.habilitada
-                                  ? cfg.pase_libre
-                                    ? "Pase libre"
-                                    : `${cfg.veces_por_semana}x/semana`
+                                  ? detalleFrecuenciaActividad({ actividad: def.tipo, ...cfg }, "x/semana")
                                   : undefined
                               }
                             >
+                              {def.tipo === "RUTINAS" ? null : (
+                              <div className="grid gap-2">
                               <div className="flex flex-wrap items-center gap-2">
                                 <ChipButton
                                   pressed={cfg.pase_libre}
@@ -1244,6 +1365,25 @@ export function InviteStudentModal({
                                   </ChipButton>
                                 ))}
                               </div>
+                              {!cfg.pase_libre && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <ChipButton
+                                    pressed={cfg.sin_dias_fijos}
+                                    icon={cfg.sin_dias_fijos ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined}
+                                    onClick={() => setSinDiasFijos(def.tipo, !cfg.sin_dias_fijos)}
+                                    data-testid={`alta-sin-dias-fijos-${def.tipo}`}
+                                  >
+                                    Sin días fijos
+                                  </ChipButton>
+                                  {cfg.sin_dias_fijos && (
+                                    <span className="s-t-sec text-muted-foreground" data-testid={`alta-cupo-mensual-${def.tipo}`}>
+                                      {cupoMensualPorFrecuencia(cfg.veces_por_semana)} clases por mes, se descuentan con cada asistencia
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              </div>
+                              )}
                             </OptionCard>
                           </div>
                         );
@@ -1389,6 +1529,32 @@ export function InviteStudentModal({
                         />
                       </div>
 
+                      <Field label="Fecha de pago" htmlFor="alta-fecha-pago">
+                        <Input
+                          ref={fechaPagoInputRef}
+                          id="alta-fecha-pago"
+                          name="fecha_pago"
+                          data-testid="alta-fecha-pago"
+                          type="date"
+                          required
+                          aria-required="true"
+                          max={hoyFecha}
+                          aria-invalid={!fechaPagoValida}
+                          aria-describedby="alta-fecha-pago-ayuda"
+                          value={fechaPagoInicial}
+                          onChange={(ev) => setFechaPagoInicial(ev.target.value)}
+                        />
+                      </Field>
+                      <p
+                        id="alta-fecha-pago-ayuda"
+                        data-testid="alta-fecha-pago-ayuda"
+                        className={fechaPagoValida ? "s-t-sec text-subtle-foreground" : "s-msj s-msj--aviso"}
+                      >
+                        {fechaPagoValida
+                          ? "El vencimiento se cuenta desde esta fecha. Puede ser pasada."
+                          : "La fecha de pago es obligatoria y no puede ser futura."}
+                      </p>
+
                       <Field label="Medio de pago" htmlFor="alta-medio-pago">
                         <Select
                           id="alta-medio-pago"
@@ -1417,6 +1583,8 @@ export function InviteStudentModal({
                       </Field>
                     </div>
                   </section>
+                  </>
+                  )}
                 </DialogBody>
 
                 {/* Pie fijo fuera del scroll: aviso accionable, error del envío y acciones */}
@@ -1457,7 +1625,7 @@ export function InviteStudentModal({
                   <StudioButton
                     type="submit"
                     loading={loading}
-                    disabled={loading || !esValido || !montoValido}
+                    disabled={loading || !esValido || !montoValido || (!esAuxiliar && !fechaPagoValida)}
                     data-testid="invite-student-submit"
                   >
                     <Check className="s-ic s-ic-16" aria-hidden="true" />

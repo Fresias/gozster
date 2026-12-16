@@ -2,11 +2,12 @@
 
 import { obtenerMetricasRetencionRpc, type MetricasRetencionRpc } from "@/services/analiticas-service";
 import { metricasRetencionCache } from "@/lib/metricas-retencion-cache";
+import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
+import { anotarOrigenFicha, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { calcularMetricasRetencion, useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
@@ -20,6 +21,7 @@ import { ProgressiveOverloadFeed } from "@/components/coach/progressive-overload
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
 import { AlertCircle, AlertTriangle, CloudOff, Users } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
@@ -33,9 +35,14 @@ import {
 
 import type { AlumnoEstancado, LiveSupabaseDataset } from "@/services/alumnos-service";
 import { crearKpisNegocioVacios, type KpisNegocio } from "@/lib/kpis-negocio";
+import { esAlumno } from "@/lib/es-alumno";
 
+// GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
+// chunk el modal suspende hasta el límite de carga de la sección (`ConDatos`) y la página entera vuelve al
+// esqueleto (y pierde el foco) al abrirlo en la primera carga.
 const HistoricalLoadsDrawer = dynamic(() =>
   import("@/components/coach/historical-loads-drawer").then((m) => m.HistoricalLoadsDrawer),
+  { loading: () => null },
 );
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
@@ -43,7 +50,8 @@ const ChatFab = dynamic(() =>
 
 export interface CoachDashboardViewProps {
   initialDataset?: LiveSupabaseDataset | null;
-  estancados?: AlumnoEstancado[];
+  /** GOZS-1437: `null` mientras el navegador lee estancados (el panel muestra su esqueleto). */
+  estancados?: AlumnoEstancado[] | null;
   /** GOZS-1408: `null` mientras el navegador lee los KPIs (la tarjeta muestra el hueco, no ceros). */
   kpis?: KpisNegocio | null;
   /** Mensaje legible si falló `obtenerKpisNegocio` (GOZS-912); nunca el error crudo. */
@@ -154,6 +162,18 @@ export function CoachDashboardView({
   const { isOnline, pendingEvents } = useOfflineQueueStore();
   const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
+  // GOZS-1497: mis plantillas y las rutinas de mis otros alumnos; el árbol de días se pide al abrir.
+  const { dias, ejerciciosEnRutina, ejercicios } = store;
+  const rutinasAsignables = React.useMemo(
+    () =>
+      assignRoutineTarget
+        ? construirRutinasAsignables({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }, assignRoutineTarget.id)
+        : [],
+    [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
+  );
+  React.useEffect(() => {
+    if (assignRoutineTarget) void useCoachStudioStore.getState().asegurarArbolRutinas();
+  }, [assignRoutineTarget]);
 
   // Retention metrics from RPC sincronizadas con KpisNegocio (GOZS-401)
   // Con las filas de esta pantalla y no con el store: el servidor y el navegador calculan lo mismo.
@@ -218,7 +238,7 @@ export function CoachDashboardView({
 
   // Students requiring routine
   const alumnosSinPlan = alumnos.filter((a) => {
-    if (a.rol !== "ALUMNO") return false;
+    if (!esAlumno(a)) return false;
     const isActiva = a.estado_membresia === "ACTIVA";
     if (!isActiva) return false;
     if (filtroActividad !== "TODAS") {
@@ -254,6 +274,7 @@ export function CoachDashboardView({
 
   // GOZS-1297: la ficha vive en la URL; se llega con el tipo de transición de entrada.
   const handleSelectAlumno = (alumnoId: string) => {
+    anotarOrigenFicha();
     router.push(rutaFichaAlumno(alumnoId), { transitionTypes: [TIPO_FICHA_ENTRA] });
   };
 
@@ -361,7 +382,12 @@ export function CoachDashboardView({
       />
 
       {/* Alerta de estancamiento: 30+ días sin PR (GOZS-226) */}
-      {estancados.length > 0 && (
+      {estancados === null && (
+        <div role="status" aria-label="Cargando alumnos estancados" data-testid="estancados-cargando">
+          <Skeleton style={{ height: 72 }} />
+        </div>
+      )}
+      {estancados !== null && estancados.length > 0 && (
         <section className="s-aviso s-aviso--aviso" data-testid="alerta-estancamiento">
           <AlertTriangle className="s-ic s-ic-20" aria-hidden="true" />
           <div>
@@ -410,6 +436,7 @@ export function CoachDashboardView({
         isOpen={!!assignRoutineTarget}
         onClose={() => setAssignRoutineTarget(null)}
         alumno={assignRoutineTarget}
+        rutinas={rutinasAsignables}
         onConfirmAssign={async (alumnoId, plantillaId) => {
           await asignarPlanDesdePlantilla(alumnoId, plantillaId);
           setAssignRoutineTarget(null);

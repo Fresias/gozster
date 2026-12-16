@@ -6,6 +6,8 @@ import type {
   PlanMembresia,
 } from "@/types/database.types";
 import { esSinEntrenar7d } from "@/lib/sin-entrenar";
+import type { PagoMensualInput } from "@/lib/kpi-anual";
+import { esAlumno } from "@/lib/es-alumno";
 
 export interface PeriodoKpisNegocio {
   p_desde: string; // "YYYY-MM-DD"
@@ -93,12 +95,49 @@ export function rangoPeriodo(
   };
 }
 
+export type PeriodoCobros = "semana" | "mes" | "trimestre";
+
 /**
- * Valida si el rol tiene visibilidad de montos monetarios (solo ADMIN).
+ * GOZS-1496: rango del selector de Cobros. Semana y mes como `rangoPeriodo`; "trimestre" son los
+ * últimos 3 meses (el mes en curso y los dos anteriores, en hora AR), no el trimestre calendario.
  */
-export function puedeVerMontos(rol?: string | null): boolean {
+export function rangoPeriodoCobros(periodo: PeriodoCobros, fecha: Date = new Date()): RangoPeriodoResultado {
+  if (periodo !== "trimestre") return rangoPeriodo(periodo, fecha);
+  const { hasta } = rangoPeriodo("mes", fecha);
+  const [anio, mes] = hasta.split("-").map(Number);
+  const inicio = new Date(Date.UTC(anio!, mes! - 3, 1));
+  return { desde: `${inicio.getUTCFullYear()}-${pad2(inicio.getUTCMonth() + 1)}-01`, hasta };
+}
+
+/**
+ * GOZS-1496: total cobrado y cantidad de pagos confirmados dentro del rango. El día de cada pago es
+ * el civil de Argentina (misma regla que `confirmado_at AT TIME ZONE` de `obtener_kpis_negocio`):
+ * un pago del último día del mes a las 23:30 AR (02:30 UTC del día 1) cuenta en ese mes, no en el siguiente.
+ */
+export function totalCobradoEnRango(
+  pagos: ReadonlyArray<Pick<PagoMensualInput, "monto" | "montoCobrado" | "fechaPago">>,
+  rango: RangoPeriodoResultado,
+): { total: number; cantidad: number } {
+  let total = 0;
+  let cantidad = 0;
+  for (const p of pagos) {
+    const dia = fechaArIso(p.fechaPago);
+    if (dia < rango.desde || dia > rango.hasta) continue;
+    total += Number(p.montoCobrado ?? p.monto ?? 0);
+    cantidad++;
+  }
+  return { total, cantidad };
+}
+
+/**
+ * Visibilidad de montos: ADMIN siempre; ENTRENADOR solo con el permiso financiero de su perfil
+ * (GOZS-1412, `perfiles.acceso_financiero`). La base es la que decide: sin permiso los montos
+ * llegan en NULL y la UI los muestra enmascarados.
+ */
+export function puedeVerMontos(rol?: string | null, accesoFinanciero?: boolean | null): boolean {
   if (!rol) return false;
-  return rol.toUpperCase() === "ADMIN";
+  const r = rol.toUpperCase();
+  return r === "ADMIN" || (r === "ENTRENADOR" && accesoFinanciero === true);
 }
 
 /**
@@ -178,7 +217,8 @@ export function mapearRpcAKpis(
   rol: string = "ADMIN",
 ): KpisNegocio {
   const rowAny = row as Record<string, unknown>;
-  const rolPermitido = puedeVerMontos(rol);
+  // GOZS-1412: un ENTRENADOR con permiso recibe montos reales de la RPC; sin permiso llegan en NULL.
+  const rolPermitido = puedeVerMontos(rol) || (rol.toUpperCase() === "ENTRENADOR" && rowAny.ingresos != null);
 
   const activos = Number(rowAny.activos_fin ?? rowAny.alumnos_activos ?? 0);
   const vencidasCant = Number(rowAny.cobranza_vencidas_cant ?? rowAny.cobranza_vencidas ?? 0);
@@ -456,7 +496,7 @@ export function derivarKpisNegocio(
   const fechaDesde = rango ? rango.desde : inicioMes;
   const fechaHasta = rango ? rango.hasta : hoyIso;
   const esActivo = (a: Perfil) => a.estado_membresia === "ACTIVA";
-  const activos = new Set(g.alumnos.filter((a) => a.rol === "ALUMNO" && esActivo(a)).map((a) => a.id));
+  const activos = new Set(g.alumnos.filter((a) => esAlumno(a) && esActivo(a)).map((a) => a.id));
   const precioPlan = (id: string | null) => planesMembresia.find((p) => p.id === id);
 
   const pagoEnRango = (p: { confirmado_at: string | null }) => {
@@ -510,7 +550,7 @@ export function derivarKpisNegocio(
   const altas = [...primeraPorAlumno.values()].filter((f) => f >= fechaDesde && f <= fechaHasta).length;
   const bajas = g.alumnos.filter(
     (a) =>
-      a.rol === "ALUMNO" &&
+      esAlumno(a) &&
       (a.estado_membresia === "INACTIVA" || a.estado_membresia === "BAJA") &&
       a.fecha_baja !== null &&
       a.fecha_baja >= fechaDesde &&
@@ -580,7 +620,7 @@ export function derivarKpisNegocio(
     alumnosMorosos,
 
     sin_entrenar_7d_ids: g.alumnos
-      .filter((a) => (a.rol === "ALUMNO" || !a.rol) && esSinEntrenar7d(a, ahora.getTime()))
+      .filter((a) => (esAlumno(a) || !a.rol) && esSinEntrenar7d(a, ahora.getTime()))
       .map((a) => a.id),
     altas_mes: altas,
     bajas_mes: bajas,

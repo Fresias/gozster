@@ -7,6 +7,13 @@ import type { ConsentimientoDatosPendiente, ConsentimientoDatosVigente } from "@
 import type { MiProgresoData } from "@/lib/mi-progreso";
 import type { MarcasEjercicio, SerieCandidata } from "@/lib/record-ejercicio";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
+
+export interface VersionesSyncAlumno {
+  usuario: string;
+  plan: string | null;
+  sesiones: string | null;
+  racha: string | null;
+}
 import type { AlumnoCuestionarioInicial, MotivoCambioDia, NivelVistaAlumno } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 
@@ -49,6 +56,8 @@ export interface LiveWorkoutExercise {
   nombre: string;
   musculos_principales: string[];
   descanso_segundos: number;
+  /** GOZS-1499: tope del rango de descanso ("60/90"); el temporizador usa `descanso_segundos` (el mínimo). */
+  descanso_max_segundos?: number | null;
   rpe_objetivo: number | string;
   /** RPE explícito prescripto por el coach (null si quedó vacío; GH #794 evita descontar RIR con el fallback 8). */
   rpe_objetivo_prescripto?: number | string | null;
@@ -322,10 +331,21 @@ export interface AthleteStoreState {
 
   // Session & Routine Loaders
   planAlumno: LiveSupabaseDataset | null;
+  /**
+   * GOZS-1442: versión de cada bloque de `sync_alumno` que el store tiene aplicado, con el usuario
+   * dueño. Se persiste junto a los datos (store con clave por usuario).
+   */
+  versionesSync: VersionesSyncAlumno | null;
   cargandoPlan: boolean;
   errorPlan: boolean;
   errorPlanSinSenal: boolean;
-  cargarPlanAlumno: (opts?: { cooldownMs?: number }) => Promise<void>;
+  /** `forzar` (GOZS-1443): ignora el cooldown y pide `sync_alumno` sin reusar la respuesta reciente. */
+  cargarPlanAlumno: (opts?: { cooldownMs?: number; forzar?: boolean }) => Promise<void>;
+  /**
+   * GOZS-1443: Realtime avisó que el plan cambió. Sin sesión en curso resincroniza ya; con una sesión
+   * en curso lo deja pendiente y se aplica en la próxima carga del plan después de terminarla.
+   */
+  atenderSenalPlan: () => Promise<void>;
   setSession: (session: LiveWorkoutSession) => void;
   loadStudentSession: (
     studentId?: string,

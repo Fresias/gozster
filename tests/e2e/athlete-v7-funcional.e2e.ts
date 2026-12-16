@@ -1076,4 +1076,53 @@ test.describe("@mobile Athlete v7 · Capa C Funcional (QA-02)", () => {
     }
     expect(s2).not.toBe(s1);
   });
+  test("F-22 (GOZS-1382 C5): Atrás cierra la hoja de molestia, después Ejercicio y después Día sin salir de /athlete", async ({
+    page,
+  }) => {
+    await prepararEntorno(page);
+    await entrarARutinaDia1(page);
+    // Cada vista abierta reserva un nivel en history.state; se espera ese nivel antes de pulsar Atrás.
+    const nivel = () => page.evaluate(() => (history.state as { gozNivel?: number } | null)?.gozNivel ?? 0);
+    await expect.poll(nivel).toBe(1); // Día
+    await page.getByTestId(`exercise-select-btn-${EJ_BP}`).click();
+    await expect(page.getByTestId("registrar-serie-btn")).toBeVisible({ timeout: 15_000 });
+    await expect.poll(nivel).toBe(2); // Ejercicio
+    await page.getByTestId(`exercise-pain-report-btn-${EJ_BP}`).click();
+    await expect(page.getByTestId("pain-report-modal")).toBeVisible();
+    await expect.poll(nivel).toBe(3); // hoja «Tengo una molestia»
+
+    await page.goBack();
+    await expect(page.getByTestId("pain-report-modal")).toBeHidden();
+    await expect(page.getByTestId("registrar-serie-btn")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/athlete");
+
+    await page.goBack();
+    await expect(page.getByTestId("registrar-serie-btn")).toBeHidden();
+    await expect(page.getByTestId(`exercise-select-btn-${EJ_BP}`)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/athlete");
+
+    await page.goBack();
+    await expect(page.getByTestId("empezar-dia-btn")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/athlete");
+  });
+
+  test("F-23 (GOZS-1382 C1): sin señal, la píldora del encabezado sigue a la vista al hacer scroll en Ejercicio", async ({
+    page,
+  }) => {
+    // Alto útil de un iPhone 14 con la barra de Safari, como en la reproducción de qa-eng (390 × 664).
+    await page.setViewportSize({ width: 390, height: 664 });
+    await prepararEntorno(page);
+    await entrarARutinaDia1(page);
+    await page.getByTestId(`exercise-select-btn-${EJ_SQ}`).click();
+    await expect(page.getByTestId("registrar-serie-btn")).toBeVisible({ timeout: 15_000 });
+    await page.context().setOffline(true);
+    await expect(page.getByTestId("chip-red-texto")).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const caja = await page.getByTestId("chip-red").boundingBox();
+    expect(caja).not.toBeNull();
+    expect(caja!.y).toBeGreaterThanOrEqual(0);
+    expect(caja!.y + caja!.height).toBeLessThanOrEqual(120);
+  });
 });

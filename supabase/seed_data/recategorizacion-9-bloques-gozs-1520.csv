@@ -1,0 +1,173 @@
+codigo,ejercicio,bloque_de,bloque_a,patron_de,patron_a,dudoso,motivo
+RD130,Aterrizaje controlado desde cajón,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD120,Salto vertical (con contramovimiento),Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD121,Sentadilla con salto,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD123,Salto al cajón,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD126,Salto en largo,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD127,Salto lateral (skater jump),Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD122,Sentadilla con salto con carga liviana,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD124,Salto en profundidad (drop jump),Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD125,Salto a una pierna,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+RD129,Saltos sobre vallas bajas,Rodilla dominante,Potencia (balísticos y plio),Rodilla dominante,Pliometría vertical y aterrizajes,,Saltos → Potencia
+EH18,Flexión explosiva (manos despegan),Empuje (horizontal y vertical),Potencia (balísticos y plio),Empuje horizontal,Potencia de tren superior,sí,Flexión explosiva/con aplauso: el adjunto pone flexiones en Empuje pero es pliometría de tren superior
+EH19,Flexión con aplauso,Empuje (horizontal y vertical),Potencia (balísticos y plio),Empuje horizontal,Potencia de tren superior,sí,Flexión explosiva/con aplauso: el adjunto pone flexiones en Empuje pero es pliometría de tren superior
+CR76,Lanzamiento lateral con medicine ball (rotational scoop toss),Core y zona media,Potencia (balísticos y plio),Rotación y potencia de core,Rotación y potencia de core,,Lanzamientos de balón medicinal → Potencia
+CR77,Lanzamiento rotacional con paso o split stance (shot put),Core y zona media,Potencia (balísticos y plio),Rotación y potencia de core,Rotación y potencia de core,,Lanzamientos de balón medicinal → Potencia
+CR78,Slam frontal con medicine ball (overhead slam),Core y zona media,Potencia (balísticos y plio),Rotación y potencia de core,Rotación y potencia de core,,Lanzamientos de balón medicinal → Potencia
+CR79,Slam rotacional con medicine ball (rainbow slam),Core y zona media,Potencia (balísticos y plio),Rotación y potencia de core,Rotación y potencia de core,,Lanzamientos de balón medicinal → Potencia
+CR80,Slam arrodillado o half-kneeling con medicine ball,Core y zona media,Potencia (balísticos y plio),Rotación y potencia de core,Rotación y potencia de core,,Lanzamientos de balón medicinal → Potencia
+BI01,Curl de bíceps con banda elástica,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI02,Curl alternado con mancuernas de pie,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI03,Curl simultáneo con mancuernas de pie,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI04,Curl en banco inclinado con mancuernas,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI05,Curl concentrado sentado,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI06,Curl araña con mancuernas (spider curl),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI07,Curl con pausa a 90° (mancuernas),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI08,Curl Zottman con mancuernas,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI09,Curl con barra Z de pie,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI10,Curl con barra recta de pie,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI11,Curl estricto contra la pared (strict curl),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI12,Curl en banco Scott con barra Z (preacher curl),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI13,Curl en banco Scott a una mano con mancuerna,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI14,Curl de bíceps en máquina predicador,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI15,"Curl predicador excéntrico (sube con dos, baja con una)","Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI16,Curl en polea baja con barra o barra Z,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI17,Curl en polea detrás del cuerpo (bayesian curl),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI18,Curl en polea alta doble (pose curl),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI19,Curl de bíceps en TRX o anillas,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI20,Curl de bíceps en anillas con pies elevados (pelican / alto),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI21,Curl martillo con mancuernas,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI22,Curl martillo cruzado (cross-body),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI23,Curl martillo en polea baja con cuerda,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI24,Curl invertido (agarre prono) con barra Z,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI25,Curl martillo con agarre grueso (fat grips),"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+BI26,Isométrico de flexión de codo a 90°,"Bíceps, tríceps y hombros",Tracción,Bíceps y flexores de codo,Bíceps y flexores de codo,,Bíceps → Tracción
+TR01,Extensión de tríceps con banda elástica,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR02,Extensión de tríceps en polea alta con cuerda (pushdown),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR03,Extensión de tríceps en polea alta con barra recta o V,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR04,Extensión de tríceps en polea alta a una mano,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR05,Extensión cruzada en doble polea alta (cross-body),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR06,Extensión de tríceps en polea alta agarre supino,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR07,Extensión en polea con pausa en contracción,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR08,Extensión sobre la cabeza con banda elástica,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR09,Extensión sobre la cabeza en polea con cuerda,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR10,Extensión sobre la cabeza en polea unilateral (katana),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR11,Copa de tríceps con mancuerna a dos manos,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR12,Extensión sobre la cabeza a una mano con mancuerna,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR13,Extensión francesa sentado con barra Z,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR14,Extensión de tríceps en máquina sentado,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR15,Rompecráneos en banco plano con mancuernas,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR16,Rompecráneos con barra Z (detrás de la cabeza),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR17,Rompecráneos en banco inclinado (barra Z o mancuernas),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR18,Rompecráneos en el suelo (floor skullcrusher),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR19,JM Press con barra (en banco o Smith),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR20,Tate press con mancuernas,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR21,Patada de tríceps en polea (cable kickback),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR22,Extensión de tríceps en TRX o anillas,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR23,Extensión de tríceps sobre barra baja (bodyweight),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR24,Fondos entre bancos (bench dips),"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR25,Extensión de tríceps en anillas pies elevados,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+TR26,Isométrico de extensión de codo a 90°,"Bíceps, tríceps y hombros",Empuje,Tríceps,Tríceps,,Tríceps → Empuje
+HO01,Elevación lateral con banda elástica,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO02,Elevación lateral con mancuernas de pie (plano escapular),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO03,Elevación lateral con mancuernas sentado,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO04,Elevación lateral en polea baja (altura de cadera),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO05,Elevación lateral inclinada con apoyo en rack,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO06,Elevación lateral en máquina,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO07,Elevación lateral acostado de costado en banco inclinado,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO08,Elevación lateral parcial en estiramiento (lengthened partials),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO09,Remo al mentón agarre ancho (barra o mancuernas),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO10,Remo al mentón en polea baja con cuerda,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO11,Elevación en Y en polea baja (cable Y-raise),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Vuelos laterales → Tracción (convención Push/Pull)
+HO12,Band pull-apart (apertura horizontal con banda),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO13,Face pull en polea alta con cuerda,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO14,Face pull con rotación externa y pausa,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO15,Pájaros con mancuernas pecho apoyado en banco,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO16,Pájaros con mancuernas inclinado de pie,"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO17,Apertura posterior en máquina (reverse pec deck),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO18,Cruce posterior en doble polea (rear delt cable fly),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO19,Apertura posterior en TRX o anillas (T-raise),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO20,Remo alto con mancuernas pecho apoyado (codos abiertos),"Bíceps, tríceps y hombros",Tracción,Hombros (aislamiento y salud),Hombros (aislamiento y salud),,Deltoides posterior → Tracción
+HO21,Elevación frontal con mancuernas (agarre neutro),"Bíceps, tríceps y hombros",Empuje,Hombros (aislamiento y salud),Hombros (aislamiento y salud),sí,Elevación frontal: el adjunto no la nombra; se ubica con Empuje (sinergista del press)
+HO22,Elevación frontal con disco,"Bíceps, tríceps y hombros",Empuje,Hombros (aislamiento y salud),Hombros (aislamiento y salud),sí,Elevación frontal: el adjunto no la nombra; se ubica con Empuje (sinergista del press)
+HO23,Elevación frontal en polea baja con cuerda,"Bíceps, tríceps y hombros",Empuje,Hombros (aislamiento y salud),Hombros (aislamiento y salud),sí,Elevación frontal: el adjunto no la nombra; se ubica con Empuje (sinergista del press)
+HO24,Elevación frontal en banco inclinado (acostado),"Bíceps, tríceps y hombros",Empuje,Hombros (aislamiento y salud),Hombros (aislamiento y salud),sí,Elevación frontal: el adjunto no la nombra; se ubica con Empuje (sinergista del press)
+HO25,Rotación externa con codo pegado (banda o polea),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO26,Rotación interna con codo pegado (banda o polea),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO27,Rotación externa en abducción 90/90 (polea o banda),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO28,Rotación externa acostado de costado con mancuerna,"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO29,Deslizamiento en pared con antebrazos y minibanda (wall slides),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO30,Y-T-W en banco inclinado (salud escapular),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO31,Sostén invertido con kettlebell (bottom-up hold),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+HO32,Elevación en Y prono en banco inclinado (trapecio inferior),"Bíceps, tríceps y hombros",Movilidad-flexi-prehab,Hombros (aislamiento y salud),"Hombro, escápula y muñeca",,Manguito rotador y salud escapular → Movilidad-flexi-prehab
+BI27,Curl de muñeca con barra o mancuernas (wrist curl),"Bíceps, tríceps y hombros",Tracción,Flexión de muñeca y antebrazo,Flexión de muñeca y antebrazo,,Antebrazo/muñeca → Tracción
+BI28,Curl de muñeca inverso con barra o mancuernas (reverse wrist curl),"Bíceps, tríceps y hombros",Tracción,Extensión de muñeca y antebrazo,Extensión de muñeca y antebrazo,,Antebrazo/muñeca → Tracción
+AI22,Eversión de tobillo con banda elástica (peroneos),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI23,Inversión de tobillo con banda elástica (tibial posterior),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI24,Pie corto isométrico (short foot / doming),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI25,Disociación de dedos del pie (toe yoga),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI26,Caminata de talones y puntas (marcha de tobillo),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI27,Equilibrio unipodal descalzo (ojos abiertos / cerrados),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI28,Equilibrio unipodal con alcance multidireccional (reloj / star),Accesorios de tren inferior,Movilidad-flexi-prehab,"Tibial anterior, pie y tobillo","Tobillo, pie y recuperación",,Pie intrínseco y estabilidad suave de tobillo → Movilidad-flexi-prehab
+AI42,Almeja acostado de costado (clamshell con minibanda),Accesorios de tren inferior,Movilidad-flexi-prehab,Abductores y glúteo medio,Abductores y glúteo medio,sí,Activación pélvica sin carga progresiva → Movilidad-flexi-prehab; queda en duda si se usa como fuerza de glúteo medio
+AI43,Abducción de cadera acostado de costado (side-lying leg lift),Accesorios de tren inferior,Movilidad-flexi-prehab,Abductores y glúteo medio,Abductores y glúteo medio,sí,Activación pélvica sin carga progresiva → Movilidad-flexi-prehab; queda en duda si se usa como fuerza de glúteo medio
+AI44,Caminata lateral con minibanda (lateral band walk),Accesorios de tren inferior,Movilidad-flexi-prehab,Abductores y glúteo medio,Abductores y glúteo medio,sí,Activación pélvica sin carga progresiva → Movilidad-flexi-prehab; queda en duda si se usa como fuerza de glúteo medio
+AI45,Caminata diagonal con minibanda (monster walk),Accesorios de tren inferior,Movilidad-flexi-prehab,Abductores y glúteo medio,Abductores y glúteo medio,sí,Activación pélvica sin carga progresiva → Movilidad-flexi-prehab; queda en duda si se usa como fuerza de glúteo medio
+AI46,Caída y elevación pélvica en escalón (hip hike),Accesorios de tren inferior,Movilidad-flexi-prehab,Abductores y glúteo medio,Abductores y glúteo medio,sí,Activación pélvica sin carga progresiva → Movilidad-flexi-prehab; queda en duda si se usa como fuerza de glúteo medio
+AI47,Presión lateral contra pared a una pierna (wall press isométrico),Accesorios de tren inferior,Movilidad-flexi-prehab,Abductores y glúteo medio,Abductores y glúteo medio,sí,Activación pélvica sin carga progresiva → Movilidad-flexi-prehab; queda en duda si se usa como fuerza de glúteo medio
+AC01,Paseo del granjero con mancuernas,Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC02,Paseo del granjero con kettlebells,Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC03,Paseo del granjero con barra hexagonal (trap bar carry),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC04,Paseo del granjero con manijas de strongman (handles),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC05,Paseo del granjero con agarre grueso (fat grips),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC06,Acarreo en pinza con discos (plate pinch carry),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC07,Acarreo con toallas en kettlebells (towel carry),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC08,Paseo del granjero en puntas de pie (tiptoe walk),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC09,Acarreo frontal tipo abrazo (sandbag / bear hug carry),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC10,Acarreo Zercher con barra,Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC11,Acarreo con yugo (yoke walk),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC12,Marcha del granjero en el lugar (farmer's march),Acarreos y locomoción,Core / Zona media,Acarreos bilaterales y agarre,Acarreos bilaterales y agarre,,Acarreos con carga → Core / Zona media
+AC13,Acarreo maleta con mancuerna o kettlebell (suitcase carry),Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC14,Marcha maleta en el lugar (suitcase march),Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC15,Acarreo maleta con barra olímpica a una mano,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC16,Acarreo en rack frontal a una mano (front rack carry),Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC17,Acarreo en rack frontal doble con kettlebells,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC18,Acarreo goblet (carga al pecho),Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC19,Acarreo sobre un hombro (sandbag shoulder carry),Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC20,Acarreo mixto: rack + maleta,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC21,Acarreo mixto: overhead + maleta,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC22,Acarreo mixto: overhead + rack frontal,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC23,Acarreo caótico con banda y kettlebell colgante,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC24,Acarreo en rack caminando en línea (tightrope walk),Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC25,Acarreo maleta subiendo cajón o escalón,Acarreos y locomoción,Core / Zona media,Acarreos unilaterales y asimétricos,Acarreos unilaterales y asimétricos,,Acarreos con carga → Core / Zona media
+AC26,Acarreo sobre la cabeza con disco a dos manos,Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC27,Acarreo overhead unilateral (waiter's walk),Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC28,Acarreo overhead bilateral con mancuernas o kettlebells,Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC29,Acarreo overhead con kettlebell invertida (bottom-up),Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC30,Acarreo en rack con kettlebell invertida (bottom-up rack),Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC31,Acarreo overhead con barra olímpica,Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC32,Acarreo overhead con barra y discos en bandas (caótico),Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC33,Marcha overhead unilateral en el lugar (waiter's march),Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC34,Complejo de acarreo 3 posiciones (OH → rack → maleta),Acarreos y locomoción,Core / Zona media,Acarreos sobre la cabeza (overhead),Acarreos sobre la cabeza (overhead),,Acarreos con carga → Core / Zona media
+AC35,Empuje de trineo agarre alto (high-handle),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC36,Empuje de trineo agarre bajo (low-handle),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC37,Empuje de trineo pesado lento (heavy march),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC38,Empuje de trineo rápido (speed push — carga liviana),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC39,Arrastre de trineo hacia atrás (backward sled drag),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC40,Arrastre de trineo hacia atrás pesado,Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC41,Arrastre de trineo hacia adelante con arnés,Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC42,Arrastre lateral de trineo con paso cruzado,Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC43,Tracción de trineo mano sobre mano (de pie),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC44,Tracción de trineo sentado con soga (seated rope pull),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC45,Arrastre hacia atrás con remo (sled backward row),Acarreos y locomoción,Acondicionamiento-cardio,Trineo (empuje y arrastre),Trineo (empuje y arrastre),,Empuje/arrastre de trineo → Acondicionamiento-cardio
+AC46,Gateo del oso controlado (bear crawl),Acarreos y locomoción,Core / Zona media,Locomoción en suelo,Locomoción en suelo,,Gateos controlados (bear crawl) → Core / Zona media
+AC47,Gateo del oso hacia atrás (reverse bear crawl),Acarreos y locomoción,Core / Zona media,Locomoción en suelo,Locomoción en suelo,,Gateos controlados (bear crawl) → Core / Zona media
+AC48,Gateo del oso lateral (lateral bear crawl),Acarreos y locomoción,Core / Zona media,Locomoción en suelo,Locomoción en suelo,,Gateos controlados (bear crawl) → Core / Zona media
+AC49,Gateo del oso con chaleco o arrastre de carga,Acarreos y locomoción,Core / Zona media,Locomoción en suelo,Locomoción en suelo,,Gateos controlados (bear crawl) → Core / Zona media
+AC50,Caminata del cangrejo (crab walk),Acarreos y locomoción,Core / Zona media,Locomoción en suelo,Locomoción en suelo,,Gateos controlados (bear crawl) → Core / Zona media
+AC51,Caminata del gorila (ape walk),Acarreos y locomoción,Acondicionamiento-cardio,Locomoción en suelo,Locomoción en suelo,sí,"Desplazamientos locomotores → Acondicionamiento-cardio; varios son de control (inchworm, plank walk, pino)"
+AC52,Desplazamiento de lagarto bajo (lizard crawl),Acarreos y locomoción,Core / Zona media,Locomoción en suelo,Locomoción en suelo,,Gateos controlados (bear crawl) → Core / Zona media
+AC53,Caminata de oruga (inchworm walk),Acarreos y locomoción,Acondicionamiento-cardio,Locomoción en suelo,Locomoción en suelo,sí,"Desplazamientos locomotores → Acondicionamiento-cardio; varios son de control (inchworm, plank walk, pino)"
+AC54,Caminata de pato en sentadilla profunda (duck walk),Acarreos y locomoción,Acondicionamiento-cardio,Locomoción en suelo,Locomoción en suelo,sí,"Desplazamientos locomotores → Acondicionamiento-cardio; varios son de control (inchworm, plank walk, pino)"
+AC55,Caminata lateral en plancha alta (plank walk),Acarreos y locomoción,Acondicionamiento-cardio,Locomoción en suelo,Locomoción en suelo,sí,"Desplazamientos locomotores → Acondicionamiento-cardio; varios son de control (inchworm, plank walk, pino)"
+AC56,Caminata en pino (asistida en pared o libre),Acarreos y locomoción,Acondicionamiento-cardio,Locomoción en suelo,Locomoción en suelo,sí,"Desplazamientos locomotores → Acondicionamiento-cardio; varios son de control (inchworm, plank walk, pino)"

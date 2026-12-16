@@ -20,8 +20,8 @@ vi.mock("@/lib/supabase/browser", () => ({
     from: () => ({
       select: () => Promise.resolve({ data: [], error: null }),
       insert: (row: unknown) => sb.insert(row),
-      update: (row: unknown) => ({ eq: (_c: string, id: string) => sb.update(row, id) }),
-      delete: () => ({ eq: (_c: string, id: string) => sb.delete(id) }),
+      update: (row: unknown) => ({ eq: (_c: string, id: string) => ({ select: () => sb.update(row, id) }) }),
+      delete: () => ({ eq: (_c: string, id: string) => ({ select: () => sb.delete(id) }) }),
     }),
   }),
 }));
@@ -65,8 +65,9 @@ const pgError = { code: "42501", message: "new row violates row-level security p
 beforeEach(() => {
   vi.clearAllMocks();
   sb.insert.mockResolvedValue({ data: null, error: null });
-  sb.update.mockResolvedValue({ data: null, error: null });
-  sb.delete.mockResolvedValue({ data: null, error: null });
+  // update/delete van con .select("id"): una fila devuelta es un cambio aplicado (GOZS-1521).
+  sb.update.mockResolvedValue({ data: [{ id: "ej-1" }], error: null });
+  sb.delete.mockResolvedValue({ data: [{ id: "ej-1" }], error: null });
 });
 
 describe("EjerciciosLibraryTab: errores reales al crear/editar/eliminar (G12)", () => {
@@ -154,6 +155,42 @@ describe("EjerciciosLibraryTab: errores reales al crear/editar/eliminar (G12)", 
     await flush();
     expect(onDeleted).toHaveBeenCalledWith("ej-2");
     expect(r.queryByTestId("modal-confirmar-eliminar-ejercicio")).toBeNull();
+  });
+
+  // GOZS-1521: la RLS filtra el ejercicio global (o de otro entrenador) y PostgREST responde 0 filas
+  // sin error. Eso no es un guardado: la UI no debe cerrar ni avisar éxito.
+  it("al editar un ejercicio que la RLS no deja tocar (0 filas) NO llama onEjercicioUpdated y avisa", async () => {
+    sb.update.mockResolvedValueOnce({ data: [], error: null });
+    const onUpdated = vi.fn();
+    const r = render(
+      <EjerciciosLibraryTab ejercicios={catalogo} ejerciciosEnRutina={[]} onEjercicioUpdated={onUpdated} />,
+    );
+    fireEvent.click(r.getByTestId("btn-acciones-ejercicio-ej-1"));
+    fireEvent.click(r.getByTestId("btn-editar-ejercicio-ej-1"));
+    fireEvent.click(r.getByTestId("btn-guardar-ejercicio"));
+    await flush();
+
+    expect(sb.update).toHaveBeenCalledWith(expect.anything(), "ej-1");
+    expect(onUpdated).not.toHaveBeenCalled();
+    expect(r.queryByTestId("dialog-ejercicio")).toBeTruthy();
+    expect(r.getByRole("alert").textContent).toContain("Solo podés editar los ejercicios que creaste.");
+  });
+
+  it("al eliminar un ejercicio que la RLS no deja tocar (0 filas) NO llama onEjercicioDeleted y avisa", async () => {
+    sb.delete.mockResolvedValueOnce({ data: [], error: null });
+    const onDeleted = vi.fn();
+    const r = render(
+      <EjerciciosLibraryTab ejercicios={catalogo} ejerciciosEnRutina={[]} onEjercicioDeleted={onDeleted} />,
+    );
+    fireEvent.click(r.getByTestId("btn-acciones-ejercicio-ej-2"));
+    fireEvent.click(r.getByTestId("btn-eliminar-ejercicio-ej-2"));
+    fireEvent.click(r.getByTestId("btn-confirmar-eliminar"));
+    await flush();
+
+    expect(sb.delete).toHaveBeenCalledWith("ej-2");
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(r.queryByTestId("modal-confirmar-eliminar-ejercicio")).toBeTruthy();
+    expect(r.getByTestId("ejercicios-delete-error").textContent).toContain("Solo podés eliminar los ejercicios que creaste.");
   });
 });
 

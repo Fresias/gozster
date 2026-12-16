@@ -205,7 +205,7 @@ describe("GOZS-1381 · modal: no ofrece plantillas que no se pueden asignar", ()
     expect(html).toContain(`data-testid="opcion-plantilla-${PLANTILLA_ADAPTACION_ID}"`);
     expect(html).toContain(`data-testid="opcion-plantilla-${PLANTILLA_PIERNAS_CORE_ID}"`);
     expect(html).not.toContain(`data-testid="opcion-plantilla-${PLANTILLA_TORSO_ID}"`);
-    expect(html).toContain("Plantillas Genéricas Disponibles (2)");
+    expect(html).toContain("Rutinas para asignar (2)");
     expect(continuarDeshabilitado(html)).toBe(false);
   });
 

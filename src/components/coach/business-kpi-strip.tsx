@@ -1,5 +1,6 @@
 import * as React from "react";
-import { useCobrosStore } from "@/store/use-cobros-store";
+import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
+import { claveDia } from "@/lib/clases";
 import { mesCortoAr } from "@/lib/fechas-ar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ArrowRight } from "@/components/ui/icons";
@@ -7,11 +8,20 @@ import { StudioButton, StudioKpi, useVidrio } from "@/components/coach/glass";
 import { cn } from "@/lib/utils";
 import {
   crearKpisNegocioVacios,
-  puedeVerMontos,
   type KpisNegocio,
   type KpisNegocioDatos,
   type TipoRangoPeriodo,
 } from "@/lib/kpis-negocio";
+import { MontoOculto } from "@/components/coach/monto-oculto";
+
+/** Leyenda de altas/bajas según el período elegido (GOZS-1423). */
+const LEYENDA_PERIODO: Record<TipoRangoPeriodo, string> = {
+  hoy: "hoy",
+  semana: "esta semana",
+  mes: "este mes",
+  trimestre: "este trimestre",
+  anio: "este año",
+};
 
 export interface BusinessKpiStripProps {
   kpis?: KpisNegocio | KpisNegocioDatos;
@@ -23,6 +33,8 @@ export interface BusinessKpiStripProps {
   alumnosAlDia?: number;
   /** Alumnos activos sin rutina (línea de apoyo o tarjeta Sin rutina). */
   sinRutina?: number;
+  /** Cuotas en mora de las cuotas reales (GOZS-1423); si falta, se usan las del store o el RPC. */
+  cuotasEnMora?: number;
   onSinEntrenarClick?: () => void;
   onAsignarClick?: () => void;
   onIngresosClick?: () => void;
@@ -186,6 +198,7 @@ export function BusinessKpiStrip({
   sinEntrenarAlDia,
   alumnosAlDia,
   sinRutina = 0,
+  cuotasEnMora,
   onSinEntrenarClick,
   onAsignarClick,
   onIngresosClick,
@@ -202,11 +215,10 @@ export function BusinessKpiStrip({
   const cargando = propCargando && !error;
   const kpis: KpisNegocio | KpisNegocioDatos = propKpis ?? crearKpisNegocioVacios(rol ?? "ADMIN");
 
+  // GOZS-1412: la base decide; sin permiso financiero los montos llegan en NULL.
+  // Aunque el cliente crea tener permiso, un NULL de la base se muestra enmascarado (nunca $0).
   const puedeVer =
-    propPuedeVer !== undefined
-      ? propPuedeVer
-      : puedeVerMontos(rol ?? (kpis.cobrado === null ? "ENTRENADOR" : "ADMIN")) &&
-        kpis.cobrado !== null;
+    (propPuedeVer ?? rol?.toUpperCase() !== "ALUMNO") && (cargando || kpis.cobrado !== null);
 
   const sinEntrenarNombres = propSinEntrenarNombres;
   const sinEntrenarTotal =
@@ -215,11 +227,11 @@ export function BusinessKpiStrip({
       : kpis.sin_entrenar_7d_ids?.length ?? 0;
 
   const storeCobros = useCobrosStore((s) => s.cobros);
+  const storeCuotasFrescas = useCobrosStore((s) => s.cuotasFrescas);
 
   let storePresencial = 0;
   let storeOnline = 0;
   let storeVencidosMonto = 0;
-  let storeVencidosCant = 0;
 
   if (Array.isArray(storeCobros) && storeCobros.length > 0) {
     for (const item of storeCobros) {
@@ -237,7 +249,6 @@ export function BusinessKpiStrip({
         }
       } else if (item.estado === "VENCIDO") {
         storeVencidosMonto += item.monto;
-        storeVencidosCant++;
       }
     }
   }
@@ -279,13 +290,18 @@ export function BusinessKpiStrip({
       ? kpis.cobranza_faltante
       : 0;
 
+  // GOZS-1423: misma cuenta que el sidebar, el directorio y Cobros, sobre cuotas reales de esta carga:
+  // la que pasa Inicio (dataset del layout o store hidratado) o el store si ya trae cuotas del servidor.
+  // El RPC queda solo como respaldo sin cuotas a la vista.
   const cuotasRojasCant =
-    typeof kpisAny.cuotas_en_rojo === "number"
+    typeof cuotasEnMora === "number"
+      ? cuotasEnMora
+      : storeCuotasFrescas
+      ? contarCuotasVencidas(storeCobros, claveDia(new Date()))
+      : typeof kpisAny.cuotas_en_rojo === "number"
       ? kpisAny.cuotas_en_rojo
       : typeof kpis.cobranza_vencidas === "number"
       ? kpis.cobranza_vencidas
-      : !isCustomPropKpis && storeVencidosCant > 0
-      ? storeVencidosCant
       : 0;
 
   const visibles = sinEntrenarNombres.slice(0, 3);
@@ -321,7 +337,7 @@ export function BusinessKpiStrip({
             <CifraCargando />
           ) : (
             <span data-testid="kpi-ingresos-total">
-              {error ? "—" : !puedeVer ? "—" : money(cobradoMonto)}
+              {error ? "—" : !puedeVer ? <MontoOculto testId="kpi-cobrado-oculto" /> : money(cobradoMonto)}
             </span>
           )
         }
@@ -362,6 +378,8 @@ export function BusinessKpiStrip({
                   </span>
                 ) : (
                   <span>
+                    <MontoOculto testId="kpi-por-cobrar-oculto" /> por cobrar
+                    {" · "}
                     {cuotasRojasCant > 0
                       ? `${cuotasRojasCant} ${cuotasRojasCant === 1 ? "cuota en mora" : "cuotas en mora"}`
                       : "Operativo atletas"}
@@ -404,7 +422,8 @@ export function BusinessKpiStrip({
           <Skeleton shape="text" />
         ) : (
           <p className="s-t-sec text-xs text-muted-foreground">
-            +{altas} altas, −{bajas} {bajas === 1 ? "baja" : "bajas"} este mes
+            +{altas} altas, −{bajas} {bajas === 1 ? "baja" : "bajas"}{" "}
+            {LEYENDA_PERIODO[periodo] ?? "este mes"}
           </p>
         )}
       </KpiCard>

@@ -119,8 +119,14 @@ type RefinedTables = Omit<
       sexo?: "M" | "F" | null;
       nombre_preferido?: string | null;
       onboarding_completado?: boolean;
+      /** GOZS-1495: el coach pidió el cuestionario inicial en el alta (bloquea la app hasta enviarlo). */
+      cuestionario_requerido?: boolean;
       profesor_apoyo_id?: string | null;
       apoyo_acceso_financiero?: boolean;
+      /** GOZS-1412: permiso financiero del perfil del entrenador (solo lo cambia un ADMIN). */
+      acceso_financiero?: boolean;
+      /** GOZS-1530: entrenador/admin que también entrena (lo cambia un ADMIN o el propio usuario). */
+      tambien_entrena?: boolean;
     }
   >;
   ejercicios: RefineTable<
@@ -172,6 +178,7 @@ type RefinedTables = Omit<
       tipo_serie?: "NORMAL" | "WARMUP" | "DROPSET";
       tipo_medicion?: "REPS" | "TIEMPO";
       tiempo_objetivo_segundos?: number | null;
+      descanso_max_segundos?: number | null;
       es_unilateral?: boolean;
     }
   >;
@@ -190,6 +197,8 @@ type RefinedTables = Omit<
   registro_series: RefineTable<
     RawTables["registro_series"],
     {
+      // GOZS-1450: lo fija un trigger desde la sesión; las series locales (cola offline) no lo traen.
+      alumno_id?: string;
       notas?: string | null;
       set_type?: "WARMUP" | "NORMAL" | "FAILURE" | "DROPSET";
       pain_reported?: boolean;

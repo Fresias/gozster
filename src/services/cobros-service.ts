@@ -31,6 +31,8 @@ export interface AsignarSuscripcionYCobroParams {
   nota?: string | null;
   vecesPorSemana?: number | null;
   paseLibre?: boolean;
+  /** GOZS-1493: fecha del pago (`YYYY-MM-DD`, hoy o pasada); el ciclo arranca ese día. Sin ella, hoy. */
+  fechaPago?: string | null;
 }
 
 export interface AsignarSuscripcionYCobroResultado {
@@ -55,25 +57,53 @@ export interface RegistrarPagoParams {
  */
 /** Pagos que lee Cobros desde el 1 de enero del año anterior (GOZS-1408): alcanza para el último pago de
  * cada cuota y para el gráfico anual, sin bajar toda la historia del gimnasio. */
-export const PAGOS_COBROS_LIMITE = 2000;
-
 export function desdePagosCobros(ahora: Date = new Date()): string {
   return `${ahora.getUTCFullYear() - 1}-01-01T00:00:00Z`;
 }
 
-/** GOZS-1408: solo `pagos`, acotados por fecha y con tope de filas (lo demás ya está hidratado). */
-export async function fetchPagosCobros(
+/** GOZS-1446 (T-21b): período de pagos de Cobros, `[1/1 del año anterior, 1/1 del año siguiente)`. */
+export interface PeriodoPagos {
+  desde: string;
+  hasta: string;
+}
+
+export function periodoPagosCobros(ahora: Date = new Date()): PeriodoPagos {
+  return { desde: desdePagosCobros(ahora), hasta: `${ahora.getUTCFullYear() + 1}-01-01T00:00:00Z` };
+}
+
+/** Cursor keyset de `vista_pagos`: el último pago de la página anterior. */
+export interface CursorPagos {
+  created_at: string;
+  id: string;
+}
+
+export interface PaginaPagos {
+  filas: Pago[];
+  cursor: CursorPagos | null;
+}
+
+/** Filas por página: la primera llega con la página de servidor y el resto lo pide el navegador. */
+export const PAGOS_POR_PAGINA = 100;
+
+/**
+ * GOZS-1446: una página de pagos del período por `vista_pagos` (keyset por `(created_at, id)`, RLS del
+ * usuario). Sin cursor trae la primera; con el cursor de la respuesta anterior, la siguiente.
+ */
+export async function fetchPaginaPagos(
   client: SupabaseClient<Database> = supabase,
-  ahora: Date = new Date(),
-): Promise<Pago[]> {
-  const { data, error } = await client
-    .from("pagos")
-    .select("*")
-    .gte("created_at", desdePagosCobros(ahora))
-    .order("created_at", { ascending: false })
-    .limit(PAGOS_COBROS_LIMITE);
+  periodo: PeriodoPagos = periodoPagosCobros(),
+  cursor: CursorPagos | null = null,
+  limite: number = PAGOS_POR_PAGINA,
+): Promise<PaginaPagos> {
+  const { data, error } = await client.rpc("vista_pagos", {
+    p_desde: periodo.desde,
+    p_hasta: periodo.hasta,
+    p_cursor: cursor ? { created_at: cursor.created_at, id: cursor.id } : undefined,
+    p_limite: limite,
+  });
   if (error) throw new Error(error.message);
-  return (data as Pago[]) ?? [];
+  const pagina = (data ?? {}) as Partial<PaginaPagos>;
+  return { filas: Array.isArray(pagina.filas) ? pagina.filas : [], cursor: pagina.cursor ?? null };
 }
 
 export async function fetchCobrosDatasetFromSupabase(
@@ -137,6 +167,7 @@ export async function asignarSuscripcionYCobro(
     p_nota: params.nota ?? null,
     p_veces_por_semana: params.vecesPorSemana ?? null,
     p_pase_libre: params.paseLibre ?? false,
+    ...(params.fechaPago ? { p_fecha_pago: params.fechaPago } : {}),
   });
 
   if (error) {

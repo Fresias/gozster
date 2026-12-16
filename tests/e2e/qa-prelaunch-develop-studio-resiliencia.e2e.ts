@@ -193,7 +193,10 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
     test("SR-03 · error al cargar PRs → señal de error → Reintentar → al día", async ({ page }) => {
       await iniciarSesionStaff(page, fixtures);
       await forzarFallos(page, { v_prs: 500 });
-      await abrirRanking(page);
+      // GOZS-1448: inscriptos y marcas llegan juntos por `vista_ranking`; con la vista caída no hay filas
+      // de la clase hasta reintentar.
+      await page.goto("/studio/ranking-funcional");
+      await expect(page.getByTestId("ranking-funcional-view")).toBeVisible({ timeout: 60_000 });
 
       await expect(estado(page)).toHaveAttribute("data-estado", "error");
       await expect(page.getByTestId("ranking-sync-reintentar")).toBeVisible();
@@ -202,6 +205,7 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
       await page.getByTestId("ranking-sync-reintentar").click();
       await expect(estado(page)).toHaveAttribute("data-estado", "al-dia");
       await expect(page.getByTestId("ranking-sync-reintentar")).toHaveCount(0);
+      await expect(page.getByTestId(`student-row-${ALUMNO}`)).toBeVisible();
     });
 
     test("SR-04 · sin conexión: la marca no se pierde y la señal vuelve a al-día al reconectar", async ({ page, context }) => {

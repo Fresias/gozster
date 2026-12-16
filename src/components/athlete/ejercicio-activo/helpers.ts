@@ -1,5 +1,7 @@
 // Helpers puros de Ejercicio activo — partido de ejercicio-activo.tsx (GOZS-1128).
 
+import { formatRangoSegundos, leerRangoSegundos } from "@/lib/rango-segundos";
+
 export const fmtAr = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
 export const PASOS_RPE = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 export const RPE_TICKS = [6, 7, 8, 9, 10] as const;
@@ -31,6 +33,9 @@ export function draftRepsInvalido(draft: string | null | undefined): boolean {
   return parsearRepsEntero(draft) === null;
 }
 
+
+/** Id del texto que explica por qué «Registrar vuelta» está deshabilitado (GOZS-1382 C3). */
+export const SS_CAMPOS_ERROR_ID = "ss-campos-error";
 
 /** Un campo de peso/reps borrado por el atleta (draft "") bloquea el registro (GOZS-1096 B3). */
 export function campoVacio(draft: string | null | undefined): boolean {
@@ -102,6 +107,11 @@ export function formatearObjetivoSerie(params: {
   const texto = (params.repeticionesObjetivo ?? "").trim();
   if (!texto) return "";
   if (params.esTiempo) {
+    // GOZS-1499: rango "30/45" del coach; el cronómetro arranca en el mínimo (tiempoSegundos)
+    const rango = leerRangoSegundos(texto);
+    if (Number.isInteger(rango.min) && typeof rango.max === "number" && rango.max > rango.min!) {
+      return `OBJ. ${formatRangoSegundos(rango.min!, rango.max)} S`;
+    }
     return `OBJ. ${params.tiempoSegundos} S`;
   }
   const esTiempoEnTexto = /(seg|min|''|"\s*$|\bs\b)/i.test(texto);

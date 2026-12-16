@@ -68,6 +68,8 @@ describe("GOZS-1094: alta multi-actividad sin plan en asignar_suscripcion_y_cobr
     // Idempotencia: re-aplicar la migración no debe fallar ni duplicar el parche
     await aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, NEW_MIGRATION), "utf-8"));
     await db.exec(SEED);
+    // GOZS-1412: el ADMIN habilitó el permiso financiero a los entrenadores de este escenario.
+    await db.exec(`UPDATE public.perfiles SET acceso_financiero = true WHERE rol = 'ENTRENADOR'`);
   }, 60_000);
 
   it("GIVEN Funcional + Rutinas Online registradas WHEN el coach da de alta con $50.000 Pendiente sin plan THEN persiste contratación y cobro PENDIENTE (sin 22023)", async () => {

@@ -5,10 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const serverClient = vi.hoisted(() => ({ current: null as unknown }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => serverClient.current }));
-vi.mock("@/services/alumnos-service", () => ({
-  fetchLiveDatasetFromSupabase: vi.fn().mockResolvedValue(null),
-  fetchAlumnosEstancados: vi.fn().mockResolvedValue([]),
-}));
 vi.mock("@/components/coach/coach-studio-view", () => ({ CoachStudioView: () => null }));
 
 vi.mock("@/lib/supabase/browser", () => ({
@@ -51,6 +47,23 @@ function clienteCon(perfil: { rol: string; nombre_completo: string } | null) {
       }),
     },
     from: vi.fn().mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
+    rpc: vi.fn().mockImplementation(async (nombre: string) => {
+      if (nombre === "bootstrap_studio") {
+        return {
+          data: {
+            user_id: "coach-1",
+            rol: perfil?.rol ?? "ENTRENADOR",
+            nombre_completo: perfil?.nombre_completo ?? "",
+            acceso_financiero: false,
+            dataset: { rol: perfil?.rol ?? null, alumnos: [] },
+            directorio_p1: { filas: [], siguiente: null },
+            contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    }),
   };
 }
 

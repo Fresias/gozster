@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
+import { esAlumno } from "@/lib/es-alumno";
 import { supabase } from "@/lib/supabase/client";
 import type {
   AlumnoActividad,
@@ -35,6 +36,11 @@ export interface LiveSupabaseDataset {
   /** Identidad del usuario autenticado (para distinguir plantillas propias vs compartidas). */
   currentUserId?: string | null;
   currentUserRol?: string | null;
+  /**
+   * GOZS-1412: el usuario ve montos (ADMIN, o ENTRENADOR con permiso del perfil). Lo decide la base
+   * (`tiene_acceso_financiero`); sin permiso los montos ni siquiera llegan.
+   */
+  accesoFinanciero?: boolean;
   /** Tags de plantillas compartidas visibles por RLS (propias compartidas + compartidas conmigo). */
   planesCompartidos?: PlanCompartido[];
   /** Listado mínimo de staff (id, nombre_completo) desde RPC listar_entrenadores_staff. */
@@ -60,7 +66,7 @@ export interface LiveSupabaseDataset {
 export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"];
 
 const PERFILES_DATASET_COLUMNS =
-  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido";
+  "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido, tambien_entrena";
 
 const PLANES_DATASET_COLUMNS =
   "id, profesor_id, alumno_id, nombre, estado, comentarios, created_at, updated_at, fecha_inicio, fecha_fin, tipo, etiqueta, plan_origen_id, tags";
@@ -68,7 +74,7 @@ const PLANES_DATASET_COLUMNS =
 const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden";
 
 const EJERCICIOS_EN_RUTINA_DATASET_COLUMNS =
-  "id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, rpe_objetivo, notas, es_superserie, grupo_superserie, tempo, force_rpe_required, tempo_activo, tipo_serie, tipo_medicion, tiempo_objetivo_segundos, es_unilateral";
+  "id, dia_id, ejercicio_id, orden, series, repeticiones, descanso_segundos, descanso_max_segundos, rpe_objetivo, notas, es_superserie, grupo_superserie, tempo, force_rpe_required, tempo_activo, tipo_serie, tipo_medicion, tiempo_objetivo_segundos, es_unilateral";
 
 const DIAS_CON_EJERCICIOS_SELECT = `${DIAS_RUTINA_DATASET_COLUMNS}, ejercicios_en_rutina(${EJERCICIOS_EN_RUTINA_DATASET_COLUMNS})`;
 
@@ -284,21 +290,26 @@ async function queryAlumnosPerfiles(
       .order("nombre_completo", { ascending: true });
   }
   if (currentUserRol === "ENTRENADOR" && currentUserId) {
+    let res: { data: unknown; error: { message?: string } | null };
     if (typeof (perfilesQuery as any).or === "function") {
-      return (perfilesQuery as any)
+      res = await (perfilesQuery as any)
         .or(`profesor_asignado_id.eq.${currentUserId},profesor_apoyo_id.eq.${currentUserId}`)
         .order("nombre_completo", { ascending: true });
-    }
-    if (typeof (perfilesQuery as any).eq === "function") {
-      return (perfilesQuery as any)
+    } else if (typeof (perfilesQuery as any).eq === "function") {
+      res = await (perfilesQuery as any)
         .eq("profesor_asignado_id", currentUserId)
         .order("nombre_completo", { ascending: true });
+    } else {
+      res = await (perfilesQuery as any).order("nombre_completo", { ascending: true });
     }
-    return (perfilesQuery as any).order("nombre_completo", { ascending: true });
+    if (!res.error && Array.isArray(res.data)) {
+      return { ...res, data: (res.data as Perfil[]).filter(esAlumno) };
+    }
+    return res;
   }
   if (typeof (perfilesQuery as any).or === "function") {
     return (perfilesQuery as any)
-      .or("rol.eq.ALUMNO,profesor_asignado_id.not.is.null")
+      .or("rol.eq.ALUMNO,tambien_entrena.eq.true")
       .order("nombre_completo", { ascending: true });
   }
   return (perfilesQuery as any)
@@ -383,9 +394,10 @@ export async function fetchAlumnosYEjerciciosParaRanking(
   }
 }
 
-/** Respuesta de `obtener_dataset_studio` (GOZS-1407): mismas columnas y orden que las lecturas sueltas. */
-interface DatasetStudioRpc {
+/** Respuesta de `obtener_dataset_studio` (GOZS-1407) y del bloque `dataset` de `bootstrap_studio` (GOZS-1538). */
+export interface DatasetStudioRpc {
   rol: string | null;
+  acceso_financiero?: boolean | null;
   alumnos: Perfil[];
   planes: PlanEntrenamiento[];
   alumno_actividades: AlumnoActividad[];
@@ -395,6 +407,59 @@ interface DatasetStudioRpc {
   estados_alumno: EstadoAlumno[];
   planes_compartidos: PlanCompartido[];
   entrenadores_staff: EntrenadorStaff[];
+}
+
+/**
+ * Transforma el bloque JSONB crudo de `obtener_dataset_studio` / `bootstrap_studio.dataset`
+ * al contrato camelCase de `LiveSupabaseDataset`. Compartido por el arranque SSR (`bootstrap_studio`)
+ * y por las recargas desde cliente (`obtener_dataset_studio`).
+ */
+export function mapearDatasetStudioRpc(
+  d: DatasetStudioRpc | null | undefined,
+  options?: {
+    currentUserId?: string | null;
+    currentUserRol?: string | null;
+    ejercicios?: Ejercicio[];
+    ejerciciosError?: string | null;
+    incluirCatalogo?: boolean;
+  },
+): LiveSupabaseDataset {
+  const incluirCatalogo = options?.incluirCatalogo !== false;
+  const sinCatalogo = incluirCatalogo ? {} : { catalogoPendiente: true, ejerciciosError: null };
+  if (!d || !Array.isArray(d.alumnos)) {
+    return {
+      ...emptyDataset(),
+      datasetError: "No se pudieron cargar los alumnos.",
+      planesError: "No se pudieron cargar las rutinas.",
+      ...sinCatalogo,
+    };
+  }
+
+  return {
+    alumnos: d.alumnos,
+    planes: d.planes ?? [],
+    dias: [],
+    ejerciciosEnRutina: [],
+    ejercicios: incluirCatalogo ? (options?.ejercicios ?? []) : [],
+    ejerciciosError: incluirCatalogo ? (options?.ejerciciosError ?? null) : null,
+    datasetError: null,
+    planesError: null,
+    arbolRutinasPendiente: true,
+    alumnoActividades: d.alumno_actividades ?? [],
+    contrataciones: d.contrataciones ?? [],
+    planesMembresia: d.planes_membresia ?? [],
+    cobros: d.cobros ?? [],
+    estadosAlumno: d.estados_alumno ?? [],
+    currentUserId: options?.currentUserId ?? null,
+    currentUserRol:
+      options?.currentUserRol !== undefined
+        ? normalizeRolOption(options.currentUserRol)
+        : normalizeRolOption(d.rol),
+    accesoFinanciero: d.acceso_financiero === true,
+    planesCompartidos: d.planes_compartidos ?? [],
+    entrenadoresStaff: d.entrenadores_staff ?? [],
+    ...sinCatalogo,
+  };
 }
 
 /**
@@ -426,11 +491,7 @@ async function fetchDatasetStudioRpc(
   const d = rpcRes.data as unknown as DatasetStudioRpc | null;
   if (rpcError || !d || !Array.isArray(d.alumnos)) {
     console.warn("Aviso cargando el dataset de Studio (sin datos de respaldo):", rpcError?.message ?? "");
-    return {
-      ...emptyDataset(),
-      datasetError: "No se pudieron cargar los alumnos.",
-      planesError: "No se pudieron cargar las rutinas.",
-    };
+    return mapearDatasetStudioRpc(null, { incluirCatalogo });
   }
 
   const ejerciciosFallo = ejerciciosRes.error as { code?: string; message?: string } | null;
@@ -438,27 +499,13 @@ async function fetchDatasetStudioRpc(
     console.warn("Aviso cargando catálogo de ejercicios de Supabase:", ejerciciosFallo.code ?? "", ejerciciosFallo.message ?? "");
   }
 
-  return {
-    alumnos: d.alumnos,
-    planes: d.planes ?? [],
-    dias: [],
-    ejerciciosEnRutina: [],
+  return mapearDatasetStudioRpc(d, {
+    currentUserId,
+    currentUserRol: options?.userRol !== undefined ? options.userRol : undefined,
     ejercicios: ejerciciosFallo ? [] : ejerciciosRes.data ?? [],
     ejerciciosError: ejerciciosFallo ? "No se pudo cargar la biblioteca de ejercicios." : null,
-    datasetError: null,
-    planesError: null,
-    arbolRutinasPendiente: true,
-    alumnoActividades: d.alumno_actividades ?? [],
-    contrataciones: d.contrataciones ?? [],
-    planesMembresia: d.planes_membresia ?? [],
-    cobros: d.cobros ?? [],
-    estadosAlumno: d.estados_alumno ?? [],
-    currentUserId,
-    currentUserRol:
-      options?.userRol !== undefined ? normalizeRolOption(options.userRol) : normalizeRolOption(d.rol),
-    planesCompartidos: d.planes_compartidos ?? [],
-    entrenadoresStaff: d.entrenadores_staff ?? [],
-  };
+    incluirCatalogo,
+  });
 }
 
 /**
@@ -654,6 +701,8 @@ export async function fetchLiveDatasetFromSupabase(
           : undefined,
       currentUserId,
       currentUserRol,
+      // Lecturas sueltas (RPC sin desplegar): solo el ADMIN se da por habilitado; lo demás se enmascara.
+      accesoFinanciero: currentUserRol === "ADMIN",
       planesCompartidos:
         !planesCompartidosRes?.error && Array.isArray(planesCompartidosRes?.data)
           ? (planesCompartidosRes.data as PlanCompartido[])
@@ -1003,6 +1052,54 @@ export interface SesionEnCursoRemota {
 }
 
 /**
+ * De las filas `EN_CURSO` del alumno (con `registro_series`), la más reciente con al menos 1 serie
+ * completada y < 3 h de inactividad. La usan la lectura directa y el bloque `sesiones` de
+ * `sync_alumno` (GOZS-1442), así la regla de vigencia vive en un solo lugar.
+ */
+export function elegirSesionEnCursoVigente(
+  filas: readonly unknown[],
+  ahoraMs: number = Date.now(),
+): SesionEnCursoRemota | null {
+  type FilaRemota = {
+    id?: unknown;
+    dia_id?: unknown;
+    dia_sugerido_id?: unknown;
+    motivo_cambio_dia?: unknown;
+    fecha?: unknown;
+    registro_series?: RegistroSerie[] | null;
+  };
+
+  for (const row of filas as FilaRemota[]) {
+    if (typeof row?.id !== "string" || typeof row.fecha !== "string") continue;
+    const seriesCompletadas = (row.registro_series ?? [])
+      .filter((s) => s && s.completada !== false)
+      .sort((a, b) => a.numero_serie - b.numero_serie);
+    if (seriesCompletadas.length === 0) continue;
+
+    let ultimaActividadMs = Date.parse(row.fecha);
+    for (const s of seriesCompletadas) {
+      const ts = Date.parse(s.updated_at || s.created_at || "");
+      if (Number.isFinite(ts) && (!Number.isFinite(ultimaActividadMs) || ts > ultimaActividadMs)) {
+        ultimaActividadMs = ts;
+      }
+    }
+    if (Number.isFinite(ultimaActividadMs) && ahoraMs - ultimaActividadMs >= MAX_INACTIVIDAD_SESION_MS) {
+      continue;
+    }
+
+    return {
+      id: row.id,
+      dia_id: typeof row.dia_id === "string" ? row.dia_id : null,
+      dia_sugerido_id: typeof row.dia_sugerido_id === "string" ? row.dia_sugerido_id : null,
+      motivo_cambio_dia: (row.motivo_cambio_dia as MotivoCambioDia | null) ?? null,
+      fecha: row.fecha,
+      series: seriesCompletadas,
+    };
+  }
+  return null;
+}
+
+/**
  * Busca la sesión `EN_CURSO` vigente más reciente del alumno en Supabase (con al menos
  * 1 serie completada y < 3 h de inactividad) para retomarla desde un contexto limpio.
  * Devuelve `null` si no hay ninguna vigente o si falla la lectura.
@@ -1022,44 +1119,7 @@ export async function fetchSesionEnCursoAlumno(
       .order("fecha", { ascending: false })
       .limit(5);
     if (error || !Array.isArray(data)) return null;
-
-    type FilaRemota = {
-      id?: unknown;
-      dia_id?: unknown;
-      dia_sugerido_id?: unknown;
-      motivo_cambio_dia?: unknown;
-      fecha?: unknown;
-      registro_series?: RegistroSerie[] | null;
-    };
-
-    for (const row of data as FilaRemota[]) {
-      if (typeof row?.id !== "string" || typeof row.fecha !== "string") continue;
-      const seriesCompletadas = (row.registro_series ?? [])
-        .filter((s) => s && s.completada !== false)
-        .sort((a, b) => a.numero_serie - b.numero_serie);
-      if (seriesCompletadas.length === 0) continue;
-
-      let ultimaActividadMs = Date.parse(row.fecha);
-      for (const s of seriesCompletadas) {
-        const ts = Date.parse(s.updated_at || s.created_at || "");
-        if (Number.isFinite(ts) && (!Number.isFinite(ultimaActividadMs) || ts > ultimaActividadMs)) {
-          ultimaActividadMs = ts;
-        }
-      }
-      if (Number.isFinite(ultimaActividadMs) && ahoraMs - ultimaActividadMs >= MAX_INACTIVIDAD_SESION_MS) {
-        continue;
-      }
-
-      return {
-        id: row.id,
-        dia_id: typeof row.dia_id === "string" ? row.dia_id : null,
-        dia_sugerido_id: typeof row.dia_sugerido_id === "string" ? row.dia_sugerido_id : null,
-        motivo_cambio_dia: (row.motivo_cambio_dia as MotivoCambioDia | null) ?? null,
-        fecha: row.fecha,
-        series: seriesCompletadas,
-      };
-    }
-    return null;
+    return elegirSesionEnCursoVigente(data, ahoraMs);
   } catch {
     return null;
   }
