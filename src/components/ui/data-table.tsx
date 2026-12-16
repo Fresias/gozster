@@ -64,6 +64,11 @@ export interface DataTableProps<TData> {
   onRowMouseEnter?: (row: TData) => void;
   /** M11: la fila que el usuario acaba de crear entra con `[data-nuevo="true"]` (08-movimiento.css). */
   rowNuevo?: (row: TData) => boolean;
+  /**
+   * GOZS-1571: sin paginador, monta solo las primeras N filas ya filtradas y ordenadas (el resto lo suma
+   * quien la usa, p. ej. al hacer scroll). La fila nueva (`rowNuevo`) entra aunque caiga más abajo.
+   */
+  filasMontadas?: number;
   tableTestId?: string;
   rowTestId?: string | ((row: TData, index: number) => string);
   isMobile?: boolean;
@@ -103,6 +108,7 @@ export function DataTable<TData>({
   onRowPointerDown,
   onRowMouseEnter,
   rowNuevo,
+  filasMontadas,
   tableTestId,
   rowTestId,
   isMobile: isMobileProp,
@@ -165,10 +171,14 @@ export function DataTable<TData>({
   const currentCount = totalRows === 0 ? 0 : Math.min((currentPage + 1) * pageSize, totalRows);
 
   const paginatedData = React.useMemo(() => {
-    if (!showPagination) return sortedData;
+    if (!showPagination) {
+      if (filasMontadas === undefined || sortedData.length <= filasMontadas) return sortedData;
+      const nueva = rowNuevo ? sortedData.findLastIndex(rowNuevo) : -1;
+      return sortedData.slice(0, Math.max(filasMontadas, nueva + 1));
+    }
     const start = currentPage * pageSize;
     return sortedData.slice(start, start + pageSize);
-  }, [sortedData, currentPage, pageSize, showPagination]);
+  }, [sortedData, currentPage, pageSize, showPagination, filasMontadas, rowNuevo]);
 
   const handleSort = (columnId: string) => {
     if (sortKey === columnId) {

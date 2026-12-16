@@ -17,6 +17,9 @@
  * el stub con 40 alumnos y sus cuotas (más que `gozster-dev`, que tiene 6). La trampa mide el JS que
  * corre después del clic con la CPU a la mitad: sobre `1c3baf3` Next re-renderizaba Cobros e Inicio al
  * aplicar el `pushState` (72–290 ms); con el arreglo, 18–43 ms.
+ *
+ * GOZS-1571: Cobros → Inicio también < 30 ms y sin tareas largas en 500 ms. Al volver a mostrarse, el
+ * navegador rehacía el layout de las 40 filas del directorio (30–44 ms); ahora se montan tramos de 10.
  */
 
 import { expect, test, type Page, type Request } from "@playwright/test";
@@ -196,14 +199,13 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
 
     expect(rsc, "pedidos _rsc (arranque incluido)").toEqual([]);
     for (const { nombre, m } of resultados) {
-      // Decisión PM 2026-12-16: la vuelta al Inicio paga el layout nativo del directorio (40 filas) y sale del
-      // Gherkin de GOZS-1572; queda el umbral de T10d (< 50 ms) hasta GOZS-1571. El resto, < 30 ms.
-      const umbral = nombre.endsWith("cobros→inicio") ? 50 : 30;
-      expect(m.ms, `${nombre}: click → h1 nuevo visible (< ${umbral} ms)`).toBeLessThan(umbral);
-      // GIVEN del issue (vuelta 2, secciones ya visitadas): ninguna tarea larga en los 500 ms siguientes en
-      // los tres primeros cambios. Vuelta 1 (primera visita: monta la sección y lee sus datos) y la vuelta a
-      // Inicio (pasó a GOZS-1571, decisión PM 2026-12-16): ninguna entre el clic y el pintado, como en T10d.
-      const ventana = nombre.startsWith("v2") && !nombre.endsWith("cobros→inicio");
+      // GOZS-1571: la vuelta al Inicio también < 30 ms. El directorio solo monta las filas recorridas (15 de 40),
+      // así que al volver a mostrarse el navegador no rehace el layout de las 40 (base `bc473a48`: 44 ms).
+      expect(m.ms, `${nombre}: click → h1 nuevo visible (< 30 ms)`).toBeLessThan(30);
+      // Ninguna tarea larga en los 500 ms siguientes al clic: en la vuelta 2 (secciones ya visitadas) en los
+      // cuatro cambios, y en la vuelta 1 en Cobros → Inicio, que ya estaba montado (GOZS-1571). El resto de la
+      // vuelta 1 (primera visita: monta la sección y lee sus datos): ninguna entre el clic y el pintado (T10d).
+      const ventana = nombre.startsWith("v2") || nombre.endsWith("cobros→inicio");
       const largas = ventana ? m.largas : m.largas.filter((l) => l.inicio < m.ms);
       const cuando = ventana ? "en los 500 ms siguientes al clic" : "entre el clic y el pintado";
       expect(largas, `${nombre}: tareas largas (> 50 ms) ${cuando}`).toEqual([]);
@@ -264,9 +266,7 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     console.log(`[GOZS-1572] hover y clic: ${texto}`);
     for (const { nombre, m } of medidas) {
       expect(m.retraso, `${nombre}: retraso de entrada del clic (processingStart − startTime)`).toBeLessThan(16);
-      // GOZS-1572 (QA ronda 1): el mismo criterio que el recorrido principal en los tres primeros cambios. La
-      // vuelta a Inicio pasó a GOZS-1571 (decisión PM 2026-12-16): acá solo se le exige el retraso de entrada.
-      if (nombre === "cobros→inicio") continue;
+      // GOZS-1572 (QA ronda 1) y GOZS-1571: el mismo criterio que el recorrido principal en los cuatro cambios.
       expect(m.ms, `${nombre}: click → h1 nuevo visible (< 30 ms)`).toBeLessThan(30);
       expect(m.largas, `${nombre}: tareas largas (> 50 ms) en los 500 ms siguientes al clic`).toEqual([]);
     }
@@ -323,6 +323,43 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     // tiene ±20 ms de ruido y la base podía pasar 3 de 4. Suma medida: base 194–296 ms, arreglo 64–91 ms.
     const total = medidas.reduce((acc, m) => acc + m.js, 0);
     expect(total, `JS del hilo principal en los 500 ms siguientes a cada clic, sumado (${texto})`).toBeLessThan(130);
+  });
+
+  test("trampa GOZS-1571: Cobros → Inicio 4 veces con clic real, suma de click → h1 < 100 ms (promedio < 25) y sin tareas largas en 500 ms", async ({
+    page,
+  }) => {
+    // Un cambio suelto tiene ±5–10 ms de ruido en esta máquina; la suma de 4 separa la base del arreglo. Con
+    // las 40 filas montadas (base `bc473a48`) el navegador rehace su layout en cada vuelta: 30–44 ms por
+    // vuelta (suma ≥ 120). Con el directorio en tramos de 10: 17–24 ms.
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const inicio = nav(page).getByRole("link", { name: "Inicio", exact: true });
+    const cobros = nav(page).getByTestId("sidebar-cobros-link");
+    // GIVEN: Inicio y Cobros ya visitados.
+    await cobros.click();
+    await expect(h1Visible(page)).toHaveText(/^Cobros$/);
+    await page.waitForLoadState("networkidle");
+    await esperarOcio(page);
+    await instalarCronometro(page);
+    const medidas: Medida[] = [];
+    for (let i = 0; i < 4; i++) {
+      await inicio.click();
+      medidas.push(await medida(page));
+      await expect(h1Visible(page)).toHaveText(/^Hola/);
+      await cobros.click();
+      await medida(page);
+      await expect(h1Visible(page)).toHaveText(/^Cobros$/);
+      await page.waitForLoadState("networkidle");
+      await esperarOcio(page);
+    }
+    const texto = medidas.map(fmt).join(" | ");
+    test.info().annotations.push({ type: "medida", description: `Cobros → Inicio ×4: ${texto}` });
+    console.log(`[GOZS-1571] Cobros → Inicio ×4 (clic real): ${texto}`);
+    const total = medidas.reduce((acc, m) => acc + m.ms, 0);
+    expect(total, `suma de click → h1 del Inicio en 4 vueltas (${texto})`).toBeLessThan(100);
+    for (const m of medidas) expect(m.largas, "tareas largas (> 50 ms) en los 500 ms siguientes al clic").toEqual([]);
   });
 
   test("primera visita a Cobros con /studio recién abierto: el armazón (h1 y estructura) se pinta < 30 ms aunque los datos sigan cargando", async ({
@@ -402,6 +439,64 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     await nav(page).getByRole("link", { name: "Inicio", exact: true }).click();
     await expect(h1Visible(page)).toHaveText(/^Hola/);
     await expect(directorio.getByLabel("Buscar alumno").locator("visible=true").first()).toHaveValue("zzqa-inicio");
+  });
+
+  test("GOZS-1571: el directorio monta 10 filas y, al recorrerlo, muestra los mismos alumnos en el mismo orden que la base; ordenar abarca todo lo cargado", async ({
+    page,
+  }) => {
+    // La primera página del directorio llega en `sync_studio` (bloque `directorio_p1`) o, si no, de `vista_alumnos`.
+    type Pagina = { filas: { nombre_completo: string }[] };
+    const paginas: Pagina[] = [];
+    const buscarPagina = (v: unknown): Pagina | null => {
+      if (!v || typeof v !== "object") return null;
+      const o = v as Record<string, unknown>;
+      if (o.directorio_p1) return o.directorio_p1 as Pagina;
+      for (const hijo of Object.values(o)) {
+        const p = buscarPagina(hijo);
+        if (p) return p;
+      }
+      return null;
+    };
+    page.on("response", async (res) => {
+      const u = res.url();
+      if (!res.ok()) return;
+      if (u.includes("/rest/v1/rpc/sync_studio")) {
+        const p = buscarPagina(await res.json());
+        if (p) paginas.push(p);
+      } else if (u.includes("/rest/v1/rpc/vista_alumnos")) paginas.push(await res.json());
+    });
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    const directorio = page.getByTestId("alumnos-directory");
+    await expect(directorio).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const nombres = () => directorio.locator("tbody tr .s-persona__nombre").allTextContents();
+    const filas = directorio.locator("tbody tr");
+    // Al volver al Inicio el navegador rehace el layout de lo montado: solo el primer tramo.
+    await expect(filas).toHaveCount(10);
+
+    // Orden de referencia: lo que devolvió la base (40 alumnos, una sola página de 50).
+    const referencia = paginas.at(-1)?.filas.map((f) => f.nombre_completo);
+    expect(referencia, "el Inicio leyó el directorio de la base").toHaveLength(40);
+
+    // Recorrer la lista hasta el final: el sentinela suma tramos al entrar en pantalla.
+    await expect(async () => {
+      const mas = page.getByTestId("directorio-mas-alumnos");
+      if (await mas.count()) await mas.scrollIntoViewIfNeeded();
+      await expect(filas).toHaveCount(40, { timeout: 1_000 });
+    }).toPass();
+    const recorridos = await nombres();
+    expect(new Set(recorridos).size, "sin filas repetidas").toBe(40);
+    // Los mismos alumnos y en el mismo orden que devuelve la base.
+    expect(recorridos).toEqual(referencia);
+
+    // Ordenar por «Alumno» (descendente) ordena los 40, no solo un tramo.
+    await page.evaluate(() => window.scrollTo({ top: 0 }));
+    const orden = directorio.locator("thead").getByRole("button", { name: /Alumno/ });
+    await orden.click();
+    await orden.click();
+    await expect(directorio.locator("thead [aria-sort]")).toHaveAttribute("aria-sort", "descending");
+    await expect.poll(nombres).toEqual([...recorridos].reverse());
   });
 
   test("Inicio → Rutinas sin precalentado: h1 de Rutinas < 30 ms y 0 _rsc", async ({ page }) => {

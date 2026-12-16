@@ -204,16 +204,25 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     await esperarSeccionRevelada(page);
 
     // A. Directorio abierto por defecto. GOZS-1445 (T-21a): la lista llega por páginas de 50 desde
-    // `vista_alumnos` y las siguientes con scroll; con 40 alumnos entran todos, sin paginador.
+    // `vista_alumnos` y las siguientes con scroll; con 40 alumnos llegan todos, sin paginador.
+    // GOZS-1571: de lo cargado se montan tramos de 10 filas; el scroll (o «Ver más alumnos») suma el resto.
     const directorio = page.getByTestId("alumnos-directory");
     await expect(directorio).toBeVisible({ timeout: 45_000 });
     await expect(directorio.locator("button").first()).toHaveAttribute("aria-expanded", "true");
 
     const tableRows = directorio.locator("tbody tr");
-    await expect(tableRows).toHaveCount(40);
-
-    // B. Sin más páginas: ni paginador ni «Ver más alumnos».
+    await expect(tableRows).toHaveCount(10);
     await expect(page.getByRole("button", { name: "Página siguiente" })).toHaveCount(0);
+    // Al bajar hasta el final (el sentinela entra en pantalla y suma tramos) aparecen los 40.
+    const recorrerHasta = (total: number) =>
+      expect(async () => {
+        const mas = page.getByTestId("directorio-mas-alumnos");
+        if (await mas.count()) await mas.scrollIntoViewIfNeeded();
+        await expect(tableRows).toHaveCount(total, { timeout: 1_000 });
+      }).toPass();
+    await recorrerHasta(40);
+
+    // B. Sin más alumnos: ni paginador ni «Ver más alumnos».
     await expect(page.getByTestId("btn-cargar-mas-alumnos")).toHaveCount(0);
 
     // C. Toolbar unificada: buscador en vivo
@@ -227,8 +236,9 @@ test.describe("GOZS-390: Auditoría E2E Desktop (1440px) - Shell, Inicio, Direct
     const btnAlDia = page.getByTestId("chip-filtro-al-dia");
     await expect(btnAlDia).toContainText(/Al día\s*32/i);
     await btnAlDia.click();
-    // El chip filtra en la base: llegan los 32 al día (antes, 15 por página del paginador).
-    await expect(directorio.locator("tbody tr")).toHaveCount(32);
+    // El chip filtra en la base: llegan los 32 al día (antes, 15 por página del paginador); se montan de a 10.
+    await expect(directorio.locator("tbody tr")).toHaveCount(10);
+    await recorrerHasta(32);
 
     const btnTodos = page.getByTestId("chip-filtro-todos");
     await expect(btnTodos).toContainText(/Todos\s*40/i);
