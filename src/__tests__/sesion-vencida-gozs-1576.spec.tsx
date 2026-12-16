@@ -134,7 +134,8 @@ describe("Studio · reset de contraseña", () => {
     const r = await resetearPasswordAlumno({ functions: { invoke: async () => ({ data: null, error: httpError(403) }) } } as any, "a");
     expect(r).toEqual({ ok: false, error: mensajeErrorReset(403) });
     expect(mensajeErrorReset(403)).toContain("No tenés permisos para resetear");
-    await new Promise((res) => setTimeout(res, 0));
+    // El cierre carga `session-scope` con import diferido: se espera a que no quede ninguno pendiente.
+    await vi.dynamicImportSettled();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
   });
