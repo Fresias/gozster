@@ -262,18 +262,21 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     console.log(`[GOZS-1572] hover y clic: ${texto}`);
     for (const { nombre, m } of medidas) {
       expect(m.retraso, `${nombre}: retraso de entrada del clic (processingStart − startTime)`).toBeLessThan(16);
+      // GOZS-1572 (QA ronda 1): el mismo criterio que el recorrido principal, para que lo que mide no se pierda.
+      const umbral = nombre === "cobros→inicio" ? 50 : 30;
+      expect(m.ms, `${nombre}: click → h1 nuevo visible (< ${umbral} ms)`).toBeLessThan(umbral);
+      expect(m.largas, `${nombre}: tareas largas (> 50 ms) en los 500 ms siguientes al clic`).toEqual([]);
     }
   });
 
-  test("trampa GOZS-1572: después del clic, las secciones no se vuelven a renderizar (JS < 60 ms en los 500 ms siguientes, CPU 2×)", async ({
+  test("trampa GOZS-1572: después del clic, las secciones no se vuelven a renderizar (JS sumado de 4 cambios < 130 ms en los 500 ms siguientes a cada clic, CPU 2×)", async ({
     page,
   }) => {
     // T08c vio en `gozster-dev` una tarea de 87–249 ms que arrancaba ~60–90 ms después del clic: Next
     // aplica el `pushState` a `usePathname`/`useSearchParams`/`useRouter` y eso re-renderizaba Cobros e
     // Inicio enteros (visibles u ocultos en `<Activity>`). En esta máquina ese trabajo se parte en
     // porciones de 5 ms y no llega a "tarea larga", así que se mide el JS del hilo principal (CDP
-    // `ScriptDuration`) con la CPU a la mitad, como la del dogfood. Sobre `1c3baf3`: 72–290 ms; con el
-    // arreglo: 18–43 ms (3 corridas por variante).
+    // `ScriptDuration`) con la CPU a la mitad, como la del dogfood, sumado en los 4 cambios.
     await prepararStudio(page, "light");
     await abrirStudio(page, "/studio");
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();
@@ -313,7 +316,10 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     const texto = medidas.map((m) => `${m.nombre}: ${m.js.toFixed(0)} ms`).join(" | ");
     test.info().annotations.push({ type: "medida", description: `JS en 500 ms (CPU 2×): ${texto}` });
     console.log(`[GOZS-1572] JS en 500 ms tras el clic (CPU 2×): ${texto}`);
-    for (const m of medidas) expect(m.js, `${m.nombre}: JS del hilo principal en los 500 ms siguientes al clic`).toBeLessThan(60);
+    // GOZS-1572 (QA ronda 1): se compara la suma de los 4 cambios, no el máximo por cambio: un cambio suelto
+    // tiene ±20 ms de ruido y la base podía pasar 3 de 4. Suma medida: base 194–296 ms, arreglo 64–91 ms.
+    const total = medidas.reduce((acc, m) => acc + m.js, 0);
+    expect(total, `JS del hilo principal en los 500 ms siguientes a cada clic, sumado (${texto})`).toBeLessThan(130);
   });
 
   test("primera visita a Cobros con /studio recién abierto: el armazón (h1 y estructura) se pinta < 30 ms aunque los datos sigan cargando", async ({
