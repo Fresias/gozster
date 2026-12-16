@@ -893,23 +893,19 @@ export async function fetchCatalogoEjercicios(
 }
 
 /**
- * Versión del catálogo visible para el usuario: cantidad de ejercicios y última modificación
- * (`updated_at` lo mantiene un trigger), más las columnas que lee la app. Es una lectura de una
- * fila: sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
+ * Versión del catálogo visible para el usuario (GOZS-1565 / OPT-10): `version_catalogo_ejercicios`
+ * la lee de una fila que mantienen triggers, sin contar la tabla; respeta la RLS de cada usuario.
+ * Lleva delante la cantidad de columnas que lee la app, para invalidar copias de otro formato.
+ * Sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
  */
 export async function fetchVersionCatalogoEjercicios(
   clientParam?: SupabaseClient<Database>,
 ): Promise<string | null> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
-    const { data, count, error } = await client
-      .from("ejercicios")
-      .select("updated_at", { count: "exact" })
-      .order("updated_at", { ascending: false })
-      .limit(1);
-    if (error || typeof count !== "number") return null;
-    const ultima = (data as Array<{ updated_at?: string | null }> | null)?.[0]?.updated_at ?? "";
-    return `${EJERCICIOS_DATASET_COLUMNS.length}:${count}:${ultima}`;
+    const { data, error } = await client.rpc("version_catalogo_ejercicios");
+    if (error || typeof data !== "string" || data.length === 0) return null;
+    return `${EJERCICIOS_DATASET_COLUMNS.length}:${data}`;
   } catch {
     return null;
   }

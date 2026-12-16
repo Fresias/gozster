@@ -27,22 +27,19 @@ function clienteServicio(): SupabaseClient<Database> | null {
 }
 
 /**
- * Versión de la biblioteca global (cantidad + último `updated_at`, que mantiene un trigger): una
- * fila, sin caché. Es la clave de la caché remota: un cambio en el catálogo global la invalida sin
- * que el cliente pueda elegir claves arbitrarias.
+ * Versión de la biblioteca global (`version_catalogo_global`, GOZS-1565 / OPT-10): un contador en
+ * una fila que suben los triggers de `ejercicios`, sin contar la tabla ni caché. Es la clave de la
+ * caché remota: un cambio en el catálogo global la invalida sin que el cliente pueda elegir claves
+ * arbitrarias.
  */
 export async function versionCatalogoGlobal(): Promise<string | null> {
   const cliente = clienteServicio();
   if (!cliente) return null;
-  const { data, count, error } = await cliente
-    .from("ejercicios")
-    .select("updated_at", { count: "exact" })
-    .is("creado_por", null)
-    .order("updated_at", { ascending: false })
-    .limit(1);
-  if (error || typeof count !== "number") throw new Error("versión del catálogo global ilegible");
-  const ultima = (data as Array<{ updated_at?: string | null }> | null)?.[0]?.updated_at ?? "";
-  return `${count}:${ultima}`;
+  const { data, error } = await cliente.rpc("version_catalogo_global");
+  if (error || typeof data !== "string" || data.length === 0) {
+    throw new Error("versión del catálogo global ilegible");
+  }
+  return data;
 }
 
 /** Filas globales de la biblioteca para esa versión (lee la base solo si la versión es nueva). */

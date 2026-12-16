@@ -101,7 +101,9 @@ describe("GOZS-1545 · un solo sync_studio en el arranque", () => {
 
     await correrIdlePendientes();
     await vaciar();
-    expect(mocks.rpcs).toEqual(["sync_studio", "obtener_alumnos_estancados"]);
+    // GOZS-1565: sin `versiones.catalogo` (sync_studio falló), la precarga del catálogo en idle pide
+    // la versión por RPC (`version_catalogo_ejercicios`); antes era una lectura de tabla con conteo.
+    expect(mocks.rpcs).toEqual(["sync_studio", "obtener_alumnos_estancados", "version_catalogo_ejercicios"]);
     vista.unmount();
   });
 
