@@ -8,8 +8,9 @@
  *    → pinta UI útil en `< 80 ms` (0 spinners) y alimenta `DatosStudioContext` + stores.
  * 3. Dispara 1 sola RPC `sync_studio(versionesGuardadas)` en background al montar y al volver el
  *    foco (`useAlVolverFocoVentana` de `use-volver-foco.ts`).
- * 4. Coordina `versiones.catalogo` con `cargarCatalogoEjercicios()` para evitar un request separado
- *    de versión cuando la copia local del catálogo coincide.
+ * 4. Coordina `versiones.catalogo` con la carga del catálogo para evitar un request separado de
+ *    versión cuando la copia local coincide. ADR-007 T07: esa carga va en idle (`programarCatalogoEnIdle`)
+ *    o al abrir Rutinas/Ejercicios/selectores, nunca en el arranque.
  * 5. Ante `SIGNED_OUT` o cambio de cuenta, purga `gozs-studio-snapshot-v1`, descarta respuestas en
  *    vuelo por generación monotónica y reinicia los stores para garantizar 0 fugas (R-01).
  */
