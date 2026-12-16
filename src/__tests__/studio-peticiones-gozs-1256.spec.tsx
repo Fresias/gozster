@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 // GOZS-1256: cantidad de peticiones de Studio. Un cliente Supabase simulado registra cada
 // `from(tabla)` con su cadena de filtros y cada `rpc(nombre)`.
@@ -65,6 +65,7 @@ import { useChatStore, MENSAJES_POR_PAGINA } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { claseSolapaRango, inicioMinimoConsultaAgenda } from "@/lib/clases";
+import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 const ALUMNO = "11111111-1111-4111-8111-111111111101";
 const CONV = "40000000-0000-4000-8000-0000000000a1";
@@ -76,6 +77,12 @@ function llamadasA(tabla: string): Llamada[] {
 function op(l: Llamada | undefined, nombre: string): unknown[][] {
   return (l?.ops ?? []).filter(([n]) => n === nombre).map(([, a]) => a);
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   red.estado.llamadas = [];

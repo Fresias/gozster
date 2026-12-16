@@ -9,7 +9,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { createClient } from "@/lib/supabase/browser";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import {
   cancelarIntencionPendiente,
@@ -34,7 +34,7 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 import {
   Tooltip,
   TooltipContent,
@@ -376,7 +376,8 @@ export function StudioShell({
   React.useEffect(() => {
     let active = true;
     // El email es solo un rótulo del menú de cuenta: sale de la sesión local, sin viaje a Auth.
-    void emailDeLaSesion(createClient().auth)
+    void obtenerClienteNavegador()
+      .then((cliente) => emailDeLaSesion(cliente.auth))
       .then((email) => {
         if (active && email) setUserEmail(email);
       })

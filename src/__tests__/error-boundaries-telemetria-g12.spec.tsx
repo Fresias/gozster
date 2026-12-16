@@ -105,10 +105,13 @@ function montarConHooks<P>(
   return { render, reRunEffect };
 }
 
+// ADR-007 T07 (GOZS-1545): el reportero baja con `import()` diferido; se drena la cola de tareas
+// además de las microtareas.
 async function flushMicrotasks() {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 5; j++) await Promise.resolve();
+    await vi.dynamicImportSettled();
+  }
 }
 
 describe("GOZS-817 (G12): Telemetría de Error Boundaries en public.errores_app", () => {

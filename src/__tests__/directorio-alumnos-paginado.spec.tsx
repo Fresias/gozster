@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 // GOZS-1445 (T-21a): el directorio de Alumnos de Inicio muestra páginas de `vista_alumnos`. Con 200
 // alumnos se ven 50; el resto llega al acercarse al final de la lista. Chips, actividad, pestaña y
@@ -98,6 +98,7 @@ import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { invalidarVistaAlumnos, useVistaAlumnos } from "@/store/use-vista-alumnos";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import type { SemillaDirectorio } from "@/services/vista-alumnos-service";
+import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 (globalThis as any).React = React;
 
@@ -127,6 +128,12 @@ async function vaciar() {
 const visibles = (c: HTMLElement) =>
   TODOS.filter((a) => c.querySelector(`[data-testid="btn-acciones-alumno-${a.id}"]`)).map((a) => a.nombre_completo);
 const vistas = () => red.estado.llamadas.filter((l) => l.nombre === "vista_alumnos");
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 describe("GOZS-1445 · directorio de Alumnos por páginas", () => {
   let observadores: Array<{ cb: IntersectionObserverCallback; el: Element | null }>;

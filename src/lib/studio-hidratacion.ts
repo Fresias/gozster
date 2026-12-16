@@ -10,7 +10,7 @@ import {
   leerUsuarioIdDesdeCookieSupabase,
   resolverUsuarioSesionLocal,
 } from "@/lib/session-scope";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import {
   fetchCatalogoEjercicios,
   fetchVersionCatalogoEjercicios,
@@ -130,6 +130,7 @@ export function cargarCatalogoEjercicios(opciones?: {
         ? userIdSincrono.trim()
         : await resolverUsuarioSesionLocal().catch(() => null);
     await sincronizarUsuarioCatalogo(userId);
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
     vigilarSesionCatalogo(supabase);
     const generacion = obtenerGeneracionCatalogo();
     const guardado = forzar ? null : await leerCatalogoGuardado(userId);

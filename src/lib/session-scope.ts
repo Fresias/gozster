@@ -1,8 +1,7 @@
-import { createClient } from "@/lib/supabase/browser";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { getRegisteredScopedStores } from "@/lib/session-store-registry";
 import { getStorageUser, purgeStoredUserData, setStorageUser } from "@/lib/user-storage";
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
-import { cerrarSenalPlan } from "@/lib/athlete/senal-plan";
 import { olvidarVigiliaCatalogo, sincronizarUsuarioCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import {
   olvidarVigiliaSnapshotStudio,
@@ -144,7 +143,7 @@ export async function resolverUsuarioSesionLocal(
   client?: { auth?: { getSession?: () => Promise<{ data?: { session?: { user?: { id?: string } | null } | null } | null }> } },
 ): Promise<string | null> {
   try {
-    const authClient = client ?? createClient();
+    const authClient = client ?? (await obtenerClienteNavegador());
     if (typeof authClient?.auth?.getSession === "function") {
       const { data } = await authClient.auth.getSession();
       const sessionUserId = data?.session?.user?.id;
@@ -186,9 +185,10 @@ export async function activarUsuarioStorage(userId: string) {
  * 6. Redirige de inmediato a /login
  */
 export async function cerrarSesion() {
-  const client = createClient();
+  // ADR-007 T07: el SDK se pide diferido; si su chunk no baja (sin señal), el cierre local sigue igual.
+  const client = await obtenerClienteNavegador().catch(() => null);
   let userId = getStorageUser();
-  if (!userId) {
+  if (!userId && client) {
     try {
       const { data } = await client.auth.getUser();
       if (data?.user?.id) userId = data.user.id;
@@ -201,10 +201,12 @@ export async function cerrarSesion() {
   olvidarVigiliaCatalogo();
   olvidarVigiliaSnapshotStudio();
   // GOZS-1443: el canal de la señal del plan no sobrevive al cierre de sesión.
-  cerrarSenalPlan();
+  // ADR-007 T07: el módulo de la señal (Athlete) no viaja en el JS inicial de Studio; si nunca se
+  // cargó, no hay canal que cerrar.
+  await import("@/lib/athlete/senal-plan").then((m) => m.cerrarSenalPlan()).catch(() => {});
 
   // 1. Invoca supabase.auth.signOut()
-  await client.auth.signOut().catch(() => {});
+  await client?.auth.signOut().catch(() => {});
 
   // 2. Purga cookies SSR
   purgeAuthCookies();

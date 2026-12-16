@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type {
   ActividadAlumno,
   AlumnoActividad,
@@ -90,11 +90,12 @@ export const PAGOS_POR_PAGINA = 100;
  * usuario). Sin cursor trae la primera; con el cursor de la respuesta anterior, la siguiente.
  */
 export async function fetchPaginaPagos(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   periodo: PeriodoPagos = periodoPagosCobros(),
   cursor: CursorPagos | null = null,
   limite: number = PAGOS_POR_PAGINA,
 ): Promise<PaginaPagos> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("vista_pagos", {
     p_desde: periodo.desde,
     p_hasta: periodo.hasta,
@@ -107,9 +108,10 @@ export async function fetchPaginaPagos(
 }
 
 export async function fetchCobrosDatasetFromSupabase(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   options?: { omitirPagos?: boolean },
 ): Promise<CobrosSupabaseDataset> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const [
     cobrosRes,
     contratacionesRes,
@@ -156,8 +158,9 @@ export async function fetchCobrosDatasetFromSupabase(
  */
 export async function asignarSuscripcionYCobro(
   params: AsignarSuscripcionYCobroParams,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<AsignarSuscripcionYCobroResultado> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("asignar_suscripcion_y_cobro", {
     p_alumno_id: params.alumnoId,
     p_plan_id: params.planId ?? null,
@@ -189,8 +192,9 @@ export async function asignarSuscripcionYCobro(
  */
 export async function registrarPagoReal(
   params: RegistrarPagoParams,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<Cobro> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("registrar_pago", {
     p_cobro_id: params.cobroId,
     p_monto: params.monto,

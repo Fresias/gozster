@@ -12,7 +12,7 @@ import type {
   PlanEntrenamiento,
   SustitucionEjercicio,
 } from "@/types/database.types";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
 import {
   computeAnchoredRenewalDate,
@@ -40,9 +40,7 @@ import {
 } from "@/services/alumnos-service";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { fusionarRutinaGuardada } from "@/lib/rutinas-biblioteca";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
-import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
   extenderContratacionExcepcionalRpc,
   renovarContratacionRpc,
@@ -55,9 +53,6 @@ import {
   calculateBrzycki1RM,
   calculateEpley1RM,
 } from "@/lib/strength-metrics";
-import {
-  PLANTILLA_ADAPTACION_ID,
-} from "@/services/plantillas-genericas";
 import { esAlumno } from "@/lib/es-alumno";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
@@ -477,6 +472,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     sincronizarStudio: async (opciones) => {
       set({ isLoading: true });
       const prev = get();
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       const res = await syncStudioDesdeSupabase(supabase, {
         versiones: opciones?.forzar ? null : prev.syncVersiones,
         currentUserId: prev.currentUserId,
@@ -583,6 +579,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const promesa = (async () => {
         const actual = get();
         const cursorInicial = actual.alumnos.length > 0 ? actual.cursorDirectorioSiguiente : null;
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const res = await fetchAlumnosDirectorioLazy(supabase, { cursorInicial });
         if (res.alumnos.length === 0) {
           set({
@@ -621,6 +618,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       if (existente) return existente;
 
       const promesa = (async () => {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const res = await fetchFichaAlumnoComercialLazy(alumnoId, supabase);
         if (!res) return;
 
@@ -749,6 +747,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       if (!arbol) {
         await get().recargarRutinasAfectadas([plan.id]);
       } else {
+        // ADR-007 T07: la fusión de la Biblioteca baja al guardar una rutina, no en el primer paint.
+        const { fusionarRutinaGuardada } = await import("@/lib/rutinas-biblioteca");
         set((prev) => fusionarRutinaGuardada(prev, plan, arbol));
       }
       // ADR-007 T06: sincroniza plan activo en snapshot local tras guardar la rutina.
@@ -915,6 +915,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       // Intentar persistir en Supabase RPC
       try {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (input.ejercicioEnRutinaId) {
           await supabase.rpc("quick_swap_ejercicio", {
             p_ejercicio_en_rutina_id: input.ejercicioEnRutinaId,
@@ -1019,6 +1020,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           : "Plan Membresía");
 
       let userAuth: { id: string } | null = null;
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       try {
         const authRes = await supabase.auth.getUser();
         userAuth = authRes.data?.user ?? null;
@@ -1199,6 +1201,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       }));
 
       // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado (sin volcado masivo).
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       const ficha = await fetchFichaAlumnoComercialLazy(contratacion.alumno_id, supabase);
       if (ficha) {
         const alumno = get().alumnos.find((a) => a.id === contratacion.alumno_id);
@@ -1286,6 +1289,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       });
 
       try {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (supabase) {
           const { error } = await supabase
             .from("perfiles")
@@ -1344,6 +1348,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       }
 
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(alumnoId) && typeof supabase?.from === "function") {
         try {
           const { error } = await supabase
@@ -1407,6 +1412,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       }
 
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(alumnoId) && typeof supabase?.from === "function") {
         try {
           const { error } = await supabase
@@ -1460,6 +1466,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     actualizarPerfilAlumno: async (alumnoId, cambios) => {
       if (sinConexion()) return { ok: false, error: "offline" };
+      // El cliente se resuelve antes de fotografiar el estado: entre la foto y el cambio optimista no
+      // puede haber un tick (otra edición concurrente quedaría pisada al revertir).
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       const prevAlumnos = get().alumnos;
       const prevActividades = get().alumnoActividades;
       const prevContrataciones = get().contrataciones;
@@ -1648,6 +1657,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       };
 
       let filaFinal: Partial<Pick<Perfil, "estado_cuenta" | "estado_membresia" | "fecha_baja">> | null = null;
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(alumnoId) && typeof supabase?.from === "function") {
         try {
           const { data, error } = await supabase
@@ -1743,6 +1753,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         return res;
       };
 
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(ejercicioEnRutinaId) && typeof supabase?.from === "function") {
         try {
           const { data, error } = await supabase
@@ -1806,6 +1817,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       };
 
       let filaFinal: PlanEntrenamiento | null = null;
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(planId) && typeof supabase?.from === "function") {
         try {
           const { data, error } = await supabase
@@ -1944,8 +1956,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     asignarPlanDesdePlantilla: async (
       alumnoId: string,
-      plantillaId: string = PLANTILLA_ADAPTACION_ID,
+      plantillaElegida?: string,
     ) => {
+      // ADR-007 T07: el servicio y el catálogo de genéricas bajan al asignar, no en el primer paint.
+      const plantillaId =
+        plantillaElegida ?? (await import("@/services/plantillas-genericas")).PLANTILLA_ADAPTACION_ID;
+      const { asignarRutinaAAlumno } = await import("@/services/rutinas-service");
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
       // ADR-007 T05b: solo planes_entrenamiento + árbol del clon (sin cobros, contrataciones ni catálogo).
       const recarga = await fetchPlanesYArbolAfectado({

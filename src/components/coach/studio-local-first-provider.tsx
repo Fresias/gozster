@@ -42,7 +42,7 @@ import {
   type StudioSnapshotGuardado,
   type VersionesStudio,
 } from "@/lib/studio-snapshot-cache";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
@@ -109,9 +109,12 @@ function limpiarMemoriaStudioPorCambioCuenta(): void {
 }
 
 function aplicarDatosAStudio(datos: DatosStudio): void {
-  if (datos.userId) {
-    publicarIdentidadValidada(supabase, datos.userId);
-    vigilarSesionCatalogo(supabase, datos.userId);
+  const userId = datos.userId;
+  if (userId) {
+    void obtenerSupabase().then((supabase) => {
+      publicarIdentidadValidada(supabase, userId);
+      vigilarSesionCatalogo(supabase, userId);
+    });
   }
   hidratarStudioUnaVez(datos.dataset);
   recibirSemillaDirectorio(datos.semillaDirectorio);
@@ -189,6 +192,7 @@ export function StudioLocalFirstProvider({
       setSincronizando(true);
       setError(null);
       try {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const { data, error: rpcError } = await supabase.rpc("sync_studio", {
           p_versiones: (base?.versiones ?? null) as unknown as Json,
         });
@@ -262,7 +266,7 @@ export function StudioLocalFirstProvider({
 
     const arrancar = (userId: string | null) => {
       const miCorrida = ++corrida;
-      vigilarSesionCatalogo(supabase, userId);
+      void obtenerSupabase().then((supabase) => vigilarSesionCatalogo(supabase, userId));
 
       const usuarioEnStore = useCoachStudioStore.getState().currentUserId;
       if (usuarioEnStore && usuarioEnStore !== userId) {
@@ -278,7 +282,7 @@ export function StudioLocalFirstProvider({
       }
 
       // Publica identidad de la cookie antes de que efectos de secciones (ej. Agenda) consulten Auth.
-      publicarIdentidadValidada(supabase, userId);
+      void obtenerSupabase().then((supabase) => publicarIdentidadValidada(supabase, userId));
 
       void (async () => {
         const local = await leerSnapshotStudio(userId);
@@ -308,7 +312,7 @@ export function StudioLocalFirstProvider({
       }
     });
 
-    vigilarSesionSnapshotStudio(supabase);
+    void obtenerSupabase().then((supabase) => vigilarSesionSnapshotStudio(supabase));
     arrancar(leerUsuarioIdDesdeCookieSupabase());
 
     return () => {

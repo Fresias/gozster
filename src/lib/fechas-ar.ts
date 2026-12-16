@@ -1,4 +1,4 @@
-import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
 
 const MS_DIA = 86_400_000;
 const RE_FECHA_SOLO_DIA = /^\d{4}-\d{2}-\d{2}$/;

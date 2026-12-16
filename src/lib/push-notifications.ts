@@ -3,7 +3,7 @@
  * Soporte Offline-First: persistencia local y sincronización con Supabase.
  */
 
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 
 export interface PushSubscriptionInfo {
   endpoint: string;
@@ -129,6 +129,7 @@ export async function subscribeToPush(
   }
 
   try {
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
     const reg = (await navigator.serviceWorker.getRegistration()) || (await registerServiceWorker());
     if (!reg) {
       return { success: false, error: "No se pudo inicializar el Service Worker." };
@@ -190,6 +191,7 @@ export async function subscribeToPush(
 
 export async function unsubscribeFromPush(usuarioId: string): Promise<boolean> {
   try {
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
     getStorage()?.removeItem(`${STORAGE_KEY_PREFIX}${usuarioId}`);
     if (typeof window !== "undefined") {
       if ("serviceWorker" in navigator) {

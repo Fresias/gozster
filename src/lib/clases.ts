@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type {
   ActividadClase,
   AlumnoActividad,
@@ -15,48 +15,9 @@ import type {
 
 // Reglas de UI de clases presenciales (#113 / GH #122). Todo en hora argentina,
 // igual que las RPC del backend (supabase/migrations/20261021120000_membresias_clases_reservas.sql).
-export const ZONA_GIMNASIO = "America/Argentina/Buenos_Aires";
-
-const DIAS_ISO = ["", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
-const DIA_CORTO_A_ISO: Record<string, number> = {
-  Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7,
-};
-
-const formatoPartes = new Intl.DateTimeFormat("en-US", {
-  timeZone: ZONA_GIMNASIO,
-  hourCycle: "h23",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  weekday: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
-interface PartesLocales {
-  anio: number;
-  mes: number;
-  dia: number;
-  diaSemana: number; // ISO: 1 = lunes ... 7 = domingo
-  hora: number;
-  minuto: number;
-  segundo: number;
-}
-
-function partesLocales(fecha: Date): PartesLocales {
-  const p: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
-  for (const { type, value } of formatoPartes.formatToParts(fecha)) p[type] = value;
-  return {
-    anio: Number(p.year),
-    mes: Number(p.month),
-    dia: Number(p.day),
-    diaSemana: DIA_CORTO_A_ISO[p.weekday ?? ""] ?? 1,
-    hora: Number(p.hour),
-    minuto: Number(p.minute),
-    segundo: Number(p.second),
-  };
-}
+// ADR-007 T07: la zona, `claveDia` y `horaLocal` viven en `hora-gimnasio.ts` (sin dependencias).
+import { claveDia, DIAS_ISO, horaLocal, partesLocales, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
+export { claveDia, horaLocal, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
 
 // Desfase (ms) de la zona del gimnasio respecto de UTC en ese instante.
 function desfase(instante: number): number {
@@ -139,12 +100,6 @@ export function rangoClasesAlumno(ahora: Date = new Date()): { desde: Date; hast
 export const COLUMNAS_CLASES_ALUMNO =
   "id,actividad,inicio,duracion_minutos,capacidad,estado,motivo_cancelacion,nota,horario_id" as const;
 
-/** Fecha local "YYYY-MM-DD" del instante en el gimnasio. */
-export function claveDia(fecha: Date | string): string {
-  const p = partesLocales(new Date(fecha));
-  return `${p.anio}-${String(p.mes).padStart(2, "0")}-${String(p.dia).padStart(2, "0")}`;
-}
-
 export interface DiaSemana {
   clave: string;
   etiqueta: string;
@@ -165,11 +120,6 @@ export function diasDeLaSemana(fecha: Date = new Date()): DiaSemana[] {
   });
 }
 
-/** "HH:MM" en hora del gimnasio. */
-export function horaLocal(fecha: Date | string): string {
-  const p = partesLocales(new Date(fecha));
-  return `${String(p.hora).padStart(2, "0")}:${String(p.minuto).padStart(2, "0")}`;
-}
 
 /** "DD/MM" del día siguiente a una fecha "YYYY-MM-DD" (inicio del período de renovación). */
 export function diaSiguienteCorto(fechaIso: string): string {
@@ -896,8 +846,9 @@ export function resumirSensacionesClase(
  */
 export async function obtenerResumenClasesAlumno(
   pDesde?: string | null,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<ResumenClasesAlumno> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("resumen_clases_alumno", {
     p_desde: pDesde ?? null,
   });
@@ -928,8 +879,9 @@ export function normalizarResumenClasesAlumno(
  */
 export async function guardarFeedbackClase(
   params: { reservaId: string; sensacion: SensacionClase },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<FeedbackClase> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client
     .from("feedback_clase")
     .upsert(
@@ -947,8 +899,9 @@ export async function guardarFeedbackClase(
  */
 export async function actualizarNotaClase(
   params: { claseId: string; nota: string | null },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<Clase> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const notaLimpia = params.nota?.trim() ? params.nota.trim() : null;
   if (notaLimpia && notaLimpia.length > MAX_LARGO_NOTA_CLASE) {
     throw new Error(`La nota no puede superar los ${MAX_LARGO_NOTA_CLASE} caracteres`);
@@ -968,8 +921,9 @@ export async function actualizarNotaClase(
  */
 export async function obtenerFeedbackDeReservas(
   reservaIds: string[],
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<FeedbackClase[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   if (reservaIds.length === 0) return [];
   const { data, error } = await client
     .from("feedback_clase")

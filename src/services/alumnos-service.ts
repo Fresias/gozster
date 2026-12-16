@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
 import { esAlumno } from "@/lib/es-alumno";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type {
   ConteoDirectorio,
   CursorVistaAlumnos,
@@ -169,11 +169,12 @@ async function fetchTodosLosEjercicios(
  * Si la tabla aún no responde o está mockeada vacía, devuelve null para usar el catálogo v1.2 local.
  */
 export async function fetchSustitutosYAvisosMolestia(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<{
   reglas: Array<{ bloque_num: number; bloque: string; zona_molestia: string; opciones_codigos: string[] }>;
   avisos: Array<{ bloque_num: number; bloque: string; aviso: string }>;
 } | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const [reglasRes, avisosRes] = await Promise.all([
       client
@@ -342,9 +343,10 @@ async function queryAlumnosPerfiles(
  * las otras 12 consultas del dataset completo.
  */
 export async function fetchAlumnosParaAgenda(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   options?: FetchDatasetAuthOptions,
 ): Promise<AgendaAlumnosDataset> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
     const alumnosRes = await queryAlumnosPerfiles(client, currentUserId, currentUserRol);
@@ -376,9 +378,10 @@ export async function fetchAlumnosParaAgenda(
  * innecesarias del dataset completo.
  */
 export async function fetchAlumnosYEjerciciosParaRanking(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   options?: FetchDatasetAuthOptions,
 ): Promise<RankingInitialDataset> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, options);
     const [alumnosRes, ejerciciosRes] = await Promise.all([
@@ -563,13 +566,14 @@ export function mapearSyncStudioRpc(
  * `planes_membresia`, `contadores`, `directorio_p1`).
  */
 export async function syncStudioDesdeSupabase(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   options?: {
     versiones?: SyncStudioVersiones | null;
     currentUserId?: string | null;
     currentUserRol?: string | null;
   },
 ): Promise<SyncStudioResultado> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const pVersiones = options?.versiones ?? null;
     const { data, error } = await client.rpc("sync_studio", {
@@ -608,12 +612,13 @@ export async function fetchPlanesYCompartidosLazy(
     userRol?: string | null;
     alumnoIds?: string[];
   },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<{
   planes: PlanEntrenamiento[];
   planesCompartidos: PlanCompartido[];
   planesError: string | null;
 }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const currentUserId = params?.userId ?? null;
     const currentUserRol = normalizeRolOption(params?.userRol);
@@ -687,8 +692,9 @@ export interface FichaAlumnoComercialLazy {
  */
 export async function fetchFichaAlumnoComercialLazy(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<FichaAlumnoComercialLazy | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   if (!alumnoId) return null;
   try {
     const safe = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
@@ -767,9 +773,10 @@ export async function fetchFichaAlumnoComercialLazy(
  * tiene alumnos o cuando `directorio_p1.siguiente !== null` (> 50 alumnos).
  */
 export async function fetchAlumnosDirectorioLazy(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   options?: { cursorInicial?: CursorVistaAlumnos | null; maxPaginas?: number },
 ): Promise<{ alumnos: Perfil[]; completo: boolean; siguienteCursor: CursorVistaAlumnos | null }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const maxPaginas = options?.maxPaginas ?? 20;
   const acumulados = new Map<string, Perfil>();
   let cursor: CursorVistaAlumnos | null = options?.cursorInicial ?? null;
@@ -815,8 +822,9 @@ export async function fetchAlumnosDirectorioLazy(
  * undefined si la lectura falla: quien llama conserva el estado previo.
  */
 export async function fetchEstadosAlumno(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<EstadoAlumno[] | undefined> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const { data, error } = await client.from("v_estado_alumno").select(ESTADO_ALUMNO_DATASET_COLUMNS);
     return !error && Array.isArray(data) ? (data as EstadoAlumno[]) : undefined;
@@ -829,8 +837,9 @@ const ERROR_CATALOGO = "No se pudo cargar la biblioteca de ejercicios.";
 
 /** Catálogo completo de ejercicios, leído aparte del dataset (lo pide el navegador una vez). */
 export async function fetchCatalogoEjercicios(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<{ ejercicios: Ejercicio[]; error: string | null }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const res = await fetchTodosLosEjercicios(client);
     if (res.error || !Array.isArray(res.data)) return { ejercicios: [], error: ERROR_CATALOGO };
@@ -846,8 +855,9 @@ export async function fetchCatalogoEjercicios(
  * fila: sirve para saber si una copia guardada del catálogo sigue vigente. null si no se pudo leer.
  */
 export async function fetchVersionCatalogoEjercicios(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<string | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const { data, count, error } = await client
       .from("ejercicios")
@@ -872,8 +882,9 @@ const ARBOL_RUTINAS_LOTE = 150;
  */
 export async function fetchArbolRutinas(
   planIds: string[],
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<{ dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] } | undefined> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const ids = [...new Set(planIds.filter((id) => typeof id === "string" && id.length > 0))];
   if (ids.length === 0) return { dias: [], ejerciciosEnRutina: [] };
   try {
@@ -902,13 +913,14 @@ export async function fetchPlanesYArbolAfectado(
     alumnoIds?: string[];
     planIdsAfectados?: string[];
   },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<{
   planes: PlanEntrenamiento[];
   arbolAfectado?: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] };
   planIdsAfectados: string[];
   planesError: string | null;
 } | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const { currentUserId, currentUserRol } = await resolveAuthScope(client, {
       userId: params.userId,
@@ -976,7 +988,8 @@ export interface AlumnoEstancado {
  * Alumnos con 30+ días sin PR habiendo entrenado (GOZS-226). Una sola RPC agregada
  * (GOZS-1256, SECURITY INVOKER): RLS limita a los alumnos del coach y no se bajan series.
  */
-export async function fetchAlumnosEstancados(client: SupabaseClient<Database> = supabase): Promise<AlumnoEstancado[]> {
+export async function fetchAlumnosEstancados(clientParam?: SupabaseClient<Database>): Promise<AlumnoEstancado[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("obtener_alumnos_estancados");
   if (error || !Array.isArray(data)) return [];
   return data.map((f) => ({ alumnoId: f.alumno_id, diasSinPR: f.dias_sin_pr }));
@@ -1019,8 +1032,9 @@ function aplanarDias(diasAnidados: DiaAnidado[]) {
  */
 export async function fetchPlanAlumno(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<LiveSupabaseDataset | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   if (!alumnoId) return null;
   const res = await client
     .from("perfiles")
@@ -1067,8 +1081,9 @@ export async function fetchPlanAlumno(
  */
 export async function fetchHistorialCargasAlumno(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<HistoricalLoadEntry[] | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     if (!alumnoId) return null;
     const { data, error } = await client
@@ -1105,8 +1120,9 @@ export interface SesionFechaResumen {
  */
 export async function fetchSesionesRecientesAlumno(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<SesionFechaResumen[] | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     if (!alumnoId) return null;
     const { data, error } = await client
@@ -1192,9 +1208,10 @@ export function elegirSesionEnCursoVigente(
  */
 export async function fetchSesionEnCursoAlumno(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   ahoraMs: number = Date.now(),
 ): Promise<SesionEnCursoRemota | null> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     if (!alumnoId) return null;
     const { data, error } = await client

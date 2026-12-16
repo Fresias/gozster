@@ -3,14 +3,14 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { computeAnchoredRenewalDate, derivarEstadoContratacion } from "@/lib/contrataciones";
 import { safeStorage } from "@/store/use-offline-queue";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 import type { Cobro, Contratacion, MedioPago, Pago, Perfil, PlanMembresia } from "@/types/database.types";
 import {
   type ActividadPlanOpcion,
   type PlanMembresiaConVigencia,
   validarVigenciaFutura,
 } from "@/lib/planes";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
@@ -583,6 +583,7 @@ export const useCobrosStore = create<CobrosState>()(
 
       cargarCobros: async (opciones) => {
         let userId: string | null = null;
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         try {
           const identidad = await obtenerIdentidadAlumno(supabase);
           userId = identidad.userId;
@@ -670,6 +671,7 @@ export const useCobrosStore = create<CobrosState>()(
         set({ pagosIncompletos: true });
         let siguiente: CursorPagos | null = cursor;
         try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           while (siguiente) {
             const pagina = await fetchPaginaPagos(supabase, periodo, siguiente);
             const mapped = mapearCobrosDataset({ ...dataset, pagos: pagina.filas }, perfiles);
@@ -781,6 +783,7 @@ export const useCobrosStore = create<CobrosState>()(
         }));
 
         // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const { userId } = await obtenerIdentidadAlumno(supabase);
         const user: { id: string } | null = userId ? { id: userId } : null;
 
@@ -1312,6 +1315,7 @@ export const useCobrosStore = create<CobrosState>()(
 
         // Intento de actualización en Supabase (soft delete activo: false)
         try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (supabase) {
             await supabase
               .from("planes_membresia")

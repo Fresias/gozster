@@ -49,7 +49,8 @@ describe("Carga de Studio · email del armazón sin viaje a Auth", () => {
   it("el armazón resuelve el email con emailDeLaSesion y ya no llama a getUser por su cuenta", () => {
     const armazon = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell.tsx"), "utf-8");
 
-    expect(armazon).toContain("emailDeLaSesion(createClient().auth)");
+    // ADR-007 T07: el cliente llega diferido (`obtenerClienteNavegador`); el email sigue saliendo de la sesión local.
+    expect(armazon).toContain("emailDeLaSesion(cliente.auth)");
     expect(armazon).not.toMatch(/\.auth\s*\.getUser\(\)/);
     expect(armazon).not.toMatch(/\n\s*\.auth\.getUser\(\)/);
   });

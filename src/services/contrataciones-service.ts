@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { Database } from "@/types/database.types";
 
 type Contratacion = Database["public"]["Tables"]["contrataciones"]["Row"];
@@ -13,8 +13,9 @@ function lanzar(error: { code?: string; message: string }, generico: string): ne
 /** RPC `extender_contratacion_excepcional`: devuelve la contratación ya persistida. */
 export async function extenderContratacionExcepcionalRpc(
   input: { contratacionId: string; nuevaFechaFin: string; motivo: string },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<Contratacion> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("extender_contratacion_excepcional", {
     p_contratacion_id: input.contratacionId,
     p_nueva_fecha_fin: input.nuevaFechaFin,
@@ -29,8 +30,9 @@ export async function extenderContratacionExcepcionalRpc(
 /** RPC `renovar_contratacion`: cuota del período siguiente + pago + extensión, idempotente por clave. */
 export async function renovarContratacionRpc(
   input: { contratacionId: string; monto: number; medioPago: string; idempotencyKey: string },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<{ fechaFin: string; estado: string }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("renovar_contratacion", {
     p_contratacion_id: input.contratacionId,
     p_monto: input.monto,

@@ -8,12 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { programarRealtimeResync } from "@/lib/realtime-lazy";
 
-type Global = typeof globalThis & {
-  requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
-  cancelIdleCallback?: (id: number) => void;
-};
-
-const g = globalThis as Global;
+// Acceso laxo a `requestIdleCallback`: se reemplaza o se quita según el caso (Safari no lo tiene).
+const g = globalThis as unknown as Record<"requestIdleCallback" | "cancelIdleCallback", unknown>;
 const ricOriginal = g.requestIdleCallback;
 const cicOriginal = g.cancelIdleCallback;
 

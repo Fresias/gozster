@@ -1,7 +1,7 @@
 import * as React from "react";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 import type { DatosStudio } from "@/components/coach/studio-datos";
 import type { DiaRutina, Ejercicio, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
 
@@ -206,6 +206,7 @@ import {
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { activarUsuarioStorage } from "@/lib/session-scope";
 import { registerScopedStore } from "@/lib/session-store-registry";
+import { abrirRealtimeDiferido, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 const AGENDA = "rpc:obtener_agenda_rango";
 const contarTabla = (tabla: string) => mocks.queries.filter((q) => q.tabla === tabla).length;
@@ -265,6 +266,12 @@ function datosStudioFixture(): DatosStudio {
     },
   };
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -334,7 +341,10 @@ describe("GOZS-1403 · Bloque 1: Agenda fría, caché LRU multi-rango, clases_fi
     expect(contarTabla(AGENDA)).toBe(AGENDA_LRU_MAX + 2);
 
     // Invalidación por Realtime: dispara relectura en la próxima cargarAgenda del mismo rango
+    // ADR-007 T07: el canal se abre en idle (`programarRealtimeResync`).
+    instalarIdleManual();
     const unsub = useClasesStore.getState().subscribeToRealtime();
+    await abrirRealtimeDiferido();
     expect(mocks.realtimeCb).toBeTypeOf("function");
     mocks.realtimeCb?.();
     unsub();

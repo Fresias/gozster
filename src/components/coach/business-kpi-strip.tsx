@@ -1,6 +1,6 @@
 import * as React from "react";
 import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 import { mesCortoAr } from "@/lib/fechas-ar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ArrowRight } from "@/components/ui/icons";

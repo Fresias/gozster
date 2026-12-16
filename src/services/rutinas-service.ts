@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { Database, EntrenadorStaff, PlanCompartido } from "@/types/database.types";
 
 const MENSAJE_GENERICO = "No pudimos asignar la rutina. Intenta de nuevo.";
@@ -13,9 +13,10 @@ const MENSAJE_GENERICO = "No pudimos asignar la rutina. Intenta de nuevo.";
 export async function asignarRutinaAAlumno(
   planId: string,
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
   nombre?: string,
 ): Promise<string> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("asignar_rutina_a_alumno", {
     p_plan_id: planId,
     p_alumno_id: alumnoId,
@@ -43,8 +44,9 @@ export async function asignarRutinaAAlumno(
  * preferible no ofrecer ninguna a ofrecer una que la asignación rechace con GZ010.
  */
 export async function obtenerPlantillasGenericasDisponibles(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<string[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("plantillas_genericas_disponibles");
   if (error || !Array.isArray(data)) return [];
   return data.filter((id): id is string => typeof id === "string");
@@ -56,8 +58,9 @@ export async function obtenerPlantillasGenericasDisponibles(
  */
 export async function activarRutina(
   plan: { id: string; alumno_id: string | null },
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<void> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   if (!plan.alumno_id) throw new Error("Solo se puede activar una rutina asignada a un alumno.");
   const falla = new Error("No pudimos activar la rutina. Intenta de nuevo.");
   const { data: previas, error: e1 } = await client
@@ -80,7 +83,8 @@ export async function activarRutina(
 }
 
 /** Archiva (INACTIVO) una rutina de alumno con fecha de cierre. */
-export async function archivarRutina(planId: string, client: SupabaseClient<Database> = supabase): Promise<void> {
+export async function archivarRutina(planId: string, clientParam?: SupabaseClient<Database>): Promise<void> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { error } = await client
     .from("planes_entrenamiento")
     .update({ estado: "INACTIVO", fecha_fin: new Date().toISOString() })
@@ -90,8 +94,9 @@ export async function archivarRutina(planId: string, client: SupabaseClient<Data
 
 /** Lista los entrenadores/admins activos (solo id y nombre_completo) vía RPC segura. */
 export async function listarEntrenadoresStaff(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<EntrenadorStaff[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("listar_entrenadores_staff");
   if (error) {
     throw new Error("No pudimos cargar el listado de entrenadores. Intenta de nuevo.");
@@ -104,8 +109,9 @@ export async function compartirPlantillaConEntrenador(
   planId: string,
   profesorId: string,
   compartidoPor?: string | null,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<PlanCompartido> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   let autorId = compartidoPor ?? null;
   if (!autorId) {
     const { data: auth } = await client.auth.getUser();
@@ -141,8 +147,9 @@ export async function compartirPlantillaConEntrenador(
 export async function revocarPlantillaCompartida(
   planId: string,
   profesorId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<void> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { error } = await client
     .from("planes_compartidos")
     .delete()
@@ -158,8 +165,9 @@ export async function revocarPlantillaCompartida(
 export async function duplicarPlantillaAMisPlantillas(
   planId: string,
   nuevoNombre: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<string> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("clonar_plan_entrenamiento", {
     p_plan_id: planId,
     p_nuevo_nombre: nuevoNombre,
@@ -177,8 +185,9 @@ export async function duplicarPlantillaAMisPlantillas(
 export async function guardarRutinaComoPlantilla(
   planId: string,
   nuevoNombre: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<string> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("guardar_rutina", {
     p_payload: {
       plan_id: planId,
@@ -199,8 +208,9 @@ export async function guardarRutinaComoPlantilla(
 /** Elimina una plantilla propia (RLS impide borrar plantillas ajenas o compartidas). */
 export async function eliminarPlantillaPropia(
   planId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<void> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { error } = await client
     .from("planes_entrenamiento")
     .delete()

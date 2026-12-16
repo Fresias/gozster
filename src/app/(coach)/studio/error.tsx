@@ -4,7 +4,7 @@ import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { AlertTriangle } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
-import { reportarErrorApp } from "@/lib/reportar-error-app";
+import { reportarErrorAppDiferido as reportarErrorApp } from "@/lib/reportar-error-app-diferido";
 
 export interface StudioErrorProps {
   error: Error & { digest?: string };
