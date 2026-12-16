@@ -138,7 +138,10 @@
   .theme-athlete[data-v7] .a-barkg input,
   .theme-athlete[data-v7] .a-kgwarn .a-mini,
   .theme-athlete[data-v7] .a-seg button,
-  .theme-athlete[data-v7] .a-seg.a-seg-compact button {
+  .theme-athlete[data-v7] .a-seg.a-seg-compact button,
+  /* GOZS-1574 C7: input y "Actualizar" del recordatorio de peso corporal del Inicio. */
+  .theme-athlete[data-v7] .a-peso-form input,
+  .theme-athlete[data-v7] .a-peso-form .a-mini {
     min-height: 48px;
   }
 
