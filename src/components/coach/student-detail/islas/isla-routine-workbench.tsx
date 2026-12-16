@@ -16,6 +16,7 @@ import { ArrowRightLeft, LinkIcon } from "@/components/ui/icons";
 import { StudioTabs } from "@/components/coach/glass";
 import { QuickSwapModal } from "@/components/coach/quick-swap-modal";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { isWorkingSet } from "@/lib/serie-tipo";
 import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
 
 export interface IslaRoutineWorkbenchProps {
@@ -113,24 +114,28 @@ function getUltimaCarga(
   if ((item as any).ultima_carga) return String((item as any).ultima_carga);
   if ((item as any).peso_sugerido) return `${(item as any).peso_sugerido} kg`;
 
-  if (historial && historial.length > 0) {
-    for (const entry of historial) {
-      const match = entry.series?.find(
-        (s) =>
-          (s.ejercicio_id && s.ejercicio_id === item.ejercicio_id) ||
-          (ejercicioInfo?.nombre &&
-            s.ejercicioNombre?.toLowerCase() === ejercicioInfo.nombre.toLowerCase())
-      );
-      if (match) {
-        const peso = (match as any).peso_kg ?? (match as any).peso_utilizado_kg;
-        if (typeof peso === "number" && peso > 0) {
-          return `${String(peso).replace(".", ",")} kg`;
-        }
+  // GOZS-1578 (B3): "Última carga" = última serie completada y efectiva (sin calentamiento) de la
+  // sesión más reciente del ejercicio, ordenando por fecha de sesión y después por número de serie.
+  // La mejor serie es la marca personal (PR), que se calcula aparte.
+  let mejor: { fecha: number; numero: number; peso: number } | null = null;
+  for (const entry of historial ?? []) {
+    const fecha = Date.parse(entry.sesion?.fecha ?? "");
+    if (Number.isNaN(fecha)) continue;
+    for (const s of entry.series ?? []) {
+      const esDelEjercicio =
+        (s.ejercicio_id && s.ejercicio_id === item.ejercicio_id) ||
+        (ejercicioInfo?.nombre && s.ejercicioNombre?.toLowerCase() === ejercicioInfo.nombre.toLowerCase());
+      if (!esDelEjercicio || s.completada === false || !isWorkingSet(s.set_type)) continue;
+      const peso = (s as any).peso_kg ?? (s as any).peso_utilizado_kg;
+      if (typeof peso !== "number" || peso <= 0) continue;
+      const numero = s.numero_serie ?? 0;
+      if (!mejor || fecha > mejor.fecha || (fecha === mejor.fecha && numero > mejor.numero)) {
+        mejor = { fecha, numero, peso };
       }
     }
   }
 
-  return "—";
+  return mejor ? `${String(mejor.peso).replace(".", ",")} kg` : "—";
 }
 
 export function IslaRoutineWorkbench({
