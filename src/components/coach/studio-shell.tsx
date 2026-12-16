@@ -10,7 +10,6 @@ import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { createClient } from "@/lib/supabase/browser";
-import { refrescarStoresTambienEntrena, TambienEntrenaDialog } from "@/components/coach/tambien-entrena-dialog";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import {
   cancelarIntencionPendiente,
@@ -85,6 +84,10 @@ import type { Perfil } from "@/types/database.types";
 
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
+);
+const TambienEntrenaDialog = dynamic(
+  () => import("@/components/coach/tambien-entrena-dialog").then((m) => m.TambienEntrenaDialog),
+  { ssr: false },
 );
 
 // GOZS-1449 (T-25): la hoja «Más» no viaja en el JS inicial; se pide al señalar o tocar «Más». Se carga a
@@ -528,7 +531,7 @@ export function StudioShell({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useEffect(() => precalentarArbolIntencion(pathname, router), []);
   const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
-    if (e?.type === "pointerenter" || e?.type === "pointerover") {
+    if (e?.type === "pointerenter" || e?.type === "pointerover" || e?.type === "mouseenter") {
       programarIntencionHover(href, pathname, router);
       return;
     }
@@ -1526,7 +1529,9 @@ export function StudioShell({
           currentUserId={sesionStaff.id}
           esAdmin={sesionStaff.esAdmin}
           onGuardadoPropio={setTambienEntrena}
-          onGuardado={refrescarStoresTambienEntrena}
+          onGuardado={() => {
+            void import("@/components/coach/tambien-entrena-dialog").then((m) => m.refrescarStoresTambienEntrena());
+          }}
         />
       ) : null}
 

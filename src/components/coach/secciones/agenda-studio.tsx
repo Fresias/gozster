@@ -29,6 +29,8 @@ export function AgendaStudio() {
       return;
     }
     if (!promesa) return;
+    // Una promesa nueva es una cuenta nueva (ADR-007 T06): no se siguen mostrando los datos previos.
+    setDatosResueltos(null);
     let vigente = true;
     void promesa.then((d) => {
       if (!vigente) return;

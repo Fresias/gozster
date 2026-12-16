@@ -43,6 +43,12 @@ if (typeof globalThis !== "undefined") {
   (globalThis as Record<string, unknown>).__restoDatasetStudioStore = useRestoDatasetStudio;
 }
 
+/** Limpia el estado de hidratación en memoria (logout / cambio de cuenta en PC compartida). */
+export function resetearHidratacionStudio(): void {
+  ultimoHidratado = null;
+  useRestoDatasetStudio.setState({ resto: null });
+}
+
 /** true si este dataset ya está en los stores y el store de Studio sigue vivo (no se reinició). */
 export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefined): boolean {
   return (
@@ -66,8 +72,12 @@ export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide al entrar/señalar Rutinas o abrir una ficha,
   // no en cada carga global de Inicio/Agenda/Cobros.
   // El catálogo tampoco viaja en el documento: lo completa el navegador, una vez por pestaña.
+  // ADR-007 T06: si `sync_studio` ya informó `versiones.catalogo`, se coordina sin pedir versión aparte.
   if (dataset.catalogoPendiente) {
-    void cargarCatalogoEjercicios({ userId: dataset.currentUserId });
+    void cargarCatalogoEjercicios({
+      userId: dataset.currentUserId,
+      versionConocida: dataset.syncVersiones?.catalogo ?? null,
+    });
   }
   return true;
 }
@@ -94,6 +104,8 @@ function asentarCatalogo(error: string | null): void {
 export function cargarCatalogoEjercicios(opciones?: {
   forzar?: boolean;
   userId?: string | null;
+  /** ADR-007 T06: versión del catálogo provista por `sync_studio` para evitar un request separado de versión. */
+  versionConocida?: string | null;
 }): Promise<void> {
   if (catalogoEnCurso) return catalogoEnCurso;
   const forzar = opciones?.forzar === true;
@@ -101,6 +113,10 @@ export function cargarCatalogoEjercicios(opciones?: {
     asentarCatalogo(null);
     return Promise.resolve();
   }
+  const versionConocida =
+    typeof opciones?.versionConocida === "string" && opciones.versionConocida.trim().length > 0
+      ? opciones.versionConocida.trim()
+      : null;
   catalogoEnCurso = (async () => {
     // Resolver userId de forma síncrona (DatosStudio / store / cookie local de Supabase) antes de
     // caer a `getSession()`, evitando el bloqueo inicial en primera carga.
@@ -123,7 +139,26 @@ export function cargarCatalogoEjercicios(opciones?: {
       asentarCatalogo(null);
     }
 
-    // Con copia: primero la versión, y el catálogo solo si cambió. Sin copia: las dos lecturas juntas.
+    // ADR-007 T06: cuando `sync_studio` ya informó `versiones.catalogo`, evitar un viaje extra
+    // a `fetchVersionCatalogoEjercicios()`: si la copia local coincide, no se emite ningún request.
+    if (versionConocida) {
+      if (guardado && guardado.version === versionConocida) {
+        asentarCatalogo(null);
+        return;
+      }
+      const { ejercicios, error } = await fetchCatalogoEjercicios();
+      if (obtenerGeneracionCatalogo() !== generacion) return;
+      if (error) {
+        asentarCatalogo(useCoachStudioStore.getState().ejercicios.length > 0 ? null : error);
+        return;
+      }
+      useCoachStudioStore.setState({ ejercicios });
+      asentarCatalogo(null);
+      void guardarCatalogo(userId, versionConocida, ejercicios);
+      return;
+    }
+
+    // Sin `versionConocida`: primero la versión (si hay copia), y el catálogo solo si cambió.
     const versionPromise = fetchVersionCatalogoEjercicios();
     if (guardado) {
       const version = await versionPromise;

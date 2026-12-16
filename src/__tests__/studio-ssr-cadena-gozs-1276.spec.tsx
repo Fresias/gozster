@@ -25,12 +25,21 @@ vi.mock("@/lib/kpis-negocio", async (importOriginal) => {
   };
 });
 
-import { fetchArbolRutinas, fetchPlanesYCompartidosLazy } from "@/services/alumnos-service";
+import { fetchArbolRutinas, fetchPlanesYCompartidosLazy, syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
 import CoachStudioPage from "@/app/(coach)/studio/page";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";
 import StudioRutinasPage from "@/app/(coach)/studio/rutinas/page";
+
+async function cargarDatosStudioPrueba() {
+  const { userId, rolClaim } = await resolverIdentidadStudio(clientes.server as any);
+  return syncStudioDesdeSupabase(clientes.server as any, {
+    versiones: null,
+    currentUserId: userId,
+    currentUserRol: rolClaim,
+  });
+}
 
 (globalThis as any).React = React;
 
@@ -155,7 +164,7 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     const { client, peticiones, getClaims, getUser } = crearCliente({ claims: CLAIMS_COACH });
     clientes.server = client;
 
-    const datos = await cargarDatosStudio();
+    const datos = await cargarDatosStudioPrueba();
 
     expect(getClaims).toHaveBeenCalledTimes(1);
     expect(getUser).not.toHaveBeenCalled();
@@ -179,7 +188,7 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     const { client, peticiones, getUser } = crearCliente({ claims: { sub: COACH } });
     clientes.server = client;
 
-    const datos = await cargarDatosStudio();
+    const datos = await cargarDatosStudioPrueba();
 
     expect(getUser).not.toHaveBeenCalled();
     expect(peticiones.filter((p) => p.tabla === "perfiles")).toHaveLength(0);
@@ -191,7 +200,7 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     const { client, getUser } = crearCliente({ claims: null, claimsError: new Error("jwks") });
     clientes.server = client;
 
-    const datos = await cargarDatosStudio();
+    const datos = await cargarDatosStudioPrueba();
 
     expect(getUser).toHaveBeenCalledTimes(1);
     expect(datos.userId).toBe(COACH);
@@ -201,7 +210,7 @@ describe("GOZS-1276 · Datos de Studio (layout): getClaims y ≤ 2 tandas", () =
     const { client, getUser } = crearCliente({ sinGetClaims: true });
     clientes.server = client;
 
-    await cargarDatosStudio();
+    await cargarDatosStudioPrueba();
 
     expect(getUser).toHaveBeenCalledTimes(1);
   });

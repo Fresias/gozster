@@ -24,6 +24,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
+import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import { useChatStore } from "@/store/use-chat-store";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
@@ -1078,6 +1079,8 @@ export function CoachStudioView({
           // K29: la celda principal es una fila accionable (sigue siendo un `<button>` en el DOM).
           <ListRow
             onClick={() => abrirFichaEnUrl(alumno.id)}
+            onPointerDown={() => adelantarFichaAlumno(alumno.id)}
+            onMouseEnter={() => adelantarFichaAlumno(alumno.id)}
             aria-label={`Ver ficha de ${alumno.nombre_completo}`}
             size="compact"
             className="flex items-center gap-3 text-left w-full"
@@ -2075,6 +2078,8 @@ export function CoachStudioView({
                   pageSize={15}
                   showPagination={!directorioEnBase}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
+                  onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id)}
+                  onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id)}
                   rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
                   tableClassName="border-collapse"

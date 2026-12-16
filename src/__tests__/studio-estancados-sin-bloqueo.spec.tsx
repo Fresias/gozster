@@ -133,8 +133,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { render } from "@/test-utils/no-demo-literals";
-import { StudioDatosProvider } from "@/components/coach/studio-datos";
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { StudioDatosProvider, type DatosStudio } from "@/components/coach/studio-datos";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { armarSemillaDirectorio } from "@/services/vista-alumnos-service";
 import { DashboardStudio, InicioStudio } from "@/components/coach/studio-secciones";
 import { publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -186,12 +187,27 @@ async function resueltaOPendiente<T>(p: Promise<T>): Promise<T | "pendiente"> {
   return valor;
 }
 
+async function cargarDatosStudioLocal(): Promise<DatosStudio> {
+  const sync = await syncStudioDesdeSupabase(red.servidor as any, {
+    versiones: null,
+    currentUserId: red.coachActual.id,
+    currentUserRol: "ENTRENADOR",
+  });
+  return {
+    userRole: sync.userRole,
+    coachName: sync.coachName,
+    userId: sync.userId,
+    dataset: sync.dataset,
+    semillaDirectorio: armarSemillaDirectorio(sync.userId, sync.directorioP1, sync.contadores),
+  };
+}
+
 /**
  * Lo que entrega el layout. El renderer de los specs no implementa `React.use`, así que la sección
  * recibe los datos ya resueltos; si el layout sigue esperando a estancados, el test falla acá.
  */
 async function datosDelLayout() {
-  const datos = await resueltaOPendiente(cargarDatosStudio());
+  const datos = await resueltaOPendiente(cargarDatosStudioLocal());
   if (datos === "pendiente") throw new Error("El layout de Studio quedó esperando a obtener_alumnos_estancados.");
   return datos;
 }
@@ -216,7 +232,7 @@ beforeEach(() => {
 describe("GOZS-1437 · el layout de Studio no espera a estancados", () => {
   it("GIVEN una carga de /studio/agenda WHEN el layout trae los datos THEN no llama a obtener_alumnos_estancados y resuelve aunque la RPC no responda", async () => {
     nuevoCoach();
-    const datos = await resueltaOPendiente(cargarDatosStudio());
+    const datos = await resueltaOPendiente(cargarDatosStudioLocal());
 
     expect(datos, "el layout quedó esperando a estancados").not.toBe("pendiente");
     expect(llamadasEstancados()).toBe(0);

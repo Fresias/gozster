@@ -11,7 +11,20 @@ import StudioCargando from "@/app/(coach)/studio/cargando";
  * Cada sección vive en su propio módulo para que ninguna ruta arrastre el JS de las otras tres.
  */
 export function ConDatos({ children }: { children: React.ReactNode }) {
-  return <ConDatosStudio respaldo={<StudioCargando />}>{children}</ConDatosStudio>;
+  return (
+    <ConDatosStudio respaldo={<StudioCargando />} esperarDatos>
+      {children}
+    </ConDatosStudio>
+  );
+}
+
+/** Límite de carga para páginas de servidor con `<Suspense>` propio (sin bloquear Server Components). */
+export function ConDatosServidor({ children }: { children: React.ReactNode }) {
+  return (
+    <ConDatosStudio respaldo={<StudioCargando />} esperarDatos={false}>
+      {children}
+    </ConDatosStudio>
+  );
 }
 
 export function useDatos() {

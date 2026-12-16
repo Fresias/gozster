@@ -51,12 +51,34 @@ export const VISTA_ALUMNOS_LIMITE = 50;
 /** Filtro con el que abre el directorio (pestaña Activos, sin chips ni búsqueda). */
 export const FILTRO_INICIAL_DIRECTORIO: FiltroDirectorio = { pestana: "activos" };
 
-/** Primera página del directorio leída en el servidor, para sembrar el store sin repetir el pedido. */
+/** Primera página del directorio leída por `sync_studio` o snapshot local, para sembrar el store sin repetir el pedido. */
 export interface SemillaDirectorio {
   userId: string;
   filtro: FiltroDirectorio;
   pagina: PaginaVistaAlumnos;
   conteo: ConteoDirectorio;
+}
+
+/**
+ * ADR-007 (GOZS-1543 / GOZS-1544): ensambla `SemillaDirectorio` a partir de `directorio_p1` y
+ * `contadores` consolidados por `sync_studio` o por el snapshot local de Studio.
+ * Devuelve `null` si falta alguno de los bloques (p. ej. rol `ALUMNO` o respuesta incompleta).
+ */
+export function armarSemillaDirectorio(
+  userId: string | null,
+  pagina: PaginaVistaAlumnos | null | undefined,
+  conteo: ConteoDirectorio | null | undefined,
+  filtro: FiltroDirectorio = FILTRO_INICIAL_DIRECTORIO,
+): SemillaDirectorio | null {
+  if (!userId || !pagina || !Array.isArray(pagina.filas) || !conteo || typeof conteo.todos !== "number") {
+    return null;
+  }
+  return {
+    userId,
+    filtro,
+    pagina: { filas: pagina.filas, siguiente: pagina.siguiente ?? null },
+    conteo,
+  };
 }
 
 /** Búsqueda normalizada: sin espacios en los bordes; vacía es "sin filtro". */

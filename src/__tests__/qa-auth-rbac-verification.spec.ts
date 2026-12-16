@@ -481,10 +481,14 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
 
       expect(content).not.toMatch(/export const dynamic\b/);
       expect(content).not.toMatch(/createClient|cookies\(|getClaims|getUser|await searchParams|searchParams\??:/);
-      // ADR-007 T05b (GOZS-1543): el arranque de Studio usa la única RPC SECURITY INVOKER `sync_studio`.
-      const datos = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-datos-servidor.tsx"), "utf-8");
-      expect(datos).toContain('await createClient({ medir: "dataset" })');
-      expect(datos).toContain("syncStudioDesdeSupabase(");
+      // ADR-007 T06 (GOZS-1544): el layout de Studio es shell estático con ensureStatic y 0 SSR a Supabase;
+      // los datos hidratan en cliente vía `StudioLocalFirstProvider` y `sync_studio` (SECURITY INVOKER).
+      const layout = fs.readFileSync(path.resolve(__dirname, "../app/(coach)/studio/layout.tsx"), "utf-8");
+      expect(layout).toContain("ensureStatic");
+      expect(layout).toContain("StudioLocalFirstProvider");
+      expect(layout).not.toMatch(/createClient|studio-datos-servidor|force-dynamic/);
+      const provider = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-local-first-provider.tsx"), "utf-8");
+      expect(provider).toContain('rpc("sync_studio"');
     });
 
     it("GOZS-339: carga de rutina activa 'GABI AGOSTO' (3 días + antebrazos) para 94.gabriel.sanchez@gmail.com (ADMIN)", async () => {

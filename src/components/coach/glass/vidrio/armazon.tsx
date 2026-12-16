@@ -53,6 +53,7 @@ function Destino({
       data-testid={destino["data-testid"]}
       data-intencion-propia={destino.onIntencion ? "" : undefined}
       onClick={onElegir}
+      onMouseEnter={destino.onIntencion}
       onPointerEnter={destino.onIntencion}
       onPointerLeave={destino.onCancelarIntencion}
       onFocus={destino.onIntencion}

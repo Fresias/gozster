@@ -1,9 +1,16 @@
 import * as React from "react";
 import localFont from "next/font/local";
 import { StudioShell } from "@/components/coach/studio-shell";
-import { StudioDatos } from "@/components/coach/studio-datos-servidor";
+import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-provider";
 import { VIDRIO_POR_ENTORNO } from "@/components/coach/glass/interruptor";
 import "./studio-v3.css";
+
+/**
+ * ADR-007 T06 (GOZS-1544): sella el armazón de `/studio/**` como estático en Next.js 16.5.
+ * 0 llamadas a Supabase en SSR del layout; los datos del coach hidratan en cliente desde
+ * `gozs-studio-snapshot-v1` (< 80 ms) y revalidan en background vía `sync_studio`.
+ */
+export const ensureStatic = "shell";
 
 // Las mismas tres fuentes locales que usa athlete (no se mueven ni se duplican).
 const archivo = localFont({
@@ -41,8 +48,7 @@ export default function CoachStudioLayout({
       data-glass={VIDRIO_POR_ENTORNO ? "on" : "off"}
     >
       <StudioShell isLiveMode>
-        {/* GOZS-1299: el dataset se pide una vez; el layout no lo espera (lo esperan las secciones que lo usan). */}
-        <StudioDatos>{children}</StudioDatos>
+        <StudioLocalFirstProvider>{children}</StudioLocalFirstProvider>
       </StudioShell>
     </div>
   );

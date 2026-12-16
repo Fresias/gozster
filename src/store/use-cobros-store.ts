@@ -13,6 +13,7 @@ import {
 import { supabase } from "@/lib/supabase/client";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
+import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
 import {
   fetchCobrosDatasetFromSupabase,
   fetchPaginaPagos,
@@ -700,14 +701,84 @@ export const useCobrosStore = create<CobrosState>()(
       },
 
       registrarPago: async ({ contratacionId, cobroId, monto, montoLista, medioPago, notas, fechaPago }) => {
+        const prevCobros = get().cobros;
+        const prevAviso = get().aviso;
+
         const item =
-          (cobroId ? get().cobros.find((c) => c.id === cobroId) : undefined) ??
-          get().cobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
+          (cobroId ? prevCobros.find((c) => c.id === cobroId) : undefined) ??
+          prevCobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
         if (!item) {
           throw new Error("Contratación no encontrada");
         }
 
-        set({ accionEnCurso: contratacionId, error: null, aviso: null });
+        const precioLista = montoLista ?? item.montoLista ?? item.monto;
+        const descuento = precioLista > monto ? precioLista - monto : undefined;
+        // Regla ADR-001: anclaje de fecha (vence 10/10, paga 18/10 -> vence 10/11)
+        const fechaFinOptimista = computeAnchoredRenewalDate(item.fechaVencimiento, item.diaVencimiento);
+        const pagoId = `pago-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const ahoraIso = fechaPago
+          ? (fechaPago.includes("T") ? fechaPago : `${fechaPago}T12:00:00.000Z`)
+          : new Date().toISOString();
+        const reciboNumero = `REC-${pagoId.slice(-6).toUpperCase()}`;
+        const vigenciaNueva = vigenciaTrasPagar(item);
+
+        const construirCobrosActualizados = (
+          lista: CobroItem[],
+          estadoFinal: EstadoCobro,
+          montoFinal: number,
+          fechaFinal: string,
+          confirmadoPor: string,
+          notaFinal: string | undefined,
+        ) =>
+          lista.map((c) => {
+            if (vigenciaNueva && c.id !== item.id && (c.contratacionId || c.id) === (item.contratacionId || item.id)) {
+              return { ...c, vigenciaHasta: vigenciaNueva };
+            }
+            if (c.id === item.id) {
+              return {
+                ...c,
+                estado: estadoFinal,
+                monto: montoFinal,
+                montoLista: precioLista,
+                descuento,
+                notaDescuento: notaFinal,
+                fechaVencimiento: fechaFinal,
+                ...(vigenciaNueva ? { vigenciaHasta: vigenciaNueva } : {}),
+                ultimoPago: {
+                  id: pagoId,
+                  monto,
+                  montoLista: precioLista,
+                  descuento,
+                  medioPago,
+                  fechaPago: ahoraIso,
+                  confirmadoPor,
+                  notas,
+                },
+              };
+            }
+            return c;
+          });
+
+        const nuevoPagoRegistro: PagoMensualInput = {
+          id: pagoId,
+          monto,
+          montoCobrado: monto,
+          fechaPago: ahoraIso,
+          actividad: item.actividad,
+          servicioNombre: item.servicioNombre,
+          tipoServicio: item.actividad ? "PRESENCIAL" : "ASESORIA_ONLINE",
+          notas,
+        };
+
+        // ADR-007 T06: actualización optimista inmediata antes de la RPC; ante error revierte exactamente.
+        // Se aplica sobre el estado vigente (`set((s) => …)`): otra fila puede tener un cobro en vuelo.
+        set((s) => ({
+          cobros: construirCobrosActualizados(s.cobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas),
+          pagosHistorial: [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
+          accionEnCurso: contratacionId,
+          error: null,
+          aviso: null,
+        }));
 
         // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
         const { userId } = await obtenerIdentidadAlumno(supabase);
@@ -727,22 +798,27 @@ export const useCobrosStore = create<CobrosState>()(
             );
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : "No se pudo registrar el pago en Supabase.";
-            set({ accionEnCurso: null, error: msg });
+            // Rollback determinista al estado exacto previo al click + aviso claro.
+            // Solo se revierten las filas que tocó este pago, contra el estado vigente: un cobro
+            // concurrente de otra fila (o un cambio de Realtime) no se pisa.
+            const previoPorId = new Map(prevCobros.map((c) => [c.id, c] as const));
+            const idsTocados = new Set(
+              construirCobrosActualizados(prevCobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas)
+                .filter((c, i) => c !== prevCobros[i])
+                .map((c) => c.id),
+            );
+            set((s) => ({
+              cobros: s.cobros.map((c) => (idsTocados.has(c.id) ? (previoPorId.get(c.id) ?? c) : c)),
+              pagosHistorial: (s.pagosHistorial ?? []).filter((p) => p.id !== pagoId),
+              accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
+              error: msg,
+              aviso: prevAviso,
+            }));
             throw err;
           }
         }
 
-        const precioLista = montoLista ?? item.montoLista ?? item.monto;
-        const descuento = precioLista > monto ? precioLista - monto : undefined;
-
-        // Regla ADR-001: anclaje de fecha (vence 10/10, paga 18/10 -> vence 10/11)
-        const nuevaFechaFin = cobroRemoto?.fecha_vencimiento ?? computeAnchoredRenewalDate(item.fechaVencimiento, item.diaVencimiento);
-        const pagoId = `pago-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const ahoraIso = fechaPago
-          ? (fechaPago.includes("T") ? fechaPago : `${fechaPago}T12:00:00.000Z`)
-          : new Date().toISOString();
-        const reciboNumero = `REC-${pagoId.slice(-6).toUpperCase()}`;
-
+        const nuevaFechaFin = cobroRemoto?.fecha_vencimiento ?? fechaFinOptimista;
         const confirmadoPor = user ? "Coach" : "Lucía Ferraro";
         const comprobante: ComprobanteInterno = {
           reciboNumero,
@@ -760,56 +836,55 @@ export const useCobrosStore = create<CobrosState>()(
           notas,
         };
 
-        // GOZS-1485: pagar la cuota del ciclo vigente corre la vigencia del contrato, igual que registrar_pago.
-        const vigenciaNueva = vigenciaTrasPagar(item);
+        const cobrosActualizados = construirCobrosActualizados(
+          get().cobros,
+          (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
+          cobroRemoto ? Number(cobroRemoto.monto) : monto,
+          nuevaFechaFin,
+          confirmadoPor,
+          notas ?? cobroRemoto?.notas ?? undefined,
+        );
 
-        const cobrosActualizados = get().cobros.map((c) => {
-          if (vigenciaNueva && c.id !== item.id && (c.contratacionId || c.id) === (item.contratacionId || item.id)) {
-            return { ...c, vigenciaHasta: vigenciaNueva };
-          }
-          if (c.id === item.id) {
-            return {
-              ...c,
-              estado: (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
-              monto: cobroRemoto ? Number(cobroRemoto.monto) : monto,
-              montoLista: precioLista,
-              descuento,
-              notaDescuento: notas ?? cobroRemoto?.notas ?? undefined,
-              fechaVencimiento: nuevaFechaFin,
-              ...(vigenciaNueva ? { vigenciaHasta: vigenciaNueva } : {}),
-              ultimoPago: {
-                id: pagoId,
-                monto,
-                montoLista: precioLista,
-                descuento,
-                medioPago,
-                fechaPago: ahoraIso,
-                confirmadoPor,
-                notas,
-              },
-            };
-          }
-          return c;
-        });
-
-        const nuevoPagoRegistro: PagoMensualInput = {
-          id: pagoId,
-          monto,
-          montoCobrado: monto,
-          fechaPago: ahoraIso,
-          actividad: item.actividad,
-          servicioNombre: item.servicioNombre,
-          tipoServicio: item.actividad ? "PRESENCIAL" : "ASESORIA_ONLINE",
-          notas,
-        };
-
-        set({
+        set((s) => ({
           cobros: cobrosActualizados,
-          pagosHistorial: [...(get().pagosHistorial ?? []), nuevoPagoRegistro],
-          accionEnCurso: null,
+          pagosHistorial: (s.pagosHistorial ?? []).some((p) => p.id === pagoId)
+            ? s.pagosHistorial
+            : [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
+          accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
           comprobanteActivo: comprobante,
           aviso: `Pago de $${monto.toLocaleString("es-AR")} (${medioPago}) confirmado exitosamente.`,
-        });
+        }));
+
+        // ADR-007 T06: actualiza el snapshot local en `gozs-studio-snapshot-v1` tras confirmar el cobro.
+        if (userId) {
+          const quedanImpagosAlumno = cobrosActualizados.some(
+            (c) => c.alumnoId === item.alumnoId && c.estado !== "PAGADO",
+          );
+          void actualizarSnapshotStudioLocal(userId, (actual) => {
+            let cuotaPrevia: string | null = null;
+            const filas = actual.directorio_p1.filas.map((f) => {
+              const fila = f as Record<string, unknown>;
+              if (fila.id !== item.alumnoId) return f;
+              cuotaPrevia = typeof fila.cuota === "string" ? fila.cuota : null;
+              return quedanImpagosAlumno ? f : { ...fila, cuota: "AL_DIA" };
+            });
+            const contadores = { ...actual.contadores };
+            if (!quedanImpagosAlumno && cuotaPrevia && cuotaPrevia !== "AL_DIA") {
+              if (typeof contadores.al_dia === "number") contadores.al_dia += 1;
+              if (cuotaPrevia === "VENCIDA" && typeof contadores.debe === "number") {
+                contadores.debe = Math.max(0, contadores.debe - 1);
+              }
+              if (cuotaPrevia === "PENDIENTE" && typeof contadores.pendiente === "number") {
+                contadores.pendiente = Math.max(0, contadores.pendiente - 1);
+              }
+            }
+            return {
+              ...actual,
+              contadores,
+              directorio_p1: { ...actual.directorio_p1, filas },
+            };
+          });
+        }
 
         return comprobante;
       },
