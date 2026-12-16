@@ -301,7 +301,15 @@ describe("GOZS-1448 · vista_ranking (una lectura por clase o ejercicio, keyset,
     // Volumen: 2.000 alumnos más del entrenador con marca en 3 ejercicios, y los 120 en 60 ejercicios más.
     const volAlumno = (col: string) => `('00000000-0000-4000-b000-' || lpad(to_hex(${col}), 12, '0'))::uuid`;
     const volEjercicio = (col: string) => `('14480000-0000-4000-a000-' || lpad(to_hex(${col}), 12, '0'))::uuid`;
+    // GOZS-1550: el seed corre sin triggers de usuario (`session_replication_role = replica`, solo en
+    // esta transacción). Cada fila de auth.users/perfiles disparaba la cascada de alta (perfil,
+    // app_metadata, proyección del directorio): era el ~99 % del test (local 3,3 s de 3,4 s; ANALYZE
+    // 42 ms, EXPLAIN 7 ms) y en CI con el runner cargado pasó los 30 s; sin triggers, el seed baja a
+    // ~180 ms. La página solo lee el resumen de marcas y, por la RLS, perfiles (rol,
+    // profesor_asignado_id), que se insertan igual. El timeout por defecto queda con margen.
     await db.exec(`
+      BEGIN;
+      SET LOCAL session_replication_role = replica;
       INSERT INTO auth.users (id, email) SELECT ${volAlumno("g")}, 'v' || g || '@t1448' FROM generate_series(1, 2000) g;
       INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id)
       SELECT ${volAlumno("g")}, 'v' || g || '@t1448', 'Vol ' || g, 'ALUMNO', 'ACTIVA', '${ENT}' FROM generate_series(1, 2000) g
@@ -314,6 +322,7 @@ describe("GOZS-1448 · vista_ranking (una lectura por clase o ejercicio, keyset,
       SELECT ('00000000-0000-4000-8000-' || lpad(to_hex(x'1448000000'::bigint + a), 12, '0'))::uuid, ${volEjercicio("e")},
              (a * 7 + e) % 150, 1, now(), gen_random_uuid()
       FROM generate_series(0, ${N - 1}) a, generate_series(1, 60) e;
+      COMMIT;
       ANALYZE private.marcas_alumno_ejercicio;
     `);
     // La consulta de la página tal como está en el cuerpo de vista_ranking (pg_proc.prosrc, entre las
