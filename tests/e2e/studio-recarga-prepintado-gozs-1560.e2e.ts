@@ -12,7 +12,7 @@
  * Escenario 1 (criterios 1 y 2): Prueba A, 6 recargas cada 3–4 s con el documento servido por el SW.
  * Escenario 2 (R-01): al cerrar sesión no queda documento, snapshot ni pintura previa; con otra
  * cuenta no aparece nada de la anterior antes de hidratar.
- * Escenario 3 (GOZS-1580, T10f, @smoke): guardia de presupuesto de la reapertura en CI.
+ * Escenario 3 (GOZS-1580, T10f): guardia de presupuesto de la reapertura (DCL y UI útil).
  */
 
 import { expect, test, type Page } from "@playwright/test";
@@ -208,7 +208,7 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
    * layout de la pintura previa en medio del parseo: mete ~15–25 ms dentro del DCL que sin el
    * observador no existen (bisect de T10f), así que el instrumento inflaría lo que mide.
    */
-  test("@smoke presupuesto: mediana de DCL ≤ 40 ms y de UI útil ≤ 80 ms en 17 reaperturas, sin esqueletos", async ({ page }) => {
+  test("presupuesto: mediana de DCL ≤ 40 ms y de UI útil ≤ 80 ms en 17 reaperturas, sin esqueletos", async ({ page }) => {
     test.setTimeout(150_000);
     const { alumnos } = await prepararStudio(page, "light");
     const nombres = alumnos.map((a) => a.nombre_completo).filter(Boolean) as string[];
