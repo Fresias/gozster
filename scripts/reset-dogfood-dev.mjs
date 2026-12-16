@@ -22,6 +22,9 @@
 //   alumno real por alumno_id).
 // - Con --execute borra en orden topológico (hijos antes que padres) y elimina a
 //   los alumnos en auth.users vía Admin API. Re-ejecutarlo termina en 0 filas.
+// - No toca el perfil del coach: su `perfiles.acceso_financiero` queda como esté
+//   (en gozster-dev, false). El coach dogfood cubre el alta sin cobro inicial; el
+//   alta con cobro se prueba con el ADMIN de dev (GOZS-1575).
 // ============================================================================
 
 import { pathToFileURL } from "node:url";
