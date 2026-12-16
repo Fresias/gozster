@@ -220,6 +220,35 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
   });
 
+  test("al volver, cada sección conserva sus filtros (Gherkin 3): no se remonta", async ({ page }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    const directorio = page.getByTestId("alumnos-directory");
+    await expect(directorio).toBeVisible();
+    await esperarOcio(page);
+
+    // Trampa: el buscador del directorio es estado local de `CoachStudioView` (useState). Si Inicio se
+    // remontara al volver, el texto volvería vacío.
+    const buscadorInicio = directorio.getByLabel("Buscar alumno").locator("visible=true").first();
+    await buscadorInicio.fill("zzqa-inicio");
+    await nav(page).getByTestId("sidebar-cobros-link").click();
+    await expect(h1Visible(page)).toHaveText(/^Cobros$/);
+    // El de Cobros vive en `useCobrosStore`; se verifica igual porque es el filtro visible de la sección.
+    const buscadorCobros = page.getByTestId("cobros-search-input").locator("visible=true").first();
+    await buscadorCobros.fill("zzqa-cobros");
+
+    await nav(page).getByTestId("sidebar-auditoria-link").click();
+    await expect(h1Visible(page)).toHaveText(/^Historial de cambios$/);
+
+    await nav(page).getByTestId("sidebar-cobros-link").click();
+    await expect(h1Visible(page)).toHaveText(/^Cobros$/);
+    await expect(page.getByTestId("cobros-search-input").locator("visible=true").first()).toHaveValue("zzqa-cobros");
+
+    await nav(page).getByRole("link", { name: "Inicio", exact: true }).click();
+    await expect(h1Visible(page)).toHaveText(/^Hola/);
+    await expect(directorio.getByLabel("Buscar alumno").locator("visible=true").first()).toHaveValue("zzqa-inicio");
+  });
+
   test("Inicio → Rutinas sin precalentado: h1 de Rutinas < 30 ms y 0 _rsc", async ({ page }) => {
     const rsc: string[] = [];
     page.on("request", (req) => {
