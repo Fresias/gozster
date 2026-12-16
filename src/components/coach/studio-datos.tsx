@@ -212,10 +212,12 @@ export function useDatosStudioSinSuspender(): {
 /**
  * GOZS-1554: lugar de la sección mientras se lee el snapshot local. Sin brillo ni bloques: en una
  * recarga con snapshot dura menos que un cuadro y no tiene que verse como una carga.
+ * GOZS-1560 (T10b): sin `aria-busy`. Va en el HTML estático y el parser lo inserta antes de que el
+ * script de la pintura previa corra: `<main>` no anuncia una carga en ningún cuadro de la recarga.
  */
 function CargaLocalPendiente() {
   return (
-    <div role="status" aria-busy="true" data-testid="studio-carga-local" className="min-h-[50dvh]">
+    <div role="status" data-testid="studio-carga-local" className="min-h-[50dvh]">
       <span className="sr-only">Cargando Coach Studio</span>
     </div>
   );

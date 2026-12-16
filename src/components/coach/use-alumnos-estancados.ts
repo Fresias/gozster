@@ -4,6 +4,7 @@ import * as React from "react";
 import { crearCacheFresca } from "@/lib/frescura";
 import { fetchAlumnosEstancados, type AlumnoEstancado } from "@/services/alumnos-service";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { bloqueInicioDe, useInicioStudioSync, type BloqueEstancado } from "@/store/use-inicio-studio-sync";
 
 /** GOZS-1437: la marca de estancado cambia como mucho una vez por día; 5 minutos alcanzan. */
 export const ESTANCADOS_FRESCURA_MS = 5 * 60_000;
@@ -39,14 +40,28 @@ function pedir(clave: string): Promise<AlumnoEstancado[]> {
  * Con una lectura de menos de 5 minutos se pinta al instante y no se vuelve a pedir. Si la RPC falla,
  * queda la lista vacía: la marca es secundaria y no debe dejar un esqueleto ni una pantalla de error.
  */
+const porBloque = new WeakMap<BloqueEstancado[], AlumnoEstancado[]>();
+function desdeBloque(bloque: BloqueEstancado[]): AlumnoEstancado[] {
+  let filas = porBloque.get(bloque);
+  if (!filas) {
+    filas = bloque.map((f) => ({ alumnoId: f.alumno_id, diasSinPR: f.dias_sin_pr }));
+    porBloque.set(bloque, filas);
+  }
+  return filas;
+}
+
 export function useAlumnosEstancados(userId: string | null): AlumnoEstancado[] | null {
   const [, setVersion] = React.useState(0);
+  // GOZS-1560 (OPT-02): el bloque `estancados` de `sync_studio` (y del snapshot) manda: se pinta en
+  // el primer cuadro y no hay lectura aparte; revalida con el próximo `sync_studio`.
+  const bloque = useInicioStudioSync((s) => (userId && s.userId === userId ? s.estancados : null));
 
   React.useEffect(() => {
     if (!userId || cache.faltaParaVencer(userId) > 0) return;
     let vigente = true;
     // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
     const cancelar = despuesDelArranqueStudio(() => {
+      if (bloqueInicioDe(userId, "estancados")) return;
       pedir(userId)
         .catch(() => {
           // Sin red: sin marca, y no se guarda en la caché para volver a pedir en la próxima entrada.
@@ -63,5 +78,6 @@ export function useAlumnosEstancados(userId: string | null): AlumnoEstancado[] |
   }, [userId]);
 
   if (!userId) return [];
+  if (bloque) return desdeBloque(bloque);
   return cache.leer(userId) ?? (sinDato.has(userId) ? [] : null);
 }

@@ -326,8 +326,20 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
       expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
 
       // Se envió 1 sola RPC `sync_studio` con las versiones guardadas y 0 requests separados a `ejercicios`
+      // GOZS-1560 (OPT-02): más las claves de los bloques del Inicio (null: el snapshot no los tiene).
       expect(mocks.rpcsInvocadas).toEqual([
-        { nombre: "sync_studio", args: { p_versiones: snapshotBase.versiones } },
+        {
+          nombre: "sync_studio",
+          args: {
+            p_versiones: {
+              ...snapshotBase.versiones,
+              dolor_activo: null,
+              clases_hoy: null,
+              estancados: null,
+              kpis_mes: null,
+            },
+          },
+        },
       ]);
       expect(mocks.tablasConsultadas.filter((t) => t === "ejercicios")).toHaveLength(0);
 

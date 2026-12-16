@@ -101,6 +101,29 @@ let cargaClasesFijasEnCurso: { userId: string; promesa: Promise<ClaseFijaItem[] 
 let cargaClasesHoyEnCurso: Promise<void> | null = null;
 let ultimaCargaClasesHoy: { userId: string; clave: string; ms: number } | null = null;
 
+/** Reemplaza las clases (y sus reservas) del día `hoyClave` en el estado; el resto de los días queda. */
+function fusionarClasesHoy(
+  state: Pick<ClasesState, "clases" | "agendaReservas">,
+  hoyClave: string,
+  clasesHoy: Clase[],
+  reservasHoy: ReservaAgenda[],
+): Pick<ClasesState, "clases" | "agendaReservas" | "cargandoClasesHoy" | "clasesHoyCargadas"> {
+  const idsOtrosDias = state.clases.filter((c) => claveDia(c.inicio) !== hoyClave);
+  const idsClasesHoyPrevias = new Set(
+    state.clases.filter((c) => claveDia(c.inicio) === hoyClave).map((c) => c.id),
+  );
+  const idsClasesHoyNuevas = new Set(clasesHoy.map((c) => c.id));
+  const reservasFiltradas = state.agendaReservas.filter(
+    (r) => !idsClasesHoyPrevias.has(r.clase_id) && !idsClasesHoyNuevas.has(r.clase_id),
+  );
+  return {
+    clases: mergeClasesOrdenadas(idsOtrosDias, clasesHoy),
+    agendaReservas: [...reservasFiltradas, ...reservasHoy],
+    cargandoClasesHoy: false,
+    clasesHoyCargadas: true,
+  };
+}
+
 const claveRangoAgenda = (rango: RangoAgenda | null | undefined) =>
   rango ? `${rango.desde}|${rango.hasta}` : "todo";
 
@@ -1054,22 +1077,7 @@ export const useClasesStore = create<ClasesState>()(
                 }
               }
 
-              set((state) => {
-                const idsOtrosDias = state.clases.filter((c) => claveDia(c.inicio) !== hoyClave);
-                const idsClasesHoyPrevias = new Set(
-                  state.clases.filter((c) => claveDia(c.inicio) === hoyClave).map((c) => c.id),
-                );
-                const idsClasesHoyNuevas = new Set(clasesHoy.map((c) => c.id));
-                const reservasFiltradas = state.agendaReservas.filter(
-                  (r) => !idsClasesHoyPrevias.has(r.clase_id) && !idsClasesHoyNuevas.has(r.clase_id),
-                );
-                return {
-                  clases: mergeClasesOrdenadas(idsOtrosDias, clasesHoy),
-                  agendaReservas: [...reservasFiltradas, ...reservasHoy],
-                  cargandoClasesHoy: false,
-                  clasesHoyCargadas: true,
-                };
-              });
+              set((state) => fusionarClasesHoy(state, hoyClave, clasesHoy, reservasHoy));
               ultimaCargaClasesHoy = { userId, clave: hoyClave, ms: Date.now() };
               return;
             }
@@ -2630,3 +2638,31 @@ registerScopedStore({
   },
   rehydrate: () => useClasesStore.persist.rehydrate(),
 });
+
+/**
+ * GOZS-1560 (OPT-02): las clases de hoy que trajo `sync_studio` (bloque `clases_hoy`, también en el
+ * snapshot local) entran al store como si fueran la lectura del día: «Clases de hoy» se pinta sin
+ * esqueleto y `cargarClasesHoyStudio` no repite la consulta mientras siga fresca. Si el bloque es de
+ * otro día (dispositivo en otra fecha que Buenos Aires), no se usa y devuelve false.
+ */
+export function recibirClasesHoyStudio(
+  userId: string,
+  bloque: {
+    dia: string;
+    clases: unknown[];
+    reservas: Array<Omit<ReservaAgenda, "alumno_nombre">>;
+  },
+  ahora: Date = new Date(),
+): boolean {
+  const testAhora = useClasesStore.getState().testAhora;
+  const hoyClave = claveDia(testAhora ? new Date(testAhora) : ahora);
+  if (bloque.dia !== hoyClave) return false;
+  const clasesHoy = (bloque.clases as Clase[]).filter((c) => claveDia(c.inicio) === hoyClave);
+  const idsHoy = new Set(clasesHoy.map((c) => c.id));
+  const reservasHoy: ReservaAgenda[] = bloque.reservas
+    .filter((r) => idsHoy.has(r.clase_id) && r.estado !== "CANCELADO")
+    .map((r) => ({ ...r, alumno_nombre: resolverNombreAlumno(r.alumno_id) }));
+  useClasesStore.setState((state) => fusionarClasesHoy(state, hoyClave, clasesHoy, reservasHoy));
+  ultimaCargaClasesHoy = { userId, clave: hoyClave, ms: Date.now() };
+  return true;
+}

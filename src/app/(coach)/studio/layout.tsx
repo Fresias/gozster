@@ -2,7 +2,9 @@ import * as React from "react";
 import localFont from "next/font/local";
 import { StudioShell } from "@/components/coach/studio-shell";
 import { StudioLocalFirstProvider } from "@/components/coach/studio-local-first-provider";
+import { StudioSwShell } from "@/components/coach/studio-sw-shell";
 import { VIDRIO_POR_ENTORNO } from "@/components/coach/glass/interruptor";
+import { SCRIPT_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
 import "./studio-v3.css";
 
 /**
@@ -53,6 +55,10 @@ export default function CoachStudioLayout({
       <StudioLocalFirstProvider>
         <StudioShell isLiveMode>{children}</StudioShell>
       </StudioLocalFirstProvider>
+      {/* GOZS-1560 (T10b): corre al parsear el HTML, antes del JS: pinta en `#gozs-prepintado` la
+          última vista del Inicio de esta cuenta (si la cookie y el día coinciden). */}
+      <script dangerouslySetInnerHTML={{ __html: SCRIPT_PREPINTADO_STUDIO }} />
+      <StudioSwShell />
     </div>
   );
 }

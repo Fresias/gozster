@@ -49,6 +49,12 @@ import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
+import {
+  CLAVES_BLOQUES_INICIO,
+  olvidarBloquesInicio,
+  publicarBloquesInicio,
+  type BloquesInicioStudio,
+} from "@/store/use-inicio-studio-sync";
 import type { Json } from "@/types/database.types";
 import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
 
@@ -61,7 +67,33 @@ export interface SyncStudioRespuesta {
     planes_membresia: unknown[];
     contadores: Partial<ContadoresDirectorioSnapshot>;
     directorio_p1: { filas: unknown[]; siguiente: unknown | null };
-  }>;
+  }> &
+    BloquesInicioStudio;
+}
+
+/**
+ * GOZS-1560 (OPT-02): las versiones guardadas más las claves de los bloques del Inicio (null si
+ * todavía no hay copia). Por presencia de clave, `sync_studio` los evalúa en el mismo viaje.
+ */
+export function versionesParaSync(base: StudioSnapshotGuardado | null): Record<string, string | null> {
+  const versiones: Record<string, string | null> = { ...(base?.versiones ?? {}) };
+  for (const clave of CLAVES_BLOQUES_INICIO) {
+    const guardada = base?.inicio?.[clave] !== undefined ? base.versiones?.[clave] : undefined;
+    versiones[clave] = guardada ?? null;
+  }
+  return versiones;
+}
+
+/** Bloque que llegó: reemplaza. Bloque ausente (sin cambios, con error o no pedido): queda lo anterior. */
+function bloquesInicioDe(
+  previo: StudioSnapshotGuardado | null,
+  b: SyncStudioRespuesta["bloques"],
+): BloquesInicioStudio {
+  const inicio: Record<string, unknown> = { ...(previo?.inicio ?? {}) };
+  for (const clave of CLAVES_BLOQUES_INICIO) {
+    if (b[clave] !== undefined) inicio[clave] = b[clave];
+  }
+  return inicio as BloquesInicioStudio;
 }
 
 export interface EstadoStudioLocalFirst {
@@ -85,11 +117,12 @@ export function fusionarSyncEnSnapshot(
   resp: SyncStudioRespuesta,
 ): StudioSnapshotGuardado {
   const b = resp.bloques ?? {};
+  const versiones = { ...(previo?.versiones ?? {}), ...(resp.versiones ?? {}) };
   return {
     esquema: VERSION_ESQUEMA_STUDIO,
     userId,
     guardadoEn: Date.now(),
-    versiones: { ...(previo?.versiones ?? {}), ...(resp.versiones ?? {}) },
+    versiones,
     perfil: b.perfil ?? previo?.perfil ?? {
       user_id: userId,
       rol: "ENTRENADOR",
@@ -100,11 +133,13 @@ export function fusionarSyncEnSnapshot(
     planes_membresia: b.planes_membresia ?? previo?.planes_membresia ?? [],
     contadores: b.contadores ?? previo?.contadores ?? {},
     directorio_p1: b.directorio_p1 ?? previo?.directorio_p1 ?? { filas: [], siguiente: null },
+    inicio: bloquesInicioDe(previo, b),
   };
 }
 
 function limpiarMemoriaStudioPorCambioCuenta(): void {
   olvidarIdentidadAlumno();
+  olvidarBloquesInicio();
   resetearHidratacionStudio();
   useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
   useCobrosStore.setState({
@@ -193,6 +228,14 @@ export function StudioLocalFirstProvider({
     (siguiente: StudioSnapshotGuardado) => {
       snapshotRef.current = siguiente;
       setSnapshot(siguiente);
+      // GOZS-1560: antes que los datos, así el Inicio monta ya con sus bloques (sin esqueletos).
+      publicarBloquesInicio({
+        userId: siguiente.userId,
+        rol: siguiente.perfil?.rol ?? null,
+        tambienEntrena:
+          typeof siguiente.perfil?.tambien_entrena === "boolean" ? siguiente.perfil.tambien_entrena : null,
+        bloques: siguiente.inicio,
+      });
       const datosConstruidos = construirDatosStudioDesdeSnapshot(siguiente);
       entregarDatos(datosConstruidos);
       onAplicarRef.current?.(siguiente);
@@ -208,7 +251,7 @@ export function StudioLocalFirstProvider({
       try {
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const { data, error: rpcError } = await supabase.rpc("sync_studio", {
-          p_versiones: (base?.versiones ?? null) as unknown as Json,
+          p_versiones: versionesParaSync(base) as unknown as Json,
         });
         if (gen !== obtenerGeneracionSnapshotStudio()) {
           return;

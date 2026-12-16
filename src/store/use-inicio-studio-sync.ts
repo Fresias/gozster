@@ -1,0 +1,110 @@
+import { create } from "zustand";
+
+/**
+ * ADR-007 T10b (GOZS-1560, spec OPT-02): bloques del Inicio que viajan en `sync_studio` y se
+ * guardan en el snapshot local (`gozs-studio-snapshot-v1`).
+ *
+ * `StudioLocalFirstProvider` los publica acá al aplicar el snapshot (antes del primer cuadro) y al
+ * recibir cada `sync_studio`. Los consumidores (molestias, KPIs, clases de hoy, estancados y
+ * «También entrena») pintan desde acá sin esqueleto y no repiten su lectura aparte: la
+ * revalidación es el próximo `sync_studio` (montaje y foco). `null` = el bloque no llegó (llamador
+ * viejo, bloque con error o sin proveedor): el consumidor hace su lectura de siempre.
+ *
+ * Sin persistir: el dato vive en el snapshot por `userId` y se purga con él (R-01).
+ */
+
+export const CLAVES_BLOQUES_INICIO = ["dolor_activo", "clases_hoy", "estancados", "kpis_mes"] as const;
+export type ClaveBloqueInicio = (typeof CLAVES_BLOQUES_INICIO)[number];
+
+export interface BloqueClasesHoy {
+  /** Día de Buenos Aires (YYYY-MM-DD) que fijó el servidor. */
+  dia: string;
+  clases: unknown[];
+  reservas: Array<{
+    id: string;
+    clase_id: string;
+    alumno_id: string;
+    estado: string;
+    created_at: string;
+    updated_at: string;
+  }>;
+}
+
+export interface BloqueEstancado {
+  alumno_id: string;
+  dias_sin_pr: number;
+}
+
+export interface BloqueKpisMes {
+  desde: string;
+  hasta: string;
+  fila: Record<string, unknown> | null;
+}
+
+export interface BloquesInicioStudio {
+  dolor_activo?: unknown[];
+  clases_hoy?: BloqueClasesHoy;
+  estancados?: BloqueEstancado[];
+  kpis_mes?: BloqueKpisMes;
+}
+
+interface EstadoInicioStudioSync {
+  userId: string | null;
+  rol: string | null;
+  dolorActivo: unknown[] | null;
+  clasesHoy: BloqueClasesHoy | null;
+  estancados: BloqueEstancado[] | null;
+  kpisMes: BloqueKpisMes | null;
+  tambienEntrena: boolean | null;
+}
+
+const VACIO: EstadoInicioStudioSync = {
+  userId: null,
+  rol: null,
+  dolorActivo: null,
+  clasesHoy: null,
+  estancados: null,
+  kpisMes: null,
+  tambienEntrena: null,
+};
+
+export const useInicioStudioSync = create<EstadoInicioStudioSync>(() => ({ ...VACIO }));
+
+/** Publica los bloques del snapshot vigente (misma referencia = sin re-render). */
+export function publicarBloquesInicio(entrada: {
+  userId: string;
+  rol: string | null;
+  tambienEntrena: boolean | null;
+  bloques: BloquesInicioStudio | undefined;
+}): void {
+  const b = entrada.bloques ?? {};
+  const previo = useInicioStudioSync.getState();
+  const siguiente: EstadoInicioStudioSync = {
+    userId: entrada.userId,
+    rol: entrada.rol,
+    dolorActivo: b.dolor_activo ?? null,
+    clasesHoy: b.clases_hoy ?? null,
+    estancados: b.estancados ?? null,
+    kpisMes: b.kpis_mes ?? null,
+    tambienEntrena: entrada.tambienEntrena,
+  };
+  const igual = (Object.keys(siguiente) as Array<keyof EstadoInicioStudioSync>).every(
+    (k) => siguiente[k] === previo[k],
+  );
+  if (!igual) useInicioStudioSync.setState(siguiente, true);
+}
+
+/** Cambio de cuenta, cierre de sesión o purga del snapshot: no queda nada de la cuenta anterior. */
+export function olvidarBloquesInicio(): void {
+  useInicioStudioSync.setState({ ...VACIO }, true);
+}
+
+/** Lectura puntual (fuera de render) de un bloque para `userId`; null si no llegó o es de otra cuenta. */
+export function bloqueInicioDe<K extends keyof Omit<EstadoInicioStudioSync, "userId" | "rol">>(
+  userId: string | null | undefined,
+  clave: K,
+): EstadoInicioStudioSync[K] | null {
+  const s = useInicioStudioSync.getState();
+  if (!userId || s.userId !== userId) return null;
+  return s[clave];
+}

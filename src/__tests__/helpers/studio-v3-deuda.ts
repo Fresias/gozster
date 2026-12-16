@@ -64,6 +64,7 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/cargando.tsx": "L01",
   // ADR-007 T06 (GOZS-1544): proveedor Local-First de Studio y secciones de cliente; sin estilos propios.
   "src/components/coach/studio-local-first-provider.tsx": "L01",
+  "src/components/coach/studio-sw-shell.tsx": "L01",
   "src/components/coach/studio-datos.tsx": "L01",
   "src/components/coach/studio-secciones.tsx": "L01",
   "src/components/coach/secciones/*": "L01",

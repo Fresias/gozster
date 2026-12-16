@@ -1030,9 +1030,11 @@ http
           rol: rol ?? "ENTRENADOR",
           nombre_completo: perfilYo.nombre_completo ?? "",
           acceso_financiero: accesoFinanciero,
+          // GOZS-1560 (20261229070000_sync_studio_bloques_inicio.sql).
+          tambien_entrena: perfilYo.tambien_entrena === true,
         };
         const verPerfil = md5(
-          [rol ?? "", perfilBloque.nombre_completo, String(accesoFinanciero), perfilYo.updated_at ?? ""].join("|"),
+          [rol ?? "", perfilBloque.nombre_completo, String(accesoFinanciero), String(perfilBloque.tambien_entrena), perfilYo.updated_at ?? ""].join("|"),
         );
 
         const staffData =
@@ -1104,15 +1106,78 @@ http
           bloques.directorio_p1 = dirRes.pagina;
         }
 
+        const versiones = {
+          perfil: verPerfil,
+          staff: verStaff,
+          planes_membresia: verPlanesMembresia,
+          directorio: verDirectorio,
+          catalogo: verCatalogo,
+        };
+
+        // GOZS-1560 (OPT-02): bloques del Inicio, solo si su clave viene en `p_versiones` y el rol es
+        // staff. Salen de las mismas fuentes que las lecturas sueltas (`v_dolor_activo`,
+        // `obtener_kpis_negocio`), así un E2E que muta fixtures ve lo mismo por los dos caminos. Un
+        // bloque sin fuente en las fixtures no se devuelve (clave ausente): el cliente hace su lectura.
+        if (rol !== "ALUMNO") {
+          const bloqueInicio = (clave, contenido) => {
+            if (!(clave in vIn) || contenido === undefined) return;
+            const ver = md5(JSON.stringify(contenido));
+            versiones[clave] = ver;
+            if (vIn[clave] !== ver) {
+              cambios = true;
+              bloques[clave] = contenido;
+            }
+          };
+          const dolor = deriveDolorActivo(activeUser);
+          bloqueInicio(
+            "dolor_activo",
+            Array.isArray(dolor)
+              ? [...dolor]
+                  .map(({ alumno_email: _email, ...fila }) => fila)
+                  .sort((a, b) => Number(b.eva ?? -1) - Number(a.eva ?? -1))
+              : undefined,
+          );
+          if (fixtures.kpis_negocio) {
+            const hoyIso = getHoyArgentinaIso();
+            const filaKpis = Array.isArray(fixtures.kpis_negocio) ? fixtures.kpis_negocio[0] : fixtures.kpis_negocio;
+            let fila = filaKpis ? { ...filaKpis } : null;
+            if (fila && rol === "ENTRENADOR" && perfilYo.acceso_financiero !== true) {
+              for (const k of [
+                "ingresos", "ingresos_6m", "ingresos_periodo_anterior", "cobranza_esperada", "cobranza_pendiente_monto",
+                "ingresos_presencial", "ingresos_online", "cobranza_vencida_monto", "cobranza_por_vencer_monto",
+              ]) if (k in fila) fila[k] = null;
+            }
+            bloqueInicio("kpis_mes", { desde: `${hoyIso.slice(0, 7)}-01`, hasta: hoyIso, fila });
+          }
+          // Clases del día de Buenos Aires (como `private.studio_bloque_clases_hoy`), sin canceladas.
+          const hoyClases = getHoyArgentinaIso();
+          const diaBA = (iso) =>
+            new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(iso));
+          const clasesHoy = (Array.isArray(fixtures.clases) ? fixtures.clases : [])
+            .filter((c) => c.estado !== "CANCELADA" && c.inicio && diaBA(c.inicio) === hoyClases)
+            .sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)) || String(a.id).localeCompare(String(b.id)));
+          const idsHoy = new Set(clasesHoy.map((c) => c.id));
+          const reservasHoy = (Array.isArray(fixtures.reservas) ? fixtures.reservas : [])
+            .filter((r) => idsHoy.has(r.clase_id) && r.estado !== "CANCELADO")
+            .map((r) => ({
+              id: r.id,
+              clase_id: r.clase_id,
+              alumno_id: r.alumno_id,
+              estado: r.estado,
+              created_at: r.created_at ?? null,
+              updated_at: r.updated_at ?? null,
+            }));
+          bloqueInicio("clases_hoy", { dia: hoyClases, clases: clasesHoy, reservas: reservasHoy });
+          // El stub no calcula marcas: igual que `obtener_alumnos_estancados` sin fixtures, sin estancados.
+          bloqueInicio(
+            "estancados",
+            Array.isArray(fixtures.alumnos_estancados) ? fixtures.alumnos_estancados : [],
+          );
+        }
+
         return send(200, {
           sin_cambios: !cambios,
-          versiones: {
-            perfil: verPerfil,
-            staff: verStaff,
-            planes_membresia: verPlanesMembresia,
-            directorio: verDirectorio,
-            catalogo: verCatalogo,
-          },
+          versiones,
           bloques,
         });
       }

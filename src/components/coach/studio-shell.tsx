@@ -18,6 +18,8 @@ import {
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
+import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
+import { usePrepintadoStudio } from "@/components/coach/use-prepintado-studio";
 import { destinoEnCliente, navegarDesdeClic, navegarEnCliente, precargarSeccionesCliente } from "@/lib/navegacion-studio";
 import {
   StudioIconButton,
@@ -194,6 +196,9 @@ export function StudioShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  // GOZS-1560 (T10b): pintura del Inicio antes de hidratar (`#gozs-prepintado`) y su retiro.
+  const mainRef = React.useRef<HTMLElement | null>(null);
+  usePrepintadoStudio(mainRef, pathname);
 
   const isDashboardActive = pathname === "/studio/dashboard";
   const isStudioActive = pathname === "/studio";
@@ -1379,7 +1384,17 @@ export function StudioShell({
           // esqueleto → contenido de la primera carga lo anima `ConDatosStudio`.
           default="none"
         >
-          <main className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
+          <main ref={mainRef} className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
+            {/* GOZS-1560: lo llena el script inline del layout antes de hidratar; React no toca su
+                contenido (innerHTML vacío en servidor y cliente) y `usePrepintadoStudio` lo vacía. */}
+            <div
+              id={ID_PREPINTADO_STUDIO}
+              className="s-prepintado"
+              aria-hidden="true"
+              inert
+              suppressHydrationWarning
+              dangerouslySetInnerHTML={{ __html: "" }}
+            />
             {children}
           </main>
         </ViewTransition>

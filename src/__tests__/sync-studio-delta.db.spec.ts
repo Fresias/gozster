@@ -229,6 +229,8 @@ describe("ADR-007 T05a (GOZS-1542) · public.sync_studio(p_versiones) y limpieza
       rol: "ENTRENADOR",
       nombre_completo: "Coach Finanzas",
       acceso_financiero: true,
+      // GOZS-1560: el perfil trae la bandera «También entrena» (OPT-02).
+      tambien_entrena: false,
     });
 
     // Staff listado defensivamente con entrenadores/admin activos
