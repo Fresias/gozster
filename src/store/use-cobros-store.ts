@@ -14,6 +14,8 @@ import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
 import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
+import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
+import { comoVolcado } from "@/lib/volcado-stores";
 import {
   fetchCobrosDatasetFromSupabase,
   fetchPaginaPagos,
@@ -28,6 +30,14 @@ import {
   type KpiAnualResultado,
   calcularKpiAnualIngresos,
 } from "@/lib/kpi-anual";
+
+/** GOZS-1559: hora de la última lectura completa de Cobros, por usuario (solo en memoria). */
+const lecturasCobros = crearCacheFresca<true>(SECCION_STUDIO_FRESCURA_MS);
+
+/** Para pruebas y cierre de sesión: la próxima entrada a Cobros vuelve a leer. */
+export function olvidarLecturaCobros(): void {
+  lecturasCobros.vaciar();
+}
 
 // Store de Cobros y Pagos en Coach Studio (GOZS-184 / GOZS-181).
 // Gestiona cobros pendientes, vencidos, registro manual de pagos (Transferencia/Efectivo)
@@ -402,6 +412,11 @@ interface CobrosState {
     pagosIniciales?: Pago[];
     periodoPagos?: PeriodoPagos;
     cursorPagos?: CursorPagos | null;
+    /**
+     * GOZS-1559: al volver a Cobros, no relee cuotas, contrataciones ni perfiles si la última lectura
+     * de este usuario sigue fresca (`SECCION_STUDIO_FRESCURA_MS`). Las mutaciones ya viven en el store.
+     */
+    reusarSiFresco?: boolean;
   }) => Promise<void>;
   /**
    * GOZS-1446: pide con keyset las páginas siguientes de pagos del período y las suma a las ya vistas;
@@ -604,6 +619,14 @@ export const useCobrosStore = create<CobrosState>()(
           return;
         }
 
+        if (opciones?.reusarSiFresco) {
+          const actual = get();
+          if (actual.cuotasFrescas && !actual.error && lecturasCobros.faltaParaVencer(userId) > 0) {
+            set({ cargando: false, isLiveMode: true });
+            return;
+          }
+        }
+
         const usaPagosIniciales = Array.isArray(opciones?.pagosIniciales);
         set({ cargando: true, error: null, isLiveMode: true });
         try {
@@ -626,24 +649,29 @@ export const useCobrosStore = create<CobrosState>()(
           // para acciones dependientes en CobrosPanel (ej. validar eliminación de plan).
           const studioStore = (globalThis as { __coachStudioStore?: { setState: (p: Record<string, unknown>) => void } })
             .__coachStudioStore;
-          if (studioStore) {
-            studioStore.setState({
-              contrataciones: dataset.contrataciones,
-              alumnoActividades: dataset.alumnoActividades,
-            });
-          }
+          // GOZS-1559: es una lectura, no un cambio del entrenador. Sin `comoVolcado`, entrar a Cobros
+          // daba por viejos el directorio y los KPIs de Inicio y al volver se releían.
+          comoVolcado(() => {
+            if (studioStore) {
+              studioStore.setState({
+                contrataciones: dataset.contrataciones,
+                alumnoActividades: dataset.alumnoActividades,
+              });
+            }
 
-          set({
-            cobros: mapped.cobros,
-            planes: mapped.planes,
-            pagosHistorial: mapped.pagosHistorial,
-            pagosPeriodoCompleto: tieneMasPagos ? null : clave,
-            pagosIncompletos: false,
-            cargando: false,
-            isLiveMode: true,
-            cuotasFrescas: true,
-            error: null,
+            set({
+              cobros: mapped.cobros,
+              planes: mapped.planes,
+              pagosHistorial: mapped.pagosHistorial,
+              pagosPeriodoCompleto: tieneMasPagos ? null : clave,
+              pagosIncompletos: false,
+              cargando: false,
+              isLiveMode: true,
+              cuotasFrescas: true,
+              error: null,
+            });
           });
+          lecturasCobros.guardar(userId, true);
 
           if (tieneMasPagos) {
             void get().cargarPaginasPagos({
@@ -1443,6 +1471,7 @@ export const useCobrosStore = create<CobrosState>()(
 registerScopedStore({
   id: "cobros",
   reset: () => {
+    lecturasCobros.vaciar();
     useCobrosStore.setState(useCobrosStore.getInitialState(), true);
   },
   rehydrate: () => useCobrosStore.persist.rehydrate(),

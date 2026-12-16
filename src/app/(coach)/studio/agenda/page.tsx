@@ -1,6 +1,9 @@
+import { SeccionCliente } from "@/components/coach/secciones/seccion-cliente";
 import { AgendaStudio } from "@/components/coach/secciones/agenda-studio";
 import { ConDatosServidor } from "@/components/coach/secciones/base";
 
+// GOZS-1559: entre Inicio, Agenda, Rutinas, Cobros y Auditoría el armazón cambia de pestaña sin el
+// servidor (`SeccionCliente`).
 // GOZS-1299: los alumnos salen del dataset del layout. GOZS-1256: clases, reservas y
 // clases_profesores las pide una sola vez el navegador, con el rango visible (`cargarAgenda`).
 // GOZS-1444: la grilla lee la hora (`Date.now()`) al renderizar. Bajo `<ConDatosServidor>` (límite de carga solo
@@ -8,8 +11,10 @@ import { ConDatosServidor } from "@/components/coach/secciones/base";
 // real, no la del build. La agenda no suspende: el límite no la hace esperar al dataset (GOZS-1403).
 export default function StudioAgendaPage() {
   return (
-    <ConDatosServidor>
-      <AgendaStudio />
-    </ConDatosServidor>
+    <SeccionCliente ruta="/studio/agenda">
+      <ConDatosServidor>
+        <AgendaStudio />
+      </ConDatosServidor>
+    </SeccionCliente>
   );
 }

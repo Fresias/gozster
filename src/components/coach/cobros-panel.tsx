@@ -618,10 +618,11 @@ export function CobrosPanel({
       if (isLiveMode) {
         useCobrosStore.setState({ isLiveMode: true });
       }
+      // GOZS-1559: al volver a Cobros dentro de la ventana de frescura no se releen las cuotas.
       if (Array.isArray(pagosIniciales)) {
-        void cargarCobros({ pagosIniciales, periodoPagos, cursorPagos });
+        void cargarCobros({ pagosIniciales, periodoPagos, cursorPagos, reusarSiFresco: true });
       } else {
-        void cargarCobros();
+        void cargarCobros({ reusarSiFresco: true });
       }
     }
   }, [mappedInitial, isLiveMode, cargarCobros, datasetDelLayout, initialDataset, initialPerfiles, periodoPagos, cursorPagos, pagosIniciales, cargarPaginasPagos]);

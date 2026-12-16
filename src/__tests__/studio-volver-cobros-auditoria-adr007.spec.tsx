@@ -112,6 +112,7 @@ import { StudioShell } from "@/components/coach/studio-shell";
 import { precargarVidrio, ProveedorVidrio } from "@/components/coach/glass";
 import { guardarSnapshotStudio, olvidarVigiliaSnapshotStudio, precargarSnapshotStudio, purgarSnapshotStudio } from "@/lib/studio-snapshot-cache";
 import { olvidarIntencionStudio } from "@/lib/intencion-studio";
+import { SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
 import { resetearHidratacionStudio } from "@/lib/studio-hidratacion";
 import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -186,7 +187,9 @@ describe("ADR-007 T06b (GOZS-1554) · Volver a Cobros y Auditoría", () => {
   it.each([
     ["cobros", () => import("@/app/(coach)/studio/cobros/page")],
     ["auditoria", () => import("@/app/(coach)/studio/auditoria/page")],
-  ])("GIVEN la página /studio/%s THEN es armazón estático: no lee Supabase en el servidor (la ruta no pide _rsc al volver)", async (_ruta, cargar) => {
+  ])("GIVEN la página /studio/%s THEN es armazón estático: no lee Supabase en el servidor (la ruta no pide _rsc al volver)", async (ruta, cargar) => {
+    // GOZS-1559: la página pinta lo suyo con la URL de su ruta (`SeccionCliente`).
+    mocks.pathname = `/studio/${ruta}`;
     const { default: Pagina } = (await cargar()) as unknown as { default: (p?: unknown) => unknown };
     const elemento = await resolverPaginaServidor(Pagina({ searchParams: Promise.resolve({}) }));
     expect(mocks.createClientServidor).not.toHaveBeenCalled();
@@ -201,7 +204,7 @@ describe("ADR-007 T06b (GOZS-1554) · Volver a Cobros y Auditoría", () => {
     ["Cobros", (k: string) => <CobrosStudioCliente key={k} />, "cobros-kpis", "vista_pagos"],
     ["Auditoría", (k: string) => <AuditoriaStudio key={k} />, "auditoria-cambios-panel", "vista_auditoria"],
   ] as const)(
-    "GIVEN un coach que ya visitó %s WHEN vuelve a esa pestaña THEN el contenido está en el primer render, sin esqueleto ni otra pestaña, y se revalida en segundo plano",
+    "GIVEN un coach que ya visitó %s WHEN vuelve a esa pestaña THEN el contenido está en el primer render, sin esqueleto ni otra pestaña, y dentro de la ventana de frescura no relee (GOZS-1559)",
     async (_nombre, seccion, contenido, rpc) => {
       const vista = render(conProveedor(seccion("visita-1")));
       // Primera visita de la sesión: esqueleto hasta que llegan los datos del navegador.
@@ -220,10 +223,23 @@ describe("ADR-007 T06b (GOZS-1554) · Volver a Cobros y Auditoría", () => {
       expect(vista.queryByTestId("studio-loading-skeleton")).toBeNull();
       expect(vista.queryByTestId("studio-carga-local")).toBeNull();
       expect(vista.queryByTestId("otra-pestana")).toBeNull();
-      // Revalida desde el navegador (no `_rsc`) y no vuelve al esqueleto.
-      await vi.waitFor(() => expect(mocks.rpcs).toContain(rpc));
-      expect(vista.queryByTestId(contenido)).not.toBeNull();
-      expect(vista.queryByTestId("studio-loading-skeleton")).toBeNull();
+      // GOZS-1559: la lectura de la primera visita sigue fresca, así que la vuelta no relee.
+      await Promise.resolve();
+      expect(mocks.rpcs).not.toContain(rpc);
+
+      // Vencida la ventana de frescura, la vuelta revalida desde el navegador (no `_rsc`) sin esqueleto.
+      vista.rerender(conProveedor(<OtraPestana />));
+      const ahora = Date.now();
+      const reloj = vi.spyOn(Date, "now").mockReturnValue(ahora + SECCION_STUDIO_FRESCURA_MS + 1);
+      try {
+        vista.rerender(conProveedor(seccion("visita-3")));
+        expect(vista.queryByTestId(contenido)).not.toBeNull();
+        await vi.waitFor(() => expect(mocks.rpcs).toContain(rpc));
+        expect(vista.queryByTestId(contenido)).not.toBeNull();
+        expect(vista.queryByTestId("studio-loading-skeleton")).toBeNull();
+      } finally {
+        reloj.mockRestore();
+      }
       expect(mocks.createClientServidor).not.toHaveBeenCalled();
       vista.unmount();
     },

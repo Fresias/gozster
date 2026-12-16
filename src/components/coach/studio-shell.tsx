@@ -14,11 +14,11 @@ import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-
 import {
   cancelarIntencionPendiente,
   pedirEnLaIntencion,
-  precalentarArbolIntencion,
   programarIntencionHover,
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
+import { destinoEnCliente, navegarDesdeClic, navegarEnCliente, precargarSeccionesCliente } from "@/lib/navegacion-studio";
 import {
   StudioIconButton,
   StudioRail,
@@ -499,7 +499,19 @@ export function StudioShell({
         resuelto = true;
       },
     });
-    if (!resuelto) router.push(href);
+    if (resuelto) return;
+    const enCliente = destinoEnCliente(href, pathname);
+    if (enCliente) navegarEnCliente(enCliente);
+    else router.push(href);
+  };
+
+  /**
+   * GOZS-1559 (ADR-007 T10a): un clic en un enlace a otra sección cliente (Inicio, Agenda, Rutinas,
+   * Cobros, Auditoría) desde una de ellas cambia la URL acá, sin navegación RSC: el `onClick` del
+   * enlace (cerrar la hoja «Más», etc.) corre igual y `next/link` ve el `preventDefault`.
+   */
+  const navegarDesdeEnlace = (e: React.MouseEvent) => {
+    if (navegarDesdeClic(e, pathname)) cancelarIntencionPendiente();
   };
 
   /**
@@ -510,10 +522,10 @@ export function StudioShell({
    * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
    */
   React.useEffect(() => () => cancelarIntencionPendiente(), []);
-  // GOZS-1421: árbol de Rutinas en la caché para que su intención sea un solo viaje y el clic la reuse.
-  // Una vez al montar el armazón (la función se ignora en los montajes siguientes de la sesión).
+  // GOZS-1559: en vez del precalentado `_rsc` de Rutinas (GOZS-1421), con el navegador ocioso quedan
+  // listos los módulos de las secciones cliente; el cambio de pestaña no pide nada al servidor.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  React.useEffect(() => precalentarArbolIntencion(pathname, router), []);
+  React.useEffect(() => precargarSeccionesCliente(), []);
   const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
     if (e?.type === "pointerenter" || e?.type === "pointerover" || e?.type === "mouseenter") {
       programarIntencionHover(href, pathname, router);
@@ -744,6 +756,7 @@ export function StudioShell({
       onPointerOut={cancelarIntencionDesdeEnlace}
       onFocus={adelantarDesdeEnlace}
       onPointerDown={adelantarDesdeEnlace}
+      onClickCapture={navegarDesdeEnlace}
       data-riel={vidrio ? "vidrio" : undefined}
       data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >
@@ -1049,6 +1062,7 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/documentacion"
+                  prefetch={false}
                   data-testid="sidebar-documentacion-link"
                   aria-label="Documentación"
                   aria-current={isDocumentacionActive ? "page" : undefined}
@@ -1095,6 +1109,7 @@ export function StudioShell({
             <TooltipTrigger asChild>
               <Link
                 href="/athlete"
+                prefetch={false}
                 aria-label={etiquetaAthlete}
                 aria-current={isAthleteActive ? "page" : undefined}
                 className={navClase}
