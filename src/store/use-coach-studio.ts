@@ -13,7 +13,11 @@ import type {
   SustitucionEjercicio,
 } from "@/types/database.types";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
-import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
+import {
+  actualizarSnapshotStudioLocal,
+  fusionarSyncEnSnapshot,
+  type SyncStudioRespuesta,
+} from "@/lib/studio-snapshot-cache";
 import {
   computeAnchoredRenewalDate,
   derivarContratacionDesdePerfil,
@@ -524,6 +528,35 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           alumnos: nuevosAlumnos,
           planesMembresia: bloques.planes_membresia,
         });
+      }
+
+      // GOZS-1568: lo que trajo este `sync_studio` (por ejemplo, tras un alta) también va al snapshot
+      // local, con sus versiones. Si no, una recarga pinta la lista anterior. Se espera la escritura:
+      // quien llama (el alta) recién cierra cuando el snapshot ya tiene al alumno nuevo.
+      // Solo entran las versiones de los bloques que llegaron: este pedido usó las versiones del store,
+      // no las del snapshot, y una versión sin su bloque dejaría filas de otra versión guardadas.
+      const userId = res.userId ?? prev.currentUserId;
+      if (userId) {
+        const versionesLlegadas: SyncStudioRespuesta["versiones"] = {};
+        const bloqueDeVersion = {
+          perfil: "perfil",
+          staff: "staff",
+          planes_membresia: "planes_membresia",
+          directorio: "directorio_p1",
+        } as const;
+        for (const [claveVersion, claveBloque] of Object.entries(bloqueDeVersion)) {
+          const version = res.versiones?.[claveVersion as keyof typeof bloqueDeVersion];
+          if (bloques[claveBloque] !== undefined && typeof version === "string") {
+            versionesLlegadas[claveVersion as keyof typeof bloqueDeVersion] = version;
+          }
+        }
+        await actualizarSnapshotStudioLocal(userId, (actual) =>
+          fusionarSyncEnSnapshot(actual, userId, {
+            sin_cambios: false,
+            versiones: versionesLlegadas,
+            bloques: bloques as SyncStudioRespuesta["bloques"],
+          }),
+        );
       }
     },
 

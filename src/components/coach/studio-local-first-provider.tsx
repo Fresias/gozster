@@ -32,6 +32,7 @@ import {
   resetearHidratacionStudio,
 } from "@/lib/studio-hidratacion";
 import {
+  fusionarSyncEnSnapshot,
   guardarSnapshotStudio,
   obtenerGeneracionSnapshotStudio,
   olvidarPrecargaSnapshotStudio,
@@ -39,11 +40,9 @@ import {
   purgarSnapshotStudio,
   snapshotPrecargado,
   suscribirInvalidacionSnapshotStudio,
-  VERSION_ESQUEMA_STUDIO,
   vigilarSesionSnapshotStudio,
-  type ContadoresDirectorioSnapshot,
   type StudioSnapshotGuardado,
-  type VersionesStudio,
+  type SyncStudioRespuesta,
 } from "@/lib/studio-snapshot-cache";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -53,23 +52,11 @@ import {
   CLAVES_BLOQUES_INICIO,
   olvidarBloquesInicio,
   publicarBloquesInicio,
-  type BloquesInicioStudio,
 } from "@/store/use-inicio-studio-sync";
 import type { Json } from "@/types/database.types";
 import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
 
-export interface SyncStudioRespuesta {
-  sin_cambios: boolean;
-  versiones: VersionesStudio;
-  bloques: Partial<{
-    perfil: StudioSnapshotGuardado["perfil"];
-    staff: unknown[];
-    planes_membresia: unknown[];
-    contadores: Partial<ContadoresDirectorioSnapshot>;
-    directorio_p1: { filas: unknown[]; siguiente: unknown | null };
-  }> &
-    BloquesInicioStudio;
-}
+export type { SyncStudioRespuesta };
 
 /**
  * GOZS-1560 (OPT-02): las versiones guardadas más las claves de los bloques del Inicio (null si
@@ -82,18 +69,6 @@ export function versionesParaSync(base: StudioSnapshotGuardado | null): Record<s
     versiones[clave] = guardada ?? null;
   }
   return versiones;
-}
-
-/** Bloque que llegó: reemplaza. Bloque ausente (sin cambios, con error o no pedido): queda lo anterior. */
-function bloquesInicioDe(
-  previo: StudioSnapshotGuardado | null,
-  b: SyncStudioRespuesta["bloques"],
-): BloquesInicioStudio {
-  const inicio: Record<string, unknown> = { ...(previo?.inicio ?? {}) };
-  for (const clave of CLAVES_BLOQUES_INICIO) {
-    if (b[clave] !== undefined) inicio[clave] = b[clave];
-  }
-  return inicio as BloquesInicioStudio;
 }
 
 export interface EstadoStudioLocalFirst {
@@ -111,31 +86,7 @@ const ContextoStudioLocalFirst = React.createContext<EstadoStudioLocalFirst | nu
 // cuadro, sin pasar por el esqueleto. En el servidor no hay cookie ni Cache API: no hace nada.
 void precargarSnapshotStudio(leerUsuarioIdDesdeCookieSupabase());
 
-export function fusionarSyncEnSnapshot(
-  previo: StudioSnapshotGuardado | null,
-  userId: string,
-  resp: SyncStudioRespuesta,
-): StudioSnapshotGuardado {
-  const b = resp.bloques ?? {};
-  const versiones = { ...(previo?.versiones ?? {}), ...(resp.versiones ?? {}) };
-  return {
-    esquema: VERSION_ESQUEMA_STUDIO,
-    userId,
-    guardadoEn: Date.now(),
-    versiones,
-    perfil: b.perfil ?? previo?.perfil ?? {
-      user_id: userId,
-      rol: "ENTRENADOR",
-      nombre_completo: "",
-      acceso_financiero: false,
-    },
-    staff: b.staff ?? previo?.staff ?? [],
-    planes_membresia: b.planes_membresia ?? previo?.planes_membresia ?? [],
-    contadores: b.contadores ?? previo?.contadores ?? {},
-    directorio_p1: b.directorio_p1 ?? previo?.directorio_p1 ?? { filas: [], siguiente: null },
-    inicio: bloquesInicioDe(previo, b),
-  };
-}
+export { fusionarSyncEnSnapshot };
 
 function limpiarMemoriaStudioPorCambioCuenta(): void {
   olvidarIdentidadAlumno();
