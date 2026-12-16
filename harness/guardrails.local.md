@@ -4,7 +4,7 @@
 - Cero "Mynter" (ADR-005) y cero datos demo en modo real (`assertNoDemoLiteralsInLiveMode`); los `data-testid` existentes se mantienen (los usan los E2E).
 - RPC: `DEFAULT NULL` en SQL es un parámetro opcional en TS. Modales: `isSaving` atómico y submit deshabilitado al guardar (evita envíos dobles).
 - Specs SSR (React 19): mockeá los hooks de Zustand con `getState()`; sin `typeof window` en componentes.
-- Reglas por ruta en `.claude/rules/` (fuente: `harness/rules/`), cargadas al tocar esos archivos: migraciones (`db.append-only`), E2E, PWA y hojas.
+- Reglas por ruta en `.claude/rules/` (fuente: `harness/rules/`): migraciones (`db.append-only`), E2E, PWA, hojas y ADR-007.
 
 ## Revisión de QA
 - `CHANGES_REQUESTED` ronda 1/2: `in_progress` y comentario del bloqueo (ronda N/2) al asignado; QA en `todo` hasta `in_review`. Ronda 2/2: `blocked` y resumen para Gabriel.
