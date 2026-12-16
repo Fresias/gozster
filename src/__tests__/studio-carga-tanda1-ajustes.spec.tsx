@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const estado = vi.hoisted(() => {
   const red = {
-    ejercicios: [] as Array<"version" | "catalogo">,
+    ejercicios: [] as Array<"version" | "catalogo" | "conteo">,
     tablas: [] as string[],
     rpc: [] as string[],
     catalogo: [] as Array<Record<string, unknown>>,
@@ -29,7 +29,7 @@ const estado = vi.hoisted(() => {
       if (registrado) return;
       registrado = true;
       red.tablas.push(tabla);
-      if (tabla === "ejercicios") red.ejercicios.push(esVersion ? "version" : "catalogo");
+      if (tabla === "ejercicios") red.ejercicios.push(esVersion ? "conteo" : "catalogo");
     };
     const b: any = new Proxy(
       {},
@@ -64,6 +64,11 @@ const estado = vi.hoisted(() => {
     from: (tabla: string) => builder(tabla),
     rpc: (nombre: string) => {
       red.rpc.push(nombre);
+      // GOZS-1565: la versión del catálogo es una RPC (sin `count: "exact"` sobre la tabla).
+      if (nombre === "version_catalogo_ejercicios") {
+        red.ejercicios.push("version");
+        return Promise.resolve({ data: `g${red.version.count}:p0:${red.version.updated_at}`, error: null });
+      }
       // GOZS-1407: la grilla es 1 llamada a `obtener_agenda_rango`; se cuenta también entre las lecturas.
       if (nombre === "obtener_agenda_rango") {
         red.tablas.push(`rpc:${nombre}`);

@@ -8,8 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const red = vi.hoisted(() => {
   const estado = {
-    /** Cada lectura de `ejercicios`: "version" (una fila con count) o "catalogo" (todas las filas). */
-    ejercicios: [] as Array<"version" | "catalogo">,
+    /**
+     * Cada lectura del catálogo: "version" (RPC `version_catalogo_ejercicios`, GOZS-1565), "catalogo"
+     * (todas las filas) o "conteo" (un `count: "exact"` sobre la tabla, que ya no debe salir).
+     */
+    ejercicios: [] as Array<"version" | "catalogo" | "conteo">,
     otras: [] as string[],
     catalogo: [] as Array<Record<string, unknown>>,
     version: { count: 2 as number | null, updated_at: "2026-12-11T15:00:00+00:00" },
@@ -25,7 +28,7 @@ const red = vi.hoisted(() => {
     const registrar = () => {
       if (registrado) return;
       registrado = true;
-      if (tabla === "ejercicios") estado.ejercicios.push(esVersion ? "version" : "catalogo");
+      if (tabla === "ejercicios") estado.ejercicios.push(esVersion ? "conteo" : "catalogo");
       else estado.otras.push(tabla);
     };
     const b: any = new Proxy(
@@ -68,7 +71,16 @@ const red = vi.hoisted(() => {
   };
   const cliente = {
     from: (tabla: string) => builder(tabla),
-    rpc: () => Promise.resolve({ data: [], error: null }),
+    rpc: (nombre: string) => {
+      if (nombre !== "version_catalogo_ejercicios") return Promise.resolve({ data: [], error: null });
+      estado.ejercicios.push("version");
+      // Texto opaco como el de la RPC: cambia con un alta, una baja o una edición.
+      return Promise.resolve(estado.pausaVersion).then(() =>
+        estado.falla.version || estado.version.count === null
+          ? { data: null, error: { message: "sin señal" } }
+          : { data: `g${estado.version.count}:p0:${estado.version.updated_at}`, error: null },
+      );
+    },
     auth: {
       getSession: async () => ({ data: { session: estado.userId ? { user: { id: estado.userId } } : null } }),
       getUser: async () => ({ data: { user: estado.userId ? { id: estado.userId } : null }, error: null }),
@@ -240,10 +252,11 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
 });
 
 describe("Carga de Studio · lectura y versión del catálogo", () => {
-  it("GIVEN el catálogo en la base WHEN se pide la versión THEN es una sola lectura de una fila con cantidad y última modificación", async () => {
+  it("GIVEN el catálogo en la base WHEN se pide la versión THEN es una sola RPC version_catalogo_ejercicios, sin contar la tabla", async () => {
     const v1 = await fetchVersionCatalogoEjercicios(red.cliente as any);
     expect(lecturas()).toBe("version");
-    expect(v1).toMatch(/^\d+:2:2026-12-11T15:00:00\+00:00$/);
+    // Prefijo con la cantidad de columnas del dataset + el texto de la RPC.
+    expect(v1).toMatch(/^\d+:g2:p0:2026-12-11T15:00:00\+00:00$/);
 
     // Un alta, una baja o una edición cambian la versión.
     red.estado.version = { count: 3, updated_at: "2026-12-11T15:00:00+00:00" };
@@ -579,5 +592,27 @@ describe("Carga de Studio · Ajuste 1.3 (sincronizarStudio) y Ajuste 2 (privacid
 
   it("GIVEN vigilarSesionCatalogo con un cliente mock sin onAuthStateChange THEN no lanza error", () => {
     expect(() => vigilarSesionCatalogo({ auth: {} }, COACH)).not.toThrow();
+  });
+});
+
+describe("GOZS-1565 · versiones.catalogo de sync_studio decide si se revalida el catálogo", () => {
+  it("GIVEN una copia con la versión anterior WHEN sync_studio informa otra versión THEN se baja el catálogo sin pedir la versión aparte y se guarda con la nueva", async () => {
+    await guardarCatalogo(COACH, "g1:p0:", [SENTADILLA]);
+    red.estado.catalogo = [SENTADILLA, REMO, PRESS] as unknown as Array<Record<string, unknown>>;
+
+    await cargarCatalogoEjercicios({ userId: COACH, versionConocida: "g2:p0:" });
+
+    expect(lecturas()).toBe("catalogo");
+    expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO, PRESS]);
+    await vi.waitFor(async () => expect((await leerCatalogoGuardado(COACH))?.version).toBe("g2:p0:"));
+  });
+
+  it("GIVEN una copia con la misma versión que informa sync_studio WHEN se pide el catálogo THEN no sale ninguna lectura", async () => {
+    await guardarCatalogo(COACH, "g2:p0:", [SENTADILLA, REMO]);
+
+    await cargarCatalogoEjercicios({ userId: COACH, versionConocida: "g2:p0:" });
+
+    expect(lecturas()).toBe("");
+    expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);
   });
 });

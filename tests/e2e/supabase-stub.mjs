@@ -788,6 +788,14 @@ http
         return send(200, { filas, siguiente });
       }
 
+      // GOZS-1565 (OPT-10): versión del catálogo desde la fila de versión (texto opaco), sin conteo.
+      if (rpcName === "version_catalogo_ejercicios" || rpcName === "version_catalogo_global") {
+        const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];
+        const ultima = ejercicios.reduce((m, e) => (String(e.updated_at ?? "") > m ? String(e.updated_at ?? "") : m), "");
+        const global = `g${ejercicios.length}-${ultima}`;
+        return send(200, rpcName === "version_catalogo_global" ? global : `${global}:p0:`);
+      }
+
       // GOZS-1501: Biblioteca de ejercicios paginada, mismo contrato que `public.buscar_ejercicios_biblioteca`:
       // { total, items, facetas }. Filtros, ranking (exacto, empieza con, contiene) y página de 1..100.
       if (rpcName === "buscar_ejercicios_biblioteca") {

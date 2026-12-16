@@ -1564,6 +1564,12 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"version_catalogo_ejercicios":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"version_catalogo_global":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "vista_alumnos":
 { Args: { "p_cursor"?: Json,"p_filtro"?: Json,"p_limite"?: number }; Returns: Json
                            }
