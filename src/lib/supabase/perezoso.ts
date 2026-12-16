@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
+import { vigilarCierreDeSesionRealtime } from "@/lib/realtime-lazy";
 
 /**
  * ADR-007 T07 (GOZS-1545): acceso diferido al cliente de Supabase.
@@ -53,6 +54,8 @@ export function obtenerSupabase(): Promise<ClienteSupabase> {
   return cargar(moduloCliente, cargaCliente, () => import("@/lib/supabase/client"), (m, p) => {
     moduloCliente = m;
     cargaCliente = p;
+    // ADR-007 T07: con el SDK ya en memoria, un SIGNED_OUT cancela el Realtime diferido.
+    if (m) vigilarCierreDeSesionRealtime(m.supabase);
   }).then((m) => m.supabase);
 }
 
@@ -74,5 +77,9 @@ export function obtenerClienteNavegador(): Promise<ClienteSupabase> {
   return cargar(moduloNavegador, cargaNavegador, () => import("@/lib/supabase/browser"), (m, p) => {
     moduloNavegador = m;
     cargaNavegador = p;
-  }).then((m) => m.createClient());
+  }).then((m) => {
+    const cliente = m.createClient();
+    vigilarCierreDeSesionRealtime(cliente);
+    return cliente;
+  });
 }

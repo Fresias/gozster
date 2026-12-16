@@ -8,6 +8,7 @@ import {
   purgarSnapshotStudio,
   sincronizarUsuarioSnapshotStudio,
 } from "@/lib/studio-snapshot-cache";
+import { cancelarRealtimeDiferido } from "@/lib/realtime-lazy";
 
 export function resetStores() {
   // ADR-007 T06: avanza generación y purga `gozs-studio-snapshot-v1` al reiniciar stores en memoria.
@@ -198,6 +199,8 @@ export async function cerrarSesion() {
   }
 
   olvidarIdentidadAlumno();
+  // ADR-007 T07: ningún canal Realtime (pendiente de idle o abierto) sobrevive al cierre de sesión.
+  cancelarRealtimeDiferido();
   olvidarVigiliaCatalogo();
   olvidarVigiliaSnapshotStudio();
   // GOZS-1443: el canal de la señal del plan no sobrevive al cierre de sesión.

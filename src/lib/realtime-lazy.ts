@@ -38,6 +38,36 @@ export function programarEnIdle(
   return () => clearTimeout(timer);
 }
 
+/** Cleanups de los canales programados (pendientes o abiertos), para cerrarlos al salir de la sesión. */
+const programados = new Set<() => void>();
+
+/**
+ * Cancela todo Realtime diferido: lo pendiente no llega a conectar y lo abierto se cierra. Lo llaman
+ * `cerrarSesion()` y el `SIGNED_OUT` de Auth (sesión vencida o cerrada en otra pestaña).
+ */
+export function cancelarRealtimeDiferido(): void {
+  for (const cancelar of [...programados]) cancelar();
+}
+
+interface ClienteConAuth {
+  auth?: { onAuthStateChange?: (cb: (evento: string) => void) => unknown } | null;
+}
+const authVigiladas = new WeakSet<object>();
+
+/** Escucha `SIGNED_OUT` en ese cliente (una vez por instancia de Auth) y cancela Realtime diferido. */
+export function vigilarCierreDeSesionRealtime(cliente: ClienteConAuth | null | undefined): void {
+  const auth = cliente?.auth;
+  if (!auth || typeof auth.onAuthStateChange !== "function" || authVigiladas.has(auth)) return;
+  authVigiladas.add(auth);
+  try {
+    auth.onAuthStateChange((evento) => {
+      if (evento === "SIGNED_OUT") cancelarRealtimeDiferido();
+    });
+  } catch {
+    // Sin Auth utilizable no hay sesión que vigilar.
+  }
+}
+
 /** Programa la conexión diferida y devuelve el cleanup (idempotente). */
 export function programarRealtimeResync(opciones: OpcionesRealtimeLazy): () => void {
   const { conectar, timeoutMs = 2500, fallbackDelayMs = 1200 } = opciones;
@@ -80,13 +110,16 @@ export function programarRealtimeResync(opciones: OpcionesRealtimeLazy): () => v
 
   cancelarIdle = programarEnIdle(ejecutar, { timeoutMs, fallbackDelayMs });
 
-  return () => {
+  const cleanup = () => {
     if (cancelado) return;
     cancelado = true;
+    programados.delete(cleanup);
     cancelarIdle?.();
     cancelarIdle = null;
     const aCerrar = canalActivo;
     canalActivo = null;
     cerrar(aCerrar);
   };
+  programados.add(cleanup);
+  return cleanup;
 }

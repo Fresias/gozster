@@ -6,7 +6,11 @@
  * antes del callback idle, `conectar()` no se invoca nunca.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { programarRealtimeResync } from "@/lib/realtime-lazy";
+import {
+  cancelarRealtimeDiferido,
+  programarRealtimeResync,
+  vigilarCierreDeSesionRealtime,
+} from "@/lib/realtime-lazy";
 
 // Acceso laxo a `requestIdleCallback`: se reemplaza o se quita según el caso (Safari no lo tiene).
 const g = globalThis as unknown as Record<"requestIdleCallback" | "cancelIdleCallback", unknown>;
@@ -126,5 +130,45 @@ describe("programarRealtimeResync — camino feliz y carreras", () => {
     idle.dispararIdle();
     await vi.runAllTimersAsync();
     expect(() => cancelar()).not.toThrow();
+  });
+});
+
+describe("programarRealtimeResync — SIGNED_OUT / cerrarSesion (GOZS-1545, QA ronda 1)", () => {
+  it("cancelarRealtimeDiferido antes del idle: conectar() 0 veces y cancelIdleCallback ejecutado", async () => {
+    const idle = instalarIdleManual();
+    const conectar = vi.fn(() => ({ desuscribir: vi.fn() }));
+    programarRealtimeResync({ conectar });
+    cancelarRealtimeDiferido(); // lo llama cerrarSesion()
+    idle.dispararIdle();
+    await vi.runAllTimersAsync();
+    expect(conectar).toHaveBeenCalledTimes(0);
+    expect(idle.cic).toHaveBeenCalledTimes(1);
+  });
+
+  it("SIGNED_OUT de Auth antes del idle: conectar() 0 veces; otros eventos no cancelan", async () => {
+    const idle = instalarIdleManual();
+    let alCambiar: ((evento: string) => void) | null = null;
+    vigilarCierreDeSesionRealtime({ auth: { onAuthStateChange: (cb) => void (alCambiar = cb) } });
+    const conectarA = vi.fn(() => ({ desuscribir: vi.fn() }));
+    programarRealtimeResync({ conectar: conectarA });
+    alCambiar!("TOKEN_REFRESHED");
+    alCambiar!("SIGNED_OUT");
+    idle.dispararIdle();
+    await vi.runAllTimersAsync();
+    expect(conectarA).toHaveBeenCalledTimes(0);
+  });
+
+  it("SIGNED_OUT con el canal ya abierto: lo cierra (sin WebSocket huérfano)", async () => {
+    const idle = instalarIdleManual();
+    let alCambiar: ((evento: string) => void) | null = null;
+    vigilarCierreDeSesionRealtime({ auth: { onAuthStateChange: (cb) => void (alCambiar = cb) } });
+    const desuscribir = vi.fn();
+    const cleanup = programarRealtimeResync({ conectar: () => ({ desuscribir }) });
+    idle.dispararIdle();
+    await vi.runAllTimersAsync();
+    alCambiar!("SIGNED_OUT");
+    expect(desuscribir).toHaveBeenCalledTimes(1);
+    cleanup(); // el unmount posterior no vuelve a cerrar
+    expect(desuscribir).toHaveBeenCalledTimes(1);
   });
 });
