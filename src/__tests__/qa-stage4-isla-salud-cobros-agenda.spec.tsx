@@ -172,6 +172,7 @@ describe("GOZS-391: Auditoría QA Stage 4 - Ficha de Alumno, Cobros y Agenda", (
           evaDolorActual={5}
           zonaDolorActual="Hombro"
           alumnoId="alumno-test"
+          reporteId="3d6a2b90-1f4e-4a7c-8f21-6c0b9e5d4a77"
         />
       );
 

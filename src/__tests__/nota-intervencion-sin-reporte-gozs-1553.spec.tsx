@@ -74,33 +74,17 @@ describe("GOZS-1553: Nota de intervención sin reporte de dolor y rollback ante 
   });
 
   describe("Escenario 2: alumno con dolor activo y fallo al guardar", () => {
-    const casos: Array<[string, () => ReturnType<typeof vi.spyOn>]> = [
-      [
-        "4xx (22P02)",
-        () =>
-          vi
-            .spyOn(dolorModule, "actualizarEstadoDolor")
-            .mockResolvedValue({ ok: false, error: "invalid input syntax for type uuid" }),
-      ],
-      [
-        "5xx",
-        () =>
-          vi
-            .spyOn(dolorModule, "actualizarEstadoDolor")
-            .mockResolvedValue({ ok: false, error: "Internal Server Error" }),
-      ],
-      [
-        "sin red",
-        () =>
-          vi
-            .spyOn(dolorModule, "actualizarEstadoDolor")
-            .mockRejectedValue(new TypeError("Failed to fetch")),
-      ],
+    const espiar = () => vi.spyOn(dolorModule, "actualizarEstadoDolor");
+    const casos: Array<[string, (spy: ReturnType<typeof espiar>) => void]> = [
+      ["4xx (22P02)", (spy) => spy.mockResolvedValue({ ok: false, error: "invalid input syntax for type uuid" })],
+      ["5xx", (spy) => spy.mockResolvedValue({ ok: false, error: "Internal Server Error" })],
+      ["sin red", (spy) => spy.mockRejectedValue(new TypeError("Failed to fetch"))],
     ];
 
     for (const [nombre, mockear] of casos) {
       it(`GIVEN una nota editada WHEN actualizar_estado_dolor falla (${nombre}) THEN el campo vuelve al último valor guardado y se ve un aviso claro`, async () => {
-        const spy = mockear();
+        const spy = espiar();
+        mockear(spy);
         const { getByTestId, queryByTestId } = render(
           <IslaSaludAnamnesis
             isCollapsed={false}

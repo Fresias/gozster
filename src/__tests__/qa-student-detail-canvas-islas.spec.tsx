@@ -366,6 +366,7 @@ describe("GOZS-367 / Issue #355: Vista Detallada de Alumno - Canvas Modular con 
           onToggleCollapse={vi.fn()}
           evaDolorActual={3}
           zonaDolorActual="Hombro derecho"
+          reporteId="3d6a2b90-1f4e-4a7c-8f21-6c0b9e5d4a77"
         />
       );
 

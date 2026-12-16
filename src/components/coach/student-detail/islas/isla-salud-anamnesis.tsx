@@ -127,6 +127,7 @@ export function IslaSaludAnamnesis({
 
   const [saveSuccess, setSaveSuccess] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [notaError, setNotaError] = React.useState<string | null>(null);
   const [isUpdating, setIsUpdating] = React.useState(false);
 
   const initialEstado: EstadoDolor = React.useMemo(() => {
@@ -221,9 +222,11 @@ export function IslaSaludAnamnesis({
     return fechaReporte || "ayer 18:30";
   }, [dolorActivo, fechaReporte]);
 
-  const activeReporteId = React.useMemo(() => {
-    return dolorActivo?.id || reporteId || `reporte-${alumnoId}`;
-  }, [dolorActivo?.id, reporteId, alumnoId]);
+  // La nota de intervención pertenece a un reporte de dolor real (GOZS-1553): sin reporte no hay
+  // id que mandar, y nunca se arma uno sintético (la RPC espera un UUID y respondía 400).
+  const activeReporteId: string | null =
+    dolorActivo === null ? null : dolorActivo?.id || reporteId || null;
+  const notaHabilitada = activeReporteId !== null;
 
   const esAlarma = Boolean(dolorActivo?.es_sintoma_alarma) || dolorActivo?.severidad === "CRITICA";
   const _nivel: NivelDolor = nivelDesdeEva(effectiveEva, esAlarma);
@@ -255,7 +258,7 @@ export function IslaSaludAnamnesis({
   }, [hasActiveDolor, effectiveEva, esAlarma]);
 
   const handleEstadoChange = async (nextVal: EstadoDolor) => {
-    if (nextVal === estadoRef.current) return;
+    if (nextVal === estadoRef.current || !activeReporteId) return;
 
     const prevEstado = estadoRef.current;
     estadoRef.current = nextVal;
@@ -327,9 +330,11 @@ export function IslaSaludAnamnesis({
     const val = e.target.value;
     coachLogRef.current = val;
     setCoachLog(val);
+    setNotaError(null);
   };
 
   const handleSaveCoachLog = async () => {
+    if (!activeReporteId) return;
     const trimmedNota = coachLogRef.current.trim();
     if (!trimmedNota || trimmedNota === lastSavedNotaRef.current) {
       return;
@@ -337,7 +342,16 @@ export function IslaSaludAnamnesis({
 
     const prevSavedNota = lastSavedNotaRef.current;
     lastSavedNotaRef.current = trimmedNota;
-    setErrorMsg(null);
+    setNotaError(null);
+
+    // Ante cualquier fallo (4xx, 5xx o sin red) el campo vuelve al último valor guardado y se avisa.
+    const revertir = () => {
+      lastSavedNotaRef.current = prevSavedNota;
+      coachLogRef.current = prevSavedNota;
+      setCoachLog(prevSavedNota);
+      setSaveSuccess(false);
+      setNotaError("No se pudo guardar la nota. Se restauró la última versión guardada; revisá la conexión y volvé a intentar.");
+    };
 
     try {
       if (onSaveNota) {
@@ -349,8 +363,7 @@ export function IslaSaludAnamnesis({
           nota: trimmedNota,
         });
         if (!res.ok) {
-          lastSavedNotaRef.current = prevSavedNota;
-          setErrorMsg(res.error || "No se pudo guardar. Reintentá.");
+          revertir();
           return;
         }
       }
@@ -362,9 +375,8 @@ export function IslaSaludAnamnesis({
       saveTimeoutRef.current = setTimeout(() => {
         setSaveSuccess(false);
       }, 2000);
-    } catch (err: any) {
-      lastSavedNotaRef.current = prevSavedNota;
-      setErrorMsg(err?.message || "No se pudo guardar. Reintentá.");
+    } catch {
+      revertir();
     }
   };
 
@@ -515,7 +527,18 @@ export function IslaSaludAnamnesis({
               </span>
             ) : undefined
           }
-          help="Se guarda al salir del campo."
+          help={
+            notaHabilitada
+              ? "Se guarda al salir del campo."
+              : "Sin molestia activa: la nota se habilita cuando el alumno reporte una."
+          }
+          error={
+            notaError ? (
+              <span role="alert" data-testid="nota-intervencion-error">
+                {notaError}
+              </span>
+            ) : undefined
+          }
         >
           <Textarea
             id={`nota-intervencion-${alumnoId}`}
@@ -523,6 +546,7 @@ export function IslaSaludAnamnesis({
             value={coachLog}
             onChange={handleCoachLogChange}
             onBlur={handleSaveCoachLog}
+            disabled={!notaHabilitada}
             rows={3}
             placeholder="Pauta o ajuste indicado para este caso"
             aria-label="Nota de intervención"
