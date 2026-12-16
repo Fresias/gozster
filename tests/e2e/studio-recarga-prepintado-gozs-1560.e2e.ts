@@ -12,6 +12,7 @@
  * Escenario 1 (criterios 1 y 2): Prueba A, 6 recargas cada 3–4 s con el documento servido por el SW.
  * Escenario 2 (R-01): al cerrar sesión no queda documento, snapshot ni pintura previa; con otra
  * cuenta no aparece nada de la anterior antes de hidratar.
+ * Escenario 3 (GOZS-1580, T10f, @smoke): guardia de presupuesto de la reapertura en CI.
  */
 
 import { expect, test, type Page } from "@playwright/test";
@@ -195,5 +196,81 @@ test.describe("ADR-007 T10b (GOZS-1560) · reapertura de /studio con SW y pintur
     const m = await medida(page);
     // Lo que se vio antes de que React se cargue no puede traer alumnos de la cuenta anterior.
     expect(m.nombre === null || (m.react !== null && m.nombre > m.react), JSON.stringify(m)).toBe(true);
+  });
+
+  /**
+   * GOZS-1580 (ADR-007 T10f): presupuesto de la reapertura, candidato 2 de T08d. 17 recargas con el
+   * documento del SW y la pintura previa; falla si la mediana de `domContentLoadedEventEnd` pasa de
+   * 40 ms o la de UI útil (h1 + una fila de alumno visibles) pasa de 80 ms.
+   *
+   * La UI útil se mira SOLO en `requestAnimationFrame`. Un MutationObserver que lee
+   * `getBoundingClientRect`/`checkVisibility` en cada mutación (como el de la Prueba A) fuerza estilo y
+   * layout de la pintura previa en medio del parseo: mete ~15–25 ms dentro del DCL que sin el
+   * observador no existen (bisect de T10f), así que el instrumento inflaría lo que mide.
+   */
+  test("@smoke presupuesto: mediana de DCL ≤ 40 ms y de UI útil ≤ 80 ms en 17 reaperturas, sin esqueletos", async ({ page }) => {
+    test.setTimeout(150_000);
+    const { alumnos } = await prepararStudio(page, "light");
+    const nombres = alumnos.map((a) => a.nombre_completo).filter(Boolean) as string[];
+    await page.addInitScript((nombresAlumnos: string[]) => {
+      const w = window as unknown as { __p: { util: number | null; ocupado: number } };
+      const p = { util: null as number | null, ocupado: 0 };
+      w.__p = p;
+      const cuadro = () => {
+        const main = document.querySelector("main");
+        if (main) {
+          if (main.querySelector('[aria-busy="true"], .animate-pulse')) p.ocupado++;
+          if (p.util === null) {
+            const h1 = [...main.querySelectorAll("h1")].some((el) => el.getBoundingClientRect().height > 0);
+            const fila = [...main.querySelectorAll("tbody tr")].some(
+              (tr) => tr.getBoundingClientRect().height > 0 && nombresAlumnos.some((n) => (tr.textContent ?? "").includes(n)),
+            );
+            if (h1 && fila) p.util = performance.now();
+          }
+        }
+        if (performance.now() < 4_000) requestAnimationFrame(cuadro);
+      };
+      requestAnimationFrame(cuadro);
+    }, nombres);
+    await abrirConDocumentoGuardado(page, nombres);
+
+    const supabase: string[] = [];
+    let rsc = 0;
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (url.pathname.startsWith("/rest/v1/")) supabase.push(url.pathname.replace("/rest/v1/", ""));
+      if (url.searchParams.has("_rsc")) rsc++;
+    });
+
+    const dcl: number[] = [];
+    const util: number[] = [];
+    const notas: string[] = [];
+    for (let i = 1; i <= 17; i++) {
+      supabase.length = 0;
+      rsc = 0;
+      const doc = page.waitForResponse((r) => new URL(r.url()).pathname === "/studio" && r.request().isNavigationRequest());
+      await page.reload();
+      const respuestaDoc = await doc;
+      await expect(page.getByTestId("alumnos-directory")).toContainText(nombres[0]!);
+      await page.waitForLoadState("networkidle");
+      const m = await page.evaluate(() => ({
+        dcl: (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).domContentLoadedEventEnd,
+        ...(window as unknown as { __p: { util: number | null; ocupado: number } }).__p,
+      }));
+      dcl.push(m.dcl);
+      util.push(m.util ?? Infinity);
+      const nota = `carga ${i}: dcl=${m.dcl.toFixed(1)} util=${m.util?.toFixed(1)} sw=${respuestaDoc.fromServiceWorker()} ocupado=${m.ocupado} rsc=${rsc} rpc=[${supabase.join(",")}]`;
+      notas.push(nota);
+      expect(respuestaDoc.fromServiceWorker(), nota).toBe(true);
+      expect(m.ocupado, nota).toBe(0);
+      expect(supabase.filter((p) => p === "rpc/sync_studio"), nota).toHaveLength(1);
+      expect(rsc, nota).toBe(0);
+    }
+    const mediana = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+    const resumen = `mediana DCL=${mediana(dcl).toFixed(1)} ms · mediana UI útil=${mediana(util).toFixed(1)} ms`;
+    test.info().annotations.push({ type: "medida", description: `${resumen} | ${notas.join(" | ")}` });
+    console.log(`[GOZS-1580] ${resumen}\n${notas.join("\n")}`);
+    expect(mediana(dcl), resumen).toBeLessThanOrEqual(40);
+    expect(mediana(util), resumen).toBeLessThanOrEqual(80);
   });
 });
