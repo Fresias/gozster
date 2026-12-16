@@ -35,6 +35,7 @@ import {
 } from "@/lib/dolor";
 import { esAlumnoNuevo } from "@/lib/alumno-nuevo";
 import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
+import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
 import { diasCalendarioAr, etiquetaRecenciaEntrenoAr } from "@/lib/fechas-ar";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { getDemoCriticalAlerts, type CriticalAlert } from "@/components/coach/critical-alerts-data";
@@ -262,6 +263,10 @@ export function CoachStudioView({
   const dias = hasInitialData
     ? (useHydratedStore ? store.dias : initialDataset!.dias)
     : store.dias;
+
+  // GOZS-1561: el store no tiene todos los planes; sin uno ACTIVO de él, manda la fila del directorio.
+  const planActivoDe = (alumno: Perfil) =>
+    planActivoDirectorio(alumno as Perfil & { plan_activo?: { id: string; nombre: string } | null }, planes);
 
   const ejerciciosEnRutina = hasInitialData
     ? (useHydratedStore
@@ -755,9 +760,7 @@ export function CoachStudioView({
           (a) => a.estado_membresia === "ACTIVA",
         ).length,
         cantSinPlanEntrenamiento: alumnos.filter(
-          (a) =>
-            a.estado_membresia === "ACTIVA" &&
-            !planes.some((p) => p.alumno_id === a.id && p.estado === "ACTIVO"),
+          (a) => a.estado_membresia === "ACTIVA" && !planActivoDe(a),
         ).length,
         cantClientesPerdidosMes: alumnos.filter(
           (a) => a.estado_membresia === "INACTIVA",
@@ -768,8 +771,7 @@ export function CoachStudioView({
     if (!esAlumno(a)) return false;
     const isActiva = a.estado_membresia === "ACTIVA";
     if (!isActiva) return false;
-    const planActivo = planes.find((p) => p.alumno_id === a.id && p.estado === "ACTIVO");
-    return !planActivo;
+    return !planActivoDe(a);
   });
 
   const filtradosSinPestana = alumnos.filter((a) => {
@@ -1312,11 +1314,12 @@ export function CoachStudioView({
       headerClassName: "h-10 px-4 text-left font-medium",
       className: `${rowPaddingClass} px-4 text-left`,
       cell: ({ row: alumno }) => {
-        const planActivo =
-          planes.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ?? null;
-        const vigenciaInfo = getRutinaVigenciaInfo(planActivo);
+        const planActivo = planActivoDe(alumno);
+        // La fila de vista_alumnos trae solo id y nombre: sin fechas no hay vigencia que calcular.
+        const planConFechas = planActivo && "alumno_id" in planActivo ? planActivo : null;
+        const vigenciaInfo = getRutinaVigenciaInfo(planConFechas);
         const rutinaPillColor = vigenciaInfo.pillColorClass;
-        const rutinaTooltip = vigenciaInfo.tooltip;
+        const rutinaTooltip = planActivo && !planConFechas ? "Rutina vigente: " + planActivo.nombre : vigenciaInfo.tooltip;
         const nombrePlan = planActivo ? planActivo.nombre : "Sin rutina";
         const diasRestantes = (vigenciaInfo as any).diasRestantes ?? null;
         const isPorVencer = diasRestantes !== null && diasRestantes <= 5 && diasRestantes >= 0;
@@ -1469,8 +1472,7 @@ export function CoachStudioView({
       headerClassName: "h-10 px-4 w-14",
       className: `${rowPaddingClass} px-4 text-right`,
       cell: ({ row: alumno }) => {
-        const planActivo =
-          planes.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ?? null;
+        const planActivo = planActivoDe(alumno);
         // GOZS-1374: a un alumno de baja no se le ofrece asignar rutina (se reactiva desde su ficha).
         const ofrecerAsignarRutina = !planActivo && !estaDeBaja(alumno);
         const isMenuControlledOpen =
