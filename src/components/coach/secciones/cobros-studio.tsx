@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CobrosPanel } from "@/components/coach/cobros-panel";
-import StudioCargando from "@/app/(coach)/studio/cargando";
+import { CobrosPanel, formatearMesAnioAr } from "@/components/coach/cobros-panel";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 import { supabase } from "@/lib/supabase/client";
@@ -14,6 +13,7 @@ import {
   type PeriodoPagos,
 } from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
+import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatos, useDatos } from "./base";
 import { useSeccionCacheada } from "./use-seccion-cacheada";
 
@@ -120,8 +120,17 @@ function CobrosCliente() {
   const rol = userRole || "ENTRENADOR";
   const cargar = React.useCallback(() => cargarDatosCobros(rol), [rol]);
   const datos = useSeccionCacheada(`cobros:${rol}`, userId, cargar);
-  // Primera visita de la sesión: el esqueleto hasta que lleguen los pagos. Al volver, ya están.
-  if (!datos) return <StudioCargando />;
+  // Primera visita de la sesión: el armazón de Cobros (h1 y estructura) hasta que lleguen los pagos
+  // (GOZS-1567). Al volver, ya están.
+  if (!datos) {
+    return (
+      <ArmazonCargando
+        titulo="Cobros"
+        descripcion={<span suppressHydrationWarning>{formatearMesAnioAr()} · recibos internos, no fiscales.</span>}
+        indicadores={4}
+      />
+    );
+  }
   return <Cobros {...datos} currentUserId={userId} userRole={rol} />;
 }
 

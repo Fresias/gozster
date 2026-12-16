@@ -90,7 +90,8 @@ test.describe("GOZS-1444 · armazón estático de Studio sin datos de nadie", ()
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
     await page.getByRole("navigation", { name: "Navegación Coach Studio" }).getByRole("link", { name: "Rutinas", exact: true }).click();
     await page.getByTestId("rutina-acciones-btn").first().click();
-    await expect(page.locator('main [role="menu"]')).toBeVisible();
+    // GOZS-1567: Inicio queda montado y oculto; su menú cerrado (`hidden`) sigue en el DOM.
+    await expect(page.locator('main [role="menu"]:visible')).toBeVisible();
 
     await page.goBack();
     await expect(page.getByTestId("alumnos-directory")).toBeVisible();

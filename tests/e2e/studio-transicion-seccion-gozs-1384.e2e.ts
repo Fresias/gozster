@@ -10,7 +10,7 @@ import {
 } from "./helpers/studio-v3";
 
 /**
- * GOZS-1384 · Al cambiar de sección (Inicio ↔ Agenda) la página vieja y la nueva no se ven a la vez.
+ * GOZS-1384 · Al cambiar de sección (Inicio ↔ Ranking) la página vieja y la nueva no se ven a la vez.
  *
  * Chromium (`desktop`): lo que cuenta es lo que ve el usuario. Con la transición corriendo en vivo se mide en
  * píxeles cuánto se ve el título viejo y el nuevo (titulosDuranteElCambio), y además se graba de a 8 ms la opacidad
@@ -20,6 +20,14 @@ import {
  * superpuestas y el WebKit de Playwright en Windows no pinta las imágenes ::view-transition-new, así que acá no hay
  * cómo medir una transición en WebKit. Lo que se prueba es que no arranca ninguna y que la sección cambia igual.
  */
+
+/**
+ * GOZS-1567 (ADR-007 T10d): entre secciones cliente (Inicio, Agenda, Rutinas, Cobros, Auditoría) el cambio
+ * de pestaña ya no anima: la sección nueva se pinta en el mismo cuadro del clic (< 30 ms) y la vieja queda
+ * oculta. La transición de sección sigue en los cambios que pasan por el router de Next; acá se prueba con
+ * Ranking, que no es sección cliente.
+ */
+const DESTINO = "/studio/ranking-funcional";
 
 const clicEn = (href: string) => `
   const barra = Array.from(document.querySelectorAll(".s-lado, .s-abajo")).find((e) => getComputedStyle(e).display !== "none");
@@ -50,8 +58,8 @@ function esGrabacionCompleta(g: GrabacionVT) {
 }
 
 for (const [desde, hasta] of [
-  ["/studio", "/studio/agenda"],
-  ["/studio/agenda", "/studio"],
+  ["/studio", DESTINO],
+  [DESTINO, "/studio"],
 ] as const) {
   test(`cambio de sección ${desde} → ${hasta}: en pantalla nunca se ven los dos títulos por encima de 0,1`, async ({ page }) => {
     await registrarTransiciones(page);
@@ -91,7 +99,7 @@ test("trampa: con la regla de la página anulada, la grabación detecta la mezcl
   await abrirStudio(page, "/studio");
   await page.evaluate(ANULAR_REGLA_PAGINA);
 
-  const g = await grabarTransicion(page, clicEn("/studio/agenda"));
+  const g = await grabarTransicion(page, clicEn(DESTINO));
 
   esGrabacionCompleta(g);
   // Fundido por defecto (250 ms, plus-lighter): lo viejo y lo nuevo a media opacidad en el mismo cuadro.
@@ -99,8 +107,8 @@ test("trampa: con la regla de la página anulada, la grabación detecta la mezcl
 });
 
 for (const [desde, hasta] of [
-  ["/studio", "/studio/agenda"],
-  ["/studio/agenda", "/studio"],
+  ["/studio", DESTINO],
+  [DESTINO, "/studio"],
 ] as const) {
   test(`@webkit cambio de sección ${desde} → ${hasta}: en WebKit sin transición de vista; en Chromium, con`, async ({ page, browserName }) => {
     await registrarTransiciones(page);
@@ -139,7 +147,7 @@ test("@webkit sin soporte de view-transition-class: la sección cambia sin trans
   await abrirStudio(page, "/studio");
   const antes = await titulo(page).textContent();
 
-  const g = await grabarTransicion(page, clicEn("/studio/agenda"));
+  const g = await grabarTransicion(page, clicEn(DESTINO));
 
   expect(g).toEqual({ transiciones: 0, cuadros: [] });
   await expect(titulo(page)).not.toHaveText(antes ?? "");
@@ -157,7 +165,7 @@ test("@webkit sin soporte de :active-view-transition-type: la sección cambia si
   });
   await registrarTransiciones(page);
   await prepararStudio(page, "dark");
-  await abrirStudio(page, "/studio/agenda");
+  await abrirStudio(page, DESTINO);
   const antes = await titulo(page).textContent();
 
   const g = await grabarTransicion(page, clicEn("/studio"));
@@ -191,28 +199,14 @@ async function raizDuranteLaTransicion(page: Page, accion: string) {
   }, accion);
 }
 
-const QUITAR_CAPTURA_RAIZ = `
-  for (const hoja of Array.from(document.styleSheets)) {
-    let reglas;
-    try { reglas = hoja.cssRules; } catch { continue; }
-    for (let i = reglas.length - 1; i >= 0; i--) {
-      if ((reglas[i].cssText ?? "").includes("view-transition-name: root")) hoja.deleteRule(i);
-    }
-  }
-`;
-
 test("la raíz se captura quieta: React no la deja en `none` ni oculta su grupo", async ({ page }) => {
   await registrarTransiciones(page);
   await prepararStudio(page, "dark");
   await abrirStudio(page, "/studio");
-  expect(await raizDuranteLaTransicion(page, clicEn("/studio/agenda"))).toEqual({ nombre: "root", opacidadGrupo: "1" });
+  expect(await raizDuranteLaTransicion(page, clicEn(DESTINO))).toEqual({ nombre: "root", opacidadGrupo: "1" });
 });
 
-test("trampa: sin la regla de la raíz, React la deja sin capturar", async ({ page }) => {
-  await registrarTransiciones(page);
-  await prepararStudio(page, "dark");
-  await abrirStudio(page, "/studio");
-  await page.evaluate(QUITAR_CAPTURA_RAIZ);
-  const r = await raizDuranteLaTransicion(page, clicEn("/studio/agenda"));
-  expect(r.nombre).toBe("none");
-});
+// GOZS-1567: la trampa «sin la regla de la raíz, React la deja sin capturar» se quitó. React dejaba la raíz
+// en `none` solo en la transición entre secciones cliente (Inicio ↔ Agenda), que T10d eliminó: en los cambios
+// por el router de Next (Ranking, Métricas) la raíz se captura igual sin la regla, así que la trampa no
+// tiene escenario. La prueba de arriba sigue verificando que la raíz se captura quieta.

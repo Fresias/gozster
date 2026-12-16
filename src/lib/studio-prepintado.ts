@@ -30,6 +30,22 @@ const RUTAS_PREPINTADO = new Set(["/studio"]);
 export const SELECTOR_CARGA_PENDIENTE =
   '[data-testid="studio-carga-local"], .animate-pulse, [aria-busy="true"], [data-carga-diferida]';
 
+/**
+ * GOZS-1567 (ADR-007 T10d): secciones ocultas por `<Activity mode="hidden">` (React les pone
+ * `display: none !important` en línea). No se ven: ni se guardan en la pintura ni la retrasan.
+ */
+export const SELECTOR_OCULTO = '[style*="display: none"]';
+
+/** true si `el` (o un descendiente visible) tiene un marcador de carga que se ve. */
+export function cargaPendienteVisible(el: Element): boolean {
+  if (el.closest(SELECTOR_OCULTO)) return false;
+  if (el.matches(SELECTOR_CARGA_PENDIENTE)) return true;
+  for (const marcador of el.querySelectorAll(SELECTOR_CARGA_PENDIENTE)) {
+    if (!marcador.closest(SELECTOR_OCULTO)) return true;
+  }
+  return false;
+}
+
 interface EntradaPrepintado {
   /** userId de la cookie de Supabase al guardar. */
   u: string;
@@ -76,7 +92,7 @@ export function rutaConPrepintado(pathname: string): boolean {
 export function serializarMainStudio(main: HTMLElement): string | null {
   const copia = main.cloneNode(true) as HTMLElement;
   copia.querySelector(`#${ID_PREPINTADO_STUDIO}`)?.remove();
-  for (const el of copia.querySelectorAll("script, template, dialog")) el.remove();
+  for (const el of copia.querySelectorAll(`script, template, dialog, ${SELECTOR_OCULTO}`)) el.remove();
   if (copia.querySelector(SELECTOR_CARGA_PENDIENTE)) return null;
   for (const el of copia.querySelectorAll("[id], [data-testid]")) {
     el.removeAttribute("id");

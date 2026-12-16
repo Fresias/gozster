@@ -3,9 +3,10 @@
 import * as React from "react";
 import { leerUsuarioIdDesdeCookieSupabase } from "@/lib/session-scope";
 import {
+  cargaPendienteVisible,
   guardarPrepintadoStudio,
   ID_PREPINTADO_STUDIO,
-  SELECTOR_CARGA_PENDIENTE,
+  SELECTOR_OCULTO,
 } from "@/lib/studio-prepintado";
 
 /** Tope: si el contenido real no se completa (sin red, error), la pintura previa igual se retira. */
@@ -22,8 +23,9 @@ declare global {
 export function contenidoRealCompleto(main: HTMLElement): boolean {
   let hayContenido = false;
   for (const hijo of main.children) {
-    if (hijo.id === ID_PREPINTADO_STUDIO || hijo.tagName === "SCRIPT") continue;
-    if (hijo.matches(SELECTOR_CARGA_PENDIENTE) || hijo.querySelector(SELECTOR_CARGA_PENDIENTE)) return false;
+    if (hijo.id === ID_PREPINTADO_STUDIO || hijo.tagName === "SCRIPT" || hijo.matches(SELECTOR_OCULTO)) continue;
+    // GOZS-1567: las secciones ocultas (`<Activity mode="hidden">`) no cuentan.
+    if (cargaPendienteVisible(hijo)) return false;
     if (hijo.childElementCount > 0 || (hijo.textContent ?? "").trim()) hayContenido = true;
   }
   return hayContenido;

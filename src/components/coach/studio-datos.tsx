@@ -256,6 +256,10 @@ export function ConDatosStudio({
 
   if (esLocalFirst(valor)) {
     if (esperarDatos) {
+      // GOZS-1567: la página va dentro de `<Activity>` (`SeccionCliente`), que se hidrata en un paso
+      // aparte, cuando el proveedor ya pudo resolver la lectura local. Al hidratar se pinta lo mismo
+      // que el servidor (el marcador); los datos entran en el render siguiente.
+      if (hidratando) return <CargaLocalPendiente />;
       if (valor.datos === null) {
         // GOZS-1554: con snapshot, el directorio reemplaza a este marcador antes del primer cuadro;
         // el esqueleto queda para cuando ya se sabe que no hay copia local (primera visita).

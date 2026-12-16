@@ -5,7 +5,7 @@ import { ViewTransition } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -20,7 +20,14 @@ import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
 import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
 import { usePrepintadoStudio } from "@/components/coach/use-prepintado-studio";
-import { destinoEnCliente, navegarDesdeClic, navegarEnCliente, precargarSeccionesCliente } from "@/lib/navegacion-studio";
+import {
+  destinoEnCliente,
+  esRutaSeccionCliente,
+  navegarDesdeClic,
+  navegarEnCliente,
+  precargarSeccionesCliente,
+} from "@/lib/navegacion-studio";
+import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
 import {
   StudioIconButton,
   StudioRail,
@@ -194,7 +201,8 @@ export function StudioShell({
   children: React.ReactNode;
   isLiveMode?: boolean;
 }) {
-  const pathname = usePathname();
+  // GOZS-1567 (ADR-007 T10d): entre secciones cliente, la ruta del clic (urgente); si no, la de Next.
+  const pathname = useRutaStudio();
   const router = useRouter();
   // GOZS-1560 (T10b): pintura del Inicio antes de hidratar (`#gozs-prepintado`) y su retiro.
   const mainRef = React.useRef<HTMLElement | null>(null);
@@ -1373,8 +1381,10 @@ export function StudioShell({
         </header>
 
         {/* M5 · cambio de página: `key` remonta el contenido y sus bloques entran con `s-sube` en cascada (M6) */}
+        {/* GOZS-1567: entre secciones cliente la `key` no cambia: `SeccionCliente` las mantiene montadas
+            (`<Activity>`) y el cambio de pestaña es solo de visibilidad, sin remontar `<main>`. */}
         <ViewTransition
-          key={pathname}
+          key={esRutaSeccionCliente(pathname) ? "secciones-cliente" : pathname}
           enter="s-vt-pagina"
           exit="s-vt-pagina"
           // Solo anima el cambio de sección (enter/exit). Dentro de una misma sección el límite de afuera no

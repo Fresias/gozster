@@ -50,6 +50,19 @@ export function DropdownMenu({
     [isControlled, open, onOpenChange],
   );
 
+  // GOZS-1567: las secciones de Studio quedan montadas y ocultas (`<Activity>`) al cambiar de pestaña.
+  // Al ocultarse corren las limpiezas de layout: un menú abierto se cierra (sin mover el foco a un
+  // disparador oculto) y no reaparece abierto al volver.
+  const cerrarAlOcultar = React.useRef<() => void>(() => {});
+  React.useLayoutEffect(() => {
+    cerrarAlOcultar.current = () => {
+      if (!open) return;
+      if (!isControlled) setUncontrolledOpen(false);
+      onOpenChange?.(false);
+    };
+  });
+  React.useLayoutEffect(() => () => cerrarAlOcultar.current(), []);
+
   return (
     <DropdownMenuContext.Provider value={{ open, setOpen, triggerRef, contentRef }}>
       <div className="relative inline-block text-left">{children}</div>
