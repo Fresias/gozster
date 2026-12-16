@@ -84,6 +84,8 @@ export function precargarSeccionesCliente(): () => void {
 let montadas = 0;
 
 export function marcarSeccionClienteMontada(): () => void {
+  // Página nueva del árbol de Next: sus secciones arrancan de cero, sin el scroll de otra visita.
+  if (montadas === 0) scrolls.clear();
   montadas += 1;
   return () => {
     montadas -= 1;
@@ -103,11 +105,67 @@ export function destinoEnCliente(
   return href;
 }
 
-/** Cambia la URL en el mismo tick del clic; Next actualiza `usePathname` sin pedir nada al servidor. */
+/**
+ * GOZS-1567 (ADR-007 T10d): ruta visible, urgente. Next aplica el `pushState` a `usePathname` como
+ * transición (baja prioridad, interrumpible): la sección nueva se pintaba 143–295 ms después del
+ * clic. `navegarEnCliente` deja anotado el cambio pendiente (a qué ruta y desde cuál) y avisa en el
+ * mismo manejador del clic, así `useSyncExternalStore` re-renderiza con prioridad de evento discreto.
+ * El pendiente vale solo mientras `usePathname` sigue en `desde`: cuando Next lo alcanza, o navega a
+ * otra ruta por su cuenta, manda `usePathname` (`useRutaStudio`).
+ */
+export interface RutaPendiente {
+  ruta: RutaSeccionCliente;
+  desde: string;
+}
+
+let pendiente: RutaPendiente | null = null;
+const oyentes = new Set<() => void>();
+
+const avisar = () => {
+  for (const oyente of oyentes) oyente();
+};
+
+/** Atrás/adelante del navegador: lo resuelve Next; el pendiente ya no aplica. */
+const alVolver = () => {
+  pendiente = null;
+  avisar();
+};
+
+export function suscribirRutaStudio(oyente: () => void): () => void {
+  oyentes.add(oyente);
+  if (oyentes.size === 1 && typeof window !== "undefined") window.addEventListener("popstate", alVolver);
+  return () => {
+    oyentes.delete(oyente);
+    if (oyentes.size === 0 && typeof window !== "undefined") window.removeEventListener("popstate", alVolver);
+  };
+}
+
+/** Cambio de sección hecho en el cliente que Next todavía no aplicó a `usePathname`, o null. */
+export const rutaPendienteStudio = (): RutaPendiente | null => pendiente;
+
+/** Next ya aplicó el cambio a `usePathname` (lo llama `useRutaStudio`). */
+export function rutaPendienteAlcanzada(ruta: string): void {
+  if (pendiente?.ruta === ruta) pendiente = null;
+}
+
+/** Scroll de cada sección al dejarla: al volver se restaura (las secciones quedan montadas). */
+const scrolls = new Map<RutaSeccionCliente, number>();
+
+export const scrollGuardado = (ruta: RutaSeccionCliente): number => scrolls.get(ruta) ?? 0;
+
+/**
+ * Cambia la URL en el mismo tick del clic; Next actualiza `usePathname` sin pedir nada al servidor.
+ * GOZS-1567: avisa la ruta nueva en el mismo manejador (pintado urgente) y guarda el scroll de la
+ * sección que se deja; `SeccionCliente` restaura el de la que entra.
+ */
 export function navegarEnCliente(ruta: RutaSeccionCliente): void {
   void cargarSeccionCliente(ruta).catch(() => {});
+  const actual = pendiente?.ruta ?? window.location?.pathname;
+  if (esRutaSeccionCliente(actual)) scrolls.set(actual, window.scrollY ?? 0);
+  // Con un cambio todavía sin aplicar por Next, `usePathname` sigue en el `desde` de ese cambio.
+  pendiente = { ruta, desde: pendiente?.desde ?? window.location?.pathname ?? "" };
   window.history.pushState(null, "", ruta);
-  window.scrollTo({ top: 0 });
+  avisar();
 }
 
 interface ClicEnEnlace {
@@ -144,4 +202,6 @@ export function olvidarNavegacionStudio(): void {
   montadas = 0;
   cargadas.clear();
   enCurso.clear();
+  scrolls.clear();
+  pendiente = null;
 }

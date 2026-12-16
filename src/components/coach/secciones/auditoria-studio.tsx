@@ -3,9 +3,9 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { AuditoriaCambiosPanel } from "@/components/coach/auditoria-cambios-panel";
-import StudioCargando from "@/app/(coach)/studio/cargando";
 import { supabase } from "@/lib/supabase/client";
 import { normalizarFiltroAuditoria, pedirPaginaAuditoria, type PaginaAuditoria } from "@/services/auditoria-service";
+import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatos, useDatos } from "./base";
 import { useSeccionCacheada } from "./use-seccion-cacheada";
 
@@ -34,8 +34,9 @@ function AuditoriaCliente() {
   }, [filtro]);
   const datos = useSeccionCacheada(`auditoria:${filtro.entidad ?? ""}:${filtro.accion ?? ""}`, userId, cargar);
 
-  // Primera visita de la sesión con este filtro: el esqueleto. Al volver, la página anterior.
-  if (!datos) return <StudioCargando />;
+  // Primera visita de la sesión con este filtro: el armazón de la sección (h1 y lista, GOZS-1567).
+  // Al volver, la página anterior.
+  if (!datos) return <ArmazonCargando titulo="Historial de cambios" />;
   return <AuditoriaCambiosPanel userId={userId ?? ""} pagina={datos.pagina} filtro={filtro} error={datos.error} />;
 }
 

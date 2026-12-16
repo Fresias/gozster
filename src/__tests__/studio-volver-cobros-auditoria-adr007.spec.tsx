@@ -201,14 +201,18 @@ describe("ADR-007 T06b (GOZS-1554) · Volver a Cobros y Auditoría", () => {
   });
 
   it.each([
-    ["Cobros", (k: string) => <CobrosStudioCliente key={k} />, "cobros-kpis", "vista_pagos"],
-    ["Auditoría", (k: string) => <AuditoriaStudio key={k} />, "auditoria-cambios-panel", "vista_auditoria"],
+    ["Cobros", (k: string) => <CobrosStudioCliente key={k} />, "cobros-kpis", "vista_pagos", "Cobros"],
+    ["Auditoría", (k: string) => <AuditoriaStudio key={k} />, "auditoria-cambios-panel", "vista_auditoria", "Historial de cambios"],
   ] as const)(
     "GIVEN un coach que ya visitó %s WHEN vuelve a esa pestaña THEN el contenido está en el primer render, sin esqueleto ni otra pestaña, y dentro de la ventana de frescura no relee (GOZS-1559)",
-    async (_nombre, seccion, contenido, rpc) => {
+    async (_nombre, seccion, contenido, rpc, titulo) => {
       const vista = render(conProveedor(seccion("visita-1")));
-      // Primera visita de la sesión: esqueleto hasta que llegan los datos del navegador.
-      expect(vista.queryByTestId("studio-loading-skeleton")).not.toBeNull();
+      // Primera visita de la sesión: el armazón de la sección (su h1 y la estructura) hasta que llegan
+      // los datos del navegador; no el esqueleto genérico de Studio (GOZS-1567).
+      const armazon = vista.queryByTestId("seccion-armazon-cargando");
+      expect(armazon).not.toBeNull();
+      expect(armazon?.querySelector("h1")?.textContent).toBe(titulo);
+      expect(vista.queryByTestId("studio-loading-skeleton")).toBeNull();
       await vi.waitFor(() => expect(vista.queryByTestId(contenido)).not.toBeNull());
       expect(mocks.rpcs).toContain(rpc);
 

@@ -68,9 +68,10 @@ function Seccion({ nombre }: { nombre: string }) {
 
 describe("ADR-007 T06b (GOZS-1554) · Layout de /studio: el proveedor sobrevive al cambio de pestaña", () => {
   it("TRAMPA · GIVEN el armazón remonta la sección por pathname WHEN se cambia de pestaña THEN el proveedor conserva los datos y no vuelve a pedir sync_studio", async () => {
-    // El armazón real sigue poniendo `key={pathname}` sobre la sección (si se quita, este escenario no aplica).
+    // El armazón real sigue poniendo `key={pathname}` sobre la sección fuera de las secciones cliente
+    // (GOZS-1567: entre ellas la key es fija); si se quita, este escenario no aplica.
     const shell = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-shell.tsx"), "utf8");
-    expect(shell).toMatch(/<ViewTransition\s+key=\{pathname\}/);
+    expect(shell).toMatch(/<ViewTransition\s+key=\{esRutaSeccionCliente\(pathname\) \? "secciones-cliente" : pathname\}/);
 
     const vista = render(<CoachStudioLayout><Seccion nombre="cobros" /></CoachStudioLayout>);
     await vi.waitFor(() => expect(vista.queryByTestId("seccion-cobros")?.textContent).toBe("con datos"));
