@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -312,7 +311,8 @@ export function CobrosPanel({
     storeSetFiltroEstado(val);
   };
 
-  const router = useRouter();
+  // GOZS-1572: sin `useRouter()` (no se usaba). En Next 16.5 lee el contexto del segmento, que cambia en
+  // cada navegación: re-renderizaba Cobros (visible u oculto) después de cada cambio de pestaña.
   const contratacionesStudio = useCoachStudioStore((s) => s.contrataciones);
 
   const isOnline = useOfflineQueueStore((s) => s.isOnline);
@@ -615,7 +615,9 @@ export function CobrosPanel({
       });
       pedirPaginasSiguientes(false);
     } else {
-      if (isLiveMode) {
+      // GOZS-1572: este efecto vuelve a correr cada vez que Cobros se muestra (`<Activity>`). Escribir el
+      // mismo valor igual avisa a los suscriptores y re-renderizaba Cobros dentro del clic.
+      if (isLiveMode && !useCobrosStore.getState().isLiveMode) {
         useCobrosStore.setState({ isLiveMode: true });
       }
       // GOZS-1559: al volver a Cobros dentro de la ventana de frescura no se releen las cuotas.

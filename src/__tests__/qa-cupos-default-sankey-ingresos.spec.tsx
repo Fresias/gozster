@@ -95,7 +95,8 @@ describe("GOZS-356: Auditoría Integral QA - Clases sin Cupo por Defecto y Vista
     });
 
     it("GIVEN CoachStudioView WHEN el entrenador hace clic en el KPI de Ingresos THEN redirige a /studio/ingresos", () => {
-      expect(coachStudioViewCode).toContain('router.push("/studio/ingresos")');
+      // GOZS-1572: `push` del router llega como `navegar`.
+      expect(coachStudioViewCode).toContain('navegar("/studio/ingresos")');
       expect(coachStudioViewCode).toContain("onIngresosClick");
     });
 

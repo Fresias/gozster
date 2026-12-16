@@ -24,7 +24,10 @@ function perezosa(ruta: RutaSeccionCliente) {
   return componente;
 }
 
-function SeccionPorRuta({ ruta }: { ruta: RutaSeccionCliente }) {
+// GOZS-1572 (ADR-007 T10e): `memo`. `SeccionCliente` se vuelve a renderizar con cada cambio de ruta
+// (el del clic y, después, el de `usePathname` cuando Next alcanza el `pushState`). Sin `memo`, cada uno
+// re-renderizaba todas las secciones montadas, visibles y ocultas, ya con la sección nueva pintada.
+const SeccionPorRuta = React.memo(function SeccionPorRuta({ ruta }: { ruta: RutaSeccionCliente }) {
   const Seccion = seccionCargada(ruta) ?? perezosa(ruta);
   const contenido = (
     <React.Suspense fallback={<StudioCargando />}>
@@ -33,7 +36,7 @@ function SeccionPorRuta({ ruta }: { ruta: RutaSeccionCliente }) {
   );
   // Igual que su página: la agenda no espera el dataset (GOZS-1403).
   return ruta === "/studio/agenda" ? <ConDatosServidor>{contenido}</ConDatosServidor> : contenido;
-}
+});
 
 const SIN_SECCIONES: readonly RutaSeccionCliente[] = [];
 

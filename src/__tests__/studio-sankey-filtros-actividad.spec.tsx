@@ -63,7 +63,8 @@ describe("GOZS-349: Rediseño KPI Ingresos Studio con Diagrama Sankey y Filtros 
     });
 
     it("CoachStudioView cablea onIngresosClick hacia la vista de ingresos /studio/ingresos", () => {
-      expect(viewSource).toContain('router.push("/studio/ingresos")');
+      // GOZS-1572: el Inicio navega con `push` del router recibido como `navegar` (sin `useRouter()` en el árbol pesado).
+      expect(viewSource).toContain('navegar("/studio/ingresos")');
       expect(viewSource).toContain("<StudioSankeyModal");
       expect(viewSource).toContain("isOpen={isSankeyModalOpen}");
       expect(viewSource).toContain("onClose={() => setIsSankeyModalOpen(false)}");
