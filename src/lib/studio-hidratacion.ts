@@ -21,6 +21,7 @@ import {
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { comoVolcado, volcandoStores } from "@/lib/volcado-stores";
 
 /**
  * GOZS-1299: el dataset de Studio se trae una vez en el layout y se vuelca a los stores una sola vez.
@@ -30,12 +31,12 @@ import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
  */
 let ultimoHidratado: LiveSupabaseDataset | null = null;
 
-let volcando = false;
 /**
- * true mientras `hidratarStudioUnaVez` escribe en los stores. Quien vigila los stores para saber si
- * el entrenador cambió algo lo consulta: volcar la foto del layout no es un cambio suyo.
+ * true mientras `hidratarStudioUnaVez` (u otra lectura, como la de Cobros) escribe en los stores. Quien
+ * vigila los stores para saber si el entrenador cambió algo lo consulta: volcar una foto de la base
+ * no es un cambio suyo.
  */
-export const volcandoDatasetStudio = (): boolean => volcando;
+export const volcandoDatasetStudio = volcandoStores;
 
 /**
  * Lo que el dataset trae y el store de Studio no guarda (plantillas compartidas, staff, identidad,
@@ -68,12 +69,7 @@ export function datasetYaHidratado(dataset: LiveSupabaseDataset | null | undefin
 export function hidratarStudioUnaVez(dataset: LiveSupabaseDataset): boolean {
   if (datasetYaHidratado(dataset)) return false;
   ultimoHidratado = dataset;
-  volcando = true;
-  try {
-    volcarDataset(dataset);
-  } finally {
-    volcando = false;
-  }
+  comoVolcado(() => volcarDataset(dataset));
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide al entrar/señalar Rutinas o abrir una ficha,
   // no en cada carga global de Inicio/Agenda/Cobros.
   // El catálogo tampoco viaja en el documento: lo completa el navegador, una vez por pestaña.
