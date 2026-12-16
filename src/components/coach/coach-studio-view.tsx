@@ -980,8 +980,25 @@ function CoachStudioViewContenido({
       ? alumnosDeBajaFiltrados
       : alumnosActivosFiltrados;
   const conteoDirectorio = directorioEnBase ? listaDirectorio?.conteo ?? null : null;
-  const hayMasAlumnos = directorioEnBase && Boolean(listaDirectorio?.siguiente);
-  const cargandoMasAlumnos = Boolean(listaDirectorio?.cargandoMas);
+  // GOZS-1571 (ADR-007 T10e): en el DOM solo van las filas que el entrenador recorrió, de a
+  // FILAS_POR_TRAMO. Cuando el Inicio vuelve a mostrarse (<Activity>), el navegador rehace el layout
+  // de todo lo montado: con 40 filas eran ~1.460 nodos y la vuelta Cobros → Inicio pasaba de 30 ms.
+  // Al bajar se suman filas de lo ya cargado y, recién al agotarlo, se pide la página siguiente.
+  // Cada filtro (clave) arranca de nuevo desde el primer tramo.
+  const [ventanaDirectorio, setVentanaDirectorio] = React.useState({ clave: claveDirectorio, filas: FILAS_POR_TRAMO });
+  if (ventanaDirectorio.clave !== claveDirectorio) setVentanaDirectorio({ clave: claveDirectorio, filas: FILAS_POR_TRAMO });
+  // El recorte va dentro de la tabla, después de su orden por columna: se ordena todo lo cargado.
+  const hayMasCargados = directorioEnBase && filteredAlumnos.length > ventanaDirectorio.filas;
+  const hayMasAlumnos = hayMasCargados || (directorioEnBase && Boolean(listaDirectorio?.siguiente));
+  const cargandoMasAlumnos = !hayMasCargados && Boolean(listaDirectorio?.cargandoMas);
+  const verMasAlumnos = React.useCallback(() => {
+    // Sin filas cargadas de sobra se pide la página siguiente; el tramo nuevo se ve cuando llega.
+    if (!hayMasCargados) {
+      if (cargandoMasAlumnos) return;
+      cargarMasDirectorio();
+    }
+    setVentanaDirectorio((v) => ({ ...v, filas: v.filas + FILAS_POR_TRAMO }));
+  }, [hayMasCargados, cargandoMasAlumnos, cargarMasDirectorio]);
   const sinAlumnosConFiltros = directorioEnBase
     ? conteoDirectorio !== null && conteoDirectorio.activos + conteoDirectorio.baja === 0
     : filtradosSinPestana.length === 0;
@@ -2189,6 +2206,7 @@ function CoachStudioViewContenido({
                 <DataTable
                   columns={columnsAlumnos}
                   data={filteredAlumnos}
+                  filasMontadas={directorioEnBase ? ventanaDirectorio.filas : undefined}
                   pageSize={15}
                   showPagination={!directorioEnBase}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
@@ -2216,7 +2234,7 @@ function CoachStudioViewContenido({
                 />
                 {/* GOZS-1445: las páginas siguientes llegan al acercarse al final (o con el botón). */}
                 {hayMasAlumnos && (
-                  <MasAlumnos onCargar={cargarMasDirectorio} cargando={cargandoMasAlumnos} />
+                  <MasAlumnos onCargar={verMasAlumnos} cargando={cargandoMasAlumnos} />
                 )}
                 {directorioEnBase && listaDirectorio?.error && (
                   <p role="alert" className="px-4 pb-2 text-sm text-destructive" data-testid="directorio-error">
@@ -2431,8 +2449,11 @@ function CoachStudioViewContenido({
   );
 }
 
+/** GOZS-1571: filas del directorio por tramo. A 1440×900 la tabla arranca en y≈710 y entran 2–3 filas; con 10, la vuelta Cobros → Inicio midió 17–24 ms (15: 18–28 ms; 40: 30–44 ms). */
+const FILAS_POR_TRAMO = 10;
+
 /**
- * GOZS-1445: pide la página siguiente del directorio cuando el final de la lista entra en pantalla.
+ * GOZS-1445: suma un tramo (o pide la página siguiente) cuando el final de la lista entra en pantalla.
  * El botón queda como alternativa (teclado, lectores de pantalla o sin IntersectionObserver).
  */
 function MasAlumnos({ onCargar, cargando }: { onCargar: () => void; cargando: boolean }) {
