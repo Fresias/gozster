@@ -196,14 +196,16 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
 
     expect(rsc, "pedidos _rsc (arranque incluido)").toEqual([]);
     for (const { nombre, m } of resultados) {
-      // Decisión PM 2026-12-16 (Gherkin 1): la vuelta al Inicio paga el layout nativo del directorio
-      // (40 filas), < 50 ms sin tareas largas; bajarla a < 30 ms es GOZS-1571. El resto, < 30 ms.
+      // Decisión PM 2026-12-16: la vuelta al Inicio paga el layout nativo del directorio (40 filas) y sale del
+      // Gherkin de GOZS-1572; queda el umbral de T10d (< 50 ms) hasta GOZS-1571. El resto, < 30 ms.
       const umbral = nombre.endsWith("cobros→inicio") ? 50 : 30;
       expect(m.ms, `${nombre}: click → h1 nuevo visible (< ${umbral} ms)`).toBeLessThan(umbral);
-      // GIVEN del issue (vuelta 2, secciones ya visitadas): ninguna tarea larga en los 500 ms siguientes.
-      // Vuelta 1 (primera visita: monta la sección y lee sus datos): ninguna entre el clic y el pintado.
-      const largas = nombre.startsWith("v2") ? m.largas : m.largas.filter((l) => l.inicio < m.ms);
-      const cuando = nombre.startsWith("v2") ? "en los 500 ms siguientes al clic" : "entre el clic y el pintado";
+      // GIVEN del issue (vuelta 2, secciones ya visitadas): ninguna tarea larga en los 500 ms siguientes en
+      // los tres primeros cambios. Vuelta 1 (primera visita: monta la sección y lee sus datos) y la vuelta a
+      // Inicio (pasó a GOZS-1571, decisión PM 2026-12-16): ninguna entre el clic y el pintado, como en T10d.
+      const ventana = nombre.startsWith("v2") && !nombre.endsWith("cobros→inicio");
+      const largas = ventana ? m.largas : m.largas.filter((l) => l.inicio < m.ms);
+      const cuando = ventana ? "en los 500 ms siguientes al clic" : "entre el clic y el pintado";
       expect(largas, `${nombre}: tareas largas (> 50 ms) ${cuando}`).toEqual([]);
     }
 
@@ -262,9 +264,10 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     console.log(`[GOZS-1572] hover y clic: ${texto}`);
     for (const { nombre, m } of medidas) {
       expect(m.retraso, `${nombre}: retraso de entrada del clic (processingStart − startTime)`).toBeLessThan(16);
-      // GOZS-1572 (QA ronda 1): el mismo criterio que el recorrido principal, para que lo que mide no se pierda.
-      const umbral = nombre === "cobros→inicio" ? 50 : 30;
-      expect(m.ms, `${nombre}: click → h1 nuevo visible (< ${umbral} ms)`).toBeLessThan(umbral);
+      // GOZS-1572 (QA ronda 1): el mismo criterio que el recorrido principal en los tres primeros cambios. La
+      // vuelta a Inicio pasó a GOZS-1571 (decisión PM 2026-12-16): acá solo se le exige el retraso de entrada.
+      if (nombre === "cobros→inicio") continue;
+      expect(m.ms, `${nombre}: click → h1 nuevo visible (< 30 ms)`).toBeLessThan(30);
       expect(m.largas, `${nombre}: tareas largas (> 50 ms) en los 500 ms siguientes al clic`).toEqual([]);
     }
   });
