@@ -22,17 +22,9 @@ export interface SeccionConsentimientoLegal {
 export const CONSENTIMIENTO_TITULO =
   "Consentimiento para el tratamiento de datos personales — GOZSter";
 
+// GOZS-1562: la sección "Responsable" (nombre, CUIT, domicilio y email de privacidad)
+// está oculta hasta que existan esos datos. Al reintroducirla, subir CONSENT_VERSION.
 export const CONSENTIMIENTO_SECCIONES: readonly SeccionConsentimientoLegal[] = [
-  {
-    id: "responsable",
-    titulo: "Responsable",
-    fragmentos: [
-      {
-        texto:
-          "{{RESPONSABLE_NOMBRE}} (CUIT {{CUIT}}), con domicilio en {{DOMICILIO}}. Contacto: {{EMAIL_PRIVACIDAD}}.",
-      },
-    ],
-  },
   {
     id: "datos",
     titulo: "Qué datos tratamos",
@@ -91,7 +83,7 @@ export const CONSENTIMIENTO_SECCIONES: readonly SeccionConsentimientoLegal[] = [
     fragmentos: [
       {
         texto:
-          "mientras tu cuenta esté activa y hasta {{PLAZO}} después de la baja, salvo obligación legal.",
+          "mientras tu cuenta esté activa y, después de la baja, durante el plazo que exija la normativa aplicable.",
       },
     ],
   },
@@ -101,7 +93,7 @@ export const CONSENTIMIENTO_SECCIONES: readonly SeccionConsentimientoLegal[] = [
     fragmentos: [
       {
         texto:
-          "podés pedir acceso, rectificación, actualización o supresión de tus datos, y revocar este consentimiento, escribiendo a {{EMAIL_PRIVACIDAD}}. El acceso se responde en 10 días corridos y la rectificación o supresión en 5 días hábiles.",
+          "podés pedir acceso, rectificación, actualización o supresión de tus datos, y revocar este consentimiento, a través de tu entrenador o del responsable de la plataforma. El acceso se responde en 10 días corridos y la rectificación o supresión en 5 días hábiles.",
       },
     ],
   },
