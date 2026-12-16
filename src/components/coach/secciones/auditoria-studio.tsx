@@ -14,11 +14,17 @@ interface DatosAuditoria {
   error: string | null;
 }
 
+/**
+ * GOZS-1572 (ADR-007 T10e): `useSearchParams` cambia de objeto en cada navegación. Solo este envoltorio
+ * se vuelve a renderizar; el historial recibe el filtro como texto y no se re-renderiza si no cambió.
+ */
 function AuditoriaCliente() {
-  const { userId } = useDatos();
   const params = useSearchParams();
-  const entidad = params?.get("entidad") ?? undefined;
-  const accion = params?.get("accion") ?? undefined;
+  return <AuditoriaFiltrada entidad={params?.get("entidad") ?? undefined} accion={params?.get("accion") ?? undefined} />;
+}
+
+const AuditoriaFiltrada = React.memo(function AuditoriaFiltrada({ entidad, accion }: { entidad?: string; accion?: string }) {
+  const { userId } = useDatos();
   const filtro = React.useMemo(() => normalizarFiltroAuditoria({ entidad, accion }), [entidad, accion]);
 
   // La RLS `auditoria_cambios_select_staff` acota qué filas ve cada rol, igual que desde el servidor.
@@ -38,7 +44,7 @@ function AuditoriaCliente() {
   // Al volver, la página anterior.
   if (!datos) return <ArmazonCargando titulo="Historial de cambios" />;
   return <AuditoriaCambiosPanel userId={userId ?? ""} pagina={datos.pagina} filtro={filtro} error={datos.error} />;
-}
+});
 
 /**
  * GOZS-1554 (ADR-007 T06b): Historial de cambios sin Server Component que lea datos. La ruta queda

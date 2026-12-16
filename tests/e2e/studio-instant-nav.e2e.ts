@@ -11,6 +11,12 @@
  *   - 0 pedidos con `_rsc=` o `rsc: 1` en todo el recorrido, arranque incluido (antes salían 2 de
  *     prefetch a `/studio/rutinas`).
  *   - Al volver a Cobros y a Inicio no se repiten sus lecturas a Supabase.
+ *
+ * ADR-007 T10e (GOZS-1572): mide como el dogfood de `gozster-dev` (T08c), con clic real (eventos
+ * confiables) desde `event.timeStamp`, tareas largas en los 500 ms siguientes y Event Timing. Fixture:
+ * el stub con 40 alumnos y sus cuotas (más que `gozster-dev`, que tiene 6). La trampa mide el JS que
+ * corre después del clic con la CPU a la mitad: sobre `1c3baf3` Next re-renderizaba Cobros e Inicio al
+ * aplicar el `pushState` (72–290 ms); con el arreglo, 18–43 ms.
  */
 
 import { expect, test, type Page, type Request } from "@playwright/test";
@@ -25,63 +31,94 @@ const LECTURAS_INICIO = ["/rest/v1/rpc/vista_alumnos", "/rest/v1/rpc/contar_alum
 const nav = (page: Page) => page.getByRole("navigation", { name: "Navegación Coach Studio" });
 
 /**
- * GOZS-1567 (ADR-007 T10d): mide en la página el tiempo entre el clic y el cuadro en que el `main h1`
- * visible ya es el de la sección nueva (no `location.pathname`: T10a la cambiaba a los 11–43 ms y la
- * sección se pintaba a los 143–295 ms). Se mira en cada `requestAnimationFrame`, que corre justo
- * antes de pintar el cuadro. Registra además las tareas largas (> 50 ms) entre el clic y ese cuadro.
+ * GOZS-1572 (ADR-007 T10e): mide como el dogfood de `gozster-dev` (T08c), con clic real.
+ *   - El clic es el de Playwright (`locator.click` / `page.mouse`): eventos confiables que pasan por
+ *     la cola de entrada del navegador. Se rechaza un clic sintético (`el.click()`), que pasa siempre.
+ *   - El tiempo cuenta desde `event.timeStamp` del clic (cuando llegó la entrada), no desde que corre
+ *     el manejador: así incluye el retraso de entrada y el costo de procesarlo.
+ *   - Se mira en cada `requestAnimationFrame` hasta que el `main h1` visible es el nuevo.
+ *   - Tareas largas (> 50 ms) en los 500 ms siguientes al clic, no solo hasta el pintado: T08c vio la
+ *     tarea de 87–249 ms arrancar 61–86 ms después del clic, ya con la sección pintada.
+ *   - Event Timing del clic: retraso de entrada (`processingStart - startTime`). El navegador solo
+ *     informa eventos de 16 ms o más; si no hay entrada, el clic entero duró menos de 16 ms.
  */
+const VENTANA_MS = 500;
+
 async function instalarCronometro(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate((ventana) => {
     type Larga = { inicio: number; fin: number };
-    type Crono = { t0: number; previo: string; ms: number | null; largas: Larga[]; todas: Larga[] };
-    const w = window as unknown as { __crono: Crono };
+    type Crono = {
+      t0: number;
+      confiable: boolean;
+      previo: string;
+      ms: number | null;
+      largas: Larga[];
+      retraso: number;
+      listo: boolean;
+    };
+    const w = window as unknown as { __crono: Crono; __cronos: Crono[] };
     const todas: Larga[] = [];
+    const clics: PerformanceEventTiming[] = [];
     new PerformanceObserver((lista) => {
       for (const e of lista.getEntries()) todas.push({ inicio: e.startTime, fin: e.startTime + e.duration });
     }).observe({ type: "longtask" });
+    new PerformanceObserver((lista) => {
+      for (const e of lista.getEntries() as PerformanceEventTiming[]) if (e.name === "click") clics.push(e);
+    }).observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
     const h1Visible = () =>
       Array.from(document.querySelectorAll<HTMLElement>("main h1")).find((h) => h.checkVisibility());
-    w.__crono = { t0: 0, previo: "", ms: null, largas: [], todas };
+    w.__crono = { t0: 0, confiable: false, previo: "", ms: null, largas: [], retraso: 0, listo: false };
+    w.__cronos = [];
     // En `window` y en captura: corre antes que React, cuya raíz en el App Router es `document`.
     window.addEventListener(
       "click",
-      () => {
-        const c = w.__crono;
-        c.t0 = performance.now();
-        c.previo = h1Visible()?.textContent ?? "";
-        c.ms = null;
-        c.largas = [];
+      (ev) => {
+        const t0 = ev.timeStamp;
+        const c: Crono = { t0, confiable: ev.isTrusted, previo: h1Visible()?.textContent ?? "", ms: null, largas: [], retraso: 0, listo: false };
+        w.__crono = c;
+        w.__cronos.push(c);
         const mirar = () => {
           const h1 = h1Visible();
           if (h1 && h1.textContent !== c.previo) {
-            c.ms = performance.now() - c.t0;
-            const fin = c.t0 + c.ms;
-            c.largas = todas.filter((t) => t.fin > c.t0 && t.inicio < fin);
+            c.ms = performance.now() - t0;
             return;
           }
-          if (performance.now() - c.t0 < 5_000) requestAnimationFrame(mirar);
+          if (performance.now() - t0 < 5_000) requestAnimationFrame(mirar);
         };
         requestAnimationFrame(mirar);
+        // Al cerrar la ventana: tareas largas que tocan [t0, t0 + ventana] y Event Timing del clic.
+        window.setTimeout(() => {
+          c.largas = todas.filter((t) => t.fin > t0 && t.inicio < t0 + ventana);
+          const clic = clics.find((e) => Math.abs(e.startTime - t0) < 1);
+          c.retraso = clic ? clic.processingStart - clic.startTime : 0;
+          c.listo = true;
+        }, ventana);
       },
       { capture: true },
     );
-  });
+  }, VENTANA_MS);
 }
 
 interface Medida {
   ms: number;
+  confiable: boolean;
   largas: { inicio: number; fin: number }[];
+  retraso: number;
 }
 
-async function medida(page: Page): Promise<Medida> {
-  // El cronómetro lo cierra el primer cuadro con el h1 nuevo; acá solo se espera a que ese cuadro pase.
+/** Medida del clic `i` (por defecto, el último) desde que se instaló el cronómetro. */
+async function medida(page: Page, i = -1): Promise<Medida> {
+  // Se espera a que cierre la ventana de 500 ms del clic (no es una pausa: la cierra la página).
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __crono: { ms: number | null } }).__crono.ms))
-    .not.toBeNull();
-  return page.evaluate(() => {
-    const c = (window as unknown as { __crono: Medida }).__crono;
-    return { ms: c.ms, largas: c.largas };
-  });
+    .poll(() => page.evaluate((i) => (window as unknown as { __cronos: { listo: boolean }[] }).__cronos.at(i)?.listo ?? false, i), { timeout: 10_000 })
+    .toBe(true);
+  const m = await page.evaluate((i) => {
+    const c = (window as unknown as { __cronos: (Medida & { t0: number })[] }).__cronos.at(i)!;
+    return { ms: c.ms, confiable: c.confiable, retraso: c.retraso, largas: c.largas.map((l) => ({ inicio: l.inicio - c.t0, fin: l.fin - c.t0 })) };
+  }, i);
+  expect(m.confiable, "el clic tiene que ser real (isTrusted), no `el.click()`").toBe(true);
+  expect(m.ms, "el h1 nuevo no apareció").not.toBeNull();
+  return m as Medida;
 }
 
 async function cambiar(page: Page, enlace: ReturnType<Page["getByRole"]>, ruta: string, contenido: string) {
@@ -91,6 +128,9 @@ async function cambiar(page: Page, enlace: ReturnType<Page["getByRole"]>, ruta: 
   await expect(page.getByTestId(contenido)).toBeVisible();
   return m;
 }
+
+const fmt = (m: Medida) =>
+  `${m.ms.toFixed(1)} ms, retraso=${m.retraso.toFixed(1)}, largas=[${m.largas.map((l) => `${l.inicio.toFixed(0)}..${l.fin.toFixed(0)}`).join(",")}]`;
 
 const h1Visible = (page: Page) => page.locator("main h1:visible");
 
@@ -106,7 +146,7 @@ async function esperarOcio(page: Page) {
 }
 
 test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo < 30 ms, 0 _rsc)", () => {
-  test("Inicio → Cobros → Auditoría → Cobros → Inicio, dos vueltas: h1 nuevo < 30 ms, sin tareas largas, 0 _rsc y sin relecturas al volver", async ({
+  test("clic real, Inicio → Cobros → Auditoría → Cobros → Inicio, dos vueltas: h1 nuevo < 30 ms desde event.timeStamp, sin tareas largas en 500 ms, 0 _rsc y sin relecturas al volver", async ({
     page,
   }) => {
     const rsc: string[] = [];
@@ -149,17 +189,24 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
       // La sección termina sus lecturas antes del próximo clic: así se atribuye cada lectura a su tramo.
       await page.waitForLoadState("networkidle");
       resultados.push({ nombre, m });
-      medidas.push(`${nombre}: ${m.ms.toFixed(1)} ms, largas=${m.largas.length}`);
+      medidas.push(`${nombre}: ${fmt(m)}`);
     }
     test.info().annotations.push({ type: "medida", description: `${medidas.join(" | ")} | _rsc=${rsc.length}` });
+    console.log(`[GOZS-1572] clic real: ${medidas.join(" | ")} | _rsc=${rsc.length}`);
 
     expect(rsc, "pedidos _rsc (arranque incluido)").toEqual([]);
     for (const { nombre, m } of resultados) {
-      // Decisión PM 2026-12-16 (Gherkin 1): la vuelta al Inicio paga el layout nativo del directorio
-      // (40 filas), < 50 ms sin tareas largas; bajarla a < 30 ms es GOZS-1571. El resto, < 30 ms.
+      // Decisión PM 2026-12-16: la vuelta al Inicio paga el layout nativo del directorio (40 filas) y sale del
+      // Gherkin de GOZS-1572; queda el umbral de T10d (< 50 ms) hasta GOZS-1571. El resto, < 30 ms.
       const umbral = nombre.endsWith("cobros→inicio") ? 50 : 30;
       expect(m.ms, `${nombre}: click → h1 nuevo visible (< ${umbral} ms)`).toBeLessThan(umbral);
-      expect(m.largas, `${nombre}: tareas largas entre el clic y el pintado`).toEqual([]);
+      // GIVEN del issue (vuelta 2, secciones ya visitadas): ninguna tarea larga en los 500 ms siguientes en
+      // los tres primeros cambios. Vuelta 1 (primera visita: monta la sección y lee sus datos) y la vuelta a
+      // Inicio (pasó a GOZS-1571, decisión PM 2026-12-16): ninguna entre el clic y el pintado, como en T10d.
+      const ventana = nombre.startsWith("v2") && !nombre.endsWith("cobros→inicio");
+      const largas = ventana ? m.largas : m.largas.filter((l) => l.inicio < m.ms);
+      const cuando = ventana ? "en los 500 ms siguientes al clic" : "entre el clic y el pintado";
+      expect(largas, `${nombre}: tareas largas (> 50 ms) ${cuando}`).toEqual([]);
     }
 
     // Primera visita a Cobros: sí lee (si no, las aserciones de la vuelta no probarían nada).
@@ -171,6 +218,111 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     for (const t of ["v1 cobros→inicio", "v2 cobros→inicio"]) {
       expect(de(t, LECTURAS_INICIO), `${t}: Inicio releyó al volver`).toEqual([]);
     }
+  });
+
+  test("hover 300 ms y clic (como un usuario): retraso de entrada < 16 ms en cada cambio, también justo después del anterior", async ({
+    page,
+  }) => {
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await esperarOcio(page);
+
+    const inicio = nav(page).getByRole("link", { name: "Inicio", exact: true });
+    const cobros = nav(page).getByTestId("sidebar-cobros-link");
+    const auditoria = nav(page).getByTestId("sidebar-auditoria-link");
+    // Primera vuelta sin medir: el GIVEN es con las secciones visitadas una vez.
+    for (const [enlace, h1] of [[cobros, /^Cobros$/], [auditoria, /^Historial de cambios$/], [inicio, /^Hola/]] as const) {
+      await enlace.click();
+      await expect(h1Visible(page)).toHaveText(h1);
+    }
+    await page.waitForLoadState("networkidle");
+    await esperarOcio(page);
+    await instalarCronometro(page);
+
+    const recorrido = [
+      { nombre: "inicio→cobros", enlace: cobros, h1: /^Cobros$/ },
+      { nombre: "cobros→auditoria", enlace: auditoria, h1: /^Historial de cambios$/ },
+      { nombre: "auditoria→cobros", enlace: cobros, h1: /^Cobros$/ },
+      { nombre: "cobros→inicio", enlace: inicio, h1: /^Hola/ },
+    ];
+    for (const p of recorrido) {
+      // El puntero llega a la pestaña apenas se ve la sección anterior (sin esperar a que el hilo
+      // principal quede libre) y el clic sale 300 ms después: si el cambio anterior dejó trabajo
+      // pendiente, ese trabajo retrasa este clic (lo que T08c midió en `tabs-4-hover.json`).
+      await p.enlace.hover();
+      await page.waitForTimeout(300); // harness-allow: el Gherkin fija 300 ms de hover antes del clic; no espera un estado.
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(h1Visible(page)).toHaveText(p.h1);
+    }
+    const medidas: { nombre: string; m: Medida }[] = [];
+    for (const [i, p] of recorrido.entries()) medidas.push({ nombre: p.nombre, m: await medida(page, i) });
+    const texto = medidas.map(({ nombre, m }) => `${nombre}: ${fmt(m)}`).join(" | ");
+    test.info().annotations.push({ type: "medida", description: texto });
+    console.log(`[GOZS-1572] hover y clic: ${texto}`);
+    for (const { nombre, m } of medidas) {
+      expect(m.retraso, `${nombre}: retraso de entrada del clic (processingStart − startTime)`).toBeLessThan(16);
+      // GOZS-1572 (QA ronda 1): el mismo criterio que el recorrido principal en los tres primeros cambios. La
+      // vuelta a Inicio pasó a GOZS-1571 (decisión PM 2026-12-16): acá solo se le exige el retraso de entrada.
+      if (nombre === "cobros→inicio") continue;
+      expect(m.ms, `${nombre}: click → h1 nuevo visible (< 30 ms)`).toBeLessThan(30);
+      expect(m.largas, `${nombre}: tareas largas (> 50 ms) en los 500 ms siguientes al clic`).toEqual([]);
+    }
+  });
+
+  test("trampa GOZS-1572: después del clic, las secciones no se vuelven a renderizar (JS sumado de 4 cambios < 130 ms en los 500 ms siguientes a cada clic, CPU 2×)", async ({
+    page,
+  }) => {
+    // T08c vio en `gozster-dev` una tarea de 87–249 ms que arrancaba ~60–90 ms después del clic: Next
+    // aplica el `pushState` a `usePathname`/`useSearchParams`/`useRouter` y eso re-renderizaba Cobros e
+    // Inicio enteros (visibles u ocultos en `<Activity>`). En esta máquina ese trabajo se parte en
+    // porciones de 5 ms y no llega a "tarea larga", así que se mide el JS del hilo principal (CDP
+    // `ScriptDuration`) con la CPU a la mitad, como la del dogfood, sumado en los 4 cambios.
+    await prepararStudio(page, "light");
+    await abrirStudio(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const inicio = nav(page).getByRole("link", { name: "Inicio", exact: true });
+    const cobros = nav(page).getByTestId("sidebar-cobros-link");
+    const auditoria = nav(page).getByTestId("sidebar-auditoria-link");
+    // GIVEN: secciones visitadas una vez.
+    for (const [enlace, h1] of [[cobros, /^Cobros$/], [auditoria, /^Historial de cambios$/], [cobros, /^Cobros$/], [inicio, /^Hola/]] as const) {
+      await enlace.click();
+      await expect(h1Visible(page)).toHaveText(h1);
+      await page.waitForLoadState("networkidle");
+    }
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 2 });
+    const jsMs = async () => {
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      return (metrics.find((x) => x.name === "ScriptDuration")?.value ?? 0) * 1000;
+    };
+    const recorrido = [
+      { nombre: "inicio→cobros", enlace: cobros, h1: /^Cobros$/ },
+      { nombre: "cobros→auditoria", enlace: auditoria, h1: /^Historial de cambios$/ },
+      { nombre: "auditoria→cobros", enlace: cobros, h1: /^Cobros$/ },
+      { nombre: "cobros→inicio", enlace: inicio, h1: /^Hola/ },
+    ];
+    const medidas: { nombre: string; js: number }[] = [];
+    for (const p of recorrido) {
+      await esperarOcio(page);
+      const antes = await jsMs();
+      await p.enlace.click();
+      await expect(h1Visible(page)).toHaveText(p.h1);
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 500))); // harness-allow: la ventana del criterio son 500 ms desde el clic.
+      medidas.push({ nombre: p.nombre, js: (await jsMs()) - antes });
+    }
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    const texto = medidas.map((m) => `${m.nombre}: ${m.js.toFixed(0)} ms`).join(" | ");
+    test.info().annotations.push({ type: "medida", description: `JS en 500 ms (CPU 2×): ${texto}` });
+    console.log(`[GOZS-1572] JS en 500 ms tras el clic (CPU 2×): ${texto}`);
+    // GOZS-1572 (QA ronda 1): se compara la suma de los 4 cambios, no el máximo por cambio: un cambio suelto
+    // tiene ±20 ms de ruido y la base podía pasar 3 de 4. Suma medida: base 194–296 ms, arreglo 64–91 ms.
+    const total = medidas.reduce((acc, m) => acc + m.js, 0);
+    expect(total, `JS del hilo principal en los 500 ms siguientes a cada clic, sumado (${texto})`).toBeLessThan(130);
   });
 
   test("primera visita a Cobros con /studio recién abierto: el armazón (h1 y estructura) se pinta < 30 ms aunque los datos sigan cargando", async ({

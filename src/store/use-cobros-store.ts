@@ -622,7 +622,8 @@ export const useCobrosStore = create<CobrosState>()(
         if (opciones?.reusarSiFresco) {
           const actual = get();
           if (actual.cuotasFrescas && !actual.error && lecturasCobros.faltaParaVencer(userId) > 0) {
-            set({ cargando: false, isLiveMode: true });
+            // GOZS-1572: al volver a Cobros ya está así; escribirlo igual re-renderiza la sección en el clic.
+            if (actual.cargando || !actual.isLiveMode) set({ cargando: false, isLiveMode: true });
             return;
           }
         }

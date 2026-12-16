@@ -209,6 +209,8 @@ export function formatearFechaSaludo(now: Date): string {
   }
 }
 
+const SIN_ESTANCADOS: AlumnoEstancado[] = [];
+
 // Contract strings for studio-layout-testeo:
 // grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]
 // className="xl:col-span-2"
@@ -216,17 +218,7 @@ export function formatearFechaSaludo(now: Date): string {
 // hasPendingAlerts ? "xl:col-start-1" : "xl:col-span-2"
 // hasPendingAlerts && (
 
-export function CoachStudioView({
-  coachName,
-  initialDataset,
-  estancados = [],
-  initialAlumnosExpanded = true,
-  userRole = null,
-  userId = null,
-  initialEstado = null,
-  openMenuAlumnoIdProp = null,
-  semillaDirectorio = null,
-}: {
+interface PropsCoachStudioView {
   coachName?: string | null;
   initialDataset?: LiveSupabaseDataset | null;
   estancados?: AlumnoEstancado[];
@@ -237,7 +229,46 @@ export function CoachStudioView({
   openMenuAlumnoIdProp?: string | null;
   /** GOZS-1445: primera página del directorio y contadores leídos en el servidor. */
   semillaDirectorio?: SemillaDirectorio | null;
-} = {}) {
+}
+
+/**
+ * GOZS-1572 (ADR-007 T10e): `useSearchParams` cambia de objeto en cada navegación, aunque la consulta
+ * sea la misma (Inicio → Cobros también la cambia). Leído acá arriba, solo este envoltorio se vuelve a
+ * renderizar: el Inicio (directorio, KPIs, ficha) recibe los dos parámetros que usa como texto y, si no
+ * cambiaron, no se vuelve a renderizar. Antes, cada cambio de pestaña re-renderizaba el Inicio entero
+ * (visible u oculto en `<Activity>`) después del pintado: la tarea larga de 87–249 ms de T08c.
+ */
+export function CoachStudioView(props: PropsCoachStudioView = {}) {
+  const searchParams = useSearchParams();
+  // `useRouter()` también: en Next 16.5 lee el contexto del segmento, que cambia en cada navegación.
+  // `push` es la función de la instancia del router, la misma en cada render.
+  const { push } = useRouter();
+  return (
+    <CoachStudioViewMemo
+      {...props}
+      estadoUrl={searchParams.get("estado")}
+      idAlumnoUrl={searchParams.get(PARAM_ALUMNO)}
+      navegar={push}
+    />
+  );
+}
+
+const CoachStudioViewMemo = React.memo(CoachStudioViewContenido);
+
+function CoachStudioViewContenido({
+  coachName,
+  initialDataset,
+  estancados = SIN_ESTANCADOS,
+  initialAlumnosExpanded = true,
+  userRole = null,
+  userId = null,
+  initialEstado = null,
+  openMenuAlumnoIdProp = null,
+  semillaDirectorio = null,
+  estadoUrl,
+  idAlumnoUrl,
+  navegar,
+}: PropsCoachStudioView & { estadoUrl: string | null; idAlumnoUrl: string | null; navegar: (url: string) => void }) {
   const store = useCoachStudioStore();
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
   const coachFirstName = (coachName ?? "").trim().split(" ")[0];
@@ -411,9 +442,8 @@ export function CoachStudioView({
     [],
   );
 
-  // GOZS-1297: la URL se lee con useSearchParams (Next la sincroniza con pushState, replaceState y «Atrás»).
-  const searchParams = useSearchParams();
-  const estadoUrl = searchParams.get("estado");
+  // GOZS-1297: la URL se lee con useSearchParams (Next la sincroniza con pushState, replaceState y «Atrás»);
+  // GOZS-1572: la lee `CoachStudioView` y llega como `estadoUrl` / `idAlumnoUrl`.
   const [pestanaEstado, setPestanaEstado] = React.useState<"activos" | "de-baja">("activos");
   const [paymentFilter, setPaymentFilter] = React.useState<
     "ALL" | "ACTIVA" | "PENDIENTE" | "NUEVOS"
@@ -507,9 +537,7 @@ export function CoachStudioView({
     const estado = resolverEstadoCuota(alumno);
     return estado === "PENDIENTE" || estado === "VENCIDA";
   }, [resolverEstadoCuota]);
-  const router = useRouter();
   // GOZS-1297: la ficha abierta sale de `?alumno=` (no del store), para que <ViewTransition> anime la entrada.
-  const idAlumnoUrl = searchParams.get(PARAM_ALUMNO);
   // Scroll en el mismo commit que el cambio (antes de la captura nueva): arriba al abrir la ficha,
   // donde estaba la lista al volver. Un avatar fuera de pantalla no viaja. Al abrir otra ficha,
   // la pestaña y el panel de cargas vuelven al estado inicial (lo que antes hacía selectAlumno).
@@ -1801,7 +1829,7 @@ export function CoachStudioView({
               cuotasEnMora={cuotasEnMoraInicio}
               onAsignarClick={() => setIsAssignModalOpen(true)}
               onIngresosClick={() => {
-                router.push("/studio/ingresos");
+                navegar("/studio/ingresos");
               }}
               onSinEntrenarClick={() => {
                 setIsAlumnosExpanded(true);
@@ -1824,7 +1852,7 @@ export function CoachStudioView({
                 cuotasVencidas={cuotasVencidasInicio}
                 isLiveMode={isLiveInicio}
                 onSelectAlumno={(id) => abrirFichaEnUrl(id)}
-                onGestionarCobro={() => router.push("/studio/cobros")}
+                onGestionarCobro={() => navegar("/studio/cobros")}
                 onTotalChange={setTotalParaRevisar}
               />
             </div>
@@ -2213,7 +2241,7 @@ export function CoachStudioView({
           onTabChange={setActiveTab}
           onBack={() => {
             // GOZS-1490: a la pantalla de origen (Cobros, Rutinas…) o, sin origen, a la lista de Inicio.
-            volverDeFicha((url) => router.push(url));
+            volverDeFicha((url) => navegar(url));
             void cargarMolestias();
           }}
           rutinaActiva={activePlan}
