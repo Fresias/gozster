@@ -36,6 +36,8 @@ export function draftRepsInvalido(draft: string | null | undefined): boolean {
 
 /** Id del texto que explica por qué «Registrar vuelta» está deshabilitado (GOZS-1382 C3). */
 export const SS_CAMPOS_ERROR_ID = "ss-campos-error";
+/** Id del aviso de RPE obligatorio; la celda «RPE reg» pendiente lo referencia (GOZS-1579). */
+export const RPE_OBLIGATORIO_ERROR_ID = "rpe-obligatorio-error";
 
 /** Un campo de peso/reps borrado por el atleta (draft "") bloquea el registro (GOZS-1096 B3). */
 export function campoVacio(draft: string | null | undefined): boolean {

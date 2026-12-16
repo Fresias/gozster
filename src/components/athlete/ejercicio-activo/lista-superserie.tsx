@@ -9,6 +9,7 @@ import {
   fmtAr,
   parsearPesoDecimal,
   parsearRepsEntero,
+  RPE_OBLIGATORIO_ERROR_ID,
   RPE_TICKS,
   SS_CAMPOS_ERROR_ID,
 } from "./helpers";
@@ -19,7 +20,7 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
     currentSession, updateSetField, isSimpleView, pasoPeso, ultimaVez, setVideoExercise,
     seriesTocadas, setRpeSheetSS, ssSplitByEx, setSsSplitByEx, ssIzqByEx, setSsIzqByEx,
     ssPesoDraft, setSsPesoDraft, ssRepsDraft, setSsRepsDraft, ssEjercicios, vueltaActivaSS,
-    lastActiveSSId,
+    lastActiveSSId, rpeValidationError,
   } = vm;
   return (
     <div className="a-ss-inline-list">
@@ -34,6 +35,9 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
         const itemRef = itemUltima && itemSet ? serieDeReferencia(itemUltima, itemSet.numero_serie) : null;
         const itemRpeObj = itemSet && !itemTiempo ? obtenerRpeExplicitoParaSerie(item, itemSet.numero_serie) : null;
         const itemRpeReal = itemSet?.rpe_real && itemSet.rpe_real >= 6 && itemSet.rpe_real <= 10 ? itemSet.rpe_real : null;
+        // GOZS-1579: RPE reg en Vista técnica siempre y en Vista normal si el coach lo exige.
+        const itemMuestraReg = !itemTiempo && (!isSimpleView || Boolean(item.force_rpe_required));
+        const itemAvisoRpe = itemMuestraReg && Boolean(item.force_rpe_required) && !itemRpeReal && Boolean(rpeValidationError);
         const izqVals = ssIzqByEx[item.id] ?? {
           kg: itemSet?.peso_kg ?? 0,
           reps: itemSet?.reps_hechas ?? 10,
@@ -187,31 +191,25 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                 )}
               </div>
 
-              {itemSet && !itemSet.completada && !itemTiempo && (itemRpeObj !== null || item.force_rpe_required) && (
+              {itemSet && !itemSet.completada && !itemTiempo && (itemRpeObj !== null || itemMuestraReg) && (
                 <div
-                  className={`a-tri${isSimpleView ? " a-tri-2" : ""}`}
+                  className={`a-tri${itemMuestraReg && itemRpeObj !== null ? "" : " a-tri-2"}`}
                   data-testid={`ss-tri-${item.id}`}
                 >
                   <div className="a-tri-cell">
                     <span className="a-goal-lbl">◎ Objetivo</span>
                     <span className="a-goal-val">{item.repeticiones_objetivo}</span>
                   </div>
-                  <div
-                    className="a-tri-cell"
-                    role="note"
-                    aria-label={
-                      itemRpeObj !== null
-                        ? `RPE objetivo ${fmtAr.format(itemRpeObj)}, prescrito por tu coach`
-                        : "Sin RPE objetivo"
-                    }
-                    data-testid={`ss-rpe-obj-${item.id}`}
-                  >
-                    <span className="a-goal-lbl">RPE obj</span>
-                    <div className="a-goal-rpe-row">
-                      <span className="a-goal-rpe-num">
-                        {itemRpeObj !== null ? fmtAr.format(itemRpeObj) : "—"}
-                      </span>
-                      {itemRpeObj !== null && (
+                  {itemRpeObj !== null && (
+                    <div
+                      className="a-tri-cell"
+                      role="note"
+                      aria-label={`RPE objetivo ${fmtAr.format(itemRpeObj)}, prescrito por tu coach`}
+                      data-testid={`ss-rpe-obj-${item.id}`}
+                    >
+                      <span className="a-goal-lbl">RPE obj</span>
+                      <div className="a-goal-rpe-row">
+                        <span className="a-goal-rpe-num">{fmtAr.format(itemRpeObj)}</span>
                         <span className="a-goal-ticks" aria-hidden="true">
                           {RPE_TICKS.map((lvl) => (
                             <i
@@ -222,14 +220,16 @@ export function ListaSuperserie({ vm }: { vm: EjercicioActivoVM }) {
                             />
                           ))}
                         </span>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                  {!isSimpleView && (
+                  )}
+                  {itemMuestraReg && (
                     <button
                       type="button"
                       className={`a-tri-cell a-tri-reg${itemRpeReal ? " a-set" : item.force_rpe_required ? " a-req" : ""}`}
                       aria-label={`RPE registrado de ${item.nombre}`}
+                      aria-invalid={itemAvisoRpe || undefined}
+                      aria-describedby={itemAvisoRpe ? RPE_OBLIGATORIO_ERROR_ID : undefined}
                       data-testid={`ss-rpe-reg-${item.id}`}
                       onClick={() =>
                         setRpeSheetSS({

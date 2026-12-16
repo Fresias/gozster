@@ -29,6 +29,8 @@ export {
   formatearCronometroSesion,
 } from "@/lib/athlete/sesion-vigencia";
 export {
+  faltaRpeObligatorio,
+  mensajeRpeObligatorio,
   resolverAlumnoIdParaEscritura,
 } from "./athlete/helpers-sesion";
 export {
