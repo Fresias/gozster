@@ -1,12 +1,12 @@
 // <HojaEjercicio> — partido de ejercicio-activo.tsx (GOZS-1128).
 import * as React from "react";
 import { AthleteSheet } from "@/components/athlete/athlete-sheet";
-import { fmtAr, PASOS_RPE } from "./helpers";
+import { fmtAr, PASOS_RPE, textoRpe } from "./helpers";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
 export function HojaEjercicio({ vm }: { vm: EjercicioActivoVM }) {
   const {
-    updateSetField, rpeSheetSS, setRpeSheetSS,
+    updateSetField, rpeSheetSS, setRpeSheetSS, rpeAyuda, setRpeAyuda, clearRpeValidationError,
   } = vm;
   return (
     <AthleteSheet
@@ -41,6 +41,20 @@ export function HojaEjercicio({ vm }: { vm: EjercicioActivoVM }) {
               +0,5
             </button>
           </div>
+          {/* GOZS-1579: la ayuda de RPE vive en la hoja, único lugar donde se registra. */}
+          <div className="a-lblrow">
+            <span className="a-t-label a-muted">Qué es RPE</span>
+            <button
+              type="button"
+              className="a-q"
+              aria-label="Qué es RPE"
+              aria-expanded={rpeAyuda}
+              onClick={() => setRpeAyuda((v) => !v)}
+            >
+              ?
+            </button>
+          </div>
+          {rpeAyuda && <div className="a-tip a-t-sec">{textoRpe(rpeSheetSS.valor)}</div>}
           <div className="a-rpe-row" role="group" aria-label="Atajos de RPE">
             {PASOS_RPE.map((v) => (
               <button
@@ -59,6 +73,7 @@ export function HojaEjercicio({ vm }: { vm: EjercicioActivoVM }) {
             data-testid="ss-rpe-guardar"
             onClick={() => {
               updateSetField(rpeSheetSS.exId, rpeSheetSS.num, "rpe_real", rpeSheetSS.valor);
+              clearRpeValidationError();
               setRpeSheetSS(null);
             }}
           >

@@ -120,6 +120,7 @@ import {
 import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
 import { resumenCuestionario } from "@/lib/cuestionario-inicial";
 import { diasCalendarioAr } from "@/lib/fechas-ar";
+import { etiquetaSuperserieDelDia, ordenarPorPlan } from "@/lib/superseries";
 
 export interface StudentDetailProps {
   alumno: Perfil;
@@ -167,7 +168,7 @@ export interface StudentDetailProps {
   onHeaderMenuOpenChange?: (open: boolean) => void;
   currentUserId?: string | null;
   currentUserRole?: string | null;
-  /** GOZS-1412: permiso financiero del perfil del usuario (`obtener_dataset_studio.acceso_financiero`). */
+  /** GOZS-1412: permiso financiero del perfil del usuario (`sync_studio.bloques.perfil.acceso_financiero`). */
   currentUserAccesoFinanciero?: boolean | null;
   onActualizarEntrenadorApoyo?: (
     alumnoId: string,
@@ -1975,8 +1976,8 @@ export function StudentDetail({
                     </p>
                   ) : (
                     currentPlanDias.map((dia) => {
-                      const ejerciciosDelDia = ejerciciosEnRutina.filter(
-                        (er) => er.dia_id === dia.id,
+                      const ejerciciosDelDia = ordenarPorPlan(
+                        ejerciciosEnRutina.filter((er) => er.dia_id === dia.id),
                       );
 
                       return (
@@ -2010,7 +2011,7 @@ export function StudentDetail({
                                           variant="warning"
                                           className="text-xs"
                                         >
-                                          Superserie G{item.grupo_superserie}
+                                          {etiquetaSuperserieDelDia(ejerciciosDelDia, item)}
                                         </Badge>
                                       )}
                                       {item.tempo_activo && item.tempo && (

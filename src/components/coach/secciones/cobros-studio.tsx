@@ -1,12 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { CobrosPanel } from "@/components/coach/cobros-panel";
+import { CobrosPanel, formatearMesAnioAr } from "@/components/coach/cobros-panel";
 import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
-import type { KpisNegocio } from "@/lib/kpis-negocio";
-import type { CobrosSupabaseDataset, CursorPagos, PeriodoPagos } from "@/services/cobros-service";
+import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
+import { supabase } from "@/lib/supabase/client";
+import {
+  fetchPaginaPagos,
+  periodoPagosCobros,
+  type CobrosSupabaseDataset,
+  type CursorPagos,
+  type PeriodoPagos,
+} from "@/services/cobros-service";
 import type { Pago } from "@/types/database.types";
+import { ArmazonCargando } from "./armazon-cargando";
 import { ConDatos, useDatos } from "./base";
+import { useSeccionCacheada } from "./use-seccion-cacheada";
 
 interface Props {
   pagos: Pago[];
@@ -20,37 +29,44 @@ interface Props {
 }
 
 /**
- * GOZS-1408: Cobros arma su dataset con lo que el layout ya trajo (cobros, contrataciones, planes,
- * actividades y alumnos) más los pagos que lee la página; no relee esas tablas en cada visita.
+ * GOZS-1408 / ADR-007 T05b (GOZS-1543): cuando el arranque de Studio viene de `sync_studio`,
+ * `dataset.cobros` llega `undefined` (0 consultas a cobros en `/studio` Inicio) y `CobrosPanel`
+ * carga cuotas/contrataciones bajo demanda reutilizando los `pagos` de `vista_pagos`.
+ * Si un caller inyecta un `dataset` con `cobros` precargados (tests), se conserva esa vía.
  */
 function Cobros({ pagos, ...props }: Props) {
   const { dataset } = useDatos();
-  const initialDataset = React.useMemo<CobrosSupabaseDataset>(
-    () => ({
-      cobros: dataset.cobros ?? [],
-      contrataciones: dataset.contrataciones ?? [],
-      planesMembresia: dataset.planesMembresia ?? [],
-      alumnoActividades: dataset.alumnoActividades ?? [],
-      pagos,
-    }),
-    [dataset, pagos],
+  const cobrosPrecargados = Array.isArray(dataset.cobros);
+  const initialDataset = React.useMemo<CobrosSupabaseDataset | undefined>(
+    () =>
+      cobrosPrecargados
+        ? {
+            cobros: dataset.cobros ?? [],
+            contrataciones: dataset.contrataciones ?? [],
+            planesMembresia: dataset.planesMembresia ?? [],
+            alumnoActividades: dataset.alumnoActividades ?? [],
+            pagos,
+          }
+        : undefined,
+    [cobrosPrecargados, dataset, pagos],
   );
   // GOZS-1412: el permiso financiero es del perfil del usuario; sin él, Cobros enmascara los montos.
   const accesoFinanciero = dataset.accesoFinanciero ?? null;
   const initialPerfiles = React.useMemo(() => {
-    if (!props.currentUserId) return [];
+    if (!cobrosPrecargados || !props.currentUserId) return [];
     const viewer = { userId: props.currentUserId, rol: props.userRole, accesoFinanciero };
     return puedeVerFinanzas(viewer) ? dataset.alumnos : [];
-  }, [dataset.alumnos, props.currentUserId, props.userRole, accesoFinanciero]);
+  }, [cobrosPrecargados, dataset.alumnos, props.currentUserId, props.userRole, accesoFinanciero]);
 
   return (
     <CobrosPanel
       {...props}
       initialDataset={initialDataset}
       initialPerfiles={initialPerfiles}
+      pagosIniciales={cobrosPrecargados ? undefined : pagos}
       accesoFinanciero={accesoFinanciero}
       isLiveMode={true}
-      datasetDelLayout
+      datasetDelLayout={cobrosPrecargados}
     />
   );
 }
@@ -59,6 +75,74 @@ export function CobrosStudio(props: Props) {
   return (
     <ConDatos>
       <Cobros {...props} />
+    </ConDatos>
+  );
+}
+
+interface DatosCobros {
+  pagos: Pago[];
+  cursorPagos: CursorPagos | null;
+  periodoPagos: PeriodoPagos;
+  kpis: KpisNegocio;
+  initialError: string | null;
+}
+
+const mensaje = (e: unknown) => (e instanceof Error ? e.message : "error de red");
+
+/**
+ * GOZS-1554: lo que antes leía la página de servidor (primera página de `vista_pagos` y KPIs del
+ * negocio, en paralelo), ahora desde el navegador con la sesión del cliente y la misma RLS.
+ */
+export async function cargarDatosCobros(userRole: string): Promise<DatosCobros> {
+  const periodoPagos = periodoPagosCobros();
+  const errores: string[] = [];
+  const [pagosRes, kpis] = await Promise.all([
+    fetchPaginaPagos(supabase, periodoPagos).catch((e: unknown) => {
+      errores.push(`No se pudieron cargar los pagos: ${mensaje(e)}`);
+      return { filas: [] as Pago[], cursor: null };
+    }),
+    obtenerKpisNegocio(supabase, { rol: userRole }).catch((e: unknown) => {
+      errores.push(`No se pudieron cargar los indicadores: ${mensaje(e)}`);
+      return crearKpisNegocioVacios(userRole);
+    }),
+  ]);
+  return {
+    pagos: pagosRes.filas,
+    cursorPagos: pagosRes.cursor,
+    periodoPagos,
+    kpis,
+    initialError: errores.length > 0 ? `${errores.join(". ")}.` : null,
+  };
+}
+
+function CobrosCliente() {
+  const { userId, userRole } = useDatos();
+  const rol = userRole || "ENTRENADOR";
+  const cargar = React.useCallback(() => cargarDatosCobros(rol), [rol]);
+  const datos = useSeccionCacheada(`cobros:${rol}`, userId, cargar);
+  // Primera visita de la sesión: el armazón de Cobros (h1 y estructura) hasta que lleguen los pagos
+  // (GOZS-1567). Al volver, ya están.
+  if (!datos) {
+    return (
+      <ArmazonCargando
+        titulo="Cobros"
+        descripcion={<span suppressHydrationWarning>{formatearMesAnioAr()} · recibos internos, no fiscales.</span>}
+        indicadores={4}
+      />
+    );
+  }
+  return <Cobros {...datos} currentUserId={userId} userRole={rol} />;
+}
+
+/**
+ * GOZS-1554 (ADR-007 T06b): página de Cobros sin Server Component que lea datos. La ruta queda
+ * estática (vuelve desde la caché del router, sin `_rsc`) y los datos de la visita anterior se
+ * pintan de inmediato mientras se revalidan.
+ */
+export function CobrosStudioCliente() {
+  return (
+    <ConDatos>
+      <CobrosCliente />
     </ConDatos>
   );
 }

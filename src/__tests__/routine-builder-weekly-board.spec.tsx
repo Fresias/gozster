@@ -248,9 +248,9 @@ describe("GOZS-487: Constructor de Rutinas en modo Tablero Semanal (Planner)", (
         })
       );
 
-      // er-2 y er-3 pertenecen a Superserie #1
+      // er-2 y er-3 pertenecen a Superserie A1 (misma etiqueta que la ficha, GOZS-1577)
       expect(html).toContain('data-testid="board-superserie-badge-er-2"');
-      expect(html).toContain("Superserie #1");
+      expect(html).toContain("Superserie A1");
       expect(html).toContain('data-testid="board-superserie-badge-er-3"');
     });
   });

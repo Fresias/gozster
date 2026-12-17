@@ -107,6 +107,7 @@ import { debeOcultarNavegacion, manejarReconexionOnline } from "@/components/ath
 import {
   CONSENT_VERSION,
   CONSENTIMIENTO_LEYENDA_AAIP,
+  CONSENTIMIENTO_SECCIONES,
   esConsentimientoVigente,
   esEscrituraDatosSaludBloqueada,
   tieneConsentimientoDatosSalud,
@@ -150,17 +151,44 @@ describe("GOZS-1118 (Refs #856): Consentimiento de datos personales y de salud (
   });
 
   describe("1. Documento legal y ruta pública /legal/privacidad", () => {
-    it("docs/legal/consentimiento-datos.md incluye versión, placeholders y leyenda AAIP 10/2008", () => {
+    it("docs/legal/consentimiento-datos.md incluye versión y leyenda AAIP 10/2008", () => {
       const mdPath = path.resolve(__dirname, "../../docs/legal/consentimiento-datos.md");
       const md = fs.readFileSync(mdPath, "utf8");
 
       expect(md).toContain(CONSENT_VERSION);
-      expect(md).toContain("{{RESPONSABLE_NOMBRE}}");
-      expect(md).toContain("{{CUIT}}");
-      expect(md).toContain("{{DOMICILIO}}");
-      expect(md).toContain("{{EMAIL_PRIVACIDAD}}");
-      expect(md).toContain("{{PLAZO}}");
       expect(md).toContain(CONSENTIMIENTO_LEYENDA_AAIP);
+    });
+
+    // GOZS-1562: ningún placeholder {{…}} puede llegar al texto legal que acepta el alumno.
+    it("GIVEN la suite de CI WHEN corre el test de consentimiento THEN ni CONSENTIMIENTO_SECCIONES ni el .md tienen {{…}}", () => {
+      const placeholder = /\{\{[^}]*\}\}/;
+      const mdPath = path.resolve(__dirname, "../../docs/legal/consentimiento-datos.md");
+      const md = fs.readFileSync(mdPath, "utf8");
+
+      expect(md).not.toMatch(placeholder);
+      for (const seccion of CONSENTIMIENTO_SECCIONES) {
+        expect(seccion.titulo).not.toMatch(placeholder);
+        for (const frag of seccion.fragmentos) {
+          expect(frag.texto, `${seccion.id}: ${frag.texto}`).not.toMatch(placeholder);
+        }
+      }
+    });
+
+    it("GOZS-1562: CONSENTIMIENTO_SECCIONES y el .md siguen sincronizados (sin sección Responsable, Conservación sin plazo numérico)", () => {
+      const mdPath = path.resolve(__dirname, "../../docs/legal/consentimiento-datos.md");
+      const md = fs.readFileSync(mdPath, "utf8").replace(/\*\*/g, "");
+
+      for (const seccion of CONSENTIMIENTO_SECCIONES) {
+        const linea = `${seccion.titulo}: ${seccion.fragmentos.map((f) => f.texto).join("")}`;
+        expect(md).toContain(linea);
+      }
+      expect(CONSENTIMIENTO_SECCIONES.map((s) => s.id)).not.toContain("responsable");
+      expect(md).not.toContain("Responsable:");
+
+      const conservacion = CONSENTIMIENTO_SECCIONES.find((s) => s.id === "conservacion");
+      const textoConservacion = conservacion?.fragmentos.map((f) => f.texto).join("") ?? "";
+      expect(textoConservacion).toContain("durante el plazo que exija la normativa aplicable");
+      expect(textoConservacion).not.toMatch(/\d/);
     });
 
     it("GIVEN un visitante sin sesión WHEN abre /legal/privacidad THEN devuelve 200 sin redirect a login y renderiza el texto", async () => {
@@ -175,7 +203,8 @@ describe("GOZS-1118 (Refs #856): Consentimiento de datos personales y de salud (
       expect(html).toContain(CONSENT_VERSION);
       expect(html).toContain("Consentimiento para el tratamiento de datos personales");
       expect(html).toContain("AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA");
-      expect(html).toContain("{{RESPONSABLE_NOMBRE}}");
+      expect(html).toContain("Qué datos tratamos");
+      expect(html).not.toMatch(/\{\{[A-Z_]+\}\}/);
     });
   });
 
@@ -228,6 +257,10 @@ describe("GOZS-1118 (Refs #856): Consentimiento de datos personales y de salud (
 
       expect(getByTestId("consent-gate")).toBeTruthy();
       expect(queryByTestId("onboarding-titulo")).toBeNull();
+      // GOZS-1562: el texto visible del consentimiento en el primer login no tiene placeholders.
+      const textoVisible = getByTestId("consent-gate").textContent ?? "";
+      expect(textoVisible).toContain("Conservación");
+      expect(textoVisible).not.toMatch(/\{\{[A-Z_]+\}\}/);
 
       fireEvent.change(getByTestId("consent-checkbox-tratamiento"), {
         target: { value: "on", checked: true },

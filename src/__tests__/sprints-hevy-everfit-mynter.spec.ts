@@ -149,7 +149,7 @@ describe("GOZSter Sprints 1 a 4: Benchmark Hevy, Everfit, Mynter & Supabase Real
       const session = store.currentSession;
       const ejId = session.ejercicios[0]!.id;
 
-      // Habilitamos la exigencia de RPE en el ejercicio (el bloqueo aplica en vista TECNICA; en estándar solo avisa)
+      // Habilitamos la exigencia de RPE en el ejercicio (GOZS-1579: bloquea en las dos vistas)
       useAthleteStore.setState((s) => ({
         nivelVistaAlumno: "TECNICA",
         currentSession: {
@@ -167,7 +167,7 @@ describe("GOZSter Sprints 1 a 4: Benchmark Hevy, Everfit, Mynter & Supabase Real
       store.completeSet(ejId, 1);
 
       // Debe haber generado error de validación y la serie no debe estar completada
-      expect(useAthleteStore.getState().rpeValidationError).toContain("El Coach exige registrar un RPE válido");
+      expect(useAthleteStore.getState().rpeValidationError).toContain("Tu coach exige el RPE");
       expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
 
       // Si el alumno pone RPE válido (ej. 8.5)

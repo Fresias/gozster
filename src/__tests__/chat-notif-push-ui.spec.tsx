@@ -75,6 +75,7 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { supabase } from "@/lib/supabase/client";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import type { Clase, Perfil } from "@/types/database.types";
+import { abrirRealtimeDiferido, instalarIdleManual } from "@/__tests__/helpers/supabase-diferido";
 
 const REAL_ALUMNO_ID = "11111111-1111-4111-8111-111111111199";
 const REAL_COACH_ID = "22222222-2222-4222-8222-222222222299";
@@ -152,6 +153,7 @@ const SESION_REAL: LiveWorkoutSession = {
 
 describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidireccional y Cancelación con aviso + WhatsApp", () => {
   beforeEach(() => {
+    instalarIdleManual();
     vi.restoreAllMocks();
     useChatStore.getState().resetToDefaults();
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
@@ -446,7 +448,7 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
       expect(pushed?.requiere_lectura_inicio).toBe(true);
     });
 
-    it("markAsRead invoca RPC marcar_mensajes_leidos cuando la conversación tiene UUID válido y actualiza Realtime UPDATE", () => {
+    it("markAsRead invoca RPC marcar_mensajes_leidos cuando la conversación tiene UUID válido y actualiza Realtime UPDATE", async () => {
       const rpcSpy = vi.spyOn(supabase, "rpc").mockResolvedValue({ data: 1, error: null } as any);
       const msgUuid = "77777777-7777-4777-8777-777777777701";
 
@@ -480,13 +482,16 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
       });
 
       useChatStore.getState().markAsRead(REAL_ALUMNO_ID, "ALUMNO");
+      // ADR-007 T07: el RPC sale cuando resuelve el cliente diferido.
+      await vi.dynamicImportSettled();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
 
       expect(rpcSpy).toHaveBeenCalledWith("marcar_mensajes_leidos", {
         p_conversacion_id: REAL_CONV_ID,
       });
     });
 
-    it("subscribeToRealtime escucha INSERT y UPDATE en public.mensajes y limpia el canal al desmontar", () => {
+    it("subscribeToRealtime escucha INSERT y UPDATE en public.mensajes y limpia el canal al desmontar", async () => {
       const handlers: Record<string, (payload: any) => void> = {};
       const mockChannel = {
         on: vi.fn((_type: string, filter: { event: string }, cb: (payload: any) => void) => {
@@ -513,6 +518,8 @@ describe("GOZS-627: Chat real sin mocks, toggle Push en inicio, Visto unidirecci
       });
 
       const unsubscribe = useChatStore.getState().subscribeToRealtime(REAL_ALUMNO_ID);
+
+      await abrirRealtimeDiferido();
       expect(channelSpy).toHaveBeenCalledWith(`chat-mensajes-${REAL_ALUMNO_ID}`);
 
       const rtMsgId = "88888888-8888-4888-8888-888888888801";

@@ -13,7 +13,8 @@
 // - Sin --execute es dry-run: calcula el plan exacto (filas por tabla y alumnos
 //   de Auth) sin mutar nada.
 // - Alcance por propiedad: alumnos de auth.users con email dogfood-% (excepto el
-//   coach) y filas que referencian al coach por FK; luego el cierre transitivo de
+//   coach), filas que referencian al coach por FK y clases cuyos profesores son
+//   todos el coach y sin reservas de alumnos reales; luego el cierre transitivo de
 //   todas las FK CASCADE/RESTRICT/NO ACTION, leídas de pg_constraint en cada
 //   corrida (una FK nueva queda cubierta sin tocar este script).
 // - Aborta sin borrar si el plan alcanza al coach, una tabla protegida o datos
@@ -21,6 +22,9 @@
 //   alumno real por alumno_id).
 // - Con --execute borra en orden topológico (hijos antes que padres) y elimina a
 //   los alumnos en auth.users vía Admin API. Re-ejecutarlo termina en 0 filas.
+// - No toca el perfil del coach: su `perfiles.acceso_financiero` queda como esté
+//   (en gozster-dev, false). El coach dogfood cubre el alta sin cobro inicial; el
+//   alta con cobro se prueba con el ADMIN de dev (GOZS-1575).
 // ============================================================================
 
 import { pathToFileURL } from "node:url";
@@ -110,6 +114,15 @@ BEGIN
     EXECUTE format('INSERT INTO _dogfood_set SELECT %L::regclass, id::text FROM %s WHERE %I = $1 ON CONFLICT DO NOTHING',
                    v_fk.hijo, v_fk.hijo, v_fk.col) USING v_coach;
   END LOOP;
+  -- public.clases no tiene dueño: entra la clase cuyos profesores son todos el coach
+  -- y cuyas reservas son todas de alumnos dogfood. Una clase compartida con otro
+  -- profesor o con una reserva real queda fuera (y la guarda de datos ajenos aborta).
+  INSERT INTO _dogfood_set
+    SELECT 'public.clases'::regclass, c.id::text FROM public.clases c
+     WHERE EXISTS (SELECT 1 FROM public.clases_profesores cp WHERE cp.clase_id = c.id AND cp.profesor_id = v_coach)
+       AND NOT EXISTS (SELECT 1 FROM public.clases_profesores cp WHERE cp.clase_id = c.id AND cp.profesor_id <> v_coach)
+       AND NOT EXISTS (SELECT 1 FROM public.reservas r WHERE r.clase_id = c.id AND r.alumno_id <> ALL (v_alumnos))
+  ON CONFLICT DO NOTHING;
 
   -- Cierre transitivo por FK que borran o bloquean (SET NULL/DEFAULT sobreviven).
   LOOP

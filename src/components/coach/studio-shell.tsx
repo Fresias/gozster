@@ -5,21 +5,29 @@ import { ViewTransition } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { desactivarTransicionesSinSoporte } from "@/lib/transicion-soporte";
 import { abrirFichaEnUrl, anotarOrigenFicha, cerrarFichaEnUrl, PARAM_ALUMNO, rutaFichaAlumno, TIPO_FICHA_ENTRA } from "@/lib/ficha-en-url";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { createClient } from "@/lib/supabase/browser";
-import { refrescarStoresTambienEntrena, TambienEntrenaDialog } from "@/components/coach/tambien-entrena-dialog";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { useTambienEntrenaPropio } from "@/components/coach/use-tambien-entrena-propio";
 import {
   cancelarIntencionPendiente,
   pedirEnLaIntencion,
-  precalentarArbolIntencion,
   programarIntencionHover,
 } from "@/lib/intencion-studio";
 import { emailDeLaSesion } from "@/lib/email-sesion";
 import { cerrarSesion } from "@/lib/session-scope";
+import { ID_PREPINTADO_STUDIO } from "@/lib/studio-prepintado";
+import { usePrepintadoStudio } from "@/components/coach/use-prepintado-studio";
+import {
+  destinoEnCliente,
+  esRutaSeccionCliente,
+  navegarDesdeClic,
+  navegarEnCliente,
+  precargarSeccionesCliente,
+} from "@/lib/navegacion-studio";
+import { useRutaStudio } from "@/components/coach/secciones/use-ruta-studio";
 import {
   StudioIconButton,
   StudioRail,
@@ -32,10 +40,9 @@ import {
   type StudioSearchLayer,
 } from "@/components/coach/glass";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { useChatStore } from "@/store/use-chat-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { contarCuotasVencidas, useCobrosStore } from "@/store/use-cobros-store";
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 import {
   Tooltip,
   TooltipContent,
@@ -82,9 +89,14 @@ import {
 import { cn } from "@/lib/utils";
 import { limpiarTransicionesVistaSiReduce } from "@/lib/transicion-vista-reducida";
 import type { Perfil } from "@/types/database.types";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
 
 const ChatFab = dynamic(() =>
   import("@/components/coach/chat-fab").then((m) => m.ChatFab),
+);
+const TambienEntrenaDialog = dynamic(
+  () => import("@/components/coach/tambien-entrena-dialog").then((m) => m.TambienEntrenaDialog),
+  { ssr: false },
 );
 
 // GOZS-1449 (T-25): la hoja «Más» no viaja en el JS inicial; se pide al señalar o tocar «Más». Se carga a
@@ -94,6 +106,13 @@ const ChatFab = dynamic(() =>
 const cargarHojaMas = () => import("@/components/coach/studio-shell-mas");
 type HojaMasComponente = Awaited<ReturnType<typeof cargarHojaMas>>["HojaMasStudio"];
 let hojaMasCargada: HojaMasComponente | null = null;
+
+// ADR-007 T07 (GOZS-1545): badge, sync y Realtime del chat (con su store) bajan después de hidratar.
+// Carga a mano (como la hoja «Más»): un chunk que no baja sin señal no rompe el armazón.
+const cargarChatSincronizacion = () => import("@/components/coach/chat-sincronizacion");
+type ModuloChatSincronizacion = Awaited<ReturnType<typeof cargarChatSincronizacion>>;
+/** Olvida la conversación elegida al abrir el chat general. */
+const olvidarConversacionChat = () => elegirConversacionChat(null);
 
 /** Ícono de un destino de navegación. Mientras el destino carga, un anillo de espera ocupa su lugar (M22). */
 export function StudioNavLinkIcon({
@@ -162,15 +181,19 @@ function ConFichaUrl({
 }
 
 /** Ancho de escritorio (≥ 1 024 px): entre 768 y 1 023 la barra es riel aunque el estado diga «expandida». */
+// GOZS-1581: una sola `MediaQueryList`. El armazón se renderiza en cada cambio de pestaña y crear una en cada
+// lectura del snapshot salía en el perfil del clic.
+let anchoEscritorio: MediaQueryList | null = null;
+const consultaAncho = () => (anchoEscritorio ??= window.matchMedia("(min-width: 1024px)"));
 function suscribirAncho(cambio: () => void) {
-  const mq = window.matchMedia("(min-width: 1024px)");
+  const mq = consultaAncho();
   mq.addEventListener("change", cambio);
   return () => mq.removeEventListener("change", cambio);
 }
 function useEsEscritorioAncho() {
   return React.useSyncExternalStore(
     suscribirAncho,
-    () => window.matchMedia("(min-width: 1024px)").matches,
+    () => consultaAncho().matches,
     () => true,
   );
 }
@@ -182,8 +205,19 @@ export function StudioShell({
   children: React.ReactNode;
   isLiveMode?: boolean;
 }) {
-  const pathname = usePathname();
+  // GOZS-1567 (ADR-007 T10d): entre secciones cliente, la ruta del clic (urgente); si no, la de Next.
+  const pathname = useRutaStudio();
   const router = useRouter();
+  // GOZS-1560 (T10b): pintura del Inicio antes de hidratar (`#gozs-prepintado`) y su retiro.
+  const mainRef = React.useRef<HTMLElement | null>(null);
+  usePrepintadoStudio(mainRef, pathname);
+  // GOZS-1581: marca de Studio en <html> para las reglas de la raíz (13-transiciones-vista.css), en lugar de
+  // `:root:has(.theme-studio[data-v3])`, que cada inserción en el documento invalidaba.
+  React.useLayoutEffect(() => {
+    const raiz = document.documentElement;
+    raiz.setAttribute("data-studio-v3", "");
+    return () => raiz.removeAttribute("data-studio-v3");
+  }, []);
 
   const isDashboardActive = pathname === "/studio/dashboard";
   const isStudioActive = pathname === "/studio";
@@ -200,7 +234,6 @@ export function StudioShell({
   const isAthleteActive = pathname?.startsWith("/athlete");
 
   const store = useCoachStudioStore();
-  const conversations = useChatStore((s) => s.conversations);
   const { isOnline, setOnlineStatus } = useOfflineQueueStore();
   // GOZS-1297: la ficha abierta sale de la URL (`/studio?alumno=<id>`). Se lee con <ConFichaUrl> solo en
   // /studio; al hacer clic, de window.location.
@@ -209,60 +242,37 @@ export function StudioShell({
   const isChatOpen = store.isChatOpen;
   const chatAlumnoId = store.chatAlumnoId;
 
-  const unreadMessagesCount = React.useMemo(() => {
-    return Object.values(conversations || {}).reduce(
-      (sum, c) => sum + (c.unreadCount || 0),
-      0
+  const [unreadMessagesCount, setUnreadMessagesCount] = React.useState(0);
+  const [chatSincronizacion, setChatSincronizacion] = React.useState<ModuloChatSincronizacion | null>(null);
+  React.useEffect(() => {
+    let vigente = true;
+    void cargarChatSincronizacion().then(
+      (m) => {
+        if (vigente) setChatSincronizacion(m);
+      },
+      () => {},
     );
-  }, [conversations]);
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   // GOZS-1380: con «reducir movimiento», las transiciones de vista no dejan animaciones residuales en <html>.
   React.useEffect(() => limpiarTransicionesVistaSiReduce(document, window), []);
 
   React.useEffect(() => {
     setOnlineStatus(navigator.onLine);
-    const handleOnline = () => {
-      setOnlineStatus(true);
-      void useChatStore.getState().syncWithSupabase();
-    };
+    const handleOnline = () => setOnlineStatus(true);
     const handleOffline = () => setOnlineStatus(false);
-
-    // GOZS-1403: diferir el sync de badges del chat a idle para no competir con la carga inicial.
-    let cancelIdle: (() => void) | null = null;
-    if (navigator.onLine) {
-      const syncBadges = () => {
-        void useChatStore.getState().syncWithSupabase();
-      };
-      const w = typeof window !== "undefined" ? (window as unknown as {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-        cancelIdleCallback?: (id: number) => void;
-      }) : null;
-      if (w && typeof w.requestIdleCallback === "function") {
-        const idleId = w.requestIdleCallback(syncBadges, { timeout: 2000 });
-        cancelIdle = () => w.cancelIdleCallback?.(idleId);
-      } else {
-        const timerId = setTimeout(syncBadges, 1200);
-        cancelIdle = () => clearTimeout(timerId);
-      }
-    }
-    const unsubscribeChat = useChatStore.getState().subscribeToRealtime();
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
-      cancelIdle?.();
-      unsubscribeChat();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
   }, [setOnlineStatus]);
 
-  // Si el entrenador abre Mensajes antes del idle, sincronizar inmediatamente.
-  React.useEffect(() => {
-    if (isChatOpen && isOnline) {
-      void useChatStore.getState().syncWithSupabase();
-    }
-  }, [isChatOpen, isOnline]);
 
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
   // GOZS-1530: con «También entrena», el acceso a la Athlete App es «Mi entrenamiento».
@@ -373,7 +383,8 @@ export function StudioShell({
   React.useEffect(() => {
     let active = true;
     // El email es solo un rótulo del menú de cuenta: sale de la sesión local, sin viaje a Auth.
-    void emailDeLaSesion(createClient().auth)
+    void obtenerClienteNavegador()
+      .then((cliente) => emailDeLaSesion(cliente.auth))
       .then((email) => {
         if (active && email) setUserEmail(email);
       })
@@ -512,7 +523,19 @@ export function StudioShell({
         resuelto = true;
       },
     });
-    if (!resuelto) router.push(href);
+    if (resuelto) return;
+    const enCliente = destinoEnCliente(href, pathname);
+    if (enCliente) navegarEnCliente(enCliente);
+    else router.push(href);
+  };
+
+  /**
+   * GOZS-1559 (ADR-007 T10a): un clic en un enlace a otra sección cliente (Inicio, Agenda, Rutinas,
+   * Cobros, Auditoría) desde una de ellas cambia la URL acá, sin navegación RSC: el `onClick` del
+   * enlace (cerrar la hoja «Más», etc.) corre igual y `next/link` ve el `preventDefault`.
+   */
+  const navegarDesdeEnlace = (e: React.MouseEvent) => {
+    if (navegarDesdeClic(e, pathname)) cancelarIntencionPendiente();
   };
 
   /**
@@ -523,12 +546,12 @@ export function StudioShell({
    * Los enlaces se atienden desde la raíz del armazón; los botones del riel de vidrio, uno por uno.
    */
   React.useEffect(() => () => cancelarIntencionPendiente(), []);
-  // GOZS-1421: árbol de Rutinas en la caché para que su intención sea un solo viaje y el clic la reuse.
-  // Una vez al montar el armazón (la función se ignora en los montajes siguientes de la sesión).
+  // GOZS-1559: en vez del precalentado `_rsc` de Rutinas (GOZS-1421), con el navegador ocioso quedan
+  // listos los módulos de las secciones cliente; el cambio de pestaña no pide nada al servidor.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  React.useEffect(() => precalentarArbolIntencion(pathname, router), []);
+  React.useEffect(() => precargarSeccionesCliente(), []);
   const adelantar = (href: string) => (e?: React.SyntheticEvent) => {
-    if (e?.type === "pointerenter" || e?.type === "pointerover") {
+    if (e?.type === "pointerenter" || e?.type === "pointerover" || e?.type === "mouseenter") {
       programarIntencionHover(href, pathname, router);
       return;
     }
@@ -671,6 +694,7 @@ export function StudioShell({
           alerta: true,
           "aria-label": cuotasVencidasCount > 0 ? `Cobros, ${cuotasVencidasCount} cuotas vencidas` : undefined,
           onSelect: irDesdeRiel("/studio/cobros"),
+          onIntencion: adelantar("/studio/cobros"),
           "data-testid": "sidebar-cobros-link",
         },
         {
@@ -695,6 +719,7 @@ export function StudioShell({
           icono: <History aria-hidden="true" />,
           activo: isAuditoriaActive,
           onSelect: irDesdeRiel("/studio/auditoria"),
+          onIntencion: adelantar("/studio/auditoria"),
           "data-testid": "sidebar-auditoria-link",
         },
       ],
@@ -755,6 +780,7 @@ export function StudioShell({
       onPointerOut={cancelarIntencionDesdeEnlace}
       onFocus={adelantarDesdeEnlace}
       onPointerDown={adelantarDesdeEnlace}
+      onClickCapture={navegarDesdeEnlace}
       data-riel={vidrio ? "vidrio" : undefined}
       data-fijo={vidrio ? String(rielFijo && esEscritorioAncho) : undefined}
     >
@@ -1060,6 +1086,7 @@ export function StudioShell({
               <TooltipTrigger asChild>
                 <Link
                   href="/studio/documentacion"
+                  prefetch={false}
                   data-testid="sidebar-documentacion-link"
                   aria-label="Documentación"
                   aria-current={isDocumentacionActive ? "page" : undefined}
@@ -1106,6 +1133,7 @@ export function StudioShell({
             <TooltipTrigger asChild>
               <Link
                 href="/athlete"
+                prefetch={false}
                 aria-label={etiquetaAthlete}
                 aria-current={isAthleteActive ? "page" : undefined}
                 className={navClase}
@@ -1282,7 +1310,7 @@ export function StudioShell({
               onClick={() => {
                 if (!isChatOpen) {
                   store.setChatAlumnoId(null);
-                  useChatStore.getState().setAlumnoConversacionId(null);
+                  olvidarConversacionChat();
                 }
                 setChatOpen(!isChatOpen);
               }}
@@ -1364,8 +1392,10 @@ export function StudioShell({
         </header>
 
         {/* M5 · cambio de página: `key` remonta el contenido y sus bloques entran con `s-sube` en cascada (M6) */}
+        {/* GOZS-1567: entre secciones cliente la `key` no cambia: `SeccionCliente` las mantiene montadas
+            (`<Activity>`) y el cambio de pestaña es solo de visibilidad, sin remontar `<main>`. */}
         <ViewTransition
-          key={pathname}
+          key={esRutaSeccionCliente(pathname) ? "secciones-cliente" : pathname}
           enter="s-vt-pagina"
           exit="s-vt-pagina"
           // Solo anima el cambio de sección (enter/exit). Dentro de una misma sección el límite de afuera no
@@ -1375,12 +1405,29 @@ export function StudioShell({
           // esqueleto → contenido de la primera carga lo anima `ConDatosStudio`.
           default="none"
         >
-          <main className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
+          <main ref={mainRef} className="s-pagina flex-1 w-full max-w-[1280px] overflow-x-hidden">
+            {/* GOZS-1560: lo llena el script inline del layout antes de hidratar; React no toca su
+                contenido (innerHTML vacío en servidor y cliente) y `usePrepintadoStudio` lo vacía. */}
+            <div
+              id={ID_PREPINTADO_STUDIO}
+              className="s-prepintado"
+              aria-hidden="true"
+              inert
+              suppressHydrationWarning
+              dangerouslySetInnerHTML={{ __html: "" }}
+            />
             {children}
           </main>
         </ViewTransition>
       </div>
 
+      {chatSincronizacion ? (
+        <chatSincronizacion.ChatSincronizacion
+          isChatOpen={isChatOpen}
+          isOnline={isOnline}
+          onNoLeidos={setUnreadMessagesCount}
+        />
+      ) : null}
       {/* Sheet de Mensajes en rutas secundarias donde CoachStudioView/CoachDashboardView no montan ChatFab */}
       {!isStudioActive && !isDashboardActive && isChatOpen && (
         <ChatFab
@@ -1390,7 +1437,7 @@ export function StudioShell({
           onToggle={() => {
             if (isChatOpen) {
               store.setChatAlumnoId(null);
-              useChatStore.getState().setAlumnoConversacionId(null);
+              olvidarConversacionChat();
             }
             setChatOpen(!isChatOpen);
           }}
@@ -1526,7 +1573,9 @@ export function StudioShell({
           currentUserId={sesionStaff.id}
           esAdmin={sesionStaff.esAdmin}
           onGuardadoPropio={setTambienEntrena}
-          onGuardado={refrescarStoresTambienEntrena}
+          onGuardado={() => {
+            void import("@/components/coach/tambien-entrena-dialog").then((m) => m.refrescarStoresTambienEntrena());
+          }}
         />
       ) : null}
 

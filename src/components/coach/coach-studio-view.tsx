@@ -6,28 +6,26 @@ import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import { abrirFichaEnUrl, PARAM_ALUMNO, scrollListaGuardado, volverDeFicha } from "@/lib/ficha-en-url";
-import { construirRutinasAsignables } from "@/lib/rutinas-asignables";
 import { useCoachStudioStore, type CoachStudioTab } from "@/store/use-coach-studio";
-import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { BusinessKpiStrip } from "@/components/coach/business-kpi-strip";
 import { Segmented } from "@/components/ui/segmented";
 import {
-  rangoPeriodo,
+  calcularPeriodoMesEnCurso,
+  mapearRpcAKpis,
   obtenerKpisNegocio,
   puedeVerMontos,
   crearKpisNegocioVacios,
   type TipoRangoPeriodo,
   type KpisNegocio,
 } from "@/lib/kpis-negocio";
-import { createClient } from "@/lib/supabase/browser";
+import { clienteNavegadorSiCargado, obtenerClienteNavegador, type ClienteSupabase } from "@/lib/supabase/perezoso";
+import { cerrarPorSesionVencida, esSesionVencida } from "@/lib/sesion-vencida";
 import { Button } from "@/components/ui/button";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { precargarFichaAlumno, StudentDetailDiferida } from "@/components/coach/student-detail-diferida";
-import { useChatStore } from "@/store/use-chat-store";
-import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
+import { adelantarFichaAlumno } from "@/lib/intencion-studio";
 import { ParaRevisarHoy } from "@/components/coach/para-revisar-hoy";
-import { useClasesDeHoy } from "@/components/coach/clases-hoy-atajos-chat";
 import {
   type DolorActivo,
   type EstadoDolor,
@@ -39,6 +37,7 @@ import {
 } from "@/lib/dolor";
 import { esAlumnoNuevo } from "@/lib/alumno-nuevo";
 import { getRutinaVigenciaInfo } from "@/lib/rutina-vigencia";
+import { planActivoDirectorio } from "@/lib/plan-activo-directorio";
 import { diasCalendarioAr, etiquetaRecenciaEntrenoAr } from "@/lib/fechas-ar";
 import { applyDemoEstados, useDemoAlertEstados } from "@/components/coach/critical-alerts-store";
 import { getDemoCriticalAlerts, type CriticalAlert } from "@/components/coach/critical-alerts-data";
@@ -71,6 +70,7 @@ import {
   Check,
 } from "@/components/ui/icons";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ChipButton } from "@/components/ui/chip";
 import { ListRow } from "@/components/ui/list-row";
 import { SearchInput } from "@/components/ui/search-input";
@@ -87,8 +87,10 @@ import {
   StudioTabs,
 } from "@/components/coach/glass";
 import { contarCuotasVencidas, contarCuotasVencidasDataset, useCobrosStore } from "@/store/use-cobros-store";
+import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 import {
   claveKpisNegocio,
+  periodoKpis,
   faltaParaVencerKpis,
   useKpisNegocioCache,
   vigilarCambiosDeKpis,
@@ -105,7 +107,9 @@ import { claveVistaAlumnos, semillaConsumida, useVistaAlumnos } from "@/store/us
 import { mapaEstadoCobros, resolverEstadoCuotaDirectorio, type EstadoCobroAlumno } from "@/lib/estado-cuota-directorio";
 import type { Perfil, PlanEntrenamiento } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
-import { claveDia, ZONA_GIMNASIO } from "@/lib/clases";
+import { claveDia, ZONA_GIMNASIO } from "@/lib/hora-gimnasio";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
 
 // GOZS-1403: modales, drawers y ChatFab diferidos con next/dynamic fuera del chunk inicial de Inicio.
 // GOZS-1444: cada modal diferido lleva su propio límite (`loading: () => null`). Sin él, mientras baja su
@@ -115,8 +119,30 @@ const AssignPlanModal = dynamic(() =>
   import("@/components/coach/assign-plan-modal").then((m) => m.AssignPlanModal),
   { loading: () => null },
 );
-const AssignRoutinePreviewModal = dynamic(() =>
-  import("@/components/coach/assign-routine-preview-modal").then((m) => m.AssignRoutinePreviewModal),
+// ADR-007 T07 (GOZS-1545): las rutinas asignables (genéricas + mías + de otros alumnos) se arman
+// dentro del chunk del modal: ni el armado ni el catálogo de genéricas viajan en el JS inicial.
+const AssignRoutinePreviewModal = dynamic(
+  () =>
+    Promise.all([
+      import("@/components/coach/assign-routine-preview-modal"),
+      import("@/lib/rutinas-asignables"),
+    ]).then(([modal, asignables]) => {
+      type PropsModal = React.ComponentProps<typeof modal.AssignRoutinePreviewModal>;
+      function AsignarRutinaConAsignables({
+        datosRutinas,
+        ...props
+      }: Omit<PropsModal, "rutinas"> & {
+        datosRutinas: Parameters<typeof asignables.construirRutinasAsignables>[0];
+      }) {
+        const alumnoId = props.alumno?.id;
+        const rutinas = React.useMemo(
+          () => (alumnoId ? asignables.construirRutinasAsignables(datosRutinas, alumnoId) : []),
+          [datosRutinas, alumnoId],
+        );
+        return <modal.AssignRoutinePreviewModal {...props} rutinas={rutinas} />;
+      }
+      return AsignarRutinaConAsignables;
+    }),
   { loading: () => null },
 );
 const AthletePreviewModal = dynamic(() =>
@@ -146,6 +172,23 @@ const WhatsAppTemplateModal = dynamic(() =>
   import("@/components/coach/whatsapp-template-modal").then((m) => m.WhatsAppTemplateModal),
   { loading: () => null },
 );
+/** GOZS-1560: bloques de `sync_studio` (KPIs, molestias) ya volcados a las cachés de la sesión. */
+const bloquesSyncGuardados = new WeakSet<object>();
+// ADR-007 T07 (GOZS-1545): «Clases de hoy» trae el store de clases (~35 KB, compartido con Agenda y
+// Athlete); sale del JS inicial y baja en paralelo a la hidratación. El hueco conserva el alto.
+const ClasesHoyAtajosChat = dynamic(
+  () => import("@/components/coach/clases-hoy-atajos-chat").then((m) => m.ClasesHoyAtajosChat),
+  {
+    // GOZS-1560: con el bloque `clases_hoy` del snapshot el dato ya está; mientras baja el chunk queda
+    // el hueco sin esqueleto (`data-carga-diferida`: la pintura previa espera a que se reemplace).
+    loading: () =>
+      useInicioStudioSync.getState().clasesHoy ? (
+        <div className="h-full min-h-48" aria-hidden="true" data-carga-diferida="" />
+      ) : (
+        <Skeleton className="h-full min-h-48" />
+      ),
+  },
+);
 const StudioSankeyModal = dynamic(() =>
   import("@/components/coach/studio-sankey-modal").then((m) => m.StudioSankeyModal),
   { loading: () => null },
@@ -166,6 +209,8 @@ export function formatearFechaSaludo(now: Date): string {
   }
 }
 
+const SIN_ESTANCADOS: AlumnoEstancado[] = [];
+
 // Contract strings for studio-layout-testeo:
 // grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]
 // className="xl:col-span-2"
@@ -173,17 +218,7 @@ export function formatearFechaSaludo(now: Date): string {
 // hasPendingAlerts ? "xl:col-start-1" : "xl:col-span-2"
 // hasPendingAlerts && (
 
-export function CoachStudioView({
-  coachName,
-  initialDataset,
-  estancados = [],
-  initialAlumnosExpanded = true,
-  userRole = null,
-  userId = null,
-  initialEstado = null,
-  openMenuAlumnoIdProp = null,
-  semillaDirectorio = null,
-}: {
+interface PropsCoachStudioView {
   coachName?: string | null;
   initialDataset?: LiveSupabaseDataset | null;
   estancados?: AlumnoEstancado[];
@@ -194,7 +229,46 @@ export function CoachStudioView({
   openMenuAlumnoIdProp?: string | null;
   /** GOZS-1445: primera página del directorio y contadores leídos en el servidor. */
   semillaDirectorio?: SemillaDirectorio | null;
-} = {}) {
+}
+
+/**
+ * GOZS-1572 (ADR-007 T10e): `useSearchParams` cambia de objeto en cada navegación, aunque la consulta
+ * sea la misma (Inicio → Cobros también la cambia). Leído acá arriba, solo este envoltorio se vuelve a
+ * renderizar: el Inicio (directorio, KPIs, ficha) recibe los dos parámetros que usa como texto y, si no
+ * cambiaron, no se vuelve a renderizar. Antes, cada cambio de pestaña re-renderizaba el Inicio entero
+ * (visible u oculto en `<Activity>`) después del pintado: la tarea larga de 87–249 ms de T08c.
+ */
+export function CoachStudioView(props: PropsCoachStudioView = {}) {
+  const searchParams = useSearchParams();
+  // `useRouter()` también: en Next 16.5 lee el contexto del segmento, que cambia en cada navegación.
+  // `push` es la función de la instancia del router, la misma en cada render.
+  const { push } = useRouter();
+  return (
+    <CoachStudioViewMemo
+      {...props}
+      estadoUrl={searchParams.get("estado")}
+      idAlumnoUrl={searchParams.get(PARAM_ALUMNO)}
+      navegar={push}
+    />
+  );
+}
+
+const CoachStudioViewMemo = React.memo(CoachStudioViewContenido);
+
+function CoachStudioViewContenido({
+  coachName,
+  initialDataset,
+  estancados = SIN_ESTANCADOS,
+  initialAlumnosExpanded = true,
+  userRole = null,
+  userId = null,
+  initialEstado = null,
+  openMenuAlumnoIdProp = null,
+  semillaDirectorio = null,
+  estadoUrl,
+  idAlumnoUrl,
+  navegar,
+}: PropsCoachStudioView & { estadoUrl: string | null; idAlumnoUrl: string | null; navegar: (url: string) => void }) {
   const store = useCoachStudioStore();
   const demoAlertEstados = useDemoAlertEstados((s) => s.estados);
   const coachFirstName = (coachName ?? "").trim().split(" ")[0];
@@ -236,6 +310,10 @@ export function CoachStudioView({
     ? (useHydratedStore ? store.dias : initialDataset!.dias)
     : store.dias;
 
+  // GOZS-1561: el store no tiene todos los planes; sin uno ACTIVO de él, manda la fila del directorio.
+  const planActivoDe = (alumno: Perfil) =>
+    planActivoDirectorio(alumno as Perfil & { plan_activo?: { id: string; nombre: string } | null }, planes);
+
   const ejerciciosEnRutina = hasInitialData
     ? (useHydratedStore
         ? store.ejerciciosEnRutina
@@ -269,7 +347,7 @@ export function CoachStudioView({
     asignarPlanUrgente,
     asignarPlanDesdePlantilla,
     isLoading,
-    loadLiveSupabaseData,
+    sincronizarStudio,
     getPlanesAlumnoCronologico,
     getRutinaActivaAlumno,
     getContratacionAlumno,
@@ -289,9 +367,9 @@ export function CoachStudioView({
       hidratarStudioUnaVez(initialDataset);
       setHydratedDataset(initialDataset);
     } else {
-      loadLiveSupabaseData();
+      void sincronizarStudio();
     }
-  }, [hasInitialData, initialDataset, loadLiveSupabaseData]);
+  }, [hasInitialData, initialDataset, sincronizarStudio]);
 
   // GOZS-1449: la ficha va diferida; en Inicio se adelanta con el navegador ocioso para que el primer
   // clic en una fila no espere el chunk.
@@ -364,9 +442,8 @@ export function CoachStudioView({
     [],
   );
 
-  // GOZS-1297: la URL se lee con useSearchParams (Next la sincroniza con pushState, replaceState y «Atrás»).
-  const searchParams = useSearchParams();
-  const estadoUrl = searchParams.get("estado");
+  // GOZS-1297: la URL se lee con useSearchParams (Next la sincroniza con pushState, replaceState y «Atrás»);
+  // GOZS-1572: la lee `CoachStudioView` y llega como `estadoUrl` / `idAlumnoUrl`.
   const [pestanaEstado, setPestanaEstado] = React.useState<"activos" | "de-baja">("activos");
   const [paymentFilter, setPaymentFilter] = React.useState<
     "ALL" | "ACTIVA" | "PENDIENTE" | "NUEVOS"
@@ -437,9 +514,18 @@ export function CoachStudioView({
     [estadosAlumnoLive],
   );
 
-  // GOZS-1445: el predicado vive en src/lib (lo repite `private.datos_directorio` en la base).
+  // GOZS-1445 / ADR-007 T05b: si el alumno viene de `vista_alumnos` / `sync_studio` con `cuota`
+  // proyectada en servidor y aún no se cargaron cobros/v_estado_alumno en cliente, se usa ese valor.
   const resolverEstadoCuota = React.useCallback(
-    (alumno: Perfil) => resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId),
+    (alumno: Perfil) => {
+      const cuotaVista = (alumno as Perfil & { cuota?: "AL_DIA" | "PENDIENTE" | "VENCIDA" | "EN_PAUSA" | "SIN_PLAN" | null }).cuota;
+      const tieneComercialLocal =
+        Boolean(cobroEstadoPorAlumnoId?.has(alumno.id)) || Boolean(estadoAlumnoPorId?.has(alumno.id));
+      if (!tieneComercialLocal && cuotaVista) {
+        return cuotaVista;
+      }
+      return resolverEstadoCuotaDirectorio(alumno, cobroEstadoPorAlumnoId, estadoAlumnoPorId);
+    },
     [cobroEstadoPorAlumnoId, estadoAlumnoPorId],
   );
 
@@ -451,9 +537,7 @@ export function CoachStudioView({
     const estado = resolverEstadoCuota(alumno);
     return estado === "PENDIENTE" || estado === "VENCIDA";
   }, [resolverEstadoCuota]);
-  const router = useRouter();
   // GOZS-1297: la ficha abierta sale de `?alumno=` (no del store), para que <ViewTransition> anime la entrada.
-  const idAlumnoUrl = searchParams.get(PARAM_ALUMNO);
   // Scroll en el mismo commit que el cambio (antes de la captura nueva): arriba al abrir la ficha,
   // donde estaba la lista al volver. Un avatar fuera de pantalla no viaja. Al abrir otra ficha,
   // la pestaña y el panel de cargas vuelven al estado inicial (lo que antes hacía selectAlumno).
@@ -475,12 +559,9 @@ export function CoachStudioView({
   const setFiltroActividad = store.setFiltroActividad;
   const [assignRoutineTarget, setAssignRoutineTarget] = React.useState<Perfil | null>(null);
   // GOZS-1497: además de las genéricas, mis plantillas y las rutinas de mis otros alumnos (RLS ya acota `planes`).
-  const rutinasAsignables = React.useMemo(
-    () =>
-      assignRoutineTarget
-        ? construirRutinasAsignables({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }, assignRoutineTarget.id)
-        : [],
-    [assignRoutineTarget, planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
+  const datosRutinasAsignables = React.useMemo(
+    () => ({ planes, dias, ejerciciosEnRutina, ejercicios, alumnos }),
+    [planes, dias, ejerciciosEnRutina, ejercicios, alumnos],
   );
   const isInviteModalOpen = store.isInviteModalOpen;
   const setIsInviteModalOpen = store.setInviteModalOpen;
@@ -510,7 +591,7 @@ export function CoachStudioView({
     let active = true;
     async function detectRole() {
       try {
-        const supabase = createClient();
+        const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
         const { data: { user } } = await supabase.auth.getUser();
         if (!active || !user) return;
         if (!userId) {
@@ -546,9 +627,30 @@ export function CoachStudioView({
 
   // GOZS-1389: en modo real los KPIs salen del último valor conocido de la sesión (o null mientras no
   // hay dato): nunca un 0 inicial que se confunda con el cero real. Sin modo real, estructura vacía.
-  const claveKpis = claveKpisNegocio(activeUserId, activeRole, tipoPeriodo);
-  const kpisVivos = useKpisNegocioCache((s) => s.porClave[claveKpis] ?? null);
+  // GOZS-1560 (decisión de Gabriel): del día 1 del mes a HOY, igual que Dashboard, Ingresos y Cobros.
+  // La clave lleva las fechas reales del pedido: las cuatro pantallas comparten la entrada.
+  const periodoMes = calcularPeriodoMesEnCurso();
+  const claveKpis = claveKpisNegocio(activeUserId, activeRole, periodoKpis(periodoMes.p_desde, periodoMes.p_hasta));
+  const kpisCache = useKpisNegocioCache((s) => s.porClave[claveKpis] ?? null);
   const guardarKpis = useKpisNegocioCache((s) => s.guardar);
+  // GOZS-1560 (OPT-02): los KPIs del mes viajan en `sync_studio` y quedan en el snapshot: se pintan
+  // en el primer cuadro (sin esqueleto) si el bloque es del mismo rango y de esta cuenta.
+  const bloquesInicio = useInicioStudioSync();
+  const deEstaCuenta = !!activeUserId && bloquesInicio.userId === activeUserId;
+  const kpisMesSync = deEstaCuenta ? bloquesInicio.kpisMes : null;
+  const kpisDesdeSync = React.useMemo(() => {
+    if (!kpisMesSync?.fila) return null;
+    if (kpisMesSync.desde !== periodoMes.p_desde || kpisMesSync.hasta !== periodoMes.p_hasta) return null;
+    return mapearRpcAKpis(kpisMesSync.fila, periodoMes.mesAnteriorLabel, activeRole);
+  }, [kpisMesSync, periodoMes.p_desde, periodoMes.p_hasta, periodoMes.mesAnteriorLabel, activeRole]);
+  // Cada bloque nuevo de `sync_studio` entra a la caché de la sesión UNA vez (cuenta como lectura en
+  // ese momento): volver a Inicio no lo da por recién leído ni corre la revalidación por frescura.
+  React.useEffect(() => {
+    if (!kpisMesSync || !kpisDesdeSync || bloquesSyncGuardados.has(kpisMesSync)) return;
+    bloquesSyncGuardados.add(kpisMesSync);
+    guardarKpis(claveKpis, kpisDesdeSync);
+  }, [kpisMesSync, kpisDesdeSync, claveKpis, guardarKpis]);
+  const kpisVivos = kpisCache ?? kpisDesdeSync;
   const kpisSinModoReal = React.useMemo(() => crearKpisNegocioVacios(activeRole), [activeRole]);
   const kpis: KpisNegocio | null = isLiveInicio ? kpisVivos : kpisSinModoReal;
   const alumnosSinEntrenarInicio = React.useMemo(() => {
@@ -558,10 +660,20 @@ export function CoachStudioView({
       .map((a) => ({ id: a.id, nombreCompleto: a.nombre_completo || "Alumno" }));
   }, [kpis?.sin_entrenar_7d_ids, alumnos]);
   const [kpisError, setKpisError] = React.useState(false);
-  // Al volver a Inicio se parte de la última lectura de esta pestaña (vacío en la primera carga).
+  // Al volver a Inicio se parte de la última lectura de esta pestaña; en una recarga, del bloque
+  // `dolor_activo` del snapshot (GOZS-1560); vacío solo si no hay ninguno de los dos.
+  const dolorSync = (deEstaCuenta ? bloquesInicio.dolorActivo : null) as DolorActivo[] | null;
   const [molestiasActivas, setMolestiasActivas] = React.useState<DolorActivo[]>(
-    () => molestiasActivasCache.leer(activeUserId) ?? [],
+    () => molestiasActivasCache.leer(activeUserId) ?? dolorSync ?? [],
   );
+  // Cada `sync_studio` con molestias nuevas reemplaza la lista y cuenta como lectura en ese momento
+  // (una vez por bloque: volver a Inicio no lo da por recién leído).
+  React.useEffect(() => {
+    if (!dolorSync || bloquesSyncGuardados.has(dolorSync)) return;
+    bloquesSyncGuardados.add(dolorSync);
+    molestiasActivasCache.guardar(activeUserId, dolorSync);
+    setMolestiasActivas(dolorSync);
+  }, [dolorSync, activeUserId]);
   // Fuente única de "Para revisar hoy": molestias activas + cuotas vencidas del mismo store que Cobros.
   const cuotasVencidasInicio = React.useMemo(() => {
     const permitidosIds = new Set(alumnos.filter(puedeVerFinanzasDe).map((a) => a.id));
@@ -571,15 +683,11 @@ export function CoachStudioView({
     const restringidosIds = new Set(alumnos.filter((a) => !puedeVerFinanzasDe(a)).map((a) => a.id));
     return cobrosInicio.filter((c) => c.estado === "VENCIDO" && !restringidosIds.has(c.alumnoId));
   }, [cobrosInicio, isLiveInicio, alumnos, puedeVerFinanzasDe]);
-  const { clasesHoy: clasesHoyInicio, listas: clasesHoyListas } = useClasesDeHoy({ isLiveMode: isLiveInicio });
+  // null = todavía no se sabe (bloque diferido cargando o primera lectura en curso): el saludo muestra «—».
+  const [conteoClasesHoy, setConteoClasesHoy] = React.useState<number | null>(null);
   const [totalParaRevisar, setTotalParaRevisar] = React.useState(0);
 
-  // GOZS-1403: al entrar a Inicio en modo real, leer las clases de hoy (1 query liviana o caché
-  // de Agenda si ya está fresca) para no mostrar el falso vacío inicial de «Clases de hoy».
-  React.useEffect(() => {
-    if (!isLiveInicio) return;
-    void useClasesStore.getState().cargarClasesHoyStudio();
-  }, [isLiveInicio]);
+  // GOZS-1403: la lectura de las clases de hoy la dispara el propio bloque «Clases de hoy» (diferido).
 
   // Consulta en vivo de dolores activos desde v_dolor_activo (GOZS-409, FIX-08, GOZS-1244)
   // GOZS-1256: dependen de isLiveInicio (no de store.isLiveDatabase): al hidratar el store con el
@@ -587,7 +695,7 @@ export function CoachStudioView({
   const cargarMolestias = React.useCallback(async () => {
     if (!isLiveInicio) return;
     try {
-      const supabase = createClient();
+      const supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
       const { data, error } = await supabase
         .from("v_dolor_activo")
         .select("*")
@@ -608,8 +716,11 @@ export function CoachStudioView({
     if (!isLiveInicio) return;
     const espera = molestiasActivasCache.faltaParaVencer(activeUserId);
     if (espera <= 0) {
-      void cargarMolestias();
-      return;
+      // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+      // GOZS-1560: si ese viaje trajo `dolor_activo`, ya quedó como lectura fresca y no hay lectura aparte.
+      return despuesDelArranqueStudio(() => {
+        if (molestiasActivasCache.faltaParaVencer(activeUserId) <= 0) void cargarMolestias();
+      });
     }
     const timer = setTimeout(() => void cargarMolestias(), espera);
     return () => clearTimeout(timer);
@@ -628,21 +739,27 @@ export function CoachStudioView({
   const actualizarKpis = React.useCallback(async () => {
     setKpisError(false);
     if (!isLiveInicio) return;
-    const rango = rangoPeriodo(tipoPeriodo);
+    const rango = calcularPeriodoMesEnCurso();
+    let supabase: ClienteSupabase | null = null;
     try {
-      const supabase = createClient();
+      supabase = clienteNavegadorSiCargado() ?? (await obtenerClienteNavegador());
       const nuevosKpis = await obtenerKpisNegocio(supabase, {
-        desde: rango.desde,
-        hasta: rango.hasta,
+        desde: rango.p_desde,
+        hasta: rango.p_hasta,
         rol: activeRole,
       });
       // Se guarda bajo la clave del pedido; `guardar` no re-renderiza si el valor no cambió.
       if (nuevosKpis) guardarKpis(claveKpis, nuevosKpis);
-    } catch {
+    } catch (err) {
+      // GOZS-1576: sesión vencida o revocada → «Tu sesión expiró» en /login, no «No se pudieron cargar».
+      if (supabase && (await esSesionVencida(err, supabase))) {
+        void cerrarPorSesionVencida();
+        return;
+      }
       // FIX-08: En modo live NUNCA hacer fallback a datos sintéticos
       setKpisError(true);
     }
-  }, [tipoPeriodo, activeRole, isLiveInicio, claveKpis, guardarKpis]);
+  }, [activeRole, isLiveInicio, claveKpis, guardarKpis]);
 
   // Igual que las molestias: con KPIs recién leídos para esta clave no se piden al montar, sino al
   // vencer la frescura. Un cobro o un alta/baja en los stores los da por viejos antes.
@@ -650,8 +767,13 @@ export function CoachStudioView({
     vigilarCambiosDeKpis();
     const espera = isLiveInicio ? faltaParaVencerKpis(claveKpis) : 0;
     if (espera <= 0) {
-      void actualizarKpis();
-      return;
+      // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+      // GOZS-1560: si ese viaje trajo `kpis_mes` del mismo rango, ya quedó como lectura fresca en la
+      // caché (efecto de arriba) y no hay lectura aparte; vencida la frescura, se pide como siempre.
+      return despuesDelArranqueStudio(() => {
+        if (faltaParaVencerKpis(claveKpis) > 0) return;
+        void actualizarKpis();
+      });
     }
     const timer = setTimeout(() => void actualizarKpis(), espera);
     return () => clearTimeout(timer);
@@ -726,9 +848,7 @@ export function CoachStudioView({
           (a) => a.estado_membresia === "ACTIVA",
         ).length,
         cantSinPlanEntrenamiento: alumnos.filter(
-          (a) =>
-            a.estado_membresia === "ACTIVA" &&
-            !planes.some((p) => p.alumno_id === a.id && p.estado === "ACTIVO"),
+          (a) => a.estado_membresia === "ACTIVA" && !planActivoDe(a),
         ).length,
         cantClientesPerdidosMes: alumnos.filter(
           (a) => a.estado_membresia === "INACTIVA",
@@ -739,8 +859,7 @@ export function CoachStudioView({
     if (!esAlumno(a)) return false;
     const isActiva = a.estado_membresia === "ACTIVA";
     if (!isActiva) return false;
-    const planActivo = planes.find((p) => p.alumno_id === a.id && p.estado === "ACTIVO");
-    return !planActivo;
+    return !planActivoDe(a);
   });
 
   const filtradosSinPestana = alumnos.filter((a) => {
@@ -837,13 +956,17 @@ export function CoachStudioView({
   }, [semillaDirectorio]);
   React.useEffect(() => {
     if (!directorioEnBase) return;
-    void useVistaAlumnos.getState().cargar(createClient(), usuarioDirectorio, filtroDirectorio);
+    void obtenerClienteNavegador().then((cliente) =>
+      useVistaAlumnos.getState().cargar(cliente, usuarioDirectorio, filtroDirectorio),
+    );
     // La clave resume el filtro; `version` sube con altas, bajas, ediciones y cobros.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directorioEnBase, claveDirectorio, versionDirectorio]);
   const cargarMasDirectorio = React.useCallback(() => {
     if (!directorioEnBase) return;
-    void useVistaAlumnos.getState().cargarMas(createClient(), usuarioDirectorio, filtroDirectorio);
+    void obtenerClienteNavegador().then((cliente) =>
+      useVistaAlumnos.getState().cargarMas(cliente, usuarioDirectorio, filtroDirectorio),
+    );
   }, [directorioEnBase, usuarioDirectorio, filtroDirectorio]);
 
   const listaDirectorio = listaGuardada ?? (semillaVigente
@@ -857,14 +980,34 @@ export function CoachStudioView({
       ? alumnosDeBajaFiltrados
       : alumnosActivosFiltrados;
   const conteoDirectorio = directorioEnBase ? listaDirectorio?.conteo ?? null : null;
-  const hayMasAlumnos = directorioEnBase && Boolean(listaDirectorio?.siguiente);
-  const cargandoMasAlumnos = Boolean(listaDirectorio?.cargandoMas);
+  // GOZS-1571 (ADR-007 T10e): en el DOM solo van las filas que el entrenador recorrió, de a
+  // FILAS_POR_TRAMO. Cuando el Inicio vuelve a mostrarse (<Activity>), el navegador rehace el layout
+  // de todo lo montado: con 40 filas eran ~1.460 nodos y la vuelta Cobros → Inicio pasaba de 30 ms.
+  // Al bajar se suman filas de lo ya cargado y, recién al agotarlo, se pide la página siguiente.
+  // Cada filtro (clave) arranca de nuevo desde el primer tramo.
+  const [ventanaDirectorio, setVentanaDirectorio] = React.useState({ clave: claveDirectorio, filas: FILAS_POR_TRAMO });
+  if (ventanaDirectorio.clave !== claveDirectorio) setVentanaDirectorio({ clave: claveDirectorio, filas: FILAS_POR_TRAMO });
+  // El recorte va dentro de la tabla, después de su orden por columna: se ordena todo lo cargado.
+  const hayMasCargados = directorioEnBase && filteredAlumnos.length > ventanaDirectorio.filas;
+  const hayMasAlumnos = hayMasCargados || (directorioEnBase && Boolean(listaDirectorio?.siguiente));
+  const cargandoMasAlumnos = !hayMasCargados && Boolean(listaDirectorio?.cargandoMas);
+  const verMasAlumnos = React.useCallback(() => {
+    // Sin filas cargadas de sobra se pide la página siguiente; el tramo nuevo se ve cuando llega.
+    if (!hayMasCargados) {
+      if (cargandoMasAlumnos) return;
+      cargarMasDirectorio();
+    }
+    setVentanaDirectorio((v) => ({ ...v, filas: v.filas + FILAS_POR_TRAMO }));
+  }, [hayMasCargados, cargandoMasAlumnos, cargarMasDirectorio]);
   const sinAlumnosConFiltros = directorioEnBase
     ? conteoDirectorio !== null && conteoDirectorio.activos + conteoDirectorio.baja === 0
     : filtradosSinPestana.length === 0;
 
   const selectedAlumno = idAlumnoUrl
-    ? alumnos.find((a) => a.id === idAlumnoUrl) ?? store.alumnos.find((a) => a.id === idAlumnoUrl) ?? null
+    ? alumnos.find((a) => a.id === idAlumnoUrl) ??
+      store.alumnos.find((a) => a.id === idAlumnoUrl) ??
+      (listaDirectorio?.filas.find((a) => a.id === idAlumnoUrl) as Perfil | undefined) ??
+      null
     : null;
   const dolorActivoAlumno = React.useMemo(
     () =>
@@ -902,15 +1045,22 @@ export function CoachStudioView({
   // GOZS-1403: el árbol días/ejercicios es lazy — se pide recién al abrir ficha, constructor o vista previa.
   const idAlumnoFichaLive = store.isLiveDatabase ? selectedAlumno?.id ?? null : null;
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
+  const cargarFichaAlumnoLazy = store.cargarFichaAlumnoLazy;
   const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
+  // GOZS-1595: un `sync_studio` con cambios deja las rutinas pendientes (se siguen viendo las ya leídas);
+  // con la ficha o el constructor abiertos, se vuelven a pedir en el acto.
+  const planesPendientesStore = store.planesPendientes;
   React.useEffect(() => {
     if (necesitaArbolRutinas) {
       void useCoachStudioStore.getState().asegurarArbolRutinas();
     }
-  }, [necesitaArbolRutinas]);
+  }, [necesitaArbolRutinas, planesPendientesStore]);
   React.useEffect(() => {
-    if (idAlumnoFichaLive) void loadHistorialCargasAlumno(idAlumnoFichaLive);
-  }, [idAlumnoFichaLive, loadHistorialCargasAlumno]);
+    if (idAlumnoFichaLive) {
+      void loadHistorialCargasAlumno(idAlumnoFichaLive);
+      void cargarFichaAlumnoLazy(idAlumnoFichaLive);
+    }
+  }, [idAlumnoFichaLive, loadHistorialCargasAlumno, cargarFichaAlumnoLazy]);
   // GOZS-1095 (B2): en vivo solo se inyecta una contratación real; la derivada del
   // perfil haría que un alumno "Sin plan" figure "Al día · Pagado" en la ficha.
   // Se lee de lo que este render ya tiene (dataset del servidor o estado suscripto), no con `get()`:
@@ -1035,13 +1185,21 @@ export function CoachStudioView({
               ? store.contrataciones
               : (initialDataset?.contrataciones ?? []))
           : store.contrataciones;
-        const actividades = obtenerActividadesAlumno({
+        const actividadesLocales = obtenerActividadesAlumno({
           alumnoId: alumno.id,
           alumnoActividades: alumnoActividadesEfectivas,
           contrataciones: contratacionesEfectivas,
           planes,
           alumno,
-        }).map((act) => ETIQUETAS_ACTIVIDAD[act]);
+        });
+        const actividadesVista = (alumno as Perfil & { actividades?: string[] }).actividades;
+        const actividades = (
+          actividadesLocales.length > 0
+            ? actividadesLocales
+            : Array.isArray(actividadesVista)
+              ? actividadesVista.filter((a): a is keyof typeof ETIQUETAS_ACTIVIDAD => a in ETIQUETAS_ACTIVIDAD)
+              : []
+        ).map((act) => ETIQUETAS_ACTIVIDAD[act]);
         const labels = derivarLabelsActividadAlumno({
           alumnoId: alumno.id,
           alumnoActividades: alumnoActividadesEfectivas,
@@ -1054,6 +1212,8 @@ export function CoachStudioView({
           // K29: la celda principal es una fila accionable (sigue siendo un `<button>` en el DOM).
           <ListRow
             onClick={() => abrirFichaEnUrl(alumno.id)}
+            onPointerDown={() => adelantarFichaAlumno(alumno.id)}
+            onMouseEnter={() => adelantarFichaAlumno(alumno.id)}
             aria-label={`Ver ficha de ${alumno.nombre_completo}`}
             size="compact"
             className="flex items-center gap-3 text-left w-full"
@@ -1262,11 +1422,12 @@ export function CoachStudioView({
       headerClassName: "h-10 px-4 text-left font-medium",
       className: `${rowPaddingClass} px-4 text-left`,
       cell: ({ row: alumno }) => {
-        const planActivo =
-          planes.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ?? null;
-        const vigenciaInfo = getRutinaVigenciaInfo(planActivo);
+        const planActivo = planActivoDe(alumno);
+        // La fila de vista_alumnos trae solo id y nombre: sin fechas no hay vigencia que calcular.
+        const planConFechas = planActivo && "alumno_id" in planActivo ? planActivo : null;
+        const vigenciaInfo = getRutinaVigenciaInfo(planConFechas);
         const rutinaPillColor = vigenciaInfo.pillColorClass;
-        const rutinaTooltip = vigenciaInfo.tooltip;
+        const rutinaTooltip = planActivo && !planConFechas ? "Rutina vigente: " + planActivo.nombre : vigenciaInfo.tooltip;
         const nombrePlan = planActivo ? planActivo.nombre : "Sin rutina";
         const diasRestantes = (vigenciaInfo as any).diasRestantes ?? null;
         const isPorVencer = diasRestantes !== null && diasRestantes <= 5 && diasRestantes >= 0;
@@ -1419,8 +1580,7 @@ export function CoachStudioView({
       headerClassName: "h-10 px-4 w-14",
       className: `${rowPaddingClass} px-4 text-right`,
       cell: ({ row: alumno }) => {
-        const planActivo =
-          planes.find((p) => p.alumno_id === alumno.id && p.estado === "ACTIVO") ?? null;
+        const planActivo = planActivoDe(alumno);
         // GOZS-1374: a un alumno de baja no se le ofrece asignar rutina (se reactiva desde su ficha).
         const ofrecerAsignarRutina = !planActivo && !estaDeBaja(alumno);
         const isMenuControlledOpen =
@@ -1618,7 +1778,7 @@ export function CoachStudioView({
           <StudioButton
             size="sm"
             variant="outline"
-            onClick={() => void loadLiveSupabaseData()}
+            onClick={() => void sincronizarStudio({ forzar: true })}
             data-testid="btn-reintentar-carga-studio"
           >
             Reintentar
@@ -1646,10 +1806,10 @@ export function CoachStudioView({
               </div>
               <p className="text-sm text-muted-foreground tabular-nums m-0">
                 <span className="sm:hidden">
-                  {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {clasesHoyListas ? clasesHoyInicio.length : "—"} {clasesHoyListas && clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy
+                  {fechaSaludo.replace(/ de (\p{L}{3})\p{L}*$/u, " $1")} · {conteoClasesHoy ?? "—"} {conteoClasesHoy === 1 ? "clase" : "clases"} hoy
                 </span>
                 <span className="hidden sm:inline">
-                  {fechaSaludo} · {clasesHoyListas ? clasesHoyInicio.length : "—"} {clasesHoyListas && clasesHoyInicio.length === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
+                  {fechaSaludo} · {conteoClasesHoy ?? "—"} {conteoClasesHoy === 1 ? "clase" : "clases"} hoy, {totalParaRevisar} alertas para revisar.
                 </span>
               </p>
             </div>
@@ -1689,7 +1849,7 @@ export function CoachStudioView({
               cuotasEnMora={cuotasEnMoraInicio}
               onAsignarClick={() => setIsAssignModalOpen(true)}
               onIngresosClick={() => {
-                router.push("/studio/ingresos");
+                navegar("/studio/ingresos");
               }}
               onSinEntrenarClick={() => {
                 setIsAlumnosExpanded(true);
@@ -1712,7 +1872,7 @@ export function CoachStudioView({
                 cuotasVencidas={cuotasVencidasInicio}
                 isLiveMode={isLiveInicio}
                 onSelectAlumno={(id) => abrirFichaEnUrl(id)}
-                onGestionarCobro={() => router.push("/studio/cobros")}
+                onGestionarCobro={() => navegar("/studio/cobros")}
                 onTotalChange={setTotalParaRevisar}
               />
             </div>
@@ -1721,6 +1881,7 @@ export function CoachStudioView({
                 isLiveMode={isLiveInicio}
                 alumnosSinEntrenar={alumnosSinEntrenarInicio}
                 onOpenChat={(alumnoId) => openChatForAlumno(alumnoId)}
+                onConteoHoy={setConteoClasesHoy}
               />
             </div>
           </div>
@@ -2048,9 +2209,12 @@ export function CoachStudioView({
                 <DataTable
                   columns={columnsAlumnos}
                   data={filteredAlumnos}
+                  filasMontadas={directorioEnBase ? ventanaDirectorio.filas : undefined}
                   pageSize={15}
                   showPagination={!directorioEnBase}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
+                  onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id)}
+                  onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id)}
                   rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
                   tableClassName="border-collapse"
@@ -2073,7 +2237,7 @@ export function CoachStudioView({
                 />
                 {/* GOZS-1445: las páginas siguientes llegan al acercarse al final (o con el botón). */}
                 {hayMasAlumnos && (
-                  <MasAlumnos onCargar={cargarMasDirectorio} cargando={cargandoMasAlumnos} />
+                  <MasAlumnos onCargar={verMasAlumnos} cargando={cargandoMasAlumnos} />
                 )}
                 {directorioEnBase && listaDirectorio?.error && (
                   <p role="alert" className="px-4 pb-2 text-sm text-destructive" data-testid="directorio-error">
@@ -2098,7 +2262,7 @@ export function CoachStudioView({
           onTabChange={setActiveTab}
           onBack={() => {
             // GOZS-1490: a la pantalla de origen (Cobros, Rutinas…) o, sin origen, a la lista de Inicio.
-            volverDeFicha((url) => router.push(url));
+            volverDeFicha((url) => navegar(url));
             void cargarMolestias();
           }}
           rutinaActiva={activePlan}
@@ -2180,7 +2344,7 @@ export function CoachStudioView({
           isOpen={true}
           onClose={() => setAssignRoutineTarget(null)}
           alumno={assignRoutineTarget}
-          rutinas={rutinasAsignables}
+          datosRutinas={datosRutinasAsignables}
           onConfirmAssign={async (alumnoId, plantillaId) => {
             await asignarPlanDesdePlantilla(alumnoId, plantillaId);
             setAssignRoutineTarget(null);
@@ -2202,9 +2366,10 @@ export function CoachStudioView({
             altaPendienteRef.current = null;
           }}
           puedeAltaAuxiliar={activeRole === "ADMIN"}
+          puedeRegistrarCobro={veFinanzas}
           onInvited={(alumnoId) => {
             if (alumnoId) altaPendienteRef.current = alumnoId;
-            return loadLiveSupabaseData();
+            return sincronizarStudio({ forzar: true });
           }}
         />
       )}
@@ -2276,7 +2441,8 @@ export function CoachStudioView({
           onToggle={() => {
             if (isChatOpen) {
               setChatAlumnoId(null);
-              useChatStore.getState().setAlumnoConversacionId(null);
+              // ADR-007 T07: el store de chat no viaja en el JS inicial (registro liviano).
+              elegirConversacionChat(null);
             }
             setChatOpen(!isChatOpen);
           }}
@@ -2286,8 +2452,11 @@ export function CoachStudioView({
   );
 }
 
+/** GOZS-1571: filas del directorio por tramo. A 1440×900 la tabla arranca en y≈710 y entran 2–3 filas; con 10, la vuelta Cobros → Inicio midió 17–24 ms (15: 18–28 ms; 40: 30–44 ms). */
+const FILAS_POR_TRAMO = 10;
+
 /**
- * GOZS-1445: pide la página siguiente del directorio cuando el final de la lista entra en pantalla.
+ * GOZS-1445: suma un tramo (o pide la página siguiente) cuando el final de la lista entra en pantalla.
  * El botón queda como alternativa (teclado, lectores de pantalla o sin IntersectionObserver).
  */
 function MasAlumnos({ onCargar, cargando }: { onCargar: () => void; cargando: boolean }) {

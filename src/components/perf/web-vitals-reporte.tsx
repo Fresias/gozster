@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import { useReportWebVitals } from "next/web-vitals";
-import { createClient, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/browser";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/env";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
 import { crearReporteWebVitals, type MetricaVitals } from "@/lib/web-vitals-reporte";
 
 // GOZS-1436 (T-03): LCP, INP, TTFB y CLS de usuarios reales a `web_vitals` (muestreo 100 %).
@@ -14,7 +15,7 @@ const reporte = crearReporteWebVitals({
   supabaseUrl: SUPABASE_URL,
   anonKey: SUPABASE_ANON_KEY,
   buildSha: process.env.NEXT_PUBLIC_GIT_COMMIT_SHA ?? "",
-  obtenerToken: async () => (await createClient().auth.getSession()).data.session?.access_token ?? null,
+  obtenerToken: async () => (await (await obtenerClienteNavegador()).auth.getSession()).data.session?.access_token ?? null,
   estaOnline: () => navigator.onLine !== false,
 });
 

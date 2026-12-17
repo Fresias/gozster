@@ -14,13 +14,33 @@ import { ejecutarChequeoEnDirectorio } from "../../scripts/check-bundle-budget.m
 
 const dirsTemporales: string[] = [];
 
+/** `analyze.data` con la cabecera de Turbopack (4 bytes BE + JSON) y los módulos de cada chunk. */
+function analyzeDataTurbopack(modulosPorChunk: Record<string, string[]>): Buffer {
+  const sources: Array<{ path: string; parent_source_index: number | null }> = [];
+  const output_files: Array<{ filename: string }> = [];
+  const chunk_parts: Array<{ source_index: number; output_file_index: number; size: number }> = [];
+  for (const [chunk, modulos] of Object.entries(modulosPorChunk)) {
+    const salida = output_files.push({ filename: `[client-fs]/_next/${chunk}` }) - 1;
+    for (const modulo of modulos) {
+      const fuente = sources.push({ path: modulo, parent_source_index: null }) - 1;
+      chunk_parts.push({ source_index: fuente, output_file_index: salida, size: 10 });
+    }
+  }
+  const json = Buffer.from(JSON.stringify({ schema_version: 1, sources, chunk_parts, output_files }));
+  const largo = Buffer.alloc(4);
+  largo.writeUInt32BE(json.length, 0);
+  return Buffer.concat([largo, json]);
+}
+
 function crearNextFixture({
   incluirHtml = true,
   scripts = ["static/chunks/a.js"],
   tamanoPorChunkBytes = 100 * 1024,
   omitirChunkEnDisco = false,
   incluirAnalyzeData = true,
-  analyzeDataContenido = "route_entry:/studio",
+  analyzeDataContenido = undefined as string | Buffer | undefined,
+  scriptsNoModule = [] as string[],
+  modulosPorChunk = undefined as Record<string, string[]> | undefined,
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gozs-bundle-test-"));
   dirsTemporales.push(dir);
@@ -28,12 +48,14 @@ function crearNextFixture({
   if (incluirHtml) {
     const htmlDir = path.join(dir, "server", "app");
     fs.mkdirSync(htmlDir, { recursive: true });
-    const tags = scripts.map((s) => `<script src="/_next/${s}" async></script>`).join("");
+    const tags =
+      scripts.map((s) => `<script src="/_next/${s}" async></script>`).join("") +
+      scriptsNoModule.map((s) => `<script src="/_next/${s}" noModule=""></script>`).join("");
     fs.writeFileSync(path.join(htmlDir, "studio.html"), `<!doctype html><html><body>${tags}</body></html>`);
   }
 
   if (!omitirChunkEnDisco) {
-    for (const s of new Set(scripts)) {
+    for (const s of new Set([...scripts, ...scriptsNoModule])) {
       const abs = path.join(dir, s);
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, "x".repeat(tamanoPorChunkBytes));
@@ -43,7 +65,11 @@ function crearNextFixture({
   if (incluirAnalyzeData) {
     const anDir = path.join(dir, "diagnostics", "analyze", "data", "studio");
     fs.mkdirSync(anDir, { recursive: true });
-    fs.writeFileSync(path.join(anDir, "analyze.data"), analyzeDataContenido);
+    const porDefecto = Object.fromEntries(scripts.map((s) => [s, ["[project]/src/app/page.tsx"]]));
+    fs.writeFileSync(
+      path.join(anDir, "analyze.data"),
+      analyzeDataContenido ?? analyzeDataTurbopack(modulosPorChunk ?? porDefecto),
+    );
   }
 
   return dir;
@@ -57,7 +83,7 @@ afterEach(() => {
 });
 
 describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", () => {
-  it("pasa cuando el shell HTML y analyze.data existen y están bajo el techo de 1300 KB", () => {
+  it("pasa cuando el shell HTML y analyze.data existen y están bajo el techo de 850 KB (T07)", () => {
     const dir = crearNextFixture({
       scripts: ["static/chunks/a.js", "static/chunks/b.js", "static/chunks/a.js"],
       tamanoPorChunkBytes: 400 * 1024,
@@ -93,10 +119,68 @@ describe("ADR-007 T03 · check-bundle-budget (Turbopack-aware, anti-silencio)", 
     expect(() => ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true })).toThrow(/analyze\.data/i);
   });
 
-  it("ESCENARIO TRAMPA 5: falla si la suma de chunks excede el techo de 1300 KB", () => {
+  it("ESCENARIO TRAMPA 5: falla si la suma de chunks excede el techo de 850 KB", () => {
     const dir = crearNextFixture({ scripts: ["static/chunks/gordo.js"], tamanoPorChunkBytes: 1500 * 1024 });
     const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
     expect(res.ok).toBe(false);
     expect(res.errores[0]).toMatch(/excede presupuesto/i);
+  });
+
+  it("GOZS-1545: 860 KB de JS inicial ya no entran (techo T07 de 850 KB, antes 1300)", () => {
+    const dir = crearNextFixture({ scripts: ["static/chunks/c.js"], tamanoPorChunkBytes: 860 * 1024 });
+    const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
+    expect(res.ok).toBe(false);
+    expect(res.errores[0]).toMatch(/860 KB excede presupuesto de 850 KB/);
+  });
+
+  it("GOZS-1545: los <script noModule> (polyfills legacy) no cuentan, pero se informan aparte", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      scriptsNoModule: ["static/chunks/polyfill.js"],
+      tamanoPorChunkBytes: 500 * 1024,
+    });
+    const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
+    expect(res.ok).toBe(true);
+    expect(res.resultados[0]?.actualKb).toBe(500);
+    expect(res.detalle.studio?.chunks).toBe(1);
+    expect(res.detalle.studio?.noModuleKb).toBe(500);
+  });
+
+  it("GOZS-1545 TRAMPA: falla si un modal pesado o el SDK/Realtime aparece en un chunk inicial", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js", "static/chunks/b.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": ["[project]/src/components/coach/studio-shell.tsx"],
+        "static/chunks/b.js": [
+          "[project]/src/components/coach/routine-builder/routine-builder-modal.tsx",
+          "[project]/node_modules/@supabase/realtime-js/dist/module/RealtimeChannel.js",
+        ],
+      },
+    });
+    const res = ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true });
+    expect(res.ok).toBe(false);
+    expect(res.errores.join("\n")).toMatch(/'routine-builder' está en el JS inicial/);
+    expect(res.errores.join("\n")).toMatch(/'@supabase\/realtime-js' está en el JS inicial/);
+  });
+
+  it("GOZS-1545: un modal pesado en un chunk diferido (no listado en el shell) no cuenta", () => {
+    const dir = crearNextFixture({
+      scripts: ["static/chunks/a.js"],
+      modulosPorChunk: {
+        "static/chunks/a.js": ["[project]/src/components/coach/studio-shell.tsx"],
+        "static/chunks/diferido.js": ["[project]/src/components/coach/studio-sankey-modal.tsx"],
+      },
+    });
+    expect(ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true }).ok).toBe(true);
+  });
+
+  it("GOZS-1545 anti-silencio: un analyze.data con formato desconocido falla en vez de aprobar", () => {
+    const dir = crearNextFixture({ analyzeDataContenido: "route_entry:/studio" });
+    expect(() => ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true })).toThrow(/no reconocido/);
+  });
+
+  it("GOZS-1545: un shell con solo scripts noModule falla (no hay JS inicial que medir)", () => {
+    const dir = crearNextFixture({ scripts: [], scriptsNoModule: ["static/chunks/polyfill.js"] });
+    expect(() => ejecutarChequeoEnDirectorio(dir, { requireAnalyze: true })).toThrow(/script/i);
   });
 });

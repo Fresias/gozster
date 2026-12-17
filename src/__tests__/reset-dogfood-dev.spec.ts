@@ -292,6 +292,55 @@ describe("reset-dogfood-dev: plan y borrado en PGlite migrada", () => {
     expect(await conteos(db)).toEqual(antes);
   });
 
+  describe("clases creadas por el dogfood (GOZS-1555)", () => {
+    const CLASE_DOGFOOD = "00000000-0000-4000-8000-000000000f12";
+    const sembrarClaseDogfood = (extra = "") =>
+      db.exec(`
+        INSERT INTO public.clases (id, actividad, inicio, duracion_minutos)
+          VALUES ('${CLASE_DOGFOOD}','BOXEO',now() + interval '2 day',60);
+        INSERT INTO public.clases_profesores (clase_id, profesor_id) VALUES ('${CLASE_DOGFOOD}','${COACH}');
+        ${extra}
+      `);
+    const q = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0]!.n;
+
+    it("una clase cuyo único profesor es el coach y sin reservas entra al plan y no aborta", async () => {
+      await sembrarClaseDogfood();
+      const antes = await conteos(db);
+      const r = await ejecutarReset({ projectRef: PROYECTO_DEV, coachEmail: COACH_EMAIL, ...dependencias(db, []) });
+      expect(r.tablas).toMatchObject({ clases: 1, clases_profesores: 1 });
+      expect(await conteos(db)).toEqual(antes);
+
+      await ejecutarReset({ projectRef: PROYECTO_DEV, coachEmail: COACH_EMAIL, ejecutar: true, ...dependencias(db, []) });
+      expect(await q(`SELECT count(*)::int n FROM clases WHERE id = '${CLASE_DOGFOOD}'`)).toBe(0);
+      expect(await q(`SELECT count(*)::int n FROM clases_profesores WHERE clase_id = '${CLASE_DOGFOOD}'`)).toBe(0);
+      expect(await q(`SELECT count(*)::int n FROM clases WHERE id = '${CLASE}'`)).toBe(1);
+    });
+
+    it("con reservas solo de alumnos dogfood también entra al plan", async () => {
+      await sembrarClaseDogfood(
+        `INSERT INTO public.reservas (clase_id, alumno_id) VALUES ('${CLASE_DOGFOOD}','${ALU_1}');`
+      );
+      const r = await ejecutarReset({ projectRef: PROYECTO_DEV, coachEmail: COACH_EMAIL, ...dependencias(db, []) });
+      expect(r.tablas).toMatchObject({ clases: 1, clases_profesores: 1, reservas: 2 });
+    });
+
+    it.each([
+      ["además un profesor real", `INSERT INTO public.clases_profesores (clase_id, profesor_id) VALUES ('${CLASE_DOGFOOD}','${REAL_COACH}');`],
+      ["una reserva de un alumno real", `INSERT INTO public.reservas (clase_id, alumno_id) VALUES ('${CLASE_DOGFOOD}','${REAL_ALU}');`],
+    ])("con %s la clase no entra al plan y aborta por datos ajenos", async (_caso, extra) => {
+      await sembrarClaseDogfood(extra);
+      const antes = await conteos(db);
+      const deps = dependencias(db, []);
+      for (const ejecutar of [false, true]) {
+        await expect(
+          ejecutarReset({ projectRef: PROYECTO_DEV, coachEmail: COACH_EMAIL, ejecutar, ...deps })
+        ).rejects.toThrow(/clases_profesores cuelgan de datos ajenos/);
+      }
+      expect(deps.borrarUsuarioAuth).not.toHaveBeenCalled();
+      expect(await conteos(db)).toEqual(antes);
+    });
+  });
+
   it("aborta si la cuenta coach no existe (evita tratarla como alumno)", async () => {
     const deps = dependencias(db, []);
     await expect(

@@ -57,6 +57,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { DaysStrip, NOMBRE_ACTIVIDAD } from "@/components/ui/days-strip";
+import { useEstaVisible } from "@/lib/seccion-visible";
 import {
   ProveedorVidrio,
   StudioButton,
@@ -506,6 +507,18 @@ export function ClassAgenda({
   const cancelDialogRef = React.useRef<HTMLDialogElement>(null);
   const studioAlumnos = useCoachStudioStore((s) => s.alumnos);
   const studioLiveDatabase = useCoachStudioStore((s) => s.isLiveDatabase);
+  const hayMasAlumnosDirectorio = useCoachStudioStore((s) => s.hayMasAlumnosDirectorio);
+
+  // ADR-007 T05b: si Agenda monta en modo real sin alumnos precargados o con directorio paginado
+  // (`hayMasAlumnosDirectorio`, >50 alumnos aunque ya haya página 1 en `alumnosDisponibles`),
+  // carga las páginas faltantes vía `vista_alumnos` sin arrays vacíos silenciosos.
+  React.useEffect(() => {
+    if (!studioLiveDatabase) return;
+    const sinAlumnos = (!alumnosDisponibles || alumnosDisponibles.length === 0) && studioAlumnos.length === 0;
+    if (sinAlumnos || hayMasAlumnosDirectorio) {
+      void useCoachStudioStore.getState().asegurarAlumnosDirectorio();
+    }
+  }, [studioLiveDatabase, alumnosDisponibles, studioAlumnos.length, hayMasAlumnosDirectorio]);
 
   // Modal Crear Clase (única o recurrente estilo Google Calendar)
   const createDialogRef = React.useRef<HTMLDialogElement>(null);
@@ -760,9 +773,11 @@ export function ClassAgenda({
     setDia(claveDia(instante));
   }, [testAhoraMs, vidrio]);
 
-  // Atajos de teclado (Sección 4)
+  // Atajos de teclado (Sección 4). GOZS-1581: solo con la Agenda a la vista (oculta sigue montada).
+  const estaVisible = useEstaVisible();
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!estaVisible()) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -807,7 +822,7 @@ export function ClassAgenda({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
+  }, [estaVisible, irAHoy, navegarFecha, setVista, cancelDialogAbierto, editDialogAbierto]);
 
   // Clases relevantes para la semana y para el día
   const setClavesSemana = React.useMemo(

@@ -1,10 +1,13 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { abrirStudio, prepararStudio } from "./helpers/studio-v3";
 
-// GOZS-1389: con la respuesta de KPIs demorada, Inicio nunca pinta «$0»/«$ 0»: la primera vez muestra un
-// hueco y, al volver desde Agenda, el último valor conocido ($800.000 del fixture) desde el primer frame.
-// Con la frescura de KPIs, el refresco al volver no sale en el momento sino al cumplirse los 30 s: el test
-// adelanta el reloj de la página hasta ahí y comprueba lo mismo de siempre con ese refresco retenido.
+// GOZS-1389: con la respuesta de KPIs demorada, Inicio nunca pinta «$0»/«$ 0»: al volver desde Agenda, el
+// último valor conocido ($800.000 del fixture) desde el primer frame. Con la frescura de KPIs, el refresco al
+// volver no sale en el momento sino al cumplirse los 30 s: el test adelanta el reloj de la página hasta ahí y
+// comprueba lo mismo de siempre con ese refresco retenido.
+// GOZS-1560 (OPT-02): los KPIs del primer arranque viajan en `sync_studio` (bloque `kpis_mes`), así que la
+// primera carga ya no hace un pedido aparte a `obtener_kpis_negocio`: se comprueba que ese pedido no sale y
+// que tampoco hay un «$0» mientras llega `sync_studio`.
 
 const CERO_PESOS = /\$\s?0(?![\d.,])/;
 
@@ -35,14 +38,11 @@ test.describe("GOZS-1389 · Studio: KPIs de Inicio sin «$0» falso", () => {
     const cobrado = page.getByTestId("kpi-ingresos");
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
 
-    // Primera carga: pedido retenido → hueco, ningún monto.
-    await expect.poll(kpis.pedidos).toBeGreaterThan(0);
-    await expect(cobrado.getByTestId("kpi-cargando")).toBeVisible();
-    await expect(page.getByTestId("kpi-ingresos-total")).toHaveCount(0);
-    expect(await strip.innerText()).not.toMatch(CERO_PESOS);
-
-    await kpis.liberar();
+    // Primera carga: el valor llega en `sync_studio`, sin pedido aparte y sin pasar por «$0».
     await expect(page.getByTestId("kpi-ingresos-total")).toHaveText("$800.000");
+    expect(kpis.pedidos()).toBe(0);
+    expect(await strip.innerText()).not.toMatch(CERO_PESOS);
+    await expect(cobrado).toBeVisible();
 
     // Agenda → Inicio con el refresco retenido: el último valor conocido se ve al instante.
     const nav = page.getByRole("navigation", { name: "Navegación Coach Studio" });

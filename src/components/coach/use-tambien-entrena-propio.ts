@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { createClient } from "@/lib/supabase/browser";
+import { obtenerClienteNavegador } from "@/lib/supabase/perezoso";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+import { useInicioStudioSync } from "@/store/use-inicio-studio-sync";
 
 export interface SesionStaff {
   id: string;
@@ -43,20 +45,38 @@ export async function leerTambienEntrenaPropio(
 }
 
 export function useTambienEntrenaPropio() {
+  // GOZS-1560 (OPT-02): `perfil.tambien_entrena` y el rol viajan en `sync_studio` (y en el snapshot).
+  // Con ese dato no se lee `perfiles` aparte; sin él (llamador viejo o sin proveedor), sí.
+  const desdeSync = useInicioStudioSync((s) =>
+    s.userId && s.tambienEntrena !== null ? `${s.userId}|${s.rol === "ADMIN" ? 1 : 0}|${s.tambienEntrena ? 1 : 0}` : null,
+  );
   const [sesionStaff, setSesionStaff] = React.useState<SesionStaff | null>(null);
   const [tambienEntrena, setTambienEntrena] = React.useState(false);
 
   React.useEffect(() => {
+    if (!desdeSync) return;
+    const [id, esAdmin, tambien] = desdeSync.split("|");
+    setSesionStaff((previa) => (previa && previa.id === id && previa.esAdmin === (esAdmin === "1") ? previa : { id: id!, esAdmin: esAdmin === "1" }));
+    setTambienEntrena(tambien === "1");
+  }, [desdeSync]);
+
+  React.useEffect(() => {
     let active = true;
-    leerTambienEntrenaPropio(createClient() as unknown as ClienteTambienEntrena)
-      .then((r) => {
-        if (!active) return;
-        setSesionStaff(r.sesion);
-        setTambienEntrena(r.tambienEntrena);
-      })
-      .catch(() => {});
+    // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+    const cancelar = despuesDelArranqueStudio(() => {
+      if (useInicioStudioSync.getState().tambienEntrena !== null) return;
+      obtenerClienteNavegador()
+        .then((cliente) => leerTambienEntrenaPropio(cliente as unknown as ClienteTambienEntrena))
+        .then((r) => {
+          if (!active) return;
+          setSesionStaff(r.sesion);
+          setTambienEntrena(r.tambienEntrena);
+        })
+        .catch(() => {});
+    });
     return () => {
       active = false;
+      cancelar();
     };
   }, []);
 

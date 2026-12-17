@@ -202,14 +202,14 @@ describe("ADR-007 T05a (GOZS-1542) · public.sync_studio(p_versiones) y limpieza
     await expect(como("anon", null, `SELECT public.sync_studio(NULL)`)).rejects.toThrow(/permission denied/);
     await expect(como("authenticated", null, `SELECT public.sync_studio(NULL)`)).rejects.toThrow(/No autenticado/);
 
-    // T05a NO elimina obtener_dataset_studio ni bootstrap_studio (van en T05b).
-    const preservadas = await db.query<{ proname: string }>(
+    // T05b (GOZS-1543) retiró definitivamente los monolitos `obtener_dataset_studio` y `bootstrap_studio`.
+    const retiradas = await db.query<{ proname: string }>(
       `SELECT proname FROM pg_proc
         WHERE pronamespace = 'public'::regnamespace
           AND proname IN ('obtener_dataset_studio', 'bootstrap_studio')
         ORDER BY proname`,
     );
-    expect(preservadas.rows.map((row) => row.proname)).toEqual(["bootstrap_studio", "obtener_dataset_studio"]);
+    expect(retiradas.rows).toEqual([]);
   });
 
   it("primera sincronización devuelve bloques iniciales con paridad de vista_alumnos(50, activos), contar_alumnos(activos) y sin bloques lazy", async () => {
@@ -229,6 +229,8 @@ describe("ADR-007 T05a (GOZS-1542) · public.sync_studio(p_versiones) y limpieza
       rol: "ENTRENADOR",
       nombre_completo: "Coach Finanzas",
       acceso_financiero: true,
+      // GOZS-1560: el perfil trae la bandera «También entrena» (OPT-02).
+      tambien_entrena: false,
     });
 
     // Staff listado defensivamente con entrenadores/admin activos

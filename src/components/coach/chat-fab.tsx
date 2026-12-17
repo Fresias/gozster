@@ -110,6 +110,9 @@ export function ChatFab({
   React.useEffect(() => {
     if (isLive && isOpen) {
       void loadStaffCoaches();
+      // ADR-007 T05b: si el store aún no tiene alumnos (o faltan páginas del directorio),
+      // los obtiene bajo demanda vía `vista_alumnos` sin arrays vacíos silenciosos.
+      void useCoachStudioStore.getState().asegurarAlumnosDirectorio();
     }
   }, [isLive, isOpen, loadStaffCoaches]);
 

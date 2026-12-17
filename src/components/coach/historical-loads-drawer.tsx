@@ -72,7 +72,15 @@ export function HistoricalLoadsDrawer({
 }: HistoricalLoadsDrawerProps) {
   const storeDias = useCoachStudioStore((state) => state.dias);
   const storePlanes = useCoachStudioStore((state) => state.planes);
+  const isLiveDatabase = useCoachStudioStore((state) => state.isLiveDatabase);
   const diasList = diasProp || storeDias || [];
+
+  React.useEffect(() => {
+    if (!isOpen || !alumno || !isLiveDatabase) return;
+    if (storePlanes.length === 0 || storeDias.length === 0) {
+      void useCoachStudioStore.getState().asegurarArbolRutinas();
+    }
+  }, [isOpen, alumno, isLiveDatabase, storePlanes.length, storeDias.length]);
 
   const [selectedEjercicioId, setSelectedEjercicioId] = React.useState<string | null>(null);
 

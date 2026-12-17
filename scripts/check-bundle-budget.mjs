@@ -8,6 +8,8 @@
  *   (generado por `npx next build --analyze`).
  * - Anti-silencio: falla explícitamente si falta el HTML, si hay 0 scripts, si falta algún chunk
  *   en disco, si falta `analyze.data` (cuando se exige) o si se excede el presupuesto.
+ * - ADR-007 T07 (GOZS-1545): no cuenta los `<script noModule>` (polyfills legacy de Next, ~110 KB):
+ *   un navegador con soporte de módulos ES ni los descarga ni los ejecuta. Se informan aparte.
  * - Cero dependencias externas (Ponytail).
  *
  * Uso:
@@ -21,18 +23,37 @@ import { fileURLToPath } from "node:url";
 /** Presupuesto en KB (sin comprimir, suma de <script> iniciales en el shell prerenderizado).
  *  Línea base medida en `develop @ 3ea6ec60` (2026-12-15): `studio.html` = 1.233 KB (24 chunks).
  *  Fase 2 (T03): 1.300 KB (guardia anti-regresión).
- *  Fase 5 (T07): bajar a 850 KB (< 750 KB ideal).
+ *  Fase 5 (T07, GOZS-1545): 850 KB sin `noModule` (medido 829 KB; la base equivalente era 1.180 KB
+ *  sin el polyfill `noModule` de 110 KB que la medición de T03 sumaba).
  */
 export const PRESUPUESTOS_RUTAS_DEFAULT = {
   studio: {
     shellHtml: "studio.html",
     analyzeData: "studio/analyze.data",
-    limiteKb: 1300,
+    limiteKb: 850,
+    // GOZS-1545: módulos que no pueden aparecer en los chunks iniciales del shell (con --require-analyze).
+    modulosProhibidos: [
+      "@supabase/realtime-js",
+      "@supabase/supabase-js",
+      "routine-builder",
+      "studio-sankey",
+      "whatsapp-template",
+    ],
   },
 };
 
+const RE_SCRIPT_NEXT = /<script[^>]+src=["'](\/_next\/[^"']+\.js)(?:\?[^"']*)?["'][^>]*>/g;
+const esNoModule = (tag) => /\snomodule(?:[\s=>]|$)/i.test(tag);
+
+/** Scripts iniciales (módulos ES): sin los `noModule`, que los navegadores modernos no descargan. */
 export function extraerScriptsDesdeHtml(html) {
-  const matches = [...String(html).matchAll(/<script[^>]+src=["'](\/_next\/[^"']+\.js)(?:\?[^"']*)?["']/g)];
+  const matches = [...String(html).matchAll(RE_SCRIPT_NEXT)].filter((m) => !esNoModule(m[0]));
+  return [...new Set(matches.map((m) => m[1]))];
+}
+
+/** Scripts `noModule` (solo navegadores sin módulos ES): se informan, no cuentan. */
+export function extraerScriptsNoModule(html) {
+  const matches = [...String(html).matchAll(RE_SCRIPT_NEXT)].filter((m) => esNoModule(m[0]));
   return [...new Set(matches.map((m) => m[1]))];
 }
 
@@ -69,10 +90,17 @@ export function medirRutaDesdeShellHtml(nextDir, configRuta) {
     throw new Error(`Medición inválida (0 bytes) para '${configRuta.shellHtml}'.`);
   }
 
+  let bytesNoModule = 0;
+  for (const src of extraerScriptsNoModule(html)) {
+    const abs = path.join(nextDir, src.replace(/^\/_next\//, ""));
+    if (fs.existsSync(abs)) bytesNoModule += fs.statSync(abs).size;
+  }
+
   return {
     chunks: scripts.length,
     bytes,
     actualKb: Math.round((bytes / 1024) * 10) / 10,
+    noModuleKb: Math.round((bytesNoModule / 1024) * 10) / 10,
   };
 }
 
@@ -84,6 +112,49 @@ export function verificarAnalyzeData(nextDir, configRuta) {
     );
   }
   return analyzePath;
+}
+
+/**
+ * Lee la cabecera de `analyze.data` (Turbopack: 4 bytes big-endian con el largo + JSON) y devuelve
+ * las rutas de los módulos fuente presentes en los chunks iniciales del shell. Falla si el formato no
+ * se reconoce (anti-silencio: un cambio de Next no puede apagar el chequeo sin avisar).
+ */
+export function modulosEnChunksIniciales(nextDir, configRuta, scriptsIniciales) {
+  const analyzePath = verificarAnalyzeData(nextDir, configRuta);
+  const buf = fs.readFileSync(analyzePath);
+  let cabecera;
+  try {
+    const largo = buf.readUInt32BE(0);
+    cabecera = JSON.parse(buf.subarray(4, 4 + largo).toString("utf8"));
+  } catch {
+    throw new Error(`Formato de '${analyzePath}' no reconocido: no se pueden verificar módulos prohibidos.`);
+  }
+  const { sources, chunk_parts: partes, output_files: salidas } = cabecera ?? {};
+  if (!Array.isArray(sources) || !Array.isArray(partes) || !Array.isArray(salidas)) {
+    throw new Error(`Formato de '${analyzePath}' no reconocido: faltan sources/chunk_parts/output_files.`);
+  }
+  const iniciales = new Set(scriptsIniciales.map((src) => src.replace(/^\/_next\//, "")));
+  const indices = new Set();
+  salidas.forEach((o, i) => {
+    const nombre = String(o?.filename ?? "").replace(/^\[[^\]]+\]\/(?:_next\/|\.next\/)?/, "");
+    if (iniciales.has(nombre)) indices.add(i);
+  });
+  if (indices.size === 0) {
+    throw new Error(`'${analyzePath}' no describe ningún chunk inicial de '${configRuta.shellHtml}'.`);
+  }
+  const rutaCompleta = (i) => {
+    const partesRuta = [];
+    for (let s = sources[i], guardia = 0; s && guardia < 100; guardia++) {
+      partesRuta.unshift(s.path);
+      s = s.parent_source_index == null ? null : sources[s.parent_source_index];
+    }
+    return partesRuta.join("/").replace(/\/+/g, "/");
+  };
+  const modulos = new Set();
+  for (const parte of partes) {
+    if (indices.has(parte.output_file_index)) modulos.add(rutaCompleta(parte.source_index));
+  }
+  return [...modulos];
 }
 
 export function evaluarPresupuestoBundle(medicionesKb, presupuestos = PRESUPUESTOS_RUTAS_DEFAULT) {
@@ -115,6 +186,7 @@ export function ejecutarChequeoEnDirectorio(
   const mediciones = {};
   const detalle = {};
 
+  const prohibidos = [];
   for (const [nombre, cfg] of Object.entries(presupuestos)) {
     if (requireAnalyze) {
       verificarAnalyzeData(nextDir, cfg);
@@ -122,10 +194,19 @@ export function ejecutarChequeoEnDirectorio(
     const m = medirRutaDesdeShellHtml(nextDir, cfg);
     mediciones[nombre] = m.actualKb;
     detalle[nombre] = m;
+    if (requireAnalyze && Array.isArray(cfg.modulosProhibidos) && cfg.modulosProhibidos.length > 0) {
+      const html = fs.readFileSync(path.join(nextDir, "server", "app", cfg.shellHtml), "utf8");
+      const modulos = modulosEnChunksIniciales(nextDir, cfg, extraerScriptsDesdeHtml(html));
+      for (const patron of cfg.modulosProhibidos) {
+        const hallado = modulos.find((ruta) => ruta.includes(patron));
+        if (hallado) prohibidos.push(`${nombre}: '${patron}' está en el JS inicial (${hallado})`);
+      }
+    }
   }
 
   const evalRes = evaluarPresupuestoBundle(mediciones, presupuestos);
-  return { ...evalRes, detalle };
+  const errores = [...evalRes.errores, ...prohibidos];
+  return { ...evalRes, ok: errores.length === 0, errores, detalle };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -140,7 +221,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const marca = r.ok ? "OK" : "EXCEDIDO";
       const chunks = res.detalle[r.ruta]?.chunks ?? 0;
       console.log(
-        `bundle-budget [${marca}] /${r.ruta}: ${r.actualKb} KB / ${r.limiteKb} KB (${chunks} chunks)`,
+        `bundle-budget [${marca}] /${r.ruta}: ${r.actualKb} KB / ${r.limiteKb} KB (${chunks} chunks; noModule excluido: ${res.detalle[r.ruta]?.noModuleKb ?? 0} KB)`,
       );
     }
     if (!res.ok) {

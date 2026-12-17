@@ -5,13 +5,39 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { claveDia, horaLocal } from "@/lib/clases";
 import { cancelarIntencionPendiente } from "@/lib/intencion-studio";
-import { useClasesStore } from "@/store/use-clases-store";
+import { recibirClasesHoyStudio, useClasesStore } from "@/store/use-clases-store";
+import { useInicioStudioSync, type BloqueClasesHoy } from "@/store/use-inicio-studio-sync";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Clase } from "@/types/database.types";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar } from "@/components/ui/icons";
 import { StudioButton } from "@/components/coach/glass";
+import { despuesDelArranqueStudio } from "@/lib/arranque-studio";
+
+/**
+ * GOZS-1560 (OPT-02): el bloque `clases_hoy` de `sync_studio` (y del snapshot local) entra al store
+ * de clases apenas este módulo se evalúa y cada vez que llega uno nuevo, antes de cualquier render:
+ * «Clases de hoy» se pinta con datos en el primer cuadro y no hay consulta aparte a `clases`.
+ */
+let bloqueClasesAplicado: BloqueClasesHoy | null = null;
+let clasesHoyDesdeSync = false;
+function aplicarBloqueClasesHoy(): void {
+  const { userId, clasesHoy } = useInicioStudioSync.getState();
+  if (!userId || !clasesHoy) {
+    clasesHoyDesdeSync = false;
+    bloqueClasesAplicado = null;
+    return;
+  }
+  if (clasesHoy === bloqueClasesAplicado) return;
+  bloqueClasesAplicado = clasesHoy;
+  clasesHoyDesdeSync = recibirClasesHoyStudio(
+    userId,
+    clasesHoy as Parameters<typeof recibirClasesHoyStudio>[1],
+  );
+}
+aplicarBloqueClasesHoy();
+useInicioStudioSync.subscribe(aplicarBloqueClasesHoy);
 
 export interface AlumnoRiesgoAbandono {
   id: string;
@@ -28,6 +54,11 @@ export interface ClasesHoyAtajosChatProps {
   /** En vivo nunca se completa con clases de demo (FIX-08). */
   isLiveMode?: boolean;
   onOpenChat?: (alumnoId: string, alumnoNombre: string) => void;
+  /**
+   * ADR-007 T07 (GOZS-1545): el bloque se carga diferido (con su store de clases) y le informa a
+   * Inicio cuántas clases hay hoy para el saludo; null mientras todavía no se sabe («—»).
+   */
+  onConteoHoy?: (conteo: number | null) => void;
   className?: string;
 }
 
@@ -98,14 +129,34 @@ export function ClasesHoyAtajosChat({
   totalSinEntrenar: totalSinEntrenarProp,
   isLiveMode = false,
   onOpenChat,
+  onConteoHoy,
   className,
 }: ClasesHoyAtajosChatProps) {
   const storeReservas = useClasesStore((s) => s.agendaReservas);
-  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy } = useClasesDeHoy({
+  const { clasesHoy, fechaBase, cargando: cargandoClasesHoy, listas } = useClasesDeHoy({
     clases: clasesProp,
     fechaReferencia,
     isLiveMode,
   });
+
+  // GOZS-1403: en modo real, leer las clases de hoy (1 query liviana o caché de Agenda si ya está
+  // fresca) para no mostrar el falso vacío inicial. ADR-007 T07: lo dispara el bloque, que ya
+  // trae el store de clases en su chunk diferido.
+  React.useEffect(() => {
+    if (!isLiveMode || clasesProp !== undefined) return;
+    // ADR-007 T07: en el arranque espera a `sync_studio` (un solo viaje); después corre en el acto.
+    return despuesDelArranqueStudio(() => {
+      // GOZS-1560: el bloque de `sync_studio` ya es la lectura del día; revalida el próximo sync.
+      aplicarBloqueClasesHoy();
+      if (clasesHoyDesdeSync) return;
+      void useClasesStore.getState().cargarClasesHoyStudio();
+    });
+  }, [isLiveMode, clasesProp]);
+
+  const conteoHoy = listas ? clasesHoy.length : null;
+  React.useEffect(() => {
+    onConteoHoy?.(conteoHoy);
+  }, [conteoHoy, onConteoHoy]);
 
   const contarOcupados = React.useCallback(
     (claseId: string) => {
@@ -193,7 +244,9 @@ export function ClasesHoyAtajosChat({
                   </span>
                 ) : (
                   <span className="s-t-num text-sm text-muted-foreground tabular-nums whitespace-nowrap">
-                    {`${ocupados} / ${c.capacidad}`}
+                    {c.capacidad == null
+                      ? `${ocupados} ${ocupados === 1 ? "inscripto" : "inscriptos"}`
+                      : `${ocupados} / ${c.capacidad}`}
                   </span>
                 )}
               </div>

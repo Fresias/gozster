@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Check } from "./icons";
 import { usePresencia } from "./use-presencia";
+import { useAlCambiarVisibilidad } from "@/lib/seccion-visible";
 
 interface DropdownMenuContextValue {
   open: boolean;
@@ -49,6 +50,23 @@ export function DropdownMenu({
     },
     [isControlled, open, onOpenChange],
   );
+
+  // GOZS-1567: las secciones de Studio quedan montadas y ocultas (`<Activity>`) al cambiar de pestaña.
+  // Al ocultarse corren las limpiezas de layout: un menú abierto se cierra (sin mover el foco a un
+  // disparador oculto) y no reaparece abierto al volver.
+  const cerrarAlOcultar = React.useRef<() => void>(() => {});
+  React.useLayoutEffect(() => {
+    cerrarAlOcultar.current = () => {
+      if (!open) return;
+      if (!isControlled) setUncontrolledOpen(false);
+      onOpenChange?.(false);
+    };
+  });
+  React.useLayoutEffect(() => () => cerrarAlOcultar.current(), []);
+  // GOZS-1581: desde que las secciones se ocultan con `content-visibility` (sin limpiar efectos), lo mismo al ocultarse.
+  useAlCambiarVisibilidad((visible) => {
+    if (!visible) cerrarAlOcultar.current();
+  });
 
   return (
     <DropdownMenuContext.Provider value={{ open, setOpen, triggerRef, contentRef }}>

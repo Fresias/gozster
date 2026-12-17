@@ -58,6 +58,12 @@ function isoTsOffset(base: Date, offsetDias: number, horaArt = 12): string {
 export interface OpcionesFixturesStudio {
   fechaRef?: Date;
   rol?: "ADMIN" | "ENTRENADOR";
+  /**
+   * GOZS-1581 (ADR-007 T10g): «Historial de cambios» con la forma de `gozster-dev`: 80 filas de los triggers de
+   * auditoría (altas, ediciones y bajas de rutinas, días, ejercicios en rutina y contrataciones) con la fila
+   * entera en `valores_anteriores` / `valores_nuevos`, en lugar de las 3 filas de ejemplo con un campo cada una.
+   */
+  auditoriaFormaDev?: boolean;
 }
 
 export interface StudioFixtureIds {
@@ -901,7 +907,9 @@ export function construirFixturesStudio(
     v_prs: vPrs,
     conversaciones,
     mensajes,
-    auditoria_cambios: auditoriaCambios,
+    auditoria_cambios: opciones.auditoriaFormaDev
+      ? construirAuditoriaFormaDev(fechaRef, { planes: planesEntrenamiento, dias: diasRutina, ejercicios, alumnos, contrataciones })
+      : auditoriaCambios,
     kpis_negocio: kpisNegocioRpc,
   };
 
@@ -922,4 +930,116 @@ export function construirFixturesStudio(
       porLegacyId: Object.fromEntries(alumnoIdMap.entries()),
     },
   };
+}
+
+/**
+ * GOZS-1581: reparto de `auditoria_cambios` en `gozster-dev` (2026-12-16): entidad, acción y cantidad. Las filas
+ * llevan la fila completa que guarda el trigger (13–21 columnas, 240–620 caracteres de JSON), sin motivo.
+ */
+const REPARTO_AUDITORIA_DEV: ReadonlyArray<[entidad: string, accion: "INSERT" | "UPDATE" | "DELETE", cantidad: number]> = [
+  ["ejercicios_en_rutina", "INSERT", 31],
+  ["dias_rutina", "INSERT", 11],
+  ["planes_entrenamiento", "INSERT", 11],
+  ["planes_entrenamiento", "UPDATE", 10],
+  ["dias_rutina", "UPDATE", 6],
+  ["ejercicios_en_rutina", "UPDATE", 4],
+  ["contrataciones", "INSERT", 3],
+  ["ejercicios_en_rutina", "DELETE", 2],
+  ["planes_entrenamiento", "DELETE", 1],
+  ["dias_rutina", "DELETE", 1],
+];
+
+function construirAuditoriaFormaDev(
+  fechaRef: Date,
+  datos: {
+    planes: { id: string }[];
+    dias: { id: string }[];
+    ejercicios: { id: string }[];
+    alumnos: { id: string }[];
+    contrataciones: { id: string }[];
+  },
+): Record<string, unknown>[] {
+  const ts = isoTsOffset(fechaRef, -20);
+  const elegir = <T,>(lista: T[], i: number) => lista[i % Math.max(1, lista.length)]!;
+  const fila = (entidad: string, i: number, version: number): Record<string, unknown> => {
+    const id = uuidDet("90000002", 1_000 * (REPARTO_AUDITORIA_DEV.findIndex(([e]) => e === entidad) + 1) + i);
+    const comunes = { id, created_at: ts, updated_at: isoTsOffset(fechaRef, -20 + version) };
+    switch (entidad) {
+      case "ejercicios_en_rutina":
+        return {
+          ...comunes,
+          notas: version ? "Bajar el peso si duele el hombro" : null,
+          orden: (i % 6) + 1,
+          tempo: "3-1-1-0",
+          dia_id: elegir(datos.dias, i).id,
+          series: 3 + version,
+          tipo_serie: "NORMAL",
+          ejercicio_id: elegir(datos.ejercicios, i).id,
+          repeticiones: version ? "8-10" : "10-12",
+          rpe_objetivo: 7 + version,
+          tempo_activo: false,
+          es_superserie: false,
+          es_unilateral: i % 4 === 0,
+          tipo_medicion: "REPETICIONES",
+          grupo_superserie: null,
+          descanso_segundos: 90,
+          force_rpe_required: false,
+          descanso_max_segundos: 120,
+          tiempo_objetivo_segundos: null,
+        };
+      case "dias_rutina":
+        return { ...comunes, orden: (i % 4) + 1, nombre: version ? `Día ${(i % 4) + 1} · Torso` : `Día ${(i % 4) + 1}`, plan_id: elegir(datos.planes, i).id };
+      case "planes_entrenamiento":
+        return {
+          ...comunes,
+          tags: ["fuerza", "hipertrofia"],
+          tipo: "RUTINA",
+          estado: version ? "ACTIVO" : "BORRADOR",
+          nombre: `Rutina de fuerza ${i + 1}`,
+          etiqueta: null,
+          alumno_id: elegir(datos.alumnos, i).id,
+          fecha_fin: isoDiaOffset(fechaRef, 30),
+          comentarios: version ? "Foco en press banca y sentadilla pesada." : "Foco inicial",
+          profesor_id: STUDIO_COACH_ID,
+          fecha_inicio: isoDiaOffset(fechaRef, -20),
+          plan_origen_id: null,
+        };
+      default:
+        return {
+          ...comunes,
+          id: elegir(datos.contrataciones, i).id,
+          estado: "ACTIVA",
+          actividad: "FUNCIONAL",
+          alumno_id: elegir(datos.alumnos, i).id,
+          fecha_fin: isoDiaOffset(fechaRef, 30),
+          fecha_inicio: isoDiaOffset(fechaRef, -20),
+          tipo_servicio: "PRESENCIAL",
+          precio_pactado: 25_000,
+          dia_vencimiento: 10,
+          dias_aviso_previo: 3,
+          plan_membresia_id: null,
+        };
+    }
+  };
+  const filas: Record<string, unknown>[] = [];
+  for (const [entidad, accion, cantidad] of REPARTO_AUDITORIA_DEV) {
+    for (let i = 0; i < cantidad; i++) {
+      const n = filas.length;
+      const antes = accion === "INSERT" ? null : fila(entidad, i, 0);
+      const despues = accion === "DELETE" ? null : fila(entidad, i, accion === "UPDATE" ? 1 : 0);
+      filas.push({
+        id: uuidDet("90000003", n + 1),
+        entidad,
+        entidad_id: (despues ?? antes)!.id,
+        accion,
+        motivo: null,
+        autorizado_por: STUDIO_COACH_ID,
+        valores_anteriores: antes,
+        valores_nuevos: despues,
+        // Una por hora hacia atrás: el keyset ordena por created_at y la primera página trae 50 de 80.
+        created_at: new Date(fechaRef.getTime() - (n + 1) * 3_600_000).toISOString(),
+      });
+    }
+  }
+  return filas;
 }

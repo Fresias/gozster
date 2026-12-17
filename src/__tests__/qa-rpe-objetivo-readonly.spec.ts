@@ -120,12 +120,12 @@ describe("QA Verification: RPE Objetivo Fijo y de Solo Lectura Prescrito por el 
   });
 
   describe("3. Auditoría de Jerarquía de Vistas (Vista Simple vs Vista Técnica)", () => {
-    it("garantiza que Vista Técnica (1RM, Tu RPE, barra) permanece estrictamente oculta en Vista Simple mientras RPE objetivo vive en .a-goal-band sin duplicarse", () => {
+    it("garantiza que Vista Técnica (1RM, barra) permanece estrictamente oculta en Vista Simple mientras RPE objetivo vive en .a-goal-band sin duplicarse", () => {
       // La condición de renderizado técnico debe evaluar !isSimpleView
       expect(ejercicioActivoCode).toContain("!isSimpleView && !esTiempo && (");
-      // 1RM estimado y Tu RPE siguen exclusivos dentro del bloque técnico condicional, sin duplicar input-rpe
+      // 1RM estimado sigue exclusivo dentro del bloque técnico condicional, sin duplicar input-rpe (GOZS-1579: "Tu RPE" pasó a la celda RPE reg)
       const technicalBlockMatch = ejercicioActivoCode.match(
-        /\{!isSimpleView\s*&&\s*!esTiempo\s*&&\s*\([\s\S]*?1RM estimado[\s\S]*?Tu RPE[\s\S]*?\)\}/,
+        /\{!isSimpleView\s*&&\s*!esTiempo\s*&&\s*\([\s\S]*?1RM estimado[\s\S]*?\)\}/,
       );
       expect(technicalBlockMatch).not.toBeNull();
       expect(technicalBlockMatch![0]).not.toContain('data-testid="input-rpe"');

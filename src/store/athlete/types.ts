@@ -119,6 +119,8 @@ export interface AthleteStoreState {
   currentSession: LiveWorkoutSession;
   restTimer: RestTimerState;
   rpeValidationError: string | null;
+  /** GOZS-1579: ejercicio cuyo intento de registro disparó `rpeValidationError` (el aviso solo se ve ahí). */
+  rpeValidationExId: string | null;
   rpeReminderNotification: string | null;
   stopProtocolActive: boolean;
   molestiasPendientesFueraDeSesion: MolestiaSesion[];

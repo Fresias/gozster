@@ -1,7 +1,7 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EjerciciosLibraryTab } from "@/components/coach/ejercicios-library-tab";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchCatalogoEjercicios, fetchAlumnosYEjerciciosParaRanking } from "@/services/alumnos-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 
 vi.mock("@/lib/supabase/browser", () => ({
@@ -27,45 +27,41 @@ function crearCliente(tablas: Record<string, Res>) {
 }
 
 const alumno = { id: "al-1", nombre_completo: "Alumno Uno", rol: "ALUMNO" };
-const plan = { id: "plan-1", alumno_id: "al-1", nombre: "Plan" };
 
 describe("GOZS-893: error de carga del catálogo de ejercicios", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("GIVEN error de Supabase en ejercicios WHEN carga el dataset THEN ejercicios=[], ejerciciosError poblado, warn y resto intacto", async () => {
+  it("GIVEN error de Supabase en ejercicios WHEN carga ranking/catálogo THEN ejercicios=[], ejerciciosError poblado, warn y alumnos intacto", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const ds = await fetchLiveDatasetFromSupabase(
+    const ds = await fetchAlumnosYEjerciciosParaRanking(
       crearCliente({
         perfiles: { data: [alumno], error: null },
-        planes_entrenamiento: { data: [plan], error: null },
         ejercicios: { data: null, error: { code: "42703", message: "column ejercicios.usa_barra does not exist" } },
       }),
     );
     expect(ds.ejercicios).toEqual([]);
     expect(ds.ejerciciosError).toBeTruthy();
     expect(ds.alumnos).toEqual([alumno]);
-    expect(ds.planes).toEqual([plan]);
     expect(warn).toHaveBeenCalled();
   });
 
-  it("GIVEN carga exitosa de ejercicios THEN ejerciciosError es null", async () => {
+  it("GIVEN carga exitosa de ejercicios THEN error es null", async () => {
     const ej = { id: "ej-1", nombre: "Sentadilla" };
-    const ds = await fetchLiveDatasetFromSupabase(
-      crearCliente({ perfiles: { data: [alumno], error: null }, ejercicios: { data: [ej], error: null } }),
+    const ds = await fetchCatalogoEjercicios(
+      crearCliente({ ejercicios: { data: [ej], error: null } }),
     );
     expect(ds.ejercicios).toEqual([ej]);
-    expect(ds.ejerciciosError).toBeNull();
+    expect(ds.error).toBeNull();
   });
 
-  it("GIVEN excepción de conexión THEN ejerciciosError no es nulo", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const ds = await fetchLiveDatasetFromSupabase({
+  it("GIVEN excepción de conexión THEN error no es nulo", async () => {
+    const ds = await fetchCatalogoEjercicios({
       from: () => {
         throw new Error("Failed to fetch");
       },
     } as any);
     expect(ds.ejercicios).toEqual([]);
-    expect(ds.ejerciciosError).toBeTruthy();
+    expect(ds.error).toBeTruthy();
   });
 
   it("GIVEN ejerciciosError y ejercicios=[] THEN muestra alerta (no empty state) y Reintentar invoca onRecargar", () => {

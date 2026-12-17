@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { Database } from "@/types/database.types";
 
 export interface HorarioFijo {
@@ -26,8 +26,9 @@ function lanzar(error: { code?: string; message: string }, generico: string): ne
 export async function asignarClaseFijaRpc(
   horarioId: string,
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<string> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("asignar_clase_fija", {
     p_horario_id: horarioId,
     p_alumno_id: alumnoId,
@@ -38,15 +39,17 @@ export async function asignarClaseFijaRpc(
 
 export async function quitarClaseFijaRpc(
   claseFijaId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<void> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { error } = await client.rpc("quitar_clase_fija", { p_clase_fija_id: claseFijaId });
   if (error) lanzar(error, "No pudimos quitar la clase fija. Intenta de nuevo.");
 }
 
 export async function listarHorariosActivos(
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<HorarioFijo[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client
     .from("clases_horario")
     .select("id, actividad, dia_semana, hora_inicio")
@@ -59,8 +62,9 @@ export async function listarHorariosActivos(
 
 export async function listarClasesFijasAlumno(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<ClaseFijaAlumno[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client
     .from("clases_fijas")
     .select("id, horario_id, clases_horario(actividad, dia_semana, hora_inicio)")
@@ -89,8 +93,9 @@ export interface CupoClasesAlumno {
 
 export async function obtenerCupoClasesAlumno(
   alumnoId: string,
-  client: SupabaseClient<Database> = supabase,
+  clientParam?: SupabaseClient<Database>,
 ): Promise<CupoClasesAlumno[]> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("cupo_clases_alumno", { p_alumno_id: alumnoId });
   if (error) throw new Error("No pudimos cargar las clases del ciclo.");
   return (Array.isArray(data) ? data : []) as CupoClasesAlumno[];

@@ -65,7 +65,7 @@ import { CuestionarioInicialGate } from "@/components/athlete/cuestionario-inici
 import { debeOcultarNavegacion } from "@/components/athlete/athlete-shell";
 import { StudentDetail } from "@/components/coach/student-detail";
 import { persistirDatosPostAlta, type DatosPostAlta } from "@/components/coach/invite-student-modal";
-import { fetchLiveDatasetFromSupabase } from "@/services/alumnos-service";
+import { fetchAlumnosParaAgenda } from "@/services/alumnos-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
@@ -328,9 +328,8 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     },
   );
 
-  it("QA ronda 1: el dataset de respaldo (sin RPC) proyecta cuestionario_requerido de perfiles", async () => {
+  it("QA ronda 1: fetchAlumnosParaAgenda proyecta cuestionario_requerido de perfiles", async () => {
     const selects: string[] = [];
-    // Cliente falso: la RPC no está desplegada (PGRST202) y perfiles devuelve solo las columnas pedidas.
     const builder = (tabla: string): any => {
       let columnas = "";
       const q: any = new Proxy(
@@ -360,10 +359,9 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     };
     const cliente = {
       auth: { getUser: async () => ({ data: { user: { id: "c0ac0000-0000-4000-8000-000000000001" } } }) },
-      rpc: async () => ({ data: null, error: { code: "PGRST202", message: "no existe" } }),
       from: (tabla: string) => builder(tabla),
     } as any;
-    const dataset = await fetchLiveDatasetFromSupabase(cliente, { incluirCatalogo: false, userRol: "ADMIN" });
+    const dataset = await fetchAlumnosParaAgenda(cliente, { userRol: "ADMIN" });
     expect(selects.some((c) => c.split(/,\s*/).includes("cuestionario_requerido"))).toBe(true);
     expect(dataset.alumnos.find((a) => a.id === ALUMNO)?.cuestionario_requerido).toBe(true);
   });

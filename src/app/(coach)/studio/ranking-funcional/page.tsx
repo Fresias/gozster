@@ -2,7 +2,7 @@ import { RankingFuncionalStudio } from "@/components/coach/secciones/ranking-stu
 import { createClient } from "@/lib/supabase/server";
 import { RANKING_PAGINA, rangoClasesRanking, type VistaRanking } from "@/lib/ranking-prs";
 import type { Clase } from "@/types/database.types";
-import { ConDatos } from "@/components/coach/secciones/base";
+import { ConDatosServidor } from "@/components/coach/secciones/base";
 
 type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
 
@@ -10,9 +10,9 @@ type Params = Promise<{ claseId?: string; ejercicioId?: string }> | undefined;
 // límite de carga en la primera carga (el esqueleto va en el armazón); al navegar se conserva la página.
 export default function StudioRankingFuncionalPage({ searchParams }: { searchParams?: Params }) {
   return (
-    <ConDatos>
+    <ConDatosServidor>
       <RankingConDatos searchParams={searchParams} />
-    </ConDatos>
+    </ConDatosServidor>
   );
 }
 

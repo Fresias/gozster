@@ -35,6 +35,7 @@ import { fetchSustitutosYAvisosMolestia } from "@/services/alumnos-service";
 import { supabase } from "@/lib/supabase/client";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { useVolverFoco } from "./use-volver-foco";
+import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
 
 export interface QuickSwapModalProps {
   isOpen: boolean;
@@ -225,6 +226,8 @@ export function QuickSwapModal({
   onSwapSuccess,
   onSelectEjercicio,
 }: QuickSwapModalProps) {
+  // ADR-007 T07 (GOZS-1545): el catálogo de ejercicios se pide al abrir esto, no en el arranque.
+  useCatalogoBajoDemanda();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [motivo, setMotivo] = React.useState("Molestia articular informada por atleta");
   const [zonaSeleccionada, setZonaSeleccionada] = React.useState<string>(

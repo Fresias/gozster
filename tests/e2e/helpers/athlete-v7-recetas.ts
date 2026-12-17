@@ -498,11 +498,11 @@ export const RECETAS_EJERCICIO: Record<string, RecetaRunner> = {
   },
   "ex-tec-rpe": async (page, tema) => {
     await RECETAS_EJERCICIO["ex-tec"]!(page, tema);
-    // La Vista técnica es un desplegable minimizado (#686): abrirlo para llegar a la ayuda de RPE.
-    await page.getByTestId("vista-tecnica-resumen").click();
+    // GOZS-1579: el RPE se registra en la celda "RPE reg"; la ayuda de RPE vive en su hoja.
+    await page.getByTestId(`rpe-reg-${EJ_SQ}`).click();
     await page.getByRole("button", { name: "Qué es RPE" }).click();
-    // La ayuda describe el RPE elegido («RPE 8 de 10: …», textoRpe); sin elegir muestra la definición general.
-    await page.getByRole("group", { name: "Tu RPE" }).getByRole("button", { name: "8", exact: true }).click();
+    // La ayuda describe el RPE elegido en la hoja («RPE 8 de 10: …», textoRpe).
+    await page.getByRole("group", { name: "Atajos de RPE" }).getByRole("button", { name: "8", exact: true }).click();
     await expect(page.getByText(/RPE 8 de 10:/)).toBeVisible();
   },
   "ex-tiempo": async (page, tema) => {

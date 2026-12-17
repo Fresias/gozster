@@ -96,13 +96,21 @@ function como<T>(rol: Rol, sub: string | null, sql: string, params: unknown[] = 
   });
 }
 
-describe("ADR-007 T01 (GOZS-1538) · public.bootstrap_studio en Postgres real (PGlite)", () => {
+describe("ADR-007 T05b (GOZS-1543) · Retiro de bootstrap_studio/obtener_dataset_studio y reemplazo por public.sync_studio", () => {
   beforeAll(async () => {
     db = await crearDbMigrada();
     await db.exec(SEED);
   }, 120_000);
 
-  it("es SECURITY INVOKER, STABLE, search_path vacío, defaults (50, activos) y anon no puede ejecutarla", async () => {
+  it("retira bootstrap_studio y obtener_dataset_studio de pg_proc y deja public.sync_studio SECURITY INVOKER", async () => {
+    const retiradas = await db.query<{ proname: string }>(
+      `SELECT proname
+         FROM pg_proc
+        WHERE pronamespace = 'public'::regnamespace
+          AND proname IN ('bootstrap_studio', 'obtener_dataset_studio')`,
+    );
+    expect(retiradas.rows).toEqual([]);
+
     const r = await db.query<{
       proname: string;
       prosecdef: boolean;
@@ -114,43 +122,46 @@ describe("ADR-007 T01 (GOZS-1538) · public.bootstrap_studio en Postgres real (P
               pg_get_function_arguments(oid) AS args
          FROM pg_proc
         WHERE pronamespace = 'public'::regnamespace
-          AND proname = 'bootstrap_studio'`,
+          AND proname = 'sync_studio'`,
     );
     expect(r.rows).toHaveLength(1);
     const fn = r.rows[0]!;
     expect(fn.prosecdef).toBe(false);
     expect(fn.provolatile).toBe("s");
     expect(fn.proconfig).toContain('search_path=""');
-    expect(fn.args).toContain("p_limite integer DEFAULT 50");
-    expect(fn.args).toContain('{"pestana": "activos"}');
 
-    await expect(como("anon", null, `SELECT public.bootstrap_studio()`)).rejects.toThrow(/permission denied/);
-    await expect(como("authenticated", null, `SELECT public.bootstrap_studio()`)).rejects.toThrow(/No autenticado/);
+    await expect(como("anon", null, `SELECT public.sync_studio(NULL)`)).rejects.toThrow(/permission denied/);
+    await expect(como("authenticated", null, `SELECT public.sync_studio(NULL)`)).rejects.toThrow(/No autenticado/);
   });
 
-  it("coach A recibe perfil, dataset igual a obtener_dataset_studio(), directorio filtrado por activos y 8 claves de contadores", async () => {
-    const res = await como<{ b: BootstrapPayload }>("authenticated", COACH_A, `SELECT public.bootstrap_studio() AS b`);
-    const dsDirecto = await como<{ d: BootstrapPayload["dataset"] }>(
-      "authenticated",
-      COACH_A,
-      `SELECT public.obtener_dataset_studio() AS d`,
-    );
-    const b = res.rows[0]!.b;
+  it("coach A recibe perfil, directorio filtrado por activos y 8 claves de contadores vía sync_studio", async () => {
+    const res = await como<{
+      s: {
+        sin_cambios: boolean;
+        bloques: {
+          perfil: { user_id: string; rol: string; nombre_completo: string; acceso_financiero: boolean };
+          directorio_p1: { filas: Array<{ id: string }>; siguiente: Record<string, unknown> | null };
+          contadores: Record<string, number>;
+        };
+      };
+    }>("authenticated", COACH_A, `SELECT public.sync_studio(NULL) AS s`);
+    const s = res.rows[0]!.s;
 
-    expect(b.user_id).toBe(COACH_A);
-    expect(b.rol).toBe("ENTRENADOR");
-    expect(b.nombre_completo).toBe("Coach A");
-    expect(b.acceso_financiero).toBe(true);
-    expect(b.dataset).toEqual(dsDirecto.rows[0]!.d);
+    expect(s.sin_cambios).toBe(false);
+    expect(s.bloques.perfil).toEqual({
+      user_id: COACH_A,
+      rol: "ENTRENADOR",
+      nombre_completo: "Coach A",
+      acceso_financiero: true,
+      tambien_entrena: false,
+    });
 
     // Con filtro por defecto `{"pestana":"activos"}`, excluye a Carlos Baja y a Beto Ajeno.
-    expect(b.directorio_p1).not.toBeNull();
-    expect(b.directorio_p1!.filas.map((f) => f.id)).toEqual([ALUMNO_A1, ALUMNO_A2]);
-    expect(b.directorio_p1!.siguiente).toBeNull();
+    expect(s.bloques.directorio_p1.filas.map((f) => f.id)).toEqual([ALUMNO_A1, ALUMNO_A2]);
+    expect(s.bloques.directorio_p1.siguiente).toBeNull();
 
     // Contadores con exactamente las 8 claves de ConteoDirectorio.
-    expect(b.contadores).not.toBeNull();
-    expect(Object.keys(b.contadores!).sort()).toEqual([
+    expect(Object.keys(s.bloques.contadores).sort()).toEqual([
       "activos",
       "al_dia",
       "baja",
@@ -160,54 +171,54 @@ describe("ADR-007 T01 (GOZS-1538) · public.bootstrap_studio en Postgres real (P
       "pendiente",
       "todos",
     ]);
-    expect(b.contadores!.todos).toBe(2);
-    expect(b.contadores!.activos).toBe(2);
-    expect(b.contadores!.baja).toBe(1);
+    expect(s.bloques.contadores.todos).toBe(2);
+    expect(s.bloques.contadores.activos).toBe(2);
+    expect(s.bloques.contadores.baja).toBe(1);
   });
 
-  it("respeta p_limite para paginación keyset en directorio_p1", async () => {
-    const res = await como<{ b: BootstrapPayload }>(
-      "authenticated",
-      COACH_A,
-      `SELECT public.bootstrap_studio(1, '{"pestana":"activos"}'::jsonb) AS b`,
-    );
-    const b = res.rows[0]!.b;
-    expect(b.directorio_p1!.filas.map((f) => f.id)).toEqual([ALUMNO_A1]);
-    expect(b.directorio_p1!.siguiente).toEqual({ orden: "nombre", nombre: "Ana Activa", id: ALUMNO_A1 });
-  });
+  it("coach B (aislamiento RLS): sin filas ni finanzas de A en ningún bloque de sync_studio", async () => {
+    const res = await como<{
+      s: {
+        bloques: {
+          perfil: { user_id: string; rol: string; nombre_completo: string; acceso_financiero: boolean };
+          directorio_p1: { filas: Array<{ id: string }> };
+        };
+      };
+    }>("authenticated", COACH_B, `SELECT public.sync_studio(NULL) AS s`);
+    const s = res.rows[0]!.s;
 
-  it("coach B (aislamiento RLS): sin filas ni finanzas de A en ningún bloque", async () => {
-    const res = await como<{ b: BootstrapPayload }>("authenticated", COACH_B, `SELECT public.bootstrap_studio() AS b`);
-    const b = res.rows[0]!.b;
+    expect(s.bloques.perfil).toEqual({
+      user_id: COACH_B,
+      rol: "ENTRENADOR",
+      nombre_completo: "Coach B",
+      acceso_financiero: false,
+      tambien_entrena: false,
+    });
+    expect(s.bloques.directorio_p1.filas.map((f) => f.id)).toEqual([ALUMNO_B1]);
 
-    expect(b.user_id).toBe(COACH_B);
-    expect(b.rol).toBe("ENTRENADOR");
-    expect(b.nombre_completo).toBe("Coach B");
-    expect(b.acceso_financiero).toBe(false);
-    expect(b.dataset.alumnos.map((a) => a.id)).toEqual([ALUMNO_B1]);
-    expect(b.dataset.cobros).toEqual([]);
-    expect(b.dataset.contrataciones).toEqual([]);
-    expect(b.directorio_p1!.filas.map((f) => f.id)).toEqual([ALUMNO_B1]);
-
-    const serializado = JSON.stringify(b);
+    const serializado = JSON.stringify(s);
     for (const idAjeno of IDS_DE_A) {
       expect(serializado, `fuga de ${idAjeno}`).not.toContain(idAjeno);
     }
   });
 
-  it("ALUMNO omite vista_alumnos y contar_alumnos devolviendo directorio_p1 = null y contadores = null", async () => {
-    const res = await como<{ b: BootstrapPayload }>(
-      "authenticated",
-      ALUMNO_A1,
-      `SELECT public.bootstrap_studio() AS b`,
-    );
-    const b = res.rows[0]!.b;
+  it("ALUMNO solo recibe su propio perfil en sync_studio sin filtrar datos ajenos", async () => {
+    const res = await como<{
+      s: {
+        bloques: {
+          perfil: { user_id: string; rol: string; nombre_completo: string; acceso_financiero: boolean };
+          staff?: unknown[];
+          directorio_p1: { filas: Array<{ id: string }> };
+        };
+      };
+    }>("authenticated", ALUMNO_A1, `SELECT public.sync_studio(NULL) AS s`);
+    const s = res.rows[0]!.s;
 
-    expect(b.user_id).toBe(ALUMNO_A1);
-    expect(b.rol).toBe("ALUMNO");
-    expect(b.nombre_completo).toBe("Ana Activa");
-    expect(b.directorio_p1).toBeNull();
-    expect(b.contadores).toBeNull();
-    expect(b.dataset.alumnos.map((a) => a.id)).toEqual([ALUMNO_A1]);
+    expect(s.bloques.perfil.user_id).toBe(ALUMNO_A1);
+    expect(s.bloques.perfil.rol).toBe("ALUMNO");
+    expect(s.bloques.perfil.nombre_completo).toBe("Ana Activa");
+    expect(s.bloques.staff).toBeUndefined();
+    expect(s.bloques.directorio_p1.filas.map((f) => f.id)).toEqual([ALUMNO_A1]);
+    expect(JSON.stringify(s)).not.toContain(ALUMNO_B1);
   });
 });

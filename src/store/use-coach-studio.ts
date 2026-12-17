@@ -12,7 +12,12 @@ import type {
   PlanEntrenamiento,
   SustitucionEjercicio,
 } from "@/types/database.types";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import {
+  actualizarSnapshotStudioLocal,
+  fusionarSyncEnSnapshot,
+  type SyncStudioRespuesta,
+} from "@/lib/studio-snapshot-cache";
 import {
   computeAnchoredRenewalDate,
   derivarContratacionDesdePerfil,
@@ -24,19 +29,22 @@ import {
   alumnoTieneActividad,
 } from "@/lib/alumno-actividades";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useChatStore } from "@/store/use-chat-store";
+import { elegirConversacionChat } from "@/store/chat-store-registro";
 import {
+  fetchAlumnosDirectorioLazy,
   fetchArbolRutinas,
   fetchEstadosAlumno,
+  fetchFichaAlumnoComercialLazy,
   fetchHistorialCargasAlumno,
-  fetchLiveDatasetFromSupabase,
   fetchPlanesYArbolAfectado,
+  fetchPlanesYCompartidosLazy,
+  syncStudioDesdeSupabase,
   type EstadoAlumno,
+  type SyncStudioVersiones,
 } from "@/services/alumnos-service";
+import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { fusionarRutinaGuardada } from "@/lib/rutinas-biblioteca";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
-import { asignarRutinaAAlumno } from "@/services/rutinas-service";
 import {
   extenderContratacionExcepcionalRpc,
   renovarContratacionRpc,
@@ -49,9 +57,6 @@ import {
   calculateBrzycki1RM,
   calculateEpley1RM,
 } from "@/lib/strength-metrics";
-import {
-  PLANTILLA_ADAPTACION_ID,
-} from "@/services/plantillas-genericas";
 import { esAlumno } from "@/lib/es-alumno";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
@@ -85,18 +90,6 @@ export type ResultadoMutacionAlumno =
   | { ok: true }
   | { ok: false; error: "offline" | "permiso" | "red"; detalle?: string };
 
-/**
- * GOZS-1438: opciones de las recargas después de escribir. Sin árbol de rutinas, el dataset sale en
- * 1 viaje (`obtener_dataset_studio`); con el usuario del store no hace falta preguntarle a Auth.
- */
-function opcionesRecarga(currentUserId: string | null) {
-  return {
-    incluirCatalogo: false,
-    incluirArbolRutinas: false,
-    ...(currentUserId ? { userId: currentUserId } : {}),
-  } as const;
-}
-
 /** Árbol ya cargado de los planes que siguen vigentes, mientras se pide el nuevo aparte. */
 function arbolDePlanesVigentes(
   prev: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] },
@@ -106,6 +99,15 @@ function arbolDePlanesVigentes(
   const dias = prev.dias.filter((d) => planIds.has(d.plan_id));
   const diaIds = new Set(dias.map((d) => d.id));
   return { dias, ejerciciosEnRutina: prev.ejerciciosEnRutina.filter((e) => diaIds.has(e.dia_id)) };
+}
+
+/**
+ * Rollback acotado de una mutación optimista: restaura solo el ítem `id` con su versión previa
+ * sobre la lista vigente, sin pisar cambios concurrentes (Realtime u otra mutación) en otros ítems.
+ */
+function restaurarItem<T extends { id: string }>(vigente: T[], previo: T | undefined, id: string): T[] {
+  if (!previo) return vigente;
+  return vigente.map((x) => (x.id === id ? previo : x));
 }
 
 function sinConexion(): boolean {
@@ -188,13 +190,33 @@ interface CoachStudioState {
   currentUserRol: string | null;
   /** true cuando el dataset SSR llegó sin días/ejercicios y todavía no se pidieron bajo demanda. */
   arbolRutinasPendiente: boolean;
+  /** ADR-007 T05b: true cuando `sync_studio` omitió `planes_entrenamiento` hasta entrar a Rutinas o ficha. */
+  planesPendientes: boolean;
+  /** true si `directorio_p1` quedó paginado (`siguiente !== null`) y faltan páginas para selectores. */
+  hayMasAlumnosDirectorio: boolean;
+  cursorDirectorioSiguiente: CursorVistaAlumnos | null;
+  /** true si el último intento lazy de directorio se cortó o falló; corta bucles automáticos hasta reintento explícito o nuevo sync. */
+  directorioCargaFallida: boolean;
+  /** true cuando ya se consultó el directorio al menos una vez desde la última hidratación. */
+  directorioConsultado: boolean;
+  /** Últimas versiones del protocolo delta `sync_studio`. */
+  syncVersiones: SyncStudioVersiones | null;
+  /** Contadores de directorio devueltos por `sync_studio`. */
+  contadoresDirectorio: ConteoDirectorio | null;
   /** Fallo al cargar alumnos (perfiles) o de conexión en la última carga en vivo; null si cargó bien. */
   datasetError: string | null;
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
   planesError: string | null;
-  loadLiveSupabaseData: () => Promise<void>;
+  /** ADR-007 T05b: sincroniza el núcleo chico de Studio vía `public.sync_studio(p_versiones)`. */
+  sincronizarStudio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
+  asegurarPlanesRutinas: () => Promise<void>;
+  /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
+  asegurarAlumnosDirectorio: (opciones?: { forzar?: boolean }) => Promise<void>;
+  /** ADR-007 T05b: carga comercial y de actividades acotada a 1 alumno al abrir su ficha. */
+  cargarFichaAlumnoLazy: (alumnoId: string) => Promise<void>;
   /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
   cargarArbolRutinas: () => Promise<void>;
   /** GOZS-1403: pide el árbol días/ejercicios solo si sigue pendiente (lazy al entrar/señalar Rutinas o abrir ficha). */
@@ -281,6 +303,20 @@ interface CoachStudioState {
   cambiarEstadoCuentaAlumno: (
     alumnoId: string,
     estado: "ACTIVO" | "BAJA_ADMINISTRATIVA",
+  ) => Promise<ResultadoMutacionAlumno>;
+  // ADR-007 T06: editar serie/plan optimista con rollback determinista
+  editarSerieEnRutina: (
+    ejercicioEnRutinaId: string,
+    cambios: Partial<
+      Pick<
+        EjercicioEnRutina,
+        "series" | "repeticiones" | "rpe_objetivo" | "descanso_segundos" | "tempo" | "notas"
+      >
+    >,
+  ) => Promise<ResultadoMutacionAlumno>;
+  editarPlanOptimista: (
+    planId: string,
+    cambios: Partial<Pick<PlanEntrenamiento, "nombre" | "comentarios" | "estado">>,
   ) => Promise<ResultadoMutacionAlumno>;
 
   // Sustituciones Trazables de Ejercicios (ADR-002)
@@ -393,6 +429,9 @@ export function calcularMetricasRetencion({
 }
 
 let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
+let planesRutinasEnCurso: Promise<void> | null = null;
+let alumnosDirectorioEnCurso: Promise<void> | null = null;
+const fichasLazyEnCurso = new Map<string, Promise<void>>();
 
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
@@ -424,47 +463,227 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     currentUserId: null,
     currentUserRol: null,
     arbolRutinasPendiente: false,
+    planesPendientes: false,
+    hayMasAlumnosDirectorio: false,
+    cursorDirectorioSiguiente: null,
+    directorioCargaFallida: false,
+    directorioConsultado: false,
+    syncVersiones: null,
+    contadoresDirectorio: null,
     datasetError: null,
     planesError: null,
 
-    loadLiveSupabaseData: async () => {
+    sincronizarStudio: async (opciones) => {
       set({ isLoading: true });
-      // GOZS-1438: 1 viaje (`obtener_dataset_studio`); el árbol de rutinas se pide aparte.
-      const teniaArbol = !get().arbolRutinasPendiente;
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
-      if (dataset) {
-        const ejerciciosPrevios = get().ejercicios;
-        const arbol = dataset.arbolRutinasPendiente
-          ? arbolDePlanesVigentes(get(), dataset.planes)
-          : { dias: dataset.dias, ejerciciosEnRutina: dataset.ejerciciosEnRutina };
+      const prev = get();
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+      const res = await syncStudioDesdeSupabase(supabase, {
+        versiones: opciones?.forzar ? null : prev.syncVersiones,
+        currentUserId: prev.currentUserId,
+        currentUserRol: prev.currentUserRol,
+      });
+
+      if (!res.ok) {
         set({
-          alumnos: dataset.alumnos,
-          planes: dataset.planes,
-          dias: arbol.dias,
-          ejerciciosEnRutina: arbol.ejerciciosEnRutina,
-          ejercicios:
-            dataset.catalogoPendiente || (dataset.ejercicios.length === 0 && ejerciciosPrevios.length > 0)
-              ? ejerciciosPrevios
-              : dataset.ejercicios,
-          contrataciones: dataset.contrataciones ?? [],
-          estadosAlumno: dataset.estadosAlumno,
-          alumnoActividades: dataset.alumnoActividades ?? [],
-          historialCargas: {},
-          sustituciones: [],
-          isLiveDatabase: true,
-          currentUserId: dataset.currentUserId ?? get().currentUserId,
-          currentUserRol: dataset.currentUserRol ?? get().currentUserRol,
-          arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
           isLoading: false,
-          datasetError: dataset.datasetError ?? null,
-          planesError: dataset.planesError ?? null,
+          isLiveDatabase: true,
+          datasetError: res.dataset.datasetError ?? "No se pudieron cargar los alumnos.",
         });
-        useCobrosStore.getState().hydrateFromLiveDataset(dataset);
-        // Si el árbol estaba a la vista, se vuelve a pedir (mientras tanto queda el de los planes vigentes).
-        if (teniaArbol) void get().asegurarArbolRutinas().catch(() => {});
-      } else {
-        set({ isLoading: false });
+        return;
       }
+
+      if (res.sinCambios) {
+        set({
+          isLoading: false,
+          isLiveDatabase: true,
+          datasetError: null,
+          syncVersiones: res.versiones ?? prev.syncVersiones,
+        });
+        return;
+      }
+
+      const bloques = res.bloques;
+      const nuevosAlumnos = bloques.directorio_p1 ? (bloques.directorio_p1.filas as Perfil[]) : prev.alumnos;
+      set({
+        alumnos: nuevosAlumnos,
+        isLiveDatabase: true,
+        currentUserId: res.userId ?? prev.currentUserId,
+        currentUserRol: res.userRole ?? prev.currentUserRol,
+        hayMasAlumnosDirectorio: bloques.directorio_p1
+          ? Boolean(bloques.directorio_p1.siguiente)
+          : prev.hayMasAlumnosDirectorio,
+        cursorDirectorioSiguiente: bloques.directorio_p1
+          ? (bloques.directorio_p1.siguiente ?? null)
+          : prev.cursorDirectorioSiguiente,
+        directorioCargaFallida: bloques.directorio_p1 ? false : prev.directorioCargaFallida,
+        directorioConsultado: bloques.directorio_p1 ? false : prev.directorioConsultado,
+        syncVersiones: res.versiones ?? prev.syncVersiones,
+        contadoresDirectorio: res.contadores ?? prev.contadoresDirectorio,
+        isLoading: false,
+        datasetError: null,
+      });
+
+      if (bloques.planes_membresia) {
+        useCobrosStore.getState().hidratarDesdeSyncStudio({
+          alumnos: nuevosAlumnos,
+          planesMembresia: bloques.planes_membresia,
+        });
+      }
+
+      // GOZS-1568: lo que trajo este `sync_studio` (por ejemplo, tras un alta) también va al snapshot
+      // local, con sus versiones. Si no, una recarga pinta la lista anterior. Se espera la escritura:
+      // quien llama (el alta) recién cierra cuando el snapshot ya tiene al alumno nuevo.
+      // Solo entran las versiones de los bloques que llegaron: este pedido usó las versiones del store,
+      // no las del snapshot, y una versión sin su bloque dejaría filas de otra versión guardadas.
+      const userId = res.userId ?? prev.currentUserId;
+      if (userId) {
+        const versionesLlegadas: SyncStudioRespuesta["versiones"] = {};
+        const bloqueDeVersion = {
+          perfil: "perfil",
+          staff: "staff",
+          planes_membresia: "planes_membresia",
+          directorio: "directorio_p1",
+        } as const;
+        for (const [claveVersion, claveBloque] of Object.entries(bloqueDeVersion)) {
+          const version = res.versiones?.[claveVersion as keyof typeof bloqueDeVersion];
+          if (bloques[claveBloque] !== undefined && typeof version === "string") {
+            versionesLlegadas[claveVersion as keyof typeof bloqueDeVersion] = version;
+          }
+        }
+        await actualizarSnapshotStudioLocal(userId, (actual) =>
+          fusionarSyncEnSnapshot(actual, userId, {
+            sin_cambios: false,
+            versiones: versionesLlegadas,
+            bloques: bloques as SyncStudioRespuesta["bloques"],
+          }),
+        );
+      }
+    },
+
+    asegurarPlanesRutinas: async () => {
+      const state = get();
+      if (!state.planesPendientes && state.planes.length > 0) return;
+      if (!state.isLiveDatabase && !state.planesPendientes) return;
+      if (planesRutinasEnCurso) return planesRutinasEnCurso;
+
+      const promesa = (async () => {
+        const actual = get();
+        const res = await fetchPlanesYCompartidosLazy({
+          userId: actual.currentUserId,
+          userRol: actual.currentUserRol,
+          alumnoIds: actual.alumnos.map((a) => a.id),
+        });
+        if (res.planesError) {
+          set({ planesError: res.planesError, planesPendientes: false, arbolRutinasPendiente: false });
+          return;
+        }
+        set({
+          planes: res.planes,
+          planesPendientes: false,
+          planesError: null,
+        });
+        const restoStore = (globalThis as {
+          __restoDatasetStudioStore?: {
+            setState: (fn: (s: { resto: Record<string, unknown> | null }) => { resto: Record<string, unknown> | null }) => void;
+          };
+        }).__restoDatasetStudioStore;
+        if (restoStore) {
+          restoStore.setState((s) =>
+            s.resto ? { resto: { ...s.resto, planesCompartidos: res.planesCompartidos } } : s,
+          );
+        }
+      })().finally(() => {
+        planesRutinasEnCurso = null;
+      });
+      planesRutinasEnCurso = promesa;
+      return promesa;
+    },
+
+    asegurarAlumnosDirectorio: async (opciones) => {
+      const state = get();
+      if (!state.isLiveDatabase) return;
+      if (!opciones?.forzar && state.directorioCargaFallida) return;
+      if (state.alumnos.length > 0 && !state.hayMasAlumnosDirectorio) return;
+      if (!opciones?.forzar && state.alumnos.length === 0 && !state.hayMasAlumnosDirectorio && state.directorioConsultado) {
+        return;
+      }
+      if (alumnosDirectorioEnCurso) return alumnosDirectorioEnCurso;
+
+      const promesa = (async () => {
+        const actual = get();
+        const cursorInicial = actual.alumnos.length > 0 ? actual.cursorDirectorioSiguiente : null;
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+        const res = await fetchAlumnosDirectorioLazy(supabase, { cursorInicial });
+        if (res.alumnos.length === 0) {
+          set({
+            hayMasAlumnosDirectorio: res.completo ? false : actual.hayMasAlumnosDirectorio,
+            cursorDirectorioSiguiente: res.completo ? null : (res.siguienteCursor ?? actual.cursorDirectorioSiguiente),
+            directorioCargaFallida: !res.completo,
+            directorioConsultado: true,
+          });
+          return;
+        }
+        set((prev) => {
+          const porId = new Map<string, Perfil>();
+          for (const a of prev.alumnos) porId.set(a.id, a);
+          for (const a of res.alumnos) porId.set(a.id, a);
+          const combinados = [...porId.values()].sort((a, b) =>
+            (a.nombre_completo ?? "").localeCompare(b.nombre_completo ?? ""),
+          );
+          return {
+            alumnos: combinados,
+            hayMasAlumnosDirectorio: !res.completo,
+            cursorDirectorioSiguiente: res.completo ? null : res.siguienteCursor,
+            directorioCargaFallida: !res.completo,
+            directorioConsultado: true,
+          };
+        });
+      })().finally(() => {
+        alumnosDirectorioEnCurso = null;
+      });
+      alumnosDirectorioEnCurso = promesa;
+      return promesa;
+    },
+
+    cargarFichaAlumnoLazy: async (alumnoId) => {
+      if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
+      const existente = fichasLazyEnCurso.get(alumnoId);
+      if (existente) return existente;
+
+      const promesa = (async () => {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+        const res = await fetchFichaAlumnoComercialLazy(alumnoId, supabase);
+        if (!res) return;
+
+        set((prev) => {
+          const otrasContrataciones = prev.contrataciones.filter((c) => c.alumno_id !== alumnoId);
+          const otrasActividades = prev.alumnoActividades.filter((a) => a.alumno_id !== alumnoId);
+          const estadosActualizados =
+            res.estadosAlumno !== undefined
+              ? [
+                  ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== alumnoId),
+                  ...res.estadosAlumno,
+                ]
+              : prev.estadosAlumno;
+          return {
+            contrataciones: [...otrasContrataciones, ...res.contrataciones],
+            alumnoActividades: [...otrasActividades, ...res.alumnoActividades],
+            estadosAlumno: estadosActualizados,
+          };
+        });
+
+        const alumno = get().alumnos.find((a) => a.id === alumnoId);
+        useCobrosStore.getState().fusionarCobrosAlumno({
+          alumnoId,
+          cobros: res.cobros,
+          contrataciones: res.contrataciones,
+          perfiles: alumno ? [alumno] : [],
+        });
+      })().finally(() => {
+        fichasLazyEnCurso.delete(alumnoId);
+      });
+      fichasLazyEnCurso.set(alumnoId, promesa);
+      return promesa;
     },
 
     loadHistorialCargasAlumno: async (alumnoId) => {
@@ -498,7 +717,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     },
 
     asegurarArbolRutinas: async () => {
-      if (!get().arbolRutinasPendiente) return;
+      const state = get();
+      if (
+        state.planesPendientes ||
+        (state.isLiveDatabase && state.planes.length === 0 && state.arbolRutinasPendiente && !state.planesError)
+      ) {
+        await get().asegurarPlanesRutinas();
+      }
+      if (!get().arbolRutinasPendiente || get().planesError) return;
       await get().cargarArbolRutinas();
     },
 
@@ -553,9 +779,27 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       // Sin el árbol nuevo no se puede aplicar la fila sola: recarga liviana de siempre.
       if (!arbol) {
         await get().recargarRutinasAfectadas([plan.id]);
-        return;
+      } else {
+        // ADR-007 T07: la fusión de la Biblioteca baja al guardar una rutina, no en el primer paint.
+        const { fusionarRutinaGuardada } = await import("@/lib/rutinas-biblioteca");
+        set((prev) => fusionarRutinaGuardada(prev, plan, arbol));
       }
-      set((prev) => fusionarRutinaGuardada(prev, plan, arbol));
+      // ADR-007 T06: sincroniza plan activo en snapshot local tras guardar la rutina.
+      const userId = get().currentUserId;
+      if (userId && plan.alumno_id && plan.estado === "ACTIVO") {
+        void actualizarSnapshotStudioLocal(userId, (actual) => ({
+          ...actual,
+          directorio_p1: {
+            ...actual.directorio_p1,
+            filas: actual.directorio_p1.filas.map((f) => {
+              const fila = f as Record<string, unknown>;
+              return fila.id === plan.alumno_id
+                ? { ...fila, plan_activo: { id: plan.id, nombre: plan.nombre } }
+                : f;
+            }),
+          },
+        }));
+      }
     },
 
     setChatAlumnoId: (chatAlumnoId) => set({ chatAlumnoId }),
@@ -571,7 +815,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       set((state) => ({ isWhatsAppEnabled: !state.isWhatsAppEnabled })),
 
     openChatForAlumno: (alumnoId) => {
-      useChatStore.getState().setAlumnoConversacionId(alumnoId);
+      // ADR-007 T07: el store de chat no viaja en el JS inicial de Studio (registro liviano).
+      elegirConversacionChat(alumnoId);
       set({ chatAlumnoId: alumnoId, isChatOpen: true });
     },
 
@@ -704,6 +949,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       // Intentar persistir en Supabase RPC
       try {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (input.ejercicioEnRutinaId) {
           await supabase.rpc("quick_swap_ejercicio", {
             p_ejercicio_en_rutina_id: input.ejercicioEnRutinaId,
@@ -808,6 +1054,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           : "Plan Membresía");
 
       let userAuth: { id: string } | null = null;
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       try {
         const authRes = await supabase.auth.getUser();
         userAuth = authRes.data?.user ?? null;
@@ -987,11 +1234,26 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         },
       }));
 
-      // La cuota pagada del período vive en Cobros: se vuelve a leer de Supabase (sin el catálogo, que no se usa).
-      const dataset = await fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId));
-      if (dataset) useCobrosStore.getState().hydrateFromLiveDataset(dataset);
-      // Si la vista no se pudo leer se conserva el estado previo (GOZS-694).
-      if (dataset?.estadosAlumno) set({ estadosAlumno: dataset.estadosAlumno });
+      // La cuota pagada del período vive en Cobros: se relee solo el alumno afectado (sin volcado masivo).
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+      const ficha = await fetchFichaAlumnoComercialLazy(contratacion.alumno_id, supabase);
+      if (ficha) {
+        const alumno = get().alumnos.find((a) => a.id === contratacion.alumno_id);
+        useCobrosStore.getState().fusionarCobrosAlumno({
+          alumnoId: contratacion.alumno_id,
+          cobros: ficha.cobros,
+          contrataciones: ficha.contrataciones,
+          perfiles: alumno ? [alumno] : [],
+        });
+        if (ficha.estadosAlumno) {
+          set((prev) => ({
+            estadosAlumno: [
+              ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== contratacion.alumno_id),
+              ...ficha.estadosAlumno!,
+            ],
+          }));
+        }
+      }
 
       return actualizada;
     },
@@ -1061,6 +1323,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       });
 
       try {
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         if (supabase) {
           const { error } = await supabase
             .from("perfiles")
@@ -1072,7 +1335,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             console.warn("Aviso actualizando nivel_vista_alumno en Supabase:", error.message);
             if (!error.message?.includes("schema cache")) {
             set({
-              alumnos: prevAlumnos,
+              alumnos: restaurarItem(get().alumnos, target, alumnoId),
               toast: {
                 id: `toast-${Date.now()}`,
                 type: "warning",
@@ -1087,7 +1350,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       } catch (err: any) {
         console.warn("Excepción actualizando nivel_vista_alumno en Supabase:", err?.message || err);
         set({
-          alumnos: prevAlumnos,
+          alumnos: restaurarItem(get().alumnos, target, alumnoId),
           toast: {
             id: `toast-${Date.now()}`,
             type: "warning",
@@ -1119,6 +1382,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       }
 
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(alumnoId) && typeof supabase?.from === "function") {
         try {
           const { error } = await supabase
@@ -1127,7 +1391,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             .eq("id", alumnoId);
 
           if (error) {
-            if (target) set({ alumnos: prevAlumnos });
+            if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
             const msg = error.message || "No se pudo actualizar el entrenador de apoyo.";
             set({
               toast: {
@@ -1140,7 +1404,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             return { ok: false, error: msg };
           }
         } catch (err: unknown) {
-          if (target) set({ alumnos: prevAlumnos });
+          if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
             err instanceof Error ? err.message : "No se pudo actualizar el entrenador de apoyo.";
           set({
@@ -1182,6 +1446,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       }
 
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(alumnoId) && typeof supabase?.from === "function") {
         try {
           const { error } = await supabase
@@ -1190,7 +1455,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             .eq("id", alumnoId);
 
           if (error) {
-            if (target) set({ alumnos: prevAlumnos });
+            if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
             const msg = error.message || "No se pudo actualizar el permiso para ver montos ($).";
             set({
               toast: {
@@ -1203,7 +1468,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             return { ok: false, error: msg };
           }
         } catch (err: unknown) {
-          if (target) set({ alumnos: prevAlumnos });
+          if (target) set({ alumnos: restaurarItem(get().alumnos, target, alumnoId) });
           const msg =
             err instanceof Error ? err.message : "No se pudo actualizar el permiso para ver montos ($).";
           set({
@@ -1235,8 +1500,83 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     actualizarPerfilAlumno: async (alumnoId, cambios) => {
       if (sinConexion()) return { ok: false, error: "offline" };
-      const estado = get();
+      // El cliente se resuelve antes de fotografiar el estado: entre la foto y el cambio optimista no
+      // puede haber un tick (otra edición concurrente quedaría pisada al revertir).
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+      const prevAlumnos = get().alumnos;
+      const prevActividades = get().alumnoActividades;
+      const prevContrataciones = get().contrataciones;
       const remoto = esUuid(alumnoId) && typeof supabase?.from === "function";
+      const ahora = new Date().toISOString();
+
+      // ADR-007 T06: actualización optimista inmediata; ante error revierte exactamente al estado previo.
+      const alumnosOptimistas = cambios.perfil
+        ? prevAlumnos.map((a) => (a.id === alumnoId ? { ...a, ...cambios.perfil } : a))
+        : prevAlumnos;
+      const actividadesOptimistas = cambios.actividades
+        ? [
+            ...prevActividades.filter((a) => a.alumno_id !== alumnoId),
+            ...cambios.actividades.map((a) => {
+              const previa = prevActividades.find(
+                (x) => x.alumno_id === alumnoId && x.actividad === a.actividad,
+              );
+              return {
+                id: previa?.id ?? `act-${alumnoId}-${a.actividad}`,
+                created_at: previa?.created_at ?? ahora,
+                updated_at: ahora,
+                alumno_id: alumnoId,
+                ...a,
+              };
+            }),
+          ]
+        : prevActividades;
+      const contratacionesOptimistas = cambios.arancel
+        ? prevContrataciones.map((c) =>
+            c.id === cambios.arancel!.contratacionId
+              ? { ...c, precio_pactado: cambios.arancel!.precio }
+              : c,
+          )
+        : prevContrataciones;
+
+      set({
+        alumnos: alumnosOptimistas,
+        alumnoActividades: actividadesOptimistas,
+        contrataciones: contratacionesOptimistas,
+      });
+
+      const revertirConAviso = (res: ResultadoMutacionAlumno) => {
+        const vigente = get();
+        set({
+          alumnos: restaurarItem(
+            vigente.alumnos,
+            prevAlumnos.find((a) => a.id === alumnoId),
+            alumnoId,
+          ),
+          alumnoActividades: cambios.actividades
+            ? [
+                ...vigente.alumnoActividades.filter((a) => a.alumno_id !== alumnoId),
+                ...prevActividades.filter((a) => a.alumno_id === alumnoId),
+              ]
+            : vigente.alumnoActividades,
+          contrataciones: cambios.arancel
+            ? restaurarItem(
+                vigente.contrataciones,
+                prevContrataciones.find((c) => c.id === cambios.arancel!.contratacionId),
+                cambios.arancel.contratacionId,
+              )
+            : vigente.contrataciones,
+          toast: {
+            id: `toast-${Date.now()}`,
+            type: "warning",
+            title: "No se pudieron guardar los cambios",
+            message:
+              !res.ok && res.error === "permiso"
+                ? "No tenés permiso para editar a este alumno. Se revirtieron los cambios."
+                : "Error de red al actualizar el alumno. Se revirtieron los cambios.",
+          },
+        });
+        return res;
+      };
 
       if (remoto) {
         try {
@@ -1247,8 +1587,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               .update(cambios.perfil)
               .eq("id", alumnoId)
               .select("id");
-            if (error) return errorDeMutacion(error);
-            if (!data || data.length === 0) return { ok: false, error: "permiso" };
+            if (error) return revertirConAviso(errorDeMutacion(error));
+            if (!data || data.length === 0) return revertirConAviso({ ok: false, error: "permiso" });
           }
           if (cambios.actividades) {
             const elegidas = cambios.actividades.map((a) => a.actividad);
@@ -1257,12 +1597,12 @@ export const useCoachStudioStore = create<CoachStudioState>()(
                 cambios.actividades.map((a) => ({ alumno_id: alumnoId, ...a })),
                 { onConflict: "alumno_id,actividad" },
               );
-              if (error) return errorDeMutacion(error);
+              if (error) return revertirConAviso(errorDeMutacion(error));
             }
             let borrar = supabase.from("alumno_actividades").delete().eq("alumno_id", alumnoId);
             if (elegidas.length > 0) borrar = borrar.not("actividad", "in", `(${elegidas.join(",")})`);
             const { error } = await borrar;
-            if (error) return errorDeMutacion(error);
+            if (error) return revertirConAviso(errorDeMutacion(error));
           }
           if (cambios.arancel) {
             const { data, error } = await supabase
@@ -1270,43 +1610,15 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               .update({ precio_pactado: cambios.arancel.precio })
               .eq("id", cambios.arancel.contratacionId)
               .select("id");
-            if (error) return errorDeMutacion(error);
-            if (!data || data.length === 0) return { ok: false, error: "permiso" };
+            if (error) return revertirConAviso(errorDeMutacion(error));
+            if (!data || data.length === 0) return revertirConAviso({ ok: false, error: "permiso" });
           }
         } catch (err: unknown) {
-          return errorDeMutacion(err);
+          return revertirConAviso(errorDeMutacion(err));
         }
       }
 
-      const ahora = new Date().toISOString();
       set({
-        alumnos: estado.alumnos.map((a) =>
-          a.id === alumnoId ? { ...a, ...cambios.perfil } : a,
-        ),
-        alumnoActividades: cambios.actividades
-          ? [
-              ...get().alumnoActividades.filter((a) => a.alumno_id !== alumnoId),
-              ...cambios.actividades.map((a) => {
-                const previa = get().alumnoActividades.find(
-                  (x) => x.alumno_id === alumnoId && x.actividad === a.actividad,
-                );
-                return {
-                  id: previa?.id ?? `act-${alumnoId}-${a.actividad}`,
-                  created_at: previa?.created_at ?? ahora,
-                  updated_at: ahora,
-                  alumno_id: alumnoId,
-                  ...a,
-                };
-              }),
-            ]
-          : get().alumnoActividades,
-        contrataciones: cambios.arancel
-          ? get().contrataciones.map((c) =>
-              c.id === cambios.arancel!.contratacionId
-                ? { ...c, precio_pactado: cambios.arancel!.precio }
-                : c,
-            )
-          : get().contrataciones,
         toast: {
           id: `toast-${Date.now()}`,
           type: "success",
@@ -1314,6 +1626,26 @@ export const useCoachStudioStore = create<CoachStudioState>()(
           message: "Los cambios ya se ven en la ficha.",
         },
       });
+
+      const userId = get().currentUserId;
+      if (userId) {
+        const actividadesLista = cambios.actividades?.map((a) => a.actividad);
+        void actualizarSnapshotStudioLocal(userId, (actual) => ({
+          ...actual,
+          directorio_p1: {
+            ...actual.directorio_p1,
+            filas: actual.directorio_p1.filas.map((f) => {
+              const fila = f as Record<string, unknown>;
+              if (fila.id !== alumnoId) return f;
+              return {
+                ...fila,
+                ...(cambios.perfil ?? {}),
+                ...(actividadesLista ? { actividades: actividadesLista } : {}),
+              };
+            }),
+          },
+        }));
+      }
       return { ok: true };
     },
 
@@ -1342,6 +1674,24 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       }
 
+      const revertirEstado = (res: ResultadoMutacionAlumno) => {
+        set({
+          ...(target ? { alumnos: restaurarItem(get().alumnos, target, alumnoId) } : {}),
+          toast: {
+            id: `toast-${Date.now()}`,
+            type: "warning",
+            title: "No se pudo actualizar el estado",
+            message:
+              !res.ok && res.error === "permiso"
+                ? "No tenés permiso para cambiar el estado de este alumno."
+                : "Error de red al cambiar el estado del alumno. Se revirtió el cambio.",
+          },
+        });
+        return res;
+      };
+
+      let filaFinal: Partial<Pick<Perfil, "estado_cuenta" | "estado_membresia" | "fecha_baja">> | null = null;
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
       if (esUuid(alumnoId) && typeof supabase?.from === "function") {
         try {
           const { data, error } = await supabase
@@ -1351,15 +1701,14 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             .select("estado_cuenta, estado_membresia, fecha_baja");
           const fila = data?.[0];
           if (error || !fila) {
-            if (target) set({ alumnos: prevAlumnos });
-            return error ? errorDeMutacion(error) : { ok: false, error: "permiso" };
+            return revertirEstado(error ? errorDeMutacion(error) : { ok: false, error: "permiso" });
           }
+          filaFinal = fila;
           set({
             alumnos: get().alumnos.map((a) => (a.id === alumnoId ? { ...a, ...fila } : a)),
           });
         } catch (err: unknown) {
-          if (target) set({ alumnos: prevAlumnos });
-          return errorDeMutacion(err);
+          return revertirEstado(errorDeMutacion(err));
         }
       }
 
@@ -1374,6 +1723,179 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             : `${nombre} volvió a tu lista de alumnos activos.`,
         },
       });
+
+      const userId = get().currentUserId;
+      if (userId) {
+        void actualizarSnapshotStudioLocal(userId, (actual) => {
+          const contadores = { ...actual.contadores };
+          const estabaEnActivos = actual.directorio_p1.filas.some(
+            (f) => (f as Record<string, unknown>).id === alumnoId,
+          );
+          const filas = darDeBaja
+            ? actual.directorio_p1.filas.filter((f) => (f as Record<string, unknown>).id !== alumnoId)
+            : actual.directorio_p1.filas.map((f) =>
+                (f as Record<string, unknown>).id === alumnoId
+                  ? { ...(f as Record<string, unknown>), ...(filaFinal ?? patch) }
+                  : f,
+              );
+          if (darDeBaja && estabaEnActivos) {
+            if (typeof contadores.activos === "number") contadores.activos = Math.max(0, contadores.activos - 1);
+            if (typeof contadores.baja === "number") contadores.baja += 1;
+          } else if (!darDeBaja && !estabaEnActivos) {
+            if (typeof contadores.activos === "number") contadores.activos += 1;
+            if (typeof contadores.baja === "number") contadores.baja = Math.max(0, contadores.baja - 1);
+          }
+          return {
+            ...actual,
+            contadores,
+            directorio_p1: { ...actual.directorio_p1, filas },
+          };
+        });
+      }
+      return { ok: true };
+    },
+
+    editarSerieEnRutina: async (ejercicioEnRutinaId, cambios) => {
+      if (sinConexion()) return { ok: false, error: "offline" };
+      const prevEjercicios = get().ejerciciosEnRutina;
+      const existe = prevEjercicios.some((e) => e.id === ejercicioEnRutinaId);
+      if (existe) {
+        set({
+          ejerciciosEnRutina: prevEjercicios.map((e) =>
+            e.id === ejercicioEnRutinaId ? { ...e, ...cambios } : e,
+          ),
+        });
+      }
+
+      const revertir = (res: ResultadoMutacionAlumno) => {
+        set({
+          ejerciciosEnRutina: restaurarItem(
+            get().ejerciciosEnRutina,
+            prevEjercicios.find((e) => e.id === ejercicioEnRutinaId),
+            ejercicioEnRutinaId,
+          ),
+          toast: {
+            id: `toast-${Date.now()}`,
+            type: "warning",
+            title: "No se pudo actualizar la serie",
+            message:
+              !res.ok && res.error === "permiso"
+                ? "No tenés permiso para editar esta serie. Se revirtió el cambio."
+                : "Error de red al guardar la serie. Se revirtió el cambio.",
+          },
+        });
+        return res;
+      };
+
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+      if (esUuid(ejercicioEnRutinaId) && typeof supabase?.from === "function") {
+        try {
+          const { data, error } = await supabase
+            .from("ejercicios_en_rutina")
+            .update(cambios)
+            .eq("id", ejercicioEnRutinaId)
+            .select("*");
+          const fila = Array.isArray(data) ? data[0] : null;
+          if (error || !fila) {
+            return revertir(error ? errorDeMutacion(error) : { ok: false, error: "permiso" });
+          }
+          set({
+            ejerciciosEnRutina: get().ejerciciosEnRutina.map((e) =>
+              e.id === ejercicioEnRutinaId ? { ...e, ...(fila as EjercicioEnRutina) } : e,
+            ),
+          });
+        } catch (err: unknown) {
+          return revertir(errorDeMutacion(err));
+        }
+      }
+
+      set({
+        toast: {
+          id: `toast-${Date.now()}`,
+          type: "success",
+          title: "Serie actualizada",
+          message: "Los cambios quedaron guardados en la rutina.",
+        },
+      });
+      const userId = get().currentUserId;
+      if (userId) {
+        void actualizarSnapshotStudioLocal(userId, (actual) => actual);
+      }
+      return { ok: true };
+    },
+
+    editarPlanOptimista: async (planId, cambios) => {
+      if (sinConexion()) return { ok: false, error: "offline" };
+      const prevPlanes = get().planes;
+      const target = prevPlanes.find((p) => p.id === planId);
+      if (target) {
+        set({
+          planes: prevPlanes.map((p) => (p.id === planId ? { ...p, ...cambios } : p)),
+        });
+      }
+
+      const revertir = (res: ResultadoMutacionAlumno) => {
+        set({
+          planes: restaurarItem(get().planes, target, planId),
+          toast: {
+            id: `toast-${Date.now()}`,
+            type: "warning",
+            title: "No se pudo actualizar el plan",
+            message:
+              !res.ok && res.error === "permiso"
+                ? "No tenés permiso para editar este plan. Se revirtió el cambio."
+                : "Error de red al guardar el plan. Se revirtió el cambio.",
+          },
+        });
+        return res;
+      };
+
+      let filaFinal: PlanEntrenamiento | null = null;
+      const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+      if (esUuid(planId) && typeof supabase?.from === "function") {
+        try {
+          const { data, error } = await supabase
+            .from("planes_entrenamiento")
+            .update(cambios)
+            .eq("id", planId)
+            .select("*");
+          const fila = Array.isArray(data) ? (data[0] as PlanEntrenamiento | undefined) : undefined;
+          if (error || !fila) {
+            return revertir(error ? errorDeMutacion(error) : { ok: false, error: "permiso" });
+          }
+          filaFinal = fila;
+          set({
+            planes: get().planes.map((p) => (p.id === planId ? { ...p, ...fila } : p)),
+          });
+        } catch (err: unknown) {
+          return revertir(errorDeMutacion(err));
+        }
+      }
+
+      const planActualizado = filaFinal ?? (target ? { ...target, ...cambios } : null);
+      set({
+        toast: {
+          id: `toast-${Date.now()}`,
+          type: "success",
+          title: "Plan actualizado",
+          message: "Los cambios del plan ya se reflejan en Studio.",
+        },
+      });
+      const userId = get().currentUserId;
+      if (userId && planActualizado?.alumno_id && planActualizado.estado === "ACTIVO") {
+        void actualizarSnapshotStudioLocal(userId, (actual) => ({
+          ...actual,
+          directorio_p1: {
+            ...actual.directorio_p1,
+            filas: actual.directorio_p1.filas.map((f) => {
+              const fila = f as Record<string, unknown>;
+              return fila.id === planActualizado.alumno_id
+                ? { ...fila, plan_activo: { id: planActualizado.id, nombre: planActualizado.nombre } }
+                : f;
+            }),
+          },
+        }));
+      }
       return { ok: true };
     },
 
@@ -1468,16 +1990,24 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
     asignarPlanDesdePlantilla: async (
       alumnoId: string,
-      plantillaId: string = PLANTILLA_ADAPTACION_ID,
+      plantillaElegida?: string,
     ) => {
+      // ADR-007 T07: el servicio y el catálogo de genéricas bajan al asignar, no en el primer paint.
+      const plantillaId =
+        plantillaElegida ?? (await import("@/services/plantillas-genericas")).PLANTILLA_ADAPTACION_ID;
+      const { asignarRutinaAAlumno } = await import("@/services/rutinas-service");
       const nuevoPlanId = await asignarRutinaAAlumno(plantillaId, alumnoId);
-      // GOZS-1438: planes en 1 viaje y, en paralelo, solo el árbol del clon; el catálogo no cambia.
-      const [dataset, arbolClon] = await Promise.all([
-        fetchLiveDatasetFromSupabase(undefined, opcionesRecarga(get().currentUserId)),
-        fetchArbolRutinas([nuevoPlanId]),
-      ]);
-      const nuevoPlan = dataset?.planes.find((p) => p.id === nuevoPlanId) ?? null;
-      const plantilla = dataset?.planes.find((p) => p.id === plantillaId);
+      // ADR-007 T05b: solo planes_entrenamiento + árbol del clon (sin cobros, contrataciones ni catálogo).
+      const recarga = await fetchPlanesYArbolAfectado({
+        userId: get().currentUserId,
+        userRol: get().currentUserRol,
+        alumnoIds: get().alumnos.map((a) => a.id),
+        planIdsAfectados: [nuevoPlanId],
+      });
+      const planesFrescos = recarga && !recarga.planesError ? recarga.planes : null;
+      const arbolClon = recarga?.arbolAfectado;
+      const nuevoPlan = planesFrescos?.find((p) => p.id === nuevoPlanId) ?? null;
+      const plantilla = planesFrescos?.find((p) => p.id === plantillaId);
       if (nuevoPlan && (!nuevoPlan.tags || nuevoPlan.tags.length === 0) && plantilla?.tags && plantilla.tags.length > 0) {
         nuevoPlan.tags = [...plantilla.tags];
       }
@@ -1485,7 +2015,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const nombreAlumno = alumno?.nombre_completo ?? "alumno";
 
       // La RPC ya asignó: si la recarga no trae el clon (dataset de respaldo) no se pisa el estado.
-      if (!nuevoPlan) {
+      if (!nuevoPlan || !planesFrescos) {
         set({
           toast: {
             id: `toast-${Date.now()}`,
@@ -1499,10 +2029,11 @@ export const useCoachStudioStore = create<CoachStudioState>()(
 
       const vigentes = arbolDePlanesVigentes(
         get(),
-        dataset.planes.filter((p) => p.id !== nuevoPlanId),
+        planesFrescos.filter((p) => p.id !== nuevoPlanId),
       );
       set({
-        planes: dataset.planes,
+        planes: planesFrescos,
+        planesPendientes: false,
         dias: [...vigentes.dias, ...(arbolClon?.dias ?? [])].sort((a, b) => a.orden - b.orden),
         ejerciciosEnRutina: [...vigentes.ejerciciosEnRutina, ...(arbolClon?.ejerciciosEnRutina ?? [])].sort(
           (a, b) => a.orden - b.orden,

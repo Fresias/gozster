@@ -221,9 +221,10 @@ export function IslaSaludAnamnesis({
     return fechaReporte || "ayer 18:30";
   }, [dolorActivo, fechaReporte]);
 
-  const activeReporteId = React.useMemo(() => {
-    return dolorActivo?.id || reporteId || `reporte-${alumnoId}`;
-  }, [dolorActivo?.id, reporteId, alumnoId]);
+  // Solo un reporte real (uuid de la base) puede recibir la nota: sin dolor activo no hay dónde
+  // persistirla, así que no se inventa un id (GOZS-1551).
+  const activeReporteId: string | null = dolorActivo?.id || reporteId || null;
+  const notaEditable = hasActiveDolor && activeReporteId !== null;
 
   const esAlarma = Boolean(dolorActivo?.es_sintoma_alarma) || dolorActivo?.severidad === "CRITICA";
   const _nivel: NivelDolor = nivelDesdeEva(effectiveEva, esAlarma);
@@ -255,7 +256,7 @@ export function IslaSaludAnamnesis({
   }, [hasActiveDolor, effectiveEva, esAlarma]);
 
   const handleEstadoChange = async (nextVal: EstadoDolor) => {
-    if (nextVal === estadoRef.current) return;
+    if (nextVal === estadoRef.current || activeReporteId === null) return;
 
     const prevEstado = estadoRef.current;
     estadoRef.current = nextVal;
@@ -331,6 +332,7 @@ export function IslaSaludAnamnesis({
 
   const handleSaveCoachLog = async () => {
     const trimmedNota = coachLogRef.current.trim();
+    if (!notaEditable || activeReporteId === null) return;
     if (!trimmedNota || trimmedNota === lastSavedNotaRef.current) {
       return;
     }
@@ -469,19 +471,6 @@ export function IslaSaludAnamnesis({
                 Cambiar ejercicio
               </StudioButton>
             )}
-
-            {errorMsg && (
-              <div
-                role="alert"
-                data-testid="salud-error-alert"
-                className="s-t-sec flex items-center justify-between gap-2 text-danger-soft-foreground"
-              >
-                <span>{errorMsg}</span>
-                <StudioButton variant="link" size="sm" onClick={() => setErrorMsg(null)}>
-                  Descartar
-                </StudioButton>
-              </div>
-            )}
           </Alert>
         ) : (
           <Alert
@@ -493,6 +482,20 @@ export function IslaSaludAnamnesis({
               <span>Sin dolores activos.</span>
             </AlertDescription>
           </Alert>
+        )}
+
+        {/* El error de guardado se ve con o sin dolor activo (GOZS-1551) */}
+        {errorMsg && (
+          <div
+            role="alert"
+            data-testid="salud-error-alert"
+            className="s-t-sec flex items-center justify-between gap-2 text-danger-soft-foreground"
+          >
+            <span>{errorMsg}</span>
+            <StudioButton variant="link" size="sm" onClick={() => setErrorMsg(null)}>
+              Descartar
+            </StudioButton>
+          </div>
         )}
 
         {/* Nota de intervención: un único guardado al salir del campo (onBlur) */}
@@ -523,6 +526,7 @@ export function IslaSaludAnamnesis({
             value={coachLog}
             onChange={handleCoachLogChange}
             onBlur={handleSaveCoachLog}
+            disabled={!notaEditable}
             rows={3}
             placeholder="Pauta o ajuste indicado para este caso"
             aria-label="Nota de intervención"

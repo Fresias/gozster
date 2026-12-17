@@ -99,6 +99,9 @@ export function categorizarActividad(
  * Parsea año y mes (1-12) de una fecha ISO o string "YYYY-MM-DD" o Date.
  * Considera zona horaria de Argentina (UTC-3) para ISO strings con hora.
  */
+// GOZS-1581: un solo formateador. Crearlo por pago era el 17 % de la tarea larga al llegar los datos de Cobros.
+let formatoAnioMes: Intl.DateTimeFormat | null = null;
+
 export function extraerAnioYMes(fechaInput: string | Date): { anio: number; mes: number } | null {
   if (fechaInput instanceof Date) {
     if (isNaN(fechaInput.getTime())) return null;
@@ -125,12 +128,12 @@ export function extraerAnioYMes(fechaInput: string | Date): { anio: number; mes:
   if (isNaN(d.getTime())) return null;
 
   try {
-    const formateador = new Intl.DateTimeFormat("en-CA", {
+    formatoAnioMes ??= new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Argentina/Buenos_Aires",
       year: "numeric",
       month: "2-digit",
     });
-    const partes = formateador.format(d).split("-");
+    const partes = formatoAnioMes.format(d).split("-");
     return {
       anio: parseInt(partes[0]!, 10),
       mes: parseInt(partes[1]!, 10),

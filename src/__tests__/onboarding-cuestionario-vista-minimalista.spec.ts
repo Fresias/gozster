@@ -398,7 +398,7 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
 
       store.completeSet(ejId, 1);
 
-      expect(useAthleteStore.getState().rpeValidationError).toContain("exige registrar un RPE válido");
+      expect(useAthleteStore.getState().rpeValidationError).toContain("Tu coach exige el RPE");
       expect(useAthleteStore.getState().currentSession.ejercicios[0]!.series[0]!.completada).toBe(false);
 
       store.updateSetField(ejId, 1, "rpe_real", 8);
@@ -575,6 +575,8 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
       const ejId = useAthleteStore.getState().currentSession.ejercicios[0]!.id;
       store.updateSetField(ejId, 1, "peso_kg", 60);
       store.updateSetField(ejId, 1, "reps_hechas", 12);
+      // GOZS-1579: el primer ejercicio por defecto tiene RPE obligatorio, que ahora se exige en las dos vistas.
+      store.updateSetField(ejId, 1, "rpe_real", 8);
       store.completeSet(ejId, 1);
 
       expect(useAthleteStore.getState().rpeValidationError).toBeNull();

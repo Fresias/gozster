@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type ConsoleMessage, type Page } from "@playwright/test";
 import { FORBIDDEN_DEMO_LITERALS } from "@/test-utils/no-demo-literals";
 
 // GOZS-924 · Suite permanente (datos sintéticos, G4/G5/G12) de superficies críticas del lanzamiento:
@@ -44,11 +44,20 @@ const forzarFallos = async (page: Page, fallos: Record<string, number>) => {
 // El stub no implementa Realtime (websocket): ese único ruido se ignora.
 const RUIDO_REALTIME_STUB = /WebSocket connection to .*\/realtime\/v1\/websocket/;
 
+// GOZS-1615: sin SUPABASE_SERVICE_ROLE_KEY en el E2E, GET /api/catalogo-ejercicios (ADR-007 T07)
+// responde 503 a propósito y el cliente cae a la lectura completa. Chrome no pone la URL en el texto
+// ("Failed to load resource: ... 503"), así que se acota por la URL del mensaje: un 503 en otra ruta
+// sigue contando como fallo.
+const esRuido503CatalogoGlobal = (m: ConsoleMessage) =>
+  /Failed to load resource: .*status of 503\b/.test(m.text()) &&
+  new URL(m.location().url || "about:blank").pathname === "/api/catalogo-ejercicios";
+
 function vigilarConsola(page: Page, ignorar: RegExp[] = [RUIDO_REALTIME_STUB]) {
   const errores: string[] = [];
   page.on("pageerror", (e) => errores.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
-    if (m.type() === "error" && !ignorar.some((r) => r.test(m.text()))) errores.push(`console: ${m.text()}`);
+    if (m.type() !== "error" || esRuido503CatalogoGlobal(m)) return;
+    if (!ignorar.some((r) => r.test(m.text()))) errores.push(`console: ${m.text()}`);
   });
   return errores;
 }
@@ -80,6 +89,23 @@ const AUDITORIA = [
 test.describe("GOZS-924 · Seguridad, auditoría y rutas públicas", () => {
   test.afterEach(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
+  });
+
+  test("SG-00 · vigilarConsola ignora solo el 503 de /api/catalogo-ejercicios (GOZS-1615)", async ({ page }) => {
+    await page.route("**/api/catalogo-ejercicios*", (r) => r.fulfill({ status: 503, body: "" }));
+    await page.route("**/api/otra-ruta-503", (r) => r.fulfill({ status: 503, body: "" }));
+    await page.goto("/login");
+    const errores = vigilarConsola(page);
+
+    const ignorado = page.waitForEvent("console", (m) => /status of 503/.test(m.text()));
+    await page.evaluate(() => fetch("/api/catalogo-ejercicios?version=1"));
+    await ignorado;
+    expect(errores).toEqual([]);
+
+    const detectado = page.waitForEvent("console", (m) => /status of 503/.test(m.text()));
+    await page.evaluate(() => fetch("/api/otra-ruta-503"));
+    await detectado;
+    expect(errores).toEqual([expect.stringMatching(/^console: Failed to load resource: .*503/)]);
   });
 
   test("SG-01 · cabeceras O-5 en rutas públicas y protegidas (staff y alumno)", async ({ page }) => {

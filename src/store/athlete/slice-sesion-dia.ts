@@ -68,6 +68,7 @@ export const crearSliceSesionDia = (set: AthleteSet, get: AthleteGet) =>
     nombrePreferido: null,
     nombrePreferidoPendiente: undefined,
     rpeValidationError: null,
+    rpeValidationExId: null,
     rpeReminderNotification: null,
     stopProtocolActive: false,
     molestiasPendientesFueraDeSesion: [],

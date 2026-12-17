@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 // GOZS-1256: cantidad de peticiones de Studio. Un cliente Supabase simulado registra cada
 // `from(tabla)` con su cadena de filtros y cada `rpc(nombre)`.
@@ -65,6 +65,7 @@ import { useChatStore, MENSAJES_POR_PAGINA } from "@/store/use-chat-store";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { claseSolapaRango, inicioMinimoConsultaAgenda } from "@/lib/clases";
+import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
 
 const ALUMNO = "11111111-1111-4111-8111-111111111101";
 const CONV = "40000000-0000-4000-8000-0000000000a1";
@@ -76,6 +77,12 @@ function llamadasA(tabla: string): Llamada[] {
 function op(l: Llamada | undefined, nombre: string): unknown[][] {
   return (l?.ops ?? []).filter(([n]) => n === nombre).map(([, a]) => a);
 }
+
+// ADR-007 T07 (GOZS-1545): el cliente de Supabase llega por `import()` diferido; se carga una vez
+// antes de los relojes falsos para que cada pedido salga en el mismo tick que antes.
+beforeAll(async () => {
+  await precargarSupabaseDiferido();
+});
 
 beforeEach(() => {
   red.estado.llamadas = [];
@@ -295,10 +302,10 @@ describe("GOZS-1256 · Inicio: v_dolor_activo y obtener_kpis_negocio 1 vez por c
   });
 });
 
-// GOZS-1407 / ADR-007 T01 (GOZS-1538): el arranque de Studio es 1 única RPC (`bootstrap_studio`)
-// que consolida perfil, dataset sin árbol y directorio. GOZS-1437: estancados salió del layout.
+// ADR-007 T05b (GOZS-1543): el arranque de Studio es 1 única RPC incremental (`sync_studio`)
+// que consolida perfil, staff, membresías y directorio p1. GOZS-1437: estancados salió del layout.
 describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila", () => {
-  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → bootstrap_studio (1 RPC, 0 perfiles)", async () => {
+  it("GIVEN un coach con rol en app_metadata WHEN se renderiza /studio THEN getUser → sync_studio (1 RPC, 0 perfiles)", async () => {
     // Simulador de red por tandas: cada petición queda pendiente; cuando no se lanza nada más,
     // se resuelven todas las pendientes juntas (1 tanda = 1 ida y vuelta en fila).
     let tanda = 1;
@@ -345,15 +352,17 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
       rpc: (n: string) =>
         pedir(`rpc:${n}`, {
           data:
-            n === "bootstrap_studio"
+            n === "sync_studio"
               ? {
-                  user_id: coachId,
-                  rol: "ENTRENADOR",
-                  nombre_completo: "Coach",
-                  acceso_financiero: false,
-                  dataset: { rol: "ENTRENADOR", alumnos: [{ id: "a1", nombre_completo: "Ana" }] },
-                  directorio_p1: { filas: [{ id: "a1", nombre_completo: "Ana" }], siguiente: null },
-                  contadores: { todos: 1, activos: 1, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+                  sin_cambios: false,
+                  versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+                  bloques: {
+                    perfil: { user_id: coachId, rol: "ENTRENADOR", nombre_completo: "Coach", acceso_financiero: false },
+                    staff: [],
+                    planes_membresia: [],
+                    directorio_p1: { filas: [{ id: "a1", nombre_completo: "Ana" }], siguiente: null },
+                    contadores: { todos: 1, activos: 1, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+                  },
                 }
               : [],
           error: null,
@@ -363,11 +372,13 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
     vi.doMock("@/components/coach/coach-studio-view", () => ({ CoachStudioView: () => null }));
     vi.stubGlobal("React", React); // page.tsx usa JSX sin importar React (runtime clásico en vitest)
     vi.resetModules();
-    // GOZS-1299: la carga de Inicio la hace una vez el layout de Studio (`cargarDatosStudio`).
-    const { cargarDatosStudio } = await import("@/components/coach/studio-datos-servidor");
+    // ADR-007 T06: la carga inicial de Studio es 1 única RPC `sync_studio` desde cliente (sin SSR).
+    const { syncStudioDesdeSupabase } = await import("@/services/alumnos-service");
 
     let terminado = false;
-    const render = Promise.resolve(cargarDatosStudio()).finally(() => {
+    const render = Promise.resolve(
+      syncStudioDesdeSupabase(servidor as any, { versiones: null, currentUserId: coachId }),
+    ).finally(() => {
       terminado = true;
     });
     while (!terminado) {
@@ -382,9 +393,9 @@ describe("GOZS-1256 · Inicio en el servidor: peticiones en ≤ 2 tandas en fila
 
     expect(datos.userRole).toBe("ENTRENADOR");
     expect(datos.coachName).toBe("Coach");
-    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(2);
+    expect(Math.max(...log.map((l) => l.tanda)), JSON.stringify(log)).toBeLessThanOrEqual(1);
     expect(log.filter((l) => l.quien.startsWith("perfiles"))).toHaveLength(0);
-    expect(log.filter((l) => l.quien === "rpc:bootstrap_studio").map((l) => l.tanda)).toEqual([2]);
+    expect(log.filter((l) => l.quien === "rpc:sync_studio").map((l) => l.tanda)).toEqual([1]);
     expect(datos.dataset.alumnos.map((a) => a.id)).toEqual(["a1"]);
     expect(log.some((l) => l.quien.startsWith("dias_rutina") || l.quien.startsWith("ejercicios_en_rutina"))).toBe(false);
     expect(log.some((l) => l.quien.startsWith("registro_series"))).toBe(false);

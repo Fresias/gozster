@@ -44,7 +44,7 @@ import { CoachStudioView } from "@/components/coach/coach-studio-view";
 import { mapearRpcAKpis } from "@/lib/kpis-negocio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
-import { claveKpisNegocio, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import { claveKpisMesEnCurso, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
 import type { CobroItem } from "@/store/use-cobros-store";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import type { Perfil } from "@/types/database.types";
@@ -163,7 +163,7 @@ function prepararStores(rol: "ENTRENADOR" | "ADMIN", fila: Record<string, unknow
   });
   const kpis = mapearRpcAKpis(fila, "nov.", rol);
   useKpisNegocioCache.setState({ porClave: {} });
-  useKpisNegocioCache.getState().guardar(claveKpisNegocio(COACH, rol, "mes"), kpis);
+  useKpisNegocioCache.getState().guardar(claveKpisMesEnCurso(COACH, rol), kpis);
   return kpis;
 }
 

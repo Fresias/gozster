@@ -48,6 +48,12 @@ const semillasUsadas = new WeakSet<SemillaDirectorio>();
 const versionAlLlegar = new WeakMap<SemillaDirectorio, number>();
 const semillaVieja = (semilla: SemillaDirectorio) =>
   useVistaAlumnos.getState().version > (versionAlLlegar.get(semilla) ?? 0);
+/**
+ * GOZS-1568: claves cuya entrada salió de una semilla y todavía no la reemplazó una lectura propia.
+ * El snapshot local siembra primero; el `sync_studio` del arranque trae una semilla más nueva que debe
+ * reemplazarla (si no, la lista vieja queda «fresca» hasta que vence la frescura).
+ */
+const sembradas = new Set<string>();
 
 type Cliente = SupabaseClient<Database>;
 
@@ -96,13 +102,17 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
       if (semillasUsadas.has(semilla)) return;
       semillasUsadas.add(semilla);
       const clave = claveVistaAlumnos(semilla.userId, semilla.filtro);
-      if (!clave || get().porClave[clave]) return;
+      if (!clave) return;
+      // Una lectura propia (o una página más) gana sobre cualquier semilla; otra semilla, no (R-06).
+      const existente = get().porClave[clave];
+      if (existente && (!sembradas.has(clave) || existente.cargando || existente.cargandoMas)) return;
       // Una invalidación posterior a la llegada de la semilla gana: con un cobro o un alta antes de
       // entrar a Inicio, la foto no entra (ni como fresca ni para mostrarse) y se piden lista y
       // contadores de nuevo.
       if (semillaVieja(semilla)) return;
       vigilarCambiosDeAlumnos();
       lecturas.guardar(clave, true);
+      sembradas.add(clave);
       actualizar(clave, {
         filas: semilla.pagina.filas,
         siguiente: semilla.pagina.siguiente,
@@ -123,6 +133,7 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
       try {
         const [pagina, conteo] = await Promise.all([fetchVistaAlumnos(client, { filtro }), fetchConteoAlumnos(client, filtro)]);
         lecturas.guardar(clave, true);
+        sembradas.delete(clave);
         actualizar(clave, { filas: pagina.filas, siguiente: pagina.siguiente, conteo, cargando: false });
       } catch (err) {
         actualizar(clave, { cargando: false, error: mensaje(err) });
@@ -138,6 +149,7 @@ export const useVistaAlumnos = create<VistaAlumnosState>((set, get) => {
       try {
         const pagina = await fetchVistaAlumnos(client, { filtro, cursor: actual.siguiente });
         const previas = get().porClave[clave]?.filas ?? [];
+        sembradas.delete(clave);
         actualizar(clave, { filas: sumarFilas(previas, pagina.filas), siguiente: pagina.siguiente, cargandoMas: false });
       } catch (err) {
         actualizar(clave, { cargandoMas: false, error: mensaje(err) });

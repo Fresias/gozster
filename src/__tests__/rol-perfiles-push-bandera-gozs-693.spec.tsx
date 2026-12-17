@@ -33,7 +33,7 @@ vi.mock("@/store/use-offline-queue", async (importOriginal) => {
   return { ...mod, useOfflineQueueStore: hook };
 });
 
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
 import { AthleteChat } from "@/components/athlete/athlete-chat";
 import { pushHabilitado } from "@/lib/push-notifications";
 import { useChatStore } from "@/store/use-chat-store";
@@ -48,16 +48,23 @@ function clienteCon(perfil: { rol: string; nombre_completo: string } | null) {
     },
     from: vi.fn().mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
     rpc: vi.fn().mockImplementation(async (nombre: string) => {
-      if (nombre === "bootstrap_studio") {
+      if (nombre === "sync_studio") {
         return {
           data: {
-            user_id: "coach-1",
-            rol: perfil?.rol ?? "ENTRENADOR",
-            nombre_completo: perfil?.nombre_completo ?? "",
-            acceso_financiero: false,
-            dataset: { rol: perfil?.rol ?? null, alumnos: [] },
-            directorio_p1: { filas: [], siguiente: null },
-            contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+            sin_cambios: false,
+            versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+            bloques: {
+              perfil: {
+                user_id: "coach-1",
+                rol: perfil?.rol ?? "ENTRENADOR",
+                nombre_completo: perfil?.nombre_completo ?? "",
+                acceso_financiero: false,
+              },
+              staff: [],
+              planes_membresia: [],
+              directorio_p1: { filas: [], siguiente: null },
+              contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+            },
           },
           error: null,
         };
@@ -68,8 +75,8 @@ function clienteCon(perfil: { rol: string; nombre_completo: string } | null) {
 }
 
 async function propsDelStudio() {
-  // GOZS-1299: rol y nombre del coach los resuelve una vez el layout de Studio (`cargarDatosStudio`).
-  return cargarDatosStudio();
+  // ADR-007 T06: rol y nombre del coach los resuelve `sync_studio` desde `perfiles.rol` (nunca user_metadata).
+  return syncStudioDesdeSupabase(serverClient.current as any);
 }
 
 describe("GOZS-693: rol desde perfiles y push detrás de bandera", () => {

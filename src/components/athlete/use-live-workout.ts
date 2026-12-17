@@ -3,6 +3,8 @@
 import * as React from "react";
 import {
   DEFAULT_ATHLETE_ID,
+  faltaRpeObligatorio,
+  mensajeRpeObligatorio,
   useAthleteStore,
   type LiveWorkoutExercise,
   type LiveWorkoutSession,
@@ -283,6 +285,7 @@ export function useLiveWorkout() {
   const {
     currentSession,
     rpeValidationError,
+    rpeValidationExId,
     clearRpeValidationError,
     rpeReminderNotification,
     clearRpeReminderNotification,
@@ -834,11 +837,19 @@ export function useLiveWorkout() {
   };
 
   // Registrar serie actual (con override opcional para payload unilateral)
+  // GOZS-1579: si el coach exige RPE y falta, no se registra nada y se muestra el motivo junto a "RPE reg".
+  const bloquearPorRpeObligatorio = (ex: LiveWorkoutExercise, st: LiveWorkoutSet) => {
+    if (!faltaRpeObligatorio(ex, st)) return false;
+    useAthleteStore.setState({ rpeValidationError: mensajeRpeObligatorio(ex.nombre), rpeValidationExId: ex.id });
+    return true;
+  };
+
   const handleRegistrarSerie = (
     confirmarAtipica = false,
     override?: { pesoKg: number; reps: number },
   ) => {
     if (!currentExercise || !currentSet || ejercicioEstaBloqueado) return;
+    if (bloquearPorRpeObligatorio(currentExercise, currentSet)) return;
     setPlausibilityError(null);
 
     const num = currentSet.numero_serie;
@@ -947,6 +958,7 @@ export function useLiveWorkout() {
   // Flujo unilateral: registra un lado en UI y solo envía 1 serie al store al completar D e I
   const handleRegistrarUnilateral = (confirmarAtipica = false) => {
     if (!currentExercise || !currentSet || ejercicioEstaBloqueado) return;
+    if (bloquearPorRpeObligatorio(currentExercise, currentSet)) return;
     setPlausibilityError(null);
 
     const peso = currentSet.peso_kg;
@@ -979,6 +991,7 @@ export function useLiveWorkout() {
     confirmarAtipica = false,
   ) => {
     if (!currentExercise || !currentSet || ejercicioEstaBloqueado) return;
+    if (bloquearPorRpeObligatorio(currentExercise, currentSet)) return;
     setPlausibilityError(null);
 
     const pesoRefMax = Math.max(par.D.kg, par.I.kg);
@@ -1028,6 +1041,12 @@ export function useLiveWorkout() {
       return Boolean(st && !st.completada);
     });
     if (pendientes.length === 0) return;
+
+    // GOZS-1579: la vuelta es atómica; si a un ejercicio le falta el RPE obligatorio no se registra ninguno.
+    for (const ex of pendientes) {
+      const st = ex.series.find((s) => s.numero_serie === roundNumber);
+      if (st && bloquearPorRpeObligatorio(ex, st)) return;
+    }
 
     // Validar plausibilidad de toda la vuelta antes de mutar ninguna serie (atómico)
     for (const ex of pendientes) {
@@ -1326,6 +1345,7 @@ export function useLiveWorkout() {
   return {
     currentSession,
     rpeValidationError,
+    rpeValidationExId,
     clearRpeValidationError,
     rpeReminderNotification,
     clearRpeReminderNotification,

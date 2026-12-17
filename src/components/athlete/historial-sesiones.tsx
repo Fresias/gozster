@@ -144,6 +144,7 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
   const currentSession = useAthleteStore((s) => s.currentSession);
   const planAlumnoId = useAthleteStore((s) => s.planAlumno?.alumnos[0]?.id);
   const planDias = useAthleteStore((s) => s.planAlumno?.dias);
+  const planEjercicios = useAthleteStore((s) => s.planAlumno?.ejerciciosEnRutina);
   const vista = useAthleteStore((s) => s.nivelVistaAlumno);
   const storeIsOnline = useOfflineQueueStore((s) => s.isOnline);
   const isOnline = offline !== undefined ? !offline : storeIsOnline;
@@ -165,8 +166,8 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
 
   // Sesiones normalizadas y ordenadas (más reciente a más antigua)
   const sesiones = React.useMemo(() => {
-    return normalizarSesionesDetalladas(historialSesiones, planDias ?? []);
-  }, [historialSesiones, planDias]);
+    return normalizarSesionesDetalladas(historialSesiones, planDias ?? [], planEjercicios ?? []);
+  }, [historialSesiones, planDias, planEjercicios]);
 
   const recordsPorSesion = React.useMemo(() => contarRecordsPorSesion(sesiones), [sesiones]);
 

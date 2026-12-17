@@ -165,7 +165,7 @@ export function ForcePasswordChange({ email, onSuccess, recovery = false }: Forc
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                 aria-pressed={showPassword}
-                className="absolute right-1 top-1/2 flex min-h-10 min-w-10 -translate-y-1/2 items-center justify-center rounded-lg text-sm text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className="absolute right-0 top-1/2 flex min-h-12 min-w-12 -translate-y-1/2 items-center justify-center rounded-lg text-sm text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <span aria-hidden="true">{showPassword ? "🙈" : "👁️"}</span>
               </button>

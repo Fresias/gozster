@@ -8,8 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const red = vi.hoisted(() => {
   const estado = {
-    /** Cada lectura de `ejercicios`: "version" (una fila con count) o "catalogo" (todas las filas). */
-    ejercicios: [] as Array<"version" | "catalogo">,
+    /**
+     * Cada lectura del catálogo: "version" (RPC `version_catalogo_ejercicios`, GOZS-1565), "catalogo"
+     * (todas las filas) o "conteo" (un `count: "exact"` sobre la tabla, que ya no debe salir).
+     */
+    ejercicios: [] as Array<"version" | "catalogo" | "conteo">,
     otras: [] as string[],
     catalogo: [] as Array<Record<string, unknown>>,
     version: { count: 2 as number | null, updated_at: "2026-12-11T15:00:00+00:00" },
@@ -25,7 +28,7 @@ const red = vi.hoisted(() => {
     const registrar = () => {
       if (registrado) return;
       registrado = true;
-      if (tabla === "ejercicios") estado.ejercicios.push(esVersion ? "version" : "catalogo");
+      if (tabla === "ejercicios") estado.ejercicios.push(esVersion ? "conteo" : "catalogo");
       else estado.otras.push(tabla);
     };
     const b: any = new Proxy(
@@ -68,7 +71,16 @@ const red = vi.hoisted(() => {
   };
   const cliente = {
     from: (tabla: string) => builder(tabla),
-    rpc: () => Promise.resolve({ data: [], error: null }),
+    rpc: (nombre: string) => {
+      if (nombre !== "version_catalogo_ejercicios") return Promise.resolve({ data: [], error: null });
+      estado.ejercicios.push("version");
+      // Texto opaco como el de la RPC: cambia con un alta, una baja o una edición.
+      return Promise.resolve(estado.pausaVersion).then(() =>
+        estado.falla.version || estado.version.count === null
+          ? { data: null, error: { message: "sin señal" } }
+          : { data: `g${estado.version.count}:p0:${estado.version.updated_at}`, error: null },
+      );
+    },
     auth: {
       getSession: async () => ({ data: { session: estado.userId ? { user: { id: estado.userId } } : null } }),
       getUser: async () => ({ data: { user: estado.userId ? { id: estado.userId } : null }, error: null }),
@@ -100,12 +112,13 @@ import {
 import { cargarCatalogoEjercicios, hidratarStudioUnaVez, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import {
   fetchCatalogoEjercicios,
-  fetchLiveDatasetFromSupabase,
   fetchVersionCatalogoEjercicios,
+  syncStudioDesdeSupabase,
   type LiveSupabaseDataset,
 } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio } from "@/types/database.types";
+import { correrIdlePendientes, instalarIdleManual } from "@/__tests__/helpers/supabase-diferido";
 
 const COACH = "00000000-0000-4000-8000-00000000c0ac";
 const OTRO_COACH = "00000000-0000-4000-8000-00000000c0ad";
@@ -164,6 +177,7 @@ const esperarGuardado = async (userId = COACH) => {
 };
 
 beforeEach(() => {
+  instalarIdleManual();
   red.estado.ejercicios = [];
   red.estado.otras = [];
   red.estado.catalogo = [SENTADILLA, REMO] as unknown as Array<Record<string, unknown>>;
@@ -184,56 +198,65 @@ afterEach(() => {
 });
 
 describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () => {
-  it("GIVEN incluirCatalogo: false WHEN se arma el dataset THEN no se lee `ejercicios` y queda marcado como pendiente, sin error", async () => {
-    const dataset = await fetchLiveDatasetFromSupabase(red.cliente as any, {
-      userId: COACH,
-      userRol: "ENTRENADOR",
-      incluirCatalogo: false,
+  it("GIVEN arranque vía sync_studio WHEN se arma el dataset THEN no se lee `ejercicios` y queda marcado como pendiente, sin error", async () => {
+    const clienteSync = {
+      ...red.cliente,
+      rpc: async () => ({
+        data: {
+          sin_cambios: false,
+          versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+          bloques: {
+            perfil: { user_id: COACH, rol: "ENTRENADOR", nombre_completo: "Coach", acceso_financiero: false },
+            staff: [],
+            planes_membresia: [],
+            directorio_p1: { filas: [], siguiente: null },
+            contadores: { todos: 0, activos: 0, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+          },
+        },
+        error: null,
+      }),
+    };
+    const { dataset } = await syncStudioDesdeSupabase(clienteSync as any, {
+      currentUserId: COACH,
+      currentUserRol: "ENTRENADOR",
     });
 
     expect(red.estado.ejercicios).toEqual([]);
     expect(dataset.ejercicios).toEqual([]);
     expect(dataset.catalogoPendiente).toBe(true);
     expect(dataset.ejerciciosError).toBeNull();
-    // El resto del dataset se sigue leyendo.
-    expect(red.estado.otras).toContain("planes_entrenamiento");
   });
 
-  it("GIVEN el pedido de siempre (sin opción) WHEN se arma el dataset THEN trae el catálogo y no lo marca pendiente", async () => {
-    const dataset = await fetchLiveDatasetFromSupabase(red.cliente as any, { userId: COACH, userRol: "ENTRENADOR" });
+  it("GIVEN fetchCatalogoEjercicios WHEN lee la base THEN trae el catálogo completo", async () => {
+    const res = await fetchCatalogoEjercicios(red.cliente as any);
 
     expect(lecturas()).toBe("catalogo");
-    expect(dataset.ejercicios).toHaveLength(2);
-    expect(dataset.catalogoPendiente).toBeUndefined();
+    expect(res.ejercicios).toHaveLength(2);
+    expect(res.error).toBeNull();
   });
 
   it("GIVEN el layout y las recargas que no usan el catálogo THEN lo piden sin catálogo", () => {
     const fuente = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
-    const layout = fuente("src/components/coach/studio-datos-servidor.tsx");
-    // ADR-007 T01 (GOZS-1538): el layout usa 1 única RPC `bootstrap_studio` (sin catálogo ni árbol)
-    // y todos sus mapeos marcan `incluirCatalogo: false`; el cliente completa el catálogo aparte.
-    expect(layout).toContain('supabase.rpc("bootstrap_studio",');
-    expect(layout.match(/incluirCatalogo: false/g)).toHaveLength(
-      layout.match(/mapearDatasetStudioRpc\(/g)?.length ?? -1,
-    );
-    expect(layout).toContain("catalogoAparte");
+    const provider = fuente("src/components/coach/studio-local-first-provider.tsx");
+    // ADR-007 T06 (GOZS-1544): Studio hidrata en cliente con 1 única RPC `sync_studio` y coordina el catálogo con `versionConocida`.
+    expect(provider).toContain('rpc("sync_studio"');
+    expect(provider).toContain("versionConocida");
 
     const store = fuente("src/store/use-coach-studio.ts");
-    // GOZS-1438: las 3 recargas del store comparten `opcionesRecarga` (sin catálogo y sin árbol: 1 viaje).
-    expect(store.match(/fetchLiveDatasetFromSupabase\(undefined, opcionesRecarga\(/g)).toHaveLength(3);
-    expect(store).toMatch(/function opcionesRecarga[\s\S]{0,200}incluirCatalogo: false/);
+    expect(store).toContain("syncStudioDesdeSupabase(");
     const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
-    expect(biblioteca).toMatch(/fetchLiveDatasetFromSupabase\(undefined, \{\s*incluirCatalogo: false,/);
+    expect(biblioteca).toContain("fetchPlanesYCompartidosLazy(");
     // La Biblioteca de Ejercicios, que es quien edita el catálogo, sí lo relee.
     expect(biblioteca).toContain("onRecargar={() => recargar(true)}");
   });
 });
 
 describe("Carga de Studio · lectura y versión del catálogo", () => {
-  it("GIVEN el catálogo en la base WHEN se pide la versión THEN es una sola lectura de una fila con cantidad y última modificación", async () => {
+  it("GIVEN el catálogo en la base WHEN se pide la versión THEN es una sola RPC version_catalogo_ejercicios, sin contar la tabla", async () => {
     const v1 = await fetchVersionCatalogoEjercicios(red.cliente as any);
     expect(lecturas()).toBe("version");
-    expect(v1).toMatch(/^\d+:2:2026-12-11T15:00:00\+00:00$/);
+    // Prefijo con la cantidad de columnas del dataset + el texto de la RPC.
+    expect(v1).toMatch(/^\d+:g2:p0:2026-12-11T15:00:00\+00:00$/);
 
     // Un alta, una baja o una edición cambian la versión.
     red.estado.version = { count: 3, updated_at: "2026-12-11T15:00:00+00:00" };
@@ -408,6 +431,8 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
     red.estado.ejercicios = [];
 
     expect(hidratarStudioUnaVez(datasetDelLayout())).toBe(true);
+    // ADR-007 T07: la lectura del catálogo pendiente sale en idle, no en el arranque.
+    await correrIdlePendientes();
     await vi.waitFor(() => expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false));
 
     expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);
@@ -421,6 +446,8 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
     expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(true);
     expect(useCoachStudioStore.getState().ejercicios).toEqual([]);
 
+    // ADR-007 T07: se completa solo cuando el navegador queda ocioso (después del primer paint).
+    await correrIdlePendientes();
     await vi.waitFor(() => expect(useCoachStudioStore.getState().ejercicios).toHaveLength(2));
     expect(useRestoDatasetStudio.getState().resto?.catalogoPendiente).toBe(false);
   });
@@ -487,12 +514,12 @@ describe("Carga de Studio · hidratación con el catálogo aparte", () => {
   });
 });
 
-describe("Carga de Studio · Ajuste 1.3 (loadLiveSupabaseData) y Ajuste 2 (privacidad en Cache API)", () => {
-  it("GIVEN catálogo ya cargado en el store WHEN corre loadLiveSupabaseData THEN no relee ejercicios y conserva el catálogo existente", async () => {
+describe("Carga de Studio · Ajuste 1.3 (sincronizarStudio) y Ajuste 2 (privacidad en Cache API)", () => {
+  it("GIVEN catálogo ya cargado en el store WHEN corre sincronizarStudio THEN no relee ejercicios y conserva el catálogo existente", async () => {
     useCoachStudioStore.setState({ ejercicios: [SENTADILLA, REMO], isLiveDatabase: true });
     red.estado.ejercicios = [];
 
-    await useCoachStudioStore.getState().loadLiveSupabaseData();
+    await useCoachStudioStore.getState().sincronizarStudio();
 
     expect(red.estado.ejercicios).toEqual([]);
     expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);
@@ -565,5 +592,27 @@ describe("Carga de Studio · Ajuste 1.3 (loadLiveSupabaseData) y Ajuste 2 (priva
 
   it("GIVEN vigilarSesionCatalogo con un cliente mock sin onAuthStateChange THEN no lanza error", () => {
     expect(() => vigilarSesionCatalogo({ auth: {} }, COACH)).not.toThrow();
+  });
+});
+
+describe("GOZS-1565 · versiones.catalogo de sync_studio decide si se revalida el catálogo", () => {
+  it("GIVEN una copia con la versión anterior WHEN sync_studio informa otra versión THEN se baja el catálogo sin pedir la versión aparte y se guarda con la nueva", async () => {
+    await guardarCatalogo(COACH, "g1:p0:", [SENTADILLA]);
+    red.estado.catalogo = [SENTADILLA, REMO, PRESS] as unknown as Array<Record<string, unknown>>;
+
+    await cargarCatalogoEjercicios({ userId: COACH, versionConocida: "g2:p0:" });
+
+    expect(lecturas()).toBe("catalogo");
+    expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO, PRESS]);
+    await vi.waitFor(async () => expect((await leerCatalogoGuardado(COACH))?.version).toBe("g2:p0:"));
+  });
+
+  it("GIVEN una copia con la misma versión que informa sync_studio WHEN se pide el catálogo THEN no sale ninguna lectura", async () => {
+    await guardarCatalogo(COACH, "g2:p0:", [SENTADILLA, REMO]);
+
+    await cargarCatalogoEjercicios({ userId: COACH, versionConocida: "g2:p0:" });
+
+    expect(lecturas()).toBe("");
+    expect(useCoachStudioStore.getState().ejercicios).toEqual([SENTADILLA, REMO]);
   });
 });

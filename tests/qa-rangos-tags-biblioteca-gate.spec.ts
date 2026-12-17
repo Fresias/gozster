@@ -1,11 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const asignarRutinaMock = vi.hoisted(() => vi.fn());
-const fetchDatasetMock = vi.hoisted(() => vi.fn());
+const fetchPlanesMock = vi.hoisted(() => vi.fn());
 vi.mock("@/services/rutinas-service", () => ({ asignarRutinaAAlumno: asignarRutinaMock }));
 vi.mock("@/services/alumnos-service", async (orig) => ({
   ...(await orig<object>()),
-  fetchLiveDatasetFromSupabase: fetchDatasetMock,
+  fetchPlanesYArbolAfectado: fetchPlanesMock,
 }));
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -451,10 +451,11 @@ describe("QA Suite: GOZS-366 - Auditoría Integral Rangos con Barra, Tags de Bib
           tags: [],
         };
         asignarRutinaMock.mockResolvedValue(clonPersistido.id);
-        fetchDatasetMock.mockResolvedValue({
+        fetchPlanesMock.mockResolvedValue({
           planes: [planBase, clonPersistido],
-          dias: [],
-          ejerciciosEnRutina: [],
+          arbolAfectado: { dias: [], ejerciciosEnRutina: [] },
+          planIdsAfectados: [clonPersistido.id],
+          planesError: null,
         });
 
         useCoachStudioStore.setState({ planes: [planBase] });

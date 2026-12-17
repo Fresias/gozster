@@ -2,13 +2,13 @@
 import * as React from "react";
 import { Tooltip1RM } from "@/components/athlete/tooltip-1rm";
 import { isWarmup } from "@/lib/serie-tipo";
-import { BARRAS, fmtAr, parsearPesoDecimal, PASOS_RPE, textoRpe } from "./helpers";
+import { BARRAS, fmtAr, parsearPesoDecimal } from "./helpers";
 import type { EjercicioActivoVM } from "./use-ejercicio-activo";
 
 export function VistaTecnica({ vm }: { vm: EjercicioActivoVM }) {
   const {
-    updateSetField, serie, rpeAyuda, setRpeAyuda, barra, setBarra, barraKg, setBarraKg, barraDraft,
-    setBarraDraft, ej, esDrop, usaBarra, t,
+    serie, barra, setBarra, barraKg, setBarraKg, barraDraft,
+    setBarraDraft, esDrop, usaBarra, t,
   } = vm;
   if (!serie) return null; // vive dentro de <TarjetaSerie>, que exige serie
   return (
@@ -37,31 +37,6 @@ export function VistaTecnica({ vm }: { vm: EjercicioActivoVM }) {
         <span className="a-t-sec">
           <b>{Math.round(serie.estimated1RM)} kg</b> <Tooltip1RM size="sm" />
         </span>
-      </div>
-      <div className="a-lblrow">
-        <span className="a-t-label a-muted">Tu RPE</span>
-        <button
-          type="button"
-          className="a-q"
-          aria-label="Qué es RPE"
-          aria-expanded={rpeAyuda}
-          onClick={() => setRpeAyuda((v) => !v)}
-        >
-          ?
-        </button>
-      </div>
-      {rpeAyuda && <div className="a-tip a-t-sec">{textoRpe(serie.rpe_real)}</div>}
-      <div className="a-rpe-row" role="group" aria-label="Tu RPE">
-        {PASOS_RPE.map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={serie.rpe_real === v}
-            onClick={() => updateSetField(ej.id, serie.numero_serie, "rpe_real", v)}
-          >
-            {fmtAr.format(v)}
-          </button>
-        ))}
       </div>
       {usaBarra && (
       <details className="a-fold a-fold-sub" data-testid="calculadora-barra">

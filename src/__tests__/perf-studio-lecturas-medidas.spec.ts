@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolverPaginaServidor } from "@/__tests__/helpers/pagina-servidor";
 
-// GOZS-1436 (T-03): las lecturas de servidor de Studio (dataset del layout, auditoría, cobros y
-// ranking funcional) piden el cliente medido, así cada llamada a Supabase deja su línea `[perf]`.
+// GOZS-1436 (T-03): las lecturas de servidor de Studio (hoy solo ranking funcional; dataset del
+// layout, Cobros y Auditoría pasaron al navegador en ADR-007 T06/T06b) piden el cliente medido, así cada llamada a Supabase deja su línea `[perf]`.
 
 const createClient = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ createClient: (...a: unknown[]) => createClient(...a) }));
@@ -33,15 +33,30 @@ describe("GOZS-1436 · lecturas de Studio con el cliente medido", () => {
     createClient.mockImplementation(async () => clienteVacio());
   });
 
-  it("cargarDatosStudio usa medir: dataset", async () => {
-    const { cargarDatosStudio } = await import("@/components/coach/studio-datos-servidor");
-    await cargarDatosStudio().catch(() => {});
-    expect(createClient).toHaveBeenCalledWith({ medir: "dataset" });
+  it("el layout de /studio es shell estático (ADR-007 T06) y emite 0 llamadas createClient en SSR", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const layoutSource = fs.readFileSync(
+      path.resolve(__dirname, "../app/(coach)/studio/layout.tsx"),
+      "utf8",
+    );
+    expect(layoutSource).toContain('export const ensureStatic = "shell"');
+    expect(layoutSource).toContain("StudioLocalFirstProvider");
+    expect(layoutSource).not.toContain("studio-datos-servidor");
+    expect(layoutSource).not.toContain("createClient");
   });
 
+  // GOZS-1554 (ADR-007 T06b): Cobros y Auditoría ya no leen en el servidor (las lee el navegador).
   it.each([
     ["auditoria", () => import("@/app/(coach)/studio/auditoria/page")],
     ["cobros", () => import("@/app/(coach)/studio/cobros/page")],
+  ])("la página %s es armazón estático: 0 createClient de servidor", async (_etiqueta, cargar) => {
+    const { default: Pagina } = (await cargar()) as unknown as { default: (p: unknown) => unknown };
+    await resolverPaginaServidor(Pagina({ searchParams: Promise.resolve({}) })).catch(() => {});
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["ranking-funcional", () => import("@/app/(coach)/studio/ranking-funcional/page")],
   ])("la página %s usa su etiqueta", async (etiqueta, cargar) => {
     const { default: Pagina } = (await cargar()) as unknown as { default: (p: unknown) => unknown };

@@ -134,7 +134,9 @@ test.describe("@multi-viewport Studio v3 · movimiento", () => {
       const r = barra.getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height, lateral: barra.classList.contains("s-lado") };
     });
-    const { animaciones, lado, cab } = await cambiarDeSeccion(page, "/studio/agenda");
+    // GOZS-1567 (ADR-007 T10d): entre secciones cliente (Rutinas → Agenda) el cambio ya no anima; la
+    // transición de sección se mide en un cambio por el router de Next (Ranking).
+    const { animaciones, lado, cab } = await cambiarDeSeccion(page, "/studio/ranking-funcional");
     const sale = animaciones.find((a) => a.pseudo.startsWith("::view-transition-old(") && a.nombre === "s-vt-sale-y");
     const entra = animaciones.find((a) => a.pseudo.startsWith("::view-transition-new(") && a.nombre === "s-vt-entra-y");
     expect(sale, "animación de salida de la página").toBeDefined();

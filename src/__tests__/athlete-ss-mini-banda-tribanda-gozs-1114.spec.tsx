@@ -106,14 +106,77 @@ function montar(vista: "SIMPLE" | "TECNICA", ejerciciosOverride?: Ej[]) {
 }
 
 describe("GOZS-1114 · mini-banda tripartita en Superserie", () => {
-  it("Vista Normal: 2 celdas de lectura, sin RPE REG y sin banda en TIEMPO", () => {
+  it("Vista Normal sin RPE obligatorio: 2 celdas de lectura, sin RPE REG y sin banda en TIEMPO", () => {
     montar("SIMPLE");
     const ui = render(<EjercicioActivo />);
-    expect(ui.getByTestId("ss-tri-a").className).toContain("a-tri-2");
-    expect(ui.getByTestId("ss-rpe-obj-a").textContent).toContain("8");
+    expect(ui.getByTestId("ss-tri-b").className).toContain("a-tri-2");
     expect(ui.getByTestId("ss-rpe-obj-b").textContent).toContain("7,5");
+    expect(ui.queryByTestId("ss-rpe-reg-b")).toBeNull();
     expect(ui.queryByTestId("ss-tri-c")).toBeNull();
+    expect(ui.queryByTestId("ss-rpe-reg-c")).toBeNull();
+  });
+
+  it("GOZS-1579 · Vista Normal con RPE obligatorio: RPE REG obligatorio y se registra igual que en Vista técnica", () => {
+    montar("SIMPLE");
+    const ui = render(<EjercicioActivo />);
+    expect(ui.getByTestId("ss-tri-a").className).not.toContain("a-tri-2");
+    expect(ui.getByTestId("ss-rpe-obj-a").textContent).toContain("8");
+    const reg = ui.getByTestId("ss-rpe-reg-a");
+    expect(reg.className).toContain("a-req");
+    expect(reg.textContent).toContain("Oblig.");
+    fireEvent.click(reg);
+    expect(ui.getByTestId("ss-rpe-sheet-valor").textContent).toBe("8");
+    fireEvent.click(ui.getByTestId("ss-rpe-plus"));
+    fireEvent.click(ui.getByTestId("ss-rpe-guardar"));
+    const a = useAthleteStore.getState().currentSession.ejercicios.find((e) => e.id === "a")!;
+    expect(a.series[0]!.rpe_real).toBe(8.5);
+    expect(ui.getByTestId("ss-rpe-reg-a").textContent).toContain("8,5");
+  });
+
+  it("GOZS-1579 · Vista Normal sin RPE objetivo ni obligatorio: sin banda", () => {
+    montar("SIMPLE", [
+      ej({ id: "a", ejercicio_id: "cat-a", nombre: "Press", rpe_objetivo: 0, rpe_objetivo_prescripto: null }),
+      ej({ id: "b", ejercicio_id: "cat-b", nombre: "Remo", rpe_objetivo: 0, rpe_objetivo_prescripto: null }),
+    ]);
+    const ui = render(<EjercicioActivo />);
+    expect(ui.queryByTestId("ss-tri-a")).toBeNull();
     expect(ui.queryByTestId("ss-rpe-reg-a")).toBeNull();
+  });
+
+  it("GOZS-1579 · Vista Técnica sin RPE objetivo ni obligatorio: Objetivo | RPE REG opcional, sin RPE obj", () => {
+    montar("TECNICA", [
+      ej({ id: "a", ejercicio_id: "cat-a", nombre: "Press", rpe_objetivo: 0, rpe_objetivo_prescripto: null }),
+      ej({ id: "b", ejercicio_id: "cat-b", nombre: "Remo", rpe_objetivo: 8 }),
+    ]);
+    const ui = render(<EjercicioActivo />);
+    expect(ui.getByTestId("ss-tri-a").className).toContain("a-tri-2");
+    expect(ui.queryByTestId("ss-rpe-obj-a")).toBeNull();
+    const reg = ui.getByTestId("ss-rpe-reg-a");
+    expect(reg.className).not.toContain("a-req");
+    expect(reg.textContent).toContain("Opcional");
+  });
+
+  it("GOZS-1579 · Vista Normal con RPE obligatorio: Registrar vuelta bloquea sin RPE y registra al cargarlo", () => {
+    montar("SIMPLE");
+    const ui = render(<EjercicioActivo />);
+    fireEvent.click(ui.getByTestId("registrar-serie-btn"));
+    let ejs = useAthleteStore.getState().currentSession.ejercicios;
+    expect(ejs.find((e) => e.id === "a")!.series[0]!.completada).toBe(false);
+    expect(ejs.find((e) => e.id === "b")!.series[0]!.completada).toBe(false);
+    expect(ui.getByTestId("rpe-obligatorio-error").textContent).toContain("RPE reg");
+    expect(ui.getByTestId("ss-rpe-reg-a").getAttribute("aria-invalid")).toBe("true");
+    expect(ui.getByTestId("ss-rpe-reg-a").getAttribute("aria-describedby")).toBe("rpe-obligatorio-error");
+
+    fireEvent.click(ui.getByTestId("ss-rpe-reg-a"));
+    fireEvent.click(ui.getByTestId("ss-rpe-guardar"));
+    expect(ui.queryByTestId("rpe-obligatorio-error")).toBeNull();
+    // El candado anti doble toque (600 ms) es por montaje: se remonta para el segundo intento, como al volver a la tarjeta.
+    ui.unmount();
+    const ui2 = render(<EjercicioActivo />);
+    fireEvent.click(ui2.getByTestId("registrar-serie-btn"));
+    ejs = useAthleteStore.getState().currentSession.ejercicios;
+    expect(ejs.find((e) => e.id === "a")!.series[0]!.completada).toBe(true);
+    expect(ejs.find((e) => e.id === "b")!.series[0]!.completada).toBe(true);
   });
 
   it("Vista Técnica: RPE REG abre el sheet en el RPE del profe y −0,5 guarda 7,5", () => {
@@ -132,7 +195,7 @@ describe("GOZS-1114 · mini-banda tripartita en Superserie", () => {
     expect(ui.getByTestId("ss-rpe-reg-a").textContent).toContain("Editar");
   });
 
-  it("force_rpe_required sin rpe_objetivo muestra — y abre el sheet en default neutro 8", () => {
+  it("force_rpe_required sin rpe_objetivo oculta RPE obj y abre el sheet en default neutro 8", () => {
     montar("TECNICA", [
       ej({
         id: "a",
@@ -145,9 +208,10 @@ describe("GOZS-1114 · mini-banda tripartita en Superserie", () => {
       ej({ id: "b", ejercicio_id: "cat-b", nombre: "Remo", rpe_objetivo: 8 }),
     ]);
     const ui = render(<EjercicioActivo />);
-    const obj = ui.getByTestId("ss-rpe-obj-a");
-    expect(obj.textContent).toContain("—");
-    expect(obj.querySelector(".a-goal-ticks")).toBeNull();
+    // GOZS-1579: sin RPE objetivo no hay celda "RPE obj" (no se usa "—").
+    expect(ui.queryByTestId("ss-rpe-obj-a")).toBeNull();
+    expect(ui.getByTestId("ss-tri-a").className).toContain("a-tri-2");
+    expect(ui.getByTestId("ss-tri-a").textContent).not.toContain("RPE obj");
     fireEvent.click(ui.getByTestId("ss-rpe-reg-a"));
     expect(ui.getByTestId("ss-rpe-sheet-valor").textContent).toBe("8");
   });
@@ -200,16 +264,15 @@ describe("GOZS-1114 · mini-banda tripartita en Superserie", () => {
     expect(st.currentSession.ejercicios.find((e) => e.id === "a")!.series[0]!.completada).toBe(false);
     expect(st.rpeValidationError).toContain("Press");
 
-    // En vuelta completa por botón, Press sigue bloqueado mientras Remo sí completa y oculta su mini-banda.
+    // GOZS-1579: "Registrar vuelta" es atómico; si falta el RPE de Press no se registra ningún ejercicio.
     const ui = render(<EjercicioActivo />);
     fireEvent.click(ui.getByTestId("registrar-serie-btn"));
     st = useAthleteStore.getState();
     expect(st.currentSession.ejercicios.find((e) => e.id === "a")!.series[0]!.completada).toBe(false);
-    expect(st.currentSession.ejercicios.find((e) => e.id === "b")!.series[0]!.completada).toBe(true);
-    ui.rerender(<EjercicioActivo />);
-    expect(ui.getByTestId("ss-tri-a")).toBeTruthy();
-    expect(ui.queryByTestId("ss-tri-b")).toBeNull();
-    expect(ui.queryByTestId("ss-rpe-reg-b")).toBeNull();
+    expect(st.currentSession.ejercicios.find((e) => e.id === "b")!.series[0]!.completada).toBe(false);
+    expect(ui.getByTestId("rpe-obligatorio-error").textContent).toContain("Press");
+    expect(ui.getByTestId("ss-rpe-reg-a").getAttribute("aria-invalid")).toBe("true");
+    expect(ui.getByTestId("ss-rpe-reg-a").getAttribute("aria-describedby")).toBe("rpe-obligatorio-error");
   });
 
   it("oculta ss-tri y ss-rpe-reg cuando itemSet.completada === true en una vuelta parcialmente completada", () => {

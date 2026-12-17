@@ -26,7 +26,13 @@ const estado = vi.hoisted(() => ({
   respuestaBootstrap: null as { data: unknown; error: { message: string } | null } | null,
 }));
 
-function payloadBootstrapBase(overrides?: Partial<Record<string, unknown>>) {
+function payloadSyncBase(overrides?: Partial<{
+  rol: string;
+  nombre_completo: string;
+  acceso_financiero: boolean;
+  directorio_p1: { filas: unknown[]; siguiente: unknown } | null;
+  contadores: Record<string, number> | null;
+}>) {
   const filaAlumno = {
     id: ALUMNO_ID,
     email: "ana@test.dev",
@@ -54,38 +60,41 @@ function payloadBootstrapBase(overrides?: Partial<Record<string, unknown>>) {
   };
 
   return {
-    user_id: COACH_ID,
-    rol: "ADMIN",
-    nombre_completo: "Coach Unico Viaje",
-    acceso_financiero: true,
-    dataset: {
-      rol: "ADMIN",
-      acceso_financiero: true,
-      alumnos: [filaAlumno],
-      planes: [{ id: "plan-1", profesor_id: COACH_ID, alumno_id: ALUMNO_ID, nombre: "Fuerza Base" }],
-      alumno_actividades: [{ id: "aa-1", alumno_id: ALUMNO_ID, actividad: "FUNCIONAL", veces_por_semana: 3, pase_libre: false }],
-      contrataciones: [{ id: "ct-1", alumno_id: ALUMNO_ID, tipo_servicio: "PRESENCIAL", estado: "VIGENTE" }],
+    sin_cambios: false,
+    versiones: {
+      perfil: "v-p",
+      staff: "v-s",
+      planes_membresia: "v-pm",
+      directorio: "v-d",
+      catalogo: "v-c",
+    },
+    bloques: {
+      perfil: {
+        user_id: COACH_ID,
+        rol: overrides?.rol ?? "ADMIN",
+        nombre_completo: overrides?.nombre_completo ?? "Coach Unico Viaje",
+        acceso_financiero: overrides?.acceso_financiero ?? true,
+      },
+      staff: overrides?.rol === "ALUMNO" ? undefined : [{ id: COACH_ID, nombre_completo: "Coach Unico Viaje" }],
       planes_membresia: [{ id: "pm-1", nombre: "Mensual", precio: 50000, activo: true }],
-      cobros: [{ id: "cb-1", contratacion_id: "ct-1", alumno_id: ALUMNO_ID, monto: 50000, estado: "PAGADO" }],
-      estados_alumno: [{ alumno_id: ALUMNO_ID, estado: "AL_DIA", al_dia: true, fecha_vencimiento: null, cobros_vencidos: 0 }],
-      planes_compartidos: [{ id: "pc-1", plan_id: "plan-1", profesor_id: COACH_ID, compartido_por: COACH_ID }],
-      entrenadores_staff: [{ id: COACH_ID, nombre_completo: "Coach Unico Viaje", rol: "ADMIN" }],
+      directorio_p1:
+        overrides && "directorio_p1" in overrides
+          ? overrides.directorio_p1
+          : { filas: [filaAlumno], siguiente: null },
+      contadores:
+        overrides && "contadores" in overrides
+          ? overrides.contadores
+          : {
+              todos: 1,
+              activos: 1,
+              nuevos: 1,
+              al_dia: 1,
+              pendiente: 0,
+              debe: 0,
+              inactivos: 0,
+              baja: 0,
+            },
     },
-    directorio_p1: {
-      filas: [filaAlumno],
-      siguiente: null,
-    },
-    contadores: {
-      todos: 1,
-      activos: 1,
-      nuevos: 1,
-      al_dia: 1,
-      pendiente: 0,
-      debe: 0,
-      inactivos: 0,
-      baja: 0,
-    },
-    ...overrides,
   };
 }
 
@@ -118,8 +127,8 @@ const supabaseMock = vi.hoisted(() => ({
   },
   rpc: async (nombre: string, args?: Record<string, unknown>) => {
     estado.rpcsInvocadas.push({ nombre, args });
-    if (nombre === "bootstrap_studio") {
-      return estado.respuestaBootstrap ?? { data: payloadBootstrapBase(), error: null };
+    if (nombre === "sync_studio") {
+      return estado.respuestaBootstrap ?? { data: payloadSyncBase(), error: null };
     }
     return { data: null, error: { message: `RPC inesperada en arranque: ${nombre}` } };
   },
@@ -129,9 +138,34 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => supabaseMock,
 }));
 
-import { cargarDatosStudio } from "@/components/coach/studio-datos-servidor";
+import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
+import { armarSemillaDirectorio } from "@/services/vista-alumnos-service";
+import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
+import type { DatosStudio } from "@/components/coach/studio-datos";
 
-describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
+async function cargarDatosStudio(): Promise<DatosStudio> {
+  const { userId, rolClaim } = await resolverIdentidadStudio(supabaseMock as any);
+  const sync = await syncStudioDesdeSupabase(supabaseMock as any, {
+    versiones: null,
+    currentUserId: userId,
+    currentUserRol: rolClaim,
+  });
+  const resolvedUserId = sync.userId || userId;
+  const userRole = sync.userRole || rolClaim || "ENTRENADOR";
+  const semillaDirectorio =
+    !sync.ok || userRole.toUpperCase() === "ALUMNO"
+      ? null
+      : armarSemillaDirectorio(resolvedUserId, sync.directorioP1, sync.contadores);
+  return {
+    userRole,
+    coachName: sync.coachName,
+    userId: resolvedUserId,
+    dataset: sync.dataset,
+    semillaDirectorio,
+  };
+}
+
+describe("ADR-007 T01/T05b (GOZS-1538 / GOZS-1543) · Arranque /studio sin fan-out vía sync_studio", () => {
   beforeEach(() => {
     estado.claimsAppMetadata = {};
     estado.tablasConsultadas = [];
@@ -139,19 +173,16 @@ describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
     estado.respuestaBootstrap = null;
   });
 
-  it("TRAMPA · dispara exactamente 1 RPC (bootstrap_studio) y 0 llamadas a perfiles aunque falte app_metadata.rol en el JWT", async () => {
+  it("TRAMPA · dispara exactamente 1 RPC (sync_studio) y 0 llamadas a perfiles aunque falte app_metadata.rol en el JWT", async () => {
     estado.claimsAppMetadata = {};
-    estado.respuestaBootstrap = { data: payloadBootstrapBase(), error: null };
+    estado.respuestaBootstrap = { data: payloadSyncBase(), error: null };
 
     const res = await cargarDatosStudio();
 
     expect(estado.rpcsInvocadas).toEqual([
       {
-        nombre: "bootstrap_studio",
-        args: {
-          p_limite: VISTA_ALUMNOS_LIMITE,
-          p_filtro: FILTRO_INICIAL_DIRECTORIO,
-        },
+        nombre: "sync_studio",
+        args: { p_versiones: null },
       },
     ]);
     expect(estado.tablasConsultadas).toEqual([]);
@@ -160,22 +191,22 @@ describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
     expect(res.userRole).toBe("ADMIN");
     expect(res.coachName).toBe("Coach Unico Viaje");
 
-    // Contrato LiveSupabaseDataset en camelCase preservado.
+    // Contrato LiveSupabaseDataset en camelCase preservado (núcleo liviano sin cobros ni rutinas).
     expect(res.dataset.datasetError).toBeNull();
     expect(res.dataset.planesError).toBeNull();
     expect(res.dataset.arbolRutinasPendiente).toBe(true);
+    expect(res.dataset.planesPendientes).toBe(true);
     expect(res.dataset.catalogoPendiente).toBe(true);
     expect(res.dataset.accesoFinanciero).toBe(true);
     expect(res.dataset.currentUserId).toBe(COACH_ID);
     expect(res.dataset.currentUserRol).toBe("ADMIN");
     expect(res.dataset.alumnos).toHaveLength(1);
-    expect(res.dataset.planes).toHaveLength(1);
-    expect(res.dataset.alumnoActividades).toHaveLength(1);
-    expect(res.dataset.contrataciones).toHaveLength(1);
+    expect(res.dataset.planes).toEqual([]);
+    expect(res.dataset.alumnoActividades).toEqual([]);
+    expect(res.dataset.contrataciones).toEqual([]);
     expect(res.dataset.planesMembresia).toHaveLength(1);
-    expect(res.dataset.cobros).toHaveLength(1);
-    expect(res.dataset.estadosAlumno).toHaveLength(1);
-    expect(res.dataset.planesCompartidos).toHaveLength(1);
+    expect(res.dataset.cobros).toBeUndefined();
+    expect(res.dataset.estadosAlumno).toBeUndefined();
     expect(res.dataset.entrenadoresStaff).toHaveLength(1);
 
     // Contrato real de semillaDirectorio: filas/siguiente + 8 claves de ConteoDirectorio.
@@ -201,18 +232,14 @@ describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
   it("pobla coachName, userRole, directorio_p1 (con cursor siguiente) y las 8 claves de contadores con JWT que sí trae rol", async () => {
     estado.claimsAppMetadata = { rol: "ENTRENADOR" };
     const siguienteCursor = { orden: "nombre" as const, nombre: "Zoe", id: "11111111-1111-4111-8111-111111111150" };
+    const base = payloadSyncBase();
     estado.respuestaBootstrap = {
-      data: payloadBootstrapBase({
+      data: payloadSyncBase({
         rol: "ENTRENADOR",
         nombre_completo: "Gonzalo Salas",
         acceso_financiero: false,
-        dataset: {
-          ...payloadBootstrapBase().dataset,
-          rol: "ENTRENADOR",
-          acceso_financiero: false,
-        },
         directorio_p1: {
-          filas: payloadBootstrapBase().directorio_p1.filas,
+          filas: base.bloques.directorio_p1!.filas,
           siguiente: siguienteCursor,
         },
         contadores: {
@@ -231,7 +258,7 @@ describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
 
     const res = await cargarDatosStudio();
 
-    expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["bootstrap_studio"]);
+    expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["sync_studio"]);
     expect(estado.tablasConsultadas).toEqual([]);
     expect(res.userRole).toBe("ENTRENADOR");
     expect(res.coachName).toBe("Gonzalo Salas");
@@ -252,15 +279,10 @@ describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
   it("cuando el rol efectivo es ALUMNO devuelve semillaDirectorio = null sin consultas paralelas", async () => {
     estado.claimsAppMetadata = { rol: "ALUMNO" };
     estado.respuestaBootstrap = {
-      data: payloadBootstrapBase({
+      data: payloadSyncBase({
         rol: "ALUMNO",
         nombre_completo: "Ana Alumna",
         acceso_financiero: false,
-        dataset: {
-          ...payloadBootstrapBase().dataset,
-          rol: "ALUMNO",
-          acceso_financiero: false,
-        },
         directorio_p1: null,
         contadores: null,
       }),
@@ -269,24 +291,23 @@ describe("ADR-007 T01 (GOZS-1538) · Arranque /studio sin fan-out", () => {
 
     const res = await cargarDatosStudio();
 
-    expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["bootstrap_studio"]);
+    expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["sync_studio"]);
     expect(estado.tablasConsultadas).toEqual([]);
     expect(res.userRole).toBe("ALUMNO");
     expect(res.coachName).toBe("Ana Alumna");
     expect(res.semillaDirectorio).toBeNull();
   });
 
-  it("ante error de bootstrap_studio informa datasetError sin disparar fan-out de respaldo", async () => {
+  it("ante error de sync_studio informa datasetError sin disparar fan-out de respaldo", async () => {
     estado.claimsAppMetadata = { rol: "ENTRENADOR" };
     estado.respuestaBootstrap = { data: null, error: { message: "statement timeout" } };
 
     const res = await cargarDatosStudio();
 
-    expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["bootstrap_studio"]);
+    expect(estado.rpcsInvocadas.map((r) => r.nombre)).toEqual(["sync_studio"]);
     expect(estado.tablasConsultadas).toEqual([]);
     expect(res.userRole).toBe("ENTRENADOR");
     expect(res.dataset.datasetError).toBe("No se pudieron cargar los alumnos.");
-    expect(res.dataset.planesError).toBe("No se pudieron cargar las rutinas.");
     expect(res.semillaDirectorio).toBeNull();
   });
 });

@@ -29,6 +29,11 @@ describe("GOZS-136: franja de 4 KPIs de negocio", () => {
     expect(esSinEntrenar7d({ estado_membresia: "ACTIVA", ultimo_entreno_at: null }, ahora)).toBe(true);
     expect(esSinEntrenar7d({ estado_membresia: "ACTIVA", ultimo_entreno_at: dias(6) }, ahora)).toBe(false);
     expect(esSinEntrenar7d({ estado_membresia: "INACTIVA", ultimo_entreno_at: dias(30) }, ahora)).toBe(false);
+    // GOZS-1570: los días se cuentan desde max(última sesión, alta).
+    expect(esSinEntrenar7d({ estado_membresia: "ACTIVA", ultimo_entreno_at: null, created_at: dias(2) }, ahora)).toBe(false);
+    expect(esSinEntrenar7d({ estado_membresia: "ACTIVA", ultimo_entreno_at: null, created_at: dias(10) }, ahora)).toBe(true);
+    expect(esSinEntrenar7d({ estado_membresia: "ACTIVA", ultimo_entreno_at: dias(3), created_at: dias(30) }, ahora)).toBe(false);
+    expect(esSinEntrenar7d({ estado_membresia: "ACTIVA", ultimo_entreno_at: dias(10), created_at: dias(30) }, ahora)).toBe(true);
     const ids = new Set(DEMO_GIMNASIO.alumnos.map((a) => a.id));
     expect(DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids.length).toBeGreaterThan(0);
     for (const id of DEMO_KPIS_NEGOCIO.sin_entrenar_7d_ids) expect(ids.has(id)).toBe(true);

@@ -91,6 +91,7 @@ export function HojaMasStudio({
             </Link>
             <Link
               href="/studio/documentacion"
+              prefetch={false}
               onClick={cerrar}
               aria-current={actual("/studio/documentacion")}
               className="s-nav"
@@ -123,7 +124,7 @@ export function HojaMasStudio({
               <Plus className="s-ic s-ic-16" aria-hidden="true" />
               <span>Alta de alumno</span>
             </Button>
-            <Link href="/athlete" onClick={cerrar} className="s-btn s-btn--contorno s-btn--lg s-btn--bloque">
+            <Link href="/athlete" prefetch={false} onClick={cerrar} className="s-btn s-btn--contorno s-btn--lg s-btn--bloque">
               <StudioNavLinkIcon icon={tambienEntrena ? Dumbbell : Smartphone} className="s-ic s-ic-16" />
               <span>{tambienEntrena ? "Mi entrenamiento" : "Vista del alumno"}</span>
             </Link>

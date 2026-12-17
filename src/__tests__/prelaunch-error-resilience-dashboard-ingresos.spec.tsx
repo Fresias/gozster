@@ -25,19 +25,35 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-vi.mock("@/services/alumnos-service", () => ({
-  fetchLiveDatasetFromSupabase: async () => ({
-    alumnos: [],
-    planes: [],
-    dias: [],
-    ejerciciosEnRutina: [],
-    ejercicios: [],
-    contrataciones: [],
-    alumnoActividades: [],
-    planesMembresia: [],
-  }),
-  fetchAlumnosEstancados: async () => [],
-}));
+vi.mock("@/services/alumnos-service", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/services/alumnos-service")>();
+  return {
+    ...real,
+    syncStudioDesdeSupabase: async () => ({
+      ok: true,
+      sinCambios: false,
+      userId: null,
+      userRole: "ENTRENADOR",
+      coachName: "",
+      accesoFinanciero: false,
+      versiones: null,
+      bloques: {},
+      directorioP1: null,
+      contadores: null,
+      dataset: {
+        alumnos: [],
+        planes: [],
+        dias: [],
+        ejerciciosEnRutina: [],
+        ejercicios: [],
+        contrataciones: [],
+        alumnoActividades: [],
+        planesMembresia: [],
+      },
+    }),
+    fetchAlumnosEstancados: async () => [],
+  };
+});
 
 import StudioIngresosPage from "@/app/(coach)/studio/ingresos/page";
 import CoachDashboardPage from "@/app/(coach)/studio/dashboard/page";

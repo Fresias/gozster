@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { proxy as middleware, config as middlewareConfig } from "@/proxy";
-import { fetchLiveDatasetFromSupabase, fetchPlanAlumno } from "@/services/alumnos-service";
+import { fetchAlumnosParaAgenda, fetchPlanAlumno, syncStudioDesdeSupabase } from "@/services/alumnos-service";
 import { clientePlanFalso } from "./helpers/plan-alumno-postgrest-falso";
 import {
   calculateBrzycki1RM,
@@ -389,44 +389,34 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
   // 2. PRUEBAS DE AISLAMIENTO MULTI-COACH EN SERVER COMPONENTS
   // ==========================================================================
   describe("2. Aislamiento Multi-Coach y Seguridad SSR", () => {
-    it("debe delegar la consulta en el cliente autenticado provisto a fetchLiveDatasetFromSupabase", async () => {
+    it("debe delegar la consulta en el cliente autenticado provisto a syncStudioDesdeSupabase", async () => {
       const mockAlumnos = [
         { id: "a1", nombre_completo: "Alumno Uno", rol: "ALUMNO", profesor_asignado_id: "coach-a" },
         { id: "a2", nombre_completo: "Alumno Dos", rol: "ALUMNO", profesor_asignado_id: "coach-a" },
       ];
 
       const mockClient = {
-        from: vi.fn((table: string) => {
-          if (table === "perfiles") {
-            return {
-              select: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  order: vi.fn().mockResolvedValue({ data: mockAlumnos, error: null }),
-                }),
-              }),
-            };
-          }
-          if (table === "planes_entrenamiento" || table === "dias_rutina" || table === "ejercicios_en_rutina" || table === "ejercicios") {
-            return {
-              select: vi.fn().mockReturnValue({
-                order: vi.fn().mockResolvedValue({ data: [], error: null }),
-              }),
-            };
-          }
-          return { select: vi.fn().mockReturnValue({ order: vi.fn().mockResolvedValue({ data: [] }) }) };
+        rpc: vi.fn().mockResolvedValue({
+          data: {
+            sin_cambios: false,
+            versiones: { perfil: "v1", staff: "v1", planes_membresia: "v1", directorio: "v1", catalogo: "v1" },
+            bloques: {
+              perfil: { user_id: "coach-a", rol: "ENTRENADOR", nombre_completo: "Coach A", acceso_financiero: false },
+              staff: [],
+              planes_membresia: [],
+              directorio_p1: { filas: mockAlumnos, siguiente: null },
+              contadores: { todos: 2, activos: 2, nuevos: 0, al_dia: 0, pendiente: 0, debe: 0, inactivos: 0, baja: 0 },
+            },
+          },
+          error: null,
         }),
       } as any;
 
-      const dataset = await fetchLiveDatasetFromSupabase(mockClient);
+      const sync = await syncStudioDesdeSupabase(mockClient);
 
-      expect(mockClient.from).toHaveBeenCalledWith("perfiles");
-      expect(mockClient.from).toHaveBeenCalledWith("planes_entrenamiento");
-      // GOZS-1256: días y ejercicios en rutina van anidados en la lectura de planes.
-      expect(mockClient.from).not.toHaveBeenCalledWith("dias_rutina");
-      expect(mockClient.from).not.toHaveBeenCalledWith("ejercicios_en_rutina");
-      expect(mockClient.from).toHaveBeenCalledWith("ejercicios");
-      expect(dataset.alumnos).toHaveLength(2);
-      expect(dataset.alumnos[0]!.nombre_completo).toBe("Alumno Uno");
+      expect(mockClient.rpc).toHaveBeenCalledWith("sync_studio", { p_versiones: null });
+      expect(sync.dataset.alumnos).toHaveLength(2);
+      expect(sync.dataset.alumnos[0]!.nombre_completo).toBe("Alumno Uno");
     });
 
     it("debe aislar estrictamente los alumnos de Coach A frente a Coach B", async () => {
@@ -438,7 +428,6 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
         { id: "al-2", nombre_completo: "Atleta de Beta", rol: "ALUMNO", profesor_asignado_id: coachBId },
       ];
 
-      // Simulación de RLS en servidor para Coach A
       const createScopedClient = (coachId: string) => {
         return {
           from: vi.fn((table: string) => ({
@@ -460,8 +449,8 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
         } as any;
       };
 
-      const datasetCoachA = await fetchLiveDatasetFromSupabase(createScopedClient(coachAId));
-      const datasetCoachB = await fetchLiveDatasetFromSupabase(createScopedClient(coachBId));
+      const datasetCoachA = await fetchAlumnosParaAgenda(createScopedClient(coachAId), { userId: coachAId, userRol: "ENTRENADOR" });
+      const datasetCoachB = await fetchAlumnosParaAgenda(createScopedClient(coachBId), { userId: coachBId, userRol: "ENTRENADOR" });
 
       expect(datasetCoachA.alumnos).toHaveLength(1);
       expect(datasetCoachA.alumnos[0]!.nombre_completo).toBe("Atleta de Alpha");
@@ -469,47 +458,37 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       expect(datasetCoachB.alumnos).toHaveLength(1);
       expect(datasetCoachB.alumnos[0]!.nombre_completo).toBe("Atleta de Beta");
 
-      // Coach A no debe tener ningún alumno de Coach B
       expect(datasetCoachA.alumnos.some((a) => a.profesor_asignado_id === coachBId)).toBe(false);
       expect(datasetCoachB.alumnos.some((a) => a.profesor_asignado_id === coachAId)).toBe(false);
     });
 
     it("debe proveer un fallback seguro sin crashear si Supabase retorna error en SSR", async () => {
       const errorClient = {
-        from: vi.fn(() => ({
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({ data: null, error: new Error("Network timeout") }),
-            }),
-            order: vi.fn().mockResolvedValue({ data: null, error: new Error("Network timeout") }),
-          }),
-        })),
+        rpc: vi.fn().mockResolvedValue({ data: null, error: new Error("Network timeout") }),
       } as any;
 
-      const fallbackDataset = await fetchLiveDatasetFromSupabase(errorClient);
+      const sync = await syncStudioDesdeSupabase(errorClient);
 
-      expect(fallbackDataset).toBeDefined();
-      // Sin datos de respaldo: ante error el dataset queda vacío (GOZS-684)
-      expect(fallbackDataset.alumnos).toEqual([]);
-      expect(fallbackDataset.planes).toEqual([]);
-      expect(fallbackDataset.ejercicios).toEqual([]);
+      expect(sync.dataset).toBeDefined();
+      expect(sync.dataset.alumnos).toEqual([]);
+      expect(sync.dataset.planes).toEqual([]);
+      expect(sync.dataset.ejercicios).toEqual([]);
     });
 
     it("debe verificar que /studio/page.tsx no se prerenderiza con datos del usuario", () => {
       const pagePath = path.resolve(__dirname, "../app/(coach)/studio/page.tsx");
       const content = fs.readFileSync(pagePath, "utf-8");
 
-      // GOZS-1444: con cacheComponents ya no hay `force-dynamic`. La página no lee sesión, base ni
-      // `searchParams` (el filtro lo lee el cliente): es armazón. El armazón sin datos lo verifica, sobre
-      // el build, studio-shell-estatico-sin-datos.spec.ts.
       expect(content).not.toMatch(/export const dynamic\b/);
       expect(content).not.toMatch(/createClient|cookies\(|getClaims|getUser|await searchParams|searchParams\??:/);
-      // GOZS-1299 / ADR-007 T01 (GOZS-1538): el arranque de Studio lo hace una vez el layout con el
-      // cliente de servidor autenticado vía la única RPC SECURITY INVOKER `bootstrap_studio`.
-      const datos = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-datos-servidor.tsx"), "utf-8");
-      // GOZS-1436: el mismo cliente de servidor, con la medición `[perf]` de cada lectura.
-      expect(datos).toContain('await createClient({ medir: "dataset" })');
-      expect(datos).toContain('supabase.rpc("bootstrap_studio",');
+      // ADR-007 T06 (GOZS-1544): el layout de Studio es shell estático con ensureStatic y 0 SSR a Supabase;
+      // los datos hidratan en cliente vía `StudioLocalFirstProvider` y `sync_studio` (SECURITY INVOKER).
+      const layout = fs.readFileSync(path.resolve(__dirname, "../app/(coach)/studio/layout.tsx"), "utf-8");
+      expect(layout).toContain("ensureStatic");
+      expect(layout).toContain("StudioLocalFirstProvider");
+      expect(layout).not.toMatch(/createClient|studio-datos-servidor|force-dynamic/);
+      const provider = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-local-first-provider.tsx"), "utf-8");
+      expect(provider).toContain('rpc("sync_studio"');
     });
 
     it("GOZS-339: carga de rutina activa 'GABI AGOSTO' (3 días + antebrazos) para 94.gabriel.sanchez@gmail.com (ADMIN)", async () => {

@@ -3,16 +3,19 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { computeAnchoredRenewalDate, derivarEstadoContratacion } from "@/lib/contrataciones";
 import { safeStorage } from "@/store/use-offline-queue";
 import { registerScopedStore } from "@/lib/session-store-registry";
-import { claveDia } from "@/lib/clases";
+import { claveDia } from "@/lib/hora-gimnasio";
 import type { Cobro, Contratacion, MedioPago, Pago, Perfil, PlanMembresia } from "@/types/database.types";
 import {
   type ActividadPlanOpcion,
   type PlanMembresiaConVigencia,
   validarVigenciaFutura,
 } from "@/lib/planes";
-import { supabase } from "@/lib/supabase/client";
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { esUuid } from "@/lib/athlete/uuid";
+import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
+import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
+import { comoVolcado } from "@/lib/volcado-stores";
 import {
   fetchCobrosDatasetFromSupabase,
   fetchPaginaPagos,
@@ -27,6 +30,14 @@ import {
   type KpiAnualResultado,
   calcularKpiAnualIngresos,
 } from "@/lib/kpi-anual";
+
+/** GOZS-1559: hora de la última lectura completa de Cobros, por usuario (solo en memoria). */
+const lecturasCobros = crearCacheFresca<true>(SECCION_STUDIO_FRESCURA_MS);
+
+/** Para pruebas y cierre de sesión: la próxima entrada a Cobros vuelve a leer. */
+export function olvidarLecturaCobros(): void {
+  lecturasCobros.vaciar();
+}
 
 // Store de Cobros y Pagos en Coach Studio (GOZS-184 / GOZS-181).
 // Gestiona cobros pendientes, vencidos, registro manual de pagos (Transferencia/Efectivo)
@@ -382,14 +393,31 @@ interface CobrosState {
   setComprobanteActivo: (comprobante: ComprobanteInterno | null) => void;
   limpiarMensajes: () => void;
   syncWithLiveAlumnos: (alumnos: { id: string }[]) => void;
-  hydrateFromLiveDataset: (dataset: {
+  hidratarDesdeSyncStudio: (dataset: {
     alumnos?: Perfil[];
     cobros?: Cobro[];
     contrataciones?: Contratacion[];
     planesMembresia?: PlanMembresia[];
   }) => void;
+  /** Fusiona los cobros lazy de un único alumno (ficha) sin pisar el resto ni marcar carga global. */
+  fusionarCobrosAlumno: (params: {
+    alumnoId: string;
+    cobros: Cobro[];
+    contrataciones: Contratacion[];
+    planesMembresia?: PlanMembresia[];
+    perfiles?: Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>;
+  }) => void;
 
-  cargarCobros: () => Promise<void>;
+  cargarCobros: (opciones?: {
+    pagosIniciales?: Pago[];
+    periodoPagos?: PeriodoPagos;
+    cursorPagos?: CursorPagos | null;
+    /**
+     * GOZS-1559: al volver a Cobros, no relee cuotas, contrataciones ni perfiles si la última lectura
+     * de este usuario sigue fresca (`SECCION_STUDIO_FRESCURA_MS`). Las mutaciones ya viven en el store.
+     */
+    reusarSiFresco?: boolean;
+  }) => Promise<void>;
   /**
    * GOZS-1446: pide con keyset las páginas siguientes de pagos del período y las suma a las ya vistas;
    * completa el último pago de las cuotas pagadas que la primera página no traía.
@@ -513,7 +541,7 @@ export const useCobrosStore = create<CobrosState>()(
         }));
       },
 
-      hydrateFromLiveDataset: (dataset) => {
+      hidratarDesdeSyncStudio: (dataset) => {
         const alumnos = dataset.alumnos ?? [];
         const hasLiveCobros = Array.isArray(dataset.cobros);
         const hasLivePlanes = Array.isArray(dataset.planesMembresia);
@@ -542,46 +570,123 @@ export const useCobrosStore = create<CobrosState>()(
           planes: hasLivePlanes
             ? mapped.planes
             : state.planes.filter((p) => !p.id.startsWith("demo-")),
-          pagosHistorial: [],
-          pagosPeriodoCompleto: null,
+          ...(hasLiveCobros ? { pagosHistorial: [], pagosPeriodoCompleto: null } : {}),
         }));
       },
 
-      cargarCobros: async () => {
-        let user: { id: string } | null = null;
+      fusionarCobrosAlumno: ({ alumnoId, cobros, contrataciones, planesMembresia, perfiles = [] }) => {
+        if (!alumnoId) return;
+        const planesActuales = planesMembresia ?? get().planes;
+        const mapped = mapearCobrosDataset(
+          {
+            cobros,
+            contrataciones,
+            planesMembresia: planesActuales,
+            pagos: [],
+            alumnoActividades: [],
+          },
+          perfiles,
+        );
+        set((state) => ({
+          isLiveMode: true,
+          cobros: [
+            ...state.cobros.filter((c) => !isDemoCobro(c) && c.alumnoId !== alumnoId),
+            ...mapped.cobros,
+          ],
+        }));
+      },
+
+      cargarCobros: async (opciones) => {
+        let userId: string | null = null;
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         try {
-          const authRes = await supabase.auth.getUser();
-          user = authRes.data?.user ?? null;
+          const identidad = await obtenerIdentidadAlumno(supabase);
+          userId = identidad.userId;
         } catch {
-          user = null;
+          userId = null;
+        }
+        if (!userId && typeof supabase.auth?.getUser === "function") {
+          try {
+            const authRes = await supabase.auth.getUser();
+            userId = authRes.data?.user?.id ?? null;
+          } catch {
+            userId = null;
+          }
         }
 
-        if (!user) {
+        if (!userId) {
           set({ cargando: false });
           return;
         }
 
+        if (opciones?.reusarSiFresco) {
+          const actual = get();
+          if (actual.cuotasFrescas && !actual.error && lecturasCobros.faltaParaVencer(userId) > 0) {
+            // GOZS-1572: al volver a Cobros ya está así; escribirlo igual re-renderiza la sección en el clic.
+            if (actual.cargando || !actual.isLiveMode) set({ cargando: false, isLiveMode: true });
+            return;
+          }
+        }
+
+        const usaPagosIniciales = Array.isArray(opciones?.pagosIniciales);
         set({ cargando: true, error: null, isLiveMode: true });
         try {
-          const [dataset, perfilesRes] = await Promise.all([
-            fetchCobrosDatasetFromSupabase(supabase),
+          const [datasetBase, perfilesRes] = await Promise.all([
+            fetchCobrosDatasetFromSupabase(supabase, { omitirPagos: usaPagosIniciales }),
             supabase.from("perfiles").select("id, nombre_completo, email, telefono"),
           ]);
           if (perfilesRes.error) {
             throw new Error(`No se pudieron cargar los perfiles de alumnos: ${perfilesRes.error.message}`);
           }
+          const dataset: CobrosSupabaseDataset = usaPagosIniciales
+            ? { ...datasetBase, pagos: opciones!.pagosIniciales! }
+            : datasetBase;
           const perfiles = (perfilesRes.data as Array<Pick<Perfil, "id" | "nombre_completo" | "email" | "telefono">>) ?? [];
           const mapped = mapearCobrosDataset(dataset, perfiles);
-          set({
-            cobros: mapped.cobros,
-            planes: mapped.planes,
-            pagosHistorial: mapped.pagosHistorial,
-            pagosIncompletos: false,
-            cargando: false,
-            isLiveMode: true,
-            cuotasFrescas: true,
-            error: null,
+          const clave = opciones?.periodoPagos ? clavePeriodoPagos(opciones.periodoPagos) : null;
+          const tieneMasPagos = Boolean(usaPagosIniciales && opciones?.cursorPagos && opciones?.periodoPagos);
+
+          // Sincronizar contrataciones y actividades en el store de Studio (sin dependencia circular)
+          // para acciones dependientes en CobrosPanel (ej. validar eliminación de plan).
+          const studioStore = (globalThis as { __coachStudioStore?: { setState: (p: Record<string, unknown>) => void } })
+            .__coachStudioStore;
+          // GOZS-1559: es una lectura, no un cambio del entrenador. Sin `comoVolcado`, entrar a Cobros
+          // daba por viejos el directorio y los KPIs de Inicio y al volver se releían.
+          comoVolcado(() => {
+            if (studioStore) {
+              studioStore.setState({
+                contrataciones: dataset.contrataciones,
+                alumnoActividades: dataset.alumnoActividades,
+              });
+            }
+
+            set({
+              cobros: mapped.cobros,
+              planes: mapped.planes,
+              pagosHistorial: mapped.pagosHistorial,
+              pagosPeriodoCompleto: tieneMasPagos ? null : clave,
+              pagosIncompletos: false,
+              cargando: false,
+              isLiveMode: true,
+              cuotasFrescas: true,
+              error: null,
+            });
           });
+          lecturasCobros.guardar(userId, true);
+
+          if (tieneMasPagos) {
+            void get().cargarPaginasPagos({
+              periodo: opciones!.periodoPagos!,
+              cursor: opciones!.cursorPagos!,
+              dataset: {
+                cobros: dataset.cobros,
+                contrataciones: dataset.contrataciones,
+                planesMembresia: dataset.planesMembresia,
+                alumnoActividades: dataset.alumnoActividades,
+              },
+              perfiles,
+            });
+          }
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "No se pudieron cargar los cobros desde Supabase.";
           set({ cargando: false, error: msg, isLiveMode: true });
@@ -595,6 +700,7 @@ export const useCobrosStore = create<CobrosState>()(
         set({ pagosIncompletos: true });
         let siguiente: CursorPagos | null = cursor;
         try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           while (siguiente) {
             const pagina = await fetchPaginaPagos(supabase, periodo, siguiente);
             const mapped = mapearCobrosDataset({ ...dataset, pagos: pagina.filas }, perfiles);
@@ -626,16 +732,87 @@ export const useCobrosStore = create<CobrosState>()(
       },
 
       registrarPago: async ({ contratacionId, cobroId, monto, montoLista, medioPago, notas, fechaPago }) => {
+        const prevCobros = get().cobros;
+        const prevAviso = get().aviso;
+
         const item =
-          (cobroId ? get().cobros.find((c) => c.id === cobroId) : undefined) ??
-          get().cobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
+          (cobroId ? prevCobros.find((c) => c.id === cobroId) : undefined) ??
+          prevCobros.find((c) => c.contratacionId === contratacionId || c.id === contratacionId);
         if (!item) {
           throw new Error("Contratación no encontrada");
         }
 
-        set({ accionEnCurso: contratacionId, error: null, aviso: null });
+        const precioLista = montoLista ?? item.montoLista ?? item.monto;
+        const descuento = precioLista > monto ? precioLista - monto : undefined;
+        // Regla ADR-001: anclaje de fecha (vence 10/10, paga 18/10 -> vence 10/11)
+        const fechaFinOptimista = computeAnchoredRenewalDate(item.fechaVencimiento, item.diaVencimiento);
+        const pagoId = `pago-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const ahoraIso = fechaPago
+          ? (fechaPago.includes("T") ? fechaPago : `${fechaPago}T12:00:00.000Z`)
+          : new Date().toISOString();
+        const reciboNumero = `REC-${pagoId.slice(-6).toUpperCase()}`;
+        const vigenciaNueva = vigenciaTrasPagar(item);
+
+        const construirCobrosActualizados = (
+          lista: CobroItem[],
+          estadoFinal: EstadoCobro,
+          montoFinal: number,
+          fechaFinal: string,
+          confirmadoPor: string,
+          notaFinal: string | undefined,
+        ) =>
+          lista.map((c) => {
+            if (vigenciaNueva && c.id !== item.id && (c.contratacionId || c.id) === (item.contratacionId || item.id)) {
+              return { ...c, vigenciaHasta: vigenciaNueva };
+            }
+            if (c.id === item.id) {
+              return {
+                ...c,
+                estado: estadoFinal,
+                monto: montoFinal,
+                montoLista: precioLista,
+                descuento,
+                notaDescuento: notaFinal,
+                fechaVencimiento: fechaFinal,
+                ...(vigenciaNueva ? { vigenciaHasta: vigenciaNueva } : {}),
+                ultimoPago: {
+                  id: pagoId,
+                  monto,
+                  montoLista: precioLista,
+                  descuento,
+                  medioPago,
+                  fechaPago: ahoraIso,
+                  confirmadoPor,
+                  notas,
+                },
+              };
+            }
+            return c;
+          });
+
+        const nuevoPagoRegistro: PagoMensualInput = {
+          id: pagoId,
+          monto,
+          montoCobrado: monto,
+          fechaPago: ahoraIso,
+          actividad: item.actividad,
+          servicioNombre: item.servicioNombre,
+          tipoServicio: item.actividad ? "PRESENCIAL" : "ASESORIA_ONLINE",
+          notas,
+        };
+
+        // ADR-007 T06: actualización optimista inmediata antes de la RPC; ante error revierte exactamente.
+        // Se aplica sobre el estado vigente (`set((s) => …)`): otra fila puede tener un cobro en vuelo.
+        set((s) => ({
+          cobros: construirCobrosActualizados(s.cobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas),
+          pagosHistorial: [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
+          accionEnCurso: contratacionId,
+          error: null,
+          aviso: null,
+        }));
 
         // GOZS-1438: identidad ya publicada por el layout de Studio, sin viaje a `GET /auth/v1/user`.
+        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
         const { userId } = await obtenerIdentidadAlumno(supabase);
         const user: { id: string } | null = userId ? { id: userId } : null;
 
@@ -653,22 +830,27 @@ export const useCobrosStore = create<CobrosState>()(
             );
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : "No se pudo registrar el pago en Supabase.";
-            set({ accionEnCurso: null, error: msg });
+            // Rollback determinista al estado exacto previo al click + aviso claro.
+            // Solo se revierten las filas que tocó este pago, contra el estado vigente: un cobro
+            // concurrente de otra fila (o un cambio de Realtime) no se pisa.
+            const previoPorId = new Map(prevCobros.map((c) => [c.id, c] as const));
+            const idsTocados = new Set(
+              construirCobrosActualizados(prevCobros, "PAGADO", monto, fechaFinOptimista, "Coach", notas)
+                .filter((c, i) => c !== prevCobros[i])
+                .map((c) => c.id),
+            );
+            set((s) => ({
+              cobros: s.cobros.map((c) => (idsTocados.has(c.id) ? (previoPorId.get(c.id) ?? c) : c)),
+              pagosHistorial: (s.pagosHistorial ?? []).filter((p) => p.id !== pagoId),
+              accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
+              error: msg,
+              aviso: prevAviso,
+            }));
             throw err;
           }
         }
 
-        const precioLista = montoLista ?? item.montoLista ?? item.monto;
-        const descuento = precioLista > monto ? precioLista - monto : undefined;
-
-        // Regla ADR-001: anclaje de fecha (vence 10/10, paga 18/10 -> vence 10/11)
-        const nuevaFechaFin = cobroRemoto?.fecha_vencimiento ?? computeAnchoredRenewalDate(item.fechaVencimiento, item.diaVencimiento);
-        const pagoId = `pago-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const ahoraIso = fechaPago
-          ? (fechaPago.includes("T") ? fechaPago : `${fechaPago}T12:00:00.000Z`)
-          : new Date().toISOString();
-        const reciboNumero = `REC-${pagoId.slice(-6).toUpperCase()}`;
-
+        const nuevaFechaFin = cobroRemoto?.fecha_vencimiento ?? fechaFinOptimista;
         const confirmadoPor = user ? "Coach" : "Lucía Ferraro";
         const comprobante: ComprobanteInterno = {
           reciboNumero,
@@ -686,56 +868,55 @@ export const useCobrosStore = create<CobrosState>()(
           notas,
         };
 
-        // GOZS-1485: pagar la cuota del ciclo vigente corre la vigencia del contrato, igual que registrar_pago.
-        const vigenciaNueva = vigenciaTrasPagar(item);
+        const cobrosActualizados = construirCobrosActualizados(
+          get().cobros,
+          (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
+          cobroRemoto ? Number(cobroRemoto.monto) : monto,
+          nuevaFechaFin,
+          confirmadoPor,
+          notas ?? cobroRemoto?.notas ?? undefined,
+        );
 
-        const cobrosActualizados = get().cobros.map((c) => {
-          if (vigenciaNueva && c.id !== item.id && (c.contratacionId || c.id) === (item.contratacionId || item.id)) {
-            return { ...c, vigenciaHasta: vigenciaNueva };
-          }
-          if (c.id === item.id) {
-            return {
-              ...c,
-              estado: (cobroRemoto?.estado ?? "PAGADO") as EstadoCobro,
-              monto: cobroRemoto ? Number(cobroRemoto.monto) : monto,
-              montoLista: precioLista,
-              descuento,
-              notaDescuento: notas ?? cobroRemoto?.notas ?? undefined,
-              fechaVencimiento: nuevaFechaFin,
-              ...(vigenciaNueva ? { vigenciaHasta: vigenciaNueva } : {}),
-              ultimoPago: {
-                id: pagoId,
-                monto,
-                montoLista: precioLista,
-                descuento,
-                medioPago,
-                fechaPago: ahoraIso,
-                confirmadoPor,
-                notas,
-              },
-            };
-          }
-          return c;
-        });
-
-        const nuevoPagoRegistro: PagoMensualInput = {
-          id: pagoId,
-          monto,
-          montoCobrado: monto,
-          fechaPago: ahoraIso,
-          actividad: item.actividad,
-          servicioNombre: item.servicioNombre,
-          tipoServicio: item.actividad ? "PRESENCIAL" : "ASESORIA_ONLINE",
-          notas,
-        };
-
-        set({
+        set((s) => ({
           cobros: cobrosActualizados,
-          pagosHistorial: [...(get().pagosHistorial ?? []), nuevoPagoRegistro],
-          accionEnCurso: null,
+          pagosHistorial: (s.pagosHistorial ?? []).some((p) => p.id === pagoId)
+            ? s.pagosHistorial
+            : [...(s.pagosHistorial ?? []), nuevoPagoRegistro],
+          accionEnCurso: s.accionEnCurso === contratacionId ? null : s.accionEnCurso,
           comprobanteActivo: comprobante,
           aviso: `Pago de $${monto.toLocaleString("es-AR")} (${medioPago}) confirmado exitosamente.`,
-        });
+        }));
+
+        // ADR-007 T06: actualiza el snapshot local en `gozs-studio-snapshot-v1` tras confirmar el cobro.
+        if (userId) {
+          const quedanImpagosAlumno = cobrosActualizados.some(
+            (c) => c.alumnoId === item.alumnoId && c.estado !== "PAGADO",
+          );
+          void actualizarSnapshotStudioLocal(userId, (actual) => {
+            let cuotaPrevia: string | null = null;
+            const filas = actual.directorio_p1.filas.map((f) => {
+              const fila = f as Record<string, unknown>;
+              if (fila.id !== item.alumnoId) return f;
+              cuotaPrevia = typeof fila.cuota === "string" ? fila.cuota : null;
+              return quedanImpagosAlumno ? f : { ...fila, cuota: "AL_DIA" };
+            });
+            const contadores = { ...actual.contadores };
+            if (!quedanImpagosAlumno && cuotaPrevia && cuotaPrevia !== "AL_DIA") {
+              if (typeof contadores.al_dia === "number") contadores.al_dia += 1;
+              if (cuotaPrevia === "VENCIDA" && typeof contadores.debe === "number") {
+                contadores.debe = Math.max(0, contadores.debe - 1);
+              }
+              if (cuotaPrevia === "PENDIENTE" && typeof contadores.pendiente === "number") {
+                contadores.pendiente = Math.max(0, contadores.pendiente - 1);
+              }
+            }
+            return {
+              ...actual,
+              contadores,
+              directorio_p1: { ...actual.directorio_p1, filas },
+            };
+          });
+        }
 
         return comprobante;
       },
@@ -1163,6 +1344,7 @@ export const useCobrosStore = create<CobrosState>()(
 
         // Intento de actualización en Supabase (soft delete activo: false)
         try {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
           if (supabase) {
             await supabase
               .from("planes_membresia")
@@ -1290,6 +1472,7 @@ export const useCobrosStore = create<CobrosState>()(
 registerScopedStore({
   id: "cobros",
   reset: () => {
+    lecturasCobros.vaciar();
     useCobrosStore.setState(useCobrosStore.getInitialState(), true);
   },
   rehydrate: () => useCobrosStore.persist.rehydrate(),
