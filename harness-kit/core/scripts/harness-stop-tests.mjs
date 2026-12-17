@@ -9,17 +9,102 @@
 // - Each real run is recorded as its own telemetry event (phase "stop-tests") so the aggregators keep it out of
 //   session duration, TTFE and C4 (L-003).
 //
-// Usage (hook): node harness-kit/core/scripts/harness-stop-tests.mjs   (stdin = hook payload: session_id, hook_event_name)
+// - L-004: before anything else, if the session's transcript ends on a provider limit (usage, rate, quota), one
+//   passive `phase: "quota-hit"` event is recorded (once per message). Nothing reads it to act; it only makes the
+//   cut visible in the telemetry. Fail-open, and it never changes the exit code.
+//
+// Usage (hook): node harness-kit/core/scripts/harness-stop-tests.mjs   (stdin = hook payload: session_id, hook_event_name, transcript_path)
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordStopTests } from "../guard/telemetry.mjs";
+import { recordQuotaHit, recordStopTests, resolveTelemetryDir } from "../guard/telemetry.mjs";
 
 const CODE = /\.(?:[cm]?[jt]sx?)$/;
 const BASES = ["origin/develop", "origin/main"];
 const SUMMARY_LINES = 40;
+
+const QUOTA_TAIL_BYTES = 64 * 1024;
+const QUOTA_TAIL_LINES = 6;
+const QUOTA_PATTERNS = [
+  ["usage", /usage limit|hit your (?:usage |session |weekly )?limit|limit reached|out of (?:extra )?usage|límite de uso/i],
+  ["rate", /rate[ _-]?limit|too many requests|\b429\b/i],
+  ["quota", /quota|resource[ _]exhausted/i],
+];
+
+/**
+ * Did the session just end on a provider limit? Looks only at the last lines of the transcript, and only at
+ * lines the runtime itself marks as an API error: text the agent or a tool wrote never counts.
+ * @returns {{ limit: "usage" | "rate" | "quota", key: string } | null}
+ */
+export function detectQuotaHit(transcriptPath, { maxBytes = QUOTA_TAIL_BYTES, lines = QUOTA_TAIL_LINES } = {}) {
+  if (!transcriptPath || typeof transcriptPath !== "string") return null;
+  let fd = null;
+  try {
+    fd = openSync(transcriptPath, "r");
+    const size = fstatSync(fd).size;
+    const len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, size - len);
+    const tail = buf.toString("utf8").split("\n").filter((l) => l.trim()).slice(-lines);
+    for (const line of tail.reverse()) {
+      let rec = null;
+      try {
+        rec = JSON.parse(line);
+      } catch {
+        continue; // first line of the window may be cut
+      }
+      if (rec?.isApiErrorMessage !== true && rec?.type !== "api_error" && !rec?.error) continue;
+      const content = rec?.message?.content;
+      const text = [
+        typeof content === "string" ? content : Array.isArray(content) ? content.map((c) => (typeof c?.text === "string" ? c.text : "")).join(" ") : "",
+        typeof rec?.error === "string" ? rec.error : typeof rec?.error?.message === "string" ? rec.error.message : "",
+        typeof rec?.error?.type === "string" ? rec.error.type : "",
+      ].join(" ");
+      for (const [limit, re] of QUOTA_PATTERNS) {
+        if (re.test(text)) return { limit, key: String(rec.uuid || rec.timestamp || rec.message?.id || "").slice(0, 80) || `size-${size}` };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // already closed
+      }
+    }
+  }
+}
+
+/** Record the hit once per message (a Stop hook can fire again on the same transcript tail). Never throws. */
+export function noteQuotaHit(repoRoot, payload, { record = recordQuotaHit, telemetryDir = "" } = {}) {
+  try {
+    if (process.env.HARNESS_TELEMETRY === "0") return false;
+    const hit = detectQuotaHit(payload?.transcript_path);
+    if (!hit) return false;
+    const dir = telemetryDir || resolveTelemetryDir(repoRoot || process.cwd());
+    const session = String(payload?.session_id || "unknown").replace(/[^\w.-]/g, "_").slice(0, 120);
+    const marker = path.join(dir, `quota-hit-${session}.json`);
+    try {
+      if (JSON.parse(readFileSync(marker, "utf8")).key === hit.key) return false;
+    } catch {
+      // first hit of this session
+    }
+    record(repoRoot, { runtime: "claude-code", session: payload?.session_id, limit: hit.limit, hook: payload?.hook_event_name || "Stop", dir });
+    try {
+      writeFileSync(marker, JSON.stringify({ key: hit.key }) + "\n");
+    } catch {
+      // unwritable marker: the same hit may be counted twice
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const realGit = (cwd) => (args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
@@ -75,10 +160,12 @@ export function main({
   payload = {},
   record = recordStopTests,
   now = Date.now,
+  quota = noteQuotaHit,
 } = {}) {
   let root, files, cacheFile;
   try {
     root = git(["rev-parse", "--show-toplevel"]);
+    quota(root, payload);
     files = changedCode(git, root);
     if (files.length === 0) return 0;
     cacheFile = path.resolve(cwd, git(["rev-parse", "--git-path", "harness-stop-tests.json"]));
