@@ -82,6 +82,7 @@ Producción se despliega con la **integración Git nativa de Vercel**: el merge 
    npx supabase functions deploy resetear-password-alumno --project-ref <ref-gozster-prod>
    ```
 4. **PR de promoción y merge** (≈ 10 min con CI):
+   - **Antes de abrir la PR:** el job `harness-debt` corre en `main` tras el merge y cuenta como deuda las lecciones de `develop` aún sin procesar (límite 14). Simulá el merge: `git merge --no-commit --no-ff origin/develop` sobre `main` y `node harness-kit/core/scripts/harness-propose.mjs --check-debt --max-debt 14`. Si da exit 1, consolidá en `develop` con una PR `chore/<n>-harness-debt-<slug>` (merge de `origin/main`, `--consolidate`, luego `--generate --mark-processed`; etiqueta `harness-authorized`) y mergeala antes del pase (GOZS-1612).
    ```bash
    gh pr create --repo Fresias/gozster --base main --head develop \
      --title "release: pase develop → main (<resumen>)" --body-file ../release-body.md
