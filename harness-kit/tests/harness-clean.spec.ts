@@ -1,0 +1,281 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+// @ts-expect-error - mjs module
+import { EXIT_REFUSED, PROTECTED_TOP, REPO_TEMP, WORKDIR_TEMP, classifyTarget, main, matchesAny, removeTree } from "../core/scripts/harness-clean.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const script = path.resolve(here, "..", "core", "scripts", "harness-clean.mjs");
+
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+// Layout: <work>/repo is a git repo with tracked files; <work> is the agent workdir (the repo's parent).
+let work = "";
+let repo = "";
+const inRepo = (...p: string[]) => path.join(repo, ...p);
+const inWork = (...p: string[]) => path.join(work, ...p);
+const file = (p: string, text = "x\n") => {
+  mkdirSync(path.dirname(p), { recursive: true });
+  writeFileSync(p, text);
+};
+
+beforeEach(() => {
+  work = mkdtempSync(path.join(tmpdir(), "hclean-"));
+  tempDirs.push(work);
+  repo = path.join(work, "repo");
+  mkdirSync(repo);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+  git("init", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Test Bot");
+  file(inRepo("src", "a.ts"));
+  file(inRepo("harness", "project.json"), "{}\n");
+  file(inRepo("pkg", "LEEME.md")); // a tracked directory whose name is on the temporaries list
+  file(inRepo("docs", "capturas", "uno.png"));
+  git("add", ".");
+  git("commit", "-m", "init");
+});
+
+function run(args: string[], cwd = repo) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = main(args, { cwd, stdout: (s: string) => out.push(s), stderr: (s: string) => err.push(s) });
+  return { code, out: out.join(""), err: err.join("") };
+}
+
+describe("harness-clean: lo que borra", () => {
+  it("borra temporales del repo sin archivos versionados, con todo su contenido", () => {
+    file(inRepo("test-results", "a", "b", "trace.zip"));
+    file(inRepo(".next", "cache", "x.pack"));
+    file(inRepo("ship.log"));
+    const res = run(["test-results", ".next", "ship.log"]);
+    expect(res.code).toBe(0);
+    expect(existsSync(inRepo("test-results"))).toBe(false);
+    expect(existsSync(inRepo(".next"))).toBe(false);
+    expect(existsSync(inRepo("ship.log"))).toBe(false);
+    expect(res.out).toContain("borrado test-results");
+  });
+
+  it("borra temporales anidados (p. ej. un scratch dentro de src) si no tienen nada versionado", () => {
+    file(inRepo("src", "__tests__", "tmp1445", "x.ts"));
+    expect(run(["src/__tests__/tmp1445"]).code).toBe(0);
+    expect(existsSync(inRepo("src", "__tests__", "tmp1445"))).toBe(false);
+    expect(existsSync(inRepo("src", "a.ts"))).toBe(true);
+  });
+
+  it("borra temporales del directorio de trabajo (el padre del repo), con ruta relativa o absoluta", () => {
+    file(inWork("capturas-1406", "a.png"));
+    file(inWork("reply.md"));
+    file(inWork("qa-tmp", "x.txt"));
+    const res = run(["../capturas-1406", "../reply.md", inWork("qa-tmp")]);
+    expect(res.code).toBe(0);
+    expect(existsSync(inWork("capturas-1406"))).toBe(false);
+    expect(existsSync(inWork("reply.md"))).toBe(false);
+    expect(existsSync(inWork("qa-tmp"))).toBe(false);
+  });
+
+  it("lo que ya no existe no es un error", () => {
+    const res = run(["test-results", "../no-esta.log"]);
+    expect(res.code).toBe(0);
+    expect(res.out).toContain("no existe");
+  });
+
+  it("--dry-run cuenta y no toca nada", () => {
+    file(inRepo("coverage", "lcov.info"), "12345");
+    const res = run(["coverage", "--dry-run", "--json"]);
+    expect(res.code).toBe(0);
+    expect(existsSync(inRepo("coverage", "lcov.info"))).toBe(true);
+    expect(JSON.parse(res.out)).toMatchObject({ dryRun: true, results: [{ target: "coverage", action: "would-delete", files: 1, bytes: 5 }] });
+  });
+
+  it("funciona desde un subdirectorio del repo", () => {
+    file(inRepo("src", "scratch", "x.ts"));
+    expect(run(["scratch"], inRepo("src")).code).toBe(0);
+    expect(existsSync(inRepo("src", "scratch"))).toBe(false);
+  });
+
+  it("los nombres extra del proyecto (harness/project.json -> clean) se suman a la lista", () => {
+    file(inRepo("mi-salida", "x"));
+    expect(run(["mi-salida"]).code).toBe(EXIT_REFUSED);
+    writeFileSync(inRepo("harness", "project.json"), JSON.stringify({ clean: { repo: ["mi-salida", "../fuera", 7], workdir: ["otra-*"] } }));
+    expect(run(["mi-salida"]).code).toBe(0);
+    file(inWork("otra-cosa", "x"));
+    expect(run(["../otra-cosa"]).code).toBe(0);
+    expect(run(["--list"]).out).toContain("mi-salida");
+  });
+});
+
+describe("harness-clean: lo que se niega a borrar", () => {
+  const refused = (args: string[], cwd = repo) => {
+    const res = run(args, cwd);
+    expect(res.code).toBe(EXIT_REFUSED);
+    expect(res.err).toContain("NO borro");
+    return res.err;
+  };
+
+  it("rutas protegidas del repo", () => {
+    for (const dir of ["harness-kit", "supabase", ".claude", ".github/workflows"]) mkdirSync(inRepo(dir), { recursive: true });
+    file(inRepo("package.json"), "{}\n");
+    for (const target of ["src", "harness", "harness-kit", ".git", "supabase", "package.json", ".claude", ".github/workflows"]) {
+      refused([target]);
+    }
+    expect(existsSync(inRepo("src", "a.ts"))).toBe(true);
+    expect(existsSync(inRepo(".git", "HEAD"))).toBe(true);
+  });
+
+  it("la raíz del repo, sus ancestros, y cualquier cosa dentro de .git", () => {
+    refused(["."]);
+    refused([repo]);
+    refused([".."]);
+    refused([work]);
+    refused([".git/hooks"]);
+    refused(["../repo"]);
+    expect(existsSync(inRepo("src", "a.ts"))).toBe(true);
+  });
+
+  it("un nombre de la lista que contiene archivos versionados", () => {
+    const err = refused(["pkg"]);
+    expect(err).toContain("versionado");
+    expect(err).toContain("git rm");
+    expect(existsSync(inRepo("pkg", "LEEME.md"))).toBe(true);
+    refused(["docs/capturas"]);
+    expect(existsSync(inRepo("docs", "capturas", "uno.png"))).toBe(true);
+  });
+
+  it("un nombre que no está en la lista, aunque no esté versionado", () => {
+    file(inRepo("mis-notas", "x.md"));
+    const err = refused(["mis-notas"]);
+    expect(err).toContain("no está en la lista de temporales");
+    expect(existsSync(inRepo("mis-notas", "x.md"))).toBe(true);
+  });
+
+  it("otro clon o worktree en el directorio de trabajo, aunque el nombre calce", () => {
+    mkdirSync(inWork("base-1299", ".git"), { recursive: true });
+    file(inWork("base-1299", "src", "a.ts"));
+    expect(refused(["../base-1299"])).toContain("git worktree remove");
+    writeFileSync(inWork("wt-x"), ""); // a plain file with a worktree-ish name is fine
+    expect(run(["../wt-x"]).code).toBe(0);
+    mkdirSync(inWork("wt-y"));
+    writeFileSync(inWork("wt-y", ".git"), "gitdir: /otro/lado\n"); // linked worktree: .git is a file
+    refused(["../wt-y"]);
+    expect(existsSync(inWork("base-1299", "src", "a.ts"))).toBe(true);
+  });
+
+  it("rutas fuera del repo y de su padre, y nietos del directorio de trabajo", () => {
+    const outside = mkdtempSync(path.join(tmpdir(), "hclean-fuera-"));
+    tempDirs.push(outside);
+    file(path.join(outside, "tmp1", "x"));
+    expect(refused([path.join(outside, "tmp1")])).toContain("fuera del repo");
+    file(inWork("otro-proyecto", "tmp", "x"));
+    refused(["../otro-proyecto/tmp"]);
+    expect(existsSync(path.join(outside, "tmp1", "x"))).toBe(true);
+  });
+
+  it("comodines sin expandir", () => {
+    file(inRepo("tmp1", "x"));
+    expect(refused(["tmp*"])).toContain("comodín");
+    expect(existsSync(inRepo("tmp1", "x"))).toBe(true);
+  });
+
+  it("un pedido mixto borra lo permitido, deja lo demás y sale con 2", () => {
+    file(inRepo("test-results", "x"));
+    const res = run(["test-results", "src", "--json"]);
+    expect(res.code).toBe(EXIT_REFUSED);
+    expect(existsSync(inRepo("test-results"))).toBe(false);
+    expect(existsSync(inRepo("src", "a.ts"))).toBe(true);
+    const parsed = JSON.parse(res.out);
+    expect(parsed.results.map((r: { action: string }) => r.action)).toEqual(["deleted", "refused"]);
+  });
+
+  it("opciones desconocidas y pedidos vacíos: uso, exit 1, nada borrado", () => {
+    expect(run(["--force", "src"]).code).toBe(1);
+    expect(run([]).code).toBe(1);
+    expect(existsSync(inRepo("src", "a.ts"))).toBe(true);
+  });
+
+  it("fuera de un repo git no hace nada", () => {
+    const bare = mkdtempSync(path.join(tmpdir(), "hclean-nogit-"));
+    tempDirs.push(bare);
+    file(path.join(bare, "test-results", "x"));
+    const res = run(["test-results"], bare);
+    expect(res.code).toBe(1);
+    expect(existsSync(path.join(bare, "test-results", "x"))).toBe(true);
+  });
+});
+
+describe("harness-clean: nunca sigue enlaces", () => {
+  it.skipIf(process.platform === "win32")("un enlace dentro de lo borrado se quita como enlace; el destino queda intacto", () => {
+    file(inRepo("node_modules", "real", "index.js"));
+    mkdirSync(inRepo("test-results"));
+    symlinkSync(inRepo("src"), inRepo("test-results", "enlace-a-src"), "dir");
+    symlinkSync(inRepo("src", "a.ts"), inRepo("test-results", "enlace-a-archivo"));
+    expect(run(["test-results"]).code).toBe(0);
+    expect(existsSync(inRepo("test-results"))).toBe(false);
+    expect(readFileSync(inRepo("src", "a.ts"), "utf8")).toBe("x\n");
+  });
+
+  it.skipIf(process.platform === "win32")("un enlace como objetivo se quita él, no su destino (el node_modules enlazado de un worktree)", () => {
+    file(inWork("modulos-reales", "pkg", "index.js"));
+    symlinkSync(inWork("modulos-reales"), inRepo("node_modules"), "dir");
+    expect(run(["node_modules"]).code).toBe(0);
+    expect(existsSync(inRepo("node_modules"))).toBe(false);
+    expect(existsSync(inWork("modulos-reales", "pkg", "index.js"))).toBe(true);
+  });
+
+  it.skipIf(process.platform === "win32")("un enlace en el medio de la ruta no saca el borrado del repo", () => {
+    const outside = mkdtempSync(path.join(tmpdir(), "hclean-dest-"));
+    tempDirs.push(outside);
+    file(path.join(outside, "tmp1", "valioso.txt"));
+    symlinkSync(outside, inRepo("scratch"), "dir");
+    // repo/scratch/tmp1 resolves outside the repo: refused. The link itself (repo/scratch) may go.
+    expect(run(["scratch/tmp1"]).code).toBe(EXIT_REFUSED);
+    expect(existsSync(path.join(outside, "tmp1", "valioso.txt"))).toBe(true);
+    expect(run(["scratch"]).code).toBe(0);
+    expect(existsSync(path.join(outside, "tmp1", "valioso.txt"))).toBe(true);
+  });
+
+  it("removeTree cuenta archivos, directorios y bytes", () => {
+    file(inRepo("tmp-a", "x", "1.txt"), "123");
+    file(inRepo("tmp-a", "2.txt"), "45");
+    expect(removeTree(inRepo("tmp-a"), { dryRun: true })).toEqual({ files: 2, dirs: 2, bytes: 5 });
+    expect(existsSync(inRepo("tmp-a"))).toBe(true);
+    removeTree(inRepo("tmp-a"));
+    expect(existsSync(inRepo("tmp-a"))).toBe(false);
+  });
+});
+
+describe("harness-clean: listas y clasificación", () => {
+  it("las listas cubren los nombres que el guard bloqueó en L-003B y ninguna ruta protegida", () => {
+    for (const name of ["test-results", "playwright-report", ".next", ".next-e2e", "node_modules", "pkg", "paquete-1445", "ship.log", "pr-body.md"]) {
+      expect(matchesAny(name, REPO_TEMP), name).toBe(true);
+    }
+    for (const name of ["capturas-1406", "qa-tmp", "base-1117", "base353", "wt", ".tmp-wt-123", "reply.md", "trz.zip"]) {
+      expect(matchesAny(name, WORKDIR_TEMP), name).toBe(true);
+    }
+    for (const name of PROTECTED_TOP) expect(matchesAny(name, REPO_TEMP), name).toBe(false);
+    expect(matchesAny("src", WORKDIR_TEMP)).toBe(false);
+    expect(matchesAny("repo", WORKDIR_TEMP)).toBe(false);
+  });
+
+  it("si git no puede decir qué está versionado, se niega (fail-closed)", () => {
+    file(inRepo("test-results", "x"));
+    const verdict = classifyTarget("test-results", { repoRoot: repo, cwd: repo, tracked: () => null });
+    expect(verdict).toMatchObject({ ok: false, where: "repo" });
+    expect(verdict.reason).toContain("git");
+  });
+
+  it("corre como CLI y devuelve el exit code", () => {
+    file(inRepo("test-results", "x"));
+    const ok = spawnSync(process.execPath, [script, "test-results"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    expect(ok.status).toBe(0);
+    const no = spawnSync(process.execPath, [script, "src"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    expect(no.status).toBe(EXIT_REFUSED);
+    expect(no.stderr).toContain("NO borro src");
+  });
+});

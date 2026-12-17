@@ -33,7 +33,8 @@
   {
     "id": "multica.prefer-ctx",
     "target": "shell",
-    "description": "L-003 #7a: raw `multica issue get|comment list|children` in Antigravity -> multica-ctx.mjs <ISSUE> (one bounded call)",
+    "mode": "observe",
+    "description": "L-003 #7a: raw `multica issue get|comment list|children` in Antigravity -> multica-ctx.mjs <ISSUE> (one bounded call). L-004: back to observe (108 blocks in L-003B, mostly retried as-is); the hit still reaches telemetry",
     "message": "Usá `node harness-kit/adapters/multica/scripts/multica-ctx.mjs <ISSUE>`: issue, hilos acotados e hijos en una sola llamada."
   }
 ]

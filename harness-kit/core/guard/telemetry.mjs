@@ -10,7 +10,8 @@
  * Schema 4 (additive over 3; readers that accept v >= 3 need no change):
  *   branch, issue  checkout branch and its issue id, on every event (attribution without joins)
  *   reason         block message the agent saw (blocks only, redacted and bounded)
- *   match          the fragment that tripped the rule, when the rule reports one (`matchDetail`)
+ *   match          the fragment that tripped the rule, when the rule reports one (`matchDetail`): blocks,
+ *                  observe hits and post advisories
  *   tok            cumulative session tokens {in,out,cr,cw,api,tools} on post events (Claude Code transcript);
  *                  a snapshot per session: take the last one, never add snapshots up
  *   phases         "resume" and "quota-hit" (kind "session"): not agent actions
@@ -490,7 +491,7 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   if (result?.allowed === false && result?.reason) {
     event.reason = redactSecrets(relativizeForTelemetry(String(result.reason).replace(/\s+/g, " ").trim(), repoRoot)).slice(0, REASON_MAX);
   }
-  if (result?.matchDetail && (result?.allowed === false || result?.observe === true)) {
+  if (result?.matchDetail && (result?.allowed === false || result?.observe === true || result?.inject === true)) {
     event.match = redactSecrets(relativizeForTelemetry(String(result.matchDetail).replace(/\s+/g, " ").trim(), repoRoot)).slice(0, MATCH_MAX);
   }
   // shell.redundant-cd applied (L-003 #7): the command ran without its redundant `cd <dir>` prefix.

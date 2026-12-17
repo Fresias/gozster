@@ -58,6 +58,13 @@ function collectCanonicalRuleIds(): Set<string> {
 // Fixtures reales ya presentes en el repo (evitan directorios temporales):
 // guard-core.mjs tiene > 300 líneas y hay migraciones existentes.
 const oversizeFile = path.join(guardDir, "guard-core.mjs");
+// `remediate.session-bloat` lee el consumo de la sesión de un transcript: uno sintético con 11 M de cache_read.
+const bloatDir = mkdtempSync(path.join(tmpdir(), "harness-session-bloat-"));
+const bloatTranscript = path.join(bloatDir, "sesion.jsonl");
+writeFileSync(
+  bloatTranscript,
+  JSON.stringify({ type: "assistant", message: { id: "msg_1", content: [], usage: { cache_read_input_tokens: 11_000_000 } } }) + "\n",
+);
 const existingMigration = path.join(
   repoRoot,
   "supabase",
@@ -167,6 +174,13 @@ const coverage: Record<string, Record<string, unknown>> = {
   },
   "remediate.oversize-output": { phase: "post", kind: "shell", command: "cat big.log", output: "x".repeat(20001) },
   "post.outside-scope": { phase: "post", kind: "write", targetPath: "docs/notes.md" },
+  "remediate.session-bloat": {
+    phase: "post",
+    kind: "shell",
+    runtime: "claude-code",
+    command: "echo hi",
+    raw: { session_id: `rules-coverage-bloat-${process.pid}-${Date.now()}`, transcript_path: bloatTranscript },
+  },
   "remediate.native-read": {
     phase: "post",
     kind: "shell",
@@ -190,7 +204,7 @@ function tempDir(prefix: string): string {
   return dir;
 }
 afterAll(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+  for (const dir of [...tempDirs, bloatDir]) rmSync(dir, { recursive: true, force: true });
 });
 
 // `pr.requires-seal` se evalúa en un directorio sin sello (el repo real podría tener uno local).
@@ -210,6 +224,7 @@ const repoRootFor: Record<string, string> = {
   "post.outside-scope": scopedDir,
   // Marca por sesión en un directorio temporal (fuera de git → <dir>/.harness/telemetry), no en el repo real.
   "remediate.native-read": tempDir("harness-native-read-"),
+  "remediate.session-bloat": bloatDir,
   "shell.native-read": tempDir("harness-native-read-pre-"),
   "shell.premature-full-test": tempDir("harness-premature-full-test-"),
   "guard.circuit-breaker": tempDir("harness-circuit-breaker-"),

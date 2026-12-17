@@ -64,6 +64,9 @@ El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca es
 - **Antigravity:** cada `run_command` abre una sesión nueva en `<workdir>` (el directorio no persiste). Anteponé `Set-Location gozster;` (ruta relativa) en cada comando que necesite el repo.
 - **Claude Code:** el directorio persiste entre llamadas. Posicionate una vez en la raíz del repo (`git rev-parse --show-toplevel`) y usá rutas relativas; si un `cd`/`Set-Location` falla, el guard inyecta `remediate.cwd-lost`.
 - **Temporales y entregables** (`reply.md`, `comment.md`, `pr.md`): van en `../` (el workdir), fuera del repo.
+- **Borrar temporales (`shell.rm-rf`):** `rm -rf` y `Remove-Item -Recurse -Force` están bloqueados siempre, sin excepciones por ruta. Usá `node harness-kit/core/scripts/harness-clean.mjs <ruta>... [--dry-run]` (`--list` muestra qué nombres acepta): borra temporales conocidos del repo que no tengan archivos versionados y del workdir, sin seguir enlaces, y dice por qué rechaza el resto. Un archivo suelto se borra con `rm <archivo>`.
+- **Correr algo contra la base (`git.repo-rewire`):** `git worktree add` a mano está bloqueado. Usá `node harness-kit/core/scripts/harness-base-wt.mjs [--base main] [--copy <spec nuevo>]... -- <comando>`: crea un worktree descartable de la base, copia lo que pidas, enlaza `node_modules`, corre el comando y se limpia solo (exit del comando; 124 si pasa de 540 s).
+- **Rama mal nombrada:** `git branch -m` está bloqueado. Creá la rama nueva con `git checkout -b <tipo>/<n>-<slug>` o dejá que `harness-ship.mjs --issue <ISSUE>` la cree.
 
 ## Lectura y búsqueda
 
@@ -77,12 +80,15 @@ El agente arranca en `<workdir>` y el repo vive en `<workdir>/gozster`. Nunca es
 - **Tools nativos en lugar de Bash:** leé con `Read` (`offset`/`limit`), buscá con `Grep` (`-C`, `glob`, `output_mode`) y `Glob`, y editá con `Edit`. No necesitan `permissions.allow` y Multica no los deshabilita (solo lanza con `--disallowedTools AskUserQuestion`).
 - **Evitar por Bash:** `cat`, `head`, `tail`, `sed -n`, `grep`/`rg` sobre archivos del repo y `sed -i`. `rg -n` queda para runtimes sin búsqueda nativa.
 - **Aviso del guard (`remediate.native-read`):** si el primer tramo de un comando Bash lee o busca en archivos del repo sin pipe ni redirección, o edita con `sed -i`, el guard inyecta (una vez por sesión, sin bloquear) la sugerencia de `Read`/`Grep`/`Glob` o `Edit`. Evalúa el comando, nunca la salida.
+- **Sesión grande (`remediate.session-bloat`):** al pasar 10 M de `cache_read` o 90 llamadas a herramientas el guard avisa una vez; al pasar 20 M avisa fuerte. Ahí corresponde dejar el estado en `.harness/progress.md` (máximo 20 líneas: hecho, pendiente, próximo comando, bloqueos), terminar el paso en curso y cerrar la sesión; una sesión nueva retoma con ese archivo. No bloquea.
 
 <!-- BEGIN GENERATED:HELPER_SCRIPTS -->
 ## Helper scripts (run via bash)
 
+- `harness-kit/core/scripts/harness-base-wt.mjs`: Runs a command against the base branch in a throwaway read-only worktree that cleans itself up (no `git worktree add` by hand).
 - `harness-kit/core/scripts/harness-checklist.mjs`: Prints a phase-scoped checklist (start|pre-pr|merge) extracted from tagged sections in harness/*.md.
 - `harness-kit/core/scripts/harness-claim-check.mjs`: Detects weakened tests (.skip/.only/.todo/.fixme/retries) and arbitrary sleeps in added test lines.
+- `harness-kit/core/scripts/harness-clean.mjs`: Deletes known temporary paths (build output, test reports, scratch dirs) safely; the way out of the `shell.rm-rf` block.
 - `harness-kit/core/scripts/harness-compose.mjs`: Evaluates probe traces, selects the winning harness and updates experience library.
 - `harness-kit/core/scripts/harness-context.mjs`: Task orientation in one read-only call: branch, issue, PR, related lessons, latest migration, scope and agents.
 - `harness-kit/core/scripts/harness-contrast.mjs`: Contrasts candidate harness probe reports and selects winning configuration (Harness²).
