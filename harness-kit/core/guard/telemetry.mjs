@@ -6,6 +6,14 @@
  * local paths are relativized (<repo>, <workdir>, ~), `sk-…`, `eyJ…`, GitHub
  * tokens and credentials are redacted, and `cmd` is bounded to 300 chars.
  * Writes are best-effort and never throw into the guard hot path.
+ *
+ * Schema 4 (additive over 3; readers that accept v >= 3 need no change):
+ *   branch, issue  checkout branch and its issue id, on every event (attribution without joins)
+ *   reason         block message the agent saw (blocks only, redacted and bounded)
+ *   match          the fragment that tripped the rule, when the rule reports one (`matchDetail`)
+ *   tok            cumulative session tokens {in,out,cr,cw,api,tools} on post events (Claude Code transcript);
+ *                  a snapshot per session: take the last one, never add snapshots up
+ *   phases         "resume" and "quota-hit" (kind "session"): not agent actions
  */
 
 import { execFileSync } from "node:child_process";
@@ -14,9 +22,14 @@ import os from "node:os";
 import path from "node:path";
 import { compactDataHeredocs } from "./heredoc.mjs";
 import { classifyNativeRead, isCwdLostOutput } from "./guard-core.mjs";
+import { readSessionUsage } from "./session-usage.mjs";
+import { branchInfo } from "../lib/branch-info.mjs";
 
-export const TELEMETRY_SCHEMA = 3;
+export const TELEMETRY_SCHEMA = 4;
 export const CMD_MAX = 1000;
+/** Bounds of the v4 `reason` and `match` fields. */
+export const REASON_MAX = 300;
+export const MATCH_MAX = 200;
 /** Claude Code model fallback reads at most this head of `transcript_path` (L-003 #6). */
 export const TRANSCRIPT_HEAD_BYTES = 64 * 1024;
 
@@ -468,6 +481,18 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   if (normalized?.model) event.model = String(normalized.model).slice(0, 100);
   // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
   if (Array.isArray(result?.observed) && result.observed.length) event.observed = result.observed.slice(0, 8);
+  // v4: attribution on every event; what the agent was told and what tripped the rule on blocks.
+  if (repoRoot) {
+    const { branch, issue } = branchInfo(repoRoot);
+    if (branch) event.branch = branch.slice(0, 120);
+    if (issue) event.issue = issue;
+  }
+  if (result?.allowed === false && result?.reason) {
+    event.reason = redactSecrets(relativizeForTelemetry(String(result.reason).replace(/\s+/g, " ").trim(), repoRoot)).slice(0, REASON_MAX);
+  }
+  if (result?.matchDetail && (result?.allowed === false || result?.observe === true)) {
+    event.match = redactSecrets(relativizeForTelemetry(String(result.matchDetail).replace(/\s+/g, " ").trim(), repoRoot)).slice(0, MATCH_MAX);
+  }
   // shell.redundant-cd applied (L-003 #7): the command ran without its redundant `cd <dir>` prefix.
   if (result?.allowed !== false && result?.rewrite) event.rewrite = true;
 
@@ -631,6 +656,15 @@ export function recordEvent(normalized, result, options = {}) {
     const model = resolveEventModel(normalized, dir);
     if (model && model !== normalized?.model) normalized = { ...normalized, model };
     const event = buildEvent(normalized, result, { now: options.now, repoRoot });
+    // v4: cumulative session tokens, on post events only (one incremental transcript read per call).
+    if ((event.phase === "post" || event.phase === "result") && normalized?.runtime === "claude-code") {
+      const tok = readSessionUsage({
+        transcriptPath: normalized?.raw?.transcript_path,
+        stateDir: dir,
+        session: event.session,
+      });
+      if (tok) event.tok = tok;
+    }
     const hasCb = Boolean(result?.circuitBreaker?.triggered);
     if (hasCb && result.circuitBreaker.mode === "observe" && Array.isArray(event.observed)) {
       // Avoid double counting in telemetry-deep observeHits(): the dedicated event below carries the hit.
