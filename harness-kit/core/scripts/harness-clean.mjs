@@ -5,11 +5,17 @@
 //   node harness-kit/core/scripts/harness-clean.mjs <path>... [--dry-run] [--json]
 //   node harness-kit/core/scripts/harness-clean.mjs --list
 //
+// "The repo" is the one this script lives in (<repo>/harness-kit/core/scripts/), never whatever repo the
+// current directory happens to be in: run from another repo (a clone nested in a temporary, a sibling
+// checkout) it refuses to work. GIT_DIR, GIT_WORK_TREE and the other GIT_* variables are ignored.
+//
 // What it deletes (anything else is refused, with the reason):
 //   inside the repo      a path whose name is on the temporaries list AND that holds no tracked file
-//   in the repo's parent  (the agent workdir) a direct child whose name is on the workdir list
+//   in the repo's parent  (the agent workdir) a direct child whose name is on the workdir list, and only
+//                         when that parent is not itself inside a git work tree
 // What it never deletes: the repo root, protected top-level paths (.git, src, harness, ...), anything with
-// tracked files, another clone or worktree (has `.git`), paths outside those two places.
+// tracked files (compared without case, as NTFS and APFS do), another clone or worktree (has `.git`),
+// paths outside those two places.
 // Links (symlinks, NTFS junctions) are removed as links: the walk never follows them.
 //
 // Extra names per project: harness/project.json -> "clean": { "repo": ["mi-tmp*"], "workdir": ["otra-*"] }.
@@ -36,11 +42,15 @@ export const REPO_TEMP = Object.freeze([
   "reply.md", "pr-body.md", "review.md",
 ]);
 
-/** Temporaries in the repo's parent directory (the agent workdir). */
+/**
+ * Temporaries in the repo's parent directory (the agent workdir). Names an agent gives to its own scratch
+ * files, never a whole extension: `*.md`, `*.json`, `*.txt` or `*.png` would also take whatever else lives
+ * next to the checkout. More names per project: "clean.workdir" in harness/project.json.
+ */
 export const WORKDIR_TEMP = Object.freeze([
   "tmp*", ".tmp-*", "qa-*", "capturas*", "evidencia*", "paquete*", "pkg*", "trap*", "probe*", "base", "base-*",
   "base[0-9]*", "bak*", "wt", "wt-*", "*-wt", "scratch", "bench", "shots", "caps", "att", "attachments",
-  "*.log", "*.md", "*.zip", "*.tgz", "*.txt", "*.json", "*.png",
+  "*.log", "*.zip", "*.tgz", "reply*.md", "pr-body*.md", "review*.md", "comment*.md",
 ]);
 
 export const EXIT_REFUSED = 2;
@@ -58,14 +68,33 @@ export function matchesAny(name, globs) {
   return globs.some((g) => globToRegExp(g).test(name));
 }
 
+/** NTFS and APFS do not tell `Repo` from `repo`: on those platforms paths are compared without case. */
+const FOLD_CASE = process.platform === "win32" || process.platform === "darwin";
+const fold = (p) => (FOLD_CASE ? String(p).toLowerCase() : String(p));
+
+function samePath(a, b) {
+  return fold(path.resolve(a)) === fold(path.resolve(b));
+}
+
 function isInside(child, parent) {
-  const rel = path.relative(parent, child);
+  const rel = path.relative(fold(parent), fold(child));
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/** Environment for the git calls: without GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE... which would point git at another repo. */
+function gitEnv() {
+  const env = {};
+  for (const [key, value] of Object.entries(process.env)) if (!/^GIT_/i.test(key)) env[key] = value;
+  return env;
+}
+
+function git(args, cwd) {
+  return spawnSync("git", args, { cwd, env: gitEnv(), encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 }
 
 function realOrSelf(p) {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return path.resolve(p);
   }
@@ -74,7 +103,18 @@ function realOrSelf(p) {
 function projectExtras(repoRoot) {
   try {
     const cfg = JSON.parse(readFileSync(path.join(repoRoot, "harness", "project.json"), "utf8"));
-    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x && !/[\\/]/.test(x)) : []);
+    // A name, not a path, with at least three literal characters (`*`, `*.*` or `?` alone would match anything)
+    // and never one that matches a protected path.
+    const list = (v) =>
+      Array.isArray(v)
+        ? v.filter(
+            (x) =>
+              typeof x === "string" &&
+              !/[\\/]/.test(x) &&
+              x.replace(/[*?]/g, "").length >= 3 &&
+              !PROTECTED_TOP.some((p) => globToRegExp(x).test(p)),
+          )
+        : [];
     return { repo: list(cfg?.clean?.repo), workdir: list(cfg?.clean?.workdir) };
   } catch {
     return { repo: [], workdir: [] };
@@ -82,20 +122,24 @@ function projectExtras(repoRoot) {
 }
 
 function trackedFilesUnder(repoRoot, rel) {
-  const res = spawnSync("git", ["-c", "core.quotepath=false", "ls-files", "-z", "--", rel], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    windowsHide: true,
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  // `icase`: on NTFS/APFS `TMP-datos` IS the tracked `tmp-datos`, and git would not say so with a plain path.
+  // `literal`: a name with `*` or `[` is a name, not a pattern.
+  const res = git(["-c", "core.quotepath=false", "ls-files", "-z", "--", `:(icase,literal)${rel}`], repoRoot);
   if (res.status !== 0) return null; // unknown: the caller refuses
   return res.stdout.split("\0").filter(Boolean);
+}
+
+/** True when `dir` is inside a git work tree (any repo). Unknown counts as true: the caller refuses. */
+function insideWorkTree(dir) {
+  const res = git(["rev-parse", "--is-inside-work-tree"], dir);
+  if (res.error) return true;
+  return res.status === 0 && res.stdout.trim() === "true";
 }
 
 /**
  * Decide whether one target may be deleted. Pure apart from lstat/realpath and one `git ls-files`.
  * @param {string} target as given by the caller (absolute, or relative to cwd)
- * @param {{ repoRoot: string, cwd?: string, extras?: { repo: string[], workdir: string[] }, tracked?: (rel: string) => string[] | null }} ctx
+ * @param {{ repoRoot: string, cwd?: string, extras?: { repo: string[], workdir: string[] }, tracked?: (rel: string) => string[] | null, workdirInRepo?: (dir: string) => boolean }} ctx
  * @returns {{ ok: boolean, abs: string, where: "repo" | "workdir" | "", rel: string, reason: string, missing?: boolean }}
  */
 export function classifyTarget(target, ctx) {
@@ -111,7 +155,7 @@ export function classifyTarget(target, ctx) {
 
   if (!name || name === "." || name === "..") return refuse("ruta vacía o relativa al padre");
   if (/[*?]/.test(String(target))) return refuse("comodín sin expandir: pasá las rutas concretas (o dejá que el shell lo expanda)");
-  if (abs === repoRoot || isInside(repoRoot, abs)) return refuse("es la raíz del repo o un directorio que lo contiene");
+  if (samePath(abs, repoRoot) || isInside(repoRoot, abs)) return refuse("es la raíz del repo o un directorio que lo contiene");
 
   let stat = null;
   try {
@@ -124,7 +168,7 @@ export function classifyTarget(target, ctx) {
   if (isInside(abs, repoRoot)) {
     const rel = path.relative(repoRoot, abs).replace(/\\/g, "/");
     const top = rel.split("/")[0];
-    if (rel.split("/").includes(".git")) return refuse("está dentro de .git", "repo");
+    if (rel.toLowerCase().split("/").includes(".git")) return refuse("está dentro de .git", "repo");
     if (PROTECTED_TOP.some((p) => p.toLowerCase() === rel.toLowerCase())) return refuse(`\`${rel}\` es una ruta protegida del repo`, "repo");
     if ([".claude", ".agents", ".gemini", ".opencode", ".github", ".husky"].includes(top.toLowerCase())) {
       return refuse(`\`${top}/\` es configuración del repo`, "repo");
@@ -140,9 +184,14 @@ export function classifyTarget(target, ctx) {
     return { ok: true, abs, where: "repo", rel, reason: "" };
   }
 
-  if (path.dirname(abs) === workdir) {
+  if (samePath(path.dirname(abs), workdir)) {
     if (!matchesAny(name, [...WORKDIR_TEMP, ...extras.workdir])) {
-      return refuse(`\`${name}\` no está en la lista de temporales del directorio de trabajo (ver --list)`, "workdir");
+      return refuse(`\`${name}\` no está en la lista de temporales del directorio de trabajo (ver --list); si es tuyo, borralo con \`rm -r\` sin -f o agregá el nombre a "clean.workdir" en harness/project.json`, "workdir");
+    }
+    // The parent of the repo is the agent workdir only when it is a plain directory. Inside another work tree
+    // (this repo cloned into a subdirectory of another one) its children may be that repo's versioned files.
+    if ((ctx.workdirInRepo || insideWorkTree)(workdir)) {
+      return refuse("el directorio padre del repo está dentro de otro repo git: ahí no borro nada", "workdir");
     }
     if (!stat.isSymbolicLink() && stat.isDirectory() && existsSync(path.join(abs, ".git"))) {
       return refuse("es otro clon o un worktree de git (tiene .git): un worktree se quita con `git worktree remove`, y harness-base-wt.mjs limpia el suyo solo", "workdir");
@@ -185,9 +234,32 @@ export function removeTree(target, { dryRun = false } = {}) {
   return counts;
 }
 
-function findRepoRoot(start) {
-  const res = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: start, encoding: "utf8", windowsHide: true });
-  return res.status === 0 && res.stdout.trim() ? path.resolve(res.stdout.trim()) : "";
+function gitToplevel(dir) {
+  const res = git(["rev-parse", "--show-toplevel"], dir);
+  return res.status === 0 && res.stdout.trim() ? realOrSelf(path.resolve(res.stdout.trim())) : "";
+}
+
+/** The repo this script is installed in: <repo>/harness-kit/core/scripts/harness-clean.mjs. */
+function ownRepoRoot() {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+}
+
+/**
+ * The repo to clean is the one the script lives in. The current directory only has to agree: inside another
+ * repo (a clone nested in a temporary of this one, a sibling checkout) nothing is deleted.
+ * @returns {{ root: string, error: string }}
+ */
+export function resolveRepoRoot(cwd, ownRoot = ownRepoRoot()) {
+  const own = realOrSelf(ownRoot);
+  const top = gitToplevel(own);
+  if (!top || !samePath(top, own)) {
+    return { root: "", error: "este script no está instalado en un repo git (se espera <repo>/harness-kit/core/scripts/)" };
+  }
+  const here = gitToplevel(cwd);
+  if (here && !samePath(here, own)) {
+    return { root: "", error: "el directorio actual pertenece a otro repo git; corré el script parado en el repo al que pertenece" };
+  }
+  return { root: own, error: "" };
 }
 
 function human(bytes) {
@@ -220,11 +292,13 @@ export function main(argv, deps = {}) {
       return 1;
     } else targets.push(a);
   }
-  const repoRoot = deps.repoRoot || findRepoRoot(cwd);
-  if (!repoRoot) {
-    err("[harness-clean] no estoy dentro de un repo git\n");
+  // deps.ownRoot (tests): the repo the script is taken to be installed in.
+  const resolved = resolveRepoRoot(cwd, deps.ownRoot);
+  if (!resolved.root) {
+    err(`[harness-clean] ${resolved.error}\n`);
     return 1;
   }
+  const repoRoot = resolved.root;
   const extras = projectExtras(repoRoot);
   if (list) {
     out(`En el repo (sin archivos versionados): ${[...REPO_TEMP, ...extras.repo].join(" ")}\n`);
