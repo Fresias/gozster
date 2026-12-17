@@ -58,7 +58,7 @@ export function sessionStartEvents(events, options = {}) {
 }
 
 /** Hook events that are not agent actions: out of the action stream, duration, TTFE and C4 (GOZS-1130, GOZS-1162). */
-export const NON_ACTION_PHASES = new Set(["session-start", "stop-tests"]);
+export const NON_ACTION_PHASES = new Set(["session-start", "stop-tests", "resume", "quota-hit"]);
 
 export function isExcludedEvent(e) {
   if (!e || typeof e !== "object") return true;

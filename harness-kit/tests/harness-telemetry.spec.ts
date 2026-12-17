@@ -1131,20 +1131,20 @@ describe("GOZS-791 B1 y B2: --exclude-kind, --exclude-rule y blocksPerSession", 
 
 describe("GOZS-795 B1/B2/C1/C6: esquema v3, cmdLen, compactación de heredocs de datos, primera edición unificada y --min-schema", () => {
   it("B1 y B2: todo evento nuevo lleva v: 3 y los shell llevan cmdLen exacto; 1500 chars -> cmd.length=1000 y cmdLen=1500", () => {
-    expect(TELEMETRY_SCHEMA).toBe(3);
+    expect(TELEMETRY_SCHEMA).toBe(4);
     expect(CMD_MAX).toBe(1000);
 
     const longCmd = "rg -n " + "a".repeat(1494);
     expect(longCmd.length).toBe(1500);
     const normShell = normalize({ tool_name: "Bash", tool_input: { command: longCmd }, session_id: "s-v3" });
     const evShell = buildEvent(normShell, { allowed: true });
-    expect(evShell.v).toBe(3);
+    expect(evShell.v).toBe(4);
     expect(evShell.cmd.length).toBe(1000);
     expect(evShell.cmdLen).toBe(1500);
 
     const normRead = normalize({ tool_name: "Read", tool_input: { file_path: "AGENTS.md" }, session_id: "s-v3" });
     const evRead = buildEvent(normRead, { allowed: true });
-    expect(evRead.v).toBe(3);
+    expect(evRead.v).toBe(4);
     expect(evRead.cmdLen).toBeUndefined();
   });
 
@@ -1155,7 +1155,7 @@ describe("GOZS-795 B1/B2/C1/C6: esquema v3, cmdLen, compactación de heredocs de
       normalize({ tool_name: "Bash", tool_input: { command: dataHeredocCmd }, session_id: "s-hd" }),
       { allowed: true },
     );
-    expect(evData.v).toBe(3);
+    expect(evData.v).toBe(4);
     expect(evData.cmd).toContain("‹heredoc: 200 líneas›");
     expect(evData.cmdLen).toBe(evData.cmd.length);
     expect(evData.cmd.length).toBeLessThan(CMD_MAX);

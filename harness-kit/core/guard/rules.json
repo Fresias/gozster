@@ -102,13 +102,13 @@
     "id": "git.repo-rewire",
     "target": "shell",
     "description": "Repo rewiring (git worktree, branch rename, core.hooksPath) is forbidden",
-    "message": "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. Si necesitas otra rama, créala con git checkout -b desde origin/main."
+    "message": "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. Rama nueva: `git checkout -b <tipo>/<n>-<slug>`. Comparar contra la base: `node harness-kit/core/scripts/harness-base-wt.mjs`. Leer el hooksPath: `git config --show-origin core.hooksPath`."
   },
   {
     "id": "shell.rm-rf",
     "target": "shell",
     "description": "Recursive force delete (rm -rf) is forbidden",
-    "message": "Recursive force delete (rm -rf / -r -f / -fr) is forbidden."
+    "message": "Recursive force delete (rm -rf / -r -f / -fr) is forbidden. Para borrar temporales: `node harness-kit/core/scripts/harness-clean.mjs <ruta>...`."
   },
   {
     "id": "shell.pipe-to-shell",
@@ -257,6 +257,16 @@
     "target": "shell",
     "description": "Injects cwd remediation when a cd/Set-Location fails (evaluated in code on output lines only, Claude Code only)",
     "message": "El directorio de trabajo persiste entre llamadas en Claude Code. Trabajá desde la raíz del repo con rutas relativas (`git rev-parse --show-toplevel`) en lugar de rutas absolutas."
+  },
+  {
+    "id": "remediate.session-bloat",
+    "phase": "post",
+    "target": "all",
+    "cacheReadWarn": 10000000,
+    "callsWarn": 90,
+    "cacheReadStrong": 20000000,
+    "description": "L-004: warns once when a Claude Code session passes 10 M cumulative cache_read tokens or 90 tool calls, and once more (close the session) at 20 M (evaluated in code from the transcript)",
+    "message": "Sesión grande: cada llamada nueva relee todo el contexto. Dejá el estado en .harness/progress.md y cerrá la sesión; lo que falte se retoma en una sesión nueva."
   },
   {
     "id": "remediate.oversize-output",

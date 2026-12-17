@@ -359,6 +359,27 @@ export function depsWarning(statMtimeMs) {
   return null;
 }
 
+/**
+ * L-004: handoff hint. When a previous session left notes (`.harness/progress.md`) or the last gate on this very HEAD
+ * failed, the session starts with one line pointing at `harness-resume.mjs` instead of rebuilding the state by hand.
+ * Deterministic and cheap: two small local files, no git beyond the HEAD the caller already has; null when clean.
+ */
+export function resumeWarning(readTextFile, head) {
+  const reasons = [];
+  const progress = readTextFile(path.join(".harness", "progress.md"));
+  if (typeof progress === "string" && progress.trim()) reasons.push("hay notas de avance de una sesión anterior");
+  try {
+    const gate = JSON.parse(readTextFile(path.join(".harness", "last-gate.json")) || "null");
+    if (gate && gate.ok === false && head && typeof gate.head === "string" && gate.head === head) {
+      reasons.push(`el último gate falló en ${gate.failed_stage || "una etapa"} sobre este mismo commit`);
+    }
+  } catch {
+    // unreadable record: no hint from it
+  }
+  if (reasons.length === 0) return null;
+  return `⚠ Relevo: ${reasons.join(" y ")}. Antes de explorar corré \`node harness-kit/core/scripts/harness-resume.mjs\` y seguí desde ahí.`;
+}
+
 /** Archivos dotenv que `next build` carga (además del entorno del proceso). */
 export const ENV_FILES = [".env.production.local", ".env.local", ".env.production", ".env"];
 
@@ -521,6 +542,17 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (depsNote) {
     rama.deps = depsNote;
     rama.lines.unshift(depsNote);
+  }
+  let headSha = null;
+  try {
+    headSha = runGit(["rev-parse", "HEAD"]);
+  } catch {
+    // no commits yet: the gate half of the hint stays off
+  }
+  const resumeNote = resumeWarning(readTextFile, headSha);
+  if (resumeNote) {
+    rama.resume = resumeNote;
+    rama.lines.unshift(resumeNote);
   }
   const issueKey =
     resolveIssueKey(opts.issue, rama.branch, project.issue_prefix) || issueKeyFromText(opts.prompt, project.issue_prefix);

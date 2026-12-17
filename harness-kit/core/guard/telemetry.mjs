@@ -6,17 +6,38 @@
  * local paths are relativized (<repo>, <workdir>, ~), `sk-…`, `eyJ…`, GitHub
  * tokens and credentials are redacted, and `cmd` is bounded to 300 chars.
  * Writes are best-effort and never throw into the guard hot path.
+ *
+ * Schema 4 (additive over 3; readers that accept v >= 3 need no change):
+ *   branch, issue  checkout branch and its issue id, on every event (attribution without joins)
+ *   reason         block message the agent saw (blocks only, redacted and bounded)
+ *   match          the fragment that tripped the rule, when the rule reports one (`matchDetail`): blocks,
+ *                  observe hits and post advisories
+ *   tok            cumulative session tokens {in,out,cr,cw,api,tools} on post events (Claude Code transcript);
+ *                  a snapshot per session: take the last one, never add snapshots up
+ *   phases         "resume" and "quota-hit" (kind "session"): not agent actions
+ *
+ * Besides events.jsonl, each post event of a write or a shell call leaves one line in
+ * <repo>/.harness/last-actions.jsonl (the last 20 actions of that checkout, for harness-resume.mjs).
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compactDataHeredocs } from "./heredoc.mjs";
 import { classifyNativeRead, isCwdLostOutput } from "./guard-core.mjs";
+import { readSessionUsage } from "./session-usage.mjs";
+import { branchInfo } from "../lib/branch-info.mjs";
 
-export const TELEMETRY_SCHEMA = 3;
+export const TELEMETRY_SCHEMA = 4;
 export const CMD_MAX = 1000;
+/** Bounds of the v4 `reason` and `match` fields. */
+export const REASON_MAX = 300;
+export const MATCH_MAX = 200;
+/** Ring buffer of the checkout's last actions (read by harness-resume.mjs). */
+export const LAST_ACTIONS_FILE = "last-actions.jsonl";
+export const LAST_ACTIONS_MAX = 20;
+export const LAST_ACTION_CMD_MAX = 160;
 /** Claude Code model fallback reads at most this head of `transcript_path` (L-003 #6). */
 export const TRANSCRIPT_HEAD_BYTES = 64 * 1024;
 
@@ -468,6 +489,18 @@ export function buildEvent(normalized, result, nowOrOptions = new Date(), maybeO
   if (normalized?.model) event.model = String(normalized.model).slice(0, 100);
   // Observe-mode hits (v3-compatible optional field): rules seen but not acted on in this call.
   if (Array.isArray(result?.observed) && result.observed.length) event.observed = result.observed.slice(0, 8);
+  // v4: attribution on every event; what the agent was told and what tripped the rule on blocks.
+  if (repoRoot) {
+    const { branch, issue } = branchInfo(repoRoot);
+    if (branch) event.branch = branch.slice(0, 120);
+    if (issue) event.issue = issue;
+  }
+  if (result?.allowed === false && result?.reason) {
+    event.reason = redactSecrets(relativizeForTelemetry(String(result.reason).replace(/\s+/g, " ").trim(), repoRoot)).slice(0, REASON_MAX);
+  }
+  if (result?.matchDetail && (result?.allowed === false || result?.observe === true || result?.inject === true)) {
+    event.match = redactSecrets(relativizeForTelemetry(String(result.matchDetail).replace(/\s+/g, " ").trim(), repoRoot)).slice(0, MATCH_MAX);
+  }
   // shell.redundant-cd applied (L-003 #7): the command ran without its redundant `cd <dir>` prefix.
   if (result?.allowed !== false && result?.rewrite) event.rewrite = true;
 
@@ -556,6 +589,67 @@ export function recordSessionStart(repoRoot, info) {
 }
 
 /**
+ * One `kind: "session"` event that is not a tool call (the aggregators keep these phases out of the action
+ * stream). Best-effort, honours HARNESS_TELEMETRY=0.
+ */
+function recordSessionPhase(repoRoot, phase, tool, info, extra) {
+  try {
+    if (process.env.HARNESS_TELEMETRY === "0") return;
+    const dir = info.dir || resolveTelemetryDir(repoRoot || process.cwd());
+    mkdirSync(dir, { recursive: true });
+    const event = {
+      v: TELEMETRY_SCHEMA,
+      ts: (info.now instanceof Date ? info.now : new Date()).toISOString(),
+      session: String(info.session || "unknown"),
+      runtime: String(info.runtime || ""),
+      phase,
+      kind: "session",
+      tool,
+      decision: "allow",
+      rule: null,
+      cmd: "",
+      ...extra,
+    };
+    if (repoRoot) {
+      const { branch, issue } = branchInfo(repoRoot);
+      if (branch) event.branch = branch.slice(0, 120);
+      if (issue) event.issue = issue;
+    }
+    if (process.env.HARNESS_CALIB === "1") event.calib = true;
+    appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(event) + "\n");
+  } catch {
+    // Telemetry is best-effort.
+  }
+}
+
+/**
+ * L-004: one `phase: "resume"` event per run of harness-resume.mjs (a relay or a fresh session picking the work
+ * up). `chars`: size of what the agent received; `progress`: `.harness/progress.md` was there; `gate`: state of
+ * the last gate ("ok" | "failed" | "none"); `ahead`/`dirty`: commits over the base and files changed.
+ * @param {string} repoRoot
+ * @param {{ runtime?: string, session?: string, chars: number, progress: boolean, gate: string, ahead: number, dirty: number, dir?: string, now?: Date }} info
+ */
+export function recordResume(repoRoot, info) {
+  recordSessionPhase(repoRoot, "resume", "harness-resume", info, {
+    chars: Number(info.chars) || 0,
+    progress: info.progress === true,
+    gate: String(info.gate || "none"),
+    ahead: Number(info.ahead) || 0,
+    dirty: Number(info.dirty) || 0,
+  });
+}
+
+/**
+ * L-004: one `phase: "quota-hit"` event when a session ended on a provider limit (passive: nothing reads it to
+ * act). `limit`: "usage" | "rate" | "quota"; never the provider's message.
+ * @param {string} repoRoot
+ * @param {{ runtime?: string, session?: string, limit: string, hook?: string, dir?: string, now?: Date }} info
+ */
+export function recordQuotaHit(repoRoot, info) {
+  recordSessionPhase(repoRoot, "quota-hit", String(info.hook || "Stop"), info, { limit: String(info.limit || "quota").slice(0, 20) });
+}
+
+/**
  * GOZS-1162: one `phase: "stop-tests"` event per real run of the Stop/TaskCompleted hook (harness-stop-tests.mjs).
  * Not a tool call: the aggregators leave it out of duration, TTFE and C4 (L-003). `blocked`: exit 2 sent the agent
  * back. Best-effort, honours HARNESS_TELEMETRY=0.
@@ -586,6 +680,48 @@ export function recordStopTests(repoRoot, info) {
     appendFileSync(path.join(dir, "events.jsonl"), JSON.stringify(event) + "\n");
   } catch {
     // Telemetry is best-effort.
+  }
+}
+
+/**
+ * L-004: keep the checkout's last LAST_ACTIONS_MAX actions in <repo>/.harness/last-actions.jsonl so the next
+ * session (or another runtime taking over) can see where this one stopped without exploring. Only finished
+ * writes and shell calls; only in a repo run by the harness (it has harness/project.json, so `.harness/` is
+ * ignored there). recordEvent() skips it when the telemetry dir is redirected (HARNESS_TELEMETRY_DIR or
+ * options.dir): that is a test or a probe run. Atomic replace; a lost line under concurrent calls is acceptable.
+ * @returns {boolean} true when a line was written
+ */
+export function appendLastAction(repoRoot, event) {
+  try {
+    if (!repoRoot || !event) return false;
+    if (event.phase !== "post" && event.phase !== "result") return false;
+    if (event.kind !== "write" && event.kind !== "shell") return false;
+    if (!existsSync(path.join(repoRoot, "harness", "project.json"))) return false;
+    const dir = path.join(repoRoot, ".harness");
+    const file = path.join(dir, LAST_ACTIONS_FILE);
+    let lines = [];
+    try {
+      lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
+    } catch {
+      // first action in this checkout
+    }
+    const cmd = String(event.cmd || "").replace(/\s+/g, " ").trim();
+    lines.push(
+      JSON.stringify({
+        ts: event.ts,
+        runtime: event.runtime,
+        tool: event.tool,
+        cmd_short: cmd.length > LAST_ACTION_CMD_MAX ? `${cmd.slice(0, LAST_ACTION_CMD_MAX - 1)}…` : cmd,
+        ok: event.ok !== false,
+      }),
+    );
+    mkdirSync(dir, { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, lines.slice(-LAST_ACTIONS_MAX).join("\n") + "\n");
+    renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -631,6 +767,15 @@ export function recordEvent(normalized, result, options = {}) {
     const model = resolveEventModel(normalized, dir);
     if (model && model !== normalized?.model) normalized = { ...normalized, model };
     const event = buildEvent(normalized, result, { now: options.now, repoRoot });
+    // v4: cumulative session tokens, on post events only (one incremental transcript read per call).
+    if ((event.phase === "post" || event.phase === "result") && normalized?.runtime === "claude-code") {
+      const tok = readSessionUsage({
+        transcriptPath: normalized?.raw?.transcript_path,
+        stateDir: dir,
+        session: event.session,
+      });
+      if (tok) event.tok = tok;
+    }
     const hasCb = Boolean(result?.circuitBreaker?.triggered);
     if (hasCb && result.circuitBreaker.mode === "observe" && Array.isArray(event.observed)) {
       // Avoid double counting in telemetry-deep observeHits(): the dedicated event below carries the hit.
@@ -644,6 +789,9 @@ export function recordEvent(normalized, result, options = {}) {
       lines.push(JSON.stringify(cbEvent));
     }
     appendFileSync(path.join(dir, "events.jsonl"), lines.join("\n") + "\n");
+    // Only a real session leaves its trail: a redirected telemetry dir (tests, probe candidates) is not the
+    // agent's own work, and its calls must not show up in the next session's handoff.
+    if (!options.dir && !process.env.HARNESS_TELEMETRY_DIR) appendLastAction(repoRoot, event);
   } catch {
     // Telemetry is best-effort; never surface errors into the guard.
   }
