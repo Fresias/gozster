@@ -194,7 +194,7 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
   // GOZS-1596 (T10h): desde GOZS-1581 las secciones se ocultan con `content-visibility` y el reemplazo del
   // esqueleto por el Inicio al cambiar de sección se confirma en un carril síncrono, así que React no arranca
   // la transición `s-vt-revela`. Excepción aprobada por el PM en el PR #1120; se recupera en GOZS-1596.
-  test.fixme("GOZS-1596 · el cambio de sección (Rutinas → Inicio) arranca una transición de vista", async ({ page }) => {
+  test.fixme("GOZS-1596 · el cambio de sección (Rutinas → Inicio) arranca una transición de vista", async ({ page }) => { // harness-allow: GOZS-1596 — fixme autorizado por PM en el PR #1120 (transición s-vt-revela)
     await page.emulateMedia({ reducedMotion: "reduce" });
     await prepararStudio(page, "light");
     await page.addInitScript(() => {
