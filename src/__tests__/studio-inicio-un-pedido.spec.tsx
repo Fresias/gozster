@@ -118,11 +118,21 @@ function crearCacheStorageMemoria() {
 
 const ANA = "11111111-1111-4111-8111-111111111101";
 
+/**
+ * GOZS-1599 · relojes fijos: el spec no depende de la hora real de la máquina. 01:30Z cae en la franja
+ * 00:00–03:00 UTC, donde el día UTC (17/12) ya no es el del gimnasio (16/12 en Argentina).
+ */
+const RELOJES = [
+  ["dentro de la franja 00–03 UTC", "2026-12-17T01:30:00Z"],
+  ["fuera de la franja", "2026-12-17T15:00:00Z"],
+] as const;
+
 /** Bloques del Inicio como los devuelve `sync_studio` (rango y día de hoy). */
 function bloquesInicio() {
   const periodo = calcularPeriodoMesEnCurso();
-  const inicioClase = new Date();
-  inicioClase.setHours(23, 30, 0, 0);
+  // 23:30 del día de hoy en el gimnasio (Argentina, UTC−3 fijo), no de la zona de la máquina:
+  // el producto compara `claveDia(clase.inicio)` contra `claveDia(hoy)`, las dos en hora de Argentina.
+  const inicioClase = new Date(`${claveDia(new Date())}T23:30:00-03:00`);
   return {
     dolor_activo: [
       {
@@ -190,7 +200,8 @@ function bloquesInicio() {
   };
 }
 
-const snapshot: StudioSnapshotGuardado = {
+/** Se arma dentro de cada test, con el reloj ya fijado (los bloques dependen de «hoy»). */
+const armarSnapshot = (): StudioSnapshotGuardado => ({
   esquema: 1,
   userId: COACH,
   guardadoEn: 1_700_000_000_000,
@@ -231,7 +242,7 @@ const snapshot: StudioSnapshotGuardado = {
     siguiente: null,
   },
   inicio: bloquesInicio(),
-} as unknown as StudioSnapshotGuardado;
+}) as unknown as StudioSnapshotGuardado;
 
 /** Las lecturas que el armazón hace por su cuenta (badges del chat y «también entrena»). */
 function LecturasDelArmazon() {
@@ -295,7 +306,18 @@ afterEach(() => {
   desinstalarIdleManual();
 });
 
-describe("GOZS-1560 · Inicio desde los bloques de sync_studio", () => {
+describe.each(RELOJES)("GOZS-1560 · Inicio desde los bloques de sync_studio (reloj %s: %s)", (_franja, reloj) => {
+  let snapshot: StudioSnapshotGuardado;
+  beforeEach(() => {
+    // Solo `Date`: los timers reales siguen andando para `vi.waitFor` y el idle manual.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(reloj));
+    snapshot = armarSnapshot();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("GIVEN snapshot con los bloques del Inicio WHEN recarga /studio THEN KPIs, molestias y clases de hoy se pintan sin esqueleto y no hay lecturas aparte", async () => {
     await guardarSnapshotStudio(snapshot);
     const vista = montar();
