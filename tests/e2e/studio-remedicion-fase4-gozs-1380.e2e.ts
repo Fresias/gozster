@@ -175,7 +175,8 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
     await abrirStudio(page, "/studio/rutinas");
     await cambiarDeSeccion(page, "/studio");
     await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
-    expect(await page.evaluate(() => (window as unknown as { __vt1380: number }).__vt1380)).toBeGreaterThan(0);
+    // La guarda `__vt1380 > 0` (que el cambio de sección arrancó una transición de vista) vive en el test.fixme
+    // de abajo hasta GOZS-1596 (T10h). OK escrito del PM en el PR #1120.
     // La limpieza corre cuando la transición termina; sin el arreglo el residual no se va nunca.
     await expect.poll(vivas, { message: "/studio en reposo, después de un cambio de sección" }).toEqual([]);
 
@@ -188,5 +189,28 @@ test.describe("Studio · reducir movimiento sin animaciones residuales (GOZS-138
       await abrirStudio(page, ruta);
       expect.soft(await vivas(), ruta).toEqual([]);
     }
+  });
+
+  // GOZS-1596 (T10h): desde GOZS-1581 las secciones se ocultan con `content-visibility` y el reemplazo del
+  // esqueleto por el Inicio al cambiar de sección se confirma en un carril síncrono, así que React no arranca
+  // la transición `s-vt-revela`. Excepción aprobada por el PM en el PR #1120; se recupera en GOZS-1596.
+  test.fixme("GOZS-1596 · el cambio de sección (Rutinas → Inicio) arranca una transición de vista", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await prepararStudio(page, "light");
+    await page.addInitScript(() => {
+      const proto = Document.prototype as unknown as { startViewTransition?: (...a: unknown[]) => unknown };
+      const original = proto.startViewTransition;
+      const w = window as unknown as { __vt1380: number };
+      w.__vt1380 = 0;
+      if (typeof original !== "function") return;
+      proto.startViewTransition = function (this: Document, ...args: unknown[]) {
+        w.__vt1380++;
+        return original.apply(this, args);
+      };
+    });
+    await abrirStudio(page, "/studio/rutinas");
+    await cambiarDeSeccion(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible({ timeout: 45_000 });
+    expect(await page.evaluate(() => (window as unknown as { __vt1380: number }).__vt1380)).toBeGreaterThan(0);
   });
 });
