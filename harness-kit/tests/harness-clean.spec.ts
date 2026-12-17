@@ -210,7 +210,7 @@ describe("harness-clean: lo que se niega a borrar", () => {
 });
 
 describe("harness-clean: nunca sigue enlaces", () => {
-  it.skipIf(process.platform === "win32")("un enlace dentro de lo borrado se quita como enlace; el destino queda intacto", () => {
+  it.skipIf(process.platform === "win32")("un enlace dentro de lo borrado se quita como enlace; el destino queda intacto", () => { // harness-allow: symlink sin privilegios no disponible en Windows; el caso se cubre en CI Linux
     file(inRepo("node_modules", "real", "index.js"));
     mkdirSync(inRepo("test-results"));
     symlinkSync(inRepo("src"), inRepo("test-results", "enlace-a-src"), "dir");
@@ -220,7 +220,7 @@ describe("harness-clean: nunca sigue enlaces", () => {
     expect(readFileSync(inRepo("src", "a.ts"), "utf8")).toBe("x\n");
   });
 
-  it.skipIf(process.platform === "win32")("un enlace como objetivo se quita él, no su destino (el node_modules enlazado de un worktree)", () => {
+  it.skipIf(process.platform === "win32")("un enlace como objetivo se quita él, no su destino (el node_modules enlazado de un worktree)", () => { // harness-allow: symlink sin privilegios no disponible en Windows; el caso se cubre en CI Linux
     file(inWork("modulos-reales", "pkg", "index.js"));
     symlinkSync(inWork("modulos-reales"), inRepo("node_modules"), "dir");
     expect(run(["node_modules"]).code).toBe(0);
@@ -228,7 +228,7 @@ describe("harness-clean: nunca sigue enlaces", () => {
     expect(existsSync(inWork("modulos-reales", "pkg", "index.js"))).toBe(true);
   });
 
-  it.skipIf(process.platform === "win32")("un enlace en el medio de la ruta no saca el borrado del repo", () => {
+  it.skipIf(process.platform === "win32")("un enlace en el medio de la ruta no saca el borrado del repo", () => { // harness-allow: symlink sin privilegios no disponible en Windows; el caso se cubre en CI Linux
     const outside = mkdtempSync(path.join(tmpdir(), "hclean-dest-"));
     tempDirs.push(outside);
     file(path.join(outside, "tmp1", "valioso.txt"));
