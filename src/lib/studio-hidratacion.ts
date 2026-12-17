@@ -230,23 +230,33 @@ export function cargarCatalogoEjercicios(opciones?: {
 }
 
 function volcarDataset(dataset: LiveSupabaseDataset): void {
+  const prev = useCoachStudioStore.getState();
+  // GOZS-1595: el dataset de `sync_studio` (y del snapshot local) no trae rutinas, sesiones ni lo
+  // comercial de la ficha: llegan vacíos porque el cliente los lee aparte, al abrir la ficha. Con la
+  // misma cuenta, volcar ese vacío borraba lo que el cliente ya había leído fresco, y la ficha abierta
+  // volvía a «sin rutina» y «0 en total» sin volver a pedirlo. Se conserva lo leído; con otra cuenta,
+  // no (R-01: `limpiarMemoriaStudioPorCambioCuenta` ya reinició el store antes de llegar acá).
+  const mismaCuenta =
+    prev.isLiveDatabase && prev.currentUserId !== null && prev.currentUserId === (dataset.currentUserId ?? null);
+  const conservarRutinas = mismaCuenta && Boolean(dataset.planesPendientes) && !prev.planesPendientes;
+  const conservarFichaComercial = mismaCuenta && dataset.estadosAlumno === undefined;
   useCoachStudioStore.setState({
     alumnos: dataset.alumnos || [],
-    planes: dataset.planes || [],
-    dias: dataset.dias || [],
-    ejerciciosEnRutina: dataset.ejerciciosEnRutina || [],
+    planes: conservarRutinas ? prev.planes : dataset.planes || [],
+    dias: conservarRutinas ? prev.dias : dataset.dias || [],
+    ejerciciosEnRutina: conservarRutinas ? prev.ejerciciosEnRutina : dataset.ejerciciosEnRutina || [],
     // Sin catálogo en el dataset se conserva el que ya esté en el store (lo trae `cargarCatalogoEjercicios`).
-    ejercicios: dataset.catalogoPendiente ? useCoachStudioStore.getState().ejercicios : dataset.ejercicios || [],
-    contrataciones: dataset.contrataciones || [],
-    estadosAlumno: dataset.estadosAlumno,
-    alumnoActividades: dataset.alumnoActividades || [],
-    historialCargas: {},
+    ejercicios: dataset.catalogoPendiente ? prev.ejercicios : dataset.ejercicios || [],
+    contrataciones: conservarFichaComercial ? prev.contrataciones : dataset.contrataciones || [],
+    estadosAlumno: conservarFichaComercial ? prev.estadosAlumno : dataset.estadosAlumno,
+    alumnoActividades: conservarFichaComercial ? prev.alumnoActividades : dataset.alumnoActividades || [],
+    historialCargas: mismaCuenta ? prev.historialCargas : {},
     sustituciones: [],
     isLiveDatabase: true,
     currentUserId: dataset.currentUserId ?? null,
     currentUserRol: dataset.currentUserRol ?? null,
-    arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
-    planesPendientes: Boolean(dataset.planesPendientes),
+    arbolRutinasPendiente: conservarRutinas ? prev.arbolRutinasPendiente : Boolean(dataset.arbolRutinasPendiente),
+    planesPendientes: conservarRutinas ? false : Boolean(dataset.planesPendientes),
     hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
     cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,
     directorioCargaFallida: false,
@@ -254,7 +264,7 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     syncVersiones: dataset.syncVersiones ?? null,
     contadoresDirectorio: dataset.contadoresDirectorio ?? null,
     datasetError: dataset.datasetError ?? null,
-    planesError: dataset.planesError ?? null,
+    planesError: conservarRutinas ? prev.planesError : dataset.planesError ?? null,
   });
   useRestoDatasetStudio.setState({ resto: dataset });
   useCobrosStore.getState().hidratarDesdeSyncStudio(dataset);
