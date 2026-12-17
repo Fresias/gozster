@@ -274,13 +274,13 @@ describe("Provenance model (telemetría v3)", () => {
     }
     const events = readFileSync(path.join(dir, "events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     expect(events).toHaveLength(2);
-    for (const e of events) expect(e).toMatchObject({ v: 3, model: "claude-sonnet-x", runtime: "claude-code" });
+    for (const e of events) expect(e).toMatchObject({ v: 4, model: "claude-sonnet-x", runtime: "claude-code" });
   });
 
   it("sin model conocido THEN el evento no lleva el campo", () => {
     const n = normalize({ tool_name: "Bash", tool_input: { command: "ls" } }, { env: {} });
     const e = tel.buildEvent(n, { allowed: true }, new Date(0));
     expect(e).not.toHaveProperty("model");
-    expect(e.v).toBe(3);
+    expect(e.v).toBe(4);
   });
 });

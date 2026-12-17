@@ -45,6 +45,21 @@ function classifySpecs(rootDir: string): { dbSpecs: string[]; harnessSpecs: stri
 
 const { dbSpecs, harnessSpecs } = classifySpecs(__dirname);
 
+// Default stays at 4 (see maxWorkers below). HARNESS_VITEST_WORKERS only overrides it for a measured run;
+// it never exceeds the cores of the host and an invalid value falls back to the default.
+function resolveMaxWorkers(): number {
+  const cores = os.availableParallelism();
+  const override = Number(process.env.HARNESS_VITEST_WORKERS);
+  if (Number.isInteger(override) && override >= 1) return Math.min(override, cores);
+  return Math.min(4, cores);
+}
+
+// The gate runner sets HARNESS_GATE_STAGE_REPORT to get per-project timings (unit/db/harness) out of the
+// single vitest run of the gate. Without it the reporters are vitest's defaults.
+const stageReporters = process.env.HARNESS_GATE_STAGE_REPORT
+  ? { reporters: ["default", "./harness-kit/core/lib/vitest-stage-reporter.mjs"] }
+  : {};
+
 export default defineConfig({
   test: {
     environment: "node",
@@ -61,7 +76,8 @@ export default defineConfig({
     // GOZS-547/GOZS-1303: more than 4 workers trips "Timeout calling onTaskUpdate" on the 16-core
     // Windows desktop once several agent runs share it (GOZS-1131's 8 workers regressed at ~6,000
     // tests). 4 on every host: 4-core CI runners already ran with 4, so CI is unchanged.
-    maxWorkers: Math.min(4, os.availableParallelism()),
+    maxWorkers: resolveMaxWorkers(),
+    ...stageReporters,
     testTimeout: 30000,
     hookTimeout: 120000,
     teardownTimeout: 60000,

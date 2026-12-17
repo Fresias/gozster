@@ -1,0 +1,151 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+// @ts-expect-error - mjs module
+import { acquireGateSlot, EXIT_QUEUE_FULL, pidAlive, slotHolders, slotIsStale, STALE_MS } from "../core/lib/gate-lock.mjs";
+
+const tempDirs: string[] = [];
+const lockDir = () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "l004-lock-"));
+  tempDirs.push(dir);
+  return dir;
+};
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/** Reloj falso: cada sleep adelanta el tiempo, así la espera acotada se prueba sin esperar. */
+function fakeClock(start = 1_000_000) {
+  let t = start;
+  return { now: () => t, sleep: async (ms: number) => void (t += ms), advance: (ms: number) => void (t += ms) };
+}
+
+const slots = (dir: string) => readdirSync(dir).filter((f) => f.startsWith("gate-slot-")).sort();
+
+describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
+  it("K=2: entran dos, el tercero espera lo acotado y vuelve sin turno", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const a = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive, owner: { branch: "fix/1-a" } });
+    const b = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive, owner: { branch: "fix/2-b" } });
+    expect([a.acquired, b.acquired]).toEqual([true, true]);
+    expect([a.slot, b.slot]).toEqual([0, 1]);
+    const waits: number[] = [];
+    const t0 = clock.now();
+    const c = await acquireGateSlot({
+      dir, slots: 2, waitMs: 30_000, pollMs: 1000, now: clock.now, sleep: clock.sleep, alive,
+      onWait: (info: { holders: unknown[] }) => waits.push(info.holders.length),
+    });
+    expect(c.acquired).toBe(false);
+    expect(c.slot).toBeNull();
+    expect(c.waitedMs).toBeGreaterThanOrEqual(30_000);
+    expect(clock.now() - t0).toBeLessThan(32_000);
+    expect(waits).toEqual([2]); // avisa una sola vez
+    expect(c.holders.map((h: { branch: string }) => h.branch)).toEqual(["fix/1-a", "fix/2-b"]);
+    expect(readdirSync(dir).some((f) => f.startsWith("waiting-"))).toBe(false);
+    expect(EXIT_QUEUE_FULL).toBe(75);
+    a.release();
+    b.release();
+    expect(slots(dir)).toEqual([]);
+  });
+
+  it("al liberarse un turno, el que espera lo toma y registra cuánto esperó", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const a = await acquireGateSlot({ dir, slots: 1, now: clock.now, sleep: clock.sleep, alive });
+    let polls = 0;
+    const sleep = async (ms: number) => {
+      await clock.sleep(ms);
+      if (++polls === 3) a.release();
+    };
+    const b = await acquireGateSlot({ dir, slots: 1, waitMs: 60_000, pollMs: 1000, now: clock.now, sleep, alive });
+    expect(b.acquired).toBe(true);
+    expect(b.waitedMs).toBe(3000);
+    b.release();
+  });
+
+  it("recupera el turno de un proceso muerto en esta máquina", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const dead = await acquireGateSlot({ dir, slots: 1, now: clock.now, sleep: clock.sleep, alive: () => true });
+    expect(dead.acquired).toBe(true);
+    const next = await acquireGateSlot({ dir, slots: 1, waitMs: 0, now: clock.now, sleep: clock.sleep, alive: () => false });
+    expect(next.acquired).toBe(true);
+    // El dueño anterior ya no es dueño: su release no pisa el turno del nuevo.
+    dead.release();
+    expect(slots(dir)).toEqual(["gate-slot-0"]);
+    next.release();
+    expect(slots(dir)).toEqual([]);
+  });
+
+  it("recupera un turno cuyo latido venció aunque el pid exista (otra máquina o pid reciclado)", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const a = await acquireGateSlot({ dir, slots: 1, now: clock.now, sleep: clock.sleep, alive });
+    clock.advance(STALE_MS - 1000);
+    expect((await acquireGateSlot({ dir, slots: 1, waitMs: 0, now: clock.now, sleep: clock.sleep, alive })).acquired).toBe(false);
+    a.heartbeat();
+    clock.advance(STALE_MS - 1000);
+    expect((await acquireGateSlot({ dir, slots: 1, waitMs: 0, now: clock.now, sleep: clock.sleep, alive })).acquired).toBe(false);
+    clock.advance(2000);
+    const b = await acquireGateSlot({ dir, slots: 1, waitMs: 0, now: clock.now, sleep: clock.sleep, alive });
+    expect(b.acquired).toBe(true);
+    b.release();
+  });
+
+  it("un directorio de turno sin owner.json solo es huérfano pasado el margen", () => {
+    const dir = lockDir();
+    const slotDir = path.join(dir, "gate-slot-0");
+    mkdirSync(slotDir);
+    expect(slotIsStale(slotDir, { now: Date.now() })).toBe(false);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(slotDir, old, old);
+    expect(slotIsStale(slotDir, { now: Date.now() })).toBe(true);
+    expect(slotIsStale(path.join(dir, "no-existe"), {})).toBe(false);
+  });
+
+  it("slotIsStale distingue pid muerto en este host de un dueño en otro host", () => {
+    const dir = lockDir();
+    const slotDir = path.join(dir, "gate-slot-0");
+    mkdirSync(slotDir);
+    const now = Date.now();
+    writeFileSync(path.join(slotDir, "owner.json"), JSON.stringify({ pid: 4242, host: hostname(), heartbeat: now }));
+    expect(slotIsStale(slotDir, { now, alive: () => false })).toBe(true);
+    expect(slotIsStale(slotDir, { now, alive: () => true })).toBe(false);
+    writeFileSync(path.join(slotDir, "owner.json"), JSON.stringify({ pid: 4242, host: "otra-maquina", heartbeat: now }));
+    expect(slotIsStale(slotDir, { now, alive: () => false })).toBe(false);
+    expect(slotIsStale(slotDir, { now: now + STALE_MS + 1, alive: () => true })).toBe(true);
+  });
+
+  it("owner.json lleva pid, host, rama y latido; slotHolders lo resume", async () => {
+    const dir = lockDir();
+    const a = await acquireGateSlot({ dir, slots: 2, owner: { branch: "feature/7-x", run_id: "r1" } });
+    const owner = JSON.parse(readFileSync(path.join(dir, "gate-slot-0", "owner.json"), "utf8"));
+    expect(owner).toMatchObject({ pid: process.pid, host: hostname(), branch: "feature/7-x", run_id: "r1" });
+    expect(owner.token).toBeTruthy();
+    expect(slotHolders(dir, 2)).toEqual([{ slot: 0, pid: process.pid, branch: "feature/7-x", started: owner.started }]);
+    a.release();
+    expect(existsSync(path.join(dir, "gate-slot-0"))).toBe(false);
+  });
+
+  it("quien llega con otros esperando registra la profundidad de la cola", async () => {
+    const dir = lockDir();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "waiting-111-1.json"), "{}");
+    writeFileSync(path.join(dir, "waiting-222-2.json"), "{}");
+    const a = await acquireGateSlot({ dir, slots: 1 });
+    expect(a.queueDepth).toBe(2);
+    a.release();
+  });
+
+  it("pidAlive: este proceso sí, un pid imposible no", () => {
+    expect(pidAlive(process.pid)).toBe(true);
+    expect(pidAlive(0)).toBe(false);
+    expect(pidAlive(-5)).toBe(false);
+    expect(pidAlive(2 ** 22 + 54321)).toBe(false);
+  });
+});

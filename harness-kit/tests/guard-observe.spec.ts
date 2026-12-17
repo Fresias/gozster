@@ -211,8 +211,8 @@ describe("GOZS-986: evaluación observe sin shadowing", () => {
 
       const ev1 = buildEvent(call1, res1);
       const ev2 = buildEvent(call2, res2);
-      expect(ev1).toMatchObject({ v: 3, decision: "observe", rule: "remediate.native-read", inject: false });
-      expect(ev2).toMatchObject({ v: 3, decision: "observe", rule: "remediate.native-read", inject: false });
+      expect(ev1).toMatchObject({ v: 4, decision: "observe", rule: "remediate.native-read", inject: false });
+      expect(ev2).toMatchObject({ v: 4, decision: "observe", rule: "remediate.native-read", inject: false });
 
       const telDir = resolveTelemetryDir(repo);
       const markers = existsSync(telDir) ? readdirSync(telDir).filter((f) => f.startsWith("native-read-")) : [];
@@ -229,7 +229,7 @@ describe("GOZS-986: telemetría decision: \"observe\" (v: 3)", () => {
   it("GIVEN result.observe === true THEN decision observe, v 3 y lista observed", () => {
     const call = { ...shell("sleep 30"), raw: { session_id: "s-obs" } };
     const ev = buildEvent(call, { allowed: true, observe: true, ruleId: "shell.polling", observed: ["shell.polling"] });
-    expect(ev).toMatchObject({ v: 3, decision: "observe", rule: "shell.polling", inject: false, observed: ["shell.polling"] });
+    expect(ev).toMatchObject({ v: 4, decision: "observe", rule: "shell.polling", inject: false, observed: ["shell.polling"] });
   });
 
   it("GIVEN un bloqueo enforce con observed THEN decision block (consumidores === \"block\" intactos)", () => {

@@ -1,0 +1,211 @@
+// Gate semaphore shared by every worktree of a clone: K slots, each one an atomic lock directory (mkdir).
+//
+// No flock: it is not portable across Git Bash, PowerShell and NTFS. A slot is `<dir>/gate-slot-<i>/` holding
+// `owner.json` (pid, host, heartbeat). A slot is reclaimed when its owner process is gone (same host) or its
+// heartbeat is older than STALE_MS, so a killed gate (agent timeout, closed terminal) never blocks the queue.
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export const DEFAULT_SLOTS = 2;
+export const DEFAULT_WAIT_MS = 120_000;
+export const HEARTBEAT_MS = 10_000;
+export const STALE_MS = 60_000;
+/** A slot directory without owner.json older than this was abandoned between mkdir and the first write. */
+export const ORPHAN_MS = 15_000;
+/** Exit code of a gate that never got a slot (EX_TEMPFAIL): "try again later", not a red gate. */
+export const EXIT_QUEUE_FULL = 75;
+
+const SLOT_PREFIX = "gate-slot-";
+const WAIT_PREFIX = "waiting-";
+
+/** True when a process with that pid exists on this machine (EPERM = exists, owned by another user). */
+export function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+function readOwner(slotDir) {
+  try {
+    return JSON.parse(readFileSync(path.join(slotDir, "owner.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {string} slotDir
+ * @param {{ now?: number, host?: string, alive?: (pid: number) => boolean }} [options]
+ */
+export function slotIsStale(slotDir, options = {}) {
+  const now = options.now ?? Date.now();
+  const host = options.host ?? os.hostname();
+  const alive = options.alive ?? pidAlive;
+  const owner = readOwner(slotDir);
+  if (!owner) {
+    try {
+      return now - statSync(slotDir).mtimeMs > ORPHAN_MS;
+    } catch {
+      return false; // gone meanwhile: the caller retries the mkdir
+    }
+  }
+  if (owner.host === host && !alive(Number(owner.pid))) return true;
+  return now - Number(owner.heartbeat || owner.started || 0) > STALE_MS;
+}
+
+function writeOwner(slotDir, owner) {
+  writeFileSync(path.join(slotDir, "owner.json"), JSON.stringify(owner) + "\n", "utf8");
+}
+
+function tryAcquireOnce(dir, slots, owner, options) {
+  for (let i = 0; i < slots; i++) {
+    const slotDir = path.join(dir, `${SLOT_PREFIX}${i}`);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        mkdirSync(slotDir);
+        writeOwner(slotDir, owner);
+        return { slot: i, slotDir };
+      } catch (err) {
+        if (err?.code !== "EEXIST" || attempt > 0 || !slotIsStale(slotDir, options)) break;
+        // Reclaim: the rename is atomic, so only one waiter wins the stale slot.
+        const trash = `${slotDir}.stale-${owner.pid}-${options.now ?? Date.now()}`;
+        try {
+          renameSync(slotDir, trash);
+          rmSync(trash, { recursive: true, force: true });
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Owners of the busy slots, for the "queue full" message and the run record. */
+export function slotHolders(dir, slots = DEFAULT_SLOTS) {
+  const holders = [];
+  for (let i = 0; i < slots; i++) {
+    const owner = readOwner(path.join(dir, `${SLOT_PREFIX}${i}`));
+    if (owner) holders.push({ slot: i, pid: owner.pid, branch: owner.branch || "", started: owner.started || 0 });
+  }
+  return holders;
+}
+
+function freshWaiters(dir, selfName, now) {
+  try {
+    return readdirSync(dir).filter((name) => {
+      if (!name.startsWith(WAIT_PREFIX) || name === selfName) return false;
+      try {
+        return now - statSync(path.join(dir, name)).mtimeMs < STALE_MS;
+      } catch {
+        return false;
+      }
+    }).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Wait (bounded) for one of the K slots.
+ * @param {{
+ *   dir: string, slots?: number, waitMs?: number, pollMs?: number,
+ *   owner?: Record<string, unknown>, now?: () => number, sleep?: (ms: number) => Promise<void>,
+ *   alive?: (pid: number) => boolean, host?: string, onWait?: (info: { waitedMs: number, holders: object[] }) => void,
+ * }} options
+ * @returns {Promise<{ acquired: boolean, slot: number | null, waitedMs: number, queueDepth: number,
+ *   holders: object[], heartbeat: () => void, release: () => void }>}
+ */
+export async function acquireGateSlot(options) {
+  const dir = options.dir;
+  const slots = Math.max(1, Math.trunc(options.slots ?? DEFAULT_SLOTS));
+  const waitMs = Math.max(0, options.waitMs ?? DEFAULT_WAIT_MS);
+  const pollMs = Math.max(10, options.pollMs ?? 1000);
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const host = options.host ?? os.hostname();
+  const staleOptions = () => ({ now: now(), host, alive: options.alive });
+  const started = now();
+  const owner = { pid: process.pid, host, started, heartbeat: started, ...(options.owner || {}) };
+  const token = `${owner.pid}-${started}-${Math.random().toString(36).slice(2, 10)}`;
+  owner.token = token;
+
+  mkdirSync(dir, { recursive: true });
+  const waitName = `${WAIT_PREFIX}${owner.pid}-${started}.json`;
+  const waitFile = path.join(dir, waitName);
+  const queueDepth = freshWaiters(dir, waitName, started);
+  let waiting = false;
+  const clearWaiting = () => {
+    if (!waiting) return;
+    waiting = false;
+    try {
+      rmSync(waitFile, { force: true });
+    } catch {
+      // best-effort
+    }
+  };
+
+  let got = tryAcquireOnce(dir, slots, owner, staleOptions());
+  let warned = false;
+  while (!got && now() - started < waitMs) {
+    if (!waiting) {
+      try {
+        writeFileSync(waitFile, JSON.stringify({ pid: owner.pid, since: started }) + "\n", "utf8");
+        waiting = true;
+      } catch {
+        // best-effort: the marker only feeds queue_depth
+      }
+    }
+    if (!warned && options.onWait) {
+      warned = true;
+      options.onWait({ waitedMs: now() - started, holders: slotHolders(dir, slots) });
+    }
+    await sleep(Math.min(pollMs, Math.max(10, waitMs - (now() - started))));
+    owner.heartbeat = now();
+    got = tryAcquireOnce(dir, slots, owner, staleOptions());
+  }
+  clearWaiting();
+  const waitedMs = now() - started;
+
+  if (!got) {
+    return {
+      acquired: false,
+      slot: null,
+      waitedMs,
+      queueDepth,
+      holders: slotHolders(dir, slots),
+      heartbeat: () => {},
+      release: () => {},
+    };
+  }
+
+  const mine = () => readOwner(got.slotDir)?.token === token;
+  return {
+    acquired: true,
+    slot: got.slot,
+    waitedMs,
+    queueDepth,
+    holders: [],
+    heartbeat: () => {
+      try {
+        if (!mine()) return;
+        owner.heartbeat = now();
+        writeOwner(got.slotDir, owner);
+      } catch {
+        // best-effort: a missed beat only matters after STALE_MS
+      }
+    },
+    release: () => {
+      try {
+        if (mine()) rmSync(got.slotDir, { recursive: true, force: true });
+      } catch {
+        // best-effort: the slot goes stale by pid/heartbeat
+      }
+    },
+  };
+}

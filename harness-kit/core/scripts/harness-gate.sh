@@ -362,10 +362,11 @@ if [ -z "$GATE_CMD" ]; then
   exit 1
 fi
 
-echo "[harness-gate] Executing project gate: $GATE_CMD"
-# Execute sequentially, cutting on first failure
+# Execute sequentially, cutting on first failure. The runner splits the gate on its top-level `&&` (same
+# commands, same order), times each stage, keeps the full output in a log file and holds one of the K gate
+# slots shared by the worktrees of this clone (exit 75 = no slot within the wait, nothing ran).
 T0="$(now_ms)"
-eval "$GATE_CMD"
+node "$SCRIPT_DIR/harness-gate-runner.mjs" --repo "$REPO_ROOT" --project "$PROJECT_JSON"
 LAYER_GATE_MS="$(( $(now_ms) - T0 ))"
 
 # 3b. Selective E2E smoke (runs after build only when diff touches e2e_paths; warn mode by default)
@@ -551,6 +552,19 @@ node -e '
     layers_ms: layersMs,
     passed_at: new Date().toISOString()
   };
+
+  // Additive fields from the gate runner (same HEAD only): which run sealed, how long each stage took.
+  try {
+    const run = JSON.parse(fs.readFileSync(path.join(repoRoot, ".harness", "last-gate.json"), "utf8"));
+    if (run && run.ok === true && run.head === head && run.run_id) {
+      seal.run_id = String(run.run_id);
+      if (run.branch) seal.branch = String(run.branch);
+      seal.lock_wait_ms = toMs(run.lock_wait_ms);
+      seal.gate_stages_ms = run.stages_ms && typeof run.stages_ms === "object" ? run.stages_ms : {};
+      if (run.vitest && run.vitest.projects) seal.vitest_projects = run.vitest.projects;
+      if (run.log_path) seal.gate_log = String(run.log_path);
+    }
+  } catch {}
 
   fs.writeFileSync(destFile, JSON.stringify(seal, null, 2) + "\n", "utf8");
   console.log(`[harness-gate] Sello generado exitosamente en .harness/complete.json (fingerprint: ${fingerprint})`);
