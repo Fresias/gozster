@@ -2,6 +2,7 @@ import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSeccionVisible } from "@/lib/seccion-visible";
 
 /**
  * GOZS-1567 (ADR-007 T10d): primera visita de una sección que lee sus datos en el navegador (Cobros,
@@ -19,6 +20,17 @@ export function ArmazonCargando({
   /** Cantidad de tarjetas de indicadores del esqueleto (0 = sin fila de indicadores). */
   indicadores?: number;
 }) {
+  // GOZS-1581 (ADR-007 T10g): Cobros y Auditoría montan este armazón oculto en ocio (`SeccionCliente`). Oculto
+  // queda `inert`, sin h1 (el único h1 de la pantalla es el visible) y sin esqueletos: no anima ni anuncia carga.
+  // Al mostrarse se pintan en el mismo render del clic (son unos 40 nodos).
+  const visible = useSeccionVisible();
+  if (!visible) {
+    return (
+      <div className="space-y-6" data-testid="seccion-armazon-cargando" inert>
+        <PageHeader title={titulo} description={descripcion} headingLevel={2} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-6" data-testid="seccion-armazon-cargando">
       <PageHeader title={titulo} description={descripcion} />

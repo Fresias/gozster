@@ -805,6 +805,10 @@ export function CobrosPanel({
       return a.fechaVencimiento.localeCompare(b.fechaVencimiento);
     });
   }, [cobrosFiltrados, hoyIso]);
+  // GOZS-1581 (ADR-007 T10g): la tabla sigue a las cuotas con prioridad baja. Al llegar los datos, el store
+  // (Zustand) obliga a un render síncrono de Cobros; así la tabla entra en un render aparte que React parte en
+  // tramos, en vez de sumarse a esa tarea.
+  const cobrosTabla = React.useDeferredValue(cobrosOrdenados);
 
   const abrirModalPago = (item: CobroItem, triggerEl?: HTMLElement | null) => {
     if (triggerEl) {
@@ -1535,7 +1539,7 @@ export function CobrosPanel({
           </div>
           <DataTable
             columns={columns}
-            data={cobrosOrdenados}
+            data={cobrosTabla}
             pageSize={15}
             showPagination={true}
             embedded

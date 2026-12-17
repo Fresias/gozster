@@ -226,7 +226,7 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     }
   });
 
-  test("GOZS-1581 (T10g): datos con la forma de gozster-dev y CPU 4×, clic real, Inicio → Cobros → Auditoría → Cobros → Inicio 3 veces con 1,2 s de reposo: h1 < 30 ms, 0 tareas largas en 500 ms, processing < 16 ms y 0 _rsc en los 12 cambios", async ({
+  test("GOZS-1581 (T10g): datos con la forma de gozster-dev y CPU 4×, clic real, Inicio → Cobros → Auditoría → Cobros → Inicio 3 veces con 1,2 s de reposo: h1 mediana < 30 ms y ninguno > 40 ms, sin tareas largas, processing < 16 ms y 0 _rsc", async ({
     page,
   }) => {
     // T08d midió en `gozster-dev` (clic real): h1 a 40–66 ms, tareas largas de 118–293 ms en 9 de 12 cambios
@@ -280,11 +280,24 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     test.info().annotations.push({ type: "medida", description: `CPU 4×: ${texto} | _rsc=${rsc.length}` });
     console.log(`[GOZS-1581] CPU 4×, forma gozster-dev: ${texto} | _rsc=${rsc.length}`);
     expect(rsc, "pedidos _rsc (arranque incluido)").toEqual([]);
-    const fallas = resultados.flatMap(({ nombre, m }) => [
-      ...(m.ms < 30 ? [] : [`${nombre}: h1 a ${m.ms.toFixed(1)} ms (≥ 30)`]),
-      ...(m.largas.length === 0 ? [] : [`${nombre}: ${m.largas.length} tarea(s) larga(s) en 500 ms`]),
-      ...(m.processing < 16 ? [] : [`${nombre}: processing ${m.processing.toFixed(1)} ms (≥ 16)`]),
-    ]);
+    // Gherkin (decisión PM 2026-12-16): con CPU 4× el h1 se mide por mediana y tope. El SLO < 30 ms en cada cambio
+    // se verifica sin throttling en gozster-dev (T08e, GOZS-1582).
+    const ordenados = resultados.map(({ m }) => m.ms).sort((a, b) => a - b);
+    const mediana = (ordenados[5]! + ordenados[6]!) / 2;
+    expect(mediana, `mediana de click → h1 en los 12 cambios (${texto})`).toBeLessThan(30);
+    const fallas = resultados.flatMap(({ nombre, m }) => {
+      const dur = (l: { inicio: number; fin: number }) => l.fin - l.inicio;
+      // Vueltas 2 y 3 (secciones ya visitadas): ninguna tarea larga en los 500 ms. Vuelta 1 (primera visita a Cobros
+      // y Auditoría y la llegada de sus datos): ninguna entre el clic y el pintado, y ninguna de más de 100 ms después.
+      const largas = nombre.startsWith("v1")
+        ? m.largas.filter((l) => l.inicio < m.ms || dur(l) > 100)
+        : m.largas;
+      return [
+        ...(m.ms <= 40 ? [] : [`${nombre}: h1 a ${m.ms.toFixed(1)} ms (> 40)`]),
+        ...(largas.length === 0 ? [] : [`${nombre}: tarea(s) larga(s) ${largas.map((l) => `${l.inicio.toFixed(0)}..${l.fin.toFixed(0)}`).join(",")}`]),
+        ...(m.processing < 16 ? [] : [`${nombre}: processing ${m.processing.toFixed(1)} ms (≥ 16)`]),
+      ];
+    });
     expect(fallas, `12 cambios con CPU 4× (${texto})`).toEqual([]);
   });
 

@@ -71,3 +71,16 @@ export function useAlCambiarVisibilidad(alCambiar: (visible: boolean) => void): 
     });
   }, [ctx]);
 }
+
+const sinSuscripcion = () => () => {};
+
+/**
+ * Versión reactiva, solo para componentes chicos (el armazón de carga): vuelve a renderizar al
+ * componente cuando su sección se oculta o se muestra. En uno grande (Cobros entero) ese render cae
+ * dentro del clic; ahí usá `useEstaVisible` / `useAlCambiarVisibilidad`.
+ */
+export function useSeccionVisible(): boolean {
+  const ctx = React.useContext(SeccionVisibleContext);
+  const ver = () => (ctx ? ctx.secciones.actual() === ctx.ruta : true);
+  return React.useSyncExternalStore(ctx ? ctx.secciones.suscribir : sinSuscripcion, ver, ver);
+}

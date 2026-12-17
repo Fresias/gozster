@@ -62,8 +62,13 @@ function enOcio(fn: () => void): () => void {
  */
 const OCULTA: React.CSSProperties = { contentVisibility: "hidden" };
 
-/** Sección con su visibilidad para `useSeccionVisible` (el valor del contexto no cambia). */
-function Panel({
+/**
+ * Sección con su visibilidad para `useSeccionVisible` (el valor del contexto no cambia). `memo`: montar otra
+ * sección (el premontado en ocio) no vuelve a renderizar esta; si la página todavía estaba llegando por
+ * streaming (Agenda), ese render hacía que React la renderizara en el cliente y el tramo del servidor quedaba
+ * oculto para siempre.
+ */
+const Panel = React.memo(function Panel({
   secciones,
   ruta,
   visible,
@@ -80,7 +85,7 @@ function Panel({
       <SeccionVisibleContext.Provider value={valor}>{children}</SeccionVisibleContext.Provider>
     </div>
   );
-}
+});
 
 const conRuta = (lista: readonly RutaSeccionCliente[], ruta: RutaSeccionCliente) =>
   lista.includes(ruta) ? lista : [...lista, ruta];
