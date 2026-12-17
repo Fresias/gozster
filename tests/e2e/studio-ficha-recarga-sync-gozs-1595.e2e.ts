@@ -45,7 +45,7 @@ test.describe("GOZS-1595 · ficha → mutación → recarga de /studio", () => {
     );
 
     const bundle = await prepararStudio(page, "light");
-    const fx = bundle.fixtures as Record<string, Fila[]>;
+    const fx = bundle.fixtures as { planes_entrenamiento: Fila[]; dias_rutina: Fila[]; registro_sesiones: Fila[] };
     // Un alumno activo sin rutina ni sesiones: el estado de partida es «sin rutina» y «0 en total».
     const alumno = bundle.alumnos.find(
       (a) =>
