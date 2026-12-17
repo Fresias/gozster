@@ -4136,7 +4136,7 @@ function evaluateSessionBloat(normalizedCall, repoRoot, rules) {
   const size = `${(usage.cr / 1e6).toFixed(1)} M de cache_read y ${usage.tools} llamadas a herramientas`;
   const context =
     level === 2
-      ? `Sesión muy grande: ${size}. Pará acá: actualizá .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho), entregá o comentá lo que haya y cerrá la sesión. Lo que falte se retoma en una sesión nueva a partir de ese archivo.`
+      ? `Sesión muy grande: ${size}. Pará acá: actualizá .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho), entregá o comentá lo que haya y cerrá la sesión. Lo que falte se retoma en una sesión nueva a partir de ese archivo (node harness-kit/core/scripts/harness-resume.mjs).`
       : `Sesión grande: ${size}. Cada llamada nueva relee todo el contexto. Terminá lo que tenés entre manos, dejá el estado en .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho) y no abras trabajo nuevo en esta sesión.`;
   return {
     allowed: true,

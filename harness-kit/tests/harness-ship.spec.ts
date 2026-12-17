@@ -167,7 +167,8 @@ describe("GOZS-781: harness-ship.mjs", () => {
     const res = await main(ARGS, deps);
     expect(res.exitCode).not.toBe(0);
     expect(st.pushed).toEqual([]);
-    expect(st.calls.some((c) => c.startsWith("gh "))).toBe(false);
+    // L-004: antes del gate solo se consulta si el issue ya tiene PR (lectura); nada se crea ni se edita.
+    expect(st.calls.some((c) => c.startsWith("gh ") && !c.startsWith("gh pr list "))).toBe(false);
     const text = out.join("\n");
     expect(text).toContain("FAIL harness-kit/tests/x.spec.ts");
     expect(text).toContain("linea 59");
