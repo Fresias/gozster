@@ -81,6 +81,36 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     expect(slots(dir)).toEqual([]);
   });
 
+  it("dos esperas ven el mismo turno vencido: solo una lo toma y la otra no pisa al nuevo dueño", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const dead = await acquireGateSlot({ dir, slots: 1, now: clock.now, sleep: clock.sleep, alive: () => true });
+    expect(dead.acquired).toBe(true);
+    // A juzga vencido al dueño muerto; antes de que A renombre, B recupera el turno y lo toma.
+    let b: Awaited<ReturnType<typeof acquireGateSlot>> | null = null;
+    let pending: Promise<void> | null = null;
+    const alive = () => {
+      if (!pending) {
+        pending = acquireGateSlot({ dir, slots: 1, waitMs: 0, now: clock.now, sleep: clock.sleep, alive: () => false })
+          .then((r: Awaited<ReturnType<typeof acquireGateSlot>>) => void (b = r));
+      }
+      return false;
+    };
+    const a = await acquireGateSlot({ dir, slots: 1, waitMs: 0, now: clock.now, sleep: clock.sleep, alive });
+    await pending;
+    expect(b!.acquired).toBe(true);
+    expect(a.acquired).toBe(false);
+    // El turno de B sigue en su lugar y es suyo: su latido y su release funcionan.
+    const owner = () => JSON.parse(readFileSync(path.join(dir, "gate-slot-0", "owner.json"), "utf8"));
+    const tokenB = owner().token;
+    clock.advance(1000);
+    b!.heartbeat();
+    expect(owner()).toMatchObject({ token: tokenB, heartbeat: clock.now() });
+    expect(readdirSync(dir).filter((f) => f.includes(".stale-"))).toEqual([]);
+    b!.release();
+    expect(slots(dir)).toEqual([]);
+  });
+
   it("recupera un turno cuyo latido venció aunque el pid exista (otra máquina o pid reciclado)", async () => {
     const dir = lockDir();
     const clock = fakeClock();
