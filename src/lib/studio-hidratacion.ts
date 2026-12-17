@@ -234,11 +234,13 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
   // GOZS-1595: el dataset de `sync_studio` (y del snapshot local) no trae rutinas, sesiones ni lo
   // comercial de la ficha: llegan vacíos porque el cliente los lee aparte, al abrir la ficha. Con la
   // misma cuenta, volcar ese vacío borraba lo que el cliente ya había leído fresco, y la ficha abierta
-  // volvía a «sin rutina» y «0 en total» sin volver a pedirlo. Se conserva lo leído; con otra cuenta,
-  // no (R-01: `limpiarMemoriaStudioPorCambioCuenta` ya reinició el store antes de llegar acá).
+  // volvía a «sin rutina» y «0 en total» sin volver a pedirlo. Se conserva lo leído para pintar; con otra
+  // cuenta, no (R-01: `limpiarMemoriaStudioPorCambioCuenta` ya reinició el store antes de llegar acá).
+  // Las rutinas quedan igual marcadas pendientes: el sync trajo cambios y pueden estar viejas, así que
+  // quien las usa (ficha abierta, Rutinas) las vuelve a pedir sin pasar por un cuadro vacío.
   const mismaCuenta =
     prev.isLiveDatabase && prev.currentUserId !== null && prev.currentUserId === (dataset.currentUserId ?? null);
-  const conservarRutinas = mismaCuenta && Boolean(dataset.planesPendientes) && !prev.planesPendientes;
+  const conservarRutinas = mismaCuenta && Boolean(dataset.planesPendientes) && prev.planes.length > 0;
   const conservarFichaComercial = mismaCuenta && dataset.estadosAlumno === undefined;
   useCoachStudioStore.setState({
     alumnos: dataset.alumnos || [],
@@ -255,8 +257,8 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     isLiveDatabase: true,
     currentUserId: dataset.currentUserId ?? null,
     currentUserRol: dataset.currentUserRol ?? null,
-    arbolRutinasPendiente: conservarRutinas ? prev.arbolRutinasPendiente : Boolean(dataset.arbolRutinasPendiente),
-    planesPendientes: conservarRutinas ? false : Boolean(dataset.planesPendientes),
+    arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
+    planesPendientes: Boolean(dataset.planesPendientes),
     hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
     cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,
     directorioCargaFallida: false,
@@ -264,7 +266,7 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     syncVersiones: dataset.syncVersiones ?? null,
     contadoresDirectorio: dataset.contadoresDirectorio ?? null,
     datasetError: dataset.datasetError ?? null,
-    planesError: conservarRutinas ? prev.planesError : dataset.planesError ?? null,
+    planesError: dataset.planesError ?? null,
   });
   useRestoDatasetStudio.setState({ resto: dataset });
   useCobrosStore.getState().hidratarDesdeSyncStudio(dataset);

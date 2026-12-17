@@ -1,4 +1,22 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Las lecturas diferidas de rutinas, mockeadas: el test controla qué devuelve la base después del sync.
+const red = vi.hoisted(() => ({
+  planes: [] as unknown[],
+  dias: [] as unknown[],
+  pedidosPlanes: 0,
+}));
+vi.mock("@/services/alumnos-service", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/services/alumnos-service")>();
+  return {
+    ...real,
+    fetchPlanesYCompartidosLazy: vi.fn(async () => {
+      red.pedidosPlanes += 1;
+      return { planes: red.planes, planesCompartidos: [], planesError: null };
+    }),
+    fetchArbolRutinas: vi.fn(async () => ({ dias: red.dias, ejerciciosEnRutina: [] })),
+  };
+});
 
 // GOZS-1595 · Ficha del alumno en /studio que volvía a «sin rutina» y «0 en total» al recargar.
 //
@@ -68,6 +86,9 @@ function fichaLeida(): void {
 
 describe("GOZS-1595 · un `sync_studio` con cambios no borra lo que la ficha ya leyó", () => {
   beforeEach(() => {
+    red.planes = [];
+    red.dias = [];
+    red.pedidosPlanes = 0;
     resetearHidratacionStudio();
     useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
   });
@@ -84,10 +105,31 @@ describe("GOZS-1595 · un `sync_studio` con cambios no borra lo que la ficha ya 
     expect((s.alumnos[0] as unknown as { sesiones_total: number }).sesiones_total).toBe(1);
     // …y la ficha conserva lo que leyó: rutina actual y 1 sesión.
     expect(s.getRutinaActivaAlumno(ALUMNO)?.nombre).toBe("Fuerza Base 1595");
-    expect(s.planesPendientes).toBe(false);
     expect(s.historialCargas[ALUMNO]).toHaveLength(1);
     expect(s.contrataciones).toHaveLength(1);
     expect(s.estadosAlumno).toHaveLength(1);
+  });
+
+  it("el sync con cambios deja las rutinas para volver a pedirse: se ve la nueva sin pasar por vacío", async () => {
+    hidratarStudioUnaVez(datasetSync(COACH, 0));
+    fichaLeida(); // la ficha ya leyó la rutina vieja
+
+    // Otro dispositivo (u otro entrenador) reasigna la rutina; el resync por foco trae cambios.
+    const nueva = { ...RUTINA, id: "50000001-0000-4000-8000-000000001597", nombre: "Rutina NUEVA 1597" };
+    red.planes = [{ ...RUTINA, estado: "INACTIVO" }, nueva];
+    hidratarStudioUnaVez(datasetSync(COACH, 1));
+
+    let s = useCoachStudioStore.getState();
+    // Mientras tanto se sigue viendo lo leído (ningún cuadro en «sin rutina»)…
+    expect(s.getRutinaActivaAlumno(ALUMNO)?.nombre).toBe("Fuerza Base 1595");
+    // …pero queda pendiente: quien la usa la vuelve a pedir.
+    expect(s.planesPendientes).toBe(true);
+
+    await s.asegurarArbolRutinas();
+    s = useCoachStudioStore.getState();
+    expect(red.pedidosPlanes).toBe(1);
+    expect(s.getRutinaActivaAlumno(ALUMNO)?.nombre).toBe("Rutina NUEVA 1597");
+    expect(s.planesPendientes).toBe(false);
   });
 
   it("si la ficha todavía no leyó las rutinas, quedan pendientes (se piden igual)", () => {

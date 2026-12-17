@@ -1047,11 +1047,14 @@ function CoachStudioViewContenido({
   const loadHistorialCargasAlumno = store.loadHistorialCargasAlumno;
   const cargarFichaAlumnoLazy = store.cargarFichaAlumnoLazy;
   const necesitaArbolRutinas = Boolean(selectedAlumno || isBuilderModalVisible || previewAlumno || assignRoutineTarget);
+  // GOZS-1595: un `sync_studio` con cambios deja las rutinas pendientes (se siguen viendo las ya leídas);
+  // con la ficha o el constructor abiertos, se vuelven a pedir en el acto.
+  const planesPendientesStore = store.planesPendientes;
   React.useEffect(() => {
     if (necesitaArbolRutinas) {
       void useCoachStudioStore.getState().asegurarArbolRutinas();
     }
-  }, [necesitaArbolRutinas]);
+  }, [necesitaArbolRutinas, planesPendientesStore]);
   React.useEffect(() => {
     if (idAlumnoFichaLive) {
       void loadHistorialCargasAlumno(idAlumnoFichaLive);
