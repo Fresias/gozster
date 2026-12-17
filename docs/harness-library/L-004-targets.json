@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "baselineLabel": "L-003B",
+  "candidateLabel": "L-004",
+  "metrics": [
+    {
+      "id": "ship_p90",
+      "label": "harness-ship p90",
+      "runtime": "(todas)",
+      "unit": "ms",
+      "path": [
+        "gate",
+        "harness-ship.mjs",
+        "durationMs",
+        "p90"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "L-003B: 350.703 ms (meta < 300.000, no cumplida). Observada, sin meta: el piso medido (p90 del gate verde 396,8 s en 6 corridas verdes del 2026-12-17) ya supera la línea base, porque el gate corre la suite completa; el ahorro se mide en reruns (full_verif_ge3_pct)."
+    },
+    {
+      "id": "full_verif_ge3_pct",
+      "label": "Sesiones con 3 o más verificaciones completas (gate o suite completa), % de las que corren al menos una",
+      "runtime": "(todas)",
+      "unit": "%",
+      "path": [
+        "gate",
+        "fullVerifications",
+        "ge3Pct"
+      ],
+      "target": {
+        "type": "max",
+        "value": 15
+      },
+      "note": "L-003B: 19,8 % (meta ≤ 10 %, no cumplida)."
+    },
+    {
+      "id": "c4_claude_code",
+      "label": "Bloqueos comparables C4 de claude-code",
+      "runtime": "claude-code",
+      "path": [
+        "comparableBlocks",
+        "byRuntime",
+        "claude-code",
+        "perSession"
+      ],
+      "target": {
+        "type": "max",
+        "value": 0.9
+      },
+      "note": "L-003B: 1,09 (meta ≤ 1,0, no cumplida). git.repo-rewire deja de bloquear la consulta de solo lectura y el falso positivo dentro de comillas; shell.rm-rf sigue bloqueando el 100 %."
+    },
+    {
+      "id": "full_verif_ge3_pct_claude_code",
+      "label": "Sesiones con 3 o más verificaciones completas — claude-code",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "gate",
+        "fullVerifications",
+        "byRuntime",
+        "claude-code",
+        "ge3Pct"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "L-003B: 21,3 %."
+    },
+    {
+      "id": "calls_p50_claude_code",
+      "label": "Llamadas por sesión p50 — claude-code",
+      "runtime": "claude-code",
+      "path": [
+        "sessions",
+        "claude-code",
+        "calls",
+        "p50"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "L-003B: 44 (45,5 post-F7). Queda observada: el plegado F7 cambió qué es una sesión. Con v4 se puede agrupar por issue (campo issue)."
+    },
+    {
+      "id": "c4_total",
+      "label": "Bloqueos comparables C4 (todas)",
+      "runtime": "(todas)",
+      "path": [
+        "comparableBlocks",
+        "perSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "L-003B: 1,67. Antigravity queda observada."
+    },
+    {
+      "id": "rm_rf",
+      "label": "Bloqueos shell.rm-rf",
+      "runtime": "(todas)",
+      "path": [
+        "blocks",
+        "shell.rm-rf",
+        "blocks"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "L-003B: 139 en 324 sesiones. Límite de seguridad que se queda en enforce al 100 %. Se espera que baje porque el mensaje apunta a harness-clean.mjs; el campo match (v4) dice qué ruta se quiso borrar."
+    },
+    {
+      "id": "git_repo_rewire",
+      "label": "Bloqueos git.repo-rewire",
+      "runtime": "(todas)",
+      "path": [
+        "blocks",
+        "git.repo-rewire",
+        "blocks"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "L-003B: 27 (13 por git branch -m, 11 o 12 por git worktree add, 1 consulta de solo lectura, 1 falso positivo). git branch -m y git worktree add siguen bloqueados."
+    },
+    {
+      "id": "session_bloat_injections",
+      "label": "Avisos de sesión inflada (remediate.session-bloat)",
+      "runtime": "claude-code",
+      "path": [
+        "injections",
+        "remediate.session-bloat",
+        "count"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "Métrica nueva, sin valor en L-003B. Umbrales: aviso a 10 M de cache read o 90 llamadas a herramientas; aviso fuerte a 20 M."
+    },
+    {
+      "id": "observe_prefer_ctx",
+      "label": "multica.prefer-ctx en observe (veces vista)",
+      "runtime": "(todas)",
+      "path": [
+        "observe",
+        "byRule",
+        "multica.prefer-ctx",
+        "hits"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "defaultIfMissing": 0,
+      "note": "La regla pasa a observe en GOZS-1602: registra y no bloquea."
+    },
+    {
+      "id": "plan_output_tokens_per_session",
+      "label": "Tokens de output por sesión (todos los planes)",
+      "runtime": "(todas)",
+      "path": [
+        "planUsage",
+        "(todas)",
+        "outputTokensPerSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime)."
+    },
+    {
+      "id": "plan_output_tokens_per_session_claude",
+      "label": "Tokens de output por sesión — Claude Max",
+      "runtime": "claude-code",
+      "path": [
+        "planUsage",
+        "claude-code",
+        "outputTokensPerSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). L-003B: 39.389."
+    },
+    {
+      "id": "plan_share_pct_claude",
+      "label": "Participación de Claude Max en los tokens de output",
+      "runtime": "claude-code",
+      "unit": "%",
+      "path": [
+        "planUsage",
+        "claude-code",
+        "sharePct"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). L-003B: 67,8 %."
+    },
+    {
+      "id": "plan_output_tokens_per_session_gemini",
+      "label": "Tokens de output por sesión — Gemini (antigravity)",
+      "runtime": "antigravity",
+      "path": [
+        "planUsage",
+        "antigravity",
+        "outputTokensPerSession"
+      ],
+      "target": {
+        "type": "observe"
+      },
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime)."
+    }
+  ],
+  "offlineBaselines": {
+    "note": "Métricas sin ruta en deep-dive.json. Se calculan al cierre con los comandos de EXPERIENCE-L-004.md.",
+    "gate_stages": {
+      "source": "node harness-kit/core/scripts/harness-gate-runner.mjs --summary --since <inicio> --until <fin> --json (gate-runs.jsonl)",
+      "target": "observadas (línea base fuera de línea, 7 corridas del 2026-12-17): typecheck p90 27,5 s · build p90 43,9 s · test p90 325,2 s · espera de turno p90 2 ms · corridas sin turno (código 75) 0; a recalcular con más corridas",
+      "base": "No hay: gate-runs.jsonl nace en GOZS-1601. La línea base son las corridas entre el merge de ese PR y after.start (pegar acá el resumen: corridas, p50, p90 y máximo por etapa)."
+    },
+    "cache_read_por_corrida": {
+      "source": "multica agent tasks por agente (cache_read por corrida y gasto ponderado), mismo corte que usó Gabriel el 2026-12-17",
+      "target": "fullstack-eng: gasto en corridas de 10 M o más de cache read ≤ 50 % · en corridas de 20 M o más ≤ 25 %",
+      "base": {
+        "fullstack-eng": {
+          "corridas": 145,
+          "corridas_ge_10M": 44,
+          "gasto_ge_10M_pct": 65.7,
+          "corridas_ge_20M": 16,
+          "gasto_ge_20M_pct": 36.7
+        },
+        "reparto_gasto_opus_pct": {
+          "fullstack-eng": 60.3,
+          "qa-eng": 19.8,
+          "PM-GOZster": 19.1,
+          "dogfood-user": 0.8
+        },
+        "qa_re_revisiones_pct": 57.7,
+        "fuente": "Datos de Gabriel, L-003B post-F7 (2026-12-17)."
+      }
+    },
+    "relevo": {
+      "source": "events.jsonl v4: eventos de fase resume y quota-hit por sesión e issue",
+      "target": "observada",
+      "base": "No hay: las fases resume y quota-hit nacen en GOZS-1603."
+    }
+  },
+  "approvedBy": "Gabriel (@Fresias), 2026-12-17",
+  "protocol": "node harness-kit/core/scripts/harness-telemetry.mjs --deep --since <after.start> --until <after.start + 7 d> --idle-min 15 --min-schema 3 --compare <deep-dive de L-003B> --targets docs/harness-library/L-004-targets.json"
+}

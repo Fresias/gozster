@@ -3,10 +3,12 @@
 //
 // Usage:
 //   node harness-kit/core/scripts/harness-ship.mjs --lesson "<texto>" --title "<título>" --body-file <ruta>
-//       [--base <rama>] [--draft] [--issue GOZS-n]
+//       [--base <rama>] [--draft] [--issue GOZS-n] [--allow-second-pr]
 //
 // Never force-pushes, never uses --no-verify, never merges. Idempotent: a second run does not duplicate
 // the lesson or the seal block, and skips the gate when the seal is already valid for HEAD.
+// Refuses to open a second PR for an issue that already has an open PR on another branch (--allow-second-pr
+// only when the issue really ships in two PRs). When the gate fails it prints where the full log is.
 
 import { spawnSync } from "node:child_process";
 import { ghShellCommand, ghSpawnOptions, resolveGhInvocation } from "../lib/gh-exec.mjs";
@@ -56,11 +58,12 @@ Uso:
   --draft      Crea la PR como borrador
   --issue      Id del issue (por defecto: se deriva de la rama <tipo>/<n>-slug + issue_prefix). Desde un
                checkout agent/* crea <tipo>/<n>-<slug> con git checkout -b (tipo y slug del --title)
+  --allow-second-pr  el issue ya tiene una PR abierta en otra rama y esta es otra entrega distinta (no un duplicado)
 `;
 
 /** Parse CLI arguments. */
 export function parseArgs(argv) {
-  const opts = { lesson: "", title: "", bodyFile: "", base: "", draft: false, issue: "", help: false, error: "" };
+  const opts = { lesson: "", title: "", bodyFile: "", base: "", draft: false, issue: "", allowSecondPr: false, help: false, error: "" };
   const valued = { "--lesson": "lesson", "--title": "title", "--body-file": "bodyFile", "--base": "base", "--issue": "issue" };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -68,6 +71,7 @@ export function parseArgs(argv) {
     const flag = a.startsWith("--") && eq > 0 ? a.slice(0, eq) : a;
     if (a === "-h" || a === "--help") opts.help = true;
     else if (a === "--draft") opts.draft = true;
+    else if (a === "--allow-second-pr") opts.allowSecondPr = true;
     else if (valued[flag]) {
       const value = eq > 0 && flag !== a ? a.slice(eq + 1) : argv[++i];
       if (value === undefined || value === "") {
@@ -99,6 +103,32 @@ export function upsertSealBlock(body, block) {
 /** Last n lines of a command's combined output. */
 export function tail(text, n = TAIL_LINES) {
   return String(text || "").replace(/\s+$/, "").split(/\r?\n/).slice(-n).join("\n");
+}
+
+/**
+ * Open PRs that ship the same issue from another branch: the issue id is in the title as a whole word, or the
+ * branch carries the same issue number (`<tipo>/<n>-...`, or an `agent/...` branch that names the issue).
+ * @param {Array<{ number: number, headRefName?: string, url?: string, title?: string }>} prs
+ */
+export function duplicatePrs(prs, issue, branch) {
+  const n = String(issue).split("-").pop();
+  const idRe = new RegExp(`(^|[^A-Za-z0-9])${String(issue).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![0-9A-Za-z])`, "i");
+  const branchRe = new RegExp(`^[a-z]+/${n}-`);
+  return (Array.isArray(prs) ? prs : []).filter((pr) => {
+    const head = String(pr?.headRefName || "");
+    if (!head || head === branch) return false;
+    return idRe.test(String(pr?.title || "")) || branchRe.test(head) || idRe.test(head);
+  });
+}
+
+/** Where the last gate left its full log (written by harness-gate-runner.mjs), or "". */
+function lastGateLog(repoRoot, readFile) {
+  try {
+    const last = JSON.parse(readFile(path.join(repoRoot, ".harness", "last-gate.json")));
+    return { log: typeof last.log_path === "string" ? last.log_path : "", stage: String(last.failed_stage || "") };
+  } catch {
+    return { log: "", stage: "" };
+  }
 }
 
 export { ghShellCommand };
@@ -164,7 +194,9 @@ export async function main(argv, deps = {}) {
     "main";
   const bash = deps.bash || resolveBash();
   const scripts = (deps.scriptsDir || here).replace(/\\/g, "/");
-  const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot });
+  // The gate records who asked for it (gate-runs.jsonl `trigger`): this is the ship flow.
+  const shEnv = { ...process.env, HARNESS_GATE_TRIGGER: "ship" };
+  const sh = (script, ...args) => run(bash, [`${scripts}/${script}`, ...args], { cwd: repoRoot, env: shEnv });
 
   // 1. Branch <type>/<n>-slug and clean tree (only the lesson file may be pending)
   let branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
@@ -222,6 +254,31 @@ export async function main(argv, deps = {}) {
     );
   }
 
+  // 2b. Another open PR for the same issue on another branch? Stop before spending a gate on a duplicate.
+  // The lookup is best-effort here (no network, no gh: go on); the push itself needs both anyway.
+  if (!opts.allowSecondPr) {
+    const search = run("gh", ["pr", "list", "--state", "open", "--search", `${issue} in:title`, "--json", "number,headRefName,url,title", "--limit", "20"], {
+      cwd: repoRoot,
+    });
+    const byHead = run("gh", ["pr", "list", "--state", "open", "--json", "number,headRefName,url,title", "--limit", "100"], { cwd: repoRoot });
+    const found = new Map();
+    for (const res of [search, byHead]) {
+      if (res.status !== 0) continue;
+      try {
+        for (const pr of duplicatePrs(JSON.parse(res.stdout || "[]"), issue, branch)) found.set(pr.number, pr);
+      } catch {}
+    }
+    if (found.size) {
+      const list = [...found.values()].map((pr) => `  #${pr.number} (${pr.headRefName}) ${pr.url || ""}`).join("\n");
+      return fail(
+        `ya hay una PR abierta para ${issue} en otra rama:\n${list}\n` +
+          `No abro un duplicado. Si es el mismo trabajo, seguí en esa rama (\`git switch <rama>\`, traé tus commits con \`git cherry-pick\` si hace falta) y corré harness-ship ahí. ` +
+          `Solo si ${issue} de verdad se entrega en dos PRs distintas, repetí con --allow-second-pr. No se commiteó la lección ni se corrió el gate.`,
+        3,
+      );
+    }
+  }
+
   // 3-4. Lesson, then its own commit (never --no-verify)
   if (opts.lesson) {
     const learn = sh("harness-learn.sh", "--lesson", opts.lesson, "--issue", issue);
@@ -241,7 +298,22 @@ export async function main(argv, deps = {}) {
     log("[harness-ship] Corriendo harness-gate.sh…");
     const gate = sh("harness-gate.sh", "--base", `origin/${baseBranch}`);
     if (gate.status !== 0) {
+      if (gate.status === 75) {
+        // The gate did not run: the queue was full. Nothing to fix in the code.
+        err(
+          `[harness-ship] El gate no corrió: no hubo turno en la cola (código 75).\n${tail(gate.stdout + gate.stderr, 6)}\n` +
+            "No cambies código por esto. Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
+        );
+        return { exitCode: 75 };
+      }
       err(`[harness-ship] El gate falló (código ${gate.status}). Últimas ${TAIL_LINES} líneas:\n${tail(gate.stdout + gate.stderr)}`);
+      const last = lastGateLog(repoRoot, readFile);
+      if (last.log) {
+        err(
+          `[harness-ship] Log completo del gate${last.stage ? ` (falló en ${last.stage})` : ""}: ${last.log}\n` +
+            "Leelo por rangos (Read con offset y limit, o rg sobre el archivo); no hace falta volver a correr el gate para ver el error.",
+        );
+      }
       return { exitCode: gate.status || 1 };
     }
   }

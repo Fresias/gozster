@@ -1334,6 +1334,72 @@
         }
       },
       "notes": "Apertura en GOZS-1304: PR de GOZS-1302 mergeado en origin/main (88e2addc, #968, 2026-12-09T03:46:48Z) e instalador de claude-code reinstalado desde 88e2addc con --check en código 0 en DESKTOP-S4P202B a las 2026-12-09T03:55:47Z. Cierre en GOZS-1556 (padre GOZS-1300) al terminar los 7 días. Hipótesis refutada: 0 de 4 metas, con mejora en 3. harness-ship p90 529 s → 351 s (meta < 300 s); C4 claude-code 2,00 → 1,09 (meta ≤ 1,0); sesiones con 3 o más verificaciones completas 30,7 % → 19,8 % (meta ≤ 10 %); llamadas p50 claude-code 28 → 44 (meta ≤ 24; por PR, corte post-F7: 153 → 163). Los cinco cortes dan el mismo veredicto. Regresión en límites de seguridad: shell.rm-rf 19 → 139 (en buena parte borrado de temporales fuera del repo, como reply.md después de publicar el comentario) y git.repo-rewire 7 → 27 (11 por renombrar la rama agent/*, 5 por worktrees). Detalle en EXPERIENCE-L-003B.md."
+    },
+    {
+      "id": "L-004",
+      "title": "Menos tokens desperdiciados: gate medido y en cola, guard calibrado y relevo entre sesiones, medido contra L-003B (GOZS-1600)",
+      "status": "blocked",
+      "hypothesis": "Con el gate por etapas detrás de una cola de 2 corridas, el guard calibrado (git.repo-rewire por tokens, db.append-only contra origin/main, mensajes de shell.rm-rf que apuntan a harness-clean), el aviso de sesión inflada (remediate.session-bloat) y el relevo con harness-resume, claude-code baja las sesiones con 3 o más verificaciones completas a ≤ 15 % y C4 a ≤ 0,9 (ship p90 queda observado), y fullstack-eng baja a ≤ 50 % la parte de su gasto que cae en corridas de 10 M o más de cache read, sin aflojar los límites de seguridad.",
+      "start_condition": "Cierre de ADR-007 (GOZS-1537); merge en origin/main de los PRs de GOZS-1601, GOZS-1602 y GOZS-1603 (con su parte condicionada del build); reinstalación del instalador de claude-code desde main con --check en código 0; y los cambios de modelo de Multica ya aplicados (quedan anotados con fecha y hora en EXPERIENCE-L-004.md). La ventana empieza en ese momento (after.start se registra en un PR posterior de solo docs) y dura 7 días corridos. Medición: node harness-kit/core/scripts/harness-telemetry.mjs --deep --since <inicio> --until <fin> --idle-min 15 --min-schema 3 --compare <deep-dive de L-003B> --targets docs/harness-library/L-004-targets.json; tiempos del gate con harness-gate-runner.mjs --summary --since <inicio> --until <fin>.",
+      "caveat": "Las metas se calibran con datos reales antes de registrar after.start: tiempos por etapa del gate medidos con gate-runs.jsonl desde el merge del PR de GOZS-1601, y el consumo por agente de multica. Los cambios de modelo (PM-GOZster y QA) mueven el gasto por su cuenta: se aplican antes de la ventana y el cierre separa su efecto del efecto del arnés. Los tokens por sesión del esquema v4 (campo tok) existen solo en Claude Code; Antigravity queda como observada. La línea base L-003B no tiene eventos v4, así que las métricas nuevas (inyecciones de session-bloat, eventos resume y quota-hit, tiempos por etapa) no tienen valor anterior.",
+      "experience": "EXPERIENCE-L-004.md",
+      "targets": "L-004-targets.json",
+      "window": {
+        "durationDays": 7,
+        "before": {
+          "start": "2026-12-09T03:55:47Z",
+          "end": "2026-12-16T03:55:47Z",
+          "plannedEnd": "2026-12-16T03:55:47Z",
+          "durationDays": 7,
+          "durationHours": 168
+        }
+      },
+      "metrics": {
+        "before": {
+          "source": "L-003B metrics.after, corte full (GOZS-1556): harness-telemetry.mjs --deep --since 2026-12-09T03:55:47Z --until 2026-12-16T03:55:47Z --idle-min 15 --min-schema 3 --compare <deep-dive de L-003> --targets docs/harness-library/L-003B-targets.json; planUsage con plan-usage.mjs --compare (GOZS-1556)",
+          "totalEvents": 42033,
+          "totalActions": 21186,
+          "totalSessions": 324,
+          "comparableBlocks": {
+            "total": 540,
+            "perSession": 1.67
+          },
+          "byRuntime": {
+            "claude-code": {
+              "sessions": 268,
+              "callsP50": 44,
+              "callsBeforeFirstEditP50": 20,
+              "timeToFirstEditMsP50": 198650,
+              "comparableBlocksPerSession": 1.09
+            },
+            "antigravity": {
+              "sessions": 56,
+              "callsP50": 88,
+              "callsBeforeFirstEditP50": 44,
+              "timeToFirstEditMsP50": 348660,
+              "comparableBlocksPerSession": 4.41
+            }
+          },
+          "gate": {
+            "shipDurationMsP90": 350703,
+            "shipDurationMsP50": 114294,
+            "fullVerifGe3Pct": 19.8,
+            "fullVerifGe3PctClaudeCode": 21.3,
+            "prSessions": 112,
+            "callsPerPr": 189.2,
+            "callsPerPrPostF7": 163.3
+          },
+          "blocks": {
+            "shellRmRf": 139,
+            "gitRepoRewire": 27
+          },
+          "planUsage": {
+            "outputTokensPerSessionClaude": 39389,
+            "claudeSharePct": 67.8
+          }
+        }
+      },
+      "notes": "Apertura en GOZS-1605 (padre GOZS-1600). Cambios del arnés en GOZS-1601 (telemetría v4, gate por etapas y cola de 2), GOZS-1602 (guard, harness-clean, harness-base-wt, remediate.session-bloat) y GOZS-1603 (harness-ship sin PRs duplicadas, harness-approve, harness-resume y rastro local en .harness/). Metas aprobadas por Gabriel (@Fresias), 2026-12-17."
     }
   ]
 }

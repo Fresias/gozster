@@ -41,12 +41,33 @@ Un objeto JSON por línea:
 | `outBytes` | Opcional, solo `post`: bytes UTF-8 de la salida de la tool que recibe el modelo. |
 | `calib` | Opcional: `true` en corridas de calibración (`HARNESS_CALIB=1`, o sesión `calib-…`); los agregadores las excluyen como a los canarios. |
 | `repoResolved` / `deferred` / `chars` | Solo `session-start`: SessionStart encontró el repo / el contexto llegó más tarde, en la primera tool call (Claude Code: `PostToolUse.additionalContext`) o invocación (Antigravity: `PostInvocation.injectSteps`) dentro del repo / largo inyectado (0 = nada). |
+| `v` | Versión del esquema del evento. Desde L-004 es `4`; los campos de abajo marcados v4 no existen en eventos anteriores. |
+| `branch` / `issue` | v4, opcionales: rama del worktree en el momento del evento (hasta 120 caracteres) y el issue que se deduce de ella (`<prefijo del proyecto>-<n>`). Permiten filtrar por rama (p. ej. `eval/*`) y agrupar por issue sin cruzar con otra fuente. |
+| `reason` | v4, opcional, solo bloqueos: el mensaje que recibió el agente, redactado y recortado a 300 caracteres. |
+| `match` | v4, opcional: el fragmento del comando que disparó la regla (bloqueo, `observe` o inyección), redactado y recortado a 200 caracteres. |
+| `tok` | v4, opcional, solo `post` de Claude Code: tokens acumulados de la sesión hasta ese momento, leídos del transcript: `in`, `out`, `cr` (cache read), `cw` (cache write), `api` (respuestas del modelo) y `tools` (tool calls). Es una foto acumulada, no un delta: el consumo de un tramo es la resta entre dos eventos de la misma sesión. Los demás runtimes no lo emiten. |
+
+**Fases que no son tool calls (v4):** además de `session-start`, `resume` (una corrida de `harness-resume.mjs`; `chars` es el largo del relevo entregado) y `quota-hit` (el hook Stop vio en el transcript un corte por límite de uso; un evento por sesión). Los agregadores las dejan fuera de las acciones. `quota-hit` es pasivo y no está validado contra un corte real: la fuente confiable del corte sigue siendo el motivo de fallo que registra Multica.
 
 **Cobertura de herramientas (verificada 2026-12-05):** Claude Code registra `Bash`, `PowerShell`, `Read`, `Grep`, `Glob`,
 `Write`, `Edit`, `NotebookEdit` y `Skill` (matcher del instalador; `Skill` → `kind: "skill"` con el nombre en `cmd`).
 `Agent` (subagentes) no está en el matcher: el lanzamiento no se registra. Las tool calls de un subagente pasan por los
 mismos hooks, pero no se distinguen de las de la sesión principal. En la telemetría local no hay ningún evento `skill` hasta esta fecha.
 Antigravity registra solo `run_command`, lecturas y escrituras (ver `core/runtimes/antigravity.json`).
+
+## Otros archivos de telemetría (L-004)
+
+En el mismo directorio que `events.jsonl` (nada de esto se commitea):
+
+- **`gate-runs.jsonl`** — una línea por corrida del gate (`harness-gate-runner.mjs`, que es lo que ejecuta `harness-gate.sh`): `run_id`, `ts`, `session`, `model`, `branch`, `issue`, `head`, `trigger` (`gate` o `ship`), `ok`, `failed_stage` (`lock` cuando no hubo turno en la cola), `exit_code`, `slots`, `lock_wait_ms`, `queue_depth`, `cores`, `total_ms`, `stages_ms` (tiempo por etapa del gate: `typecheck`, `build`, `test`), `vitest` (tramo y suma por proyecto: `unit`, `db`, `harness`) y `log_path`. Resumen: `node harness-kit/core/scripts/harness-gate-runner.mjs --summary [--since <ISO>] [--until <ISO>] [--json]`.
+- **`gate-logs/<run_id>.log`** — la salida completa de cada corrida. El agente recibe un extracto y la ruta; el log se lee por rangos.
+- **`quota-hit-<sesión>.json`** — marcador para registrar `quota-hit` una sola vez por sesión.
+
+En el worktree, dentro de `.harness/` (ignorado por git; es el rastro local para el relevo entre sesiones o runtimes):
+
+- **`.harness/last-gate.json`** — resultado de la última corrida del gate en ese worktree (`ok`, `head`, `failed_stage`, `log_path`, tiempos y, si falló, `error_excerpt` con el final de la salida).
+- **`.harness/last-actions.jsonl`** — las últimas 20 escrituras y comandos de shell ya ejecutados (`ts`, `runtime`, `tool`, `cmd_short`, `ok`). Solo lo escriben sesiones reales, no los tests.
+- **`.harness/progress.md`** — notas de avance que deja el agente antes de cerrar con trabajo a medias. `harness-resume.mjs` arma el relevo con estos tres archivos y el estado de git.
 
 ## Métricas del resumen
 
@@ -80,3 +101,4 @@ node harness-kit/core/scripts/harness-telemetry.mjs ruta/al/events.jsonl --json
 - [`EXPERIENCE-L-002.md`](./EXPERIENCE-L-002.md) — menos llamadas y menos fricción en el arnés (`blocked`, apertura en `GOZS-791`).
 - [`EXPERIENCE-L-003.md`](./EXPERIENCE-L-003.md) y [`L-003-targets.json`](./L-003-targets.json) — eficiencia, verificación mecánica y memoria del arnés (`completed`, ventana 2026-12-07T00:00Z → 2026-12-09T00:24Z con cierre anticipado en `GOZS-1301`; hipótesis refutada).
 - [`EXPERIENCE-L-003B.md`](./EXPERIENCE-L-003B.md) y [`L-003B-targets.json`](./L-003B-targets.json) — unhobbling del arnés (`completed`, ventana 2026-12-09T03:55Z → 2026-12-16T03:55Z, cerrada en `GOZS-1556`; hipótesis refutada, 0 de 4 metas con mejora en 3).
+- [`EXPERIENCE-L-004.md`](./EXPERIENCE-L-004.md) y [`L-004-targets.json`](./L-004-targets.json) — menos tokens desperdiciados: gate medido y en cola, guard calibrado y relevo entre sesiones (`blocked`, apertura en `GOZS-1605`; la ventana empieza después del cierre de ADR-007).

@@ -83,13 +83,16 @@ describe("GOZS-993 commit 1: multica.agent-list / multica.prefer-ctx (posición 
     expect(write.ruleId).not.toBe("multica.prefer-ctx");
   });
 
-  it("GIVEN rules.json del repo (GOZS-1302: agent-list vuelve a observe; prefer-ctx sigue en enforce) THEN solo prefer-ctx bloquea", () => {
+  it("GIVEN rules.json del repo (L-004: prefer-ctx vuelve a observe, como agent-list desde GOZS-1302) THEN ninguna bloquea y ambas quedan registradas", () => {
     const a = evaluateRules(shell("multica agent list"), { repoRoot });
     expect(a).toMatchObject({ allowed: true, observe: true, ruleId: "multica.agent-list" });
     const b = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot });
-    expect(b).toMatchObject({ allowed: false, ruleId: "multica.prefer-ctx" });
-    expect(b.reason).toContain("--batch");
-    expect(b.reason).toContain("multica-post.mjs");
+    expect(b).toMatchObject({ allowed: true, observe: true, ruleId: "multica.prefer-ctx" });
+    // En enforce (override local) el mensaje sigue apuntando a los helpers.
+    const c = evaluateRules(shell("multica issue get GOZS-1", { runtime: "antigravity" }), { repoRoot, rules: enforce("multica.prefer-ctx") });
+    expect(c).toMatchObject({ allowed: false, ruleId: "multica.prefer-ctx" });
+    expect(c.reason).toContain("--batch");
+    expect(c.reason).toContain("multica-post.mjs");
   });
 
   it("GIVEN override observe en rules.local THEN ambas vuelven a solo registrar (siguen en la allowlist)", () => {
@@ -232,11 +235,11 @@ describe("GOZS-1129 (8): remediate.workdir-abs retirada (Claude Code pide rutas 
 describe("GOZS-993: cada intervención se activa/desactiva de forma independiente (AC)", () => {
   const ids = ["multica.agent-list", "multica.prefer-ctx", "shell.redundant-cd", "shell.native-read", "gh.prefer-pr-status"];
 
-  it("GIVEN rules.json (GOZS-1302) THEN solo multica.prefer-ctx sigue en enforce; las otras 4 están en observe", () => {
+  it("GIVEN rules.json (GOZS-1302 + L-004) THEN las 5 están en observe", () => {
     const loaded = loadRules({ repoRoot }) as Array<{ id: string; mode?: string }>;
     for (const id of ids) {
       expect(loaded.some((r) => r.id === id), id).toBe(true);
-      expect(loaded.find((r) => r.id === id)?.mode, id).toBe(id === "multica.prefer-ctx" ? undefined : "observe");
+      expect(loaded.find((r) => r.id === id)?.mode, id).toBe("observe");
     }
   });
 

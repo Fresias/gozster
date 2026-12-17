@@ -190,12 +190,16 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
 
   it("la skill harness-tools lista cada script de core/scripts con su docstring y la ruta existe", () => {
     const expectedScripts = [
+      "harness-kit/core/scripts/harness-approve.mjs",
+      "harness-kit/core/scripts/harness-base-wt.mjs",
       "harness-kit/core/scripts/harness-checklist.mjs",
       "harness-kit/core/scripts/harness-claim-check.mjs",
+      "harness-kit/core/scripts/harness-clean.mjs",
       "harness-kit/core/scripts/harness-compose.mjs",
       "harness-kit/core/scripts/harness-context.mjs",
       "harness-kit/core/scripts/harness-contrast.mjs",
       "harness-kit/core/scripts/harness-debt-notify.mjs",
+      "harness-kit/core/scripts/harness-gate-runner.mjs",
       "harness-kit/core/scripts/harness-gate.sh",
       "harness-kit/core/scripts/harness-init.sh",
       "harness-kit/core/scripts/harness-learn.sh",
@@ -204,6 +208,7 @@ describe("harness-render: compilación de artefactos y presupuesto", () => {
       "harness-kit/core/scripts/harness-probe.mjs",
       "harness-kit/core/scripts/harness-propose.mjs",
       "harness-kit/core/scripts/harness-render.mjs",
+      "harness-kit/core/scripts/harness-resume.mjs",
       "harness-kit/core/scripts/harness-ship.mjs",
       "harness-kit/core/scripts/harness-stop-tests.mjs",
       "harness-kit/core/scripts/harness-telemetry.mjs",

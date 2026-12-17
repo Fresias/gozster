@@ -20,6 +20,7 @@ import {
   skipCommandWrappers,
 } from "./heredoc.mjs";
 import { resolveSession, resolveTelemetryDir } from "./telemetry.mjs";
+import { readSessionUsage } from "./session-usage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1558,6 +1559,94 @@ function gitRuleText(cmd) {
 }
 
 const HARNESS_DIRS = "(harness|harness-kit|\\.github)[/\\\\](?!experience[/\\\\])";
+
+/** L-004: the block stays total (no path allowlist in the guard); the safe way out is a dedicated script. */
+const CLEAN_HINT =
+  "Para borrar temporales: `node harness-kit/core/scripts/harness-clean.mjs <ruta>...` (solo temporales conocidos y sin archivos versionados; `--dry-run` muestra qué haría).";
+
+const REWIRE_PREFIX = "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes.";
+const REWIRE_HINTS = {
+  rename:
+    "No renombres la rama: la rama agent/* tiene que quedar intacta. Para tu rama de trabajo: `git checkout -b <tipo>/<n>-<slug>`; o `node harness-kit/core/scripts/harness-ship.mjs --issue GOZS-<n>`, que la crea sola al entregar.",
+  worktree:
+    "Para correr algo contra la base sin tocar tu checkout: `node harness-kit/core/scripts/harness-base-wt.mjs --base main [--copy <archivo>]... -- <comando>` (worktree de solo lectura que se limpia solo). `git worktree list` sí está permitido. Si necesitas otra rama: `git checkout -b` desde origin/main.",
+  hooks:
+    "Cambiar core.hooksPath está prohibido. Para leerlo: `git config --show-origin core.hooksPath` (permitido).",
+};
+
+/** Segments that hand a string to another shell or substitute a command: their quoted text may run. */
+const REWIRE_RESHELL_RE =
+  /(^|[\s;&|(])(eval|iex|Invoke-Expression|xargs|ssh|cmd(\.exe)?|bash(\.exe)?|sh|zsh|dash|ksh|pwsh(\.exe)?|powershell(\.exe)?|wsl|start-process|saps)(\s|$)|\$\(|`|<\(|\balias\./i;
+
+/** Pre-L-004 matcher over the raw segment text; kept for segments that may execute their quoted text (fail-closed). */
+function legacyRewireKind(seg) {
+  if (/(^|[^a-zA-Z0-9_])git\b.*?\bbranch\b.*?(\s|^)(-m|-M|--move)(\s|$)/i.test(seg)) return "rename";
+  if (/(^|[^a-zA-Z0-9_])git\b.*?\bworktree\s+(add|move|remove|prune|repair)\b/i.test(seg)) return "worktree";
+  if (/(^|[^a-zA-Z0-9_])git\b.*?(\bconfig\b.*?\bcore\.hooksPath|(\s|^)-c\s*core\.hooksPath=)/i.test(seg)) return "hooks";
+  return "";
+}
+
+const GIT_CONFIG_READ_FLAGS = new Set([
+  "--show-origin", "--show-scope", "--get", "--get-all", "--local", "--global", "--system", "--worktree",
+  "-z", "--null", "--includes", "--no-includes",
+]);
+
+/** `git config [read-only flags] [get] core.hooksPath`: prints the value, changes nothing. */
+function isHooksPathQuery(args) {
+  const positional = [];
+  for (const arg of args) {
+    if (/^\d*[<>]/.test(arg)) break; // redirection: the query ends here
+    if (arg.startsWith("-")) {
+      if (!GIT_CONFIG_READ_FLAGS.has(arg.toLowerCase()) && !/^--type=\w+$/i.test(arg)) return false;
+    } else positional.push(arg.toLowerCase());
+  }
+  if (positional[0] === "get") positional.shift();
+  return positional.length === 1 && positional[0] === "core.hookspath";
+}
+
+/** Rewire kind of the git invocations (unquoted `git` tokens) of one segment, "" when none. */
+function rewireKindOfTokens(tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(tokens[i])) continue;
+    let j = i + 1;
+    // Global options before the subcommand.
+    while (j < tokens.length && tokens[j].startsWith("-")) {
+      const opt = tokens[j];
+      if (/^-c$/.test(opt)) {
+        if (/^core\.hookspath=/i.test(tokens[j + 1] || "")) return "hooks";
+        j += 2;
+      } else if (/^-c.*core\.hookspath=/i.test(opt) || /^--config-env=core\.hookspath/i.test(opt)) {
+        return "hooks";
+      } else if (/^(-C|--git-dir|--work-tree|--namespace|--exec-path|--super-prefix)$/.test(opt)) {
+        j += 2;
+      } else j += 1;
+    }
+    const sub = String(tokens[j] || "").toLowerCase();
+    const args = tokens.slice(j + 1);
+    if (sub === "worktree" && /^(add|move|remove|prune|repair)$/i.test(args[0] || "")) return "worktree";
+    if (sub === "branch" && args.some((a) => a === "--move" || /^-[a-zA-Z]*[mM][a-zA-Z]*$/.test(a))) return "rename";
+    if (sub === "config" && args.some((a) => /core\.hookspath/i.test(a)) && !isHooksPathQuery(args)) return "hooks";
+  }
+  return "";
+}
+
+/**
+ * git.repo-rewire (L-004, surgical): first rewiring git command of `gitCmd`, or null.
+ * @returns {{ kind: "rename" | "worktree" | "hooks", segment: string } | null}
+ */
+function findRepoRewire(gitCmd) {
+  const text = String(gitCmd || "");
+  // Fast path: every rewiring kind needs `git` plus one of these words (tokens and legacy matcher alike),
+  // so commands without them skip the per-segment tokenizer (50 KB bodies stay linear). Checked on the text
+  // without quotes or backslashes, as the tokenizer sees it: `git work""tree` must not skip the tokens.
+  const bare = text.replace(/["'\\]/g, "");
+  if (!/git/i.test(bare) || !/worktree|branch|hookspath/i.test(bare)) return null;
+  for (const raw of splitShellSegments(text.replace(/\\\r?\n/g, " "))) {
+    const kind = rewireKindOfTokens(tokenizeShellSegment(raw)) || (REWIRE_RESHELL_RE.test(raw) ? legacyRewireKind(raw) : "");
+    if (kind) return { kind, segment: raw.trim() };
+  }
+  return null;
+}
 
 /**
  * Regex for a path INTO this repo's harness sources: repo-relative (`harness/x`, `./harness/x`) or absolute
@@ -3240,20 +3329,15 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   }
 
   // Repo rewiring (git worktree, branch rename, core.hooksPath)
-  // Evaluated per command segment (split by ;, &&, ||, |) so chaining or piping does not falsely trigger across unrelated commands.
-  const rewireSegments = gitCmd.split(/;|&&|\|\||\|/);
-  const isRename = (seg) => /(^|[^a-zA-Z0-9_])git\b.*?\bbranch\b.*?(\s|^)(-m|-M|--move)(\s|$)/i.test(seg);
-  const isRewire = (seg) =>
-    /(^|[^a-zA-Z0-9_])git\b.*?\bworktree\s+(add|move|remove|prune|repair)\b/i.test(seg) ||
-    isRename(seg) ||
-    /(^|[^a-zA-Z0-9_])git\b.*?(\bconfig\b.*?\bcore\.hooksPath|(\s|^)-c\s*core\.hooksPath=)/i.test(seg);
-  if (rewireSegments.some(isRewire)) {
+  // L-004: evaluated on the tokens of each quote-aware segment, so text inside a quoted argument (a title, a
+  // commit message, a search pattern) is not a command, and reading the hooks path is not rewiring.
+  const rewire = findRepoRewire(gitCmd);
+  if (rewire) {
     return {
       allowed: false,
       ruleId: "git.repo-rewire",
-      reason: rewireSegments.some(isRename)
-        ? "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. No renombres la rama: `node harness-kit/core/scripts/harness-ship.mjs --issue GOZS-<n>` crea `<tipo>/<n>-<slug>` con `git checkout -b` desde la rama agent/*, que queda intacta. Para otra rama: git checkout -b <tipo>/<n>-<slug>."
-        : "Recablear el repo (worktrees, renombrar ramas, hooksPath) está prohibido para agentes. Si necesitas otra rama, créala con git checkout -b desde origin/main.",
+      reason: `${REWIRE_PREFIX} ${REWIRE_HINTS[rewire.kind]}`,
+      matchDetail: rewire.segment,
     };
   }
 
@@ -3271,7 +3355,8 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
       return {
         allowed: false,
         ruleId: "shell.rm-rf",
-        reason: "Recursive force delete (rm -rf / -r -f / -fr) is forbidden.",
+        reason: `Recursive force delete (rm -rf / -r -f / -fr) is forbidden. ${CLEAN_HINT}`,
+        matchDetail: rmSegments.find(isRf).trim(),
       };
     }
   }
@@ -3282,10 +3367,14 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
     /\s-r(ecurse)?\b/i.test(cmd) &&
     /\s-fo(rce)?\b/i.test(cmd)
   ) {
+    const psDelete = cmd
+      .split(/;|\r?\n|\|/)
+      .find((seg) => /(^|[\s;&|(])(Remove-Item|ri|rd|rmdir|del|erase)(\s|$)/i.test(seg) && /\s-r(ecurse)?\b/i.test(seg));
     return {
       allowed: false,
       ruleId: "shell.rm-rf",
-      reason: "Recursive force delete (Remove-Item -Recurse -Force) is forbidden.",
+      reason: `Recursive force delete (Remove-Item -Recurse -Force) is forbidden. ${CLEAN_HINT}`,
+      matchDetail: (psDelete || cmd).trim(),
     };
   }
 
@@ -3602,6 +3691,32 @@ function generatedArtifacts(repoRoot) {
   }
 }
 
+/**
+ * db.append-only (L-004): same criterion as harness-gate.sh. Append-only protects what production already ran,
+ * i.e. the migrations present at the merge-base with origin/main (or main); a migration that only exists on the
+ * working branch may still be fixed. Without a production ref to compare against, every existing file is frozen.
+ */
+function migrationIsFrozen(repoRoot, resolved) {
+  try {
+    const rel = path.relative(repoRoot, resolved).replace(/\\/g, "/");
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return true;
+    const git = (args) =>
+      spawnSync("git", ["-c", "core.quotepath=false", ...args], { cwd: repoRoot, encoding: "utf8", timeout: 5000, windowsHide: true });
+    for (const base of ["origin/main", "main"]) {
+      const mergeBase = git(["merge-base", base, "HEAD"]);
+      if (mergeBase.status !== 0 || !mergeBase.stdout.trim()) continue;
+      const tree = git(["ls-tree", "-r", "--name-only", mergeBase.stdout.trim(), "--", path.posix.dirname(rel) + "/"]);
+      if (tree.status !== 0) return true;
+      // Case-insensitive: on NTFS/APFS a different casing reaches the same file.
+      const wanted = rel.toLowerCase();
+      return tree.stdout.split(/\r?\n/).some((name) => name.toLowerCase() === wanted);
+    }
+  } catch {
+    // fall through: fail-closed
+  }
+  return true;
+}
+
 /** Evaluate write operations (Write, Edit, replace, etc.). */
 function evaluateWrite(call, repoRoot) {
   const target = call.targetPath || "";
@@ -3625,12 +3740,12 @@ function evaluateWrite(call, repoRoot) {
     const resolved = path.isAbsolute(target)
       ? target
       : path.resolve(repoRoot, target);
-    if (existsSync(resolved)) {
+    if (existsSync(resolved) && migrationIsFrozen(repoRoot, resolved)) {
       return {
         allowed: false,
         ruleId: "db.append-only",
         reason:
-          "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead.",
+          "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead. (Una migración que todavía no llegó a origin/main sí se puede corregir.)",
       };
     }
   }
@@ -3809,9 +3924,14 @@ function evaluatePost(normalizedCall, options = {}, repoRoot = findRepoRoot()) {
     }
   }
 
+  // 2b. Session bloat (L-004): the cost of a long session is the context re-read on every call.
+  const bloat = evaluateSessionBloat(normalizedCall, repoRoot, rules);
+  if (bloat) return attachCwdLost(bloat);
+
   // 3. User-defined post rules from rules.json or rules.local.json
   for (const rule of rules) {
     if (rule.phase !== "post" && rule.phase !== "result") continue;
+    if (rule.id === "remediate.session-bloat") continue; // evaluated in code above (needs the transcript)
     if (rule.target && rule.target !== normalizedCall.kind && rule.target !== "all") continue;
     // Evaluated in code above (git push + output only); its declarative pattern would match any mention.
     if (rule.id === "git.gh007-noreply" || skipped(rule.id)) continue;
@@ -3980,6 +4100,53 @@ function claimSessionMarker(name, normalizedCall, repoRoot) {
   }
 }
 
+/** Thresholds of remediate.session-bloat; the rule entry in rules.json may override each one. */
+export const SESSION_BLOAT_DEFAULTS = Object.freeze({
+  cacheReadWarn: 10_000_000,
+  callsWarn: 90,
+  cacheReadStrong: 20_000_000,
+});
+
+/**
+ * remediate.session-bloat (L-004): Claude Code only (it needs the transcript and post injection). Level 1 at
+ * `cacheReadWarn` cumulative cache_read tokens or `callsWarn` tool calls; level 2 at `cacheReadStrong`.
+ * Each level fires once per session (observe never writes the marker).
+ */
+function evaluateSessionBloat(normalizedCall, repoRoot, rules) {
+  if (normalizedCall.runtime !== "claude-code" || skipped("remediate.session-bloat")) return null;
+  const rule = rules.find((r) => r.id === "remediate.session-bloat");
+  if (!rule) return null;
+  const session = resolveSession(normalizedCall.raw);
+  if (!session || session === "unknown") return null;
+  const usage = readSessionUsage({
+    transcriptPath: normalizedCall.raw?.transcript_path,
+    stateDir: resolveTelemetryDir(repoRoot),
+    session,
+  });
+  if (!usage) return null;
+  const limit = (key) => (Number(rule[key]) > 0 ? Number(rule[key]) : SESSION_BLOAT_DEFAULTS[key]);
+  const level =
+    usage.cr >= limit("cacheReadStrong") ? 2 : usage.cr >= limit("cacheReadWarn") || usage.tools >= limit("callsWarn") ? 1 : 0;
+  if (!level) return null;
+  if (ruleMode(rule.id, rules) !== "observe") {
+    if (!claimSessionMarker(`session-bloat-${level}`, normalizedCall, repoRoot)) return null;
+    // A session that jumps straight to level 2 does not get the level-1 text afterwards.
+    if (level === 2) claimSessionMarker("session-bloat-1", normalizedCall, repoRoot);
+  }
+  const size = `${(usage.cr / 1e6).toFixed(1)} M de cache_read y ${usage.tools} llamadas a herramientas`;
+  const context =
+    level === 2
+      ? `Sesión muy grande: ${size}. Pará acá: actualizá .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho), entregá o comentá lo que haya y cerrá la sesión. Lo que falte se retoma en una sesión nueva a partir de ese archivo (node harness-kit/core/scripts/harness-resume.mjs).`
+      : `Sesión grande: ${size}. Cada llamada nueva relee todo el contexto. Terminá lo que tenés entre manos, dejá el estado en .harness/progress.md (qué quedó hecho, qué falta y el próximo paso, 20 líneas como mucho) y no abras trabajo nuevo en esta sesión.`;
+  return {
+    allowed: true,
+    inject: true,
+    ruleId: rule.id,
+    context,
+    matchDetail: `nivel ${level}: cache_read ${usage.cr}, llamadas ${usage.tools}`,
+  };
+}
+
 /** remediate.native-read: Claude Code only (post injection), at most once per session (unless in observe). */
 function evaluateNativeRead(normalizedCall, repoRoot, rules) {
   if (normalizedCall.kind !== "shell" || normalizedCall.runtime !== "claude-code") return null;
@@ -4038,6 +4205,8 @@ export function suggestCircuitBreakerCommand(ruleId, normalizedCall, repoRoot = 
       return "node harness-kit/core/scripts/harness-merge-check.mjs <pr>";
     case "db.append-only":
       return "Create a new append-only migration in supabase/migrations/<timestamp>_<slug>.sql";
+    case "shell.rm-rf":
+      return "node harness-kit/core/scripts/harness-clean.mjs <ruta> --dry-run";
     default:
       return `Change approach instead of repeating [${ruleId}]; follow the rule's recommended command.`;
   }
