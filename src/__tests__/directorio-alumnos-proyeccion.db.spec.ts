@@ -463,7 +463,7 @@ describe("ADR-007 T04 (GOZS-1541) · Proyección incremental private.directorio_
     await expect(db.exec(sql)).resolves.toBeDefined();
   });
 
-  it("EXPLAIN y tiempo en seed de volumen: sin datos_directorio (sin CROSS JOIN LATERAL) y < 15 ms", async () => {
+  it("EXPLAIN y tiempo en seed de volumen: sin datos_directorio (sin CROSS JOIN LATERAL) y mediana < 50 ms en PGlite", async () => {
     // 1. Definición viva de vista_alumnos y contar_alumnos sin datos_directorio ni CROSS JOIN LATERAL
     for (const fn of ["public.vista_alumnos(jsonb,integer,jsonb)", "public.contar_alumnos(jsonb)"]) {
       const def = (await db.query<{ d: string }>(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [fn])).rows[0]!.d;
@@ -491,8 +491,22 @@ describe("ADR-007 T04 (GOZS-1541) · Proyección incremental private.directorio_
       ANALYZE;
     `);
 
-    // 3. Ejecutar EXPLAIN (ANALYZE, FORMAT JSON) tras warmup y comprobar: plan sin datos_directorio y tiempo < 15 ms
+    // 3. EXPLAIN (ANALYZE, FORMAT JSON) tras warmup: el plan no contiene datos_directorio y el tiempo
+    //    se toma como mediana de MUESTRAS_EXPLAIN corridas (una sola muestra refleja la carga del runner,
+    //    no el plan).
+    const MUESTRAS_EXPLAIN = 5;
+    // Umbral de PGlite/CI, no de producción: PGlite (Postgres en WASM) en un runner compartido de GitHub
+    // mide 20-30 ms con el mismo plan que en local da < 15 ms (GOZS-1549). El contrato de diseño de T04 lo
+    // guardan las aserciones estructurales (sin datos_directorio, sin CROSS JOIN LATERAL, 0 llamadas en
+    // track_functions); este umbral solo detecta una regresión de orden de magnitud. El objetivo real
+    // < 15 ms contra Postgres de Supabase lo mide GOZS-1483 (M-0x).
+    const UMBRAL_MEDIANA_MS_PGLITE = 50;
     type ExplainJson = { "QUERY PLAN": [{ Plan: Record<string, unknown>; "Execution Time": number }] };
+    const mediana = (xs: number[]) => {
+      const o = [...xs].sort((a, b) => a - b);
+      const m = Math.floor(o.length / 2);
+      return o.length % 2 ? o[m]! : (o[m - 1]! + o[m]!) / 2;
+    };
     const medirExplain = async (sql: string) =>
       db.transaction(async (tx) => {
         await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
@@ -501,18 +515,28 @@ describe("ADR-007 T04 (GOZS-1541) · Proyección incremental private.directorio_
         await tx.query(`SET LOCAL ROLE authenticated`);
         // Warmup de planificación y caché
         await tx.query(sql);
-        const { rows } = await tx.query<ExplainJson>(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
-        const plan = rows[0]!["QUERY PLAN"][0]!;
-        return { texto: JSON.stringify(plan), ms: plan["Execution Time"] };
+        const planes: string[] = [];
+        const tiempos: number[] = [];
+        for (let i = 0; i < MUESTRAS_EXPLAIN; i++) {
+          const { rows } = await tx.query<ExplainJson>(`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
+          const plan = rows[0]!["QUERY PLAN"][0]!;
+          planes.push(JSON.stringify(plan));
+          tiempos.push(plan["Execution Time"]);
+        }
+        return { planes, tiempos, ms: mediana(tiempos) };
       });
 
     const expVista = await medirExplain(`SELECT public.vista_alumnos(NULL, 50, '{"pestana":"activos"}'::jsonb)`);
     const expContar = await medirExplain(`SELECT public.contar_alumnos('{"pestana":"activos"}'::jsonb)`);
 
-    expect(expVista.texto).not.toContain("datos_directorio");
-    expect(expContar.texto).not.toContain("datos_directorio");
-    expect(expVista.ms).toBeLessThan(15);
-    expect(expContar.ms).toBeLessThan(15);
+    expect(expVista.tiempos).toHaveLength(MUESTRAS_EXPLAIN);
+    expect(expContar.tiempos).toHaveLength(MUESTRAS_EXPLAIN);
+    for (const texto of [...expVista.planes, ...expContar.planes]) {
+      expect(texto).not.toContain("datos_directorio");
+      expect(texto).not.toMatch(/CROSS\s+JOIN\s+LATERAL/i);
+    }
+    expect(expVista.ms, `vista_alumnos: ${expVista.tiempos.join(", ")} ms`).toBeLessThan(UMBRAL_MEDIANA_MS_PGLITE);
+    expect(expContar.ms, `contar_alumnos: ${expContar.tiempos.join(", ")} ms`).toBeLessThan(UMBRAL_MEDIANA_MS_PGLITE);
 
     // 4. Verificación en runtime con track_functions = 'all': 0 llamadas a datos_directorio
     await db.exec(`SET track_functions = 'all'`);
