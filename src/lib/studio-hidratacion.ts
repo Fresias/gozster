@@ -230,17 +230,29 @@ export function cargarCatalogoEjercicios(opciones?: {
 }
 
 function volcarDataset(dataset: LiveSupabaseDataset): void {
+  const prev = useCoachStudioStore.getState();
+  // GOZS-1595: el dataset de `sync_studio` (y del snapshot local) no trae rutinas, sesiones ni lo
+  // comercial de la ficha: llegan vacíos porque el cliente los lee aparte, al abrir la ficha. Con la
+  // misma cuenta, volcar ese vacío borraba lo que el cliente ya había leído fresco, y la ficha abierta
+  // volvía a «sin rutina» y «0 en total» sin volver a pedirlo. Se conserva lo leído para pintar; con otra
+  // cuenta, no (R-01: `limpiarMemoriaStudioPorCambioCuenta` ya reinició el store antes de llegar acá).
+  // Las rutinas quedan igual marcadas pendientes: el sync trajo cambios y pueden estar viejas, así que
+  // quien las usa (ficha abierta, Rutinas) las vuelve a pedir sin pasar por un cuadro vacío.
+  const mismaCuenta =
+    prev.isLiveDatabase && prev.currentUserId !== null && prev.currentUserId === (dataset.currentUserId ?? null);
+  const conservarRutinas = mismaCuenta && Boolean(dataset.planesPendientes) && prev.planes.length > 0;
+  const conservarFichaComercial = mismaCuenta && dataset.estadosAlumno === undefined;
   useCoachStudioStore.setState({
     alumnos: dataset.alumnos || [],
-    planes: dataset.planes || [],
-    dias: dataset.dias || [],
-    ejerciciosEnRutina: dataset.ejerciciosEnRutina || [],
+    planes: conservarRutinas ? prev.planes : dataset.planes || [],
+    dias: conservarRutinas ? prev.dias : dataset.dias || [],
+    ejerciciosEnRutina: conservarRutinas ? prev.ejerciciosEnRutina : dataset.ejerciciosEnRutina || [],
     // Sin catálogo en el dataset se conserva el que ya esté en el store (lo trae `cargarCatalogoEjercicios`).
-    ejercicios: dataset.catalogoPendiente ? useCoachStudioStore.getState().ejercicios : dataset.ejercicios || [],
-    contrataciones: dataset.contrataciones || [],
-    estadosAlumno: dataset.estadosAlumno,
-    alumnoActividades: dataset.alumnoActividades || [],
-    historialCargas: {},
+    ejercicios: dataset.catalogoPendiente ? prev.ejercicios : dataset.ejercicios || [],
+    contrataciones: conservarFichaComercial ? prev.contrataciones : dataset.contrataciones || [],
+    estadosAlumno: conservarFichaComercial ? prev.estadosAlumno : dataset.estadosAlumno,
+    alumnoActividades: conservarFichaComercial ? prev.alumnoActividades : dataset.alumnoActividades || [],
+    historialCargas: mismaCuenta ? prev.historialCargas : {},
     sustituciones: [],
     isLiveDatabase: true,
     currentUserId: dataset.currentUserId ?? null,
