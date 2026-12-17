@@ -32,9 +32,10 @@ export const SELECTOR_CARGA_PENDIENTE =
 
 /**
  * GOZS-1567 (ADR-007 T10d): secciones ocultas por `<Activity mode="hidden">` (React les pone
- * `display: none !important` en línea). No se ven: ni se guardan en la pintura ni la retrasan.
+ * `display: none !important` en línea) o, desde GOZS-1581, por `SeccionCliente` con
+ * `content-visibility: hidden`. No se ven: ni se guardan en la pintura ni la retrasan.
  */
-export const SELECTOR_OCULTO = '[style*="display: none"]';
+export const SELECTOR_OCULTO = '[style*="display: none"], [style*="content-visibility: hidden"]';
 
 /** true si `el` (o un descendiente visible) tiene un marcador de carga que se ve. */
 export function cargaPendienteVisible(el: Element): boolean {

@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { despuesDelPintado } from "@/lib/despues-del-pintado";
 import { SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
+import { useAlCambiarVisibilidad, useEstaVisible } from "@/lib/seccion-visible";
 import { obtenerGeneracionSnapshotStudio } from "@/lib/studio-snapshot-cache";
 
 /**
@@ -58,29 +60,44 @@ export function useSeccionCacheada<T>(
   }));
   // Cambió el filtro (otra clave): se muestra lo guardado para esa clave, si hay.
   const valor = estado.clave === clave ? estado.valor : userId ? leer<T>(clave, userId) : undefined;
+  // GOZS-1581: oculta no lee; al volver a mostrarse revalida si la lectura ya no está fresca (lo que
+  // antes hacía `<Activity>` al volver a correr este efecto).
+  const estaVisible = useEstaVisible();
+  const [mostrada, setMostrada] = React.useState(0);
+  useAlCambiarVisibilidad((visible) => {
+    if (visible && userId && !fresca(clave, userId)) setMostrada((n) => n + 1);
+  });
 
   React.useEffect(() => {
-    if (!userId) return;
+    if (!userId || !estaVisible()) return;
     if (fresca(clave, userId)) return;
     let vigente = true;
     const generacion = obtenerGeneracionSnapshotStudio();
-    void cargar().then((nuevo) => {
-      if (!vigente || generacion !== obtenerGeneracionSnapshotStudio()) return;
-      const previo = leer<T>(clave, userId);
-      entradas.set(clave, { userId, generacion, valor: nuevo, leidoEn: Date.now() });
-      // Sin cambios no se re-renderiza: la sección no vuelve a pedir lo que ya tiene.
-      if (previo !== undefined && JSON.stringify(previo) === JSON.stringify(nuevo)) {
-        setEstado((s) => (s.clave === clave && s.valor !== undefined ? s : { clave, valor: previo }));
-        return;
-      }
-      setEstado({ clave, valor: nuevo });
-    }).catch(() => {
-      // `cargar` resuelve sus errores dentro del valor; un rechazo inesperado deja lo que había.
+    // GOZS-1581: la lectura arranca después del pintado. Montar la sección es parte del clic (React corre sus
+    // efectos dentro del mismo evento) y armar el pedido a Supabase era un tercio de ese manejador en la primera
+    // visita a Cobros; el armazón no lo necesita para verse.
+    const cancelar = despuesDelPintado(() => {
+      void cargar().then((nuevo) => {
+        if (!vigente || generacion !== obtenerGeneracionSnapshotStudio()) return;
+        const previo = leer<T>(clave, userId);
+        entradas.set(clave, { userId, generacion, valor: nuevo, leidoEn: Date.now() });
+        // Sin cambios no se re-renderiza: la sección no vuelve a pedir lo que ya tiene.
+        if (previo !== undefined && JSON.stringify(previo) === JSON.stringify(nuevo)) {
+          setEstado((s) => (s.clave === clave && s.valor !== undefined ? s : { clave, valor: previo }));
+          return;
+        }
+        // GOZS-1581: en una transición, que React parte en tramos de 5 ms. Como actualización normal, pintar el
+        // historial con 50 filas o las cuotas era un solo bloque de 50–60 ms con la CPU a un cuarto.
+        React.startTransition(() => setEstado({ clave, valor: nuevo }));
+      }).catch(() => {
+        // `cargar` resuelve sus errores dentro del valor; un rechazo inesperado deja lo que había.
+      });
     });
     return () => {
       vigente = false;
+      cancelar();
     };
-  }, [clave, userId, cargar]);
+  }, [clave, userId, cargar, estaVisible, mostrada]);
 
   return valor;
 }

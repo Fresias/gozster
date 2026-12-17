@@ -242,11 +242,14 @@
 /* GOZS-1560 (T10b) · pintura del Inicio antes de hidratar. Mientras `#gozs-prepintado` tiene
    contenido (lo pinta el script inline del layout), el contenido real de `<main>` hidrata debajo,
    invisible y sin ocupar alto; `usePrepintadoStudio` lo vacía cuando el real ya está completo. La
-   copia no anima (sus entradas ya ocurrieron cuando se guardó). */
+   copia no anima (sus entradas ya ocurrieron cuando se guardó).
+   GOZS-1581: los hermanos que siguen a la copia (`~ *`; la copia es el primer hijo de `<main>`), no
+   `.s-pagina:has(…) > :not(.s-prepintado)`: cada inserción en `<main>` invalidaba ese `:has()` y Chrome
+   recalculaba el estilo de todas las secciones montadas en cada cambio de pestaña. */
 .theme-studio[data-v3] .s-pagina:has(> .s-prepintado:not(:empty)) {
   position: relative;
 }
-.theme-studio[data-v3] .s-pagina:has(> .s-prepintado:not(:empty)) > :not(.s-prepintado) {
+.theme-studio[data-v3] .s-pagina > .s-prepintado:not(:empty) ~ * {
   position: absolute;
   inset-inline: 0;
   top: 0;

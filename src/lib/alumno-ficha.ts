@@ -22,8 +22,12 @@ export interface MontoSuscripcionInfo {
   formateado: string;
 }
 
+// GOZS-1581: el mismo formato que `toLocaleString("es-AR")`, con un solo `Intl.NumberFormat` (las tablas de
+// Cobros lo llaman por celda).
+const FORMATO_DINERO = new Intl.NumberFormat("es-AR");
+
 export function formatearDinero(valor: number): string {
-  return `$ ${valor.toLocaleString("es-AR")}`;
+  return `$ ${FORMATO_DINERO.format(valor)}`;
 }
 
 export function derivarActividadFrecuencia(params: {

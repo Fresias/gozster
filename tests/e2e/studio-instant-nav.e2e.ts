@@ -57,6 +57,7 @@ async function instalarCronometro(page: Page) {
       ms: number | null;
       largas: Larga[];
       retraso: number;
+      processing: number;
       listo: boolean;
     };
     const w = window as unknown as { __crono: Crono; __cronos: Crono[] };
@@ -70,14 +71,14 @@ async function instalarCronometro(page: Page) {
     }).observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
     const h1Visible = () =>
       Array.from(document.querySelectorAll<HTMLElement>("main h1")).find((h) => h.checkVisibility());
-    w.__crono = { t0: 0, confiable: false, previo: "", ms: null, largas: [], retraso: 0, listo: false };
+    w.__crono = { t0: 0, confiable: false, previo: "", ms: null, largas: [], retraso: 0, processing: 0, listo: false };
     w.__cronos = [];
     // En `window` y en captura: corre antes que React, cuya raíz en el App Router es `document`.
     window.addEventListener(
       "click",
       (ev) => {
         const t0 = ev.timeStamp;
-        const c: Crono = { t0, confiable: ev.isTrusted, previo: h1Visible()?.textContent ?? "", ms: null, largas: [], retraso: 0, listo: false };
+        const c: Crono = { t0, confiable: ev.isTrusted, previo: h1Visible()?.textContent ?? "", ms: null, largas: [], retraso: 0, processing: 0, listo: false };
         w.__crono = c;
         w.__cronos.push(c);
         const mirar = () => {
@@ -94,6 +95,8 @@ async function instalarCronometro(page: Page) {
           c.largas = todas.filter((t) => t.fin > t0 && t.inicio < t0 + ventana);
           const clic = clics.find((e) => Math.abs(e.startTime - t0) < 1);
           c.retraso = clic ? clic.processingStart - clic.startTime : 0;
+          // GOZS-1581: lo que tardaron los manejadores del clic. Sin entrada, el clic entero duró < 16 ms.
+          c.processing = clic ? clic.processingEnd - clic.processingStart : 0;
           c.listo = true;
         }, ventana);
       },
@@ -107,6 +110,7 @@ interface Medida {
   confiable: boolean;
   largas: { inicio: number; fin: number }[];
   retraso: number;
+  processing: number;
 }
 
 /** Medida del clic `i` (por defecto, el último) desde que se instaló el cronómetro. */
@@ -117,7 +121,7 @@ async function medida(page: Page, i = -1): Promise<Medida> {
     .toBe(true);
   const m = await page.evaluate((i) => {
     const c = (window as unknown as { __cronos: (Medida & { t0: number })[] }).__cronos.at(i)!;
-    return { ms: c.ms, confiable: c.confiable, retraso: c.retraso, largas: c.largas.map((l) => ({ inicio: l.inicio - c.t0, fin: l.fin - c.t0 })) };
+    return { ms: c.ms, confiable: c.confiable, retraso: c.retraso, processing: c.processing, largas: c.largas.map((l) => ({ inicio: l.inicio - c.t0, fin: l.fin - c.t0 })) };
   }, i);
   expect(m.confiable, "el clic tiene que ser real (isTrusted), no `el.click()`").toBe(true);
   expect(m.ms, "el h1 nuevo no apareció").not.toBeNull();
@@ -133,7 +137,7 @@ async function cambiar(page: Page, enlace: ReturnType<Page["getByRole"]>, ruta: 
 }
 
 const fmt = (m: Medida) =>
-  `${m.ms.toFixed(1)} ms, retraso=${m.retraso.toFixed(1)}, largas=[${m.largas.map((l) => `${l.inicio.toFixed(0)}..${l.fin.toFixed(0)}`).join(",")}]`;
+  `${m.ms.toFixed(1)} ms, retraso=${m.retraso.toFixed(1)}, proc=${m.processing.toFixed(1)}, largas=[${m.largas.map((l) => `${l.inicio.toFixed(0)}..${l.fin.toFixed(0)}`).join(",")}]`;
 
 const h1Visible = (page: Page) => page.locator("main h1:visible");
 
@@ -220,6 +224,74 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     for (const t of ["v1 cobros→inicio", "v2 cobros→inicio"]) {
       expect(de(t, LECTURAS_INICIO), `${t}: Inicio releyó al volver`).toEqual([]);
     }
+  });
+
+  test("GOZS-1581 (T10g): datos con la forma de gozster-dev y CPU 4×, clic real, Inicio → Cobros → Auditoría → Cobros → Inicio 3 veces con 1,2 s de reposo: mediana del h1 < 60 ms, como mucho 3 de 12 cambios con tarea larga y 0 _rsc (guarda de regresión)", async ({
+    page,
+  }) => {
+    // T08d midió en `gozster-dev` (clic real): h1 a 40–66 ms, tareas largas de 118–293 ms en 9 de 12 cambios
+    // y `processing` de 39–44 ms al entrar o salir del Inicio. Con 2× y el historial de 3 filas el stub no lo
+    // reproducía; con el historial de 80 filas de `gozster-dev` y la CPU a un cuarto, sí.
+    test.setTimeout(180_000);
+    const rsc: string[] = [];
+    page.on("request", (req) => {
+      if (esRsc(req)) rsc.push(req.url());
+    });
+    await prepararStudio(page, "light", { auditoriaFormaDev: true });
+    await abrirStudio(page, "/studio");
+    await expect(page.getByTestId("alumnos-directory")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await esperarOcio(page);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await instalarCronometro(page);
+
+    const inicio = nav(page).getByRole("link", { name: "Inicio", exact: true });
+    const cobros = nav(page).getByTestId("sidebar-cobros-link");
+    const auditoria = nav(page).getByTestId("sidebar-auditoria-link");
+    const recorrido = [
+      { nombre: "inicio→cobros", enlace: cobros, h1: /^Cobros$/ },
+      { nombre: "cobros→auditoria", enlace: auditoria, h1: /^Historial de cambios$/ },
+      { nombre: "auditoria→cobros", enlace: cobros, h1: /^Cobros$/ },
+      { nombre: "cobros→inicio", enlace: inicio, h1: /^Hola/ },
+    ];
+    const resultados: { nombre: string; m: Medida }[] = [];
+    for (let vuelta = 1; vuelta <= 3; vuelta++) {
+      for (const p of recorrido) {
+        // Reposo de 1,2 s antes de cada clic, como el dogfood (el Gherkin lo fija; no espera un estado).
+        // Clic real (eventos confiables) como el de una persona: el puntero llega a la pestaña, reposa 1,2 s y
+        // aprieta. `locator.click()` mueve el puntero y aprieta en el mismo instante, y así el `pointerover` y el
+        // `:hover` de la pestaña caían adentro del clic medido.
+        await p.enlace.hover();
+        await page.waitForTimeout(1_200); // harness-allow: el Gherkin de GOZS-1581 fija 1,2 s de reposo antes de cada clic.
+        await page.mouse.down();
+        await page.mouse.up();
+        const m = await medida(page);
+        await expect(h1Visible(page)).toHaveText(p.h1);
+        resultados.push({ nombre: `v${vuelta} ${p.nombre}`, m });
+      }
+    }
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    // El historial pintó las filas de `gozster-dev` (si no, la prueba no prueba nada).
+    await auditoria.click();
+    await expect(page.getByTestId("auditoria-registro").locator("visible=true")).toHaveCount(50);
+
+    const texto = resultados.map(({ nombre, m }) => `${nombre}: ${fmt(m)}`).join(" | ");
+    test.info().annotations.push({ type: "medida", description: `CPU 4×: ${texto} | _rsc=${rsc.length}` });
+    console.log(`[GOZS-1581] CPU 4×, forma gozster-dev: ${texto} | _rsc=${rsc.length}`);
+    expect(rsc, "pedidos _rsc (arranque incluido)").toEqual([]);
+    // Gherkin (decisión PM 2026-12-17): con CPU 4× en máquinas compartidas la medida absoluta varía demasiado; este E2E
+    // es una guarda de regresión con margen (develop: mediana ~118 ms y tareas largas en 12 de 12). La meta estricta
+    // (h1 < 30 ms en cada cambio, 0 tareas largas, processing < 16 ms) se verifica sin throttling en T08e (GOZS-1582).
+    const ordenados = resultados.map(({ m }) => m.ms).sort((a, b) => a - b);
+    const mediana = (ordenados[5]! + ordenados[6]!) / 2;
+    const conLarga = resultados.filter(({ m }) => m.largas.length > 0).map(({ nombre }) => nombre);
+    const procesamiento = Math.max(...resultados.map(({ m }) => m.processing));
+    const resumen = `mediana h1=${mediana.toFixed(1)} ms, tope h1=${ordenados.at(-1)!.toFixed(1)} ms, processing máx=${procesamiento.toFixed(1)} ms, cambios con tarea larga=${conLarga.length}/12`;
+    test.info().annotations.push({ type: "medida", description: `CPU 4× · ${resumen}` });
+    console.log(`[GOZS-1581] ${resumen}`);
+    expect(mediana, `mediana de click → h1 en los 12 cambios (${texto})`).toBeLessThan(60);
+    expect(conLarga.length, `cambios con una tarea larga (> 50 ms) en los 500 ms siguientes al clic: ${conLarga.join(", ")} (${texto})`).toBeLessThanOrEqual(3);
   });
 
   test("hover 300 ms y clic (como un usuario): retraso de entrada < 16 ms en cada cambio, también justo después del anterior", async ({
@@ -381,7 +453,8 @@ test.describe("ADR-007 T10a/T10d · Cambio de pestaña en Coach Studio (h1 nuevo
     await nav(page).getByTestId("sidebar-cobros-link").click();
     const m = await medida(page);
     await expect(h1Visible(page)).toHaveText(/^Cobros$/);
-    await expect(page.getByTestId("seccion-armazon-cargando")).toBeVisible();
+    // GOZS-1581: Cobros y Auditoría quedan montadas y ocultas desde el ocio del arranque: el armazón visible es el de Cobros.
+    await expect(page.getByTestId("seccion-armazon-cargando").locator("visible=true")).toBeVisible();
     await expect(page.getByTestId("cobros-kpis")).toHaveCount(0);
     test.info().annotations.push({ type: "medida", description: `Inicio -> Cobros (1.ª vez, datos pendientes): ${m.ms.toFixed(1)} ms` });
     expect(m.ms).toBeLessThan(30);
