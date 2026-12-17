@@ -1637,8 +1637,10 @@ function rewireKindOfTokens(tokens) {
 function findRepoRewire(gitCmd) {
   const text = String(gitCmd || "");
   // Fast path: every rewiring kind needs `git` plus one of these words (tokens and legacy matcher alike),
-  // so commands without them skip the per-segment tokenizer (50 KB bodies stay linear).
-  if (!/git/i.test(text) || !/worktree|branch|hookspath/i.test(text)) return null;
+  // so commands without them skip the per-segment tokenizer (50 KB bodies stay linear). Checked on the text
+  // without quotes or backslashes, as the tokenizer sees it: `git work""tree` must not skip the tokens.
+  const bare = text.replace(/["'\\]/g, "");
+  if (!/git/i.test(bare) || !/worktree|branch|hookspath/i.test(bare)) return null;
   for (const raw of splitShellSegments(text.replace(/\\\r?\n/g, " "))) {
     const kind = rewireKindOfTokens(tokenizeShellSegment(raw)) || (REWIRE_RESHELL_RE.test(raw) ? legacyRewireKind(raw) : "");
     if (kind) return { kind, segment: raw.trim() };

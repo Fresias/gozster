@@ -58,6 +58,13 @@ export function slotIsStale(slotDir, options = {}) {
   return now - Number(owner.heartbeat || owner.started || 0) > STALE_MS;
 }
 
+/** Same turn: same token (or, for owners without one, same pid and start); both null = the same orphan dir. */
+function sameOwner(a, b) {
+  if (!a || !b) return !a && !b;
+  if (a.token || b.token) return a.token === b.token;
+  return a.pid === b.pid && a.started === b.started;
+}
+
 function writeOwner(slotDir, owner) {
   writeFileSync(path.join(slotDir, "owner.json"), JSON.stringify(owner) + "\n", "utf8");
 }
@@ -71,15 +78,27 @@ function tryAcquireOnce(dir, slots, owner, options) {
         writeOwner(slotDir, owner);
         return { slot: i, slotDir };
       } catch (err) {
-        if (err?.code !== "EEXIST" || attempt > 0 || !slotIsStale(slotDir, options)) break;
+        if (err?.code !== "EEXIST" || attempt > 0) break;
+        const judged = readOwner(slotDir);
+        if (!slotIsStale(slotDir, options)) break;
         // Reclaim: the rename is atomic, so only one waiter wins the stale slot.
         const trash = `${slotDir}.stale-${owner.pid}-${options.now ?? Date.now()}`;
         try {
           renameSync(slotDir, trash);
-          rmSync(trash, { recursive: true, force: true });
         } catch {
           break;
         }
+        // Between slotIsStale() and the rename another waiter may have reclaimed the slot and taken it:
+        // what we moved is then a live turn, not the stale one. Give it back and do not take this slot.
+        if (!sameOwner(judged, readOwner(trash))) {
+          try {
+            renameSync(trash, slotDir);
+          } catch {
+            rmSync(trash, { recursive: true, force: true }); // slot re-taken meanwhile: the victim sees `mine()` false
+          }
+          break;
+        }
+        rmSync(trash, { recursive: true, force: true });
       }
     }
   }

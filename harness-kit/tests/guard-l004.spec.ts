@@ -137,8 +137,21 @@ describe("git.repo-rewire (L-004): corrección quirúrgica sobre los 27 bloqueos
     expect(bash(command)).toMatchObject({ allowed: false, ruleId: "git.repo-rewire" });
   });
 
+  it.each([
+    'git work""tree add ../x',
+    "git work''tree add ../x",
+    'g"i"t worktree add ../x',
+    "g''it worktree add ../x",
+    'git br""anch -m x',
+    "git b'r'anch -M x",
+    'git config core.hooks""Path .x',
+    "git -c core.hooks''Path=/x commit",
+  ])("una palabra partida con comillas no saltea el tokenizador (GOZS-1602, QA): %s", (command) => {
+    expect(bash(command)).toMatchObject({ allowed: false, ruleId: "git.repo-rewire" });
+  });
+
   it("lo que ya estaba permitido sigue permitido", () => {
-    for (const command of ["git worktree list", "git branch -a", "git branch --merged", "git checkout -b fix/12-algo", "git config user.email"]) {
+    for (const command of ['git commit -m "fix worktree add docs"', "git config --show-origin core.hooksPath", "git worktree list", "git branch -a", "git branch --merged", "git checkout -b fix/12-algo", "git config user.email"]) {
       expect(bash(command).ruleId, command).not.toBe("git.repo-rewire");
     }
   });
