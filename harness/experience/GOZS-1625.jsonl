@@ -1,0 +1,1 @@
+{"id":"exp-gozs-1625-1","timestamp":"2026-12-18T02:03:42.601Z","task":"GOZS-1625","proposal":"pre-merge","probe_result":"gate-sealed-pr","lesson":"En documentos del LEDGER, una afirmación sobre el arnés solo entra si ya está en main; lo que depende de un PR pendiente va en un PR aparte cuando se mergea.","verified":true,"tags":["general"]}
