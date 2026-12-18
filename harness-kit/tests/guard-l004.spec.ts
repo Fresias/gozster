@@ -82,7 +82,7 @@ describe("git.repo-rewire (L-004): corrección quirúrgica sobre los 27 bloqueos
 
   it("falso positivo real: el texto dentro de un argumento entre comillas no es un comando", () => {
     const real =
-      'cd "../trabajo" && P=<id>; ME=<id> "$MULTICA_CLI_PATH" issue create --title "[FEAT]: pestañas (no usar git branch -m ni git worktree add)" --description-file subs/b.md --parent $P --output json | grep -o \'"identifier":"[^"]*"\'';
+      'cd "../trabajo" && P=abc123; ME=def456 "$MULTICA_CLI_PATH" issue create --title "[FEAT]: pestañas (no usar git branch -m ni git worktree add)" --description-file subs/b.md --parent $P --output json | grep -o \'"identifier":"[^"]*"\'';
     expect(bash(real).ruleId).not.toBe("git.repo-rewire");
     for (const command of [
       'git commit -m "docs: por qué no usamos git worktree add"',
