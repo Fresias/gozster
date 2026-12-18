@@ -203,8 +203,12 @@ describe("gate-lock: owner.json se reemplaza de una vez (auditoría L-004)", () 
     let out = "";
     let exited = false;
     child.stdout.on("data", (d) => (out += d));
-    child.on("exit", () => (exited = true));
-    while (!out.includes("listo") && !exited) await new Promise((resolve) => setTimeout(resolve, 5));
+    const exit = new Promise<void>((resolve) => child.on("exit", () => {
+      exited = true;
+      resolve();
+    }));
+    // Espera por eventos del hijo (sin sleeps): sale cuando avisa "listo" o cuando termina.
+    await Promise.race([exit, new Promise<void>((resolve) => child.stdout.on("data", () => out.includes("listo") && resolve()))]);
     let looks = 0;
     let ownerless = 0;
     // Mientras el hijo no avisó "fin", el turno es suyo: cada mirada tiene que encontrar a su dueño.
@@ -215,7 +219,7 @@ describe("gate-lock: owner.json se reemplaza de una vez (auditoría L-004)", () 
       }
       await new Promise((resolve) => setImmediate(resolve));
     }
-    while (!exited) await new Promise((resolve) => setTimeout(resolve, 10));
+    await exit;
     expect(looks).toBeGreaterThan(100);
     expect(ownerless, `miradas sin dueño sobre ${looks}`).toBe(0);
     expect(readdirSync(dir).filter((f) => f.startsWith("gate-slot-"))).toEqual([]);
