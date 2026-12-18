@@ -3692,29 +3692,62 @@ function generatedArtifacts(repoRoot) {
 }
 
 /**
- * db.append-only (L-004): same criterion as harness-gate.sh. Append-only protects what production already ran,
- * i.e. the migrations present at the merge-base with origin/main (or main); a migration that only exists on the
- * working branch may still be fixed. Without a production ref to compare against, every existing file is frozen.
+ * Integration branch of the project (`default_base_branch` in harness/project.json, e.g. develop), or "" when the
+ * project integrates on main or does not declare one. Only plain branch names are accepted (it ends up in git args).
  */
-function migrationIsFrozen(repoRoot, resolved) {
+function integrationBranch(repoRoot) {
+  try {
+    const cfg = JSON.parse(readFileSync(path.join(repoRoot, "harness", "project.json"), "utf8"));
+    const name = typeof cfg.default_base_branch === "string" ? cfg.default_base_branch.trim() : "";
+    return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name) && name !== "main" ? name : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * db.append-only: same criterion as harness-gate.sh. Append-only protects what some environment already ran:
+ * production (origin/main or main) and, when the project integrates on another branch (`default_base_branch`,
+ * e.g. develop, which deploys to dev), that branch too. A migration is frozen when it is in the tree of the
+ * merge-base with one of those refs or in the tree of the ref itself (a squash merge leaves no merge-base trace).
+ * A migration that only exists on the working branch may still be fixed. Without a production ref to compare
+ * against, every existing file is frozen; an integration branch that does not resolve adds nothing.
+ * Returns the ref that froze the file ("" when the reason is fail-closed) or null when it may be edited.
+ */
+function migrationFrozenBy(repoRoot, resolved) {
   try {
     const rel = path.relative(repoRoot, resolved).replace(/\\/g, "/");
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return true;
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return "";
     const git = (args) =>
       spawnSync("git", ["-c", "core.quotepath=false", ...args], { cwd: repoRoot, encoding: "utf8", timeout: 5000, windowsHide: true });
-    for (const base of ["origin/main", "main"]) {
-      const mergeBase = git(["merge-base", base, "HEAD"]);
-      if (mergeBase.status !== 0 || !mergeBase.stdout.trim()) continue;
-      const tree = git(["ls-tree", "-r", "--name-only", mergeBase.stdout.trim(), "--", path.posix.dirname(rel) + "/"]);
-      if (tree.status !== 0) return true;
-      // Case-insensitive: on NTFS/APFS a different casing reaches the same file.
-      const wanted = rel.toLowerCase();
-      return tree.stdout.split(/\r?\n/).some((name) => name.toLowerCase() === wanted);
-    }
+    // Case-insensitive: on NTFS/APFS a different casing reaches the same file.
+    const wanted = rel.toLowerCase();
+    const dir = path.posix.dirname(rel) + "/";
+    /** { ref } = frozen by the first candidate that shares history ("" = could not read it); false = not frozen; null = none resolves. */
+    const frozenBy = (candidates) => {
+      for (const ref of candidates) {
+        const mergeBase = git(["merge-base", ref, "HEAD"]);
+        if (mergeBase.status !== 0 || !mergeBase.stdout.trim()) continue;
+        for (const commit of [mergeBase.stdout.trim(), ref]) {
+          const tree = git(["ls-tree", "-r", "--name-only", commit, "--", dir]);
+          if (tree.status !== 0) return { ref: "" };
+          if (tree.stdout.split(/\r?\n/).some((name) => name.toLowerCase() === wanted)) return { ref };
+        }
+        return false;
+      }
+      return null;
+    };
+    const production = frozenBy(["origin/main", "main"]);
+    if (production === null) return "";
+    if (production) return production.ref;
+    const branch = integrationBranch(repoRoot);
+    if (!branch) return null;
+    const integration = frozenBy([`origin/${branch}`, branch]);
+    return integration ? integration.ref : null;
   } catch {
     // fall through: fail-closed
   }
-  return true;
+  return "";
 }
 
 /** Evaluate write operations (Write, Edit, replace, etc.). */
@@ -3740,12 +3773,16 @@ function evaluateWrite(call, repoRoot) {
     const resolved = path.isAbsolute(target)
       ? target
       : path.resolve(repoRoot, target);
-    if (existsSync(resolved) && migrationIsFrozen(repoRoot, resolved)) {
+    const frozenBy = existsSync(resolved) ? migrationFrozenBy(repoRoot, resolved) : null;
+    if (frozenBy !== null) {
       return {
         allowed: false,
         ruleId: "db.append-only",
         reason:
-          "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead. (Una migración que todavía no llegó a origin/main sí se puede corregir.)",
+          "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead. " +
+          (frozenBy
+            ? `(Esta ya está en ${frozenBy}: algún entorno ya la corrió. Solo se corrige una migración que existe nada más que en tu rama.)`
+            : "(Solo se corrige una migración que existe nada más que en tu rama, y acá no hay una referencia de main para comprobarlo.)"),
       };
     }
   }
