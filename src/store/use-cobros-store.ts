@@ -189,29 +189,6 @@ export function inferirActividadPlan(p: Pick<PlanMembresia, "nombre" | "cantidad
   return "FUNCIONAL";
 }
 
-const ETIQUETA_ACTIVIDAD_PLAN: Record<ActividadPlanOpcion, string> = {
-  FUNCIONAL: "Funcional",
-  BOXEO: "Boxeo",
-  RUTINAS: "Rutinas",
-  FUNCIONAL_BOXEO: "Funcional + Boxeo",
-};
-
-/**
- * GOZS-1584: como la actividad se deduce del nombre, el nombre guardado tiene que nombrarla.
- * Si el elegido no la deduce (p. ej. "x2" para Boxeo), se antepone la actividad: "Boxeo x2".
- */
-export function nombrePlanConActividad(
-  nombre: string,
-  actividad: ActividadPlanOpcion,
-  cantidadActividades: number,
-): string {
-  const limpio = nombre.trim();
-  if (inferirActividadPlan({ nombre: limpio, cantidad_actividades: cantidadActividades }) === actividad) {
-    return limpio;
-  }
-  return `${ETIQUETA_ACTIVIDAD_PLAN[actividad]} ${limpio}`.trim();
-}
-
 export function mapearPlanesMembresia(planes: PlanMembresia[]): PlanMembresiaConVigencia[] {
   return planes.map((p) => ({
     ...p,
@@ -1243,6 +1220,7 @@ export const useCobrosStore = create<CobrosState>()(
         const nuevoPlanId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `plan-${Date.now()}`;
         const now = new Date().toISOString();
 
+        const { insertarPlanMembresia, nombrePlanConActividad } = await import("@/services/planes-membresia-service");
         let nuevoPlan: PlanMembresiaConVigencia = {
           id: nuevoPlanId,
           nombre: nombrePlanConActividad(nombre, actividad, cantidadActividades),
@@ -1261,10 +1239,8 @@ export const useCobrosStore = create<CobrosState>()(
         // GOZS-1584: en modo real el plan se guarda en `planes_membresia` (antes solo vivía en memoria
         // y desaparecía con F5). Si la base lo rechaza, no se muestra como creado.
         if (get().isLiveMode) {
-          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-          const { data, error } = await supabase
-            .from("planes_membresia")
-            .insert({
+          try {
+            const data = await insertarPlanMembresia({
               id: nuevoPlan.id,
               nombre: nuevoPlan.nombre,
               limite_semanal: nuevoPlan.limite_semanal,
@@ -1273,15 +1249,13 @@ export const useCobrosStore = create<CobrosState>()(
               precio: nuevoPlan.precio,
               notas: nuevoPlan.notas,
               activo: true,
-            })
-            .select("*")
-            .single();
-          if (error || !data) {
-            const errorMsg = `No pudimos guardar el plan: ${error?.message ?? "la base no devolvió el plan"}`;
+            });
+            nuevoPlan = { ...nuevoPlan, ...data, actividad_tipo: actividad, vigente_desde: fechaVigencia };
+          } catch (e) {
+            const errorMsg = `No pudimos guardar el plan: ${(e as Error).message}`;
             set({ error: errorMsg });
             throw new Error(errorMsg);
           }
-          nuevoPlan = { ...nuevoPlan, ...(data as PlanMembresia), actividad_tipo: actividad, vigente_desde: fechaVigencia };
         }
 
 
@@ -1311,6 +1285,7 @@ export const useCobrosStore = create<CobrosState>()(
           throw new Error(errorMsg);
         }
 
+        const { actualizarPlanMembresia, nombrePlanConActividad } = await import("@/services/planes-membresia-service");
         const precioAnterior = planExistente.precio;
         const actividadPlan = planExistente.actividad_tipo ?? inferirActividadPlan(planExistente);
         const planActualizado: PlanMembresiaConVigencia = {
@@ -1335,29 +1310,23 @@ export const useCobrosStore = create<CobrosState>()(
         // GOZS-1584: en modo real el cambio se guarda en la base. El precio va al historial
         // append-only (`planes_membresia_precios`, vigencia futura); el resto, a `planes_membresia`.
         if (get().isLiveMode) {
-          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-          const fallar = (detalle: string): never => {
-            const errorMsg = `No pudimos guardar el plan: ${detalle}`;
+          try {
+            await actualizarPlanMembresia(
+              planId,
+              {
+                nombre: planActualizado.nombre,
+                duracion_meses: planActualizado.duracion_meses,
+                limite_semanal: planActualizado.limite_semanal,
+                notas: planActualizado.notas,
+                updated_at: planActualizado.updated_at,
+              },
+              precio !== precioAnterior ? { precio, vigente_desde: fechaVigencia } : null,
+            );
+          } catch (e) {
+            const errorMsg = `No pudimos guardar el plan: ${(e as Error).message}`;
             set({ error: errorMsg });
             throw new Error(errorMsg);
-          };
-          if (precio !== precioAnterior) {
-            const { error } = await supabase
-              .from("planes_membresia_precios")
-              .insert({ plan_membresia_id: planId, precio, vigente_desde: fechaVigencia });
-            if (error) fallar(error.message);
           }
-          const { error } = await supabase
-            .from("planes_membresia")
-            .update({
-              nombre: planActualizado.nombre,
-              duracion_meses: planActualizado.duracion_meses,
-              limite_semanal: planActualizado.limite_semanal,
-              notas: planActualizado.notas,
-              updated_at: planActualizado.updated_at,
-            })
-            .eq("id", planId);
-          if (error) fallar(error.message);
         }
 
         const aviso = `Plan '${planActualizado.nombre}' modificado ($${precio.toLocaleString("es-AR")}) con vigencia desde ${fechaVigencia}. Los cobros anteriores y cuotas vencidas no se modifican.`;

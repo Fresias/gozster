@@ -37,7 +37,8 @@ import {
   persistirDatosPostAlta,
   type DatosPostAlta,
 } from "@/components/coach/invite-student-modal";
-import { sugerirPlanActividad, type PlanMembresiaConVigencia } from "@/lib/planes";
+import type { PlanMembresiaConVigencia } from "@/lib/planes";
+import { sugerirPlanActividad } from "@/lib/plan-sugerido";
 import { mapearCobrosDataset, mapearPlanesMembresia, useCobrosStore } from "@/store/use-cobros-store";
 import { crearDbMigrada } from "./helpers/pglite-migrada";
 

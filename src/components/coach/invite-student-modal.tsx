@@ -50,7 +50,8 @@ import { listarHorariosActivos, type HorarioFijo } from "@/services/clases-fijas
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { cerrarPorSesionVencida, esSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
-import { getHoyFechaString, sugerirPlanActividad } from "@/lib/planes";
+import { getHoyFechaString } from "@/lib/planes";
+import { sugerirPlanActividad } from "@/lib/plan-sugerido";
 import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";

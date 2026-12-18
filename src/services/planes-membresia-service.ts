@@ -1,0 +1,64 @@
+import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import type { Database, PlanMembresia } from "@/types/database.types";
+import type { ActividadPlanOpcion } from "@/lib/planes";
+import { inferirActividadPlan } from "@/store/use-cobros-store";
+
+/**
+ * GOZS-1584: escrituras de `planes_membresia` en modo real. Vive fuera del store y se importa
+ * on demand (solo al guardar un plan) para no sumar peso al chunk inicial de /studio (GOZS-1585).
+ */
+
+type PlanInsert = Database["public"]["Tables"]["planes_membresia"]["Insert"];
+type PlanUpdate = Database["public"]["Tables"]["planes_membresia"]["Update"];
+
+const ETIQUETA_ACTIVIDAD_PLAN: Record<ActividadPlanOpcion, string> = {
+  FUNCIONAL: "Funcional",
+  BOXEO: "Boxeo",
+  RUTINAS: "Rutinas",
+  FUNCIONAL_BOXEO: "Funcional + Boxeo",
+};
+
+/**
+ * GOZS-1584: como la actividad se deduce del nombre, el nombre guardado tiene que nombrarla.
+ * Si el elegido no la deduce (p. ej. "x2" para Boxeo), se antepone la actividad: "Boxeo x2".
+ */
+export function nombrePlanConActividad(
+  nombre: string,
+  actividad: ActividadPlanOpcion,
+  cantidadActividades: number,
+): string {
+  const limpio = nombre.trim();
+  if (inferirActividadPlan({ nombre: limpio, cantidad_actividades: cantidadActividades }) === actividad) {
+    return limpio;
+  }
+  return `${ETIQUETA_ACTIVIDAD_PLAN[actividad]} ${limpio}`.trim();
+}
+
+const cliente = async () => supabaseSiCargado() ?? (await obtenerSupabase());
+
+/** Inserta el plan y devuelve la fila guardada; lanza con el detalle si la base lo rechaza. */
+export async function insertarPlanMembresia(plan: PlanInsert): Promise<PlanMembresia> {
+  const { data, error } = await (await cliente()).from("planes_membresia").insert(plan).select("*").single();
+  if (error || !data) throw new Error(error?.message ?? "la base no devolvió el plan");
+  return data as PlanMembresia;
+}
+
+/**
+ * Actualiza el plan. Si cambia el precio, lo agrega al historial append-only
+ * (`planes_membresia_precios`, vigencia futura) antes de tocar `planes_membresia`.
+ */
+export async function actualizarPlanMembresia(
+  planId: string,
+  cambios: PlanUpdate,
+  nuevoPrecio: { precio: number; vigente_desde: string } | null,
+): Promise<void> {
+  const supabase = await cliente();
+  if (nuevoPrecio) {
+    const { error } = await supabase
+      .from("planes_membresia_precios")
+      .insert({ plan_membresia_id: planId, ...nuevoPrecio });
+    if (error) throw new Error(error.message);
+  }
+  const { error } = await supabase.from("planes_membresia").update(cambios).eq("id", planId);
+  if (error) throw new Error(error.message);
+}
