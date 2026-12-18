@@ -8,7 +8,7 @@ import { FORBIDDEN_DEMO_LITERALS } from "@/test-utils/no-demo-literals";
 //  - Bloque 2: RBAC visual ENTRENADOR vs ADMIN (G1) — sin montos monetarios para el entrenador de apoyo.
 //  - Bloque 3: /studio/documentacion y /studio/metricas — carga limpia, índice navegable, sin desborde.
 // Contrato observado en develop: las pestañas se llaman "De alumnos" (rutinas asignadas), "Mis plantillas",
-// "Compartidas conmigo", "Borradores" y "Archivadas"; "Ejercicios" es la pestaña principal "Biblioteca de Ejercicios".
+// "Compartidas conmigo", "Borradores" y "Archivadas"; el catálogo de ejercicios vive en /studio/ejercicios (GOZS-1591).
 const STUB_URL = process.env.E2E_STUB_URL ?? "http://localhost:54321";
 const APP_URL = process.env.E2E_APP_URL ?? "http://localhost:3100";
 const COACH_ID = "00000000-0000-4000-8000-000000000001";
@@ -169,8 +169,8 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       const asignada = items.filter({ hasText: "Rutina QA Vieja" });
       await expect(asignada).toBeVisible();
 
-      await page.getByTestId("tab-biblioteca-ejercicios").click();
-      await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible();
+      // GOZS-1591: Rutinas ya no tiene la pestaña "Biblioteca de Ejercicios" (vive en la sección Ejercicios).
+      await expect(page.getByTestId("tab-biblioteca-ejercicios")).toHaveCount(0);
 
       expect((await textoDePantalla(page)).match(new RegExp(FORBIDDEN_DEMO_LITERALS.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")))).toBeNull();
     });
@@ -240,8 +240,10 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
 
     test("RB-04 · ejercicio en uso bloquea la eliminación (sin DELETE); el libre se puede eliminar", async ({ page }) => {
       await abrirBiblioteca(page);
-      await page.getByTestId("tab-biblioteca-ejercicios").click();
-      await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible();
+      // GOZS-1591: el catálogo vive en la sección Ejercicios. Se llega desde el menú (sin recargar), como el
+      // entrenador: el uso de cada ejercicio sale de las rutinas ya leídas en Rutinas.
+      await page.locator('a[href="/studio/ejercicios"]').first().click();
+      await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible({ timeout: 60_000 });
 
       // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
       await page.getByTestId(`btn-acciones-ejercicio-${EJ_USO}`).click();

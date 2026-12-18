@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // GOZS-1402 · Cobertura de comportamiento UI/DOM para los 4 ajustes críticos de Tanda 1:
-// - Ajuste 1.2: recargar(true) en RutinasLibrary persiste el catálogo fresco en Cache API con su versión.
 // - Ajuste 3: prefetch={false} en <Link> de Ranking en Agenda y enlaces faltantes en Studio.
 // - Ajuste 4: micro-delay (~80 ms) cancelable en pointerleave/pointerout para hover sobre Agenda
 //   en StudioShell y RielVidrio, manteniendo 0 ms en focus y pointerdown.
@@ -180,13 +179,12 @@ vi.mock("@/components/coach/glass/contexto", async () => {
   };
 });
 
-import { fireEvent, render } from "@/test-utils/no-demo-literals";
+import { render } from "@/test-utils/no-demo-literals";
 import { ClasesHoyAtajosChat } from "@/components/coach/clases-hoy-atajos-chat";
 import { CoachDashboardView } from "@/components/coach/coach-dashboard-view";
-import { RutinasLibrary } from "@/components/coach/rutinas-library";
 import { StudioShell } from "@/components/coach/studio-shell";
 import { RielVidrio } from "@/components/coach/glass/vidrio/armazon";
-import { leerCatalogoGuardado, olvidarVigiliaCatalogo } from "@/lib/catalogo-ejercicios-cache";
+import { olvidarVigiliaCatalogo } from "@/lib/catalogo-ejercicios-cache";
 import { limpiarCacheFeriados } from "@/lib/feriados";
 import { olvidarIdentidadAlumno, publicarIdentidadValidada } from "@/lib/identidad-alumno";
 import {
@@ -195,8 +193,8 @@ import {
   olvidarIntencionStudio,
   programarIntencionHover,
 } from "@/lib/intencion-studio";
-import { cargarCatalogoEjercicios, useRestoDatasetStudio } from "@/lib/studio-hidratacion";
-import { fetchVersionCatalogoEjercicios, type LiveSupabaseDataset } from "@/services/alumnos-service";
+import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
+import { type LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
@@ -408,42 +406,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("GOZS-1402 · Ajuste 1.2: recargar(true) en RutinasLibrary persiste el catálogo en Cache API", () => {
-  it("GIVEN la Biblioteca de Ejercicios dispara onRecargar (recargar(true)) WHEN trae el catálogo fresco THEN lo guarda en Cache API con su versión y la siguiente carga solo pide versión", async () => {
-    const versionEsperada = await fetchVersionCatalogoEjercicios(estado.cliente as any);
-    estado.red.ejercicios = [];
-
-    const vista = render(
-      <RutinasLibrary
-        initialDataset={datasetBase({
-          ejercicios: [],
-          ejerciciosError: "Error transitorio",
-        })}
-      />,
-    );
-
-    fireEvent.click(vista.getByTestId("tab-biblioteca-ejercicios"));
-    const btnReintentar = await vi.waitFor(() =>
-      vista.getByTestId("btn-reintentar-carga-ejercicios"),
-    );
-    fireEvent.click(btnReintentar);
-
-    await vi.waitFor(async () => {
-      const guardado = await leerCatalogoGuardado(COACH);
-      expect(guardado).not.toBeNull();
-      expect(guardado?.version).toBe(versionEsperada);
-      expect(guardado?.ejercicios).toHaveLength(3);
-    });
-    vista.unmount();
-
-    // En la siguiente carga completa (store limpio), solo pide la versión y reutiliza la copia.
-    useCoachStudioStore.setState({ ejercicios: [] });
-    estado.red.ejercicios = [];
-    await cargarCatalogoEjercicios();
-    expect(estado.red.ejercicios).toEqual(["version"]);
-    expect(useCoachStudioStore.getState().ejercicios).toHaveLength(3);
-  });
-});
+// GOZS-1591: el Ajuste 1.2 probaba `recargar(true)` desde la pestaña "Biblioteca de Ejercicios" de Rutinas,
+// que se eliminó. La persistencia del catálogo en Cache API la cubre `cargarCatalogoEjercicios`.
 
 describe("GOZS-1402 · Ajuste 3: todos los <Link> objetivo llevan prefetch={false}", () => {
   it("GIVEN ClasesHoyAtajosChat, CoachDashboardView, StudioShell y RielVidrio THEN los enlaces renderizados llevan prefetch={false}", () => {

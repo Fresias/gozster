@@ -170,9 +170,10 @@ const mockDataset: LiveSupabaseDataset = {
 };
 
 describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD completo del Catálogo Maestro", () => {
-  describe("Criterio 1: Exhibición de pestaña 'Biblioteca de Ejercicios' en la cabecera principal", () => {
-    it("GIVEN la vista /studio/rutinas WHEN el entrenador visualiza las pestañas principales THEN se exhibe la pestaña 'Biblioteca de Ejercicios' junto a 'Rutinas y Plantillas'", () => {
-      const { container, getByTestId } = render(
+  // GOZS-1591: la pestaña 'Biblioteca de Ejercicios' salió de Rutinas (el catálogo vive en la sección Ejercicios).
+  describe("Criterio 1 (actualizado por GOZS-1591): pestañas principales de Rutinas", () => {
+    it("GIVEN la vista /studio/rutinas WHEN el entrenador visualiza las pestañas principales THEN están 'Rutinas y Plantillas' y 'Constructor visual', sin 'Biblioteca de Ejercicios'", () => {
+      const { container, getByTestId, queryByTestId } = render(
         <RutinasLibrary initialDataset={mockDataset} />
       );
 
@@ -186,9 +187,8 @@ describe("GOZS-417: Rutinas - Pestaña 'Biblioteca de Ejercicios' con CRUD compl
       expect(tabRutinas).toBeTruthy();
       expect(tabRutinas.textContent).toContain("Rutinas y Plantillas");
 
-      const tabEjercicios = getByTestId("tab-biblioteca-ejercicios");
-      expect(tabEjercicios).toBeTruthy();
-      expect(tabEjercicios.textContent).toContain("Biblioteca de Ejercicios");
+      expect(queryByTestId("tab-biblioteca-ejercicios")).toBeNull();
+      expect(mainTabs.textContent).not.toContain("Biblioteca de Ejercicios");
 
       const tabConstructor = getByTestId("tab-constructor-visual");
       expect(tabConstructor).toBeTruthy();

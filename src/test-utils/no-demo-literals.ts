@@ -336,6 +336,15 @@ export class TestHTMLElement {
     return parts.some((part) => this.matchesSingleSelector(part));
   }
 
+  closest(selector: string): TestHTMLElement | null {
+    let curr: TestHTMLElement | null = this;
+    while (curr) {
+      if (curr.matches(selector)) return curr;
+      curr = curr.parentElement;
+    }
+    return null;
+  }
+
   private matchesSingleSelector(sel: string): boolean {
     const segments = sel.split(/\s+/).filter(Boolean);
     if (segments.length > 1) {
