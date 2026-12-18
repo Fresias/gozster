@@ -1,3 +1,5 @@
+import { calculateEpley1RM } from './formulas-1rm';
+
 export interface VolumeBlock {
   series: number;
   reps: number;
@@ -6,31 +8,8 @@ export interface VolumeBlock {
 
 export type SetType = 'WARMUP' | 'NORMAL' | 'FAILURE' | 'DROPSET' | 'W' | 'N' | 'F' | 'D';
 
-/**
- * Estimación de 1RM con fórmula de Epley:
- * 1RM = Peso * (1 + Reps / 30)
- */
-export function calculateEpley1RM(peso: number, reps: number): number {
-  if (!Number.isFinite(peso) || !Number.isFinite(reps) || peso <= 0 || reps <= 0) {
-    return 0;
-  }
-  return peso * (1 + reps / 30);
-}
-
-/**
- * Estimación de 1RM con fórmula de Brzycki:
- * 1RM = Peso / (1.0278 - 0.0278 * Reps)
- */
-export function calculateBrzycki1RM(peso: number, reps: number): number {
-  if (!Number.isFinite(peso) || !Number.isFinite(reps) || peso <= 0 || reps <= 0) {
-    return 0;
-  }
-  const denominator = 1.0278 - 0.0278 * reps;
-  if (denominator <= 0) {
-    return 0;
-  }
-  return peso / denominator;
-}
+// GOZS-1638: Epley y Brzycki viven en `formulas-1rm` (fuera del JS inicial de /studio).
+export { calculateEpley1RM, calculateBrzycki1RM } from './formulas-1rm';
 
 export interface SerieReferencia1RM {
   peso_kg: number;

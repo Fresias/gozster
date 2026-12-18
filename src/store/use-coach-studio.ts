@@ -52,11 +52,8 @@ import {
 import { esUuid } from "@/lib/athlete/uuid";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import type { PlanMembresiaConVigencia } from "@/lib/planes";
-import {
-  calculateBlockVolume,
-  calculateBrzycki1RM,
-  calculateEpley1RM,
-} from "@/lib/strength-metrics";
+// GOZS-1638: de `formulas-1rm` y no de `strength-metrics`, que entero pesa en el JS inicial de /studio.
+import { calculateBrzycki1RM, calculateEpley1RM } from "@/lib/formulas-1rm";
 import { esAlumno } from "@/lib/es-alumno";
 
 export type CoachStudioTab = "rutina_actual" | "historial_rutinas" | "registros_sesiones";
