@@ -224,7 +224,7 @@
     },
     "cache_read_por_corrida": {
       "source": "multica agent tasks por agente (cache_read por corrida y gasto ponderado), mismo corte que usó Gabriel el 2026-12-17",
-      "target": "observada: Gabriel todavía no decidió si se fija meta. Referencia propuesta en la apertura: fullstack-eng con gasto en corridas de 10 M o más de cache read ≤ 50 % y en corridas de 20 M o más ≤ 25 %. El recálculo con datos nuevos necesita el export de Multica (GOZS-1621)",
+      "target": "fullstack-eng: gasto en corridas de 10 M o más de cache read ≤ 50 % y en corridas de 20 M o más ≤ 25 % (decisión de Gabriel, 2026-12-18; sin cambio respecto de la apertura). Observación después del corte, no meta: 63,9 % y 46,5 % en 52 corridas de dos días.",
       "base": {
         "fullstack-eng": {
           "corridas": 145,
