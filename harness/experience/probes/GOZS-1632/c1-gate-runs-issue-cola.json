@@ -1,10 +1,10 @@
 {
   "candidate_id": "c1-gate-runs-issue-cola",
-  "probe_branch": "probe/c1-gate-runs-issue-cola-mxt079qx",
+  "probe_branch": "probe/c1-gate-runs-issue-cola-mxt0mv16",
   "probe_cmd": "npx vitest run harness-kit/tests/gate-runs-context.spec.ts harness-kit/tests/gate-lock.spec.ts harness-kit/tests/gate-stages.spec.ts harness-kit/tests/handoff-l004.spec.ts",
   "passed": true,
   "exit_code": 0,
-  "duration_ms": 31490,
+  "duration_ms": 31578,
   "tests": {
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos K=2: entran dos, el tercero espera lo acotado y vuelve sin turno": "passed",
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos GOZS-1624: GIVEN sin waitMs WHEN los turnos están tomados THEN espera como máximo 90 s y vuelve sin turno": "passed",
@@ -18,6 +18,7 @@
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos quien llega con otros esperando registra la profundidad de la cola": "passed",
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos GOZS-1632: GIVEN dos gates en curso WHEN un tercero pide turno THEN su profundidad de cola es 2": "passed",
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos GOZS-1632: un turno muerto (pid caído) no cuenta como gate en curso; los que esperan sí": "passed",
+    "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos GOZS-1632 (QA): GIVEN un turno muerto en un slot posterior al que se toma THEN no cuenta en la profundidad de cola": "passed",
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: semáforo de K turnos con directorios atómicos pidAlive: este proceso sí, un pid imposible no": "passed",
     "harness-kit/tests/gate-lock.spec.ts::gate-lock: owner.json se reemplaza de una vez (auditoría L-004) GIVEN un gate que late sin parar WHEN otro proceso mira el turno THEN nunca lo ve sin dueño": "passed",
     "harness-kit/tests/gate-runs-context.spec.ts::GOZS-1628: la fila de gate-runs.jsonl trae su contexto GIVEN una corrida del gate bajo un agente de Multica (Claude Code) WHEN se escribe la fila THEN session, model, runtime, issue y branch tienen valor": "passed",
@@ -66,9 +67,9 @@
     "harness-kit/tests/handoff-l004.spec.ts::L-004 PR 3: harness-approve.mjs GIVEN una revisión con encabezado decorado WHEN se publica THEN la primera línea es el veredicto pelado y queda atada al commit revisado": "passed"
   },
   "target_components": [],
-  "timestamp": "2026-12-18T13:08:38.292Z",
-  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/gate-lock.spec.ts (14 tests) 1200ms\n   ✓ gate-lock: owner.json se reemplaza de una vez (auditoría L-004) > GIVEN un gate que late sin parar WHEN otro proceso mira el turno THEN nunca lo ve sin dueño  772ms\n ✓  harness  harness-kit/tests/handoff-l004.spec.ts (25 tests) 1132ms\n   ✓ L-004 PR 3: harness-resume.mjs de punta a punta > GIVEN una rama con un commit, cambios sin commitear, notas y un gate en rojo WHEN corre THEN da el relevo en una pantalla y deja el evento  999ms\n ✓  harness  harness-kit/tests/gate-stages.spec.ts (9 tests) 24327ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate `a && b` verde THEN el sello conserva gate === project.gate y suma run_id y tiempos por etapa  3384ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate verde THEN queda una fila en gate-runs.jsonl y el log completo en gate-logs/  2650ms\n   ✓ L-004 PR 1: el gate corre por et",
-  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/gate-runs-context.spec.ts harness-kit/tests/gate-lock.spec.ts harness-kit/tests/gate-stages.spec.ts harness-kit/tests/handoff-l004.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-gate-runs-issue-cola-mxt07ap7.json\n",
+  "timestamp": "2026-12-18T13:20:45.810Z",
+  "stdout_preview": "\n RUN  v3.2.7 [repo]/\n\n ✓  harness  harness-kit/tests/handoff-l004.spec.ts (25 tests) 1002ms\n   ✓ L-004 PR 3: harness-resume.mjs de punta a punta > GIVEN una rama con un commit, cambios sin commitear, notas y un gate en rojo WHEN corre THEN da el relevo en una pantalla y deja el evento  881ms\n ✓  harness  harness-kit/tests/gate-lock.spec.ts (15 tests) 1178ms\n   ✓ gate-lock: owner.json se reemplaza de una vez (auditoría L-004) > GIVEN un gate que late sin parar WHEN otro proceso mira el turno THEN nunca lo ve sin dueño  778ms\n ✓  harness  harness-kit/tests/gate-stages.spec.ts (9 tests) 24712ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate `a && b` verde THEN el sello conserva gate === project.gate y suma run_id y tiempos por etapa  3645ms\n   ✓ L-004 PR 1: el gate corre por etapas y el sello sigue siendo veraz > GIVEN un gate verde THEN queda una fila en gate-runs.jsonl y el log completo en gate-logs/  2719ms\n   ✓ L-004 PR 1: el gate corre por et",
+  "stderr_preview": "npm notice run gozster@0.1.0 npx\nnpm notice run vitest run harness-kit/tests/gate-runs-context.spec.ts harness-kit/tests/gate-lock.spec.ts harness-kit/tests/gate-stages.spec.ts harness-kit/tests/handoff-l004.spec.ts --reporter=default --reporter=json --outputFile=[repo]/.harness/probes/vitest-c1-gate-runs-issue-cola-mxt0mvzl.json\n",
   "files_touched": [
     ".agents/skills/harness-tools/SKILL.md",
     ".claude/skills/harness-tools/SKILL.md",
@@ -77,6 +78,9 @@
     "harness-kit/core/scripts/harness-gate-runner.mjs",
     "harness-kit/tests/gate-lock.spec.ts",
     "harness-kit/tests/gate-runs-context.spec.ts",
+    "harness/experience/GOZS-1632.jsonl",
+    "harness/experience/probes/GOZS-1632/baseline.json",
+    "harness/experience/probes/GOZS-1632/c1-gate-runs-issue-cola.json",
     "harness/harness.lock",
     "harness/skills/harness-tools/SKILL.md"
   ],
@@ -88,6 +92,9 @@
     "harness-kit/core/scripts/harness-gate-runner.mjs",
     "harness-kit/tests/gate-lock.spec.ts",
     "harness-kit/tests/gate-runs-context.spec.ts",
+    "harness/experience/GOZS-1632.jsonl",
+    "harness/experience/probes/GOZS-1632/baseline.json",
+    "harness/experience/probes/GOZS-1632/c1-gate-runs-issue-cola.json",
     "harness/harness.lock",
     "harness/skills/harness-tools/SKILL.md"
   ],
