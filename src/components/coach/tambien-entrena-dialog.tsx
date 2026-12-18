@@ -116,6 +116,8 @@ export function TambienEntrenaDialog({
       setStatusMsg(activo ? "Listo: también entrena." : "Listo: ya no figura como alumno.");
       if (esPropio) onGuardadoPropio?.(activo);
       void Promise.resolve(onGuardado()).catch(() => {});
+      // GOZS-1592: guardado con éxito, la ficha se cierra (el error sí queda a la vista).
+      onOpenChange(false);
     } finally {
       setIsSaving(false);
     }
