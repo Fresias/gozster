@@ -1,10 +1,9 @@
 import { seedCobrosStore } from "@/__tests__/fixtures/store-seeders";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { AVISO_VIGENCIA_FUTURA, formatearDuracionPlan } from "@/lib/planes-formato";
 import {
-  AVISO_VIGENCIA_FUTURA,
   esFechaPosteriorAHoy,
-  formatearDuracionPlan,
   getHoyFechaString,
   getMananaFechaString,
   validarVigenciaFutura,

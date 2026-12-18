@@ -2,6 +2,14 @@ import type { HistoricalLoadEntry } from "@/types/historial";
 import { ClasesFijasPanel, CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
 import { ResetPasswordAlumno } from "@/components/coach/student-detail/reset-password-alumno";
 import {
+  type CanvasLayoutV2,
+  guardarCanvasLayoutEntrenador,
+  leerCanvasLayoutEntrenador,
+  parsearCanvasLayout,
+} from "@/lib/canvas-layout-entrenador";
+
+const CANVAS_LAYOUT_DEBOUNCE_MS = 800;
+import {
   TrendingUp,
   ClipboardList,
   Check,
@@ -1265,6 +1273,29 @@ export function StudentDetail({
   const [isConfigModalOpen, setIsConfigModalOpen] = React.useState(false);
   const [filtroRutinaRegistros, setFiltroRutinaRegistros] = React.useState<"TODAS" | "ACTUAL" | "PASADAS">("TODAS");
 
+  // GOZS-1590: el layout persiste por entrenador en la DB (debounce); localStorage es solo caché.
+  const guardadoPendienteRef = React.useRef<CanvasLayoutV2 | null>(null);
+  const guardadoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const layoutTocadoRef = React.useRef(false);
+  const enviarGuardadoPendiente = React.useCallback(() => {
+    if (guardadoTimerRef.current) clearTimeout(guardadoTimerRef.current);
+    guardadoTimerRef.current = null;
+    const pendiente = guardadoPendienteRef.current;
+    guardadoPendienteRef.current = null;
+    if (pendiente) void guardarCanvasLayoutEntrenador(pendiente);
+  }, []);
+  const programarGuardadoRemoto = React.useCallback(
+    (payload: CanvasLayoutV2) => {
+      layoutTocadoRef.current = true;
+      guardadoPendienteRef.current = payload;
+      if (guardadoTimerRef.current) clearTimeout(guardadoTimerRef.current);
+      guardadoTimerRef.current = setTimeout(enviarGuardadoPendiente, CANVAS_LAYOUT_DEBOUNCE_MS);
+    },
+    [enviarGuardadoPendiente]
+  );
+  // Al salir de la ficha, lo pendiente se envía en el momento.
+  React.useEffect(() => enviarGuardadoPendiente, [enviarGuardadoPendiente]);
+
   const saveLayoutToStorage = React.useCallback(
     (
       columnsOrRows: LayoutColumns | CanvasRow[],
@@ -1272,33 +1303,31 @@ export function StudentDetail({
       feedRail: boolean,
       visible?: Record<string, boolean>
     ) => {
+      const cols: LayoutColumns = Array.isArray(columnsOrRows)
+        ? {
+            left: columnsOrRows.find((r) => r.id === "row-left")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.left,
+            right: columnsOrRows.find((r) => r.id === "row-right")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.right,
+          }
+        : columnsOrRows;
+      const payload: CanvasLayoutV2 = {
+        version: 2,
+        leftColumn: cols.left,
+        rightColumn: cols.right,
+        order: ["timeline", ...cols.left, ...cols.right],
+        collapsed,
+        feedRail,
+        visible: visible ?? visibleIslands,
+      };
       if (typeof window !== "undefined" && window.localStorage) {
         try {
-          const cols: LayoutColumns = Array.isArray(columnsOrRows)
-            ? {
-                left: columnsOrRows.find((r) => r.id === "row-left")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.left,
-                right: columnsOrRows.find((r) => r.id === "row-right")?.items ?? DEFAULT_LAYOUT_COLUMNS_V2.right,
-              }
-            : columnsOrRows;
-
-          localStorage.setItem(
-            storageKeyV2,
-            JSON.stringify({
-              version: 2,
-              leftColumn: cols.left,
-              rightColumn: cols.right,
-              order: ["timeline", ...cols.left, ...cols.right],
-              collapsed,
-              feedRail,
-              visible: visible ?? visibleIslands,
-            })
-          );
+          localStorage.setItem(storageKeyV2, JSON.stringify(payload));
         } catch {
           // Fallback silencioso
         }
       }
+      programarGuardadoRemoto(payload);
     },
-    [storageKeyV2, visibleIslands]
+    [storageKeyV2, visibleIslands, programarGuardadoRemoto]
   );
 
   const resetLayout = () => {
@@ -1326,6 +1355,16 @@ export function StudentDetail({
         localStorage.removeItem(storageKeyV1);
       } catch {}
     }
+    // GOZS-1590: el default también se guarda en la DB; si no, la próxima carga traería el anterior.
+    programarGuardadoRemoto({
+      version: 2,
+      leftColumn: DEFAULT_LAYOUT_COLUMNS_V2.left,
+      rightColumn: DEFAULT_LAYOUT_COLUMNS_V2.right,
+      order: DEFAULT_ISLAND_ORDER,
+      collapsed: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, false])),
+      visible: Object.fromEntries(DEFAULT_ISLAND_ORDER.map((id) => [id, true])),
+      feedRail: false,
+    });
     announce("Disposición de islas restablecida al layout v2 predeterminado");
   };
 
@@ -1407,6 +1446,34 @@ export function StudentDetail({
       setLayoutColumns(DEFAULT_LAYOUT_COLUMNS_V2);
     }
   }, [storageKeyV1, storageKeyV2]);
+
+  // GOZS-1590: el layout del entrenador en la DB gana sobre la caché local. Si la DB no tiene fila
+  // y hay caché v2, se sube esa para que nadie pierda su canvas. Sin red o sin sesión, queda la caché.
+  React.useEffect(() => {
+    let cancelado = false;
+    void leerCanvasLayoutEntrenador().then((lectura) => {
+      if (cancelado || lectura.estado !== "ok" || layoutTocadoRef.current) return;
+      const remoto = lectura.layout;
+      if (remoto) {
+        setLayoutColumns({ left: remoto.leftColumn, right: remoto.rightColumn });
+        if (remoto.collapsed) setCollapsedIslands((prev) => ({ ...prev, ...remoto.collapsed }));
+        if (remoto.visible) setVisibleIslands((prev) => ({ ...prev, ...remoto.visible }));
+        if (typeof remoto.feedRail === "boolean") setIsFeedRailCollapsed(remoto.feedRail);
+        try {
+          localStorage.setItem(storageKeyV2, JSON.stringify(remoto));
+        } catch {}
+        return;
+      }
+      let local: CanvasLayoutV2 | null = null;
+      try {
+        local = parsearCanvasLayout(JSON.parse(localStorage.getItem(storageKeyV2) ?? "null"));
+      } catch {}
+      if (local) void guardarCanvasLayoutEntrenador(local);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [storageKeyV2]);
 
   const moveIslandUp = (id: string) => {
     if (id === "timeline") return;

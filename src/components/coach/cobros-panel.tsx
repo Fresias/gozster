@@ -25,11 +25,9 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   type ActividadPlanOpcion,
   type PlanMembresiaConVigencia,
-  AVISO_VIGENCIA_FUTURA,
-  formatearActividadPlan,
-  formatearDuracionPlan,
   validarVigenciaFutura,
 } from "@/lib/planes";
+import { AVISO_VIGENCIA_FUTURA, formatearActividadPlan, formatearDuracionPlan } from "@/lib/planes-formato";
 import { HistorialCobrosDrawer } from "@/components/coach/historial-cobros-drawer";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
 import { DataTable, type ColumnDef } from "@/components/ui/data-table";

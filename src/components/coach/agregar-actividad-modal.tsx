@@ -19,7 +19,8 @@ import {
   type ActividadSelector,
   type ConfigActividadSelector,
 } from "@/components/coach/actividades-frecuencia-selector";
-import { sugerirPlanActividad, type PlanMembresiaConVigencia } from "@/lib/planes";
+import type { PlanMembresiaConVigencia } from "@/lib/planes";
+import { sugerirPlanActividad } from "@/lib/plan-sugerido";
 
 /** Una suscripción nueva por actividad (no hay combos). */
 export interface ActividadAgregada {

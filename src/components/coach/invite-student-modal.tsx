@@ -46,10 +46,12 @@ import { StudioButton, StudioTabs } from "@/components/coach/glass";
 import { useClasesStore } from "@/store/use-clases-store";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
+import { listarHorariosActivos, type HorarioFijo } from "@/services/clases-fijas-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { cerrarPorSesionVencida, esSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
-import { getHoyFechaString, sugerirPlanActividad } from "@/lib/planes";
+import { getHoyFechaString } from "@/lib/planes";
+import { sugerirPlanActividad } from "@/lib/plan-sugerido";
 import { detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 import {
   ACTIVIDADES_ALTA,
@@ -77,18 +79,21 @@ export interface HorarioClaseDisponible {
   capacidad?: number | null;
 }
 
-export const HORARIOS_PREDETERMINADOS: HorarioClaseDisponible[] = [
-  { id: "horario-func-lun-18", actividad: "FUNCIONAL", dia_semana: 1, dia_nombre: "Lunes", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-mar-17", actividad: "FUNCIONAL", dia_semana: 2, dia_nombre: "Martes", hora_inicio: "17:00", duracion_minutos: 60, capacidad: 6 },
-  { id: "horario-func-mar-18", actividad: "FUNCIONAL", dia_semana: 2, dia_nombre: "Martes", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-mie-18", actividad: "FUNCIONAL", dia_semana: 3, dia_nombre: "Miércoles", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-jue-17", actividad: "FUNCIONAL", dia_semana: 4, dia_nombre: "Jueves", hora_inicio: "17:00", duracion_minutos: 60, capacidad: 6 },
-  { id: "horario-func-jue-18", actividad: "FUNCIONAL", dia_semana: 4, dia_nombre: "Jueves", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-func-vie-18", actividad: "FUNCIONAL", dia_semana: 5, dia_nombre: "Viernes", hora_inicio: "18:00", duracion_minutos: 60, capacidad: 8 },
-  { id: "horario-box-lun-1930", actividad: "BOXEO", dia_semana: 1, dia_nombre: "Lunes", hora_inicio: "19:30", duracion_minutos: 60, capacidad: 10 },
-  { id: "horario-box-mie-1930", actividad: "BOXEO", dia_semana: 3, dia_nombre: "Miércoles", hora_inicio: "19:30", duracion_minutos: 60, capacidad: 10 },
-  { id: "horario-box-vie-1930", actividad: "BOXEO", dia_semana: 5, dia_nombre: "Viernes", hora_inicio: "19:30", duracion_minutos: 60, capacidad: 10 },
-];
+const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+/** GOZS-1585: las clases fijas del alta salen de las clases semanales activas de la agenda (`clases_horario`). */
+export function horariosDesdeAgenda(horarios: HorarioFijo[]): HorarioClaseDisponible[] {
+  return horarios.flatMap((h) => {
+    const dia = DIAS_SEMANA[h.dia_semana - 1];
+    if (!dia || (h.actividad !== "FUNCIONAL" && h.actividad !== "BOXEO")) return [];
+    return [{ id: h.id, actividad: h.actividad, dia_semana: h.dia_semana, dia_nombre: dia, hora_inicio: h.hora_inicio.slice(0, 5) }];
+  });
+}
+
+/** GOZS-1585: tope de clases fijas por actividad = frecuencia semanal; el pase libre no tiene tope. */
+export function topeClasesFijas(cfg: { pase_libre: boolean; veces_por_semana: number }): number {
+  return cfg.pase_libre ? Number.POSITIVE_INFINITY : cfg.veces_por_semana;
+}
 
 export interface InviteStudentModalProps {
   isOpen: boolean;
@@ -98,7 +103,7 @@ export interface InviteStudentModalProps {
    * creado (si la función lo devolvió) para que la lista marque la fila nueva (M11, GOZS-1379 fila 19).
    */
   onInvited: (alumnoId?: string) => void | Promise<void>;
-  /** Horarios disponibles para seleccionar clases fijas (opcional) */
+  /** Horarios para clases fijas; sin este prop se leen las clases semanales activas de la agenda. */
   horariosDisponibles?: HorarioClaseDisponible[];
   /** GOZS-1412: solo el ADMIN puede elegir el rol «Entrenador auxiliar» (la Edge Function lo revalida). */
   puedeAltaAuxiliar?: boolean;
@@ -707,7 +712,7 @@ export function InviteStudentModal({
   isOpen,
   onClose,
   onInvited,
-  horariosDisponibles = HORARIOS_PREDETERMINADOS,
+  horariosDisponibles: horariosProp,
   puedeAltaAuxiliar = false,
   puedeRegistrarCobro = true,
 }: InviteStudentModalProps) {
@@ -742,6 +747,24 @@ export function InviteStudentModal({
 
   // Estado de clases fijas vinculadas (GOZS-225 / GOZS-246)
   const [clasesFijasSeleccionadas, setClasesFijasSeleccionadas] = React.useState<string[]>([]);
+  // GOZS-1585: clases semanales activas de la agenda, leídas al abrir el alta (no en el boot de /studio).
+  const [horariosAgenda, setHorariosAgenda] = React.useState<HorarioClaseDisponible[]>([]);
+  React.useEffect(() => {
+    if (!isOpen || horariosProp) return;
+    let vigente = true;
+    listarHorariosActivos()
+      .then((hs) => {
+        if (vigente) setHorariosAgenda(horariosDesdeAgenda(hs));
+      })
+      // Las clases fijas son opcionales: si la lectura falla, la sección no aparece y el alta sigue.
+      .catch(() => {
+        if (vigente) setHorariosAgenda([]);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [isOpen, horariosProp]);
+  const horariosDisponibles = horariosProp ?? horariosAgenda;
 
   // Estado de cobro inicial y suscripción (GOZS-351 / GOZS-642)
   const planesCobros = useCobrosStore((s) => s.planes);
@@ -841,6 +864,15 @@ export function InviteStudentModal({
       ...prev,
       [act]: { ...prev[act], veces_por_semana: veces, pase_libre: false },
     }));
+    // GOZS-1585: al bajar la frecuencia, se conservan solo las primeras clases fijas hasta el nuevo tope.
+    setClasesFijasSeleccionadas((prevFijas) => {
+      let deLaActividad = 0;
+      return prevFijas.filter((id) => {
+        if (horariosDisponibles.find((item) => item.id === id)?.actividad !== act) return true;
+        deLaActividad += 1;
+        return deLaActividad <= veces;
+      });
+    });
   };
 
   // GOZS-1494: sin días fijos, la actividad no lleva clases fijas (se quitan las elegidas).
@@ -856,10 +888,17 @@ export function InviteStudentModal({
     }
   };
 
+  const fijasDeActividad = (ids: string[], act: ActividadTipo) =>
+    ids.filter((id) => horariosDisponibles.find((item) => item.id === id)?.actividad === act).length;
+
   const toggleClaseFija = (horarioId: string) => {
-    setClasesFijasSeleccionadas((prev) =>
-      prev.includes(horarioId) ? prev.filter((id) => id !== horarioId) : [...prev, horarioId],
-    );
+    setClasesFijasSeleccionadas((prev) => {
+      if (prev.includes(horarioId)) return prev.filter((id) => id !== horarioId);
+      const act = horariosDisponibles.find((item) => item.id === horarioId)?.actividad;
+      // GOZS-1585: el tope es la frecuencia de la actividad (el pase libre no tiene tope).
+      if (act && fijasDeActividad(prev, act) >= topeClasesFijas(actividades[act])) return prev;
+      return [...prev, horarioId];
+    });
   };
 
   // El foco inicial es el email (como antes con `autoFocus`): el diálogo se abre después de montar.
@@ -1418,18 +1457,33 @@ export function InviteStudentModal({
                       </div>
 
                       <OptionCardGroup type="checkbox" columns={2} aria-label="Clases fijas semanales">
-                        {horariosFiltrados.map((h) => (
+                        {horariosFiltrados.map((h) => {
+                          const elegida = clasesFijasSeleccionadas.includes(h.id);
+                          const topeAlcanzado =
+                            fijasDeActividad(clasesFijasSeleccionadas, h.actividad) >=
+                            topeClasesFijas(actividades[h.actividad]);
+                          return (
                           <OptionCard
                             key={h.id}
                             type="checkbox"
-                            checked={clasesFijasSeleccionadas.includes(h.id)}
+                            checked={elegida}
+                            disabled={!elegida && topeAlcanzado}
                             onChange={() => toggleClaseFija(h.id)}
                             data-testid={`alta-clase-fija-${h.id}`}
                             title={`${h.dia_nombre} ${h.hora_inicio} hs`}
                             description={h.actividad === "FUNCIONAL" ? "Funcional" : "Boxeo"}
                           />
-                        ))}
+                          );
+                        })}
                       </OptionCardGroup>
+                      {(["FUNCIONAL", "BOXEO"] as const)
+                        .filter((act) => horariosFiltrados.some((h) => h.actividad === act) && !actividades[act].pase_libre)
+                        .map((act) => (
+                          <p key={act} className="s-t-sec m-0 text-muted-foreground" data-testid={`alta-clases-fijas-tope-${act}`}>
+                            {act === "FUNCIONAL" ? "Funcional" : "Boxeo"} {actividades[act].veces_por_semana}x: hasta{" "}
+                            {actividades[act].veces_por_semana} clase(s) fija(s) por semana.
+                          </p>
+                        ))}
                     </section>
                   )}
 
