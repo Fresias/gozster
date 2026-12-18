@@ -26,11 +26,9 @@ afterAll(() => {
 });
 
 const CONTEXT_ENV = /^(CLAUDE|ANTHROPIC_MODEL$|AI_AGENT$|GEMINI_CLI$|HARNESS_(SESSION_ID|MODEL|RUNTIME|ISSUE)$)/;
-/** process.env without any runtime/session hint, so each test sets exactly the context it describes. */
-function bareEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv & { CLAUDE_CONFIG_DIR: string } {
-  const env: NodeJS.ProcessEnv & { CLAUDE_CONFIG_DIR: string } = { ...process.env, CLAUDE_CONFIG_DIR: temp("gr-cfg-"), ...extra };
-  for (const k of Object.keys(env)) if (CONTEXT_ENV.test(k) && !(k in extra) && k !== "CLAUDE_CONFIG_DIR") delete env[k];
-  return env;
+/** The run context a test declares; CLAUDE_CONFIG_DIR points at an empty temp dir (no real transcripts). */
+function bareEnv(extra: Record<string, string> = {}): Record<string, string> & { CLAUDE_CONFIG_DIR: string } {
+  return { CLAUDE_CONFIG_DIR: temp("gr-cfg-"), ...extra };
 }
 
 function gateRepo(branch: string) {
@@ -57,11 +55,14 @@ function gateRepo(branch: string) {
   return { dir, telemetryDir };
 }
 
-function runGate(dir: string, telemetryDir: string, env: NodeJS.ProcessEnv) {
+/** Runs the real gate with process.env minus any runtime/session hint, plus exactly the context the test declares. */
+function runGate(dir: string, telemetryDir: string, context: Record<string, string>) {
+  const gateEnv = { ...process.env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "0", ...context } as NodeJS.ProcessEnv;
+  for (const k of Object.keys(gateEnv)) if (CONTEXT_ENV.test(k) && !(k in context)) delete gateEnv[k];
   const res = spawnSync(resolveBash(), [gateScript], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, HARNESS_GATE_SLOTS: "0" },
+    env: gateEnv,
   });
   const out = (res.stdout || "") + (res.stderr || "");
   const file = path.join(telemetryDir, "gate-runs.jsonl");
