@@ -8,13 +8,18 @@ import os from "node:os";
 import path from "node:path";
 
 export const DEFAULT_SLOTS = 2;
-export const DEFAULT_WAIT_MS = 120_000;
+export const DEFAULT_WAIT_MS = 90_000;
 export const HEARTBEAT_MS = 10_000;
 export const STALE_MS = 60_000;
 /** A slot directory without owner.json older than this was abandoned between mkdir and the first write. */
 export const ORPHAN_MS = 15_000;
 /** Exit code of a gate that never got a slot (EX_TEMPFAIL): "try again later", not a red gate. */
 export const EXIT_QUEUE_FULL = 75;
+/** Exit code of a gate cut by its deadline (HARNESS_GATE_DEADLINE_S): no verdict, nothing to fix in the code. */
+export const EXIT_DEADLINE = 124;
+/** What the runner and harness-ship say for each code, word for word (GOZS-1624). */
+export const MSG_QUEUE_FULL = "no hubo turno: reintentá más tarde, no cambies código";
+export const MSG_DEADLINE = "se cortó por plazo, sin veredicto: reintentá, no cambies código";
 
 const SLOT_PREFIX = "gate-slot-";
 const WAIT_PREFIX = "waiting-";

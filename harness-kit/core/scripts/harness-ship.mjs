@@ -16,6 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBash } from "../guard/guard-core.mjs";
+import { EXIT_DEADLINE, EXIT_QUEUE_FULL, MSG_DEADLINE, MSG_QUEUE_FULL } from "../lib/gate-lock.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const TAIL_LINES = 40;
@@ -310,13 +311,21 @@ export async function main(argv, deps = {}) {
     log("[harness-ship] Corriendo harness-gate.sh…");
     const gate = sh("harness-gate.sh", "--base", `origin/${baseBranch}`);
     if (gate.status !== 0) {
-      if (gate.status === 75) {
+      if (gate.status === EXIT_QUEUE_FULL) {
         // The gate did not run: the queue was full. Nothing to fix in the code.
         err(
-          `[harness-ship] El gate no corrió: no hubo turno en la cola (código 75).\n${tail(gate.stdout + gate.stderr, 6)}\n` +
-            "No cambies código por esto. Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
+          `[harness-ship] Código 75, el gate no corrió: ${MSG_QUEUE_FULL}.\n${tail(gate.stdout + gate.stderr, 6)}\n` +
+            "Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
         );
-        return { exitCode: 75 };
+        return { exitCode: EXIT_QUEUE_FULL };
+      }
+      if (gate.status === EXIT_DEADLINE) {
+        // The gate was cut by its deadline: no verdict either way, so it is not a code failure.
+        err(
+          `[harness-ship] Código 124: ${MSG_DEADLINE}.\n${tail(gate.stdout + gate.stderr, 6)}\n` +
+            "Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
+        );
+        return { exitCode: EXIT_DEADLINE };
       }
       err(`[harness-ship] El gate falló (código ${gate.status}). Últimas ${TAIL_LINES} líneas:\n${tail(gate.stdout + gate.stderr)}`);
       const last = lastGateLog(repoRoot, readFile);
