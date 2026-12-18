@@ -2,11 +2,16 @@
 
 - **Estado:** `blocked` (apertura en `GOZS-1605`). Cambios del arnés en `GOZS-1601`, `GOZS-1602` y `GOZS-1603`.
 - **Ventana:** todavía no empezó. `after.start` se registra en un PR posterior de solo docs, cuando se cumpla la condición de inicio; dura 7 días corridos.
-- **Hipótesis:** con el gate por etapas detrás de una cola de 2 corridas, el guard calibrado, el aviso de sesión inflada y el relevo con `harness-resume`, claude-code baja las sesiones con 3 o más verificaciones completas a ≤ 15 % y C4 a ≤ 0,9 (ship p90 queda observado), y `fullstack-eng` baja a ≤ 50 % la parte de su gasto que cae en corridas de 10 M o más de cache read, sin aflojar los límites de seguridad.
+- **Hipótesis:** con el gate por etapas detrás de una cola de 2 corridas, el guard calibrado, el aviso de sesión inflada y el relevo con `harness-resume`, claude-code baja las sesiones con 3 o más verificaciones completas a ≤ 15 % y C4 a ≤ 0,9, sin aflojar los límites de seguridad. Quedan observados ship p90 y la parte del gasto de `fullstack-eng` que cae en corridas de 10 M o más de cache read: Gabriel todavía no decidió si esta última lleva meta.
 - **Línea base (L-003B, 7 días, corte completo):** ship p90 351 s · C4 claude-code 1,09 · sesiones con 3 o más verificaciones completas 19,8 % (claude-code 21,3 %) · llamadas p50 claude-code 44 · llamadas por PR 189,2 (163,3 después del plegado F7) · `shell.rm-rf` 139 bloqueos · `git.repo-rewire` 27 bloqueos.
 - **Línea base de consumo (datos de Gabriel, L-003B post-F7):** gasto ponderado en Opus 5.5: `fullstack-eng` 60,3 % (145 corridas), `qa-eng` 19,8 %, `PM-GOZster` 19,1 %, `dogfood-user` 0,8 %. En `fullstack-eng`, 44 corridas de 10 M o más de cache read concentran el 65,7 % de su gasto y 16 corridas de 20 M o más, el 36,7 %. El 57,7 % de las corridas de QA son re-revisiones.
-- **Metas:** [`L-004-targets.json`](./L-004-targets.json), registradas en `LEDGER.json` antes de `after.start`. Aprobadas por Gabriel (@Fresias), 2026-12-17. Antigravity queda como observada.
-- **Condición de inicio:** cierre de ADR-007 (`GOZS-1537`); merge en `main` de los tres PRs del arnés, con la parte condicionada del build; reinstalación del instalador de claude-code desde `main` con `--check` en código 0; cambios de modelo de Multica aplicados.
+  - **Fórmula:** corridas con `started_at` entre 2026-12-09T17:19:00Z y 2026-12-16T03:55:47Z; solo las entradas de uso con `claude-opus-5-5`. Gasto de la corrida = input + 5 × output + 1,25 × cache_write + 0,1 × cache_read; el cache read de la corrida es la suma de esas entradas.
+  - **Control:** `fullstack-eng` 145 corridas (44 con 10 M o más = 65,7 %; 16 con 20 M o más = 36,7 %), `qa-eng` 163 y `PM-GOZster` 366.
+  - Las metas de cache read quedan como observación hasta que Gabriel decida si se fijan.
+- **Metas:** [`L-004-targets.json`](./L-004-targets.json), registradas en `LEDGER.json` antes de `after.start`. Aprobadas por Gabriel (@Fresias), 2026-12-17, y recalculadas con las corridas del 15 al 17 dic (`GOZS-1627`, ver [Cómo se calibraron las metas](#cómo-se-calibraron-las-metas)). Antigravity queda como observada.
+- **Condición de inicio:** cierre de ADR-007 (`GOZS-1537`); merge en `main` de los tres PRs del arnés (`GOZS-1601`, `GOZS-1602` y `GOZS-1603`) y de `GOZS-1622`, `GOZS-1623`, `GOZS-1628` y `GOZS-1629`; reinstalación del instalador de claude-code desde `main` con `--check` en código 0; cambios de modelo de Multica aplicados.
+  - `GOZS-1628` (el gate registra `session` y `model` en `gate-runs.jsonl`) tiene que entrar antes: si entra después, M5 por runtime se pierde para toda L-004.
+- **Fuera de la medición:** la mejora del build (`next build` sin repetir el chequeo de tipos después de un `typecheck` en verde) no entra en la medición de L-004 y queda para cuando salga `GOZS-1604`, que está en backlog, depende de ADR-007 y no tiene fecha. Costo: durante la ventana el gate sigue chequeando tipos dos veces, así que la etapa `build` y el piso de ship no reflejan ese ahorro.
 - **Congelamiento:** con `after.start` registrado, `harness-merge-check` congela `harness/`, `harness-kit/`, hooks y briefs hasta el cierre (excepciones de seguridad con `harness-exception`). Por eso este PR va último.
 
 ## Qué cambió
@@ -14,10 +19,12 @@
 | PR | Cambio |
 |---|---|
 | `GOZS-1601` | Telemetría v4: `branch`, `issue`, `reason`, `match` y tokens acumulados (`tok`) en `events.jsonl`. El gate corre por etapas (`typecheck`, `build`, `test`) con tiempos en `gate-runs.jsonl` y el log completo en `gate-logs/`. Cola de 2 gates a la vez, con espera acotada y salida limpia (código 75) antes del `timeout 590` de los agentes. |
-| `GOZS-1602` | `git.repo-rewire` evalúa el comando por tokens (no matchea dentro de comillas ni heredocs, deja pasar la consulta de solo lectura de `core.hooksPath`). `db.append-only` compara contra `origin/main`. `shell.rm-rf` sigue bloqueado al 100 %: el mensaje apunta a `harness-clean.mjs` y la telemetría guarda qué lo disparó. `harness-clean.mjs` y `harness-base-wt.mjs` nuevos. `remediate.session-bloat` avisa a 10 M de cache read o 90 llamadas a herramientas y avisa fuerte a 20 M. `multica.prefer-ctx` pasa a `observe`. |
-| `GOZS-1603` | `harness-ship.mjs` no abre una segunda PR para el mismo issue. `harness-approve.mjs` deja el veredicto de QA atado al commit revisado. `harness-resume.mjs` arma el relevo con `.harness/progress.md`, `.harness/last-gate.json` y `.harness/last-actions.jsonl`. Evento pasivo `quota-hit`. Dentro del gate, y solo después de un `typecheck` en verde en la misma corrida, `next build` no repite el chequeo de tipos. |
+| `GOZS-1602` | `git.repo-rewire` decide con el matcher anterior a L-004 y levanta el bloqueo solo para la lectura de `core.hooksPath` y para texto que es un dato demostrable (mensaje de commit, cuerpo de comentario, patrón de búsqueda); corregido en `GOZS-1622`. `db.append-only` compara contra `origin/main` y, desde `GOZS-1629`, también contra `develop`: una migración que ya está en `develop` no se corrige (reemplaza la decisión de `GOZS-1533`, que permitía corregir una migración que solo estaba en `develop`). `shell.rm-rf` sigue bloqueado al 100 %: el mensaje apunta a `harness-clean.mjs` y la telemetría guarda qué lo disparó. `harness-clean.mjs` y `harness-base-wt.mjs` nuevos. `remediate.session-bloat` avisa a 10 M de cache read o 90 llamadas a herramientas y avisa fuerte a 20 M. `multica.prefer-ctx` pasa a `observe`. |
+| `GOZS-1603` | `harness-ship.mjs` no abre una segunda PR para el mismo issue. `harness-approve.mjs` deja el veredicto de QA atado al commit revisado. `harness-resume.mjs` arma el relevo con `.harness/progress.md`, `.harness/last-gate.json` y `.harness/last-actions.jsonl`. Evento pasivo `quota-hit`. |
 
-Fuera del repo, antes de la ventana (anotar fecha y hora de cada cambio): `qa-eng` pasó de Opus 5.5 a Sonnet 5.5 el 2026-12-17 ~08:34 hora local (~11:34 UTC); `qa-eng-high` (nuevo, Opus 5.5) desde esa misma hora; PM-GOZster ya estaba en Sonnet 5.5, sin cambio.
+**Merges directos:** los PR #1125 (`GOZS-1602`), #1127 (`GOZS-1603`) y #1130 (`GOZS-1605`, apertura de L-004 en el LEDGER) los aprobó y mergeó Gabriel directo en `main` el 2026-12-17. Fue su decisión; queda anotado para quien lea el historial de GitHub.
+
+Fuera del repo, antes de la ventana (anotar fecha y hora de cada cambio): `qa-eng` pasó de Opus 5.5 a Sonnet 5.5 el 2026-12-17 ~08:34 hora local (~11:34 UTC); `qa-eng-high` (nuevo, Opus 5.5) desde esa misma hora; PM-GOZster pasó de Opus 5.5 a Sonnet 5.5 el 2026-12-17 a las 11:31:33 UTC (08:31:33 hora local), cambio hecho por Gabriel (dato de las tareas de PM en el export de Multica del 17 dic: la última corrida con Opus 5.5 fue a las 11:23:43 UTC).
 
 **Caveat:** los cambios de modelo mueven el gasto aunque el arnés no cambie. El cierre reporta el consumo por agente y por modelo, y separa las sesiones de antes y después de cada cambio.
 
@@ -29,12 +36,17 @@ Los límites de seguridad siguen en `enforce` (`rm -rf`, `reset --hard`, `force-
 
 ## Cómo se calibraron las metas
 
-Completar antes de pedir la aprobación (los valores salen de datos, no de estimaciones):
+Los valores salen de datos, no de estimaciones.
 
 1. Tiempos del gate desde el merge de `GOZS-1601`: `node harness-kit/core/scripts/harness-gate-runner.mjs --summary --since <merge de GOZS-1601>`. Pegar acá corridas, p50, p90 y máximo de `total`, `espera de turno` y cada etapa.
 2. Meta de ship p90: no puede quedar por debajo del total p90 del gate en verde más la espera de turno p90.
 3. Consumo por agente con el mismo corte de la línea base (corridas de 10 M o más y de 20 M o más de cache read en `fullstack-eng`).
-4. Resultado: metas propuestas por PM-GOZster con `harness-gate-runner.mjs --summary` del 2026-12-17 (7 corridas: 6 verdes y 1 roja en `typecheck`, todas del mismo día; total verde p50 276,5 s y p90 396,8 s; espera de turno p90 2 ms) y aprobadas por Gabriel en GOZS-1605. `ship_p90` queda observado porque el piso medido (396,8 s) ya supera la línea base L-003B (350,7 s). Con pocas corridas, recalcular antes de `after.start`.
+4. Resultado: metas propuestas por PM-GOZster con `harness-gate-runner.mjs --summary` del 2026-12-17 (7 corridas: 6 verdes y 1 roja en `typecheck`, todas del mismo día; total verde p50 276,5 s y p90 396,8 s; espera de turno p90 2 ms) y aprobadas por Gabriel en GOZS-1605. `ship_p90` queda observado porque el piso medido (396,8 s) ya supera la línea base L-003B (350,7 s).
+5. Recálculo con todas las corridas del 15 al 17 dic (`GOZS-1627`; los comandos C1 a C5 están en ese issue) y decisión de Gabriel del 2026-12-17:
+   - **Muestra aceptable, aprobados:** ship p90 por deep-dive 362,0 s (137 llamadas a `harness-ship`) · C4 claude-code 1,09 (la meta sigue en ≤ 0,9) · llamadas p50 claude-code 29 · C4 total 1,53 · `shell.rm-rf` 37 · `git.repo-rewire` 17 · tokens de output por sesión 54.449 (Claude 43.508, Gemini 97.758) · participación de Claude 63,8 %.
+   - **Muestra débil, observación sin meta:** todo lo que sale de `gate-runs.jsonl`, que tiene 0 corridas del 15, 0 del 16 y 16 del 17. M5 20,0 % (2 de 10 issues) · piso de ship 438,9 s · etapas del gate: typecheck p90 27,5 s, build p90 45,6 s, test p90 364,8 s, espera de turno p90 2 ms y 0 corridas con código 75. También 4 avisos de sesión inflada, 0 `multica.prefer-ctx`, 2 `resume` y 0 `quota-hit`. No se fijan como meta ni se calibran con datos de la ventana, porque la ventana se juzgaría contra sí misma. El 20,0 % de M5 sale de 10 issues de un solo día y se cuenta por issue, no por sesión: es referencia, no línea base firme. La meta principal sigue en ≤ 15 %.
+   - **Sin valor:** M5 de claude-code (`full_verif_ge3_pct_claude_code`). `session` y `model` vienen en `null` en `gate-runs.jsonl` hasta `GOZS-1628`.
+   - **Abierto:** el gasto de `fullstack-eng` por cache read necesita el export de Multica (`GOZS-1621`).
 
 ## Comandos de medición
 
