@@ -13,7 +13,6 @@ import {
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import {
   activarUsuarioStorage,
-  cerrarSesion,
   leerUsuarioIdDesdeCookieSupabase,
   resetStores,
   resolverUsuarioSesionLocal,
@@ -25,7 +24,9 @@ import { AthleteThemeButton } from "@/components/athlete/athlete-theme-button";
 import { AthleteBottomNav } from "@/components/athlete/athlete-bottom-nav";
 import { useChatStore } from "@/store/use-chat-store";
 import { cn } from "@/lib/utils";
-import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Trophy } from "@/components/athlete/icons";
+import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Settings, Trophy } from "@/components/athlete/icons";
+import { ConfiguracionAlumnoSheet } from "@/components/athlete/configuracion-alumno-sheet";
+import { ConfirmarCerrarSesionSheet } from "@/components/athlete/confirmar-cerrar-sesion";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
@@ -224,13 +225,22 @@ function ControlesSesion({
   pendingSeriesCount,
   syncingSeriesCount,
   puedeIrAStudio = false,
+  mostrarConfiguracion = false,
 }: {
   isOnline: boolean;
   pendingSeriesCount: number;
   syncingSeriesCount: number;
   /** GOZS-1530: entrenador/admin con «También entrena» vuelve a Studio desde su app de alumno. */
   puedeIrAStudio?: boolean;
+  /** GOZS-1593: Configuración en el encabezado de toda vista, salvo durante un entrenamiento. */
+  mostrarConfiguracion?: boolean;
 }) {
+  const [configAbierta, setConfigAbierta] = React.useState(false);
+  const [confirmarLogoutAbierto, setConfirmarLogoutAbierto] = React.useState(false);
+  const configBtnRef = React.useRef<HTMLButtonElement>(null);
+  const logoutBtnRef = React.useRef<HTMLButtonElement>(null);
+  const [logoutDesdeConfig, setLogoutDesdeConfig] = React.useState(false);
+
   return (
     <>
       <IndicadorEstadoRed
@@ -245,15 +255,51 @@ function ControlesSesion({
         </Link>
       )}
       <AthleteThemeButton />
+      {mostrarConfiguracion && (
+        <button
+          ref={configBtnRef}
+          type="button"
+          onClick={() => setConfigAbierta(true)}
+          className="a-icon-btn"
+          aria-label="Configuración"
+          data-testid="athlete-config-btn"
+        >
+          <Settings width={18} height={18} className="a-i" />
+        </button>
+      )}
       <button
+        ref={logoutBtnRef}
         type="button"
-        onClick={() => void cerrarSesion()}
+        onClick={() => {
+          setLogoutDesdeConfig(false);
+          setConfirmarLogoutAbierto(true);
+        }}
         className="a-icon-btn"
         aria-label="Cerrar sesión"
+        data-testid="athlete-cerrar-sesion-btn"
       >
         <LogOut width={18} height={18} className="a-i" />
         <span className="sr-only">Cerrar Sesión</span>
       </button>
+      <ConfiguracionAlumnoSheet
+        isOpen={configAbierta && mostrarConfiguracion}
+        onClose={() => {
+          setConfigAbierta(false);
+          configBtnRef.current?.focus();
+        }}
+        onCerrarSesion={() => {
+          setConfigAbierta(false);
+          setLogoutDesdeConfig(true);
+          setConfirmarLogoutAbierto(true);
+        }}
+      />
+      <ConfirmarCerrarSesionSheet
+        isOpen={confirmarLogoutAbierto}
+        onClose={() => {
+          setConfirmarLogoutAbierto(false);
+          (logoutDesdeConfig ? configBtnRef : logoutBtnRef).current?.focus();
+        }}
+      />
     </>
   );
 }
@@ -555,6 +601,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
             pendingSeriesCount={pendingSeriesCount}
             syncingSeriesCount={syncingSeriesCount}
             puedeIrAStudio={puedeIrAStudio}
+            mostrarConfiguracion={!ocultarNav}
           />
         </header>
 

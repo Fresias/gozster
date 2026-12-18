@@ -449,7 +449,7 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
     const coachStudioViewCode = fs.readFileSync(coachStudioViewPath, "utf-8");
 
     it("Athlete App (RutinaDelDia) contiene el acceso al Cuestionario Inicial sin bloquear el entrenamiento", () => {
-      expect(rutinaDelDiaCode).toContain('data-testid="tab-cuestionario"');
+      expect(rutinaDelDiaCode).toContain("onAbrirCuestionario=");
       expect(useLiveWorkoutCode).toContain('useState<"workout" | "cuestionario">("workout")');
       expect(rutinaDelDiaCode).not.toContain('data-testid="tab-habits"');
       expect(rutinaDelDiaCode).not.toContain('data-testid="tab-nutrition"');
@@ -457,9 +457,15 @@ describe("Issue #65 / ADR-004: Onboarding, Cuestionario Inicial y Vista Minimali
     });
 
     it("RutinaDelDia y EjercicioActivo proveen conmutador de vista y ocultan métricas complejas en modo SIMPLE", () => {
-      expect(rutinaDelDiaCode).toContain('data-testid="athlete-view-mode-container"');
-      expect(rutinaDelDiaCode).toContain('data-testid="athlete-toggle-vista-simple"');
-      expect(rutinaDelDiaCode).toContain('data-testid="athlete-toggle-vista-tecnica"');
+      // GOZS-1593: el conmutador vive en la hoja de Configuración, que la rutina monta.
+      const configuracionCode = fs.readFileSync(
+        path.resolve(__dirname, "../components/athlete/configuracion-alumno-sheet.tsx"),
+        "utf-8",
+      );
+      expect(rutinaDelDiaCode).toContain("<ConfiguracionAlumnoSheet");
+      expect(configuracionCode).toContain('data-testid="athlete-view-mode-container"');
+      expect(configuracionCode).toContain('data-testid="athlete-toggle-vista-simple"');
+      expect(configuracionCode).toContain('data-testid="athlete-toggle-vista-tecnica"');
 
       expect(ejercicioActivoCode).toContain("isSimpleView");
       expect(ejercicioActivoCode).toContain("!isSimpleView && !esTiempo && (");

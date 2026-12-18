@@ -113,6 +113,50 @@ export async function procesarCola(deps: ProcesarPushDeps, limite = LIMITE_LOTE)
   return res;
 }
 
+// GOZS-1593: aviso manual de versión nueva. Lo dispara el owner (no el deploy) con
+// POST {"aviso":"version-nueva"}; va a todas las suscripciones de alumnos, una vez.
+export const PAYLOAD_VERSION_NUEVA: PushPayload = {
+  title: "GOZSter",
+  body: "Nueva versión disponible",
+  url: "/athlete",
+  tag: "gozs-version-nueva",
+};
+
+export function esAvisoVersionNueva(cuerpo: string | null | undefined): boolean {
+  if (!cuerpo) return false;
+  try {
+    const json = JSON.parse(cuerpo) as { aviso?: unknown } | null;
+    return json?.aviso === "version-nueva";
+  } catch {
+    return false;
+  }
+}
+
+export interface AvisoVersionDeps {
+  /** Suscripciones de alumnos (rol ALUMNO o staff que también entrena). */
+  suscripcionesDeAlumnos(): Promise<SuscripcionPush[]>;
+  enviar: ProcesarPushDeps["enviar"];
+  eliminarSuscripcion: ProcesarPushDeps["eliminarSuscripcion"];
+}
+
+export async function avisarVersionNueva(deps: AvisoVersionDeps): Promise<ResultadoPush> {
+  const subs = await deps.suscripcionesDeAlumnos();
+  const res: ResultadoPush = { procesados: subs.length, enviados: 0, sinSuscripcion: 0, expiradas: 0, fallidos: 0 };
+  for (const sub of subs) {
+    try {
+      const status = await deps.enviar(sub, PAYLOAD_VERSION_NUEVA);
+      if (status === 404 || status === 410) {
+        await deps.eliminarSuscripcion(sub.id);
+        res.expiradas++;
+      } else if (status >= 200 && status < 300) res.enviados++;
+      else res.fallidos++;
+    } catch {
+      res.fallidos++;
+    }
+  }
+  return res;
+}
+
 /** Igualdad en tiempo constante del bearer con la service_role key. */
 export function autorizado(authorization: string | null, serviceKey: string | undefined): boolean {
   if (!serviceKey || !authorization?.startsWith("Bearer ")) return false;

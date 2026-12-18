@@ -393,6 +393,33 @@
   color: var(--a-rec-ic);
 }
 
+/* GOZS-1593: aviso de versión nueva; arriba para no tapar la navegación ni el descanso. */
+.theme-athlete[data-v7] .a-version-nueva {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  max-width: calc(28rem - 32px);
+  margin-inline: auto;
+  z-index: 40;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: var(--a-fg);
+  color: var(--a-bg);
+  box-shadow: var(--a-elev-3);
+}
+
+.theme-athlete[data-v7] .a-version-nueva .a-btn {
+  width: auto;
+  min-height: 44px;
+  background: var(--a-bg);
+  color: var(--a-fg);
+}
+
 .theme-athlete[data-v7] .a-toast.a-show {
   opacity: 1;
   transform: none;
