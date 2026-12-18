@@ -502,15 +502,16 @@ export function RutinasLibrary({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <button
-              type="button"
+            <Button
+              variant="link"
+              size="sm"
               onClick={abrir}
               data-testid={`rutina-abrir-${plan.id}`}
               aria-label={`Abrir ${plan.nombre}`}
-              className="s-t-bs m-0 line-clamp-2 cursor-pointer border-0 bg-transparent p-0 text-left text-foreground"
+              className="s-t-bs h-auto min-h-0 p-0 text-left no-underline line-clamp-2"
             >
               {plan.nombre}
-            </button>
+            </Button>
             {plan.alumno_id && (
               <p className="s-t-body m-0 truncate text-muted-foreground">{nombreAlumno(plan.alumno_id)}</p>
             )}

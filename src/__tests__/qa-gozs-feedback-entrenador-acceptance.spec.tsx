@@ -468,14 +468,15 @@ describe("QA Acceptance Suite — Sprint Feedback Entrenador (GOZS-421)", () => 
   // --------------------------------------------------------------------------
   // Criterio 6: Biblioteca de ejercicios en /studio/rutinas con CRUD
   // --------------------------------------------------------------------------
-  describe("6. Rutinas: Pestaña 'Biblioteca de Ejercicios' con CRUD completo (GOZS-417)", () => {
-    it("GIVEN la vista RutinasLibrary THEN contiene la pestaña 'Biblioteca de Ejercicios' junto a 'Rutinas y Plantillas'", () => {
+  // GOZS-1591: la pestaña 'Biblioteca de Ejercicios' salió de Rutinas (el catálogo vive en la sección Ejercicios).
+  describe("6. Rutinas: pestañas principales (GOZS-417, actualizado por GOZS-1591)", () => {
+    it("GIVEN la vista RutinasLibrary THEN contiene 'Rutinas y Plantillas' y no la pestaña 'Biblioteca de Ejercicios'", () => {
       const { container } = render(
         <RutinasLibrary initialDataset={mockDataset} />
       );
 
       const html = container.innerHTML;
-      expect(html).toContain("Biblioteca de Ejercicios");
+      expect(html).not.toContain("Biblioteca de Ejercicios");
       expect(html).toContain("Rutinas y Plantillas");
       assertNoDemoLiteralsInLiveMode(container);
     });
