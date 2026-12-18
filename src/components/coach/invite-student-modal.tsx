@@ -50,7 +50,12 @@ import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { cerrarPorSesionVencida, esSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
 import { getHoyFechaString, sugerirPlanActividad } from "@/lib/planes";
-import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
+import { detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
+import {
+  ACTIVIDADES_ALTA,
+  ActividadesFrecuenciaSelector,
+  type ConfigActividadSelector,
+} from "@/components/coach/actividades-frecuencia-selector";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
 
@@ -691,41 +696,7 @@ export function AltaExitosaResumen({
   );
 }
 
-type ConfigActividadAlta = { habilitada: boolean; veces_por_semana: number; pase_libre: boolean; sin_dias_fijos: boolean };
-
-/** Actividades del alta: datos de presentación; los `data-testid` son los de siempre. */
-const ACTIVIDADES_ALTA = [
-  {
-    tipo: "FUNCIONAL",
-    nombre: "Funcional",
-    Icono: Dumbbell,
-    maxVeces: 6,
-    testId: "alta-actividad-FUNCIONAL",
-    cardTestId: "card-actividad-FUNCIONAL",
-    paseLibreTestId: "alta-frecuencia-paselibre-FUNCIONAL",
-    vecesTestId: "alta-frecuencia-veces-FUNCIONAL-",
-  },
-  {
-    tipo: "BOXEO",
-    nombre: "Boxeo",
-    Icono: Flame,
-    maxVeces: 5,
-    testId: "alta-actividad-BOXEO",
-    cardTestId: "card-actividad-BOXEO",
-    paseLibreTestId: "alta-frecuencia-paselibre-BOXEO",
-    vecesTestId: "alta-frecuencia-veces-BOXEO-",
-  },
-  {
-    tipo: "RUTINAS",
-    nombre: "Rutinas Online",
-    Icono: Smartphone,
-    maxVeces: 7,
-    testId: "alta-actividad-RUTINAS",
-    cardTestId: "card-actividad-RUTINAS",
-    paseLibreTestId: "alta-frecuencia-paselibre-RUTINAS",
-    vecesTestId: "alta-frecuencia-veces-RUTINAS-",
-  },
-] as const;
+type ConfigActividadAlta = ConfigActividadSelector;
 
 /** Secciones del alta (K21 en modo índice). El nombre accesible de cada paso es el título de su sección. */
 const SECCION_DATOS = "alta-seccion-datos";
@@ -1420,79 +1391,13 @@ export function InviteStudentModal({
                       </p>
                     </div>
 
-                    <div className="grid gap-2">
-                      {ACTIVIDADES_ALTA.map((def) => {
-                        const cfg = actividades[def.tipo];
-                        return (
-                          <div key={def.tipo} data-testid={def.cardTestId} className="s-opciones">
-                            <OptionCard
-                              type="checkbox"
-                              checked={cfg.habilitada}
-                              onChange={() => toggleActividad(def.tipo)}
-                              data-testid={def.testId}
-                              title={
-                                <span className="inline-flex items-center gap-2">
-                                  <def.Icono className="s-ic s-ic-16" aria-hidden="true" />
-                                  {def.nombre}
-                                </span>
-                              }
-                              description={
-                                cfg.habilitada
-                                  ? detalleFrecuenciaActividad({ actividad: def.tipo, ...cfg }, "x/semana")
-                                  : undefined
-                              }
-                            >
-                              {def.tipo === "RUTINAS" ? null : (
-                              <div className="grid gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <ChipButton
-                                  pressed={cfg.pase_libre}
-                                  icon={
-                                    cfg.pase_libre ? (
-                                      <Check className="s-ic s-ic-16" aria-hidden="true" />
-                                    ) : undefined
-                                  }
-                                  onClick={() => setFrecuenciaPaseLibre(def.tipo, !cfg.pase_libre)}
-                                  data-testid={def.paseLibreTestId}
-                                >
-                                  Pase libre
-                                </ChipButton>
-                                <span className="s-t-sec text-muted-foreground">o</span>
-                                {Array.from({ length: def.maxVeces }, (_, i) => i + 1).map((veces) => (
-                                  <ChipButton
-                                    key={veces}
-                                    pressed={!cfg.pase_libre && cfg.veces_por_semana === veces}
-                                    onClick={() => setFrecuenciaVeces(def.tipo, veces)}
-                                    data-testid={`${def.vecesTestId}${veces}`}
-                                  >
-                                    {veces}x
-                                  </ChipButton>
-                                ))}
-                              </div>
-                              {!cfg.pase_libre && (
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <ChipButton
-                                    pressed={cfg.sin_dias_fijos}
-                                    icon={cfg.sin_dias_fijos ? <Check className="s-ic s-ic-16" aria-hidden="true" /> : undefined}
-                                    onClick={() => setSinDiasFijos(def.tipo, !cfg.sin_dias_fijos)}
-                                    data-testid={`alta-sin-dias-fijos-${def.tipo}`}
-                                  >
-                                    Sin días fijos
-                                  </ChipButton>
-                                  {cfg.sin_dias_fijos && (
-                                    <span className="s-t-sec text-muted-foreground" data-testid={`alta-cupo-mensual-${def.tipo}`}>
-                                      {cupoMensualPorFrecuencia(cfg.veces_por_semana)} clases por mes, se descuentan con cada asistencia
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                              </div>
-                              )}
-                            </OptionCard>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <ActividadesFrecuenciaSelector
+                      actividades={actividades}
+                      onToggle={toggleActividad}
+                      onPaseLibre={setFrecuenciaPaseLibre}
+                      onVeces={setFrecuenciaVeces}
+                      onSinDiasFijos={setSinDiasFijos}
+                    />
                   </section>
 
                   {/* 3. Clases Fijas Semanales */}

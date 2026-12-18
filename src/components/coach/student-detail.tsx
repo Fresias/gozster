@@ -91,6 +91,9 @@ import { AdherenciaCard, type EstadoAdherencia } from "@/components/coach/adhere
 import { armarAdherencia, type Adherencia } from "@/lib/adherencia";
 import { useCobrosStore, vencimientoVisible } from "@/store/use-cobros-store";
 import { ModalAsignarPlan } from "@/components/coach/modal-asignar-plan";
+import { AgregarActividadModal } from "@/components/coach/agregar-actividad-modal";
+import type { ActividadSelector } from "@/components/coach/actividades-frecuencia-selector";
+import { derivarMembresiaPorActividad } from "@/lib/membresia-por-actividad";
 import { ActivityLabels } from "@/components/coach/activity-labels";
 import { derivarLabelsActividadAlumno } from "@/lib/alumno-actividades";
 import { esUuid } from "@/lib/athlete/uuid";
@@ -875,6 +878,7 @@ export function StudentDetail({
   const vincularPlanMembresiaAlumno = useCoachStudioStore((s) => s.vincularPlanMembresiaAlumno);
   const planesCobros = useCobrosStore((s) => s.planes);
   const [modalAsignarPlanAbierto, setModalAsignarPlanAbierto] = React.useState(false);
+  const [modalAgregarActividadAbierto, setModalAgregarActividadAbierto] = React.useState(false);
 
   const contratacionesRealesAlumno = React.useMemo(
     () =>
@@ -890,6 +894,19 @@ export function StudentDetail({
     if (!isLiveDatabase && !esUuid(alumno.id)) return [contratacion];
     return [];
   }, [contratacionesRealesAlumno, contratacionProp, isLiveDatabase, alumno.id, contratacion]);
+
+  // GOZS-1586: una fila por suscripción (actividad) con su vencimiento.
+  const membresiaPorActividad = React.useMemo(
+    () => derivarMembresiaPorActividad(todasContratacionesAlumno, cobros, planesCobros),
+    [todasContratacionesAlumno, cobros, planesCobros],
+  );
+  const actividadesContratadas = React.useMemo(
+    () =>
+      membresiaPorActividad
+        .map((m) => m.actividad)
+        .filter((a): a is ActividadSelector => a === "FUNCIONAL" || a === "BOXEO" || a === "RUTINAS"),
+    [membresiaPorActividad],
+  );
 
   const tienePlanComercialReal = Boolean(
     cobroItem || contratacionProp || contratacionesRealesAlumno.length > 0,
@@ -3211,6 +3228,17 @@ export function StudentDetail({
             }
             onRegistrarPago={puedeVerFinanzas ? handleAbrirDialogoPago : undefined}
             onAsignarPlan={puedeVerFinanzas ? () => setModalAsignarPlanAbierto(true) : undefined}
+            actividadesMembresia={
+              puedeVerFinanzas
+                ? membresiaPorActividad.map((m) => ({
+                    id: m.id,
+                    actividad: m.actividad,
+                    nombre: m.nombre,
+                    vencimiento: m.vencimientoIso ? formatFecha(m.vencimientoIso) : null,
+                  }))
+                : undefined
+            }
+            onAgregarActividad={puedeVerFinanzas ? () => setModalAgregarActividadAbierto(true) : undefined}
             onMoveUp={onMoveUp}
             onMoveDown={onMoveDown}
             onMoveLeft={onMoveLeft}
@@ -3760,6 +3788,30 @@ export function StudentDetail({
             notas,
           });
           setModalAsignarPlanAbierto(false);
+        }}
+      />
+      )}
+      {/* GOZS-1586: sumar una actividad en paralelo, con el selector y el plan sugerido del alta. */}
+      {puedeVerFinanzas && (
+      <AgregarActividadModal
+        abierto={modalAgregarActividadAbierto}
+        onCerrar={() => setModalAgregarActividadAbierto(false)}
+        alumnoNombre={alumno.nombre_completo}
+        planes={planesCobros}
+        actividadesActuales={actividadesContratadas}
+        onConfirmar={async (nuevas) => {
+          for (const n of nuevas) {
+            await vincularPlanMembresiaAlumno({
+              alumnoId: alumno.id,
+              planId: n.planId,
+              actividad: n.actividad,
+              monto: n.monto,
+              esAdicional: true,
+              concepto: n.planNombre ?? undefined,
+              vecesPorSemana: n.vecesPorSemana,
+              paseLibre: n.paseLibre,
+            });
+          }
         }}
       />
       )}
