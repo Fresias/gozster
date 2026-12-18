@@ -193,6 +193,43 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     a.release();
   });
 
+  it("GOZS-1632: GIVEN dos gates en curso WHEN un tercero pide turno THEN su profundidad de cola es 2", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const a = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive });
+    const b = await acquireGateSlot({ dir, slots: 2, now: clock.now, sleep: clock.sleep, alive });
+    expect([a.queueDepth, b.queueDepth]).toEqual([0, 1]);
+    const c = await acquireGateSlot({ dir, slots: 2, waitMs: 3000, now: clock.now, sleep: clock.sleep, alive });
+    expect(c.acquired).toBe(false);
+    expect(c.queueDepth).toBe(2);
+    a.release();
+    b.release();
+  });
+
+  it("GOZS-1632: un turno muerto (pid caído) no cuenta como gate en curso; los que esperan sí", async () => {
+    const dir = lockDir();
+    const now = Date.now();
+    mkdirSync(path.join(dir, "gate-slot-0"), { recursive: true });
+    writeFileSync(path.join(dir, "gate-slot-0", "owner.json"), JSON.stringify({ pid: 4242, host: hostname(), heartbeat: now }));
+    mkdirSync(path.join(dir, "gate-slot-1"));
+    writeFileSync(path.join(dir, "gate-slot-1", "owner.json"), JSON.stringify({ pid: 4343, host: hostname(), heartbeat: now }));
+    writeFileSync(path.join(dir, "waiting-111-1.json"), "{}");
+    const got = await acquireGateSlot({ dir, slots: 3, alive: (pid: number) => pid === 4343 });
+    expect(got.queueDepth).toBe(2);
+    got.release();
+  });
+
+  it("GOZS-1632 (QA): GIVEN un turno muerto en un slot posterior al que se toma THEN no cuenta en la profundidad de cola", async () => {
+    const dir = lockDir();
+    mkdirSync(path.join(dir, "gate-slot-1"), { recursive: true });
+    writeFileSync(path.join(dir, "gate-slot-1", "owner.json"), JSON.stringify({ pid: 4242, host: hostname(), heartbeat: Date.now() }));
+    const got = await acquireGateSlot({ dir, slots: 2, alive: (pid: number) => pid !== 4242 });
+    expect(got.slot).toBe(0);
+    expect(got.queueDepth).toBe(0);
+    got.release();
+  });
+
   it("pidAlive: este proceso sí, un pid imposible no", () => {
     expect(pidAlive(process.pid)).toBe(true);
     expect(pidAlive(0)).toBe(false);
