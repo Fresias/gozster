@@ -20,7 +20,6 @@ vi.mock("@/services/clases-fijas-service", async (importOriginal) => {
 });
 
 import {
-  HORARIOS_PREDETERMINADOS,
   InviteStudentModal,
   mensajeWhatsApp,
   persistirDatosPostAlta,
@@ -30,6 +29,7 @@ import {
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
 import { CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
 import { useCobrosStore } from "@/store/use-cobros-store";
+import { HORARIOS_FIXTURE } from "@/__tests__/fixtures/horarios-clase";
 import { obtenerCupoClasesAlumno } from "@/services/clases-fijas-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import type { CupoClasesAlumno } from "@/services/clases-fijas-service";
@@ -41,10 +41,12 @@ import type { Perfil } from "@/types/database.types";
  */
 
 const ALUMNO_ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f1494";
-const FUNCIONAL_HORARIO = HORARIOS_PREDETERMINADOS.find((h) => h.actividad === "FUNCIONAL")!;
+const FUNCIONAL_HORARIO = HORARIOS_FIXTURE.find((h) => h.actividad === "FUNCIONAL")!;
 
 function abrirAlta() {
-  return render(<InviteStudentModal isOpen onClose={vi.fn()} onInvited={vi.fn(async () => {})} />);
+  return render(
+    <InviteStudentModal isOpen onClose={vi.fn()} onInvited={vi.fn(async () => {})} horariosDisponibles={HORARIOS_FIXTURE} />,
+  );
 }
 
 describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
