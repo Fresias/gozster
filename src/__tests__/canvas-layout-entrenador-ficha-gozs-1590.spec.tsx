@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   uid: null as string | null,
   caida: false,
   upserts: 0,
+  lecturas: 0,
 }));
 
 vi.mock("@/lib/session-scope", async (importOriginal) => ({
@@ -22,7 +23,7 @@ vi.mock("@/lib/supabase/perezoso", async (importOriginal) => {
     select: () => ({
       eq: (_col: string, uid: string) => ({
         maybeSingle: async () =>
-          db.caida
+          ++db.lecturas && db.caida
             ? { data: null, error: { message: "Failed to fetch" } }
             : { data: db.filas.has(uid) ? { layout: db.filas.get(uid) } : null, error: null },
       }),
@@ -117,6 +118,7 @@ describe("GOZS-1590 · Ficha del alumno: el canvas persiste por entrenador en la
     db.uid = COACH_A;
     db.caida = false;
     db.upserts = 0;
+    db.lecturas = 0;
     storage = {};
     vi.stubGlobal("localStorage", localStorageFalso);
     vi.stubGlobal("window", { localStorage: localStorageFalso });
@@ -186,7 +188,8 @@ describe("GOZS-1590 · Ficha del alumno: el canvas persiste por entrenador en la
       layout(["metricas_1rm", "routine_workbench"], ["salud_anamnesis", "activity_feed", "administracion"])
     );
     const ficha = abrirFicha();
-    await new Promise((r) => setTimeout(r, 10));
+    await vi.waitFor(() => expect(db.lecturas).toBe(1));
+    await Promise.resolve();
     expect(ordenColumna(ficha, "left")).toEqual(["isla-metricas-1rm", "isla-routine-workbench"]);
     expect(db.filas.size).toBe(0);
   });
