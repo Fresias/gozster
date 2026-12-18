@@ -35,7 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBash } from "../guard/guard-core.mjs";
 import { readTranscriptModel, redactSecrets, resolveTelemetryDir, stripAnsi } from "../guard/telemetry.mjs";
-import { branchInfo } from "../lib/branch-info.mjs";
+import { branchInfo, issueFromTaskDir } from "../lib/branch-info.mjs";
 import {
   DEFAULT_SLOTS,
   DEFAULT_WAIT_MS,
@@ -222,7 +222,8 @@ function detectRuntime(env) {
  * the environment of the run. A field that cannot be determined is UNKNOWN, never null or "".
  * Model: HARNESS_MODEL/ANTHROPIC_MODEL, else the per-session cache the guard writes (`model-<session>.txt`), else
  * for Claude Code the session transcript (`<config>/projects/<dir>/<session>.jsonl`, bounded read).
- * Issue: from the branch name, else HARNESS_ISSUE (harness-ship passes the one it resolved).
+ * Issue: from the branch name, else HARNESS_ISSUE (harness-ship passes the one it resolved), else the Multica
+ * task folder (`<prefix>-<n>-<hex>/workdir/<repo>`: a direct gate run on an agent/* checkout, GOZS-1632).
  * @param {{ repoRoot: string, telemetryDir: string, env?: NodeJS.ProcessEnv, home?: string }} ctx
  */
 export function runContext({ repoRoot, telemetryDir, env = process.env, home = os.homedir() }) {
@@ -244,7 +245,7 @@ export function runContext({ repoRoot, telemetryDir, env = process.env, home = o
     model: model || UNKNOWN,
     runtime,
     branch: branch || UNKNOWN,
-    issue: issue || envIssue || UNKNOWN,
+    issue: issue || envIssue || issueFromTaskDir(repoRoot) || UNKNOWN,
   };
 }
 

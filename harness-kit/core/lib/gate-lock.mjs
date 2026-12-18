@@ -160,6 +160,20 @@ export function slotHolders(dir, slots = DEFAULT_SLOTS) {
   return holders;
 }
 
+/**
+ * Gates running in a slot other than ours (`token`). A stale slot is not a running gate: the first try stops at
+ * the first free slot, so a stale one after it is still there (QA GOZS-1632).
+ */
+function runningGates(dir, slots, token, options) {
+  let n = 0;
+  for (let i = 0; i < slots; i++) {
+    const slotDir = path.join(dir, `${SLOT_PREFIX}${i}`);
+    const owner = readOwner(slotDir);
+    if (owner && owner.token !== token && !slotIsStale(slotDir, options)) n += 1;
+  }
+  return n;
+}
+
 function freshWaiters(dir, selfName, now) {
   try {
     return readdirSync(dir).filter((name) => {
@@ -202,7 +216,7 @@ export async function acquireGateSlot(options) {
   mkdirSync(dir, { recursive: true });
   const waitName = `${WAIT_PREFIX}${owner.pid}-${started}.json`;
   const waitFile = path.join(dir, waitName);
-  const queueDepth = freshWaiters(dir, waitName, started);
+  const waiters = freshWaiters(dir, waitName, started);
   let waiting = false;
   const clearWaiting = () => {
     if (!waiting) return;
@@ -215,6 +229,8 @@ export async function acquireGateSlot(options) {
   };
 
   let got = tryAcquireOnce(dir, slots, owner, staleOptions());
+  // Gates ahead when asking for a turn (GOZS-1632): the ones running plus the ones already waiting.
+  const queueDepth = runningGates(dir, slots, token, staleOptions()) + waiters;
   let warned = false;
   while (!got && now() - started < waitMs) {
     if (!waiting) {
