@@ -1,7 +1,7 @@
 # L-004 — Menos tokens desperdiciados (GOZS-1600)
 
-- **Estado:** `blocked` (apertura en `GOZS-1605`). Cambios del arnés en `GOZS-1601`, `GOZS-1602` y `GOZS-1603`.
-- **Ventana:** todavía no empezó. `after.start` se registra en un PR posterior de solo docs, cuando se cumpla la condición de inicio; dura 7 días corridos.
+- **Estado:** `blocked` (apertura en `GOZS-1605`), con la ventana abierta; pasa a `completed` al cierre, como L-003B. Cambios del arnés en `GOZS-1601`, `GOZS-1602` y `GOZS-1603`.
+- **Ventana:** abierta el 2026-12-18T15:56:54Z (OK de Gabriel, `GOZS-1635`); cierre previsto el 2026-12-25T15:56:54Z, 7 días corridos (168 h). `after.start` registrado en `LEDGER.json` en `GOZS-1635`.
 - **Hipótesis:** con el gate por etapas detrás de una cola de 2 corridas, el guard calibrado, el aviso de sesión inflada y el relevo con `harness-resume`, claude-code baja las sesiones con 3 o más verificaciones completas a ≤ 15 % y C4 a ≤ 0,9, sin aflojar los límites de seguridad. Queda observado ship p90. La parte del gasto de `fullstack-eng` que cae en corridas de 10 M o más de cache read tiene meta ≤ 50 %, y la de 20 M o más, ≤ 25 % (decisión de Gabriel, 18 dic).
 - **Línea base (L-003B, 7 días, corte completo):** ship p90 351 s · C4 claude-code 1,09 · sesiones con 3 o más verificaciones completas 19,8 % (claude-code 21,3 %) · llamadas p50 claude-code 44 · llamadas por PR 189,2 (163,3 después del plegado F7) · `shell.rm-rf` 139 bloqueos · `git.repo-rewire` 27 bloqueos.
 - **Línea base de consumo (datos de Gabriel, L-003B post-F7):** gasto ponderado en Opus 5.5: `fullstack-eng` 60,3 % (145 corridas), `qa-eng` 19,8 %, `PM-GOZster` 19,1 %, `dogfood-user` 0,8 %. En `fullstack-eng`, 44 corridas de 10 M o más de cache read concentran el 65,7 % de su gasto y 16 corridas de 20 M o más, el 36,7 %. El 57,7 % de las corridas de QA son re-revisiones.
@@ -15,9 +15,11 @@
   - [x] `GOZS-1628` (el gate registra `session` y `model` en `gate-runs.jsonl`) entró antes de `after.start`, así que M5 por runtime se puede medir.
   - [x] Reinstalación del instalador de claude-code desde `main` con `--check` en código 0 (18 dic).
   - [x] Cambios de modelo de Multica aplicados y anotados con fecha y hora (ver [Qué cambió](#qué-cambió)).
-  - [ ] Pendiente, lo cierra Gabriel: cierre de ADR-007 (`GOZS-1537`, en revisión) y su OK para registrar `after.start`, que va en un PR posterior de solo docs (no en `GOZS-1633`).
+  - [x] Cierre de ADR-007 (`GOZS-1537`).
+  - [x] OK de Gabriel para registrar `after.start`: 2026-12-18 a las 15:56:54 UTC, registrado en el PR de solo docs de `GOZS-1635` (también entraron `GOZS-1632` y `GOZS-1633`; `main` y `develop` sincronizados).
 - **Fuera de la medición:** la mejora del build (`next build` sin repetir el chequeo de tipos después de un `typecheck` en verde) no entra en la medición de L-004 y queda para cuando salga `GOZS-1604`, que está en backlog, depende de ADR-007 y no tiene fecha. Costo: durante la ventana el gate sigue chequeando tipos dos veces, así que la etapa `build` y el piso de ship no reflejan ese ahorro.
-- **Congelamiento:** con `after.start` registrado, `harness-merge-check` congela `harness/`, `harness-kit/`, hooks y briefs hasta el cierre (excepciones de seguridad con `harness-exception`). Por eso este PR va último.
+- **Congelamiento:** rige desde el merge del PR de `GOZS-1635` hasta el 2026-12-25T15:56:54Z: `harness-merge-check` congela toda PR que toque `harness/`, `harness-kit/`, hooks o briefs (excepciones de seguridad con la etiqueta `harness-exception` de @Fresias después del último push). Los issues de arnés en backlog (por ejemplo `GOZS-1626`) esperan al cierre.
+- **Medición al cierre:** los dos comandos de [Comandos de medición](#comandos-de-medición) con `--since 2026-12-18T15:56:54Z --until 2026-12-25T15:56:54Z`, contra el deep-dive de L-003B y `L-004-targets.json`; el resultado va en [Resultados](#resultados) y en `metrics.after` del LEDGER.
 
 ## Qué cambió
 
