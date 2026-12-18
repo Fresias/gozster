@@ -21,7 +21,9 @@ import { useClasesStore } from "@/store/use-clases-store";
 const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
 
 describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (invite-student-modal.tsx)", () => {
-  const content = read("../components/coach/invite-student-modal.tsx");
+  // GOZS-1586: las tarjetas de actividad del alta viven en el selector compartido con la ficha.
+  const content =
+    read("../components/coach/invite-student-modal.tsx") + read("../components/coach/actividades-frecuencia-selector.tsx");
 
   describe("1. Estructura y campos del formulario de alta", () => {
     it("incluye selección de actividades FUNCIONAL, BOXEO y RUTINAS", () => {
