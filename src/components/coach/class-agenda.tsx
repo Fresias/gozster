@@ -278,8 +278,9 @@ export function ClaseBlock({
   const estado = cancelada ? "cancelada" : finalizada && !activa ? "pasada" : undefined;
 
   return (
+    // GOZS-1589: solo el bloque recibe el puntero; la capa y sus columnas lo dejan pasar al hueco «+ N h».
     <div
-      className={`absolute ${activa ? "z-20" : "z-10"}`}
+      className={`pointer-events-auto absolute ${activa ? "z-20" : "z-10"}`}
       style={{
         top: `${top}px`,
         height: `${Math.max(44, height)}px`,
@@ -1132,7 +1133,27 @@ export function ClassAgenda({
     });
   };
 
-  type SlotItem = { tipo: "hora"; hora: number } | { tipo: "gap"; gap: GapInfo };
+  const renderHueco = (gap: GapInfo, abierto: boolean, key: string) => (
+    <AgendaHueco
+      key={key}
+      onClick={() => toggleGap(gap.inicio)}
+      aria-expanded={abierto}
+      className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
+    >
+      <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
+      <span className="s-t-code ml-2 tabular-nums">
+        {abierto
+          ? `− ${gap.count} h / sin clases (clic para colapsar)`
+          : `+ ${gap.count} h / sin clases (clic para expandir)`}
+      </span>
+    </AgendaHueco>
+  );
+
+  // GOZS-1589: un tramo expandido muestra arriba una banda para volver a colapsarlo.
+  type SlotItem =
+    | { tipo: "hora"; hora: number }
+    | { tipo: "gap"; gap: GapInfo }
+    | { tipo: "colapsar"; gap: GapInfo };
 
   const slots = React.useMemo(() => {
     const items: SlotItem[] = [];
@@ -1143,6 +1164,7 @@ export function ClassAgenda({
         items.push({ tipo: "gap", gap });
         h = gap.fin;
       } else {
+        if (gap) items.push({ tipo: "colapsar", gap });
         items.push({ tipo: "hora", hora: h });
         h++;
       }
@@ -1151,7 +1173,7 @@ export function ClassAgenda({
   }, [horaMin, horaMax, gaps, expandedGaps]);
 
   const totalAlturaGrid = React.useMemo(() => {
-    return slots.reduce((acc, slot) => acc + (slot.tipo === "gap" ? 36 : 72), 0);
+    return slots.reduce((acc, slot) => acc + (slot.tipo === "hora" ? 72 : 36), 0);
   }, [slots]);
 
   const calcularTop = React.useCallback(
@@ -1159,13 +1181,9 @@ export function ClassAgenda({
       let top = 0;
       for (let h = horaMin; h < hora; h++) {
         const gap = gaps.find((g) => h >= g.inicio && h < g.fin);
-        if (gap && !expandedGaps.has(gap.inicio)) {
-          if (h === gap.inicio) {
-            top += 36;
-          }
-        } else {
-          top += 72;
-        }
+        // La banda del tramo (colapsado o para colapsar) ocupa 36 px; las horas visibles, 72.
+        if (gap && h === gap.inicio) top += 36;
+        if (!gap || expandedGaps.has(gap.inicio)) top += 72;
       }
       top += (minuto / 60) * 72;
       return top;
@@ -1207,6 +1225,51 @@ export function ClassAgenda({
     ? calcularTop(ahoraLocal.hora, ahoraLocal.minuto)
     : 0;
 
+  // GOZS-1589: la barra ‹ Hoy/Semana/Mes › va justo encima de la grilla, centrada en su misma columna
+  // (en Semana y Día la grilla comparte fila con el panel de detalle, así que no se centra en la cabecera).
+  const navegacion = (
+    // Selector de semana y controles de navegación temporal accesibles (GOZS-385)
+    <div
+      role="group"
+      aria-label="Navegación temporal y selector de semana"
+      data-testid="week-selector"
+      className="flex items-center justify-center gap-2"
+    >
+      <ButtonGroup aria-label="Navegación temporal">
+        <ButtonGroupItem
+          onClick={() => navegarFecha(-1)}
+          aria-label={vista === "semana" ? "Semana anterior" : vista === "dia" ? "Día anterior" : "Mes anterior"}
+          aria-keyshortcuts="ArrowLeft"
+          data-testid="prev-week-btn"
+        >
+          <ChevronLeft className="s-ic s-ic-20 h-5 w-5" aria-hidden="true" />
+        </ButtonGroupItem>
+        <ButtonGroupItem
+          onClick={irAHoy}
+          data-testid="today-btn"
+          aria-label={
+            vista === "semana"
+              ? "Ir a la semana actual"
+              : vista === "mes"
+                ? "Ir al mes actual"
+                : "Ir a la fecha de hoy"
+          }
+          aria-keyshortcuts="T"
+        >
+          {vista === "semana" ? "Semana" : vista === "mes" ? "Mes" : "Hoy"}
+        </ButtonGroupItem>
+        <ButtonGroupItem
+          onClick={() => navegarFecha(1)}
+          aria-label={vista === "semana" ? "Semana siguiente" : vista === "dia" ? "Día siguiente" : "Mes siguiente"}
+          aria-keyshortcuts="ArrowRight"
+          data-testid="next-week-btn"
+        >
+          <ChevronRight className="s-ic s-ic-20 h-5 w-5" aria-hidden="true" />
+        </ButtonGroupItem>
+      </ButtonGroup>
+    </div>
+  );
+
   return (
     <section className="space-y-6" aria-labelledby="agenda-titulo" data-testid="class-agenda" suppressHydrationWarning>
       {/* Cabecera del calendario (Sección 4) */}
@@ -1219,41 +1282,6 @@ export function ClassAgenda({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Selector de semana y controles de navegación temporal accesibles (GOZS-385) */}
-          <div
-            role="group"
-            aria-label="Navegación temporal y selector de semana"
-            data-testid="week-selector"
-            className="flex items-center gap-2"
-          >
-            <ButtonGroup aria-label="Navegación temporal">
-              <ButtonGroupItem
-                onClick={() => navegarFecha(-1)}
-                aria-label={vista === "semana" ? "Semana anterior" : vista === "dia" ? "Día anterior" : "Mes anterior"}
-                aria-keyshortcuts="ArrowLeft"
-                data-testid="prev-week-btn"
-              >
-                <ChevronLeft className="s-ic s-ic-20 h-5 w-5" aria-hidden="true" />
-              </ButtonGroupItem>
-              <ButtonGroupItem
-                onClick={irAHoy}
-                data-testid="today-btn"
-                aria-label="Ir a la fecha de hoy"
-                aria-keyshortcuts="T"
-              >
-                Hoy
-              </ButtonGroupItem>
-              <ButtonGroupItem
-                onClick={() => navegarFecha(1)}
-                aria-label={vista === "semana" ? "Semana siguiente" : vista === "dia" ? "Día siguiente" : "Mes siguiente"}
-                aria-keyshortcuts="ArrowRight"
-                data-testid="next-week-btn"
-              >
-                <ChevronRight className="s-ic s-ic-20 h-5 w-5" aria-hidden="true" />
-              </ButtonGroupItem>
-            </ButtonGroup>
-          </div>
-
           {/* Segmented Día/Semana/Mes */}
           <StudioTabs<VistaAgenda>
             value={vista}
@@ -1352,6 +1380,8 @@ export function ClassAgenda({
 
       {/* VISTA MES */}
       {vista === "mes" && (
+        <div className="space-y-3">
+        {navegacion}
         <Card className="s-agenda-mes space-y-4 p-5" data-testid="month-calendar-grid">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="s-t-bs m-0">Calendario Mensual</h2>
@@ -1429,6 +1459,7 @@ export function ClassAgenda({
             })}
           </div>
         </Card>
+        </div>
       )}
 
       {/* VISTA SEMANA (Sección 5: Grilla Horaria) */}
@@ -1438,6 +1469,8 @@ export function ClassAgenda({
             !sheetDetalleAbierto && seleccionada ? "xl:grid-cols-[minmax(0,1fr)_356px]" : ""
           }`}
         >
+          <div className="min-w-0 space-y-3">
+          {navegacion}
           <Card className="s-agenda min-w-0 overflow-hidden">
             {/* Cabecera de días y grilla dentro del mismo contenedor con desplazamiento (K52) */}
             <div className="relative overflow-x-auto">
@@ -1477,20 +1510,8 @@ export function ClassAgenda({
                 {/* Grilla horaria con slots y posicionamiento absoluto */}
                 <div className="grid grid-cols-[56px_repeat(7,1fr)] relative">
                   {slots.map((slot) => {
-                    if (slot.tipo === "gap") {
-                      return (
-                        <AgendaHueco
-                          key={`gap-${slot.gap.inicio}`}
-                          onClick={() => toggleGap(slot.gap.inicio)}
-                          aria-expanded={false}
-                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
-                        >
-                          <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
-                          <span className="s-t-code ml-2 tabular-nums">
-                            + {slot.gap.count} h / sin clases (clic para expandir)
-                          </span>
-                        </AgendaHueco>
-                      );
+                    if (slot.tipo !== "hora") {
+                      return renderHueco(slot.gap, slot.tipo === "colapsar", `gap-${slot.tipo}-${slot.gap.inicio}`);
                     }
 
                     return (
@@ -1528,7 +1549,7 @@ export function ClassAgenda({
                       const solapesMap = solapesSemanaPorDia.get(d.clave);
 
                       return (
-                        <div key={`layer-${d.clave}`} className="relative h-full pointer-events-auto">
+                        <div key={`layer-${d.clave}`} className="relative h-full">
                           {/* Línea de "ahora": solo en columna de hoy */}
                           {esHoy && mostrarLineaAhora && (
                             <div
@@ -1580,6 +1601,7 @@ export function ClassAgenda({
               {vidrio && <LeyendaActividades />}
             </div>
           </Card>
+          </div>
 
           {/* Panel de detalle de la clase seleccionada en vista semanal (cuando el Sheet no está desplegado) */}
           {!sheetDetalleAbierto && seleccionada && (
@@ -1648,6 +1670,8 @@ export function ClassAgenda({
 
           <div className="grid items-start gap-6 lg:grid-cols-2">
             {/* Grilla horaria en 1 columna */}
+            <div className="min-w-0 space-y-3">
+            {navegacion}
             <Card className="s-agenda min-w-0 overflow-hidden">
               <div className="grid grid-cols-[56px_1fr] border-b border-border bg-muted">
                 <div className="h-12 border-r border-border" aria-hidden="true" />
@@ -1664,20 +1688,8 @@ export function ClassAgenda({
               <div className="relative overflow-x-auto">
                 <div className="grid grid-cols-[56px_1fr] relative select-none">
                   {slots.map((slot) => {
-                    if (slot.tipo === "gap") {
-                      return (
-                        <AgendaHueco
-                          key={`dia-gap-${slot.gap.inicio}`}
-                          onClick={() => toggleGap(slot.gap.inicio)}
-                          aria-expanded={false}
-                          className="col-span-full flex h-[36px] items-center justify-center border-y border-dashed border-border [background-image:var(--s-trama)] text-xs text-muted-foreground"
-                        >
-                          <ChevronsUpDown className="s-ic s-ic-16 h-4 w-4" aria-hidden="true" />
-                          <span className="s-t-code ml-2 tabular-nums">
-                            + {slot.gap.count} h / sin clases (clic para expandir)
-                          </span>
-                        </AgendaHueco>
-                      );
+                    if (slot.tipo !== "hora") {
+                      return renderHueco(slot.gap, slot.tipo === "colapsar", `dia-gap-${slot.tipo}-${slot.gap.inicio}`);
                     }
 
                     return (
@@ -1698,7 +1710,7 @@ export function ClassAgenda({
                     className="absolute inset-y-0 left-[56px] right-0 pointer-events-none"
                     style={{ height: `${totalAlturaGrid}px` }}
                   >
-                    <div className="relative h-full pointer-events-auto">
+                    <div className="relative h-full">
                       {dia === hoy && mostrarLineaAhora && (
                         <div
                           className="absolute left-0 right-0 z-20 pointer-events-none"
@@ -1745,6 +1757,7 @@ export function ClassAgenda({
                 {vidrio && <LeyendaActividades />}
               </div>
             </Card>
+            </div>
 
             {/* Panel de detalle/gestión existente a la derecha */}
             {!sheetDetalleAbierto && seleccionada ? (

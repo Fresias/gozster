@@ -2596,10 +2596,10 @@ export const useClasesStore = create<ClasesState>()(
         ) {
           return current;
         }
-        return { ...current, ...persisted };
+        // GOZS-1589: la agenda siempre abre en la vista semanal; se ignora la vista de snapshots viejos.
+        return { ...current, ...persisted, vista: current.vista };
       },
       partialize: (s) => ({
-        vista: s.vista,
         semanaInicio: s.semanaInicio,
         clases: s.clases,
         misReservas: s.misReservas,
