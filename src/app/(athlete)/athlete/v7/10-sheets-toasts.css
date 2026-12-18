@@ -393,24 +393,26 @@
   color: var(--a-rec-ic);
 }
 
-/* GOZS-1593: aviso de versión nueva; arriba para no tapar la navegación ni el descanso. */
+/* GOZS-1593: aviso de versión nueva, en el flujo debajo del encabezado: no tapa sus botones ni
+   los controles de la vista de entrenamiento (los corre hacia abajo). */
 .theme-athlete[data-v7] .a-version-nueva {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  top: calc(env(safe-area-inset-top, 0px) + 12px);
-  max-width: calc(28rem - 32px);
-  margin-inline: auto;
-  z-index: 40;
   display: flex;
-  gap: 12px;
+  gap: 8px;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 8px 8px 14px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 14px;
   border-radius: 14px;
   background: var(--a-fg);
   color: var(--a-bg);
-  box-shadow: var(--a-elev-3);
+}
+
+.theme-athlete[data-v7] .a-version-nueva > .a-t-bs {
+  flex: 1;
+}
+
+.theme-athlete[data-v7] .a-version-nueva .a-link {
+  min-height: 44px;
+  color: inherit;
 }
 
 .theme-athlete[data-v7] .a-version-nueva .a-btn {

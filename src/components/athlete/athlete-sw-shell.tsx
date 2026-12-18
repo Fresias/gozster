@@ -33,21 +33,60 @@ export function hayVersionNueva(buildGuardado: unknown, buildPagina: string): bo
 }
 
 /**
+ * GOZS-1593: "Hay una versión nueva · Actualizar" cuando el SW guardó completo un build distinto
+ * del de esta página. Va en el flujo del shell, debajo del encabezado (no tapa Configuración ni
+ * Cerrar sesión); recarga solo al tocar Actualizar y "Ahora no" lo oculta hasta la próxima apertura.
+ */
+export function AvisoVersionNueva() {
+  const [versionNueva, setVersionNueva] = React.useState(false);
+  const [descartado, setDescartado] = React.useState(false);
+
+  React.useEffect(() => {
+    const sw = navigator.serviceWorker;
+    const alMensajeSw = (event: MessageEvent) => {
+      if (event.data?.type === "gozs:version-guardada" && hayVersionNueva(event.data.build, buildDeLaPagina())) {
+        setVersionNueva(true);
+      }
+    };
+    sw?.addEventListener("message", alMensajeSw);
+    return () => sw?.removeEventListener("message", alMensajeSw);
+  }, []);
+
+  if (!versionNueva || descartado) return null;
+  return (
+    <div role="status" aria-live="polite" className="a-version-nueva" data-testid="aviso-version-nueva">
+      <span className="a-t-bs">Hay una versión nueva</span>
+      <button
+        type="button"
+        className="a-link"
+        onClick={() => setDescartado(true)}
+        data-testid="aviso-version-nueva-ahora-no"
+      >
+        Ahora no
+      </button>
+      <button
+        type="button"
+        className="a-btn a-pill"
+        onClick={() => window.location.reload()}
+        data-testid="aviso-version-nueva-actualizar"
+      >
+        Actualizar
+      </button>
+    </div>
+  );
+}
+
+/**
  * GOZS-1441 (T-10): conversa con el service worker que sirve el shell de /athlete desde caché.
- * GOZS-1593: si el SW guardó un build nuevo, muestra "Hay una versión nueva · Actualizar"; solo
- * recarga cuando el atleta lo toca.
+ * No pinta nada (el aviso de versión nueva lo pinta `AvisoVersionNueva`, dentro del shell).
  */
 export function AthleteSwShell() {
   const router = useRouter();
-  const [versionNueva, setVersionNueva] = React.useState(false);
 
   React.useEffect(() => {
     const sw = navigator.serviceWorker;
     const alMensajeSw = (event: MessageEvent) => {
       if (event.data?.type === "gozs:sin-sesion") void confirmarSinSesion();
-      if (event.data?.type === "gozs:version-guardada" && hayVersionNueva(event.data.build, buildDeLaPagina())) {
-        setVersionNueva(true);
-      }
     };
     const alError = (event: ErrorEvent) => {
       if (esChunkLoadError(event.error ?? event.message)) void descartarShellYRecargar();
@@ -93,18 +132,5 @@ export function AthleteSwShell() {
     };
   }, [router]);
 
-  if (!versionNueva) return null;
-  return (
-    <div role="status" aria-live="polite" className="a-version-nueva" data-testid="aviso-version-nueva">
-      <span className="a-t-bs">Hay una versión nueva</span>
-      <button
-        type="button"
-        className="a-btn a-pill"
-        onClick={() => window.location.reload()}
-        data-testid="aviso-version-nueva-actualizar"
-      >
-        Actualizar
-      </button>
-    </div>
-  );
+  return null;
 }

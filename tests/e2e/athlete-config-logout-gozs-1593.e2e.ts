@@ -56,6 +56,23 @@ async function prepararAlumna(page: Page, { nombrePendiente = false } = {}) {
   );
 }
 
+/** Simula el aviso del SW: guardó completo un build distinto del de la página. */
+async function avisarVersionNueva(page: Page) {
+  await page.evaluate(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="gozs-build"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "gozs-build";
+      document.head.appendChild(meta);
+    }
+    meta.content = "build-pagina";
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", { data: { type: "gozs:version-guardada", build: "build-nuevo" } }),
+    );
+  });
+  await expect(page.getByTestId("aviso-version-nueva")).toBeVisible();
+}
+
 test.describe("@mobile GOZS-1593 · Configuración y cerrar sesión en Athlete", () => {
   test.afterAll(async ({ request }) => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
@@ -115,5 +132,42 @@ test.describe("@mobile GOZS-1593 · Configuración y cerrar sesión en Athlete",
 
     await page.getByTestId("confirmar-cerrar-sesion-btn").click();
     await page.waitForURL(/\/login/, { timeout: 25_000 });
+  });
+
+  test("TRAMPA: con el aviso de versión nueva visible, Configuración, Cerrar sesión y los controles del entrenamiento se pueden tocar", async ({
+    page,
+  }) => {
+    await prepararAlumna(page);
+    await page.goto("/athlete");
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible({ timeout: 25_000 });
+    await avisarVersionNueva(page);
+
+    // El aviso no se superpone con el encabezado.
+    const aviso = (await page.getByTestId("aviso-version-nueva").boundingBox())!;
+    const encabezado = (await page.locator("header.a-ahead").boundingBox())!;
+    expect(aviso.y).toBeGreaterThanOrEqual(encabezado.y + encabezado.height - 0.5);
+
+    await page.getByTestId("athlete-config-btn").click({ timeout: 5_000 });
+    await expect(page.getByRole("dialog", { name: "Configuración" })).toBeVisible();
+    await page.getByTestId("config-cerrar-btn").click();
+
+    await page.getByTestId("athlete-cerrar-sesion-btn").click({ timeout: 5_000 });
+    await expect(page.getByTestId("confirmar-cerrar-sesion")).toBeVisible();
+    await page.getByTestId("cancelar-cerrar-sesion-btn").click();
+    await expect(page.getByTestId("aviso-version-nueva")).toBeVisible();
+
+    // Entrenando: "‹ Mis días" y el engranaje de la rutina siguen accesibles con el aviso.
+    await page.getByTestId("empezar-dia-btn").click();
+    await expect(page.getByTestId("live-workout-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("aviso-version-nueva")).toBeVisible();
+    await page.getByTestId("athlete-settings-btn").click({ timeout: 5_000 });
+    await expect(page.getByRole("dialog", { name: "Configuración" })).toBeVisible();
+    await page.getByTestId("config-cerrar-btn").click();
+    await page.getByTestId("volver-a-mis-dias-btn").click({ timeout: 5_000 });
+    await expect(page.getByTestId("inicio-mis-dias-container")).toBeVisible();
+
+    // "Ahora no" lo oculta sin recargar.
+    await page.getByTestId("aviso-version-nueva-ahora-no").click();
+    await expect(page.getByTestId("aviso-version-nueva")).toHaveCount(0);
   });
 });

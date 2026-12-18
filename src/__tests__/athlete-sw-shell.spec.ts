@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { AthleteSwShell, MARCA_SHELL_DESCARTADO, hayVersionNueva } from "@/components/athlete/athlete-sw-shell";
+import { AthleteSwShell, AvisoVersionNueva, MARCA_SHELL_DESCARTADO, hayVersionNueva } from "@/components/athlete/athlete-sw-shell";
 
 type Oyente = (event: any) => void;
 
@@ -88,7 +88,7 @@ function crearNavegador({ online = true, conControlador = true, buildPagina = "b
 let originales: Record<string, PropertyDescriptor | undefined> = {};
 const limpiezas: Array<() => void> = [];
 
-function montar(entorno: ReturnType<typeof crearNavegador>) {
+function montar(entorno: ReturnType<typeof crearNavegador>, Componente: () => unknown = AthleteSwShell) {
   for (const [k, v] of [
     ["window", entorno.ventana],
     ["navigator", entorno.navegador],
@@ -115,7 +115,7 @@ function montar(entorno: ReturnType<typeof crearNavegador>) {
       },
     };
     try {
-      return AthleteSwShell() as unknown;
+      return Componente() as unknown;
     } finally {
       internals.H = previo;
     }
@@ -275,10 +275,13 @@ describe("GOZS-1441: AthleteSwShell", () => {
 
   describe("GOZS-1593: aviso de versión nueva", () => {
     const html = (r: unknown) => renderToStaticMarkup(r as React.ReactElement);
+    type Boton = React.ReactElement<{ onClick: () => void; "data-testid": string }>;
+    const boton = (r: unknown, testId: string) =>
+      (r as React.ReactElement<{ children: Boton[] }>).props.children.find((h) => h?.props?.["data-testid"] === testId)!;
 
     it("TRAMPA: el SW guardó otro build → muestra 'Hay una versión nueva · Actualizar' sin recargar", () => {
       const e = crearNavegador({ buildPagina: "build-a" });
-      montar(e);
+      montar(e, AvisoVersionNueva);
 
       e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
       const salida = html(ultimoRender());
@@ -290,26 +293,42 @@ describe("GOZS-1441: AthleteSwShell", () => {
 
     it("tocar Actualizar recarga la página", () => {
       const e = crearNavegador({ buildPagina: "build-a" });
-      montar(e);
+      montar(e, AvisoVersionNueva);
       e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
 
-      const aviso = ultimoRender() as React.ReactElement<{ children: React.ReactElement<{ onClick: () => void }>[] }>;
-      const boton = aviso.props.children.find((h) => typeof h?.props?.onClick === "function")!;
-      boton.props.onClick();
+      boton(ultimoRender(), "aviso-version-nueva-actualizar").props.onClick();
 
       expect(e.reload).toHaveBeenCalledTimes(1);
     });
 
+    it("'Ahora no' oculta el aviso sin recargar", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e, AvisoVersionNueva);
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+
+      boton(ultimoRender(), "aviso-version-nueva-ahora-no").props.onClick();
+
+      expect(ultimoRender()).toBeNull();
+      expect(e.reload).not.toHaveBeenCalled();
+    });
+
     it("mismo build o build desconocido → no muestra el aviso", () => {
       const e = crearNavegador({ buildPagina: "build-a" });
-      montar(e);
+      montar(e, AvisoVersionNueva);
       e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-a" } });
       e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "sin-build" } });
       expect(ultimoRender()).toBeNull();
 
       const sinMeta = crearNavegador({ buildPagina: "sin-build" });
-      montar(sinMeta);
+      montar(sinMeta, AvisoVersionNueva);
       sinMeta.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
+      expect(ultimoRender()).toBeNull();
+    });
+
+    it("AthleteSwShell sigue sin pintar nada (el aviso va dentro del shell, debajo del encabezado)", () => {
+      const e = crearNavegador({ buildPagina: "build-a" });
+      montar(e);
+      e.emitirSw("message", { data: { type: "gozs:version-guardada", build: "build-b" } });
       expect(ultimoRender()).toBeNull();
     });
 

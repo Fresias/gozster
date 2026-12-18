@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { Check, ClipboardList, LogOut, MessageSquare, PlaneAndroid, PlaneIos, Settings, Trophy } from "@/components/athlete/icons";
 import { ConfiguracionAlumnoSheet } from "@/components/athlete/configuracion-alumno-sheet";
 import { ConfirmarCerrarSesionSheet } from "@/components/athlete/confirmar-cerrar-sesion";
+import { AvisoVersionNueva } from "@/components/athlete/athlete-sw-shell";
 import { detectPhoneOS, type PhoneOS } from "@/components/athlete/instalar-app-card";
 import { esConsentimientoVigente } from "@/lib/legal/consentimiento-datos";
 import { usePresencia } from "@/components/athlete/use-presencia";
@@ -604,6 +605,7 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
             mostrarConfiguracion={!ocultarNav}
           />
         </header>
+        <AvisoVersionNueva />
 
         <main key={pathname} className="a-route mt-3 space-y-4" inert={cuestionarioPendiente || undefined}>
           {children}
