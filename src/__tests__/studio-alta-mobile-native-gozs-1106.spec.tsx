@@ -84,20 +84,17 @@ describe("GOZS-1106: Coach Studio mobile-native — modal Alta de alumno", () =>
     expect(enfocarElementoFormulario(null)).toBe(false);
   });
 
-  it("GIVEN modal abierto sin arancel THEN muestra los 2 chips rápidos ($50.000 · Estándar y $0 · Beca o prueba) sin relajar validación", () => {
+  it("GIVEN modal abierto sin arancel THEN muestra el chip $50.000 · Estándar (GOZS-1584: sin chip $0, la beca es un toggle) sin relajar validación", () => {
     const html = renderToStaticMarkup(
       <InviteStudentModal isOpen={true} onClose={vi.fn()} onInvited={vi.fn()} />,
     );
 
-    expect(CHIPS_ARANCEL_RAPIDO.map((c) => [c.valor, c.etiqueta])).toEqual([
-      ["50000", "$50.000 · Estándar"],
-      ["0", "$0 · Beca o prueba"],
-    ]);
+    expect(CHIPS_ARANCEL_RAPIDO.map((c) => [c.valor, c.etiqueta])).toEqual([["50000", "$50.000 · Estándar"]]);
 
     expect(html).toContain('data-testid="alta-monto-chip-estandar"');
     expect(html).toContain("$50.000 · Estándar");
-    expect(html).toContain('data-testid="alta-monto-chip-beca"');
-    expect(html).toContain("$0 · Beca o prueba");
+    expect(html).not.toContain('data-testid="alta-monto-chip-beca"');
+    expect(html).not.toContain("$0 · Beca o prueba");
 
     // Validación de negocio intacta: vacío o negativo sigue inválido, 50000 y 0 son válidos
     expect(esMontoSuscripcionValido("")).toBe(false);

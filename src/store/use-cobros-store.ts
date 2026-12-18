@@ -173,14 +173,43 @@ function isDemoCobro(c: CobroItem): boolean {
   );
 }
 
-function inferirActividadPlan(p: PlanMembresia): ActividadPlanOpcion {
+/**
+ * `planes_membresia` no guarda la actividad: se deduce del nombre. GOZS-1584: "libre" solo marca
+ * el combo si el nombre no nombra una actividad ("Funcional pase libre" es el pase libre de Funcional).
+ */
+export function inferirActividadPlan(p: Pick<PlanMembresia, "nombre" | "cantidad_actividades">): ActividadPlanOpcion {
   const nombre = p.nombre.toLowerCase();
-  if (p.cantidad_actividades === 2 || (nombre.includes("funcional") && nombre.includes("boxeo")) || nombre.includes("libre")) {
-    return "FUNCIONAL_BOXEO";
-  }
-  if (nombre.includes("boxeo")) return "BOXEO";
+  const funcional = nombre.includes("funcional");
+  const boxeo = nombre.includes("boxeo");
+  if (p.cantidad_actividades === 2 || (funcional && boxeo)) return "FUNCIONAL_BOXEO";
+  if (boxeo) return "BOXEO";
   if (nombre.includes("rutina") || nombre.includes("online") || nombre.includes("asesor")) return "RUTINAS";
+  if (funcional) return "FUNCIONAL";
+  if (nombre.includes("libre")) return "FUNCIONAL_BOXEO";
   return "FUNCIONAL";
+}
+
+const ETIQUETA_ACTIVIDAD_PLAN: Record<ActividadPlanOpcion, string> = {
+  FUNCIONAL: "Funcional",
+  BOXEO: "Boxeo",
+  RUTINAS: "Rutinas",
+  FUNCIONAL_BOXEO: "Funcional + Boxeo",
+};
+
+/**
+ * GOZS-1584: como la actividad se deduce del nombre, el nombre guardado tiene que nombrarla.
+ * Si el elegido no la deduce (p. ej. "x2" para Boxeo), se antepone la actividad: "Boxeo x2".
+ */
+export function nombrePlanConActividad(
+  nombre: string,
+  actividad: ActividadPlanOpcion,
+  cantidadActividades: number,
+): string {
+  const limpio = nombre.trim();
+  if (inferirActividadPlan({ nombre: limpio, cantidad_actividades: cantidadActividades }) === actividad) {
+    return limpio;
+  }
+  return `${ETIQUETA_ACTIVIDAD_PLAN[actividad]} ${limpio}`.trim();
 }
 
 export function mapearPlanesMembresia(planes: PlanMembresia[]): PlanMembresiaConVigencia[] {
@@ -250,8 +279,9 @@ export function mapearCobrosDataset(
     const monto = Number(c.monto);
     const pagoMontoLista =
       pagoConfirmado?.monto_lista != null ? Number(pagoConfirmado.monto_lista) : null;
+    // GOZS-1584: una cuota becada se paga $0 con monto_lista 0; su lista es el precio pactado (−100 %).
     const montoLista =
-      pagoMontoLista ??
+      (pagoMontoLista ? pagoMontoLista : null) ??
       (contratacion?.precio_pactado
         ? Number(contratacion.precio_pactado)
         : plan?.precio
@@ -1213,9 +1243,9 @@ export const useCobrosStore = create<CobrosState>()(
         const nuevoPlanId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `plan-${Date.now()}`;
         const now = new Date().toISOString();
 
-        const nuevoPlan: PlanMembresiaConVigencia = {
+        let nuevoPlan: PlanMembresiaConVigencia = {
           id: nuevoPlanId,
-          nombre: nombre.trim(),
+          nombre: nombrePlanConActividad(nombre, actividad, cantidadActividades),
           limite_semanal: actividad === "RUTINAS" ? null : limiteSemanal,
           cantidad_actividades: cantidadActividades,
           duracion_meses: duracionMeses,
@@ -1227,6 +1257,32 @@ export const useCobrosStore = create<CobrosState>()(
           created_at: now,
           updated_at: now,
         };
+
+        // GOZS-1584: en modo real el plan se guarda en `planes_membresia` (antes solo vivía en memoria
+        // y desaparecía con F5). Si la base lo rechaza, no se muestra como creado.
+        if (get().isLiveMode) {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+          const { data, error } = await supabase
+            .from("planes_membresia")
+            .insert({
+              id: nuevoPlan.id,
+              nombre: nuevoPlan.nombre,
+              limite_semanal: nuevoPlan.limite_semanal,
+              cantidad_actividades: nuevoPlan.cantidad_actividades,
+              duracion_meses: nuevoPlan.duracion_meses,
+              precio: nuevoPlan.precio,
+              notas: nuevoPlan.notas,
+              activo: true,
+            })
+            .select("*")
+            .single();
+          if (error || !data) {
+            const errorMsg = `No pudimos guardar el plan: ${error?.message ?? "la base no devolvió el plan"}`;
+            set({ error: errorMsg });
+            throw new Error(errorMsg);
+          }
+          nuevoPlan = { ...nuevoPlan, ...(data as PlanMembresia), actividad_tipo: actividad, vigente_desde: fechaVigencia };
+        }
 
 
         const aviso = `Plan '${nuevoPlan.nombre}' creado con éxito con vigencia desde ${fechaVigencia}. No altera cobros realizados ni cuotas vencidas.`;
@@ -1256,9 +1312,12 @@ export const useCobrosStore = create<CobrosState>()(
         }
 
         const precioAnterior = planExistente.precio;
+        const actividadPlan = planExistente.actividad_tipo ?? inferirActividadPlan(planExistente);
         const planActualizado: PlanMembresiaConVigencia = {
           ...planExistente,
-          nombre: nombre ? nombre.trim() : planExistente.nombre,
+          nombre: nombre
+            ? nombrePlanConActividad(nombre, actividadPlan, planExistente.cantidad_actividades)
+            : planExistente.nombre,
           precio,
           vigente_desde: fechaVigencia,
           precio_anterior: precioAnterior,
@@ -1273,6 +1332,33 @@ export const useCobrosStore = create<CobrosState>()(
           updated_at: new Date().toISOString(),
         };
 
+        // GOZS-1584: en modo real el cambio se guarda en la base. El precio va al historial
+        // append-only (`planes_membresia_precios`, vigencia futura); el resto, a `planes_membresia`.
+        if (get().isLiveMode) {
+          const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+          const fallar = (detalle: string): never => {
+            const errorMsg = `No pudimos guardar el plan: ${detalle}`;
+            set({ error: errorMsg });
+            throw new Error(errorMsg);
+          };
+          if (precio !== precioAnterior) {
+            const { error } = await supabase
+              .from("planes_membresia_precios")
+              .insert({ plan_membresia_id: planId, precio, vigente_desde: fechaVigencia });
+            if (error) fallar(error.message);
+          }
+          const { error } = await supabase
+            .from("planes_membresia")
+            .update({
+              nombre: planActualizado.nombre,
+              duracion_meses: planActualizado.duracion_meses,
+              limite_semanal: planActualizado.limite_semanal,
+              notas: planActualizado.notas,
+              updated_at: planActualizado.updated_at,
+            })
+            .eq("id", planId);
+          if (error) fallar(error.message);
+        }
 
         const aviso = `Plan '${planActualizado.nombre}' modificado ($${precio.toLocaleString("es-AR")}) con vigencia desde ${fechaVigencia}. Los cobros anteriores y cuotas vencidas no se modifican.`;
         set((state) => ({

@@ -39,6 +39,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OptionCard, OptionCardGroup } from "@/components/ui/option-card";
 import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Stepper, type StepStatus } from "@/components/ui/stepper";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StudioButton, StudioTabs } from "@/components/coach/glass";
@@ -48,7 +49,7 @@ import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import { esUuid } from "@/lib/athlete/uuid";
 import { reportarErrorApp } from "@/lib/reportar-error-app";
 import { cerrarPorSesionVencida, esSesionVencida, MENSAJE_SESION_VENCIDA } from "@/lib/sesion-vencida";
-import { getHoyFechaString, type PlanMembresiaConVigencia } from "@/lib/planes";
+import { getHoyFechaString, sugerirPlanActividad } from "@/lib/planes";
 import { cupoMensualPorFrecuencia, detalleFrecuenciaActividad } from "@/lib/alumno-actividades";
 
 export type ActividadTipo = "FUNCIONAL" | "BOXEO" | "RUTINAS";
@@ -181,10 +182,26 @@ export interface CampoFaltanteAlta {
   label: string;
 }
 
+// GOZS-1584: sin chip "$0": la beca es un toggle que bonifica la primera cuota (ADR-001).
 export const CHIPS_ARANCEL_RAPIDO = [
   { valor: "50000", etiqueta: "$50.000 · Estándar", testId: "alta-monto-chip-estandar" },
-  { valor: "0", etiqueta: "$0 · Beca o prueba", testId: "alta-monto-chip-beca" },
 ] as const;
+
+/** GOZS-1584: nota del cobro bonificado por beca ("Beca" o "Beca · <nota del coach>"). */
+export function notaBeca(nota: string | null | undefined): string {
+  const limpia = nota?.trim();
+  return limpia ? `Beca · ${limpia}` : "Beca";
+}
+
+/** GOZS-1584: una suscripción por actividad, cada una con su plan y su arancel. */
+export interface SuscripcionAlta {
+  actividad: ActividadTipo;
+  planId: string | null;
+  planNombre: string | null;
+  monto: number;
+  vecesPorSemana: number | null;
+  paseLibre: boolean;
+}
 
 /** Lista los campos obligatorios pendientes que bloquean el alta. */
 export function obtenerCamposFaltantesAlta(
@@ -287,6 +304,16 @@ export interface DatosPostAlta {
   planNombre: string | null;
   /** GOZS-1575: false si el usuario no tiene acceso financiero; se omite el paso de cobro inicial. */
   registrarCobro?: boolean;
+  /**
+   * GOZS-1584: una suscripción por actividad (sin combos). Si viene, reemplaza la suscripción única
+   * armada con `monto`/`planId`/`planNombre`.
+   */
+  suscripciones?: SuscripcionAlta[];
+  /**
+   * GOZS-1584: beca. La suscripción queda por el arancel del plan (`precio_pactado`) y solo la primera
+   * cuota se bonifica al 100 % (cobro $0 liquidado con nota "Beca"); las siguientes se cobran normal.
+   */
+  beca?: boolean;
 }
 
 /** Qué quedó realmente guardado tras el alta, y qué hay que avisarle al coach. */
@@ -388,7 +415,61 @@ export async function persistirDatosPostAlta(
 
   // 4. Cobro inicial y suscripción vía RPC transaccional (GOZS-642)
   let cobroRegistrado = false;
-  if (d.registrarCobro !== false && d.monto >= 0 && (d.monto > 0 || d.actividades.length > 0)) {
+  if (d.registrarCobro !== false && d.suscripciones && esUuid(d.alumnoId)) {
+    // GOZS-1584: una suscripción por actividad. `esAdicional` evita que la segunda pause la primera
+    // o borre las actividades ya guardadas en el paso 2.
+    const fallidas: string[] = [];
+    let errorSuscripcion: unknown = null;
+    for (const s of d.suscripciones) {
+      try {
+        const res = await asignarSuscripcionYCobro(
+          {
+            alumnoId: d.alumnoId,
+            planId: s.planId,
+            actividad: s.actividad,
+            monto: d.beca ? 0 : s.monto,
+            pagado: d.beca ? true : d.pagado,
+            medioPago: d.beca ? "OTRO" : d.medioPago,
+            esAdicional: true,
+            concepto: s.planNombre ?? nombreActividad(s.actividad),
+            nota: d.beca ? notaBeca(d.nota) : d.nota,
+            vecesPorSemana: s.vecesPorSemana,
+            paseLibre: s.paseLibre,
+            fechaPago: d.fechaPago ?? null,
+          },
+          supabase,
+        );
+        cobroRegistrado = true;
+        if (d.beca && s.monto > 0) {
+          // La cuota bonificada no cambia el precio de la suscripción: las siguientes salen de precio_pactado.
+          const { error } = await supabase
+            .from("contrataciones")
+            .update({ precio_pactado: s.monto })
+            .eq("id", res.contratacion_id);
+          if (error) {
+            fallo(
+              "beca_precio_pactado",
+              `${nombreActividad(s.actividad)}: la beca quedó registrada, pero no pudimos fijar el arancel de las cuotas siguientes.`,
+              error,
+            );
+          }
+        }
+      } catch (e) {
+        fallidas.push(nombreActividad(s.actividad));
+        errorSuscripcion = e;
+      }
+    }
+    if (fallidas.length > 0) {
+      fallo("cobro_inicial", `No pudimos registrar la suscripción de ${fallidas.join(", ")}.`, errorSuscripcion);
+    }
+    if (cobroRegistrado) {
+      try {
+        await useCobrosStore.getState().cargarCobros();
+      } catch (cacheErr) {
+        console.warn("Aviso al refrescar cobros tras el alta:", cacheErr);
+      }
+    }
+  } else if (d.registrarCobro !== false && d.monto >= 0 && (d.monto > 0 || d.actividades.length > 0)) {
     const actividadPrincipal = d.actividades[0] ?? null;
     const cobroLocal = {
       alumnoId: d.alumnoId,
@@ -693,51 +774,36 @@ export function InviteStudentModal({
 
   // Estado de cobro inicial y suscripción (GOZS-351 / GOZS-642)
   const planesCobros = useCobrosStore((s) => s.planes);
-  const [montoSuscripcion, setMontoSuscripcion] = React.useState<string>("");
-  const [montoEditadoManual, setMontoEditadoManual] = React.useState<boolean>(false);
+  // GOZS-1584: arancel por actividad. Mientras el coach no lo edita, se muestra el del plan sugerido.
+  const [montosEditados, setMontosEditados] = React.useState<Partial<Record<ActividadTipo, string>>>({});
+  const [beca, setBeca] = React.useState<boolean>(false);
   const [pagoInicialRealizado, setPagoInicialRealizado] = React.useState<boolean>(false);
   const [medioPagoInicial, setMedioPagoInicial] = React.useState<"TRANSFERENCIA" | "EFECTIVO">("TRANSFERENCIA");
   const [notaPagoInicial, setNotaPagoInicial] = React.useState<string>("");
   const [fechaPagoInicial, setFechaPagoInicial] = React.useState<string>(getHoyFechaString);
 
-  const planSugerido = React.useMemo<{ plan: PlanMembresiaConVigencia | null; precio: number | null }>(() => {
-    const planesActivos = planesCobros.filter((p) => p.activo !== false);
-    const fOn = actividades.FUNCIONAL.habilitada;
-    const bOn = actividades.BOXEO.habilitada;
-    const rOn = actividades.RUTINAS.habilitada;
-
-    if (fOn && bOn) {
-      const combo = planesActivos.find(
-        (p) => p.actividad_tipo === "FUNCIONAL_BOXEO" || p.cantidad_actividades === 2,
-      );
-      return { plan: combo ?? null, precio: combo ? combo.precio : null };
-    }
-    if (fOn) {
-      const freq = actividades.FUNCIONAL.pase_libre ? null : actividades.FUNCIONAL.veces_por_semana;
-      const exacto =
-        planesActivos.find((p) => p.actividad_tipo === "FUNCIONAL" && p.limite_semanal === freq) ??
-        planesActivos.find((p) => p.actividad_tipo === "FUNCIONAL");
-      return { plan: exacto ?? null, precio: exacto ? exacto.precio : null };
-    }
-    if (bOn) {
-      const freq = actividades.BOXEO.pase_libre ? null : actividades.BOXEO.veces_por_semana;
-      const exacto =
-        planesActivos.find((p) => p.actividad_tipo === "BOXEO" && p.limite_semanal === freq) ??
-        planesActivos.find((p) => p.actividad_tipo === "BOXEO");
-      return { plan: exacto ?? null, precio: exacto ? exacto.precio : null };
-    }
-    if (rOn) {
-      const exacto = planesActivos.find((p) => p.actividad_tipo === "RUTINAS");
-      return { plan: exacto ?? null, precio: exacto ? exacto.precio : null };
-    }
-    return { plan: null, precio: null };
-  }, [planesCobros, actividades]);
-
-  React.useEffect(() => {
-    if (!montoEditadoManual) {
-      setMontoSuscripcion(planSugerido.precio !== null ? String(planSugerido.precio) : "");
-    }
-  }, [planSugerido.precio, montoEditadoManual]);
+  // GOZS-1584: un plan sugerido por actividad elegida (exacto o inmediato superior; si no, pase libre).
+  const suscripcionesAlta = React.useMemo(
+    () =>
+      (Object.keys(actividades) as ActividadTipo[])
+        .filter((act) => actividades[act].habilitada)
+        .map((act) => {
+          const cfg = actividades[act];
+          const plan = sugerirPlanActividad(planesCobros, act, {
+            vecesPorSemana: act === "RUTINAS" ? null : cfg.veces_por_semana,
+            paseLibre: act !== "RUTINAS" && cfg.pase_libre,
+          });
+          const precioSugerido = plan && plan.precio != null ? plan.precio : null;
+          const editado = montosEditados[act];
+          return {
+            actividad: act,
+            plan,
+            precioSugerido,
+            monto: editado ?? (precioSugerido !== null ? String(precioSugerido) : ""),
+          };
+        }),
+    [planesCobros, actividades, montosEditados],
+  );
 
   const reset = React.useCallback(() => {
     setNombreCompleto("");
@@ -750,8 +816,8 @@ export function InviteStudentModal({
     setAlta(null);
     setCopiado(false);
     setLoading(false);
-    setMontoSuscripcion("");
-    setMontoEditadoManual(false);
+    setMontosEditados({});
+    setBeca(false);
     setPagoInicialRealizado(false);
     setMedioPagoInicial("TRANSFERENCIA");
     setNotaPagoInicial("");
@@ -838,7 +904,7 @@ export function InviteStudentModal({
   const nombreLimpio = nombreCompleto.trim();
   // El nombre es opcional: basta un email válido para dar de alta.
   const esValido = EMAIL_RE.test(emailLimpio);
-  const montoValido = esMontoSuscripcionValido(montoSuscripcion);
+  const montoValido = suscripcionesAlta.every((s) => esMontoSuscripcionValido(s.monto));
   const hoyFecha = getHoyFechaString();
   const fechaPagoValida = esFechaPagoAltaValida(fechaPagoInicial, hoyFecha);
   const camposFaltantes = obtenerCamposFaltantesAlta(
@@ -964,7 +1030,19 @@ export function InviteStudentModal({
       );
 
       // Persistir sexo/peso, actividades, clases fijas y cobro inicial (G12)
-      const montoNum = montoSuscripcion.trim() ? parseFloat(montoSuscripcion.trim()) : 0;
+      const suscripciones: SuscripcionAlta[] = suscripcionesAlta.map((s) => {
+        const cfg = actividadesConfiguradas.find((a) => a.actividad === s.actividad);
+        return {
+          actividad: s.actividad,
+          planId: esUuid(s.plan?.id) ? s.plan!.id : null,
+          planNombre: s.plan?.nombre ?? null,
+          monto: Number(s.monto),
+          vecesPorSemana: cfg?.veces_por_semana ?? null,
+          paseLibre: Boolean(cfg?.pase_libre),
+        };
+      });
+      const montoNum = beca ? 0 : suscripciones.reduce((total, s) => total + s.monto, 0);
+      const primera = suscripcionesAlta[0];
       const datosPostAlta: DatosPostAlta = {
         alumnoId: data.alumno_id,
         alumnoNombre: nombreLimpio || emailLimpio,
@@ -976,13 +1054,15 @@ export function InviteStudentModal({
         actividades: actividadesConfiguradas,
         clasesFijas: clasesFijasAsignadas,
         monto: montoNum,
-        pagado: pagoInicialRealizado,
+        pagado: beca || pagoInicialRealizado,
         medioPago: medioPagoInicial,
         nota: notaPagoInicial.trim() || null,
         fechaPago: fechaPagoInicial,
-        planId: esUuid(planSugerido.plan?.id) ? planSugerido.plan!.id : null,
-        planNombre: planSugerido.plan?.nombre ?? null,
+        planId: esUuid(primera?.plan?.id) ? primera!.plan!.id : null,
+        planNombre: primera?.plan?.nombre ?? null,
         registrarCobro: puedeRegistrarCobro,
+        suscripciones,
+        beca,
       };
       const resultado: ResultadoPostAlta = data.alumno_id
         ? await persistirDatosPostAlta(supabase, datosPostAlta)
@@ -1469,67 +1549,94 @@ export function InviteStudentModal({
                     </div>
 
                     <div className="s-form s-form--2">
-                      <div className="grid content-start gap-2">
-                        <Field
-                          label="Arancel mensual / Suscripción ($)"
-                          htmlFor="alta-monto-suscripcion"
-                          required
-                          pending={!montoValido}
-                        >
-                          <Input
-                            ref={montoInputRef}
-                            id="alta-monto-suscripcion"
-                            name="monto_suscripcion"
-                            data-testid="alta-monto-suscripcion"
-                            type="number"
-                            variant="numeric"
-                            inputMode="numeric"
-                            enterKeyHint="done"
-                            min="0"
-                            step="100"
-                            required
-                            aria-required="true"
-                            aria-invalid={!montoValido}
-                            aria-describedby={!montoValido ? "alta-monto-suscripcion-ayuda" : undefined}
-                            value={montoSuscripcion}
-                            onChange={(ev) => {
-                              setMontoEditadoManual(true);
-                              setMontoSuscripcion(ev.target.value);
-                            }}
-                            placeholder="Ingresá un monto"
-                          />
-                        </Field>
-                        <div className="flex flex-wrap gap-2" data-testid="alta-monto-chips">
-                          {CHIPS_ARANCEL_RAPIDO.map((chip) => (
-                            <ChipButton
-                              key={chip.valor}
-                              data-testid={chip.testId}
-                              pressed={montoSuscripcion.trim() === chip.valor}
-                              onClick={() => {
-                                setMontoEditadoManual(true);
-                                setMontoSuscripcion(chip.valor);
-                              }}
-                            >
-                              {chip.etiqueta}
-                            </ChipButton>
-                          ))}
-                        </div>
+                      <div className="grid content-start gap-2" data-testid="alta-aranceles">
+                        {suscripcionesAlta.length === 0 && (
+                          <p className="s-t-sec text-muted-foreground">
+                            Elegí al menos una actividad para definir su arancel.
+                          </p>
+                        )}
+                        {suscripcionesAlta.map((s, i) => {
+                          // El primer campo conserva el id/testid de siempre (E2E); los demás llevan la actividad.
+                          const sufijo = i === 0 ? "" : `-${s.actividad}`;
+                          const inputId = `alta-monto-suscripcion${sufijo}`;
+                          const valido = esMontoSuscripcionValido(s.monto);
+                          const nombre = ACTIVIDADES_ALTA.find((a) => a.tipo === s.actividad)?.nombre ?? s.actividad;
+                          return (
+                            <div key={s.actividad} className="grid content-start gap-2">
+                              <Field
+                                label={`Arancel mensual · ${nombre} ($)`}
+                                htmlFor={inputId}
+                                required
+                                pending={!valido}
+                              >
+                                <Input
+                                  ref={i === 0 ? montoInputRef : undefined}
+                                  id={inputId}
+                                  name={`monto_suscripcion_${s.actividad}`}
+                                  data-testid={inputId}
+                                  type="number"
+                                  variant="numeric"
+                                  inputMode="numeric"
+                                  enterKeyHint="done"
+                                  min="0"
+                                  step="100"
+                                  required
+                                  aria-required="true"
+                                  aria-invalid={!valido}
+                                  aria-describedby={!valido ? "alta-monto-suscripcion-ayuda" : undefined}
+                                  value={s.monto}
+                                  onChange={(ev) =>
+                                    setMontosEditados((prev) => ({ ...prev, [s.actividad]: ev.target.value }))
+                                  }
+                                  placeholder="Ingresá un monto"
+                                />
+                              </Field>
+                              <div className="flex flex-wrap gap-2" data-testid={`alta-monto-chips${sufijo}`}>
+                                {CHIPS_ARANCEL_RAPIDO.map((chip) => (
+                                  <ChipButton
+                                    key={chip.valor}
+                                    data-testid={`${chip.testId}${sufijo}`}
+                                    pressed={s.monto.trim() === chip.valor}
+                                    onClick={() =>
+                                      setMontosEditados((prev) => ({ ...prev, [s.actividad]: chip.valor }))
+                                    }
+                                  >
+                                    {chip.etiqueta}
+                                  </ChipButton>
+                                ))}
+                              </div>
+                              <p className="s-t-sec text-subtle-foreground" data-testid={`alta-plan-sugerido-${s.actividad}`}>
+                                {s.plan && s.precioSugerido !== null
+                                  ? `Plan sugerido: ${s.plan.nombre} · $${s.precioSugerido.toLocaleString("es-AR")} (editable)`
+                                  : "Sin plan cargado para esta frecuencia: ingresá el arancel."}
+                              </p>
+                            </div>
+                          );
+                        })}
                         {!montoValido && (
                           <p
                             id="alta-monto-suscripcion-ayuda"
                             data-testid="alta-monto-obligatorio-hint"
                             className="s-msj s-msj--aviso"
                           >
-                            El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo/becado).
+                            El arancel es obligatorio para habilitar Dar de alta (ingresá 0 si es sin cargo; una beca se marca con «Beca»).
                           </p>
                         )}
-                        {planSugerido.precio !== null && (
-                          <p className="s-t-sec text-subtle-foreground">
-                            Estándar sugerido: ${planSugerido.precio.toLocaleString("es-AR")} (editable)
+                        <Switch
+                          data-testid="alta-beca"
+                          checked={beca}
+                          onChange={(ev) => setBeca(ev.target.checked)}
+                          label="Beca"
+                        />
+                        {beca && (
+                          <p className="s-t-sec text-muted-foreground" data-testid="alta-beca-ayuda">
+                            La suscripción queda por el arancel indicado y solo la primera cuota se bonifica al 100 %
+                            (nota «Beca» en Cobros). Las siguientes se cobran normalmente.
                           </p>
                         )}
                       </div>
 
+                      {!beca && (
                       <div className="s-field">
                         <span id="alta-estado-pago-rotulo" className="s-field__rotulo">
                           Estado de cuota inicial
@@ -1557,6 +1664,7 @@ export function InviteStudentModal({
                           ]}
                         />
                       </div>
+                      )}
 
                       <Field label="Fecha de pago" htmlFor="alta-fecha-pago">
                         <Input
