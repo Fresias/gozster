@@ -356,3 +356,42 @@ describe("GOZS-1530 · navegación entre Studio y la Athlete App", () => {
     expect(conPerfilEnAthlete(null)).not.toContain("Ir a Studio");
   });
 });
+
+describe("GOZS-1592 · «También entreno» cierra al guardar y no reaparece", () => {
+  function props(over: Partial<React.ComponentProps<typeof TambienEntrenaDialog>> = {}) {
+    return {
+      open: true,
+      onOpenChange: vi.fn(),
+      currentUserId: "coach-1",
+      esAdmin: false,
+      onGuardadoPropio: vi.fn(),
+      onGuardado: vi.fn(),
+      cargarStaff: vi.fn(async () => STAFF),
+      leerEstado: vi.fn(async () => ({ tambienEntrena: false, titularId: null })),
+      guardar: vi.fn(async () => ({ ok: true })),
+      ...over,
+    };
+  }
+
+  it("GIVEN un entrenador que lo activa WHEN toca Guardar THEN se guarda y la ficha se cierra", async () => {
+    const p = props();
+    const { getByTestId } = render(<TambienEntrenaDialog {...p} />);
+    await listo(getByTestId);
+    fireEvent.click(getByTestId("toggle-tambien-entrena"));
+    expect(p.onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(getByTestId("btn-guardar-tambien-entrena"));
+    await vi.waitFor(() => expect(p.onOpenChange).toHaveBeenCalledWith(false));
+    expect(p.guardar).toHaveBeenCalledWith({ perfilId: "coach-1", activo: true, titularId: "coach-1" });
+    expect(p.onGuardadoPropio).toHaveBeenCalledWith(true);
+  });
+
+  it("si la base rechaza, la ficha queda abierta con el error", async () => {
+    const p = props({ guardar: vi.fn(async () => ({ ok: false, error: "No autorizado" })) });
+    const { getByTestId } = render(<TambienEntrenaDialog {...p} />);
+    await listo(getByTestId);
+    fireEvent.click(getByTestId("toggle-tambien-entrena"));
+    fireEvent.click(getByTestId("btn-guardar-tambien-entrena"));
+    await vi.waitFor(() => expect(getByTestId("error-tambien-entrena").textContent).toContain("No autorizado"));
+    expect(p.onOpenChange).not.toHaveBeenCalled();
+  });
+});

@@ -278,6 +278,8 @@ export function StudioShell({
   // GOZS-1530: con «También entrena», el acceso a la Athlete App es «Mi entrenamiento».
   const { sesionStaff, tambienEntrena, setTambienEntrena } = useTambienEntrenaPropio();
   const [tambienEntrenaOpen, setTambienEntrenaOpen] = React.useState(false);
+  // GOZS-1592: ya habilitado como alumno, «También entreno…» no se ofrece más (revertir es vía SQL).
+  const ofrecerTambienEntreno = Boolean(sesionStaff) && !tambienEntrena;
   const [isSidebarCollapsed, setIsSidebarCollapsed] = React.useState(false);
   // Vidrio (fase 2): el riel de íconos reemplaza a la barra lateral; «fijo» deja los nombres a la vista.
   const vidrio = useVidrio();
@@ -752,7 +754,7 @@ export function StudioShell({
         <ThemeToggle />
       </div>
       <DropdownMenuSeparator />
-      {sesionStaff && (
+      {ofrecerTambienEntreno && (
         <DropdownMenuItem onClick={() => setTambienEntrenaOpen(true)} data-testid="menu-tambien-entrena">
           <Dumbbell className="s-ic s-ic-16" aria-hidden="true" />
           <span>También entreno…</span>
@@ -804,7 +806,7 @@ export function StudioShell({
           detalle: userEmail || "coach@gozster.ar",
           estado: isOnline ? "Sincronizado" : "Sin conexión · reintentando",
           onCerrarSesion: () => void cerrarSesion(),
-          onTambienEntrena: sesionStaff ? () => setTambienEntrenaOpen(true) : undefined,
+          onTambienEntrena: ofrecerTambienEntreno ? () => setTambienEntrenaOpen(true) : undefined,
         }}
         fijo={rielFijo}
         onFijoChange={fijarRiel}
@@ -1541,7 +1543,7 @@ export function StudioShell({
           pathname={pathname}
           onAltaAlumno={handleOpenAltaAlumno}
           tambienEntrena={tambienEntrena}
-          onTambienEntrena={sesionStaff ? () => setTambienEntrenaOpen(true) : undefined}
+          onTambienEntrena={ofrecerTambienEntreno ? () => setTambienEntrenaOpen(true) : undefined}
         />
       ) : isMobileMenuOpen ? (
         <span role="status" aria-busy="true" className="sr-only" data-testid="studio-mas-cargando">
