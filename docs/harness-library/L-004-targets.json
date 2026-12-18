@@ -17,7 +17,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "L-003B: 350.703 ms (meta < 300.000, no cumplida). Observada, sin meta: el piso medido (p90 del gate verde 396,8 s en 6 corridas verdes del 2026-12-17) ya supera la línea base, porque el gate corre la suite completa; el ahorro se mide en reruns (full_verif_ge3_pct)."
+      "note": "L-003B: 350.703 ms (meta < 300.000, no cumplida). Observada, sin meta: el piso medido (p90 del gate verde 396,8 s en 6 corridas verdes del 2026-12-17) ya supera la línea base, porque el gate corre la suite completa; el ahorro se mide en reruns (full_verif_ge3_pct). Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): deep-dive 362,0 s en 137 llamadas a harness-ship (muestra aceptable, aprobado por Gabriel el 2026-12-17). Piso del gate verde 438,9 s en 13 corridas verdes (muestra débil: gate-runs.jsonl tiene 0 corridas del 15, 0 del 16 y 16 del 17. Queda como observación de L-004, sin fijarse como meta ni calibrarse con datos de la ventana)."
     },
     {
       "id": "full_verif_ge3_pct",
@@ -33,7 +33,7 @@
         "type": "max",
         "value": 15
       },
-      "note": "L-003B: 19,8 % (meta ≤ 10 %, no cumplida)."
+      "note": "L-003B: 19,8 % (meta ≤ 10 %, no cumplida). Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 20,0 % (2 de 10 issues, 16 corridas). Se cuenta por issue y no por sesión, así que es referencia y no línea base firme (muestra débil: gate-runs.jsonl tiene 0 corridas del 15, 0 del 16 y 16 del 17. Queda como observación de L-004, sin fijarse como meta ni calibrarse con datos de la ventana). La meta sigue en ≤ 15 %."
     },
     {
       "id": "c4_claude_code",
@@ -49,7 +49,7 @@
         "type": "max",
         "value": 0.9
       },
-      "note": "L-003B: 1,09 (meta ≤ 1,0, no cumplida). git.repo-rewire deja de bloquear la consulta de solo lectura y el falso positivo dentro de comillas; shell.rm-rf sigue bloqueando el 100 %."
+      "note": "L-003B: 1,09 (meta ≤ 1,0, no cumplida). git.repo-rewire deja de bloquear la consulta de solo lectura y el falso positivo dentro de comillas; shell.rm-rf sigue bloqueando el 100 %. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 1,09 en 95 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17). La meta sigue en ≤ 0,9."
     },
     {
       "id": "full_verif_ge3_pct_claude_code",
@@ -66,7 +66,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "L-003B: 21,3 %."
+      "note": "L-003B: 21,3 %. Sin valor hasta GOZS-1628: session y model vienen en null en las filas de gate-runs.jsonl, así que M5 no se puede separar por runtime. GOZS-1628 entra antes de after.start."
     },
     {
       "id": "calls_p50_claude_code",
@@ -81,7 +81,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "L-003B: 44 (45,5 post-F7). Queda observada: el plegado F7 cambió qué es una sesión. Con v4 se puede agrupar por issue (campo issue)."
+      "note": "L-003B: 44 (45,5 post-F7). Queda observada: el plegado F7 cambió qué es una sesión. Con v4 se puede agrupar por issue (campo issue). Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 29 en 95 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "c4_total",
@@ -94,7 +94,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "L-003B: 1,67. Antigravity queda observada."
+      "note": "L-003B: 1,67. Antigravity queda observada. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 1,53 en 119 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "rm_rf",
@@ -109,7 +109,7 @@
         "type": "observe"
       },
       "defaultIfMissing": 0,
-      "note": "L-003B: 139 en 324 sesiones. Límite de seguridad que se queda en enforce al 100 %. Se espera que baje porque el mensaje apunta a harness-clean.mjs; el campo match (v4) dice qué ruta se quiso borrar."
+      "note": "L-003B: 139 en 324 sesiones. Límite de seguridad que se queda en enforce al 100 %. Se espera que baje porque el mensaje apunta a harness-clean.mjs; el campo match (v4) dice qué ruta se quiso borrar. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 37 bloqueos en 34 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "git_repo_rewire",
@@ -124,7 +124,7 @@
         "type": "observe"
       },
       "defaultIfMissing": 0,
-      "note": "L-003B: 27 (13 por git branch -m, 11 o 12 por git worktree add, 1 consulta de solo lectura, 1 falso positivo). git branch -m y git worktree add siguen bloqueados."
+      "note": "L-003B: 27 (13 por git branch -m, 11 o 12 por git worktree add, 1 consulta de solo lectura, 1 falso positivo). git branch -m y git worktree add siguen bloqueados. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 17 bloqueos en 15 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "session_bloat_injections",
@@ -139,7 +139,7 @@
         "type": "observe"
       },
       "defaultIfMissing": 0,
-      "note": "Métrica nueva, sin valor en L-003B. Umbrales: aviso a 10 M de cache read o 90 llamadas a herramientas; aviso fuerte a 20 M."
+      "note": "Métrica nueva, sin valor en L-003B. Umbrales: aviso a 10 M de cache read o 90 llamadas a herramientas; aviso fuerte a 20 M. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 4 avisos, todos del 17 (muestra débil: gate-runs.jsonl tiene 0 corridas del 15, 0 del 16 y 16 del 17. Queda como observación de L-004, sin fijarse como meta ni calibrarse con datos de la ventana)."
     },
     {
       "id": "observe_prefer_ctx",
@@ -155,7 +155,7 @@
         "type": "observe"
       },
       "defaultIfMissing": 0,
-      "note": "La regla pasa a observe en GOZS-1602: registra y no bloquea."
+      "note": "La regla pasa a observe en GOZS-1602: registra y no bloquea. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 0 (muestra débil: gate-runs.jsonl tiene 0 corridas del 15, 0 del 16 y 16 del 17. Queda como observación de L-004, sin fijarse como meta ni calibrarse con datos de la ventana)."
     },
     {
       "id": "plan_output_tokens_per_session",
@@ -169,7 +169,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime)."
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 54.449 en 119 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "plan_output_tokens_per_session_claude",
@@ -183,7 +183,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). L-003B: 39.389."
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). L-003B: 39.389. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 43.508 en 95 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "plan_share_pct_claude",
@@ -198,7 +198,7 @@
       "target": {
         "type": "observe"
       },
-      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). L-003B: 67,8 %."
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). L-003B: 67,8 %. Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 63,8 % (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     },
     {
       "id": "plan_output_tokens_per_session_gemini",
@@ -212,19 +212,19 @@
       "target": {
         "type": "observe"
       },
-      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime)."
+      "note": "Se carga con docs/harness-library/scripts/plan-usage.mjs a partir de multica runtime usage (tokens por día, modelo y runtime). Recalculado con todas las corridas del 15 al 17 dic (GOZS-1627): 97.758 en 24 sesiones (muestra aceptable, aprobado por Gabriel el 2026-12-17)."
     }
   ],
   "offlineBaselines": {
     "note": "Métricas sin ruta en deep-dive.json. Se calculan al cierre con los comandos de EXPERIENCE-L-004.md.",
     "gate_stages": {
       "source": "node harness-kit/core/scripts/harness-gate-runner.mjs --summary --since <inicio> --until <fin> --json (gate-runs.jsonl)",
-      "target": "observadas (línea base fuera de línea, 7 corridas del 2026-12-17): typecheck p90 27,5 s · build p90 43,9 s · test p90 325,2 s · espera de turno p90 2 ms · corridas sin turno (código 75) 0; a recalcular con más corridas",
+      "target": "observadas, sin meta. 7 corridas del 2026-12-17 (apertura): typecheck p90 27,5 s · build p90 43,9 s · test p90 325,2 s · espera de turno p90 2 ms · corridas sin turno (código 75) 0. Recalculado con las 16 corridas del 15 al 17 dic (GOZS-1627; 0 del 15, 0 del 16 y 16 del 17): typecheck p90 27,5 s · build p90 45,6 s · test p90 364,8 s · espera de turno p90 2 ms · código 75: 0. Muestra débil: queda como observación de L-004, sin calibrarse con datos de la ventana",
       "base": "No hay: gate-runs.jsonl nace en GOZS-1601. La línea base son las corridas entre el merge de ese PR y after.start (pegar acá el resumen: corridas, p50, p90 y máximo por etapa)."
     },
     "cache_read_por_corrida": {
       "source": "multica agent tasks por agente (cache_read por corrida y gasto ponderado), mismo corte que usó Gabriel el 2026-12-17",
-      "target": "fullstack-eng: gasto en corridas de 10 M o más de cache read ≤ 50 % · en corridas de 20 M o más ≤ 25 %",
+      "target": "observada: Gabriel todavía no decidió si se fija meta. Referencia propuesta en la apertura: fullstack-eng con gasto en corridas de 10 M o más de cache read ≤ 50 % y en corridas de 20 M o más ≤ 25 %. El recálculo con datos nuevos necesita el export de Multica (GOZS-1621)",
       "base": {
         "fullstack-eng": {
           "corridas": 145,
@@ -240,13 +240,20 @@
           "dogfood-user": 0.8
         },
         "qa_re_revisiones_pct": 57.7,
-        "fuente": "Datos de Gabriel, L-003B post-F7 (2026-12-17)."
+        "fuente": "Datos de Gabriel, L-003B post-F7 (2026-12-17).",
+        "formula": "Corridas con started_at entre 2026-12-09T17:19:00Z y 2026-12-16T03:55:47Z; solo las entradas de uso con claude-opus-5-5. Gasto de la corrida = input + 5 x output + 1,25 x cache_write + 0,1 x cache_read. cache_read de la corrida = suma de esas entradas.",
+        "control": {
+          "fullstack-eng": 145,
+          "qa-eng": 163,
+          "PM-GOZster": 366,
+          "nota": "Corridas por agente con esa fórmula. En fullstack-eng, 44 con 10 M o más (65,7 % del gasto) y 16 con 20 M o más (36,7 %)."
+        }
       }
     },
     "relevo": {
       "source": "events.jsonl v4: eventos de fase resume y quota-hit por sesión e issue",
       "target": "observada",
-      "base": "No hay: las fases resume y quota-hit nacen en GOZS-1603."
+      "base": "No hay: las fases resume y quota-hit nacen en GOZS-1603. Recalculado 15–17 dic (GOZS-1627): 2 resume (los dos del 17) y 0 quota-hit; muestra débil, observación sin meta."
     }
   },
   "approvedBy": "Gabriel (@Fresias), 2026-12-17",

@@ -10,14 +10,17 @@
 //
 // Env:
 //   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 2; 0 = no queue)
-//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 120); then exit 75 without running
+//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 90); then exit 75 without running
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
+//   HARNESS_SESSION_ID / HARNESS_MODEL / HARNESS_RUNTIME / HARNESS_ISSUE
+//                             override the run context of the gate-runs.jsonl row (see runContext)
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   closeSync,
+  existsSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -31,21 +34,26 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBash } from "../guard/guard-core.mjs";
-import { redactSecrets, resolveTelemetryDir, stripAnsi } from "../guard/telemetry.mjs";
+import { readTranscriptModel, redactSecrets, resolveTelemetryDir, stripAnsi } from "../guard/telemetry.mjs";
 import { branchInfo } from "../lib/branch-info.mjs";
 import {
   DEFAULT_SLOTS,
   DEFAULT_WAIT_MS,
+  EXIT_DEADLINE,
   EXIT_QUEUE_FULL,
   HEARTBEAT_MS,
+  MSG_DEADLINE,
+  MSG_QUEUE_FULL,
   acquireGateSlot,
 } from "../lib/gate-lock.mjs";
 
 export const GATE_RUNS_SCHEMA = 1;
-export const EXIT_DEADLINE = 124;
+export { EXIT_DEADLINE };
 export const DEFAULT_DEADLINE_S = 560;
 export const LOG_KEEP_FILES = 200;
 export const LOG_KEEP_DAYS = 14;
+/** Value of a gate-runs.jsonl context field that could not be determined (never a silent null). */
+export const UNKNOWN = "unknown";
 /** Lines of a failed stage shown in the terminal: it must fit in the 40-line tail harness-ship prints. */
 export const EXCERPT_MATCHES = 14;
 export const EXCERPT_TAIL = 12;
@@ -185,6 +193,59 @@ function percentile(sorted, p) {
 function stats(values) {
   const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   return { n: sorted.length, p50: percentile(sorted, 50), p90: percentile(sorted, 90), max: sorted.at(-1) ?? null };
+}
+
+function claudeTranscript(session, env, home) {
+  const projects = path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects");
+  try {
+    for (const dir of readdirSync(projects)) {
+      const file = path.join(projects, dir, `${session}.jsonl`);
+      if (existsSync(file)) return file;
+    }
+  } catch {
+    // No Claude Code config dir.
+  }
+  return "";
+}
+
+function detectRuntime(env) {
+  if (env.HARNESS_RUNTIME) return String(env.HARNESS_RUNTIME);
+  if (env.CLAUDECODE === "1" || env.CLAUDE_CODE_SESSION_ID) return "claude-code";
+  if (env.GEMINI_CLI === "1") return "gemini-cli";
+  // AI_AGENT is `<runtime>_<version>_<role>` (e.g. claude-code_2-1-346_agent).
+  const agent = /^([a-z][a-z0-9-]*)_/i.exec(String(env.AI_AGENT || ""))?.[1];
+  return agent ? agent.toLowerCase() : UNKNOWN;
+}
+
+/**
+ * Who ran the gate, for the gate-runs.jsonl row (GOZS-1628): session, model, runtime, branch and issue, read from
+ * the environment of the run. A field that cannot be determined is UNKNOWN, never null or "".
+ * Model: HARNESS_MODEL/ANTHROPIC_MODEL, else the per-session cache the guard writes (`model-<session>.txt`), else
+ * for Claude Code the session transcript (`<config>/projects/<dir>/<session>.jsonl`, bounded read).
+ * Issue: from the branch name, else HARNESS_ISSUE (harness-ship passes the one it resolved).
+ * @param {{ repoRoot: string, telemetryDir: string, env?: NodeJS.ProcessEnv, home?: string }} ctx
+ */
+export function runContext({ repoRoot, telemetryDir, env = process.env, home = os.homedir() }) {
+  const session = String(env.HARNESS_SESSION_ID || env.CLAUDE_SESSION_ID || env.CLAUDE_CODE_SESSION_ID || "").trim();
+  const runtime = detectRuntime(env);
+  let model = String(env.HARNESS_MODEL || env.ANTHROPIC_MODEL || "").trim();
+  if (!model && session) {
+    try {
+      model = readFileSync(path.join(telemetryDir, `model-${session.replace(/[^\w.-]/g, "_").slice(0, 120)}.txt`), "utf8").trim();
+    } catch {
+      // Not cached by the guard.
+    }
+  }
+  if (!model && session && runtime === "claude-code") model = readTranscriptModel(claudeTranscript(session, env, home));
+  const { branch, issue } = branchInfo(repoRoot);
+  const envIssue = String(env.HARNESS_ISSUE || "").trim();
+  return {
+    session: session || UNKNOWN,
+    model: model || UNKNOWN,
+    runtime,
+    branch: branch || UNKNOWN,
+    issue: issue || envIssue || UNKNOWN,
+  };
 }
 
 /**
@@ -400,7 +461,8 @@ export async function main(argv, deps = {}) {
 
   const started = Date.now();
   const head = git(repoRoot, ["rev-parse", "HEAD"]);
-  const { branch, issue } = branchInfo(repoRoot);
+  const context = runContext({ repoRoot, telemetryDir });
+  const branch = context.branch === UNKNOWN ? "" : context.branch;
   const stamp = new Date(started).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const runId = `${stamp}-${head.slice(0, 8) || "nohead"}-${process.pid}`;
   const logDir = path.join(telemetryDir, "gate-logs");
@@ -419,10 +481,11 @@ export async function main(argv, deps = {}) {
     v: GATE_RUNS_SCHEMA,
     run_id: runId,
     ts: new Date(started).toISOString(),
-    session: process.env.HARNESS_SESSION_ID || process.env.CLAUDE_SESSION_ID || null,
-    model: process.env.ANTHROPIC_MODEL || process.env.HARNESS_MODEL || null,
-    branch,
-    issue,
+    session: context.session,
+    model: context.model,
+    runtime: context.runtime,
+    branch: context.branch,
+    issue: context.issue,
     head,
     trigger: String(opts.trigger || "gate").slice(0, 24),
     ok: false,
@@ -508,6 +571,7 @@ export async function main(argv, deps = {}) {
       slots,
       waitMs,
       sleep: deps.sleep,
+      now: deps.now,
       owner: { branch, run_id: runId, worktree: repoRoot.replace(/\\/g, "/") },
       onWait: ({ holders }) =>
         log(
@@ -521,9 +585,8 @@ export async function main(argv, deps = {}) {
       slot = null;
       record.failed_stage = "lock";
       err(
-        `[harness-gate] Sin turno: ya hay ${slots} gate(s) corriendo (${holders}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
-          "El gate NO corrió y no hay fallo que arreglar: no cambies código por esto. " +
-          "Repetí el mismo comando más tarde; si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
+        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. Ya hay ${slots} gate(s) corriendo (${holders}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
+          "El gate NO corrió y no hay fallo que arreglar. Si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
       );
       return finish(EXIT_QUEUE_FULL);
     }
@@ -541,7 +604,7 @@ export async function main(argv, deps = {}) {
   for (const stage of stages) {
     if (deadlineAt && Date.now() >= deadlineAt) {
       record.failed_stage = stage.name;
-      err(`[harness-gate] Se agotó el plazo de ${deadlineS} s antes de la etapa ${stage.name}. El gate no terminó; no hay sello.`);
+      err(`[harness-gate] Código 124: ${MSG_DEADLINE}. Se agotó el plazo de ${deadlineS} s antes de la etapa ${stage.name}; no hay sello.`);
       return finish(EXIT_DEADLINE);
     }
     writeSync(logFd, `\n===== etapa ${stage.name}: ${stage.cmd} =====\n`);
@@ -564,7 +627,7 @@ export async function main(argv, deps = {}) {
     if (res.timedOut) {
       record.failed_stage = stage.name;
       err(
-        `[harness-gate] Plazo de ${deadlineS} s agotado en la etapa ${stage.name} (${fmtSeconds(res.ms)}): la corté y liberé el turno. ` +
+        `[harness-gate] Código 124: ${MSG_DEADLINE}. Plazo de ${deadlineS} s agotado en la etapa ${stage.name} (${fmtSeconds(res.ms)}): la corté y liberé el turno. ` +
           `No hay sello. Log: ${logPath.replace(/\\/g, "/")}`,
       );
       return finish(EXIT_DEADLINE);

@@ -1,9 +1,11 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { acquireGateSlot, EXIT_QUEUE_FULL, pidAlive, slotHolders, slotIsStale, STALE_MS } from "../core/lib/gate-lock.mjs";
+import { acquireGateSlot, DEFAULT_WAIT_MS, EXIT_QUEUE_FULL, pidAlive, slotHolders, slotIsStale, STALE_MS } from "../core/lib/gate-lock.mjs";
 
 const tempDirs: string[] = [];
 const lockDir = () => {
@@ -49,6 +51,25 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     a.release();
     b.release();
     expect(slots(dir)).toEqual([]);
+  });
+
+  it("GOZS-1624: GIVEN sin waitMs WHEN los turnos están tomados THEN espera como máximo 90 s y vuelve sin turno", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const a = await acquireGateSlot({ dir, slots: 1, now: clock.now, sleep: clock.sleep, alive });
+    const t0 = clock.now();
+    // El dueño late como un gate vivo, así el turno no queda viejo (STALE_MS) durante la espera.
+    const sleep = async (ms: number) => {
+      await clock.sleep(ms);
+      a.heartbeat();
+    };
+    const c = await acquireGateSlot({ dir, slots: 1, pollMs: 1000, now: clock.now, sleep, alive });
+    expect(DEFAULT_WAIT_MS).toBe(90_000);
+    expect(c.acquired).toBe(false);
+    expect(c.waitedMs).toBeGreaterThanOrEqual(90_000);
+    expect(clock.now() - t0).toBeLessThan(91_000);
+    a.release();
   });
 
   it("al liberarse un turno, el que espera lo toma y registra cuánto esperó", async () => {
@@ -177,5 +198,49 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     expect(pidAlive(0)).toBe(false);
     expect(pidAlive(-5)).toBe(false);
     expect(pidAlive(2 ** 22 + 54321)).toBe(false);
+  });
+});
+
+describe("gate-lock: owner.json se reemplaza de una vez (auditoría L-004)", () => {
+  it("GIVEN un gate que late sin parar WHEN otro proceso mira el turno THEN nunca lo ve sin dueño", async () => {
+    const dir = lockDir();
+    const lib = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "core", "lib", "gate-lock.mjs")).href;
+    const script = path.join(dir, "late.mjs");
+    writeFileSync(
+      script,
+      [
+        `const { acquireGateSlot } = await import(${JSON.stringify(lib)});`,
+        `const got = await acquireGateSlot({ dir: ${JSON.stringify(dir)}, slots: 1, owner: { branch: "fix/1-x" } });`,
+        'process.stdout.write("listo\\n");',
+        "const end = Date.now() + 400;",
+        "while (Date.now() < end) got.heartbeat();",
+        'process.stdout.write("fin\\n");',
+        "setTimeout(() => got.release(), 300);",
+      ].join("\n"),
+    );
+    const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    let exited = false;
+    child.stdout.on("data", (d) => (out += d));
+    const exit = new Promise<void>((resolve) => child.on("exit", () => {
+      exited = true;
+      resolve();
+    }));
+    // Espera por eventos del hijo (sin sleeps): sale cuando avisa "listo" o cuando termina.
+    await Promise.race([exit, new Promise<void>((resolve) => child.stdout.on("data", () => out.includes("listo") && resolve()))]);
+    let looks = 0;
+    let ownerless = 0;
+    // Mientras el hijo no avisó "fin", el turno es suyo: cada mirada tiene que encontrar a su dueño.
+    while (!out.includes("fin") && !exited) {
+      for (let i = 0; i < 200; i++) {
+        looks++;
+        if (slotHolders(dir, 1).length !== 1) ownerless++;
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await exit;
+    expect(looks).toBeGreaterThan(100);
+    expect(ownerless, `miradas sin dueño sobre ${looks}`).toBe(0);
+    expect(readdirSync(dir).filter((f) => f.startsWith("gate-slot-"))).toEqual([]);
   });
 });

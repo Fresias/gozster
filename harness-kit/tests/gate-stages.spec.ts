@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
 import { resolveBash } from "../core/guard/guard-core.mjs";
+// @ts-expect-error - mjs module
+import { main as runnerMain } from "../core/scripts/harness-gate-runner.mjs";
 
 // Gate por etapas con sello veraz, log a archivo y cola de K=2 (L-004, PR 1).
 // Este spec no importa módulos nuevos: sobre la base falla por aserción (es el spec trampa del probe).
@@ -43,7 +45,11 @@ function gateRepo(gate: string) {
 
 function runGate(dir: string, extraEnv: Record<string, string> = {}) {
   const telemetryDir = path.join(dir, ".git", "harness", "telemetry");
-  const gateEnv = { ...process.env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...extraEnv };
+  // Auditoría L-004: la cola de cada gate de prueba es la de su repo temporal. Si HARNESS_GATE_LOCK_DIR viene
+  // del entorno (un host que comparte la cola entre checkouts), estos gates competirían con los reales y entre sí.
+  const baseEnv = { ...process.env };
+  delete baseEnv.HARNESS_GATE_LOCK_DIR;
+  const gateEnv = { ...baseEnv, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...extraEnv };
   const started = Date.now();
   const res = spawnSync(resolveBash(), [gateScript], { cwd: dir, encoding: "utf8", env: gateEnv });
   return { code: res.status ?? 1, out: (res.stdout || "") + (res.stderr || ""), ms: Date.now() - started, telemetryDir };
@@ -137,6 +143,7 @@ describe("L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia", (
     const res = runGate(dir, { HARNESS_GATE_WAIT_S: "1" });
     expect(res.code).toBe(75);
     expect(res.out).toContain("Sin turno");
+    expect(res.out).toContain("no hubo turno: reintentá más tarde, no cambies código");
     expect(res.out).toContain("El gate NO corrió");
     expect(existsSync(path.join(dir, ".ran-a"))).toBe(false);
     expect(existsSync(path.join(dir, ".harness", "complete.json"))).toBe(false);
@@ -145,6 +152,50 @@ describe("L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia", (
     expect(row.lock_wait_ms).toBeGreaterThanOrEqual(900);
     // Los turnos ajenos siguen en su lugar.
     expect(readdirSync(lockDir).filter((f) => f.startsWith("gate-slot-")).sort()).toEqual(["gate-slot-0", "gate-slot-1"]);
+  });
+
+  it("GOZS-1624: GIVEN HARNESS_GATE_WAIT_S sin definir WHEN un gate espera turno THEN espera como máximo 90 s y sale con 75", async () => {
+    const dir = gateRepo(touch(".ran-a"));
+    const lockDir = path.join(dir, ".git", "harness", "locks");
+    occupy(lockDir, 0, process.pid);
+    occupy(lockDir, 1, process.pid);
+    const saved = { ...process.env };
+    delete process.env.HARNESS_GATE_WAIT_S;
+    delete process.env.HARNESS_GATE_SLOTS;
+    process.env.HARNESS_GATE_LOCK_DIR = lockDir;
+    process.env.HARNESS_TELEMETRY = "0";
+    // Reloj falso: cada sleep adelanta el tiempo y los dueños de los turnos siguen latiendo.
+    let t = Date.now();
+    const beat = () => {
+      for (const i of [0, 1]) {
+        const file = path.join(lockDir, `gate-slot-${i}`, "owner.json");
+        writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), heartbeat: t }));
+      }
+    };
+    const out: string[] = [];
+    let code: number;
+    try {
+      code = await runnerMain(["--repo", dir], {
+        now: () => t,
+        sleep: async (ms: number) => {
+          t += ms;
+          beat();
+        },
+        log: (s: string) => out.push(s),
+        err: (s: string) => out.push(s),
+      });
+    } finally {
+      process.env = saved;
+    }
+    const text = out.join("\n");
+    expect(code).toBe(75);
+    expect(text).toContain("espero turno hasta 90 s");
+    expect(text).toContain("no hubo turno: reintentá más tarde, no cambies código");
+    const last = JSON.parse(readFileSync(path.join(dir, ".harness", "last-gate.json"), "utf8"));
+    expect(last).toMatchObject({ ok: false, failed_stage: "lock", exit_code: 75 });
+    expect(last.lock_wait_ms).toBeGreaterThanOrEqual(90_000);
+    expect(last.lock_wait_ms).toBeLessThan(91_000);
+    expect(existsSync(path.join(dir, ".ran-a"))).toBe(false);
   });
 
   it("GIVEN un turno de un proceso muerto THEN lo recupera y corre; al terminar libera su turno", () => {
@@ -174,6 +225,7 @@ describe("L-004 PR 1: cola de gates (K=2) con espera acotada y salida limpia", (
     expect(res.code).toBe(124);
     expect(res.ms).toBeLessThan(30_000);
     expect(res.out).toContain("Plazo de 2 s agotado");
+    expect(res.out).toContain("se cortó por plazo, sin veredicto: reintentá, no cambies código");
     expect(existsSync(path.join(dir, ".ran-b"))).toBe(false);
     expect(existsSync(path.join(dir, ".harness", "complete.json"))).toBe(false);
     const lockDir = path.join(dir, ".git", "harness", "locks");

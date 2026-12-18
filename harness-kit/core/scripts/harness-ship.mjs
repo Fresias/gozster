@@ -16,6 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBash } from "../guard/guard-core.mjs";
+import { EXIT_DEADLINE, EXIT_QUEUE_FULL, MSG_DEADLINE, MSG_QUEUE_FULL } from "../lib/gate-lock.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const TAIL_LINES = 40;
@@ -227,6 +228,8 @@ export async function main(argv, deps = {}) {
   }
   const issue = opts.issue || branchIssue;
   if (!/^[A-Z][A-Z0-9]*-\d+$/.test(issue)) return fail(`no se pudo resolver el issue (obtuve "${issue}"). Usá --issue <PREFIJO-N>.`);
+  // gate-runs.jsonl `issue` when the branch does not carry it (GOZS-1628).
+  shEnv.HARNESS_ISSUE = issue;
   const lessonRel = `harness/experience/${issue}.jsonl`;
   const dirty = git("status", "--porcelain").stdout.split("\n").filter((l) => l.trim());
   const dirtyPaths = dirty.map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
@@ -255,18 +258,28 @@ export async function main(argv, deps = {}) {
   }
 
   // 2b. Another open PR for the same issue on another branch? Stop before spending a gate on a duplicate.
-  // The lookup is best-effort here (no network, no gh: go on); the push itself needs both anyway.
+  // Auditoría L-004: when NEITHER lookup answers, stop. Going on "because the push needs gh anyway" opened a
+  // duplicate whenever gh failed here and answered a moment later; with one answer, that one decides.
   if (!opts.allowSecondPr) {
     const search = run("gh", ["pr", "list", "--state", "open", "--search", `${issue} in:title`, "--json", "number,headRefName,url,title", "--limit", "20"], {
       cwd: repoRoot,
     });
     const byHead = run("gh", ["pr", "list", "--state", "open", "--json", "number,headRefName,url,title", "--limit", "100"], { cwd: repoRoot });
     const found = new Map();
+    let answered = 0;
     for (const res of [search, byHead]) {
       if (res.status !== 0) continue;
       try {
         for (const pr of duplicatePrs(JSON.parse(res.stdout || "[]"), issue, branch)) found.set(pr.number, pr);
+        answered += 1;
       } catch {}
+    }
+    if (answered === 0) {
+      return fail(
+        `no pude consultar las PRs abiertas para saber si ${issue} ya tiene una (gh: ${tail(search.stderr || byHead.stderr || "sin respuesta", 2)}). ` +
+          "No se commiteó la lección ni se corrió el gate. Revisá `gh auth status` y la red y volvé a correr; sin gh tampoco se puede abrir la PR. " +
+          "Si ya comprobaste a mano que no hay otra PR abierta para el issue, repetí con --allow-second-pr.",
+      );
     }
     if (found.size) {
       const list = [...found.values()].map((pr) => `  #${pr.number} (${pr.headRefName}) ${pr.url || ""}`).join("\n");
@@ -298,13 +311,21 @@ export async function main(argv, deps = {}) {
     log("[harness-ship] Corriendo harness-gate.sh…");
     const gate = sh("harness-gate.sh", "--base", `origin/${baseBranch}`);
     if (gate.status !== 0) {
-      if (gate.status === 75) {
+      if (gate.status === EXIT_QUEUE_FULL) {
         // The gate did not run: the queue was full. Nothing to fix in the code.
         err(
-          `[harness-ship] El gate no corrió: no hubo turno en la cola (código 75).\n${tail(gate.stdout + gate.stderr, 6)}\n` +
-            "No cambies código por esto. Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
+          `[harness-ship] Código 75, el gate no corrió: ${MSG_QUEUE_FULL}.\n${tail(gate.stdout + gate.stderr, 6)}\n` +
+            "Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
         );
-        return { exitCode: 75 };
+        return { exitCode: EXIT_QUEUE_FULL };
+      }
+      if (gate.status === EXIT_DEADLINE) {
+        // The gate was cut by its deadline: no verdict either way, so it is not a code failure.
+        err(
+          `[harness-ship] Código 124: ${MSG_DEADLINE}.\n${tail(gate.stdout + gate.stderr, 6)}\n` +
+            "Repetí este mismo comando una vez; si vuelve a pasar, dejá el estado en .harness/progress.md, avisá en el issue y cerrá la sesión. No hubo push ni PR.",
+        );
+        return { exitCode: EXIT_DEADLINE };
       }
       err(`[harness-ship] El gate falló (código ${gate.status}). Últimas ${TAIL_LINES} líneas:\n${tail(gate.stdout + gate.stderr)}`);
       const last = lastGateLog(repoRoot, readFile);
