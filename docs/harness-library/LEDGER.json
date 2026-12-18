@@ -1352,6 +1352,13 @@
           "plannedEnd": "2026-12-16T03:55:47Z",
           "durationDays": 7,
           "durationHours": 168
+        },
+        "after": {
+          "start": "2026-12-18T15:56:54Z",
+          "end": "2026-12-25T15:56:54Z",
+          "plannedEnd": "2026-12-25T15:56:54Z",
+          "durationDays": 7,
+          "durationHours": 168
         }
       },
       "metrics": {
@@ -1441,7 +1448,7 @@
           }
         }
       },
-      "notes": "Apertura en GOZS-1605 (padre GOZS-1600). Cambios del arnés en GOZS-1601 (telemetría v4, gate por etapas y cola de 2), GOZS-1602 (guard, harness-clean, harness-base-wt, remediate.session-bloat) y GOZS-1603 (harness-ship sin PRs duplicadas, harness-approve, harness-resume y rastro local en .harness/). Metas aprobadas por Gabriel (@Fresias), 2026-12-17, y recalculadas en GOZS-1627. Los PR #1125, #1127 y #1130 los aprobó y mergeó Gabriel directo en main, por decisión suya."
+      "notes": "Apertura en GOZS-1605 (padre GOZS-1600). Cambios del arnés en GOZS-1601 (telemetría v4, gate por etapas y cola de 2), GOZS-1602 (guard, harness-clean, harness-base-wt, remediate.session-bloat) y GOZS-1603 (harness-ship sin PRs duplicadas, harness-approve, harness-resume y rastro local en .harness/). Metas aprobadas por Gabriel (@Fresias), 2026-12-17, y recalculadas en GOZS-1627. Los PR #1125, #1127 y #1130 los aprobó y mergeó Gabriel directo en main, por decisión suya. Ventana abierta en GOZS-1635: after.start 2026-12-18T15:56:54Z (OK de Gabriel, con ADR-007 cerrado en GOZS-1537 y el resto de la condición de inicio cumplida); cierre previsto 2026-12-25T15:56:54Z, 7 días corridos. status sigue en blocked hasta el cierre, como L-003B durante su ventana: el esquema del LEDGER (harness-render.spec) solo acepta blocked y completed."
     }
   ]
 }
