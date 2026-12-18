@@ -10,7 +10,7 @@
 //
 // Env:
 //   HARNESS_GATE_SLOTS        gates at once across the worktrees of this clone (default 2; 0 = no queue)
-//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 120); then exit 75 without running
+//   HARNESS_GATE_WAIT_S       max seconds waiting for a slot (default 90); then exit 75 without running
 //   HARNESS_GATE_DEADLINE_S   max seconds for wait + stages (default 560; 0 = none); then exit 124, slot released
 //   HARNESS_GATE_LOCK_DIR     lock directory (default <git-common-dir>/harness/locks)
 //   HARNESS_GATE_VERBOSE=1    also stream the stage output to the terminal (default: only to the log file)
@@ -36,13 +36,16 @@ import { branchInfo } from "../lib/branch-info.mjs";
 import {
   DEFAULT_SLOTS,
   DEFAULT_WAIT_MS,
+  EXIT_DEADLINE,
   EXIT_QUEUE_FULL,
   HEARTBEAT_MS,
+  MSG_DEADLINE,
+  MSG_QUEUE_FULL,
   acquireGateSlot,
 } from "../lib/gate-lock.mjs";
 
 export const GATE_RUNS_SCHEMA = 1;
-export const EXIT_DEADLINE = 124;
+export { EXIT_DEADLINE };
 export const DEFAULT_DEADLINE_S = 560;
 export const LOG_KEEP_FILES = 200;
 export const LOG_KEEP_DAYS = 14;
@@ -508,6 +511,7 @@ export async function main(argv, deps = {}) {
       slots,
       waitMs,
       sleep: deps.sleep,
+      now: deps.now,
       owner: { branch, run_id: runId, worktree: repoRoot.replace(/\\/g, "/") },
       onWait: ({ holders }) =>
         log(
@@ -521,9 +525,8 @@ export async function main(argv, deps = {}) {
       slot = null;
       record.failed_stage = "lock";
       err(
-        `[harness-gate] Sin turno: ya hay ${slots} gate(s) corriendo (${holders}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
-          "El gate NO corrió y no hay fallo que arreglar: no cambies código por esto. " +
-          "Repetí el mismo comando más tarde; si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
+        `[harness-gate] Sin turno (código 75): ${MSG_QUEUE_FULL}. Ya hay ${slots} gate(s) corriendo (${holders}) y esperé ${Math.round(record.lock_wait_ms / 1000)} s. ` +
+          "El gate NO corrió y no hay fallo que arreglar. Si pasa dos veces seguidas, dejá la tarea en espera y avisá al PM.",
       );
       return finish(EXIT_QUEUE_FULL);
     }
@@ -541,7 +544,7 @@ export async function main(argv, deps = {}) {
   for (const stage of stages) {
     if (deadlineAt && Date.now() >= deadlineAt) {
       record.failed_stage = stage.name;
-      err(`[harness-gate] Se agotó el plazo de ${deadlineS} s antes de la etapa ${stage.name}. El gate no terminó; no hay sello.`);
+      err(`[harness-gate] Código 124: ${MSG_DEADLINE}. Se agotó el plazo de ${deadlineS} s antes de la etapa ${stage.name}; no hay sello.`);
       return finish(EXIT_DEADLINE);
     }
     writeSync(logFd, `\n===== etapa ${stage.name}: ${stage.cmd} =====\n`);
@@ -564,7 +567,7 @@ export async function main(argv, deps = {}) {
     if (res.timedOut) {
       record.failed_stage = stage.name;
       err(
-        `[harness-gate] Plazo de ${deadlineS} s agotado en la etapa ${stage.name} (${fmtSeconds(res.ms)}): la corté y liberé el turno. ` +
+        `[harness-gate] Código 124: ${MSG_DEADLINE}. Plazo de ${deadlineS} s agotado en la etapa ${stage.name} (${fmtSeconds(res.ms)}): la corté y liberé el turno. ` +
           `No hay sello. Log: ${logPath.replace(/\\/g, "/")}`,
       );
       return finish(EXIT_DEADLINE);

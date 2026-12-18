@@ -224,8 +224,18 @@ describe("L-004 PR 3: harness-ship ante un gate sin turno o en rojo", () => {
     const res = await ship.main(ARGS, deps);
     expect(res.exitCode).toBe(75);
     const text = out.join("\n");
-    expect(text).toContain("no hubo turno");
-    expect(text).toContain("No cambies código");
+    expect(text).toContain("no hubo turno: reintentá más tarde, no cambies código");
+    expect(text).not.toContain("El gate falló");
+    expect(st.calls.filter((c) => c.includes("harness-gate.sh --base"))).toHaveLength(1);
+    expect(st.pushed).toEqual([]);
+  });
+
+  it("GOZS-1624: GIVEN el gate sale con 124 (plazo) WHEN corre THEN devuelve 124, dice que no hubo veredicto y no lo trata como falla de código", async () => {
+    const { st, deps, out } = shipEnv({ gateStatus: 124 });
+    const res = await ship.main(ARGS, deps);
+    expect(res.exitCode).toBe(124);
+    const text = out.join("\n");
+    expect(text).toContain("se cortó por plazo, sin veredicto: reintentá, no cambies código");
     expect(text).not.toContain("El gate falló");
     expect(st.calls.filter((c) => c.includes("harness-gate.sh --base"))).toHaveLength(1);
     expect(st.pushed).toEqual([]);

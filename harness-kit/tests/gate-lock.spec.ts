@@ -3,7 +3,7 @@ import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error - mjs module
-import { acquireGateSlot, EXIT_QUEUE_FULL, pidAlive, slotHolders, slotIsStale, STALE_MS } from "../core/lib/gate-lock.mjs";
+import { acquireGateSlot, DEFAULT_WAIT_MS, EXIT_QUEUE_FULL, pidAlive, slotHolders, slotIsStale, STALE_MS } from "../core/lib/gate-lock.mjs";
 
 const tempDirs: string[] = [];
 const lockDir = () => {
@@ -49,6 +49,25 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     a.release();
     b.release();
     expect(slots(dir)).toEqual([]);
+  });
+
+  it("GOZS-1624: GIVEN sin waitMs WHEN los turnos están tomados THEN espera como máximo 90 s y vuelve sin turno", async () => {
+    const dir = lockDir();
+    const clock = fakeClock();
+    const alive = () => true;
+    const a = await acquireGateSlot({ dir, slots: 1, now: clock.now, sleep: clock.sleep, alive });
+    const t0 = clock.now();
+    // El dueño late como un gate vivo, así el turno no queda viejo (STALE_MS) durante la espera.
+    const sleep = async (ms: number) => {
+      await clock.sleep(ms);
+      a.heartbeat();
+    };
+    const c = await acquireGateSlot({ dir, slots: 1, pollMs: 1000, now: clock.now, sleep, alive });
+    expect(DEFAULT_WAIT_MS).toBe(90_000);
+    expect(c.acquired).toBe(false);
+    expect(c.waitedMs).toBeGreaterThanOrEqual(90_000);
+    expect(clock.now() - t0).toBeLessThan(91_000);
+    a.release();
   });
 
   it("al liberarse un turno, el que espera lo toma y registra cuánto esperó", async () => {
