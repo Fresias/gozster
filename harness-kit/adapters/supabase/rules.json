@@ -2,7 +2,7 @@
   {
     "id": "db.append-only",
     "target": "write",
-    "description": "Migrations in supabase/migrations/ are append-only once they reach origin/main (same criterion as harness-gate.sh) — modifying those is forbidden",
+    "description": "Migrations in supabase/migrations/ are append-only once they reach origin/main or the integration branch (default_base_branch, e.g. develop); same criterion as harness-gate.sh — modifying those is forbidden",
     "pathPattern": "(^|[\\\\/])supabase[\\\\/]migrations[\\\\/][^/\\\\]+\\.sql$",
     "mustNotExist": true,
     "message": "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead."

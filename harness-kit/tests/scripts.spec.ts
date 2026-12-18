@@ -168,7 +168,8 @@ describe("H-04: harness-gate.sh — Append-Only en migraciones", () => {
     expect(res.code).toBe(0);
   });
 
-  it("GOZS-1533: GIVEN una migración solo en develop (no en origin/main) WHEN una rama la renombra con git mv y corre --base origin/develop THEN pasa exit 0 (staged y commiteado)", () => {
+  it("GOZS-1533: GIVEN un proyecto sin default_base_branch (integra en main) y una migración solo en develop (no en origin/main) WHEN una rama la renombra con git mv y corre --base origin/develop THEN pasa exit 0 (staged y commiteado)", () => {
+    // Con default_base_branch: "develop" esa migración queda congelada: lo cubre migraciones-develop.spec.ts.
     const { dir, migrationsDir } = createTempGitRepo();
     const git = (cmd: string[]) =>
       execFileSync("git", cmd, { cwd: dir, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
