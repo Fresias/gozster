@@ -165,6 +165,18 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"canvas_layout_entrenador": {
+                  Row: {
+                    "entrenador_id": string,"id": string,"layout": Json,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "entrenador_id": string,"id"?: string,"layout": Json,"updated_at"?: string
+                  }
+                  Update: {
+                    "entrenador_id"?: string,"id"?: string,"layout"?: Json,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"clases": {
                   Row: {
                     "actividad": string,"capacidad": number | null,"created_at": string,"duracion_minutos": number,"estado": string,"horario_id": string | null,"id": string,"inicio": string,"motivo_cancelacion": string | null,"nota": string | null,"updated_at": string
