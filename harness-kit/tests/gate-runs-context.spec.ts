@@ -27,10 +27,10 @@ afterAll(() => {
 
 const CONTEXT_ENV = /^(CLAUDE|ANTHROPIC_MODEL$|AI_AGENT$|GEMINI_CLI$|HARNESS_(SESSION_ID|MODEL|RUNTIME|ISSUE)$)/;
 /** process.env without any runtime/session hint, so each test sets exactly the context it describes. */
-function bareEnv(extra: Record<string, string> = {}) {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !CONTEXT_ENV.test(k)) env[k] = v;
-  return { ...env, CLAUDE_CONFIG_DIR: temp("gr-cfg-"), ...extra };
+function bareEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv & { CLAUDE_CONFIG_DIR: string } {
+  const env: NodeJS.ProcessEnv & { CLAUDE_CONFIG_DIR: string } = { ...process.env, CLAUDE_CONFIG_DIR: temp("gr-cfg-"), ...extra };
+  for (const k of Object.keys(env)) if (CONTEXT_ENV.test(k) && !(k in extra) && k !== "CLAUDE_CONFIG_DIR") delete env[k];
+  return env;
 }
 
 function gateRepo(branch: string) {
@@ -57,7 +57,7 @@ function gateRepo(branch: string) {
   return { dir, telemetryDir };
 }
 
-function runGate(dir: string, telemetryDir: string, env: Record<string, string>) {
+function runGate(dir: string, telemetryDir: string, env: NodeJS.ProcessEnv) {
   const res = spawnSync(resolveBash(), [gateScript], {
     cwd: dir,
     encoding: "utf8",
