@@ -10,8 +10,6 @@ import { abrirStudio, prepararStudio, STUB_URL } from "./helpers/studio-v3";
  * 05 (cierra el visor) de `anexo/ANIMACIONES.md`, sin escalar (D2).
  */
 
-const ENTRA = "cubic-bezier(0.05, 0.7, 0.1, 1)";
-const SALE = "cubic-bezier(0.3, 0, 0.8, 0.15)";
 const RESORTE = "cubic-bezier(0.38, 1.21, 0.22, 1)";
 const VIDEO = "https://www.youtube.com/watch?v=rT7DgCr-3pg";
 
@@ -139,58 +137,29 @@ function conTiempo(m: Medida): Pieza[] {
   return m.piezas.filter((p) => p.duracion > 0 || p.retardo > 0);
 }
 
-/** Abre Rutinas › Biblioteca con un ejercicio con video (para el visor) y devuelve su id. */
+/** Abre la sección Ejercicios con un ejercicio con video (para el visor) y devuelve su id. */
 async function abrirBiblioteca(page: Page): Promise<string> {
   const bundle = await prepararStudio(page, "light");
   const ejercicios = bundle.fixtures.ejercicios as Array<{ id: string; url_video: string | null }>;
   const conVideo = ejercicios[0]!;
   conVideo.url_video = VIDEO;
   await page.request.put(`${STUB_URL}/__e2e/fixtures`, { data: bundle.fixtures });
-  await abrirStudio(page, "/studio/rutinas");
+  // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
+  await abrirStudio(page, "/studio/ejercicios");
   // GOZS-1444: con el armazón prerenderizado, la sección llega por streaming en un `<div hidden id="S:n">`
   // hasta que React la revela: por un momento hay dos copias (una oculta). Se mira la visible y, una vez
   // revelada, tiene que quedar una sola.
-  await expect(page.getByTestId("rutinas-library").filter({ visible: true })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("rutinas-library")).toHaveCount(1);
-  await page.getByTestId("tab-biblioteca-ejercicios").click();
+  await expect(page.getByTestId("studio-ejercicios").filter({ visible: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("studio-ejercicios")).toHaveCount(1);
   await expect(page.getByTestId("ejercicios-list")).toBeVisible({ timeout: 30_000 });
   await transicionQuieta(page);
   return conVideo.id;
 }
 
-const tarjetas = (page: Page) => page.getByTestId("ejercicios-list").locator('[data-testid^="ejercicio-card-"]');
 
 test.describe("GOZS-1377 · Biblioteca: filtro y tarjeta → visor de técnica", () => {
-  test("filtro (ficha 03, trampa): Todos → Espalda es `filtro`; las que quedan se reacomodan 450 ms con resorte y las que se van salen en 200 ms; volver a Todos las hace entrar", async ({ page }) => {
-    await abrirBiblioteca(page);
-    const antes = await tarjetas(page).count();
-
-    const ida = await medir(page, () => page.getByTestId("filtro-musculo-espalda").click());
-    await expect(page.getByTestId("filtro-musculo-espalda")).toHaveAttribute("aria-pressed", "true");
-    const quedan = await tarjetas(page).count();
-    expect(quedan, "el filtro deja algunas tarjetas").toBeGreaterThan(0);
-    expect(quedan).toBeLessThan(antes);
-
-    // Sin startTransition + addTransitionType("filtro") no hay tipo ni piezas: es lo que falla con el filtro en un store.
-    expect(ida.tipos).toEqual(["filtro"]);
-    const salen = piezas(ida, "old", { nombre: "s-vt-sale-s" });
-    expect(salen.length, "una salida por tarjeta que se va (las que no están en pantalla no se capturan)").toBeGreaterThan(0);
-    for (const p of salen) expect(tiempo(p)).toEqual([200, 0, SALE]);
-    const grupos = piezas(ida, "group", {}).filter((p) => p.duracion > 0);
-    expect(grupos.length).toBeGreaterThanOrEqual(quedan);
-    for (const g of grupos) expect(tiempo(g)).toEqual([450, 0, RESORTE]);
-    // La página no anima: el límite de <main> tiene `filtro: "none"`.
-    expect(piezas(ida, "old", { nombre: "s-vt-funde-sale" })).toEqual([]);
-    expect(piezas(ida, "new", { nombre: "s-vt-funde-entra" })).toEqual([]);
-    await transicionQuieta(page);
-
-    const vuelta = await medir(page, () => page.getByTestId("filtro-musculo-todos").click());
-    await expect(tarjetas(page)).toHaveCount(antes);
-    expect(vuelta.tipos).toEqual(["filtro"]);
-    const entran = piezas(vuelta, "new", { nombre: "s-vt-entra-s" });
-    expect(entran.length).toBeGreaterThan(0);
-    for (const p of entran) expect(tiempo(p)).toEqual([400, 120, ENTRA]);
-  });
+  // GOZS-1591: la animación `filtro` de las fichas de grupo muscular era de la pestaña "Biblioteca de Ejercicios"
+  // de Rutinas, que se eliminó. La sección Ejercicios filtra en el servidor (GOZS-1501) y no tiene esas fichas.
 
   test("tarjeta → visor (fichas 04 y 05): la caja y el nombre viajan 500 ms con resorte, ida y vuelta", async ({ page }) => {
     const id = await abrirBiblioteca(page);
@@ -221,16 +190,9 @@ test.describe("GOZS-1377 · Biblioteca: filtro y tarjeta → visor de técnica",
     await expect(page.getByTestId(`ejercicio-nombre-${id}`)).toBeVisible();
   });
 
-  test("con reducir movimiento no hay ninguna animación de `::view-transition-*` (filtro y visor)", async ({ page }) => {
+  test("con reducir movimiento no hay ninguna animación de `::view-transition-*` (visor)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const id = await abrirBiblioteca(page);
-
-    const filtro = await medir(page, () => page.getByTestId("filtro-musculo-espalda").click());
-    await expect(page.getByTestId("filtro-musculo-espalda")).toHaveAttribute("aria-pressed", "true");
-    expect(filtro.tipos, "la transición se dispara igual (el contrato es cero animaciones)").toEqual(["filtro"]);
-    expect(conTiempo(filtro)).toEqual([]);
-    const todos = await medir(page, () => page.getByTestId("filtro-musculo-todos").click());
-    expect(conTiempo(todos)).toEqual([]);
 
     const visor = await medir(page, () => page.getByTestId(`btn-preview-video-${id}`).click());
     await expect(page.getByTestId("modal-video-preview")).toBeVisible();

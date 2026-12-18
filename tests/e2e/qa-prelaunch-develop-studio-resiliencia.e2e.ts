@@ -53,14 +53,16 @@ const ejercicio = (id: string, nombre: string, usa_barra: boolean): Fila => ({
   musculos_principales: ["cuadriceps"],
   musculos_secundarios: [],
   usa_barra,
+  // GOZS-1591: en la sección Ejercicios solo se edita lo propio (o siendo admin en el perfil).
+  creado_por: COACH_ID,
   created_at: "2026-11-02T10:00:00-03:00",
   updated_at: "2026-11-02T10:00:00-03:00",
 });
 
 async function abrirCatalogo(page: Page) {
-  await page.goto("/studio/rutinas");
-  await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("tab-biblioteca-ejercicios").click();
+  // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
+  await page.goto("/studio/ejercicios");
+  await expect(page.getByTestId("studio-ejercicios")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible();
 }
 
@@ -73,42 +75,17 @@ test.describe("@smoke GOZS-897 · Studio resiliencia", () => {
     await request.delete(`${STUB_URL}/__e2e/fixtures`).catch(() => {});
   });
 
-  test("SR-01 · GOZS-893: catálogo con error 500 muestra alerta (no vacío) y Reintentar recupera", async ({ page }) => {
-    await iniciarSesionStaff(page, { alumnos: [], planes_entrenamiento: [], ejercicios: CATALOGO });
-    await forzarFallos(page, { ejercicios: 500 });
-    await abrirCatalogo(page);
+  // GOZS-1591: SR-01 cubría la alerta y el Reintentar del catálogo de la pestaña "Biblioteca de Ejercicios" de
+  // Rutinas, que se eliminó. La sección Ejercicios pagina en el servidor y no usa esa alerta.
 
-    const alerta = page.getByTestId("ejercicios-load-error");
-    await expect(alerta).toBeVisible();
-    await expect(alerta).toHaveAttribute("role", "alert");
-    await expect(page.getByTestId("empty-state-ejercicios")).toHaveCount(0);
-    await expect(page.getByTestId("ejercicios-list")).toHaveCount(0);
-
-    // Se restaura la respuesta del catálogo y se reintenta.
-    await forzarFallos(page, {});
-    await page.getByTestId("btn-reintentar-carga-ejercicios").click();
-
-    await expect(page.getByTestId("ejercicios-load-error")).toHaveCount(0);
-    await expect(page.getByTestId("ejercicios-list")).toBeVisible();
-    await expect(page.getByTestId(`ejercicio-card-${ID_CON}`)).toBeVisible();
-    await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toBeVisible();
-    await expect(page.getByTestId("empty-state-ejercicios")).toHaveCount(0);
-  });
-
-  test("SR-02 · GOZS-872: usa_barra en chip, filtro, edición y alta (payload)", async ({ page }) => {
+  test("SR-02 · GOZS-872: usa_barra en chip, edición y alta (payload)", async ({ page }) => {
     await iniciarSesionStaff(page, { alumnos: [], planes_entrenamiento: [], ejercicios: CATALOGO });
     await abrirCatalogo(page);
 
     await expect(page.getByTestId(`ejercicio-barra-${ID_CON}`)).toBeVisible();
     await expect(page.getByTestId(`ejercicio-barra-${ID_SIN}`)).toHaveCount(0);
 
-    const filtro = page.getByTestId("filtro-barra");
-    await filtro.click();
-    await expect(filtro).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId(`ejercicio-card-${ID_CON}`)).toBeVisible();
-    await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toHaveCount(0);
-    await filtro.click();
-    await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toBeVisible();
+    // GOZS-1591: el chip de filtro «Barra» era de la pestaña eliminada de Rutinas; la sección Ejercicios filtra en el servidor.
 
     // Editar: el ejercicio sin barra pasa a usar barra y el PATCH lo persiste.
     // Editar y Eliminar viven en el menú «⋯» de la tarjeta.

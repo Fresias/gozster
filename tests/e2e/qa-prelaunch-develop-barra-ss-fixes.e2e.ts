@@ -472,7 +472,8 @@ for (const tema of ["light", "dark"] as const) {
   });
 }
 
-// (c) Coach Studio · Biblioteca de Ejercicios: chip Barra, filtro Barra y toggle del modal.
+// (c) Coach Studio · Ejercicios: chip Barra y toggle del modal (GOZS-1591: el chip de filtro «Barra» era de la
+// pestaña eliminada de Rutinas; la sección Ejercicios filtra en el servidor).
 test.describe("@mobile Coach Studio · catálogo Barra · GOZS-871", () => {
   const COACH_ID = "00000000-0000-4000-8000-000000000001";
   const ID_CON = "44444444-4444-4444-8444-4444444444c1";
@@ -491,6 +492,8 @@ test.describe("@mobile Coach Studio · catálogo Barra · GOZS-871", () => {
       musculos_principales: ["cuadriceps"],
       musculos_secundarios: [],
       usa_barra,
+      // GOZS-1591: en la sección Ejercicios solo se edita lo propio.
+      creado_por: COACH_ID,
       created_at: "2026-11-02T10:00:00-03:00",
       updated_at: "2026-11-02T10:00:00-03:00",
     });
@@ -522,24 +525,14 @@ test.describe("@mobile Coach Studio · catálogo Barra · GOZS-871", () => {
     await page.context().addCookies([
       { name: "sb-localhost-auth-token", value: `base64-${b64url(sesion)}`, url: APP_URL },
     ]);
-    await page.goto("/studio/rutinas");
-    await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
-    await page.getByTestId("tab-biblioteca-ejercicios").click();
+    // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
+    await page.goto("/studio/ejercicios");
+    await expect(page.getByTestId("studio-ejercicios")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible();
 
     // Chip solo en el ejercicio con barra.
     await expect(page.getByTestId(`ejercicio-barra-${ID_CON}`)).toHaveText("Barra");
     await expect(page.getByTestId(`ejercicio-barra-${ID_SIN}`)).toHaveCount(0);
-
-    // Filtro Barra: deja solo el ejercicio con barra.
-    const filtro = page.getByTestId("filtro-barra");
-    await expect(filtro).toHaveAttribute("aria-pressed", "false");
-    await filtro.click();
-    await expect(filtro).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId(`ejercicio-card-${ID_CON}`)).toBeVisible();
-    await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toHaveCount(0);
-    await filtro.click();
-    await expect(page.getByTestId(`ejercicio-card-${ID_SIN}`)).toBeVisible();
 
     // Modal Editar: el toggle refleja el valor guardado y alterna.
     // Editar y Eliminar viven en el menú «⋯» de la tarjeta.

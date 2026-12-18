@@ -246,8 +246,8 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
     expect(store).toContain("syncStudioDesdeSupabase(");
     const biblioteca = fuente("src/components/coach/rutinas-library.tsx");
     expect(biblioteca).toContain("fetchPlanesYCompartidosLazy(");
-    // La Biblioteca de Ejercicios, que es quien edita el catálogo, sí lo relee.
-    expect(biblioteca).toContain("onRecargar={() => recargar(true)}");
+    // GOZS-1591: Rutinas ya no relee el catálogo (lo edita la sección Ejercicios).
+    expect(biblioteca).not.toContain("fetchCatalogoEjercicios");
   });
 });
 

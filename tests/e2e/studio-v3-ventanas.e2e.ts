@@ -13,8 +13,8 @@ const rgbaDe = (hex8: string) => {
 };
 
 async function abrirDialogoEjercicio(page: Page) {
-  await abrirStudio(page, "/studio/rutinas");
-  await page.getByRole("tab", { name: "Biblioteca de Ejercicios" }).click();
+  // GOZS-1591: el catálogo vive en la sección Ejercicios (Rutinas ya no tiene la pestaña).
+  await abrirStudio(page, "/studio/ejercicios");
   // La pantalla dibuja este botón dos veces (cabecera y estado vacío): se usa el primero.
   await page.getByTestId("btn-nuevo-ejercicio").first().click();
   const ventana = page.getByTestId("dialog-ejercicio");
