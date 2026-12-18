@@ -12,7 +12,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   mensajeWhatsApp,
-  HORARIOS_PREDETERMINADOS,
   type ActividadConfiguracion,
   type HorarioClaseDisponible,
   type AltaExitosa,
@@ -41,7 +40,9 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
     });
 
     it("permite vincular clases fijas recurrentes para actividades presenciales", () => {
-      expect(content).toContain("HORARIOS_PREDETERMINADOS");
+      // GOZS-1585: los horarios salen de la agenda (clases_horario), no de una constante.
+      expect(content).not.toContain("HORARIOS_PREDETERMINADOS");
+      expect(content).toContain("listarHorariosActivos");
       expect(content).toContain("alta-clase-fija-");
       expect(content).toContain("clasesFijasSeleccionadas");
       expect(content).toContain("asignarClaseFija");
@@ -164,13 +165,6 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
       expect(content).toContain("alta-frecuencia-veces-FUNCIONAL-");
       expect(content).toContain('data-testid="alta-success-actividades"');
       expect(content).toContain('data-testid="alta-success-clases-fijas"');
-
-      // 2. Horarios por defecto configurados para clases presenciales
-      expect(HORARIOS_PREDETERMINADOS.length).toBeGreaterThanOrEqual(6);
-      const funcSlots = HORARIOS_PREDETERMINADOS.filter((h) => h.actividad === "FUNCIONAL");
-      const boxSlots = HORARIOS_PREDETERMINADOS.filter((h) => h.actividad === "BOXEO");
-      expect(funcSlots.length).toBeGreaterThanOrEqual(4);
-      expect(boxSlots.length).toBeGreaterThanOrEqual(2);
     });
   });
 });
