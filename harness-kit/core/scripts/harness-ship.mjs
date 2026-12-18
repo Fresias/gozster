@@ -255,18 +255,28 @@ export async function main(argv, deps = {}) {
   }
 
   // 2b. Another open PR for the same issue on another branch? Stop before spending a gate on a duplicate.
-  // The lookup is best-effort here (no network, no gh: go on); the push itself needs both anyway.
+  // Auditoría L-004: when NEITHER lookup answers, stop. Going on "because the push needs gh anyway" opened a
+  // duplicate whenever gh failed here and answered a moment later; with one answer, that one decides.
   if (!opts.allowSecondPr) {
     const search = run("gh", ["pr", "list", "--state", "open", "--search", `${issue} in:title`, "--json", "number,headRefName,url,title", "--limit", "20"], {
       cwd: repoRoot,
     });
     const byHead = run("gh", ["pr", "list", "--state", "open", "--json", "number,headRefName,url,title", "--limit", "100"], { cwd: repoRoot });
     const found = new Map();
+    let answered = 0;
     for (const res of [search, byHead]) {
       if (res.status !== 0) continue;
       try {
         for (const pr of duplicatePrs(JSON.parse(res.stdout || "[]"), issue, branch)) found.set(pr.number, pr);
+        answered += 1;
       } catch {}
+    }
+    if (answered === 0) {
+      return fail(
+        `no pude consultar las PRs abiertas para saber si ${issue} ya tiene una (gh: ${tail(search.stderr || byHead.stderr || "sin respuesta", 2)}). ` +
+          "No se commiteó la lección ni se corrió el gate. Revisá `gh auth status` y la red y volvé a correr; sin gh tampoco se puede abrir la PR. " +
+          "Si ya comprobaste a mano que no hay otra PR abierta para el issue, repetí con --allow-second-pr.",
+      );
     }
     if (found.size) {
       const list = [...found.values()].map((pr) => `  #${pr.number} (${pr.headRefName}) ${pr.url || ""}`).join("\n");

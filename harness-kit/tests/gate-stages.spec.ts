@@ -43,7 +43,11 @@ function gateRepo(gate: string) {
 
 function runGate(dir: string, extraEnv: Record<string, string> = {}) {
   const telemetryDir = path.join(dir, ".git", "harness", "telemetry");
-  const gateEnv = { ...process.env, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...extraEnv };
+  // Auditoría L-004: la cola de cada gate de prueba es la de su repo temporal. Si HARNESS_GATE_LOCK_DIR viene
+  // del entorno (un host que comparte la cola entre checkouts), estos gates competirían con los reales y entre sí.
+  const baseEnv = { ...process.env };
+  delete baseEnv.HARNESS_GATE_LOCK_DIR;
+  const gateEnv = { ...baseEnv, HARNESS_TELEMETRY: "1", HARNESS_TELEMETRY_DIR: telemetryDir, ...extraEnv };
   const started = Date.now();
   const res = spawnSync(resolveBash(), [gateScript], { cwd: dir, encoding: "utf8", env: gateEnv });
   return { code: res.status ?? 1, out: (res.stdout || "") + (res.stderr || ""), ms: Date.now() - started, telemetryDir };

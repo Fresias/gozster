@@ -30,12 +30,33 @@ export function pidAlive(pid) {
   }
 }
 
+/** Short synchronous pause (the callers are synchronous). */
+function pauseMs(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Owner of a slot, or null when the slot has none. A file that exists but cannot be read or parsed is being
+ * replaced right now (see writeOwner): look again a couple of times before calling the slot ownerless.
+ */
 function readOwner(slotDir) {
-  try {
-    return JSON.parse(readFileSync(path.join(slotDir, "owner.json"), "utf8"));
-  } catch {
-    return null;
+  const file = path.join(slotDir, "owner.json");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) pauseMs(3);
+    let text = "";
+    try {
+      text = readFileSync(file, "utf8");
+    } catch (err) {
+      if (err?.code === "ENOENT") return null;
+      continue;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      // half-written: retry
+    }
   }
+  return null;
 }
 
 /**
@@ -65,8 +86,27 @@ function sameOwner(a, b) {
   return a.pid === b.pid && a.started === b.started;
 }
 
+/**
+ * Auditoría L-004: owner.json is replaced in one step (temp file + rename). A plain write truncates the file
+ * first, and a gate that reads it in that instant sees a slot without owner: with a slot directory older than
+ * ORPHAN_MS it would take the slot of a gate that is still running.
+ */
 function writeOwner(slotDir, owner) {
-  writeFileSync(path.join(slotDir, "owner.json"), JSON.stringify(owner) + "\n", "utf8");
+  const file = path.join(slotDir, "owner.json");
+  const temp = path.join(slotDir, `owner.${process.pid}.tmp`);
+  const text = JSON.stringify(owner) + "\n";
+  try {
+    writeFileSync(temp, text, "utf8");
+    renameSync(temp, file);
+  } catch {
+    // Windows can refuse the rename while another process has owner.json open: fall back to the plain write.
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // nothing to clean
+    }
+    writeFileSync(file, text, "utf8");
+  }
 }
 
 function tryAcquireOnce(dir, slots, owner, options) {

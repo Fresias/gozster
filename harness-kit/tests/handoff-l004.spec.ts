@@ -201,9 +201,21 @@ describe("L-004 PR 3: harness-ship no abre una PR duplicada", () => {
     expect(st.created).toBe(1);
   });
 
-  it("GIVEN gh no responde en la consulta previa WHEN corre THEN la consulta no frena nada: llega al gate", async () => {
-    const { st, deps } = shipEnv({ ghListFails: true, gateStatus: 1 });
+  it("GIVEN gh no responde al consultar las PRs abiertas WHEN corre THEN se detiene antes de la lección y del gate (auditoría L-004)", async () => {
+    const { st, deps, out } = shipEnv({ ghListFails: true });
     const res = await ship.main(ARGS, deps);
+    expect(res.exitCode).toBe(1);
+    expect(gateRan(st.calls)).toBe(false);
+    expect(st.lessons).toEqual([]);
+    expect(st.commits).toEqual([]);
+    expect(st.created).toBe(0);
+    expect(out.join("\n")).toContain("no pude consultar las PRs abiertas");
+    expect(out.join("\n")).toContain("--allow-second-pr");
+  });
+
+  it("GIVEN gh no responde y --allow-second-pr WHEN corre THEN no consulta y sigue hasta el gate", async () => {
+    const { st, deps } = shipEnv({ ghListFails: true, gateStatus: 1 });
+    const res = await ship.main([...ARGS, "--allow-second-pr"], deps);
     expect(res.exitCode).toBe(1);
     expect(gateRan(st.calls)).toBe(true);
   });
