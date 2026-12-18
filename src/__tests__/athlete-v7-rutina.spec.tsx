@@ -228,8 +228,9 @@ describe("Athlete v7 · FE-04 Rutina del día como pantalla propia", () => {
   });
 
   it("CP4: hoja de Configuración incluye 'Cómo te llamamos', modo de visualización, paso, descanso y cuestionario", () => {
+    // GOZS-1593: la hoja vive en su componente, compartido por la rutina y el encabezado.
     const source = fs.readFileSync(
-      path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx"),
+      path.resolve(__dirname, "../components/athlete/configuracion-alumno-sheet.tsx"),
       "utf8",
     );
     expect(source).toContain('htmlFor="cfgName"');

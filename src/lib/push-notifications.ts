@@ -4,6 +4,9 @@
  */
 
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import { registerServiceWorker } from "@/lib/sw-registro";
+
+export { registerServiceWorker };
 
 export interface PushSubscriptionInfo {
   endpoint: string;
@@ -48,18 +51,6 @@ export function isPushSupported(): boolean {
   );
 }
 
-export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
-    return null;
-  }
-  try {
-    const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    return reg;
-  } catch (err) {
-    console.warn("No se pudo registrar el Service Worker:", err);
-    return null;
-  }
-}
 
 export async function requestPushPermission(): Promise<NotificationPermission | "unsupported"> {
   if (!isPushSupported()) return "unsupported";

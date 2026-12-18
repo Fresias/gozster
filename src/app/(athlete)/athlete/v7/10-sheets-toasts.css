@@ -393,6 +393,35 @@
   color: var(--a-rec-ic);
 }
 
+/* GOZS-1593: aviso de versión nueva, en el flujo debajo del encabezado: no tapa sus botones ni
+   los controles de la vista de entrenamiento (los corre hacia abajo). */
+.theme-athlete[data-v7] .a-version-nueva {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: var(--a-fg);
+  color: var(--a-bg);
+}
+
+.theme-athlete[data-v7] .a-version-nueva > .a-t-bs {
+  flex: 1;
+}
+
+.theme-athlete[data-v7] .a-version-nueva .a-link {
+  min-height: 44px;
+  color: inherit;
+}
+
+.theme-athlete[data-v7] .a-version-nueva .a-btn {
+  width: auto;
+  min-height: 44px;
+  background: var(--a-bg);
+  color: var(--a-fg);
+}
+
 .theme-athlete[data-v7] .a-toast.a-show {
   opacity: 1;
   transform: none;

@@ -217,6 +217,8 @@ test.describe("@mobile GOZS-1441 · shell de /athlete desde el service worker", 
     await abrirConShellGuardado(page);
 
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    // GOZS-1593: cerrar sesión pide confirmación.
+    await page.getByTestId("confirmar-cerrar-sesion-btn").click();
     await page.waitForURL(/\/login/, { timeout: 25_000 });
 
     expect(await page.evaluate((nombre) => caches.has(nombre), CACHE_DOCS)).toBe(false);

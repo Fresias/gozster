@@ -9,9 +9,9 @@ export function ServiceWorkerRegister() {
       typeof window !== "undefined" &&
       "serviceWorker" in navigator
     ) {
-      // ADR-007 T07 (GOZS-1545): el registro (y el módulo de push con su cliente de Supabase) baja
-      // después del primer paint, fuera del JS inicial.
-      void import("@/lib/push-notifications").then((m) => m.registerServiceWorker());
+      // ADR-007 T07 (GOZS-1545): el registro baja después del primer paint, fuera del JS inicial.
+      // GOZS-1593: no depende del módulo de push; el SW queda registrado sin aceptar notificaciones.
+      void import("@/lib/sw-registro").then((m) => m.registerServiceWorker());
     }
   }, []);
 

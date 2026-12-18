@@ -162,7 +162,8 @@ describe("GH #123 / GOZS-111: Vista SIMPLE vs TÉCNICA - Elección del Alumno vs
 
   describe("Criterio 6: Integridad de componentes y accesibilidad táctil", () => {
     it("Athlete App (rutina-del-dia.tsx) expone texto de recomendación y botón 'Usar la recomendada' (FE-04)", () => {
-      const rutinaPath = path.resolve(__dirname, "../components/athlete/rutina-del-dia.tsx");
+      // GOZS-1593: la hoja de Configuración que monta la rutina vive en su propio componente.
+      const rutinaPath = path.resolve(__dirname, "../components/athlete/configuracion-alumno-sheet.tsx");
       const content = fs.readFileSync(rutinaPath, "utf-8");
 
       expect(content).toContain('data-testid="athlete-vista-recomendada-texto"');
