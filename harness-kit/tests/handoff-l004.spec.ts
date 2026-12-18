@@ -73,6 +73,7 @@ function shipEnv(over: Partial<{ openPrs: Pr[]; ghListFails: boolean; gateStatus
     lessons: [] as string[],
     calls: [] as string[],
     gateEnv: [] as (string | undefined)[],
+    gateIssue: [] as (string | undefined)[],
     files: new Map<string, string>([[BODY, "## Resumen\n\nCambio."]]),
   };
   if (over.lastGate) st.files.set("/repo/.harness/last-gate.json", JSON.stringify(over.lastGate));
@@ -113,6 +114,7 @@ function shipEnv(over: Partial<{ openPrs: Pr[]; ghListFails: boolean; gateStatus
         return ok(`<!-- harness-seal: {"head":"${st.sealHead}","fingerprint":"${fp()}"} -->\nHarness seal: \`${fp()}\` on \`${st.sealHead.slice(0, 7)}\` (gate)\n`);
       }
       st.gateEnv.push(opts.env?.HARNESS_GATE_TRIGGER);
+      st.gateIssue.push(opts.env?.HARNESS_ISSUE);
       if (over.gateStatus) {
         const text = over.gateStatus === 75 ? "[harness-gate] Sin turno: ya hay 2 gates corriendo." : "FAIL lib/x.spec.ts > suma";
         return { status: over.gateStatus, stdout: text, stderr: "" };
@@ -247,6 +249,13 @@ describe("L-004 PR 3: harness-ship ante un gate sin turno o en rojo", () => {
     const res = await ship.main(ARGS, deps);
     expect(res.exitCode).toBe(0);
     expect(st.gateEnv).toEqual(["ship"]);
+  });
+
+  it("GIVEN una entrega WHEN corre el gate THEN le pasa el issue que resolvió (HARNESS_ISSUE, fila de gate-runs.jsonl: GOZS-1628)", async () => {
+    const { st, deps } = shipEnv();
+    const res = await ship.main(ARGS, deps);
+    expect(res.exitCode).toBe(0);
+    expect(st.gateIssue).toEqual(["GOZS-1556"]);
   });
 });
 

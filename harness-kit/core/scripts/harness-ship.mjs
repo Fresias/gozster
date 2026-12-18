@@ -227,6 +227,8 @@ export async function main(argv, deps = {}) {
   }
   const issue = opts.issue || branchIssue;
   if (!/^[A-Z][A-Z0-9]*-\d+$/.test(issue)) return fail(`no se pudo resolver el issue (obtuve "${issue}"). Usá --issue <PREFIJO-N>.`);
+  // gate-runs.jsonl `issue` when the branch does not carry it (GOZS-1628).
+  shEnv.HARNESS_ISSUE = issue;
   const lessonRel = `harness/experience/${issue}.jsonl`;
   const dirty = git("status", "--porcelain").stdout.split("\n").filter((l) => l.trim());
   const dirtyPaths = dirty.map((l) => l.slice(3).trim().replace(/^"|"$/g, ""));
