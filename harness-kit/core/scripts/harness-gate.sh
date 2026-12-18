@@ -186,35 +186,82 @@ elif git rev-parse --verify "HEAD~1" >/dev/null 2>&1; then
   RESOLVED_BASE="HEAD~1"
 fi
 
-# Append-only protects migrations already promoted to production (origin/main / main);
-# migrations that exist only on an integration branch (e.g. develop) may still be renamed or fixed.
-MIGRATION_BASE=""
+# Append-only protects the migrations some environment already ran: production (origin/main / main) and, when the
+# project integrates on another branch (default_base_branch in project.json, e.g. develop, which deploys to dev),
+# that branch too. A migration that exists only on the working branch may still be renamed or fixed.
+MIGRATION_PROD_REF=""
 if git rev-parse --verify "origin/main" >/dev/null 2>&1; then
-  MIGRATION_BASE="origin/main"
+  MIGRATION_PROD_REF="origin/main"
 elif git rev-parse --verify "main" >/dev/null 2>&1; then
-  MIGRATION_BASE="main"
-elif [ -n "$RESOLVED_BASE" ]; then
-  MIGRATION_BASE="$RESOLVED_BASE"
+  MIGRATION_PROD_REF="main"
 fi
 
-MIGRATION_MERGE_BASE=""
-if [ -n "$MIGRATION_BASE" ]; then
-  MIGRATION_MERGE_BASE="$(git merge-base "$MIGRATION_BASE" HEAD 2>/dev/null || true)"
+MIGRATION_INTEGRATION_BRANCH="$(node -e '
+  try {
+    const raw = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).default_base_branch;
+    const name = typeof raw === "string" ? raw.trim() : "";
+    if (/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/.test(name) && name !== "main") process.stdout.write(name);
+  } catch {}
+' "$PROJECT_JSON" 2>/dev/null || true)"
+MIGRATION_INTEGRATION_REF=""
+if [ -n "$MIGRATION_INTEGRATION_BRANCH" ]; then
+  if git rev-parse --verify "origin/$MIGRATION_INTEGRATION_BRANCH" >/dev/null 2>&1; then
+    MIGRATION_INTEGRATION_REF="origin/$MIGRATION_INTEGRATION_BRANCH"
+  elif git rev-parse --verify "$MIGRATION_INTEGRATION_BRANCH" >/dev/null 2>&1; then
+    MIGRATION_INTEGRATION_REF="$MIGRATION_INTEGRATION_BRANCH"
+  fi
 fi
 
-if [ -n "$MIGRATION_MERGE_BASE" ]; then
-  STAGED_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --cached --name-status "$MIGRATION_MERGE_BASE" -- supabase/migrations/ 2>/dev/null || true)"
-  WORKING_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --name-status "$MIGRATION_MERGE_BASE" -- supabase/migrations/ 2>/dev/null || true)"
-else
-  STAGED_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --cached --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)"
-  WORKING_MIGRATION_CHANGES="$(git -c core.quotepath=false diff --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)"
+MIGRATION_CHANGES=""
+MIGRATION_COMPARED=false
+
+# Collects the staged and working-tree changes of supabase/migrations/ against one frozen ref:
+#  - against the merge-base with HEAD: anything the ref already had that is now modified, deleted or renamed;
+#  - against the tip of the ref: a file that reached it by another route (a squash merge leaves no merge-base
+#    trace) and differs here. Files the ref has and this branch simply does not have yet are not a change.
+collect_migration_changes() {
+  local ref="$1" merge_base tip tip_changes status file
+  [ -n "$ref" ] || return 0
+  merge_base="$(git merge-base "$ref" HEAD 2>/dev/null || true)"
+  [ -n "$merge_base" ] || return 0
+  MIGRATION_COMPARED=true
+  MIGRATION_CHANGES="$(printf '%s\n%s\n%s' "$MIGRATION_CHANGES" \
+    "$(git -c core.quotepath=false diff --cached --name-status "$merge_base" -- supabase/migrations/ 2>/dev/null || true)" \
+    "$(git -c core.quotepath=false diff --name-status "$merge_base" -- supabase/migrations/ 2>/dev/null || true)")"
+  tip="$(git rev-parse --verify "$ref^{commit}" 2>/dev/null || true)"
+  if [ -z "$tip" ] || [ "$tip" = "$merge_base" ]; then
+    return 0
+  fi
+  tip_changes="$(printf '%s\n%s' \
+    "$(git -c core.quotepath=false diff --no-renames --cached --name-status "$tip" -- supabase/migrations/ 2>/dev/null || true)" \
+    "$(git -c core.quotepath=false diff --no-renames --name-status "$tip" -- supabase/migrations/ 2>/dev/null || true)")"
+  while IFS=$'\t' read -r status file; do
+    if [ "$status" = "M" ] && [ -n "$file" ] && ! git cat-file -e "$merge_base:$file" 2>/dev/null; then
+      MIGRATION_CHANGES="$(printf '%s\nM\t%s' "$MIGRATION_CHANGES" "$file")"
+    fi
+  done <<< "$tip_changes"
+  return 0
+}
+
+collect_migration_changes "$MIGRATION_PROD_REF"
+collect_migration_changes "$MIGRATION_INTEGRATION_REF"
+if [ "$MIGRATION_COMPARED" != true ] && [ -z "$MIGRATION_PROD_REF" ] && [ -n "$RESOLVED_BASE" ]; then
+  collect_migration_changes "$RESOLVED_BASE"
+fi
+if [ "$MIGRATION_COMPARED" != true ]; then
+  MIGRATION_CHANGES="$(printf '%s\n%s' \
+    "$(git -c core.quotepath=false diff --cached --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)" \
+    "$(git -c core.quotepath=false diff --name-status HEAD -- supabase/migrations/ 2>/dev/null || true)")"
 fi
 
-ALTERED_MIGRATIONS="$(printf '%s\n%s' "$STAGED_MIGRATION_CHANGES" "$WORKING_MIGRATION_CHANGES" | grep -v '^[[:space:]]*$' | grep -E '^[MDR]' | sort -u || true)"
+ALTERED_MIGRATIONS="$(printf '%s\n' "$MIGRATION_CHANGES" | grep -v '^[[:space:]]*$' | grep -E '^[MDR]' | sort -u || true)"
 
 if [ -n "$ALTERED_MIGRATIONS" ]; then
   echo "ERROR: Migrations are strictly append-only! The following migration(s) were modified or deleted:" >&2
   echo "$ALTERED_MIGRATIONS" >&2
+  if [ -n "$MIGRATION_INTEGRATION_REF" ]; then
+    echo "Una migración queda congelada cuando llega a main o a $MIGRATION_INTEGRATION_BRANCH, porque algún entorno ya la corrió. Creá una migración nueva; solo se corrige la que existe nada más que en tu rama." >&2
+  fi
   exit 1
 fi
 LAYER_MIGRATIONS_MS="$(( $(now_ms) - T0 ))"
