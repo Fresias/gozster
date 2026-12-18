@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,11 +42,29 @@ beforeEach(() => {
   git("commit", "-m", "init");
 });
 
-function run(args: string[], cwd = repo) {
+// `ownRoot` stands for "the repo the script is installed in": the CLI takes it from its own location.
+function run(args: string[], cwd = repo, ownRoot = repo) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = main(args, { cwd, stdout: (s: string) => out.push(s), stderr: (s: string) => err.push(s) });
+  const code = main(args, { cwd, ownRoot, stdout: (s: string) => out.push(s), stderr: (s: string) => err.push(s) });
   return { code, out: out.join(""), err: err.join("") };
+}
+
+/** Copies the script where it lives in a real repo and returns its path. */
+function installScript(root: string) {
+  const dest = path.join(root, "harness-kit", "core", "scripts", "harness-clean.mjs");
+  mkdirSync(path.dirname(dest), { recursive: true });
+  copyFileSync(script, dest);
+  return dest;
+}
+
+function gitInit(dir: string) {
+  mkdirSync(dir, { recursive: true });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("init", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Test Bot");
+  return git;
 }
 
 describe("harness-clean: lo que borra", () => {
@@ -108,6 +126,23 @@ describe("harness-clean: lo que borra", () => {
     file(inWork("otra-cosa", "x"));
     expect(run(["../otra-cosa"]).code).toBe(0);
     expect(run(["--list"]).out).toContain("mi-salida");
+  });
+
+  it("un nombre extra demasiado amplio, o que calza con una ruta protegida, se ignora", () => {
+    writeFileSync(inRepo("harness", "project.json"), JSON.stringify({ clean: { repo: ["*", "s*", "*.json", "??", "har*"], workdir: ["*", "*.*", "re*"] } }));
+    const listed = run(["--list"]).out;
+    for (const glob of [" * ", " s* ", "*.json", " ?? ", "har*", "*.*"]) expect(listed, glob).not.toContain(glob);
+    file(inRepo("cosa", "x"));
+    expect(run(["cosa"]).code).toBe(EXIT_REFUSED);
+    file(inWork("resto", "x"));
+    expect(run(["../resto"]).code).toBe(EXIT_REFUSED);
+    expect(existsSync(inWork("resto", "x"))).toBe(true);
+  });
+
+  it("parado en el directorio de trabajo (fuera de todo repo) borra un temporal de ahí", () => {
+    file(inWork("tmp-x", "a"));
+    expect(run(["tmp-x"], work).code).toBe(0);
+    expect(existsSync(inWork("tmp-x"))).toBe(false);
   });
 });
 
@@ -203,9 +238,111 @@ describe("harness-clean: lo que se niega a borrar", () => {
     const bare = mkdtempSync(path.join(tmpdir(), "hclean-nogit-"));
     tempDirs.push(bare);
     file(path.join(bare, "test-results", "x"));
-    const res = run(["test-results"], bare);
+    // The script installed outside a repo: usage error.
+    const res = run(["test-results"], bare, bare);
     expect(res.code).toBe(1);
+    expect(res.err).toContain("no está instalado en un repo git");
+    // The script in its repo, run from a directory that belongs to none: the target is outside, refused.
+    expect(refused(["test-results"], bare)).toContain("fuera del repo");
     expect(existsSync(path.join(bare, "test-results", "x"))).toBe(true);
+  });
+});
+
+describe("harness-clean: el repo es el del script, no el del directorio actual (auditoría L-004)", () => {
+  it("desde un repo anidado en un temporal no borra nada: ni archivos versionados del repo ni vecinos", () => {
+    file(inRepo("package.json"), "{}\n");
+    file(inRepo("README.md"));
+    execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "mas"], { cwd: repo, stdio: "ignore" });
+    const nested = inRepo("tmp-anidado");
+    gitInit(nested);
+    file(inRepo("notas.md"));
+    const res = run(["../package.json", "../README.md", "../notas.md", "../pkg"], nested);
+    expect(res.code).toBe(1);
+    expect(res.err).toContain("otro repo git");
+    for (const kept of ["package.json", "README.md", "notas.md", path.join("pkg", "LEEME.md")]) expect(existsSync(inRepo(kept)), kept).toBe(true);
+  });
+
+  it("el mismo intento por CLI, con el script instalado en el repo", () => {
+    file(inRepo("package.json"), "{}\n");
+    execFileSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "mas"], { cwd: repo, stdio: "ignore" });
+    const installed = installScript(repo);
+    const nested = inRepo("tmp-anidado");
+    gitInit(nested);
+    const res = spawnSync(process.execPath, [installed, "../package.json", "../pkg"], { cwd: nested, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("otro repo git");
+    expect(existsSync(inRepo("package.json"))).toBe(true);
+    expect(existsSync(inRepo("pkg", "LEEME.md"))).toBe(true);
+  });
+
+  it("desde otro checkout vecino tampoco", () => {
+    const other = inWork("otro");
+    gitInit(other);
+    file(inRepo("test-results", "x"));
+    const res = run([inRepo("test-results")], other);
+    expect(res.code).toBe(1);
+    expect(existsSync(inRepo("test-results", "x"))).toBe(true);
+  });
+
+  it("GIT_DIR y GIT_WORK_TREE no cambian de repo: lo versionado sigue protegido", () => {
+    const decoy = inWork("senuelo");
+    gitInit(decoy);
+    const saved = { dir: process.env.GIT_DIR, tree: process.env.GIT_WORK_TREE };
+    process.env.GIT_DIR = path.join(decoy, ".git");
+    process.env.GIT_WORK_TREE = repo;
+    try {
+      const res = run(["pkg"]);
+      expect(res.code).toBe(EXIT_REFUSED);
+      expect(res.err).toContain("versionado");
+    } finally {
+      if (saved.dir === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved.dir;
+      if (saved.tree === undefined) delete process.env.GIT_WORK_TREE;
+      else process.env.GIT_WORK_TREE = saved.tree;
+    }
+    expect(existsSync(inRepo("pkg", "LEEME.md"))).toBe(true);
+  });
+
+  it("si el padre del repo está dentro de otro repo, no borra vecinos (pueden ser archivos versionados de ese repo)", () => {
+    const outer = mkdtempSync(path.join(tmpdir(), "hclean-outer-"));
+    tempDirs.push(outer);
+    const git = gitInit(outer);
+    file(path.join(outer, "tmp-datos", "valioso.txt"));
+    git("add", ".");
+    git("commit", "-m", "init");
+    const inner = path.join(outer, "repo");
+    gitInit(inner);
+    file(path.join(outer, "tmp-suelto", "x"));
+    const res = run(["../tmp-datos", "../tmp-suelto"], inner, inner);
+    expect(res.code).toBe(EXIT_REFUSED);
+    expect(res.err).toContain("dentro de otro repo git");
+    expect(existsSync(path.join(outer, "tmp-datos", "valioso.txt"))).toBe(true);
+    expect(existsSync(path.join(outer, "tmp-suelto", "x"))).toBe(true);
+  });
+
+  it("en el directorio de trabajo ya no borra por extensión: solo nombres de temporales", () => {
+    for (const name of ["notas.md", "datos.json", "apuntes.txt", "foto.png"]) {
+      file(inWork(name));
+      expect(run([`../${name}`]).code, name).toBe(EXIT_REFUSED);
+      expect(existsSync(inWork(name)), name).toBe(true);
+    }
+    for (const name of ["notas.md", "datos.json", "apuntes.txt", "foto.png", "package.json", "README.md"]) expect(matchesAny(name, WORKDIR_TEMP), name).toBe(false);
+  });
+
+  it("un nombre que solo difiere en mayúsculas de una ruta versionada se trata como esa ruta", () => {
+    // En NTFS/APFS `PKG` ES `pkg`. En un disco que sí distingue, la negativa es la respuesta prudente.
+    file(inRepo("PKG", "x"));
+    const res = run(["PKG"]);
+    if (existsSync(inRepo("pkg", "x"))) {
+      // Disco sin distinción de mayúsculas: PKG y pkg son el mismo directorio, con LEEME.md versionado.
+      expect(res.code).toBe(EXIT_REFUSED);
+    } else {
+      expect(res.code).toBe(EXIT_REFUSED);
+      expect(res.err).toContain("versionado");
+    }
+    expect(existsSync(inRepo("pkg", "LEEME.md"))).toBe(true);
   });
 });
 
@@ -270,12 +407,21 @@ describe("harness-clean: listas y clasificación", () => {
     expect(verdict.reason).toContain("git");
   });
 
-  it("corre como CLI y devuelve el exit code", () => {
+  it("corre como CLI, instalado en su repo, y devuelve el exit code", () => {
+    const installed = installScript(repo);
     file(inRepo("test-results", "x"));
-    const ok = spawnSync(process.execPath, [script, "test-results"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    const ok = spawnSync(process.execPath, [installed, "test-results"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
     expect(ok.status).toBe(0);
-    const no = spawnSync(process.execPath, [script, "src"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    expect(existsSync(inRepo("test-results"))).toBe(false);
+    const no = spawnSync(process.execPath, [installed, "src"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
     expect(no.status).toBe(EXIT_REFUSED);
     expect(no.stderr).toContain("NO borro src");
+  });
+
+  it("el script del kit, corrido desde otro repo, se niega (exit 1) y no toca nada", () => {
+    file(inRepo("test-results", "x"));
+    const res = spawnSync(process.execPath, [script, "test-results"], { cwd: repo, encoding: "utf8", env: { ...process.env, HARNESS_TELEMETRY: "0" } });
+    expect(res.status).toBe(1);
+    expect(existsSync(inRepo("test-results", "x"))).toBe(true);
   });
 });

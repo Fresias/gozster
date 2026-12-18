@@ -1574,16 +1574,83 @@ const REWIRE_HINTS = {
     "Cambiar core.hooksPath está prohibido. Para leerlo: `git config --show-origin core.hooksPath` (permitido).",
 };
 
-/** Segments that hand a string to another shell or substitute a command: their quoted text may run. */
-const REWIRE_RESHELL_RE =
-  /(^|[\s;&|(])(eval|iex|Invoke-Expression|xargs|ssh|cmd(\.exe)?|bash(\.exe)?|sh|zsh|dash|ksh|pwsh(\.exe)?|powershell(\.exe)?|wsl|start-process|saps)(\s|$)|\$\(|`|<\(|\balias\./i;
+// ── git.repo-rewire ─────────────────────────────────────────────────────────────────────────────────────────────
+// Auditoría L-004: the pre-L-004 matcher decides again. It reads the raw text, so quoting tricks,
+// redirections, subshells or unknown git options cannot hide a rewiring command from it. On top of it:
+//   1. a token pass that only ADDS blocks (a word split with quotes, `-fM`, `--mov`, a quoted git path);
+//   2. one narrow lift: the block is dropped only when every rewiring phrase is provably data (see
+//      rewirePhrasesAreData). Anything the strict reader does not fully understand keeps the block.
 
-/** Pre-L-004 matcher over the raw segment text; kept for segments that may execute their quoted text (fail-closed). */
-function legacyRewireKind(seg) {
-  if (/(^|[^a-zA-Z0-9_])git\b.*?\bbranch\b.*?(\s|^)(-m|-M|--move)(\s|$)/i.test(seg)) return "rename";
-  if (/(^|[^a-zA-Z0-9_])git\b.*?\bworktree\s+(add|move|remove|prune|repair)\b/i.test(seg)) return "worktree";
-  if (/(^|[^a-zA-Z0-9_])git\b.*?(\bconfig\b.*?\bcore\.hooksPath|(\s|^)-c\s*core\.hooksPath=)/i.test(seg)) return "hooks";
+/**
+ * Finder for a /g regex over `text`: find(from, limit) is the first match starting at index >= from, as
+ * [start, end], or null when there is none before `limit`. The last search is remembered, so walking a text
+ * line by line costs one pass over it and not one pass per line.
+ */
+function makeFinder(re, text) {
+  let searchedFrom = -1;
+  let found = null;
+  return (from, limit) => {
+    if (searchedFrom < 0 || from < searchedFrom || (found && found[0] < from)) {
+      re.lastIndex = from;
+      const m = re.exec(text);
+      found = m ? [m.index, m.index + m[0].length] : null;
+      searchedFrom = from;
+    }
+    return found && found[0] < limit ? found : null;
+  };
+}
+
+const LEGACY_GIT_RE = /(?:^|[^a-zA-Z0-9_])git\b/gi;
+const LEGACY_BRANCH_RE = /\bbranch\b/gi;
+const LEGACY_MOVE_RE = /\s(?:-m|--move)(?:\s|$)/gi;
+const LEGACY_WORKTREE_RE = /\bworktree\s+(?:add|move|remove|prune|repair)\b/gi;
+const LEGACY_CONFIG_RE = /\bconfig\b/gi;
+const LEGACY_HOOKSPATH_RE = /\bcore\.hooksPath/gi;
+const LEGACY_DASH_C_RE = /\s-c\s*core\.hooksPath=/gi;
+const LEGACY_LINE_END_RE = /[\n\r\u2028\u2029]/g; // what `.` does not match
+
+/**
+ * The pre-L-004 matcher over the raw text of one segment (no quote handling at all: fail-closed). Same language
+ * as the three original regexes (`git\b.*?\bbranch\b.*?\s(-m|-M|--move)(\s|$)`, `git\b.*?\bworktree\s+(add|…)\b`,
+ * `git\b.*?(\bconfig\b.*?\bcore\.hooksPath|\s-c\s*core\.hooksPath=)`), evaluated line by line in linear time:
+ * `.` does not cross a line terminator, so every piece has to START on the line of its `git`.
+ */
+export function legacyRewireKind(seg) {
+  const text = String(seg || "");
+  const findGit = makeFinder(LEGACY_GIT_RE, text);
+  const findLineEnd = makeFinder(LEGACY_LINE_END_RE, text);
+  // Lines that hold a `git`: [end of the first `git`, end of the line]. The first `git` of a line is enough:
+  // whatever a later one could match, the first one matches too.
+  const gitLines = [];
+  for (let lineStart = 0; lineStart <= text.length; ) {
+    const lineEnd = (findLineEnd(lineStart, text.length) || [text.length])[0];
+    const git = findGit(Math.max(0, lineStart - 1), lineEnd);
+    if (git) gitLines.push([git[1], lineEnd]);
+    lineStart = lineEnd + 1;
+  }
+  if (gitLines.length === 0) return "";
+  // A piece may start on the line terminator itself (`\s`), never after it: hence `lineEnd + 1`.
+  const findBranch = makeFinder(LEGACY_BRANCH_RE, text);
+  const findMove = makeFinder(LEGACY_MOVE_RE, text);
+  for (const [gitEnd, lineEnd] of gitLines) {
+    const branch = findBranch(gitEnd, lineEnd);
+    if (branch && findMove(branch[1], lineEnd + 1)) return "rename";
+  }
+  const findWorktree = makeFinder(LEGACY_WORKTREE_RE, text);
+  for (const [gitEnd, lineEnd] of gitLines) if (findWorktree(gitEnd, lineEnd)) return "worktree";
+  const findConfig = makeFinder(LEGACY_CONFIG_RE, text);
+  const findHooksPath = makeFinder(LEGACY_HOOKSPATH_RE, text);
+  const findDashC = makeFinder(LEGACY_DASH_C_RE, text);
+  for (const [gitEnd, lineEnd] of gitLines) {
+    const config = findConfig(gitEnd, lineEnd);
+    if ((config && findHooksPath(config[1], lineEnd)) || findDashC(gitEnd, lineEnd + 1)) return "hooks";
+  }
   return "";
+}
+
+/** Segments exactly as the pre-L-004 rule cut them (quotes are not respected: that is the point). */
+function legacySegments(text) {
+  return String(text || "").split(/;|&&|\|\||\|/);
 }
 
 const GIT_CONFIG_READ_FLAGS = new Set([
@@ -1594,8 +1661,15 @@ const GIT_CONFIG_READ_FLAGS = new Set([
 /** `git config [read-only flags] [get] core.hooksPath`: prints the value, changes nothing. */
 function isHooksPathQuery(args) {
   const positional = [];
-  for (const arg of args) {
-    if (/^\d*[<>]/.test(arg)) break; // redirection: the query ends here
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    // A redirection is not an argument: skip it (and its target when it is the next word). What comes after it
+    // still counts: `git config core.hooksPath >/dev/null valor` WRITES the value.
+    const redir = /^(?:\d*|&)(?:>>?|<)(.*)$/.exec(arg);
+    if (redir) {
+      if (redir[1] === "") i++;
+      continue;
+    }
     if (arg.startsWith("-")) {
       if (!GIT_CONFIG_READ_FLAGS.has(arg.toLowerCase()) && !/^--type=\w+$/i.test(arg)) return false;
     } else positional.push(arg.toLowerCase());
@@ -1604,10 +1678,26 @@ function isHooksPathQuery(args) {
   return positional.length === 1 && positional[0] === "core.hookspath";
 }
 
-/** Rewire kind of the git invocations (unquoted `git` tokens) of one segment, "" when none. */
+/** Rewire kind of the git invocations (unquoted `git` tokens) of one segment, "" when none. Only adds blocks. */
 function rewireKindOfTokens(tokens) {
+  // As bash reads the word: without backslashes and without a redirection glued to it (`add>/dev/null`, `-m<<EOF`).
+  const word = (t) => String(t || "").replace(/\\/g, "").replace(/\d*[<>].*$/, "");
+  // Last token that renames a branch / names core.hooksPath, found once per segment: "some argument after this
+  // git does it" is then one comparison, and a line with thousands of `git` stays linear.
+  let lastMove = -2;
+  let lastHooksPath = -2;
+  const scanTail = () => {
+    lastMove = lastHooksPath = -1;
+    for (let x = tokens.length - 1; x >= 0 && (lastMove < 0 || lastHooksPath < 0); x--) {
+      const w = word(tokens[x]);
+      // `--mo` and `--mov` are unique prefixes of --move for git.
+      if (lastMove < 0 && (/^--mov?e?$/.test(w) || /^-[a-zA-Z]*[mM][a-zA-Z]*$/.test(w))) lastMove = x;
+      if (lastHooksPath < 0 && /core\.hookspath/i.test(tokens[x])) lastHooksPath = x;
+    }
+  };
   for (let i = 0; i < tokens.length; i++) {
-    if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(tokens[i])) continue;
+    // `g\it` is `git` for bash; a Windows path keeps its backslashes, so both readings are tried.
+    if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(tokens[i]) && !/^git(?:\.exe)?$/i.test(tokens[i].replace(/\\/g, ""))) continue;
     let j = i + 1;
     // Global options before the subcommand.
     while (j < tokens.length && tokens[j].startsWith("-")) {
@@ -1617,35 +1707,377 @@ function rewireKindOfTokens(tokens) {
         j += 2;
       } else if (/^-c.*core\.hookspath=/i.test(opt) || /^--config-env=core\.hookspath/i.test(opt)) {
         return "hooks";
-      } else if (/^(-C|--git-dir|--work-tree|--namespace|--exec-path|--super-prefix)$/.test(opt)) {
+      } else if (/^(-C|--git-dir|--work-tree|--namespace|--exec-path|--super-prefix|--attr-source|--config-env)$/.test(opt)) {
+        if (/^core\.hookspath=/i.test(tokens[j + 1] || "")) return "hooks";
         j += 2;
       } else j += 1;
     }
-    const sub = String(tokens[j] || "").toLowerCase();
-    const args = tokens.slice(j + 1);
-    if (sub === "worktree" && /^(add|move|remove|prune|repair)$/i.test(args[0] || "")) return "worktree";
-    if (sub === "branch" && args.some((a) => a === "--move" || /^-[a-zA-Z]*[mM][a-zA-Z]*$/.test(a))) return "rename";
-    if (sub === "config" && args.some((a) => /core\.hookspath/i.test(a)) && !isHooksPathQuery(args)) return "hooks";
+    const sub = word(tokens[j]).toLowerCase();
+    if (sub === "worktree" && /^(add|move|remove|prune|repair)$/i.test(word(tokens[j + 1]))) return "worktree";
+    if (sub !== "branch" && sub !== "config") continue;
+    if (lastMove === -2) scanTail();
+    if (sub === "branch" && lastMove > j) return "rename";
+    if (sub === "config" && lastHooksPath > j && !isHooksPathQuery(tokens.slice(j + 1))) return "hooks";
   }
   return "";
 }
 
 /**
- * git.repo-rewire (L-004, surgical): first rewiring git command of `gitCmd`, or null.
+ * Strict reading of a command line, used ONLY to decide whether a block can be lifted. It returns null for
+ * anything it does not fully understand, in bash or in PowerShell: a backslash or a backtick outside single
+ * quotes, `$(…)` (except the literal commit form `"$(cat <<'EOF' … EOF)"`), `$'…'`, a comment, parentheses,
+ * braces, here-strings, a quote in the middle of a word, a carriage return, typographic quotes, an unclosed
+ * quote or heredoc. Null means "keep the block".
+ *
+ * Each command: its words (text without quotes, `quoted` when any part was quoted), `data` = the spans of the
+ * source that are literal text ("arg": the contents of a quoted argument; "stdin": a heredoc body), and its span.
+ * @returns {{ commands: Array<{ start: number, end: number, words: Array<{ text: string, quoted: boolean }>, data: Array<[number, number, "arg" | "stdin"]> }> } | null}
+ */
+function scanShellStrict(source) {
+  const s = String(source || "");
+  const n = s.length;
+  // Not read at all: a carriage return (bash keeps it inside the word, so a CRLF line and an LF line disagree
+  // about where a heredoc ends), the typographic quotes PowerShell takes as quotes, and its here-strings.
+  if (/[\r\u2018-\u201f]|@['"]|['"]@/.test(s)) return null;
+  const commands = [];
+  const pending = []; // heredocs waiting for their body
+  let cmd = null;
+  let word = null;
+  let redirTarget = false; // the next word is the target of a redirection, not an argument
+  let i = 0;
+
+  const open = (at) => (cmd ??= { start: at, end: at, words: [], data: [] });
+  const endWord = () => {
+    if (!word) return;
+    if (redirTarget) redirTarget = false;
+    else cmd.words.push(word);
+    word = null;
+  };
+  const endCommand = (at) => {
+    endWord();
+    if (redirTarget) return false; // `>` with nothing after it
+    if (cmd) {
+      cmd.end = at;
+      commands.push(cmd);
+    }
+    cmd = null;
+    return true;
+  };
+  /** Line of `s` starting at `from`: [its text, index after its newline, index of its newline]. */
+  const lineAt = (from) => {
+    let end = s.indexOf("\n", from);
+    if (end < 0) end = n;
+    const raw = s.slice(from, end);
+    return [raw, Math.min(end + 1, n), end];
+  };
+  /** Body of a heredoc that starts at `from`: [bodyEnd, indexAfterDelimiterLine] or null when it never closes. */
+  const heredocBody = (from, delim, stripTabs) => {
+    let at = from;
+    while (at < n) {
+      const [line, next, rawEnd] = lineAt(at);
+      if ((stripTabs ? line.replace(/^\t+/, "") : line) === delim) return [at, rawEnd];
+      if (next >= n) return null;
+      at = next;
+    }
+    return null;
+  };
+
+  while (i < n) {
+    const ch = s[i];
+    if (ch === "\n") {
+      if (!endCommand(i)) return null;
+      i++;
+      while (pending.length) {
+        const h = pending.shift();
+        const body = heredocBody(i, h.delim, h.stripTabs);
+        if (!body) return null;
+        const text = s.slice(i, body[0]);
+        if (!h.quoted && /\$\(|`/.test(text)) return null; // an unquoted heredoc expands: its body may run
+        h.cmd.data.push([i, body[0], "stdin"]);
+        i = Math.min(body[1] + 1, n);
+      }
+      continue;
+    }
+    if (ch === " " || ch === "\t") {
+      endWord();
+      i++;
+      continue;
+    }
+    if (ch === ";") {
+      if (s[i + 1] === ";") return null;
+      if (!endCommand(i)) return null;
+      i++;
+      continue;
+    }
+    if (ch === "&") {
+      if (s[i + 1] === ">") {
+        endWord();
+        open(i);
+        i += s[i + 2] === ">" ? 3 : 2;
+        redirTarget = true;
+        continue;
+      }
+      if (!endCommand(i)) return null;
+      i += s[i + 1] === "&" ? 2 : 1;
+      continue;
+    }
+    if (ch === "|") {
+      if (s[i + 1] === "&") return null;
+      if (!endCommand(i)) return null;
+      i += s[i + 1] === "|" ? 2 : 1;
+      continue;
+    }
+    if (ch === "<" || ch === ">") {
+      if (word && !word.quoted && /^\d+$/.test(word.text)) word = null; // file descriptor: `2>`
+      else endWord();
+      if (redirTarget) return null;
+      open(i);
+      if (ch === "<" && s[i + 1] === "<") {
+        if (s[i + 2] === "<") return null; // here-string
+        i += 2;
+        const stripTabs = s[i] === "-";
+        if (stripTabs) i++;
+        while (s[i] === " " || s[i] === "\t") i++;
+        let delim = "";
+        let quoted = false;
+        if (s[i] === "'" || s[i] === '"') {
+          const close = s.indexOf(s[i], i + 1);
+          if (close < 0) return null;
+          delim = s.slice(i + 1, close);
+          quoted = true;
+          i = close + 1;
+        } else {
+          delim = (/^[A-Za-z_][A-Za-z0-9_]*/.exec(s.slice(i, i + 80)) || [""])[0];
+          i += delim.length;
+        }
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(delim)) return null;
+        // `<<EOF-1` or `<<'EOF'x` name a longer delimiter for bash: the word has to end right here.
+        if (i < n && !" \t\n;|&<>".includes(s[i])) return null;
+        pending.push({ delim, stripTabs, quoted, cmd });
+        continue;
+      }
+      i++;
+      if (ch === ">" && (s[i] === ">" || s[i] === "|")) i++;
+      if (s[i] === "&") {
+        const fd = /^&(?:\d+|-)/.exec(s.slice(i, i + 12));
+        if (!fd) return null;
+        i += fd[0].length;
+        continue;
+      }
+      redirTarget = true;
+      continue;
+    }
+    if (ch === "\\" || ch === "`" || ch === "(" || ch === ")" || ch === "{" || ch === "}") return null;
+    if (ch === "#" && !word) return null; // a comment: how far it reaches is not this reader's call
+    if (ch === "$") {
+      const next = s[i + 1];
+      if (next === "(" || next === "'" || next === '"') return null;
+      if (next === "{") {
+        const ref = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}/.exec(s.slice(i, i + 80));
+        if (!ref) return null;
+        open(i);
+        word ??= { text: "", quoted: false };
+        word.text += ref[0];
+        i += ref[0].length;
+        continue;
+      }
+    }
+    // A quote opens only at the start of a word: what `a'b c'd` means is not the same in every shell.
+    if ((ch === "'" || ch === '"') && word) return null;
+    if (ch === "'") {
+      const close = s.indexOf("'", i + 1);
+      if (close < 0) return null;
+      if (pending.length && s.slice(i, close).includes("\n")) return null;
+      open(i);
+      word ??= { text: "", quoted: false };
+      word.text += s.slice(i + 1, close);
+      word.quoted = true;
+      cmd.data.push([i + 1, close, "arg"]);
+      i = close + 1;
+      continue;
+    }
+    if (ch === '"') {
+      let k = i + 1;
+      let text = "";
+      while (k < n && s[k] !== '"') {
+        const c = s[k];
+        if (c === "\\" || c === "`") return null;
+        if (c === "$" && s[k + 1] === "(") {
+          // The one substitution that is plain text: `$(cat <<'EOF' … EOF)` with a quoted delimiter.
+          const head = /^\$\(cat[ \t]+<<(-?)[ \t]*(['"])([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*\n/.exec(s.slice(k, k + 160));
+          if (!head || pending.length) return null;
+          const body = heredocBody(k + head[0].length, head[3], head[1] === "-");
+          if (!body) return null;
+          const tail = /^\n[ \t]*\)/.exec(s.slice(body[1], body[1] + 40));
+          if (!tail) return null;
+          text += s.slice(k + head[0].length, body[0]);
+          k = body[1] + tail[0].length;
+          continue;
+        }
+        // `${NAME}` only: `${x@P}`, `${x:-…}` and friends can expand to something that runs.
+        if (c === "$" && s[k + 1] === "{" && !/^\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(s.slice(k, k + 80))) return null;
+        text += c;
+        k++;
+      }
+      if (k >= n) return null;
+      if (pending.length && s.slice(i, k).includes("\n")) return null;
+      open(i);
+      word ??= { text: "", quoted: false };
+      word.text += text;
+      word.quoted = true;
+      cmd.data.push([i + 1, k, "arg"]);
+      i = k + 1;
+      continue;
+    }
+    open(i);
+    word ??= { text: "", quoted: false };
+    word.text += ch;
+    i++;
+  }
+  if (!endCommand(n) || pending.length) return null;
+  return { commands };
+}
+
+/** Variables that change what a command runs or how it reads its arguments: never accepted as a `NAME=valor` prefix. */
+const REWIRE_ENV_DENY_RE =
+  /^(?:GIT_|MULTICA_|NODE_|LD_|DYLD_|BASH_|GH_|RIPGREP_|NPM_)|^(?:PATH|PATHEXT|ENV|IFS|SHELL|COMSPEC|EDITOR|VISUAL|PAGER|PS4|PROMPT_COMMAND|HOME|CDPATH)=/i;
+
+/** Index of the command word: after `NAME=valor` prefixes (plain values, harmless names) and an optional `timeout <n>`. */
+function commandWordIndex(words) {
+  let k = 0;
+  while (
+    k < words.length &&
+    !words[k].quoted &&
+    /^[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_.:@/+-]*$/.test(words[k].text) &&
+    !REWIRE_ENV_DENY_RE.test(words[k].text)
+  )
+    k++;
+  if (words[k] && !words[k].quoted && words[k].text === "timeout" && /^\d+[smh]?$/.test(words[k + 1]?.text || "")) k += 2;
+  return k;
+}
+
+/** Subcommand index of a plain `git [-C <dir>] <sub>` (any other global option: not plain), or -1. */
+function plainGitSubIndex(words, k) {
+  if (words[k]?.quoted || words[k]?.text !== "git") return -1;
+  let j = k + 1;
+  if (words[j]?.text === "-C" && !words[j].quoted) j += 2;
+  return words[j] && !words[j].quoted && /^[a-z][a-z-]*$/.test(words[j].text) ? j : -1;
+}
+
+/**
+ * Commands whose quoted arguments and heredoc bodies are text they print, store or send, never run. A CLOSED
+ * list: `git rebase --exec`, `trap`, `env -S`, `perl -e`, `sh -c`, `node <script>` or `harness-base-wt.mjs --
+ * '<cmd>'` are not here, so a rewiring phrase inside their quotes keeps the block.
+ *
+ * `gh`, `multica` and `rg` can be a `.cmd` shim on Windows, and cmd.exe reads `"` and `%` inside an argument its
+ * own way (a quote can end the argument and let `&` start another command). So `source` is the command line the
+ * spans index: with one of those two characters in a quoted argument of theirs, the command is not data.
+ */
+function isRewireDataCommand(c, source) {
+  const w = c.words;
+  const k = commandWordIndex(w);
+  const name = w[k];
+  if (!name) return false;
+  const arg = (x) => (w[x] && !w[x].quoted ? w[x].text : "");
+  const plainArgs = () => !c.data.some(([from, to, kind]) => kind === "arg" && /["%]/.test(source.slice(from, to)));
+  if (name.text === "$MULTICA_CLI_PATH" || (!name.quoted && name.text === "multica")) return /^(issue|comment)$/.test(arg(k + 1)) && plainArgs();
+  if (name.quoted) return false;
+  if (/^(echo|printf|cat|grep|egrep|fgrep|Write-Output|Write-Host)$/.test(name.text)) return true;
+  if (name.text === "rg") return !w.slice(k + 1).some((x) => /^--(pre|hostname-bin)/.test(x.text)) && plainArgs();
+  if (name.text === "gh") return /^(pr|issue|api)$/.test(arg(k + 1)) && plainArgs();
+  const sub = plainGitSubIndex(w, k);
+  return sub >= 0 && /^(commit|tag)$/.test(w[sub].text);
+}
+
+/** Commands that run nothing they are handed (no quoted text, no file, no stdin): fine next to a data command. */
+function isRewireInertCommand(c) {
+  const w = c.words;
+  const k = commandWordIndex(w);
+  if (k >= w.length) return w.length > 0; // only `NAME=valor`
+  const name = w[k];
+  if (name.quoted) return false;
+  if (/^(cd|pwd|ls|true|head|tail|wc|tee|Set-Location|Get-Location)$/.test(name.text)) return true;
+  const sub = plainGitSubIndex(w, k);
+  if (sub < 0 || !/^(add|status|diff|push|fetch|log|show|rev-parse|checkout|switch|branch)$/.test(w[sub].text)) return false;
+  const rest = w.slice(sub + 1);
+  // `git branch` is inert only as a listing: a variable or an unknown option could still make it a rename.
+  if (w[sub].text === "branch") return rest.every((x) => !x.quoted && /^(--show-current|--list|-l|-a|--all|-r|--remotes|-v|-vv|--merged|--no-merged|--contains|[A-Za-z0-9_./][A-Za-z0-9_./-]*)$/.test(x.text));
+  return !rest.some((x) => /^--?(upload-pack|receive-pack|exec|ext-diff|textconv|output)\b/i.test(x.text));
+}
+
+/** `git config [read-only flags] [get] core.hooksPath`, alone in its command. */
+function isHooksPathQueryCommand(c) {
+  const w = c.words;
+  return w.length >= 3 && !w[0].quoted && w[0].text === "git" && !w[1].quoted && w[1].text === "config" && isHooksPathQuery(w.slice(2).map((x) => x.text));
+}
+
+function blankSpans(text, spans) {
+  if (!spans.length) return text;
+  const chars = text.split("");
+  for (const [from, to] of spans) for (let i = from; i < to; i++) if (chars[i] !== "\n") chars[i] = " ";
+  return chars.join("");
+}
+
+/**
+ * True only when every rewiring phrase the legacy matcher sees is provably data:
+ *   - the read-only hooksPath query: with it blanked, the rest of the line is judged exactly as before (so
+ *     `<anything>; git config --get core.hooksPath` gets the verdict `<anything>` had on its own); or
+ *   - text inside the quotes or the heredoc of a data command (isRewireDataCommand), in a command line made
+ *     ONLY of data and inert commands, so nothing in it can run that text (no shell, no interpreter, no file run).
+ * The proof is by erasure: blank those spans and the legacy matcher must find nothing left.
+ */
+function rewirePhrasesAreData(text) {
+  const scan = scanShellStrict(text);
+  if (!scan) return false;
+  const hasHit = (t) => legacySegments(t).some((seg) => legacyRewireKind(seg));
+  const queries = new Set(scan.commands.filter(isHooksPathQueryCommand));
+  let residue = blankSpans(text, [...queries].map((c) => [c.start, c.end]));
+  if (!hasHit(residue)) return true;
+  const data = new Set(scan.commands.filter((c) => !queries.has(c) && isRewireDataCommand(c, text)));
+  residue = blankSpans(residue, [...data].flatMap((c) => c.data));
+  if (hasHit(residue)) return false;
+  return scan.commands.every((c) => queries.has(c) || data.has(c) || isRewireInertCommand(c));
+}
+
+/**
+ * git.repo-rewire: first rewiring git command of `gitCmd`, or null. `rawCmd` is the command exactly as the shell
+ * gets it (gitCmd may have data heredoc bodies compacted and line endings normalised): the lift is proved on it.
  * @returns {{ kind: "rename" | "worktree" | "hooks", segment: string } | null}
  */
-function findRepoRewire(gitCmd) {
+function findRepoRewire(gitCmd, rawCmd = gitCmd) {
   const text = String(gitCmd || "");
   // Fast path: every rewiring kind needs `git` plus one of these words (tokens and legacy matcher alike),
-  // so commands without them skip the per-segment tokenizer (50 KB bodies stay linear). Checked on the text
+  // so commands without them skip everything below (50 KB bodies stay linear). Checked on the text
   // without quotes or backslashes, as the tokenizer sees it: `git work""tree` must not skip the tokens.
   const bare = text.replace(/["'\\]/g, "");
   if (!/git/i.test(bare) || !/worktree|branch|hookspath/i.test(bare)) return null;
-  for (const raw of splitShellSegments(text.replace(/\\\r?\n/g, " "))) {
-    const kind = rewireKindOfTokens(tokenizeShellSegment(raw)) || (REWIRE_RESHELL_RE.test(raw) ? legacyRewireKind(raw) : "");
-    if (kind) return { kind, segment: raw.trim() };
+  // A backslash-newline joins two lines for bash: between words (`worktree \⏎ add`) or inside one (`a\⏎dd`).
+  const variants = [...new Set([text, text.replace(/\\\r?\n/g, " "), text.replace(/\\\r?\n/g, "")])];
+  const noContinuation = variants.length === 1;
+  // 1. Token pass: only adds blocks.
+  for (const variant of variants.slice(noContinuation ? 0 : 1)) {
+    for (const raw of splitShellSegments(variant)) {
+      const kind = rewireKindOfTokens(tokenizeShellSegment(raw));
+      if (kind) return { kind, segment: raw.trim() };
+    }
   }
-  return null;
+  // 2. The pre-L-004 matcher, over the text as written and with continuation lines joined.
+  let hit = null;
+  for (const variant of variants) {
+    for (const seg of legacySegments(variant)) {
+      const kind = legacyRewireKind(seg);
+      if (kind) {
+        hit = { kind, segment: seg.trim() };
+        break;
+      }
+    }
+    if (hit) break;
+  }
+  if (!hit) return null;
+  // 3. The only lift: every phrase is provably data (never when a line continuation is involved). The proof
+  // reads the raw command, not the compacted text: what counts is what the shell will read.
+  if (noContinuation && rewirePhrasesAreData(String(rawCmd || ""))) return null;
+  return hit;
 }
 
 /**
@@ -3329,9 +3761,9 @@ function evaluateShell(call, repoRoot, depth = 0, options = {}) {
   }
 
   // Repo rewiring (git worktree, branch rename, core.hooksPath)
-  // L-004: evaluated on the tokens of each quote-aware segment, so text inside a quoted argument (a title, a
-  // commit message, a search pattern) is not a command, and reading the hooks path is not rewiring.
-  const rewire = findRepoRewire(gitCmd);
+  // Auditoría L-004: the pre-L-004 matcher decides (raw text); the block is lifted only when every rewiring
+  // phrase is provably data (a commit message, a comment body, a search pattern) or the read of the hooks path.
+  const rewire = findRepoRewire(gitCmd, cmd);
   if (rewire) {
     return {
       allowed: false,
@@ -3692,29 +4124,62 @@ function generatedArtifacts(repoRoot) {
 }
 
 /**
- * db.append-only (L-004): same criterion as harness-gate.sh. Append-only protects what production already ran,
- * i.e. the migrations present at the merge-base with origin/main (or main); a migration that only exists on the
- * working branch may still be fixed. Without a production ref to compare against, every existing file is frozen.
+ * Integration branch of the project (`default_base_branch` in harness/project.json, e.g. develop), or "" when the
+ * project integrates on main or does not declare one. Only plain branch names are accepted (it ends up in git args).
  */
-function migrationIsFrozen(repoRoot, resolved) {
+function integrationBranch(repoRoot) {
+  try {
+    const cfg = JSON.parse(readFileSync(path.join(repoRoot, "harness", "project.json"), "utf8"));
+    const name = typeof cfg.default_base_branch === "string" ? cfg.default_base_branch.trim() : "";
+    return /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name) && name !== "main" ? name : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * db.append-only: same criterion as harness-gate.sh. Append-only protects what some environment already ran:
+ * production (origin/main or main) and, when the project integrates on another branch (`default_base_branch`,
+ * e.g. develop, which deploys to dev), that branch too. A migration is frozen when it is in the tree of the
+ * merge-base with one of those refs or in the tree of the ref itself (a squash merge leaves no merge-base trace).
+ * A migration that only exists on the working branch may still be fixed. Without a production ref to compare
+ * against, every existing file is frozen; an integration branch that does not resolve adds nothing.
+ * Returns the ref that froze the file ("" when the reason is fail-closed) or null when it may be edited.
+ */
+function migrationFrozenBy(repoRoot, resolved) {
   try {
     const rel = path.relative(repoRoot, resolved).replace(/\\/g, "/");
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return true;
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return "";
     const git = (args) =>
       spawnSync("git", ["-c", "core.quotepath=false", ...args], { cwd: repoRoot, encoding: "utf8", timeout: 5000, windowsHide: true });
-    for (const base of ["origin/main", "main"]) {
-      const mergeBase = git(["merge-base", base, "HEAD"]);
-      if (mergeBase.status !== 0 || !mergeBase.stdout.trim()) continue;
-      const tree = git(["ls-tree", "-r", "--name-only", mergeBase.stdout.trim(), "--", path.posix.dirname(rel) + "/"]);
-      if (tree.status !== 0) return true;
-      // Case-insensitive: on NTFS/APFS a different casing reaches the same file.
-      const wanted = rel.toLowerCase();
-      return tree.stdout.split(/\r?\n/).some((name) => name.toLowerCase() === wanted);
-    }
+    // Case-insensitive: on NTFS/APFS a different casing reaches the same file.
+    const wanted = rel.toLowerCase();
+    const dir = path.posix.dirname(rel) + "/";
+    /** { ref } = frozen by the first candidate that shares history ("" = could not read it); false = not frozen; null = none resolves. */
+    const frozenBy = (candidates) => {
+      for (const ref of candidates) {
+        const mergeBase = git(["merge-base", ref, "HEAD"]);
+        if (mergeBase.status !== 0 || !mergeBase.stdout.trim()) continue;
+        for (const commit of [mergeBase.stdout.trim(), ref]) {
+          const tree = git(["ls-tree", "-r", "--name-only", commit, "--", dir]);
+          if (tree.status !== 0) return { ref: "" };
+          if (tree.stdout.split(/\r?\n/).some((name) => name.toLowerCase() === wanted)) return { ref };
+        }
+        return false;
+      }
+      return null;
+    };
+    const production = frozenBy(["origin/main", "main"]);
+    if (production === null) return "";
+    if (production) return production.ref;
+    const branch = integrationBranch(repoRoot);
+    if (!branch) return null;
+    const integration = frozenBy([`origin/${branch}`, branch]);
+    return integration ? integration.ref : null;
   } catch {
     // fall through: fail-closed
   }
-  return true;
+  return "";
 }
 
 /** Evaluate write operations (Write, Edit, replace, etc.). */
@@ -3740,12 +4205,16 @@ function evaluateWrite(call, repoRoot) {
     const resolved = path.isAbsolute(target)
       ? target
       : path.resolve(repoRoot, target);
-    if (existsSync(resolved) && migrationIsFrozen(repoRoot, resolved)) {
+    const frozenBy = existsSync(resolved) ? migrationFrozenBy(repoRoot, resolved) : null;
+    if (frozenBy !== null) {
       return {
         allowed: false,
         ruleId: "db.append-only",
         reason:
-          "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead. (Una migración que todavía no llegó a origin/main sí se puede corregir.)",
+          "Modifying existing migrations in supabase/migrations/ is forbidden (append-only). Create a new migration file instead. " +
+          (frozenBy
+            ? `(Esta ya está en ${frozenBy}: algún entorno ya la corrió. Solo se corrige una migración que existe nada más que en tu rama.)`
+            : "(Solo se corrige una migración que existe nada más que en tu rama, y acá no hay una referencia de main para comprobarlo.)"),
       };
     }
   }
