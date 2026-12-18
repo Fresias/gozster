@@ -49,6 +49,9 @@ describe("L-004 PR 3: harness-approve.mjs — argumentos", () => {
     expect(parseArgs(["77", "--verdict", "LGTM", "--body-file", "r.md"]).error).toContain("APPROVED o CHANGES_REQUESTED");
     expect(parseArgs(["77", "--verdict", "APPROVED"]).error).toContain("--body-file");
     expect(parseArgs(["77", "--verdict", "APPROVED", "--body-file", "r.md", "--head", "zzz"]).error).toContain("sha");
+    // Auditoría L-004: sin --head la aprobación quedaba atada al commit que hubiera al publicar, no al revisado.
+    expect(parseArgs(["77", "--verdict", "APPROVED", "--body-file", "r.md"]).error).toContain("Falta --head");
+    expect(parseArgs(["77", "--verdict", "approved", "--body-file", "r.md"]).error).toContain("Falta --head");
     expect(parseArgs(["77", "--verdict", "APPROVED", "--body-file", "r.md", "--force"]).error).toContain("--force");
     expect(main(["77", "--verdict", "LGTM", "--body-file", "r.md"], env().deps).exitCode).toBe(EXIT_USAGE);
   });
@@ -93,7 +96,7 @@ describe("L-004 PR 3: harness-approve.mjs — cuerpo de la revisión", () => {
 describe("L-004 PR 3: harness-approve.mjs — publicación", () => {
   it("GIVEN una PR abierta WHEN publica THEN crea una revisión COMMENT sobre el head actual y borra el temporal", () => {
     const { deps, calls, out, temp } = env();
-    const res = main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md"], deps);
+    const res = main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--head", "0123456"], deps);
     expect(res.exitCode).toBe(0);
     expect(calls[0]?.slice(0, 3)).toEqual(["pr", "view", "77"]);
     const [post] = posted(calls);
@@ -112,6 +115,19 @@ describe("L-004 PR 3: harness-approve.mjs — publicación", () => {
     expect(errs.join("\n")).toContain("ffffffffffff");
   });
 
+  it("GIVEN APPROVED sin --head WHEN corre THEN sale con 2, no consulta la PR y no publica (auditoría L-004)", () => {
+    const { deps, calls, errs } = env();
+    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md"], deps).exitCode).toBe(EXIT_USAGE);
+    expect(calls).toEqual([]);
+    expect(errs.join("\n")).toContain("Falta --head");
+  });
+
+  it("GIVEN CHANGES_REQUESTED sin --head WHEN corre THEN publica sobre el commit actual", () => {
+    const { deps, calls } = env();
+    expect(main(["77", "--verdict", "CHANGES_REQUESTED", "--body-file", "/work/r.md"], deps).exitCode).toBe(0);
+    expect(posted(calls)).toHaveLength(1);
+  });
+
   it("GIVEN --head que coincide (prefijo, sin importar mayúsculas) WHEN corre THEN publica", () => {
     const { deps, calls } = env();
     expect(main(["77", "--verdict", "CHANGES_REQUESTED", "--body-file", "/work/r.md", "--head", "0123456789ABCDEF"], deps).exitCode).toBe(0);
@@ -121,14 +137,14 @@ describe("L-004 PR 3: harness-approve.mjs — publicación", () => {
   it("GIVEN una PR cerrada o mergeada WHEN corre THEN sale con 3 y no publica", () => {
     for (const state of ["MERGED", "CLOSED"]) {
       const { deps, calls } = env({ state });
-      expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md"], deps).exitCode).toBe(EXIT_STALE);
+      expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--head", "0123456"], deps).exitCode).toBe(EXIT_STALE);
       expect(posted(calls)).toEqual([]);
     }
   });
 
   it("GIVEN --dry-run WHEN corre THEN muestra el cuerpo y no publica", () => {
     const { deps, calls, out } = env();
-    const res = main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--dry-run"], deps);
+    const res = main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--head", "0123456", "--dry-run"], deps);
     expect(res.exitCode).toBe(0);
     expect(posted(calls)).toEqual([]);
     expect(out.join("\n")).toContain("publicaría");
@@ -137,15 +153,15 @@ describe("L-004 PR 3: harness-approve.mjs — publicación", () => {
 
   it("GIVEN falta el archivo, gh no encuentra la PR o la publicación falla WHEN corre THEN sale con error sin dejar una revisión a medias", () => {
     const missing = env({ file: null });
-    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md"], missing.deps).exitCode).toBe(EXIT_USAGE);
+    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--head", "0123456"], missing.deps).exitCode).toBe(EXIT_USAGE);
     expect(missing.calls).toEqual([]);
 
     const notFound = env({ viewStatus: 1 });
-    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md"], notFound.deps).exitCode).toBe(1);
+    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--head", "0123456"], notFound.deps).exitCode).toBe(1);
     expect(posted(notFound.calls)).toEqual([]);
 
     const rejected = env({ postStatus: 1 });
-    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md"], rejected.deps).exitCode).toBe(1);
+    expect(main(["77", "--verdict", "APPROVED", "--body-file", "/work/r.md", "--head", "0123456"], rejected.deps).exitCode).toBe(1);
     expect(rejected.temp.removed).toEqual(["/tmp/harness-approve-test.md"]);
     expect(rejected.errs.join("\n")).toContain("422");
   });

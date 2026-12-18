@@ -2,7 +2,8 @@
 // Publishes the QA verdict on a PR in the exact form harness-merge-check counts (first line APPROVED or CHANGES_REQUESTED, pinned to the reviewed commit).
 //
 // Usage:
-//   node harness-kit/core/scripts/harness-approve.mjs <pr> --verdict APPROVED|CHANGES_REQUESTED --body-file <ruta> [--head <sha>] [--dry-run]
+//   node harness-kit/core/scripts/harness-approve.mjs <pr> --verdict APPROVED|CHANGES_REQUESTED --body-file <ruta> --head <sha> [--dry-run]
+//   (--head is mandatory with APPROVED, optional with CHANGES_REQUESTED)
 //
 // Why a script: the agents share one GitHub account, so `gh pr review --approve` on a PR opened by another
 // agent answers "Can not approve your own pull request", and a body that starts with `## APPROVED` or
@@ -10,8 +11,9 @@
 // What it does:
 //   1. Builds the body: line 1 is exactly the verdict; a heading that repeats it is dropped; a first line with
 //      the opposite verdict is an error (the review contradicts itself).
-//   2. Reads the PR: it must be open. With --head, the PR head must still be that commit (full sha or a prefix
-//      of 7+): a review of a commit that is no longer the head would not count, so nothing is published.
+//   2. Reads the PR: it must be open, and its head must still be the commit given in --head (full sha or a
+//      prefix of 7+). With APPROVED, --head is mandatory (auditoría L-004): without it the approval was pinned
+//      to whatever the head was at publish time, so a push made after the review got approved unreviewed.
 //   3. Publishes a review of type COMMENT pinned to that commit (`commit_id`). merge-check counts agent reviews
 //      by their body, never by the GitHub state, and only when they are on the current head.
 // It never approves with the owner's authority, never merges, never labels.
@@ -56,6 +58,8 @@ export function parseArgs(argv) {
   if (!/^\d+$/.test(opts.pr)) opts.error = "Falta el número de PR (ej. 1100).";
   else if (!VERDICTS.includes(opts.verdict)) opts.error = `--verdict tiene que ser ${VERDICTS.join(" o ")}.`;
   else if (!opts.bodyFile) opts.error = "Falta --body-file <ruta> (el detalle de la revisión, en un archivo fuera del repo).";
+  else if (!opts.head && opts.verdict === "APPROVED")
+    opts.error = "Falta --head <sha>: para aprobar hay que decir qué commit revisaste (el que probaste o leíste; `git rev-parse HEAD` en ese checkout).";
   else if (opts.head && !/^[0-9a-f]{7,40}$/i.test(opts.head)) opts.error = "--head espera un sha (7 a 40 hex).";
   return opts;
 }
@@ -110,9 +114,9 @@ function defaultRunGh(args, opts = {}) {
   return { status: res.status ?? 1, stdout: res.stdout || "", stderr: res.stderr || (res.error ? String(res.error.message) : "") };
 }
 
-const USAGE = `Uso: node harness-kit/core/scripts/harness-approve.mjs <pr> --verdict APPROVED|CHANGES_REQUESTED --body-file <ruta> [--head <sha>] [--dry-run]
+const USAGE = `Uso: node harness-kit/core/scripts/harness-approve.mjs <pr> --verdict APPROVED|CHANGES_REQUESTED --body-file <ruta> --head <sha> [--dry-run]
   Publica la revisión de QA con el veredicto en la primera línea, fijada al commit revisado.
-  --head <sha>   el commit que revisaste: si la PR avanzó, no publica (exit 3)
+  --head <sha>   el commit que revisaste: si la PR avanzó, no publica (exit 3). Obligatorio con APPROVED
   --dry-run      muestra lo que publicaría y no publica`;
 
 /**
