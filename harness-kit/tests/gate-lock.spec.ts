@@ -220,6 +220,16 @@ describe("gate-lock: semáforo de K turnos con directorios atómicos", () => {
     got.release();
   });
 
+  it("GOZS-1632 (QA): GIVEN un turno muerto en un slot posterior al que se toma THEN no cuenta en la profundidad de cola", async () => {
+    const dir = lockDir();
+    mkdirSync(path.join(dir, "gate-slot-1"), { recursive: true });
+    writeFileSync(path.join(dir, "gate-slot-1", "owner.json"), JSON.stringify({ pid: 4242, host: hostname(), heartbeat: Date.now() }));
+    const got = await acquireGateSlot({ dir, slots: 2, alive: (pid: number) => pid !== 4242 });
+    expect(got.slot).toBe(0);
+    expect(got.queueDepth).toBe(0);
+    got.release();
+  });
+
   it("pidAlive: este proceso sí, un pid imposible no", () => {
     expect(pidAlive(process.pid)).toBe(true);
     expect(pidAlive(0)).toBe(false);
