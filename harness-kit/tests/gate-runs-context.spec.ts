@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
@@ -31,8 +31,10 @@ function bareEnv(extra: Record<string, string> = {}): Record<string, string> & {
   return { CLAUDE_CONFIG_DIR: temp("gr-cfg-"), ...extra };
 }
 
-function gateRepo(branch: string) {
-  const dir = temp("gr-ctx-");
+function gateRepo(branch: string, taskDir = "") {
+  // taskDir: a Multica task folder (`<prefix>-<n>-<hex>/workdir/<repo>`) to hold the checkout.
+  const dir = taskDir ? path.join(temp("gr-ws-"), taskDir, "workdir", "repo") : temp("gr-ctx-");
+  if (taskDir) mkdirSync(dir, { recursive: true });
   const git = (args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
   git(["init", "-b", "main"]);
   git(["config", "user.email", "test@example.com"]);
@@ -125,6 +127,39 @@ describe("GOZS-1628: la fila de gate-runs.jsonl trae su contexto", () => {
   });
 });
 
+describe("GOZS-1632: issue y profundidad de cola en la fila", () => {
+  it("GIVEN un gate corrido directo en un checkout agent/* de Multica (sin harness-ship ni HARNESS_ISSUE) THEN issue sale de la carpeta de la tarea", () => {
+    const { dir, telemetryDir } = gateRepo("agent/fullstack-eng/576029846d35", "proj-1632-576029846d35");
+    const res = runGate(dir, telemetryDir, bareEnv({ CLAUDE_CODE_SESSION_ID: "s4" }));
+    expect(res.code, res.out).toBe(0);
+    expect(res.row).toMatchObject({ branch: "agent/fullstack-eng/576029846d35", issue: "PROJ-1632" });
+  });
+
+  it("GIVEN la rama trae otro número que la carpeta THEN manda la rama (y HARNESS_ISSUE sobre la carpeta)", () => {
+    const { dir, telemetryDir } = gateRepo("chore/42-harness-algo", "proj-1632-576029846d35");
+    expect(runGate(dir, telemetryDir, bareEnv()).row).toMatchObject({ issue: "PROJ-42" });
+    const agent = gateRepo("agent/x/abc", "proj-1632-576029846d35");
+    expect(runGate(agent.dir, agent.telemetryDir, bareEnv({ HARNESS_ISSUE: "PROJ-7" })).row).toMatchObject({ issue: "PROJ-7" });
+  });
+
+  it("GIVEN dos gates en curso y un tercero que pide turno WHEN el tercero espera THEN su fila registra queue_depth = 2", () => {
+    const { dir, telemetryDir } = gateRepo("agent/fullstack-eng/abc123");
+    const locks = temp("gr-locks-");
+    // Two live turns: this test process owns them (same host, fresh heartbeat).
+    for (const i of [0, 1]) {
+      mkdirSync(path.join(locks, `gate-slot-${i}`));
+      const now = Date.now();
+      writeFileSync(
+        path.join(locks, `gate-slot-${i}`, "owner.json"),
+        JSON.stringify({ pid: process.pid, host: hostname(), started: now, heartbeat: now, branch: `fix/${i + 1}-x` }),
+      );
+    }
+    const res = runGate(dir, telemetryDir, bareEnv({ HARNESS_GATE_SLOTS: "2", HARNESS_GATE_WAIT_S: "1", HARNESS_GATE_LOCK_DIR: locks }));
+    expect(res.code, res.out).toBe(75);
+    expect(res.row).toMatchObject({ failed_stage: "lock", slots: 2, queue_depth: 2 });
+  });
+});
+
 describe("GOZS-1628: sin contexto disponible", () => {
   it("GIVEN una corrida sin sesión, modelo, runtime ni issue detectables (HEAD desprendido) WHEN se escribe la fila THEN cada campo dice 'unknown' y la corrida no falla", () => {
     const { dir, telemetryDir } = gateRepo("(detached)");
@@ -149,6 +184,9 @@ describe("GOZS-1628: compatibilidad con filas viejas", () => {
       { ...base, run_id: "a", ts: "2026-12-17T10:00:00.000Z", session: null, model: null, branch: "", issue: "", ok: true, total_ms: 100, stages_ms: { test: 90 } },
       { ...base, run_id: "b", ts: "2026-12-17T11:00:00.000Z", session: null, model: null, branch: "fix/1-x", issue: "GOZS-1", ok: false, failed_stage: "test", exit_code: 1, total_ms: 50, stages_ms: { test: 40 } },
       { ...base, run_id: "c", ts: "2026-12-18T11:00:00.000Z", session: "s", model: "m", runtime: "claude-code", branch: "fix/2-x", issue: "GOZS-2", ok: true, total_ms: 300, stages_ms: { test: 280 } },
+      // GOZS-1632: rows written before the fix (issue "unknown", queue_depth 0 while waiting) next to a new one.
+      { ...base, run_id: "d", ts: "2026-12-18T12:00:00.000Z", session: "s", model: "m", runtime: "claude-code", branch: "agent/x/y", issue: "unknown", ok: false, failed_stage: "lock", exit_code: 75, lock_wait_ms: 90000, total_ms: 90010, stages_ms: {} },
+      { ...base, run_id: "e", ts: "2026-12-18T12:05:00.000Z", session: "s", model: "m", runtime: "claude-code", branch: "agent/x/z", issue: "GOZS-1632", queue_depth: 2, ok: true, total_ms: 200, stages_ms: { test: 190 } },
     ];
     writeFileSync(path.join(telemetryDir, "gate-runs.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
     const res = spawnSync(process.execPath, [runner, "--summary", "--json"], {
@@ -157,7 +195,7 @@ describe("GOZS-1628: compatibilidad con filas viejas", () => {
     });
     expect(res.status, res.stderr).toBe(0);
     const summary = JSON.parse(res.stdout);
-    expect(summary).toMatchObject({ runs: 3, green: 2, red: 1, failedByStage: { test: 1 } });
-    expect(summary.totalMs).toMatchObject({ n: 2, max: 300 });
+    expect(summary).toMatchObject({ runs: 5, green: 3, red: 1, queueFull: 1, failedByStage: { test: 1 } });
+    expect(summary.totalMs).toMatchObject({ n: 3, max: 300 });
   });
 });

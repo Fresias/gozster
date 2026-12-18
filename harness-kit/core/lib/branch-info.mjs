@@ -59,6 +59,27 @@ export function issueFromBranch(branch, prefix) {
 }
 
 /**
+ * Issue id carried by a Multica task folder (`<...>/<prefix>-<n>-<task hex>/workdir/<repo>`), for a gate run
+ * directly on an `agent/*` checkout, whose branch has no number (GOZS-1632). Looks at most 3 levels up.
+ * @param {string} repoRoot
+ * @returns {string}
+ */
+export function issueFromTaskDir(repoRoot) {
+  const prefix = repoRoot ? issuePrefix(repoRoot) : "";
+  if (!prefix) return "";
+  const re = new RegExp(`^${prefix}-(\\d+)-[0-9a-f]{8,}$`, "i");
+  let dir = path.resolve(repoRoot);
+  for (let i = 0; i < 3; i++) {
+    const m = re.exec(path.basename(dir));
+    if (m) return `${prefix}-${m[1]}`;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return "";
+}
+
+/**
  * @param {string} repoRoot
  * @returns {{ branch: string, issue: string }}
  */
