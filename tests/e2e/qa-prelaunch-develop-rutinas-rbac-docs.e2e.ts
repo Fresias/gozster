@@ -210,9 +210,12 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await page.route("**/rest/v1/rpc/asignar_rutina_a_alumno", async (route) => {
         enviado.push(route.request().postDataJSON());
         // Tras la RPC, la recarga del navegador ve el estado que deja asignar_rutina_a_alumno.
-        await page.route("**/rest/v1/planes_entrenamiento?*", (r) =>
+        // GOZS-1658 (OPT-15): la lista de Rutinas sale de la RPC `vista_planes_rutinas` ({ planes }).
+        await page.route("**/rest/v1/rpc/vista_planes_rutinas", (r) =>
           r.fulfill({
-            json: [PLAN_PROPIA, PLAN_AJENA, PLAN_ALUMNO_NUEVA, { ...PLAN_ALUMNO_VIEJA, estado: "INACTIVO", fecha_fin: "2026-11-28T12:00:00Z" }],
+            json: {
+              planes: [PLAN_PROPIA, PLAN_AJENA, PLAN_ALUMNO_NUEVA, { ...PLAN_ALUMNO_VIEJA, estado: "INACTIVO", fecha_fin: "2026-11-28T12:00:00Z" }],
+            },
           }),
         );
         await route.fulfill({ json: P_ALUMNO_NUEVA });
@@ -246,6 +249,8 @@ test.describe("GOZS-930 · Rutinas, RBAC y Documentación (pre-corte develop)", 
       await expect(page.getByTestId("ejercicios-library-tab")).toBeVisible({ timeout: 60_000 });
 
       // Editar y Eliminar viven en el menú «⋯» de la tarjeta.
+      // OPT-15 (GOZS-1667): el uso se cuenta en la base al pedir el borrado (HEAD count=exact a
+      // ejercicios_en_rutina), porque el árbol de rutinas ya no está entero en memoria.
       await page.getByTestId(`btn-acciones-ejercicio-${EJ_USO}`).click();
       await page.getByTestId(`btn-eliminar-ejercicio-${EJ_USO}`).click();
       await expect(page.getByTestId("alerta-ejercicio-en-uso")).toContainText("1 instancia");
