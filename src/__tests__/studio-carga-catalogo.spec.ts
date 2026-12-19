@@ -239,7 +239,9 @@ describe("Carga de Studio · el dataset del layout viaja sin el catálogo", () =
     const fuente = (ruta: string) => readFileSync(join(process.cwd(), ruta), "utf8");
     const provider = fuente("src/components/coach/studio-local-first-provider.tsx");
     // ADR-007 T06 (GOZS-1544): Studio hidrata en cliente con 1 única RPC `sync_studio` y coordina el catálogo con `versionConocida`.
-    expect(provider).toContain('rpc("sync_studio"');
+    // GOZS-1664: el proveedor pide `sync_studio` a través del unificador (un viaje por ráfaga).
+    expect(provider).toContain("pedirSyncStudio(");
+    expect(fuente("src/lib/sync-studio-unificado.ts")).toContain('rpc("sync_studio"');
     expect(provider).toContain("versionConocida");
 
     const store = fuente("src/store/use-coach-studio.ts");

@@ -142,6 +142,7 @@ import { syncStudioDesdeSupabase } from "@/services/alumnos-service";
 import { armarSemillaDirectorio } from "@/services/vista-alumnos-service";
 import { resolverIdentidadStudio } from "@/lib/supabase/studio-identity";
 import type { DatosStudio } from "@/components/coach/studio-datos";
+import { olvidarSyncStudioUnificado } from "@/lib/sync-studio-unificado";
 
 async function cargarDatosStudio(): Promise<DatosStudio> {
   const { userId, rolClaim } = await resolverIdentidadStudio(supabaseMock as any);
@@ -167,6 +168,8 @@ async function cargarDatosStudio(): Promise<DatosStudio> {
 
 describe("ADR-007 T01/T05b (GOZS-1538 / GOZS-1543) · Arranque /studio sin fan-out vía sync_studio", () => {
   beforeEach(() => {
+    // GOZS-1664: el unificador guarda la última respuesta por cliente; cada test arranca limpio.
+    olvidarSyncStudioUnificado();
     estado.claimsAppMetadata = {};
     estado.tablasConsultadas = [];
     estado.rpcsInvocadas = [];

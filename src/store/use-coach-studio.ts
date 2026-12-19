@@ -216,7 +216,8 @@ interface CoachStudioState {
   /** Fallo al cargar rutinas (planes_entrenamiento) en la última carga en vivo; null si cargó bien. */
   planesError: string | null;
   /** ADR-007 T05b: sincroniza el núcleo chico de Studio vía `public.sync_studio(p_versiones)`. */
-  sincronizarStudio: (opciones?: { forzar?: boolean }) => Promise<void>;
+  /** GOZS-1664: `fresco` tras una escritura (no reutiliza el sync en vuelo ni uno reciente); `forzar` lo implica. */
+  sincronizarStudio: (opciones?: { forzar?: boolean; fresco?: boolean }) => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
   /**
@@ -578,6 +579,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         versiones: opciones?.forzar ? null : prev.syncVersiones,
         currentUserId: prev.currentUserId,
         currentUserRol: prev.currentUserRol,
+        fresco: Boolean(opciones?.forzar || opciones?.fresco),
       });
 
       if (!res.ok) {

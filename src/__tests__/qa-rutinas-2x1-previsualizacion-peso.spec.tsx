@@ -212,5 +212,52 @@ describe("GOZS-345: Rutinas 2x1 a Pantalla Completa, Simulador Atleta y Recordat
         "Actualizá tu peso corporal para calibrar tus marcas de fuerza (kg)",
       );
     });
+
+    // GOZS-1666 (nota de QA en #1165): 45 y 61 días también pasarían con un umbral de 50. Estos dos casos
+    // fijan el borde exacto de 60: un umbral de 50 muestra a los 59 y uno de 61 no muestra a los 60.
+    it.each([
+      { etiqueta: "59 días y 23 h", horas: 59 * 24 + 23, muestra: false },
+      { etiqueta: "60 días y 1 h", horas: 60 * 24 + 1, muestra: true },
+    ])("GOZS-1666 · borde del umbral: a los $etiqueta muestra=$muestra", ({ horas, muestra }) => {
+      const fecha = new Date(Date.now() - horas * 60 * 60 * 1000).toISOString();
+      const alumno: Perfil = {
+        id: "test-alumno-borde",
+        nombre_completo: "Ana Borde",
+        email: "ana@gozster.local",
+        rol: "ALUMNO",
+        estado_membresia: "ACTIVA",
+        profesor_asignado_id: null,
+        fecha_baja: null,
+        created_at: fecha,
+        updated_at: fecha,
+        peso_corporal_kg: 65,
+      };
+      useAthleteStore.setState({
+        planAlumno: {
+          alumnos: [alumno],
+          planes: [
+            {
+              id: "plan-borde",
+              nombre: "Plan Borde",
+              alumno_id: alumno.id,
+              profesor_id: "prof-1",
+              estado: "ACTIVO",
+              comentarios: null,
+              fecha_inicio: fecha,
+              fecha_fin: null,
+              created_at: fecha,
+              updated_at: fecha,
+            },
+          ],
+          dias: [],
+          ejerciciosEnRutina: [],
+          ejercicios: [],
+        },
+      });
+
+      const html = renderToStaticMarkup(createElement(InicioMisDias));
+
+      expect(html.includes('data-testid="recordatorio-peso-card"')).toBe(muestra);
+    });
   });
 });

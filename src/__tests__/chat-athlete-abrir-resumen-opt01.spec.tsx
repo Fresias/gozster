@@ -16,15 +16,8 @@ vi.mock("@/lib/supabase/browser", () => ({
   SUPABASE_URL: "http://localhost",
   SUPABASE_ANON_KEY: "x",
 }));
-// SSR / React 19: los hooks Zustand se resuelven vía getState() (AGENTS.md).
-vi.mock("@/store/use-chat-store", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("@/store/use-chat-store")>();
-  const hook = Object.assign(
-    (sel?: (s: any) => unknown) => (sel ? sel(mod.useChatStore.getState()) : mod.useChatStore.getState()),
-    mod.useChatStore,
-  );
-  return { ...mod, useChatStore: hook };
-});
+// SSR / React 19: la cola offline se resuelve vía getState() (AGENTS.md). El chat usa el hook real para que
+// el componente se vuelva a pintar cuando llega la página (con getState() no se suscribe y nunca la mostraba).
 vi.mock("@/store/use-offline-queue", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/store/use-offline-queue")>();
   const hook = Object.assign(
@@ -81,7 +74,16 @@ beforeEach(() => {
   });
 });
 
+const montados: (() => void)[] = [];
+const montar = (ui: React.ReactElement) => {
+  const r = render(ui);
+  montados.push(r.unmount);
+  return r;
+};
+
 afterEach(() => {
+  // Sin desmontar, el chat del caso anterior sigue suscripto y vuelve a pedir la página en el siguiente.
+  while (montados.length) montados.pop()!();
   vi.restoreAllMocks();
 });
 
@@ -99,9 +101,10 @@ describe("GOZS-1652 (OPT-01) · chat del alumno abierto con solo el resumen del 
     });
     useChatStore.setState({ cargarMensajesConversacion: cargarSpy });
 
-    const { container } = render(<AthleteChat athleteId={ALUMNO_ID} athleteName="Atleta Prueba" />);
+    const { container } = montar(<AthleteChat athleteId={ALUMNO_ID} athleteName="Atleta Prueba" />);
 
-    await vi.waitFor(() => expect(container.textContent).toContain("Mensaje 1"));
+    // "Mensaje 3" solo existe en la página bajada: "Mensaje 1" también pasaba con "Mensaje 16" del resumen (GOZS-1666).
+    await vi.waitFor(() => expect(container.textContent).toContain("Mensaje 3"));
     expect(cargarSpy).toHaveBeenCalledTimes(1);
     expect(cargarSpy).toHaveBeenCalledWith(ALUMNO_ID);
     expect(container.textContent).toContain("Mensaje 20");
@@ -112,7 +115,7 @@ describe("GOZS-1652 (OPT-01) · chat del alumno abierto con solo el resumen del 
     const cargarSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ cargarMensajesConversacion: cargarSpy });
 
-    const { container } = render(<AthleteChat athleteId={ALUMNO_ID} athleteName="Atleta Prueba" />);
+    const { container } = montar(<AthleteChat athleteId={ALUMNO_ID} athleteName="Atleta Prueba" />);
 
     expect(cargarSpy).not.toHaveBeenCalled();
     for (const i of [16, 17, 18, 19, 20]) expect(container.textContent).toContain(`Mensaje ${i}`);
@@ -125,7 +128,7 @@ describe("GOZS-1652 (OPT-01) · chat del alumno abierto con solo el resumen del 
     const cargarSpy = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ cargarMensajesConversacion: cargarSpy });
 
-    render(<AthleteChat athleteId={ALUMNO_ID} athleteName="Atleta Prueba" />);
+    montar(<AthleteChat athleteId={ALUMNO_ID} athleteName="Atleta Prueba" />);
 
     expect(cargarSpy).not.toHaveBeenCalled();
   });

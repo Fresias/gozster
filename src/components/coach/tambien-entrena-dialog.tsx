@@ -25,7 +25,8 @@ import { useCoachStudioStore } from "@/store/use-coach-studio";
 export function refrescarStoresTambienEntrena(): Promise<void> {
   invalidarVistaAlumnos();
   invalidarKpisNegocio();
-  return useCoachStudioStore.getState().sincronizarStudio().catch(() => {});
+  // GOZS-1664: `fresco`: un sync en vuelo o reciente no trae lo que se acaba de guardar.
+  return useCoachStudioStore.getState().sincronizarStudio({ fresco: true }).catch(() => {});
 }
 
 export interface TambienEntrenaDialogProps {
