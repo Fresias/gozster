@@ -22,7 +22,7 @@ const SEMILLA = `
 
 definirSuiteConjuntos(
   {
-    migracion: "20261230170000_opt17_rls_conjuntos_planes_estado_cuota.sql",
+    migracion: "20261231140000_opt17_rls_conjuntos_planes_estado_cuota.sql",
     tablas: ["planes_entrenamiento", "dias_rutina", "ejercicios_en_rutina"],
     politicas: ["planes_entrenamiento.planes_select_alumno_o_entrenador"],
     consultasPlan: [`SELECT * FROM public.planes_entrenamiento`],

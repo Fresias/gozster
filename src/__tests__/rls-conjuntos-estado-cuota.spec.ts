@@ -9,7 +9,7 @@ import { como, crearDbPrevia, F, sqlMigracion, U, USUARIOS } from "./helpers/rls
  * `es_admin() OR p.id IN mis_alumnos_finanzas()`. Compara, por rol, los ids que devuelven la función y la
  * vista antes y después de la migración, y que la lectura de un plan del alumno no usa más buffers.
  */
-const MIGRACION = "20261230170000_opt17_rls_conjuntos_planes_estado_cuota.sql";
+const MIGRACION = "20261231140000_opt17_rls_conjuntos_planes_estado_cuota.sql";
 
 // Alumno VENCIDA y alumno en BAJA_ADMINISTRATIVA, como pide el escenario. Más 1.500 planes (con 4 días
 // c/u) de otro alumno: con 8 planes el planner convierte el EXISTS de la policy de días en un hashed
