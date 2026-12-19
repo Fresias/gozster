@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { crearCacheFresca } from "@/lib/frescura";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import type { Database } from "@/types/database.types";
 
@@ -60,22 +61,24 @@ export async function listarHorariosActivos(
   return (data ?? []) as HorarioFijo[];
 }
 
-export async function listarClasesFijasAlumno(
-  alumnoId: string,
-  clientParam?: SupabaseClient<Database>,
-): Promise<ClaseFijaAlumno[]> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  const { data, error } = await client
-    .from("clases_fijas")
-    .select("id, horario_id, clases_horario(actividad, dia_semana, hora_inicio)")
-    .eq("alumno_id", alumnoId);
-  if (error) throw new Error("No pudimos cargar las clases fijas.");
-  return (data ?? []).flatMap((f) => {
-    const h = Array.isArray(f.clases_horario) ? f.clases_horario[0] : f.clases_horario;
-    return h
-      ? [{ id: f.id, horario_id: f.horario_id, actividad: h.actividad, dia_semana: h.dia_semana, hora_inicio: h.hora_inicio }]
-      : [];
-  });
+/**
+ * OPT-03: los horarios activos son datos de referencia del gimnasio. La ficha los pide una vez por sesión
+ * de pestaña (clave con el id del usuario), no en cada ficha. Crear horarios en la Agenda vacía la caché.
+ */
+const HORARIOS_FRESCURA_MS = 12 * 60 * 60 * 1000;
+const horariosActivosCache = crearCacheFresca<HorarioFijo[]>(HORARIOS_FRESCURA_MS);
+
+export async function listarHorariosActivosCacheados(userId: string | null): Promise<HorarioFijo[]> {
+  const clave = userId ? `horarios:${userId}` : null;
+  if (horariosActivosCache.faltaParaVencer(clave) > 0) return horariosActivosCache.leer(clave)!;
+  const horarios = await listarHorariosActivos();
+  horariosActivosCache.guardar(clave, horarios);
+  return horarios;
+}
+
+/** Lo llama quien crea o cambia horarios (Agenda). */
+export function invalidarHorariosActivos(): void {
+  horariosActivosCache.vaciar();
 }
 
 /** GOZS-1494: cupo mensual (sin días fijos) o asistencias (pase libre) del ciclo de cobro vigente. */
@@ -91,12 +94,17 @@ export interface CupoClasesAlumno {
   ciclo_fin: string;
 }
 
-export async function obtenerCupoClasesAlumno(
+/** OPT-03: clases fijas y cupo del ciclo de un alumno en 1 RPC (`public.clases_fijas_alumno`). */
+export async function obtenerClasesFijasAlumno(
   alumnoId: string,
   clientParam?: SupabaseClient<Database>,
-): Promise<CupoClasesAlumno[]> {
+): Promise<{ fijas: ClaseFijaAlumno[]; cupo: CupoClasesAlumno[] }> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  const { data, error } = await client.rpc("cupo_clases_alumno", { p_alumno_id: alumnoId });
-  if (error) throw new Error("No pudimos cargar las clases del ciclo.");
-  return (Array.isArray(data) ? data : []) as CupoClasesAlumno[];
+  const { data, error } = await client.rpc("clases_fijas_alumno", { p_alumno_id: alumnoId });
+  if (error) throw new Error("No pudimos cargar las clases fijas.");
+  const r = (data ?? {}) as { fijas?: ClaseFijaAlumno[] | null; cupo?: CupoClasesAlumno[] | null };
+  return {
+    fijas: Array.isArray(r.fijas) ? r.fijas : [],
+    cupo: Array.isArray(r.cupo) ? r.cupo : [],
+  };
 }

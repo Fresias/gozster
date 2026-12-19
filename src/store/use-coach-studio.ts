@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   ActividadAlumno,
   AlumnoActividad,
+  AlumnoCuestionarioInicial,
   Contratacion,
   DiaRutina,
   Ejercicio,
@@ -35,11 +36,14 @@ import {
   fetchAlumnosDirectorioLazy,
   fetchArbolRutinas,
   fetchEstadosAlumno,
+  fetchFichaAlumno,
   fetchFichaAlumnoComercialLazy,
   fetchHistorialCargasAlumno,
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
   syncStudioDesdeSupabase,
+  FichaAlumnoError,
+  type CursorHistorialFicha,
   type EstadoAlumno,
   type SyncStudioVersiones,
 } from "@/services/alumnos-service";
@@ -164,6 +168,8 @@ interface CoachStudioState {
   ejerciciosEnRutina: EjercicioEnRutina[];
   ejercicios: Ejercicio[];
   historialCargas: Record<string, HistoricalLoadEntry[]>;
+  /** OPT-03: bloques de la ficha que llegan con `ficha_alumno` (adherencia, cuestionario, cursor del historial). */
+  fichaAlumno: Record<string, FichaAlumnoEstado>;
   contrataciones: Contratacion[];
   /** Filas de v_estado_alumno (undefined = no disponible, se usa el criterio local). */
   estadosAlumno?: EstadoAlumno[];
@@ -210,6 +216,13 @@ interface CoachStudioState {
   sincronizarStudio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /**
+   * OPT-03: la ficha en 1 pedido (`ficha_alumno`). Escribe la primera página del historial, la adherencia,
+   * el cuestionario y fusiona los días/ejercicios de los planes del alumno sin marcar el árbol global como cargado.
+   */
+  cargarFichaAlumno: (alumnoId: string) => Promise<void>;
+  /** OPT-03: trae la página siguiente del historial con el cursor (scroll). No hace nada si no hay más. */
+  cargarMasHistorial: (alumnoId: string) => Promise<void>;
   /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
   asegurarPlanesRutinas: () => Promise<void>;
   /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
@@ -427,10 +440,25 @@ export function calcularMetricasRetencion({
   };
 }
 
+/** OPT-03: estado de los bloques de la ficha de un alumno. */
+export interface FichaAlumnoEstado {
+  estado: "cargando" | "listo" | "error";
+  /** true si el error fue 42501 (entrenador sin acceso a ese alumno). */
+  sinAcceso?: boolean;
+  adherencia?: { fechas: string[]; primera: string | null };
+  cuestionario?: AlumnoCuestionarioInicial | null;
+  cuestionarioRequerido?: boolean | null;
+  /** Cursor de la página siguiente del historial; null cuando no hay más. */
+  siguiente: CursorHistorialFicha | null;
+  cargandoMas?: boolean;
+  errorMas?: boolean;
+}
+
 let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
 let planesRutinasEnCurso: Promise<void> | null = null;
 let alumnosDirectorioEnCurso: Promise<void> | null = null;
 const fichasLazyEnCurso = new Map<string, Promise<void>>();
+const fichasEnCurso = new Map<string, Promise<void>>();
 
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
@@ -440,6 +468,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     ejerciciosEnRutina: [],
     ejercicios: [],
     historialCargas: {},
+    fichaAlumno: {},
     contrataciones: [],
     alumnoActividades: [],
     filtroActividad: "TODAS",
@@ -690,6 +719,101 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const historial = await fetchHistorialCargasAlumno(alumnoId);
       if (!historial) return;
       set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
+    },
+
+    cargarFichaAlumno: async (alumnoId) => {
+      if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
+      const existente = fichasEnCurso.get(alumnoId);
+      if (existente) return existente;
+
+      const promesa = (async () => {
+        set((prev) => ({
+          fichaAlumno: {
+            ...prev.fichaAlumno,
+            [alumnoId]: { ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }), estado: "cargando" },
+          },
+        }));
+        try {
+          const res = await fetchFichaAlumno(alumnoId);
+          set((prev) => {
+            const siguiente: Partial<CoachStudioState> = {
+              historialCargas: { ...prev.historialCargas, [alumnoId]: res.historial },
+              fichaAlumno: {
+                ...prev.fichaAlumno,
+                [alumnoId]: {
+                  estado: "listo",
+                  adherencia: res.adherencia,
+                  cuestionario: res.cuestionario ?? null,
+                  cuestionarioRequerido: res.cuestionarioRequerido ?? null,
+                  siguiente: res.siguiente,
+                },
+              },
+            };
+            if (res.rutinas) {
+              // Se fusiona por plan: los días de los planes de este alumno se reemplazan y el resto queda.
+              // `arbolRutinasPendiente` no se toca: el árbol global sigue sin cargar (Rutinas lo pide igual).
+              const planesFicha = new Set(res.rutinas.dias.map((d) => d.plan_id));
+              const diasViejosFicha = new Set(prev.dias.filter((d) => planesFicha.has(d.plan_id)).map((d) => d.id));
+              const diasNuevos = new Set(res.rutinas.dias.map((d) => d.id));
+              siguiente.dias = [...prev.dias.filter((d) => !planesFicha.has(d.plan_id)), ...res.rutinas.dias];
+              siguiente.ejerciciosEnRutina = [
+                ...prev.ejerciciosEnRutina.filter((e) => !diasViejosFicha.has(e.dia_id) && !diasNuevos.has(e.dia_id)),
+                ...res.rutinas.ejerciciosEnRutina,
+              ];
+            }
+            return siguiente;
+          });
+        } catch (e) {
+          set((prev) => ({
+            fichaAlumno: {
+              ...prev.fichaAlumno,
+              [alumnoId]: {
+                ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }),
+                estado: "error",
+                sinAcceso: e instanceof FichaAlumnoError && e.sinAcceso,
+              },
+            },
+          }));
+        }
+      })().finally(() => {
+        fichasEnCurso.delete(alumnoId);
+      });
+      fichasEnCurso.set(alumnoId, promesa);
+      return promesa;
+    },
+
+    cargarMasHistorial: async (alumnoId) => {
+      const ficha = get().fichaAlumno[alumnoId];
+      if (!ficha?.siguiente || ficha.cargandoMas || ficha.estado !== "listo") return;
+      const cursor = ficha.siguiente;
+      const marcar = (cambios: Partial<FichaAlumnoEstado>) =>
+        set((prev) => {
+          const actual = prev.fichaAlumno[alumnoId];
+          return actual ? { fichaAlumno: { ...prev.fichaAlumno, [alumnoId]: { ...actual, ...cambios } } } : {};
+        });
+      marcar({ cargandoMas: true, errorMas: false });
+      try {
+        const res = await fetchFichaAlumno(alumnoId, { cursor, soloHistorial: true });
+        set((prev) => {
+          const actual = prev.fichaAlumno[alumnoId];
+          // Si la ficha se recargó mientras tanto, esta página ya no corresponde.
+          if (!actual || actual.siguiente !== cursor) return {};
+          const previas = prev.historialCargas[alumnoId] ?? [];
+          const vistos = new Set(previas.map((e) => e.sesion.id));
+          return {
+            historialCargas: {
+              ...prev.historialCargas,
+              [alumnoId]: [...previas, ...res.historial.filter((e) => !vistos.has(e.sesion.id))],
+            },
+            fichaAlumno: {
+              ...prev.fichaAlumno,
+              [alumnoId]: { ...actual, siguiente: res.siguiente, cargandoMas: false },
+            },
+          };
+        });
+      } catch {
+        marcar({ cargandoMas: false, errorMas: true });
+      }
     },
 
     cargarArbolRutinas: async () => {
