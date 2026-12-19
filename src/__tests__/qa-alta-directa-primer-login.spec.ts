@@ -452,11 +452,13 @@ describe("GOZS-36 · Guardas del formulario de primer login (auditoría de códi
     expect(fpc).toContain("no coinciden");
   });
 
-  it("al guardar baja la bandera en Auth (must_change_password) y en el perfil", () => {
+  // OPT-05 (GOZS-1641): la bandera del perfil la baja el trigger de auth.users; el cliente ya no
+  // escribe `perfiles` (comportamiento en force-password-change-viajes.spec.tsx y
+  // primer-login-trigger.db.spec.ts).
+  it("al guardar baja la bandera en Auth (must_change_password) sin escribir el perfil", () => {
     expect(fpc).toContain("auth.updateUser");
     expect(fpc).toContain("must_change_password: false");
-    expect(fpc).toContain("debe_cambiar_password: false");
-    expect(fpc).toContain('.from("perfiles")');
+    expect(fpc).not.toContain(".update({ debe_cambiar_password");
   });
 
   it("captura errores de red/servidor sin romper (timeouts)", () => {

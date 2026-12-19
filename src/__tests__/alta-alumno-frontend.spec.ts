@@ -64,9 +64,9 @@ describe("GOZS-35: Primer login y cambio obligatorio (force-password-change.tsx)
     expect(content).toContain("must_change_password: false");
   });
 
-  it("actualiza perfiles.debe_cambiar_password = false", () => {
-    expect(content).toContain("debe_cambiar_password: false");
-    expect(content).toContain('.from("perfiles")');
+  // OPT-05 (GOZS-1641): lo baja el trigger de auth.users (primer-login-trigger.db.spec.ts).
+  it("no escribe perfiles.debe_cambiar_password desde el cliente", () => {
+    expect(content).not.toContain(".update({ debe_cambiar_password");
   });
 
   // GOZS-1372: el mínimo (10, compartido) se verifica renderizado en password-minimo-10-gozs-1372.spec.tsx.

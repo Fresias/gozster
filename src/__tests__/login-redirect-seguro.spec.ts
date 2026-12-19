@@ -163,15 +163,16 @@ describe("GOZS-816 · Integración en src/app/login/page.tsx", () => {
     expect(loginSource).toContain('perfil?.rol === "ALUMNO" ? "/athlete" : redirectTo');
   });
 
-  it("resuelve por rol en perfiles el destino tras cambioObligatorio en lugar de hardcodear /athlete", () => {
+  // OPT-05 (GOZS-1641): el rol sale de app_metadata de la sesión rotada y `rolTrasCambio` lee
+  // `perfiles` solo como respaldo (comportamiento en force-password-change-viajes.spec.tsx).
+  it("resuelve por rol el destino tras cambioObligatorio en lugar de hardcodear /athlete", () => {
     const start = loginSource.indexOf("if (cambioObligatorio)");
     const end = loginSource.indexOf("if (showRoleMismatch)");
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
 
     const block = loginSource.slice(start, end);
-    expect(block).toContain('.from("perfiles")');
-    expect(block).toContain('.select("rol")');
+    expect(block).toContain("rolTrasCambio(usuario)");
     expect(block).toContain("resolvePostPasswordChangeRedirect(rol, redirectTo)");
     expect(block).not.toContain('window.location.assign("/athlete")');
   });
