@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAX_INACTIVIDAD_SESION_MS } from "@/lib/athlete/sesion-vigencia";
 import { esAlumno } from "@/lib/es-alumno";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import { pedirSyncStudio } from "@/lib/sync-studio-unificado";
 import type {
   ConteoDirectorio,
   CursorVistaAlumnos,
@@ -571,13 +572,15 @@ export async function syncStudioDesdeSupabase(
     versiones?: SyncStudioVersiones | null;
     currentUserId?: string | null;
     currentUserRol?: string | null;
+    /** GOZS-1664: tras una escritura; no reutiliza una respuesta reciente ni el pedido en vuelo. */
+    fresco?: boolean;
   },
 ): Promise<SyncStudioResultado> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
     const pVersiones = options?.versiones ?? null;
-    const { data, error } = await client.rpc("sync_studio", {
-      p_versiones: pVersiones as unknown as Json,
+    const { data, error } = await pedirSyncStudio(client, pVersiones as Record<string, unknown> | null, {
+      fresco: options?.fresco,
     });
     if (error || !data) {
       console.warn("Aviso cargando sync_studio (sin datos de respaldo):", error?.message ?? "");
