@@ -48,6 +48,9 @@ const DEFINER_EXPUESTAS = [
   "quitar_reserva_coach",
   "reactivar_clase",
   "registrar_marca_funcional",
+  // GOZS-1588: misma razón que registrar_marca_funcional (la RLS de registro_* solo deja escribir al alumno);
+  // valida entrenador del alumno, que sea alumno, y la inscripción exige acceso financiero.
+  "registrar_marca_ranking",
   "registrar_molestia",
   "registrar_pago",
   "registrar_y_confirmar_renovacion",
