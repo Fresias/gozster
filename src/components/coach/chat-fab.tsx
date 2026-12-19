@@ -73,6 +73,9 @@ export function ChatFab({
     cargarMensajesConversacion,
     chatSyncError,
     syncWithSupabase,
+    siguienteBandeja,
+    noLeidosFueraDePagina,
+    cargarMasConversaciones,
   } = useChatStore();
 
   const { isOnline } = useOfflineQueueStore();
@@ -109,6 +112,7 @@ export function ChatFab({
 
   React.useEffect(() => {
     if (isLive && isOpen) {
+      // GOZS-1659 (OPT-04): arma el staff con el del arranque (sin red); la ruta solo si no hay ninguno.
       void loadStaffCoaches();
       // ADR-007 T05b: si el store aún no tiene alumnos (o faltan páginas del directorio),
       // los obtiene bajo demanda vía `vista_alumnos` sin arrays vacíos silenciosos.
@@ -155,6 +159,18 @@ export function ChatFab({
     }
   };
 
+  // GOZS-1659 (OPT-04): la bandeja llega por páginas; las conversaciones con no leídos van primero.
+  const [cargandoMasConversaciones, setCargandoMasConversaciones] = React.useState(false);
+  const verMasConversaciones = async () => {
+    if (cargandoMasConversaciones) return;
+    setCargandoMasConversaciones(true);
+    try {
+      await cargarMasConversaciones();
+    } finally {
+      setCargandoMasConversaciones(false);
+    }
+  };
+
   // Auto-scroll al final y marcar mensajes del alumno como leídos (visto unidireccional)
   React.useEffect(() => {
     if (isOpen && viewMode === "chat" && currentAlumnoId) {
@@ -167,9 +183,9 @@ export function ChatFab({
   const unreadTotal = React.useMemo(() => {
     return Object.values(conversations).reduce(
       (sum, c) => sum + (c.unreadCount || 0),
-      0,
+      noLeidosFueraDePagina,
     );
-  }, [conversations]);
+  }, [conversations, noLeidosFueraDePagina]);
 
   const pendientesTotal = React.useMemo(() => {
     return Object.values(conversations).filter(
@@ -515,6 +531,20 @@ export function ChatFab({
                     }
                   />
                 ))
+              )}
+              {isLive && siguienteBandeja && isOnline && (
+                <div className="flex justify-center p-2">
+                  <StudioButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={verMasConversaciones}
+                    disabled={cargandoMasConversaciones}
+                    data-testid="chat-inbox-ver-mas"
+                  >
+                    {cargandoMasConversaciones ? "Cargando…" : "Ver más conversaciones"}
+                  </StudioButton>
+                </div>
               )}
             </div>
           </div>

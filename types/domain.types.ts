@@ -551,6 +551,8 @@ export type PlanCompartidoInsert = TablesInsert<"planes_compartidos">;
 export interface EntrenadorStaff {
   id: string;
   nombre_completo: string;
+  /** GOZS-1659 (OPT-04): rol del staff (ENTRENADOR o ADMIN); falta en snapshots anteriores. */
+  rol?: string;
 }
 
 export type { GeneratedDatabase, GeneratedEnums, GeneratedTables, GeneratedTablesInsert, GeneratedTablesUpdate };
