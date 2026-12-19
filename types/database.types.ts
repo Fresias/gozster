@@ -1315,6 +1315,9 @@ isOneToOne: false
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"kpi_ingresos_mensuales":
+{ Args: { "p_desde": string,"p_detalle_dias_desde"?: string,"p_hasta": string }; Returns: Json
+                           },
 "listar_conversaciones_resumen":
 { Args: Record<PropertyKey, never>; Returns: {
               "alumno_id": string,"created_at": string,"estado": string,"id": string,"no_leidos": number,"responsable_id": string | null,"ultimo_contenido": string | null,"ultimo_created_at": string | null,"ultimo_leido": boolean | null,"ultimo_mensaje_id": string | null,"ultimo_remitente_id": string | null,"ultimo_requiere_lectura_inicio": boolean | null,"updated_at": string
