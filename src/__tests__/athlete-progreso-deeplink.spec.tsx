@@ -7,6 +7,7 @@ interface AthleteStoreMockState {
   miProgresoFecha: string | null;
   cargandoMiProgreso: boolean;
   cargarMiProgreso: ReturnType<typeof vi.fn>;
+  miProgresoDesactualizado?: boolean;
   diamantesRacha: number;
   cargarLogrosRacha: ReturnType<typeof vi.fn>;
   planAlumno: {
@@ -240,5 +241,31 @@ describe("GOZS-857: Deep-link /athlete/progreso hidrata planAlumno cuando falta"
     expect(mockState.athlete.cargarMiProgreso).toHaveBeenCalledTimes(1);
     expect(mockState.clases.cargarClasesAlumno).toHaveBeenCalledTimes(1);
     expect(mockState.athlete.cargarLogrosRacha).toHaveBeenCalledTimes(1);
+  });
+
+  it("OPT-13: al perder y recuperar la señal sin envíos no recarga Mi progreso; si la cola envió algo, revalida al vaciarse", () => {
+    mockState.athlete.planAlumno = PLAN_ALUMNO_HIDRATADO;
+    mockState.athlete.miProgresoDesactualizado = false;
+    const mounted = montarConHooks(AthleteProgresoPage);
+    mounted.render();
+    expect(mockState.athlete.cargarMiProgreso).toHaveBeenCalledTimes(1);
+
+    mockState.offline.isOnline = false;
+    mounted.render();
+    mockState.offline.isOnline = true;
+    mounted.render();
+    expect(mockState.athlete.cargarMiProgreso).toHaveBeenCalledTimes(1);
+    // Las otras lecturas de la pantalla (fuera de alcance de OPT-13) siguen como antes.
+    expect(mockState.clases.cargarClasesAlumno).toHaveBeenCalledTimes(2);
+
+    // La cola todavía envía: no se pide hasta que quede vacía.
+    mockState.offline.pendingEvents = [{ id: "set-1" }];
+    mockState.athlete.miProgresoDesactualizado = true;
+    mounted.render();
+    expect(mockState.athlete.cargarMiProgreso).toHaveBeenCalledTimes(1);
+    mockState.offline.pendingEvents = [];
+    mounted.render();
+    expect(mockState.athlete.cargarMiProgreso).toHaveBeenCalledTimes(2);
+    mockState.athlete.miProgresoDesactualizado = false;
   });
 });
