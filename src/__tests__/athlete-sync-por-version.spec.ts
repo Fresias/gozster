@@ -121,6 +121,10 @@ const respuestaCompleta = (over: Record<string, unknown> = {}) => ({
   sesiones: { version: "s1", recientes: [], enCurso: [] },
   clases: bloqueClases(),
   racha: { version: "r1", diamantes: 2 },
+  // OPT-01 (GOZS-1652): el servidor con la migración también devuelve estos bloques; sin ellos el
+  // cliente usa las lecturas de siempre (eso lo cubre opt01-arranque-un-pedido.spec.ts).
+  consentimiento: { version: "c1", vigente: null },
+  chat: { version: "ch1", conversacion: null, mensajes: [], noLeidos: 0 },
   ...over,
 });
 
@@ -197,7 +201,14 @@ describe("GOZS-1442 · apertura con sync_alumno", () => {
     mocks.respuestaSync = () => ({ data: respuestaCompleta(), error: null });
     await abrir();
     mocks.respuestaSync = () => ({
-      data: { plan: sinCambios("p1"), sesiones: sinCambios("s1"), clases: sinCambios("c1"), racha: sinCambios("r1") },
+      data: {
+        plan: sinCambios("p1"),
+        sesiones: sinCambios("s1"),
+        clases: sinCambios("c1"),
+        racha: sinCambios("r1"),
+        consentimiento: sinCambios("c1"),
+        chat: sinCambios("ch1"),
+      },
       error: null,
     });
     await reabrir();

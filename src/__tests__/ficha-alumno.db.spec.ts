@@ -6,7 +6,7 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 
 // OPT-03 (GOZS-1654): public.ficha_alumno y public.clases_fijas_alumno. Datos inventados.
 
-const MIG = "20261231160000_opt03_ficha_alumno.sql";
+const MIG = "20261231180000_opt03_ficha_alumno.sql";
 const SQL_MIG = fs.readFileSync(path.join(MIGRATIONS_DIR, MIG), "utf-8");
 
 const COACH = "00000000-0000-4000-8000-0000001654c1"; // asignado de A

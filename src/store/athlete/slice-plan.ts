@@ -9,7 +9,17 @@ import { calcular1RMHistorico, calcular1RMSerie, estimarPesoParaReps } from "@/l
 import { olvidarIdentidadAlumno } from "@/lib/identidad-alumno";
 import { supabase } from "@/lib/supabase/client";
 import { getStorageUser } from "@/lib/user-storage";
-import { bloqueValido, sincronizarAlumno, type BloquePlanSync, type BloqueRachaSync, type BloqueSesionesSync } from "@/lib/athlete/sync-alumno";
+import {
+  bloqueValido,
+  sincronizarAlumno,
+  type BloqueChatSync,
+  type BloqueConsentimientoSync,
+  type BloqueDolorSync,
+  type BloquePlanSync,
+  type BloqueRachaSync,
+  type BloqueSesionesSync,
+  type BloqueSync,
+} from "@/lib/athlete/sync-alumno";
 import {
   elegirSesionEnCursoVigente,
   fetchPlanAlumno,
@@ -20,6 +30,7 @@ import {
   type SesionFechaResumen,
 } from "@/services/alumnos-service";
 import type { NivelVistaAlumno } from "@/types/database.types";
+import { useChatStore } from "../use-chat-store";
 import { useOfflineQueueStore } from "../use-offline-queue";
 import { actualizarPrimerAlumnoEnPlan, aplicarSeriesRemotasASesion, fusionarSesionesSemanaDesdeServidor, type PerfilConNombrePreferido, sincronizarUsaBarra } from "./helpers-sesion";
 import { fusionarPendientesFueraDeSesion } from "./helpers-sync";
@@ -43,6 +54,9 @@ export function hayCargaPlanEnCurso(): boolean {
  * sesión en curso o sin red). Vive en memoria: si la app se cierra, la próxima apertura (T-12) lo trae.
  */
 let cambioPlanPendientePara: string | null = null;
+
+/** OPT-01: usuario para el que ya se usó la lectura vieja del chat porque faltó el bloque (1 vez por carga de la app). */
+let respaldoChatPara: string | null = null;
 
 /** Sesión abierta del alumno: el día está abierto o ya tiene series hechas (EN_CURSO). */
 function haySesionEnCurso(get: AthleteGet, alumnoId: string): boolean {
@@ -107,6 +121,12 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
         set({ cargandoPlan: true, errorPlan: false, errorPlanSinSenal: false });
         // GOZS-1403: molestias se leen 1 sola vez, para la sesión efectiva (local o EN_CURSO remota).
         let leerMolestiasAlFinal = false;
+        // OPT-01 (GOZS-1652): bloque `dolor` del mismo pedido y la sesión para la que se pidió.
+        let bloqueDolor: BloqueSync<BloqueDolorSync> | null = null;
+        let dolorSesionPedida: string | null = null;
+        let dolorPara: string | null = null;
+        // Sesión EN_CURSO del servidor que quedó como actual (sus molestias pueden no venir en el bloque).
+        let sesionRemotaAplicada: string | null = null;
         try {
           // GOZS-1255: la identidad la resuelve el llamador, sin red (usuario activo o sesión local).
           const alumnoId =
@@ -124,8 +144,47 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
 
           // GOZS-1442: 1 viaje (`sync_alumno`) con la versión de cada bloque; vuelve solo lo que cambió.
           // Sin la RPC (PGRST202) o sin el bloque del plan, se usan las lecturas de siempre.
-          const sync = alumnoId && onlineAlInicio ? await sincronizarAlumno(alumnoId, { reusar: !forzar }) : null;
+          // OPT-01 (escenario trampa): lo pendiente del teléfono (consentimiento, molestias) se envía
+          // ANTES de leer; si no, el bloque llegaría sin esas filas. Con algo enviado no se reutiliza
+          // una respuesta pedida antes del envío.
+          let huboPendientes = false;
+          if (alumnoId && onlineAlInicio) {
+            const estado = get();
+            huboPendientes =
+              Boolean(estado.consentimientoDatosPendiente) ||
+              estado.molestiasPendientesFueraDeSesion.some((m) => m.envio === "pendiente") ||
+              (estado.currentSession.molestias ?? []).some((m) => m.envio === "pendiente");
+            if (huboPendientes) {
+              await Promise.all([
+                estado.consentimientoDatosPendiente ? estado.sincronizarConsentimientoPendiente() : null,
+                estado.flushMolestiasPendientes(),
+              ]);
+            }
+          }
+          dolorSesionPedida = get().currentSession.id;
+          const sync =
+            alumnoId && onlineAlInicio ? await sincronizarAlumno(alumnoId, { reusar: !forzar && !huboPendientes }) : null;
           const datosSync = sync?.ok ? sync.datos : null;
+
+          // OPT-01: consentimiento y chat vienen en el mismo pedido. Sin el bloque (servidor sin la
+          // migración, sin red o con error), la lectura de siempre, solo para ese bloque.
+          const bloqueConsentimiento = bloqueValido<BloqueConsentimientoSync>(datosSync?.consentimiento, ["vigente"])
+            ? datosSync!.consentimiento!
+            : null;
+          if (bloqueConsentimiento) get().aplicarBloqueConsentimiento(bloqueConsentimiento);
+          else if (!get().consentimientoDatosCargado) void get().cargarConsentimientoDatos(alumnoId);
+          if (alumnoId) {
+            const bloqueChat = bloqueValido<BloqueChatSync>(datosSync?.chat, ["conversacion", "mensajes", "noLeidos"])
+              ? datosSync!.chat!
+              : null;
+            if (bloqueChat) useChatStore.getState().aplicarBloqueChatAlumno(alumnoId, bloqueChat);
+            else if (onlineAlInicio && respaldoChatPara !== alumnoId) {
+              respaldoChatPara = alumnoId;
+              void useChatStore.getState().syncWithSupabase(alumnoId);
+            }
+          }
+          bloqueDolor = bloqueValido<BloqueDolorSync>(datosSync?.dolor, ["sesionId", "filas"]) ? datosSync!.dolor! : null;
+          dolorPara = alumnoId;
           const versionesPrevias = get().versionesSync;
           const versionesPropias = alumnoId && versionesPrevias?.usuario === alumnoId ? versionesPrevias : null;
           const bloquePlan = bloqueValido<BloquePlanSync>(datosSync?.plan, ["alumnos", "planes", "dias", "ejerciciosEnRutina", "ejercicios"])
@@ -346,6 +405,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
               sesionRemota.dia_sugerido_id,
             );
             if (cargaRemotaOk) {
+              sesionRemotaAplicada = sesionRemota.id;
               const hidratada = aplicarSeriesRemotasASesion(get().currentSession, sesionRemota);
               set({
                 currentSession: hidratada.session,
@@ -369,6 +429,8 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
                 plan: bloquePlan!.version,
                 sesiones: bloqueSesiones ? bloqueSesiones.version : previas.sesiones,
                 racha: bloqueRacha ? bloqueRacha.version : previas.racha,
+                consentimiento: bloqueConsentimiento ? bloqueConsentimiento.version : (previas.consentimiento ?? null),
+                dolor: previas.dolor ?? null,
               },
             });
           }
@@ -382,7 +444,24 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
             set({ errorPlan: true, errorPlanSinSenal: sinRed });
           }
         } finally {
-          if (leerMolestiasAlFinal) void get().cargarMolestiasDeSesion(get().currentSession.id);
+          if (leerMolestiasAlFinal) {
+            // OPT-01: el bloque `dolor` sirve solo si es de la sesión que quedó efectiva; si no (o si
+            // faltó), la lectura de siempre. Las molestias locales pendientes mandan en los dos caminos.
+            // Una sesión que esta carga recién creó en el teléfono (uuid nuevo, ni la pedida ni la remota)
+            // no puede tener molestias en el servidor: no hace falta leerla.
+            const sesionActual = get().currentSession.id;
+            const sesionNuevaLocal =
+              bloqueDolor !== null && sesionActual !== dolorSesionPedida && sesionActual !== sesionRemotaAplicada;
+            const aplicado =
+              sesionNuevaLocal ||
+              (bloqueDolor !== null && dolorSesionPedida === sesionActual && get().aplicarBloqueDolor(bloqueDolor));
+            const v = get().versionesSync;
+            if (dolorPara && v?.usuario === dolorPara && getStorageUser() === dolorPara) {
+              const dolor = aplicado && !sesionNuevaLocal ? bloqueDolor!.version : null;
+              if ((v.dolor ?? null) !== dolor) set({ versionesSync: { ...v, dolor } });
+            }
+            if (!aplicado) void get().cargarMolestiasDeSesion(sesionActual);
+          }
           set({ cargandoPlan: false });
         }
       })().finally(() => {

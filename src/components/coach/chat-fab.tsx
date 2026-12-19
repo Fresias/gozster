@@ -74,6 +74,7 @@ export function ChatFab({
     chatSyncError,
     syncWithSupabase,
     siguienteBandeja,
+    versionBandeja,
     noLeidosFueraDePagina,
     cargarMasConversaciones,
   } = useChatStore();
@@ -199,12 +200,17 @@ export function ChatFab({
   // Lista unificada de alumnos para el Inbox (siempre desde el store, sin fallback sintético)
   const allAlumnos = React.useMemo(() => studioAlumnos, [studioAlumnos]);
 
+  // GOZS-1663: mientras la bandeja no bajó entera (sin primera respuesta o con páginas pendientes),
+  // un alumno sin conversación en el store puede tenerla en una página que falta: no es "sin mensajes".
+  const bandejaIncompleta = isLive && (versionBandeja === null || siguienteBandeja !== null);
+
   const inboxItems = React.useMemo(() => {
     const map = new Map<
       string,
       {
         alumno: Perfil;
         lastMsg?: ChatMessage;
+        sinCargar: boolean;
         unread: number;
         estado: EstadoConversacion;
         lastTime: number;
@@ -218,7 +224,8 @@ export function ChatFab({
       const unread = conv?.unreadCount || 0;
       const estado = conv?.estado || "ABIERTA";
       const lastTime = lastMsg ? new Date(lastMsg.created_at).getTime() : 0;
-      map.set(a.id, { alumno: a, lastMsg, unread, estado, lastTime });
+      const sinCargar = !conv && bandejaIncompleta;
+      map.set(a.id, { alumno: a, lastMsg, sinCargar, unread, estado, lastTime });
     }
 
     for (const [id, conv] of Object.entries(conversations)) {
@@ -239,7 +246,7 @@ export function ChatFab({
           created_at: conv.created_at,
           updated_at: conv.updated_at,
         };
-        map.set(id, { alumno: fallbackAlumno, lastMsg, unread, estado, lastTime });
+        map.set(id, { alumno: fallbackAlumno, lastMsg, sinCargar: false, unread, estado, lastTime });
       }
     }
 
@@ -276,7 +283,7 @@ export function ChatFab({
     });
 
     return list;
-  }, [allAlumnos, conversations, searchQuery, activeFilter]);
+  }, [allAlumnos, conversations, bandejaIncompleta, searchQuery, activeFilter]);
 
   const handleSelectConversation = (targetAlumno: Perfil) => {
     setSelectedInboxAlumno(targetAlumno);
@@ -492,7 +499,7 @@ export function ChatFab({
                   title="No se encontraron conversaciones"
                 />
               ) : (
-                inboxItems.map(({ alumno: a, lastMsg, unread, estado }) => (
+                inboxItems.map(({ alumno: a, lastMsg, sinCargar, unread, estado }) => (
                   <ListRow
                     key={a.id}
                     size="double"
@@ -505,8 +512,9 @@ export function ChatFab({
                     }
                     title={<span className="block truncate">{a.nombre_completo}</span>}
                     detail={
-                      <span className="block truncate">
-                        {lastMsg?.contenido || "Sin mensajes previos"}
+                      <span className="block truncate" data-testid={`chat-inbox-detail-${a.id}`}>
+                        {/* GOZS-1663: renglón vacío (sin colapsar la fila) hasta que baje la conversación. */}
+                        {sinCargar ? "\u00A0" : lastMsg?.contenido || "Sin mensajes previos"}
                       </span>
                     }
                     meta={lastMsg?.hora ? <span className="tabular-nums">{lastMsg.hora}</span> : undefined}

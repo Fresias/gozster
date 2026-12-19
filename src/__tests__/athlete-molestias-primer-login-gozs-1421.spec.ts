@@ -213,15 +213,21 @@ describe("GOZS-1421 · alumno_historial_dolor se lee 1 sola vez en el primer log
     expect(dolor[0]!.eq?.sesion_id).toBe(efectiva);
   });
 
-  it("sin carga de plan en curso (otra ruta), la activación sigue leyendo las molestias de la sesión actual", async () => {
+  // OPT-01 (GOZS-1652): en cualquier ruta la activación pide la carga del plan (1 pedido a
+  // sync_alumno) y es esa carga la que lee las molestias al final; sin el bloque `dolor`, la lectura suelta.
+  it("sin carga de plan en curso (otra ruta), la activación carga el plan y lee 1 vez las molestias de la sesión efectiva", async () => {
     const SESION_ID = "00000000-0000-4000-8000-000000005501";
     setStorageUser(ALUMNO_ID);
+    mocks.fetchPlanAlumno.mockResolvedValue(crearPlanValido());
+    mocks.fetchSesionesRecientesAlumno.mockResolvedValue([]);
+    mocks.fetchSesionEnCursoAlumno.mockResolvedValue(null);
     useAthleteStore.setState((s) => ({ currentSession: { ...s.currentSession, id: SESION_ID, studentId: ALUMNO_ID } }));
 
     await activarYSincronizarAlAbrir();
+    await vi.waitFor(() => expect(mocks.queries.some((q) => q.tabla === "alumno_historial_dolor")).toBe(true));
 
     const dolor = mocks.queries.filter((q) => q.tabla === "alumno_historial_dolor");
     expect(dolor).toHaveLength(1);
-    expect(dolor[0]!.eq?.sesion_id).toBe(SESION_ID);
+    expect(dolor[0]!.eq?.sesion_id).toBe(useAthleteStore.getState().currentSession.id);
   });
 });
