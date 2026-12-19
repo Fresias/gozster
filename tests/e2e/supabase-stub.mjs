@@ -1672,6 +1672,29 @@ http
         fixtures.v_prs.push(entry);
         return send(200, { ...entry, created_at: ahoraIso });
       }
+      // GOZS-1588: récord del ranking de una actividad; si el alumno no la tiene, se lo inscribe (beca).
+      if (rpcName === "registrar_marca_ranking") {
+        if (!Array.isArray(fixtures.v_prs)) fixtures.v_prs = [];
+        if (!Array.isArray(fixtures.alumno_actividades)) fixtures.alumno_actividades = [];
+        const alumnoId = body?.p_alumno_id;
+        const actividad = String(body?.p_actividad ?? "").toUpperCase();
+        if (!["FUNCIONAL", "BOXEO", "RUTINAS"].includes(actividad)) {
+          return send(400, { code: "22023", message: "Actividad inválida: debe ser FUNCIONAL, BOXEO o RUTINAS" });
+        }
+        const inscripto = !fixtures.alumno_actividades.some((a) => a.alumno_id === alumnoId && a.actividad === actividad);
+        if (inscripto) {
+          fixtures.alumno_actividades.push({ alumno_id: alumnoId, actividad, veces_por_semana: 1, pase_libre: false });
+        }
+        fixtures.v_prs.push({
+          alumno_id: alumnoId,
+          ejercicio_id: body?.p_ejercicio_id,
+          peso_kg: Number(body?.p_peso_kg ?? 0),
+          reps: Number(body?.p_reps ?? 1),
+          fecha: body?.p_fecha ?? getHoyArgentinaIso(),
+          serie_id: crypto.randomUUID(),
+        });
+        return send(200, { sesion_id: crypto.randomUUID(), inscripto, contratacion_id: inscripto ? crypto.randomUUID() : null, plan_nombre: null });
+      }
       if (rpcName === "actualizar_nombre_preferido") {
         const rawNombre = typeof body?.p_nombre === "string" ? body.p_nombre.trim() : "";
         if (rawNombre.length > 30) {

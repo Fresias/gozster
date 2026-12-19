@@ -1484,6 +1484,9 @@ isOneToOne: false
 "registrar_marca_funcional":
 { Args: { "p_alumno_id": string,"p_clase_id"?: string,"p_ejercicio_id": string,"p_fecha"?: string,"p_peso_corporal_kg"?: number,"p_peso_kg": number,"p_reps": number,"p_sexo"?: string }; Returns: string
                            },
+"registrar_marca_ranking":
+{ Args: { "p_actividad": string,"p_alumno_id": string,"p_clase_id"?: string,"p_ejercicio_id": string,"p_fecha"?: string,"p_peso_corporal_kg"?: number,"p_peso_kg": number,"p_reps": number,"p_sexo"?: string }; Returns: Json
+                           },
 "registrar_molestia":
 { Args: { "p_dia_id"?: string,"p_ejercicio_en_rutina_id"?: string,"p_ejercicio_id": string,"p_eva": number,"p_id": string,"p_momento"?: string,"p_notas"?: string,"p_numero_serie"?: number,"p_sesion_id": string,"p_sintomas"?: (string)[],"p_zona": string }; Returns: string
                            },
