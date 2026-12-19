@@ -27,6 +27,7 @@ import type {
 } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 import { EJERCICIOS_DATASET_COLUMNS } from "@/services/ejercicios-columnas";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export interface LiveSupabaseDataset {
   alumnos: Perfil[];
@@ -275,8 +276,8 @@ async function resolveAuthScope(
     options?.userRol !== undefined ? normalizeRolOption(options.userRol) : null;
 
   if (options?.userId === undefined && typeof client.auth?.getUser === "function") {
-    const authRes = await client.auth.getUser();
-    currentUserId = authRes?.data?.user?.id ?? null;
+    // OPT-11 (c): identidad ya validada en esta carga, sin otro `GET /auth/v1/user`.
+    currentUserId = await idUsuarioValidado(client);
   }
 
   if (options?.userRol === undefined && currentUserId) {

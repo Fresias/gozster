@@ -99,23 +99,27 @@ test.describe("GOZS-1501: pestaña Ejercicios", () => {
     await expect(tarjeta(page, "e2e-1501-salto")).toHaveCount(0);
   });
 
-  test("3 filtros combinados: el pedido es una página acotada al servidor con esos filtros", async ({ page }) => {
+  // OPT-11 (a) (GOZS-1646): con el catálogo ya en memoria, los filtros y la búsqueda se resuelven en
+  // el cliente con las reglas de la RPC: ningún pedido a `buscar_ejercicios_biblioteca` por filtro o tecla.
+  test("3 filtros combinados y búsqueda con el catálogo en memoria: sin pedidos a la RPC", async ({ page }) => {
     await abrirEjercicios(page);
+    await expect(tarjeta(page, "e2e-1501-pmr")).toBeVisible();
+    const pedidos: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/rest/v1/rpc/buscar_ejercicios_biblioteca")) pedidos.push(r.url());
+    });
     await page.getByTestId("biblioteca-bloque-8").click();
     await page.getByTestId("biblioteca-enfoque-potencia").click();
-    const pedido = page.waitForRequest(
-      (r) => r.url().includes("/rest/v1/rpc/buscar_ejercicios_biblioteca") && (r.postDataJSON()?.p_grupo ?? null) === "Glúteos",
-    );
     await page.getByTestId("biblioteca-filtro-grupo").selectOption("Glúteos");
-    const body = (await pedido).postDataJSON();
-    expect(body).toMatchObject({ p_bloque_num: 8, p_grupo: "Glúteos", p_offset: 0 });
-    expect(body.p_enfoques).toContain("Potencia");
-    expect(body.p_limite).toBeGreaterThan(0);
-    expect(body.p_limite).toBeLessThanOrEqual(100);
 
     await expect(tarjeta(page, "e2e-1501-swing")).toBeVisible();
     await expect(tarjeta(page, "e2e-1501-cargada")).toBeVisible();
     await expect(tarjeta(page, "e2e-1501-salto")).toHaveCount(0);
+
+    await page.getByTestId("search-ejercicios-input").pressSequentially("swing");
+    await expect(tarjeta(page, "e2e-1501-swing")).toBeVisible();
+    await expect(tarjeta(page, "e2e-1501-cargada")).toHaveCount(0);
+    expect(pedidos).toHaveLength(0);
   });
 
   test("editar solo aparece en el ejercicio propio, no en el catálogo global", async ({ page }) => {

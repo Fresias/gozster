@@ -642,22 +642,37 @@ export function StudentDetail({
 
   // GOZS-163 (§5): calendario de adherencia. Lee registro_sesiones del alumno con el
   // cliente del coach (RLS lo permite) y arma el modelo con la función pura.
-  const [adherencia, setAdherencia] = React.useState<Adherencia | null>(null);
+  // OPT-11 (d): el efecto guarda las fechas crudas; el modelo se arma en un memo. Así la llegada de
+  // los días de rutina (cambia el objetivo) recalcula sin repetir las lecturas de registro_sesiones.
+  const [fuenteAdherencia, setFuenteAdherencia] = React.useState<{
+    sesiones: { fecha: string }[];
+    primeraSesion: string | null;
+  } | null>(null);
   const [estadoAdherencia, setEstadoAdherencia] =
     React.useState<EstadoAdherencia>("cargando");
   const [recargaAdherencia, setRecargaAdherencia] = React.useState(0);
   const objetivoAdherencia = rutinaActiva
     ? dias.filter((d) => d.plan_id === rutinaActiva.id).length
     : null;
+  const adherencia = React.useMemo<Adherencia | null>(
+    () =>
+      fuenteAdherencia
+        ? armarAdherencia(fuenteAdherencia.sesiones, new Date(), objetivoAdherencia, fuenteAdherencia.primeraSesion)
+        : null,
+    [fuenteAdherencia, objetivoAdherencia],
+  );
 
   React.useEffect(() => {
     let isMounted = true;
     // GOZS-1375: el dato llega dentro de una Transition (tipo `revela`) para que el <ViewTransition
     // update> de la tarjeta funda el esqueleto en el contenido. Un setState suelto cambia sin animar.
-    function revelarAdherencia(data: Adherencia | null, estado: EstadoAdherencia) {
+    function revelarAdherencia(
+      data: { sesiones: { fecha: string }[]; primeraSesion: string | null } | null,
+      estado: EstadoAdherencia,
+    ) {
       React.startTransition(() => {
         addTransitionType(TIPO_REVELA);
-        if (data) setAdherencia(data);
+        if (data) setFuenteAdherencia(data);
         setEstadoAdherencia(estado);
       });
     }
@@ -668,7 +683,7 @@ export function StudentDetail({
           if (isMounted) {
             const fallbackSesiones = historialCargas ? historialCargas.map((e) => ({ fecha: e.sesion.fecha })) : [];
             const primeraSes = fallbackSesiones[fallbackSesiones.length - 1]?.fecha ?? null;
-            revelarAdherencia(armarAdherencia(fallbackSesiones, new Date(), objetivoAdherencia, primeraSes), "listo");
+            revelarAdherencia({ sesiones: fallbackSesiones, primeraSesion: primeraSes }, "listo");
           }
           return;
         }
@@ -696,7 +711,7 @@ export function StudentDetail({
         }
         const primeraSesion =
           (primera.data?.[0] as { fecha: string } | undefined)?.fecha ?? (sesiones[sesiones.length - 1]?.fecha ?? null);
-        revelarAdherencia(armarAdherencia(sesiones, new Date(), objetivoAdherencia, primeraSesion), "listo");
+        revelarAdherencia({ sesiones, primeraSesion }, "listo");
       } catch {
         if (isMounted) revelarAdherencia(null, "error");
       }
@@ -705,7 +720,7 @@ export function StudentDetail({
     return () => {
       isMounted = false;
     };
-  }, [alumno.id, objetivoAdherencia, recargaAdherencia]);
+  }, [alumno.id, recargaAdherencia]);
 
   const handleToggleNivelVista = async (nuevoNivel: NivelVistaAlumno) => {
     if (nuevoNivel === nivelVista) return;
