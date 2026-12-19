@@ -84,23 +84,30 @@ describe("23.4 · Progreso no repite el ranking dentro de la ventana", () => {
 
 describe("23.5 · marcas pendientes por par y en paralelo", () => {
   it("GIVEN 6 marcas de 6 ejercicios WHEN sincroniza THEN van en 2 tandas (máx. 4 a la vez) y la cola queda vacía", async () => {
-    vi.useFakeTimers();
-    let enVuelo = 0;
-    let maxEnVuelo = 0;
-    rpc.mockImplementation(async () => {
-      enVuelo++;
-      maxEnVuelo = Math.max(maxEnVuelo, enVuelo);
-      await new Promise((r) => setTimeout(r, 100));
-      enVuelo--;
-      return { data: "ok", error: null };
-    });
+    // Cada envío queda en vuelo hasta que el test lo suelta: así se cuentan las tandas.
+    let enVuelo: Array<() => void> = [];
+    rpc.mockImplementation(
+      () => new Promise((ok) => enVuelo.push(() => ok({ data: "ok", error: null }))),
+    );
+    const vaciarMicrotareas = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    const soltarTanda = async () => {
+      const tanda = enVuelo;
+      enVuelo = [];
+      tanda.forEach((soltar) => soltar());
+      await vaciarMicrotareas();
+    };
     useRankingStore.setState({ pendientesMarcas: [1, 2, 3, 4, 5, 6].map((n) => marca(n)) });
     const sync = useRankingStore.getState().sincronizarMarcasPendientes();
-    await vi.advanceTimersByTimeAsync(100);
-    expect(rpc).toHaveBeenCalledTimes(6); // la primera tanda (4) terminó y la segunda (2) ya salió
-    await vi.advanceTimersByTimeAsync(100);
+    await vaciarMicrotareas();
+    expect(enVuelo).toHaveLength(4); // primera tanda
+    await soltarTanda();
+    expect(rpc).toHaveBeenCalledTimes(6);
+    expect(enVuelo).toHaveLength(2); // segunda tanda
+    await soltarTanda();
     await sync;
-    expect(maxEnVuelo).toBe(4);
+    expect(enVuelo).toHaveLength(0);
     expect(useRankingStore.getState().pendientesMarcas).toHaveLength(0);
   });
 
