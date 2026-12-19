@@ -92,6 +92,10 @@ function crearCliente(opts: {
           ];
           return resolve({ data: planes, error: null });
         }
+        // GOZS-1658 (OPT-15): la lista de planes sale de `vista_planes_rutinas` (un solo jsonb).
+        if (p.tabla === "rpc:vista_planes_rutinas") {
+          return resolve({ data: { planes: [plan(PLAN_A, ALUMNO), plan(PLAN_B, null)] }, error: null });
+        }
         // ADR-007 T05b (GOZS-1543): el arranque de Studio es 1 llamada a `sync_studio`.
         if (p.tabla === "rpc:sync_studio") {
           const rol = opts.rolPerfil ?? "ENTRENADOR";

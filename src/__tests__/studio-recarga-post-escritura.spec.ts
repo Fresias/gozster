@@ -65,6 +65,10 @@ const red = vi.hoisted(() => {
       }
       return Promise.resolve({ data: estado.dataset, error: null });
     }
+    // GOZS-1658 (OPT-15): la lista de planes sale de `vista_planes_rutinas` con las filas de planes_entrenamiento.
+    if (fn === "vista_planes_rutinas") {
+      return Promise.resolve({ data: { planes: estado.filas.planes_entrenamiento ?? [] }, error: null });
+    }
     return Promise.resolve({ data: estado.respuestasRpc[fn] ?? [], error: null });
   };
   const auth = {
@@ -311,7 +315,7 @@ describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde p
     expect(useCoachStudioStore.getState().estadosAlumno).toEqual([{ alumno_id: ALUMNO_NUEVO, estado: "AL_DIA" }]);
   });
 
-  it("GIVEN una rutina asignada desde plantilla WHEN se recarga THEN solo planes_entrenamiento + árbol del clon (sin cobros ni perfiles)", async () => {
+  it("GIVEN una rutina asignada desde plantilla WHEN se recarga THEN solo la lista (vista_planes_rutinas) + árbol del clon (sin cobros ni perfiles)", async () => {
     red.estado.respuestasRpc.asignar_rutina_a_alumno = PLAN_CLON;
     red.estado.filas.planes_entrenamiento = [
       plan(PLAN_CLON, { plan_origen_id: PLANTILLA }),
@@ -323,7 +327,8 @@ describe("GOZS-1438 / ADR-007 T05b · renovación de cobro y asignación desde p
     const nuevo = await useCoachStudioStore.getState().asignarPlanDesdePlantilla(ALUMNO, PLANTILLA);
 
     expect(nuevo?.id).toBe(PLAN_CLON);
-    expect(red.estado.tablas).toContain("planes_entrenamiento");
+    expect(llamadas("vista_planes_rutinas")).toBe(1);
+    expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(red.estado.tablas).not.toContain("perfiles");
     expect(red.estado.tablas).not.toContain("cobros");
     expect(red.estado.arbolPedido).toEqual([[PLAN_CLON]]);
@@ -429,7 +434,7 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
     useCoachStudioStore.setState({ isLiveDatabase: false });
   });
 
-  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo planes_entrenamiento + árbol (sin cobros ni perfiles)", async () => {
+  it("GIVEN las rutinas no cargaron WHEN se reintenta (`recargar`) THEN recarga solo la lista (vista_planes_rutinas) + árbol (sin cobros ni perfiles)", async () => {
     red.estado.filas.planes_entrenamiento = [
       plan(PLANTILLA, { alumno_id: null, tipo: "PLANTILLA", nombre: "Hipertrofia base" }),
     ];
@@ -445,7 +450,8 @@ describe("GOZS-1438 · Biblioteca de rutinas", () => {
 
     await vi.waitFor(() => expect(getByText("Hipertrofia base")).toBeTruthy());
     await vi.waitFor(() => expect(red.estado.arbolPedido).toEqual([[PLANTILLA]]));
-    expect(red.estado.tablas).toContain("planes_entrenamiento");
+    expect(llamadas("vista_planes_rutinas")).toBe(1);
+    expect(red.estado.tablas).not.toContain("planes_entrenamiento");
     expect(red.estado.tablas).not.toContain("cobros");
     expect(red.estado.tablas).not.toContain("perfiles");
   });
