@@ -38,7 +38,7 @@ vi.mock("@/lib/supabase/client", async () => {
     return builder;
   };
   // GOZS-1651 (OPT-06): la cola y el cierre escriben por `registrar_entrenamiento_lote`; acá corre la función real.
-  const rpcBase = base.rpc?.bind(base);
+  const rpcBase = base.rpc?.bind(base) as ((...a: unknown[]) => unknown) | undefined;
   base.rpc = ((fn: string, args?: Record<string, unknown>) => {
     if (fn !== "registrar_entrenamiento_lote") return rpcBase?.(fn, args);
     const p = (async () => {
