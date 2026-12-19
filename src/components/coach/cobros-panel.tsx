@@ -1191,14 +1191,17 @@ export function CobrosPanel({
                 Sin conexión · cobros guardados
               </StatusBadge>
             )}
-            <StudioButton
-              type="button"
-              variant="outline"
-              onClick={abrirModalGestionPlanes}
-              data-testid="btn-gestionar-planes"
-            >
-              Planes y precios
-            </StudioButton>
+            {/* GOZS-1639: crear planes y cambiar precios pide el mismo permiso que ver montos. */}
+            {!ocultarMontos && (
+              <StudioButton
+                type="button"
+                variant="outline"
+                onClick={abrirModalGestionPlanes}
+                data-testid="btn-gestionar-planes"
+              >
+                Planes y precios
+              </StudioButton>
+            )}
             <StudioButton
               type="button"
               onClick={() => {
