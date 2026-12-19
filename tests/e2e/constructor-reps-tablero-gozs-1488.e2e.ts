@@ -11,7 +11,7 @@ async function abrirConstructor(page: Page) {
   await conectarBd(page, db);
   const guardados: any[] = [];
   // Registrada después de conectarBd: corre primero, anota el payload y deja seguir al emulador de BD.
-  await page.route("**/rest/v1/rpc/guardar_rutina", async (route) => {
+  await page.route("**/rest/v1/rpc/guardar_rutina_con_arbol", async (route) => {
     guardados.push(route.request().postDataJSON().p_payload);
     await route.fallback();
   });
