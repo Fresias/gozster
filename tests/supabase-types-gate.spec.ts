@@ -66,7 +66,8 @@ describe("GOZS-698 (E-5): Tipos de base de datos generados y comparados en CI", 
       expect(content).toContain('"_resolver_cobertura_actividad_alumno":');
       expect(content).toContain('"fn_estado_contratacion_por_fecha":');
 
-      expect(content).not.toContain('"activar_rutina":');
+      // activar_rutina se podó en GOZS-691 y OPT-07 (GOZS-1655) la repuso como transacción: ahora debe estar.
+      expect(content).toContain('"activar_rutina":');
       expect(content).not.toContain('"anotar_alumno":');
       expect(content).not.toContain('"obtener_ficha_alumno_actividades":');
 
