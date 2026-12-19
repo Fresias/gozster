@@ -1,9 +1,9 @@
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// OPT-11 (d) (GOZS-1646): la ficha lee la adherencia (2 lecturas de registro_sesiones con
-// select=fecha) una vez por alumno. Que lleguen los días de la rutina cambia el objetivo y recalcula
-// el modelo, pero no repite las lecturas.
+// OPT-11 (d) (GOZS-1646) + OPT-03 (GOZS-1654): las fechas de adherencia llegan en el bloque `adherencia`
+// de `ficha_alumno` (store). Que lleguen los días de la rutina cambia el objetivo y recalcula el modelo,
+// sin ningún pedido: ni lecturas de registro_sesiones ni otra llamada a la ficha.
 
 const sb = vi.hoisted(() => ({ lecturas: [] as Array<{ tabla: string; columnas: string }> }));
 
@@ -43,6 +43,7 @@ vi.mock("next/navigation", () => ({
 
 import { render } from "@/test-utils/no-demo-literals";
 import { StudentDetail } from "@/components/coach/student-detail";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { DiaRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
 
 const ALUMNO = { id: "00000000-0000-4000-8000-000000001646", nombre_completo: "Alumna Real", rol: "ALUMNO" } as Perfil;
@@ -63,7 +64,7 @@ const lecturasAdherencia = () =>
 const ficha = (dias: DiaRutina[]) => (
   <StudentDetail
     alumno={ALUMNO}
-    activeTab="rutina_actual"
+    activeTab="registros_sesiones"
     onTabChange={vi.fn()}
     onBack={vi.fn()}
     rutinaActiva={PLAN}
@@ -78,19 +79,42 @@ const ficha = (dias: DiaRutina[]) => (
   />
 );
 
+const pedidosFicha = vi.fn(async () => {});
+const DIA_MS = 86_400_000;
+// Una sesión por semana en las últimas 8 semanas: con objetivo 0 o 3 días el porcentaje es distinto.
+const FECHAS = Array.from({ length: 8 }, (_, i) => new Date(Date.now() - (i * 7 + 1) * DIA_MS).toISOString());
+
 beforeEach(() => {
   sb.lecturas = [];
+  pedidosFicha.mockClear();
+  useCoachStudioStore.setState({
+    isLiveDatabase: true,
+    cargarFichaAlumno: pedidosFicha,
+    fichaAlumno: {
+      [ALUMNO.id]: {
+        estado: "listo",
+        adherencia: { fechas: FECHAS, primera: FECHAS[FECHAS.length - 1]! },
+        cuestionario: null,
+        cuestionarioRequerido: false,
+        siguiente: null,
+      },
+    },
+  });
 });
 
 describe("OPT-11 (d) · adherencia de la ficha", () => {
-  it("la llegada de los días de rutina no repite las lecturas de adherencia", async () => {
+  it("la llegada de los días de rutina no hace pedidos y recalcula la adherencia con el objetivo nuevo", async () => {
     const v = render(ficha([]));
     await flush();
-    expect(lecturasAdherencia()).toBe(2);
+    const antes = v.getByTestId("adherencia-card").textContent;
+    expect(v.queryByTestId("adherencia-cargando")).toBeNull();
+    expect(lecturasAdherencia()).toBe(0);
 
     // Llega el árbol de rutinas: el objetivo pasa de 0 a 3 días.
     v.rerender(ficha(DIAS));
     await flush();
-    expect(lecturasAdherencia()).toBe(2);
+    expect(lecturasAdherencia()).toBe(0);
+    expect(pedidosFicha).not.toHaveBeenCalled();
+    expect(v.getByTestId("adherencia-card").textContent).not.toBe(antes);
   });
 });
