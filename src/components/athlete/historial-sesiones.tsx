@@ -150,10 +150,23 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
   const isOnline = offline !== undefined ? !offline : storeIsOnline;
   const esTecnica = vista === "TECNICA";
 
-  // Sincronizar desde Supabase al montar si estamos online (y tras rehidratar storage por usuario)
+  // OPT-13: al montar (y tras rehidratar el storage del usuario) el store decide si hace falta pedir la
+  // primera página. Al volver la señal solo se revalida si la cola envió escrituras propias.
+  const historialDesactualizado = useAthleteStore((s) => s.historialDesactualizado);
+  const historialHayMas = useAthleteStore((s) => s.historialHayMas);
+  const cargarMasHistorial = useAthleteStore((s) => s.cargarMasHistorial);
+  const colaVacia = useOfflineQueueStore((s) => s.pendingEvents.length === 0);
+  const historialPedidoRef = React.useRef(false);
   React.useEffect(() => {
     if (!isOnline) return;
-    void cargarHistorialSesiones();
+    if (!historialPedidoRef.current) {
+      historialPedidoRef.current = true;
+      void cargarHistorialSesiones();
+    } else if (historialDesactualizado && colaVacia) {
+      void cargarHistorialSesiones();
+    }
+  }, [isOnline, colaVacia, historialDesactualizado, cargarHistorialSesiones]);
+  React.useEffect(() => {
     const unsub = useAthleteStore.persist?.onFinishHydration?.(() => {
       if (useOfflineQueueStore.getState().isOnline) {
         void useAthleteStore.getState().cargarHistorialSesiones();
@@ -162,14 +175,22 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
     return () => {
       unsub?.();
     };
-  }, [isOnline, cargarHistorialSesiones]);
+  }, []);
 
   // Sesiones normalizadas y ordenadas (más reciente a más antigua)
   const sesiones = React.useMemo(() => {
     return normalizarSesionesDetalladas(historialSesiones, planDias ?? [], planEjercicios ?? []);
   }, [historialSesiones, planDias, planEjercicios]);
 
-  const recordsPorSesion = React.useMemo(() => contarRecordsPorSesion(sesiones), [sesiones]);
+  // OPT-13: los récords vienen del servidor (contra todo el historial). Solo las sesiones que todavía no
+  // bajaron del servidor (recién terminadas o sin señal) se cuentan contra lo cargado.
+  const recordsPorSesion = React.useMemo(() => {
+    const locales = contarRecordsPorSesion(sesiones);
+    const servidor = new Map(historialSesiones.map((h) => [h.sesion.id, h.records]));
+    return Object.fromEntries(
+      sesiones.map((s) => [s.id, servidor.get(s.id) ?? locales[s.id] ?? 0]),
+    ) as Record<string, number>;
+  }, [sesiones, historialSesiones]);
 
   const alumnoIdContrato =
     (currentSession.studentId && currentSession.studentId !== DEFAULT_ATHLETE_ID
@@ -303,7 +324,7 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
             className="a-btn"
             data-testid="historial-reintentar"
             disabled={cargandoHistorial}
-            onClick={() => void cargarHistorialSesiones()}
+            onClick={() => void cargarHistorialSesiones({ forzar: true })}
           >
             Reintentar
           </button>
@@ -446,6 +467,19 @@ export function HistorialSesiones({ offline, initialTab = "sesiones" }: Historia
             );
           })
         ))}
+
+      {tabActiva === "sesiones" && sesiones.length > 0 && historialHayMas && isOnline && (
+        <button
+          type="button"
+          className="a-btn a-ghost"
+          data-testid="historial-ver-mas"
+          disabled={cargandoHistorial}
+          aria-busy={cargandoHistorial}
+          onClick={() => void cargarMasHistorial()}
+        >
+          {cargandoHistorial ? "Cargando…" : "Ver sesiones anteriores"}
+        </button>
+      )}
 
       {(tabActiva === "sesiones" || sesiones.length === 0) && <HistorialClases asistencias={asistenciasClases} />}
 

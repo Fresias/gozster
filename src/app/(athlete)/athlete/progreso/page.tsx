@@ -41,11 +41,25 @@ export default function AthleteProgresoPage() {
   // Al abrir (y al volver la señal) se descarga; offline usa lo persistido (§0.3).
   React.useEffect(() => {
     if (isOnline) {
-      void cargarMiProgreso();
       void cargarClasesAlumno();
       void cargarLogrosRacha();
     }
-  }, [isOnline, cargarMiProgreso, cargarClasesAlumno, cargarLogrosRacha]);
+  }, [isOnline, cargarClasesAlumno, cargarLogrosRacha]);
+
+  // OPT-13: Mi progreso se pide al abrir (con versión: si nada cambió responde `sinCambios`). Al volver
+  // la señal solo se revalida si la cola envió escrituras propias, cuando termina de enviarlas.
+  const miProgresoDesactualizado = useAthleteStore((s) => s.miProgresoDesactualizado);
+  const colaVacia = useOfflineQueueStore((s) => s.pendingEvents.length === 0);
+  const progresoPedidoRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!isOnline) return;
+    if (!progresoPedidoRef.current) {
+      progresoPedidoRef.current = true;
+      void cargarMiProgreso();
+    } else if (miProgresoDesactualizado && colaVacia) {
+      void cargarMiProgreso();
+    }
+  }, [isOnline, colaVacia, miProgresoDesactualizado, cargarMiProgreso]);
 
   React.useEffect(() => {
     if (isOnline && !planAlumno) void cargarPlanAlumno();
