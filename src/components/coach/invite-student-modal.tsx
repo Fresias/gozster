@@ -358,72 +358,57 @@ export async function persistirDatosPostAlta(
     }).catch(() => {});
   };
 
-  // 1. Sexo, peso corporal y pedido de cuestionario en perfiles
+  // GOZS-1656 (OPT-08): 3 viajes en este orden. (a) perfil y actividades en una transacción,
+  // (b) suscripción y cobro, (c) clases fijas en lote. Las clases fijas van después de la suscripción
+  // porque `asignar_clase_fija` exige una contratación con plan de membresía (si no, GZ004).
+
+  // (a) Sexo, peso corporal, pedido de cuestionario y actividades habilitadas
   const perfilUpdate: { sexo?: "F" | "M"; peso_corporal_kg?: number; cuestionario_requerido?: boolean } = {};
   const { sexo, pesoNum } = d;
   if (sexo === "F" || sexo === "M") perfilUpdate.sexo = sexo;
   if (pesoNum && !isNaN(pesoNum) && pesoNum > 0) perfilUpdate.peso_corporal_kg = pesoNum;
   if (d.cuestionarioRequerido) perfilUpdate.cuestionario_requerido = true;
-  if (Object.keys(perfilUpdate).length > 0) {
-    try {
-      const { error } = await supabase.from("perfiles" as any).update(perfilUpdate as any).eq("id", d.alumnoId);
-      if (error) throw error;
-    } catch (e) {
-      fallo(
-        "perfil",
-        d.cuestionarioRequerido
-          ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
-          : "No pudimos guardar el sexo/peso en el perfil.",
-        e,
-      );
-    }
-  }
-
-  // 2. Actividades habilitadas
+  const conPerfil = Object.keys(perfilUpdate).length > 0;
+  const conActividades = d.actividades.length > 0;
   let actividadesGuardadas = true;
-  if (d.actividades.length > 0) {
+  if (conPerfil || conActividades) {
     try {
-      const { error } = await supabase.from("alumno_actividades" as any).upsert(
-        d.actividades.map((a) => ({
-          alumno_id: d.alumnoId,
-          actividad: a.actividad,
-          veces_por_semana: a.veces_por_semana,
-          pase_libre: a.pase_libre,
-          sin_dias_fijos: Boolean(a.sin_dias_fijos),
-        })) as any,
-        { onConflict: "alumno_id,actividad" },
-      );
+      const { error } = await supabase.rpc("actualizar_perfil_alumno", {
+        p_alumno_id: d.alumnoId,
+        p_cambios: {
+          ...(conPerfil ? { perfil: perfilUpdate } : {}),
+          ...(conActividades
+            ? {
+                actividades: d.actividades.map((a) => ({
+                  actividad: a.actividad,
+                  veces_por_semana: a.veces_por_semana,
+                  pase_libre: a.pase_libre,
+                  sin_dias_fijos: Boolean(a.sin_dias_fijos),
+                })),
+              }
+            : {}),
+        },
+      });
       if (error) throw error;
     } catch (e) {
-      actividadesGuardadas = false;
-      fallo("actividades", "No pudimos guardar las actividades seleccionadas.", e);
-    }
-  }
-
-  // 3. Clases fijas (el store devuelve false si la RPC falla)
-  const clasesFijasGuardadas: HorarioClaseDisponible[] = [];
-  const clasesFallidas: HorarioClaseDisponible[] = [];
-  let errorClases: unknown = null;
-  for (const cf of d.clasesFijas) {
-    try {
-      const ok = await useClasesStore.getState().asignarClaseFija(cf.id, d.alumnoId);
-      if (ok) {
-        clasesFijasGuardadas.push(cf);
-      } else {
-        clasesFallidas.push(cf);
-        errorClases = useClasesStore.getState().error ?? "asignarClaseFija devolvió false";
+      // Una sola transacción: si falla, no quedó guardado ni el perfil ni las actividades.
+      if (conPerfil) {
+        fallo(
+          "perfil",
+          d.cuestionarioRequerido
+            ? "No pudimos guardar el sexo/peso ni el pedido del cuestionario inicial en el perfil."
+            : "No pudimos guardar el sexo/peso en el perfil.",
+          e,
+        );
       }
-    } catch (e) {
-      clasesFallidas.push(cf);
-      errorClases = e;
+      if (conActividades) {
+        actividadesGuardadas = false;
+        fallo("actividades", "No pudimos guardar las actividades seleccionadas.", e);
+      }
     }
   }
-  if (clasesFallidas.length > 0) {
-    const detalle = clasesFallidas.map((c) => `${c.dia_nombre} ${c.hora_inicio} hs`).join(", ");
-    fallo("clases_fijas", `No pudimos asignar las clases fijas (${detalle}).`, errorClases);
-  }
 
-  // 4. Cobro inicial y suscripción vía RPC transaccional (GOZS-642)
+  // (b) Cobro inicial y suscripción vía RPC transaccional (GOZS-642)
   let cobroRegistrado = false;
   if (d.registrarCobro !== false && d.suscripciones && esUuid(d.alumnoId)) {
     // GOZS-1584: una suscripción por actividad. `esAdicional` evita que la segunda pause la primera
@@ -474,7 +459,7 @@ export async function persistirDatosPostAlta(
     }
     if (cobroRegistrado) {
       try {
-        await useCobrosStore.getState().cargarCobros();
+        await fusionarCobrosDelAlta(supabase, d);
       } catch (cacheErr) {
         console.warn("Aviso al refrescar cobros tras el alta:", cacheErr);
       }
@@ -518,7 +503,7 @@ export async function persistirDatosPostAlta(
         cobroRegistrado = true;
         // El cobro ya está en la base: refrescar la caché local es secundario.
         try {
-          await useCobrosStore.getState().cargarCobros();
+          await fusionarCobrosDelAlta(supabase, d);
           if (!useCobrosStore.getState().cobros.some((c) => c.id === resRpc.cobro_id)) {
             await useCobrosStore.getState().registrarCobroInicial(cobroLocal);
           }
@@ -534,7 +519,39 @@ export async function persistirDatosPostAlta(
     }
   }
 
+  // (c) Clases fijas en un viaje (éxito parcial por horario)
+  const clasesFijasGuardadas: HorarioClaseDisponible[] = [];
+  if (d.clasesFijas.length > 0) {
+    const r = await useClasesStore.getState().asignarClasesFijas(
+      d.clasesFijas.map((cf) => cf.id),
+      d.alumnoId,
+    );
+    const asignadas = new Set(r.asignadas);
+    const fallidas = d.clasesFijas.filter((cf) => !asignadas.has(cf.id));
+    clasesFijasGuardadas.push(...d.clasesFijas.filter((cf) => asignadas.has(cf.id)));
+    if (fallidas.length > 0) {
+      const detalle = fallidas.map((c) => `${c.dia_nombre} ${c.hora_inicio} hs`).join(", ");
+      fallo("clases_fijas", `No pudimos asignar las clases fijas (${detalle}).`, r.fallidas);
+    }
+  }
+
   return { advertencias, actividadesGuardadas, clasesFijasGuardadas, cobroRegistrado };
+}
+
+/**
+ * GOZS-1656 (OPT-08): tras el alta, en vez de releer todos los cobros, contrataciones y pagos del
+ * entrenador, lee solo las filas del alumno nuevo (columnas explícitas) y las fusiona en Cobros.
+ */
+async function fusionarCobrosDelAlta(supabase: ReturnType<typeof createClient>, d: DatosPostAlta): Promise<void> {
+  const { fetchFichaAlumnoComercialLazy } = await import("@/services/alumnos-service");
+  const ficha = await fetchFichaAlumnoComercialLazy(d.alumnoId, supabase);
+  if (!ficha) return;
+  useCobrosStore.getState().fusionarCobrosAlumno({
+    alumnoId: d.alumnoId,
+    cobros: ficha.cobros,
+    contrataciones: ficha.contrataciones,
+    perfiles: [{ id: d.alumnoId, nombre_completo: d.alumnoNombre, email: d.alumnoEmail, telefono: d.alumnoTelefono }],
+  });
 }
 
 /** Arma el resumen mostrando como confirmado solo lo que realmente se guardó (G12). */

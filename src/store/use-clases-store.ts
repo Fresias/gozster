@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { asignarClaseFijaRpc, quitarClaseFijaRpc } from "@/services/clases-fijas-service";
+import { asignarClaseFijaRpc, asignarClasesFijasRpc, quitarClaseFijaRpc } from "@/services/clases-fijas-service";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
   MENSAJES_ERROR,
@@ -522,6 +522,14 @@ interface ClasesState {
 
   // Métodos Clases Fijas (GOZS-225 / GOZS-246)
   asignarClaseFija: (horarioId: string, alumnoId: string) => Promise<boolean>;
+  /**
+   * GOZS-1656 (OPT-08): varias clases fijas del alumno en 1 viaje (alta). Devuelve los horarios
+   * asignados y los que fallaron con su motivo; nunca lanza.
+   */
+  asignarClasesFijas: (
+    horarioIds: string[],
+    alumnoId: string,
+  ) => Promise<{ asignadas: string[]; fallidas: Array<{ horario_id: string; message: string }> }>;
   quitarClaseFija: (claseFijaId: string) => Promise<boolean>;
   obtenerClasesFijasAlumno: (alumnoId: string) => ClaseFijaItem[];
 
@@ -2532,6 +2540,46 @@ export const useClasesStore = create<ClasesState>()(
           error: null,
         });
         return true;
+      },
+
+      asignarClasesFijas: async (horarioIds, alumnoId) => {
+        const ids = [...new Set(horarioIds.filter(Boolean))];
+        if (ids.length === 0 || !alumnoId) return { asignadas: [], fallidas: [] };
+        if (!UUID_RE.test(alumnoId) || !ids.every((id) => UUID_RE.test(id))) {
+          // Modo demo: sin base, se reusa la acción de a una.
+          const asignadas: string[] = [];
+          const fallidas: Array<{ horario_id: string; message: string }> = [];
+          for (const id of ids) {
+            if (await get().asignarClaseFija(id, alumnoId)) asignadas.push(id);
+            else fallidas.push({ horario_id: id, message: get().error ?? "No pudimos fijar la clase." });
+          }
+          return { asignadas, fallidas };
+        }
+        try {
+          const r = await asignarClasesFijasRpc(alumnoId, ids);
+          invalidarCacheClasesFijas();
+          const nuevas = new Set(r.asignadas.map((a) => a.horario_id));
+          set((state) => ({
+            clasesFijas: [
+              ...state.clasesFijas.filter((f) => !(f.alumno_id === alumnoId && nuevas.has(f.horario_id))),
+              ...r.asignadas.map((a) => ({
+                id: a.id,
+                alumno_id: a.alumno_id,
+                horario_id: a.horario_id,
+                created_at: a.created_at,
+              })),
+            ],
+            error: r.fallidas[0]?.message ?? null,
+          }));
+          return {
+            asignadas: r.asignadas.map((a) => a.horario_id),
+            fallidas: r.fallidas.map((f) => ({ horario_id: f.horario_id, message: f.message })),
+          };
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "No pudimos fijar las clases.";
+          set({ error: message });
+          return { asignadas: [], fallidas: ids.map((horario_id) => ({ horario_id, message })) };
+        }
       },
 
       asignarClaseFija: async (horarioId, alumnoId) => {
