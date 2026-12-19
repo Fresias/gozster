@@ -215,9 +215,19 @@ describe("GOZS-1497 · modal «Asignar rutina»", () => {
 describe("GOZS-1497 · constructor: «Guardar también como plantilla»", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.rpc.mockResolvedValue({ data: "plan-ana-nuevo", error: null });
-    mocks.single.mockImplementation(async () => ({ data: plan("plan-ana-nuevo", "Fuerza Ana", ANA), error: null }));
-    mocks.guardarRutinaComoPlantilla.mockResolvedValue("plantilla-nueva");
+    // OPT-07: un solo pedido (`guardar_rutina_con_arbol`); la plantilla, si se pidió, vuelve en la respuesta.
+    mocks.rpc.mockImplementation(async (_fn: string, args: { p_plantilla?: { nombre: string } }) => ({
+      data: {
+        plan: plan("plan-ana-nuevo", "Fuerza Ana", ANA),
+        dias: [],
+        ejercicios_en_rutina: [],
+        otros_planes: [],
+        ...(args.p_plantilla
+          ? { plantilla: { plan: plan("plantilla-nueva", args.p_plantilla.nombre, null), dias: [], ejercicios_en_rutina: [] } }
+          : {}),
+      },
+      error: null,
+    }));
   });
 
   const abrir = (extra: Partial<React.ComponentProps<typeof RoutineBuilderModal>> = {}) =>
@@ -241,12 +251,16 @@ describe("GOZS-1497 · constructor: «Guardar también como plantilla»", () => 
     fireEvent.click(getByTestId("save-routine-to-supabase-btn"));
 
     await vi.waitFor(() => expect(container.textContent).toContain("son independientes"));
-    const payload = mocks.rpc.mock.calls[0]![1].p_payload;
-    expect(payload).toMatchObject({ nombre: "Fuerza Ana", alumno_id: ANA });
-    expect(payload).not.toHaveProperty("como_plantilla");
-    // La plantilla se clona desde el plan de Ana ya guardado: es otra fila (otro id)
-    expect(mocks.guardarRutinaComoPlantilla).toHaveBeenCalledWith("plan-ana-nuevo", "Fuerza Ana (copia)");
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.single).not.toHaveBeenCalled();
+    const [fn, args] = mocks.rpc.mock.calls[0]!;
+    expect(fn).toBe("guardar_rutina_con_arbol");
+    expect(args.p_payload).toMatchObject({ nombre: "Fuerza Ana", alumno_id: ANA });
+    expect(args.p_payload).not.toHaveProperty("como_plantilla");
+    // La plantilla se clona en el servidor desde el plan de Ana ya guardado: es otra fila (otro id)
+    expect(args.p_plantilla).toEqual({ nombre: "Fuerza Ana (copia)", estado: "ACTIVO" });
     expect(onRoutineSaved).toHaveBeenCalledTimes(2);
+    expect(onRoutineSaved.mock.calls.map((c) => c[0].plan.id)).toEqual(["plan-ana-nuevo", "plantilla-nueva"]);
     expect(container.textContent).toContain("“Fuerza Ana (copia)” en Plantillas");
   });
 
@@ -255,11 +269,21 @@ describe("GOZS-1497 · constructor: «Guardar también como plantilla»", () => 
     fireEvent.change(getByTestId("plan-name-input"), { target: { value: "Fuerza Ana" } });
     fireEvent.click(getByTestId("save-routine-to-supabase-btn"));
     await vi.waitFor(() => expect(container.textContent).toContain("¡Rutina guardada con éxito!"));
-    expect(mocks.guardarRutinaComoPlantilla).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls[0]![1]).not.toHaveProperty("p_plantilla");
   });
 
   it("si la copia falla, avisa que la rutina de Ana sí se guardó", async () => {
-    mocks.guardarRutinaComoPlantilla.mockRejectedValue(new Error("boom"));
+    mocks.rpc.mockResolvedValue({
+      data: {
+        plan: plan("plan-ana-nuevo", "Fuerza Ana", ANA),
+        dias: [],
+        ejercicios_en_rutina: [],
+        otros_planes: [],
+        plantilla: null,
+        plantilla_error: { code: "GZ010", message: "La rutina necesita un nombre" },
+      },
+      error: null,
+    });
     const { getByTestId } = abrir();
     fireEvent.change(getByTestId("plan-name-input"), { target: { value: "Fuerza Ana" } });
     fireEvent.change(getByTestId("save-routine-also-template-checkbox"), { target: { value: "on", checked: true } });
