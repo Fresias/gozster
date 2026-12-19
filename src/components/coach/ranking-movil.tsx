@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { AlertCircle, AlertTriangle, Check, ChevronLeft, CloudOff, Plus, X } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -105,12 +106,13 @@ function Stepper({
 }) {
   const pasoTxt = fmtKg.format(delta);
   const botonCls =
-    "grid size-14 shrink-0 place-items-center rounded-2xl border-[1.5px] border-border bg-background font-mono text-base font-bold [touch-action:manipulation] select-none active:bg-muted";
+    "grid h-14 size-14 shrink-0 place-items-center rounded-2xl border-[1.5px] border-border bg-background font-mono text-base font-bold [touch-action:manipulation] select-none active:bg-muted";
   return (
     <div>
       <span className="mb-2 block text-sm text-muted-foreground">{etiqueta}</span>
       <div className="flex items-center gap-2">
-        <button
+        <Button
+            variant="ghost"
           type="button"
           className={botonCls}
           aria-label={`Restar ${pasoTxt} ${unidad}`}
@@ -118,9 +120,9 @@ function Stepper({
           onClick={() => onValor(ajustar(valor, -delta, decimal ? 0 : 1))}
         >
           −{pasoTxt}
-        </button>
+        </Button>
         <label className="flex min-h-[72px] flex-1 flex-col items-center justify-center rounded-2xl border-[1.5px] border-border px-2">
-          <input
+          <Input
             data-testid={testId}
             aria-label={etiqueta}
             inputMode={decimal ? "decimal" : "numeric"}
@@ -129,11 +131,12 @@ function Stepper({
             value={valor}
             placeholder="0"
             onChange={(e) => onValor(e.target.value)}
-            className="w-full bg-transparent text-center font-mono text-4xl font-bold tabular-nums text-foreground outline-none"
+            className="h-auto w-full border-0 bg-transparent text-center font-mono text-4xl shadow-none font-bold tabular-nums text-foreground outline-none"
           />
           <span className="text-sm text-muted-foreground">{unidad}</span>
         </label>
-        <button
+        <Button
+            variant="ghost"
           type="button"
           className={botonCls}
           aria-label={`Sumar ${pasoTxt} ${unidad}`}
@@ -141,7 +144,7 @@ function Stepper({
           onClick={() => onValor(ajustar(valor, delta, decimal ? 0 : 1))}
         >
           +{pasoTxt}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -377,13 +380,14 @@ export function RankingMovil({
 
   const fila = (item: RankingCalculadoItem, sinClasificar = false) => (
     <li key={item.alumno_id}>
-      <button
+      <Button
+            variant="ghost"
         type="button"
         data-testid={`ranking-movil-fila-${item.alumno_id}`}
         data-resaltado={resaltado === item.alumno_id ? "true" : undefined}
         onClick={() => abrirCarga(item.alumno_id)}
         className={cn(
-          "flex min-h-16 w-full items-center gap-3 border-b border-border px-1 py-2 text-left [touch-action:manipulation] select-none active:bg-muted",
+          "flex h-auto min-h-16 w-full items-center justify-start gap-3 rounded-none border-b border-border px-1 py-2 text-left [touch-action:manipulation] select-none active:bg-muted",
           resaltado === item.alumno_id && "bg-muted",
         )}
       >
@@ -419,7 +423,7 @@ export function RankingMovil({
             </span>
           )}
         </span>
-      </button>
+      </Button>
     </li>
   );
 
@@ -630,11 +634,12 @@ export function RankingMovil({
                     const sin = !acts.includes(actividad);
                     return (
                       <li key={a.id}>
-                        <button
+                        <Button
+            variant="ghost"
                           type="button"
                           data-testid={`ranking-movil-alumno-${a.id}`}
                           onClick={() => elegirAlumno(a.id)}
-                          className="flex min-h-16 w-full items-center gap-3 border-b border-border py-2 text-left [touch-action:manipulation] select-none active:bg-muted"
+                          className="flex h-auto min-h-16 w-full items-center justify-start gap-3 rounded-none border-b border-border py-2 text-left [touch-action:manipulation] select-none active:bg-muted"
                         >
                           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
                             {iniciales(a.nombre_completo)}
@@ -653,7 +658,7 @@ export function RankingMovil({
                               Sin {nombreActividad}
                             </span>
                           )}
-                        </button>
+                        </Button>
                       </li>
                     );
                   })}

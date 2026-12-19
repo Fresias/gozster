@@ -274,15 +274,13 @@ describe("GOZS-1588 · corte móvil / web", () => {
   it("el hook elige la vista móvil solo por debajo de 768 px y en el servidor elige la web", async () => {
     const { useEsAnchoMovil } = await import("@/components/coach/secciones/ranking-studio");
     let ancho = 360;
-    vi.stubGlobal("window", {
-      matchMedia: (q: string) => ({
+    vi.stubGlobal("matchMedia", (q: string) => ({
         get matches() {
           return q === "(max-width: 767px)" && ancho <= 767;
         },
         addEventListener: () => {},
         removeEventListener: () => {},
-      }),
-    });
+      }));
     try {
       const Sonda = () => <span data-testid="sonda">{useEsAnchoMovil() ? "movil" : "web"}</span>;
       const r = render(<Sonda />);

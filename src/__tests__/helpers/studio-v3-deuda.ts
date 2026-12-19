@@ -127,6 +127,8 @@ export const LOTE_DE: Readonly<Record<string, string>> = {
   "src/app/(coach)/studio/documentacion/page.tsx": "L09",
   "src/app/(coach)/studio/auditoria/page.tsx": "L09",
   "src/components/coach/ranking-funcional.tsx": "L09",
+  // GOZS-1588: Ranking en el celular, mismo lote que la web.
+  "src/components/coach/ranking-movil.tsx": "L09",
   "src/components/coach/coach-dashboard-view.tsx": "L09",
   "src/components/coach/progressive-overload-feed.tsx": "L09",
   "src/components/coach/studio-sankey-view.tsx": "L09",

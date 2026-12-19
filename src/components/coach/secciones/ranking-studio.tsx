@@ -20,17 +20,19 @@ interface Props {
 // GOZS-1588: en el celular (< 768 px, el mismo corte que el armazón de Studio) va la versión móvil del
 // mockup aprobado; desde 768 px la web de siempre. Se monta una sola: las dos comparten store y `data-testid`.
 // En el servidor (y en la primera pintura) se elige la web, como el armazón.
+// Sin `matchMedia` (entorno sin pantalla) se queda la web.
 let consultaMovil: MediaQueryList | null = null;
-const anchoMovil = () => (consultaMovil ??= window.matchMedia("(max-width: 767px)"));
+const anchoMovil = (): MediaQueryList | null =>
+  (consultaMovil ??= globalThis.matchMedia?.("(max-width: 767px)") ?? null);
 function suscribirAnchoMovil(cambio: () => void) {
   const mq = anchoMovil();
-  mq.addEventListener("change", cambio);
-  return () => mq.removeEventListener("change", cambio);
+  mq?.addEventListener?.("change", cambio);
+  return () => mq?.removeEventListener?.("change", cambio);
 }
 export function useEsAnchoMovil(): boolean {
   return React.useSyncExternalStore(
     suscribirAnchoMovil,
-    () => anchoMovil().matches,
+    () => anchoMovil()?.matches ?? false,
     () => false,
   );
 }
