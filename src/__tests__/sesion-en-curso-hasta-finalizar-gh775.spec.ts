@@ -37,6 +37,29 @@ vi.mock("@/lib/supabase/client", async () => {
     };
     return builder;
   };
+  // GOZS-1651 (OPT-06): la cola y el cierre escriben por `registrar_entrenamiento_lote`; acá corre la función real.
+  const rpcBase = base.rpc?.bind(base);
+  base.rpc = ((fn: string, args?: Record<string, unknown>) => {
+    if (fn !== "registrar_entrenamiento_lote") return rpcBase?.(fn, args);
+    const p = (async () => {
+      try {
+        const r = await holder.db.transaction(async (tx: Transaction) => {
+          await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [
+            JSON.stringify({ sub: "00000000-0000-4000-8000-000000000002", role: "authenticated" }),
+          ]);
+          await tx.query(`SET LOCAL ROLE authenticated`);
+          return tx.query<{ r: unknown }>(`SELECT public.registrar_entrenamiento_lote($1::jsonb) AS r`, [
+            JSON.stringify(args?.p_lote ?? null),
+          ]);
+        });
+        return { data: r.rows[0]!.r, error: null };
+      } catch (e) {
+        const err = e as { code?: string; message?: string };
+        return { data: null, error: { code: err.code ?? "XX000", message: err.message ?? String(e) } };
+      }
+    })();
+    return Object.assign(p, { abortSignal: () => p });
+  }) as typeof base.rpc;
   async function upsertComoPostgrest(table: string, payload: unknown, onConflict: string, ignorarDuplicados: boolean) {
     const filas = (Array.isArray(payload) ? payload : [payload]) as Record<string, unknown>[];
     // supabase-js (defaultToNull): columnas = unión de claves; las ausentes viajan como NULL.
