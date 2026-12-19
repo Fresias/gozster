@@ -199,7 +199,7 @@ for (const tema of ["light", "dark"] as const) {
       // Red lenta en el cierre: se demora el lote COMPLETADA (el flush EN_CURSO de la serie no).
       await page.route(RUTA_LOTE, async (route) => {
         const lote = (route.request().postDataJSON() as { p_lote?: Lote } | null)?.p_lote;
-        if (lote?.sesion?.estado === "COMPLETADA") await new Promise((r) => setTimeout(r, DEMORA_MS));
+        if (lote?.sesion?.estado === "COMPLETADA") await new Promise((r) => setTimeout(r, DEMORA_MS)); // harness-allow: latencia de red simulada en el mock del lote de cierre (preexistente en develop sobre registro_sesiones)
         await route.continue();
       });
       await hastaTerminar(page);
