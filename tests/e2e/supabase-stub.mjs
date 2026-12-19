@@ -1009,6 +1009,93 @@ http
         return send(200, filas.filter((f) => !f.alumno_id || f.alumno_id === body?.p_alumno_id));
       }
 
+      // OPT-03 (GOZS-1654): la ficha del alumno en 1 RPC, armada con los mismos fixtures de tabla que leían
+      // los pedidos sueltos. Historial paginado por (fecha, id) desc; con `solo_historial` solo ese bloque.
+      if (rpcName === "ficha_alumno") {
+        const alumnoId = body?.p_alumno_id;
+        const opciones = body?.p_sesiones ?? {};
+        const limite = Math.min(Math.max(Number(opciones.limite ?? 10) || 10, 1), 50);
+        const cursor = opciones.cursor ?? null;
+        const lista = (t) => (Array.isArray(fixtures[t]) ? fixtures[t] : []);
+        const clave = (s) => `${s.fecha}|${s.id}`;
+        const sesiones = lista("registro_sesiones")
+          .filter((s) => s.alumno_id === alumnoId)
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0));
+        const restantes = cursor ? sesiones.filter((s) => clave(s) < `${cursor.fecha}|${cursor.id}`) : sesiones;
+        const pagina = restantes.slice(0, limite);
+        const nombres = new Map(lista("ejercicios").map((e) => [e.id, e.nombre]));
+        const filas = pagina.map((sesion) => ({
+          sesion,
+          series: lista("registro_series")
+            .filter((r) => r.sesion_id === sesion.id)
+            .sort((a, b) => a.numero_serie - b.numero_serie)
+            .map((r) => ({ ...r, ejercicioNombre: nombres.get(r.ejercicio_id) ?? "Ejercicio" })),
+        }));
+        const ultima = pagina[pagina.length - 1];
+        const historial = {
+          filas,
+          siguiente: restantes.length > limite && ultima ? { fecha: ultima.fecha, id: ultima.id } : null,
+        };
+        if (opciones.solo_historial) return send(200, { historial });
+        const planes = new Set(lista("planes_entrenamiento").filter((p) => p.alumno_id === alumnoId).map((p) => p.id));
+        const dias = lista("dias_rutina").filter((d) => planes.has(d.plan_id));
+        const diasIds = new Set(dias.map((d) => d.id));
+        const fechas = sesiones.map((s) => s.fecha);
+        const perfil = lista("perfiles").find((p) => p.id === alumnoId);
+        // Marcas sobre todo el historial (mismo contrato que la RPC): mejor peso por (ejercicio, reps) y PR.
+        const idsSesiones = new Set(sesiones.map((x) => x.id));
+        const seriesAlumno = lista("registro_series").filter((r) => idsSesiones.has(r.sesion_id) && Number(r.peso_kg) > 0);
+        const mejoresMap = new Map();
+        for (const r of seriesAlumno) {
+          if (!(Number(r.reps_hechas) > 0)) continue;
+          const k = `${r.ejercicio_id}|${r.reps_hechas}`;
+          if (!mejoresMap.has(k) || Number(r.peso_kg) > mejoresMap.get(k).peso_kg) {
+            mejoresMap.set(k, { ejercicio_id: r.ejercicio_id, ejercicioNombre: nombres.get(r.ejercicio_id) ?? "Ejercicio", reps: Number(r.reps_hechas), peso_kg: Number(r.peso_kg) });
+          }
+        }
+        const fechaDe = new Map(sesiones.map((x) => [x.id, clave(x)]));
+        const porSesionEj = new Map();
+        for (const r of seriesAlumno) {
+          const k = `${r.sesion_id}|${r.ejercicio_id}`;
+          porSesionEj.set(k, Math.max(porSesionEj.get(k) ?? 0, Number(r.peso_kg)));
+        }
+        const prs = [];
+        const mejorPrevio = new Map();
+        [...porSesionEj.entries()]
+          .map(([k, peso]) => ({ sesion_id: k.split("|")[0], ejercicio_id: k.split("|")[1], peso_kg: peso }))
+          .sort((a, b) => (fechaDe.get(a.sesion_id) < fechaDe.get(b.sesion_id) ? -1 : 1))
+          .forEach((x) => {
+            const previo = mejorPrevio.get(x.ejercicio_id) ?? 0;
+            if (previo > 0 && x.peso_kg > previo) prs.push(x);
+            if (x.peso_kg > previo) mejorPrevio.set(x.ejercicio_id, x.peso_kg);
+          });
+        return send(200, {
+          total_sesiones: sesiones.length,
+          marcas: { mejores: [...mejoresMap.values()], prs },
+          historial,
+          adherencia: { fechas, primera: fechas[fechas.length - 1] ?? null },
+          cuestionario: lista("alumno_cuestionario_inicial").find((c) => c.alumno_id === alumnoId) ?? null,
+          cuestionario_requerido: perfil?.cuestionario_requerido ?? null,
+          rutinas: { dias, ejercicios_en_rutina: lista("ejercicios_en_rutina").filter((e) => diasIds.has(e.dia_id)) },
+        });
+      }
+
+      // OPT-03: clases fijas (con su horario) y cupo del ciclo del alumno en 1 RPC.
+      if (rpcName === "clases_fijas_alumno") {
+        const alumnoId = body?.p_alumno_id;
+        const horarios = new Map((Array.isArray(fixtures.clases_horario) ? fixtures.clases_horario : []).map((h) => [h.id, h]));
+        const fijas = (Array.isArray(fixtures.clases_fijas) ? fixtures.clases_fijas : [])
+          .filter((f) => f.alumno_id === alumnoId && horarios.has(f.horario_id))
+          .map((f) => {
+            const h = horarios.get(f.horario_id);
+            return { id: f.id, horario_id: f.horario_id, actividad: h.actividad, dia_semana: h.dia_semana, hora_inicio: h.hora_inicio };
+          });
+        const cupo = (Array.isArray(fixtures.cupo_clases_alumno) ? fixtures.cupo_clases_alumno : []).filter(
+          (f) => !f.alumno_id || f.alumno_id === alumnoId,
+        );
+        return send(200, { fijas, cupo });
+      }
+
       // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
       // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
       // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que

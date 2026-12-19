@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { HistoricalLoadEntry } from "@/types/historial";
+import { filasDesdeHistorial, mejor1RM, type FilaMarca } from "@/lib/ficha-marcas";
 import { IslaCardShell } from "./isla-card-shell";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible } from "@/components/ui/collapsible";
@@ -20,6 +21,8 @@ import {
 
 export interface IslaMetricas1RMProps {
   historialCargas?: HistoricalLoadEntry[];
+  /** OPT-03: mejor peso por (ejercicio, reps) de todo el historial (`ficha_alumno.marcas.mejores`). */
+  mejoresServidor?: FilaMarca[];
   pesoCorporalActual?: number | null;
   pesoHistorial?: Array<{ fecha: string; peso: number }>;
   cargasRecientes?: Array<{ fecha: string; carga: number; ejercicio?: string }>;
@@ -123,6 +126,7 @@ function SparklineSvg({
 
 export function IslaMetricas1RM({
   historialCargas = [],
+  mejoresServidor,
   pesoCorporalActual = 78.5,
   pesoHistorial,
   cargasRecientes,
@@ -151,55 +155,12 @@ export function IslaMetricas1RM({
   canMoveRight,
 }: IslaMetricas1RMProps) {
   // 1. Cálculo de 1RM Epley y Brzycki derivado de BE-03 (src/lib/progresion.ts)
-  const { maxEpley, maxBrzycki, ejercicioLider } = React.useMemo(() => {
-    let bestEpley = 0;
-    let bestBrzycki = 0;
-    let bestEj = "Sentadilla";
-
-    if (Array.isArray(historialCargas)) {
-      for (const entry of historialCargas) {
-        if (!entry) continue;
-        if (Array.isArray(entry.series)) {
-          for (const s of entry.series) {
-            const peso = s.peso_kg ?? (s as any).peso ?? 0;
-            const reps = s.reps_hechas ?? (s as any).reps ?? 0;
-            if (peso > 0 && reps > 0) {
-              const epley = estimar1RM(peso, reps, "epley");
-              const brzycki = estimar1RM(peso, reps, "brzycki");
-              if (epley > bestEpley) {
-                bestEpley = epley;
-                bestEj = s.ejercicioNombre || (s as any).ejercicio_nombre || bestEj;
-              }
-              if (brzycki > bestBrzycki) {
-                bestBrzycki = brzycki;
-              }
-            }
-          }
-        } else {
-          const peso = (entry as any).peso_kg ?? (entry as any).peso ?? 0;
-          const reps = (entry as any).reps_hechas ?? (entry as any).reps ?? 0;
-          if (peso > 0 && reps > 0) {
-            const epley = estimar1RM(peso, reps, "epley");
-            const brzycki = estimar1RM(peso, reps, "brzycki");
-            if (epley > bestEpley) {
-              bestEpley = epley;
-              bestEj = (entry as any).ejercicioNombre || (entry as any).nombre || bestEj;
-            }
-            if (brzycki > bestBrzycki) {
-              bestBrzycki = brzycki;
-            }
-          }
-        }
-      }
-    }
-
-
-    return {
-      maxEpley: Math.round(bestEpley * 10) / 10,
-      maxBrzycki: Math.round(bestBrzycki * 10) / 10,
-      ejercicioLider: bestEj,
-    };
-  }, [historialCargas]);
+  // OPT-03: con la ficha en vivo, el 1RM sale de las marcas del servidor (todo el historial, no solo la
+  // página cargada); sin ellas, de las series cargadas. Misma fórmula en los dos casos (`mejor1RM`).
+  const { maxEpley, maxBrzycki, ejercicioLider } = React.useMemo(
+    () => mejor1RM(mejoresServidor ?? filasDesdeHistorial(historialCargas)),
+    [historialCargas, mejoresServidor],
+  );
 
   // 2. Progresión real de cargas clave consumiendo BE-03 (calcularProgresion)
   const { ejerciciosClave, enProgresion, total } = React.useMemo(() => {
@@ -372,7 +333,13 @@ export function IslaMetricas1RM({
             </Badge>
           ) : null
         }
-        meta="últimos 2 meses"
+        // OPT-03: el 1RM es de todo el historial (marcas del servidor, decisión de Gabriel); la progresión y
+        // los gráficos siguen sobre las sesiones cargadas y se aclara sobre cuántas.
+        meta={
+          historialCargas.length > 0
+            ? `últimos 2 meses · ${historialCargas.length === 1 ? "progresión sobre la última sesión cargada" : `progresión sobre las últimas ${historialCargas.length} sesiones cargadas`}`
+            : "últimos 2 meses"
+        }
         isCollapsed={isCollapsed}
         onToggleCollapse={onToggleCollapse}
         isCanvasMode={isCanvasMode}

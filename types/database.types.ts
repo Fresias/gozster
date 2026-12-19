@@ -1205,6 +1205,9 @@ isOneToOne: false
               "sesion_id": string
             }[]
                            },
+"clases_fijas_alumno":
+{ Args: { "p_alumno_id": string }; Returns: Json
+                           },
 "clonar_plan_entrenamiento":
 { Args: { "p_nuevo_nombre": string,"p_plan_id": string }; Returns: string
                            },
@@ -1321,6 +1324,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"ficha_alumno":
+{ Args: { "p_alumno_id": string,"p_sesiones"?: Json }; Returns: Json
+                           },
 "fn_estado_contratacion_por_fecha":
 { Args: { "p_dias_aviso_previo": number,"p_fecha_fin": string }; Returns: string
                            },

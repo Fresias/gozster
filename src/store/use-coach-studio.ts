@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   ActividadAlumno,
   AlumnoActividad,
+  AlumnoCuestionarioInicial,
   Contratacion,
   DiaRutina,
   Ejercicio,
@@ -44,6 +45,7 @@ import {
   type EstadoAlumno,
   type SyncStudioVersiones,
 } from "@/services/alumnos-service";
+import type { CursorHistorialFicha, MarcasFichaAlumno } from "@/services/ficha-alumno-service";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
@@ -165,6 +167,8 @@ interface CoachStudioState {
   ejerciciosEnRutina: EjercicioEnRutina[];
   ejercicios: Ejercicio[];
   historialCargas: Record<string, HistoricalLoadEntry[]>;
+  /** OPT-03: bloques de la ficha que llegan con `ficha_alumno` (adherencia, cuestionario, cursor del historial). */
+  fichaAlumno: Record<string, FichaAlumnoEstado>;
   contrataciones: Contratacion[];
   /** Filas de v_estado_alumno (undefined = no disponible, se usa el criterio local). */
   estadosAlumno?: EstadoAlumno[];
@@ -211,6 +215,13 @@ interface CoachStudioState {
   sincronizarStudio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** GOZS-1095 (B1): hidrata historialCargas[alumnoId] desde registro_sesiones/registro_series. */
   loadHistorialCargasAlumno: (alumnoId: string) => Promise<void>;
+  /**
+   * OPT-03: la ficha en 1 pedido (`ficha_alumno`). Escribe la primera página del historial, la adherencia,
+   * el cuestionario y fusiona los días/ejercicios de los planes del alumno sin marcar el árbol global como cargado.
+   */
+  cargarFichaAlumno: (alumnoId: string) => Promise<void>;
+  /** OPT-03: trae la página siguiente del historial con el cursor (scroll). No hace nada si no hay más. */
+  cargarMasHistorial: (alumnoId: string) => Promise<void>;
   /** ADR-007 T05b: carga bajo demanda `planes_entrenamiento` + `planes_compartidos` (sin cobros). */
   asegurarPlanesRutinas: () => Promise<void>;
   /** ADR-007 T05b: garantiza alumnos en store vía `vista_alumnos` para selectores (chat/agenda/preview). */
@@ -428,10 +439,29 @@ export function calcularMetricasRetencion({
   };
 }
 
+/** OPT-03: estado de los bloques de la ficha de un alumno. */
+export interface FichaAlumnoEstado {
+  estado: "cargando" | "listo" | "error";
+  /** true si el error fue 42501 (entrenador sin acceso a ese alumno). */
+  sinAcceso?: boolean;
+  adherencia?: { fechas: string[]; primera: string | null };
+  cuestionario?: AlumnoCuestionarioInicial | null;
+  cuestionarioRequerido?: boolean | null;
+  /** Total real de sesiones del alumno (no solo las cargadas). */
+  totalSesiones?: number;
+  /** Mejores pesos y PR sobre todo el historial, calculados en el servidor. */
+  marcas?: MarcasFichaAlumno;
+  /** Cursor de la página siguiente del historial; null cuando no hay más. */
+  siguiente: CursorHistorialFicha | null;
+  cargandoMas?: boolean;
+  errorMas?: boolean;
+}
+
 let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> } | null = null;
 let planesRutinasEnCurso: Promise<void> | null = null;
 let alumnosDirectorioEnCurso: Promise<void> | null = null;
 const fichasLazyEnCurso = new Map<string, Promise<void>>();
+const fichasEnCurso = new Map<string, Promise<void>>();
 
 export const useCoachStudioStore = create<CoachStudioState>()(
   (set, get) => ({
@@ -441,6 +471,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     ejerciciosEnRutina: [],
     ejercicios: [],
     historialCargas: {},
+    fichaAlumno: {},
     contrataciones: [],
     alumnoActividades: [],
     filtroActividad: "TODAS",
@@ -691,6 +722,90 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       const historial = await fetchHistorialCargasAlumno(alumnoId);
       if (!historial) return;
       set((state) => ({ historialCargas: { ...state.historialCargas, [alumnoId]: historial } }));
+    },
+
+    cargarFichaAlumno: async (alumnoId) => {
+      if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
+      const existente = fichasEnCurso.get(alumnoId);
+      if (existente) return existente;
+
+      const promesa = (async () => {
+        set((prev) => ({
+          fichaAlumno: {
+            ...prev.fichaAlumno,
+            [alumnoId]: { ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }), estado: "cargando" },
+          },
+        }));
+        // OPT-03: el servicio de la ficha baja al abrir una ficha, no en el JS inicial de /studio. El import()
+        // va dentro del try: sin red (o con el chunk de otro deploy) la ficha termina en error con «Reintentar».
+        let ficha: typeof import("@/services/ficha-alumno-service") | null = null;
+        try {
+          ficha = await import("@/services/ficha-alumno-service");
+          const res = await ficha.fetchFichaAlumno(alumnoId);
+          const modulo = ficha;
+          set((prev) => ({
+            ...modulo.cambiosFichaCargada(prev, alumnoId, res),
+            fichaAlumno: {
+              ...prev.fichaAlumno,
+              [alumnoId]: {
+                estado: "listo",
+                adherencia: res.adherencia,
+                cuestionario: res.cuestionario ?? null,
+                cuestionarioRequerido: res.cuestionarioRequerido ?? null,
+                totalSesiones: res.totalSesiones,
+                marcas: res.marcas,
+                siguiente: res.siguiente,
+              },
+            },
+          }));
+        } catch (e) {
+          set((prev) => ({
+            fichaAlumno: {
+              ...prev.fichaAlumno,
+              [alumnoId]: {
+                ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }),
+                estado: "error",
+                // Si el módulo no llegó a cargar, el error no es de acceso.
+                sinAcceso: ficha ? ficha.esSinAccesoFicha(e) : false,
+              },
+            },
+          }));
+        }
+      })().finally(() => {
+        fichasEnCurso.delete(alumnoId);
+      });
+      fichasEnCurso.set(alumnoId, promesa);
+      return promesa;
+    },
+
+    cargarMasHistorial: async (alumnoId) => {
+      const actualFicha = get().fichaAlumno[alumnoId];
+      if (!actualFicha?.siguiente || actualFicha.cargandoMas || actualFicha.estado !== "listo") return;
+      const cursor = actualFicha.siguiente;
+      const marcar = (cambios: Partial<FichaAlumnoEstado>) =>
+        set((prev) => {
+          const actual = prev.fichaAlumno[alumnoId];
+          return actual ? { fichaAlumno: { ...prev.fichaAlumno, [alumnoId]: { ...actual, ...cambios } } } : {};
+        });
+      marcar({ cargandoMas: true, errorMas: false });
+      try {
+        const ficha = await import("@/services/ficha-alumno-service");
+        const res = await ficha.fetchFichaAlumno(alumnoId, { cursor, soloHistorial: true });
+        set((prev) => {
+          const actual = prev.fichaAlumno[alumnoId];
+          // Si la ficha se recargó mientras tanto, esta página ya no corresponde.
+          if (!actual || actual.siguiente !== cursor) return {};
+          return {
+            historialCargas: {
+              ...prev.historialCargas,
+              [alumnoId]: ficha.sumarPaginaHistorial(prev.historialCargas[alumnoId] ?? [], res.historial),
+            },
+            fichaAlumno: { ...prev.fichaAlumno, [alumnoId]: { ...actual, siguiente: res.siguiente, cargandoMas: false } },
+          };
+        });
+      } catch {
+        marcar({ cargandoMas: false, errorMas: true });
+      }
     },
 
     cargarArbolRutinas: async () => {

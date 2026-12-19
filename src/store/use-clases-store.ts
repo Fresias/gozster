@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { asignarClaseFijaRpc, asignarClasesFijasRpc, quitarClaseFijaRpc } from "@/services/clases-fijas-service";
+import {
+  asignarClaseFijaRpc,
+  asignarClasesFijasRpc,
+  invalidarHorariosActivos,
+  quitarClaseFijaRpc,
+} from "@/services/clases-fijas-service";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
   MENSAJES_ERROR,
@@ -2320,6 +2325,8 @@ export const useClasesStore = create<ClasesState>()(
             set({ error: msg });
             throw new Error(msg);
           }
+          // OPT-03: un horario semanal nuevo tiene que aparecer al fijar clases desde la ficha.
+          invalidarHorariosActivos();
           const creadas = (Array.isArray(data) ? data : data ? [data] : []) as Clase[];
           invalidarCacheAgenda();
           set({

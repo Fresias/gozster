@@ -16,7 +16,12 @@ vi.mock("@/store/use-cobros-store", async (importOriginal) => {
 const cupoMock = vi.hoisted(() => ({ filas: [] as unknown[] }));
 vi.mock("@/services/clases-fijas-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/clases-fijas-service")>();
-  return { ...actual, obtenerCupoClasesAlumno: vi.fn(async () => cupoMock.filas) };
+  // OPT-03: el cupo llega con las clases fijas en 1 RPC (`clases_fijas_alumno`).
+  return {
+    ...actual,
+    obtenerClasesFijasAlumno: vi.fn(async () => ({ fijas: [], cupo: cupoMock.filas })),
+    listarHorariosActivosCacheados: vi.fn(async () => []),
+  };
 });
 
 import {
@@ -27,10 +32,10 @@ import {
   type DatosPostAlta,
 } from "@/components/coach/invite-student-modal";
 import { EditarPerfilHoja } from "@/components/coach/student-detail/editar-perfil-hoja";
-import { CupoClasesPanel } from "@/components/coach/clases-fijas-panel";
+import { ClasesFijasPanel } from "@/components/coach/clases-fijas-panel";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { HORARIOS_FIXTURE } from "@/__tests__/fixtures/horarios-clase";
-import { obtenerCupoClasesAlumno } from "@/services/clases-fijas-service";
+import { obtenerClasesFijasAlumno } from "@/services/clases-fijas-service";
 import { fireEvent, render } from "@/test-utils/no-demo-literals";
 import type { CupoClasesAlumno } from "@/services/clases-fijas-service";
 import type { Perfil } from "@/types/database.types";
@@ -199,10 +204,11 @@ describe("GOZS-1494 · Ficha: clases del ciclo", () => {
 
   async function panel(filas: CupoClasesAlumno[]) {
     cupoMock.filas = filas;
-    const r = render(<CupoClasesPanel alumnoId={ALUMNO_ID} />);
+    const r = render(<ClasesFijasPanel alumnoId={ALUMNO_ID} />);
     // Espera la carga que pidió el panel (la respuesta mockeada del servicio).
-    await vi.mocked(obtenerCupoClasesAlumno).mock.results.at(-1)?.value;
-    r.rerender(<CupoClasesPanel alumnoId={ALUMNO_ID} />);
+    await vi.mocked(obtenerClasesFijasAlumno).mock.results.at(-1)?.value;
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    r.rerender(<ClasesFijasPanel alumnoId={ALUMNO_ID} />);
     return r;
   }
 
