@@ -295,8 +295,12 @@ test.describe("GOZS-936 · Coach Studio pre-corte (develop): Alta, Ficha, Reset 
       await page.route("**/rest/v1/clases_horario?*", (route) =>
         route.request().method() === "GET" ? responder(route, 200, HORARIOS) : route.continue(),
       );
-      await page.route("**/rest/v1/clases_fijas?*", (route) =>
-        route.request().method() === "GET" ? responder(route, 200, FIJAS) : route.continue(),
+      // OPT-03: el panel lee fijas y cupo en 1 RPC (`clases_fijas_alumno`).
+      await page.route("**/rest/v1/rpc/clases_fijas_alumno", (route) =>
+        responder(route, 200, {
+          fijas: FIJAS.map(({ clases_horario, ...f }) => ({ ...f, ...clases_horario })),
+          cupo: [],
+        }),
       );
     }
 
