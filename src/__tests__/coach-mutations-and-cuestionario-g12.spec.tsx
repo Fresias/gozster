@@ -267,7 +267,7 @@ describe("QuickSwapModal: la sustitución solo se aplica si la RPC la confirma (
   });
 });
 
-describe("StudentDetail: fallo al leer alumno_cuestionario_inicial en modo live (G5/G12)", () => {
+describe("StudentDetail: fallo al leer el cuestionario (ficha_alumno) en modo live (G5/G12)", () => {
   const ALUMNO_ID = "55555555-5555-4555-8555-555555555555";
   const alumno: Perfil = {
     id: ALUMNO_ID,
@@ -298,26 +298,28 @@ describe("StudentDetail: fallo al leer alumno_cuestionario_inicial en modo live 
     updated_at: "2026-10-02T10:00:00Z",
   } as unknown as AlumnoCuestionarioInicial;
 
-  /** Responde cada lectura de alumno_cuestionario_inicial con la siguiente respuesta de la cola. */
-  function mockCuestionario(respuestas: Array<() => Promise<unknown>>) {
-    const lecturas = vi.fn();
-    vi.spyOn(supabase, "from").mockImplementation(((tabla: string) => {
-      const builder: any = {};
-      for (const m of ["select", "eq", "in", "gte", "order", "limit", "or", "neq", "is"]) builder[m] = () => builder;
-      builder.then = (ok: any, ko: any) => Promise.resolve({ data: [], error: null }).then(ok, ko);
-      if (tabla === "alumno_cuestionario_inicial") {
-        builder.maybeSingle = () => {
-          lecturas();
-          const next = respuestas.shift() ?? (() => Promise.resolve({ data: null, error: null }));
-          return next();
-        };
-      } else {
-        builder.maybeSingle = () => Promise.resolve({ data: null, error: null });
-        builder.single = () => Promise.resolve({ data: null, error: null });
-      }
-      return builder;
-    }) as any);
-    return lecturas;
+  /**
+   * OPT-03: el cuestionario llega en `ficha_alumno` (store). Cada pedido de la ficha toma la siguiente
+   * respuesta de la cola; la ficha no consulta alumno_cuestionario_inicial ni perfiles por su cuenta.
+   */
+  function mockFicha(respuestas: Array<"error" | AlumnoCuestionarioInicial | null>) {
+    const pedidos = vi.fn();
+    const from = vi.spyOn(supabase, "from");
+    const responder = () => {
+      pedidos();
+      const r = respuestas.shift();
+      useCoachStudioStore.setState({
+        fichaAlumno: {
+          [ALUMNO_ID]:
+            r === "error"
+              ? { estado: "error", siguiente: null }
+              : { estado: "listo", cuestionario: r ?? null, cuestionarioRequerido: false, siguiente: null },
+        },
+      });
+    };
+    useCoachStudioStore.setState({ cargarFichaAlumno: async () => responder() });
+    responder(); // la vista de Studio la pidió al abrir la ficha
+    return { pedidos, from };
   }
 
   async function renderFicha() {
@@ -341,21 +343,18 @@ describe("StudentDetail: fallo al leer alumno_cuestionario_inicial en modo live 
     return r;
   }
 
+  const cargarFichaReal = useCoachStudioStore.getState().cargarFichaAlumno;
   beforeEach(() => {
     vi.restoreAllMocks();
-    useCoachStudioStore.setState({ isLiveDatabase: true });
+    useCoachStudioStore.setState({ isLiveDatabase: true, fichaAlumno: {}, cargarFichaAlumno: cargarFichaReal });
   });
 
-  it.each([
-    ["error de PostgREST", () => Promise.resolve({ data: null, error: pgError })],
-    ["rechazo de red", () => Promise.reject(new TypeError("Failed to fetch"))],
-  ])("con %s muestra coach-cuestionario-error (sin vacío falso ni demo) y Reintentar recupera el real", async (_n, falla) => {
-    const lecturas = mockCuestionario([falla, () => Promise.resolve({ data: cuestionarioReal, error: null })]);
+  it("con la ficha en error muestra coach-cuestionario-error (sin vacío falso ni demo) y Reintentar recupera el real", async () => {
+    const { pedidos, from } = mockFicha(["error", cuestionarioReal]);
     const r = await renderFicha();
 
     const alerta = r.getByTestId("coach-cuestionario-error");
     expect(alerta.getAttribute("role")).toBe("alert");
-    expect(alerta.textContent).not.toContain("row-level security");
     expect(r.queryByTestId("coach-cuestionario-empty")).toBeNull();
     expect(r.container.textContent).not.toContain("Hipertrofia y Fuerza");
     expect(reportar).toHaveBeenCalledWith(
@@ -365,13 +364,16 @@ describe("StudentDetail: fallo al leer alumno_cuestionario_inicial en modo live 
     fireEvent.click(r.getByTestId("btn-reintentar-cuestionario"));
     await flush();
 
-    expect(lecturas).toHaveBeenCalledTimes(2);
+    expect(pedidos).toHaveBeenCalledTimes(2);
     expect(r.queryByTestId("coach-cuestionario-error")).toBeNull();
     expect(r.getByTestId("coach-cuestionario-objetivo").textContent).toContain("Ganar fuerza real");
+    const tablas = from.mock.calls.map(([t]) => t);
+    expect(tablas).not.toContain("alumno_cuestionario_inicial");
+    expect(tablas).not.toContain("perfiles");
   });
 
-  it("con { data: null, error: null } mantiene el estado vacío real", async () => {
-    mockCuestionario([() => Promise.resolve({ data: null, error: null })]);
+  it("sin cuestionario (null) mantiene el estado vacío real", async () => {
+    mockFicha([null]);
     const r = await renderFicha();
 
     expect(r.getByTestId("coach-cuestionario-empty")).toBeTruthy();
