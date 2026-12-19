@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
+import { crearPostgrestFalso } from "./helpers/postgrest-falso";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
@@ -447,14 +448,9 @@ describe("GOZS-641: Cobros reales Supabase, asignar_suscripcion_y_cobro y regist
         };
       });
 
-      const mockClient = {
-        from: vi.fn(() => ({
-          select: vi.fn().mockReturnValue({
-            order: vi.fn().mockResolvedValue({ data: [], error: null }),
-          }),
-        })),
-        rpc: rpcMock,
-      } as any;
+      // OPT-12: lecturas acotadas (columnas explícitas, tope y cursor); los pagos ya no se leen acá.
+      const falso = crearPostgrestFalso({});
+      const mockClient = { from: vi.fn(falso.from), rpc: rpcMock } as any;
 
       const ds = await fetchCobrosDatasetFromSupabase(mockClient);
       expect(ds).toEqual({
@@ -463,6 +459,8 @@ describe("GOZS-641: Cobros reales Supabase, asignar_suscripcion_y_cobro y regist
         planesMembresia: [],
         pagos: [],
         alumnoActividades: [],
+        cursorCuotasPagadas: null,
+        cuotasImpagasAlTope: false,
       });
 
       const asignado = await asignarSuscripcionYCobro(
