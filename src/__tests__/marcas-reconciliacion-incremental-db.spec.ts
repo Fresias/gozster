@@ -255,6 +255,9 @@ describe("GOZS-1650: incremental con marca de agua", () => {
       `DELETE FROM public.registro_series WHERE id = (SELECT id FROM public.registro_series WHERE alumno_id = $1 AND ejercicio_id = $2 ORDER BY peso_kg LIMIT 1)`,
       [a, EJ[1]],
     );
+    // El trigger de volumen también sube registro_sesiones.updated_at: se envejece para que la única
+    // señal del borrado sea marcas_alumno_ejercicio.actualizado_at (la rama del resumen).
+    await sinTriggers(`UPDATE public.registro_sesiones SET updated_at = now() - interval '30 days' WHERE alumno_id = '${a}'`);
     expect(await incremental("false")).toEqual([]);
     await corromper(a, EJ[1]!);
     expect(await incremental()).toEqual([{ alumno_id: a, ejercicio_id: EJ[1], tipo: "distinta" }]);
