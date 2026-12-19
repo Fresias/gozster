@@ -57,8 +57,8 @@ Deno.serve(async (req) => {
       throw e;
     }
   }
-  async function eliminarSuscripcion(id: string) {
-    await admin.from("push_suscripciones").delete().eq("id", id);
+  async function eliminarSuscripciones(ids: string[]) {
+    await admin.from("push_suscripciones").delete().in("id", ids);
   }
 
   if (esAvisoVersionNueva(await req.text().catch(() => ""))) {
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
         return data ?? [];
       },
       enviar,
-      eliminarSuscripcion,
+      eliminarSuscripcion: (id) => eliminarSuscripciones([id]),
     });
     return new Response(JSON.stringify(resultado), { status: 200, headers: { "Content-Type": "application/json" } });
   }
@@ -84,12 +84,12 @@ Deno.serve(async (req) => {
       return data ?? [];
     },
     async suscripciones(usuarioIds) {
-      const { data, error } = await admin.from("push_suscripciones").select("*").in("usuario_id", usuarioIds);
+      const { data, error } = await admin.from("push_suscripciones").select("id, usuario_id, endpoint, p256dh, auth").in("usuario_id", usuarioIds);
       if (error) throw error;
       return data ?? [];
     },
     enviar,
-    eliminarSuscripcion,
+    eliminarSuscripciones,
   });
 
   return new Response(JSON.stringify(resultado), { status: 200, headers: { "Content-Type": "application/json" } });
