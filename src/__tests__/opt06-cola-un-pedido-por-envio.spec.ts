@@ -33,9 +33,12 @@ const ok = (rechazadas: unknown[] = []): Respuesta => ({
 });
 
 let lotes: Lote[];
-let rpcSpy: ReturnType<typeof vi.spyOn>;
-let fromSpy: ReturnType<typeof vi.spyOn>;
-let getUserSpy: ReturnType<typeof vi.spyOn>;
+const espiarRpc = () => vi.spyOn(supabase, "rpc");
+const espiarFrom = () => vi.spyOn(supabase, "from");
+const espiarGetUser = () => vi.spyOn(supabase.auth, "getUser");
+let rpcSpy: ReturnType<typeof espiarRpc>;
+let fromSpy: ReturnType<typeof espiarFrom>;
+let getUserSpy: ReturnType<typeof espiarGetUser>;
 
 function responderCon(fn: (lote: Lote) => Respuesta | Promise<Respuesta>) {
   rpcSpy.mockImplementation((async (nombre: string, args: { p_lote: Lote }) => {
@@ -83,12 +86,12 @@ describe("GOZS-1651 (OPT-06) · cola: un pedido por envío", () => {
     setStorageUser(ALUMNO);
     resetBackoffCola();
     lotes = [];
-    rpcSpy = vi.spyOn(supabase, "rpc");
+    rpcSpy = espiarRpc();
     responderCon(() => ok());
-    fromSpy = vi.spyOn(supabase, "from").mockImplementation((() => {
+    fromSpy = espiarFrom().mockImplementation((() => {
       throw new Error("no debería escribir directo en tablas");
     }) as any);
-    getUserSpy = vi.spyOn(supabase.auth, "getUser");
+    getUserSpy = espiarGetUser();
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
     useAthleteStore.getState().resetSessionToDefaults();
     useAthleteStore.setState({
