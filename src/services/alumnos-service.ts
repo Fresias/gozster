@@ -124,8 +124,10 @@ const PAGE_SIZE_EJERCICIOS = 1000;
 
 /**
  * Lee el catálogo completo de ejercicios respetando el límite de 1000 filas de PostgREST.
- * En catálogos <= 999 filas hace exactamente 1 consulta; si alcanza 1000 y el cliente
- * soporta `.range()`, pagina el resto sin romper mocks livianos en tests.
+ * En catálogos <= 999 filas hace exactamente 1 consulta; si alcanza 1000, pagina el resto por clave
+ * (`nombre > último`, OPT-19): cada página entra por `ejercicios_nombre_key` sin releer las anteriores,
+ * como haría un `offset`. Depende de que `nombre` sea único; si deja de serlo, paginar por `(nombre, id)`.
+ * Si el cliente no expone `.limit()`/`.gt()` (mocks livianos en tests), se queda con la primera lectura.
  */
 async function fetchTodosLosEjercicios(
   client: SupabaseClient<Database>,
@@ -137,7 +139,8 @@ async function fetchTodosLosEjercicios(
     const q = client.from("ejercicios").select(EJERCICIOS_DATASET_COLUMNS);
     return (opciones?.soloConDueno ? q.not("creado_por", "is", null) : q).order("nombre", { ascending: true });
   };
-  const firstRes = await consulta();
+  const conLimite = (q: any) => (typeof q?.limit === "function" ? q.limit(PAGE_SIZE_EJERCICIOS) : q);
+  const firstRes = await conLimite(consulta());
 
   if (firstRes?.error || !Array.isArray(firstRes?.data)) {
     return {
@@ -151,15 +154,14 @@ async function fetchTodosLosEjercicios(
     return { data: acumulado, error: null };
   }
 
-  let offset = acumulado.length;
   while (true) {
     const q = consulta() as any;
-    if (typeof q?.range !== "function") break;
-    const pageRes = await q.range(offset, offset + PAGE_SIZE_EJERCICIOS - 1);
+    if (typeof q?.gt !== "function") break;
+    const ultimoNombre = acumulado[acumulado.length - 1]!.nombre;
+    const pageRes = await conLimite(q.gt("nombre", ultimoNombre));
     if (pageRes?.error || !Array.isArray(pageRes?.data) || pageRes.data.length === 0) break;
     acumulado.push(...(pageRes.data as Ejercicio[]));
     if (pageRes.data.length < PAGE_SIZE_EJERCICIOS) break;
-    offset += pageRes.data.length;
   }
 
   return { data: acumulado, error: null };
