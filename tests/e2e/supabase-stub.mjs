@@ -1010,7 +1010,7 @@ http
       }
 
       // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
-      // (mismo contrato que la migración 20261231150000) cuando el cliente pide su clave. Sin `plan`,
+      // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
       // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que
       // son las que estos E2E siembran. Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
       if (rpcName === "sync_alumno") {
