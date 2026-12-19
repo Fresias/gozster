@@ -154,9 +154,16 @@ describe("GOZS-319: activarRutina / archivarRutina", () => {
     await expect(activarRutina({ id: "a", alumno_id: "al" }, client)).resolves.toEqual([]);
   });
 
-  it("muestra el mensaje de negocio GZ010 y oculta cualquier otro error", async () => {
-    const negocio = rpcCliente({ data: null, error: { code: "GZ010", message: "Ese alumno no está asignado a tu cuenta" } });
-    await expect(activarRutina({ id: "b", alumno_id: "al" }, negocio.client)).rejects.toThrow("Ese alumno no está asignado a tu cuenta");
+  it("muestra el mensaje de GZ010 y de 42501 (sin el alumno) y oculta cualquier otro error", async () => {
+    const negocio = rpcCliente({ data: null, error: { code: "GZ010", message: "No tienes permiso para activar rutinas" } });
+    await expect(activarRutina({ id: "b", alumno_id: "al" }, negocio.client)).rejects.toThrow("No tienes permiso para activar rutinas");
+    const sinAlumno = rpcCliente({
+      data: null,
+      error: { code: "42501", message: "No podés activar esta rutina: ese alumno no está asignado a tu cuenta" },
+    });
+    await expect(activarRutina({ id: "b", alumno_id: "al" }, sinAlumno.client)).rejects.toThrow(
+      "No podés activar esta rutina: ese alumno no está asignado a tu cuenta",
+    );
     const tecnico = rpcCliente({ data: null, error: { code: "23505", message: "duplicate key uq_planes_un_activo_por_alumno" } });
     await expect(activarRutina({ id: "b", alumno_id: "al" }, tecnico.client)).rejects.toThrow("No pudimos activar la rutina. Intenta de nuevo.");
   });

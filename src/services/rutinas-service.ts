@@ -157,7 +157,9 @@ export async function activarRutina(
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   const { data, error } = await client.rpc("activar_rutina", { p_plan_id: plan.id });
   if (error) {
-    throw new Error(error.code === "GZ010" ? error.message : "No pudimos activar la rutina. Intenta de nuevo.");
+    // GZ010 (negocio) y 42501 (sin autoridad sobre el alumno) traen un mensaje humano de la RPC.
+    const conMensaje = error.code === "GZ010" || error.code === "42501";
+    throw new Error(conMensaje ? error.message : "No pudimos activar la rutina. Intenta de nuevo.");
   }
   const planes = (data as unknown as { planes?: PlanEntrenamiento[] | null } | null)?.planes;
   return Array.isArray(planes) ? planes : [];

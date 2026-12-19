@@ -130,11 +130,32 @@ describe("OPT-07 · activar_rutina atómica (PGlite)", () => {
     expect(despues.rows).toEqual(antes.rows);
   });
 
-  it("(d) GIVEN un coach que no tiene asignado al alumno WHEN activa THEN GZ010 y ningún plan cambia", async () => {
+  it("(d) GIVEN un coach que no tiene asignado al alumno WHEN activa THEN insufficient_privilege (42501) y ningún plan cambia", async () => {
     const antes = await estados();
-    expect(await codigo(activar(COACH_AJENO, PLAN_INACTIVO))).toBe("GZ010");
+    expect(await codigo(activar(COACH_AJENO, PLAN_INACTIVO))).toBe("42501");
     expect(await estados()).toEqual(antes);
   });
+
+  it.each([
+    ["con una rutina ACTIVA", true],
+    ["sin rutina ACTIVA", false],
+  ])(
+    "GIVEN el autor del plan (profesor_id) ya no tiene al alumno, %s WHEN activa THEN siempre 42501 con mensaje claro y nada cambia",
+    async (_caso, conActiva) => {
+      await db.query(`UPDATE public.planes_entrenamiento SET profesor_id = $1 WHERE id = $2`, [COACH_AJENO, PLAN_INACTIVO]);
+      if (!conActiva) {
+        await db.query(`UPDATE public.planes_entrenamiento SET estado = 'INACTIVO', fecha_fin = now() WHERE id = $1`, [PLAN_ACTIVO]);
+      }
+      const antes = await estados();
+      const error = await activar(COACH_AJENO, PLAN_INACTIVO).then(
+        () => null,
+        (e: { code?: string; message?: string }) => e,
+      );
+      expect(error?.code).toBe("42501");
+      expect(error?.message).toBe("No podés activar esta rutina: ese alumno no está asignado a tu cuenta");
+      expect(await estados()).toEqual(antes);
+    },
+  );
 
   it("un alumno no puede activar (GZ010), ni siquiera sus propios planes", async () => {
     expect(await codigo(activar(ALUMNO, PLAN_INACTIVO))).toBe("GZ010");

@@ -122,12 +122,15 @@ BEGIN
   END IF;
   -- Autoridad sobre el alumno (la misma rama de la política planes_update_entrenador_o_admin), no solo autoría
   -- del plan: la función archiva la rutina ACTIVA de ese alumno aunque la haya creado otro entrenador.
+  -- Decisión del PM (GOZS-1655): el autor del plan sin el alumno asignado no activa, tenga o no rutina activa,
+  -- y siempre con el mismo error explícito.
   IF NOT (
     private.es_admin()
     OR v_alumno = v_uid
     OR v_alumno IN (SELECT private.mis_alumnos())
   ) THEN
-    RAISE EXCEPTION 'Ese alumno no está asignado a tu cuenta' USING ERRCODE = 'GZ010';
+    RAISE EXCEPTION 'No podés activar esta rutina: ese alumno no está asignado a tu cuenta'
+      USING ERRCODE = 'insufficient_privilege';
   END IF;
 
   -- Serializa con asignar_rutina_a_alumno, guardar_rutina y otra activación del mismo alumno: la segunda
