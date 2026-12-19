@@ -1,5 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { agruparFacetas, valoresDeEnfoque, type BloqueFaceta, type FacetaFila } from "@/lib/filtros-ejercicios";
+import { coincideBusquedaEjercicio, nivelCoincidenciaNombre } from "@/lib/buscar-ejercicio";
+import {
+  agruparFacetas,
+  facetasDesdeCatalogo,
+  valoresDeEnfoque,
+  type BloqueFaceta,
+  type FacetaFila,
+} from "@/lib/filtros-ejercicios";
 import type { Database, Ejercicio } from "@/types/database.types";
 
 /** Tamaño de página de la Biblioteca (GOZS-1501). La RPC nunca devuelve más de 100. */
@@ -55,5 +62,50 @@ export async function buscarEjerciciosBiblioteca(
     items: Array.isArray(r.items) ? r.items : [],
     total: typeof r.total === "number" ? r.total : 0,
     facetas: agruparFacetas(Array.isArray(r.facetas) ? r.facetas : []),
+  };
+}
+
+/**
+ * OPT-11 (a): la misma página que `buscar_ejercicios_biblioteca`, calculada sobre el catálogo que el
+ * Studio ya tiene en memoria (cargado con el mismo JWT, así que la RLS ya decidió qué filas hay).
+ * Reglas de la RPC: sin archivados; bloque, patrón, enfoques, grupo y equipamiento exactos; cada
+ * palabra de la búsqueda en código, nombre, alias, músculos, grupos o familia; orden por
+ * coincidencia del nombre (exacto, empieza con, contiene, resto), nombre e id.
+ * Las facetas salen de todos los activos y no dependen de los filtros, como en la RPC.
+ */
+export function buscarEnCatalogo(
+  catalogo: readonly Ejercicio[],
+  filtros: FiltrosBiblioteca,
+  offset = 0,
+  limite = PAGINA_BIBLIOTECA,
+): PaginaBiblioteca {
+  const busqueda = filtros.busqueda?.trim() ?? "";
+  const enfoques = valoresDeEnfoque(filtros.enfoque);
+  const bloque = filtros.bloque ?? null;
+  const activos = catalogo.filter((e) => e.archivado !== true);
+  const filtrados = activos
+    .filter(
+      (e) =>
+        (bloque === null || e.bloque_num === bloque) &&
+        (!filtros.patron || e.patron_movimiento === filtros.patron) &&
+        (!enfoques || enfoques.length === 0 || (e.enfoque != null && enfoques.includes(e.enfoque))) &&
+        (!filtros.grupo || (e.grupo_muscular_macro ?? []).includes(filtros.grupo)) &&
+        (!filtros.equipamiento || (e.equipamiento_tags ?? []).includes(filtros.equipamiento)) &&
+        coincideBusquedaEjercicio(e, busqueda),
+    )
+    .map((e) => ({ e, rango: nivelCoincidenciaNombre(e.nombre, busqueda) }))
+    .sort(
+      (a, b) =>
+        a.rango - b.rango ||
+        a.e.nombre.localeCompare(b.e.nombre, "es") ||
+        (a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0),
+    )
+    .map((x) => x.e);
+  const desde = Math.max(0, offset);
+  const tope = Math.min(Math.max(limite, 1), 100);
+  return {
+    items: filtrados.slice(desde, desde + tope),
+    total: filtrados.length,
+    facetas: facetasDesdeCatalogo(activos),
   };
 }
