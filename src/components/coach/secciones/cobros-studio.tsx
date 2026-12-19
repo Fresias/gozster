@@ -6,11 +6,9 @@ import { puedeVerFinanzas } from "@/lib/entrenador-apoyo";
 import { crearKpisNegocioVacios, obtenerKpisNegocio, type KpisNegocio } from "@/lib/kpis-negocio";
 import { supabase } from "@/lib/supabase/client";
 import { claveKpisMesEnCurso, useKpisNegocioCache } from "@/store/use-kpis-negocio-cache";
+import { claveIngresosMensuales, fetchIngresosMensuales, periodoIngresosCobros } from "@/services/cobros-lecturas";
 import {
-  claveIngresosMensuales,
-  fetchIngresosMensuales,
   fetchPaginaPagos,
-  periodoIngresosCobros,
   periodoPagosCobros,
   type CobrosSupabaseDataset,
   type CursorPagos,

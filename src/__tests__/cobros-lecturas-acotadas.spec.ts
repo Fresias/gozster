@@ -25,7 +25,7 @@ import {
   fetchCobrosDatasetFromSupabase,
   fetchPaginaCuotasPagadas,
   type CursorCuotas,
-} from "@/services/cobros-service";
+} from "@/services/cobros-lecturas";
 import { olvidarLecturaCobros, useCobrosStore } from "@/store/use-cobros-store";
 
 const hex = (n: number, largo = 12) => n.toString(16).padStart(largo, "0");

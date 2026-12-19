@@ -5,11 +5,8 @@ import * as path from "node:path";
 import { type PGlite, type Transaction } from "@electric-sql/pglite";
 import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pglite-migrada";
 import { fetchFichaAlumnoComercialLazy } from "@/services/alumnos-service";
-import {
-  asignarSuscripcionYCobro,
-  fetchCobrosDatasetFromSupabase,
-  registrarPagoReal,
-} from "@/services/cobros-service";
+import { asignarSuscripcionYCobro, registrarPagoReal } from "@/services/cobros-service";
+import { fetchCobrosDatasetFromSupabase } from "@/services/cobros-lecturas";
 
 const NEW_MIGRATION = "20261120210000_cobros_reales_asignar_suscripcion_y_registrar_pago.sql";
 

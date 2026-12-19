@@ -17,22 +17,20 @@ import { actualizarSnapshotStudioLocal } from "@/lib/studio-snapshot-cache";
 import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
 import { comoVolcado } from "@/lib/volcado-stores";
 import {
-  claveIngresosMensuales,
-  fetchCobrosDatasetFromSupabase,
-  fetchIngresosMensuales,
-  fetchPagosDeContrataciones,
-  fetchPaginaCuotasPagadas,
   fetchPaginaPagos,
-  fetchPerfilesPorIds,
-  fetchRelacionadasDeCuotas,
-  periodoIngresosCobros,
   periodoPagosCobros,
   registrarPagoReal,
   type CobrosSupabaseDataset,
-  type CursorCuotas,
   type CursorPagos,
   type PeriodoPagos,
 } from "@/services/cobros-service";
+import type { CursorCuotas } from "@/services/cobros-lecturas";
+
+/**
+ * OPT-12: las lecturas acotadas y el agregado de ingresos se cargan al entrar a Cobros, no con el JS
+ * inicial de Studio (presupuesto de ADR-007 T03).
+ */
+const cargarLecturasCobros = () => import("@/services/cobros-lecturas");
 import {
   type ActividadKpi,
   type IngresosMensuales,
@@ -651,6 +649,14 @@ export const useCobrosStore = create<CobrosState>()(
           return;
         }
 
+        const {
+          claveIngresosMensuales,
+          fetchCobrosDatasetFromSupabase,
+          fetchIngresosMensuales,
+          fetchPagosDeContrataciones,
+          fetchPerfilesPorIds,
+          periodoIngresosCobros,
+        } = await cargarLecturasCobros();
         const periodoIngresos = periodoIngresosCobros();
         const claveIngresos = claveIngresosMensuales(userId, periodoIngresos);
         const tieneIngresos = get().ingresosMensuales?.clave === claveIngresos;
@@ -738,6 +744,8 @@ export const useCobrosStore = create<CobrosState>()(
         set({ cargandoMasCuotas: true });
         try {
           const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+          const { fetchPaginaCuotasPagadas, fetchPagosDeContrataciones, fetchPerfilesPorIds, fetchRelacionadasDeCuotas } =
+            await cargarLecturasCobros();
           const pagina = await fetchPaginaCuotasPagadas(supabase, cursor);
           const [relacionadas, perfiles, pagos] = await Promise.all([
             fetchRelacionadasDeCuotas(supabase, pagina.filas),

@@ -37,8 +37,8 @@ vi.mock("@/lib/supabase/client", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => mocks.serverClient }));
 
-vi.mock("@/services/cobros-service", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("@/services/cobros-service")>();
+vi.mock("@/services/cobros-lecturas", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/services/cobros-lecturas")>();
   return { ...mod, fetchCobrosDatasetFromSupabase: (...args: unknown[]) => mocks.fetchCobros(...args) };
 });
 
