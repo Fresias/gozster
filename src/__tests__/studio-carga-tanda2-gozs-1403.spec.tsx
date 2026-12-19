@@ -520,25 +520,27 @@ describe("GOZS-1403 · Bloque 2: Login → Inicio", () => {
     }
   });
 
-  it("2.3 cargarArbolRutinas es lazy: 0 dias_rutina en hidratación de Inicio, se carga 1 vez al entrar/apuntar a Rutinas", async () => {
+  it("2.3 árbol lazy por plan (OPT-15, GOZS-1667): 0 dias_rutina en Inicio y al entrar/apuntar a Rutinas, que pide 1 vez la lista", async () => {
     const datos = datosStudioFixture();
     hidratarStudioUnaVez(datos.dataset);
     expect(contarTabla("dias_rutina")).toBe(0);
-    expect(useCoachStudioStore.getState().arbolRutinasPendiente).toBe(true);
+    useCoachStudioStore.setState({ planes: [], planesPendientes: true });
+    mocks.tableData.planes_entrenamiento = datos.dataset.planes;
 
-    // Intención de navegar a Rutinas dispara el árbol 1 vez
+    // La intención de navegar a Rutinas adelanta la lista con conteos, no el árbol.
     pedirEnLaIntencion("/studio/rutinas", "/studio", { prefetch: mocks.routerPrefetch });
-    await vi.waitFor(() => expect(contarTabla("dias_rutina")).toBe(1));
-    await vi.waitFor(() => expect(useCoachStudioStore.getState().arbolRutinasPendiente).toBe(false));
+    await vi.waitFor(() => expect(mocks.rpcs.filter((r) => r === "vista_planes_rutinas")).toHaveLength(1));
+    await vi.waitFor(() => expect(useCoachStudioStore.getState().planesPendientes).toBe(false));
 
-    // Montar RutinasStudio después no duplica la lectura
+    // Montar RutinasStudio después no duplica la lista ni baja el árbol.
     const { unmount } = render(
       <StudioDatosProvider datos={datos}>
         <RutinasStudio />
       </StudioDatosProvider>,
     );
     await Promise.resolve();
-    expect(contarTabla("dias_rutina")).toBe(1);
+    expect(mocks.rpcs.filter((r) => r === "vista_planes_rutinas")).toHaveLength(1);
+    expect(contarTabla("dias_rutina")).toBe(0);
     unmount();
   });
 

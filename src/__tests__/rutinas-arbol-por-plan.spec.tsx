@@ -158,7 +158,7 @@ describe("GOZS-1667 · árbol por plan con caché por updated_at (store)", () =>
       (_, i) => `50000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
     );
     estadoBase(ids.map((id) => plan(id, "2026-12-10T10:00:00Z")));
-    red.fetchArbolRutinas.mockImplementation(async ([id]: string[]) => ({
+    red.fetchArbolRutinas.mockImplementation(async ([id]: [string]) => ({
       dias: [dia(`d-${id}`, id, 1)],
       ejerciciosEnRutina: [eer(`x-${id}`, `d-${id}`, 1)],
     }));
