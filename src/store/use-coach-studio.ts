@@ -38,6 +38,8 @@ import {
   fetchArbolRutinas,
   fetchEstadosAlumno,
   fetchFichaAlumnoComercialLazy,
+  fetchFichasComercialesLazy,
+  FICHAS_COMERCIALES_LOTE_MAX,
   fetchHistorialCargasAlumno,
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
@@ -48,6 +50,8 @@ import {
 import type { CursorHistorialFicha, MarcasFichaAlumno } from "@/services/ficha-alumno-service";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
+import { crearCacheFresca, SECCION_STUDIO_FRESCURA_MS } from "@/lib/frescura";
+import { comoVolcado } from "@/lib/volcado-stores";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
 import {
   extenderContratacionExcepcionalRpc,
@@ -228,6 +232,8 @@ interface CoachStudioState {
   asegurarAlumnosDirectorio: (opciones?: { forzar?: boolean }) => Promise<void>;
   /** ADR-007 T05b: carga comercial y de actividades acotada a 1 alumno al abrir su ficha. */
   cargarFichaAlumnoLazy: (alumnoId: string) => Promise<void>;
+  /** GOZS-1665: la misma carga para varios alumnos en 1 pedido por tabla; omite lo fresco o en curso. */
+  cargarFichasAlumnosLazy: (alumnoIds: readonly string[]) => Promise<void>;
   /** GOZS-1276: completa dias/ejerciciosEnRutina de los planes cargados cuando el SSR los omitió. */
   cargarArbolRutinas: () => Promise<void>;
   /** GOZS-1403: pide el árbol días/ejercicios solo si sigue pendiente (lazy al entrar/señalar Rutinas o abrir ficha). */
@@ -461,6 +467,66 @@ let arbolRutinasEnCurso: { planes: PlanEntrenamiento[]; promesa: Promise<void> }
 let planesRutinasEnCurso: Promise<void> | null = null;
 let alumnosDirectorioEnCurso: Promise<void> | null = null;
 const fichasLazyEnCurso = new Map<string, Promise<void>>();
+/** GOZS-1665: alumnos cuya parte comercial ya se leyó (por id); dentro de la frescura no se repite. */
+const fichasLazyLeidas = crearCacheFresca<true>(SECCION_STUDIO_FRESCURA_MS);
+interface LoteFichasLazy {
+  ids: Set<string>;
+  promesa: Promise<void>;
+  resolver: () => void;
+  programado: boolean;
+}
+function nuevoLoteFichasLazy(): LoteFichasLazy {
+  let resolver: () => void = () => {};
+  const promesa = new Promise<void>((r) => {
+    resolver = r;
+  });
+  return { ids: new Set(), promesa, resolver, programado: false };
+}
+let loteFichasLazy = nuevoLoteFichasLazy();
+
+/** GOZS-1665: un cambio del entrenador (alta, cobro, contratación) deja viejo lo leído: se vuelve a pedir. */
+export function olvidarFichasComercialesLeidas(): void {
+  fichasLazyLeidas.vaciar();
+}
+
+/**
+ * GOZS-1665: lee contrataciones, cobros, actividades y estado de un lote de alumnos y lo vuelca en los
+ * stores. Es una lectura, no un cambio del entrenador: va como volcado para no invalidar el directorio
+ * (antes cada ficha leída volvía a pedir `vista_alumnos` y `contar_alumnos`).
+ */
+async function leerLoteFichasLazy(ids: string[]): Promise<void> {
+  try {
+    const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
+    const res = await fetchFichasComercialesLazy(ids, supabase);
+    if (!res) return;
+    const delLote = new Set(ids);
+    comoVolcado(() => {
+      useCoachStudioStore.setState((prev) => ({
+        contrataciones: [...prev.contrataciones.filter((c) => !delLote.has(c.alumno_id)), ...res.contrataciones],
+        alumnoActividades: [...prev.alumnoActividades.filter((a) => !delLote.has(a.alumno_id)), ...res.alumnoActividades],
+        estadosAlumno:
+          res.estadosAlumno !== undefined
+            ? [...(prev.estadosAlumno ?? []).filter((e) => !delLote.has(e.alumno_id ?? "")), ...res.estadosAlumno]
+            : prev.estadosAlumno,
+      }));
+      const alumnos = useCoachStudioStore.getState().alumnos;
+      for (const alumnoId of ids) {
+        const alumno = alumnos.find((a) => a.id === alumnoId);
+        useCobrosStore.getState().fusionarCobrosAlumno({
+          alumnoId,
+          cobros: res.cobros.filter((c) => c.alumno_id === alumnoId),
+          contrataciones: res.contrataciones.filter((c) => c.alumno_id === alumnoId),
+          perfiles: alumno ? [alumno] : [],
+        });
+      }
+    });
+    if (res.completa) for (const id of ids) fichasLazyLeidas.guardar(id, true);
+  } catch {
+    // Sin red: la ficha se vuelve a pedir en el próximo intento.
+  } finally {
+    for (const id of ids) fichasLazyEnCurso.delete(id);
+  }
+}
 const fichasEnCurso = new Map<string, Promise<void>>();
 
 export const useCoachStudioStore = create<CoachStudioState>()(
@@ -676,45 +742,35 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       return promesa;
     },
 
-    cargarFichaAlumnoLazy: async (alumnoId) => {
-      if (!get().isLiveDatabase || !esUuid(alumnoId)) return;
-      const existente = fichasLazyEnCurso.get(alumnoId);
-      if (existente) return existente;
+    cargarFichaAlumnoLazy: (alumnoId) => get().cargarFichasAlumnosLazy([alumnoId]),
 
-      const promesa = (async () => {
-        const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-        const res = await fetchFichaAlumnoComercialLazy(alumnoId, supabase);
-        if (!res) return;
-
-        set((prev) => {
-          const otrasContrataciones = prev.contrataciones.filter((c) => c.alumno_id !== alumnoId);
-          const otrasActividades = prev.alumnoActividades.filter((a) => a.alumno_id !== alumnoId);
-          const estadosActualizados =
-            res.estadosAlumno !== undefined
-              ? [
-                  ...(prev.estadosAlumno ?? []).filter((e) => e.alumno_id !== alumnoId),
-                  ...res.estadosAlumno,
-                ]
-              : prev.estadosAlumno;
-          return {
-            contrataciones: [...otrasContrataciones, ...res.contrataciones],
-            alumnoActividades: [...otrasActividades, ...res.alumnoActividades],
-            estadosAlumno: estadosActualizados,
-          };
+    cargarFichasAlumnosLazy: (alumnoIds) => {
+      if (!get().isLiveDatabase) return Promise.resolve();
+      // GOZS-1665: lo leído hace menos de la frescura o ya en camino no se vuelve a pedir; el resto se
+      // junta en un lote (1 pedido por tabla) que sale al terminar la tarea actual.
+      const esperas: Promise<void>[] = [];
+      for (const id of alumnoIds) {
+        if (!esUuid(id)) continue;
+        const enCurso = fichasLazyEnCurso.get(id);
+        if (enCurso) {
+          esperas.push(enCurso);
+          continue;
+        }
+        if (fichasLazyLeidas.faltaParaVencer(id) > 0) continue;
+        if (loteFichasLazy.ids.size >= FICHAS_COMERCIALES_LOTE_MAX) break;
+        loteFichasLazy.ids.add(id);
+        fichasLazyEnCurso.set(id, loteFichasLazy.promesa);
+        esperas.push(loteFichasLazy.promesa);
+      }
+      if (loteFichasLazy.ids.size > 0 && !loteFichasLazy.programado) {
+        loteFichasLazy.programado = true;
+        const lote = loteFichasLazy;
+        queueMicrotask(() => {
+          loteFichasLazy = nuevoLoteFichasLazy();
+          void leerLoteFichasLazy([...lote.ids]).then(lote.resolver, lote.resolver);
         });
-
-        const alumno = get().alumnos.find((a) => a.id === alumnoId);
-        useCobrosStore.getState().fusionarCobrosAlumno({
-          alumnoId,
-          cobros: res.cobros,
-          contrataciones: res.contrataciones,
-          perfiles: alumno ? [alumno] : [],
-        });
-      })().finally(() => {
-        fichasLazyEnCurso.delete(alumnoId);
-      });
-      fichasLazyEnCurso.set(alumnoId, promesa);
-      return promesa;
+      }
+      return Promise.all(esperas).then(() => undefined);
     },
 
     loadHistorialCargasAlumno: async (alumnoId) => {
@@ -2376,6 +2432,7 @@ registerScopedStore({
   id: "coach-studio",
   reset: () => {
     arbolRutinasEnCurso = null;
+    fichasLazyLeidas.vaciar();
     useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
   },
 });

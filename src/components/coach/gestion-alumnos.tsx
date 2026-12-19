@@ -232,8 +232,8 @@ export function GestionAlumnos({ userId }: { userId: string | null }) {
           data={filas}
           showPagination={false}
           onRowClick={abrirFicha}
-          onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id)}
-          onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id)}
+          onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id, Date.now(), filas.map((f) => f.id))}
+          onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id, Date.now(), filas.map((f) => f.id))}
           rowTestId={(row) => `gestion-fila-${row.id}`}
           tableTestId="gestion-tabla"
           containerClassName="border-0 shadow-none rounded-none"

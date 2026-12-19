@@ -983,6 +983,8 @@ function CoachStudioViewContenido({
       ? alumnosDeBajaFiltrados
       : alumnosActivosFiltrados;
   const conteoDirectorio = directorioEnBase ? listaDirectorio?.conteo ?? null : null;
+  // GOZS-1665: al señalar una fila se piden juntas las filas cargadas (1 pedido por tabla, no por alumno).
+  const adelantarFila = (id: string) => adelantarFichaAlumno(id, Date.now(), filteredAlumnos.map((a) => a.id));
   // GOZS-1571 (ADR-007 T10e): en el DOM solo van las filas que el entrenador recorrió, de a
   // FILAS_POR_TRAMO. Cuando el Inicio vuelve a mostrarse (<Activity>), el navegador rehace el layout
   // de todo lo montado: con 40 filas eran ~1.460 nodos y la vuelta Cobros → Inicio pasaba de 30 ms.
@@ -1230,8 +1232,8 @@ function CoachStudioViewContenido({
           // K29: la celda principal es una fila accionable (sigue siendo un `<button>` en el DOM).
           <ListRow
             onClick={() => abrirFichaEnUrl(alumno.id)}
-            onPointerDown={() => adelantarFichaAlumno(alumno.id)}
-            onMouseEnter={() => adelantarFichaAlumno(alumno.id)}
+            onPointerDown={() => adelantarFila(alumno.id)}
+            onMouseEnter={() => adelantarFila(alumno.id)}
             aria-label={`Ver ficha de ${alumno.nombre_completo}`}
             size="compact"
             className="flex items-center gap-3 text-left w-full"
@@ -2231,8 +2233,8 @@ function CoachStudioViewContenido({
                   pageSize={15}
                   showPagination={!directorioEnBase}
                   onRowClick={(alumno) => abrirFichaEnUrl(alumno.id)}
-                  onRowPointerDown={(alumno) => adelantarFichaAlumno(alumno.id)}
-                  onRowMouseEnter={(alumno) => adelantarFichaAlumno(alumno.id)}
+                  onRowPointerDown={(alumno) => adelantarFila(alumno.id)}
+                  onRowMouseEnter={(alumno) => adelantarFila(alumno.id)}
                   rowNuevo={(alumno) => alumno.id === alumnoNuevoId}
                   containerClassName="border-0 shadow-none rounded-none"
                   tableClassName="border-collapse"
