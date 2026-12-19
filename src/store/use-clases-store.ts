@@ -27,7 +27,7 @@ import {
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { getStorageUser } from "@/lib/user-storage";
 import { safeStorage, useOfflineQueueStore } from "@/store/use-offline-queue";
-import { useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
+import { chatRealtimeActivo, useChatStore, STAFF_COACH_PRINCIPAL } from "@/store/use-chat-store";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import type {
@@ -307,6 +307,18 @@ function extraerMensajeRpcError(
     return MENSAJES_ERROR[error.code]!;
   }
   return error.message || fallback;
+}
+
+/**
+ * OPT-11 (e3): tras cancelar o reactivar una clase, el aviso de chat llega por Realtime si el canal
+ * está activo y la conversación de cada alumno ya está en el store (el handler ignora conversaciones
+ * desconocidas). Solo si falta alguna de las dos cosas se baja la bandeja completa.
+ */
+function sincronizarChatSiHaceFalta(alumnoIds: string[]): void {
+  const chat = useChatStore.getState();
+  const conocidas = alumnoIds.every((id) => UUID_RE.test(chat.conversations[id]?.id ?? ""));
+  if (chatRealtimeActivo() && conocidas) return;
+  void chat.syncWithSupabase();
 }
 
 async function getAuthenticatedUserId(): Promise<string | null> {
@@ -2015,7 +2027,7 @@ export const useClasesStore = create<ClasesState>()(
         });
 
         if (syncedViaRpc) {
-          void useChatStore.getState().syncWithSupabase();
+          sincronizarChatSiHaceFalta(inscriptos.map((r) => r.alumno_id));
         } else {
           const alumnoIds = Array.from(new Set(inscriptos.map((r) => r.alumno_id)));
           const remitente = useChatStore.getState().activeCoachSender || STAFF_COACH_PRINCIPAL;
@@ -2079,7 +2091,7 @@ export const useClasesStore = create<ClasesState>()(
           if (data) {
             claseReactivada = data as Clase;
           }
-          void useChatStore.getState().syncWithSupabase();
+          sincronizarChatSiHaceFalta(get().agendaReservas.filter((r) => r.clase_id === claseId).map((r) => r.alumno_id));
         }
 
         const nuevaAgenda = get().agendaReservas.map((r) =>

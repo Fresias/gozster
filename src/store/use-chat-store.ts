@@ -223,6 +223,19 @@ interface ChatStoreState {
   resetToDefaults: () => void;
 }
 
+/**
+ * OPT-11 (e3): canales de mensajes del chat suscriptos en esta pestaña. Con uno activo, un mensaje
+ * nuevo de una conversación conocida llega por Realtime y no hace falta bajar la bandeja entera.
+ */
+const canalesChatActivos = new Set<object>();
+function marcarCanalChat(canal: object, activo: boolean): void {
+  if (activo) canalesChatActivos.add(canal);
+  else canalesChatActivos.delete(canal);
+}
+export function chatRealtimeActivo(): boolean {
+  return canalesChatActivos.size > 0;
+}
+
 export const useChatStore = create<ChatStoreState>()(
   persist(
     (set, get) => {
@@ -943,6 +956,8 @@ export const useChatStore = create<ChatStoreState>()(
         }
         const filtro = conversacionId ? { filter: `conversacion_id=eq.${conversacionId}` } : {};
         const channelName = alumnoId ? `chat-mensajes-${alumnoId}` : "chat-mensajes-studio";
+        // OPT-11 (e3): marca propia (el estado puede llegar antes de que exista `channel`).
+        const marcaCanal = {};
         const channel = supabase
           .channel(channelName)
           .on(
@@ -1079,9 +1094,14 @@ export const useChatStore = create<ChatStoreState>()(
               });
             },
           )
-          .subscribe();
+          .subscribe((estado: string) => {
+            // OPT-11 (e3): el canal de mensajes cuenta como activo solo mientras está suscripto.
+            if (estado === "SUBSCRIBED") marcarCanalChat(marcaCanal, true);
+            else if (estado === "CLOSED" || estado === "CHANNEL_ERROR" || estado === "TIMED_OUT") marcarCanalChat(marcaCanal, false);
+          });
 
         return () => {
+          marcarCanalChat(marcaCanal, false);
           if (typeof supabase?.removeChannel === "function") {
             void supabase.removeChannel(channel);
           }
