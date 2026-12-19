@@ -23,8 +23,7 @@ import { asignarRutinaAAlumno, compartirPlantillaConEntrenador } from "@/service
  * - La validación en vivo una vez por carga, el login, el proxy y el código de servidor.
  * - `sesion-vencida.ts`: su trabajo es preguntar en vivo si la sesión sigue sirviendo.
  * - `email-sesion.ts`: necesita el email (no el id) y solo pregunta si `getSession()` no lo trae.
- * - `use-chat-store.ts` y `use-offline-queue.ts`: los cambian OPT-04 (chat) y OPT-06 (racha), según
- *   el reparto de la spec OPT-11; al hacerlo tienen que salir de esta lista.
+ * (`use-chat-store.ts` y `use-offline-queue.ts` salieron de la lista con OPT-06, GOZS-1651.)
  */
 const LISTA_BLANCA = new Set([
   "src/lib/identidad-alumno.ts",
@@ -35,8 +34,6 @@ const LISTA_BLANCA = new Set([
   "src/app/login/page.tsx",
   "src/app/api/coach/entrenadores/route.ts",
   "src/proxy.ts",
-  "src/store/use-chat-store.ts",
-  "src/store/use-offline-queue.ts",
 ]);
 
 function archivosDeCodigo(dir: string): string[] {

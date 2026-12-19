@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { getStorageUser, userScopedStorage } from "@/lib/user-storage";
-import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
+import { idUsuarioValidado } from "@/lib/identidad-alumno";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import {
@@ -177,14 +177,8 @@ export function sesionesConPendientes(
  * por carga (`obtenerIdentidadAlumno(..., { revalidar: true })`); acá se usa la del almacenamiento
  * o la publicada. La RLS sigue decidiendo: si el token es de otro usuario, la escritura da 42501.
  */
-async function uidSinRed(supabase: Parameters<typeof obtenerIdentidadAlumno>[0]): Promise<string | null> {
-  const guardado = getStorageUser();
-  if (guardado) return guardado;
-  try {
-    return (await obtenerIdentidadAlumno(supabase)).userId;
-  } catch {
-    return null;
-  }
+async function uidSinRed(supabase: Parameters<typeof idUsuarioValidado>[0]): Promise<string | null> {
+  return getStorageUser() ?? (await idUsuarioValidado(supabase));
 }
 
 /** Identidad una sola vez por corrida de la cola, y solo si hace falta. */
