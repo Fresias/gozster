@@ -318,10 +318,15 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     [true, "Pendiente (pedido en el alta)"],
     [false, "Pendiente (Opcional)"],
   ])(
-    "QA ronda 1: el alumno llega del dataset de Studio sin la bandera; la ficha la lee de perfiles (pedido = %s)",
+    "QA ronda 1: el alumno llega del dataset de Studio sin la bandera; la ficha la toma de ficha_alumno (pedido = %s)",
     async (pedido, badge) => {
       // Igual que obtener_dataset_studio / vista_alumnos: el Perfil no trae cuestionario_requerido.
-      sb.porTabla = { alumno_cuestionario_inicial: null, perfiles: { cuestionario_requerido: pedido } };
+      // OPT-03: la bandera del perfil llega en el bloque `cuestionario_requerido` de `ficha_alumno`.
+      useCoachStudioStore.setState({
+        fichaAlumno: {
+          [ALUMNO]: { estado: "listo", cuestionario: null, cuestionarioRequerido: pedido, siguiente: null },
+        },
+      });
       const r = ficha(alumno);
       await flush();
       expect(r.getByTestId("coach-cuestionario-badge-pendiente").textContent).toBe(badge);
