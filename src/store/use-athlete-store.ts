@@ -18,7 +18,7 @@ import { crearSliceSeriesProgreso } from "./athlete/slice-series-progreso";
 import { crearSliceSesionDia } from "./athlete/slice-sesion-dia";
 import { crearSliceSyncTimer } from "./athlete/slice-sync-timer";
 import type { AthleteStoreState } from "./athlete/types";
-import { useOfflineQueueStore } from "./use-offline-queue";
+import { HISTORIAL_SERIE_ACTION, SESSION_ACTIONS, useOfflineQueueStore } from "./use-offline-queue";
 
 export {
   MAX_INACTIVIDAD_SESION_MS,
@@ -59,6 +59,23 @@ export type {
   RestTimerState,
   VideoEstadoSerie,
 } from "./athlete/types";
+
+/**
+ * Historial persistido (hasta MAX_HISTORIAL_PERSISTIDO sesiones). Si se recorta lo cargado con "ver más",
+ * queda marcado que hay más para pedirlo de nuevo con el cursor (OPT-13).
+ */
+function historialPersistido(state: AthleteStoreState) {
+  const historialSesiones = acotarHistorialPersistido(
+    state.historialSesiones,
+    sesionesProtegidas(state.syncingSessionId),
+  );
+  return {
+    historialSesiones,
+    historialVersion: state.historialVersion,
+    historialDesactualizado: state.historialDesactualizado,
+    historialHayMas: state.historialHayMas || historialSesiones.length < state.historialSesiones.length,
+  };
+}
 
 export const useAthleteStore = create<AthleteStoreState>()(
   persist(
@@ -122,14 +139,13 @@ export const useAthleteStore = create<AthleteStoreState>()(
         sessionPRs: state.sessionPRs,
         miProgreso: state.miProgreso,
         miProgresoFecha: state.miProgresoFecha,
+        miProgresoVersion: state.miProgresoVersion,
+        miProgresoDesactualizado: state.miProgresoDesactualizado,
         diaElegidoHoyId: state.diaElegidoHoyId,
         diaElegidoFecha: state.diaElegidoFecha,
         diaSugeridoId: state.diaSugeridoId,
         motivoCambioDia: state.motivoCambioDia,
-        historialSesiones: acotarHistorialPersistido(
-          state.historialSesiones,
-          sesionesProtegidas(state.syncingSessionId),
-        ),
+        ...historialPersistido(state),
         molestiasPendientesFueraDeSesion: state.molestiasPendientesFueraDeSesion,
         nombrePreferido: state.nombrePreferido,
         nombrePreferidoPendiente: state.nombrePreferidoPendiente,
@@ -213,6 +229,19 @@ registerAthleteSessionReader(() => useAthleteStore.getState().currentSession);
 // GOZS-1449: Ranking lee la sesión en sincronización sin importar este store.
 publicarSesionSincronizando(useAthleteStore.getState().syncingSessionId);
 useAthleteStore.subscribe((s) => publicarSesionSincronizando(s.syncingSessionId));
+// OPT-13: cuando la cola envía una escritura propia de entrenamiento o historial, Mi progreso y el
+// historial quedan para revalidar. Al reconectar sin nada enviado no se recarga ninguno de los dos.
+const ACCIONES_QUE_CAMBIAN_PROGRESO = new Set([...SESSION_ACTIONS, HISTORIAL_SERIE_ACTION]);
+useOfflineQueueStore.subscribe((cola, previa) => {
+  if (cola.pendingEvents === previa.pendingEvents) return;
+  const vigentes = new Set(cola.pendingEvents.map((e) => e.id));
+  const envioAlgo = previa.pendingEvents.some(
+    (e) => !vigentes.has(e.id) && ACCIONES_QUE_CAMBIAN_PROGRESO.has(e.action),
+  );
+  if (envioAlgo) {
+    useAthleteStore.setState({ miProgresoDesactualizado: true, historialDesactualizado: true });
+  }
+});
 // GOZS-1442: versiones de plan, sesiones y racha para `sync_alumno`, solo si son del mismo usuario.
 registrarProveedorVersionesSync("athlete", (userId) => {
   const { versionesSync: v, planAlumno } = useAthleteStore.getState();

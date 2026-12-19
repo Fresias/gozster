@@ -38,6 +38,7 @@ interface RankingStoreMockState {
 
 interface OfflineStoreMockState {
   isOnline: boolean;
+  pendingEvents: unknown[];
 }
 
 const mockState = vi.hoisted(() => {
@@ -74,6 +75,7 @@ const mockState = vi.hoisted(() => {
 
   const offline: OfflineStoreMockState = {
     isOnline: true,
+    pendingEvents: [],
   };
 
   return { athlete, clases, ranking, offline };
@@ -100,6 +102,7 @@ import AthleteProgresoPage from "@/app/(athlete)/athlete/progreso/page";
 function montarConHooks(Component: () => React.ReactNode) {
   const effectDeps: Array<unknown[] | undefined> = [];
   const memoEntries: Array<{ value: unknown; deps?: unknown[] }> = [];
+  const refs: Array<{ current: unknown }> = [];
 
   function render() {
     const internals = (React as unknown as {
@@ -108,8 +111,14 @@ function montarConHooks(Component: () => React.ReactNode) {
     const prev = internals.H;
     let effectIndex = 0;
     let memoIndex = 0;
+    let refIndex = 0;
 
     internals.H = {
+      useRef: <T,>(inicial: T) => {
+        const idx = refIndex++;
+        refs[idx] ??= { current: inicial };
+        return refs[idx];
+      },
       useEffect: (fn: () => void | (() => void), deps?: unknown[]) => {
         const idx = effectIndex++;
         const prevDeps = effectDeps[idx];

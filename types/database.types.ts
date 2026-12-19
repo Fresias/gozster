@@ -1324,6 +1324,9 @@ isOneToOne: false
 "guardar_rutina_con_arbol":
 { Args: { "p_payload": Json,"p_plantilla"?: Json }; Returns: Json
                            },
+"historial_sesiones_alumno":
+{ Args: { "p_antes_fecha"?: string,"p_antes_id"?: string,"p_limite"?: number }; Returns: Json
+                           },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1357,6 +1360,12 @@ isOneToOne: false
       } },
 "marcar_mensajes_leidos":
 { Args: { "p_conversacion_id": string }; Returns: number
+                           },
+"mi_progreso_alumno":
+{ Args: { "p_version"?: string }; Returns: Json
+                           },
+"mi_progreso_alumno_al":
+{ Args: { "p_ahora": string,"p_version": string }; Returns: Json
                            },
 "normalizar_busqueda_ejercicio":
 { Args: { "p_texto": string }; Returns: string
