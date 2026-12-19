@@ -115,6 +115,9 @@ const flush = async () => {
 
 beforeAll(async () => {
   await precargarSupabaseDiferido();
+  // El store baja el servicio de la ficha con import() (fuera del JS inicial); se precarga para que el
+  // flush por microtareas alcance, como con el cliente diferido.
+  await import("@/services/ficha-alumno-service");
 });
 
 beforeEach(() => {

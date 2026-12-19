@@ -36,18 +36,15 @@ import {
   fetchAlumnosDirectorioLazy,
   fetchArbolRutinas,
   fetchEstadosAlumno,
-  fetchFichaAlumno,
   fetchFichaAlumnoComercialLazy,
   fetchHistorialCargasAlumno,
   fetchPlanesYArbolAfectado,
   fetchPlanesYCompartidosLazy,
   syncStudioDesdeSupabase,
-  FichaAlumnoError,
-  type CursorHistorialFicha,
   type EstadoAlumno,
-  type MarcasFichaAlumno,
   type SyncStudioVersiones,
 } from "@/services/alumnos-service";
+import type { CursorHistorialFicha, MarcasFichaAlumno } from "@/services/ficha-alumno-service";
 import type { ConteoDirectorio, CursorVistaAlumnos } from "@/services/vista-alumnos-service";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { asignarSuscripcionYCobro } from "@/services/cobros-service";
@@ -738,38 +735,25 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             [alumnoId]: { ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }), estado: "cargando" },
           },
         }));
+        // OPT-03: el servicio de la ficha baja al abrir una ficha, no en el JS inicial de /studio.
+        const ficha = await import("@/services/ficha-alumno-service");
         try {
-          const res = await fetchFichaAlumno(alumnoId);
-          set((prev) => {
-            const siguiente: Partial<CoachStudioState> = {
-              historialCargas: { ...prev.historialCargas, [alumnoId]: res.historial },
-              fichaAlumno: {
-                ...prev.fichaAlumno,
-                [alumnoId]: {
-                  estado: "listo",
-                  adherencia: res.adherencia,
-                  cuestionario: res.cuestionario ?? null,
-                  cuestionarioRequerido: res.cuestionarioRequerido ?? null,
-                  totalSesiones: res.totalSesiones,
-                  marcas: res.marcas,
-                  siguiente: res.siguiente,
-                },
+          const res = await ficha.fetchFichaAlumno(alumnoId);
+          set((prev) => ({
+            ...ficha.cambiosFichaCargada(prev, alumnoId, res),
+            fichaAlumno: {
+              ...prev.fichaAlumno,
+              [alumnoId]: {
+                estado: "listo",
+                adherencia: res.adherencia,
+                cuestionario: res.cuestionario ?? null,
+                cuestionarioRequerido: res.cuestionarioRequerido ?? null,
+                totalSesiones: res.totalSesiones,
+                marcas: res.marcas,
+                siguiente: res.siguiente,
               },
-            };
-            if (res.rutinas) {
-              // Se fusiona por plan: los días de los planes de este alumno se reemplazan y el resto queda.
-              // `arbolRutinasPendiente` no se toca: el árbol global sigue sin cargar (Rutinas lo pide igual).
-              const planesFicha = new Set(res.rutinas.dias.map((d) => d.plan_id));
-              const diasViejosFicha = new Set(prev.dias.filter((d) => planesFicha.has(d.plan_id)).map((d) => d.id));
-              const diasNuevos = new Set(res.rutinas.dias.map((d) => d.id));
-              siguiente.dias = [...prev.dias.filter((d) => !planesFicha.has(d.plan_id)), ...res.rutinas.dias];
-              siguiente.ejerciciosEnRutina = [
-                ...prev.ejerciciosEnRutina.filter((e) => !diasViejosFicha.has(e.dia_id) && !diasNuevos.has(e.dia_id)),
-                ...res.rutinas.ejerciciosEnRutina,
-              ];
-            }
-            return siguiente;
-          });
+            },
+          }));
         } catch (e) {
           set((prev) => ({
             fichaAlumno: {
@@ -777,7 +761,7 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               [alumnoId]: {
                 ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }),
                 estado: "error",
-                sinAcceso: e instanceof FichaAlumnoError && e.sinAcceso,
+                sinAcceso: ficha.esSinAccesoFicha(e),
               },
             },
           }));
@@ -790,9 +774,9 @@ export const useCoachStudioStore = create<CoachStudioState>()(
     },
 
     cargarMasHistorial: async (alumnoId) => {
-      const ficha = get().fichaAlumno[alumnoId];
-      if (!ficha?.siguiente || ficha.cargandoMas || ficha.estado !== "listo") return;
-      const cursor = ficha.siguiente;
+      const actualFicha = get().fichaAlumno[alumnoId];
+      if (!actualFicha?.siguiente || actualFicha.cargandoMas || actualFicha.estado !== "listo") return;
+      const cursor = actualFicha.siguiente;
       const marcar = (cambios: Partial<FichaAlumnoEstado>) =>
         set((prev) => {
           const actual = prev.fichaAlumno[alumnoId];
@@ -800,22 +784,18 @@ export const useCoachStudioStore = create<CoachStudioState>()(
         });
       marcar({ cargandoMas: true, errorMas: false });
       try {
-        const res = await fetchFichaAlumno(alumnoId, { cursor, soloHistorial: true });
+        const ficha = await import("@/services/ficha-alumno-service");
+        const res = await ficha.fetchFichaAlumno(alumnoId, { cursor, soloHistorial: true });
         set((prev) => {
           const actual = prev.fichaAlumno[alumnoId];
           // Si la ficha se recargó mientras tanto, esta página ya no corresponde.
           if (!actual || actual.siguiente !== cursor) return {};
-          const previas = prev.historialCargas[alumnoId] ?? [];
-          const vistos = new Set(previas.map((e) => e.sesion.id));
           return {
             historialCargas: {
               ...prev.historialCargas,
-              [alumnoId]: [...previas, ...res.historial.filter((e) => !vistos.has(e.sesion.id))],
+              [alumnoId]: ficha.sumarPaginaHistorial(prev.historialCargas[alumnoId] ?? [], res.historial),
             },
-            fichaAlumno: {
-              ...prev.fichaAlumno,
-              [alumnoId]: { ...actual, siguiente: res.siguiente, cargandoMas: false },
-            },
+            fichaAlumno: { ...prev.fichaAlumno, [alumnoId]: { ...actual, siguiente: res.siguiente, cargandoMas: false } },
           };
         });
       } catch {
