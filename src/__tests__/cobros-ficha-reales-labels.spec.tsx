@@ -422,7 +422,8 @@ describe("GOZS-642: Cobros reales Supabase, sin fallback Ficha, precio editable 
 
       resolverAlta();
       await Promise.all([inv1, inv2]);
-      expect(rpcSpy).toHaveBeenCalledTimes(1);
+      // GOZS-1656 (OPT-08): el alta también llama a `actualizar_perfil_alumno`; el cobro sale una sola vez.
+      expect(rpcSpy.mock.calls.filter((c: unknown[]) => c[0] === "asignar_suscripcion_y_cobro")).toHaveLength(1);
       expect(rpcSpy).toHaveBeenCalledWith(
         "asignar_suscripcion_y_cobro",
         expect.objectContaining({

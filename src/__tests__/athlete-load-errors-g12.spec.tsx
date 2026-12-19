@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Res = { data: unknown; error: unknown };
 
-/** Cliente Supabase mínimo: cada tabla resuelve a un resultado (mutable); los filtros encadenan. */
-function crearCliente(tablas: Record<string, Res>) {
+/** Cliente Supabase mínimo: cada tabla o RPC resuelve a un resultado (mutable); los filtros encadenan. */
+function crearCliente(tablas: Record<string, Res>, rpcs: Record<string, Res> = {}) {
   return {
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: ALUMNO_ID } }, error: null }) },
     from(tabla: string) {
@@ -15,7 +15,7 @@ function crearCliente(tablas: Record<string, Res>) {
       for (const m of ["select", "or", "eq", "gte", "lt", "in", "order", "limit", "maybeSingle"]) builder[m] = () => builder;
       return builder;
     },
-    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+    rpc: vi.fn((nombre: string) => Promise.resolve(rpcs[nombre] ?? { data: null, error: null })),
   } as any;
 }
 
@@ -41,6 +41,9 @@ const flush = async () => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const ERROR_DB = { message: "permission denied for table registro_series", code: "42501" };
+// OPT-13: servidor sin la migración (respaldo a las lecturas de antes).
+const NO_DESPLEGADA = { message: "Could not find the function", code: "PGRST202" };
+const PAGINA_REMOTA = (sesiones: unknown[]) => ({ data: { sesiones, siguiente: null }, error: null });
 const SQL_CRUDO = /permission denied|42501|registro_series|PGRST/;
 
 const PROGRESO_CACHE: MiProgresoData = {
@@ -96,8 +99,8 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
-  it("GIVEN error en registro_series sin caché THEN setea miProgresoError amigable y no pisa con vacío", async () => {
-    mocks.client = crearCliente({ registro_series: { data: null, error: ERROR_DB } });
+  it("GIVEN error en mi_progreso_alumno sin caché THEN setea miProgresoError amigable y no pisa con vacío", async () => {
+    mocks.client = crearCliente({}, { mi_progreso_alumno: { data: null, error: ERROR_DB } });
     await useAthleteStore.getState().cargarMiProgreso();
     const s = useAthleteStore.getState();
     expect(s.miProgresoError).toBe(MSG_ERROR_PROGRESO);
@@ -106,9 +109,9 @@ describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
     expect(s.cargandoMiProgreso).toBe(false);
   });
 
-  it("GIVEN caché previa y error en registro_sesiones THEN conserva miProgreso cacheado", async () => {
+  it("GIVEN caché previa y error en mi_progreso_alumno THEN conserva miProgreso cacheado", async () => {
     useAthleteStore.setState({ miProgreso: PROGRESO_CACHE, miProgresoFecha: "2026-11-20T10:00:00Z" });
-    mocks.client = crearCliente({ registro_sesiones: { data: null, error: ERROR_DB } });
+    mocks.client = crearCliente({}, { mi_progreso_alumno: { data: null, error: ERROR_DB } });
     await useAthleteStore.getState().cargarMiProgreso({ forceRefresh: true });
     const s = useAthleteStore.getState();
     expect(s.miProgreso).toBe(PROGRESO_CACHE);
@@ -116,7 +119,7 @@ describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
     expect(s.miProgresoError).toBe(MSG_ERROR_PROGRESO);
   });
 
-  it("GIVEN error en el catálogo de ejercicios THEN también se trata como fallo", async () => {
+  it("GIVEN servidor sin OPT-13 y error en el catálogo de ejercicios del respaldo THEN también se trata como fallo", async () => {
     useAthleteStore.setState({ miProgreso: PROGRESO_CACHE });
     mocks.client = crearCliente({
       registro_series: {
@@ -136,7 +139,7 @@ describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
         error: null,
       },
       ejercicios: { data: null, error: ERROR_DB },
-    });
+    }, { mi_progreso_alumno: { data: null, error: NO_DESPLEGADA } });
     await useAthleteStore.getState().cargarMiProgreso({ forceRefresh: true });
     expect(useAthleteStore.getState().miProgreso).toBe(PROGRESO_CACHE);
     expect(useAthleteStore.getState().miProgresoError).toBe(MSG_ERROR_PROGRESO);
@@ -144,6 +147,12 @@ describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
 
   it("GIVEN error previo WHEN Supabase se recupera y se reintenta THEN limpia el error y carga datos", async () => {
     useAthleteStore.setState({ miProgresoError: MSG_ERROR_PROGRESO });
+    mocks.client = crearCliente({}, {
+      mi_progreso_alumno: {
+        data: { version: "v1", sesiones_mes: 1, sesiones_mes_anterior: 0, volumen_mes_kg: 0, ejercicios: [] },
+        error: null,
+      },
+    });
     await useAthleteStore.getState().cargarMiProgreso({ forceRefresh: true });
     const s = useAthleteStore.getState();
     expect(s.miProgresoError).toBeNull();
@@ -153,7 +162,7 @@ describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
 
   it("GIVEN offline THEN no consulta ni setea error", async () => {
     useOfflineQueueStore.setState({ isOnline: false });
-    mocks.client = crearCliente({ registro_series: { data: null, error: ERROR_DB } });
+    mocks.client = crearCliente({}, { mi_progreso_alumno: { data: null, error: ERROR_DB } });
     await useAthleteStore.getState().cargarMiProgreso();
     expect(useAthleteStore.getState().miProgresoError).toBeNull();
   });
@@ -171,8 +180,8 @@ describe("GOZS-917 · cargarMiProgreso propaga errores de PostgREST", () => {
 });
 
 describe("GOZS-917 · cargarHistorialSesiones propaga errores", () => {
-  it("GIVEN sesErr sin caché THEN setea historialError amigable", async () => {
-    mocks.client = crearCliente({ registro_sesiones: { data: null, error: ERROR_DB } });
+  it("GIVEN error en historial_sesiones_alumno sin caché THEN setea historialError amigable", async () => {
+    mocks.client = crearCliente({}, { historial_sesiones_alumno: { data: null, error: ERROR_DB } });
     await useAthleteStore.getState().cargarHistorialSesiones();
     const s = useAthleteStore.getState();
     expect(s.historialError).toBe(MSG_ERROR_HISTORIAL);
@@ -181,13 +190,10 @@ describe("GOZS-917 · cargarHistorialSesiones propaga errores", () => {
     expect(s.cargandoHistorial).toBe(false);
   });
 
-  it("GIVEN caché previa y error en registro_series THEN conserva el historial cacheado", async () => {
+  it("GIVEN caché previa y error en historial_sesiones_alumno THEN conserva el historial cacheado", async () => {
     useAthleteStore.setState({ historialSesiones: [SESION_CACHE] });
-    mocks.client = crearCliente({
-      registro_sesiones: { data: [SESION_REMOTA], error: null },
-      registro_series: { data: null, error: ERROR_DB },
-    });
-    await useAthleteStore.getState().cargarHistorialSesiones();
+    mocks.client = crearCliente({}, { historial_sesiones_alumno: { data: null, error: ERROR_DB } });
+    await useAthleteStore.getState().cargarHistorialSesiones({ forzar: true });
     const s = useAthleteStore.getState();
     expect(s.historialSesiones).toEqual([SESION_CACHE]);
     expect(s.historialError).toBe(MSG_ERROR_HISTORIAL);
@@ -195,7 +201,7 @@ describe("GOZS-917 · cargarHistorialSesiones propaga errores", () => {
 
   it("GIVEN error previo WHEN se recupera THEN limpia el error y fusiona las sesiones remotas", async () => {
     useAthleteStore.setState({ historialError: MSG_ERROR_HISTORIAL });
-    mocks.client = crearCliente({ registro_sesiones: { data: [SESION_REMOTA], error: null } });
+    mocks.client = crearCliente({}, { historial_sesiones_alumno: PAGINA_REMOTA([SESION_REMOTA]) });
     await useAthleteStore.getState().cargarHistorialSesiones();
     const s = useAthleteStore.getState();
     expect(s.historialError).toBeNull();
@@ -204,6 +210,7 @@ describe("GOZS-917 · cargarHistorialSesiones propaga errores", () => {
 
   it("GIVEN lista vacía real sin error THEN limpia historialError", async () => {
     useAthleteStore.setState({ historialError: MSG_ERROR_HISTORIAL });
+    mocks.client = crearCliente({}, { historial_sesiones_alumno: PAGINA_REMOTA([]) });
     await useAthleteStore.getState().cargarHistorialSesiones();
     expect(useAthleteStore.getState().historialError).toBeNull();
   });
@@ -281,7 +288,7 @@ describe("GOZS-917 · vistas: aviso role=alert con Reintentar", () => {
   });
 
   it("HistorialSesiones: con historialError muestra aviso, oculta el vacío y Reintentar recupera", async () => {
-    mocks.client = crearCliente({ registro_sesiones: { data: null, error: ERROR_DB } });
+    mocks.client = crearCliente({}, { historial_sesiones_alumno: { data: null, error: ERROR_DB } });
     const ui = render(<HistorialSesiones />);
     await flush();
     const alerta = ui.getByTestId("historial-load-error");
@@ -289,7 +296,7 @@ describe("GOZS-917 · vistas: aviso role=alert con Reintentar", () => {
     expect(alerta.textContent).not.toMatch(SQL_CRUDO);
     expect(ui.queryByTestId("historial-vacio")).toBeNull();
 
-    mocks.client = crearCliente({ registro_sesiones: { data: [SESION_REMOTA], error: null } });
+    mocks.client = crearCliente({}, { historial_sesiones_alumno: PAGINA_REMOTA([SESION_REMOTA]) });
     fireEvent.click(ui.getByTestId("historial-reintentar"));
     await flush();
     expect(ui.queryByTestId("historial-load-error")).toBeNull();

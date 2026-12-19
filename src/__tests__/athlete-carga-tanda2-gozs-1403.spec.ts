@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   queries: [] as QueryRecord[],
   rpcs: [] as string[],
   tableData: {} as Record<string, unknown[]>,
+  rpcData: {} as Record<string, unknown>,
   tableDeferred: {} as Record<string, Promise<{ data: unknown[]; error: null }>>,
   getUserSpy: null as any,
   fetchPlanAlumno: vi.fn(),
@@ -82,6 +83,7 @@ function buildClient() {
     },
     rpc: vi.fn(async (nombre: string) => {
       mocks.rpcs.push(nombre);
+      if (nombre in mocks.rpcData) return { data: mocks.rpcData[nombre], error: null };
       return { data: { reservadas_semana: 1, limite_semanal: 3 }, error: null };
     }),
     channel: vi.fn(() => ({
@@ -151,6 +153,7 @@ beforeEach(() => {
   mocks.queries.length = 0;
   mocks.rpcs.length = 0;
   mocks.tableData = {};
+  mocks.rpcData = {};
   mocks.tableDeferred = {};
   clientRef.current = buildClient();
   olvidarIdentidadAlumno();
@@ -339,86 +342,83 @@ describe("GOZS-1403 · Bloque 5.1: Paralelización de arranque en /athlete y fin
 });
 
 describe("GOZS-1403 · Bloque 5.2: Sin GET /auth/v1/user duplicado ni waterfalls en Progreso e Historial", () => {
-  it("cargarMiProgreso reutiliza identidad publicada (0 getUser extra) y usa join ejercicios(nombre) sin 2ª query a ejercicios", async () => {
+  it("cargarMiProgreso reutiliza identidad publicada (0 getUser extra) y hace 1 sola lectura agregada (OPT-13)", async () => {
     await obtenerIdentidadAlumno(clientRef.current);
     expect(mocks.getUserSpy).toHaveBeenCalledTimes(1);
 
-    mocks.tableData.registro_series = [
-      {
-        ejercicio_id: EJ_ID,
-        sesion_id: SESION_ID,
-        numero_serie: 1,
-        peso_kg: 100,
-        reps_hechas: 5,
-        rpe_real: 8,
-        completada: true,
-        set_type: "NORMAL",
-        registro_sesiones: { fecha: "2026-12-05T10:00:00Z", alumno_id: ALUMNO_ID },
-        ejercicios: { nombre: "Sentadilla" },
-      },
-    ];
-    mocks.tableData.registro_sesiones = [
-      { id: SESION_ID, fecha: "2026-12-05T10:00:00Z", effective_volume_kg: 500 },
-    ];
+    mocks.rpcData.mi_progreso_alumno = {
+      version: "v-1403",
+      sesiones_mes: 1,
+      sesiones_mes_anterior: 0,
+      volumen_mes_kg: 500,
+      ejercicios: [
+        {
+          ejercicio_id: EJ_ID,
+          nombre: "Sentadilla",
+          a_peso_corporal: false,
+          puntos: [{ fecha: "2026-12-05T10:00:00+00:00", peso_max_kg: 100, reps_max: 5, epley_max_kg: 116.67 }],
+        },
+      ],
+    };
 
     await useAthleteStore.getState().cargarMiProgreso();
 
     expect(mocks.getUserSpy).toHaveBeenCalledTimes(1);
-    expect(lecturas("ejercicios")).toBe(0);
+    expect(mocks.rpcs).toEqual(["mi_progreso_alumno"]);
+    expect(mocks.queries).toHaveLength(0);
     expect(useAthleteStore.getState().miProgreso?.ejercicios[0]?.nombre).toBe("Sentadilla");
+    expect(useAthleteStore.getState().miProgresoVersion).toBe("v-1403");
   });
 
-  it("cargarHistorialSesiones reutiliza identidad (0 getUser extra) y resuelve sesiones + series en 1 sola consulta anidada", async () => {
+  it("cargarHistorialSesiones reutiliza identidad (0 getUser extra) y resuelve sesiones + series en 1 sola RPC paginada (OPT-13)", async () => {
     await obtenerIdentidadAlumno(clientRef.current);
     expect(mocks.getUserSpy).toHaveBeenCalledTimes(1);
 
-    mocks.tableData.registro_sesiones = [
-      {
-        id: SESION_ID,
-        alumno_id: ALUMNO_ID,
-        dia_id: DIA_ID,
-        fecha: "2026-12-05T10:00:00Z",
-        estado: "COMPLETADA",
-        duracion_minutos: 45,
-        volumen_total_kg: 1200,
-        registro_series: [
-          {
-            id: "sr-2",
-            sesion_id: SESION_ID,
-            ejercicio_id: EJ_ID,
-            numero_serie: 2,
-            peso_kg: 105,
-            reps_hechas: 5,
-            rpe_real: 8.5,
-            completada: true,
-            set_type: "NORMAL",
-            ejercicios: { id: EJ_ID, nombre: "Sentadilla" },
-          },
-          {
-            id: "sr-1",
-            sesion_id: SESION_ID,
-            ejercicio_id: EJ_ID,
-            numero_serie: 1,
-            peso_kg: 100,
-            reps_hechas: 5,
-            rpe_real: 8,
-            completada: true,
-            set_type: "NORMAL",
-            ejercicios: { id: EJ_ID, nombre: "Sentadilla" },
-          },
-        ],
-      },
-    ];
+    const serie = (id: string, numero_serie: number, peso_kg: number) => ({
+      id,
+      sesion_id: SESION_ID,
+      ejercicio_id: EJ_ID,
+      ejercicio_nombre: "Sentadilla",
+      numero_serie,
+      peso_kg,
+      reps_hechas: 5,
+      rpe_real: 8,
+      completada: true,
+      set_type: "NORMAL",
+      pain_reported: false,
+      pain_notes: null,
+      video_url: null,
+      created_at: "2026-12-05T10:00:00Z",
+      updated_at: "2026-12-05T10:00:00Z",
+    });
+    mocks.rpcData.historial_sesiones_alumno = {
+      sesiones: [
+        {
+          id: SESION_ID,
+          alumno_id: ALUMNO_ID,
+          dia_id: DIA_ID,
+          fecha: "2026-12-05T10:00:00Z",
+          estado: "COMPLETADA",
+          duracion_minutos: 45,
+          volumen_total_kg: 1200,
+          records: 1,
+          series: [serie("sr-2", 2, 105), serie("sr-1", 1, 100)],
+        },
+      ],
+      siguiente: null,
+    };
 
     await useAthleteStore.getState().cargarHistorialSesiones();
 
     expect(mocks.getUserSpy).toHaveBeenCalledTimes(1);
-    expect(lecturas("registro_sesiones")).toBe(1);
-    expect(lecturas("registro_series")).toBe(0);
+    expect(mocks.rpcs).toEqual(["historial_sesiones_alumno"]);
+    expect(mocks.queries).toHaveLength(0);
     const hist = useAthleteStore.getState().historialSesiones;
     expect(hist).toHaveLength(1);
     expect(hist[0]!.series.map((s) => s.numero_serie)).toEqual([1, 2]);
     expect(hist[0]!.series[0]!.ejercicioNombre).toBe("Sentadilla");
+    expect(hist[0]!.records).toBe(1);
+    expect(useAthleteStore.getState().historialHayMas).toBe(false);
   });
 });
 
