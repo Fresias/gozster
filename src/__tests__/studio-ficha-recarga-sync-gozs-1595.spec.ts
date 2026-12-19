@@ -125,7 +125,7 @@ describe("GOZS-1595 · un `sync_studio` con cambios no borra lo que la ficha ya 
     // …pero queda pendiente: quien la usa la vuelve a pedir.
     expect(s.planesPendientes).toBe(true);
 
-    await s.asegurarArbolRutinas();
+    await s.asegurarPlanesRutinas();
     s = useCoachStudioStore.getState();
     expect(red.pedidosPlanes).toBe(1);
     expect(s.getRutinaActivaAlumno(ALUMNO)?.nombre).toBe("Rutina NUEVA 1597");

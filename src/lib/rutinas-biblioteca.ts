@@ -434,10 +434,17 @@ export function fusionarRutinaGuardada(
         return o ? { ...p, estado: o.estado, fecha_fin: o.fecha_fin, updated_at: o.updated_at } : p;
       })
     : prev.planes;
+  // OPT-15 (GOZS-1667): la fila del guardado no trae conteos; salen del árbol que vino con ella, así la
+  // tarjeta no depende de que ese árbol siga en memoria.
+  const conConteos: PlanEntrenamiento = {
+    ...guardado,
+    dias_count: arbol.dias.length,
+    ejercicios_count: arbol.ejerciciosEnRutina.length,
+  };
   const existe = conOtros.some((p) => p.id === guardado.id);
   const planes = existe
-    ? conOtros.map((p) => (p.id === guardado.id ? guardado : p))
-    : [guardado, ...conOtros];
+    ? conOtros.map((p) => (p.id === guardado.id ? conConteos : p))
+    : [conConteos, ...conOtros];
 
   const diasViejos = new Set(prev.dias.filter((d) => d.plan_id === guardado.id).map((d) => d.id));
   const dias = [...prev.dias.filter((d) => !diasViejos.has(d.id)), ...arbol.dias].sort((a, b) => a.orden - b.orden);

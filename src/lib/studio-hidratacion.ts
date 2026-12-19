@@ -259,6 +259,8 @@ function volcarDataset(dataset: LiveSupabaseDataset): void {
     currentUserId: dataset.currentUserId ?? null,
     currentUserRol: dataset.currentUserRol ?? null,
     arbolRutinasPendiente: Boolean(dataset.arbolRutinasPendiente),
+    // OPT-15: los árboles por plan siguen valiendo solo si se conservaron los días de la misma cuenta.
+    arbolesPlan: conservarRutinas ? prev.arbolesPlan : {},
     planesPendientes: Boolean(dataset.planesPendientes),
     hayMasAlumnosDirectorio: Boolean(dataset.hayMasAlumnosDirectorio),
     cursorDirectorioSiguiente: dataset.cursorDirectorioSiguiente ?? null,

@@ -614,9 +614,7 @@ export async function fetchPlanesRutinas(
  */
 export async function fetchPlanesYCompartidosLazy(
   params?: {
-    userId?: string | null;
     userRol?: string | null;
-    alumnoIds?: string[];
   },
   clientParam?: SupabaseClient<Database>,
 ): Promise<{
@@ -941,14 +939,10 @@ export async function fetchArbolRutinas(
  * GOZS-1403: recarga liviana tras guardar, asignar, duplicar o archivar una rutina.
  * Evita `auth.getUser()`, `perfiles`, tablas financieras y el catálogo de ejercicios: relee la
  * lista de planes (`vista_planes_rutinas`, GOZS-1658) y, en paralelo, el árbol (`dias_rutina` +
- * `ejercicios_en_rutina`) de los planes afectados. `userId`, `userRol` y `alumnoIds` quedan por
- * compatibilidad: el alcance ya no viaja en la URL, lo decide la RLS.
+ * `ejercicios_en_rutina`) de los planes afectados. El alcance no viaja en la URL: lo decide la RLS.
  */
 export async function fetchPlanesYArbolAfectado(
   params: {
-    userId?: string | null;
-    userRol?: string | null;
-    alumnoIds?: string[];
     planIdsAfectados?: string[];
   },
   clientParam?: SupabaseClient<Database>,

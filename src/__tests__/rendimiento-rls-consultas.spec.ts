@@ -263,7 +263,7 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
 
       const agenda = await fetchAlumnosParaAgenda(client);
       const planesRes = await fetchPlanesYCompartidosLazy(
-        { userId: coachId, userRol: "ENTRENADOR", alumnoIds: [alu1, alu2] },
+        { userRol: "ENTRENADOR" },
         client,
       );
 
@@ -305,7 +305,7 @@ describe("GOZS-722 (PL-10): rendimiento de RLS, índices FK/duplicados y fetchLi
       });
 
       const agenda = await fetchAlumnosParaAgenda(client);
-      await fetchPlanesYCompartidosLazy({ userId: aluId, userRol: "ALUMNO" }, client);
+      await fetchPlanesYCompartidosLazy({ userRol: "ALUMNO" }, client);
       expect(agenda.alumnos).toHaveLength(1);
 
       const perfilCall = calls.find((c) => c.table === "perfiles" && c.select !== "id, rol")!;

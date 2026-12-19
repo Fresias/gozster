@@ -161,6 +161,15 @@ describe("GOZS-1665 · listado de alumnos sin N+1", () => {
     expect(pedidos.at(-1)).toMatchObject({ filtro: "eq", ids: [IDS[0]] });
   });
 
+  it("GIVEN más alumnos que el tope del lote WHEN se piden juntos THEN sale un segundo lote y el último alumno también carga", async () => {
+    const muchos = Array.from({ length: 51 }, (_, i) => `16650000-0000-4000-8000-${String(100 + i).padStart(12, "0")}`);
+    await useCoachStudioStore.getState().cargarFichasAlumnosLazy(muchos);
+    for (const tabla of TABLAS) expect(contar(pedidos, tabla), tabla).toBe(2);
+    const ultimo = muchos.at(-1)!;
+    expect(pedidos.filter((p) => p.tabla === "cobros").map((p) => p.ids.length).sort((a, b) => a - b)).toEqual([1, 50]);
+    expect(useCoachStudioStore.getState().estadosAlumno?.some((e) => e.alumno_id === ultimo)).toBe(true);
+  });
+
   it("GIVEN una lectura que falla WHEN se reintenta THEN vuelve a pedir (no queda marcada como fresca)", async () => {
     h.cliente = {
       from: () => {

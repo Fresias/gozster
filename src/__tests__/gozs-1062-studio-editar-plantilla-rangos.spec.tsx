@@ -138,11 +138,8 @@ describe("GOZS-1062: Coach Studio — Editar rutina De alumnos, Guardar como pla
 
       expect(mocks.guardarRutinaComoPlantilla).toHaveBeenCalledWith(PLAN_ALUMNA.id, "Hipertrofia Sofía (copia)");
       expect(mocks.fetchPlanesYArbolAfectado).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: COACH,
-          userRol: "ENTRENADOR",
-          planIdsAfectados: ["plantilla-nueva"],
-        }),
+        // GOZS-1667: el alcance lo decide la RLS; la recarga solo recibe los planes afectados.
+        { planIdsAfectados: ["plantilla-nueva"] },
       );
       expect(mocks.fetchLiveDatasetFromSupabase).not.toHaveBeenCalled();
       expect(container.textContent).toContain("Mis plantillas");
