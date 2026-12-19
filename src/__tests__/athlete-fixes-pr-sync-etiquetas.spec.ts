@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { supabase } from "@/lib/supabase/client";
+import { simularLoteNoDesplegado } from "./helpers/lote-no-desplegado";
 import { useAthleteStore, type LiveWorkoutSession } from "@/store/use-athlete-store";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { esNuevoRecord } from "@/lib/record-ejercicio";
@@ -22,6 +23,7 @@ describe("Fixes Athlete App: PRs fantasma, batch upsert + loader, y etiquetas cl
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
     useAthleteStore.getState().resetSessionToDefaults();
     vi.restoreAllMocks();
+    simularLoteNoDesplegado(supabase);
   });
 
   afterEach(() => {

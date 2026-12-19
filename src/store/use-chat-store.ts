@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { userScopedStorage } from "@/lib/user-storage";
+import { getStorageUser, userScopedStorage } from "@/lib/user-storage";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { registrarChatStore } from "@/store/chat-store-registro";
 import { obtenerSupabase, supabaseSiCargado, type ClienteSupabase } from "@/lib/supabase/perezoso";
@@ -486,9 +486,10 @@ export const useChatStore = create<ChatStoreState>()(
 
               let remitenteId = isUuid(remitente.id) ? remitente.id : null;
               try {
-                const { data: authData } = await supabase.auth.getUser();
-                if (authData?.user?.id && isUuid(authData.user.id)) {
-                  remitenteId = authData.user.id;
+                // GOZS-1651 (OPT-06): identidad ya validada en la carga, sin viaje a Auth; la RLS decide.
+                const uid = getStorageUser() ?? (await obtenerIdentidadAlumno(supabase)).userId;
+                if (uid && isUuid(uid)) {
+                  remitenteId = uid;
                 }
               } catch {
                 // Mantener remitente.id en entornos sin auth

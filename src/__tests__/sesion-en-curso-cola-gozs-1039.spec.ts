@@ -9,10 +9,25 @@ type Fila = Record<string, unknown>;
 // `estado DEFAULT 'COMPLETADA'` y upsert por id (ignoreDuplicates = ON CONFLICT DO NOTHING).
 const sesiones = new Map<string, Fila>();
 const upsertsSesion: { payload: Fila; ignoreDuplicates: boolean }[] = [];
+// GOZS-1651 (OPT-06): la cola manda cabecera y series juntas a `registrar_entrenamiento_lote`.
+// El stub aplica sus reglas de cabecera (probadas contra la base en opt06-registrar-entrenamiento-lote-db):
+// sin estado COMPLETADA → INSERT .. ON CONFLICT DO NOTHING con EN_CURSO; con COMPLETADA → merge de las claves.
+const lotes: { sesion: Fila; series: Fila[] }[] = [];
 
 vi.mock("@/lib/supabase/client", () => ({
   supabase: {
     auth: { getUser: async () => ({ data: { user: { id: "u-auth" } } }) },
+    rpc: async (fn: string, args: { p_lote: { sesion: Fila; series: Fila[] } }) => {
+      if (fn !== "registrar_entrenamiento_lote") return { data: null, error: null };
+      const { sesion, series } = args.p_lote;
+      lotes.push({ sesion, series });
+      const id = sesion.id as string;
+      const previa = sesiones.get(id);
+      const cierra = sesion.estado === "COMPLETADA";
+      if (!previa) sesiones.set(id, { ...sesion, estado: cierra ? "COMPLETADA" : "EN_CURSO" });
+      else if (cierra) sesiones.set(id, { ...previa, ...sesion });
+      return { data: { sesion: sesiones.get(id), series: [], sin_cambios: 0, rechazadas: [], dia_descartado: false }, error: null };
+    },
     from: (table: string) => ({
       upsert: async (payload: Fila, opts?: { ignoreDuplicates?: boolean }) => {
         if (table === "registro_sesiones") {
@@ -69,6 +84,7 @@ describe("GOZS-1039 · cola offline: sesión EN_CURSO hasta finalizar", () => {
     vi.useFakeTimers();
     sesiones.clear();
     upsertsSesion.length = 0;
+    lotes.length = 0;
     useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [], syncError: null });
   });
   afterEach(() => {
@@ -88,8 +104,10 @@ describe("GOZS-1039 · cola offline: sesión EN_CURSO hasta finalizar", () => {
     expect(sesiones.get(SESION_A)?.finalizada_at).toBeUndefined();
     expect(sesiones.get(SESION_B)?.estado).toBe("COMPLETADA");
     expect(sesiones.get(SESION_B)?.finalizada_at).toBe("2026-12-01T22:54:42.000Z");
-    // Finalizar envía COMPLETADA una sola vez (solo la sesión finalizada).
-    expect(upsertsSesion.filter((u) => u.payload.estado === "COMPLETADA")).toHaveLength(1);
+    // Finalizar envía COMPLETADA una sola vez (solo la sesión finalizada), 1 pedido por sesión.
+    expect(lotes.filter((l) => l.sesion.estado === "COMPLETADA")).toHaveLength(1);
+    expect(lotes.map((l) => l.sesion.id)).toEqual([SESION_A, SESION_B]);
+    expect(upsertsSesion).toEqual([]);
     expect(queue().pendingEvents).toEqual([]);
   });
 
@@ -102,9 +120,9 @@ describe("GOZS-1039 · cola offline: sesión EN_CURSO hasta finalizar", () => {
     queue().enqueueEvent(serie(SESION_B, DIA_B, 2));
     await queue().flushQueue();
 
-    const tardio = upsertsSesion.at(-1)!;
-    expect(tardio.payload).toMatchObject({ id: SESION_B, estado: "EN_CURSO" });
-    expect(tardio.ignoreDuplicates).toBe(true);
+    const tardio = lotes.at(-1)!;
+    expect(tardio.sesion).toMatchObject({ id: SESION_B, estado: "EN_CURSO" });
+    expect(tardio.series).toEqual([expect.objectContaining({ numero_serie: 2 })]);
     expect(sesiones.get(SESION_B)).toMatchObject({
       estado: "COMPLETADA",
       finalizada_at: "2026-12-01T22:54:42.000Z",
@@ -112,12 +130,14 @@ describe("GOZS-1039 · cola offline: sesión EN_CURSO hasta finalizar", () => {
     });
   });
 
-  it("series y finalización en el mismo lote quedan COMPLETADA con un upsert normal (sin ignoreDuplicates)", async () => {
+  it("series y finalización en el mismo lote quedan COMPLETADA en 1 solo pedido", async () => {
     queue().enqueueEvent(serie(SESION_B, DIA_B, 1));
     queue().enqueueEvent(finalizacion(SESION_B, DIA_B));
     await queue().flushQueue();
-    expect(upsertsSesion).toHaveLength(1);
-    expect(upsertsSesion[0]!.ignoreDuplicates).toBe(false);
+    expect(lotes).toHaveLength(1);
+    expect(lotes[0]!.sesion.estado).toBe("COMPLETADA");
+    expect(lotes[0]!.series).toHaveLength(1);
+    expect(upsertsSesion).toEqual([]);
     expect(sesiones.get(SESION_B)?.estado).toBe("COMPLETADA");
   });
 });

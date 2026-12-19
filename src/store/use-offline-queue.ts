@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { userScopedStorage } from "@/lib/user-storage";
+import { getStorageUser, userScopedStorage } from "@/lib/user-storage";
+import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import { registerScopedStore } from "@/lib/session-store-registry";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
 import {
@@ -12,6 +13,13 @@ import {
 import { crearBackoff } from "@/lib/sync-backoff";
 import { reportarErrorAppDiferido as reportarErrorApp } from "@/lib/reportar-error-app-diferido";
 import { acotarDuracionParaPersistir } from "@/lib/athlete/sesion-vigencia";
+import {
+  claveSerieLote,
+  clasificarRespuestaLote,
+  CODIGOS_RECHAZO_LOTE,
+  RPC_REGISTRAR_ENTRENAMIENTO_LOTE,
+  type LoteEntrenamiento,
+} from "@/lib/athlete/registrar-entrenamiento-lote";
 import type { AlumnoCuestionarioInicial, EstadoConversacion } from "@/types/database.types";
 
 export interface OfflineSyncEvent {
@@ -72,7 +80,7 @@ export const SESSION_ACTIONS = [...SET_ACTIONS, SESSION_COMPLETED_ACTION, CAMBIO
 
 const ON_CONFLICT_SERIE = "sesion_id,ejercicio_id,numero_serie";
 const FK_VIOLATION_CODE = "23503";
-const SERIE_RECHAZADA_MSG = "No pudimos guardar una serie. Avisá a tu coach.";
+export const SERIE_RECHAZADA_MSG = "No pudimos guardar una serie. Avisá a tu coach.";
 const OFFLINE_RECHAZO_FALLBACK_MSG = "No pudimos sincronizar un evento de la cola offline.";
 export const OFFLINE_QUEUE_RECHAZO_CONTEXTO = "offline_queue_rechazo";
 const MAX_ERROR_RECHAZO_LEN = 500;
@@ -164,18 +172,27 @@ export function sesionesConPendientes(
   return ids;
 }
 
-/** `auth.getUser()` una sola vez por corrida de la cola, y solo si hace falta. */
+/**
+ * GOZS-1651 (OPT-06): usuario de la sesión sin ir a Auth. El shell ya validó la identidad una vez
+ * por carga (`obtenerIdentidadAlumno(..., { revalidar: true })`); acá se usa la del almacenamiento
+ * o la publicada. La RLS sigue decidiendo: si el token es de otro usuario, la escritura da 42501.
+ */
+async function uidSinRed(supabase: Parameters<typeof obtenerIdentidadAlumno>[0]): Promise<string | null> {
+  const guardado = getStorageUser();
+  if (guardado) return guardado;
+  try {
+    return (await obtenerIdentidadAlumno(supabase)).userId;
+  } catch {
+    return null;
+  }
+}
+
+/** Identidad una sola vez por corrida de la cola, y solo si hace falta. */
 function crearAuthPerezoso(): () => Promise<string | null> {
   let pendiente: Promise<string | null> | null = null;
   return () =>
     (pendiente ??= obtenerSupabase().then(
-      (supabase) =>
-        supabase
-          ? supabase.auth.getUser().then(
-              (r) => r.data.user?.id ?? null,
-              () => null,
-            )
-          : null,
+      (supabase) => (supabase ? uidSinRed(supabase) : null),
       () => null,
     ));
 }
@@ -263,10 +280,10 @@ async function upsertSeries<Row extends object>(
 }
 
 /**
- * Envía todos los eventos de una sesión de entrenamiento en 2 RTTs: 1 upsert de
- * `registro_sesiones` (cabecera fusionada) + 1 upsert en lote de `registro_series`
- * (con merge semántico de ediciones). Idempotente: sesión por id y serie por
- * (sesion_id, ejercicio_id, numero_serie), así un reintento no duplica.
+ * Envía todos los eventos de una sesión de entrenamiento en 1 RTT: la cabecera fusionada y las
+ * series (con merge semántico de ediciones) van juntas a `registrar_entrenamiento_lote` (GOZS-1651).
+ * Sin la función desplegada, 2 RTTs: upsert de `registro_sesiones` + upsert en lote de
+ * `registro_series`. Idempotente: sesión por id y serie por (sesion_id, ejercicio_id, numero_serie).
  */
 async function sendSessionGroup(
   sessionId: string,
@@ -400,6 +417,68 @@ async function sendSessionGroup(
   // de la base). ON CONFLICT DO NOTHING: series tardías no reabren una sesión ya COMPLETADA.
   const finaliza = validos.some((ev) => ev.action === SESSION_COMPLETED_ACTION);
   if (!finaliza) sesionRow.estado = "EN_CURSO";
+  const accionGrupo = finaliza ? SESSION_COMPLETED_ACTION : validos[0]!.action;
+  const rechazarGrupo = (error: ErrorSupabaseMin | null, tabla: string): ResultadoGrupo => {
+    out.removeIds.push(...validos.map((ev) => ev.id));
+    out.rejected = true;
+    reportarRechazoCola({
+      accion: accionGrupo,
+      tabla,
+      eventosDescartados: validos.length,
+      mensajeHumano: SERIE_RECHAZADA_MSG,
+      error,
+      motivo: "supabase_rejected",
+    });
+    return out;
+  };
+
+  // GOZS-1651 (OPT-06): cabecera y series en una sola escritura. Mismas reglas que los dos upsert
+  // de abajo, que quedan como respaldo mientras la base no tenga la función.
+  if (typeof supabase.rpc === "function") {
+    const filasFull = [...full.values()];
+    const filasParciales = [...partial.values()];
+    const p_lote: LoteEntrenamiento = {
+      sesion: sesionRow as LoteEntrenamiento["sesion"],
+      series: filasFull.map((f) => f.row),
+      series_parciales: filasParciales.map((f) => f.row),
+    };
+    const res = await supabase.rpc(RPC_REGISTRAR_ENTRENAMIENTO_LOTE, { p_lote: p_lote as any });
+    const r = clasificarRespuestaLote(res);
+    if (r.tipo === "error") {
+      const code = r.error.code ?? "";
+      if (!CODIGOS_RECHAZO_LOTE.has(code)) return { ...out, retry: true };
+      return rechazarGrupo(r.error, RPC_REGISTRAR_ENTRENAMIENTO_LOTE);
+    }
+    if (r.tipo === "ok") {
+      const codigos = new Map(
+        r.respuesta.rechazadas.map((x) => [claveSerieLote(x.ejercicio_id, x.numero_serie, x.parcial), x.codigo]),
+      );
+      out.removeIds.push(...cabeceraIds);
+      const grupos = [
+        { filas: filasFull, parcial: false, accion: "WORKOUT_SET_COMPLETED" },
+        { filas: filasParciales, parcial: true, accion: "WORKOUT_SET_UPDATED" },
+      ];
+      for (const { filas, parcial, accion } of grupos) {
+        for (const fila of filas) {
+          out.removeIds.push(...fila.ids);
+          const codigo = codigos.get(claveSerieLote(fila.row.ejercicio_id, fila.row.numero_serie, parcial));
+          if (codigo === undefined) continue;
+          out.rejected = true;
+          reportarRechazoCola({
+            accion,
+            tabla: "registro_series",
+            eventosDescartados: fila.ids.length,
+            mensajeHumano: SERIE_RECHAZADA_MSG,
+            error: { code: codigo },
+            motivo: "supabase_rejected",
+          });
+        }
+      }
+      return out;
+    }
+    // "no_desplegada": sigue por el camino de dos upsert.
+  }
+
   const opcionesUpsert = finaliza ? { onConflict: "id" } : { onConflict: "id", ignoreDuplicates: true };
   let sesion = await supabase.from("registro_sesiones").upsert(sesionRow as any, opcionesUpsert);
   // Edición in-place de la rutina (GOZS-1061): si el coach borró el día mientras el alumno entrenaba,
@@ -415,19 +494,7 @@ async function sendSessionGroup(
   }
   const resultadoSesion = toResult(sesion.error);
   if (resultadoSesion === "retry") return { ...out, retry: true };
-  if (resultadoSesion === "rejected") {
-    out.removeIds.push(...validos.map((ev) => ev.id));
-    out.rejected = true;
-    reportarRechazoCola({
-      accion: finaliza ? SESSION_COMPLETED_ACTION : validos[0]!.action,
-      tabla: "registro_sesiones",
-      eventosDescartados: validos.length,
-      mensajeHumano: SERIE_RECHAZADA_MSG,
-      error: sesion.error,
-      motivo: "supabase_rejected",
-    });
-    return out;
-  }
+  if (resultadoSesion === "rejected") return rechazarGrupo(sesion.error, "registro_sesiones");
   out.removeIds.push(...cabeceraIds);
 
   const lotes: { filas: FilaConEventos<object>[]; accion: string }[] = [
@@ -510,7 +577,7 @@ async function sendChatEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   const contenido = typeof p.contenido === "string" ? p.contenido.trim() : "";
   if (!contenido) return { status: "rejected", motivo: "invalid_payload", tabla: "mensajes" };
 
-  const authUserId = (await supabase.auth.getUser()).data.user?.id;
+  const authUserId = await uidSinRed(supabase);
   const remitenteId =
     authUserId && UUID_REGEX.test(authUserId)
       ? authUserId
@@ -572,7 +639,7 @@ async function sendLogroRachaEvent(ev: OfflineSyncEvent): Promise<SendOutcome> {
   if (!Number.isInteger(numeroCiclo) || numeroCiclo < 1) {
     return { status: "rejected", motivo: "invalid_payload", tabla: "logros_racha" };
   }
-  const authUserId = (await supabase.auth.getUser()).data.user?.id;
+  const authUserId = await uidSinRed(supabase);
   const alumnoId =
     esAlumnoIdReal(p.alumnoId) && UUID_REGEX.test(p.alumnoId)
       ? p.alumnoId
@@ -705,7 +772,7 @@ export function cancelarFlushProgramado(): void {
 
 /**
  * Programa un flush breve de la cola cuando hay señal. Coalesce ráfagas síncronas
- * (p. ej. vueltas de Superserie) en un único batch de 2 RTTs y evita que las series
+ * (p. ej. vueltas de Superserie) en un único envío y evita que las series
  * queden retenidas localmente si el alumno cierra la app sin tocar «Terminar sesión».
  */
 export function programarFlushColaSiOnline(delayMs = 50): void {
@@ -751,7 +818,7 @@ async function recorrerCola(snapshot: OfflineSyncEvent[]): Promise<void> {
     if (atendidos.has(ev.id)) continue;
     atendidos.add(ev.id);
 
-    // Entrenamiento: los eventos de una sesión viajan juntos (2 RTTs, 1 removeEvents).
+    // Entrenamiento: los eventos de una sesión viajan juntos (1 RTT, 1 removeEvents).
     if (SESSION_ACTIONS.includes(ev.action)) {
       const sid = sessionIdDe(ev);
       if (!sid) {
