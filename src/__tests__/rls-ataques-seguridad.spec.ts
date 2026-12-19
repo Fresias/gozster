@@ -2288,7 +2288,7 @@ describe("Suite de regresión RLS/RPC y matriz de lectura por rol", () => {
         const res = await como<Record<string, unknown>>("authenticated", sub, `SELECT * FROM public.listar_entrenadores_staff()`);
         expect(res.rows.length).toBeGreaterThanOrEqual(2);
         for (const fila of res.rows) {
-          expect(Object.keys(fila).sort()).toEqual(["id", "nombre_completo"]);
+          expect(Object.keys(fila).sort()).toEqual(["id", "nombre_completo", "rol"]);
         }
         expect(res.rows.map((f) => f.id)).not.toContain(A1);
       }
