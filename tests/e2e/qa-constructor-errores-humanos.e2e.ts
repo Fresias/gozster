@@ -4,7 +4,7 @@ import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   ALUMNA, ALUMNA_NOMBRE, AHORA, CATALOGO, STUB, activarSesionAlumna, activarSesionCoach, builder, campoNotas,
   chequeoBug, ErrorConflicto, ErrorNegocio, evidencia, idDe, plan, prepararSesion, publicar, publicarParaAlumna,
-  respuestaErrorRpc, siguienteTimestamp, tarjetas, tipear, type Db,
+  planConArbol, respuestaErrorRpc, siguienteTimestamp, tarjetas, tipear, type Db,
 } from "./helpers/qa-constructor";
 import { repsValidas } from "@/lib/validar-rutina";
 import type { DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
@@ -169,24 +169,39 @@ function rpcAsignar(ctx: Ctx, planId: string, alumnoId: string, nombre?: string 
   return clon.id;
 }
 
+// OPT-07 (#1178): el constructor guarda con `guardar_rutina_con_arbol`, que devuelve el plan con su árbol y
+// los otros planes del alumno que cambiaron (la versión anterior que quedó INACTIVO).
+function rpcGuardarConArbol(ctx: Ctx, body: any) {
+  if (body?.p_plantilla) throw new Error("QA constructor 5/5: este spec no emula la plantilla de p_plantilla");
+  const antes = new Map(ctx.db.planes_entrenamiento.map((x) => [x.id, x.updated_at]));
+  const id = rpcGuardar(ctx, body.p_payload);
+  const otros_planes = ctx.db.planes_entrenamiento
+    .filter((x) => x.id !== id && antes.has(x.id) && antes.get(x.id) !== x.updated_at)
+    .map(({ id: pid, estado, fecha_fin, updated_at }) => ({ id: pid, estado, fecha_fin, updated_at }));
+  return { id, respuesta: { ...planConArbol(ctx.db, id), otros_planes } };
+}
+
 async function conectar(page: Page, ctx: Ctx) {
-  const rpc = (nombre: string, fn: (body: any) => string) =>
+  const rpc = (nombre: string, fn: (body: any) => { id: string; respuesta: unknown }) =>
     page.route(`**/rest/v1/rpc/${nombre}`, async (route) => {
       if (ctx.offline) return route.abort("internetdisconnected");
       const body = route.request().postDataJSON();
       if (ctx.latenciaMs > 0) await new Promise((r) => setTimeout(r, ctx.latenciaMs)); // harness-allow: latencia de red simulada en el mock de la RPC (preexistente en develop)
       try {
-        const id = fn(body);
+        const { respuesta } = fn(body);
         ctx.llamadas.push({ rpc: nombre, ok: true, payload: body });
         await publicar(page, ctx.db);
-        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(id) });
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(respuesta) });
       } catch (err) {
         ctx.llamadas.push({ rpc: nombre, ok: false, payload: body });
         await route.fulfill(respuestaErrorRpc(err));
       }
     });
-  await rpc("guardar_rutina", (b) => rpcGuardar(ctx, b.p_payload));
-  await rpc("asignar_rutina_a_alumno", (b) => rpcAsignar(ctx, b.p_plan_id, b.p_alumno_id, b.p_nombre));
+  await rpc("guardar_rutina_con_arbol", (b) => rpcGuardarConArbol(ctx, b));
+  await rpc("asignar_rutina_a_alumno", (b) => {
+    const id = rpcAsignar(ctx, b.p_plan_id, b.p_alumno_id, b.p_nombre);
+    return { id, respuesta: id };
+  });
   await page.route("**/rest/v1/planes_entrenamiento*", async (route) => {
     if (ctx.offline) return route.abort("internetdisconnected");
     const id = new URL(route.request().url()).searchParams.get("id")?.replace(/^eq\./, "");
@@ -509,7 +524,7 @@ test.describe("GOZS-307: QA humano — errores humanos, inputs absurdos, red y m
     await page.reload();
     await expect(page.getByTestId("rutinas-library")).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("tab-plantillas-maestras").click();
-    await expect(items(page).first().locator("p.font-semibold")).toHaveText(PELIGROSO);
+    await expect(items(page).first().getByTestId(`rutina-abrir-${p.id}`)).toHaveText(PELIGROSO);
     await items(page).first().getByTestId("rutina-acciones-btn").click();
     await page.getByRole("menuitem", { name: "Abrir" }).click();
     await expect(nombrePlan(page)).toHaveValue(PELIGROSO);
@@ -561,7 +576,7 @@ test.describe("GOZS-307: QA humano — errores humanos, inputs absurdos, red y m
       await chequeoBug(page, info, "bug-triple-clic-guardar-duplica", creados.length === 1,
         `triple clic en "✓ Guardar" creó ${creados.length} rutinas (${ctx.llamadas.filter((l) => l.ok).length} llamadas OK)`);
       expect(creados.length, "al menos una rutina").toBeGreaterThan(0);
-      const extra = ctx.llamadas.filter((l) => l.rpc === "guardar_rutina").slice(1).map((l) => `"${l.payload.p_payload.nombre}" con ${l.payload.p_payload.dias.length} días`);
+      const extra = ctx.llamadas.filter((l) => l.rpc === "guardar_rutina_con_arbol").slice(1).map((l) => `"${l.payload.p_payload.nombre}" con ${l.payload.p_payload.dias.length} días`);
       await chequeoBug(page, info, "bug-tras-guardar-modal-se-resetea-y-reguarda", extra.length === 0 && ctx.db.errores_app.length === 0,
         `los clics 2 y 3 mandaron otro guardado (${extra.join("; ")}) con ${ctx.db.errores_app.length} filas en errores_app`);
     });
