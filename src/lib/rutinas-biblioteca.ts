@@ -417,35 +417,27 @@ export interface RutinasYArbol {
 }
 
 /**
- * GOZS-1438: aplica la fila que devolvió `guardar_rutina` (y el árbol releído de ese plan) sin
- * volver a leer los planes. Replica el único efecto de la RPC sobre otra fila: una versión nueva
- * de un plan ACTIVO del mismo alumno deja a la anterior INACTIVO.
+ * OPT-07: aplica lo que devolvió `guardar_rutina_con_arbol` (o `copiar_dia_a_rutina`) sin releer nada:
+ * la fila del plan, su árbol y los otros planes del alumno que la RPC tocó (la versión anterior que pasó a
+ * INACTIVO). Ya no infiere el archivado: lo informa el servidor en `otrosPlanes`.
  */
 export function fusionarRutinaGuardada(
   prev: RutinasYArbol,
   guardado: PlanEntrenamiento,
   arbol: { dias: DiaRutina[]; ejerciciosEnRutina: EjercicioEnRutina[] },
+  otrosPlanes: Pick<PlanEntrenamiento, "id" | "estado" | "fecha_fin" | "updated_at">[] = [],
 ): RutinasYArbol {
-  const origen = guardado.plan_origen_id
-    ? prev.planes.find((p) => p.id === guardado.plan_origen_id)
-    : undefined;
-  const reemplazaOrigen =
-    !!origen &&
-    origen.id !== guardado.id &&
-    guardado.alumno_id != null &&
-    origen.alumno_id === guardado.alumno_id &&
-    origen.estado === "ACTIVO" &&
-    !prev.planes.some((p) => p.id === guardado.id);
-
-  const existe = prev.planes.some((p) => p.id === guardado.id);
-  const conOrigen = reemplazaOrigen
-    ? prev.planes.map((p) =>
-        p.id === origen!.id ? { ...p, estado: "INACTIVO" as const, fecha_fin: guardado.created_at ?? p.fecha_fin } : p,
-      )
+  const tocados = new Map(otrosPlanes.map((o) => [o.id, o]));
+  const conOtros = tocados.size
+    ? prev.planes.map((p) => {
+        const o = tocados.get(p.id);
+        return o ? { ...p, estado: o.estado, fecha_fin: o.fecha_fin, updated_at: o.updated_at } : p;
+      })
     : prev.planes;
+  const existe = conOtros.some((p) => p.id === guardado.id);
   const planes = existe
-    ? conOrigen.map((p) => (p.id === guardado.id ? guardado : p))
-    : [guardado, ...conOrigen];
+    ? conOtros.map((p) => (p.id === guardado.id ? guardado : p))
+    : [guardado, ...conOtros];
 
   const diasViejos = new Set(prev.dias.filter((d) => d.plan_id === guardado.id).map((d) => d.id));
   const dias = [...prev.dias.filter((d) => !diasViejos.has(d.id)), ...arbol.dias].sort((a, b) => a.orden - b.orden);

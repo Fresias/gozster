@@ -223,11 +223,12 @@ describe("GOZS-683: seguridad de perfiles, handle_new_user y RPCs de planes (PGl
     const activarFn = await db.query<{ oid: string | null }>(
       `SELECT to_regprocedure('public.activar_rutina(uuid)')::text AS oid`,
     );
-    expect(activarFn.rows[0]?.oid).toBeNull();
+    // GOZS-691 la podó; OPT-07 (GOZS-1655) la repone como transacción que exige rol de staff.
+    expect(activarFn.rows[0]?.oid).not.toBeNull();
     const planHuerfano = "33333333-3333-4333-8333-333333333333";
     await expect(
       como("authenticated", ALUMNO_2, `SELECT public.activar_rutina($1)`, [planHuerfano]),
-    ).rejects.toThrow(/does not exist|No tienes permiso/i);
+    ).rejects.toThrow(/No tienes permiso/i);
 
     await expect(
       como("authenticated", ADMIN, `SELECT public.clonar_plan_entrenamiento($1, 'copia admin')`, [PLANTILLA_GLOBAL]),

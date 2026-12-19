@@ -129,57 +129,42 @@ describe("GOZS-319: activarRutina / archivarRutina", () => {
   };
   const estados = (filas: Fila[]) => Object.fromEntries(filas.map((f) => [f.id, f.estado]));
 
-  it("activa un BORRADOR y archiva la ACTIVA anterior con fecha_fin", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO"), fila("b", "al", "BORRADOR")]);
-    await activarRutina(filas[1]!, client);
-    expect(estados(filas)).toEqual({ a: "INACTIVO", b: "ACTIVO" });
-    expect(filas[0]!.fecha_fin).not.toBeNull();
-    expect(filas[1]!.fecha_fin).toBeNull();
+  // OPT-07 (GOZS-1655): la regla (1 sola ACTIVA, fecha_fin, atomicidad, permisos) vive en la RPC
+  // `activar_rutina` y se prueba contra la base en activar-rutina-atomica.db.spec.ts. Acá, el contrato del cliente.
+  const rpcCliente = (respuesta: unknown) => {
+    const rpc = vi.fn().mockResolvedValue(respuesta);
+    const from = vi.fn();
+    return { rpc, from, client: { rpc, from } as never };
+  };
+
+  it("activa en 1 pedido (rpc activar_rutina), sin UPDATE directos, y devuelve las filas que cambiaron", async () => {
+    const cambiadas = [
+      { ...plan({ id: "a", alumno_id: "al" }), estado: "INACTIVO", fecha_fin: "2026-12-19T00:00:00Z" },
+      { ...plan({ id: "b", alumno_id: "al" }), estado: "ACTIVO" },
+    ];
+    const { rpc, from, client } = rpcCliente({ data: { plan_id: "b", planes: cambiadas }, error: null });
+    await expect(activarRutina({ id: "b", alumno_id: "al" }, client)).resolves.toEqual(cambiadas);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("activar_rutina", { p_plan_id: "b" });
+    expect(from).not.toHaveBeenCalled();
   });
 
-  it("reactiva una archivada", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO"), { ...fila("v", "al", "INACTIVO"), fecha_fin: "2026-10-01" }]);
-    await activarRutina(filas[1]!, client);
-    expect(estados(filas)).toEqual({ a: "INACTIVO", v: "ACTIVO" });
-    expect(filas[1]!.fecha_fin).toBeNull();
+  it("activar la que ya está activa devuelve [] (la RPC no tocó filas)", async () => {
+    const { client } = rpcCliente({ data: { plan_id: "a", planes: [] }, error: null });
+    await expect(activarRutina({ id: "a", alumno_id: "al" }, client)).resolves.toEqual([]);
   });
 
-  it("activar la que ya está activa no cambia nada", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO")]);
-    await activarRutina(filas[0]!, client);
-    expect(estados(filas)).toEqual({ a: "ACTIVO" });
-    expect(filas[0]!.fecha_fin).toBeNull();
+  it("muestra el mensaje de negocio GZ010 y oculta cualquier otro error", async () => {
+    const negocio = rpcCliente({ data: null, error: { code: "GZ010", message: "Ese alumno no está asignado a tu cuenta" } });
+    await expect(activarRutina({ id: "b", alumno_id: "al" }, negocio.client)).rejects.toThrow("Ese alumno no está asignado a tu cuenta");
+    const tecnico = rpcCliente({ data: null, error: { code: "23505", message: "duplicate key uq_planes_un_activo_por_alumno" } });
+    await expect(activarRutina({ id: "b", alumno_id: "al" }, tecnico.client)).rejects.toThrow("No pudimos activar la rutina. Intenta de nuevo.");
   });
 
-  it("dos ACTIVO del mismo alumno quedan en uno", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO"), fila("b", "al", "ACTIVO"), fila("c", "al", "BORRADOR")]);
-    await activarRutina(filas[2]!, client);
-    expect(filas.filter((f) => f.estado === "ACTIVO").map((f) => f.id)).toEqual(["c"]);
-  });
-
-  it("si falla el 2.º UPDATE restaura la ACTIVA anterior", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO"), fila("b", "al", "BORRADOR")], 2);
-    await expect(activarRutina(filas[1]!, client)).rejects.toThrow("No pudimos activar la rutina");
-    expect(estados(filas)).toEqual({ a: "ACTIVO", b: "BORRADOR" });
-    expect(filas[0]!.fecha_fin).toBeNull();
-  });
-
-  it("si falla el 1.º UPDATE no toca nada", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO"), fila("b", "al", "BORRADOR")], 1);
-    await expect(activarRutina(filas[1]!, client)).rejects.toThrow("No pudimos activar la rutina");
-    expect(estados(filas)).toEqual({ a: "ACTIVO", b: "BORRADOR" });
-  });
-
-  it("rechaza una plantilla sin alumno", async () => {
-    const { client, filas } = fake([fila("t", null, "BORRADOR")]);
-    await expect(activarRutina(filas[0]!, client)).rejects.toThrow("Solo se puede activar");
-    expect(estados(filas)).toEqual({ t: "BORRADOR" });
-  });
-
-  it("no afecta a otros alumnos", async () => {
-    const { client, filas } = fake([fila("a", "al", "ACTIVO"), fila("b", "al", "BORRADOR"), fila("o", "otro", "ACTIVO")]);
-    await activarRutina(filas[1]!, client);
-    expect(estados(filas)).toEqual({ a: "INACTIVO", b: "ACTIVO", o: "ACTIVO" });
+  it("rechaza una plantilla sin alumno sin llamar a la RPC", async () => {
+    const { rpc, client } = rpcCliente({ data: null, error: null });
+    await expect(activarRutina({ id: "t", alumno_id: null }, client)).rejects.toThrow("Solo se puede activar");
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("archivarRutina cierra con fecha_fin y falla con mensaje humano", async () => {

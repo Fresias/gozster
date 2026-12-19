@@ -13,7 +13,7 @@ const FUNCIONES_PODADAS = [
   "public.registrar_pago_con_descuento(uuid, numeric, text, text)",
   "public.ingresos_mes(date)",
   "public.obtener_ranking_ejercicio(uuid)",
-  "public.activar_rutina(uuid)",
+  // public.activar_rutina(uuid) se podó acá y volvió con OPT-07 (GOZS-1655, transacción con candado).
   "public.actualizar_perfil_alumno(uuid, numeric, text)",
   "public.actualizar_peso_sexo_alumno(uuid, numeric, text)",
   "public.fecha_habilita_clases(date)",

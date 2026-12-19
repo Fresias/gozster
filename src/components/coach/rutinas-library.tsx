@@ -59,6 +59,7 @@ import {
   eliminarPlantillaPropia,
   guardarRutinaComoPlantilla,
   revocarPlantillaCompartida,
+  type RutinaGuardada,
 } from "@/services/rutinas-service";
 import type { EntrenadorStaff, PlanEntrenamiento } from "@/types/database.types";
 
@@ -214,16 +215,27 @@ export function RutinasLibrary({
   };
 
   /**
-   * GOZS-1438: la fila que devolvió `guardar_rutina` entra directo a la Biblioteca y solo se relee
-   * el árbol de ese plan (sin releer planes ni el dataset).
+   * OPT-07: el plan, su árbol y los otros planes que tocó `guardar_rutina_con_arbol` entran directo a la
+   * Biblioteca, sin releer nada.
    */
-  const aplicarRutinaGuardada = async (plan: PlanEntrenamiento) => {
-    const arbol = await fetchArbolRutinas([plan.id]);
-    if (!arbol) {
-      await recargarRutinas([plan.id]);
-      return;
-    }
-    setDataset((prev) => ({ ...prev, ...fusionarRutinaGuardada(prev, plan, arbol) }));
+  const aplicarRutinaGuardada = (guardada: RutinaGuardada) => {
+    setDataset((prev) => ({
+      ...prev,
+      ...fusionarRutinaGuardada(prev, guardada.plan, guardada, guardada.otrosPlanes),
+    }));
+  };
+
+  /** OPT-07: aplica las filas que devolvió `activar_rutina` (la activada y las archivadas), sin recargar. */
+  const aplicarPlanesCambiados = (cambiados: PlanEntrenamiento[]) => {
+    if (cambiados.length === 0) return;
+    const porId = new Map(cambiados.map((p) => [p.id, p]));
+    setDataset((prev) => ({
+      ...prev,
+      planes: prev.planes.map((p) => {
+        const nuevo = porId.get(p.id);
+        return nuevo ? { ...p, ...nuevo } : p;
+      }),
+    }));
   };
 
   const recargar = async () => {
@@ -434,12 +446,13 @@ export function RutinasLibrary({
     }
   };
 
+  /** Sin `planId` la acción ya aplicó lo que devolvió el servidor (OPT-07) y no se recarga. */
   const cambiarEstado = async (accion: () => Promise<void>, planId?: string) => {
     setError(null);
     setAviso(null);
     try {
       await accion();
-      await recargarRutinas(planId ? [planId] : []);
+      if (planId) await recargarRutinas([planId]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos cambiar el estado. Intenta de nuevo.");
     }
@@ -593,7 +606,9 @@ export function RutinasLibrary({
                     </DropdownMenuItem>
                   )}
                   {opciones.alumno && plan.estado !== "ACTIVO" && (
-                    <DropdownMenuItem onClick={() => void cambiarEstado(() => activarRutina(plan), plan.id)}>
+                    <DropdownMenuItem
+                      onClick={() => void cambiarEstado(async () => aplicarPlanesCambiados(await activarRutina(plan)))}
+                    >
                       Activar
                     </DropdownMenuItem>
                   )}
@@ -1243,10 +1258,10 @@ export function RutinasLibrary({
               soloLectura={builderSoloLectura}
               diasIniciales={dataset.dias}
               ejerciciosEnRutinaIniciales={dataset.ejerciciosEnRutina}
-              onRoutineSaved={(newPlan) => {
-                void (newPlan?.id ? aplicarRutinaGuardada(newPlan) : recargarRutinas([]));
+              onRoutineSaved={(guardada) => {
+                aplicarRutinaGuardada(guardada);
                 // GOZS-1408: una plantilla guardada desde el constructor se ve al volver a la biblioteca.
-                if (newPlan && tipoDePlan(newPlan) === "PLANTILLA") setSubTab("plantillas");
+                if (tipoDePlan(guardada.plan) === "PLANTILLA") setSubTab("plantillas");
               }}
             />
           )}
