@@ -423,3 +423,64 @@ describe("OPT-18 · AthleteShell y el canal del chat", () => {
     setStorageUser(null);
   });
 });
+
+// GOZS-1666 (nota de QA en #1183): la resincronización concreta de cada tema al reabrir tras la pestaña
+// oculta no tenía test. Se monta el Shell (chat) e Inicio (clases y plan) con sus efectos reales.
+describe("OPT-18 · reabrir tras la pestaña oculta resincroniza cada tema una vez", () => {
+  it("GIVEN chat, clases y plan abiertos WHEN la pestaña queda oculta más de 5 min y vuelve THEN corre syncWithSupabase, cargarClasesAlumno({ forzar }) y atenderSenalPlan 1 vez cada uno", async () => {
+    const { AthleteShell } = await import("@/components/athlete/athlete-shell");
+    const { InicioMisDias } = await import("@/components/athlete/inicio-mis-dias");
+    const { useChatStore } = await import("@/store/use-chat-store");
+    const { useAthleteStore } = await import("@/store/use-athlete-store");
+    const { useOfflineQueueStore } = await import("@/store/use-offline-queue");
+    const { setStorageUser } = await import("@/lib/user-storage");
+    setStorageUser(A);
+
+    vi.spyOn(useChatStore.getState(), "subscribeToRealtime").mockImplementation(() => () => {});
+    const syncChat = vi.spyOn(useChatStore.getState(), "syncWithSupabase").mockResolvedValue(undefined);
+    const cargarClases = vi.spyOn(useClasesStore.getState(), "cargarClasesAlumno").mockResolvedValue(undefined as never);
+    vi.spyOn(useClasesStore.getState(), "subscribeToRealtime").mockImplementation(() => () => {});
+    const senalPlan = vi.spyOn(useAthleteStore.getState(), "atenderSenalPlan").mockResolvedValue(undefined as never);
+    useOfflineQueueStore.setState({ isOnline: true, pendingEvents: [] });
+
+    const shell = renderConEfectos(() => <AthleteShell>{null}</AthleteShell>);
+    const inicio = renderConEfectos(() => <InicioMisDias />);
+    const contar = () => ({
+      chat: syncChat.mock.calls.filter(([id]) => id === A).length,
+      clases: cargarClases.mock.calls.filter(([o]) => (o as { forzar?: boolean } | undefined)?.forzar === true).length,
+      plan: senalPlan.mock.calls.length,
+    });
+    const antes = contar();
+
+    // El administrador vigila el `document` vigente: se lo cambia por uno que deja disparar la visibilidad.
+    vi.useFakeTimers();
+    const oyentes: Array<() => void> = [];
+    const doc = { visibilityState: "visible", addEventListener: (_t: string, cb: () => void) => oyentes.push(cb), removeEventListener() {} };
+    vi.stubGlobal("document", doc);
+    // Enganchar el oyente con un pedido extra reemplaza el `abrir` del chat; un segundo Shell lo vuelve a poner
+    // (`conNavegador` deshace los stubs al terminar, por eso se vuelve a instalar el documento).
+    usarCanalAlumno(A, "chat", () => () => {})();
+    const shell2 = renderConEfectos(() => <AthleteShell>{null}</AthleteShell>);
+    vi.stubGlobal("document", doc);
+
+    doc.visibilityState = "hidden";
+    oyentes.forEach((cb) => cb());
+    vi.advanceTimersByTime(CANAL_ALUMNO_OCULTO_MS);
+    expect(contar()).toEqual(antes); // cerrar no resincroniza
+
+    doc.visibilityState = "visible";
+    oyentes.forEach((cb) => cb());
+    const despues = contar();
+    expect({ chat: despues.chat - antes.chat, clases: despues.clases - antes.clases, plan: despues.plan - antes.plan }).toEqual({
+      chat: 1,
+      clases: 1,
+      plan: 1,
+    });
+
+    vi.useRealTimers();
+    shell2.desmontar();
+    shell.desmontar();
+    inicio.desmontar();
+    setStorageUser(null);
+  });
+});
