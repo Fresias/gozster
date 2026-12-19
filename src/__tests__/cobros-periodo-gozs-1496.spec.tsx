@@ -20,7 +20,7 @@ vi.mock("@/store/use-cobros-store", async (importOriginal) => {
 
 import { CobrosPanel } from "@/components/coach/cobros-panel";
 import { useCobrosStore } from "@/store/use-cobros-store";
-import { rangoPeriodoCobros, totalCobradoEnRango } from "@/lib/kpis-negocio";
+import { cobradoEnRangoDesdeIngresos, rangoPeriodoCobros, totalCobradoEnRango } from "@/lib/kpis-negocio";
 
 // Pagos confirmados: montos distintos por período para que cada suma sea inequívoca.
 const PAGOS = [
@@ -120,5 +120,88 @@ describe("GOZS-1496: selector de período en Cobros", () => {
     const html = renderToStaticMarkup(<CobrosPanel initialPeriodo="semana" />);
     expect(cobrado(html)).toBe("$1.000");
     expect(html).toContain("1 pago esta semana");
+  });
+});
+
+// OPT-12 (GOZS-1657): con el agregado de `kpi_ingresos_mensuales`, semana suma su detalle por día y
+// trimestre sus meses, más los pagos registrados en la sesión. Ya no depende de tener todos los pagos.
+describe("OPT-12: totales por período desde el agregado del servidor", () => {
+  const AGREGADO = {
+    desde: "2025-01-01",
+    hasta: "2026-12-31",
+    anio_ultimo_pago: 2026,
+    meses: [
+      { mes: "2026-09-01", categoria: "FUNCIONAL" as const, total: 16_000, cantidad: 1, cantidad_positivos: 1 },
+      { mes: "2026-10-01", categoria: "FUNCIONAL" as const, total: 8_000, cantidad: 1, cantidad_positivos: 1 },
+      // El pago de las 23:30 AR del 30/11 ya viene agrupado en noviembre por el servidor.
+      { mes: "2026-11-01", categoria: "BOXEO" as const, total: 4_000, cantidad: 1, cantidad_positivos: 1 },
+      { mes: "2026-12-01", categoria: "FUNCIONAL" as const, total: 3_000, cantidad: 2, cantidad_positivos: 2 },
+      { mes: "2026-12-01", categoria: "RUTINAS" as const, total: 0, cantidad: 1, cantidad_positivos: 0 },
+    ],
+    dias: [
+      { dia: "2026-12-14", total: 1_000, cantidad: 1 },
+      { dia: "2026-12-21", total: 50_000, cantidad: 1 }, // fuera de la semana
+    ],
+  };
+  const LOCAL = { id: "p-local", monto: 500, montoCobrado: 500, fechaPago: "2026-12-15T09:00:00-03:00" };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(HOY);
+    seedCobrosStore();
+    useCobrosStore.getState().guardarIngresosMensuales("coach|2026", AGREGADO);
+    useCobrosStore.setState({ pagosHistorial: [LOCAL], pagosIncompletos: false });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const cobrado = (html: string) =>
+    html.match(/data-testid="kpi-ingresos-mes"[^>]*>(?:<[^>]+>)*([^<]+)/)?.[1]?.trim();
+
+  it("cobradoEnRangoDesdeIngresos: semana por días y trimestre por meses, con los pagos locales", () => {
+    expect(cobradoEnRangoDesdeIngresos(AGREGADO, rangoPeriodoCobros("semana", HOY), "dia")).toEqual({
+      total: 1_000,
+      cantidad: 1,
+    });
+    expect(cobradoEnRangoDesdeIngresos(AGREGADO, rangoPeriodoCobros("trimestre", HOY), "mes", [LOCAL])).toEqual({
+      total: 8_000 + 4_000 + 3_000 + 500,
+      cantidad: 1 + 1 + 2 + 1 + 1,
+    });
+  });
+
+  it("GIVEN el agregado WHEN elijo 'Trimestre' THEN el Cobrado suma los 3 meses del agregado y el pago de la sesión", () => {
+    const html = renderToStaticMarkup(<CobrosPanel initialPeriodo="trimestre" />);
+    expect(cobrado(html)).toBe("$15.500");
+  });
+
+  it("GIVEN el agregado WHEN elijo 'Semana' THEN el Cobrado suma los días desde el lunes y el pago de la sesión", () => {
+    const html = renderToStaticMarkup(<CobrosPanel initialPeriodo="semana" />);
+    expect(cobrado(html)).toBe("$1.500");
+    expect(html).toContain("2 pagos esta semana");
+  });
+});
+
+// OPT-12: las cuotas pagadas llegan de a páginas y las impagas hasta el tope de PostgREST.
+describe("OPT-12: más cuotas pagadas a demanda y aviso de tope", () => {
+  beforeEach(() => {
+    seedCobrosStore();
+  });
+
+  it("GIVEN hay más cuotas pagadas THEN se ofrece pedirlas; sin cursor, no", () => {
+    useCobrosStore.setState({ cursorCuotasPagadas: { fecha_vencimiento: "2026-01-10", id: "c-1" } });
+    expect(renderToStaticMarkup(<CobrosPanel />)).toContain('data-testid="cobros-ver-mas-pagadas"');
+    useCobrosStore.setState({ cursorCuotasPagadas: null });
+    expect(renderToStaticMarkup(<CobrosPanel />)).not.toContain('data-testid="cobros-ver-mas-pagadas"');
+  });
+
+  it("GIVEN las impagas llegaron al tope de 1.000 THEN se avisa que puede haber más; si no, no", () => {
+    useCobrosStore.setState({ cuotasImpagasAlTope: true });
+    const html = renderToStaticMarkup(<CobrosPanel />);
+    expect(html).toContain('data-testid="cobros-aviso-tope-impagas"');
+    expect(html).toContain("Hay más de 1.000 cuotas sin pagar");
+    useCobrosStore.setState({ cuotasImpagasAlTope: false });
+    expect(renderToStaticMarkup(<CobrosPanel />)).not.toContain('data-testid="cobros-aviso-tope-impagas"');
   });
 });
