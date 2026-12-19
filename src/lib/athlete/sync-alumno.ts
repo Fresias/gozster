@@ -73,7 +73,7 @@ export interface AporteVersionesSync {
 }
 
 /** Errores de "la RPC no existe todavía": se usan las lecturas de siempre (como GOZS-1407). */
-const CODIGOS_NO_DESPLEGADA = new Set(["PGRST202", "42883"]);
+export const CODIGOS_NO_DESPLEGADA = new Set(["PGRST202", "42883"]);
 
 /** Ventana en la que otra carga de la misma apertura reutiliza la respuesta en vez de pedirla de nuevo. */
 export const SYNC_ALUMNO_REUSO_MS = 2_000;
