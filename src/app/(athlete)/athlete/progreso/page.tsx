@@ -115,7 +115,7 @@ export default function AthleteProgresoPage() {
       diamantesRacha={diamantesRacha}
       rachaSemanas={rachaSemanas}
       rankingError={esFuncional && isOnline ? rankingAlumnoError : null}
-      onReintentarRanking={() => void cargarRankingAlumno()}
+      onReintentarRanking={() => void cargarRankingAlumno({ forzar: true })}
       progresoError={isOnline ? miProgresoError : null}
       onReintentarProgreso={() => void cargarMiProgreso({ forceRefresh: true })}
     />
