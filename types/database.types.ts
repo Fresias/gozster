@@ -1081,6 +1081,9 @@ isOneToOne: false
               "contar_solo_actividad": boolean,"fecha_fin_aviso": string,"habilitado": boolean,"limite_semanal": number,"motivo_codigo": string,"motivo_detalle": string,"motivo_subtipo": string
             }[]
                            },
+"activar_rutina":
+{ Args: { "p_plan_id": string }; Returns: Json
+                           },
 "actualizar_estado_dolor":
 { Args: { "p_nota"?: string,"p_nuevo_estado": string,"p_reporte_id": string }; Returns: {
               "alumno_id": string,
@@ -1208,6 +1211,9 @@ isOneToOne: false
 "contar_mensajes_no_leidos":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"copiar_dia_a_rutina":
+{ Args: { "p_dia": Json,"p_plan_destino_id": string,"p_version"?: string }; Returns: Json
+                           },
 "crear_clases_agenda":
 { Args: { "p_actividad": string,"p_capacidad"?: number,"p_dias_semana"?: (number)[],"p_duracion_minutos"?: number,"p_fecha_fin"?: string,"p_fecha_inicio"?: string,"p_hora_inicio"?: string,"p_inicio"?: string,"p_recurrente"?: boolean,"p_semanas"?: number }; Returns: {
               "actividad": string,
@@ -1311,6 +1317,9 @@ isOneToOne: false
                            },
 "guardar_rutina":
 { Args: { "p_payload": Json }; Returns: string
+                           },
+"guardar_rutina_con_arbol":
+{ Args: { "p_payload": Json,"p_plantilla"?: Json }; Returns: Json
                            },
 "job_diario_contrataciones":
 { Args: Record<PropertyKey, never>; Returns: Json

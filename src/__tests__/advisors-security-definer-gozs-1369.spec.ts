@@ -20,6 +20,11 @@ const SESION_A1 = "13690000-0000-4000-8000-000000000003";
 // (a) RPC DEFINER que se quedan expuestas porque validan permisos adentro. Si aparece una DEFINER
 // nueva ejecutable por authenticated, este test falla hasta que se documente su decisión.
 const DEFINER_EXPUESTAS = [
+  // OPT-07 (GOZS-1655): activar_rutina valida autoridad sobre el alumno y toma el candado de perfiles;
+  // guardar_rutina_con_arbol y copiar_dia_a_rutina delegan la autorización en guardar_rutina.
+  "activar_rutina",
+  "copiar_dia_a_rutina",
+  "guardar_rutina_con_arbol",
   "actualizar_estado_dolor",
   "actualizar_nombre_preferido",
   "anotar_alumno_coach",

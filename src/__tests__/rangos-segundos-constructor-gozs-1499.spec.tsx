@@ -242,7 +242,7 @@ describe("GOZS-1499 · constructor", () => {
     fireEvent.click(r.getByTestId("save-routine-to-supabase-btn"));
     await vi.waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     const [nombre, args] = rpc.mock.calls[0]!;
-    expect(nombre).toBe("guardar_rutina");
+    expect(nombre).toBe("guardar_rutina_con_arbol"); // OPT-07: mismo payload, un solo viaje
     expect(args.p_payload.dias[0].ejercicios[0]).toMatchObject({
       tipo_medicion: "TIEMPO",
       repeticiones: "30/45",

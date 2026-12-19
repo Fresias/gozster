@@ -1659,6 +1659,146 @@ http
         });
         return send(200, filtrados);
       }
+      // OPT-07 (GOZS-1655): escrituras de Rutinas en un viaje, mismo contrato que
+      // 20261230211655_opt07_rutinas_escrituras_que_devuelven.sql (plan + árbol en la respuesta).
+      if (rpcName === "guardar_rutina_con_arbol" || rpcName === "activar_rutina" || rpcName === "copiar_dia_a_rutina") {
+        for (const t of ["planes_entrenamiento", "dias_rutina", "ejercicios_en_rutina"]) {
+          if (!Array.isArray(fixtures[t])) fixtures[t] = [];
+        }
+        const ahora = () => new Date().toISOString();
+        const negocio = (code, message) => send(400, { code, message, details: null, hint: null });
+        const planConArbol = (id) => {
+          const dias = fixtures.dias_rutina.filter((d) => d.plan_id === id).sort((a, b) => a.orden - b.orden);
+          const diaIds = new Set(dias.map((d) => d.id));
+          return {
+            plan: fixtures.planes_entrenamiento.find((p) => p.id === id),
+            dias,
+            ejercicios_en_rutina: fixtures.ejercicios_en_rutina.filter((e) => diaIds.has(e.dia_id)),
+          };
+        };
+        const reemplazarDias = (planId, dias) => {
+          const viejos = new Set(fixtures.dias_rutina.filter((d) => d.plan_id === planId).map((d) => d.id));
+          fixtures.dias_rutina = fixtures.dias_rutina.filter((d) => !viejos.has(d.id));
+          fixtures.ejercicios_en_rutina = fixtures.ejercicios_en_rutina.filter((e) => !viejos.has(e.dia_id));
+          (Array.isArray(dias) ? dias : []).forEach((d, i) => {
+            const diaId = crypto.randomUUID();
+            fixtures.dias_rutina.push({ id: diaId, plan_id: planId, nombre: d.nombre, orden: i + 1 });
+            (Array.isArray(d.ejercicios) ? d.ejercicios : []).forEach((e, j) => {
+              const { id: _id, dia_id: _dia, nombre: _nombre, ...resto } = e;
+              fixtures.ejercicios_en_rutina.push({ ...resto, id: crypto.randomUUID(), dia_id: diaId, orden: j + 1 });
+            });
+          });
+        };
+        const nuevoPlan = (base) => {
+          const plan = { id: crypto.randomUUID(), created_at: ahora(), updated_at: ahora(), fecha_inicio: ahora(), fecha_fin: null, ...base };
+          fixtures.planes_entrenamiento.unshift(plan);
+          return plan;
+        };
+
+        if (rpcName === "activar_rutina") {
+          const plan = fixtures.planes_entrenamiento.find((p) => p.id === body?.p_plan_id);
+          if (!plan) return negocio("GZ010", "La rutina que intentas activar ya no existe");
+          if (!plan.alumno_id) return negocio("GZ010", "Solo se puede activar una rutina asignada a un alumno");
+          const cambiados = [];
+          for (const p of fixtures.planes_entrenamiento) {
+            if (p.alumno_id === plan.alumno_id && p.estado === "ACTIVO" && p.id !== plan.id) {
+              Object.assign(p, { estado: "INACTIVO", fecha_fin: ahora(), updated_at: ahora() });
+              cambiados.push(p);
+            }
+          }
+          if (plan.estado !== "ACTIVO" || plan.fecha_fin) {
+            Object.assign(plan, { estado: "ACTIVO", fecha_fin: null, updated_at: ahora() });
+            cambiados.push(plan);
+          }
+          return send(200, { plan_id: plan.id, planes: cambiados });
+        }
+
+        if (rpcName === "copiar_dia_a_rutina") {
+          const plan = fixtures.planes_entrenamiento.find((p) => p.id === body?.p_plan_destino_id);
+          if (!plan) return negocio("GZ010", "La rutina que intentas guardar ya no existe");
+          if (body?.p_version && body.p_version !== plan.updated_at) {
+            return negocio("GZ011", "Esta rutina cambió en otra pestaña o dispositivo. Recarga para ver la última versión");
+          }
+          const actual = planConArbol(plan.id);
+          const dias = actual.dias.map((d) => ({
+            nombre: d.nombre,
+            ejercicios: actual.ejercicios_en_rutina.filter((e) => e.dia_id === d.id).sort((a, b) => a.orden - b.orden),
+          }));
+          reemplazarDias(plan.id, [...dias, body?.p_dia ?? { nombre: "Día", ejercicios: [] }]);
+          plan.updated_at = ahora();
+          return send(200, planConArbol(plan.id));
+        }
+
+        // guardar_rutina_con_arbol
+        const p = body?.p_payload ?? {};
+        if (!String(p.nombre ?? "").trim()) return negocio("GZ010", "La rutina necesita un nombre");
+        const origen = p.plan_id ? fixtures.planes_entrenamiento.find((x) => x.id === p.plan_id) : null;
+        if (p.plan_id && !origen) return negocio("GZ010", "La rutina que intentas guardar ya no existe");
+        const otros = [];
+        let plan;
+        if (origen && !p.como_nueva && !p.como_plantilla) {
+          if (p.version && p.version !== origen.updated_at) {
+            return negocio("GZ011", "Esta rutina cambió en otra pestaña o dispositivo. Recarga para ver la última versión");
+          }
+          Object.assign(origen, { nombre: p.nombre, comentarios: p.comentarios ?? null, updated_at: ahora() });
+          if (Array.isArray(p.tags)) origen.tags = p.tags;
+          if (origen.alumno_id == null && p.estado) origen.estado = p.estado;
+          reemplazarDias(origen.id, p.dias);
+          plan = origen;
+        } else {
+          const alumnoId = p.como_plantilla ? null : (p.alumno_id ?? origen?.alumno_id ?? null);
+          if (origen && alumnoId && origen.alumno_id === alumnoId && origen.estado === "ACTIVO") {
+            Object.assign(origen, { estado: "INACTIVO", fecha_fin: ahora(), updated_at: ahora() });
+            otros.push({ id: origen.id, estado: origen.estado, fecha_fin: origen.fecha_fin, updated_at: origen.updated_at });
+          }
+          plan = nuevoPlan({
+            profesor_id: activeUser.id,
+            alumno_id: alumnoId,
+            nombre: p.nombre,
+            comentarios: p.comentarios ?? null,
+            etiqueta: p.etiqueta ?? origen?.etiqueta ?? null,
+            tags: Array.isArray(p.tags) ? p.tags : [],
+            tipo: alumnoId ? "DE_ALUMNO" : "PLANTILLA",
+            plan_origen_id: origen?.id ?? null,
+            estado: alumnoId ? (origen?.estado ?? "ACTIVO") : (p.estado ?? "BORRADOR"),
+          });
+          if (p.como_plantilla && origen && !Array.isArray(p.dias)) {
+            const arbol = planConArbol(origen.id);
+            reemplazarDias(plan.id, arbol.dias.map((d) => ({
+              nombre: d.nombre,
+              ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
+            })));
+          } else {
+            reemplazarDias(plan.id, p.dias);
+          }
+        }
+        const respuesta = { ...planConArbol(plan.id), otros_planes: otros };
+        const plantilla = body?.p_plantilla;
+        if (plantilla && typeof plantilla === "object") {
+          if (!String(plantilla.nombre ?? "").trim()) {
+            respuesta.plantilla = null;
+            respuesta.plantilla_error = { code: "GZ010", message: "La rutina necesita un nombre" };
+          } else {
+            const arbol = planConArbol(plan.id);
+            const clon = nuevoPlan({
+              ...plan,
+              id: crypto.randomUUID(),
+              alumno_id: null,
+              tipo: "PLANTILLA",
+              nombre: plantilla.nombre,
+              estado: plantilla.estado ?? "ACTIVO",
+              plan_origen_id: plan.id,
+            });
+            reemplazarDias(clon.id, arbol.dias.map((d) => ({
+              nombre: d.nombre,
+              ejercicios: arbol.ejercicios_en_rutina.filter((e) => e.dia_id === d.id),
+            })));
+            respuesta.plantilla = planConArbol(clon.id);
+          }
+        }
+        return send(200, respuesta);
+      }
+
       if (rpcName === "registrar_marca_funcional") {
         const ahoraIso = new Date().toISOString();
         if (!Array.isArray(fixtures.v_prs)) fixtures.v_prs = [];
