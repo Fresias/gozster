@@ -87,8 +87,9 @@ function respuestaFicha(pagina: number[], siguiente: { fecha: string; id: string
   };
 }
 
+// Vacía la cola de microtareas: las respuestas del cliente falso ya están resueltas.
 const flush = async () => {
-  for (let i = 0; i < 6; i++) await new Promise((ok) => setTimeout(ok, 0));
+  for (let i = 0; i < 50; i++) await Promise.resolve();
 };
 
 beforeAll(async () => {

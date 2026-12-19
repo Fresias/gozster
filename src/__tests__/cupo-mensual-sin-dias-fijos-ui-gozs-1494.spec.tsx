@@ -205,7 +205,7 @@ describe("GOZS-1494 · Ficha: clases del ciclo", () => {
     const r = render(<ClasesFijasPanel alumnoId={ALUMNO_ID} />);
     // Espera la carga que pidió el panel (la respuesta mockeada del servicio).
     await vi.mocked(obtenerClasesFijasAlumno).mock.results.at(-1)?.value;
-    await new Promise((ok) => setTimeout(ok, 0));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
     r.rerender(<ClasesFijasPanel alumnoId={ALUMNO_ID} />);
     return r;
   }
