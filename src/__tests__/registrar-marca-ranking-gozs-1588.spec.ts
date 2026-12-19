@@ -8,6 +8,8 @@ import { crearDbMigrada } from "./helpers/pglite-migrada";
 
 const COACH = "00000000-0000-0000-0000-000000158801"; // con acceso financiero
 const SIN_FIN = "00000000-0000-0000-0000-000000158802"; // entrenador sin acceso financiero
+const ADMIN = "00000000-0000-0000-0000-000000158803"; // pasa el chequeo de permisos: solo lo frena la regla de alumno
+const NADIE = "00000000-0000-0000-0000-00000015889f"; // id sin perfil
 const MARTIN = "00000000-0000-0000-0000-000000158811"; // Funcional, sin Boxeo
 const LUCIA = "00000000-0000-0000-0000-000000158812"; // Funcional y Boxeo
 const SOFIA = "00000000-0000-0000-0000-000000158813"; // Funcional, sin Plan
@@ -43,11 +45,12 @@ const q = async <T>(sql: string) => (await db.query<T>(sql)).rows;
 beforeAll(async () => {
   db = await crearDbMigrada();
   await db.exec(`
-    INSERT INTO auth.users (id, email) VALUES ('${COACH}','c1588@t'), ('${SIN_FIN}','s1588@t'),
+    INSERT INTO auth.users (id, email) VALUES ('${COACH}','c1588@t'), ('${SIN_FIN}','s1588@t'), ('${ADMIN}','a1588@t'),
       ('${MARTIN}','m1588@t'), ('${LUCIA}','l1588@t'), ('${SOFIA}','so1588@t'), ('${TOMAS}','t1588@t');
     INSERT INTO public.perfiles (id, email, nombre_completo, rol, estado_membresia, acceso_financiero) VALUES
       ('${COACH}','c1588@t','Coach Fin','ENTRENADOR','ACTIVA', true),
-      ('${SIN_FIN}','s1588@t','Coach Sin','ENTRENADOR','ACTIVA', false)
+      ('${SIN_FIN}','s1588@t','Coach Sin','ENTRENADOR','ACTIVA', false),
+      ('${ADMIN}','a1588@t','Admin 1588','ADMIN','ACTIVA', true)
       ON CONFLICT (id) DO UPDATE SET rol = EXCLUDED.rol, acceso_financiero = EXCLUDED.acceso_financiero;
     INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, estado_membresia) VALUES
       ('${MARTIN}','m1588@t','Martin Prueba','ALUMNO','${COACH}','ACTIVA'),
@@ -67,7 +70,9 @@ beforeAll(async () => {
       (gen_random_uuid(), 'Boxeo x2', 1, 1, 2, 20000, true),
       (gen_random_uuid(), 'Boxeo x1 trimestral', 1, 3, 1, 15000, true),
       (gen_random_uuid(), 'Funcional y Boxeo x1', 2, 1, 1, 10000, true),
-      (gen_random_uuid(), 'Rutinas online mensual', 1, 1, NULL, 18000, true);
+      (gen_random_uuid(), 'Rutinas online mensual', 1, 1, NULL, 18000, true),
+      -- Con plan Funcional x1: sin la regla de alumno, un ADMIN inscribiría a un entrenador (mutante de QA).
+      (gen_random_uuid(), 'Funcional x1', 1, 1, 1, 30000, true);
     INSERT INTO public.clases (id, actividad, inicio, duracion_minutos, capacidad) VALUES
       ('${CLASE_BOX}', 'BOXEO', '2026-12-10T19:00:00Z', 60, 20);
   `);
@@ -126,12 +131,25 @@ describe("GOZS-1588 · registrar_marca_ranking", () => {
   });
 
   it("GIVEN una persona que no es alumno WHEN se intenta cargar un récord THEN no se permite y no se guarda nada", async () => {
-    await expect(marca(COACH, SIN_FIN, "FUNCIONAL")).rejects.toThrow();
-    await expect(marca(COACH, "00000000-0000-0000-0000-00000015889f", "FUNCIONAL")).rejects.toThrow();
-    const series = await q<{ n: number }>(
-      `SELECT count(*)::int AS n FROM public.registro_sesiones WHERE alumno_id IN ('${SIN_FIN}', '00000000-0000-0000-0000-00000015889f')`,
+    // Un ADMIN pasa el chequeo de permisos: lo único que lo frena es la regla de alumno (`es_alumno`).
+    await expect(marca(ADMIN, SIN_FIN, "FUNCIONAL")).rejects.toThrow(/primero dalo de alta/);
+    await expect(marca(ADMIN, NADIE, "FUNCIONAL")).rejects.toThrow(/primero dalo de alta/);
+    // Un entrenador ni siquiera llega: no es entrenador de ese perfil.
+    await expect(marca(COACH, SIN_FIN, "FUNCIONAL")).rejects.toThrow(/entrenador del alumno/);
+    await expect(marca(COACH, NADIE, "FUNCIONAL")).rejects.toThrow(/entrenador del alumno/);
+
+    const sesiones = await q<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.registro_sesiones WHERE alumno_id IN ('${SIN_FIN}', '${NADIE}')`,
     );
-    expect(series[0]!.n).toBe(0);
+    expect(sesiones[0]!.n).toBe(0);
+    const contrataciones = await q<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.contrataciones WHERE alumno_id IN ('${SIN_FIN}', '${NADIE}')`,
+    );
+    expect(contrataciones[0]!.n).toBe(0);
+    const actividades = await q<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.alumno_actividades WHERE alumno_id = '${SIN_FIN}'`,
+    );
+    expect(actividades[0]!.n).toBe(0);
   });
 
   it("GIVEN un entrenador sin acceso financiero WHEN carga un récord de un alumno sin la actividad THEN se rechaza entero (ni marca ni inscripción)", async () => {
