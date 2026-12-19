@@ -45,6 +45,7 @@ import {
   type SyncStudioRespuesta,
 } from "@/lib/studio-snapshot-cache";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
+import { olvidarSyncStudioUnificado, pedirSyncStudio } from "@/lib/sync-studio-unificado";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import { useCobrosStore } from "@/store/use-cobros-store";
 import { recibirSemillaDirectorio } from "@/store/use-vista-alumnos";
@@ -53,7 +54,6 @@ import {
   olvidarBloquesInicio,
   publicarBloquesInicio,
 } from "@/store/use-inicio-studio-sync";
-import type { Json } from "@/types/database.types";
 import { abrirArranqueStudio, armarArranqueStudio } from "@/lib/arranque-studio";
 
 export type { SyncStudioRespuesta };
@@ -91,6 +91,7 @@ export { fusionarSyncEnSnapshot };
 function limpiarMemoriaStudioPorCambioCuenta(): void {
   olvidarIdentidadAlumno();
   olvidarBloquesInicio();
+  olvidarSyncStudioUnificado();
   resetearHidratacionStudio();
   useCoachStudioStore.setState(useCoachStudioStore.getInitialState(), true);
   useCobrosStore.setState({
@@ -201,9 +202,8 @@ export function StudioLocalFirstProvider({
       setError(null);
       try {
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
-        const { data, error: rpcError } = await supabase.rpc("sync_studio", {
-          p_versiones: versionesParaSync(base) as unknown as Json,
-        });
+        // GOZS-1664: montaje, foco y cambios de ruta seguidos comparten un solo viaje.
+        const { data, error: rpcError } = await pedirSyncStudio(supabase, versionesParaSync(base));
         if (gen !== obtenerGeneracionSnapshotStudio()) {
           return;
         }

@@ -488,7 +488,9 @@ describe("QA Suite: Autenticación SSR, Control de Acceso RBAC e Invitación (GO
       expect(layout).toContain("StudioLocalFirstProvider");
       expect(layout).not.toMatch(/createClient|studio-datos-servidor|force-dynamic/);
       const provider = fs.readFileSync(path.resolve(__dirname, "../components/coach/studio-local-first-provider.tsx"), "utf-8");
-      expect(provider).toContain('rpc("sync_studio"');
+      // GOZS-1664: el proveedor pide `sync_studio` a través del unificador (un viaje por ráfaga).
+      expect(provider).toContain("pedirSyncStudio(");
+      expect(fs.readFileSync(path.resolve(__dirname, "../lib/sync-studio-unificado.ts"), "utf-8")).toContain('rpc("sync_studio"');
     });
 
     it("GOZS-339: carga de rutina activa 'GABI AGOSTO' (3 días + antebrazos) para 94.gabriel.sanchez@gmail.com (ADMIN)", async () => {

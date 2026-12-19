@@ -141,6 +141,7 @@ import { useCobrosStore, type CobroItem } from "@/store/use-cobros-store";
 import { DataTable } from "@/components/ui/data-table";
 import type { Ejercicio, EjercicioEnRutina, Perfil, PlanEntrenamiento } from "@/types/database.types";
 import { correrIdlePendientes, desinstalarIdleManual, instalarIdleManual, precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
+import { olvidarSyncStudioUnificado, VENTANA_UNIFICACION_MS } from "@/lib/sync-studio-unificado";
 
 (globalThis as unknown as { React: typeof React }).React = React;
 
@@ -240,6 +241,8 @@ afterEach(() => desinstalarIdleManual());
 
 describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mutaciones Optimistas y Prefetch", () => {
   beforeEach(async () => {
+    // GOZS-1664: el unificador guarda la última respuesta por cliente; cada test arranca limpio.
+    olvidarSyncStudioUnificado();
     mocks.tablasConsultadas.length = 0;
     mocks.rpcsInvocadas.length = 0;
     mocks.setCookieUserId(COACH_ID);
@@ -360,10 +363,19 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
         data: { sin_cambios: true, versiones: snapshotBase.versiones, bloques: {} },
         error: null,
       }));
+      // GOZS-1664: un foco dentro de la ventana de unificación reusa la respuesta del arranque.
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(mocks.rpcsInvocadas.filter((r) => r.nombre === "sync_studio")).toHaveLength(1);
+      // Pasada la ventana, el foco sí revalida.
+      const ahoraReal = Date.now();
+      const reloj = vi.spyOn(Date, "now").mockReturnValue(ahoraReal + VENTANA_UNIFICACION_MS);
       window.dispatchEvent(new Event("focus"));
       await vi.waitFor(() => {
         expect(mocks.rpcsInvocadas.filter((r) => r.nombre === "sync_studio")).toHaveLength(2);
       });
+      reloj.mockRestore();
       // Sigue con 0 requests separados a `ejercicios` porque `versiones.catalogo` coincide
       expect(mocks.tablasConsultadas.filter((t) => t === "ejercicios")).toHaveLength(0);
     } finally {

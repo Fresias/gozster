@@ -94,7 +94,7 @@ vi.mock("@/lib/sound", async (orig) => ({
   triggerHapticVibration: vi.fn(),
 }));
 
-import { fetchSesionesRecientesAlumno } from "@/services/alumnos-service";
+import { fetchSesionesRecientesAlumno } from "@/services/sesion-alumno-service";
 import { useAthleteStore } from "@/store/use-athlete-store";
 import { resetBackoffCola, useOfflineQueueStore } from "@/store/use-offline-queue";
 

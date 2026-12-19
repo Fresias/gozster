@@ -143,6 +143,7 @@ import { useOfflineQueueStore } from "@/store/use-offline-queue";
 import { useRankingStore } from "@/store/use-ranking-store";
 import { useRestoDatasetStudio } from "@/lib/studio-hidratacion";
 import { precargarSupabaseDiferido } from "@/__tests__/helpers/supabase-diferido";
+import { olvidarSyncStudioUnificado } from "@/lib/sync-studio-unificado";
 
 (globalThis as any).React = React;
 
@@ -225,6 +226,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  // GOZS-1664: el unificador guarda la última respuesta por cliente; cada test arranca limpio.
+  olvidarSyncStudioUnificado();
   red.estado.rpc = [];
   red.estado.lecturas = [];
   red.estado.modoEstancados = "colgada";
