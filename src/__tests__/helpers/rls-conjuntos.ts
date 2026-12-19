@@ -151,6 +151,33 @@ function seed(): string {
 `;
 }
 
+/**
+ * OPT-16 (GOZS-1647): dos alumnos extra, sembrados solo por los specs que los piden (`semillaExtra`),
+ * para no mover las anclas de los demás. `ALUMNO_PROF` es un ALUMNO listado en `clases_profesores`
+ * de la clase 2 (ve sus reservas, no sus feedbacks ajenos); `ALUMNO_VENCIDA` tiene la contratación vencida.
+ */
+export const U_EXTRA = {
+  ALUMNO_PROF: id(0xe5),
+  ALUMNO_VENCIDA: id(0xe6),
+} as const;
+
+export const SEMILLA_CLASES_PROFESOR = `
+  SET session_replication_role = replica;
+  INSERT INTO auth.users (id, email) VALUES ('${U_EXTRA.ALUMNO_PROF}', 'prof@t1647'), ('${U_EXTRA.ALUMNO_VENCIDA}', 'venc@t1647');
+  INSERT INTO public.perfiles (id, email, nombre_completo, rol, profesor_asignado_id, profesor_apoyo_id, acceso_financiero) VALUES
+    ('${U_EXTRA.ALUMNO_PROF}', 'prof@t1647', 'Alumno profesor', 'ALUMNO', '${U.COACH_B}', NULL, false),
+    ('${U_EXTRA.ALUMNO_VENCIDA}', 'venc@t1647', 'Alumno vencida', 'ALUMNO', '${U.COACH_A}', NULL, false);
+  INSERT INTO public.contrataciones (id, alumno_id, tipo_servicio, dia_vencimiento, fecha_inicio, fecha_fin, estado, precio_pactado) VALUES
+    ('${fila(0x1f0)}', '${U_EXTRA.ALUMNO_VENCIDA}', 'PRESENCIAL', 5, CURRENT_DATE - 90, CURRENT_DATE - 10, 'VENCIDA', 30000);
+  INSERT INTO public.clases_profesores (clase_id, profesor_id) VALUES ('${F.CLASE_2}', '${U_EXTRA.ALUMNO_PROF}');
+  INSERT INTO public.reservas (id, clase_id, alumno_id, estado) VALUES
+    ('${fila(0x6f0)}', '${F.CLASE_1}', '${U_EXTRA.ALUMNO_PROF}', 'ANOTADO'),
+    ('${fila(0x6f1)}', '${F.CLASE_1}', '${U_EXTRA.ALUMNO_VENCIDA}', 'ANOTADO'),
+    ('${fila(0x7f1)}', '${F.CLASE_2}', '${U_EXTRA.ALUMNO_VENCIDA}', 'ANOTADO');
+  INSERT INTO public.feedback_clase (reserva_id, sensacion) VALUES ('${fila(0x6f0)}', 4), ('${fila(0x7f1)}', 1);
+  SET session_replication_role = origin;
+`;
+
 /** Inserciones de prueba por tabla: una por alumno (`{X}` = alumno, `{I}` = índice, `{UID}` = quien inserta). */
 export const INSERCIONES: Record<string, string[]> = {
   cobros: [
@@ -253,9 +280,9 @@ function completar(plantilla: string, uid: string, i: number): string {
  * (`update`, pasa USING y WITH CHECK) y borrar (`delete`), y el resultado de cada inserción de prueba
  * (`insert:<n>:<alumno>`: 1 o el código de error). Todo se revierte.
  */
-export async function foto(db: PGlite, tablas: string[]): Promise<Foto> {
+export async function foto(db: PGlite, tablas: string[], usuarios: readonly string[] = USUARIOS): Promise<Foto> {
   const res: Foto = {};
-  for (const uid of USUARIOS) {
+  for (const uid of usuarios) {
     res[uid] = await como(db, uid, async () => {
       const r: Record<string, number | string> = {};
       for (const t of tablas) {
@@ -319,6 +346,10 @@ export interface SuiteConjuntos {
   consultasPlan: string[];
   /** Valores de la foto previa que anclan la comparación (para que "igual que antes" no pase con todo en 0). */
   anclas: Array<[usuario: string, clave: string, valor: number | string]>;
+  /** SQL que se siembra antes de la foto previa (p. ej. `SEMILLA_CLASES_PROFESOR`). */
+  semillaExtra?: string;
+  /** Usuarios que se suman a la foto, sembrados por `semillaExtra`. */
+  usuariosExtra?: string[];
 }
 
 /**
@@ -335,11 +366,13 @@ export function definirSuiteConjuntos(
   let db: PGlite;
   let fotoAntes: Foto;
   let politicasAntes: Politica[];
+  const usuarios = [...USUARIOS, ...(s.usuariosExtra ?? [])];
 
   describe(s.migracion, () => {
     beforeAll(async () => {
       db = await crearDbPrevia(s.migracion);
-      fotoAntes = await foto(db, s.tablas);
+      if (s.semillaExtra) await db.exec(s.semillaExtra);
+      fotoAntes = await foto(db, s.tablas, usuarios);
       politicasAntes = await leerPoliticas(db);
       const sql = sqlMigracion(s.migracion);
       if (sql) {
@@ -359,8 +392,8 @@ export function definirSuiteConjuntos(
 
     it("GIVEN cada rol WHEN lee, actualiza, borra e inserta THEN el resultado es idéntico al de las policies viejas", async () => {
       for (const [u, clave, valor] of s.anclas) expect({ u, clave, v: fotoAntes[u]![clave] }).toEqual({ u, clave, v: valor });
-      const despues = await foto(db, s.tablas);
-      for (const u of USUARIOS) expect({ u, f: despues[u] }).toEqual({ u, f: fotoAntes[u] });
+      const despues = await foto(db, s.tablas, usuarios);
+      for (const u of usuarios) expect({ u, f: despues[u] }).toEqual({ u, f: fotoAntes[u] });
     });
 
     it("GIVEN la migración WHEN se comparan las policies THEN solo cambian las del grupo y ninguna usa un helper por fila", async () => {
