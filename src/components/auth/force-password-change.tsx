@@ -8,16 +8,55 @@ import { MIN_PASSWORD_LENGTH, MENSAJE_LARGO_MINIMO, mensajeWeakPassword } from "
 export interface ForcePasswordChangeProps {
   /** Email del alumno, sólo para mostrarlo como contexto (no editable). */
   email?: string | null;
-  /** Se invoca tras guardar la nueva contraseña con éxito (p. ej. redirigir a /athlete). */
-  onSuccess: () => void | Promise<void>;
+  /**
+   * Se invoca tras guardar la nueva contraseña con éxito (p. ej. redirigir a /athlete).
+   * Recibe el usuario de la sesión ya rotada: `rol` sale de `app_metadata.rol` (null si falta).
+   */
+  onSuccess: (usuario: UsuarioTrasCambio) => void | Promise<void>;
   /** Recuperación por email: cambia los textos (no es un primer login con clave temporal). */
   recovery?: boolean;
 }
 
+export interface UsuarioTrasCambio {
+  id: string;
+  rol: string | null;
+}
+
+function rolDeAppMetadata(user: { app_metadata?: Record<string, unknown> | null }): string | null {
+  const rol = user.app_metadata?.rol;
+  return typeof rol === "string" && rol.trim() ? rol.trim().toUpperCase() : null;
+}
+
+/**
+ * Rol para redirigir tras el cambio de clave (OPT-05): el de `app_metadata` de la sesión recién
+ * rotada; solo si falta se lee `perfiles` (1 viaje). Si eso falla, null (respaldo del llamador).
+ */
+export async function rolTrasCambio(
+  usuario: UsuarioTrasCambio,
+  supabase: Pick<ReturnType<typeof createClient>, "from"> = createClient(),
+): Promise<string | null> {
+  if (usuario.rol) return usuario.rol;
+  try {
+    const { data: perfil } = await supabase
+      .from("perfiles")
+      .select("rol")
+      .eq("id", usuario.id)
+      .maybeSingle();
+    return perfil?.rol ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * OPT-05: 2 viajes. `updateUser` cambia la clave y, en la misma transacción, los triggers de
+ * `auth.users` bajan `perfiles.debe_cambiar_password` y `app_metadata.must_change_password`;
+ * `refreshSession` rota el JWT (el middleware lee la marca de los claims) y trae el rol.
+ */
 export async function completeForcePasswordChange(
   supabase: ReturnType<typeof createClient>,
   password: string,
-  onSuccess: () => void | Promise<void>,
+  onSuccess: (usuario: UsuarioTrasCambio) => void | Promise<void>,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { data: userData, error: updateError } = await supabase.auth.updateUser({
     password,
@@ -34,31 +73,19 @@ export async function completeForcePasswordChange(
     };
   }
 
-  // Bajar la bandera también en el perfil (RLS permite al propio alumno este update).
-  const { error: perfilError } = await supabase
-    .from("perfiles")
-    .update({ debe_cambiar_password: false })
-    .eq("id", userData.user.id);
-
-  if (perfilError) {
-    return {
-      ok: false,
-      error:
-        "Tu contraseña se guardó, pero no pudimos finalizar la configuración. Volvé a intentar.",
-    };
-  }
-
   // Rotar el JWT en cookie para que refleje app_metadata actualizado sin must_change_password.
   // Protegido contra fallos no fatales para no bloquear el flujo si el entorno no rota el token.
+  let usuario = userData.user;
   try {
     if (typeof supabase.auth.refreshSession === "function") {
-      await supabase.auth.refreshSession();
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed?.user) usuario = refreshed.user;
     }
   } catch {
     // Fallback seguro: el middleware confirma el estado vivo vía getUser().
   }
 
-  await onSuccess();
+  await onSuccess({ id: usuario.id, rol: rolDeAppMetadata(usuario) });
   return { ok: true };
 }
 
@@ -69,7 +96,8 @@ export async function completeForcePasswordChange(
  * seguir navegando a /athlete ni a /studio hasta definir su clave definitiva.
  *
  * Al guardar: `supabase.auth.updateUser({ password, data: { must_change_password: false } })`
- * y `perfiles.debe_cambiar_password = false`, luego `onSuccess()`.
+ * (el trigger de `auth.users` baja `perfiles.debe_cambiar_password`), `refreshSession()` y
+ * `onSuccess(usuario)`.
  */
 export function ForcePasswordChange({ email, onSuccess, recovery = false }: ForcePasswordChangeProps) {
   const [password, setPassword] = React.useState("");
