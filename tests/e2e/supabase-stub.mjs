@@ -1108,7 +1108,7 @@ http
                 ? fixtures.entrenadores_staff
                 : perfiles
                     .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && (p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja)
-                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador" }))
+                    .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }))
                     .sort((a, b) => String(a.nombre_completo).localeCompare(String(b.nombre_completo)) || String(a.id).localeCompare(String(b.id))))
             : [];
         const verStaff = rol !== "ALUMNO" ? md5(`${rol ?? ""}|${JSON.stringify(staffData)}`) : md5("ALUMNO|[]");
@@ -1757,6 +1757,86 @@ http
           "22222222-2222-4222-8222-2222222222b2",
           "22222222-2222-4222-8222-2222222222c3",
         ]);
+      }
+      // GOZS-1659 (OPT-04): bandeja del chat con límite, cursor y versión (mismo contrato que la RPC).
+      if (rpcName === "bandeja_chat") {
+        const convs = Array.isArray(fixtures.conversaciones) ? fixtures.conversaciones : [];
+        const msgs = Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [];
+        const base = convs.map((c) => {
+          const propios = msgs.filter((m) => m.conversacion_id === c.id);
+          return {
+            c,
+            propios,
+            no_leidos: propios.filter((m) => !m.leido && m.remitente_id === c.alumno_id).length,
+            total: propios.filter((m) => !m.leido).length,
+          };
+        });
+        const staffBaja = getAllPerfiles(activeUser)
+          .filter((p) => (p.rol === "ADMIN" || p.rol === "ENTRENADOR") && !((p.estado_cuenta ?? "ACTIVO") === "ACTIVO" && !p.fecha_baja))
+          .map((p) => ({ id: p.id, nombre_completo: p.nombre_completo ?? "Entrenador", rol: p.rol }));
+        const version = crypto
+          .createHash("md5")
+          .update([
+            base.length,
+            base.reduce((max, b) => (String(b.c.updated_at ?? "") > max ? String(b.c.updated_at ?? "") : max), ""),
+            base.reduce((n, b) => n + b.no_leidos, 0),
+            base.reduce((n, b) => n + b.total, 0),
+            JSON.stringify(staffBaja),
+          ].join("|"))
+          .digest("hex");
+        if (body?.p_version && body.p_version === version && !body?.p_cursor) {
+          return send(200, { version, sin_cambios: true });
+        }
+        const limite = Math.min(Math.max(Number(body?.p_limite ?? 30) || 30, 1), 100);
+        const clave = (b) => [b.no_leidos > 0 ? 1 : 0, String(b.c.updated_at ?? ""), String(b.c.id)];
+        const ordenadas = [...base].sort((a, b) => {
+          const [ca, ua, ia] = clave(a);
+          const [cb, ub, ib] = clave(b);
+          return cb - ca || ub.localeCompare(ua) || ia.localeCompare(ib);
+        });
+        const cur = body?.p_cursor;
+        const desde = cur
+          ? ordenadas.findIndex((b) => {
+              const [cnl, u, id] = clave(b);
+              const ccnl = cur.con_no_leidos ? 1 : 0;
+              return cnl < ccnl || (cnl === ccnl && (u < cur.updated_at || (u === cur.updated_at && id > cur.id)));
+            })
+          : 0;
+        const resto = desde < 0 ? [] : ordenadas.slice(desde);
+        const pagina = resto.slice(0, limite);
+        const ultimaFila = pagina[pagina.length - 1];
+        return send(200, {
+          version,
+          total: base.length,
+          no_leidos_total: base.reduce((n, b) => n + b.no_leidos, 0),
+          siguiente:
+            resto.length > limite && ultimaFila
+              ? { con_no_leidos: ultimaFila.no_leidos > 0, updated_at: ultimaFila.c.updated_at, id: ultimaFila.c.id }
+              : null,
+          conversaciones: pagina.map(({ c, propios, no_leidos }) => {
+            const u = [...propios].sort((a, b) =>
+              String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)),
+            )[0];
+            const contenido = u ? String(u.contenido ?? "") : null;
+            return {
+              id: c.id,
+              alumno_id: c.alumno_id,
+              responsable_id: c.responsable_id ?? null,
+              estado: c.estado ?? "ABIERTA",
+              created_at: c.created_at,
+              updated_at: c.updated_at,
+              ultimo_mensaje_id: u?.id ?? null,
+              ultimo_remitente_id: u?.remitente_id ?? null,
+              ultimo_contenido: contenido === null ? null : contenido.slice(0, 280),
+              ultimo_truncado: contenido !== null && contenido.length > 280,
+              ultimo_leido: u ? Boolean(u.leido) : null,
+              ultimo_requiere_lectura_inicio: u ? Boolean(u.requiere_lectura_inicio) : null,
+              ultimo_created_at: u?.created_at ?? null,
+              no_leidos,
+            };
+          }),
+          staff_baja: staffBaja,
+        });
       }
       if (rpcName === "listar_entrenadores_staff") {
         if (Array.isArray(fixtures.entrenadores_staff)) {

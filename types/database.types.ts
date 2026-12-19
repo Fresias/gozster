@@ -1130,6 +1130,9 @@ isOneToOne: false
               "cobro_id": string,"concepto": string,"contratacion_id": string,"estado_cobro": string,"monto": number,"pago_id": string
             }[]
                            },
+"bandeja_chat":
+{ Args: { "p_cursor"?: Json,"p_limite"?: number,"p_version"?: string }; Returns: Json
+                           },
 "buscar_ejercicios_biblioteca":
 { Args: { "p_bloque_num"?: number,"p_busqueda"?: string,"p_enfoques"?: string[],"p_equipamiento"?: string,"p_grupo"?: string,"p_limite"?: number,"p_offset"?: number,"p_patron"?: string }; Returns: Json
                            },
@@ -1334,7 +1337,7 @@ isOneToOne: false
                            },
 "listar_entrenadores_staff":
 { Args: Record<PropertyKey, never>; Returns: {
-              "id": string,"nombre_completo": string
+              "id": string,"nombre_completo": string,"rol": string
             }[]
                            },
 "marcar_ausente":

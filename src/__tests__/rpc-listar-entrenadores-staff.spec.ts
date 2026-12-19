@@ -6,7 +6,9 @@ import { aplicarMigracion, crearDbMigrada, MIGRATIONS_DIR } from "./helpers/pgli
 
 // GOZS-761: RPC mínima listar_entrenadores_staff (SECURITY DEFINER, solo id y nombre_completo).
 
-const MIGRACION = "20261124040000_rpc_listar_entrenadores_staff.sql";
+// GOZS-1659 (OPT-04): la firma vigente (con `rol`) la define esta migración; la original de GOZS-761
+// (20261124040000) ya no se puede reaplicar encima (CREATE OR REPLACE no cambia el tipo de retorno).
+const MIGRACION_VIGENTE = "20261231121659_opt04_chat_bandeja_version_y_staff.sql";
 
 const ADMIN = "00000000-0000-0000-0000-0000000761ad";
 const COACH_A = "00000000-0000-0000-0000-0000000761ca";
@@ -116,13 +118,13 @@ describe("GOZS-761: RPC listar_entrenadores_staff (PGlite)", () => {
 
     // Verifica estrictamente que no se filtran emails, teléfonos ni otros datos personales
     for (const row of resCoach.rows) {
-      expect(Object.keys(row).sort()).toEqual(["id", "nombre_completo"]);
+      expect(Object.keys(row).sort()).toEqual(["id", "nombre_completo", "rol"]);
     }
   });
 
   it("la migración es idempotente", async () => {
     await expect(
-      aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION), "utf-8")),
+      aplicarMigracion(db, fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRACION_VIGENTE), "utf-8")),
     ).resolves.toBeUndefined();
   });
 });

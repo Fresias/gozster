@@ -342,7 +342,7 @@ describe.each(RELOJES)("GOZS-1560 · Inicio desde los bloques de sync_studio (re
     // Lo único que sigue saliendo aparte, en idle: la bandeja del chat (OPT-04, fuera de alcance) y la
     // copia del catálogo que T07 baja en reposo cuando no hay una local.
     expect([...red.pedidos].sort()).toEqual(
-      ["rest:ejercicios", "rpc:listar_conversaciones_resumen", "rpc:sync_studio"],
+      ["rest:ejercicios", "rpc:bandeja_chat", "rpc:sync_studio"],
     );
     vista.unmount();
   });
