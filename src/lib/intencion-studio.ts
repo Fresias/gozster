@@ -109,12 +109,15 @@ export function pedirEnLaIntencion(
 
 /**
  * ADR-007 T06: prefetch por intención al señalar o presionar un alumno para abrir su ficha.
- * Adelanta el chunk diferido de `student-detail` y dispara `cargarFichaAlumnoLazy(alumnoId)`
+ * Adelanta el chunk diferido de `student-detail` y dispara la carga comercial del alumno
  * (deduplicado durante `REPETIR_MS` para evitar ráfagas al recorrer la tabla).
+ * GOZS-1665: `lote` son las otras filas cargadas del listado; van en el mismo pedido por tabla, así
+ * recorrer la tabla no pide 4 tablas por alumno (lo ya leído y fresco no se vuelve a pedir).
  */
 export function adelantarFichaAlumno(
   alumnoId: string | null | undefined,
   ahora: number = Date.now(),
+  lote: readonly string[] = [],
 ): void {
   if (!alumnoId) return;
   if (
@@ -129,7 +132,7 @@ export function adelantarFichaAlumno(
   import("@/components/coach/student-detail").catch(() => {});
   const state = useCoachStudioStore.getState();
   if (state.isLiveDatabase) {
-    void state.cargarFichaAlumnoLazy(alumnoId).catch(() => {});
+    void state.cargarFichasAlumnosLazy([alumnoId, ...lote]).catch(() => {});
   }
 }
 

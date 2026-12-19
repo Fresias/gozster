@@ -775,9 +775,10 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
     vistaRiel.unmount();
     olvidarIntencionStudio();
 
-    // Prefetch de ficha de alumno al señalar/presionar fila de DataTable (onMouseEnter + onPointerDown)
-    const cargarFichaSpy = vi.fn(async () => {});
-    useCoachStudioStore.setState({ isLiveDatabase: true, cargarFichaAlumnoLazy: cargarFichaSpy });
+    // Prefetch de ficha de alumno al señalar/presionar fila de DataTable (onMouseEnter + onPointerDown).
+    // GOZS-1665: la carga sale por lote (`cargarFichasAlumnosLazy`), con el alumno señalado primero.
+    const cargarFichaSpy = vi.fn(async (_ids: readonly string[]) => {});
+    useCoachStudioStore.setState({ isLiveDatabase: true, cargarFichasAlumnosLazy: cargarFichaSpy });
     const vistaTabla = render(
       <DataTable
         columns={[{ id: "nombre", header: "Alumno", accessorKey: "nombre" }]}
@@ -790,11 +791,11 @@ describe("ADR-007 T06 · Flujo Local-First, SWR, Catálogo, Shell Estático, Mut
     const fila = vistaTabla.container.querySelector(`[data-testid="fila-${ALUMNO_ID}"]`) as HTMLElement;
     expect(fila).not.toBeNull();
     fireEvent.mouseEnter(fila);
-    expect(cargarFichaSpy).toHaveBeenCalledWith(ALUMNO_ID);
+    expect(cargarFichaSpy).toHaveBeenCalledWith([ALUMNO_ID]);
     olvidarIntencionStudio();
     cargarFichaSpy.mockClear();
     fireEvent.pointerDown(fila);
-    expect(cargarFichaSpy).toHaveBeenCalledWith(ALUMNO_ID);
+    expect(cargarFichaSpy).toHaveBeenCalledWith([ALUMNO_ID]);
     vistaTabla.unmount();
   });
 });

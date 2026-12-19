@@ -667,6 +667,8 @@ export interface FichaAlumnoComercialLazy {
   cobros: Cobro[];
   alumnoActividades: AlumnoActividad[];
   estadosAlumno: EstadoAlumno[] | undefined;
+  /** GOZS-1665: false si alguna de las 4 lecturas falló (lo vacío no es dato: no cuenta como leído). */
+  completa?: boolean;
 }
 
 /**
@@ -678,8 +680,27 @@ export async function fetchFichaAlumnoComercialLazy(
   alumnoId: string,
   clientParam?: SupabaseClient<Database>,
 ): Promise<FichaAlumnoComercialLazy | null> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   if (!alumnoId) return null;
+  return fetchFichasComercialesLazy([alumnoId], clientParam);
+}
+
+/** GOZS-1665: tope de alumnos por lote (`.in()` viaja en la URL: 50 uuid ≈ 1,9 kB). */
+export const FICHAS_COMERCIALES_LOTE_MAX = 50;
+
+/**
+ * GOZS-1665: la misma carga para un lote de alumnos, en 1 pedido por tabla (`.in("alumno_id", ids)`)
+ * en lugar de 4 pedidos por alumno. Con un solo alumno filtra con `.eq`, igual que antes.
+ */
+export async function fetchFichasComercialesLazy(
+  alumnoIds: readonly string[],
+  clientParam?: SupabaseClient<Database>,
+): Promise<FichaAlumnoComercialLazy | null> {
+  const ids = [...new Set(alumnoIds.filter(Boolean))].slice(0, FICHAS_COMERCIALES_LOTE_MAX);
+  if (ids.length === 0) return null;
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const [unico] = ids;
+  const porAlumno = <Q extends { eq: (col: "alumno_id", v: string) => Q; in: (col: "alumno_id", v: string[]) => Q }>(q: Q): Q =>
+    ids.length === 1 && unico ? q.eq("alumno_id", unico) : q.in("alumno_id", ids);
   try {
     const safe = <T,>(fn: () => Promise<T>, fallback: T): Promise<T> =>
       Promise.resolve().then(fn).catch(() => fallback);
@@ -688,10 +709,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("contrataciones")
-              .select(CONTRATACIONES_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId)
+            porAlumno(client.from("contrataciones").select(CONTRATACIONES_DATASET_COLUMNS))
               .order("created_at", { ascending: false }),
           ),
         { data: [], error: null } as { data: unknown; error: unknown },
@@ -699,10 +717,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("cobros")
-              .select(COBROS_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId)
+            porAlumno(client.from("cobros").select(COBROS_DATASET_COLUMNS))
               .order("fecha_vencimiento", { ascending: false }),
           ),
         { data: [], error: null } as { data: unknown; error: unknown },
@@ -710,10 +725,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("alumno_actividades")
-              .select(ALUMNO_ACTIVIDADES_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId)
+            porAlumno(client.from("alumno_actividades").select(ALUMNO_ACTIVIDADES_DATASET_COLUMNS))
               .order("created_at", { ascending: true }),
           ),
         { data: [], error: null } as { data: unknown; error: unknown },
@@ -721,10 +733,7 @@ export async function fetchFichaAlumnoComercialLazy(
       safe(
         () =>
           Promise.resolve(
-            client
-              .from("v_estado_alumno")
-              .select(ESTADO_ALUMNO_DATASET_COLUMNS)
-              .eq("alumno_id", alumnoId),
+            porAlumno(client.from("v_estado_alumno").select(ESTADO_ALUMNO_DATASET_COLUMNS)),
           ),
         { data: null, error: { message: "sin lectura" } } as { data: unknown; error: unknown },
       ),
@@ -745,7 +754,10 @@ export async function fetchFichaAlumnoComercialLazy(
         ? (estadoRes.data as EstadoAlumno[])
         : undefined;
 
-    return { contrataciones, cobros, alumnoActividades, estadosAlumno };
+    const completa = [contratacionesRes, cobrosRes, actividadesRes, estadoRes].every(
+      (r) => !r?.error && Array.isArray(r?.data),
+    );
+    return { contrataciones, cobros, alumnoActividades, estadosAlumno, completa };
   } catch {
     return null;
   }
