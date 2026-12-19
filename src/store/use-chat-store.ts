@@ -8,6 +8,7 @@ import { programarRealtimeResync } from "@/lib/realtime-lazy";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
 import type { EstadoConversacion, Json } from "@/types/database.types";
 import { useOfflineQueueStore } from "@/store/use-offline-queue";
+import { registrarProveedorVersionesSync, type BloqueChatSync, type BloqueSync } from "@/lib/athlete/sync-alumno";
 
 export interface ChatSender {
   id: string;
@@ -262,6 +263,8 @@ interface ChatStoreState {
   isAthleteChatOpen: boolean;
   /** Error humano de la última sincronización (no se persiste). */
   chatSyncError: string | null;
+  /** OPT-01 (GOZS-1652): versión del bloque `chat` de `sync_alumno` y de qué usuario es. */
+  versionSyncChat: { usuario: string; version: string } | null;
 
   // Actions
   setAthleteChatOpen: (open: boolean) => void;
@@ -288,6 +291,12 @@ interface ChatStoreState {
   syncWithSupabase: (alumnoId?: string) => Promise<void>;
   /** GOZS-1659 (OPT-04): baja la página siguiente de la bandeja de Studio. */
   cargarMasConversaciones: () => Promise<void>;
+  /**
+   * OPT-01 (GOZS-1652): aplica el bloque `chat` de `sync_alumno` (conversación, últimos mensajes y no
+   * leídos) en lugar de la lectura de `syncWithSupabase` en el arranque. La página completa se baja
+   * al abrir el chat (`mensajesCargados: false`).
+   */
+  aplicarBloqueChatAlumno: (alumnoId: string, bloque: BloqueSync<BloqueChatSync>) => void;
   /** Pide una página de mensajes de la conversación (la más reciente, o la anterior con `anteriores`). */
   cargarMensajesConversacion: (alumnoId: string, opciones?: { anteriores?: boolean }) => Promise<void>;
   subscribeToRealtime: (alumnoId?: string) => () => void;
@@ -460,6 +469,7 @@ export const useChatStore = create<ChatStoreState>()(
       noLeidosFueraDePagina: 0,
       isAthleteChatOpen: false,
       chatSyncError: null,
+      versionSyncChat: null,
 
       setAthleteChatOpen: (isAthleteChatOpen) => set({ isAthleteChatOpen }),
 
@@ -998,6 +1008,70 @@ export const useChatStore = create<ChatStoreState>()(
         }
       },
 
+      aplicarBloqueChatAlumno: (alumnoId, bloque) => {
+        if (bloque.sinCambios) {
+          if (get().chatSyncError !== null) set({ chatSyncError: null });
+          return;
+        }
+        const c = bloque.conversacion;
+        if (!c || c.alumno_id !== alumnoId || !Array.isArray(bloque.mensajes)) {
+          set({ versionSyncChat: { usuario: alumnoId, version: bloque.version }, chatSyncError: null });
+          return;
+        }
+        set((state) => {
+          const existing = state.conversations[alumnoId];
+          const recibidos = bloque.mensajes.map((m) => mapearMensaje(m, alumnoId, state.staffCoaches, existing));
+          // Los ya bajados se conservan (sin señal se siguen leyendo); los recibidos traen el estado al día.
+          const porId = new Map<string, ChatMessage>();
+          for (const m of recibidos) porId.set(m.id, m);
+          for (const m of existing?.mensajes ?? []) {
+            if (m.estado_envio !== "pendiente" && !porId.has(m.id)) porId.set(m.id, m);
+          }
+          // Mismo criterio que syncWithSupabase: un pendiente que ya llegó vuelve con otro id y no se duplica.
+          const conocidos = new Set((existing?.mensajes ?? []).map((m) => m.id));
+          const reconciliados = new Set<string>();
+          const pendingLocal = (existing?.mensajes ?? []).filter((m) => {
+            if (m.estado_envio !== "pendiente" || porId.has(m.id)) return false;
+            const eco = recibidos.find(
+              (r) => !conocidos.has(r.id) && !reconciliados.has(r.id) && r.es_staff === m.es_staff && r.contenido === m.contenido,
+            );
+            if (!eco) return true;
+            reconciliados.add(eco.id);
+            return false;
+          });
+          const mensajes = [
+            ...[...porId.values()].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+            ...pendingLocal,
+          ];
+          const responsable =
+            state.staffCoaches.find((coach) => coach.id === c.responsable_id) ||
+            AVAILABLE_COACH_SENDERS.find((coach) => coach.id === c.responsable_id);
+          return {
+            conversations: {
+              ...state.conversations,
+              [alumnoId]: {
+                id: c.id,
+                alumno_id: c.alumno_id,
+                alumno_nombre: existing?.alumno_nombre || "Atleta",
+                created_at: c.created_at,
+                updated_at: c.updated_at,
+                responsable_id: c.responsable_id,
+                responsable_nombre: nombreDeCoach(responsable),
+                estado: (c.estado as EstadoConversacion) || "ABIERTA",
+                mensajes,
+                unreadCount: mensajes.filter((m) => !m.leido && !m.es_staff).length,
+                mensajesCargados: false,
+                hayMasMensajes: existing?.mensajesCargados ? existing.hayMasMensajes : true,
+                cursorAnteriores: existing?.mensajesCargados ? existing.cursorAnteriores : null,
+                noLeidosSinCargar: 0,
+              },
+            },
+            versionSyncChat: { usuario: alumnoId, version: bloque.version },
+            chatSyncError: null,
+          };
+        });
+      },
+
       cargarMensajesConversacion: async (alumnoId, opciones) => {
         const conv = get().conversations[alumnoId];
         const supabase = supabaseSiCargado() ?? (await obtenerSupabase());
@@ -1357,6 +1431,7 @@ export const useChatStore = create<ChatStoreState>()(
           versionBandeja: null,
           siguienteBandeja: null,
           noLeidosFueraDePagina: 0,
+          versionSyncChat: null,
         });
       },
     };
@@ -1371,6 +1446,12 @@ export const useChatStore = create<ChatStoreState>()(
 );
 
 registrarChatStore(useChatStore);
+
+// OPT-01 (GOZS-1652): el alumno pide el bloque `chat` de `sync_alumno`; la versión solo si es suya.
+registrarProveedorVersionesSync("chat", (userId) => {
+  const { versionSyncChat: v, conversations } = useChatStore.getState();
+  return { versiones: { chat: v && v.usuario === userId && conversations[userId] ? v.version : null } };
+});
 
 registerScopedStore({
   id: "chat",

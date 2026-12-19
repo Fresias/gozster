@@ -17,6 +17,57 @@ import type { AthleteGet, AthleteSet, AthleteStoreState, LiveWorkoutSet } from "
 let activeFlushMolestiasPromise: Promise<void> | null = null;
 const cargasMolestiasEnCurso = new Map<string, Promise<void>>();
 
+/**
+ * Fusiona las molestias del servidor de una sesión con las locales: una local que no llegó al
+ * servidor o sigue pendiente manda (no se apaga el protocolo de alarma). La usan la lectura suelta
+ * y el bloque `dolor` de `sync_alumno` (OPT-01).
+ */
+function fusionarMolestiasRemotas(
+  prev: AthleteStoreState,
+  targetSesionId: string,
+  data: any[],
+): AthleteStoreState | Partial<AthleteStoreState> {
+  if (prev.currentSession.id !== targetSesionId) return prev;
+  const remotas: MolestiaSesion[] = data.map((row: any) => {
+    const eva = typeof row.eva === "number" ? row.eva : 5;
+    const sintomas = Array.isArray(row.sintomas_alarma) ? row.sintomas_alarma : [];
+    return {
+      id: row.id,
+      sesionId: row.sesion_id ?? targetSesionId,
+      ejercicioEnRutinaId: row.ejercicio_en_rutina_id ?? row.ejercicio_id,
+      ejercicioId: row.ejercicio_id,
+      numeroSerie: typeof row.numero_serie === "number" ? row.numero_serie : null,
+      zona: row.zona_articular as ZonaArticular,
+      eva,
+      sintomas,
+      momento: (row.momento_aparicion as MomentoMolestia | null) ?? null,
+      notas: row.notas_alumno ?? null,
+      nivel: nivelMolestia(eva, sintomas),
+      reportadaAt: row.created_at ?? new Date().toISOString(),
+      envio: "enviada",
+    };
+  });
+  const merged = new Map<string, MolestiaSesion>();
+  for (const r of remotas) {
+    merged.set(r.id, r);
+  }
+  for (const local of prev.currentSession.molestias ?? []) {
+    const existente = merged.get(local.id);
+    if (!existente || local.envio === "pendiente") {
+      merged.set(local.id, local);
+    }
+  }
+  const lista = Array.from(merged.values());
+  const hayAlarma = lista.some((m) => m.nivel === "alarma");
+  return {
+    ...(hayAlarma ? { stopProtocolActive: true } : {}),
+    currentSession: {
+      ...prev.currentSession,
+      molestias: lista,
+    },
+  };
+}
+
 export const crearSliceMolestiasVideo = (set: AthleteSet, get: AthleteGet) =>
   ({
     flushMolestiasPendientes: async () => {
@@ -159,48 +210,7 @@ export const crearSliceMolestiasVideo = (set: AthleteSet, get: AthleteGet) =>
           if (error || !Array.isArray(data)) return;
           if (get().currentSession.id !== targetSesionId) return;
 
-          const remotas: MolestiaSesion[] = data.map((row: any) => {
-            const eva = typeof row.eva === "number" ? row.eva : 5;
-            const sintomas = Array.isArray(row.sintomas_alarma) ? row.sintomas_alarma : [];
-            return {
-              id: row.id,
-              sesionId: row.sesion_id ?? targetSesionId,
-              ejercicioEnRutinaId: row.ejercicio_en_rutina_id ?? row.ejercicio_id,
-              ejercicioId: row.ejercicio_id,
-              numeroSerie: typeof row.numero_serie === "number" ? row.numero_serie : null,
-              zona: row.zona_articular as ZonaArticular,
-              eva,
-              sintomas,
-              momento: (row.momento_aparicion as MomentoMolestia | null) ?? null,
-              notas: row.notas_alumno ?? null,
-              nivel: nivelMolestia(eva, sintomas),
-              reportadaAt: row.created_at ?? new Date().toISOString(),
-              envio: "enviada",
-            };
-          });
-
-          set((prev) => {
-            if (prev.currentSession.id !== targetSesionId) return prev;
-            const merged = new Map<string, MolestiaSesion>();
-            for (const r of remotas) {
-              merged.set(r.id, r);
-            }
-            for (const local of prev.currentSession.molestias ?? []) {
-              const existente = merged.get(local.id);
-              if (!existente || local.envio === "pendiente") {
-                merged.set(local.id, local);
-              }
-            }
-            const lista = Array.from(merged.values());
-            const hayAlarma = lista.some((m) => m.nivel === "alarma");
-            return {
-              ...(hayAlarma ? { stopProtocolActive: true } : {}),
-              currentSession: {
-                ...prev.currentSession,
-                molestias: lista,
-              },
-            };
-          });
+          set((prev) => fusionarMolestiasRemotas(prev, targetSesionId, data));
         } catch {
           // Silencioso en modo offline
         }
@@ -211,6 +221,14 @@ export const crearSliceMolestiasVideo = (set: AthleteSet, get: AthleteGet) =>
       });
       cargasMolestiasEnCurso.set(targetSesionId, promesa);
       return promesa;
+    },
+
+    aplicarBloqueDolor: (bloque) => {
+      const sesionId = get().currentSession.id;
+      if (bloque.sinCambios) return true;
+      if (bloque.sesionId !== sesionId || !Array.isArray(bloque.filas)) return false;
+      set((prev) => fusionarMolestiasRemotas(prev, sesionId, bloque.filas));
+      return true;
     },
 
     adjuntarVideoASerie: async (ejercicioEnRutinaId, numeroSerie, origen) => {

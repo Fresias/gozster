@@ -1009,8 +1009,73 @@ http
         return send(200, filas.filter((f) => !f.alumno_id || f.alumno_id === body?.p_alumno_id));
       }
 
+      // OPT-01 (GOZS-1652): `sync_alumno` devuelve solo los bloques `consentimiento`, `dolor` y `chat`
+      // (mismo contrato que la migración 20261231170000) cuando el cliente pide su clave. Sin `plan`,
+      // `sesiones`, `racha` ni `clases`, la app cae a sus lecturas de siempre para esos bloques, que
+      // son las que estos E2E siembran. Un cliente que no pide ningún bloque nuevo sigue recibiendo PGRST202.
       if (rpcName === "sync_alumno") {
-        return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
+        const pv = body?.p_versiones && typeof body.p_versiones === "object" ? body.p_versiones : {};
+        const md5 = (v) => crypto.createHash("md5").update(String(v)).digest("hex");
+        const uid = activeUser.id;
+        const salida = {};
+        const bloque = (nombre, contenido, version) => {
+          salida[nombre] = pv[nombre] === version ? { version, sinCambios: true } : { version, ...contenido };
+        };
+        const texto = typeof pv.consentimientoTexto === "string" ? pv.consentimientoTexto.slice(0, 40) : "";
+        if ("consentimiento" in pv && texto) {
+          const fila = (Array.isArray(fixtures.consentimientos_datos) ? fixtures.consentimientos_datos : [])
+            .filter((c) => (c.user_id ?? uid) === uid && c.version === texto && !c.revocado_at)
+            .sort((a, b) => String(b.aceptado_at ?? "").localeCompare(String(a.aceptado_at ?? "")))[0];
+          const vigente = fila
+            ? {
+                version: fila.version,
+                acepta_tratamiento: fila.acepta_tratamiento,
+                acepta_datos_salud: fila.acepta_datos_salud,
+                aceptado_at: fila.aceptado_at,
+                revocado_at: fila.revocado_at ?? null,
+              }
+            : null;
+          bloque("consentimiento", { vigente }, md5(JSON.stringify([texto, vigente])));
+        }
+        const sesionId = typeof pv.dolorSesionId === "string" && /^[0-9a-f-]{36}$/i.test(pv.dolorSesionId) ? pv.dolorSesionId : null;
+        if ("dolor" in pv && sesionId) {
+          const columnas = ["id", "sesion_id", "ejercicio_en_rutina_id", "ejercicio_id", "numero_serie", "zona_articular", "eva", "sintomas_alarma", "momento_aparicion", "notas_alumno", "created_at"];
+          const filas = (Array.isArray(fixtures.alumno_historial_dolor) ? fixtures.alumno_historial_dolor : [])
+            .filter((d) => d.sesion_id === sesionId && (d.alumno_id ?? uid) === uid)
+            .map((d) => Object.fromEntries(columnas.map((c) => [c, d[c] ?? null])));
+          bloque("dolor", { sesionId, filas }, `${sesionId}:${filas.length}:${md5(JSON.stringify(filas))}`);
+        }
+        if ("chat" in pv) {
+          const conv = (Array.isArray(fixtures.conversaciones) ? fixtures.conversaciones : []).find((c) => c.alumno_id === uid);
+          let contenido = { conversacion: null, mensajes: [], noLeidos: 0 };
+          if (conv) {
+            const columnas = ["id", "conversacion_id", "remitente_id", "contenido", "leido", "requiere_lectura_inicio", "created_at"];
+            const recientes = (Array.isArray(fixtures.mensajes) ? fixtures.mensajes : [])
+              .filter((m) => m.conversacion_id === conv.id)
+              .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")) || String(b.id).localeCompare(String(a.id)));
+            const noLeidos = recientes.filter((m) => m.leido === false && m.remitente_id !== uid);
+            const elegidos = new Map([...recientes.slice(0, 5), ...noLeidos.slice(0, 50)].map((m) => [m.id, m]));
+            contenido = {
+              conversacion: {
+                id: conv.id,
+                alumno_id: conv.alumno_id,
+                responsable_id: conv.responsable_id ?? null,
+                estado: conv.estado ?? null,
+                created_at: conv.created_at,
+                updated_at: conv.updated_at,
+              },
+              mensajes: [...elegidos.values()]
+                .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))
+                .map((m) => Object.fromEntries(columnas.map((c) => [c, m[c] ?? null]))),
+              noLeidos: noLeidos.length,
+            };
+          }
+          bloque("chat", contenido, md5(JSON.stringify(contenido)));
+        }
+        if (Object.keys(salida).length === 0) {
+          return send(404, { code: "PGRST202", message: "Could not find the function public.sync_alumno(p_versiones) in the schema cache" });
+        }
+        return send(200, salida);
       }
 
       // Helpers compartidos entre `vista_alumnos`, `contar_alumnos` y `sync_studio` (ADR-007).

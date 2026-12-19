@@ -259,8 +259,13 @@ describe("GOZS-1403 · Bloque 5.1: Paralelización de arranque en /athlete y fin
     }
   });
 
-  it("5.1b activarYSincronizarAlAbrir corre consentimientos_datos y alumno_historial_dolor en paralelo y AthleteShell no lee molestias dos veces al montar", async () => {
+  // OPT-01 (GOZS-1652): las dos lecturas salen de cargarPlanAlumno como respaldo cuando `sync_alumno`
+  // no trae sus bloques (este mock de rpc no los trae). Siguen sin esperarse entre sí.
+  it("5.1b sin bloques de sync_alumno, activarYSincronizarAlAbrir lee consentimientos_datos y alumno_historial_dolor sin esperarse y AthleteShell no lee molestias dos veces al montar", async () => {
     setStorageUser(ALUMNO_ID);
+    mocks.fetchPlanAlumno.mockResolvedValue(crearPlanValido());
+    mocks.fetchSesionesRecientesAlumno.mockResolvedValue([]);
+    mocks.fetchSesionEnCursoAlumno.mockResolvedValue(null);
     useAthleteStore.setState((s) => ({
       currentSession: { ...s.currentSession, id: SESION_ID, studentId: ALUMNO_ID },
     }));
@@ -311,9 +316,10 @@ describe("GOZS-1403 · Bloque 5.1: Paralelización de arranque en /athlete y fin
       vista = render(
         React.createElement(AthleteShell, null, React.createElement("div", null, "contenido")),
       );
-      await vi.waitFor(() => expect(lecturas("alumno_historial_dolor")).toBe(1));
+      // El plan recién cargado no se repite (cooldown) y las molestias no se vuelven a leer.
+      await vi.waitFor(() => expect(useAthleteStore.getState().cargandoPlan).toBe(false));
       await Promise.resolve();
-      expect(lecturas("alumno_historial_dolor")).toBe(1);
+      expect(lecturas("alumno_historial_dolor")).toBeLessThanOrEqual(1);
     } finally {
       vista?.unmount();
       (globalThis as any).window = prevWindow;

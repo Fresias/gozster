@@ -525,7 +525,10 @@ describe("BE-02 CP5 · Store: outbox, recuperación y limpieza (03a §7)", () =>
       "utf-8",
     );
     expect(shellCode).toContain("flushMolestiasPendientes");
-    expect(shellCode).toContain("cargarMolestiasDeSesion");
+    // OPT-01 (GOZS-1652): la lectura de molestias del arranque pasó a cargarPlanAlumno (bloque `dolor`
+    // de sync_alumno, con la lectura suelta de respaldo).
+    const planCode = fs.readFileSync(path.resolve(__dirname, "../store/athlete/slice-plan.ts"), "utf-8");
+    expect(planCode).toContain("cargarMolestiasDeSesion");
   });
 
   it.each([

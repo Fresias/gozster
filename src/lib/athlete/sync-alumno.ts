@@ -20,7 +20,13 @@ import type {
  * mientras hay una en curso (o recién terminada) del mismo usuario comparten la respuesta.
  */
 
-export type NombreBloqueSync = "plan" | "sesiones" | "clases" | "racha";
+export type NombreBloqueSync = "plan" | "sesiones" | "clases" | "racha" | "consentimiento" | "dolor" | "chat";
+
+/**
+ * OPT-01 (GOZS-1652): bloques que solo vuelven si el cliente pide su clave (un `null` también la pide).
+ * Los cuatro de siempre se piden siempre.
+ */
+const BLOQUES_OPCIONALES = new Set<string>(["consentimiento", "dolor", "chat"]);
 
 export type BloqueSync<T> = { version: string; sinCambios: true } | ({ version: string; sinCambios?: undefined } & T);
 
@@ -58,11 +64,69 @@ export interface BloqueRachaSync {
   diamantes: number;
 }
 
+/** OPT-01: la fila vigente de `consentimientos_datos` del texto legal pedido, o null. */
+export interface BloqueConsentimientoSync {
+  vigente: {
+    version: string;
+    acepta_tratamiento: boolean;
+    acepta_datos_salud: boolean;
+    aceptado_at: string;
+    revocado_at: string | null;
+  } | null;
+}
+
+/** OPT-01: molestias (`alumno_historial_dolor`) de la sesión pedida, con las columnas de la lectura de siempre. */
+export interface FilaDolorSync {
+  id: string;
+  sesion_id: string | null;
+  ejercicio_en_rutina_id: string | null;
+  ejercicio_id: string;
+  numero_serie: number | null;
+  zona_articular: string;
+  eva: number | null;
+  sintomas_alarma: string[] | null;
+  momento_aparicion: string | null;
+  notas_alumno: string | null;
+  created_at: string;
+}
+
+export interface BloqueDolorSync {
+  sesionId: string;
+  filas: FilaDolorSync[];
+}
+
+export interface MensajeChatSync {
+  id: string;
+  conversacion_id: string;
+  remitente_id: string;
+  contenido: string;
+  leido: boolean | null;
+  requiere_lectura_inicio: boolean | null;
+  created_at: string;
+}
+
+/** OPT-01: la conversación del alumno, sus últimos 5 mensajes y los no leídos de otro remitente. */
+export interface BloqueChatSync {
+  conversacion: {
+    id: string;
+    alumno_id: string;
+    responsable_id: string | null;
+    estado: string | null;
+    created_at: string;
+    updated_at: string;
+  } | null;
+  mensajes: MensajeChatSync[];
+  noLeidos: number;
+}
+
 export interface RespuestaSyncAlumno {
   plan?: BloqueSync<BloquePlanSync>;
   sesiones?: BloqueSync<BloqueSesionesSync>;
   clases?: BloqueSync<BloqueClasesSync>;
   racha?: BloqueSync<BloqueRachaSync>;
+  consentimiento?: BloqueSync<BloqueConsentimientoSync>;
+  dolor?: BloqueSync<BloqueDolorSync>;
+  chat?: BloqueSync<BloqueChatSync>;
 }
 
 export type ResultadoSyncAlumno = { ok: true; datos: RespuestaSyncAlumno } | { ok: false; noDesplegada: boolean };
@@ -70,6 +134,8 @@ export type ResultadoSyncAlumno = { ok: true; datos: RespuestaSyncAlumno } | { o
 export interface AporteVersionesSync {
   versiones: Partial<Record<NombreBloqueSync, string | null>>;
   rango?: { desde: string; hasta: string };
+  /** OPT-01: parámetros de un bloque (`consentimientoTexto`, `dolorSesionId`). */
+  parametros?: Record<string, string>;
 }
 
 /** Errores de "la RPC no existe todavía": se usan las lecturas de siempre (como GOZS-1407). */
@@ -96,8 +162,10 @@ function armarVersiones(userId: string): Record<string, unknown> {
       const aporte = proveedor(userId);
       for (const [bloque, version] of Object.entries(aporte.versiones)) {
         if (typeof version === "string" && version.length > 0) versiones[bloque] = version;
+        else if (BLOQUES_OPCIONALES.has(bloque) && !(bloque in versiones)) versiones[bloque] = null;
       }
       if (aporte.rango) versiones.rango = aporte.rango;
+      if (aporte.parametros) Object.assign(versiones, aporte.parametros);
     } catch {
       // Un proveedor roto solo pierde su versión: el bloque vuelve completo.
     }

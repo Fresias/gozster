@@ -406,17 +406,18 @@ describe("OPT-18 · AthleteShell y el canal del chat", () => {
     const shell = renderConEfectos(() => <AthleteShell>{null}</AthleteShell>);
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledWith(A);
-    expect(syncDeA()).toBe(1);
+    // OPT-01 (GOZS-1652): en el montaje el chat llega en el bloque `chat` de sync_alumno, no se relee.
+    expect(syncDeA()).toBe(0);
 
     useOfflineQueueStore.setState({ isOnline: false });
     shell.rerender();
-    expect(syncDeA()).toBe(1);
+    expect(syncDeA()).toBe(0);
     useOfflineQueueStore.setState({ isOnline: true });
     shell.rerender();
 
     expect(cerrarChat).not.toHaveBeenCalled();
     expect(subscribe).toHaveBeenCalledTimes(1);
-    expect(syncDeA()).toBe(2); // 1 al recuperar la conexión
+    expect(syncDeA()).toBe(1); // 1 al recuperar la conexión
 
     shell.desmontar();
     setStorageUser(null);
