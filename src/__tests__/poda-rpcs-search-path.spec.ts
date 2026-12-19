@@ -13,7 +13,7 @@ const FUNCIONES_PODADAS = [
   "public.registrar_pago_con_descuento(uuid, numeric, text, text)",
   "public.ingresos_mes(date)",
   "public.obtener_ranking_ejercicio(uuid)",
-  "public.activar_rutina(uuid)",
+  // public.activar_rutina(uuid) se podó acá y volvió con OPT-07 (GOZS-1655, transacción con candado).
   "public.actualizar_perfil_alumno(uuid, numeric, text)",
   "public.actualizar_peso_sexo_alumno(uuid, numeric, text)",
   "public.fecha_habilita_clases(date)",
@@ -72,7 +72,8 @@ describe("GOZS-691: poda de 10 RPCs sin uso y search_path fijo en triggers (PGli
   it("la migración tiene versión posterior a 20261122020000 y es idempotente", async () => {
     expect(MIGRATION_FILE > "20261122020000_seguridad_perfiles_rol.sql").toBe(true);
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, MIGRATION_FILE), "utf-8");
-    await expect(aplicarMigracion(db, sql)).resolves.toBeUndefined();
+    // En una base aparte: reaplicarla vuelve a podar activar_rutina, que OPT-07 (GOZS-1655) repuso después.
+    await expect(aplicarMigracion(await crearDbMigrada(), sql)).resolves.toBeUndefined();
   });
 
   it("elimina exactamente las 10 RPCs podadas y conserva las funciones protegidas / analíticas", async () => {

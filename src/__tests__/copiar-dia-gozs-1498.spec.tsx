@@ -253,7 +253,15 @@ describe("GOZS-1498 · constructor: copiar día a otra rutina", () => {
   const destino = planDe("plan-destino", "Rutina de Ana", { alumno_id: "al-ana", etiqueta: "Bloque A", updated_at: "2026-12-10T10:00:00Z" });
 
   beforeEach(() => {
-    rpc.mockReset().mockResolvedValue({ data: destino.id, error: null });
+    // OPT-07: un solo pedido (`copiar_dia_a_rutina`) que devuelve la destino con su árbol.
+    rpc.mockReset().mockResolvedValue({
+      data: {
+        plan: { ...destino, updated_at: "2026-12-14T10:00:00Z" },
+        dias: [dia("t1", destino.id, 1), dia("t2", destino.id, 2)],
+        ejercicios_en_rutina: [ex("t1-e1", "t1", "ej-b", 1, 3, 1), ex("t2-e1", "t2", "ej-c", 1, 5, 2)],
+      },
+      error: null,
+    });
     single.mockReset().mockResolvedValue({ data: destino, error: null });
     fetchArbolRutinas.mockReset().mockResolvedValue({
       dias: [dia("t1", destino.id, 1)],
@@ -269,6 +277,7 @@ describe("GOZS-1498 · constructor: copiar día a otra rutina", () => {
       ],
       alumnos: [{ id: "al-ana", nombre_completo: "Ana Pérez" } as any],
       recargarRutinasAfectadas: vi.fn().mockResolvedValue(null),
+      aplicarRutinaGuardada: vi.fn().mockResolvedValue(undefined),
     });
   });
 
@@ -287,25 +296,29 @@ describe("GOZS-1498 · constructor: copiar día a otra rutina", () => {
     fireEvent.click(r.getByTestId("copy-day-confirm"));
 
     await vi.waitFor(() => expect(r.getByTestId("copy-day-success").textContent).toContain("Rutina de Ana"));
-    expect(fetchArbolRutinas).toHaveBeenCalledWith([destino.id]);
+    // OPT-07: 1 pedido, sin leer la destino (ni plan ni árbol) desde el navegador.
+    expect(single).not.toHaveBeenCalled();
+    expect(fetchArbolRutinas).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledTimes(1);
-    const [nombreRpc, { p_payload: p }] = rpc.mock.calls[0]!;
-    expect(nombreRpc).toBe("guardar_rutina");
-    // Guardado en sitio de la destino, con su versión, su alumno y su etiqueta
-    expect(p).toMatchObject({ plan_id: destino.id, version: destino.updated_at, nombre: "Rutina de Ana", alumno_id: "al-ana", etiqueta: "Bloque A" });
-    expect(p.como_nueva).toBeUndefined();
-    expect(p.dias.map((d: any) => d.nombre)).toEqual(["Día 1", "Día 2"]);
-    // El día copiado: mismo contenido que el Día 2 de origen, mismo grupo propio para ambos, sin IDs
-    const copia = p.dias[1];
+    const [nombreRpc, args] = rpc.mock.calls[0]!;
+    expect(nombreRpc).toBe("copiar_dia_a_rutina");
+    // La versión que conoce el Studio viaja para detectar un cambio en otra pestaña (GZ011)
+    expect(args).toMatchObject({ p_plan_destino_id: destino.id, p_version: destino.updated_at });
+    // El día copiado: mismo contenido que el Día 2 de origen, la misma superserie para ambos, sin IDs.
+    // La renumeración contra los días de la destino la hace la RPC (guardar-rutina-con-arbol.db.spec.ts).
+    const copia = args.p_dia;
     expect(copia.id).toBeUndefined();
     expect(copia.ejercicios.map((e: any) => [e.ejercicio_id, e.series, e.notas, e.id])).toEqual([
       ["ej-c", 5, "nota e3", undefined],
       ["ej-a", 5, "nota e4", undefined],
     ]);
-    const grupoCopia = copia.ejercicios[0].grupo_superserie;
-    expect(copia.ejercicios[1].grupo_superserie).toBe(grupoCopia);
-    expect(grupoCopia).not.toBe(p.dias[0].ejercicios[0].grupo_superserie);
-    expect(useCoachStudioStore.getState().recargarRutinasAfectadas).toHaveBeenCalledWith([destino.id]);
+    expect(copia.ejercicios[0].grupo_superserie).not.toBeNull();
+    expect(copia.ejercicios[1].grupo_superserie).toBe(copia.ejercicios[0].grupo_superserie);
+    // Lo devuelto entra al store sin recargar
+    const aplicada = (useCoachStudioStore.getState().aplicarRutinaGuardada as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(aplicada.plan.id).toBe(destino.id);
+    expect(aplicada.dias.map((d: DiaRutina) => d.id)).toEqual(["t1", "t2"]);
+    expect(useCoachStudioStore.getState().recargarRutinasAfectadas).not.toHaveBeenCalled();
     // La rutina abierta no cambia
     expect(pestanasDias(r)).toEqual(["Día 1 (2)", "Día 2 (2)"]);
   });

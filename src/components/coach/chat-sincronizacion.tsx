@@ -21,9 +21,11 @@ export function ChatSincronizacion({
   onNoLeidos: (conteo: number) => void;
 }) {
   const conversations = useChatStore((s) => s.conversations);
+  // GOZS-1659 (OPT-04): más los no leídos de conversaciones que todavía no bajaron (bandeja por páginas).
+  const fueraDePagina = useChatStore((s) => s.noLeidosFueraDePagina ?? 0);
   const noLeidos = React.useMemo(
-    () => Object.values(conversations || {}).reduce((sum, c) => sum + (c.unreadCount || 0), 0),
-    [conversations],
+    () => Object.values(conversations || {}).reduce((sum, c) => sum + (c.unreadCount || 0), fueraDePagina),
+    [conversations, fueraDePagina],
   );
   React.useEffect(() => {
     onNoLeidos(noLeidos);

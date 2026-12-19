@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { obtenerSupabase, supabaseSiCargado } from "@/lib/supabase/perezoso";
-import type { Database, EntrenadorStaff, PlanCompartido } from "@/types/database.types";
+import type {
+  Database,
+  DiaRutina,
+  EjercicioEnRutina,
+  EntrenadorStaff,
+  PlanCompartido,
+  PlanEntrenamiento,
+} from "@/types/database.types";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 const MENSAJE_GENERICO = "No pudimos asignar la rutina. Intenta de nuevo.";
@@ -54,34 +61,108 @@ export async function obtenerPlantillasGenericasDisponibles(
   return data.filter((id): id is string => typeof id === "string");
 }
 
+/** OPT-07: un plan con su árbol, tal como lo devuelven las RPC de escritura de Rutinas. */
+export interface PlanConArbol {
+  plan: PlanEntrenamiento;
+  dias: DiaRutina[];
+  ejerciciosEnRutina: EjercicioEnRutina[];
+}
+
+/** Otro plan del mismo alumno que tocó el guardado (la versión anterior que quedó INACTIVO). */
+export type PlanTocado = Pick<PlanEntrenamiento, "id" | "estado" | "fecha_fin" | "updated_at">;
+
+/** OPT-07: respuesta de `guardar_rutina_con_arbol` (y de `copiar_dia_a_rutina`, sin otros planes). */
+export interface RutinaGuardada extends PlanConArbol {
+  otrosPlanes: PlanTocado[];
+  plantilla?: PlanConArbol | null;
+  plantillaError?: { code: string; message: string } | null;
+}
+
+type PlanConArbolCrudo = {
+  plan: PlanEntrenamiento;
+  dias?: DiaRutina[] | null;
+  ejercicios_en_rutina?: EjercicioEnRutina[] | null;
+};
+
+function leerPlanConArbol(crudo: PlanConArbolCrudo): PlanConArbol {
+  return {
+    plan: crudo.plan,
+    dias: [...(crudo.dias ?? [])].sort((a, b) => a.orden - b.orden),
+    ejerciciosEnRutina: [...(crudo.ejercicios_en_rutina ?? [])].sort((a, b) => a.orden - b.orden),
+  };
+}
+
 /**
- * Deja el plan como único ACTIVO de su alumno: archiva la ACTIVA actual y activa el plan.
- * Si la activación falla, restaura la ACTIVA anterior para no dejar al alumno sin rutina.
+ * OPT-07: guarda la rutina (mismo payload que `guardar_rutina`) y devuelve en el mismo viaje el plan, su árbol
+ * y los otros planes del alumno que cambiaron. Con `plantilla` clona además una plantilla del plan guardado;
+ * si la plantilla falla, el plan queda guardado y el error vuelve en `plantillaError`.
+ * Ante un error de la RPC lanza el error de PostgREST tal cual (código GZ010/GZ011 para el constructor).
+ */
+export async function guardarRutinaConArbol(
+  payload: Record<string, unknown>,
+  plantilla?: { nombre: string; estado?: "ACTIVO" | "BORRADOR"; tags?: string[] },
+  clientParam?: SupabaseClient<Database>,
+): Promise<RutinaGuardada> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const { data, error } = await client.rpc("guardar_rutina_con_arbol", {
+    p_payload: payload as never,
+    ...(plantilla ? { p_plantilla: plantilla as never } : {}),
+  });
+  if (error) throw error;
+  const crudo = data as unknown as PlanConArbolCrudo & {
+    otros_planes?: PlanTocado[] | null;
+    plantilla?: PlanConArbolCrudo | null;
+    plantilla_error?: { code: string; message: string } | null;
+  };
+  if (!crudo?.plan) throw new Error("La RPC no devolvió la rutina guardada");
+  return {
+    ...leerPlanConArbol(crudo),
+    otrosPlanes: crudo.otros_planes ?? [],
+    ...("plantilla" in crudo ? { plantilla: crudo.plantilla?.plan ? leerPlanConArbol(crudo.plantilla) : null } : {}),
+    ...(crudo.plantilla_error ? { plantillaError: crudo.plantilla_error } : {}),
+  };
+}
+
+/**
+ * OPT-07: agrega `dia` (forma de un elemento de `payload.dias`) al final de la rutina destino y la devuelve
+ * con su árbol. Con `version` la RPC responde GZ011 si la rutina cambió en otra pestaña.
+ */
+export async function copiarDiaARutina(
+  planDestinoId: string,
+  dia: Record<string, unknown>,
+  version?: string | null,
+  clientParam?: SupabaseClient<Database>,
+): Promise<RutinaGuardada> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const { data, error } = await client.rpc("copiar_dia_a_rutina", {
+    p_plan_destino_id: planDestinoId,
+    p_dia: dia as never,
+    ...(version ? { p_version: version } : {}),
+  });
+  if (error) throw error;
+  const crudo = data as unknown as PlanConArbolCrudo;
+  if (!crudo?.plan) throw new Error("La RPC no devolvió la rutina destino");
+  return { ...leerPlanConArbol(crudo), otrosPlanes: [] };
+}
+
+/**
+ * Deja el plan como único ACTIVO de su alumno en una transacción (RPC `activar_rutina`, OPT-07): archiva la
+ * ACTIVA actual y activa el plan. Devuelve las filas que cambiaron (vacío si ya estaba activa).
  */
 export async function activarRutina(
   plan: { id: string; alumno_id: string | null },
   clientParam?: SupabaseClient<Database>,
-): Promise<void> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+): Promise<PlanEntrenamiento[]> {
   if (!plan.alumno_id) throw new Error("Solo se puede activar una rutina asignada a un alumno.");
-  const falla = new Error("No pudimos activar la rutina. Intenta de nuevo.");
-  const { data: previas, error: e1 } = await client
-    .from("planes_entrenamiento")
-    .update({ estado: "INACTIVO", fecha_fin: new Date().toISOString() })
-    .eq("alumno_id", plan.alumno_id)
-    .eq("estado", "ACTIVO")
-    .neq("id", plan.id)
-    .select("id");
-  if (e1) throw falla;
-  const { error: e2 } = await client
-    .from("planes_entrenamiento")
-    .update({ estado: "ACTIVO", fecha_fin: null })
-    .eq("id", plan.id);
-  if (e2) {
-    const ids = (previas ?? []).map((p) => p.id);
-    if (ids.length) await client.from("planes_entrenamiento").update({ estado: "ACTIVO", fecha_fin: null }).in("id", ids);
-    throw falla;
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const { data, error } = await client.rpc("activar_rutina", { p_plan_id: plan.id });
+  if (error) {
+    // GZ010 (negocio) y 42501 (sin autoridad sobre el alumno) traen un mensaje humano de la RPC.
+    const conMensaje = error.code === "GZ010" || error.code === "42501";
+    throw new Error(conMensaje ? error.message : "No pudimos activar la rutina. Intenta de nuevo.");
   }
+  const planes = (data as unknown as { planes?: PlanEntrenamiento[] | null } | null)?.planes;
+  return Array.isArray(planes) ? planes : [];
 }
 
 /** Archiva (INACTIVO) una rutina de alumno con fecha de cierre. */

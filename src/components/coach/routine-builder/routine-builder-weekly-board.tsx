@@ -23,6 +23,7 @@ import { nombreUnico } from "@/lib/rutinas-biblioteca";
 import { validarRutina, mensajeErrorReps, pistaRangoReps } from "@/lib/validar-rutina";
 import { normalizarSuperseries, moverEjercicio, asignarGrupo, etiquetaSuperserieDelDia } from "@/lib/superseries";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { guardarRutinaConArbol, type RutinaGuardada } from "@/services/rutinas-service";
 import { ExerciseHoverPreview, ExercisePreviewModal, type ExercisePreviewData } from "./exercise-preview-modal";
 import { ordenarPorRelevanciaBusqueda } from "@/lib/buscar-ejercicio";
 import {
@@ -95,7 +96,7 @@ export interface RoutineBuilderWeeklyBoardProps {
   planInicial?: PlanEntrenamiento | null;
   diasIniciales?: DiaRutina[];
   ejerciciosEnRutinaIniciales?: EjercicioEnRutina[];
-  onRoutineSaved?: (newPlan: PlanEntrenamiento) => void;
+  onRoutineSaved?: (guardada: RutinaGuardada) => void;
   soloLectura?: boolean;
   nombresExistentes?: string[];
 
@@ -247,7 +248,7 @@ export function RoutineBuilderWeeklyBoard({
 
   // Sincronización Zustand bidireccional
   const setStudioBuilderMode = useCoachStudioStore((s) => s.setRoutineBuilderMode);
-  const recargarRutinasAfectadas = useCoachStudioStore((s) => s.recargarRutinasAfectadas);
+  const aplicarRutinaGuardada = useCoachStudioStore((s) => s.aplicarRutinaGuardada);
 
   // Selector efectivo (controlado vs interno)
   const isControlled = controlledDays !== undefined;
@@ -520,23 +521,16 @@ export function RoutineBuilderWeeklyBoard({
         throw { code: "GZ010", message: `Revisá los campos obligatorios (${claves.length} errores).`, details: claves.join(", ") };
       }
 
-      const { data: planId, error } = await supabase.rpc("guardar_rutina", { p_payload: payload });
-      if (error) throw error;
-
-      const { data: planData, error: planErr } = await supabase
-        .from("planes_entrenamiento")
-        .select("*")
-        .eq("id", planId)
-        .single();
-      if (planErr) throw planErr;
+      // OPT-07: un viaje; la RPC devuelve el plan con su árbol y los otros planes que tocó.
+      const guardada = await guardarRutinaConArbol(payload, undefined, supabase);
 
       if (comoPlantilla) setInternalPlantillaGuardada(payload.nombre);
-      else if (planData?.updated_at) versionRef.current = planData.updated_at;
+      else if (guardada.plan.updated_at) versionRef.current = guardada.plan.updated_at;
       setInternalSaveSuccess(true);
-      if (onRoutineSaved && planData) {
-        onRoutineSaved(planData as PlanEntrenamiento);
+      if (onRoutineSaved) {
+        onRoutineSaved(guardada);
       } else {
-        await recargarRutinasAfectadas(planData?.id ? [planData.id] : undefined);
+        await aplicarRutinaGuardada(guardada);
       }
       setTimeout(() => {
         setInternalSaveSuccess(false);

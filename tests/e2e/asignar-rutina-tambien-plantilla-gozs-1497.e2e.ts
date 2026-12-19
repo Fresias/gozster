@@ -8,6 +8,7 @@ import {
   COACH,
   ErrorNegocio,
   builder,
+  planConArbol,
   prepararSesion,
   publicar,
   respuestaErrorRpc,
@@ -69,21 +70,21 @@ function guardarRutina(db: Db, p: any): string {
 }
 
 async function conectarBd(page: Page, db: Db) {
-  await page.route("**/rest/v1/rpc/guardar_rutina", async (route: Route) => {
+  // OPT-07: guardado y plantilla en un solo pedido (`guardar_rutina_con_arbol` con p_plantilla).
+  await page.route("**/rest/v1/rpc/guardar_rutina_con_arbol", async (route: Route) => {
     try {
-      const id = guardarRutina(db, route.request().postDataJSON().p_payload);
+      const { p_payload, p_plantilla } = route.request().postDataJSON();
+      const id = guardarRutina(db, p_payload);
+      const respuesta: Record<string, unknown> = { ...planConArbol(db, id), otros_planes: [] };
+      if (p_plantilla) {
+        const plantillaId = guardarRutina(db, { ...p_plantilla, plan_id: id, como_plantilla: true });
+        respuesta.plantilla = planConArbol(db, plantillaId);
+      }
       await publicar(page, db);
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(id) });
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(respuesta) });
     } catch (err) {
       await route.fulfill(respuestaErrorRpc(err));
     }
-  });
-  // .single() tras guardar: PostgREST devuelve el objeto, no el array que da el stub.
-  await page.route("**/rest/v1/planes_entrenamiento*", async (route) => {
-    const id = new URL(route.request().url()).searchParams.get("id")?.replace(/^eq\./, "");
-    if (route.request().method() !== "GET" || !id) return route.continue();
-    const fila = db.planes_entrenamiento.find((x) => x.id === id);
-    return fila ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fila) }) : route.continue();
   });
   await page.route("**/rest/v1/errores_app*", (route) => route.fulfill({ status: 201, body: "" }));
 }

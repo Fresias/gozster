@@ -245,6 +245,12 @@ const supabaseMock = vi.hoisted(() => ({
   from: (tabla: string) => buildTableChain(tabla),
   rpc: async (nombre: string, args?: Record<string, unknown>) => {
     net.rpcs.push({ nombre, args });
+    // GOZS-1658 (OPT-15): la lista de planes sale de `vista_planes_rutinas` (un solo jsonb).
+    if (nombre === "vista_planes_rutinas") {
+      return net.planesErrorSimulado
+        ? { data: null, error: net.planesErrorSimulado }
+        : { data: { planes: [planRutinaBase] }, error: null };
+    }
     if (nombre === "sync_studio") {
       const payload = payloadSyncStudioBase();
       if (net.directorioSiguiente) {
@@ -553,7 +559,8 @@ describe("ADR-007 T05b (GOZS-1543) · Studio sin monolito y carga lazy por domin
       expect(view.container.textContent).toContain("Fuerza Base");
     });
     view.unmount();
-    expect(net.tablas).toContain("planes_entrenamiento");
+    expect(net.rpcs.some((r) => r.nombre === "vista_planes_rutinas")).toBe(true);
+    expect(net.tablas).not.toContain("planes_entrenamiento");
     expect(net.tablas).toContain("dias_rutina");
     expect(net.rpcs.some((r) => r.nombre === MONOLITO_DATASET || r.nombre === MONOLITO_BOOTSTRAP)).toBe(false);
   });

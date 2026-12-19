@@ -9,6 +9,26 @@ export interface PagoMensualInput {
   servicioNombre?: string | null;
   tipoServicio?: string | null;
   notas?: string;
+  /** OPT-12: un grupo del agregado vale por varios pagos en `cantidadPagos` (por defecto, 1). */
+  cantidad?: number;
+}
+
+/** OPT-12: un grupo `(mes, categoría)` de `kpi_ingresos_mensuales`. */
+export interface GrupoIngresoMensual {
+  mes: string; // YYYY-MM-01
+  categoria: "FUNCIONAL" | "BOXEO" | "RUTINAS";
+  total: number;
+  cantidad: number;
+  cantidad_positivos: number;
+}
+
+/** OPT-12: respuesta de `kpi_ingresos_mensuales`. */
+export interface IngresosMensuales {
+  desde: string;
+  hasta: string;
+  anio_ultimo_pago: number | null;
+  meses: GrupoIngresoMensual[];
+  dias: Array<{ dia: string; total: number; cantidad: number }>;
 }
 
 export interface MesKpiIngreso {
@@ -230,7 +250,7 @@ export function calcularKpiAnualIngresos(
 
     if (coincideFiltro) {
       mesItem.ingresos += monto;
-      mesItem.cantidadPagos += 1;
+      mesItem.cantidadPagos += pago.cantidad ?? 1;
       totalAnual += monto;
     }
   }
@@ -242,4 +262,19 @@ export function calcularKpiAnualIngresos(
     meses,
     desagregadoAnual,
   };
+}
+
+/**
+ * OPT-12: los grupos `(mes, categoría)` del agregado como entradas de `calcularKpiAnualIngresos`. Cada
+ * grupo suma su total al mes y cuenta sus pagos con monto mayor a 0, como si fueran los pagos sueltos.
+ */
+export function gruposIngresoComoPagos(grupos: ReadonlyArray<GrupoIngresoMensual>): PagoMensualInput[] {
+  return grupos.map((g) => ({
+    id: `grupo-${g.mes}-${g.categoria}`,
+    monto: Number(g.total),
+    montoCobrado: Number(g.total),
+    fechaPago: g.mes,
+    actividad: g.categoria,
+    cantidad: Number(g.cantidad_positivos),
+  }));
 }

@@ -3,7 +3,7 @@ import { expect, test, type Dialog, type Page, type TestInfo } from "@playwright
 import { esperarSeccionRevelada } from "./helpers/studio-v3";
 import {
   ALUMNA, ALUMNA_NOMBRE, BASE, STUB, abrirRutinaDeAlumna, aPayload, athleteApp, builder, chequeoBug, conectarBd, editar,
-  ErrorConflicto, ErrorNegocio, evidencia, guardarYComprobar, insertarDias, plan, prepararSesion, publicar,
+  ErrorConflicto, ErrorNegocio, evidencia, guardarYComprobar, insertarDias, plan, planConArbol, prepararSesion, publicar,
   respuestaErrorRpc, sembrar, siguienteTimestamp, tipear, verificarBd, type Db, type Dia,
 } from "./helpers/qa-constructor";
 import type { PlanEntrenamiento } from "@/types/database.types";
@@ -117,11 +117,16 @@ function rpcAsignar(db: Db, planId: string, alumnoId: string, nombre?: string | 
 }
 
 async function conectarCiclo(page: Page, ctx: Ctx) {
-  await page.route("**/rest/v1/rpc/guardar_rutina", async (route) => {
+  // OPT-07: el constructor guarda con `guardar_rutina_con_arbol` (plan + árbol en la respuesta).
+  await page.route("**/rest/v1/rpc/guardar_rutina_con_arbol", async (route) => {
     try {
       const id = rpcGuardarRutina(ctx, route.request().postDataJSON().p_payload);
       await publicar(page, ctx.db);
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(id) });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...planConArbol(ctx.db, id), otros_planes: [] }),
+      });
     } catch (err) {
       await route.fulfill(respuestaErrorRpc(err));
     }
