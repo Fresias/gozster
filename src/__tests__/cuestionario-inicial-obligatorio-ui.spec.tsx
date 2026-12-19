@@ -375,16 +375,15 @@ describe("GOZS-1495 · Studio: ficha y alta", () => {
     [true, { cuestionario_requerido: true }],
     [false, {}],
   ])("alta con 'pedir cuestionario' = %s guarda la bandera en el perfil del alumno", async (pedir, esperado) => {
+    // GOZS-1656 (OPT-08): el perfil del alta se guarda con la RPC `actualizar_perfil_alumno`.
     const updates: Array<{ fila: Record<string, unknown>; id: string }> = [];
     const cliente = {
-      from: () => ({
-        update: (fila: Record<string, unknown>) => ({
-          eq: async (_c: string, id: string) => {
-            updates.push({ fila, id });
-            return { error: null };
-          },
-        }),
-      }),
+      rpc: async (nombre: string, args: { p_alumno_id: string; p_cambios: { perfil?: Record<string, unknown> } }) => {
+        if (nombre === "actualizar_perfil_alumno" && args.p_cambios.perfil) {
+          updates.push({ fila: args.p_cambios.perfil, id: args.p_alumno_id });
+        }
+        return { data: {}, error: null };
+      },
     } as any;
     const datos: DatosPostAlta = {
       alumnoId: ALUMNO,

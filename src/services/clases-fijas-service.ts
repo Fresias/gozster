@@ -38,6 +38,39 @@ export async function asignarClaseFijaRpc(
   return data;
 }
 
+export interface ClaseFijaAsignada {
+  id: string;
+  alumno_id: string;
+  horario_id: string;
+  created_at: string;
+  /** El horario ya era clase fija del alumno (reintento): no se creó otra fila. */
+  ya_estaba: boolean;
+}
+
+export interface ResultadoClasesFijasLote {
+  asignadas: ClaseFijaAsignada[];
+  fallidas: Array<{ horario_id: string; code: string; message: string }>;
+}
+
+/**
+ * GOZS-1656 (OPT-08): todas las clases fijas del alumno en un viaje. Éxito parcial por horario
+ * (tope del plan, actividad, membresía); sin permiso sobre el alumno lanza y no asigna ninguna.
+ */
+export async function asignarClasesFijasRpc(
+  alumnoId: string,
+  horarioIds: string[],
+  clientParam?: SupabaseClient<Database>,
+): Promise<ResultadoClasesFijasLote> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const { data, error } = await client.rpc("asignar_clases_fijas", {
+    p_alumno_id: alumnoId,
+    p_horario_ids: horarioIds,
+  });
+  if (error) lanzar(error, "No pudimos fijar las clases. Intenta de nuevo.");
+  const r = (data ?? {}) as Partial<ResultadoClasesFijasLote>;
+  return { asignadas: r.asignadas ?? [], fallidas: r.fallidas ?? [] };
+}
+
 export async function quitarClaseFijaRpc(
   claseFijaId: string,
   clientParam?: SupabaseClient<Database>,

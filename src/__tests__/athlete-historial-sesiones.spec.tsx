@@ -254,25 +254,22 @@ describe("HistorialSesiones Componente y Flujo de Usuario (GH #181, GOZS-175)", 
 
     const mockSupabaseHistorial = async () => {
       const { supabase } = await import("@/lib/supabase/client");
-      const respuestas: Record<string, unknown[]> = {
-        // Lectura parcial: la cabecera ya llegó pero solo 1 de sus 5 series.
-        registro_sesiones: [
-          { id: SES_SUBIENDO, alumno_id: ALUMNO, fecha: "2026-11-26T18:00:00.000Z", duracion_minutos: null },
-          { id: SES_REMOTA, alumno_id: ALUMNO, fecha: "2026-11-20T18:00:00.000Z", duracion_minutos: 30 },
+      // Lectura parcial (OPT-13, una página de historial_sesiones_alumno): la cabecera ya llegó pero
+      // solo 1 de sus 5 series.
+      const pagina = {
+        sesiones: [
+          {
+            id: SES_SUBIENDO, alumno_id: ALUMNO, fecha: "2026-11-26T18:00:00.000Z", duracion_minutos: null, records: 0,
+            series: [{ id: "r1", sesion_id: SES_SUBIENDO, numero_serie: 1, ejercicio_nombre: "Sentadilla" }],
+          },
+          { id: SES_REMOTA, alumno_id: ALUMNO, fecha: "2026-11-20T18:00:00.000Z", duracion_minutos: 30, records: 0, series: [] },
         ],
-        registro_series: [{ id: "r1", sesion_id: SES_SUBIENDO, numero_serie: 1, ejercicios: { nombre: "Sentadilla" } }],
+        siguiente: null,
       };
-      return vi.spyOn(supabase, "from").mockImplementation(((table: string) => {
-        const chain: any = {
-          select: () => chain,
-          eq: () => chain,
-          in: () => chain,
-          order: () => chain,
-          limit: () => chain,
-          then: (resolve: (v: unknown) => unknown) => resolve({ data: respuestas[table] ?? [], error: null }),
-        };
-        return chain;
-      }) as any);
+      return vi.spyOn(supabase, "rpc").mockImplementation(((fn: string) =>
+        Promise.resolve(
+          fn === "historial_sesiones_alumno" ? { data: pagina, error: null } : { data: null, error: null },
+        )) as any);
     };
 
     afterEach(() => vi.restoreAllMocks());

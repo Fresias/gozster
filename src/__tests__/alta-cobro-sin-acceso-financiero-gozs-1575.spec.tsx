@@ -40,7 +40,12 @@ const DATOS: DatosPostAlta = {
   planNombre: null,
 };
 
-const supabase = () => ({ from: vi.fn(() => ({ upsert: vi.fn(async () => ({ error: null })) })) }) as never;
+// GOZS-1656 (OPT-08): perfil y actividades viajan en la RPC `actualizar_perfil_alumno`.
+const supabase = () =>
+  ({
+    from: vi.fn(() => ({ upsert: vi.fn(async () => ({ error: null })) })),
+    rpc: vi.fn(async () => ({ data: {}, error: null })),
+  }) as never;
 
 describe("GOZS-1575: cobro inicial del alta según acceso financiero", () => {
   beforeEach(() => {

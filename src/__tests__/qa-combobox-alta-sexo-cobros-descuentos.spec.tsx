@@ -89,7 +89,8 @@ describe("GOZS-344: Combobox para Ejercicio de Prueba, Alta con Sexo/Peso y Cobr
     it("GIVEN el alta de alumno THEN persiste sexo y peso_corporal_kg en el perfil de Supabase y en la Edge Function", () => {
       expect(modalSrc).toContain('sexo: sexo || undefined');
       expect(modalSrc).toContain('peso_corporal_kg: pesoNum');
-      expect(modalSrc).toContain('.from("perfiles" as any).update(');
+      // GOZS-1656 (OPT-08): el perfil del alta se guarda con la RPC transaccional.
+      expect(modalSrc).toContain('rpc("actualizar_perfil_alumno"');
       expect(modalSrc).toContain('perfilUpdate.sexo = sexo');
       expect(modalSrc).toContain('perfilUpdate.peso_corporal_kg = pesoNum');
     });

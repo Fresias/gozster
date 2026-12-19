@@ -346,6 +346,99 @@ function deriveEstadoAlumno() {
   });
 }
 
+// GOZS-1653 (OPT-13): mismas reglas que public.mi_progreso_alumno (zona de Buenos Aires, 90 días, 4 ejercicios, 12 puntos).
+function miProgresoStub(sesiones, series, idsSesion, nombreDe, esAprox, ms, pVersion) {
+  const ZONA = "America/Argentina/Buenos_Aires";
+  const anioMes = (f) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit" }).format(new Date(f));
+  const ahora = new Date();
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(ahora);
+  const maxUpd = sesiones.reduce((m, x) => (String(x.updated_at ?? "") > m ? String(x.updated_at ?? "") : m), "-");
+  const version = `${hoy}|${sesiones.length}|${maxUpd}`;
+  if (pVersion && pVersion === version) return { version, sinCambios: true };
+  const actual = anioMes(ahora);
+  const [a, m] = actual.split("-").map(Number);
+  const anterior = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+  const delMes = sesiones.filter((x) => anioMes(x.fecha) === actual);
+  const validas = series
+    .filter((x) => x.completada && Number(x.reps_hechas) >= 1 && !esAprox(x.set_type))
+    .map((x) => ({ ...x, fecha: idsSesion.get(x.sesion_id).fecha, peso: Number(x.peso_kg ?? 0), reps: Number(x.reps_hechas) }));
+  const corte = ahora.getTime() - 2160 * 3600 * 1000;
+  const recientes = validas.filter((x) => ms(x.fecha) >= corte);
+  const base = recientes.length > 0 ? recientes : validas;
+  const porEj = new Map();
+  for (const x of base) {
+    const e = porEj.get(x.ejercicio_id) ?? { ses: new Set(), max: 0 };
+    e.ses.add(x.sesion_id);
+    e.max = Math.max(e.max, x.peso);
+    porEj.set(x.ejercicio_id, e);
+  }
+  const top = [...porEj.entries()]
+    .sort((p, q) => q[1].ses.size - p[1].ses.size || q[1].max - p[1].max || (p[0] < q[0] ? -1 : 1))
+    .slice(0, 4)
+    .map(([id]) => id);
+  const ejercicios = top.map((id) => {
+    const grupos = new Map();
+    for (const x of validas.filter((v) => v.ejercicio_id === id)) grupos.set(x.sesion_id, [...(grupos.get(x.sesion_id) ?? []), x]);
+    const puntos = [...grupos.values()]
+      .map((g) => {
+        const ep = g.filter((x) => x.reps <= 12 && x.peso > 0).map((x) => x.peso * (1 + x.reps / 30));
+        return { fecha: g[0].fecha, peso_max_kg: Math.max(...g.map((x) => x.peso)), reps_max: Math.max(...g.map((x) => x.reps)), epley_max_kg: ep.length ? Math.max(...ep) : 0 };
+      })
+      .sort((p, q) => ms(p.fecha) - ms(q.fecha))
+      .slice(-12);
+    return { ejercicio_id: id, nombre: nombreDe.get(id) ?? "Ejercicio", a_peso_corporal: puntos.length > 0 && puntos.every((p) => p.peso_max_kg === 0), puntos };
+  });
+  return {
+    version,
+    sesiones_mes: delMes.length,
+    sesiones_mes_anterior: sesiones.filter((x) => anioMes(x.fecha) === anterior).length,
+    volumen_mes_kg: delMes.reduce((t, x) => t + Number(x.effective_volume_kg ?? 0), 0),
+    ejercicios,
+  };
+}
+
+// GOZS-1653 (OPT-13): mismas reglas que public.historial_sesiones_alumno (cursor fecha DESC, id DESC; records contra todo el historial).
+function historialStub(sesiones, series, nombreDe, esAprox, ms, body) {
+  const limite = Math.min(Math.max(Number(body?.p_limite) || 20, 1), 50);
+  const desc = (p, q) => ms(q.fecha) - ms(p.fecha) || (p.id < q.id ? 1 : p.id > q.id ? -1 : 0);
+  const cron = [...sesiones].sort((p, q) => desc(q, p));
+  const records = new Map();
+  const maxPrevio = new Map();
+  for (const ses of cron) {
+    const mejores = new Map();
+    for (const x of series.filter((y) => y.sesion_id === ses.id && !esAprox(y.set_type))) {
+      mejores.set(x.ejercicio_id, Math.max(mejores.get(x.ejercicio_id) ?? -Infinity, Number(x.peso_kg ?? 0)));
+    }
+    let n = 0;
+    for (const [ej, mejor] of mejores) {
+      const previo = maxPrevio.get(ej);
+      if (previo !== undefined && mejor > previo) n += 1;
+      maxPrevio.set(ej, Math.max(previo ?? -Infinity, mejor));
+    }
+    records.set(ses.id, n);
+  }
+  let orden = [...sesiones].sort(desc);
+  if (body?.p_antes_fecha) {
+    const cf = ms(body.p_antes_fecha);
+    const cid = body.p_antes_id ?? "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    orden = orden.filter((x) => ms(x.fecha) < cf || (ms(x.fecha) === cf && x.id < cid));
+  }
+  const pagina = orden.slice(0, limite);
+  const ultima = pagina[pagina.length - 1];
+  return {
+    sesiones: pagina.map((ses) => ({
+      id: ses.id, alumno_id: ses.alumno_id, dia_id: ses.dia_id ?? null, fecha: ses.fecha, estado: ses.estado ?? null,
+      duracion_minutos: ses.duracion_minutos ?? null, volumen_total_kg: ses.volumen_total_kg ?? null,
+      effective_volume_kg: ses.effective_volume_kg ?? null, motivo_cambio_dia: ses.motivo_cambio_dia ?? null,
+      dia_sugerido_id: ses.dia_sugerido_id ?? null, records: records.get(ses.id) ?? 0,
+      series: series
+        .filter((x) => x.sesion_id === ses.id)
+        .map(({ alumno_id: _a, notas: _n, ...x }) => ({ ...x, ejercicio_nombre: nombreDe.get(x.ejercicio_id) ?? null })),
+    })),
+    siguiente: orden.length > limite && ultima ? { fecha: ultima.fecha, id: ultima.id } : null,
+  };
+}
+
 function derivePrs() {
   if (Array.isArray(fixtures.v_prs)) return fixtures.v_prs;
   if (!Array.isArray(fixtures.registro_series) || !Array.isArray(fixtures.registro_sesiones)) return null;
@@ -2122,6 +2215,53 @@ http
         });
         return send(200, { sesion_id: crypto.randomUUID(), inscripto, contratacion_id: inscripto ? crypto.randomUUID() : null, plan_nombre: null });
       }
+      // GOZS-1656 (OPT-08): clases fijas del alta en lote; éxito por horario.
+      if (rpcName === "asignar_clases_fijas") {
+        const ids = [...new Set(Array.isArray(body?.p_horario_ids) ? body.p_horario_ids : [])];
+        const ahora = new Date().toISOString();
+        return send(200, {
+          asignadas: ids.map((horarioId) => ({
+            id: crypto.randomUUID(),
+            alumno_id: body?.p_alumno_id ?? null,
+            horario_id: horarioId,
+            created_at: ahora,
+            ya_estaba: false,
+          })),
+          fallidas: [],
+        });
+      }
+      // GOZS-1656 (OPT-08): perfil, actividades y arancel en una transacción; devuelve solo lo pedido.
+      if (rpcName === "actualizar_perfil_alumno") {
+        const alumnoId = body?.p_alumno_id ?? null;
+        const cambios = body?.p_cambios ?? {};
+        const ahora = new Date().toISOString();
+        const res = {};
+        if (cambios.perfil) {
+          const alumno = Array.isArray(fixtures.alumnos) ? fixtures.alumnos.find((a) => a.id === alumnoId) : null;
+          if (alumno) Object.assign(alumno, cambios.perfil, { updated_at: ahora });
+          res.perfil = { id: alumnoId, ...(alumno ?? {}), ...cambios.perfil, updated_at: ahora };
+        }
+        if (Array.isArray(cambios.actividades)) {
+          res.actividades = cambios.actividades.map((a) => ({
+            id: crypto.randomUUID(),
+            alumno_id: alumnoId,
+            pase_libre: false,
+            sin_dias_fijos: false,
+            ...a,
+            created_at: ahora,
+            updated_at: ahora,
+          }));
+        }
+        if (cambios.arancel) {
+          res.contratacion = {
+            id: cambios.arancel.contratacion_id,
+            alumno_id: alumnoId,
+            precio_pactado: Number(cambios.arancel.precio),
+            updated_at: ahora,
+          };
+        }
+        return send(200, res);
+      }
       if (rpcName === "actualizar_nombre_preferido") {
         const rawNombre = typeof body?.p_nombre === "string" ? body.p_nombre.trim() : "";
         if (rawNombre.length > 30) {
@@ -2204,6 +2344,25 @@ http
           }
         }
         return send(200, id);
+      }
+
+      // GOZS-1653 (OPT-13): Mi progreso agregado y el historial paginado, calculados desde las mismas
+      // tablas en memoria con las reglas de las funciones reales (filtran por el usuario autenticado).
+      if (rpcName === "mi_progreso_alumno" || rpcName === "historial_sesiones_alumno") {
+        const forzada = ["registro_sesiones", "registro_series"].find((t) => fallosTabla[t]);
+        if (forzada) return send(fallosTabla[forzada], { code: "PGRST000", message: `Fallo forzado en ${forzada}` });
+        const uid = activeUser.id;
+        const sesiones = (Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : []).filter(
+          (x) => x.alumno_id === uid,
+        );
+        const idsSesion = new Map(sesiones.map((x) => [x.id, x]));
+        const series = (Array.isArray(fixtures.registro_series) ? fixtures.registro_series : []).filter((x) =>
+          idsSesion.has(x.sesion_id),
+        );
+        const nombreDe = new Map((Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : []).map((e) => [e.id, e.nombre]));
+        const esAprox = (t) => ["W", "WARMUP"].includes(String(t ?? "").trim().toUpperCase());
+        const ms = (f) => new Date(f).getTime();
+        return send(200, rpcName === "mi_progreso_alumno" ? miProgresoStub(sesiones, series, idsSesion, nombreDe, esAprox, ms, body?.p_version) : historialStub(sesiones, series, nombreDe, esAprox, ms, body));
       }
 
       // GOZS-1651 (OPT-06): cabecera y series en una escritura, con las reglas de la función real.

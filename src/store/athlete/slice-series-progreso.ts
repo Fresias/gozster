@@ -2,8 +2,9 @@
 import { normalizarRpeReal } from "@/lib/athlete/registro-series-mapper";
 import { esUuid } from "@/lib/athlete/uuid";
 import { type SerieHistorica, ultimaVezDeEjercicio } from "@/lib/historial-ejercicio";
+import { CODIGOS_NO_DESPLEGADA } from "@/lib/athlete/sync-alumno";
 import { obtenerIdentidadAlumno } from "@/lib/identidad-alumno";
-import { agregarMiProgreso, type SesionHistorica } from "@/lib/mi-progreso";
+import { agregarMiProgreso, type MiProgresoData, type SesionHistorica } from "@/lib/mi-progreso";
 import { agregarSerieAMarcas, marcasDeEjercicio } from "@/lib/record-ejercicio";
 import { isDropset, isWarmup, normalizeSerieTipo } from "@/lib/serie-tipo";
 import { calculateEpley1RM } from "@/lib/strength-metrics";
@@ -39,6 +40,166 @@ export function reiniciarDedupUltimaVez(): void {
 /** Descarta el refresco pendiente de `cargarMiProgreso` (lo usa `resetSessionToDefaults`). */
 export function cancelarRefetchMiProgreso(): void {
   miProgresoPendienteRefetch = false;
+}
+
+type RespuestaMiProgreso = { version: string; sinCambios?: boolean } & Partial<MiProgresoData>;
+
+/** Servidor sin la migración de OPT-13 (mismo criterio que `CODIGOS_NO_DESPLEGADA` de sync_alumno). */
+function esRpcNoDesplegada(error: { code?: string } | null): boolean {
+  return typeof error?.code === "string" && CODIGOS_NO_DESPLEGADA.has(error.code);
+}
+
+/** Respaldo de OPT-13 por una versión: las lecturas de antes, agregadas en el teléfono. */
+async function descargarMiProgresoLegacy(alumnoId: string): Promise<MiProgresoData> {
+  const [
+    { data: filasSeries, error: seriesErr },
+    { data: filasSesiones, error: sesionesErr },
+  ] = await Promise.all([
+    supabase
+      .from("registro_series")
+      .select(
+        "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id), ejercicios(nombre)",
+      )
+      .eq("completada", true)
+      .gte("reps_hechas", 1)
+      .or("set_type.is.null,set_type.neq.WARMUP")
+      .eq("registro_sesiones.alumno_id", alumnoId)
+      .order("registro_sesiones(fecha)", { ascending: false })
+      .limit(1000),
+    supabase
+      .from("registro_sesiones")
+      .select("id, fecha, effective_volume_kg")
+      .eq("alumno_id", alumnoId)
+      .order("fecha", { ascending: false })
+      .limit(400),
+  ]);
+  if (seriesErr || sesionesErr) throw seriesErr ?? sesionesErr;
+
+  const nombres: Record<string, string> = {};
+  const series: SerieHistorica[] = (filasSeries ?? []).map((fila: any) => {
+    const { registro_sesiones, ejercicios, ...s } = fila;
+    const ejJoin = Array.isArray(ejercicios) ? ejercicios[0] : ejercicios;
+    if (ejJoin?.nombre && typeof s.ejercicio_id === "string") {
+      nombres[s.ejercicio_id] = ejJoin.nombre as string;
+    }
+    return {
+      ...s,
+      fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
+    };
+  });
+  const sesiones: SesionHistorica[] = (filasSesiones ?? []) as unknown as SesionHistorica[];
+
+  // Nombres del catálogo solo si algún ejercicio no vino unido en el select (ADR-005).
+  const idsFaltantes = [...new Set(series.map((s) => s.ejercicio_id))].filter((id) => !nombres[id]);
+  if (idsFaltantes.length > 0) {
+    const { data: cat, error: catErr } = await supabase
+      .from("ejercicios")
+      .select("id, nombre")
+      .in("id", idsFaltantes);
+    if (catErr) throw catErr;
+    for (const e of cat ?? []) {
+      nombres[e.id as string] = e.nombre as string;
+    }
+  }
+  return agregarMiProgreso(series, sesiones, nombres);
+}
+
+type SerieHistorialRpc = Omit<RegistroSerie, "alumno_id" | "notas"> & { ejercicio_nombre: string | null };
+type SesionHistorialRpc = Partial<RegistroSesion> & { id: string; fecha: string; records?: number; series?: SerieHistorialRpc[] };
+type PaginaHistorialRpc = { sesiones?: SesionHistorialRpc[]; siguiente?: { fecha: string; id: string } | null };
+
+/** Página de `historial_sesiones_alumno` a la forma que ya consume el historial (antes `ejercicios(id, nombre)`). */
+function entradasDePagina(sesiones: SesionHistorialRpc[]): HistoricalLoadEntry[] {
+  return sesiones.map(({ series, records, ...sesion }) => ({
+    sesion: sesion as RegistroSesion,
+    records: typeof records === "number" ? records : 0,
+    series: [...(series ?? [])]
+      .sort((a, b) => (a.numero_serie ?? 0) - (b.numero_serie ?? 0))
+      .map(({ ejercicio_nombre, ...serie }) => ({
+        ...(serie as RegistroSerie),
+        ejercicioNombre: ejercicio_nombre || "Ejercicio",
+      })),
+  }));
+}
+
+/** Orden del historial: fecha DESC, id DESC (el mismo del cursor del servidor). */
+function ordenHistorial(a: HistoricalLoadEntry, b: HistoricalLoadEntry): number {
+  const d = new Date(b.sesion.fecha).getTime() - new Date(a.sesion.fecha).getTime();
+  if (d !== 0) return d;
+  return a.sesion.id < b.sesion.id ? 1 : a.sesion.id > b.sesion.id ? -1 : 0;
+}
+
+/**
+ * Mezcla sesiones remotas con las que ya hay. Una sesión que todavía sube (cola o en vuelo) conserva
+ * la versión local completa: la lectura remota puede traerla a medias.
+ */
+function mezclarHistorial(
+  existentes: HistoricalLoadEntry[],
+  remotas: HistoricalLoadEntry[],
+  syncingSessionId: string | null,
+): HistoricalLoadEntry[] {
+  const protegidas = sesionesProtegidas(syncingSessionId);
+  const idsLocalesProtegidos = new Set(
+    existentes.filter((e) => protegidas.has(e.sesion.id)).map((e) => e.sesion.id),
+  );
+  const remotasVigentes = remotas.filter((r) => !idsLocalesProtegidos.has(r.sesion.id));
+  const idsRemotos = new Set(remotasVigentes.map((r) => r.sesion.id));
+  const localesSinRemoto = existentes.filter((e) => !idsRemotos.has(e.sesion.id));
+  return [...localesSinRemoto, ...remotasVigentes].sort(ordenHistorial);
+}
+
+/** Alumno del historial: el de la sesión o el plan, el del almacenamiento o el autenticado. */
+async function resolverAlumnoHistorial(get: AthleteGet): Promise<string | null> {
+  const state = get();
+  let studentId = resolverAlumnoIdParaEscritura(state, state.currentSession);
+  if (!studentId || !esUuid(studentId)) {
+    const storageUid = esAlumnoRealId(getStorageUser());
+    if (storageUid && esUuid(storageUid)) {
+      studentId = storageUid;
+    }
+  }
+  if (!studentId || !esUuid(studentId)) {
+    try {
+      const { userId } = await obtenerIdentidadAlumno(supabase);
+      const uid = esAlumnoRealId(userId);
+      if (uid && esUuid(uid)) {
+        studentId = uid;
+      }
+    } catch {
+      // Sin sesión auth disponible: no consultamos con id dummy.
+    }
+  }
+  return studentId && esUuid(studentId) ? studentId : null;
+}
+
+/** Versión del bloque `sesiones` de sync_alumno guardada para este alumno (null si no se conoce). */
+function versionSesionesConocida(state: AthleteStoreState, alumnoId: string): string | null {
+  const v = state.versionesSync;
+  return v && v.usuario === alumnoId ? v.sesiones : null;
+}
+
+/** Respaldo de OPT-13 por una versión: la lectura anidada de antes (100 sesiones). */
+async function descargarHistorialLegacy(studentId: string): Promise<HistoricalLoadEntry[]> {
+  const { data: sesionesData, error: sesErr } = await supabase
+    .from("registro_sesiones")
+    .select("*, registro_series(*, ejercicios(id, nombre))")
+    .eq("alumno_id", studentId)
+    .order("fecha", { ascending: false })
+    .limit(100);
+  if (sesErr) throw sesErr;
+  return (sesionesData ?? []).map((ses: any) => {
+    const { registro_series: anidadas, ...sesionLimpia } = ses;
+    return {
+      sesion: sesionLimpia as RegistroSesion,
+      series: [...((anidadas as any[]) ?? [])]
+        .sort((a, b) => (a.numero_serie ?? 0) - (b.numero_serie ?? 0))
+        .map((item: any) => {
+          const ejJoin = Array.isArray(item.ejercicios) ? item.ejercicios[0] : item.ejercicios;
+          const { ejercicios: _ej, ...serie } = item;
+          return { ...serie, sesion_id: item.sesion_id ?? ses.id, ejercicioNombre: ejJoin?.nombre || "Ejercicio" };
+        }),
+    };
+  });
 }
 
 export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
@@ -347,64 +508,51 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
 
         set({ cargandoMiProgreso: true });
         try {
-          const [
-            { data: filasSeries, error: seriesErr },
-            { data: filasSesiones, error: sesionesErr },
-          ] = await Promise.all([
-            supabase
-              .from("registro_series")
-              .select(
-                "ejercicio_id, sesion_id, numero_serie, peso_kg, reps_hechas, rpe_real, completada, set_type, registro_sesiones!inner(fecha, alumno_id), ejercicios(nombre)",
-              )
-              .eq("completada", true)
-              .gte("reps_hechas", 1)
-              .or("set_type.is.null,set_type.neq.WARMUP")
-              .eq("registro_sesiones.alumno_id", alumnoId)
-              .order("registro_sesiones(fecha)", { ascending: false })
-              .limit(1000),
-            supabase
-              .from("registro_sesiones")
-              .select("id, fecha, effective_volume_kg")
-              .eq("alumno_id", alumnoId)
-              .order("fecha", { ascending: false })
-              .limit(400),
-          ]);
-          // PostgREST no lanza ante HTTP 500/RLS: sin este chequeo pisaríamos la caché con vacío.
-          if (seriesErr || sesionesErr) throw seriesErr ?? sesionesErr;
-
-          const nombres: Record<string, string> = {};
-          const series: SerieHistorica[] = (filasSeries ?? []).map((fila: any) => {
-            const { registro_sesiones, ejercicios, ...s } = fila;
-            const ejJoin = Array.isArray(ejercicios) ? ejercicios[0] : ejercicios;
-            if (ejJoin?.nombre && typeof s.ejercicio_id === "string") {
-              nombres[s.ejercicio_id] = ejJoin.nombre as string;
-            }
-            return {
-              ...s,
-              fecha: (registro_sesiones as unknown as { fecha: string }).fecha,
-            };
-          });
-          const sesiones: SesionHistorica[] = (filasSesiones ?? []) as unknown as SesionHistorica[];
-
-          // Nombres del catálogo solo si algún ejercicio no vino unido en el select (ADR-005).
-          const idsFaltantes = [...new Set(series.map((s) => s.ejercicio_id))].filter(
-            (id) => !nombres[id],
+          // OPT-13: una sola lectura agregada en el servidor. Con la versión guardada, si nada cambió
+          // responde {version, sinCambios} y se conserva lo persistido.
+          const previo = get();
+          const version = previo.miProgreso ? previo.miProgresoVersion : null;
+          const { data, error } = await supabase.rpc(
+            "mi_progreso_alumno",
+            version ? { p_version: version } : {},
           );
-          if (idsFaltantes.length > 0) {
-            const { data: cat, error: catErr } = await supabase
-              .from("ejercicios")
-              .select("id, nombre")
-              .in("id", idsFaltantes);
-            if (catErr) throw catErr;
-            for (const e of cat ?? []) {
-              nombres[e.id as string] = e.nombre as string;
-            }
+          if (error && esRpcNoDesplegada(error)) {
+            // Respaldo por una versión: servidor sin la migración de OPT-13.
+            set({
+              miProgreso: await descargarMiProgresoLegacy(alumnoId),
+              miProgresoVersion: null,
+              miProgresoFecha: new Date().toISOString(),
+              miProgresoError: null,
+              miProgresoDesactualizado: false,
+            });
+            return;
           }
-
+          // PostgREST no lanza ante HTTP 500/RLS: sin este chequeo pisaríamos la caché con vacío.
+          if (error) throw error;
+          const respuesta = data as RespuestaMiProgreso | null;
+          if (!respuesta || typeof respuesta.version !== "string") {
+            throw new Error("mi_progreso_alumno sin datos");
+          }
+          if (respuesta.sinCambios === true) {
+            set({
+              miProgresoFecha: new Date().toISOString(),
+              miProgresoError: null,
+              miProgresoDesactualizado: false,
+            });
+            return;
+          }
+          if (!Array.isArray(respuesta.ejercicios)) throw new Error("mi_progreso_alumno sin ejercicios");
           set({
-            miProgreso: agregarMiProgreso(series, sesiones, nombres),
+            miProgreso: {
+              sesiones_mes: Number(respuesta.sesiones_mes ?? 0),
+              sesiones_mes_anterior: Number(respuesta.sesiones_mes_anterior ?? 0),
+              volumen_mes_kg: Number(respuesta.volumen_mes_kg ?? 0),
+              ejercicios: respuesta.ejercicios,
+            },
+            miProgresoVersion: respuesta.version,
             miProgresoFecha: new Date().toISOString(),
             miProgresoError: null,
+            miProgresoDesactualizado: false,
           });
         } catch (e) {
           console.warn("No se pudo descargar «Mi progreso»:", e);
@@ -445,121 +593,87 @@ export const crearSliceSeriesProgreso = (set: AthleteSet, get: AthleteGet) =>
       }));
     },
 
-    cargarHistorialSesiones: async () => {
+    cargarHistorialSesiones: async (opts) => {
       if (!useOfflineQueueStore.getState().isOnline) return;
-      const state = get();
-      const session = state.currentSession;
-      let studentId = resolverAlumnoIdParaEscritura(state, session);
-      if (!studentId || !esUuid(studentId)) {
-        const storageUid = esAlumnoRealId(getStorageUser());
-        if (storageUid && esUuid(storageUid)) {
-          studentId = storageUid;
-        }
+      const studentId = await resolverAlumnoHistorial(get);
+      if (!studentId) return;
+
+      // OPT-13: se muestra lo persistido y se pide la primera página solo si no hay nada guardado, si hubo
+      // una escritura propia desde la última carga o si cambió la versión de sesiones de sync_alumno.
+      const previo = get();
+      const versionSesiones = versionSesionesConocida(previo, studentId);
+      if (
+        !opts?.forzar &&
+        previo.historialSesiones.length > 0 &&
+        !previo.historialDesactualizado &&
+        versionSesiones !== null &&
+        previo.historialVersion === versionSesiones
+      ) {
+        return;
       }
-      if (!studentId || !esUuid(studentId)) {
-        try {
-          const { userId } = await obtenerIdentidadAlumno(supabase);
-          const uid = esAlumnoRealId(userId);
-          if (uid && esUuid(uid)) {
-            studentId = uid;
-          }
-        } catch {
-          // Sin sesión auth disponible: no consultamos con id dummy.
-        }
-      }
-      if (!studentId || !esUuid(studentId)) return;
 
       set({ cargandoHistorial: true });
       try {
-        // GOZS-1403: una sola lectura anidada (mismo patrón que fetchHistorialCargasAlumno).
-        const { data: sesionesData, error: sesErr } = await supabase
-          .from("registro_sesiones")
-          .select("*, registro_series(*, ejercicios(id, nombre))")
-          .eq("alumno_id", studentId)
-          .order("fecha", { ascending: false })
-          .limit(100);
-
-        // PostgREST no lanza ante HTTP 500/RLS: se conserva el historial cacheado.
-        if (sesErr) throw sesErr;
-        if (!sesionesData || sesionesData.length === 0) {
-          set({ historialError: null });
+        const { data, error } = await supabase.rpc("historial_sesiones_alumno", {});
+        if (error && esRpcNoDesplegada(error)) {
+          const remotas = await descargarHistorialLegacy(studentId);
+          set((state) => ({
+            historialSesiones:
+              remotas.length > 0
+                ? mezclarHistorial(state.historialSesiones, remotas, state.syncingSessionId)
+                : state.historialSesiones,
+            historialHayMas: false,
+            historialVersion: versionSesiones,
+            historialDesactualizado: false,
+            historialError: null,
+          }));
           return;
         }
-
-        const tieneSeriesAnidadas = sesionesData.every((s: any) =>
-          Array.isArray(s.registro_series),
-        );
-        let seriesData: any[];
-        if (tieneSeriesAnidadas) {
-          seriesData = sesionesData.flatMap((s: any) =>
-            [...(s.registro_series as any[])]
-              .sort((a, b) => (a.numero_serie ?? 0) - (b.numero_serie ?? 0))
-              .map((sr) => ({ ...sr, sesion_id: sr.sesion_id ?? s.id })),
-          );
-        } else {
-          const sesionIds = sesionesData.map((s) => s.id);
-          const { data: seriesRemotas, error: seriesErr } = await supabase
-            .from("registro_series")
-            .select("*, ejercicios(id, nombre)")
-            .in("sesion_id", sesionIds)
-            .order("numero_serie", { ascending: true });
-          if (seriesErr) throw seriesErr;
-          seriesData = seriesRemotas || [];
-        }
-
-        const seriesPorSesion: Record<string, (RegistroSerie & { ejercicioNombre: string })[]> = {};
-        seriesData.forEach((item: any) => {
-          const ejJoin = Array.isArray(item.ejercicios) ? item.ejercicios[0] : item.ejercicios;
-          const ejNombre = ejJoin?.nombre || "Ejercicio";
-          const row: RegistroSerie & { ejercicioNombre: string } = {
-            id: item.id,
-            sesion_id: item.sesion_id,
-            ejercicio_id: item.ejercicio_id,
-            ejercicioNombre: ejNombre,
-            numero_serie: item.numero_serie,
-            peso_kg: item.peso_kg,
-            reps_hechas: item.reps_hechas,
-            rpe_real: item.rpe_real,
-            completada: item.completada,
-            set_type: item.set_type,
-            pain_reported: item.pain_reported,
-            pain_notes: item.pain_notes,
-            video_url: item.video_url,
-            created_at: item.created_at,
-            updated_at: item.updated_at,
-          };
-          if (!seriesPorSesion[item.sesion_id]) seriesPorSesion[item.sesion_id] = [];
-          seriesPorSesion[item.sesion_id]!.push(row);
-        });
-
-        const remotas: HistoricalLoadEntry[] = sesionesData.map((ses: any) => {
-          const { registro_series: _anidadas, ...sesionLimpia } = ses;
-          return {
-            sesion: sesionLimpia as RegistroSesion,
-            series: seriesPorSesion[ses.id] || [],
-          };
-        });
-
-        set((state) => {
-          const existentes = state.historialSesiones;
-          // Una sesión que todavía sube (cola o en vuelo) conserva la versión local
-          // completa: la lectura remota puede traerla a medias.
-          const protegidas = sesionesProtegidas(state.syncingSessionId);
-          const idsLocalesProtegidos = new Set(
-            existentes.filter((e) => protegidas.has(e.sesion.id)).map((e) => e.sesion.id),
-          );
-          const remotasVigentes = remotas.filter((r) => !idsLocalesProtegidos.has(r.sesion.id));
-          const idsRemotos = new Set(remotasVigentes.map((r) => r.sesion.id));
-          const localesSinRemoto = existentes.filter((e) => !idsRemotos.has(e.sesion.id));
-          return {
-            historialSesiones: [...localesSinRemoto, ...remotasVigentes].sort(
-              (a, b) => new Date(b.sesion.fecha).getTime() - new Date(a.sesion.fecha).getTime()
-            ),
-            historialError: null,
-          };
-        });
+        // PostgREST no lanza ante HTTP 500/RLS: se conserva el historial cacheado.
+        if (error) throw error;
+        const pagina = data as PaginaHistorialRpc | null;
+        if (!pagina || !Array.isArray(pagina.sesiones)) throw new Error("historial_sesiones_alumno sin datos");
+        const remotas = entradasDePagina(pagina.sesiones);
+        set((state) => ({
+          historialSesiones: mezclarHistorial(state.historialSesiones, remotas, state.syncingSessionId),
+          historialHayMas: Boolean(pagina.siguiente),
+          historialVersion: versionSesiones,
+          historialDesactualizado: false,
+          historialError: null,
+        }));
       } catch (e) {
         console.warn("No se pudo descargar el historial de sesiones:", e);
+        set({ historialError: MSG_ERROR_HISTORIAL });
+      } finally {
+        set({ cargandoHistorial: false });
+      }
+    },
+
+    // OPT-13: "ver más" pide la página siguiente desde la sesión más vieja cargada (cursor fecha, id).
+    cargarMasHistorial: async () => {
+      if (!useOfflineQueueStore.getState().isOnline) return;
+      const previo = get();
+      if (previo.cargandoHistorial || !previo.historialHayMas) return;
+      const ultima = [...previo.historialSesiones].reverse().find((h) => esUuid(h.sesion.id));
+      if (!ultima) return;
+
+      set({ cargandoHistorial: true });
+      try {
+        const { data, error } = await supabase.rpc("historial_sesiones_alumno", {
+          p_antes_fecha: ultima.sesion.fecha,
+          p_antes_id: ultima.sesion.id,
+        });
+        if (error) throw error;
+        const pagina = data as PaginaHistorialRpc | null;
+        if (!pagina || !Array.isArray(pagina.sesiones)) throw new Error("historial_sesiones_alumno sin datos");
+        const remotas = entradasDePagina(pagina.sesiones);
+        set((state) => ({
+          historialSesiones: mezclarHistorial(state.historialSesiones, remotas, state.syncingSessionId),
+          historialHayMas: Boolean(pagina.siguiente),
+          historialError: null,
+        }));
+      } catch (e) {
+        console.warn("No se pudo descargar más historial:", e);
         set({ historialError: MSG_ERROR_HISTORIAL });
       } finally {
         set({ cargandoHistorial: false });

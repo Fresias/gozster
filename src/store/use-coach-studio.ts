@@ -7,6 +7,7 @@ import type {
   DiaRutina,
   Ejercicio,
   EjercicioEnRutina,
+  Json,
   MedioPago,
   NivelVistaAlumno,
   Perfil,
@@ -735,12 +736,15 @@ export const useCoachStudioStore = create<CoachStudioState>()(
             [alumnoId]: { ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }), estado: "cargando" },
           },
         }));
-        // OPT-03: el servicio de la ficha baja al abrir una ficha, no en el JS inicial de /studio.
-        const ficha = await import("@/services/ficha-alumno-service");
+        // OPT-03: el servicio de la ficha baja al abrir una ficha, no en el JS inicial de /studio. El import()
+        // va dentro del try: sin red (o con el chunk de otro deploy) la ficha termina en error con «Reintentar».
+        let ficha: typeof import("@/services/ficha-alumno-service") | null = null;
         try {
+          ficha = await import("@/services/ficha-alumno-service");
           const res = await ficha.fetchFichaAlumno(alumnoId);
+          const modulo = ficha;
           set((prev) => ({
-            ...ficha.cambiosFichaCargada(prev, alumnoId, res),
+            ...modulo.cambiosFichaCargada(prev, alumnoId, res),
             fichaAlumno: {
               ...prev.fichaAlumno,
               [alumnoId]: {
@@ -761,7 +765,8 @@ export const useCoachStudioStore = create<CoachStudioState>()(
               [alumnoId]: {
                 ...(prev.fichaAlumno[alumnoId] ?? { siguiente: null }),
                 estado: "error",
-                sinAcceso: ficha.esSinAccesoFicha(e),
+                // Si el módulo no llegó a cargar, el error no es de acceso.
+                sinAcceso: ficha ? ficha.esSinAccesoFicha(e) : false,
               },
             },
           }));
@@ -1681,40 +1686,45 @@ export const useCoachStudioStore = create<CoachStudioState>()(
       };
 
       if (remoto) {
+        // GOZS-1656 (OPT-08): perfil, actividades y arancel en una sola transacción. Si una parte no
+        // se puede (p. ej. arancel sin permiso financiero), no queda escrita ninguna.
+        const pCambios: Record<string, unknown> = {};
+        if (cambios.perfil && Object.keys(cambios.perfil).length > 0) pCambios.perfil = cambios.perfil;
+        if (cambios.actividades) pCambios.actividades = cambios.actividades;
+        if (cambios.arancel) {
+          pCambios.arancel = { contratacion_id: cambios.arancel.contratacionId, precio: cambios.arancel.precio };
+        }
         try {
-          if (cambios.perfil && Object.keys(cambios.perfil).length > 0) {
-            // `.select` devuelve las filas tocadas: 0 filas = la RLS no dejó (otro entrenador).
-            const { data, error } = await supabase
-              .from("perfiles")
-              .update(cambios.perfil)
-              .eq("id", alumnoId)
-              .select("id");
-            if (error) return revertirConAviso(errorDeMutacion(error));
-            if (!data || data.length === 0) return revertirConAviso({ ok: false, error: "permiso" });
-          }
-          if (cambios.actividades) {
-            const elegidas = cambios.actividades.map((a) => a.actividad);
-            if (elegidas.length > 0) {
-              const { error } = await supabase.from("alumno_actividades").upsert(
-                cambios.actividades.map((a) => ({ alumno_id: alumnoId, ...a })),
-                { onConflict: "alumno_id,actividad" },
-              );
-              if (error) return revertirConAviso(errorDeMutacion(error));
-            }
-            let borrar = supabase.from("alumno_actividades").delete().eq("alumno_id", alumnoId);
-            if (elegidas.length > 0) borrar = borrar.not("actividad", "in", `(${elegidas.join(",")})`);
-            const { error } = await borrar;
-            if (error) return revertirConAviso(errorDeMutacion(error));
-          }
-          if (cambios.arancel) {
-            const { data, error } = await supabase
-              .from("contrataciones")
-              .update({ precio_pactado: cambios.arancel.precio })
-              .eq("id", cambios.arancel.contratacionId)
-              .select("id");
-            if (error) return revertirConAviso(errorDeMutacion(error));
-            if (!data || data.length === 0) return revertirConAviso({ ok: false, error: "permiso" });
-          }
+          const { data, error } = await supabase.rpc("actualizar_perfil_alumno", {
+            p_alumno_id: alumnoId,
+            p_cambios: pCambios as Json,
+          });
+          if (error) return revertirConAviso(errorDeMutacion(error));
+          // Lo que devolvió la base (ids y updated_at reales) reemplaza a lo optimista.
+          const r = (data ?? {}) as {
+            perfil?: Partial<Perfil> & { id: string };
+            actividades?: AlumnoActividad[];
+            contratacion?: Pick<Contratacion, "id" | "precio_pactado" | "updated_at">;
+          };
+          set((prev) => ({
+            alumnos: r.perfil
+              ? prev.alumnos.map((a) => (a.id === alumnoId ? { ...a, ...r.perfil } : a))
+              : prev.alumnos,
+            alumnoActividades: r.actividades
+              ? [...prev.alumnoActividades.filter((a) => a.alumno_id !== alumnoId), ...r.actividades]
+              : prev.alumnoActividades,
+            contrataciones: r.contratacion
+              ? prev.contrataciones.map((c) =>
+                  c.id === r.contratacion!.id
+                    ? {
+                        ...c,
+                        precio_pactado: r.contratacion!.precio_pactado,
+                        updated_at: r.contratacion!.updated_at,
+                      }
+                    : c,
+                )
+              : prev.contrataciones,
+          }));
         } catch (err: unknown) {
           return revertirConAviso(errorDeMutacion(err));
         }

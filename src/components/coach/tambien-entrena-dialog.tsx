@@ -17,11 +17,15 @@ import { invalidarVistaAlumnos } from "@/store/use-vista-alumnos";
 import { invalidarKpisNegocio } from "@/store/use-kpis-negocio-cache";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 
-/** Invalida cachés de directorio/KPIs y sincroniza Studio tras guardar «También entrena». */
+/**
+ * Invalida cachés de directorio/KPIs y sincroniza Studio tras guardar «También entrena».
+ * GOZS-1656 (OPT-08): delta de `sync_studio` (sin `forzar`). Las versiones de `perfil` y `directorio`
+ * incluyen `perfiles.updated_at`, así que solo baja lo que cambió, no el dataset entero.
+ */
 export function refrescarStoresTambienEntrena(): Promise<void> {
   invalidarVistaAlumnos();
   invalidarKpisNegocio();
-  return useCoachStudioStore.getState().sincronizarStudio({ forzar: true }).catch(() => {});
+  return useCoachStudioStore.getState().sincronizarStudio().catch(() => {});
 }
 
 export interface TambienEntrenaDialogProps {

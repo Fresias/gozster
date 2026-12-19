@@ -179,12 +179,22 @@ export interface AthleteStoreState {
   // "Mi progreso" (GOZS-162). null = todavía sin descargar; se persiste para verse offline.
   miProgreso: MiProgresoData | null;
   miProgresoFecha: string | null; // ISO de la última descarga
+  /** OPT-13: versión de `mi_progreso_alumno` de lo persistido (se manda para recibir `sinCambios`). */
+  miProgresoVersion: string | null;
+  /** OPT-13: la cola envió escrituras propias desde la última descarga de «Mi progreso». */
+  miProgresoDesactualizado: boolean;
   cargandoMiProgreso: boolean;
   /** Efímero (no se persiste): fallo online al descargar «Mi progreso» (G12). */
   miProgresoError: string | null;
   pasoIncrementoPeso: number;
   colapsarRutina: boolean;
   historialSesiones: HistoricalLoadEntry[];
+  /** OPT-13: versión de sesiones de sync_alumno con la que se cargó la primera página (null = desconocida). */
+  historialVersion: string | null;
+  /** OPT-13: la cola envió escrituras propias desde la última carga del historial. */
+  historialDesactualizado: boolean;
+  /** OPT-13: hay sesiones más viejas para "ver más". */
+  historialHayMas: boolean;
   cargandoHistorial: boolean;
   /** Efímero (no se persiste): fallo online al descargar el historial (G12). */
   historialError: string | null;
@@ -202,7 +212,8 @@ export interface AthleteStoreState {
   cargarUltimaVez: () => Promise<void>;
   // Descarga y agrega "Mi progreso" del alumno (§4.3); offline mantiene lo persistido.
   cargarMiProgreso: (opts?: { forceRefresh?: boolean }) => Promise<void>;
-  cargarHistorialSesiones: () => Promise<void>;
+  cargarHistorialSesiones: (opts?: { forzar?: boolean }) => Promise<void>;
+  cargarMasHistorial: () => Promise<void>;
   actualizarSerieHistorial: (
     sesionId: string,
     serieId: string,
