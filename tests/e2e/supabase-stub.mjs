@@ -118,6 +118,25 @@ function parseListCondition(inner) {
     .filter(Boolean);
 }
 
+// OPT-12: `max_rows = 1000` de supabase/config.toml. Una lectura `from()` nunca trae más filas.
+const POSTGREST_MAX_ROWS = 1000;
+
+/** OPT-12: categoría de un pago, como `categorizarActividad` y 20261231101200_opt12_kpi_ingresos_mensuales.sql. */
+function categoriaIngreso(actividad, servicioNombre) {
+  const act = String(actividad ?? "").trim().toUpperCase();
+  const serv = String(servicioNombre ?? "").trim().toUpperCase();
+  if (act === "BOXEO" || act === "BOX" || serv.includes("BOX")) return "BOXEO";
+  if (act === "FUNCIONAL" || serv.includes("FUNCIONAL")) return "FUNCIONAL";
+  return "RUTINAS";
+}
+
+/** OPT-12: día civil AR (UTC-3, sin horario de verano) de un timestamp. */
+function diaCivilAr(ts) {
+  const t = Date.parse(ts);
+  if (Number.isNaN(t)) return null;
+  return new Date(t - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
 function matchesCondition(actual, cond) {
   // PostgREST admite valores entre comillas dobles en `or`/`and` (p. ej. timestamps del keyset de GOZS-1439).
   cond = cond.replace(/^((?:not\.)?\w+)\."(.*)"$/, "$1.$2");
@@ -1309,6 +1328,63 @@ http
         });
       }
 
+      // OPT-12 (GOZS-1657): ingresos confirmados por (mes, categoría) y por día, como
+      // 20261231101200_opt12_kpi_ingresos_mensuales.sql. Sin permiso financiero no hay pagos (RLS).
+      if (rpcName === "kpi_ingresos_mensuales") {
+        if (fallosTabla.pagos) return send(fallosTabla.pagos, { code: "PGRST000", message: "Fallo forzado en pagos" });
+        const perfilPagos = buildActivePerfilRow(activeUser);
+        const conPermiso =
+          perfilPagos.rol === "ADMIN" || (perfilPagos.rol === "ENTRENADOR" && perfilPagos.acceso_financiero === true);
+        const contrataciones = new Map(
+          (Array.isArray(fixtures.contrataciones) ? fixtures.contrataciones : []).map((c) => [c.id, c]),
+        );
+        const planes = new Map(
+          (Array.isArray(fixtures.planes_membresia) ? fixtures.planes_membresia : []).map((pm) => [pm.id, pm]),
+        );
+        const ahoraIngresos = new Date().toISOString();
+        const filas = (conPermiso && Array.isArray(fixtures.pagos) ? fixtures.pagos : [])
+          .filter((p) => (p.estado ?? "CONFIRMADO") === "CONFIRMADO")
+          .map((p) => {
+            const c = contrataciones.get(p.contratacion_id);
+            const plan = c?.plan_membresia_id ? planes.get(c.plan_membresia_id) : undefined;
+            const actividad = c?.actividad ?? (c?.tipo_servicio === "ASESORIA_ONLINE" ? "RUTINAS" : null);
+            return {
+              id: p.id,
+              created_at: p.created_at ?? ahoraIngresos,
+              dia: diaCivilAr(p.confirmado_at ?? p.created_at ?? ahoraIngresos),
+              monto: Number(p.monto_cobrado ?? p.monto ?? 0),
+              categoria: categoriaIngreso(actividad, plan?.nombre ?? "Membresía"),
+            };
+          })
+          .filter((f) => f.dia && f.dia >= body.p_desde && f.dia <= body.p_hasta);
+        const meses = new Map();
+        const dias = new Map();
+        for (const f of filas) {
+          const clave = `${f.dia.slice(0, 7)}-01|${f.categoria}`;
+          const g = meses.get(clave) ?? { mes: `${f.dia.slice(0, 7)}-01`, categoria: f.categoria, total: 0, cantidad: 0, cantidad_positivos: 0 };
+          g.total += f.monto;
+          g.cantidad += 1;
+          if (f.monto > 0) g.cantidad_positivos += 1;
+          meses.set(clave, g);
+          if (body.p_detalle_dias_desde && f.dia >= body.p_detalle_dias_desde) {
+            const d = dias.get(f.dia) ?? { dia: f.dia, total: 0, cantidad: 0 };
+            d.total += f.monto;
+            d.cantidad += 1;
+            dias.set(f.dia, d);
+          }
+        }
+        const ultimo = [...filas].sort((a, b) =>
+          a.created_at !== b.created_at ? b.created_at.localeCompare(a.created_at) : String(b.id).localeCompare(String(a.id)),
+        )[0];
+        return send(200, {
+          desde: body.p_desde,
+          hasta: body.p_hasta,
+          anio_ultimo_pago: ultimo ? Number(ultimo.dia.slice(0, 4)) : null,
+          meses: [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes) || a.categoria.localeCompare(b.categoria)),
+          dias: [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia)),
+        });
+      }
+
       // GOZS-1448 (T-21d): ranking de una clase (sus inscriptos) o general, sobre las mejores marcas,
       // con keyset (peso_kg, alumno_id) DESC, como 20261218120000_vista_ranking.sql.
       if (rpcName === "vista_ranking") {
@@ -2106,7 +2182,10 @@ http
       }
 
       const allRows = getAllPerfiles(activeUser);
-      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader);
+      const result = applyPostgrestQuery("perfiles", allRows, parsedUrl.searchParams, activeUser, rangeHeader).slice(
+        0,
+        POSTGREST_MAX_ROWS,
+      );
       if (single) {
         if (result.length === 0) {
           return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });
@@ -2133,7 +2212,11 @@ http
         else if (tabla === "ejercicios_avisos_bloque") sourceRows = defaultAvisosBloque;
       }
       if (Array.isArray(sourceRows)) {
-        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader);
+        // OPT-12: PostgREST corta en `max_rows` (supabase/config.toml) sin error; el stub también.
+        const result = applyPostgrestQuery(tabla, sourceRows, parsedUrl.searchParams, activeUser, rangeHeader).slice(
+          0,
+          POSTGREST_MAX_ROWS,
+        );
         if (single) {
           if (result.length === 0) {
             return send(406, { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" });

@@ -107,52 +107,6 @@ export async function fetchPaginaPagos(
   return { filas: Array.isArray(pagina.filas) ? pagina.filas : [], cursor: pagina.cursor ?? null };
 }
 
-export async function fetchCobrosDatasetFromSupabase(
-  clientParam?: SupabaseClient<Database>,
-  options?: { omitirPagos?: boolean },
-): Promise<CobrosSupabaseDataset> {
-  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
-  const [
-    cobrosRes,
-    contratacionesRes,
-    planesMembresiaRes,
-    pagosRes,
-    alumnoActividadesRes,
-  ] = await Promise.all([
-    client.from("cobros").select("*").order("fecha_vencimiento", { ascending: false }),
-    client.from("contrataciones").select("*").order("created_at", { ascending: false }),
-    client.from("planes_membresia").select("*").order("precio", { ascending: true }),
-    options?.omitirPagos
-      ? Promise.resolve({ data: [], error: null })
-      : client.from("pagos").select("*").order("created_at", { ascending: false }),
-    client.from("alumno_actividades").select("*").order("created_at", { ascending: true }),
-  ]);
-
-  if (cobrosRes.error) {
-    throw new Error(`No se pudieron cargar los cobros: ${cobrosRes.error.message}`);
-  }
-  if (contratacionesRes.error) {
-    throw new Error(`No se pudieron cargar las contrataciones: ${contratacionesRes.error.message}`);
-  }
-  if (planesMembresiaRes.error) {
-    throw new Error(`No se pudieron cargar los planes de membresía: ${planesMembresiaRes.error.message}`);
-  }
-  if (pagosRes.error) {
-    throw new Error(`No se pudieron cargar los pagos: ${pagosRes.error.message}`);
-  }
-  if (alumnoActividadesRes.error) {
-    throw new Error(`No se pudieron cargar las actividades: ${alumnoActividadesRes.error.message}`);
-  }
-
-  return {
-    cobros: (cobrosRes.data as Cobro[]) ?? [],
-    contrataciones: (contratacionesRes.data as Contratacion[]) ?? [],
-    planesMembresia: (planesMembresiaRes.data as PlanMembresia[]) ?? [],
-    pagos: (pagosRes.data as Pago[]) ?? [],
-    alumnoActividades: (alumnoActividadesRes.data as AlumnoActividad[]) ?? [],
-  };
-}
-
 /**
  * Invoca la RPC transaccional `asignar_suscripcion_y_cobro` en Supabase.
  */
