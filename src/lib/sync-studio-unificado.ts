@@ -31,7 +31,6 @@ interface Entrada {
 }
 
 let entradasPorCliente = new WeakMap<object, Map<string, Entrada>>();
-let generacion = 0;
 
 function entradasDe(cliente: object): Map<string, Entrada> {
   let entradas = entradasPorCliente.get(cliente);
@@ -49,7 +48,6 @@ function claveVersiones(versiones: Record<string, unknown> | null | undefined): 
 
 /** Olvida pedidos en vuelo y respuestas recientes (cambio de cuenta, cierre de sesión, tests). */
 export function olvidarSyncStudioUnificado(): void {
-  generacion += 1;
   entradasPorCliente = new WeakMap();
 }
 
@@ -68,7 +66,6 @@ export function pedirSyncStudio(
     if (ahora - previa.resueltaEn < VENTANA_UNIFICACION_MS) return previa.promesa;
   }
 
-  const miGeneracion = generacion;
   const esperar = previa && previa.resueltaEn === null ? previa.promesa.catch(() => undefined) : null;
   const entrada: Entrada = { promesa: null as unknown as Promise<RespuestaRpcSyncStudio>, resueltaEn: null };
   entrada.promesa = (async () => {
@@ -76,14 +73,14 @@ export function pedirSyncStudio(
     return cliente.rpc("sync_studio", { p_versiones: (versiones ?? null) as never });
   })().then(
     (res) => {
-      if (miGeneracion === generacion && entradas.get(clave) === entrada) {
+      if (entradas.get(clave) === entrada) {
         if (res.error || !res.data) entradas.delete(clave);
         else entrada.resueltaEn = Date.now();
       }
       return res;
     },
     (err: unknown) => {
-      if (miGeneracion === generacion && entradas.get(clave) === entrada) entradas.delete(clave);
+      if (entradas.get(clave) === entrada) entradas.delete(clave);
       throw err;
     },
   );

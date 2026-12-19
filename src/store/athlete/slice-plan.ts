@@ -20,15 +20,14 @@ import {
   type BloqueSesionesSync,
   type BloqueSync,
 } from "@/lib/athlete/sync-alumno";
+import { fetchPlanAlumno, type LiveSupabaseDataset } from "@/services/alumnos-service";
 import {
   elegirSesionEnCursoVigente,
-  fetchPlanAlumno,
   fetchSesionEnCursoAlumno,
   fetchSesionesRecientesAlumno,
-  type LiveSupabaseDataset,
   type SesionEnCursoRemota,
   type SesionFechaResumen,
-} from "@/services/alumnos-service";
+} from "@/services/sesion-alumno-service";
 import type { NivelVistaAlumno } from "@/types/database.types";
 import { useChatStore } from "../use-chat-store";
 import { useOfflineQueueStore } from "../use-offline-queue";
