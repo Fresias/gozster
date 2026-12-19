@@ -448,7 +448,7 @@ export function verificarBd(db: Db, planId: string, esperado: Dia[]) {
 export async function agregar(page: Page, dia: Dia, x: Ej) {
   const m = builder(page);
   await m.getByTestId("open-exercise-catalog-btn").click();
-  await tipear(page.getByPlaceholder("Buscar ejercicio por nombre o músculo..."), x.nombre);
+  await tipear(page.getByTestId("catalog-search-input"), x.nombre);
   await page.locator("div.s-fila", { has: page.getByText(x.nombre, { exact: true }) }).first()
     .getByRole("button", { name: "Agregar", exact: true }).click();
   dia.ejercicios.push({ ...x });
