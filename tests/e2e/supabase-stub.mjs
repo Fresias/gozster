@@ -1354,10 +1354,11 @@ http
         fixtures.reservas.push(reserva);
         return send(200, [{ reserva_id: reserva.id, aviso: null }]);
       }
-      // Misma semántica que supabase/migrations/20261207120000_series_recientes_por_ejercicio.sql (GOZS-1255).
+      // Misma semántica que la migración OPT-20 (GOZS-1643): sin p_alumno_id devuelve las series del usuario del token.
       if (rpcName === "series_recientes_por_ejercicio") {
         const ids = new Set(Array.isArray(body?.p_ejercicio_ids) ? body.p_ejercicio_ids : []);
-        const alumnoId = body?.p_alumno_id ?? null;
+        const alumnoId = body?.p_alumno_id ?? activeUser?.id ?? null;
+        if (!alumnoId) return send(200, []);
         const limite = Math.min(Math.max(Number(body?.p_limite ?? 50) || 50, 1), 200);
         const sesiones = new Map(
           (Array.isArray(fixtures.registro_sesiones) ? fixtures.registro_sesiones : []).map((s) => [s.id, s]),

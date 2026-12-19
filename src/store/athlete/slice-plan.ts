@@ -24,7 +24,7 @@ import { useOfflineQueueStore } from "../use-offline-queue";
 import { actualizarPrimerAlumnoEnPlan, aplicarSeriesRemotasASesion, fusionarSesionesSemanaDesdeServidor, type PerfilConNombrePreferido, sincronizarUsaBarra } from "./helpers-sesion";
 import { fusionarPendientesFueraDeSesion } from "./helpers-sync";
 import { defaultSession } from "./sesion-default";
-import { cancelarRefetchMiProgreso } from "./slice-series-progreso";
+import { cancelarRefetchMiProgreso, reiniciarDedupUltimaVez } from "./slice-series-progreso";
 import type { AthleteGet, AthleteSet, AthleteStoreState, LiveWorkoutExercise, LiveWorkoutSession, LiveWorkoutSet } from "./types";
 
 let activeLoadPlanPromise: Promise<void> | null = null;
@@ -564,6 +564,7 @@ export const crearSlicePlan = (set: AthleteSet, get: AthleteGet) =>
 
     resetSessionToDefaults: () => {
       cancelarRefetchMiProgreso();
+      reiniciarDedupUltimaVez();
       olvidarIdentidadAlumno();
       const eleccionAlumno = get().vistaElegidaPorAlumno;
       set((prev) => ({
