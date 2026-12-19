@@ -13,7 +13,11 @@ export interface VersionesSyncAlumno {
   plan: string | null;
   sesiones: string | null;
   racha: string | null;
+  /** OPT-01 (GOZS-1652): opcionales porque las versiones persistidas antes no los traen. */
+  consentimiento?: string | null;
+  dolor?: string | null;
 }
+import type { BloqueConsentimientoSync, BloqueDolorSync, BloqueSync } from "@/lib/athlete/sync-alumno";
 import type { AlumnoCuestionarioInicial, MotivoCambioDia, NivelVistaAlumno } from "@/types/database.types";
 import type { HistoricalLoadEntry } from "@/types/historial";
 
@@ -254,6 +258,8 @@ export interface AthleteStoreState {
   sincronizarOnboardingPendiente: () => Promise<boolean>;
   setConsentimientoModalAbierto: (abierto: boolean) => void;
   cargarConsentimientoDatos: (userId?: string | null) => Promise<void>;
+  /** OPT-01 (GOZS-1652): aplica el bloque `consentimiento` de `sync_alumno` sin pisar uno pendiente. */
+  aplicarBloqueConsentimiento: (bloque: BloqueSync<BloqueConsentimientoSync>) => void;
   aceptarConsentimientoDatos: (opciones: {
     aceptaTratamiento: boolean;
     aceptaDatosSalud: boolean;
@@ -291,6 +297,11 @@ export interface AthleteStoreState {
   reportarMolestia: (datos: ReportarMolestiaInput) => Promise<MolestiaSesion>;
   flushMolestiasPendientes: () => Promise<void>;
   cargarMolestiasDeSesion: (sesionId?: string) => Promise<void>;
+  /**
+   * OPT-01 (GOZS-1652): aplica el bloque `dolor` de `sync_alumno` si es de la sesión actual, con la
+   * misma fusión que `cargarMolestiasDeSesion` (las locales pendientes mandan). Devuelve si lo aplicó.
+   */
+  aplicarBloqueDolor: (bloque: BloqueSync<BloqueDolorSync>) => boolean;
   adjuntarVideoASerie: (
     ejercicioEnRutinaId: string,
     numeroSerie: number,

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { registrarProveedorVersionesSync } from "@/lib/athlete/sync-alumno";
 import { esUuid, nuevoUuid } from "@/lib/athlete/uuid";
+import { CONSENT_VERSION } from "@/lib/legal/consentimiento-datos";
 import { userScopedStorage } from "@/lib/user-storage";
 import {
   registerAthleteSessionReader,
@@ -214,10 +215,23 @@ registerAthleteSessionReader(() => useAthleteStore.getState().currentSession);
 publicarSesionSincronizando(useAthleteStore.getState().syncingSessionId);
 useAthleteStore.subscribe((s) => publicarSesionSincronizando(s.syncingSessionId));
 // GOZS-1442: versiones de plan, sesiones y racha para `sync_alumno`, solo si son del mismo usuario.
+// OPT-01 (GOZS-1652): también pide los bloques `consentimiento` y `dolor` (sesión actual del teléfono).
 registrarProveedorVersionesSync("athlete", (userId) => {
-  const { versionesSync: v, planAlumno } = useAthleteStore.getState();
-  if (!v || v.usuario !== userId) return { versiones: {} };
-  return { versiones: { plan: planAlumno ? v.plan : null, sesiones: v.sesiones, racha: v.racha } };
+  const { versionesSync, planAlumno, currentSession, consentimientoDatosPendiente } = useAthleteStore.getState();
+  const v = versionesSync && versionesSync.usuario === userId ? versionesSync : null;
+  const sesionId = esUuid(currentSession.id) ? currentSession.id : null;
+  return {
+    versiones: {
+      ...(v ? { plan: planAlumno ? v.plan : null, sesiones: v.sesiones, racha: v.racha } : {}),
+      // Con un consentimiento pendiente se pide el bloque entero (no se confía en lo guardado).
+      consentimiento: v && !consentimientoDatosPendiente ? (v.consentimiento ?? null) : null,
+      ...(sesionId ? { dolor: v ? (v.dolor ?? null) : null } : {}),
+    },
+    parametros: {
+      consentimientoTexto: CONSENT_VERSION,
+      ...(sesionId ? { dolorSesionId: sesionId } : {}),
+    },
+  };
 });
 registerScopedStore({
   id: "athlete",

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   DEFAULT_ATHLETE_ID,
   esDescansoVisible,
-  hayCargaPlanEnCurso,
+  PLAN_REVALIDATE_COOLDOWN_MS,
   repararSesionesNoUuid,
   useAthleteStore,
 } from "@/store/use-athlete-store";
@@ -366,27 +366,22 @@ export async function activarYSincronizarAlAbrir(alActivar?: () => void): Promis
     }
     avisarActivacion();
     if (typeof navigator === "undefined" || navigator.onLine !== false) {
-      // GOZS-1403: paralelizar consentimientos_datos, alumno_historial_dolor y sincronizaciones
-      // independientes una vez resuelta la identidad y activado el storage del usuario.
+      // OPT-01 (GOZS-1652): el arranque lee en 1 pedido (`sync_alumno` con los bloques consentimiento,
+      // dolor y chat). Acá solo salen las escrituras pendientes; `cargarPlanAlumno` las espera antes
+      // de leer. El plan se pide desde acá para que cualquier ruta de /athlete reciba esos bloques.
+      void useAthleteStore.getState().cargarPlanAlumno({ cooldownMs: PLAN_REVALIDATE_COOLDOWN_MS });
       const tareas: Promise<unknown>[] = [
         useAthleteStore.getState().sincronizarNombrePreferidoPendiente(),
         useAthleteStore.getState().sincronizarOnboardingPendiente(),
-        useAthleteStore
-          .getState()
-          .sincronizarConsentimientoPendiente()
-          .then(() => useAthleteStore.getState().cargarConsentimientoDatos(userId)),
+        useAthleteStore.getState().sincronizarConsentimientoPendiente(),
       ];
       if (useOfflineQueueStore.getState().pendingEvents.length > 0) {
         tareas.push(useOfflineQueueStore.getState().flushQueue());
       }
       if (userId) {
         tareas.push(
-          useAthleteStore
-            .getState()
-            .flushMolestiasPendientes()
-            // GOZS-1421: si el plan se está cargando, la sesión actual todavía no es la efectiva (en
-            // el primer login es la sesión por defecto con un uuid nuevo): las lee esa carga al final.
-            .then(() => (hayCargaPlanEnCurso() ? undefined : useAthleteStore.getState().cargarMolestiasDeSesion())),
+          // Las molestias de la sesión efectiva las aplica `cargarPlanAlumno` al final (bloque `dolor`).
+          useAthleteStore.getState().flushMolestiasPendientes(),
           useAthleteStore.getState().sincronizarVideosPendientes(userId),
         );
       }
@@ -526,10 +521,14 @@ export function AthleteShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Sincroniza mensajes reales y suscribe a Supabase Realtime (INSERT/UPDATE en public.mensajes)
+  // Suscribe a Supabase Realtime (INSERT/UPDATE en public.mensajes). OPT-01: en el arranque el chat
+  // llega en el bloque `chat` de `sync_alumno`; se relee entero solo cuando vuelve la señal.
+  const onlinePrevioRef = React.useRef(isOnline);
   React.useEffect(() => {
+    const volvioLaSenal = isOnline && !onlinePrevioRef.current;
+    onlinePrevioRef.current = isOnline;
     if (!resolvedAlumnoId) return;
-    if (isOnline) {
+    if (volvioLaSenal) {
       void useChatStore.getState().syncWithSupabase(resolvedAlumnoId);
     }
     const unsubscribe = useChatStore.getState().subscribeToRealtime(resolvedAlumnoId);

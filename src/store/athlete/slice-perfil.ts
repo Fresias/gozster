@@ -148,6 +148,27 @@ export const crearSlicePerfil = (set: AthleteSet, get: AthleteGet) =>
 
         return activeLoadConsentimientoPromise;
       },
+      aplicarBloqueConsentimiento: (bloque) => {
+        // Un consentimiento aceptado en el teléfono y todavía sin enviar manda sobre el servidor:
+        // si no, `vigente: null` volvería a abrir la puerta de consentimiento (escenario trampa OPT-01).
+        if (bloque.sinCambios || get().consentimientoDatosPendiente) {
+          set({ consentimientoDatosCargado: true });
+          return;
+        }
+        const vigente = bloque.vigente;
+        set({
+          consentimientoDatos: vigente
+            ? {
+                version: vigente.version,
+                acepta_tratamiento: vigente.acepta_tratamiento,
+                acepta_datos_salud: vigente.acepta_datos_salud,
+                aceptado_at: vigente.aceptado_at,
+                revocado_at: vigente.revocado_at,
+              }
+            : null,
+          consentimientoDatosCargado: true,
+        });
+      },
       aceptarConsentimientoDatos: async ({
         aceptaTratamiento,
         aceptaDatosSalud,
