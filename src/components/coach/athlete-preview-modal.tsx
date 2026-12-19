@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useArbolDePlan } from "@/lib/studio-hidratacion";
+import { useArbolDePlan } from "@/lib/arbol-de-plan";
 import type { LiveSupabaseDataset } from "@/services/alumnos-service";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type {

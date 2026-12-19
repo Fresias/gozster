@@ -87,7 +87,8 @@ import { sustituirEjercicioEnDias } from "@/lib/sugerir-sustitutos";
 import { RoutineBuilderWeeklyBoard } from "./routine-builder-weekly-board";
 import { useCoachStudioStore } from "@/store/use-coach-studio";
 import type { Ejercicio, DiaRutina, EjercicioEnRutina, PlanEntrenamiento } from "@/types/database.types";
-import { useArbolDePlan, useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
+import { useCatalogoBajoDemanda } from "@/lib/studio-hidratacion";
+import { useArbolDePlan } from "@/lib/arbol-de-plan";
 import { idUsuarioValidado } from "@/lib/identidad-alumno";
 
 export const TAGS_RUTINA_PREDEFINIDAS = [

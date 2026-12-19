@@ -20,7 +20,7 @@ import { Field } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { StudioButton } from "@/components/coach/glass";
-import { useArbolDePlan } from "@/lib/studio-hidratacion";
+import { useArbolDePlan } from "@/lib/arbol-de-plan";
 import {
   PLANTILLAS_GENERICAS,
   type PlantillaGenerica,

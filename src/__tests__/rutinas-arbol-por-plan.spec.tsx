@@ -17,7 +17,8 @@ vi.mock("@/services/alumnos-service", async (importOriginal) => {
   return { ...real, fetchArbolRutinas: red.fetchArbolRutinas };
 });
 
-import { MAX_ARBOLES_PLAN, useCoachStudioStore } from "@/store/use-coach-studio";
+import { useCoachStudioStore } from "@/store/use-coach-studio";
+import { MAX_ARBOLES_PLAN } from "@/lib/arbol-de-plan";
 import { RoutineBuilderModal } from "@/components/coach/routine-builder/routine-builder-modal";
 
 const COACH = "00000000-0000-4000-8000-0000000c1667";
@@ -146,6 +147,7 @@ describe("GOZS-1667 · árbol por plan con caché por updated_at (store)", () =>
     let soltar: (v: unknown) => void = () => {};
     red.fetchArbolRutinas.mockImplementationOnce(() => new Promise((r) => (soltar = r)));
     const pedido = useCoachStudioStore.getState().asegurarArbolDePlan(PLAN_A);
+    await vi.waitFor(() => expect(red.fetchArbolRutinas).toHaveBeenCalledTimes(1));
     useCoachStudioStore.setState({ currentUserId: OTRO, dias: [], ejerciciosEnRutina: [], arbolesPlan: {} });
     soltar(arbolDe(PLAN_A));
     await pedido;
