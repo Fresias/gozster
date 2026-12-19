@@ -2128,6 +2128,53 @@ http
         });
         return send(200, { sesion_id: crypto.randomUUID(), inscripto, contratacion_id: inscripto ? crypto.randomUUID() : null, plan_nombre: null });
       }
+      // GOZS-1656 (OPT-08): clases fijas del alta en lote; éxito por horario.
+      if (rpcName === "asignar_clases_fijas") {
+        const ids = [...new Set(Array.isArray(body?.p_horario_ids) ? body.p_horario_ids : [])];
+        const ahora = new Date().toISOString();
+        return send(200, {
+          asignadas: ids.map((horarioId) => ({
+            id: crypto.randomUUID(),
+            alumno_id: body?.p_alumno_id ?? null,
+            horario_id: horarioId,
+            created_at: ahora,
+            ya_estaba: false,
+          })),
+          fallidas: [],
+        });
+      }
+      // GOZS-1656 (OPT-08): perfil, actividades y arancel en una transacción; devuelve solo lo pedido.
+      if (rpcName === "actualizar_perfil_alumno") {
+        const alumnoId = body?.p_alumno_id ?? null;
+        const cambios = body?.p_cambios ?? {};
+        const ahora = new Date().toISOString();
+        const res = {};
+        if (cambios.perfil) {
+          const alumno = Array.isArray(fixtures.alumnos) ? fixtures.alumnos.find((a) => a.id === alumnoId) : null;
+          if (alumno) Object.assign(alumno, cambios.perfil, { updated_at: ahora });
+          res.perfil = { id: alumnoId, ...(alumno ?? {}), ...cambios.perfil, updated_at: ahora };
+        }
+        if (Array.isArray(cambios.actividades)) {
+          res.actividades = cambios.actividades.map((a) => ({
+            id: crypto.randomUUID(),
+            alumno_id: alumnoId,
+            pase_libre: false,
+            sin_dias_fijos: false,
+            ...a,
+            created_at: ahora,
+            updated_at: ahora,
+          }));
+        }
+        if (cambios.arancel) {
+          res.contratacion = {
+            id: cambios.arancel.contratacion_id,
+            alumno_id: alumnoId,
+            precio_pactado: Number(cambios.arancel.precio),
+            updated_at: ahora,
+          };
+        }
+        return send(200, res);
+      }
       if (rpcName === "actualizar_nombre_preferido") {
         const rawNombre = typeof body?.p_nombre === "string" ? body.p_nombre.trim() : "";
         if (rawNombre.length > 30) {

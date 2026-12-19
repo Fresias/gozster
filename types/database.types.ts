@@ -1114,6 +1114,9 @@ isOneToOne: false
 "actualizar_nombre_preferido":
 { Args: { "p_nombre"?: string }; Returns: string
                            },
+"actualizar_perfil_alumno":
+{ Args: { "p_alumno_id": string,"p_cambios": Json }; Returns: Json
+                           },
 "anotar_alumno_coach":
 { Args: { "p_alumno_id": string,"p_clase_id": string,"p_forzar"?: boolean }; Returns: {
               "aviso": string,"requiere_confirmacion": boolean,"reserva_id": string,"sobrecupo": boolean,"tipo_aviso": string
@@ -1121,6 +1124,9 @@ isOneToOne: false
                            },
 "asignar_clase_fija":
 { Args: { "p_alumno_id"?: string,"p_horario_id": string }; Returns: string
+                           },
+"asignar_clases_fijas":
+{ Args: { "p_alumno_id": string,"p_horario_ids": string[] }; Returns: Json
                            },
 "asignar_rutina_a_alumno":
 { Args: { "p_alumno_id": string,"p_nombre"?: string,"p_plan_id": string }; Returns: string

@@ -47,12 +47,15 @@ describe("GOZS-246: Alta de alumno con actividades, frecuencia y clases fijas (i
       expect(content).toContain("listarHorariosActivos");
       expect(content).toContain("alta-clase-fija-");
       expect(content).toContain("clasesFijasSeleccionadas");
-      expect(content).toContain("asignarClaseFija");
+      // GOZS-1656 (OPT-08): todas las clases fijas del alta en un viaje.
+      expect(content).toContain("asignarClasesFijas");
     });
 
     it("persiste actividades en alumno_actividades y vincula clases fijas tras el 201", () => {
-      expect(content).toContain('"alumno_actividades"');
-      expect(content).toContain("asignarClaseFija");
+      // GOZS-1656 (OPT-08): perfil y actividades en una transacción; el comportamiento se prueba en
+      // alta-alumno-opt08-viajes.spec.ts.
+      expect(content).toContain('"actualizar_perfil_alumno"');
+      expect(content).toContain("asignarClasesFijas");
     });
 
     it("cumple el objetivo ergonómico táctil (>= 44px en opciones, >= 48px en submit)", () => {

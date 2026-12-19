@@ -85,8 +85,9 @@ describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
   });
 
   it("persiste sin_dias_fijos y rutinas online sin cantidad de días en alumno_actividades", async () => {
-    const upsert = vi.fn(async () => ({ error: null }));
-    const supabase = { from: vi.fn(() => ({ upsert, update: () => ({ eq: async () => ({ error: null }) }) })) } as any;
+    // GOZS-1656 (OPT-08): las actividades del alta viajan en la RPC `actualizar_perfil_alumno`.
+    const rpc = vi.fn(async (_n: string, _a: Record<string, unknown>) => ({ data: {}, error: null }));
+    const supabase = { rpc, from: vi.fn(() => ({ update: () => ({ eq: async () => ({ error: null }) }) })) } as any;
     const datos: DatosPostAlta = {
       alumnoId: ALUMNO_ID,
       alumnoNombre: "Alumno 1494",
@@ -107,11 +108,12 @@ describe("GOZS-1494 · Alta: sin días fijos y rutinas online", () => {
       planNombre: null,
     };
     await persistirDatosPostAlta(supabase, { ...datos, monto: 0 }).catch(() => undefined);
-    expect(upsert).toHaveBeenCalled();
-    const filas = (upsert.mock.calls[0] as unknown as [Array<Record<string, unknown>>])[0];
-    expect(filas).toEqual([
-      { alumno_id: ALUMNO_ID, actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false, sin_dias_fijos: true },
-      { alumno_id: ALUMNO_ID, actividad: "RUTINAS", veces_por_semana: null, pase_libre: false, sin_dias_fijos: false },
+    const llamada = rpc.mock.calls.find((c) => c[0] === "actualizar_perfil_alumno");
+    expect(llamada).toBeDefined();
+    expect(llamada![1].p_alumno_id).toBe(ALUMNO_ID);
+    expect((llamada![1].p_cambios as { actividades: unknown }).actividades).toEqual([
+      { actividad: "FUNCIONAL", veces_por_semana: 2, pase_libre: false, sin_dias_fijos: true },
+      { actividad: "RUTINAS", veces_por_semana: null, pase_libre: false, sin_dias_fijos: false },
     ]);
   });
 
