@@ -788,6 +788,49 @@ http
         return send(200, { filas, siguiente });
       }
 
+      // GOZS-1658 (OPT-15): lista de Rutinas con conteos, mismo contrato que `public.vista_planes_rutinas()`:
+      // { planes: [...14 columnas, dias_count, ejercicios_count] } por created_at desc, id desc. Alcance como
+      // la lectura que reemplaza: el alumno ve lo suyo (conteos en 0); el entrenador, plantillas, lo suyo y
+      // lo de sus alumnos; el admin, todo. Un fallo forzado en planes_entrenamiento la hace fallar.
+      if (rpcName === "vista_planes_rutinas") {
+        if (fallosTabla.planes_entrenamiento) {
+          return send(fallosTabla.planes_entrenamiento, { code: "PGRST000", message: "Fallo forzado en planes_entrenamiento" });
+        }
+        const uid = activeUser?.id;
+        const yo = buildActivePerfilRow(activeUser);
+        const rol = yo.rol ?? null;
+        const misAlumnos = new Set(
+          getAllPerfiles(activeUser)
+            .filter((p) => p.profesor_asignado_id === uid || p.profesor_apoyo_id === uid)
+            .map((p) => p.id),
+        );
+        const visible = (p) =>
+          rol === "ADMIN" ||
+          (rol === "ALUMNO"
+            ? p.alumno_id === uid
+            : p.alumno_id == null || p.profesor_id === uid || misAlumnos.has(p.alumno_id));
+        const dias = Array.isArray(fixtures.dias_rutina) ? fixtures.dias_rutina : [];
+        const eers = Array.isArray(fixtures.ejercicios_en_rutina) ? fixtures.ejercicios_en_rutina : [];
+        const staff = rol === "ADMIN" || rol === "ENTRENADOR";
+        const clave = (p) => `${new Date(p.created_at ?? 0).toISOString()}|${p.id}`;
+        const planes = (Array.isArray(fixtures.planes_entrenamiento) ? fixtures.planes_entrenamiento : [])
+          .filter(visible)
+          .sort((a, b) => (clave(a) < clave(b) ? 1 : clave(a) > clave(b) ? -1 : 0))
+          .map((p) => {
+            const idsDias = new Set(dias.filter((d) => d.plan_id === p.id).map((d) => d.id));
+            return {
+              id: p.id, profesor_id: p.profesor_id ?? null, alumno_id: p.alumno_id ?? null, nombre: p.nombre,
+              estado: p.estado, comentarios: p.comentarios ?? null, created_at: p.created_at ?? null,
+              updated_at: p.updated_at ?? null, fecha_inicio: p.fecha_inicio ?? null, fecha_fin: p.fecha_fin ?? null,
+              tipo: p.tipo ?? null, etiqueta: p.etiqueta ?? null, plan_origen_id: p.plan_origen_id ?? null,
+              tags: p.tags ?? [],
+              dias_count: staff ? idsDias.size : 0,
+              ejercicios_count: staff ? eers.filter((e) => idsDias.has(e.dia_id)).length : 0,
+            };
+          });
+        return send(200, { planes });
+      }
+
       // GOZS-1565 (OPT-10): versión del catálogo desde la fila de versión (texto opaco), sin conteo.
       if (rpcName === "version_catalogo_ejercicios" || rpcName === "version_catalogo_global") {
         const ejercicios = Array.isArray(fixtures.ejercicios) ? fixtures.ejercicios : [];

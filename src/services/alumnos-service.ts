@@ -89,9 +89,6 @@ export type EstadoAlumno = Database["public"]["Views"]["v_estado_alumno"]["Row"]
 const PERFILES_DATASET_COLUMNS =
   "id, email, nombre_completo, rol, estado_membresia, profesor_asignado_id, profesor_apoyo_id, apoyo_acceso_financiero, acceso_financiero, fecha_baja, created_at, updated_at, telefono, fecha_vencimiento_cuota, ultimo_entreno_at, estado_cuenta, nivel_vista_alumno, peso_corporal_kg, sexo, nombre_preferido, cuestionario_requerido, tambien_entrena";
 
-const PLANES_DATASET_COLUMNS =
-  "id, profesor_id, alumno_id, nombre, estado, comentarios, created_at, updated_at, fecha_inicio, fecha_fin, tipo, etiqueta, plan_origen_id, tags";
-
 const DIAS_RUTINA_DATASET_COLUMNS = "id, plan_id, nombre, orden";
 
 const EJERCICIOS_EN_RUTINA_DATASET_COLUMNS =
@@ -606,8 +603,26 @@ export async function syncStudioDesdeSupabase(
 }
 
 /**
+ * GOZS-1658 (OPT-15): lista de planes de Rutinas con `dias_count` y `ejercicios_count`, en 1 RPC
+ * (`vista_planes_rutinas`). El alcance lo decide la RLS de `planes_entrenamiento` en el servidor:
+ * sin ids de alumnos en la URL y sin el corte de 1.000 filas de PostgREST (devuelve un solo jsonb).
+ * `{ error: true }` si la RPC falla o la respuesta no tiene la forma esperada.
+ */
+export async function fetchPlanesRutinas(
+  clientParam?: SupabaseClient<Database>,
+): Promise<{ planes: PlanEntrenamiento[]; error: false } | { planes: null; error: true }> {
+  const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
+  const { data, error } = await client.rpc("vista_planes_rutinas");
+  const planes = (data as { planes?: unknown } | null)?.planes;
+  if (error || !Array.isArray(planes)) return { planes: null, error: true };
+  return { planes: planes as PlanEntrenamiento[], error: false };
+}
+
+/**
  * Carga lazy acotada de `planes_entrenamiento` y `planes_compartidos` (sin cobros, contrataciones
  * ni perfiles). Se dispara al abrir Rutinas, ficha de alumno, constructor o vista previa.
+ * GOZS-1658: los planes salen de `fetchPlanesRutinas` (con conteos); los parámetros de alcance
+ * quedan por compatibilidad: solo `userRol` decide si se piden las plantillas compartidas.
  */
 export async function fetchPlanesYCompartidosLazy(
   params?: {
@@ -623,28 +638,8 @@ export async function fetchPlanesYCompartidosLazy(
 }> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
-    const currentUserId = params?.userId ?? null;
     const currentUserRol = normalizeRolOption(params?.userRol);
-    const alumnoIds = (params?.alumnoIds ?? []).filter(
-      (id): id is string => typeof id === "string" && id.length > 0,
-    );
-
-    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
-    let planesPromise: Promise<{ data: unknown; error: unknown }>;
-    if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
-      planesPromise = (planesQuery as any)
-        .eq("alumno_id", currentUserId)
-        .order("created_at", { ascending: false });
-    } else if (typeof (planesQuery as any).or === "function" && (currentUserId || alumnoIds.length > 0)) {
-      const scopeParts = ["alumno_id.is.null"];
-      if (currentUserId) scopeParts.push(`profesor_id.eq.${currentUserId}`);
-      if (alumnoIds.length > 0) scopeParts.push(`alumno_id.in.(${alumnoIds.join(",")})`);
-      planesPromise = (planesQuery as any)
-        .or(scopeParts.join(","))
-        .order("created_at", { ascending: false });
-    } else {
-      planesPromise = (planesQuery as any).order("created_at", { ascending: false });
-    }
+    const planesPromise = fetchPlanesRutinas(client);
 
     const planesCompartidosPromise: Promise<{ data: unknown; error: unknown }> =
       currentUserRol === "ALUMNO"
@@ -657,7 +652,7 @@ export async function fetchPlanesYCompartidosLazy(
           ).catch(() => ({ data: [], error: null }));
 
     const [planesRes, compartidosRes] = await Promise.all([planesPromise, planesCompartidosPromise]);
-    if (planesRes?.error) {
+    if (planesRes.error) {
       return {
         planes: [],
         planesCompartidos: [],
@@ -665,7 +660,7 @@ export async function fetchPlanesYCompartidosLazy(
       };
     }
     return {
-      planes: (planesRes?.data as PlanEntrenamiento[]) ?? [],
+      planes: planesRes.planes,
       planesCompartidos:
         !compartidosRes?.error && Array.isArray(compartidosRes?.data)
           ? (compartidosRes.data as PlanCompartido[])
@@ -944,9 +939,10 @@ export async function fetchArbolRutinas(
 
 /**
  * GOZS-1403: recarga liviana tras guardar, asignar, duplicar o archivar una rutina.
- * Recibe `{ userId, userRol }` y `alumnoIds` del store para evitar `auth.getUser()`, `perfiles`,
- * tablas financieras y el catálogo de ejercicios: relee únicamente `planes_entrenamiento` y, en
- * paralelo, el árbol (`dias_rutina` + `ejercicios_en_rutina`) de los planes afectados.
+ * Evita `auth.getUser()`, `perfiles`, tablas financieras y el catálogo de ejercicios: relee la
+ * lista de planes (`vista_planes_rutinas`, GOZS-1658) y, en paralelo, el árbol (`dias_rutina` +
+ * `ejercicios_en_rutina`) de los planes afectados. `userId`, `userRol` y `alumnoIds` quedan por
+ * compatibilidad: el alcance ya no viaja en la URL, lo decide la RLS.
  */
 export async function fetchPlanesYArbolAfectado(
   params: {
@@ -964,13 +960,6 @@ export async function fetchPlanesYArbolAfectado(
 } | null> {
   const client = clientParam ?? supabaseSiCargado() ?? (await obtenerSupabase());
   try {
-    const { currentUserId, currentUserRol } = await resolveAuthScope(client, {
-      userId: params.userId,
-      userRol: params.userRol,
-    });
-    const alumnoIds = (params.alumnoIds ?? []).filter(
-      (id): id is string => typeof id === "string" && id.length > 0,
-    );
     const planIdsAfectados = [
       ...new Set(
         (params.planIdsAfectados ?? []).filter(
@@ -979,29 +968,12 @@ export async function fetchPlanesYArbolAfectado(
       ),
     ];
 
-    const planesQuery = client.from("planes_entrenamiento").select(PLANES_DATASET_COLUMNS);
-    let planesPromise: Promise<{ data: unknown; error: unknown }>;
-    if (currentUserRol === "ALUMNO" && currentUserId && typeof (planesQuery as any).eq === "function") {
-      planesPromise = (planesQuery as any)
-        .eq("alumno_id", currentUserId)
-        .order("created_at", { ascending: false });
-    } else if (typeof (planesQuery as any).or === "function") {
-      const scopeParts = ["alumno_id.is.null"];
-      if (currentUserId) scopeParts.push(`profesor_id.eq.${currentUserId}`);
-      if (alumnoIds.length > 0) scopeParts.push(`alumno_id.in.(${alumnoIds.join(",")})`);
-      planesPromise = (planesQuery as any)
-        .or(scopeParts.join(","))
-        .order("created_at", { ascending: false });
-    } else {
-      planesPromise = (planesQuery as any).order("created_at", { ascending: false });
-    }
-
     const [planesRes, arbolAfectado] = await Promise.all([
-      planesPromise,
+      fetchPlanesRutinas(client),
       planIdsAfectados.length > 0 ? fetchArbolRutinas(planIdsAfectados, client) : Promise.resolve(undefined),
     ]);
 
-    if (planesRes?.error) {
+    if (planesRes.error) {
       return {
         planes: [],
         arbolAfectado,
@@ -1011,7 +983,7 @@ export async function fetchPlanesYArbolAfectado(
     }
 
     return {
-      planes: ((planesRes?.data as PlanEntrenamiento[]) ?? []),
+      planes: planesRes.planes,
       arbolAfectado,
       planIdsAfectados,
       planesError: null,

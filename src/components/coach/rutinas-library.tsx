@@ -42,6 +42,7 @@ import {
   tagToSlug,
   tipoDePlan,
   fusionarRutinaGuardada,
+  conteosDePlan,
 } from "@/lib/rutinas-biblioteca";
 import {
   fetchArbolRutinas,
@@ -463,9 +464,7 @@ export function RutinasLibrary({
     opciones: { alumno?: boolean; archivada?: boolean; compartida?: boolean },
   ) => {
     const origen = plan.plan_origen_id ? dataset.planes.find((p) => p.id === plan.plan_origen_id) : undefined;
-    const diasPlan = dataset.dias.filter((d) => d.plan_id === plan.id);
-    const idsDias = new Set(diasPlan.map((d) => d.id));
-    const cantEjercicios = dataset.ejerciciosEnRutina.filter((e) => idsDias.has(e.dia_id)).length;
+    const { dias: cantDias, ejercicios: cantEjercicios } = conteosDePlan(plan, dataset);
     const msDia = 86_400_000;
     const diasDesdeInicio = plan.fecha_inicio
       ? Math.max(0, Math.floor((Date.now() - new Date(plan.fecha_inicio).getTime()) / msDia))
@@ -656,7 +655,7 @@ export function RutinasLibrary({
 
         <div className="s-t-sec mt-auto flex items-center gap-4 border-t border-border pt-3 tabular-nums text-muted-foreground">
           <span>
-            {diasPlan.length} {diasPlan.length === 1 ? "día" : "días"}
+            {cantDias} {cantDias === 1 ? "día" : "días"}
           </span>
           <span>
             {cantEjercicios} {cantEjercicios === 1 ? "ejercicio" : "ejercicios"}

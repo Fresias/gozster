@@ -456,7 +456,14 @@ export type EjercicioRelacion = Tables<"ejercicios_relaciones">;
 export type EjercicioEscaleraProgresion = Tables<"ejercicios_escaleras_progresion">;
 export type EjercicioSustitutoMolestia = Tables<"ejercicios_sustitutos_molestia">;
 export type EjercicioAvisoBloque = Tables<"ejercicios_avisos_bloque">;
-export type PlanEntrenamiento = Tables<"planes_entrenamiento">;
+/**
+ * GOZS-1658 (OPT-15): la lista de Rutinas sale de `vista_planes_rutinas()` y trae dos conteos por
+ * plan. Son opcionales: un plan que entra por otra vía (guardar, asignar, demo) no los trae.
+ */
+export type PlanEntrenamiento = Tables<"planes_entrenamiento"> & {
+  dias_count?: number;
+  ejercicios_count?: number;
+};
 export type DiaRutina = Tables<"dias_rutina">;
 export type EjercicioEnRutina = Tables<"ejercicios_en_rutina">;
 export type RegistroSesion = Tables<"registro_sesiones">;

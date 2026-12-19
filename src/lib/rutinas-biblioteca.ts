@@ -447,3 +447,22 @@ export function fusionarRutinaGuardada(
   ].sort((a, b) => a.orden - b.orden);
   return { planes, dias, ejerciciosEnRutina };
 }
+
+/**
+ * GOZS-1658 (OPT-15): días y ejercicios de la tarjeta de un plan. Usa los conteos que trae
+ * `vista_planes_rutinas`. Un plan que entró por otra vía (la fila de `guardar_rutina`, una
+ * asignación, modo demo) no los trae: ahí se cuentan del árbol cargado en memoria.
+ */
+export function conteosDePlan(
+  plan: PlanEntrenamiento,
+  arbol: Pick<RutinasYArbol, "dias" | "ejerciciosEnRutina">,
+): { dias: number; ejercicios: number } {
+  if (typeof plan.dias_count === "number" && typeof plan.ejercicios_count === "number") {
+    return { dias: plan.dias_count, ejercicios: plan.ejercicios_count };
+  }
+  const idsDias = new Set(arbol.dias.filter((d) => d.plan_id === plan.id).map((d) => d.id));
+  return {
+    dias: idsDias.size,
+    ejercicios: arbol.ejerciciosEnRutina.filter((e) => idsDias.has(e.dia_id)).length,
+  };
+}
