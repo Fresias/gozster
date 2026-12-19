@@ -19,7 +19,7 @@ import {
 // Escenario trampa: un pago del último día del mes a las 23:30 AR es el día 1 a las 02:30 UTC.
 // Una reescritura que compare contra medianoche UTC lo cambia de mes sin dar error.
 
-const MIGRACION_OPT14 = "20261230130000_opt14_kpis_negocio_una_pasada.sql";
+const MIGRACION_OPT14 = "20261230170000_opt14_kpis_negocio_una_pasada.sql";
 
 const uid = (n: number) => `16440000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const ADMIN = uid(1);
